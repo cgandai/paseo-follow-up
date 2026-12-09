@@ -1,5 +1,5 @@
 import { Fragment, createContext, useContext, useState, type ReactNode, type Ref } from "react";
-import { useOpenLink } from "./open-link";
+import { useLinkWorkspace, useOpenLink } from "./open-link";
 import { Platform, StyleSheet, View, type DimensionValue, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import { Pressable, Text } from "./text";
 import { TextRole, scaleSize, useTypeScale, type TextRoleName } from "./type-scale";
@@ -14,6 +14,7 @@ import { FILE_LINK, hasImage, imageAt, looksLikeMarkdown, ownImage, parseInline,
 import { ImageChip, InlinePicture, isBadge, PrImagesContext, prPicture, TextImage } from "./text-image";
 import { hoverTitle } from "./hover-title";
 import { useText } from "./i18n";
+import { drawPiece, useDecorate, type InlinePiece } from "./inline-decorators";
 
 /** A search hit's words: the hit colour, semibold, on a light warning tint (Home's rows, the sidebar filter, section search). */
 export const hitStyle = (c: Colors): TextStyle => ({ color: c.foreground, fontWeight: "600", backgroundColor: withAlpha(c.statusWarning, 0.22), borderRadius: 2 });
@@ -107,6 +108,16 @@ export function FileRun({ file, colors: c, codeSize, style, children }: { file: 
 }
 
 /**
+ * Decorated text (client/inline-decorators.ts): another plugin's nodes in place of their words, and the words between
+ * linked as usual. Patch carried by the cgandai fork for gh-refs' pills.
+ */
+function DecoratedRuns({ pieces, prs, linkColor, open }: { pieces: readonly InlinePiece[]; prs: KnownPrs | undefined; linkColor?: string; open: (url: string) => void }) {
+  const linked = (text: string) => linkify(text, prs).map((r, j) => r.url ? <LinkRun key={j} url={r.url} label={r.label} linkColor={linkColor} open={open}>{r.text}</LinkRun> : r.text);
+  // A node falls back to its words as Follow-up draws them (a tracked PR stays a link) when it can't draw or throws.
+  return <>{pieces.map((piece, i) => <Fragment key={i}>{typeof piece === "string" ? linked(piece) : drawPiece(piece, <>{linked(piece.text)}</>)}</Fragment>)}</>;
+}
+
+/**
  * Text an agent or the developer wrote: a question, an option, a brief, a task's evidence, a Done summary, a batch
  * result. The one way Follow-up renders it (tests/rich-text.test.ts fails on a plain <Text> around such a field), so a
  * URL or `owner/repo#123` anywhere in it is a link: underlined, keyboard-focusable on web, opened in the browser.
@@ -154,6 +165,7 @@ type RichTextProps = {
 function RichTextBody({ children, style, linkColor, numberOfLines, selectable, plain = false, accessibilityRole, tooltip, marks, markdown, trail, textRef }: RichTextProps) {
   const prs = useContext(PrLinks);
   const open = useOpenLink();
+  const decorate = useDecorate(useLinkWorkspace(), markdown);
   // An image (`![alt](src)`) is a thumbnail where the text has room for one, else an inline chip: never its raw link.
   const thumbs = !plain && !trail && (numberOfLines === undefined || numberOfLines >= THUMB_LINES);
   if (looksLikeMarkdown(children ?? "")) {
@@ -175,6 +187,13 @@ function RichTextBody({ children, style, linkColor, numberOfLines, selectable, p
       {parts.map((part, i) => typeof part === "string"
         ? (plain ? part : linkify(part, prs).map((r, j) => r.url ? <LinkRun key={`${i}.${j}`} url={r.url} label={r.label ?? `Open ${r.text}`} linkColor={linkColor} open={open}>{r.text}</LinkRun> : r.text))
         : <ImageChip key={i} alt={part.alt} src={part.src} colors={markdown} linkColor={linkColor} open={plain ? undefined : open} style={textOf(style)} />)}{trail ? trail : null}
+    </Text>;
+  }
+  // Another plugin's nodes in place of words (inline-decorators.ts): not in `plain` (a row's inert title) nor a search hit.
+  const pieces = plain || marks?.ranges.length ? null : decorate(children ?? "");
+  if (pieces) {
+    return <Text style={[style, wrap]} numberOfLines={numberOfLines} selectable={selectable} accessibilityRole={accessibilityRole} {...(tooltip && Platform.OS === "web" ? { title: tooltip } as object : {})}>
+      <DecoratedRuns pieces={pieces} prs={prs} linkColor={linkColor} open={open} />{trail ? trail : null}
     </Text>;
   }
   const runs = linkify(children ?? "", prs);
@@ -261,6 +280,7 @@ function Spans({ spans, colors: c, linkColor, prs, open, style, plain, mark }: {
   const words = textOf(style);
   const around = words.fontSize;
   const codeSize = typeof around === "number" ? Math.max(11, Math.round(around * 0.9)) : 12;
+  const decorate = useDecorate(useLinkWorkspace(), c);
   const glyph = <Icon name="Image" size={Math.max(11, (typeof words.fontSize === "number" ? words.fontSize : 13) - 1)} color={linkColor ?? c?.foreground ?? "#888888"} />;
   // In the PR pane (invariant 490) an image inside a link draws inline from what the daemon read, and one it couldn't
   // read is its alt text: never the image glyph, which reads there as a broken image.
@@ -313,6 +333,9 @@ function Spans({ spans, colors: c, linkColor, prs, open, style, plain, mark }: {
       : <FileRun key={i} file={s.file} colors={c} codeSize={codeSize} style={look}>{shown}</FileRun>;
     if (plain) return Object.keys(look).length || mark ? <Text key={i} style={look}>{shown}</Text> : s.text;
     if (s.url) { const all = spans.filter(x => x.url === s.url && !x.image).map(x => x.text).join("").trim(); return <Text key={i} style={look}><LinkRun url={s.url} label={spans.some(x => x.url === s.url && x.image) ? `Open ${all}` : undefined} linkColor={linkColor} open={open}>{s.text}</LinkRun></Text>; }
+    // Another plugin's nodes in place of words (inline-decorators.ts); never inside code or a search hit.
+    const pieces = s.code || mark ? null : decorate(s.text);
+    if (pieces) return <Text key={i} style={look}><DecoratedRuns pieces={pieces} prs={prs} linkColor={linkColor} open={open} /></Text>;
     const runs = s.code ? [{ text: s.text } as { text: string; url?: string; label?: string }] : linkify(s.text, prs);
     if (!runs.some(r => r.url)) return Object.keys(look).length || mark ? <Text key={i} style={look}>{shown}</Text> : s.text;
     return <Text key={i} style={look}>{runs.map((r, j) => r.url ? <LinkRun key={j} url={r.url} label={r.label ?? `Open ${r.text}`} linkColor={linkColor} open={open}>{r.text}</LinkRun> : r.text)}</Text>;
