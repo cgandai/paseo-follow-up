@@ -49,6 +49,8 @@ const LinkWorkspace = createContext<string | null>(null);
 export function LinkWorkspaceProvider({ workspaceId, children }: { workspaceId: string | null | undefined; children: ReactNode }) {
   return createElement(LinkWorkspace.Provider, { value: workspaceId ?? null }, children);
 }
+/** The nearest LinkWorkspaceProvider's workspace (inline-decorators.ts scope). */
+export const useLinkWorkspace = () => useContext(LinkWorkspace);
 /** `openLinkQuietly` in the nearest LinkWorkspaceProvider's workspace. */
 export function useOpenLink(): (url: string) => void {
   const workspaceId = useContext(LinkWorkspace);
