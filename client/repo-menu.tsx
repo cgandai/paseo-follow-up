@@ -60,6 +60,12 @@ export function RepoMenu({ theme, compact, value, all, choices, onPick, icon = "
       <MenuItemContent theme={theme} touch={compact} glyph={on ? "Check" : null} label={label} trailing={hint ? <Text style={t.meta}>{hint}</Text> : undefined} />
     </Pressable>;
   };
+  // One repository and no "every repository" choice: nothing to pick, so it's named, not a button.
+  if (all === undefined && choices.length <= 1) return <View accessibilityLabel={`Repository: ${shown}${note ? `, ${note}` : ""}`} style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: compact ? 44 : 30, flexShrink: 1, minWidth: 0 }}>
+    <Icon name={icon as never} size={13} color={c.foregroundMuted} />
+    <Text numberOfLines={1} style={[t.body, { flexShrink: 1 }]}>{shown}</Text>
+    {!!note && <Text style={t.meta}>{note}</Text>}
+  </View>;
   return <View style={{ position: "relative", alignSelf: "flex-start", flexShrink: 1, minWidth: 0 }}>
     <Pressable ref={(n: unknown) => { button.current = n as Focusable; }} accessibilityRole="button" accessibilityLabel={`Repository: ${shown}${note ? `, ${note}` : ""}`} accessibilityHint="Opens the list of repositories"
       aria-expanded={open} accessibilityState={{ expanded: open }} onPress={() => setOpen(o => !o)}
