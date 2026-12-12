@@ -17,7 +17,8 @@ export type MdSpan = { text: string; code?: true; bold?: true; italic?: true; st
 export type MdAlign = "left" | "center" | "right" | null;
 export type MdBlock =
   | { kind: "paragraph"; spans: MdSpan[] }
-  | { kind: "heading"; spans: MdSpan[] }
+  /** `level`: its `#` count (1-6); h1-h3 draw a step above the text (invariant 426). */
+  | { kind: "heading"; spans: MdSpan[]; level: number }
   /** `task`: a task list item's box (`- [ ]` open, `- [x]` done), read-only. */
   | { kind: "list"; ordered: boolean; items: { marker: string; spans: MdSpan[]; depth: number; task?: "open" | "done" }[] }
   /** Every row has the head's column count (short rows padded with empty cells, as GitHub does). */
@@ -29,7 +30,7 @@ export type MdBlock =
   | { kind: "rule" };
 
 const FENCE = /^ {0,3}(`{3,}|~{3,})\s*([\w+#.-]*)\s*$/;
-const HEADING = /^ {0,3}#{1,6}\s+(.*?)(?:\s+#+\s*)?$/;
+const HEADING = /^ {0,3}(#{1,6})\s+(.*?)(?:\s+#+\s*)?$/;
 const RULE = /^ {0,3}([-*_])(?:\s*\1){2,}\s*$/;
 const ITEM = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/;
 const QUOTE = /^ {0,3}>\s?(.*)$/;
@@ -117,7 +118,7 @@ export function parseMarkdown(source: string): MdBlock[] {
     }
     if (RULE.test(line) && !(para.length && /^ {0,3}-+\s*$/.test(line))) { flush(); blocks.push({ kind: "rule" }); continue; }
     const heading = HEADING.exec(line);
-    if (heading) { flush(); blocks.push({ kind: "heading", spans: parseInline(heading[1]!) }); continue; }
+    if (heading) { flush(); blocks.push({ kind: "heading", spans: parseInline(heading[2]!), level: heading[1]!.length }); continue; }
     const quote = QUOTE.exec(line);
     if (quote) {
       flush();

@@ -4969,6 +4969,28 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    draws nothing, never a bare head; a block's content is null when empty, never an empty wrapper (the Status lines).
    2026-12-12, the live review: a PR waiting on the developer's review, with no status line and no Merge when ready,
    showed STATUS with nothing under it. Guarded by `tests/prs-filter-links.test.ts`.
+425. **A fold hides more than it costs** (`a-fold-hides-more-than-it-costs`). A folded list (`PagedRows`,
+   `client/paged-list.tsx`) folds only when it would hide more than `PAGE.slack` (2) rows (`foldHides`,
+   `shared/paged.ts`); otherwise it shows every row and no "Show all N", since a press that reveals one or two rows
+   costs as much as reading them. 2026-12-12, the live review: a Pull requests section read "Show all 7" under five
+   rows. Guarded by `tests/prs-design.test.ts`.
+426. **Headings step above the text** (`headings-step-above-the-text`). A Markdown heading in rich text (a PR
+   description, a comment; `client/rich-text.tsx`) is semibold, and h1-h3 are a size step above the text around them
+   (`HEADING_STEP`, `headingStyle`: +3, +2, +1 px, line height scaled with it); h4-h6 keep the text's size. The parser
+   carries the level (`shared/markdown.ts`). 2026-12-12, the live review: a description's "## Testing" read as a
+   bold line of body text. Guarded by `tests/prs-design.test.ts`.
+427. **A gear lands on its settings** (`a-gear-lands-on-its-settings`). A page's gear opens the settings that page
+   reads, revealed as a settings search pick does (`openSettingAt`, `client/settings-reveal.ts`), never the top of a
+   category: the Pull requests page's gear opens Following → Pull requests, and in its Stats view Following → PR
+   statistics (`PRS_SETTINGS`, `shared/settings-nav.ts`, each an id in the settings index). 2026-12-12, the live
+   review: the page's gear landed on Following's top. Guarded by `tests/prs-design.test.ts`.
+428. **One repository for List and Stats** (`one-repository-for-list-and-stats`). The Pull requests page holds one
+   repository for both its views (kept across their screens, `useKept("prs:repo")`), and its header draws the one
+   picker (`RepoMenu`): List's with All, Stats' with the repositories that have stats (Stats reads one at a time;
+   a list filter on a repository without stats shows the default). Embedded, the Stats page draws no picker of its own
+   (`StatsRepoLink`). On desktop Stats keeps the sections column (a press shows that section's list), so switching
+   views never moves the header. 2026-12-12, the live review: List and Stats each had a picker, and the header jumped
+   left on Stats. Guarded by `tests/prs-design.test.ts`.
 
 ## Bugs
 
