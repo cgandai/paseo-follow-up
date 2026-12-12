@@ -13482,12 +13482,14 @@ async function prsMarkdownShots({ shoot, call }) {
  * prs-links (invariants 421, 422): the page's repository filter and a review bot's image links, at 1440, 2560 and the
  * phone, light and dark. The filter: a click opens a menu listing All repositories and each repository, the list stays
  * as it was until a pick, a pick narrows it and Escape closes it; the Stats view's repository picker the same. The
- * links: #2205's two bot comments read as one link each (an image and its words), no raw `[`, `](` or URL. Writes
+ * links: #2205's two bot comments read as one link each (an image and its words), no raw `[`, `](` or URL. The pane
+ * (invariant 423): at 1440 it opens as wide straight away as after Stats then List, its facts column's width. Writes
  * prs-links.json; `--prs-links-before` shoots the same states and checks nothing (main's renders).
  */
 async function prsLinksShots({ shoot, call }) {
   const before = argv.includes("--prs-links-before");
   const results = [];
+  const paneWidths = {};
   const title = "Cache the plan lookup per request";
   const url = (params = {}) => `${ORIGIN.replace(/\/$/, "")}/h/${SERVER_ID}/plugin/follow-up/surface/prs?${new URLSearchParams({ ...Object.fromEntries(Object.entries(params).map(([k, v]) => [`param.${k}`, v])), "param.n": String(Date.now()) })}`;
   const visible = l => l.filter({ visible: true }).first();
@@ -13543,6 +13545,19 @@ async function prsLinksShots({ shoot, call }) {
       await button.click(); await page.waitForTimeout(500);
       const items = await menuItems(page);
       results.push({ shot: `prs-links-stats-${size}-${theme}`, items, ok: before || (items.some(i => i.startsWith("example/app")) && items.length >= 2) });
+    });
+    // The pane's width (invariant 423): straight to a row, and Stats then List then the row, in the same window.
+    if (size === "1440") for (const via of ["direct", "stats"]) await shoot(`prs-links-pane-${via}-${size}-${theme}`, vp, theme, async page => {
+      await page.setViewportSize(vp); await openHome(page); await page.goto(url(via === "stats" ? { view: "stats" } : {}));
+      if (via === "stats") {
+        await visible(page.getByRole("tab", { name: "Stats" })).waitFor({ timeout: 60_000 }); await page.waitForTimeout(800);
+        await visible(page.getByRole("tab", { name: "List" })).click();
+      }
+      await visible(page.getByRole("button", { name: new RegExp(title) })).click();
+      await visible(page.getByTestId("follow-up-prs-split-side")).waitFor({ timeout: 60_000 }); await page.waitForTimeout(800);
+      const w = await page.evaluate(() => { const side = [...document.querySelectorAll('[data-testid="follow-up-prs-split-side"]')].find(el => el.getBoundingClientRect().width > 0); const split = side?.parentElement; return { side: Math.round(side?.getBoundingClientRect().width ?? 0), total: Math.round(split?.getBoundingClientRect().width ?? 0) }; });
+      paneWidths[`${via}-${theme}`] = w;
+      results.push({ shot: `prs-links-pane-${via}-${size}-${theme}`, ...w, ok: before || (w.side >= 700 && (via === "direct" || Math.abs(w.side - paneWidths[`direct-${theme}`].side) <= 2)) });
     });
     // The bot's two links in #2205's Conversation.
     await shoot(`prs-links-bot-${size}-${theme}`, vp, theme, async page => {

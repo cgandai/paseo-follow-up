@@ -1,4 +1,7 @@
-// Invariants 421 (`a-chevron-opens-its-list`) and 422 (`a-link-holds-any-words`), 2026-12-12. Invented text only.
+// Invariants 421 (`a-chevron-opens-its-list`), 422 (`a-link-holds-any-words`) and 423
+// (`a-default-split-follows-its-width`), 2026-12-12. Invented text only.
+// 423: the Pull requests pane opened at 559 px or 722 px in the same 1440 window, depending on how the page was
+// reached: its default share jumped from 0.5 to 0.65 at 1100 px and was read from a width measured outside the split.
 // 421: the Pull requests page's repository filter drew a folder, its value and a chevron, but each press stepped to the
 // next repository instead of opening a list. A control drawn with a chevron opens its list; a pick changes the value.
 // 422: a review bot's link whose words are an image and a label over several lines (`[`, newline, image, words,
@@ -110,6 +113,33 @@ test("a-link-holds-any-words: RichText draws the bot's link as one link: the ima
   assert.ok(links.length >= 1, "a link");
   assert.ok(links.every(l => /Fix All in Editor/.test(String(l.props.accessibilityLabel))), "each part of it is named by its words");
   assert.equal(r.root.findAll(n => n.props.accessibilityRole === "button" && /View image/.test(String(n.props.accessibilityLabel))).length, 0, "a linked image is no thumbnail");
+});
+
+test("a-link-holds-any-words: a badge link on one line acts as the link, never as its image", async () => {
+  const opened: string[] = [];
+  const r = await render(ce(RichText as never, { markdown: colors, onOpenLink: (u: string) => opened.push(u) } as never, `[![x](${BADGE}) View the run](https://ci.example.com/runs/88)`));
+  const labels = r.root.findAll(n => typeof n.type === "string" && n.props.accessibilityRole === "link").map(n => String(n.props.accessibilityLabel));
+  assert.ok(labels.length >= 1 && labels.every(l => l === "Open View the run"), JSON.stringify(labels));
+  assert.ok(!labels.some(l => /^Open image/.test(l)), "the image doesn't open itself");
+});
+
+// ---------- 423: the pane's default width follows the split's width ----------
+
+test("a-default-split-follows-its-width: the default share is continuous and read from the split's own width", async () => {
+  const { wideSideFraction, sideWidth } = await import("../shared/split");
+  const f = (w: number) => wideSideFraction(w, 722, 380, [0.5, 0.7]);
+  // No cliff: a pixel of width never moves the pane by more than a few px, across every desktop page width.
+  for (let w = 760; w < 2600; w++) assert.ok(Math.abs(sideWidth(f(w + 1), w + 1, 360, 380) - sideWidth(f(w), w, 360, 380)) <= 2, `${w} → ${w + 1}`);
+  assert.equal(sideWidth(f(1118), 1118, 360, 380), 722, "a 1440 window's page: the facts column fits");
+  assert.equal(sideWidth(f(1090), 1090, 360, 380), 710, "just under the old 1100 cliff: no drop to half");
+  assert.equal(f(2400), 0.5, "wide pages keep half");
+  const { ResizableSplit } = await import("../client/split");
+  const r = await render(ce(ResizableSplit as never, { theme, main: null, side: null, fraction: undefined, defaultFraction: f, minSide: 360, minMain: 380, range: [0.3, 0.75], onCommit: () => undefined, label: "Resize", testID: "split" } as never));
+  const side = () => r.root.findAll(n => typeof n.type === "string" && n.props.testID === "split-side")[0]!;
+  const layout = async (width: number) => { const box = r.root.findAll(n => typeof n.type === "string" && n.props.testID === "split")[0]!; await act(async () => { (box.props.onLayout as (e: unknown) => void)({ nativeEvent: { layout: { width, height: 800 } } }); }); };
+  const widthOf = () => (side().props.style as { width: number }).width;
+  await layout(1118); assert.equal(widthOf(), 722, "the split's measured width decides, not one read before it");
+  await layout(1300); assert.equal(widthOf(), sideWidth(f(1300), 1300, 360, 380), "and again when it changes");
 });
 
 // ---------- 421: a chevron opens its list ----------

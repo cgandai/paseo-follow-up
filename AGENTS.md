@@ -4953,7 +4953,16 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `*Made by **Name***` is italic around bold and `***x** y*` bold inside italic, for `*` and `_` alike; nesting past
    `EMPHASIS_DEPTH` reads as typed and a parse memoises per position, so unclosed markers stay linear. 2026-12-12, the
    developer on a review bot's comment: the page showed the raw `[`, the image and words, then `](` and the whole URL;
-   the same review found a footer's `*… **Word***` drawn as italic then a raw `*Word***`. Guarded by `tests/prs-filter-links.test.ts`
+   the same review found a footer's `*… **Word***` drawn as italic then a raw `*Word***`. A link's image acts as the link:
+   `[![x](img) View the run](url)` opens `url` and is named by its words, never "Open image".
+423. **A default split follows its width** (`a-default-split-follows-its-width`). A split's default share is read from
+   its own measured width (`ResizableSplit`'s `defaultFraction` may be a function of it, recomputed as the width
+   changes, until a drag), never a width measured elsewhere or once at mount, and it is continuous in that width: the
+   Pull requests pane wants its facts column (`wideSideFraction`, `shared/split.ts`: `WIDE_PANE` while the list
+   keeps 380 px, between half and 0.7), so a few px of window never move it by a hundred. 2026-12-12, the live review:
+   in one 1440 window the pane opened at 559 px straight away and at 722 px after Stats then List, the old default
+   jumping from 0.5 to 0.65 at 1100 px with the page about 1120 wide. Guarded by `tests/prs-filter-links.test.ts` and
+   `scripts/screenshots.mjs --only prs-links` (both ways in, one width). Guarded by `tests/prs-filter-links.test.ts`
    and `scripts/screenshots.mjs --only prs-links`.
 
 ## Bugs

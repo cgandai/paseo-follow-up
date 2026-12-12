@@ -1,1 +1,1 @@
-- Pull requests: the repository filter opens a list to pick from, and review bots' comments read right: a button link (an image and words over lines) is one link, and bold inside italic shows no stray asterisks.
+- Pull requests: the repository filter opens a list, the side pane opens at one width however you got there, and review bots' links and bold-in-italic text read as GitHub shows them.
