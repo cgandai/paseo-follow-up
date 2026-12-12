@@ -9890,8 +9890,8 @@ async function sidebarRowsShots({ shoot: shootAny, call, seeded, empty }) {
 /**
  * sidebar-mark (invariant 429, follow-ups-rows-carry-its-mark): the sidebar's top rows with Follow-up's mark on Catch up,
  * Dispatch and Pull requests, at 1024, 1440, 2560 and a phone's drawer, plus Catch up open (its row lit), light and dark.
- * `--mark-tag <before|end|corner>` names the frames (sm-<tag>-...): `before` runs on main's client with this script
- * copied in; `corner` on a build with ROW_MARK set to "corner". Paseo's History, Search and Schedules rows are off first.
+ * `--mark-tag <before|end>` names the frames (sm-<tag>-...): `before` runs on main's client with this script copied
+ * in. Paseo's History, Search and Schedules rows are off first.
  */
 async function sidebarMarkShots({ shoot: shootAny, call, seeded }) {
   const tag = arg("--mark-tag", "end");
