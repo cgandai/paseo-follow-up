@@ -13498,7 +13498,19 @@ async function prsLinksShots({ shoot, call }) {
   const rowsShown = page => page.evaluate(() => [...document.querySelectorAll("[data-pr-key]")].filter(el => el.getBoundingClientRect().width > 0).map(el => el.getAttribute("data-pr-key")));
   const menuItems = page => page.evaluate(() => [...document.querySelectorAll('[role="menu"] [role="menuitem"], [role="dialog"] [role="button"]')].filter(el => el.getBoundingClientRect().width > 0).map(el => el.innerText.trim()));
   const overflow = page => page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
-  const SIZES = [["1440", { width: 1440, height: 900 }], ["2560", { width: 2560, height: 1440 }], ["phone", PHONE]];
+  const SIZES = [["1440", { width: 1440, height: 900 }], ["1920", { width: 1920, height: 1080 }], ["2560", { width: 2560, height: 1440 }], ["phone", PHONE]];
+  // The pane's default (invariant 423, `prPaneFraction`): half the page, the wide pane (722) while the list keeps 560.
+  const curve = total => Math.round(total * Math.min(0.7, Math.max(0.5, Math.min(722, total - 560) / total)));
+  // What the list and the pane draw with the pane open: titles cut, rows without their +/- (the Changes facts), and
+  // the description's table stacked into per-row cards ("Row 1") instead of a grid.
+  const fit = page => page.evaluate(() => {
+    const rows = [...document.querySelectorAll("[data-pr-key]")].filter(el => el.getBoundingClientRect().width > 0);
+    const cut = rows.filter(r => [...r.querySelectorAll("*")].some(el => el.childElementCount === 0 && el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).textOverflow === "ellipsis")).map(r => r.getAttribute("data-pr-key"));
+    const noChanges = rows.filter(r => !/\+\d+\s*[−-]\d+/.test(r.innerText)).map(r => r.getAttribute("data-pr-key"));
+    const pane = [...document.querySelectorAll('[data-testid="follow-up-pr-pane"]')].find(el => el.getBoundingClientRect().width > 0);
+    const stacked = !!pane && [...pane.querySelectorAll('[aria-label="Row 1"]')].some(el => el.getBoundingClientRect().width > 0);
+    return { rows: rows.length, cut, noChanges, stacked };
+  });
   for (const theme of ["light", "dark"]) for (const [size, vp] of SIZES) {
     const phone = size === "phone";
     // The list's filter, opened.
@@ -13547,7 +13559,7 @@ async function prsLinksShots({ shoot, call }) {
       results.push({ shot: `prs-links-stats-${size}-${theme}`, items, ok: before || (items.some(i => i.startsWith("example/app")) && items.length >= 2) });
     });
     // The pane's width (invariant 423): straight to a row, and Stats then List then the row, in the same window.
-    if (size === "1440") for (const via of ["direct", "stats"]) await shoot(`prs-links-pane-${via}-${size}-${theme}`, vp, theme, async page => {
+    if (!phone) for (const via of ["direct", "stats"]) await shoot(`prs-links-pane-${via}-${size}-${theme}`, vp, theme, async page => {
       await page.setViewportSize(vp); await openHome(page); await page.goto(url(via === "stats" ? { view: "stats" } : {}));
       if (via === "stats") {
         await visible(page.getByRole("tab", { name: "Stats" })).waitFor({ timeout: 60_000 }); await page.waitForTimeout(800);
@@ -13557,7 +13569,11 @@ async function prsLinksShots({ shoot, call }) {
       await visible(page.getByTestId("follow-up-prs-split-side")).waitFor({ timeout: 60_000 }); await page.waitForTimeout(800);
       const w = await page.evaluate(() => { const side = [...document.querySelectorAll('[data-testid="follow-up-prs-split-side"]')].find(el => el.getBoundingClientRect().width > 0); const split = side?.parentElement; return { side: Math.round(side?.getBoundingClientRect().width ?? 0), total: Math.round(split?.getBoundingClientRect().width ?? 0) }; });
       paneWidths[`${via}-${theme}-${w.total}`] = w;
-      results.push({ shot: `prs-links-pane-${via}-${size}-${theme}`, ...w, ok: before || (w.side >= 700 && (via === "direct" || Math.abs(w.side - (paneWidths[`direct-${theme}-${w.total}`]?.side ?? -99)) <= 2)) });
+      // At a 1440 window the list keeps its titles and row facts and the description's table stays a grid.
+      const f = size === "1440" && w.total < 1300 ? await fit(page) : null;
+      const fits = !f || (!f.cut.length && !f.noChanges.length && !f.stacked);
+      results.push({ shot: `prs-links-pane-${via}-${size}-${theme}`, ...w, want: curve(w.total), ...(f ? { fit: f } : {}),
+        ok: before || (Math.abs(w.side - curve(w.total)) <= 2 && fits && (via === "direct" || Math.abs(w.side - (paneWidths[`direct-${theme}-${w.total}`]?.side ?? -99)) <= 2)) });
     });
     // The bot's two links in #2205's Conversation.
     await shoot(`prs-links-bot-${size}-${theme}`, vp, theme, async page => {
