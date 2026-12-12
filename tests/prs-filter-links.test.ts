@@ -1,5 +1,5 @@
 // Invariants 421 (`a-chevron-opens-its-list`), 422 (`a-link-holds-any-words`) and 423
-// (`a-default-split-follows-its-width`), 424 (`a-block-has-content`), 429 (`a-table-head-keeps-its-words`), 2026-12-12. Invented text only.
+// (`a-default-split-follows-its-width`), 424 (`a-block-has-content`), 430 (`a-table-head-keeps-its-words`), 2026-12-12. Invented text only.
 // 424: a PR waiting on the developer's review drew a bare STATUS head in the pane with nothing under it.
 // 423: the Pull requests pane opened at 559 px or 722 px in the same 1440 window, depending on how the page was
 // reached: its default share jumped from 0.5 to 0.65 at 1100 px and was read from a width measured outside the split.
@@ -212,7 +212,7 @@ test("a-block-has-content: a side-column block with no content draws no bare hea
   assert.match(src, /const statusLines = glyphs\.length > 0 && </);
 });
 
-// ---------- 429: a table's head never breaks inside a word ----------
+// ---------- 430: a table's head never breaks inside a word ----------
 // 2026-12-12, the live review at 1920: the description's table drew its last head as "Chang" over "e". Column shares
 // came from character counts, so a short column's share could fall under its bold head word's width.
 // A conservative ruler for a bold word (wider than the drawn glyphs), independent of the code under test.

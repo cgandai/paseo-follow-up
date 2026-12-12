@@ -13511,7 +13511,7 @@ async function prsLinksShots({ shoot, call }) {
     const stacked = !!pane && [...pane.querySelectorAll('[aria-label="Row 1"]')].some(el => el.getBoundingClientRect().width > 0);
     return { rows: rows.length, cut, noChanges, stacked };
   });
-  // Invariant 429: the description's table head words that break across lines (a grid's head cell narrower than a word).
+  // Invariant 430: the description's table head words that break across lines (a grid's head cell narrower than a word).
   const headBreaks = page => page.evaluate(() => {
     const pane = [...document.querySelectorAll('[data-testid="follow-up-pr-pane"]')].find(el => el.getBoundingClientRect().width > 0);
     const out = [];
