@@ -7,7 +7,7 @@ import { linkify, type NumberedPr } from "../shared/links";
 import { highlightRuns, type Range } from "../shared/search";
 import { withAlpha, type Colors } from "./theme";
 import { notice } from "./toast-store";
-import { FILE_LINK, hasImage, imageAt, looksLikeMarkdown, parseMarkdown, tableFits, taskGlyph, type MdAlign, type MdBlock, type MdSpan } from "../shared/markdown";
+import { FILE_LINK, hasImage, imageAt, looksLikeMarkdown, ownImage, parseMarkdown, tableFits, taskGlyph, type MdAlign, type MdBlock, type MdSpan } from "../shared/markdown";
 import { ImageChip, TextImage } from "./text-image";
 
 /** A search hit's words: the hit colour, semibold, on a light warning tint (Home's rows, the sidebar filter, section search). */
@@ -210,6 +210,15 @@ function Spans({ spans, colors: c, linkColor, prs, open, style, plain, mark }: {
   const around = words.fontSize;
   const codeSize = typeof around === "number" ? Math.max(11, Math.round(around * 0.9)) : 12;
   return <>{spans.map((s, i) => {
+    if (s.image && s.url) {
+      // An image inside a link (a review bot's "Fix in …" button, a README badge) is part of the link's words
+      // (invariant 422): a link-coloured image glyph, then the link's own words; its alt shows only when the link has
+      // no other words, and names the link for a reader either way.
+      const said = spans.filter(x => x.url === s.url && !x.image).map(x => x.text).join("").trim();
+      const glyph = <Icon name="Image" size={Math.max(11, (typeof words.fontSize === "number" ? words.fontSize : 13) - 1)} color={linkColor ?? c?.foreground ?? "#888888"} />;
+      if (plain) return <Text key={i} style={words}>{said ? "" : s.text}</Text>;
+      return <LinkRun key={i} url={s.url} label={`Open ${said || s.text}`} linkColor={linkColor} open={open}>{glyph}{said ? "" : ` ${s.text}`}</LinkRun>;
+    }
     if (s.image) return <ImageChip key={i} alt={s.text} src={s.image} colors={c} linkColor={linkColor} open={plain ? undefined : open} style={words} />;
     const look: TextStyle = {
       // A one-line row's code keeps regular weight: semibold on a tint reads as a search hit there (hitStyle).
@@ -223,7 +232,7 @@ function Spans({ spans, colors: c, linkColor, prs, open, style, plain, mark }: {
       ? <Text key={i} style={[look, { fontFamily: monoFamily, fontSize: codeSize }]}>{shown}</Text>
       : <FileRun key={i} file={s.file} colors={c} codeSize={codeSize} style={look}>{shown}</FileRun>;
     if (plain) return Object.keys(look).length || mark ? <Text key={i} style={look}>{shown}</Text> : s.text;
-    if (s.url) return <Text key={i} style={look}><LinkRun url={s.url} linkColor={linkColor} open={open}>{s.text}</LinkRun></Text>;
+    if (s.url) { const all = spans.filter(x => x.url === s.url && !x.image).map(x => x.text).join("").trim(); return <Text key={i} style={look}><LinkRun url={s.url} label={spans.some(x => x.url === s.url && x.image) ? `Open ${all}` : undefined} linkColor={linkColor} open={open}>{s.text}</LinkRun></Text>; }
     const runs = s.code ? [{ text: s.text } as { text: string; url?: string; label?: string }] : linkify(s.text, prs);
     if (!runs.some(r => r.url)) return Object.keys(look).length || mark ? <Text key={i} style={look}>{shown}</Text> : s.text;
     return <Text key={i} style={look}>{runs.map((r, j) => r.url ? <LinkRun key={j} url={r.url} label={r.label ?? `Open ${r.text}`} linkColor={linkColor} open={open}>{r.text}</LinkRun> : r.text)}</Text>;
@@ -235,10 +244,10 @@ function Spans({ spans, colors: c, linkColor, prs, open, style, plain, mark }: {
  * on its own line between them. Without one, null: the caller keeps its one <Text>.
  */
 function SpanBlock({ spans, textStyle, numberOfLines, ...p }: { spans: MdSpan[]; textStyle: StyleProp<TextStyle>; numberOfLines?: number } & MdProps) {
-  if (!p.thumbs || !spans.some(s => s.image)) return null;
+  if (!p.thumbs || !spans.some(ownImage)) return null;
   const groups: (MdSpan[] | MdSpan)[] = [];
   for (const s of spans) {
-    if (s.image) groups.push(s);
+    if (ownImage(s)) groups.push(s);
     else { const last = groups[groups.length - 1]; if (Array.isArray(last)) last.push(s); else groups.push([s]); }
   }
   return <View style={{ gap: 6, minWidth: 0, flex: 1, alignSelf: "stretch" }}>{groups.map((g, i) => Array.isArray(g)
@@ -301,7 +310,7 @@ function flatSpans(blocks: MdBlock[], sep: string): MdSpan[] {
 function MarkdownText({ source, numberOfLines, ...p }: { source: string; numberOfLines?: number } & MdProps) {
   const blocks = parseMarkdown(source);
   // One paragraph stays one <Text>, so it sits inline like plain RichText and clamps exactly.
-  if (blocks.length === 1 && blocks[0]!.kind === "paragraph" && !(p.thumbs && blocks[0]!.spans.some(s => s.image))) {
+  if (blocks.length === 1 && blocks[0]!.kind === "paragraph" && !(p.thumbs && blocks[0]!.spans.some(ownImage))) {
     return <Text style={[p.style, wrap]} numberOfLines={numberOfLines} selectable={p.selectable}><Spans spans={blocks[0]!.spans} {...p} /></Text>;
   }
   // Several blocks: the caller's layout goes on this box once, and only its text style reaches the blocks inside.
@@ -315,7 +324,7 @@ const spanText = (spans: MdSpan[]) => spans.map(s => s.text).join("");
  * Lines a span list takes: its words. A thumbnail is drawn outside the budget, never cut, so a clamped message shows
  * its image whole and never a "…" that only stands for the image (shared/turn-clamp.ts overflows counts the same).
  */
-const spanLines = (spans: MdSpan[], thumbs?: boolean) => { const words = spans.filter(s => !(thumbs && s.image)); return words.some(s => s.text.trim()) || !thumbs ? lines(spanText(words)) : 0; };
+const spanLines = (spans: MdSpan[], thumbs?: boolean) => { const words = spans.filter(s => !(thumbs && ownImage(s))); return words.some(s => s.text.trim()) || !thumbs ? lines(spanText(words)) : 0; };
 
 /**
  * Blocks until `budget` lines are spent (estimated, CHARS_PER_LINE); a block that would pass it is cut to what's left

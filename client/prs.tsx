@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { markPrsShown, notePrsNoun, PRS_KEY } from "./prs-entry";
 import { useFeatureOn } from "./features";
 import { Pressable, Text } from "./text";
+import { RepoMenu } from "./repo-menu";
 import { Button, errorText, IconButton, SubmitScope, bottomInset, text, focusRing, rowDomId, useNow, type Theme } from "./kit";
 import { focusRow, useListKeys } from "./list-keys";
 import { KeysSheet } from "./catch-up";
@@ -468,14 +469,8 @@ function PageHeader({ ctx, view, meta, warn, repo, onRepo, deps, selecting, onSe
   const { theme, compact, inbox } = ctx; const c = theme.colors; const t = text(c, compact);
   const noun = inbox.noun.Many;
   const repos = inbox.repos;
-  // The picker steps through All and each repository (a menu comes with custom sections' editor).
-  const nextRepo = () => { const i = repo ? repos.indexOf(repo) : -1; onRepo(i + 1 < repos.length ? repos[i + 1]! : null); };
-  const picker = repos.length > 1 && <Pressable accessibilityRole="button" accessibilityLabel={`Repository: ${repo ?? "All repositories"}`} onPress={nextRepo}
-    style={state => ({ ...focusRing(focused(state), c), flexDirection: "row", alignItems: "center", gap: 6, minHeight: compact ? 44 : 30, paddingHorizontal: 10, borderRadius: 6, borderWidth: 1, borderColor: c.border, backgroundColor: hovered(state) ? c.surface1 : "transparent" })}>
-    <Icon name="Folder" size={13} color={c.foregroundMuted} />
-    <Text style={t.body}>{repo ?? "All repositories"}</Text>
-    <Icon name="ChevronDown" size={12} color={c.foregroundMuted} />
-  </Pressable>;
+  // A menu of All and each repository (invariant 421): a press opens it, only a pick filters.
+  const picker = repos.length > 1 && <RepoMenu theme={theme} compact={compact} value={repo} all="All repositories" choices={repos.map(value => ({ value }))} onPick={onRepo} />;
   const metaText = <Text numberOfLines={1} style={[t.meta, { flexShrink: 1 }, warn ? { color: warnInk(c) } : null]}>{meta}</Text>;
   const sw = <ViewSwitch theme={theme} compact={compact} view={view} onView={deps.onView} />;
   if (compact) return <View style={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: 6, gap: 8 }}>

@@ -13,6 +13,7 @@ import type { PrStatsOutput } from "../shared/pr-stats-settings";
 import { refOf } from "../shared/forge";
 import { Button, errorText, IconButton, PrLinkButton, space, text, useNow, type Theme } from "./kit";
 import { PrStatsSettings } from "./pr-stats-settings";
+import { RepoMenu } from "./repo-menu";
 import { Pressable, Text } from "./text";
 import { withAlpha } from "./theme";
 import { Disc } from "./pr-detail";
@@ -166,32 +167,16 @@ export function Leaderboard({ theme, compact, out, now, period, sort, onSort, on
   </View>;
 }
 
-/** The repository on screen; with more than one, a chip opening the list. */
+/** The repository on screen; with more than one, the page's repository menu (invariant 421, `RepoMenu`). */
 function RepoPicker({ theme, compact, out, onRepo }: { theme: Theme; compact: boolean; out: PrStatsOutput; onRepo: (r: string) => void }) {
   const c = theme.colors; const t = text(c, compact);
-  const [open, setOpen] = useState(false);
-  const many = out.repos.length > 1;
-  const chip = <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+  const paused = (r: string) => out.repos.find(x => x.repo === r)?.state === "paused" ? "paused" : undefined;
+  if (out.repos.length <= 1) return <View style={{ minHeight: compact ? 44 : 32, justifyContent: "center" }}><View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
     <Icon name="BookMarked" size={compact ? 16 : 14} color={c.foregroundMuted} />
     <Text style={[t.label]}>{out.repo}</Text>
-    {out.repos.find(r => r.repo === out.repo)?.state === "paused" && <Text style={t.meta}>paused</Text>}
-    {many && <Icon name="ChevronDown" size={14} color={c.foregroundMuted} />}
-  </View>;
-  if (!many) return <View style={{ minHeight: compact ? 44 : 32, justifyContent: "center" }}>{chip}</View>;
-  return <>
-    <Pressable accessibilityRole="button" accessibilityLabel={`Repository ${out.repo}, change`} onPress={() => setOpen(true)}
-      style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({ minHeight: compact ? 44 : 32, paddingHorizontal: 10, borderRadius: 8, justifyContent: "center", alignSelf: "flex-start", borderWidth: 1, borderColor: c.border, backgroundColor: pressed || hovered ? c.surface2 : c.surface1 })}>{chip}</Pressable>
-    {open && <Modal title="Repository" open onOpenChange={next => { if (!next) setOpen(false); }}>
-      <Modal.Content contentContainerStyle={{ padding: compact ? 8 : 12 }}>
-        {out.repos.map(r => <Pressable key={r.repo} accessibilityRole="button" accessibilityState={{ selected: r.repo === out.repo }} onPress={() => { setOpen(false); onRepo(r.repo); }}
-          style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({ minHeight: 44, paddingHorizontal: 12, borderRadius: 8, flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: pressed || hovered ? c.surface2 : "transparent" })}>
-          <Text style={[t.body, { flex: 1 }]}>{r.repo}</Text>
-          {r.state === "paused" && <Text style={t.meta}>paused</Text>}
-          {r.repo === out.repo && <Icon name="Check" size={14} color={c.foreground} />}
-        </Pressable>)}
-      </Modal.Content>
-    </Modal>}
-  </>;
+    {!!out.repo && paused(out.repo) && <Text style={t.meta}>paused</Text>}
+  </View></View>;
+  return <RepoMenu theme={theme} compact={compact} icon="BookMarked" value={out.repo ?? null} choices={out.repos.map(r => ({ value: r.repo, note: paused(r.repo) }))} onPick={r => { if (r) onRepo(r); }} />;
 }
 
 /** A row of choices, one selected (radio semantics). */
@@ -287,7 +272,7 @@ function PhoneTable({ theme, rows, max, sort, onSort, onPerson }: { theme: Theme
   return <View style={{ borderWidth: 1, borderColor: c.border, borderRadius: 12, backgroundColor: c.surface1, overflow: "hidden" }}>
     <View style={{ flexDirection: "row", alignItems: "center", paddingLeft: 16, paddingRight: 8, minHeight: 52, borderBottomWidth: 1, borderBottomColor: c.border }}>
       <Text style={[t.meta, { flex: 1 }]}>Sorted by</Text>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Sorted by ${col.long}, change`} onPress={() => setOpen(true)}
+      <Pressable accessibilityRole="button" accessibilityLabel={`Sorted by ${col.long}, change`} aria-expanded={open} accessibilityState={{ expanded: open }} onPress={() => setOpen(true)}
         style={({ pressed }: { pressed: boolean }) => ({ minHeight: 44, paddingHorizontal: 10, borderRadius: 8, flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: pressed ? c.surface2 : "transparent" })}>
         <Text style={t.label}>{col.long}</Text><Icon name="ChevronDown" size={14} color={c.foregroundMuted} />
       </Pressable>

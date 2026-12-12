@@ -1,0 +1,153 @@
+// Invariants 421 (`a-chevron-opens-its-list`) and 422 (`a-link-holds-any-words`), 2026-12-12. Invented text only.
+// 421: the Pull requests page's repository filter drew a folder, its value and a chevron, but each press stepped to the
+// next repository instead of opening a list. A control drawn with a chevron opens its list; a pick changes the value.
+// 422: a review bot's link whose words are an image and a label over several lines (`[`, newline, image, words,
+// newline, `](url)`) read as raw marks: the link's words could hold neither a `[` nor a `]`, so the image inside broke it.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile, readdir } from "node:fs/promises";
+import { join } from "node:path";
+import { register } from "node:module";
+import { createElement as ce } from "react";
+import { parseInline, parseMarkdown, type MdSpan } from "../shared/markdown";
+import { bodyMarkdown } from "../shared/pr-inbox";
+import { inline } from "../shared/card-md";
+
+const URL_ = "https://review-bot.example.com/open?action=fix-all&repo=example%2Fapp&pr=4107&token=c2FtcGxl";
+const BADGE = "https://review-bot.example.com/badges/fix-all.svg";
+const spansOf = (md: string): MdSpan[] => parseMarkdown(md).flatMap(b => b.kind === "paragraph" ? b.spans : b.kind === "list" ? b.items.flatMap(i => i.spans) : []);
+const raw = (spans: MdSpan[]) => spans.filter(s => !s.url && /\[|\]\(|review-bot\.example\.com/.test(s.text)).map(s => s.text);
+
+// ---------- 422: the parser ----------
+
+test("a-link-holds-any-words: an image and words over several lines are one link", () => {
+  const md = `Found 1 issue.\n\n[\n![Fix All in Editor](${BADGE}) Fix All in Editor\n](${URL_})`;
+  const link = spansOf(md).filter(s => s.url === URL_);
+  assert.deepEqual(raw(spansOf(md)), [], "no raw [, ]( or URL left as words");
+  assert.equal(link.length, 2, "the image and its words, both inside the link");
+  assert.deepEqual(link[0], { text: "Fix All in Editor", url: URL_, image: BADGE });
+  assert.equal(link[1]!.text, " Fix All in Editor", "the line breaks around the words read as nothing at the ends");
+});
+
+test("a-link-holds-any-words: the <img> tag form, as a PR body or comment carries it", () => {
+  const md = bodyMarkdown(`\`plan\` can be undefined here.\n\n[\n<img alt="Fix in Editor" src="${BADGE}" width="120" height="28"> Fix in Editor\n](${URL_})`);
+  const spans = spansOf(md);
+  assert.deepEqual(raw(spans), []);
+  assert.ok(spans.some(s => s.image === BADGE && s.url === URL_), "the image links");
+  assert.ok(spans.some(s => s.text.trim() === "Fix in Editor" && s.url === URL_ && !s.image), "the words link");
+});
+
+test("a-link-holds-any-words: brackets inside a link's words, nested or escaped, and links that wrap mid-words", () => {
+  assert.deepEqual(parseInline("see [the [draft] notes](https://example.com/n)"), [{ text: "see " }, { text: "the [draft] notes", url: "https://example.com/n" }]);
+  assert.deepEqual(parseInline("[a \\] b](https://example.com/b)"), [{ text: "a ] b", url: "https://example.com/b" }]);
+  assert.deepEqual(parseMarkdown("Read [the\nlong guide](https://example.com/g) first.")[0], { kind: "paragraph", spans: [{ text: "Read " }, { text: "the long guide", url: "https://example.com/g" }, { text: " first." }] });
+  // A badge link on one line, as README badges are written.
+  assert.deepEqual(parseInline(`[![build](${BADGE})](${URL_})`), [{ text: "build", url: URL_, image: BADGE }]);
+});
+
+test("a-link-holds-any-words: what isn't a link still reads as typed, nothing dropped", () => {
+  for (const s of ["[ not closed ![i](https://example.com/i.png) words", "a ] stray", "[x] then [y](javascript:alert(1))", "[a [b](https://example.com/b)"]) {
+    const spans = parseInline(s);
+    assert.ok(!spans.some(x => x.url?.startsWith("javascript")), s);
+    const words = spans.map(x => x.text).join("");
+    for (const w of s.replace(/!\[i\]\([^)]*\)/, "i").split(/[\s[\]()!]+/).filter(w => w && !w.startsWith("https") && !w.startsWith("example") && !w.startsWith("javascript") && !w.startsWith("alert")))
+      assert.ok(words.includes(w), `${s}: "${w}" kept in ${JSON.stringify(spans)}`);
+  }
+  // An unclosed bracket before a real link doesn't swallow it.
+  assert.deepEqual(parseInline("[a [b](https://example.com/b)").filter(x => x.url), [{ text: "b", url: "https://example.com/b" }]);
+  // A link across a blank line is two paragraphs, as GitHub reads it.
+  assert.equal(parseMarkdown(`[\n\nwords](${URL_})`).length, 2);
+});
+
+test("a-link-holds-any-words: a wrapped list item keeps its image link", () => {
+  const items = parseMarkdown(`- [![Fix](${BADGE}) Fix](${URL_})\n  and more words`).flatMap(b => b.kind === "list" ? b.items : []);
+  assert.equal(items.length, 1);
+  assert.ok(items[0]!.spans.some(s => s.image === BADGE && s.url === URL_), JSON.stringify(items[0]!.spans));
+  assert.ok(items[0]!.spans.some(s => s.text.includes("and more words")));
+});
+
+test("a-link-holds-any-words: a card's inline runs read a linked image as its link", () => {
+  const runs = inline(`[![Fix](${BADGE}) Fix now](${URL_})`);
+  assert.ok(runs.length > 0 && runs.every(r => r.url === URL_), JSON.stringify(runs));
+});
+
+test("a-link-holds-any-words: nested emphasis reads as GitHub reads it (bold in italic, italic in bold, *** and ___ runs)", () => {
+  const table: [string, { text: string; bold?: true; italic?: true }[]][] = [
+    ["Made with *help from **Quill***", [{ text: "Made with " }, { text: "help from ", italic: true }, { text: "Quill", bold: true, italic: true }]],
+    ["**bold *italic* bold**", [{ text: "bold ", bold: true }, { text: "italic", bold: true, italic: true }, { text: " bold", bold: true }]],
+    ["*italic **bold** italic*", [{ text: "italic ", italic: true }, { text: "bold", bold: true, italic: true }, { text: " italic", italic: true }]],
+    ["***both** then italic*", [{ text: "both", bold: true, italic: true }, { text: " then italic", italic: true }]],
+    ["***both***", [{ text: "both", bold: true, italic: true }]],
+    ["_note from __Quill___", [{ text: "note from ", italic: true }, { text: "Quill", bold: true, italic: true }]],
+    ["___both___ and __bold _in_ it__", [{ text: "both", bold: true, italic: true }, { text: " and " }, { text: "bold ", bold: true }, { text: "in", bold: true, italic: true }, { text: " it", bold: true }]],
+    ["**a** and **b**", [{ text: "a", bold: true }, { text: " and " }, { text: "b", bold: true }]],
+  ];
+  for (const [md, want] of table) assert.deepEqual(parseInline(md), want, md);
+  // What doesn't close still reads as typed, and a long run of openers stays fast (one scan each).
+  assert.equal(parseInline("*a **b").map(s => s.text).join(""), "*a **b");
+  const t0 = Date.now(); parseInline("*a ".repeat(3000)); assert.ok(Date.now() - t0 < 1000, "unclosed markers are linear");
+});
+
+// ---------- 422: RichText draws one link, no thumbnail, no raw marks ----------
+
+register("./support/native/hooks.mjs", import.meta.url);
+type Node = { type: unknown; props: Record<string, unknown>; children: (Node | string)[] };
+type Renderer = { root: { findAll(f: (n: Node) => boolean): Node[] }; toJSON(): unknown };
+const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => Renderer; act: (f: () => Promise<void>) => Promise<void> };
+const { RichText } = await import("../client/rich-text");
+const colors = new Proxy({}, { get: () => "#888888" }) as never;
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const textOf = (j: unknown): string => typeof j === "string" ? j : Array.isArray(j) ? j.map(textOf).join("") : j && typeof j === "object" ? ((j as { children?: unknown[] }).children ?? []).map(textOf).join("") : "";
+async function render(el: unknown) { let r: Renderer | undefined; await act(async () => { r = create(el); }); return r!; }
+
+test("a-link-holds-any-words: RichText draws the bot's link as one link: the image's glyph and its words once", async () => {
+  const opened: string[] = [];
+  const r = await render(ce(RichText as never, { markdown: colors, onOpenLink: (u: string) => opened.push(u) } as never, `Found 1 issue.\n\n[\n![Fix All in Editor](${BADGE}) Fix All in Editor\n](${URL_})`));
+  const text = textOf(r.toJSON());
+  assert.ok(!/\]\(|review-bot|^\[/m.test(text), `no raw marks: ${text}`);
+  assert.equal(text.split("Fix All in Editor").length - 1, 1, `the words once (the image's alt names it for a reader, not twice on screen): ${text}`);
+  const links = r.root.findAll(n => n.props.accessibilityRole === "link" && typeof n.type === "string");
+  assert.ok(links.length >= 1, "a link");
+  assert.ok(links.every(l => /Fix All in Editor/.test(String(l.props.accessibilityLabel))), "each part of it is named by its words");
+  assert.equal(r.root.findAll(n => n.props.accessibilityRole === "button" && /View image/.test(String(n.props.accessibilityLabel))).length, 0, "a linked image is no thumbnail");
+});
+
+// ---------- 421: a chevron opens its list ----------
+
+const { RepoMenu } = await import("../client/repo-menu" as string) as { RepoMenu: (p: object) => unknown };
+const theme = { colors, dark: true } as never;
+
+test("a-chevron-opens-its-list: the repository filter opens a menu; only a pick changes the value", async () => {
+  const picks: (string | null)[] = [];
+  const r = await render(ce(RepoMenu as never, { theme, compact: false, value: null, all: "All repositories", choices: [{ value: "example/app" }, { value: "example/web" }], onPick: (v: string | null) => picks.push(v) } as never));
+  const button = () => r.root.findAll(n => n.props.accessibilityRole === "button" && typeof n.props.onPress === "function" && /^Repository: /.test(String(n.props.accessibilityLabel)))[0]!;
+  assert.equal(button().props.accessibilityLabel, "Repository: All repositories");
+  assert.equal((button().props.accessibilityState as { expanded: boolean }).expanded, false);
+  await act(async () => { (button().props.onPress as () => void)(); });
+  assert.deepEqual(picks, [], "opening picks nothing");
+  assert.equal((button().props.accessibilityState as { expanded: boolean }).expanded, true);
+  const items = () => r.root.findAll(n => n.props.accessibilityRole === "menuitem" && typeof n.props.onPress === "function" && typeof n.type === "string");
+  assert.deepEqual(items().map(i => textOf(i)), ["All repositories", "example/app", "example/web"]);
+  assert.deepEqual(items().map(i => (i.props.accessibilityState as { selected?: boolean }).selected), [true, false, false], "the current value is checked");
+  await act(async () => { (items()[2]!.props.onPress as () => void)(); });
+  assert.deepEqual(picks, ["example/web"]);
+  assert.equal(items().length, 0, "a pick closes the menu");
+});
+
+test("a-chevron-opens-its-list: every control drawn with a chevron-down says it expands (no stepper dressed as a menu)", async () => {
+  const dir = join(import.meta.dirname, "..", "client");
+  const bad: string[] = [];
+  for (const f of (await readdir(dir)).filter(f => f.endsWith(".tsx"))) {
+    const src = await readFile(join(dir, f), "utf8");
+    for (const m of src.matchAll(/<Icon name="ChevronDown"/g)) {
+      const opener = src.lastIndexOf("<Pressable", m.index);
+      if (opener < 0) continue;
+      const tag = src.slice(opener, m.index);
+      if (tag.includes("</Pressable>")) continue; // not inside a control: a hint glyph
+      // A fold's chevron is a ternary on its open state (ChevronRight when closed): it says expanded already.
+      if (/accessibilityState=\{[^\n]*expanded|aria-expanded/.test(tag)) continue;
+      bad.push(`client/${f}:${src.slice(0, m.index).split("\n").length}`);
+    }
+  }
+  assert.deepEqual(bad, [], "a chevron-down control opens a list and says whether it is open");
+});
