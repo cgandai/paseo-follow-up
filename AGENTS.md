@@ -4954,7 +4954,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `EMPHASIS_DEPTH` reads as typed and a parse memoises per position, so unclosed markers stay linear. 2026-12-12, the
    developer on a review bot's comment: the page showed the raw `[`, the image and words, then `](` and the whole URL;
    the same review found a footer's `*… **Word***` drawn as italic then a raw `*Word***`. A link's image acts as the link:
-   `[![x](img) View the run](url)` opens `url` and is named by its words, never "Open image".
+   `[![x](img) View the run](url)` opens `url` and is named by its words, never "Open image". Guarded by
+   `tests/prs-filter-links.test.ts` and `scripts/screenshots.mjs --only prs-links`.
 423. **A default split follows its width** (`a-default-split-follows-its-width`). A split's default share is read from
    its own measured width (`ResizableSplit`'s `defaultFraction` may be a function of it, recomputed as the width
    changes, until a drag), never a width measured elsewhere or once at mount, and it is continuous in that width: the
@@ -4962,8 +4963,12 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    keeps 380 px, between half and 0.7), so a few px of window never move it by a hundred. 2026-12-12, the live review:
    in one 1440 window the pane opened at 559 px straight away and at 722 px after Stats then List, the old default
    jumping from 0.5 to 0.65 at 1100 px with the page about 1120 wide. Guarded by `tests/prs-filter-links.test.ts` and
-   `scripts/screenshots.mjs --only prs-links` (both ways in, one width). Guarded by `tests/prs-filter-links.test.ts`
-   and `scripts/screenshots.mjs --only prs-links`.
+   `scripts/screenshots.mjs --only prs-links` (both ways in, one width).
+424. **A block has content** (`a-block-has-content`). A labelled block in the Pull requests pane (`Block`,
+   `client/pr-detail.tsx`) whose children draw nothing (`drawsSomething`: null, false, undefined and "" at any depth)
+   draws nothing, never a bare head; a block's content is null when empty, never an empty wrapper (the Status lines).
+   2026-12-12, the live review: a PR waiting on the developer's review, with no status line and no Merge when ready,
+   showed STATUS with nothing under it. Guarded by `tests/prs-filter-links.test.ts`.
 
 ## Bugs
 
