@@ -13570,11 +13570,18 @@ async function prsLinksShots({ shoot, call }) {
       const s = await page.evaluate(() => {
         const pane = [...document.querySelectorAll('[data-testid="follow-up-pr-pane"]')].find(el => el.getBoundingClientRect().width > 0) ?? document.body;
         const links = [...pane.querySelectorAll("a[href]")].filter(a => a.href.includes("review-bot.example.com/open")).map(a => ({ text: a.innerText.replace(/\s+/g, " ").trim(), label: a.getAttribute("aria-label") }));
-        return { text: pane.innerText, links };
+        // Invariant 424: every block head in the pane has something under it.
+        const bareHeads = [...pane.querySelectorAll('[role="heading"]')].filter(h => h.getBoundingClientRect().width > 0).filter(h => {
+          // A head with an action sits in its own row (head wrapper + action): the block is the row's parent.
+          const head = h.parentElement?.children.length === 1 ? h.parentElement.parentElement : h;
+          const block = head?.parentElement; if (!block || block.firstElementChild !== head) return false;
+          return [...block.children].slice(1).every(x => x.getBoundingClientRect().height < 2);
+        }).map(h => h.innerText);
+        return { text: pane.innerText, links, bareHeads };
       });
       const raw = /\]\(|review-bot\.example\.com\/open|^\[$|\*\*|<sub>/m.test(s.text) || !s.text.includes("the review helper for Review Bot");
-      results.push({ shot: `prs-links-bot-${size}-${theme}`, raw, links: s.links, overflow: await overflow(page),
-        ok: before || (!raw && s.links.length === 2 && s.links.every(l => /Fix (All )?in Editor/.test(`${l.text} ${l.label}`)) && !(await overflow(page))) });
+      results.push({ shot: `prs-links-bot-${size}-${theme}`, raw, links: s.links, bareHeads: s.bareHeads, overflow: await overflow(page),
+        ok: before || (!s.bareHeads.length && !raw && s.links.length === 2 && s.links.every(l => /Fix (All )?in Editor/.test(`${l.text} ${l.label}`)) && !(await overflow(page))) });
     });
   }
   await fs.writeFile(join(out, "prs-links.json"), JSON.stringify(results, null, 2));
