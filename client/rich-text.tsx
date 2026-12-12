@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { Fragment, createContext, useContext, useState, type ReactNode } from "react";
 import { useOpenLink } from "./open-link";
 import { Platform, StyleSheet, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import { Pressable, Text } from "./text";
@@ -209,24 +209,42 @@ function Spans({ spans, colors: c, linkColor, prs, open, style, plain, mark }: {
   const words = textOf(style);
   const around = words.fontSize;
   const codeSize = typeof around === "number" ? Math.max(11, Math.round(around * 0.9)) : 12;
-  return <>{spans.map((s, i) => {
+  const glyph = <Icon name="Image" size={Math.max(11, (typeof words.fontSize === "number" ? words.fontSize : 13) - 1)} color={linkColor ?? c?.foreground ?? "#888888"} />;
+  const lookOf = (s: MdSpan): TextStyle => ({
+    // A one-line row's code keeps regular weight: semibold on a tint reads as a search hit there (hitStyle).
+    ...(s.bold && !(plain && s.code) ? { fontWeight: "600" } : null),
+    ...(s.italic ? { fontStyle: "italic" } : null),
+    ...(s.strike ? { textDecorationLine: "line-through" } : null),
+    ...(s.code ? { fontFamily: monoFamily, fontSize: codeSize, backgroundColor: tintOf(c, 0.16), borderRadius: 3, ...(Platform.OS === "web" ? { paddingHorizontal: 3 } : null) } : null),
+  });
+  // A link holding an image (invariant 422) is one link, one anchor and one tab stop: the image's glyph and every
+  // word that shares its url, each in its own look, never an anchor per span.
+  const drawn: ReactNode[] = [];
+  for (let i = 0; i < spans.length;) {
+    const s = spans[i]!;
+    let k = i; while (s.url && !plain && k < spans.length && spans[k]!.url === s.url) k++;
+    const group = spans.slice(i, k);
+    if (group.some(x => x.image)) {
+      const said = group.filter(x => !x.image).map(x => x.text).join("").replace(/\s+/g, " ").trim();
+      drawn.push(<LinkRun key={i} url={s.url!} label={`Open ${said || group.find(x => x.image)!.text}`} linkColor={linkColor} open={open}>
+        {group.map((x, j) => x.image ? <Fragment key={j}>{glyph}{said ? "" : ` ${x.text}`}</Fragment> : <Text key={j} style={lookOf(x)}>{x.text}</Text>)}
+      </LinkRun>);
+      i = k; continue;
+    }
+    drawn.push(one(s, i)); i++;
+  }
+  return <>{drawn}</>;
+  function one(s: MdSpan, i: number): ReactNode {
     if (s.image && s.url) {
       // An image inside a link (a review bot's "Fix in …" button, a README badge) is part of the link's words
       // (invariant 422): a link-coloured image glyph, then the link's own words; its alt shows only when the link has
       // no other words, and names the link for a reader either way.
+      // Plain (a one-line row): the link's words stand for it; its alt only when it has none.
       const said = spans.filter(x => x.url === s.url && !x.image).map(x => x.text).join("").trim();
-      const glyph = <Icon name="Image" size={Math.max(11, (typeof words.fontSize === "number" ? words.fontSize : 13) - 1)} color={linkColor ?? c?.foreground ?? "#888888"} />;
-      if (plain) return <Text key={i} style={words}>{said ? "" : s.text}</Text>;
-      return <LinkRun key={i} url={s.url} label={`Open ${said || s.text}`} linkColor={linkColor} open={open}>{glyph}{said ? "" : ` ${s.text}`}</LinkRun>;
+      return <Text key={i} style={words}>{said ? "" : s.text}</Text>;
     }
     if (s.image) return <ImageChip key={i} alt={s.text} src={s.image} colors={c} linkColor={linkColor} open={plain ? undefined : open} style={words} />;
-    const look: TextStyle = {
-      // A one-line row's code keeps regular weight: semibold on a tint reads as a search hit there (hitStyle).
-      ...(s.bold && !(plain && s.code) ? { fontWeight: "600" } : null),
-      ...(s.italic ? { fontStyle: "italic" } : null),
-      ...(s.strike ? { textDecorationLine: "line-through" } : null),
-      ...(s.code ? { fontFamily: monoFamily, fontSize: codeSize, backgroundColor: tintOf(c, 0.16), borderRadius: 3, ...(Platform.OS === "web" ? { paddingHorizontal: 3 } : null) } : null),
-    };
+    const look = lookOf(s);
     const shown = mark ? mark(s.text, i) : s.text;
     if (s.file) return plain
       ? <Text key={i} style={[look, { fontFamily: monoFamily, fontSize: codeSize }]}>{shown}</Text>
@@ -236,7 +254,7 @@ function Spans({ spans, colors: c, linkColor, prs, open, style, plain, mark }: {
     const runs = s.code ? [{ text: s.text } as { text: string; url?: string; label?: string }] : linkify(s.text, prs);
     if (!runs.some(r => r.url)) return Object.keys(look).length || mark ? <Text key={i} style={look}>{shown}</Text> : s.text;
     return <Text key={i} style={look}>{runs.map((r, j) => r.url ? <LinkRun key={j} url={r.url} label={r.label ?? `Open ${r.text}`} linkColor={linkColor} open={open}>{r.text}</LinkRun> : r.text)}</Text>;
-  })}</>;
+  }
 }
 
 /**

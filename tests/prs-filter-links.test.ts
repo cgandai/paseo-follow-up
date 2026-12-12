@@ -112,7 +112,7 @@ test("a-link-holds-any-words: RichText draws the bot's link as one link: the ima
   assert.ok(!/\]\(|review-bot|^\[/m.test(text), `no raw marks: ${text}`);
   assert.equal(text.split("Fix All in Editor").length - 1, 1, `the words once (the image's alt names it for a reader, not twice on screen): ${text}`);
   const links = r.root.findAll(n => n.props.accessibilityRole === "link" && typeof n.type === "string");
-  assert.ok(links.length >= 1, "a link");
+  assert.equal(links.length, 1, "one link, one anchor and one tab stop: the glyph and the words inside it");
   assert.ok(links.every(l => /Fix All in Editor/.test(String(l.props.accessibilityLabel))), "each part of it is named by its words");
   assert.equal(r.root.findAll(n => n.props.accessibilityRole === "button" && /View image/.test(String(n.props.accessibilityLabel))).length, 0, "a linked image is no thumbnail");
 });
@@ -121,7 +121,7 @@ test("a-link-holds-any-words: a badge link on one line acts as the link, never a
   const opened: string[] = [];
   const r = await render(ce(RichText as never, { markdown: colors, onOpenLink: (u: string) => opened.push(u) } as never, `[![x](${BADGE}) View the run](https://ci.example.com/runs/88)`));
   const labels = r.root.findAll(n => typeof n.type === "string" && n.props.accessibilityRole === "link").map(n => String(n.props.accessibilityLabel));
-  assert.ok(labels.length >= 1 && labels.every(l => l === "Open View the run"), JSON.stringify(labels));
+  assert.ok(labels.length === 1 && labels[0] === "Open View the run", JSON.stringify(labels));
   assert.ok(!labels.some(l => /^Open image/.test(l)), "the image doesn't open itself");
 });
 
