@@ -1,5 +1,6 @@
 // Invariants 421 (`a-chevron-opens-its-list`), 422 (`a-link-holds-any-words`) and 423
-// (`a-default-split-follows-its-width`), 2026-12-12. Invented text only.
+// (`a-default-split-follows-its-width`), 424 (`a-block-has-content`), 2026-12-12. Invented text only.
+// 424: a PR waiting on the developer's review drew a bare STATUS head in the pane with nothing under it.
 // 423: the Pull requests pane opened at 559 px or 722 px in the same 1440 window, depending on how the page was
 // reached: its default share jumped from 0.5 to 0.65 at 1100 px and was read from a width measured outside the split.
 // 421: the Pull requests page's repository filter drew a folder, its value and a chevron, but each press stepped to the
@@ -180,4 +181,20 @@ test("a-chevron-opens-its-list: every control drawn with a chevron-down says it 
     }
   }
   assert.deepEqual(bad, [], "a chevron-down control opens a list and says whether it is open");
+});
+
+// ---------- 424: a block with nothing under its label draws nothing ----------
+
+test("a-block-has-content: a side-column block with no content draws no bare head", async () => {
+  const { Block, drawsSomething } = await import("../client/pr-detail");
+  for (const empty of [null, false, undefined, "", [false, null], [[], [undefined]]]) assert.equal(drawsSomething(empty as never), false, JSON.stringify(empty));
+  assert.equal(drawsSomething([false, ce("span", null, "x")] as never), true);
+  const none = await render(ce(Block as never, { theme, label: "Status" } as never, false, null));
+  assert.equal(none.toJSON(), null, "nothing under Status: no block at all");
+  const { Text } = await import("react-native" as string) as { Text: never };
+  const some = await render(ce(Block as never, { theme, label: "Status" } as never, false, ce(Text, null, "Checks passed")));
+  assert.match(textOf(some.toJSON()), /Status.*Checks passed/);
+  // The pane's Status lines are null, not an empty wrapper, when there is nothing to say.
+  const src = await readFile(join(import.meta.dirname, "..", "client", "pr-detail.tsx"), "utf8");
+  assert.match(src, /const statusLines = glyphs\.length > 0 && </);
 });
