@@ -32,3 +32,12 @@ export function wideSideFraction(total: number, want: number, keep: number, [lo,
   if (total <= 0) return lo;
   return Math.min(hi, Math.max(lo, Math.min(want, total - keep) / total));
 }
+
+/**
+ * The Pull requests pane's default (invariant 423): half the page, the developer's design rule ("default half the
+ * window"), growing to the wide pane (`want`: its facts column, the page's WIDE_PANE plus its border) only while the
+ * list keeps `keep` px, enough for its titles and row facts; at most 0.7. Pane px at a 1440, 1920 and 2560 window's
+ * page area (1120, 1600, 2240): 560, 800, 1120; between ~1282 and ~1444 it is the wide pane's 722.
+ */
+export const PR_PANE = { want: 722, keep: 560, range: [0.5, 0.7] as [number, number] } as const;
+export const prPaneFraction = (total: number): number => wideSideFraction(total, PR_PANE.want, PR_PANE.keep, PR_PANE.range);
