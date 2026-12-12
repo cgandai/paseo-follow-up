@@ -9910,7 +9910,7 @@ async function sidebarMarkShots({ shoot: shootAny, call, seeded }) {
   };
   const drawer = async (page, vp) => {
     await page.setViewportSize(vp); await page.waitForTimeout(400);
-    const row = page.getByText("New workspace").filter({ visible: true });
+    const row = page.getByText(/^(New workspace|Workspaces)$/).filter({ visible: true });
     for (let i = 0; i < 3 && !await row.count(); i++) {
       const lead = await page.evaluate(() => [...document.querySelectorAll('[role="button"], button')].map(b => ({ b, r: b.getBoundingClientRect() })).filter(({ r }) => r.width && r.top < 100 && r.left < 120)
         .map(({ r }) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 }))[0] ?? null);
@@ -9923,12 +9923,15 @@ async function sidebarMarkShots({ shoot: shootAny, call, seeded }) {
     log(`sidebar-mark: ${tag} ${name}: marks ${marks}: ${rows.map(r => r.replace(/\s+/g, " ")).join(" | ")}`);
     if (await page.evaluate(() => document.documentElement.scrollWidth) > page.viewportSize().width) failures.push(`sidebar-mark: ${name} scrolls sideways`);
   };
-  const catchUp = async page => { await openHome(page); await page.waitForTimeout(1500); await page.getByText("Catch up", { exact: true }).filter({ visible: true }).first().click(); await page.waitForTimeout(2500); };
+  // Catch up from Home's button: the same screen and view the row opens, so the row lights.
+  const catchUp = async page => { await openHome(page); await page.waitForTimeout(1500); await page.getByText(/^Catch up on \d+ that needs? you$/).filter({ visible: true }).first().click(); await page.waitForTimeout(2500); };
+  // Paseo 0.21's phone drawer folds plugin rows under "Plugins": open it.
+  const plugins = async page => { const p = page.getByText("Plugins", { exact: true }).filter({ visible: true }); if (await p.count() && !await page.getByText("Pull requests", { exact: true }).filter({ visible: true }).count()) { await p.first().click({ timeout: 5000, force: true }).catch(() => {}); await page.waitForTimeout(1200); } };
   const SIZES = [["1024", { width: 1024, height: 800 }], ["1440", { width: 1440, height: 900 }], ["2560", { width: 2560, height: 1440 }]];
   for (const theme of ["light", "dark"]) {
     for (const [w, vp] of SIZES) await shoot(w, vp, theme, async page => { await page.setViewportSize(vp); await paseoRows(page); await openHome(page); await page.waitForTimeout(1500); await report(page, `${w}-${theme}`); });
     await shoot("catchup-1440", SIZES[1][1], theme, async page => { await page.setViewportSize(SIZES[1][1]); await paseoRows(page); await catchUp(page); await report(page, `catchup-1440-${theme}`); });
-    await shoot("phone", PHONE, theme, async page => { await paseoRows(page); await openHome(page); await page.waitForTimeout(1000); await drawer(page, PHONE); await page.waitForTimeout(800); await report(page, `phone-${theme}`); });
+    await shoot("phone", PHONE, theme, async page => { await paseoRows(page); await openHome(page); await page.waitForTimeout(1000); await drawer(page, PHONE); await page.waitForTimeout(800); await plugins(page); await report(page, `phone-${theme}`); });
   }
 }
 
