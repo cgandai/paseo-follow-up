@@ -1065,9 +1065,9 @@ Follow-up adds up to four rows at the top of Paseo's sidebar (invariants 332, 33
   stays, without a count, and opens Catch up's "Nothing needs you" end.
 - **Follow-up's mark on its rows** (invariant 429, `client/sidebar-mark.tsx`): Catch up, Dispatch and Pull requests
   draw through `OwnedSidebarRow`, which adds Follow-up's glyph (`FOLLOW_UP_ICON`), so they read as Follow-up's beside
-  Paseo's own rows. Follow-up's row needs none: its icon is the glyph. `ROW_MARK` (`shared/sidebar-rows.ts`) picks
-  where it goes: `end`, a faint 12 px glyph last in the row's trailing slot (after any count, one column down the rows),
-  or `corner`, a small glyph on the bottom-right of the row's own icon, cut out of it by a ring of the sidebar's colour.
-  Settings' picture of the sidebar draws the same mark.
+  Paseo's own rows. Follow-up's row needs none: its icon is the glyph. The mark is a faint 12 px glyph last in the
+  row's trailing slot, after any count or key, one column down the rows (a corner badge on each row's icon was tried and
+  dropped: at sidebar size it read as a scribble and its cut-out ring couldn't match hover or active). Settings'
+  picture of the sidebar draws the same mark.
 - **One row is lit at a time** (`followUpRowActive`): Catch up is Home's screen with `view: "catchup"`, so while the
   Catch up row is on that view lights Catch up's row only; with it off, Follow-up's row stays lit for Catch up.

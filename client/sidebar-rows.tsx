@@ -14,10 +14,10 @@ import { useHomeCounts, type HomeSources } from "./home-data";
 import { useSidebarViewActive } from "./inbox";
 import { useReducedMotion } from "./motion";
 import { FOLLOW_UP_ICON } from "./follow-up-icon";
-import { EndMark, OwnedSidebarRow, cornerIcon } from "./sidebar-mark";
+import { EndMark, OwnedSidebarRow } from "./sidebar-mark";
 import { NEW_NAME } from "../shared/new-name";
 import { MODE } from "../shared/catch-up";
-import { ROW_ICONS, ROW_MARK, SIDEBAR_CARD_ROWS, catchUpRowOn, countRow, ownedTitle } from "../shared/sidebar-rows";
+import { ROW_ICONS, SIDEBAR_CARD_ROWS, catchUpRowOn, countRow, ownedTitle } from "../shared/sidebar-rows";
 import { PRS_NAME } from "../shared/pr-inbox";
 import type { Theme } from "./kit";
 
@@ -114,12 +114,11 @@ function PreviewRow({ theme, on, icon, label, count, gear, marked, reduced }: { 
   const shift = v.interpolate({ inputRange: [0, 1], outputRange: [-10, 0] });
   return <Animated.View style={{ height, opacity: v, overflow: "hidden" }}>
     <Animated.View style={{ height: 30, flexDirection: "row", alignItems: "center", gap: 9, paddingHorizontal: 10, transform: [{ translateX: shift }] }}>
-      {marked && ROW_MARK === "corner" ? (() => { const Marked = cornerIcon(icon, c.surface1); return <Marked size={15} color={c.foreground} />; })()
-        : typeof icon === "string" ? <Icon name={icon} size={15} color={c.foreground} /> : <Icon icon={icon} size={15} color={c.foreground} />}
+      {typeof icon === "string" ? <Icon name={icon} size={15} color={c.foreground} /> : <Icon icon={icon} size={15} color={c.foreground} />}
       <Text numberOfLines={1} style={{ flex: 1, color: c.foreground, fontSize: 13, fontWeight: "500" }}>{label}</Text>
       {!!count && <View style={{ minWidth: 16, height: 16, paddingHorizontal: 4, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: c.statusWarning }}><Text style={{ color: c.surface0, fontSize: 10, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{count}</Text></View>}
       {gear && <Icon name="Settings" size={12} color={c.foregroundMuted} />}
-      {marked && ROW_MARK === "end" && <EndMark theme={theme as never} />}
+      {marked && <EndMark theme={theme as never} />}
     </Animated.View>
   </Animated.View>;
 }

@@ -4937,9 +4937,10 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    sidebar other than Follow-up's own (Catch up, Dispatch, Pull requests: `MARKED_ROWS`, every `SIDEBAR_CARD_ROWS` id
    but `follow-up-overview`) draws through `OwnedSidebarRow` (`client/sidebar-mark.tsx`), which adds Follow-up's
    glyph, so its rows read apart from Paseo's at a glance. Follow-up's own row needs none: its icon is the glyph.
-   `ROW_MARK` (`shared/sidebar-rows.ts`) places it: `end`, a faint 12 px glyph last in the trailing slot, or `corner`,
-   on the bottom-right of the row's own icon. Settings' picture of the sidebar draws the same mark. 2026-12-12: the
-   rows' icons and owned titles told them apart only in Paseo's Settings, not in the sidebar itself. Guarded by
+   It is a faint 12 px glyph last in the row's trailing slot (`markedTrailing`), after any count or key; a corner badge
+   on each row's own icon was tried and dropped (illegible at sidebar size, its cut-out ring fought hover and active).
+   Settings' picture of the sidebar draws the same mark. 2026-12-12: the rows' icons and owned titles told them apart
+   only in Paseo's Settings, not in the sidebar itself. Guarded by
    `tests/sidebar-mark.test.ts` (a row drawn with a bare `SidebarRow` fails it).
 
 ## Bugs
