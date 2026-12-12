@@ -89,7 +89,8 @@ test("a-link-holds-any-words: nested emphasis reads as GitHub reads it (bold in 
   for (const [md, want] of table) assert.deepEqual(parseInline(md), want, md);
   // What doesn't close still reads as typed, and a long run of openers stays fast (one scan each).
   assert.equal(parseInline("*a **b").map(s => s.text).join(""), "*a **b");
-  const t0 = Date.now(); parseInline("*a ".repeat(3000)); assert.ok(Date.now() - t0 < 1000, "unclosed markers are linear");
+  // Unclosed openers cost one walk in all: 8,000 of them (quadratic took 4.5 s, linear ~30 ms), with room for a busy machine.
+  for (const m of ["*a ", "**a ", "_a ", "~~a "]) { const t0 = Date.now(); parseInline(m.repeat(8000)); assert.ok(Date.now() - t0 < 1000, `unclosed ${m.trim()} markers are linear: ${Date.now() - t0} ms`); }
 });
 
 // ---------- 422: RichText draws one link, no thumbnail, no raw marks ----------
