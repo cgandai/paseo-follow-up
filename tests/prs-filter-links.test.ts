@@ -1,5 +1,5 @@
 // Invariants 421 (`a-chevron-opens-its-list`), 422 (`a-link-holds-any-words`) and 423
-// (`a-default-split-follows-its-width`), 424 (`a-block-has-content`), 2026-12-12. Invented text only.
+// (`a-default-split-follows-its-width`), 424 (`a-block-has-content`), 429 (`a-table-head-keeps-its-words`), 2026-12-12. Invented text only.
 // 424: a PR waiting on the developer's review drew a bare STATUS head in the pane with nothing under it.
 // 423: the Pull requests pane opened at 559 px or 722 px in the same 1440 window, depending on how the page was
 // reached: its default share jumped from 0.5 to 0.65 at 1100 px and was read from a width measured outside the split.
@@ -97,7 +97,7 @@ test("a-link-holds-any-words: nested emphasis reads as GitHub reads it (bold in 
 
 register("./support/native/hooks.mjs", import.meta.url);
 type Node = { type: unknown; props: Record<string, unknown>; children: (Node | string)[] };
-type Renderer = { root: { findAll(f: (n: Node) => boolean): Node[] }; toJSON(): unknown };
+type Renderer = { root: { findAll(f: (n: Node) => boolean): Node[] }; toJSON(): unknown; unmount(): void };
 const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => Renderer; act: (f: () => Promise<void>) => Promise<void> };
 const { RichText } = await import("../client/rich-text");
 const colors = new Proxy({}, { get: () => "#888888" }) as never;
@@ -210,4 +210,46 @@ test("a-block-has-content: a side-column block with no content draws no bare hea
   // The pane's Status lines are null, not an empty wrapper, when there is nothing to say.
   const src = await readFile(join(import.meta.dirname, "..", "client", "pr-detail.tsx"), "utf8");
   assert.match(src, /const statusLines = glyphs\.length > 0 && </);
+});
+
+// ---------- 429: a table's head never breaks inside a word ----------
+// 2026-12-12, the live review at 1920: the description's table drew its last head as "Chang" over "e". Column shares
+// came from character counts, so a short column's share could fall under its bold head word's width.
+// A conservative ruler for a bold word (wider than the drawn glyphs), independent of the code under test.
+const ruler = (word: string, size: number) => [...word].reduce((a, ch) => a + size * (/[mwMW]/.test(ch) ? 0.92 : /[A-Z0-9]/.test(ch) ? 0.68 : /[ijlt.,:;'|!]/.test(ch) ? 0.3 : 0.58), 0);
+const TABLES = [
+  "| Endpoint | Before | After | Change |\n| :--- | ---: | ---: | :---: |\n| `GET /invoices` | 182 ms | 121 ms | **-34%** |\n| `POST /seats` (adds a seat, then reads the plan again to check the new limit) | 240 ms | 233 ms | -3% |",
+  "| Step | Throughput | Memory |\n| - | - | - |\n| warm cache with a very long description of what happens in this step and why it matters | 1 | 2 |",
+  "| a | b | Percentage | Wallclock | c |\n| - | - | - | - | - |\n| 1 | 2 | 3 | 4 | 5 |",
+];
+const pxOf = (w: unknown, total: number) => typeof w === "number" ? w : typeof w === "string" && w.endsWith("%") ? parseFloat(w) / 100 * total : NaN;
+
+test("a-table-head-keeps-its-words: at every width each head cell holds its longest word and a short value stays whole, or the rows stack", async () => {
+  for (const md of TABLES) for (const size of [13, 14, 15]) {
+    const r = await render(ce(RichText as never, { markdown: colors, style: { fontSize: size } } as never, md));
+    const box = r.root.findAll(n => typeof n.props.onLayout === "function" && /^Table, /.test(String(n.props.accessibilityLabel)))[0]!;
+    assert.ok(box, "the table measures itself");
+    const table = parseMarkdown(md)[0] as { head: MdSpan[][]; rows: MdSpan[][][] };
+    const heads = table.head.map(h => h.map(s => s.text).join(""));
+    const values = table.rows.map(r => r.map(c => c.map(s => s.text).join("").trim()));
+    for (let width = 300; width <= 1400; width += 7) {
+      await act(async () => { (box.props.onLayout as (e: unknown) => void)({ nativeEvent: { layout: { width, height: 10 } } }); });
+      if (r.root.findAll(n => n.props.accessibilityLabel === "Row 1").length) continue; // stacked: each head sits on its own line
+      const cells = r.root.findAll(n => n.type === "View" && n.props.style !== undefined && (n.props.style as { paddingHorizontal?: number }).paddingHorizontal === 10 && (n.props.style as { width?: unknown }).width !== undefined);
+      const headCells = cells.slice(0, heads.length);
+      assert.equal(headCells.length, heads.length, `${width}: one cell per head`);
+      headCells.forEach((cell, j) => {
+        const room = pxOf((cell.props.style as { width?: unknown }).width, width) - 20 - (j ? 1 : 0);
+        const longest = Math.max(...heads[j]!.split(/\s+/).map(w => ruler(w, size)));
+        assert.ok(room >= longest, `${size}px at ${width}: head "${heads[j]}" gets ${room.toFixed(1)} px for a ${longest.toFixed(1)} px word`);
+      });
+      // A short value ("121 ms") stays on one line.
+      values.forEach((row, i) => row.forEach((v, j) => {
+        if (v.length > 12) return;
+        const room = pxOf((cells[heads.length * (i + 1) + j]!.props.style as { width?: unknown }).width, width) - 20 - (j ? 1 : 0);
+        assert.ok(room >= ruler(v, size), `${size}px at ${width}: value "${v}" gets ${room.toFixed(1)} px for ${ruler(v, size).toFixed(1)} px`);
+      }));
+    }
+    r.unmount();
+  }
 });
