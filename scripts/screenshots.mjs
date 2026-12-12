@@ -13556,8 +13556,8 @@ async function prsLinksShots({ shoot, call }) {
       await visible(page.getByRole("button", { name: new RegExp(title) })).click();
       await visible(page.getByTestId("follow-up-prs-split-side")).waitFor({ timeout: 60_000 }); await page.waitForTimeout(800);
       const w = await page.evaluate(() => { const side = [...document.querySelectorAll('[data-testid="follow-up-prs-split-side"]')].find(el => el.getBoundingClientRect().width > 0); const split = side?.parentElement; return { side: Math.round(side?.getBoundingClientRect().width ?? 0), total: Math.round(split?.getBoundingClientRect().width ?? 0) }; });
-      paneWidths[`${via}-${theme}`] = w;
-      results.push({ shot: `prs-links-pane-${via}-${size}-${theme}`, ...w, ok: before || (w.side >= 700 && (via === "direct" || Math.abs(w.side - paneWidths[`direct-${theme}`].side) <= 2)) });
+      paneWidths[`${via}-${theme}-${w.total}`] = w;
+      results.push({ shot: `prs-links-pane-${via}-${size}-${theme}`, ...w, ok: before || (w.side >= 700 && (via === "direct" || Math.abs(w.side - (paneWidths[`direct-${theme}-${w.total}`]?.side ?? -99)) <= 2)) });
     });
     // The bot's two links in #2205's Conversation.
     await shoot(`prs-links-bot-${size}-${theme}`, vp, theme, async page => {
@@ -13570,8 +13570,8 @@ async function prsLinksShots({ shoot, call }) {
       const s = await page.evaluate(() => {
         const pane = [...document.querySelectorAll('[data-testid="follow-up-pr-pane"]')].find(el => el.getBoundingClientRect().width > 0) ?? document.body;
         const links = [...pane.querySelectorAll("a[href]")].filter(a => a.href.includes("review-bot.example.com/open")).map(a => ({ text: a.innerText.replace(/\s+/g, " ").trim(), label: a.getAttribute("aria-label") }));
-        // Invariant 424: every block head in the pane has something under it.
-        const bareHeads = [...pane.querySelectorAll('[role="heading"]')].filter(h => h.getBoundingClientRect().width > 0).filter(h => {
+        // Invariant 424: every block head (a Block's uppercase label, never a description's own heading) has something under it.
+        const bareHeads = [...pane.querySelectorAll('[role="heading"]')].filter(h => h.getBoundingClientRect().width > 0 && getComputedStyle(h).textTransform === "uppercase").filter(h => {
           // A head with an action sits in its own row (head wrapper + action): the block is the row's parent.
           const head = h.parentElement?.children.length === 1 ? h.parentElement.parentElement : h;
           const block = head?.parentElement; if (!block || block.firstElementChild !== head) return false;
