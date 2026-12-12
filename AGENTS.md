@@ -4994,7 +4994,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (`StatsRepoLink`). On desktop Stats keeps the sections column (a press shows that section's list), so switching
    views never moves the header. 2026-12-12, the live review: List and Stats each had a picker, and the header jumped
    left on Stats. Guarded by `tests/prs-design.test.ts`.
-429. **A table's head keeps its words** (`a-table-head-keeps-its-words`). A Markdown table drawn as a grid gives each
+430. **A table's head keeps its words** (`a-table-head-keeps-its-words`). A Markdown table drawn as a grid gives each
    column at least its head's longest word (bold, at the table's font size), each short value (12 characters or
    fewer, "121 ms") whole and each longer cell's longest word, plus the cell's padding and border, and shares only the
    rest by its cells' lengths (`columnWidths`, `client/rich-text.tsx`); when the heads' words alone

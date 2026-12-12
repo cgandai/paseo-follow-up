@@ -463,7 +463,7 @@ export const columnWeights = (head: MdSpan[][], rows: MdSpan[][][]) => head.map(
 export const boldWordWidth = (word: string, size: number) => Math.ceil([...word].reduce((a, ch) => a + size * (/[mwMW@%]/.test(ch) ? 0.95 : /[A-Z0-9]/.test(ch) ? 0.72 : /[ijlt.,:;'|!]/.test(ch) ? 0.32 : 0.62), 0));
 const CELL_PAD = 20;
 /**
- * Each column's px width in a table `inner` px wide (invariant 429): first its head's longest word, and each cell's short
+ * Each column's px width in a table `inner` px wide (invariant 430): first its head's longest word, and each cell's short
  * value whole or longest word, plus its padding and border, so no head or value breaks inside a word; the rest shared
  * by columnWeights. Null when the heads' words alone don't
  * fit: the rows stack instead.
