@@ -528,7 +528,7 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   as HTML: `bodyMarkdown` turns `<img>` into Markdown images, keeps `<details>` and `<summary>` for the parser and drops
   other tags, keeping their words. The parser (`shared/markdown.ts`, invariant 374) reads GitHub's extras: a table is a
   grid whose cells wrap, aligned by its delimiter row, each column at least its head's longest word wide (`columnWidths`,
-  invariant 429), and on a box too narrow for its columns or their heads (`tableFits`) each row
+  invariant 430), and on a box too narrow for its columns or their heads (`tableFits`) each row
   stacks as "head cell" lines, never a sideways scroll; a task item shows a read-only box (checked or not); a
   `<details>` is a fold, its summary line with a chevron, closed unless the tag says `open`. Every other surface that
   reads Markdown (chat, Home, briefs) gets the same. Images GitHub

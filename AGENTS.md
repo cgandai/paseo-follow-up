@@ -4972,7 +4972,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    draws nothing, never a bare head; a block's content is null when empty, never an empty wrapper (the Status lines).
    2026-12-12, the live review: a PR waiting on the developer's review, with no status line and no Merge when ready,
    showed STATUS with nothing under it. Guarded by `tests/prs-filter-links.test.ts`.
-429. **A table's head keeps its words** (`a-table-head-keeps-its-words`). A Markdown table drawn as a grid gives each
+430. **A table's head keeps its words** (`a-table-head-keeps-its-words`). A Markdown table drawn as a grid gives each
    column at least its head's longest word (bold, at the table's font size), each short value (12 characters or
    fewer, "121 ms") whole and each longer cell's longest word, plus the cell's padding and border, and shares only the
    rest by its cells' lengths (`columnWidths`, `client/rich-text.tsx`); when the heads' words alone
