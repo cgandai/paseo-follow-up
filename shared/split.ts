@@ -22,3 +22,13 @@ export function toFraction(width: number, total: number, [lo, hi]: [number, numb
   if (!total) return lo;
   return Math.round(Math.min(hi, Math.max(lo, width / total)) * 1000) / 1000;
 }
+
+/**
+ * A side pane's default share of a split `total` wide that wants `want` px (the Pull requests pane's facts column):
+ * as close to `want` as the main side's `keep` allows, inside `[lo, hi]`. Continuous in `total` (invariant 423,
+ * `a-default-split-follows-its-width`): a few px of window never move the pane by a hundred.
+ */
+export function wideSideFraction(total: number, want: number, keep: number, [lo, hi]: [number, number]): number {
+  if (total <= 0) return lo;
+  return Math.min(hi, Math.max(lo, Math.min(want, total - keep) / total));
+}

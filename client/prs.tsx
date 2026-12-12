@@ -13,6 +13,7 @@ import { KeysSheet } from "./catch-up";
 import { extendSelection, keyBatch, keyTargets, nextSectionKey, prsKey, prsKeysSheet } from "../shared/prs-keys";
 import { isLight, withAlpha } from "./theme";
 import { ResizableSplit } from "./split";
+import { wideSideFraction } from "../shared/split";
 import { useOpenLink } from "./open-link";
 import { PagedRows } from "./paged-list";
 import { useHoverWithin } from "./hover-within";
@@ -67,8 +68,11 @@ export type PrsDeps = {
 const WIDE_LIST = 900;
 const WIDE_PANE = 720;
 const COLUMN_W = 200;
-/** The pane opens wide enough for its facts column (WIDE_PANE) when the list keeps 380 px, else half. */
-const paneFraction = (total: number) => total >= WIDE_PANE + 380 ? Math.min(0.7, Math.max(0.5, (WIDE_PANE + 2) / total)) : 0.5;
+/**
+ * The pane opens wide enough for its facts column (WIDE_PANE) while the list keeps 380 px, at least half and at most
+ * 0.7 of the split: continuous, and read from the split's own measured width (invariant 423).
+ */
+const paneFraction = (total: number) => wideSideFraction(total, WIDE_PANE + 2, 380, [0.5, 0.7]);
 const POLL_MS = 60_000;
 /** How soon the page reads again while the worker's search runs. */
 const READING_MS = 1_500;
@@ -388,7 +392,7 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   return <View ref={rootRef} style={{ flex: 1, backgroundColor: c.surface0 }} onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}>
     {paneRow
       ? <ResizableSplit theme={theme} main={list(true)} side={<PrPane ctx={ctx} row={paneRow} width={Math.round(width * paneFraction(width))} onSwitch={k => { markSeen(k); setOpen(k); }} onClose={() => setOpen(null)} />}
-        fraction={undefined} defaultFraction={paneFraction(width)} minSide={360} minMain={380} range={[0.3, 0.75]} onCommit={() => undefined} label={`Resize the ${inbox.noun.one} pane`} testID="follow-up-prs-split" />
+        fraction={undefined} defaultFraction={paneFraction} minSide={360} minMain={380} range={[0.3, 0.75]} onCommit={() => undefined} label={`Resize the ${inbox.noun.one} pane`} testID="follow-up-prs-split" />
       : <View style={{ flex: 1, flexDirection: "row" }}>
         {!empty && <SectionsColumn ctx={ctx} focus={focus} onFocus={setFocus} />}
         {list(false)}
