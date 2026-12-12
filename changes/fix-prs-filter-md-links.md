@@ -1,0 +1,1 @@
+- Pull requests: the repository filter opens a list to pick from, and review bots' comments read right: a button link (an image and words over lines) is one link, and bold inside italic shows no stray asterisks.

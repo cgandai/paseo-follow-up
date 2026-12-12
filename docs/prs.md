@@ -430,6 +430,10 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
 - **What it lists.** Every open PR the developer authored, reviewed, is assigned or is asked to review (themselves or a team), plus
   their PRs merged in the last 24 hours, read with one GitHub search per signed-in account (`server/pr-inbox.ts`,
   `graphqlAs`). Not only tracked workspaces' PRs: a colleague's PR waiting on the developer's review is here too.
+- **Repository filter** (invariant 421). With PRs from two repositories or more, the header has a repository button
+  ("All repositories" or the one picked, a folder and a chevron). A press opens a menu, All repositories first, then
+  each repository with the current one checked; a pick narrows the list and closes the menu. The Stats view's
+  repository picker is the same component (`RepoMenu`, `client/repo-menu.tsx`), without All.
 - **GitLab merge requests** (invariant 347). The GitLab merge requests the developer is on are listed beside them:
   authored, asked to review, assigned, merged in the last day, and the open ones they approved, read from each GitLab
   host of a repository Follow-up follows with a few `glab api` list reads (`listMine`, `server/gitlab.ts`, loaded on the
