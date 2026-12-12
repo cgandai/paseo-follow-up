@@ -127,21 +127,33 @@ test("a-link-holds-any-words: a badge link on one line acts as the link, never a
 
 // ---------- 423: the pane's default width follows the split's width ----------
 
-test("a-default-split-follows-its-width: the default share is continuous and read from the split's own width", async () => {
-  const { wideSideFraction, sideWidth } = await import("../shared/split");
-  const f = (w: number) => wideSideFraction(w, 722, 380, [0.5, 0.7]);
-  // No cliff: a pixel of width never moves the pane by more than a few px, across every desktop page width.
-  for (let w = 760; w < 2600; w++) assert.ok(Math.abs(sideWidth(f(w + 1), w + 1, 360, 380) - sideWidth(f(w), w, 360, 380)) <= 2, `${w} → ${w + 1}`);
-  assert.equal(sideWidth(f(1118), 1118, 360, 380), 722, "a 1440 window's page: the facts column fits");
-  assert.equal(sideWidth(f(1090), 1090, 360, 380), 710, "just under the old 1100 cliff: no drop to half");
-  assert.equal(f(2400), 0.5, "wide pages keep half");
+test("a-default-split-follows-its-width: the pane's default is half the page, growing to the wide pane while the list keeps its titles", async () => {
+  const { prPaneFraction, PR_PANE, sideWidth } = await import("../shared/split");
+  const px = (w: number) => sideWidth(prPaneFraction(w), w, 360, 380);
+  // The page areas of a 1440, 1920 and 2560 window: about half at 1440, so the list's titles and row facts stay whole.
+  assert.equal(px(1120), 560, "1440: half");
+  assert.equal(px(1600), 800, "1920: half, past the wide pane");
+  assert.equal(px(2240), 1120, "2560: half");
+  // Between, the pane grows to the wide pane (its facts column) only as far as the list keeps PR_PANE.keep.
+  assert.equal(px(1300), PR_PANE.want, "the wide pane once the list can keep its share");
+  for (let w = 760; w < 2600; w++) {
+    const a = px(w); const b = px(w + 1);
+    assert.ok(b >= a, `monotonic: ${w} ${a} → ${w + 1} ${b}`);
+    assert.ok(b - a <= 2, `continuous: ${w} ${a} → ${w + 1} ${b}`);
+    const f = prPaneFraction(w); assert.ok(f >= PR_PANE.range[0] && f <= PR_PANE.range[1], `inside the range at ${w}: ${f}`);
+    if (w >= 1120) assert.ok(w - a >= PR_PANE.keep, `the list keeps ${PR_PANE.keep} px at ${w}: ${w - a}`);
+  }
+  assert.equal(prPaneFraction(0), PR_PANE.range[0], "unmeasured: half");
   const { ResizableSplit } = await import("../client/split");
-  const r = await render(ce(ResizableSplit as never, { theme, main: null, side: null, fraction: undefined, defaultFraction: f, minSide: 360, minMain: 380, range: [0.3, 0.75], onCommit: () => undefined, label: "Resize", testID: "split" } as never));
+  const r = await render(ce(ResizableSplit as never, { theme, main: null, side: null, fraction: undefined, defaultFraction: prPaneFraction, minSide: 360, minMain: 380, range: [0.3, 0.75], onCommit: () => undefined, label: "Resize", testID: "split" } as never));
   const side = () => r.root.findAll(n => typeof n.type === "string" && n.props.testID === "split-side")[0]!;
   const layout = async (width: number) => { const box = r.root.findAll(n => typeof n.type === "string" && n.props.testID === "split")[0]!; await act(async () => { (box.props.onLayout as (e: unknown) => void)({ nativeEvent: { layout: { width, height: 800 } } }); }); };
   const widthOf = () => (side().props.style as { width: number }).width;
-  await layout(1118); assert.equal(widthOf(), 722, "the split's measured width decides, not one read before it");
-  await layout(1300); assert.equal(widthOf(), sideWidth(f(1300), 1300, 360, 380), "and again when it changes");
+  await layout(1120); assert.equal(widthOf(), 560, "the split's measured width decides, not one read before it");
+  await layout(1600); assert.equal(widthOf(), 800, "and again when it changes");
+  const src = await readFile(join(import.meta.dirname, "../client/prs.tsx"), "utf8");
+  assert.match(src, /defaultFraction=\{prPaneFraction\}/, "the page's pane uses the one curve");
+  assert.equal(Number(/const WIDE_PANE = (\d+);/.exec(src)?.[1]) + 2, PR_PANE.want, "the wide pane is the pane's facts layout plus its border");
 });
 
 // ---------- 421: a chevron opens its list ----------
