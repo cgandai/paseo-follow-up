@@ -22,6 +22,14 @@ export const SIDEBAR_CARD_ROWS = [
   { id: "prs", field: "enable_prs_sidebar_row" },
 ] as const;
 
+/**
+ * Follow-up's mark on its rows (invariant 429): every row it adds other than Follow-up's own (whose icon already is the
+ * mark) carries Follow-up's glyph, so its rows read apart from Paseo's. `end`: a faint 12 px glyph, last in the row's
+ * trailing slot, one column down the rows. `corner`: a small glyph on the bottom-right of the row's own icon.
+ */
+export const ROW_MARK: "end" | "corner" = "end";
+export const MARKED_ROWS = SIDEBAR_CARD_ROWS.map(r => r.id).filter(id => id !== "follow-up-overview");
+
 /** Settings → Following → Pull requests' pointer to its row's switch (one switch per row, invariant 332). */
 export const PRS_ROW_POINTER = "Its sidebar row, with Follow-up's other rows, is in Settings → Chats & display → In the sidebar.";
 
