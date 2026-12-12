@@ -1,6 +1,6 @@
 import { Fragment, createContext, useContext, useState, type ReactNode } from "react";
 import { useOpenLink } from "./open-link";
-import { Platform, StyleSheet, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
+import { Platform, StyleSheet, View, type DimensionValue, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import { Pressable, Text } from "./text";
 import { copyText, Icon } from "@getpaseo/plugin/client/ui";
 import { linkify, type NumberedPr } from "../shared/links";
@@ -443,11 +443,38 @@ function TaskBox({ done, colors: c, size }: { done: boolean; colors: Colors | un
 
 const alignOf = (a: MdAlign): TextStyle => a === "center" ? { textAlign: "center" } : a === "right" ? { textAlign: "right" } : {};
 const cellText = (cell: MdSpan[]) => cell.map(s => s.text).join("");
-/** Each column's share of the width: its longest cell's length up to 40, never under 10 or its head's length plus a little (a head never breaks mid-word), so short columns stay narrow and none starves. */
+/** Each column's share of the width: its longest cell's length up to 40, never under 10 or its head's length plus a little, so short columns stay narrow and none starves; columnWidths keeps each head's words whole. */
 export const columnWeights = (head: MdSpan[][], rows: MdSpan[][][]) => head.map((h, j) => Math.max(10, cellText(h).length + 4, Math.min(40, Math.max(...[h, ...rows.map(r => r[j] ?? [])].map(x => cellText(x).length)))));
 
+/** A bold word's width at a font size, a little wider than the glyphs drawn (wide, capital, narrow and other letters). */
+export const boldWordWidth = (word: string, size: number) => Math.ceil([...word].reduce((a, ch) => a + size * (/[mwMW@%]/.test(ch) ? 0.95 : /[A-Z0-9]/.test(ch) ? 0.72 : /[ijlt.,:;'|!]/.test(ch) ? 0.32 : 0.62), 0));
+const CELL_PAD = 20;
 /**
- * A table that wraps: as a grid when every column gets room (tableFits), each cell's words wrapping inside it, else
+ * Each column's px width in a table `inner` px wide (invariant 429): first its head's longest word, and each cell's short
+ * value whole or longest word, plus its padding and border, so no head or value breaks inside a word; the rest shared
+ * by columnWeights. Null when the heads' words alone don't
+ * fit: the rows stack instead.
+ */
+export function columnWidths(inner: number, head: MdSpan[][], rows: MdSpan[][][], size: number): number[] | null {
+  // A cell's least room: a short value whole ("121 ms" on one line), else its longest word.
+  const least = (t: string) => t.trim().length <= 12 ? boldWordWidth(t.trim(), size) : Math.max(0, ...t.split(/\s+/).map(w => boldWordWidth(w, size)));
+  const min = head.map((h, j) => Math.max(0, ...cellText(h).split(/\s+/).map(w => boldWordWidth(w, size)), ...rows.map(r => least(cellText(r[j] ?? [])))) + CELL_PAD + (j ? 1 : 0));
+  if (min.reduce((a, m) => a + m, 0) > inner) return null;
+  const weights = columnWeights(head, rows);
+  const out: (number | null)[] = head.map(() => null);
+  for (let changed = true; changed;) {
+    changed = false;
+    const free = out.flatMap((w, j) => w === null ? [j] : []);
+    const left = inner - out.reduce<number>((a, w) => a + (w ?? 0), 0);
+    const sum = free.reduce((a, j) => a + weights[j]!, 0);
+    for (const j of free) if (left * weights[j]! / sum < min[j]!) { out[j] = min[j]!; changed = true; }
+    if (!changed) for (const j of free) out[j] = left * weights[j]! / sum;
+  }
+  return out as number[];
+}
+
+/**
+ * A table that wraps: as a grid when every column gets room (tableFits, and each head's longest word: columnWidths), each cell's words wrapping inside it, else
  * each row stacked as "head  cell" lines. Never wider than its box, so the page never scrolls sideways (invariant 155).
  */
 function MdTable({ block: b, total, ...p }: { block: Extract<MdBlock, { kind: "table" }>; total: number } & MdProps) {
@@ -462,7 +489,8 @@ function MdTable({ block: b, total, ...p }: { block: Extract<MdBlock, { kind: "t
   const more = total > b.rows.length ? <Text style={[base, muted]}>{`${total - b.rows.length} more row${total - b.rows.length === 1 ? "" : "s"}…`}</Text> : null;
   const onLayout = (e: { nativeEvent: { layout: { width: number } } }) => { const w = Math.round(e.nativeEvent.layout.width); if (w !== width) setWidth(w); };
   const frame: ViewStyle = { minWidth: 0, alignSelf: "stretch", borderWidth: 1, borderColor: line, borderRadius: 6, overflow: "hidden" };
-  if (!tableFits(width, cols)) {
+  const widths = width > 0 ? columnWidths(width - 2, b.head, b.rows, typeof words.fontSize === "number" ? words.fontSize : 14) : null;
+  if (!tableFits(width, cols) || (width > 0 && !widths)) {
     return <View accessibilityLabel={label} onLayout={onLayout} style={{ minWidth: 0, alignSelf: "stretch", gap: 6 }}>
       {b.rows.map((r, i) => <View key={i} accessibilityLabel={`Row ${i + 1}`} style={[frame, { paddingHorizontal: 10, paddingVertical: 6, gap: 3 }]}>
         {r.map((cell, j) => cellText(cell).trim() || cellText(b.head[j]!).trim() ? <Text key={j} style={base} selectable={p.selectable}>
@@ -475,9 +503,11 @@ function MdTable({ block: b, total, ...p }: { block: Extract<MdBlock, { kind: "t
   }
   const weights = columnWeights(b.head, b.rows);
   const sum = weights.reduce((a, w) => a + w, 0);
+  // Measured: px widths (each head keeps its longest word); before the first layout, the weights' shares.
+  const widthOf = (j: number): DimensionValue => widths ? widths[j]! : `${(weights[j]! / sum) * 100}%`;
   const row = (cells: MdSpan[][], head: boolean, i: number) => <View key={i} style={[{ flexDirection: "row", minWidth: 0 },
     head ? { backgroundColor: tintOf(c, 0.08) } : null, i > 0 || !head ? { borderTopWidth: head ? 0 : 1, borderTopColor: line } : null]}>
-    {cells.map((cell, j) => <View key={j} style={{ width: `${(weights[j]! / sum) * 100}%`, flexShrink: 0, minWidth: 0, paddingHorizontal: 10, paddingVertical: 6, borderLeftWidth: j ? 1 : 0, borderLeftColor: line }}>
+    {cells.map((cell, j) => <View key={j} style={{ width: widthOf(j), flexShrink: 0, minWidth: 0, paddingHorizontal: 10, paddingVertical: 6, borderLeftWidth: j ? 1 : 0, borderLeftColor: line }}>
       <Text style={[base, alignOf(b.align[j] ?? null), head ? { fontWeight: "600" } : null]} selectable={p.selectable}><Spans spans={cell} {...p} /></Text>
     </View>)}
   </View>;

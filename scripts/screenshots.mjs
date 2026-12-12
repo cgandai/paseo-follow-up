@@ -13511,6 +13511,23 @@ async function prsLinksShots({ shoot, call }) {
     const stacked = !!pane && [...pane.querySelectorAll('[aria-label="Row 1"]')].some(el => el.getBoundingClientRect().width > 0);
     return { rows: rows.length, cut, noChanges, stacked };
   });
+  // Invariant 429: the description's table head words that break across lines (a grid's head cell narrower than a word).
+  const headBreaks = page => page.evaluate(() => {
+    const pane = [...document.querySelectorAll('[data-testid="follow-up-pr-pane"]')].find(el => el.getBoundingClientRect().width > 0);
+    const out = [];
+    for (const t of pane?.querySelectorAll('[aria-label^="Table, "]') ?? []) {
+      const head = t.firstElementChild?.firstElementChild;
+      if (!head || t.querySelector('[aria-label="Row 1"]')) continue;
+      for (const cell of head.children) {
+        const walk = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+        for (let n; (n = walk.nextNode());) for (const m of n.data.matchAll(/\S+/g)) {
+          const r = document.createRange(); r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length);
+          if (new Set([...r.getClientRects()].map(x => Math.round(x.top))).size > 1) out.push(m[0]);
+        }
+      }
+    }
+    return out;
+  });
   for (const theme of ["light", "dark"]) for (const [size, vp] of SIZES) {
     const phone = size === "phone";
     // The list's filter, opened.
@@ -13572,8 +13589,9 @@ async function prsLinksShots({ shoot, call }) {
       // At a 1440 window the list keeps its titles and row facts and the description's table stays a grid.
       const f = size === "1440" && w.total < 1300 ? await fit(page) : null;
       const fits = !f || (!f.cut.length && !f.noChanges.length && !f.stacked);
-      results.push({ shot: `prs-links-pane-${via}-${size}-${theme}`, ...w, want: curve(w.total), ...(f ? { fit: f } : {}),
-        ok: before || (Math.abs(w.side - curve(w.total)) <= 2 && fits && (via === "direct" || Math.abs(w.side - (paneWidths[`direct-${theme}-${w.total}`]?.side ?? -99)) <= 2)) });
+      const broken = await headBreaks(page);
+      results.push({ shot: `prs-links-pane-${via}-${size}-${theme}`, ...w, want: curve(w.total), ...(f ? { fit: f } : {}), headBreaks: broken,
+        ok: before || (Math.abs(w.side - curve(w.total)) <= 2 && fits && !broken.length && (via === "direct" || Math.abs(w.side - (paneWidths[`direct-${theme}-${w.total}`]?.side ?? -99)) <= 2)) });
     });
     // The bot's two links in #2205's Conversation.
     await shoot(`prs-links-bot-${size}-${theme}`, vp, theme, async page => {
