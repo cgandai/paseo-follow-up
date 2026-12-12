@@ -1033,7 +1033,7 @@ and scrolls there, instead of drawing into host chrome. Action menus and popover
 
 ## Sidebar rows
 
-Follow-up adds up to four rows at the top of Paseo's sidebar (invariants 332 and 333; `client/sidebar-rows.tsx`,
+Follow-up adds up to four rows at the top of Paseo's sidebar (invariants 332, 333 and 429; `client/sidebar-rows.tsx`,
 `shared/sidebar-rows.ts`):
 
 | Row | Opens | Display field | Icon |
@@ -1063,5 +1063,11 @@ Follow-up adds up to four rows at the top of Paseo's sidebar (invariants 332 and
 - **The count shows once** (`countRow`): on Catch up while its row is on, else on Follow-up's. Both read the same Home
   counts (`useHomeCounts`, invariant 249), and so does the card's picture. With nothing to catch up on the Catch up row
   stays, without a count, and opens Catch up's "Nothing needs you" end.
+- **Follow-up's mark on its rows** (invariant 429, `client/sidebar-mark.tsx`): Catch up, Dispatch and Pull requests
+  draw through `OwnedSidebarRow`, which adds Follow-up's glyph (`FOLLOW_UP_ICON`), so they read as Follow-up's beside
+  Paseo's own rows. Follow-up's row needs none: its icon is the glyph. `ROW_MARK` (`shared/sidebar-rows.ts`) picks
+  where it goes: `end`, a faint 12 px glyph last in the row's trailing slot (after any count, one column down the rows),
+  or `corner`, a small glyph on the bottom-right of the row's own icon, cut out of it by a ring of the sidebar's colour.
+  Settings' picture of the sidebar draws the same mark.
 - **One row is lit at a time** (`followUpRowActive`): Catch up is Home's screen with `view: "catchup"`, so while the
   Catch up row is on that view lights Catch up's row only; with it off, Follow-up's row stays lit for Catch up.
