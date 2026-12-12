@@ -53,7 +53,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["overview-v4", "question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "not-needed", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "gitlab", "restart", "view-r", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "approvals", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "sidebar-overlap", "read-pill", "chip-clip", "pointer-ask", "split-scroll", "subagents-idle", "prs", "prs-keys", "prs-gitlab", "day-message", "overseer-panel", "overseer-panel-rows", "overseer-setup", "usage-stats", "prs-menu", "prs-markdown", "prs-undo", "prs-reviewers", "prs-sections", "header-button", "prs-facts", "prs-instant", "pr-sheet-detail", "important", "sidebar-locate", "group-alike", "sidebar-rows", "sidebar-rows-empty", "show-wide", "prs-send-fix", "prs-review", "pr-stats-header"];
+const REVIEW_SHOTS = ["overview-v4", "question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "not-needed", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "gitlab", "restart", "view-r", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "approvals", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "sidebar-overlap", "read-pill", "chip-clip", "pointer-ask", "split-scroll", "subagents-idle", "prs", "prs-keys", "prs-gitlab", "day-message", "overseer-panel", "overseer-panel-rows", "overseer-setup", "usage-stats", "prs-menu", "prs-markdown", "prs-undo", "prs-reviewers", "prs-sections", "header-button", "prs-facts", "prs-instant", "pr-sheet-detail", "important", "sidebar-locate", "group-alike", "sidebar-rows", "sidebar-rows-empty", "sidebar-mark", "show-wide", "prs-send-fix", "prs-review", "pr-stats-header"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -152,7 +152,7 @@ const needs016 = [
   "sidebar", "own-sort", "sidebar-setup", "restart", "notes-after-update", "cards", "instant-remove",
   "feature-switches", "switches", "side-panel", "header-button", "agent-card", "view-r", "question-answers", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs",
   "working-filter", "phone-sidebar", "sidebar-overlap", "subagents-idle", "config-options", "needs-you-rows", "updates", "tasks-waiting", "question-number", "question-layout", "phone-answer",
-  "sidebar-search", "sidebar-filter-key", "question-hover", "attention", "approvals", "done-check", "stale-rows", "activity-filter", "sidebar-locate", "sidebar-rows", "sidebar-rows-empty"
+  "sidebar-search", "sidebar-filter-key", "question-hover", "attention", "approvals", "done-check", "stale-rows", "activity-filter", "sidebar-locate", "sidebar-rows", "sidebar-rows-empty", "sidebar-mark"
 ];
 const needs017 = ["badges", "spinner-phase", "one-row", "read-pill"];
 const minimumMinor = only.some(n => needs017.includes(n)) ? 17
@@ -5086,6 +5086,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("attention")) await attentionShots({ shoot, call, seeded });
   if (only.includes("approvals")) await approvalShots({ shoot, call, seeded });
   if (only.includes("activity-filter")) await activityFilterShots({ shoot, call, seeded });
+  if (only.includes("sidebar-mark")) await sidebarMarkShots({ shoot, call, seeded });
   if (only.includes("sidebar-rows") || only.includes("sidebar-rows-empty")) await sidebarRowsShots({ shoot, call, seeded, empty: only.includes("sidebar-rows-empty") });
   if (only.includes("sidebar-locate")) await sidebarLocateShots({ shoot, call, seeded });
   if (only.includes("stale-rows")) await staleRowsShots({ shoot, call, seeded });
@@ -9884,6 +9885,51 @@ async function sidebarRowsShots({ shoot: shootAny, call, seeded, empty }) {
   await sidebarShots("catchup-off");
   for (const theme of ["light", "dark"]) await shoot(`sr-settings-catchup-off-1440-${theme}`, size, theme, page => settingsCard(page, size));
   await set({ enable_catch_up_sidebar_row: true });
+}
+
+/**
+ * sidebar-mark (invariant 429, follow-ups-rows-carry-its-mark): the sidebar's top rows with Follow-up's mark on Catch up,
+ * Dispatch and Pull requests, at 1024, 1440, 2560 and a phone's drawer, plus Catch up open (its row lit), light and dark.
+ * `--mark-tag <before|end|corner>` names the frames (sm-<tag>-...): `before` runs on main's client with this script
+ * copied in; `corner` on a build with ROW_MARK set to "corner". Paseo's History, Search and Schedules rows are off first.
+ */
+async function sidebarMarkShots({ shoot: shootAny, call, seeded }) {
+  const tag = arg("--mark-tag", "end");
+  const caller = seeded.workspaces[0].agentId;
+  const init = { init: `try { localStorage.setItem("@paseo:plugin-execution-approval-bypass", "true"); } catch {}`, noWide: true };
+  const shoot = (name, vp, theme, drive) => shootAny(`sm-${tag}-${name}-${theme}`, vp, theme, drive, init);
+  await actPlanned(call, caller, "set_display", { values: { enable_catch_up_sidebar_row: true, showSidebar: true, enable_new_sidebar_row: true, enable_prs_sidebar_row: true } });
+  await new Promise(r => setTimeout(r, 1500));
+  const paseoRows = async page => {
+    await page.goto(`${ORIGIN}/settings/sidebar`);
+    await page.getByTestId("sidebar-nav-section-header").waitFor({ timeout: 30_000 });
+    for (const id of ["history", "search", "schedules"]) {
+      const sw = page.getByTestId(`sidebar-nav-toggle-${id}`);
+      if (await sw.count() && (await sw.getAttribute("aria-checked")) !== "false") { await sw.click(); await page.waitForTimeout(200); }
+    }
+  };
+  const drawer = async (page, vp) => {
+    await page.setViewportSize(vp); await page.waitForTimeout(400);
+    const row = page.getByText("New workspace").filter({ visible: true });
+    for (let i = 0; i < 3 && !await row.count(); i++) {
+      const lead = await page.evaluate(() => [...document.querySelectorAll('[role="button"], button')].map(b => ({ b, r: b.getBoundingClientRect() })).filter(({ r }) => r.width && r.top < 100 && r.left < 120)
+        .map(({ r }) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 }))[0] ?? null);
+      if (!lead) break; await page.mouse.click(lead.x, lead.y); await page.waitForTimeout(1200);
+    }
+  };
+  const report = async (page, name) => {
+    const marks = await page.evaluate(() => document.querySelectorAll('[data-testid="follow-up-row-mark"]').length);
+    const rows = await page.evaluate(() => [...document.querySelectorAll('[role="button"], a')].map(b => b.innerText?.trim()).filter(t => t && /^(Follow-up|Catch up|Dispatch|Pull requests|New workspace)\b/.test(t)).slice(0, 6));
+    log(`sidebar-mark: ${tag} ${name}: marks ${marks}: ${rows.map(r => r.replace(/\s+/g, " ")).join(" | ")}`);
+    if (await page.evaluate(() => document.documentElement.scrollWidth) > page.viewportSize().width) failures.push(`sidebar-mark: ${name} scrolls sideways`);
+  };
+  const catchUp = async page => { await openHome(page); await page.waitForTimeout(1500); await page.getByText("Catch up", { exact: true }).filter({ visible: true }).first().click(); await page.waitForTimeout(2500); };
+  const SIZES = [["1024", { width: 1024, height: 800 }], ["1440", { width: 1440, height: 900 }], ["2560", { width: 2560, height: 1440 }]];
+  for (const theme of ["light", "dark"]) {
+    for (const [w, vp] of SIZES) await shoot(w, vp, theme, async page => { await page.setViewportSize(vp); await paseoRows(page); await openHome(page); await page.waitForTimeout(1500); await report(page, `${w}-${theme}`); });
+    await shoot("catchup-1440", SIZES[1][1], theme, async page => { await page.setViewportSize(SIZES[1][1]); await paseoRows(page); await catchUp(page); await report(page, `catchup-1440-${theme}`); });
+    await shoot("phone", PHONE, theme, async page => { await paseoRows(page); await openHome(page); await page.waitForTimeout(1000); await drawer(page, PHONE); await page.waitForTimeout(800); await report(page, `phone-${theme}`); });
+  }
 }
 
 /**
