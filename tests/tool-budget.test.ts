@@ -90,7 +90,9 @@ test("find_action finds by words, gives schemas by name and lists everything wit
   assert.equal(byName.actions[0]!.name, "merge"); assert.equal(byName.actions[0]!.destructive, true); assert.deepEqual(byName.unknown, ["nope"]);
   const all = findActions({}, callable);
   assert.equal(all.actions.length, actionTools.length);
-  assert.ok(JSON.stringify(all).length < 20_000, "the whole list stays a few thousand tokens");
+  // 20.5k chars is ~5k tokens. Main reached 19.97k with the setup overhaul (2026-12-13), and github_usage (invariant 439)
+  // took the rest; a new action keeps its first sentence short (it is all this list shows).
+  assert.ok(JSON.stringify(all).length < 20_500, "the whole list stays a few thousand tokens");
   assert.equal(findActions({}, callableTools(...ROLES.contributor)).actions.length, 2, "a contributor sees only its own two");
 });
 
