@@ -4,6 +4,9 @@ import { activityTone, followUpActivity, JOB_IDS, type JobRun } from "../shared/
 import { usageStats } from "../shared/usage-stats";
 import { JobRuns } from "../server/job-runs";
 import { tempDir } from "./support/store-temp-dir";
+import { readFileSync } from "node:fs";
+import { AGENT_TOOLS } from "../server/agent-actions";
+import { githubUsageView } from "../shared/github-usage";
 
 const NOW = Date.parse("2026-03-10T10:30:00Z");
 const ai = (now: number) => usageStats([], { period: "window", now, window: null, machineWindowCostUsd: null, autoTurnsPerHour: 6, ctx: { overseerModel: "", rankerCadence: 60, summariesCap: 60, saved: {} as never, compassCadence: null, on: {}, enable_auto_sends_default: false, workspaces: {} } } as never);
@@ -62,4 +65,18 @@ test("activity: the register keeps failing since across a save, and never keeps 
   assert.equal(s.lastFailedAt, NOW);
   assert.equal(s.failure, "GET a link failed");
   now += 1000;
+});
+
+test("every-background-job-reports-its-outcome (invariant 440): every job the page lists is recorded by the worker", () => {
+  const src = readFileSync(new URL("../index.server.ts", import.meta.url), "utf8");
+  const recorded = new Set([...src.matchAll(/jobRuns\(\)\.(?:ok|fail|hold|track|start)\("([a-z-]+)"/g)].map(m => m[1]));
+  assert.deepEqual(JOB_IDS.filter(id => !recorded.has(id)), [], "a job with no record would read 'Not run yet' forever");
+});
+
+test("one-tool-reads-the-activity-page (invariant 440): activity carries the GitHub view unchanged, and github_usage is gone", () => {
+  const github = githubUsageView([], [], [], NOW);
+  const p = page([job("pr-check", { lastOkAt: NOW - 20_000 })], { github });
+  assert.deepEqual(p.cost.github, github, "cost.github is follow.github-usage's view as it is");
+  assert.ok((AGENT_TOOLS as readonly string[]).includes("activity"));
+  assert.ok(!(AGENT_TOOLS as readonly string[]).includes("github_usage"), "one tool replaces two");
 });

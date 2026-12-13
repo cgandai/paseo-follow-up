@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ActivityLink } from "./activity-link";
 import { useKept } from "./kept";
 import { openLinkQuietly } from "./open-link";
 import { View } from "react-native";
@@ -54,6 +55,8 @@ export function UpdateNotice({ theme, compact, openSettings }: { theme: Theme; c
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <Text style={t.label}>{title}</Text>
         <Text style={t.meta}>{confirm ? "Some agents are mid-turn. Open agent chats lose Follow-up's tools until you reopen them; their work and history are kept." : detail}</Text>
+        {/* Details → : the Update check job on Follow-up activity, with why the install failed and when it tries again. */}
+        {rolled && <ActivityLink theme={theme} touch={compact} title="Details →" section="jobs" testID="follow-up-update-details" />}
       </View>
       <Pressable accessibilityRole="button" accessibilityLabel={rolled ? "Dismiss" : "Not now"} hitSlop={8} onPress={() => run.mutate(() => dismiss({ id: n.id }))}
         style={state => ({ width: compact ? 44 : 32, height: compact ? 44 : 32, marginTop: compact ? -12 : -6, marginRight: compact ? -12 : -8, alignItems: "center", justifyContent: "center", borderRadius: 6, backgroundColor: state.pressed ? c.surface2 : "transparent" })}>

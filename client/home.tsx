@@ -551,13 +551,24 @@ function ListHeader({ theme, compact, onSettings, onKeys, onStats, onPrs, onNew,
 /** Home header's Activity button, with its dot. */
 function ActivityButton({ theme, compact, sources, onPress }: { theme: Theme; compact: boolean; sources: HomeSources; onPress: () => void }) {
   const tone = useSyncExternalStore(sources.extras.subscribe, () => sources.extras.usage().activity ?? "ok", () => "ok");
-  const c = theme.colors;
+  const c = theme.colors; const t = text(c, compact);
   const dot = tone === "failing" ? c.statusDanger : tone === "hold" ? c.statusWarning : null;
-  return <View testID="follow-up-activity-button">
-    <IconButton theme={theme} compact={compact} icon="Activity" label={dot ? `Follow-up activity: ${tone === "failing" ? "something is failing" : "something is held"}` : "Follow-up activity"} tooltip={!compact} onPress={onPress} />
-    {dot && <View pointerEvents="none" style={{ position: "absolute", top: compact ? 8 : 4, right: compact ? 8 : 4, width: 8, height: 8, borderRadius: 4, backgroundColor: dot, borderWidth: 1.5, borderColor: c.surface0 }} />}
-  </View>;
+  // Q275=A: the word beside the icon. A phone's search row is full at 390 (search, New, Display, PRs, stats, settings),
+  // so there the word goes below ACTIVITY_LABEL_MIN and the icon stays, with its dot and the same accessible name.
+  const width = useWindowDimensions().width;
+  const labeled = !compact || width >= ACTIVITY_LABEL_MIN;
+  const label = dot ? `Follow-up activity: ${tone === "failing" ? "something is failing" : "something is held"}` : "Follow-up activity";
+  return <Pressable testID="follow-up-activity-button" accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
+    style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({ flexDirection: "row", alignItems: "center", gap: 6, height: compact ? 44 : 28, paddingHorizontal: labeled ? 8 : 0, width: labeled ? undefined : 44, justifyContent: "center", borderRadius: 6, backgroundColor: pressed ? c.surface2 : hovered ? c.surface1 : "transparent" })}>
+    <View>
+      <Icon name="Activity" size={compact ? 18 : 15} color={c.foregroundMuted} />
+      {dot && <View testID={`follow-up-activity-dot-${tone}`} pointerEvents="none" style={{ position: "absolute", top: -3, right: -4, width: 8, height: 8, borderRadius: 4, backgroundColor: dot, borderWidth: 1.5, borderColor: c.surface0 }} />}
+    </View>
+    {labeled && <Text style={[t.small, { color: c.foregroundMuted, fontWeight: "500" }]}>Activity</Text>}
+  </Pressable>;
 }
+/** A phone this wide fits the word beside the icon in Home's search row. */
+const ACTIVITY_LABEL_MIN = 480;
 
 // ---------- detail pane ----------
 

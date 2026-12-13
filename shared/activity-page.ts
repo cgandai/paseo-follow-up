@@ -243,7 +243,7 @@ function headlineTitle(a: Attention, now: number): string {
   return `${a.what.split(" failing:")[0]} failing ${sinceWords(a.since, now)}`;
 }
 /** The tile a section scrolls to (`?section=`): the page's index. */
-export const SECTIONS = ["now", "did", "cost", "ai", "github", "machine"] as const;
+export const SECTIONS = ["now", "jobs", "did", "cost", "ai", "github", "machine"] as const;
 export type Section = typeof SECTIONS[number];
 /** "1 h 20 min" of held time. */
 export function heldWords(ms: number): string {

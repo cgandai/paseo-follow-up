@@ -66,7 +66,7 @@ export function ActivityPage({ theme, compact, period: initial, section, deps }:
       <Text accessibilityRole="alert" style={[t.body, { color: c.statusDanger }]}>{`Couldn't read Follow-up's activity: ${errorText(query.error)}`}</Text>
       <Button theme={theme} compact={compact} title="Try again" onPress={() => void query.refetch()} />
     </View>
-    : p ? <Body theme={theme} compact={compact} p={p} cols={cols} deps={deps} jump={jump} anchor={anchor} /> : null;
+    : p ? <Body theme={theme} compact={compact} p={p} cols={cols} width={width} deps={deps} jump={jump} anchor={anchor} /> : null;
   return <View style={{ flex: 1, backgroundColor: c.surface0 }} onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}>
     <ScrollView ref={scroll as never} style={{ flex: 1 }} contentContainerStyle={{ padding: compact ? sp.gutter : 28, paddingBottom: 56, gap: compact ? 18 : 22, width: "100%" }}>
       <View testID="follow-up-activity" style={{ gap: compact ? 18 : 22 }}>
@@ -79,20 +79,25 @@ export function ActivityPage({ theme, compact, period: initial, section, deps }:
 
 const toneColor = (theme: Theme, tone: Tone) => tone === "failing" ? theme.colors.statusDanger : tone === "hold" ? amber(theme) : tone === "ok" ? theme.colors.statusSuccess : theme.colors.foregroundMuted;
 
-function Body({ theme, compact, p, cols, deps, jump, anchor }: { theme: Theme; compact: boolean; p: Page; cols: number; deps: ActivityDeps; jump: (s: Section) => void; anchor: (s: Section) => (r: unknown) => void }) {
+/** On a phone and a narrow window (the panel), long cost lists show this many rows, then "Show all N" (invariant 440). */
+const NARROW_FOLD = 4;
+/** Below this content width the page is narrow: a phone, or a window the size of the side panel. */
+const NARROW_WIDTH = 900;
+function Body({ theme, compact, p, cols, width, deps, jump, anchor }: { theme: Theme; compact: boolean; p: Page; cols: number; width: number; deps: ActivityDeps; jump: (s: Section) => void; anchor: (s: Section) => (r: unknown) => void }) {
+  const narrow = compact || width < NARROW_WIDTH;
   const c = theme.colors; const t = text(c, compact);
   const since = Date.parse(p.cost.ai.from);
   const log = deps.log(since, compact);
-  const now = p.attention.length ? <Block id="now" key="now" anchor={anchor("now")} title="Right now" theme={theme} compact={compact}><RightNow theme={theme} compact={compact} p={p} jump={jump} /></Block> : null;
-  const jobs = <Block id="jobs" key="jobs" title="Running and coming up" theme={theme} compact={compact} anchor={p.attention.length ? undefined : anchor("now")}><Jobs theme={theme} compact={compact} p={p} deps={deps} /></Block>;
+  const now = p.attention.length ? <Block id="now" key="now" anchor={anchor("now")} title="Right now" theme={theme} compact={compact}><RightNow theme={theme} compact={compact} p={p} jump={jump} openSources={() => deps.openSettings("brief")} /></Block> : null;
+  const jobs = <Block id="jobs" key="jobs" title="Running and coming up" theme={theme} compact={compact} anchor={r => { anchor("jobs")(r); if (!p.attention.length) anchor("now")(r); }}><Jobs theme={theme} compact={compact} p={p} deps={deps} /></Block>;
   // Shown even when empty: a fresh install's page says nothing happened yet rather than dropping the section.
   const did = <Block id="did" key="did" anchor={anchor("did")} title="What it did" theme={theme} compact={compact}>
     <Text style={[t.body, { color: c.foreground }]}>{p.did.line}</Text>
     {log.rows}
   </Block>;
   const when = p.when.buckets.some(b => b.tokens || b.requests) ? <Block id="when" key="when" anchor={anchor("cost")} title="What it cost · When" theme={theme} compact={compact}><When theme={theme} compact={compact} p={p} /></Block> : null;
-  const ai = <Block id="ai" key="ai" anchor={anchor("ai")} title="AI" theme={theme} compact={compact}><AiUsage theme={theme} compact={compact} s={p.cost.ai} deps={{ onHome: deps.onHome, openAgents: () => deps.openSettings("agents") }} /></Block>;
-  const gh = p.cost.github && (p.cost.github.accounts.length || p.cost.github.day.calls) ? <Block id="github" key="github" anchor={anchor("github")} title="GitHub" theme={theme} compact={compact}><GithubCost theme={theme} compact={compact} g={p.cost.github} now={p.now} /></Block> : null;
+  const ai = <Block id="ai" key="ai" anchor={anchor("ai")} title="AI" theme={theme} compact={compact}><AiUsage theme={theme} compact={compact} fold={narrow ? NARROW_FOLD : undefined} s={p.cost.ai} deps={{ onHome: deps.onHome, openAgents: () => deps.openSettings("agents") }} /></Block>;
+  const gh = p.cost.github && (p.cost.github.accounts.length || p.cost.github.day.calls) ? <Block id="github" key="github" anchor={anchor("github")} title="GitHub" theme={theme} compact={compact}><GithubCost theme={theme} compact={compact} g={p.cost.github} now={p.now} preview={narrow ? NARROW_FOLD : 6} /></Block> : null;
   const machine = <Block id="machine" key="machine" anchor={anchor("machine")} title="Machine" theme={theme} compact={compact}><MachineCost theme={theme} compact={compact} p={p} /></Block>;
   const present = (xs: (ReactNode | null)[]) => xs.filter(Boolean) as ReactNode[];
   // The columns, by width (DESIGN.md "Layout"): an empty column is dropped, never drawn empty.
@@ -156,10 +161,10 @@ function Tiles({ theme, compact, p, jump }: { theme: Theme; compact: boolean; p:
   </View>;
 }
 
-function RightNow({ theme, compact, p, jump }: { theme: Theme; compact: boolean; p: Page; jump: (s: Section) => void }) {
-  return <View style={{ gap: 8 }}>{p.attention.map(a => <AttentionRow key={a.key} theme={theme} compact={compact} a={a} now={p.now} jump={jump} />)}</View>;
+function RightNow({ theme, compact, p, jump, openSources }: { theme: Theme; compact: boolean; p: Page; jump: (s: Section) => void; openSources: () => void }) {
+  return <View style={{ gap: 8 }}>{p.attention.map(a => <AttentionRow key={a.key} theme={theme} compact={compact} a={a} now={p.now} jump={jump} openSources={openSources} />)}</View>;
 }
-function AttentionRow({ theme, compact, a, now, jump }: { theme: Theme; compact: boolean; a: Attention; now: number; jump: (s: Section) => void }) {
+function AttentionRow({ theme, compact, a, now, jump, openSources }: { theme: Theme; compact: boolean; a: Attention; now: number; jump: (s: Section) => void; openSources: () => void }) {
   const c = theme.colors; const t = text(c, compact);
   const retry = useRpc(retryJobRpc); const cache = useQueryClient(); const toast = useToast();
   const [busy, setBusy] = useState(false);
@@ -167,6 +172,7 @@ function AttentionRow({ theme, compact, a, now, jump }: { theme: Theme; compact:
   const act = async () => {
     if (!a.action) return;
     if (a.action.kind === "github") return jump("github");
+    if (a.action.kind === "sources") return openSources();
     if (a.action.kind === "retry" && a.action.job) {
       setBusy(true);
       try { const out = await retry({ job: a.action.job }); if (out.ok) toast.show(out.message, { variant: "success" }); else toast.error(out.message); await cache.invalidateQueries({ queryKey: ["follow-up", "plugin-activity"] }); }
@@ -250,7 +256,7 @@ function Bar({ theme, used, color }: { theme: Theme; used: number; color?: strin
   </View>;
 }
 
-function GithubCost({ theme, compact, g, now }: { theme: Theme; compact: boolean; g: GithubUsageView; now: number }) {
+function GithubCost({ theme, compact, g, now, preview }: { theme: Theme; compact: boolean; g: GithubUsageView; now: number; preview: number }) {
   const c = theme.colors; const t = text(c, compact);
   const [all, setAll] = useState(false);
   const many = g.accounts.length > 1;
@@ -278,7 +284,7 @@ function GithubCost({ theme, compact, g, now }: { theme: Theme; compact: boolean
     </View>)}
     {g.paths.length > 0 && <View>
       <Text style={[t.small, { marginBottom: 2 }]}>Last hour, by what it read</Text>
-      <PagedRows items={g.paths} open={all} onToggle={() => setAll(v => !v)} preview={6} theme={theme} compact={compact} icon="Github" noun="paths" row={(x, i) => {
+      <PagedRows items={g.paths} open={all} onToggle={() => setAll(v => !v)} preview={preview} theme={theme} compact={compact} icon="Github" noun="paths" row={(x, i) => {
         const failingSince = x.lastFailedAt !== null && (x.lastOkAt === null || x.lastFailedAt > x.lastOkAt) ? `failing ${sinceWords(x.lastFailedAt, now)}` : null;
         const detail = [pathDetail(x), failingSince].filter(Boolean).join(" · ");
         return <View key={`${x.path}|${x.bucket}`} style={{ paddingVertical: compact ? 10 : 7, gap: 2, borderTopWidth: i ? 1 : 0, borderTopColor: withAlpha(c.foreground, 0.06) }}>

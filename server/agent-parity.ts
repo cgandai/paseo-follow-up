@@ -105,7 +105,6 @@ export const RPC_TOOLS: readonly RpcTool[] = [
   { name: "set_pr_sections", rpc: "follow.set-pr-sections", kind: "planned", before: { rpc: "follow.pr-sections" }, input: prSectionsSchema.extend(confirm).strict() },
   { name: "pr_stats", rpc: "follow.pr-stats", kind: "read", input: prStatsInputSchema },
   { name: "usage_stats", rpc: "follow.usage-stats", kind: "read", input: z.strictObject({ period: z.enum(USAGE_PERIODS) }) },
-  { name: "github_usage", rpc: "follow.github-usage", kind: "read", input: none },
   // The Activity page (shared/activity-page.ts): the whole model, and Retry on a failing job, planned.
   { name: "activity", rpc: "follow.plugin-activity", kind: "read", input: z.strictObject({ period: z.enum(USAGE_PERIODS) }) },
   { name: "retry_job", rpc: "follow.retry-job", kind: "planned", before: { rpc: "follow.plugin-activity", input: () => ({ period: "window" }) }, input: z.strictObject({ job: z.enum(JOB_IDS), ...confirm }) },
@@ -307,7 +306,7 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.set-project-tracking": { tools: ["set_project_tracking"] },
   "follow.pr-workflow": { tools: ["pr_workflow", "agent_settings"] },
   "follow.set-pr-workflow": { tools: ["set_pr_workflow"] },
-  "follow.plugin-activity": { tools: ["activity", "usage_stats", "github_usage", "set_feature", "retry_job"], note: "Follow-up activity: the headline, Right now, every job's last and next run, what it did and what it cost; its switches and buttons are those tools." },
+  "follow.plugin-activity": { tools: ["activity", "usage_stats", "set_feature", "retry_job"], note: "Follow-up activity: the headline, Right now, every job's last and next run, what it did and what it cost; its switches and buttons are those tools." },
   "follow.retry-job": { tools: ["retry_job"] },
   "follow.usage-stats": { tools: ["usage_stats", "set_agent_setting", "set_feature", "set_compass", "set_follow_settings"], note: "Follow-up's usage page: the number, each feature with its tip and switch, the Auto-send workspaces; its buttons and switches are those settings' own tools." },
   "follow.pr-inbox": { tools: ["pr_inbox"], note: "The page's sections; fresh: true searches GitHub again." },
