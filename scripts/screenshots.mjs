@@ -6440,7 +6440,9 @@ async function activityShots({ shoot: shootAny, home, call, seeded, cli, out }) 
   const DESK = { width: 1440, height: 1300 }, PANEL = { width: 860, height: 1600 }, PHONE_ = { width: 390, height: 2400 };
   for (const [name, st] of Object.entries(states)) {
     // A fresh install follows nothing yet: every seeded workspace untracked (and Follow every off, so none comes back).
-    if (name === "empty") { await call("follow.set-follow-settings", { enable_follow_every: false }); for (const w of seeded.workspaces) await call("follow.set-follow-settings", { workspace: { workspaceId: w.workspaceId, follow: false } }).catch(e => log(`activity: untrack ${w.title}: ${e.message}`)); }
+    // A true fresh install: the last state, so the seeded workspaces are archived (the isolated daemon only), and
+    // the sidebar, Home and Needs you are empty with them.
+    if (name === "empty") { await call("follow.set-follow-settings", { enable_follow_every: false }); for (const w of seeded.workspaces) { await call("follow.set-follow-settings", { workspace: { workspaceId: w.workspaceId, follow: false } }).catch(e => log(`activity: untrack ${w.title}: ${e.message}`)); await cli("workspace", "archive", w.workspaceId).catch(e => log(`activity: archive ${w.title}: ${e.message}`)); } for (const w of await cli("workspace", "ls").catch(() => [])) await cli("workspace", "archive", w.id ?? w.workspaceId).catch(() => {}); }
     await setDaemonClock(NOW);
     await cgroup(st.memory);
     if (name !== "empty") await meter(); else { await fs.rm(join(smart, "window-usage.json"), { force: true }); }

@@ -175,7 +175,8 @@ export function followUpActivity(i: ActivityInput): ActivityPage {
   const answers = i.log.filter(l => /(^|:)(answered|done):/.test(l.key)).length;
   const okCalls = (names: string[]) => i.ai.features.filter(f => names.includes(f.feature)).reduce((a, f) => a + f.calls, 0);
   const summaries = okCalls(["summaries"]), ranked = okCalls(["priority"]);
-  const prChecks = (run("pr-check")?.hours ?? []).filter(h => inPeriod(h.h) || inPeriod(h.h + HOUR - 1)).reduce((a, h) => a + h.runs, 0);
+  // A pass over no followed workspace checked no PR: it isn't counted.
+  const prChecks = !i.workspaces ? 0 : (run("pr-check")?.hours ?? []).filter(h => inPeriod(h.h) || inPeriod(h.h + HOUR - 1)).reduce((a, h) => a + h.runs, 0);
   const didParts = [repairs || answers ? `Sent ${plural(repairs, "repair")}${answers ? ` and ${plural(answers, "answer")}` : ""}` : null,
     summaries ? `wrote ${plural(summaries, "summary", "summaries")}` : null, ranked ? `ranked Home ${plural(ranked, "time")}` : null,
     prChecks ? `checked PRs ${plural(prChecks, "time")}` : null].filter((x): x is string => !!x);
@@ -199,7 +200,8 @@ export function followUpActivity(i: ActivityInput): ActivityPage {
   const failingN = attention.filter(a => a.tone === "failing").length, heldN = attention.length - failingN;
   const nowTile = { title: "Right now", tone: (failingN ? "failing" : heldN ? "hold" : "ok") as Tone,
     line: failingN ? `${failingN} failing${heldN ? ` · ${heldN} held` : ""}` : heldN ? `${heldN} held` : "Nothing failing",
-    sub: attention.length ? cap(sinceWords(Math.min(...attention.map(a => a.since)), now)) : `${plural(jobs.length, "job")}, all on` };
+    // The same lists as Running and coming up and its "Off:" line, so the two never disagree.
+    sub: attention.length ? cap(sinceWords(Math.min(...attention.map(a => a.since)), now)) : `${jobs.length} on${off.length ? ` · ${off.length} off` : ""}` };
   const ai = i.ai;
   const aiTile = { title: "AI", tone: (ai.limit && ai.limit.ourPct >= 10 ? "hold" : "ok") as Tone,
     line: ai.limit && ai.period === "window" && ai.tokens ? `${cap(pctWords(ai.limit.ourPct))} of your 5-hour limit` : ai.calls ? `${tokenWords(ai.tokens)} tokens` : "No model calls yet",
