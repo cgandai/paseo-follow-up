@@ -1,3 +1,4 @@
+import { monoFamily } from "./rich-text";
 import { useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, Platform, View, type LayoutChangeEvent } from "react-native";
 import { useRpc } from "@getpaseo/plugin/client";
@@ -84,8 +85,8 @@ function Body({ theme, compact, p, cols, deps, jump, anchor }: { theme: Theme; c
   const log = deps.log(since, compact);
   const now = p.attention.length ? <Block id="now" key="now" anchor={anchor("now")} title="Right now" theme={theme} compact={compact}><RightNow theme={theme} compact={compact} p={p} jump={jump} /></Block> : null;
   const jobs = <Block id="jobs" key="jobs" title="Running and coming up" theme={theme} compact={compact} anchor={p.attention.length ? undefined : anchor("now")}><Jobs theme={theme} compact={compact} p={p} deps={deps} /></Block>;
-  const didEmpty = !log.count && !p.did.repairs && !p.did.summaries && !p.did.ranked && !p.did.prChecks;
-  const did = didEmpty ? null : <Block id="did" key="did" anchor={anchor("did")} title="What it did" theme={theme} compact={compact}>
+  // Shown even when empty: a fresh install's page says nothing happened yet rather than dropping the section.
+  const did = <Block id="did" key="did" anchor={anchor("did")} title="What it did" theme={theme} compact={compact}>
     <Text style={[t.body, { color: c.foreground }]}>{p.did.line}</Text>
     {log.rows}
   </Block>;
@@ -107,7 +108,7 @@ function Body({ theme, compact, p, cols, deps, jump, anchor }: { theme: Theme; c
     <Headline theme={theme} compact={compact} p={p} />
     <Tiles theme={theme} compact={compact} p={p} jump={jump} />
     {layout}
-    <Text style={[t.small, { maxWidth: 760 }]}>Counts what Follow-up does on its own: its background jobs, the model calls it makes or starts in your agents, its GitHub requests and its own process. Work you ask your agents for yourself isn't here. Agents read everything on this page with activity.</Text>
+    <Text style={[t.small, { maxWidth: 760 }]}>Counts what Follow-up does on its own: its background jobs, the model calls it makes or starts in your agents, its GitHub requests and its own process. Work you ask your agents for yourself isn't here. Your agents can read everything on this page (agent tool <Text style={{ fontFamily: monoFamily }}>activity</Text>).</Text>
   </>;
 }
 

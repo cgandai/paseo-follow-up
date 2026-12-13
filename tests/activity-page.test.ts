@@ -16,12 +16,18 @@ test("activity: a fresh install says Starting up, and nothing is in Right now", 
   assert.equal(p.headline.title, "Starting up");
   assert.equal(p.attention.length, 0);
   assert.equal(p.jobs[0]!.last, "Not run yet");
+  // A pass over no followed workspace checked no PR.
+  const r = page([job("pr-check", { lastOkAt: NOW - 20_000, runs: 3, hours: [{ h: NOW - (NOW % 3_600_000), runs: 3, failures: 0, held: 0 }] as never })], { workspaces: 0 });
+  assert.equal(r.did.prChecks, 0);
 });
 
 test("activity: healthy reads Running normally with when it last checked", () => {
   const p = page([job("pr-check", { lastOkAt: NOW - 20_000, nextAt: NOW + 10_000, runs: 9 })]);
   assert.equal(p.headline.title, "Running normally");
   assert.match(p.headline.line, /^Checked 3 workspaces 20 s ago · next check in 10 s/);
+  // The tile counts from the same lists as the jobs and their Off line.
+  const q = page([job("pr-check", { lastOkAt: NOW - 20_000 })], { on: { ranker: false } });
+  assert.equal(q.tiles.now.sub, `${q.jobs.length} on · ${q.off.length} off`);
 });
 
 test("activity: a failing job heads the page, red, with Retry; an off job folds into Off and never fails the page", () => {
