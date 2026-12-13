@@ -3210,6 +3210,20 @@ const MOVES = (await tsImport("../shared/i18n.ts", import.meta.url)).EN.moves;
 const SETTINGS_SCREENS = Object.fromEntries(SETTINGS_CATEGORIES.map(c => [c.id, c.id === "general" ? "projects" : c.id]));
 const SETTINGS_TITLES = Object.fromEntries(SETTINGS_CATEGORIES.map(c => [c.id, c.title]));
 /** Settings → Follow-up → a category, on either host: 0.16+ opens its screen; 0.15 picks Follow-up's own tab (phone: its row). */
+/**
+ * activity's failure links (invariant 440, `a-failure-links-to-its-story`): the link's box, kept in
+ * activity-link-boxes.json beside the shots (merged, so each scene adds its own), for the review's red boxes.
+ */
+const ACT_TRUST = () => { try { localStorage.setItem("@paseo:plugin-execution-approval-bypass", "true"); } catch { /* none */ } };
+async function activityLinkBox(page, key, testId) {
+  const l = page.locator(`[data-testid="${testId}"]`).filter({ visible: true }).first();
+  await l.waitFor({ timeout: 60_000 }); await l.scrollIntoViewIfNeeded(); await page.waitForTimeout(500);
+  const b = await l.boundingBox();
+  const file = join(out, "activity-link-boxes.json");
+  const all = JSON.parse(await fs.readFile(file, "utf8").catch(() => "{}"));
+  all[`${key}@${page.viewportSize().width}`] = { viewport: page.viewportSize(), boxes: b ? [[Math.round(b.x - 4), Math.round(b.y - 4), Math.round(b.width + 8), Math.round(b.height + 8)]] : [] };
+  await fs.writeFile(file, JSON.stringify(all, null, 2));
+}
 async function openSettingsAt(page, category, vp = page.viewportSize()) {
   if (nativeSettingsTabs) {
     await page.goto(`${ORIGIN}/settings/hosts/${SERVER_ID}/plugins/follow-up/${SETTINGS_SCREENS[category]}`);
@@ -6430,12 +6444,24 @@ async function activityShots({ shoot: shootAny, home, call, seeded, cli, out }) 
     await page.setViewportSize({ width: vp.width, height: Math.min(6000, Math.max(vp.height, tall)) });
     await page.waitForTimeout(800);
   };
+  // A failed install that rolled back (updates.jsonl, the installer's log): Home's Updates notice with Details →. Only the
+  // failing state has it; the others put the log back as it was.
+  const updatesLog = join(dir, "updates.jsonl");
+  const updatesBefore = await fs.readFile(updatesLog, "utf8").catch(() => null);
+  const running = JSON.parse(await fs.readFile(new URL("../package.json", import.meta.url), "utf8")).version;
+  const [maj, min] = running.split(".").map(Number);
+  const rolledBack = async on => {
+    if (!on) { if (updatesBefore == null) await fs.rm(updatesLog, { force: true }); else await fs.writeFile(updatesLog, updatesBefore); return; }
+    const at = NOW - 4 * MIN, to = `${maj}.${min + 1}.0`;
+    const ev = e => JSON.stringify({ at: at + e[1], from: running, to, event: e[0], ...(e[0] === "rolled-back" ? { reason: "It didn't start cleanly." } : {}) });
+    await fs.writeFile(updatesLog, (updatesBefore ?? "") + [["installing", -60_000], ["applied", -40_000], ["rolling-back", -20_000], ["rolled-back", 0]].map(ev).join("\n") + "\n");
+  };
   const states = {
     healthy: { write: () => writeAll({ github: githubFile(false), jobs: jobsFile(false), usage: records() }), memory: 610, level: "ok",
       marks: page => [tid(page, "activity-headline"), tid(page, "activity-tiles"), tid(page, "activity-jobs")] },
-    failing: { write: () => writeAll({ github: githubFile(true), jobs: jobsFile(true), usage: records() }), memory: 780, level: "constrained",
+    failing: { write: async () => { await writeAll({ github: githubFile(true), jobs: jobsFile(true), usage: records() }); await rolledBack(true); }, memory: 780, level: "constrained",
       marks: page => [tid(page, "activity-headline"), tid(page, "activity-now"), tid(page, "activity-github").getByText(/GitHub's limit is used up/), tid(page, "activity-machine").getByText(/Paseo's memory/)] },
-    empty: { write: () => writeAll({}), memory: 220, level: "ok", marks: page => [tid(page, "activity-headline"), tid(page, "activity-jobs")] },
+    empty: { write: async () => { await writeAll({}); await rolledBack(false); }, memory: 220, level: "ok", marks: page => [tid(page, "activity-headline"), tid(page, "activity-jobs")] },
   };
   const DESK = { width: 1440, height: 1300 }, PANEL = { width: 860, height: 1600 }, PHONE_ = { width: 390, height: 2400 };
   for (const [name, st] of Object.entries(states)) {
@@ -6472,6 +6498,13 @@ async function activityShots({ shoot: shootAny, home, call, seeded, cli, out }) 
       await setDaemonClock(NOW); await openHome(page); await page.setViewportSize(PH);
       await tid(page, "follow-up-activity-button").first().waitFor({ timeout: 60_000 }); await page.waitForTimeout(1500);
       await box(page, "act-entry-home-button-phone-dark", [tid(page, "follow-up-activity-button")]);
+    });
+    // A wider phone (480) has room for the word: icon, Activity, dot.
+    const PH480 = { width: 480, height: 844 };
+    await shoot("act-entry-home-button-phone480-dark", PH480, "dark", async page => {
+      await setDaemonClock(NOW); await openHome(page); await page.setViewportSize(PH480);
+      await tid(page, "follow-up-activity-button").first().waitFor({ timeout: 60_000 }); await page.waitForTimeout(1500);
+      await box(page, "act-entry-home-button-phone480-dark", [tid(page, "follow-up-activity-button")]);
     });
     // Home's memory meter: a link to Machine.
     await shoot("act-entry-meter-desktop-light", BASE_DESKTOP, "light", async page => {
@@ -8345,6 +8378,9 @@ async function sendingShots({ shoot, seeded, call, home }) {
   const held = [/^Auto-sends are paused on this machine/, busyLine];
   await shoot("sending-hold-home-light", DESKTOP, "light", shown([...held, /^2 repairs waiting for your OK$/]));
   await shoot("sending-hold-home-phone-light", PHONE, "light", shown(held, true));
+  // The hold line's Why → (Follow-up activity's Right now), desktop and phone.
+  await shoot("act-link-hold-why-desktop-light", DESKTOP, "light", async page => { await page.setViewportSize(DESKTOP); await openHome(page); await activityLinkBox(page, "act-link-hold-why-desktop-light", "follow-up-hold-why"); }, { init: ACT_TRUST });
+  await shoot("act-link-hold-why-phone-dark", PHONE, "dark", async page => { await openHome(page); await page.setViewportSize(PHONE); await activityLinkBox(page, "act-link-hold-why-phone-dark", "follow-up-hold-why"); }, { init: ACT_TRUST });
   // Onboarding email's Auto goes back off first, so its repair doesn't take the one turn step 3 stages.
   await call("follow.control", { workspaceId: ws("email").workspaceId, enable_auto_sends: false });
   await fs.writeFile(process.env.FOLLOW_SHOTS_CGROUP, JSON.stringify({ high: 1000, current: 100 }));
@@ -12565,6 +12601,8 @@ async function compassSuggestShots({ shoot, call, home, seeded }) {
 }
 
 async function morningBriefShots({ shoot, call, home }) {
+  // A fresh install starts with Sources off (its setup turns it on); this scene draws Sources, so it turns it on first.
+  await call("follow.set-feature", { id: "compass", on: true });
   const A1 = "https://claude.ai/artifact/0a1b2c3d-week-plan", A2 = "https://claude.ai/artifact/7e6f5a4b-week-plan";
   const setChat = v => fs.writeFile(join(home, "chat-fixture.json"), JSON.stringify(v));
   const setSources = v => fs.writeFile(join(home, "sources-fixture.json"), JSON.stringify(v));
@@ -12612,6 +12650,11 @@ async function morningBriefShots({ shoot, call, home }) {
   await seedRead(A1, "Week of Mar 2", 18);
   await setSources({ compass: true, linear: true, mail: true, upstreams: { calendar: { connected: false, authenticated: false, oauth: {} } } });
   await states("sources-failing", async page => { await sourcesReady(page); await page.getByText("mcpproxy couldn't run the chat search.").first().waitFor(); await inputs(page); }, { top: true });
+  // A source in error links to its history on Follow-up activity (History →).
+  for (const [theme, vp] of [["light", DESKTOP], ["dark", PHONE]]) {
+    const key = `act-link-source-history-${vp.width < 768 ? "phone" : "desktop"}-${theme}`;
+    await shoot(key, vp, theme, async page => { await page.setViewportSize(vp); await openSettingsAt(page, "brief", vp); await sourcesReady(page); await activityLinkBox(page, key, "follow-up-source-history"); }, { init: ACT_TRUST });
+  }
   // Ask: a server no recipe fits (the tracker) shows Preview; the preview (the fake claude plans one read and sums it up)
   // shows what it would add, with Turn on.
   ranHealth = { health: { linear: "ok", slack: "ok", github: "ok", calendar: "ok", planning: "ok" }, errors: {} };
@@ -13338,7 +13381,15 @@ async function prsLimitShots({ shoot, call, billing }) {
       results.push({ shot: `prs-limit-panel-${theme}`, ...s, ok: !s.overflow && /^GitHub limit reached, updates again at /.test(s.text) && body.includes("Soft declines") && !body.includes("Couldn't read the description") });
     });
   }
-  PRS_LIMIT_RESET = 0;
+  // The page header's limit notice links to Follow-up activity's GitHub section (See GitHub use →): the page's own
+  // search answers GitHub's limit, so the list keeps its last read and the header says why.
+  PRS_SEARCH_LIMITED = PRS_LIMIT_RESET;
+  await call("follow.pr-inbox", { fresh: true, wait: true }).catch(e => log(`act-link: limited search ${e.message}`));
+  for (const [theme, vp] of [["light", MID], ["dark", PHONE]]) {
+    const key = `act-link-github-use-${vp.width < 768 ? "phone" : "desktop"}-${theme}`;
+    await shoot(key, vp, theme, async page => { await page.setViewportSize(vp); await openHome(page); await page.goto(url()); await activityLinkBox(page, key, "follow-up-prs-github-use"); }, { init: ACT_TRUST });
+  }
+  PRS_LIMIT_RESET = 0; PRS_SEARCH_LIMITED = 0;
   await fs.writeFile(join(out, "prs-limit.json"), JSON.stringify(results, null, 2));
   const bad = results.filter(r => !r.ok);
   if (bad.length) fail(`prs-limit: ${JSON.stringify(bad)}`);
@@ -13386,6 +13437,7 @@ function prsDetailOnly({ path, body }) {
 const PRS_KNOWN = new Map();
 /** prs-limit: while set (epoch ms), the fake answers the pane's read with GitHub's GraphQL limit until this reset. */
 let PRS_LIMIT_RESET = 0;
+let PRS_SEARCH_LIMITED = 0;
 /** The fake GitHub's handle for prs: the page's search and its descriptions; everything else falls through to the fixture gh. */
 /** prs-review (invariant 386): the invented "delivery log" screenshot #2210's description shows, as PNG bytes once drawn. */
 const PRS_IMAGE_SVG = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"960\" height=\"540\" viewBox=\"0 0 960 540\" font-family=\"Helvetica, Arial, sans-serif\">\n  <rect width=\"960\" height=\"540\" fill=\"#f6f7f9\"/>\n  <rect x=\"0\" y=\"0\" width=\"960\" height=\"56\" fill=\"#ffffff\"/>\n  <line x1=\"0\" y1=\"56\" x2=\"960\" y2=\"56\" stroke=\"#e3e5e8\"/>\n  <circle cx=\"32\" cy=\"28\" r=\"10\" fill=\"#5b6ee1\"/>\n  <text x=\"54\" y=\"34\" font-size=\"18\" font-weight=\"700\" fill=\"#1d2126\">Acme Hooks</text>\n  <text x=\"200\" y=\"34\" font-size=\"15\" fill=\"#6b7280\">Endpoints</text>\n  <text x=\"300\" y=\"34\" font-size=\"15\" fill=\"#1d2126\" font-weight=\"700\">Delivery log</text>\n  <text x=\"420\" y=\"34\" font-size=\"15\" fill=\"#6b7280\">Settings</text>\n  <rect x=\"32\" y=\"80\" width=\"896\" height=\"430\" rx=\"10\" fill=\"#ffffff\" stroke=\"#e3e5e8\"/>\n  <text x=\"56\" y=\"116\" font-size=\"20\" font-weight=\"700\" fill=\"#1d2126\">Deliveries</text>\n  <rect x=\"760\" y=\"96\" width=\"144\" height=\"30\" rx=\"6\" fill=\"#eef0f3\"/>\n  <text x=\"776\" y=\"116\" font-size=\"13\" fill=\"#4b5563\">Last 24 hours \u25be</text>\n  <g font-size=\"12\" fill=\"#6b7280\" font-weight=\"700\">\n    <text x=\"56\" y=\"160\">EVENT</text><text x=\"300\" y=\"160\">ENDPOINT</text><text x=\"560\" y=\"160\">STATUS</text><text x=\"690\" y=\"160\">ATTEMPTS</text><text x=\"820\" y=\"160\">LAST TRY</text>\n  </g>\n  <line x1=\"56\" y1=\"172\" x2=\"904\" y2=\"172\" stroke=\"#e3e5e8\"/>\n  <g font-size=\"14\" fill=\"#1d2126\">\n    <text x=\"56\" y=\"204\">invoice.paid</text><text x=\"300\" y=\"204\">hooks.acme.test/pay</text><text x=\"690\" y=\"204\">3 / 12</text><text x=\"820\" y=\"204\">2 min ago</text>\n    <text x=\"56\" y=\"252\">order.created</text><text x=\"300\" y=\"252\">hooks.acme.test/ord</text><text x=\"690\" y=\"252\">1 / 12</text><text x=\"820\" y=\"252\">5 min ago</text>\n    <text x=\"56\" y=\"300\">invoice.failed</text><text x=\"300\" y=\"300\">billing.example.test</text><text x=\"690\" y=\"300\">12 / 12</text><text x=\"820\" y=\"300\">1 h ago</text>\n    <text x=\"56\" y=\"348\">user.invited</text><text x=\"300\" y=\"348\">hooks.acme.test/usr</text><text x=\"690\" y=\"348\">2 / 12</text><text x=\"820\" y=\"348\">12 min ago</text>\n    <text x=\"56\" y=\"396\">order.shipped</text><text x=\"300\" y=\"396\">hooks.acme.test/ord</text><text x=\"690\" y=\"396\">1 / 12</text><text x=\"820\" y=\"396\">20 min ago</text>\n    <text x=\"56\" y=\"444\">refund.created</text><text x=\"300\" y=\"444\">billing.example.test</text><text x=\"690\" y=\"444\">5 / 12</text><text x=\"820\" y=\"444\">31 min ago</text>\n  </g>\n  <g font-size=\"12\" font-weight=\"700\">\n    <rect x=\"560\" y=\"189\" width=\"72\" height=\"22\" rx=\"11\" fill=\"#fdf0dc\"/><text x=\"572\" y=\"204\" fill=\"#a15c00\">Retrying</text>\n    <rect x=\"560\" y=\"237\" width=\"72\" height=\"22\" rx=\"11\" fill=\"#e3f4ea\"/><text x=\"568\" y=\"252\" fill=\"#1f7a4d\">Delivered</text>\n    <rect x=\"560\" y=\"285\" width=\"72\" height=\"22\" rx=\"11\" fill=\"#fbe4e4\"/><text x=\"576\" y=\"300\" fill=\"#b42318\">Gave up</text>\n    <rect x=\"560\" y=\"333\" width=\"72\" height=\"22\" rx=\"11\" fill=\"#fdf0dc\"/><text x=\"572\" y=\"348\" fill=\"#a15c00\">Retrying</text>\n    <rect x=\"560\" y=\"381\" width=\"72\" height=\"22\" rx=\"11\" fill=\"#e3f4ea\"/><text x=\"568\" y=\"396\" fill=\"#1f7a4d\">Delivered</text>\n    <rect x=\"560\" y=\"429\" width=\"72\" height=\"22\" rx=\"11\" fill=\"#fdf0dc\"/><text x=\"572\" y=\"444\" fill=\"#a15c00\">Retrying</text>\n  </g>\n  <g stroke=\"#eef0f3\"><line x1=\"56\" y1=\"224\" x2=\"904\" y2=\"224\"/><line x1=\"56\" y1=\"272\" x2=\"904\" y2=\"272\"/><line x1=\"56\" y1=\"320\" x2=\"904\" y2=\"320\"/><line x1=\"56\" y1=\"368\" x2=\"904\" y2=\"368\"/><line x1=\"56\" y1=\"416\" x2=\"904\" y2=\"416\"/></g>\n  <text x=\"56\" y=\"488\" font-size=\"13\" fill=\"#6b7280\">6 of 214 deliveries</text>\n</svg>";
@@ -13411,6 +13463,8 @@ function prsHandle({ path, body }) {
     filename, additions, deletions, ...(filename.endsWith(".png") || filename.endsWith("README.md") ? {} : { patch: PRS_PATCHES[filename] ?? `@@ -1,3 +1,3 @@\n context\n-${filename} before\n+${filename} after` }) })) };
   if (path !== "graphql" || typeof body?.query !== "string") return undefined;
   // Invariant 400: the search asks ids only and the PRs come by id; the fixture answers both from its whole nodes.
+  // act-link (invariant 440): the page's own search hits the limit too, so the page header warns (See GitHub use →).
+  if (PRS_SEARCH_LIMITED && isPageSearch(body.query)) return { status: 200, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(Math.floor(PRS_SEARCH_LIMITED / 1000)), "x-ratelimit-resource": "graphql" }, body: { errors: [{ type: "RATE_LIMITED", message: "API rate limit already exceeded for user ID 1." }] } };
   if (isPageSearch(body.query)) return { status: 200, body: rememberSearch(prsSearchReply(body.variables), PRS_KNOWN) };
   if (isNodesRead(body.query)) return { status: 200, body: nodesReply(body.variables?.ids, PRS_KNOWN) };
   // prs-limit (invariant 438): GitHub's GraphQL limit, as it answers it (HTTP 200, RATE_LIMITED, x-ratelimit-reset).

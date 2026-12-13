@@ -5195,8 +5195,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    a job that is on fails and amber while something is held (`activityTone`, from the read Home already makes).
    2026-12-13: the developer couldn't tell what Follow-up was doing on its own or why it had stopped: the log, the usage
    page and the GitHub counts were three places, and no job said when it last ran. Guarded by
-   `tests/activity-page.test.ts`, `tests/updater.test.ts` and `tests/compass-read.test.ts`
-   ([docs/usage.md](docs/usage.md)).
+   `tests/activity-page.test.ts`, `tests/activity-links.test.ts` (each link, under the phone's rules), `tests/updater.test.ts`
+   and `tests/compass-read.test.ts` ([docs/usage.md](docs/usage.md)).
 
 ## Bugs
 
