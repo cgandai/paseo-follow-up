@@ -4940,7 +4940,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    keys of either kind the developer's message names, or else the ones the Assistant proposed; "not" declines either;
    `approvalCovers` compares them case-blind (`startKeyOf`), a bare `#N` covering that number. The gate gets the
    source's own key for Linear, GitHub issue and PR sources (`server/dispatch.ts`), never null for an issue. A sentence
-   ends at punctuation before a space, so a link's dots never split a request (`clauses`, `developerNote`). Issue #731:
+   ends at punctuation before a space, so a link's dots never split a request (`clauses`, `developerNote`). A key of
+   either kind approves only as the verb's object (`requests`, one object word for both): "start the tests for
+   https://github.com/example/app/pull/12" approves nothing, as "start the tests for ACME-12" doesn't. Issue #731:
    with no Linear source, "start them" after a list of GitHub issues approved only key-shaped words in the Assistant's
    own prose (a quoted refusal's example), and every GitHub-issue dispatch was refused. Guarded by
    `tests/start-approval-github.test.ts` and `tests/dispatch-flow.test.ts`.
@@ -4949,20 +4951,26 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    they were first written in; every check that asks "is this PR already here" compares them with `samePrKey` or finds
    the PR with `findPr` (`shared/forge.ts`): discovery's add check (this workspace, its exclusions, other workspaces),
    the history candidates' count, and `register_pr` (`server/register-pr.ts`), which updates the PR it finds under the
-   key it has and finds the parent the same way. A submission receipt keeps the case of the link the tool printed,
+   key it has and finds the parent the same way. Everything that walks a stack compares repositories with `sameRepo`
+   (`downstack`, `downstackScan`, `stackRoot`, `inferBaseChains`, the Graphite read's match), so a child registered as
+   `Example/App#14` on `example/app#13` merges as one stack. A submission receipt keeps the case of the link the tool printed,
    never the project's lower-cased name Paseo reports (GitLab keys stay lower case, as `register_pr` writes them). A
    PR saved twice before this rule is folded into one on the next discovery (`foldCaseCopies`): the registered copy
    stays, and parents, tasks and queued repairs that named the other copy name it; with no copies it only reads
    (invariant 2's `a-mutation-copies-only-what-it-changes`). Issue #732: a PR an agent created and then registered
    showed twice, once from the receipt (lower case) and once from `register_pr` (the repo's real case). Guarded by
-   `tests/pr-key-case.test.ts`.
+   `tests/pr-key-case.test.ts` and `tests/pr-workflow.test.ts`.
 419. **A stack lands on its base** (`a-stack-lands-on-its-base`). The default branch is one branch a stack may land on,
    not the only one. Merge accepts a bottom PR whose base is the default branch or a branch no open PR has as its head
    (a long-lived integration branch such as `dev`), from one rule, `landingBranch` (`shared/pr-actions.ts`), over the
    snapshot's `baseIsPr` (GitHub's full read: whether an open PR in the repository owns the base; absent while not
    known, which still asks for a refresh). Everything that moves a stack moves it to that branch: children are
    retargeted to it as their parents merge (`githubExecute`, and the "Retargeted … to" line), Graphite's merge gets it
-   as the trunk, and the restack repair names the merged parent's base. A base that is another PR's branch still
+   as the trunk, and the restack repair names it. Once parents have merged, the branch is the one the stack's bottom
+   tracked PR landed on (`stackLanding` over `stackRoot`): a merged parent's branch outlives it and then belongs to no
+   open PR, so a child left on it after a failed retarget asks for a refresh instead of merging into it, and a restack
+   two merges up names the landing branch, never the intermediate branch a merged copy kept. A confirm covers the
+   landing branch too (`stackIdentity`): every read it makes must agree, so the merge uses the branch readiness checked. A base that is another PR's branch still
    refuses with "Refresh the stack's parent relationships". Issue #733: a PR into an integration branch, with the
    default branch elsewhere, was always refused, since the bottom PR had to target the default branch. Guarded by
    `tests/pr-workflow.test.ts` and `tests/github.test.ts`.
@@ -4994,7 +5002,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    across a blank line is not a link, as on GitHub. Emphasis nests the same way (`emphasis`): a marker run is one unit,
    an opener met inside is matched first, a closer run longer than its opener closes with its leading markers, so
    `*Made by **Name***` is italic around bold and `***x** y*` bold inside italic, for `*` and `_` alike; nesting past
-   `EMPHASIS_DEPTH` reads as typed and a parse memoises per position, so unclosed markers stay linear. 2026-12-12, the
+   `EMPHASIS_DEPTH` reads as typed and a parse memoises per position, so unclosed markers stay linear; one bracket walk
+   records the `]` (or none) of every `[` it passes, so unmatched brackets stay linear too. 2026-12-12, the
    developer on a review bot's comment: the page showed the raw `[`, the image and words, then `](` and the whole URL;
    the same review found a footer's `*… **Word***` drawn as italic then a raw `*Word***`. A link's image acts as the link:
    `[![x](img) View the run](url)` opens `url` and is named by its words, never "Open image". Guarded by

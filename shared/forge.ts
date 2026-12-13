@@ -46,6 +46,8 @@ export const prKeyOf = (repo: string, number: number | string) => `${repo}#${num
 /** Whether two PR keys name the same PR. Owner and repo names are case-insensitive on both forges, and Paseo reports a
  * project's repository in lower case while links keep the real case, so keys are compared without case (invariant 418). */
 export const samePrKey = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+/** Whether two repository names are one repository: case-blind, as `samePrKey` (invariant 418). */
+export const sameRepo = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 /** The PR in `prs` that `key` names, whatever the case it was written in. */
 export const findPr = <T extends { key: string }>(prs: readonly T[], key: string): T | undefined => prs.find(p => p.key === key) ?? prs.find(p => samePrKey(p.key, key));
 /** A key's repository and number, split at the last `#`; null for anything that isn't a key. */

@@ -8,6 +8,7 @@ import { clientEntry, paseoHome } from "./daemon";
 import { join } from "node:path";
 import { communicationReady } from "../shared/communication";
 import { taskSchedule } from "../shared/task-trigger";
+import { stackRoot } from "../shared/pr-actions";
 import { reachedDependency } from "../shared/task-due";
 import { isWorkspaceRoot, type WorkspaceAgent } from "./workspace-agent";
 import { addedChecks, mergedParent, personPart, repairable, reviewAsks, taskUpdate, threadsToFix } from "../shared/send-decision";
@@ -55,8 +56,10 @@ export function tasksFor(w: Workspace, now = Date.now(), wording: TaskWording = 
     if (s.failedChecks.length && !added.length) add("checks", pr.key, `Fix required checks on ${fullRefOf(pr.repo, pr.number)}: ${s.failedChecks.join(", ")}`, [s.head, s.failedChecks.slice().sort()]);
     else if (added.length) add("checks", pr.key, `Fix ${s.failedChecks.length ? "checks" : "optional checks"} on ${fullRefOf(pr.repo, pr.number)}: ${[...s.failedChecks, ...added].join(", ")}${s.failedChecks.length ? ` (${added.join(", ")} optional, added by the developer)` : " (added by the developer)"}`, [s.head, s.failedChecks.slice().sort(), added.slice().sort()]);
     const parent = mergedParent(w, pr);
-    // The merged parent's base, where the stack lands: the default branch or an integration branch (invariant 419).
-    const onto = parent?.snapshot?.base || s.trunk;
+    // Where the stack landed: the base of its bottom PR, past every merged parent, never a merged parent's own base
+    // (that may be another merged PR's branch, its copy not re-read after a retarget): the default branch or an
+    // integration branch (invariant 419).
+    const onto = (parent && stackRoot(w.prs, pr.key)?.snapshot?.base) || s.trunk;
     if (parent?.snapshot) add("restack", pr.key, s.prWorkflow === "gitlab" ? `Restack ${fullRefOf(pr.repo, pr.number)} onto ${onto} after ${fullRefOf(parent.repo, parent.number)} merged: rebase, push with --force-with-lease, and retarget with glab mr update --target-branch ${onto} if GitLab didn't` : wording.github?.(pr.repo) || s.prWorkflow === "github" ? `Restack ${fullRefOf(pr.repo, pr.number)} onto ${onto} after ${fullRefOf(parent.repo, parent.number)} merged: rebase, push with --force-with-lease, and retarget with gh pr edit --base ${onto} if GitHub didn't` : `Reconcile stack parent after ${fullRefOf(parent.repo, parent.number)} merged`, [parent.key, parent.snapshot.head]);
   }
   for (const o of followUpObligations(w)) {
