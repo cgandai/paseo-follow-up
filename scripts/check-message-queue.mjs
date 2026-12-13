@@ -759,17 +759,20 @@ const cases = {
     await time("queue-action retry", "follow.queue-action", { itemId: queued[0] ?? "message:none", action: "retry" });
     await time("queue-action cancel", "follow.queue-action", { itemId: queued[1] ?? "message:none", action: "cancel" });
     await time("Assistant forward (send_to_agent)", "follow.overseer-act", { agentId: o.agentId, tool: "send_to_agent", args: { agentId: w.agentId, text: "One more: the totals row." } });
-    await time("report handed to an agent (report-issue-send)", "follow.report-issue-send", { kind: "bug", text: "The export drops the totals row on the last page.", agentId: w.agentId });
+    // Report's Send is not here: since 2026-12-05 it opens a workspace of its own and starts its agent with the report
+    // as its prompt (server/report-send.ts, docs/report-issue.md), nothing through the queue, so neither this budget nor
+    // "arrives once at the workspace's agent" applies. 2026-12-13 this row still sent the old { agentId } input, was
+    // refused in 2 ms ("no project"), and the arrival wait below timed out on a report that can't come.
     r.rows = rows; report.timing = [...(report.timing ?? []), ...rows];
     if (!baseline) for (const row of rows) check(`timing: ${row.action} replies within ${REPLY_BUDGET_MS} ms while Paseo is slow`, row.ok && row.ms < REPLY_BUDGET_MS, { ms: row.ms, error: row.error });
     await proxy.pass();
     if (!baseline) {
-      await waitUntil("the batch, the retried and new forwards and the report arrive", async () => { const p = await allPrompts(w.agentId); return p.some(t => t.includes(batchPrefix(batchId))) && p.some(t => t.includes("archive table")) && p.some(t => t.includes("totals row.")) && p.some(t => t.includes("totals row on the last page")); }, { baseMs: 150_000, everyMs: 1000 });
+      await waitUntil("the batch, the retried and new forwards arrive", async () => { const p = await allPrompts(w.agentId); return p.some(t => t.includes(batchPrefix(batchId))) && p.some(t => t.includes("archive table")) && p.some(t => t.includes("totals row.")); }, { baseMs: 150_000, everyMs: 1000 });
       await sleep(5_000);
       const p = await allPrompts(w.agentId);
       const count = needle => p.filter(t => t.includes(needle)).length;
-      r.copies = { batch: count(batchPrefix(batchId)), retried: count("archive table"), cancelled: count("old column names"), forward: count("totals row."), report: count("totals row on the last page") };
-      check("timing b: each arrives once, the cancelled forward never", r.copies.batch === 1 && r.copies.retried === 1 && r.copies.cancelled === 0 && r.copies.forward === 1 && r.copies.report === 1, r.copies);
+      r.copies = { batch: count(batchPrefix(batchId)), retried: count("archive table"), cancelled: count("old column names"), forward: count("totals row.") };
+      check("timing b: each arrives once, the cancelled forward never", r.copies.batch === 1 && r.copies.retried === 1 && r.copies.cancelled === 0 && r.copies.forward === 1, r.copies);
     }
   },
 
