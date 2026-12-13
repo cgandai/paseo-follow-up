@@ -64,7 +64,7 @@ const LEADS: Record<Exclude<OnboardingStep, "intro">, string> = {
  * Choose (what it may do on its own), then the done page. Back and Continue move between them; X puts setup away to
  * come back to; Skip setup leaves it with the defaults, on every screen size.
  */
-export function Setup({ theme, compact, view, deps }: { theme: Theme; compact: boolean; view: OnboardingView; deps: SetupDeps }) {
+export function Setup({ theme, compact, view, deps, open = true }: { theme: Theme; compact: boolean; view: OnboardingView; deps: SetupDeps; open?: boolean }) {
   const c = theme.colors; const t = text(c);
   const act = useRpc(setOnboardingRpc); const cache = useQueryClient(); const toast = useToast();
   const [saved, setStep] = useState<OnboardingStep>(view.step);
@@ -124,7 +124,7 @@ export function Setup({ theme, compact, view, deps }: { theme: Theme; compact: b
     ...send.data?.state === "working" ? [{ icon: "Chrome", tone: "success" as const, line: "Send to Paseo paired: your PRs show their workspace in Chrome" }] : [],
   ];
   const whatsNewLink = deps.whatsNew && !firstInstall && <FooterLink theme={theme} compact={compact} icon="Gift" title={compact ? "What's new" : `What's new in ${deps.whatsNew.version}`} onPress={deps.whatsNew.open} />;
-  if (ui.done) return <SetupShell theme={theme} compact={compact} open page={{ kind: "cover" }} onClose={closeDone} scrollRef={scroll}
+  if (ui.done) return <SetupShell theme={theme} compact={compact} open={open} page={{ kind: "cover" }} onClose={closeDone} scrollRef={scroll}
     footer={<>{whatsNewLink}<View style={{ flex: 1 }} /><Button theme={theme} compact={compact} grow={compact} kind="primary" title={compact ? "Done" : "Go to Home"} onPress={closeDone} /></>}>
     <StepFade key="done" style={{}}><DoneBody theme={theme} compact={compact} facts={facts} following={followed > 0}>
       <TryNext theme={theme} compact={compact} />
@@ -132,7 +132,7 @@ export function Setup({ theme, compact, view, deps }: { theme: Theme; compact: b
     </DoneBody></StepFade>
   </SetupShell>;
   const skipLink = <FooterLink theme={theme} compact={compact} title={compact ? "Skip" : "Skip setup"} hint="Leaves setup with the defaults. Every setting keeps its current value." onPress={skip} />;
-  if (step === "intro") return <SetupShell theme={theme} compact={compact} open page={{ kind: "cover" }} onClose={closeUi} scrollRef={scroll}
+  if (step === "intro") return <SetupShell theme={theme} compact={compact} open={open} page={{ kind: "cover" }} onClose={closeUi} scrollRef={scroll}
     footer={<>{whatsNewLink || skipLink}<View style={{ flex: 1 }} />
       {!compact && <Text style={[t.meta, { marginRight: 4 }]}>{view.holdsAutoSends ? "About two minutes. Fixes don't go to agents until you finish." : "About two minutes."}</Text>}
       <Button theme={theme} compact={compact} grow={compact} kind="primary" title="Start" accessibilityHint={view.holdsAutoSends ? "About two minutes. Fixes don't go to agents until you finish." : "About two minutes."} onPress={() => go(steps[1])} /></>}>
@@ -141,7 +141,7 @@ export function Setup({ theme, compact, view, deps }: { theme: Theme; compact: b
       {compact && <Text style={[t.meta, { marginTop: 16, paddingHorizontal: 2 }]}>{view.holdsAutoSends ? "About two minutes. Fixes don't go to agents until you finish." : "About two minutes."}</Text>}
     </StepFade>
   </SetupShell>;
-  return <SetupShell theme={theme} compact={compact} open page={{ kind: "step", index: index - 1, count: steps.length - 1 }} onClose={closeUi} scrollRef={scroll}
+  return <SetupShell theme={theme} compact={compact} open={open} page={{ kind: "step", index: index - 1, count: steps.length - 1 }} onClose={closeUi} scrollRef={scroll}
     footer={<>
       {skipLink}
       <View style={{ flex: 1 }} />

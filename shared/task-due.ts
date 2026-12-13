@@ -109,6 +109,19 @@ export function taskDue(o: ListObligation, w: Pick<ListWorkspace, "prs" | "quest
   return at(deployedAt || null, `deployed:${o.afterPrs.join(",")}`, `${refs(w, o.afterPrs)} deployed`);
 }
 
+/**
+ * a-merged-dependency-reaches-its-agent (invariant 433): a task its workspace's main agent recorded itself as waiting on
+ * PRs (`afterPrs`, no trigger) whose PRs reached `dependencyStage` (merged, or deployed; see taskDue). Such a task goes
+ * to the agent as a message, the way a merge or deploy trigger does (server/tasks.ts), because an idle agent ends no
+ * turn for the turn-end reminder to ride on. Null otherwise: a task someone else recorded, a task with a trigger (the
+ * trigger already sends it), a PR closed unmerged, a later re-check that holds it.
+ */
+export function reachedDependency(o: ListObligation & { createdBy?: string }, w: Pick<ListWorkspace, "prs" | "questions" | "mainAgentId">, now: number): TaskDue | null {
+  if (o.status !== "waiting" || !o.afterPrs.length || o.trigger || !o.createdBy || o.createdBy !== w.mainAgentId) return null;
+  const d = taskDue(o, w, now);
+  return d?.due && /^(merged|deployed):/.test(d.key) ? d : null;
+}
+
 /** Due, and the agent was told twice about this very fact with no change to the task since. */
 export function isStale(o: Pick<Obligation, "nudged" | "revision">, d: TaskDue | null): boolean {
   return !!d?.due && !!o.nudged && o.nudged.key === d.key && o.nudged.revision === o.revision && o.nudged.count >= NUDGE_CAP;

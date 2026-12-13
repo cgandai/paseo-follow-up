@@ -13,6 +13,9 @@ import { contributeNewRow } from "./client/new-entry";
 import { contributeCatchUpRow } from "./client/sidebar-rows";
 import { contributePrsRow, prsEntryShown, prsNoun, PRS_SCREEN, subscribePrsNoun, subscribePrsOffered } from "./client/prs-entry";
 import { PrsPage } from "./client/prs";
+import { openSettingAt } from "./client/settings-reveal";
+import { openFold } from "./client/fold";
+import { PRS_SETTINGS } from "./shared/settings-nav";
 import { NEW_ICON, NEW_NAME, OLD_NAMES } from "./shared/new-name";
 import { closeNew, newShowing, openNew, setNewFallback, type NewRequest } from "./client/new";
 import { withButtonVisibility } from "./client/button-visibility";
@@ -21,7 +24,7 @@ import { FollowSettings } from "./client/settings";
 import { FollowHome, HOME_SCREEN } from "./client/home";
 import { setOpenStats } from "./client/pr-stats-settings";
 import { setOpenUsage } from "./client/agents";
-import { StatsPage, type StatsParams } from "./client/pr-stats";
+import { StatsPage, type StatsParams, type StatsRepoLink } from "./client/pr-stats";
 import { MODE } from "./shared/catch-up";
 import { FollowPanel } from "./client/panel";
 import { createPaseoWorkspaces } from "./client/home-data";
@@ -200,10 +203,10 @@ export default function contribute(host: PluginClientContext) {
   const PrsScreen = (props: PluginScreenProps) => {
     const params = (props.params ?? {}) as Record<string, string | undefined>;
     const compact = props.layout.compact;
-    const stats = params.view === "stats" ? <StatsPage key={params.n ?? "stats"} embedded theme={props.theme} compact={compact} params={{ repo: params.repo, period: params.period, person: params.person, sort: params.sort }}
-      deps={{ onHome: () => openPrs(), openSettings: () => openSettings("reviewers"), openStats }} /> : undefined;
+    const stats = params.view === "stats" ? (link: StatsRepoLink) => <StatsPage key={params.n ?? "stats"} embedded link={link} theme={props.theme} compact={compact} params={{ repo: params.repo, period: params.period, person: params.person, sort: params.sort }}
+      deps={{ onHome: () => openPrs(), openSettings: () => openSettingAt(PRS_SETTINGS.stats, openSettings, openFold), openStats }} /> : undefined;
     return <PrsPage theme={props.theme} compact={compact} params={{ item: params.item, view: params.view, repo: params.repo }} stats={stats}
-      deps={{ openPr: key => openPrs({ item: key }), openSettings: () => openSettings("reviewers"), onView: v => v === "stats" ? openStats() : openPrs(), openWorkspace: openPanel }} />;
+      deps={{ openPr: key => openPrs({ item: key }), openSettings: () => openSettingAt(params.view === "stats" ? PRS_SETTINGS.stats : PRS_SETTINGS.list, openSettings, openFold), onView: v => v === "stats" ? openStats() : openPrs(), openWorkspace: openPanel }} />;
   };
   const Prs = (props: PluginScreenProps) => <KeyboardRoom compact={props.layout.compact}><PrsScreen {...props} />{reportHost(props)}</KeyboardRoom>;
   const Overview = (props: PluginScreenProps) => <KeyboardRoom compact={props.layout.compact}><FollowHome {...props} deps={homeDeps} />{reportHost(props)}</KeyboardRoom>;
