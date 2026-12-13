@@ -44,7 +44,7 @@ export function AgentSettings({ theme, compact }: Pick<PluginSurfaceProps, "them
     render: (r, save, busy) => <RoleMore r={r} save={save} busy={busy} theme={theme} compact={compact} invalid={!!data?.invalid.includes(r.role)} />,
   };
   const info = "Which agent Follow-up uses for each of its own jobs. Recommended picks come from what Paseo has: with Claude, Haiku for summaries, Sonnet for AI priority, the newest Opus for the Assistant and the main agent's setup for recovery; otherwise a model of the size each job needs. Summaries and AI priority are one-shot jobs: on a provider other than Claude or Codex, each runs as a short hidden agent that's archived when it answers. Changes apply from the next call; the Assistant switches when you restart it.";
-  return <SettingsSection title="Helper agents" info={info}>
+  return <SettingsSection title="Follow-up's own agents" info={info}>
     {/* One quiet link to what each job used (the usage page); no measured numbers here (decided: not now). */}
     {openUsagePage && <Pressable accessibilityRole="link" accessibilityLabel="What each one used: open Follow-up's usage" hitSlop={6} onPress={() => openUsagePage?.()}
       style={{ alignSelf: "flex-start", minHeight: compact ? 44 : 28, justifyContent: "center", paddingHorizontal: 4 }}>
@@ -78,7 +78,8 @@ export function WaitSettings({ theme }: Pick<PluginSurfaceProps, "theme">) {
   const wait = query.data?.wait;
   const note = wait ? waitNote(wait) : null;
   const copy = waitSwitchCopy(wait);
-  return <SettingsSection title="Background jobs">
+  // Drawn inside Settings → Agents → With your agents (2.9), so no section of its own.
+  return <>
     {/* The card's place is kept while loading, so the Models section below doesn't jump. */}
     {query.isPending && <SettingsCard><View style={{ minHeight: 72, justifyContent: "center", paddingHorizontal: 16 }}><ActivityIndicator accessibilityLabel="Loading the background jobs setting" color={c.foregroundMuted} style={{ alignSelf: "flex-start" }} /></View></SettingsCard>}
     {query.error && <SettingsCard><SettingsAction label="Couldn't load the background jobs setting" hint={errorText(query.error)} actionLabel="Retry" onPress={() => void query.refetch()} /></SettingsCard>}
@@ -90,7 +91,7 @@ export function WaitSettings({ theme }: Pick<PluginSurfaceProps, "theme">) {
       <SettingsSwitch label={copy.title} hint={copy.hint} value={wait.enable_wait} disabled={change.isPending} onValueChange={value => change.mutate(value)} />
       {note && wait.enable_wait && wait.reason !== "host" && <Text accessibilityRole="alert" style={[t.meta, { color: c.statusWarning, paddingHorizontal: 16, paddingBottom: 12 }]}>{`${WAIT_NOT_ATTACHED} ${note}`}</Text>}
     </SettingsCard>}
-  </SettingsSection>;
+  </>;
 }
 
 /**

@@ -73,8 +73,8 @@ test("a-gear-lands-on-its-settings: the page's gear opens its own settings, per 
   const { openSettingAt, pendingFor } = await import("../client/settings-reveal");
   const opened: string[] = []; const unfolded: string[] = [];
   openSettingAt(PRS_SETTINGS.list, c => opened.push(c), f => unfolded.push(f));
-  assert.deepEqual(opened, ["following"]);
-  assert.equal(pendingFor("following")?.entry.id, PRS_SETTINGS.list, "Following's screen reveals the Pull requests section");
+  assert.deepEqual(opened, ["reviewers"]);
+  assert.equal(pendingFor("reviewers")?.entry.id, PRS_SETTINGS.list, "the Pull requests screen reveals the Pull requests section");
 });
 
 // ---------- 428 ----------

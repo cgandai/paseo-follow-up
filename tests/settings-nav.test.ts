@@ -8,14 +8,18 @@ import {
 
 const store = (): KeyValue & { data: Map<string, string> } => { const data = new Map<string, string>(); return { data, get: k => data.get(k) ?? null, set: (k, v) => { data.set(k, v); } }; };
 
-test("categories: seven, General first, in order; every setting the old page had is still rendered (moved, not dropped)", async () => {
+test("categories: seven, General first, in order (Reviewers is Pull requests since 2.9, same id); every setting the old page had is still rendered (moved, not dropped)", async () => {
   assert.deepEqual(SETTINGS_CATEGORIES.map(c => c.id), ["general", "following", "reviewers", "agents", "new", "display", "brief"]);
   const source = (await Promise.all(["client/settings.tsx", "client/display.tsx", "client/reviewers.tsx", "client/agents.tsx", "client/job-rows.tsx"].map(f => readFile(f, "utf8")))).join("\n");
-  for (const label of ["Follow every workspace", "Auto-send for new workspaces", "Pause auto-send after", "Repairs at once", "Follow this workspace", "While a question is open", "In the sidebar", "Workspace header button", "Composer pill",
-    "Needs-you inbox", "Flag merged and closed PRs", "Ask agents to state what they need", "DEFAULT_LIST", "Add reviewer", "Trust bypass agents"]) assert.ok(source.includes(label), label);
-  assert.ok(/<PermissionsSection theme=\{theme\} \/>[\s\S]*<ProjectsFold/.test(source), "Permissions sits in Following, after Defaults");
+  for (const label of ["Follow every workspace", "Send fixes to agents on their own", "Pause auto-send after", "Repairs at once", "Follow this workspace", "While a question is open", "In the sidebar", "Workspace header button", "Pill above the message box",
+    "Flag agents that need you", "Flag merged and closed PRs", "Ask agents to say what they need", "DEFAULT_LIST", "Add reviewer", "Approve prompts for agents in Bypass or Full access"]) assert.ok(source.includes(label), label);
+  // 2.9: what Follow-up does with agents sits together in Agents → With your agents, and Following keeps only following.
+  assert.ok(/title="With your agents"[\s\S]*<AgentDisplaySwitches theme=\{theme\} \/>[\s\S]*<WaitSettings theme=\{theme\} \/>/.test(source), "the nudge, approving prompts and Wait sit in With your agents");
   assert.ok(/<WorkspacesFold[\s\S]*<AdvancedSection[\s\S]*\n  <\/>;/.test(source), "Q177: Advanced is Following's last section, no tab of its own");
-  assert.ok(!/title="Permissions"[\s\S]{0,400}title="Needs-you inbox"|DisplaySections[\s\S]*<PermissionsSection/.test(source.slice(source.indexOf("export function DisplaySections"))), "and not under Inbox & display");
+  // Pull requests (the reviewers id): the PR page, shipping, reviewer lists and stats, none of them in Following any more.
+  const following = source.slice(source.indexOf("function FollowingCategory"), source.indexOf("function AlsoForFollowed"));
+  for (const part of ["<ShippingSettings", "<PrsSettings", "<PrStatsSettings", "PermissionsSection"]) assert.ok(!following.includes(part), `${part} left Following`);
+  assert.ok(/function PullRequestsCategory[\s\S]*<PrsSettings[\s\S]*<ShippingSettings[\s\S]*title="Reviewer lists"[\s\S]*<PrStatsSettings/.test(source), "Pull requests holds them, in that order");
   // The Overseer's and AI priority's switches sit in their job rows, as feature switches (invariant 242).
   assert.ok(/overseer: "overseer", ranker: "ranker"/.test(source), "the Assistant and AI priority switches sit in their job rows");
   // Same RPCs as before: UI only.
@@ -71,8 +75,8 @@ test("Workspaces: search by title words, exceptions first, capped with the rest 
   assert.equal(projectsSummary([{ enable_default_tracking: true }]), "All 1 followed");
   assert.equal(projectsOpenByDefault(6), true); assert.equal(projectsOpenByDefault(7), false);
   assert.equal(workspacesOpenByDefault(0), false); assert.equal(workspacesOpenByDefault(2), true);
-  assert.equal(followingSummary({ enable_follow_every: true, enable_auto_sends_default: true, workspaces: all }), "Following every workspace · 2 exceptions · Auto-send on for new workspaces");
-  assert.equal(followingSummary({ enable_follow_every: false, enable_auto_sends_default: false, workspaces: [] }), "Following chosen projects · no exceptions · Auto-send off for new workspaces");
+  assert.equal(followingSummary({ enable_follow_every: true, enable_auto_sends_default: true, workspaces: all }), "Following every workspace · 2 exceptions · Fixes sent on their own in new workspaces");
+  assert.equal(followingSummary({ enable_follow_every: false, enable_auto_sends_default: false, workspaces: [] }), "Following chosen projects · no exceptions · Fixes wait for you in new workspaces");
 });
 
 test("desktop Agents tab: no status line above the card; the Helper agents header says it once (phone list keeps it)", async () => {

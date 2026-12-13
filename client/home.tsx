@@ -383,7 +383,7 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   </View>;
   if (params.view === "stats") return <View style={{ flex: 1 }}>
     <StatsPage key={params.n ?? "stats"} theme={theme} compact={compact} params={{ repo: params.repo, period: params.period, person: params.person, sort: params.sort }}
-      deps={{ onHome: deps.openHome, openSettings: () => deps.openSettings("following"), openStats: p => deps.openStats?.(p) }} />
+      deps={{ onHome: deps.openHome, openSettings: () => deps.openSettings("reviewers"), openStats: p => deps.openStats?.(p) }} />
     {updateSheets}
   </View>;
   if (params.view === "usage") return <View style={{ flex: 1 }}>

@@ -472,7 +472,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    fix command; the deploy check stays per repository): the one picked for it, else the rule's (`rule.own` for a
    repository under one of the developer's gh logins, never an org; `rule.other` for the rest). No per-field overrides:
    a repository that differs gets its own workflow. A workflow's Review is Team review (the developer adds reviewers
-   and merges) or No review (the agent merges its own PRs once checks pass), set in Settings → Following → Shipping
+   and merges) or No review (the agent merges its own PRs once checks pass), set in Settings → Pull requests → Shipping
    PRs or with `set_pr_workflow`. One rule decides it: `agentMerges(pr)` in `shared/pr-workflow.ts` is the PR's own
    register_pr answer, else the Review of its repository's workflow. Every consumer (the reviewers ask, merge asks, the
    quiet merge, status invariants) reads that helper, never `pr.agentMerges`; the review rules are filled before the
@@ -1778,12 +1778,13 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    the agent's start). No return in the session_open hook hands out the bridge without the tools. Before, discovery
    found no agent, and the hook returned the bridge alone: no tools until the next session. Guarded by
    `tests/first-session-tools.test.ts` and `scripts/check-native-tools.mjs` (`npm run test:native`, the real host).
-119. **Every setup step has something to do** (`every-setup-step-has-something-to-do`). Since 2.7 setup is the welcome
-   page and one step (invariant 243), so no step can be empty; what stays is that setup never reads as broken: a
+119. **Every setup step has something to do** (`every-setup-step-has-something-to-do`). Since 2.9 setup is the welcome
+   page, Connect and Choose (invariant 435), so no step can be empty; what stays is that setup never reads as broken: a
    provider Paseo is still loading is "still checking" (re-checked every 3 s for up to a minute), never "no provider
    ready", and with none at all there's one Agents note, not an alarm per provider; GitHub missing or signed out is an
-   optional row with how to turn it on. A step a 2.6 setup saved (checks, defaults, shipping, reviewers, updates,
-   helpers, tour) resumes on the one step (`stepSchema`, `LEGACY_STEPS`). 2026-11-25, the developer: onboarding is the
+   off row that says what needs it and how to turn it on, and GitLab's row (`glabCheck`) only says what glab adds. A
+   step an older setup saved (2.7-2.8's `setup`; 2.6's checks, defaults, shipping, reviewers, updates, helpers, tour)
+   resumes on Connect (`stepSchema`, `LEGACY_STEPS`). 2026-11-25, the developer: onboarding is the
    gate before sharing Follow-up; tried as a stranger (a packed tarball on a fresh PASEO_HOME with no gh, no mcpproxy,
    and Claude only, Codex only, another provider only or none), a host without GitHub walked two empty GitHub steps
    and a host with no provider saw red on every helper. Guarded by `tests/onboarding.test.ts` and
@@ -1840,20 +1841,20 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    the data-access statement, so every feature added its data paragraph and nobody owned the pitch, and no release
    step reread it. Guarded by `tests/plugin-page.test.ts` and docs/releasing.md's stable checklist.
 123. **Setup is one popup** (`setup-is-one-popup`). A first install opens setup as one popup, a dialog on desktop and a
-   sheet on a phone: a welcome page (the logo, the pitch, the main features, Set up Follow-up, What's new one quiet
-   link away), then the steps, then a done page. It opens on whichever Follow-up surface mounts first (Home, the
+   sheet on a phone: a welcome page (the logo, what Follow-up is, what it adds to agents, chats and pull requests,
+   how to undo it, Start; What's new one quiet link away, except on a first install), then the steps, then a done page. It opens on whichever Follow-up surface mounts first (Home, the
    workspace panel, the sidebar item), once per app session, like What's new (`SetupGate`, `client/setup-gate.tsx`;
    the rules are `setupPopup`, `finishSetupLine` and `setupOwner` in `shared/setup-popup.ts`). Close (X) puts it away on
    every device (the host's `close`, invariant 244; `follow-up.setup.closed` in the device's view state is the older
    per-device Close, still honoured and told to the host once): setup stays on its step, and Home shows one "Finish
    setup" line that opens the popup again on that step. Setup ending (finished, skipped, by the developer or an agent)
    and Set up again clear the Close. Agents' `onboarding_status`, `onboarding_checks` and `set_onboarding` (which
-   gained `close`) keep their actions, and an older step name reads as the one step (invariant 243); existing installs and upgrades
+   gained `close`) keep their actions, and an older step name reads as Connect (invariant 435); existing installs and upgrades
    see no popup and keep What's new. The desktop dialog has one height for every page, so moving between steps never
    resizes it; its copy names no agent provider. 2026-11-26, the developer: a first install should get "a proper,
    professional welcome popup with the logo" instead of the plain release notes, and setup should live in that popup,
    not Home's panel. Before, a first install saw setup take Home's place, with nothing on the other surfaces. Guarded
-   by `tests/setup-popup.test.ts` and `scripts/screenshots.mjs --only setup-popup` (welcome, the one step, done;
+   by `tests/setup-popup.test.ts` and `scripts/screenshots.mjs --only setup-popup` (welcome, Connect, Choose, done;
    desktop and 390×844, light and dark).
 124. **Your question always gets its answer** (`your-question-always-gets-its-answer`). A question the developer asks an
    agent (Your questions' field, `/ask` in its chat, More context, an agent's `ask_context`, or typed in the agent's own
@@ -2993,22 +2994,17 @@ These are product rules. Each has tests, and breaking one is a bug even when the
      and off completely" ([docs/settings.md](docs/settings.md#feature-switches)).
    2026-12-03: a user asked how to switch Summaries off, and neither the Summary nor the chat's brief card had a switch. Guarded by `tests/off-means-fully-off.test.ts` (the registry covers every gate, off stops work and surfaces, on restores), `tests/about.test.ts` and `tests/brief-timeline.test.ts`.
 
-243. **Setup asks only what must be chosen** (`setup-asks-only-what-must-be-chosen`). First-run setup is the welcome page
-   and one step (`ONBOARDING_STEPS`): what Follow-up needs to work (the checks: GitHub signed in, optional; a provider;
-   tools), then the choices that change the developer's chats (Cards in chats, the composer pill, Ask agents to state
-   what they need, Trust bypass agents), then the ones that spend their model usage without a click (Follow every
-   workspace, Auto-send repairs, and the Summaries and AI priority job rows, `SETUP_JOBS`, each saying its cost), with the
-   Features group above them: Dispatch, Compass and the Overseer's one switch each (`SETUP_FEATURES`, invariant 242). Every
-   choice writes what Settings writes (`CHOICE_WRITES`), and the step ends with where everything else is: shipping and
-   reviewers in Following, models and the Overseer in Agents, updates (installed on their own after a fresh install's
-   setup, `updatesConsent`) in General, where it shows in Chats & display. Nothing else is asked up front. Auto-send
-   still holds until setup ends, and acts only on what appears after it's on (invariant 203). AI priority starts off on
-   a fresh install and keeps its value on an upgrade (`rankerEnabled`: unset `enable_ranker` reads the install kind;
-   a saved value always wins), so setup shows it off, with its switch and cost. 2026-12-03, the
-   developer: "think what's also needed to be added in the setup of the plugin"; setup had seven steps, five of them
-   for things a new user doesn't need to choose before using it, and none for what Follow-up adds to their chats.
-   Guarded by `tests/onboarding.test.ts`, `tests/setup-popup.test.ts`, `tests/job-rows.test.ts` and
-   `tests/fresh-install-defaults.test.ts`.
+243. **Setup asks only what must be chosen** (`setup-asks-only-what-must-be-chosen`). Setup asks only what changes
+   what Follow-up does on its own: Choose's two groups (invariant 435), each row one switch or choice with its cost.
+   Every choice writes what Settings writes (`CHOICE_WRITES`: follow-settings, the display and questions documents,
+   set-updates). Everything else stays in Settings with its default: models, AI priority, Dispatch, the Assistant,
+   Sources, Send to Paseo, the sidebar view, cards and the pill; the done page lists the ones worth turning on, each
+   opening its Settings spot. Auto-send still holds until setup ends, and acts only on what appears after it's on
+   (invariant 203). AI priority (`rankerEnabled`) and, since 2.9, trust bypass (`trustBypassEnabled`) start off on a
+   fresh install and keep their value on an upgrade: unset reads the install kind, a saved value always wins.
+   2026-12-03, the developer: "think what's also needed to be added in the setup of the plugin"; setup had seven
+   steps, five of them for things a new user doesn't need to choose before using it. Guarded by
+   `tests/onboarding.test.ts`, `tests/setup-popup.test.ts` and `tests/fresh-install-defaults.test.ts`.
 244. **Setup never shows twice** (`setup-never-shows-twice`). Setup's popup opens only when the host says setup is under
    way and nobody put it away, never while either is unknown: no host answer yet, or this device's saved Close still
    loading (`setupPopup` with `closed` undefined, `setupClosed` in `client/setup-ui.ts`; the phone's device document
@@ -3208,8 +3204,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    "it's not clear where the answer is", and the new view had no Your questions at all. Guarded by
    `tests/question-answers.test.ts` and `tests/moment-cards.test.ts`.
 
-260. **Send to Paseo's setup says what is true** (`send-to-paseo-setup-says-what-is-true`). Setup's step ends with an
-   optional "On the pull request" group and Settings → Chats & display has "On pull requests": one card
+260. **Send to Paseo's setup says what is true** (`send-to-paseo-setup-says-what-is-true`). Setup's done page lists it
+   under "More you can turn on", opening Settings → Chats & display's "On pull requests": one card
    (`client/send-to-paseo.tsx`) saying what the PR page gives, Follow-up's own picture of it, and two steps, each
    with its detected state (`shared/send-to-paseo.ts`, `server/send-to-paseo.ts`): the plugin from Paseo's plugin list
    (absent, installing, off, running) and pairing from the plugin's own `send-to-paseo.summary` (unpaired, working).
@@ -3556,8 +3552,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    the peek closing over its own buttons. Guarded by `tests/hover-reveal.test.ts` (every Pressable `onHoverOut` left in
    the client is listed with why nothing it takes away can be under the pointer) and `tests/view-r-tab.test.ts`.
 
-289. **The sidebar step shows only where it helps** (`the-sidebar-step-shows-only-where-it-helps`). Setup's "Use
-   Follow-up as your sidebar" group shows only on a Paseo with sidebar views (Follow-up registered its view,
+289. **The sidebar step shows only where it helps** (`the-sidebar-step-shows-only-where-it-helps`). Setup's done-page row
+   "Follow-up as your sidebar" (under "More you can turn on", with a picture of where to pick it) shows only on a Paseo with sidebar views (Follow-up registered its view,
    `markSidebarViewOffered`) and only while Follow-up's view isn't on screen as the sidebar (`useSidebarViewActive`);
    one function decides it, `sidebarSetupShown` (`shared/sidebar-setup.ts`). It is optional and names the place in
    Paseo's own words with a picture of it: Paseo 0.19 gives plugins no way to switch the sidebar view or open Settings →
@@ -5036,8 +5032,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    bold line of body text. Guarded by `tests/prs-design.test.ts`.
 427. **A gear lands on its settings** (`a-gear-lands-on-its-settings`). A page's gear opens the settings that page
    reads, revealed as a settings search pick does (`openSettingAt`, `client/settings-reveal.ts`), never the top of a
-   category: the Pull requests page's gear opens Following → Pull requests, and in its Stats view Following → PR
-   statistics (`PRS_SETTINGS`, `shared/settings-nav.ts`, each an id in the settings index). 2026-12-12, the live
+   category: the Pull requests page's gear opens Settings → Pull requests' Pull requests section, and in its Stats
+   view its PR statistics section (`PRS_SETTINGS`, `shared/settings-nav.ts`, each an id in the settings index). 2026-12-12, the live
    review: the page's gear landed on Following's top. Guarded by `tests/prs-design.test.ts`.
 428. **One repository for List and Stats** (`one-repository-for-list-and-stats`). The Pull requests page holds one
    repository for both its views (kept across their screens, `useKept("prs:repo")`), and its header draws the one
@@ -5118,6 +5114,39 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    runs that cover each line, each side's state, changed words, and an esbuild walk of the client entry that finds no
    `shared/highlight.ts`), `tests/pr-files-tree-rows.test.ts` (the rows as drawn, the chain rule, the width) and
    `tests/pr-files.test.ts`.
+
+435. **Setup pages have one job each** (`setup-pages-one-job-each`). Setup is four pages: Welcome (what Follow-up is,
+   what it adds to agents, chats and pull requests, how to undo it), Connect (what it needs: GitHub, GitLab, the agent
+   providers, tools only when something is wrong), Choose (what it may do on its own: "With your agents" and "In the
+   background") and Done (what is now true, Try next, More you can turn on). The steps are `intro`, `connect` and
+   `choose` (`ONBOARDING_STEPS`); a step an older version saved (2.7-2.8's `setup`, every `LEGACY_STEPS` name) resumes
+   on Connect. No setup page shows a model picker or a big-feature switch: those live in Settings, one tap from Done.
+   Skip is on every screen size, phone included, and means "use the defaults"; Close (X) means "come back later".
+   2026-12-13, the setup audit: one step mixed checks, chat switches, jobs with model pickers and four feature
+   switches, and the welcome page named no hooks, tools or cards. Guarded by `tests/onboarding.test.ts`,
+   `tests/setup-popup.test.ts`, `tests/job-rows.test.ts` and `scripts/screenshots.mjs --only setup-popup`.
+
+436. **Setup says what it changes** (`setup-says-what-it-changes`). Every sentence setup shows is true of the code: the
+   welcome page names what Follow-up adds (`ADDS`, the same lines Settings → General → What Follow-up changes shows) and
+   what uninstalling leaves (`UNDO_LINE`: Paseo's plugin removal takes the hooks out of Claude Code's and Codex's
+   settings and deletes the plugin's settings documents; `plugin-data/follow-up` stays), and the hold line appears
+   only while auto-sends are held. Nothing is saved silently: Skip and Close write no setting, and the Updates choice
+   is explicit. Finish saves the mode Choose shows through `follow.set-updates` only when none is saved yet
+   (`finishSavesUpdates`, `modeChosen` on the updates view); the host's `set-onboarding` writes no other setting. In
+   Settings, changing "Send fixes to agents on their own" asks "Also for the N workspaces you follow now?" and says
+   what each button changes; setup applies it to every followed workspace, since nothing has been sent yet.
+   2026-12-13, the setup audit: Skip and Finish both switched a fresh install to automatic updates while the page
+   only mentioned it in a link line. Guarded by `tests/onboarding.test.ts`.
+
+437. **Settings documents have agent tools** (`settings-documents-have-agent-tools`). Every host settings document a
+   client writes (`useSettings(X)` with `scope: "host"`) is in the parity map as `settings.<id>` with a read tool and a
+   planned write tool: `display` (`display_settings`, `set_display`) and `questions` (`question_settings`,
+   `set_question_mode`, 2.9). A renamed field keeps its old name working for a release: `set_display` takes 2.8's
+   `showSidebar` and saves `enable_follow_up_sidebar_row` (the host moves a saved `showSidebar` once, on start,
+   `followUpRowMigration`). View state (category, folds) is a device document and exempt. 2026-12-13, the setup audit:
+   the question mode had a setup row and a Settings row but no agent tool. Guarded by `tests/agent-parity.test.ts`
+   (`tests/support/client-rpcs.ts` finds every `useSettings`) and `tests/sidebar-rows.test.ts`.
+
 438. **A failing read backs off** (`a-failing-read-backs-off`, `the-deploy-check-reads-no-diff`,
    `github-limits-rest-per-bucket`). No read that runs on a tick is retried on every tick after it fails: it rests per
    key with a growing delay (`ReadBackoff`, `server/read-backoff.ts`: 1 minute doubling to 30, at least until a GitHub

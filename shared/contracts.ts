@@ -153,7 +153,7 @@ const reviewerSettingsSchema = z.object({ config: reviewerConfigSchema,
   review: z.object({ own: reviewModeSchema, other: reviewModeSchema, logins: z.array(z.string()), repos: z.record(z.string(), reviewModeSchema),
     /** Each repository's picked workflow id (Undo puts this back). */
     assigned: z.record(z.string(), z.string()).default({}) }).optional() });
-/** Settings → Reviewers: the saved lists and the repositories Follow-up has seen PRs in. */
+/** Settings → Pull requests → Reviewer lists: the saved lists and the repositories Follow-up has seen PRs in. */
 export const reviewerSettingsRpc = defineRpc({ name: "follow.reviewer-settings", input: z.object({}), output: reviewerSettingsSchema });
 /** `repo: null` is the default for all repos. An empty list clears it. */
 export const saveReviewersRpc = defineRpc({ name: "follow.save-reviewers", input: z.object({ repo: z.string().regex(REPO).nullable(), reviewers: reviewerListSchema }), output: reviewerSettingsSchema });
@@ -440,7 +440,7 @@ export const sendToPaseoRpc = defineRpc({ name: "follow.send-to-paseo", input: z
 /** Install: Paseo installs the plugin from npm; turn-on: an installed plugin that is turned off in Paseo. */
 export const setUpSendToPaseoRpc = defineRpc({ name: "follow.set-up-send-to-paseo", input: z.strictObject({ action: z.enum(["install", "turn-on"]) }), output: sendToPaseoViewSchema });
 /**
- * Settings → Following → Shipping PRs, and onboarding's "How do you ship PRs?": the global default, each repository's
+ * Settings → Pull requests → Shipping PRs, and onboarding's "How do you ship PRs?": the global default, each repository's
  * setting and what auto detected (filesystem checks only, cached; `refresh` re-checks). Never polled.
  */
 // The Pull requests page (docs/prs.md#the-pull-requests-page): its search, the badge's cached read, the pane's

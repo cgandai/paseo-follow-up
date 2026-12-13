@@ -25,8 +25,10 @@ paseo plugin install npm:paseo-follow-up
 ```
 
 You need Paseo 0.15 or later and Node 22+ on the machine Paseo runs on; a signed-in GitHub CLI (`gh`) there is optional and turns on PR tracking, and a signed-in GitLab CLI (`glab`) does the same for [GitLab merge requests](#gitlab-merge-requests). It works with any agent Paseo runs. Then open
-Follow-up in Paseo's sidebar. A one-page setup checks GitHub and your agents and asks what Follow-up may do on its own
-and in your chats, saying what each choice costs.
+Follow-up in Paseo's sidebar. A short setup says what Follow-up adds to your agents, chats and pull requests, checks
+GitHub, GitLab and your agents, then asks what it may do on its own, each choice with what it costs. Skip it and the
+defaults apply. Uninstalling removes its hooks; its data folder (`plugin-data/follow-up` in Paseo's home) stays
+until you delete it.
 
 ## What it does
 
@@ -54,7 +56,7 @@ tracks it. Pick an action and Dispatch closes at once, with a toast to open the 
 
 Before the merge, failed checks, merge conflicts and review comments go back to the agent that made the PR by
 themselves. Where your team wants every GitHub comment written by a person, set review comments to Fix only (the agent
-pushes the fix and never replies) or Off. Workflows in Settings → Following → Shipping PRs bundle that with the merge
+pushes the fix and never replies) or Off. Workflows in Settings → Pull requests → Shipping PRs bundle that with the merge
 method and review, one per repository, and a repository you can't merge in never asks you to. After it, the tasks an agent recorded come due when the PR merges, when it's deployed, a set number of days
 later or at a time you pick, and go back to the agent that owns them: verify it in production, reply in the Slack
 thread once it's live, check the numbers again next week. Work isn't done when the agent stops, or even when the PR merges. Merging
@@ -137,10 +139,12 @@ I built it for myself, to keep up with my own agents, and it made me a lot more 
 - Answer a question for you.
 - Wake a resting agent just to read it. It reads the transcript on disk instead.
 
-Everything it adds can be turned off, and off means off: Settings → Chats & display has what it adds to your chats
-(the pill, its cards in chats, agent cards, questions you ask in chat, the nudge to say what an agent needs) and where
-it shows; Settings → Agents has the jobs that use your model usage on their own (Summaries, AI priority, which starts off
-on a new install), each with what it costs; Settings → Following has auto-send. Big features have one switch at the
+Everything it adds can be turned off, and off means off: Settings → General → What Follow-up changes lists it all;
+Settings → Chats & display has what it adds to your chats (the pill, its cards in chats, agent cards, questions you ask
+in chat) and where it shows; Settings → Agents → With your agents has the nudge to say what an agent needs and prompt
+approvals for agents in Bypass or Full access (off on a new install), and Follow-up's own agents, the jobs that use your
+model usage on their own (Summaries, AI priority, which starts off on a new install), each with what it costs; Settings →
+Following has sending fixes to agents. Big features have one switch at the
 top of their settings tab: Dispatch and Sources off stop everything they run and show, and keep their settings for later.
 The search field on top of every settings screen finds any setting by its words, even typed on the wrong
 keyboard layout.
@@ -198,8 +202,8 @@ loads until a GitLab project or merge request shows up.
 Add the [Send to Paseo](https://chromewebstore.google.com/detail/send-to-paseo/blflbbgkckbabbkoigpocilbkkmfijfg)
 Chrome extension and a pull request on GitHub or Graphite shows the workspace that owns it and what it needs, like
 "Needs you · Merge ready". **Open** jumps to its agent in Paseo, or send that agent an instruction from the same popup.
-Follow-up can also switch Graphite's **Merge when ready** through it, after you confirm in Chrome. Setup's last group and
-Settings → Chats & display set it up: one click installs the plugin, then add the extension and pair it, and each step
+Follow-up can also switch Graphite's **Merge when ready** through it, after you confirm in Chrome. Setup's done page points to
+Settings → Chats & display, which sets it up: one click installs the plugin, then add the extension and pair it, and each step
 says whether it's done. This optional setup installs and starts the `send-to-paseo` package from npm, only after you
 click Install or approve an agent's request.
 
