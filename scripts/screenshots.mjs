@@ -53,7 +53,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["overview-v4", "question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "not-needed", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "gitlab", "restart", "view-r", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "approvals", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "sidebar-overlap", "read-pill", "chip-clip", "pointer-ask", "split-scroll", "subagents-idle", "prs", "prs-keys", "prs-gitlab", "day-message", "overseer-panel", "overseer-panel-rows", "overseer-setup", "usage-stats", "prs-menu", "prs-markdown", "prs-undo", "prs-reviewers", "prs-sections", "header-button", "prs-facts", "prs-instant", "pr-sheet-detail", "important", "sidebar-locate", "group-alike", "sidebar-rows", "sidebar-rows-empty", "show-wide", "prs-send-fix", "prs-review", "pr-stats-header", "prs-links", "sidebar-mark", "prs-design"];
+const REVIEW_SHOTS = ["overview-v4", "question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "not-needed", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "gitlab", "restart", "view-r", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "approvals", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "sidebar-overlap", "read-pill", "chip-clip", "pointer-ask", "split-scroll", "subagents-idle", "prs", "prs-keys", "prs-gitlab", "day-message", "overseer-panel", "overseer-panel-rows", "overseer-setup", "usage-stats", "prs-menu", "prs-markdown", "prs-undo", "prs-reviewers", "prs-sections", "header-button", "prs-facts", "prs-instant", "pr-sheet-detail", "important", "sidebar-locate", "group-alike", "sidebar-rows", "sidebar-rows-empty", "show-wide", "prs-send-fix", "prs-review", "pr-stats-header", "prs-links", "sidebar-mark", "prs-design", "prs-limit"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -4710,6 +4710,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("gallery") || only.includes("frames") || only.includes("i18n")) await galleryShots({ shoot, call, home, billing, seeded });
   if (only.includes("dialog-fit")) await dialogFitShots({ shoot, billing });
   if (only.includes("pr-sheet-detail")) await prSheetDetailShots({ shoot, billing });
+  if (only.includes("prs-limit")) await prsLimitShots({ shoot, call, billing });
   for (const name of [...SHOTS, "local-titles"]) {
     if (!only.includes(name) || name === "setup") continue;
     if (name === "home") await shoot("home", DESKTOP, "dark", async page => {
@@ -12971,6 +12972,56 @@ async function prSheetDetailShots({ shoot, billing }) {
   if (bad.length) fail(`pr-sheet-detail: ${JSON.stringify(bad)}`);
 }
 /**
+ * prs-limit (invariant 438, `a-github-limit-shows-the-last-read`): GitHub's limit stops the pane's fresh read, and the
+ * pane shows its last read with "GitHub limit reached, updates again at <time>": the Pull requests page at 1440 and the
+ * workspace panel's PR sheet, light and dark. Each PR is read once first, then the fake answers the limit and the
+ * daemon's clock steps past OPEN_MS (60 s), so the pane reads again. Writes prs-limit.json with each line's box.
+ */
+async function prsLimitShots({ shoot, call, billing }) {
+  const results = [];
+  const url = (params = {}) => `${ORIGIN.replace(/\/$/, "")}/h/${SERVER_ID}/plugin/follow-up/surface/prs?${new URLSearchParams({ ...Object.fromEntries(Object.entries(params).map(([k, v]) => [`param.${k}`, v])), "param.n": String(Date.now()) })}`;
+  const visible = l => l.filter({ visible: true }).first();
+  const view = await call("follow.pr-inbox", { fresh: true, wait: true });
+  for (const p of view.prs ?? []) await call("follow.pr-seen", { key: `${p.repo}#${p.number}`, updatedAt: p.updatedAt });
+  for (const key of ["example/web#334", "example/app#142"]) await call("follow.pr-detail", { key });
+  // The browser's clock is real, so the reset is real time (the line hides once it passes); the daemon's clock steps
+  // past OPEN_MS, so a kept read holding a running check (#334) or one the list doesn't show (#142) reads again.
+  PRS_LIMIT_RESET = Date.now() + 42 * 60_000;
+  { const c = JSON.parse(await fs.readFile(clockFile, "utf8")); await setDaemonClock(Math.round(c.fake + (Date.now() - c.real) * c.rate) + 61_000); }
+  const line = async page => {
+    const l = visible(page.getByTestId("follow-up-pr-limit"));
+    await l.waitFor({ timeout: 60_000 }); await page.waitForTimeout(600);
+    const box = await l.boundingBox();
+    return { text: await l.innerText(), box: box && [Math.round(box.x), Math.round(box.y), Math.round(box.width), Math.round(box.height)], overflow: await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1) };
+  };
+  const MID = { width: 1440, height: 900 };
+  for (const theme of ["light", "dark"]) {
+    await shoot(`prs-limit-page-1440-${theme}`, MID, theme, async page => {
+      // #334 holds a running check, so its kept read is fresh only OPEN_MS and the pane asks GitHub again (a settled read
+      // at the same head is kept and asks nothing, limit or not).
+      await page.setViewportSize(MID); await openHome(page); await page.goto(url());
+      await visible(page.getByRole("button", { name: /Lazy-load the chart bundle/ })).click();
+      const s = await line(page);
+      const body = await page.evaluate(() => document.body.innerText);
+      results.push({ shot: `prs-limit-page-1440-${theme}`, ...s, ok: !s.overflow && /^GitHub limit reached, updates again at /.test(s.text) && !body.includes("Couldn't read the description") });
+    });
+    await shoot(`prs-limit-panel-${theme}`, MID, theme, async page => {
+      await page.setViewportSize(MID);
+      await openChat(page, "Billing retries", billing.prompt);
+      await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+      await page.getByRole("button", { name: /^Pull request #?142: / }).filter({ visible: true }).first().click();
+      await page.getByText("Pull request #142").filter({ visible: true }).first().waitFor();
+      const s = await line(page);
+      const body = await page.evaluate(() => document.body.innerText);
+      results.push({ shot: `prs-limit-panel-${theme}`, ...s, ok: !s.overflow && /^GitHub limit reached, updates again at /.test(s.text) && body.includes("Soft declines") && !body.includes("Couldn't read the description") });
+    });
+  }
+  PRS_LIMIT_RESET = 0;
+  await fs.writeFile(join(out, "prs-limit.json"), JSON.stringify(results, null, 2));
+  const bad = results.filter(r => !r.ok);
+  if (bad.length) fail(`prs-limit: ${JSON.stringify(bad)}`);
+}
+/**
  * prs-instant (invariant 398, `the-pr-page-opens-on-its-last-list`): the Pull requests page opened right after the
  * worker restarts (a plugin reload) while GitHub's search is slow (PRS_SLOW_MS, as live's 10-20 s). The page draws its
  * last list at once with when it was read; before 398 it sat on "Not read yet" for the whole search. Writes
@@ -13011,6 +13062,8 @@ function prsDetailOnly({ path, body }) {
   return path === "graphql" && typeof body?.query === "string" && /\bbodyHTML\b/.test(body.query) ? prsHandle({ path, body }) : undefined;
 }
 const PRS_KNOWN = new Map();
+/** prs-limit: while set (epoch ms), the fake answers the pane's read with GitHub's GraphQL limit until this reset. */
+let PRS_LIMIT_RESET = 0;
 /** The fake GitHub's handle for prs: the page's search and its descriptions; everything else falls through to the fixture gh. */
 /** prs-review (invariant 386): the invented "delivery log" screenshot #2210's description shows, as PNG bytes once drawn. */
 const PRS_IMAGE_SVG = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"960\" height=\"540\" viewBox=\"0 0 960 540\" font-family=\"Helvetica, Arial, sans-serif\">\n  <rect width=\"960\" height=\"540\" fill=\"#f6f7f9\"/>\n  <rect x=\"0\" y=\"0\" width=\"960\" height=\"56\" fill=\"#ffffff\"/>\n  <line x1=\"0\" y1=\"56\" x2=\"960\" y2=\"56\" stroke=\"#e3e5e8\"/>\n  <circle cx=\"32\" cy=\"28\" r=\"10\" fill=\"#5b6ee1\"/>\n  <text x=\"54\" y=\"34\" font-size=\"18\" font-weight=\"700\" fill=\"#1d2126\">Acme Hooks</text>\n  <text x=\"200\" y=\"34\" font-size=\"15\" fill=\"#6b7280\">Endpoints</text>\n  <text x=\"300\" y=\"34\" font-size=\"15\" fill=\"#1d2126\" font-weight=\"700\">Delivery log</text>\n  <text x=\"420\" y=\"34\" font-size=\"15\" fill=\"#6b7280\">Settings</text>\n  <rect x=\"32\" y=\"80\" width=\"896\" height=\"430\" rx=\"10\" fill=\"#ffffff\" stroke=\"#e3e5e8\"/>\n  <text x=\"56\" y=\"116\" font-size=\"20\" font-weight=\"700\" fill=\"#1d2126\">Deliveries</text>\n  <rect x=\"760\" y=\"96\" width=\"144\" height=\"30\" rx=\"6\" fill=\"#eef0f3\"/>\n  <text x=\"776\" y=\"116\" font-size=\"13\" fill=\"#4b5563\">Last 24 hours \u25be</text>\n  <g font-size=\"12\" fill=\"#6b7280\" font-weight=\"700\">\n    <text x=\"56\" y=\"160\">EVENT</text><text x=\"300\" y=\"160\">ENDPOINT</text><text x=\"560\" y=\"160\">STATUS</text><text x=\"690\" y=\"160\">ATTEMPTS</text><text x=\"820\" y=\"160\">LAST TRY</text>\n  </g>\n  <line x1=\"56\" y1=\"172\" x2=\"904\" y2=\"172\" stroke=\"#e3e5e8\"/>\n  <g font-size=\"14\" fill=\"#1d2126\">\n    <text x=\"56\" y=\"204\">invoice.paid</text><text x=\"300\" y=\"204\">hooks.acme.test/pay</text><text x=\"690\" y=\"204\">3 / 12</text><text x=\"820\" y=\"204\">2 min ago</text>\n    <text x=\"56\" y=\"252\">order.created</text><text x=\"300\" y=\"252\">hooks.acme.test/ord</text><text x=\"690\" y=\"252\">1 / 12</text><text x=\"820\" y=\"252\">5 min ago</text>\n    <text x=\"56\" y=\"300\">invoice.failed</text><text x=\"300\" y=\"300\">billing.example.test</text><text x=\"690\" y=\"300\">12 / 12</text><text x=\"820\" y=\"300\">1 h ago</text>\n    <text x=\"56\" y=\"348\">user.invited</text><text x=\"300\" y=\"348\">hooks.acme.test/usr</text><text x=\"690\" y=\"348\">2 / 12</text><text x=\"820\" y=\"348\">12 min ago</text>\n    <text x=\"56\" y=\"396\">order.shipped</text><text x=\"300\" y=\"396\">hooks.acme.test/ord</text><text x=\"690\" y=\"396\">1 / 12</text><text x=\"820\" y=\"396\">20 min ago</text>\n    <text x=\"56\" y=\"444\">refund.created</text><text x=\"300\" y=\"444\">billing.example.test</text><text x=\"690\" y=\"444\">5 / 12</text><text x=\"820\" y=\"444\">31 min ago</text>\n  </g>\n  <g font-size=\"12\" font-weight=\"700\">\n    <rect x=\"560\" y=\"189\" width=\"72\" height=\"22\" rx=\"11\" fill=\"#fdf0dc\"/><text x=\"572\" y=\"204\" fill=\"#a15c00\">Retrying</text>\n    <rect x=\"560\" y=\"237\" width=\"72\" height=\"22\" rx=\"11\" fill=\"#e3f4ea\"/><text x=\"568\" y=\"252\" fill=\"#1f7a4d\">Delivered</text>\n    <rect x=\"560\" y=\"285\" width=\"72\" height=\"22\" rx=\"11\" fill=\"#fbe4e4\"/><text x=\"576\" y=\"300\" fill=\"#b42318\">Gave up</text>\n    <rect x=\"560\" y=\"333\" width=\"72\" height=\"22\" rx=\"11\" fill=\"#fdf0dc\"/><text x=\"572\" y=\"348\" fill=\"#a15c00\">Retrying</text>\n    <rect x=\"560\" y=\"381\" width=\"72\" height=\"22\" rx=\"11\" fill=\"#e3f4ea\"/><text x=\"568\" y=\"396\" fill=\"#1f7a4d\">Delivered</text>\n    <rect x=\"560\" y=\"429\" width=\"72\" height=\"22\" rx=\"11\" fill=\"#fdf0dc\"/><text x=\"572\" y=\"444\" fill=\"#a15c00\">Retrying</text>\n  </g>\n  <g stroke=\"#eef0f3\"><line x1=\"56\" y1=\"224\" x2=\"904\" y2=\"224\"/><line x1=\"56\" y1=\"272\" x2=\"904\" y2=\"272\"/><line x1=\"56\" y1=\"320\" x2=\"904\" y2=\"320\"/><line x1=\"56\" y1=\"368\" x2=\"904\" y2=\"368\"/><line x1=\"56\" y1=\"416\" x2=\"904\" y2=\"416\"/></g>\n  <text x=\"56\" y=\"488\" font-size=\"13\" fill=\"#6b7280\">6 of 214 deliveries</text>\n</svg>";
@@ -13038,6 +13091,8 @@ function prsHandle({ path, body }) {
   // Invariant 400: the search asks ids only and the PRs come by id; the fixture answers both from its whole nodes.
   if (isPageSearch(body.query)) return { status: 200, body: rememberSearch(prsSearchReply(body.variables), PRS_KNOWN) };
   if (isNodesRead(body.query)) return { status: 200, body: nodesReply(body.variables?.ids, PRS_KNOWN) };
+  // prs-limit (invariant 438): GitHub's GraphQL limit, as it answers it (HTTP 200, RATE_LIMITED, x-ratelimit-reset).
+  if (PRS_LIMIT_RESET && /\bbodyHTML\b/.test(body.query)) return { status: 200, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(Math.floor(PRS_LIMIT_RESET / 1000)), "x-ratelimit-resource": "graphql" }, body: { errors: [{ type: "RATE_LIMITED", message: "API rate limit already exceeded for user ID 1." }] } };
   if (/\bbodyHTML\b/.test(body.query)) return { status: 200, body: prsDetailReply(Number(/pullRequest\(number: (\d+)\)/.exec(body.query)?.[1])) };
   if (/\bmutation\b/.test(body.query) && /ReviewThread/.test(body.query)) return { status: 200, body: prsThreadWrite(body.query, body.variables) };
   // prs-review: Submit's read of the PR (no bodyHTML) and its one addPullRequestReview.
@@ -16922,7 +16977,7 @@ try {
     // overseer-setup: the day's GitHub read (review-requested:@me, as the active account) answers, with nothing asked.
     ...(only.includes("overseer-setup") ? { active: "fixture-example", handle: ({ path }) => path.startsWith("search/issues") ? { status: 200, body: { total_count: 0, items: [] } } : path === "user" ? { status: 200, body: { login: "alice-example" } } : null } : {}),
     ...(only.includes("prs-instant") ? { handle: prsSlowHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}),
-    ...(only.includes("prs") || only.includes("pr-stats-header") || only.includes("prs-keys") || only.includes("prs-menu") || only.includes("prs-sections") || only.includes("prs-undo") || only.includes("prs-send-fix") || only.includes("prs-markdown") || only.includes("prs-links") || only.includes("prs-design") || only.includes("prs-facts") || only.includes("prs-review") || only.includes("prs-reviewers") || only.includes("prs-gitlab") || only.includes("pr-sheet-detail") ? { handle: prsHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}) });
+    ...(only.includes("prs") || only.includes("pr-stats-header") || only.includes("prs-keys") || only.includes("prs-menu") || only.includes("prs-sections") || only.includes("prs-undo") || only.includes("prs-send-fix") || only.includes("prs-markdown") || only.includes("prs-links") || only.includes("prs-design") || only.includes("prs-facts") || only.includes("prs-review") || only.includes("prs-reviewers") || only.includes("prs-gitlab") || only.includes("pr-sheet-detail") || only.includes("prs-limit") ? { handle: prsHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}) });
   if (variant?.gh) await fs.writeFile(join(root, "gh-auth"), `#!/bin/sh\n[ "$1" = auth ] && [ "$2" = token ] && echo fixture-token-example && exit 0\nexit 1\n`);
   // No mcpproxy for a stranger: harnessEnv's stub, which exits like a missing tool. overseer-setup: a teammate's host,
   // where mcpproxy isn't installed at all (ENOENT, below), so the agent reader is the host and the invite shows.
