@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { withGithub } from "./github-usage";
 import { join } from "node:path";
 import { z } from "zod";
 import { cacheAge } from "../shared/cache-age";
@@ -553,7 +554,7 @@ export class PrInbox {
    */
   private async readAccount(account: string | null, customs: readonly { id: string; filter: string }[], since: number): Promise<{ reply: Node; failure: unknown }> {
     const api = this.d.api;
-    const search = await api.graphqlAs!(account, searchQuery(customs), searchVariables(customs, since));
+    const search = await withGithub({ path: "pr-page" }, () => api.graphqlAs!(account, searchQuery(customs), searchVariables(customs, since)));
     const lastById = new Map<string, Node>();
     const last = this.lastReplies.get(account ?? "");
     // By id, and by key: a list saved before the split (pr-inbox-cache.json, invariant 398) has no node ids.
@@ -571,7 +572,7 @@ export class PrInbox {
       await Promise.all(chunks.map(async chunk => {
         for (let attempt = 0; attempt < 2; attempt++) {
           try {
-            const r = await api.graphqlAs!(account, detailsQuery, { ids: chunk });
+            const r = await withGithub({ path: "pr-page" }, () => api.graphqlAs!(account, detailsQuery, { ids: chunk }));
             if (!Array.isArray(r?.data?.nodes)) throw new Error(firstError(r) ?? "GitHub didn't return the pull requests");
             if (typeof r.data.rateLimit?.cost === "number") cost += r.data.rateLimit.cost;
             for (const n of r.data.nodes) if (typeof n?.id === "string") byId.set(n.id, n);
@@ -761,7 +762,7 @@ export class PrInbox {
     // The caller's head wins (invariant 377): the workspace can see a push the list hasn't read yet.
     if (kept && (!o.head || kept.head === o.head) && (known ? kept.head === known.headSha && kept.updatedAt === known.updatedAt && (settled || fresh) : fresh)) return { ...kept.value, linked: await this.linkedOf(key, kept.branch, kept.closing) };
     let reply: Node;
-    try { reply = await this.d.repoApi.graphql(ref.repo, detailQuery(ref.number), ref.vars); } catch (error) {
+    try { reply = await withGithub({ path: "pr-details" }, () => this.d.repoApi.graphql(ref.repo, detailQuery(ref.number), ref.vars)); } catch (error) {
       // Invariant 438: a limit never blanks a read the pane has; it shows the last one and when GitHub resets.
       const e = error as { rateLimited?: boolean; resetAt?: number } | null;
       if (kept && e?.rateLimited) return { ...kept.value, linked: await this.linkedOf(key, kept.branch, kept.closing), ...(e.resetAt ? { limitedUntil: e.resetAt } : {}) };
@@ -805,7 +806,7 @@ export class PrInbox {
   /** The next page of a PR's review threads, on ask only (the pane's "Show more", pr_detail's threads_after). */
   async threadsPage(key: string, after: string): Promise<Pick<PrDetail, "threads" | "threadsTotal" | "threadsCursor">> {
     const ref = this.githubRef(key);
-    const reply = await this.d.repoApi.graphql(ref.repo, threadsQuery(ref.number), { ...ref.vars, after });
+    const reply = await withGithub({ path: "pr-details" }, () => this.d.repoApi.graphql(ref.repo, threadsQuery(ref.number), { ...ref.vars, after }));
     const pr = reply?.data?.repository?.pullRequest;
     if (!pr) throw new Error(`${changeNoun([ref.repo]).site} didn't return ${refOf(ref.repo, ref.number)}.`);
     const page = threadsOf(pr.reviewThreads);
@@ -816,7 +817,7 @@ export class PrInbox {
   /** The next page of a PR's changed files, on ask only (the pane's "Show more files", pr_detail's files_after). */
   async filesPage(key: string, after: string): Promise<Pick<PrDetail, "files" | "filesTotal" | "filesCursor">> {
     const ref = this.githubRef(key);
-    const reply = await this.d.repoApi.graphql(ref.repo, filesQuery(ref.number), { ...ref.vars, filesAfter: after });
+    const reply = await withGithub({ path: "pr-details" }, () => this.d.repoApi.graphql(ref.repo, filesQuery(ref.number), { ...ref.vars, filesAfter: after }));
     const pr = reply?.data?.repository?.pullRequest;
     if (!pr) throw new Error(`${changeNoun([ref.repo]).site} didn't return ${refOf(ref.repo, ref.number)}.`);
     const page = filesOf(pr.files);
@@ -849,7 +850,7 @@ export class PrInbox {
     for (const page of [first, ...Array.from({ length: Math.min(last, 30) }, (_, i) => i + 1).filter(p => p !== first)]) {
       let got = kept.pages.get(page);
       if (!got) {
-        const rows = await this.d.repoApi.rest(ref.repo, `repos/${ref.repo}/pulls/${ref.number}/files?per_page=${FILES_PAGE}&page=${page}`);
+        const rows = await withGithub({ path: "pr-details" }, () => this.d.repoApi.rest!(ref.repo, `repos/${ref.repo}/pulls/${ref.number}/files?per_page=${FILES_PAGE}&page=${page}`));
         got = new Map((Array.isArray(rows) ? rows : []).filter((r: Node) => r && typeof r.filename === "string").map((r: Node) => [String(r.filename), typeof r.patch === "string" ? r.patch : null] as const));
         kept.pages.set(page, got);
       }
@@ -919,13 +920,13 @@ export class PrInbox {
     const repo = parsePrKey(key)!.repo;
     let next: ReviewThread;
     if (action === "reply") {
-      const reply = await this.d.repoApi.graphql(repo, REPLY_MUTATION, { thread: id, body: text });
+      const reply = await withGithub({ path: "pr-actions" }, () => this.d.repoApi.graphql(repo, REPLY_MUTATION, { thread: id, body: text }));
       const c = reply?.data?.addPullRequestReviewThreadReply?.comment;
       if (!c) throw new Error(firstError(reply) ?? `${changeNoun([repo]).site} didn't take the reply.`);
       next = { ...t, comments: [...t.comments, commentOf(c)] };
     } else {
       const field = action === "resolve" ? "resolveReviewThread" : "unresolveReviewThread";
-      const reply = await this.d.repoApi.graphql(repo, action === "resolve" ? RESOLVE_MUTATION : UNRESOLVE_MUTATION, { thread: id });
+      const reply = await withGithub({ path: "pr-actions" }, () => this.d.repoApi.graphql(repo, action === "resolve" ? RESOLVE_MUTATION : UNRESOLVE_MUTATION, { thread: id }));
       const th = reply?.data?.[field]?.thread;
       if (!th || typeof th.isResolved !== "boolean") throw new Error(firstError(reply) ?? `${changeNoun([repo]).site} didn't confirm it.`);
       next = { ...t, resolved: th.isResolved };

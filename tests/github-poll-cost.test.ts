@@ -15,8 +15,8 @@ import { checkedApi } from "./support/checked-graphql";
 // every serving revision each minute. These tests pin the cost per tick so it can't creep back.
 
 type Row = { missingRequired?: boolean; optionalRunning?: boolean; checksPending?: boolean; queued?: boolean; autoMerge?: boolean; state?: string; base?: string; rules?: "ok" | "error" | "truncated"; missing?: boolean; updated?: number };
-function fakeGithub(rows: Map<string, Row>, budget = { remaining: 5000, resetAt: "2026-01-01T11:00:00Z", limited: false }) {
-  const calls = { points: 0, graphql: 0, rest: 0, restPaths: [] as string[], perRepo: new Map<string, number>() };
+function fakeGithub(rows: Map<string, Row>, budget = { remaining: 5000, resetAt: "2026-01-01T11:00:00Z", limited: false }, o: { restFails?: boolean } = {}) {
+  const calls = { points: 0, graphql: 0, rest: 0, failed: 0, restPaths: [] as string[], perRepo: new Map<string, number>() };
   const ruleNodes = { pageInfo: { hasNextPage: false }, nodes: [{ type: "REQUIRED_STATUS_CHECKS", repositoryRuleset: { enforcement: "ACTIVE" }, parameters: { requiredStatusChecks: [{ context: "ci" }] } }, { type: "REQUIRED_STATUS_CHECKS", repositoryRuleset: { enforcement: "EVALUATE" }, parameters: { requiredStatusChecks: [{ context: "trial" }] } }] };
   const api: GithubApi = checkedApi({
     async graphql(repo, query) {
@@ -43,7 +43,7 @@ function fakeGithub(rows: Map<string, Row>, budget = { remaining: 5000, resetAt:
       const rateLimit = repository.__rate; delete repository.__rate;
       return { data: { rateLimit, repository }, ...(errors.length ? { errors } : {}) };
     },
-    async rest(_repo, path) { calls.rest++; calls.restPaths.push(path); return [{ type: "required_status_checks", parameters: { required_status_checks: [{ context: "ci" }] } }]; },
+    async rest(_repo, path) { calls.rest++; calls.restPaths.push(path); if (o.restFails) { calls.failed++; throw Object.assign(new Error("GitHub HTTP 502"), { status: 502 }); } return [{ type: "required_status_checks", parameters: { required_status_checks: [{ context: "ci" }] } }]; },
   });
   return { api, calls };
 }
@@ -359,4 +359,32 @@ test("public-code-carries-no-host-identifiers: between the install and the seed,
   assert.equal(back.snapshot!.deployment!.notSetUp, undefined, "the check comes back with its config");
   const v = task(pr({ ...stored, snapshot: back.snapshot! }));
   assert.equal(taskSchedule(v.obligations[0], v, clock).ready, true);
+});
+
+/**
+ * Invariant 439 (with 438): the poll's cost counts REST and failed requests too, so a retry loop fails here. One hour of
+ * 15 s background ticks over 20 PRs whose rules need the REST fallback, which fails, and a merged PR whose deploy
+ * compare fails: both rest (ReadBackoff), so the hour costs a handful of REST requests, not one per tick per key.
+ * 2026-12-13 live: a failing compare retried every tick cost ~5,450 REST requests an hour.
+ */
+test("an hour of ticks with failing REST reads: REST and failed requests stay bounded", async () => {
+  let now = clock;
+  const { rows, prs } = fleet(20, 2, () => ({ base: "release", rules: "truncated" }));
+  const f = fakeGithub(rows, undefined, { restFails: true });
+  let compares = 0, compareFails = 0;
+  const deployments = new Deployments(async () => "token", (async (url: string) => ({ ok: true, status: 200, text: async () => JSON.stringify(
+    url.includes("/services?") ? { items: acmeDeploy("acme/acme-poc")!.roles.map((role: string) => ({ metadata: { name: `${acmeDeploy("acme/acme-poc")!.servicePrefix}${role}-x`, labels: { "cloud.googleapis.com/location": "us-central1" } }, status: { conditions: [{ type: "Ready", status: "True" }], traffic: [{ revisionName: "rev", percent: 100 }] } })) }
+    : url.includes("/revisions/") ? { spec: { containers: [{ name: "app", image: `${acmeDeploy("acme/acme-poc")!.registry}/${acmeDeploy("acme/acme-poc")!.imagePath}/${acmeDeploy("acme/acme-poc")!.images[0]}@sha256:${"1".repeat(64)}` }] }, status: { conditions: [{ type: "Ready", status: "True" }] } }
+    : url.includes("/manifests/") ? { config: { digest: `sha256:${"3".repeat(64)}` } } : { config: { Labels: { "org.opencontainers.image.revision": "b".repeat(40) } } }) })) as unknown as typeof fetch,
+    () => now, { rest: async () => { compares++; compareFails++; throw new Error("GitHub response exceeds the read limit"); } } as any, acmeDeploy);
+  const github = new Github(undefined, undefined, deployments, f.api, () => now);
+  const done = pr({ repo: "acme/acme-poc", key: "acme/acme-poc#9", number: 9, snapshot: { ...pr().snapshot!, state: "MERGED", mergeCommit: "a".repeat(40), complete: true } });
+  const ticks = 3_600_000 / TICK_MS;
+  for (let i = 0; i < ticks; i++) { await github.observe([...prs, done], { background: true }); now += TICK_MS; }
+  // Rules: one branch in each of two repositories, each resting 1, 2, 4, 8, 16, 30 minutes: ~7 each. Compare: ~7.
+  assert.ok(f.calls.rest <= 16, `${f.calls.rest} REST rule reads in an hour (${ticks} ticks)`);
+  assert.equal(f.calls.failed, f.calls.rest, "every one of them failed, and each is counted");
+  assert.ok(compares <= 8, `${compares} deploy compares in an hour`);
+  assert.equal(compareFails, compares);
+  assert.ok(f.calls.graphql <= ticks * 2, "the GraphQL reads keep their cadence");
 });
