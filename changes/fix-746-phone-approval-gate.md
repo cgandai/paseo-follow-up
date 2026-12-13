@@ -1,1 +1,0 @@
-- On a phone, Follow-up's setup no longer opens over Paseo's "Allow plugin" sheet while it still asks about another plugin.
