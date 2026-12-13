@@ -1,3 +1,4 @@
+import { canOpenActivity, openActivity } from "./activity-link";
 // The question dialog and its answer form. The layout of options with a recommendation, the
 import { LinkWorkspaceProvider } from "./open-link";
 import { clearDraft, useDraft } from "./question-draft";
@@ -31,7 +32,7 @@ import { QuestionContextBlock } from "./question-context";
 import { MoreContextButton } from "./more-context";
 import { PRIMARY_FORM } from "./dock";
 import { OptionList, OptionRow } from "./option-list";
-import { mergedColor, tint, type Colors } from "./theme";
+import { mergedColor, tint, withAlpha, type Colors } from "./theme";
 import { activityKey, overviewKey, workspaceKey } from "./keys";
 import { RichText } from "./rich-text";
 import { QuestionTitle } from "./question-title";
@@ -713,5 +714,9 @@ export function ActivityCard({ workspace: w, theme, compact, now, open, toggle, 
       </CardRow>;
     })}
     {footer || null}
+    {canOpenActivity() && <Pressable accessibilityRole="link" onPress={() => openActivity("did")} style={(st: { pressed: boolean; hovered?: boolean }) => ({ flexDirection: "row", alignItems: "center", gap: 6, paddingTop: 10, opacity: st.hovered ? 0.8 : 1 })}>
+      <Icon name="Activity" size={13} color={c.foregroundMuted} />
+      <Text style={[t.meta, { textDecorationLine: "underline", textDecorationColor: withAlpha(c.foreground, 0.25) } as never]}>All of Follow-up's activity →</Text>
+    </Pressable>}
   </Card>;
 }

@@ -49,3 +49,27 @@ when they do (invariant 18). Nothing is drawn before Follow-up used a model in t
 
 What Follow-up spent of each GitHub account's limits, per path, from `follow.github-usage` (agents: `github_usage`).
 The data, its priorities and its warnings are invariant 439 ([prs.md](prs.md#github-usage)).
+
+## Activity
+
+Follow-up activity (Home's view `activity`, `client/activity.tsx`) is one page for what Follow-up does behind the
+scenes. It opens from Home's header (the Activity button, with an amber dot while something is held and a red one
+while something fails), ⌘K "Follow-up: Activity", Home's meter line (at AI) and memory meter (at Machine), and the
+workspace panel's Activity card ("All of Follow-up's activity →"). The old `?view=usage` and `?view=log` open it at AI
+and at What it did. It answers, in order:
+
+- **The headline**: "Running normally", the worst problem and since when, or "Starting up" on a fresh install.
+- **Right now**: what is failing, backing off or held, what Follow-up does about it, and its one action. Absent when
+  nothing is wrong.
+- **Running and coming up**: each background job's last run, result and next run, from the job register
+  (`server/job-runs.ts`): an in-memory map the existing loops report to where they already start, finish and fail,
+  saved to `job-runs.json` with the GitHub counters' 60 s flush. It adds no timer, read or call.
+- **What it did**: the period's counts and the log rows that were "Done while you were away".
+- **What it cost**: one When chart (AI tokens and GitHub requests), the AI part of the usage page, the GitHub part
+  (`follow.github-usage`'s view) and the machine (Follow-up's own memory and CPU from the governor's sampler, Paseo's
+  memory, background work held today from the governor's level changes).
+
+The model is pure (`followUpActivity`, `shared/activity-page.ts`); `follow.plugin-activity` returns it and agents read
+the same object with `activity` (`retry_job` is the page's Retry). Home's dot rides `follow.usage` and the home feed
+(`activityTone`), so it costs no read of its own.
+
