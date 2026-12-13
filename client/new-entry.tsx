@@ -8,7 +8,7 @@ import { errorText } from "./kit";
 import { Platform } from "react-native";
 import { Text } from "./text";
 import type { PluginClientContext, PluginSidebarItemProps } from "@getpaseo/plugin/client";
-import { SidebarRow } from "@getpaseo/plugin/client/ui";
+import { OwnedSidebarRow } from "./sidebar-mark";
 import { useNewOpen } from "./new";
 import type { NewKey } from "./search-key";
 import { subscribeDisplay } from "./display-store";
@@ -29,7 +29,7 @@ export function NewSidebarRow(key: NewKey, enter: (openScreen: PluginSidebarItem
     // Paseo 0.20: Paseo's badge (keys-are-paseo-actions-on-0-20), which follows Settings → Shortcuts.
     const badge = useKeyBadge(NEW_ACTION);
     const open = useNewOpen();
-    return <SidebarRow icon={ROW_ICONS.dispatch} label={NEW_NAME} active={open} onPress={() => enter(openScreen)}
+    return <OwnedSidebarRow theme={theme} icon={ROW_ICONS.dispatch} label={NEW_NAME} active={open} onPress={() => enter(openScreen)}
       trailing={badge && Platform.OS === "web" ? badge : label && Platform.OS === "web" ? <Text accessibilityElementsHidden importantForAccessibility="no" style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>{label}</Text> : undefined} />;
   };
 }

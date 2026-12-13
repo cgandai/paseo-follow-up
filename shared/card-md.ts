@@ -38,7 +38,7 @@ export function inline(text: string): Run[] {
   const runs: Run[] = [];
   for (const s of parseInline(text)) {
     const look: Omit<Run, "text"> = { ...(s.bold ? { bold: true } : null), ...(s.italic ? { italic: true } : null), ...(s.code ? { code: true } : null) };
-    if (s.image) { runs.push({ text: s.text, ...look }); continue; }
+    if (s.image && !s.url) { runs.push({ text: s.text, ...look }); continue; }
     if (s.file) { runs.push({ text: s.text, ...look, file: s.file }); continue; }
     if (s.url) { const url = safe(s.url); runs.push(url ? { text: s.text, ...look, url } : { text: s.text, ...look }); continue; }
     if (s.code) { runs.push({ text: s.text, ...look }); continue; }

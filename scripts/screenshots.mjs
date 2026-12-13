@@ -53,7 +53,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["overview-v4", "question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "not-needed", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "gitlab", "restart", "view-r", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "approvals", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "sidebar-overlap", "read-pill", "chip-clip", "pointer-ask", "split-scroll", "subagents-idle", "prs", "prs-keys", "prs-gitlab", "day-message", "overseer-panel", "overseer-panel-rows", "overseer-setup", "usage-stats", "prs-menu", "prs-markdown", "prs-undo", "prs-reviewers", "prs-sections", "header-button", "prs-facts", "prs-instant", "pr-sheet-detail", "important", "sidebar-locate", "group-alike", "sidebar-rows", "sidebar-rows-empty", "show-wide", "prs-send-fix", "prs-review", "pr-stats-header"];
+const REVIEW_SHOTS = ["overview-v4", "question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "not-needed", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "gitlab", "restart", "view-r", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "approvals", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "sidebar-overlap", "read-pill", "chip-clip", "pointer-ask", "split-scroll", "subagents-idle", "prs", "prs-keys", "prs-gitlab", "day-message", "overseer-panel", "overseer-panel-rows", "overseer-setup", "usage-stats", "prs-menu", "prs-markdown", "prs-undo", "prs-reviewers", "prs-sections", "header-button", "prs-facts", "prs-instant", "pr-sheet-detail", "important", "sidebar-locate", "group-alike", "sidebar-rows", "sidebar-rows-empty", "show-wide", "prs-send-fix", "prs-review", "pr-stats-header", "prs-links", "sidebar-mark", "prs-design"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -152,7 +152,7 @@ const needs016 = [
   "sidebar", "own-sort", "sidebar-setup", "restart", "notes-after-update", "cards", "instant-remove",
   "feature-switches", "switches", "side-panel", "header-button", "agent-card", "view-r", "question-answers", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs",
   "working-filter", "phone-sidebar", "sidebar-overlap", "subagents-idle", "config-options", "needs-you-rows", "updates", "tasks-waiting", "question-number", "question-layout", "phone-answer",
-  "sidebar-search", "sidebar-filter-key", "question-hover", "attention", "approvals", "done-check", "stale-rows", "activity-filter", "sidebar-locate", "sidebar-rows", "sidebar-rows-empty"
+  "sidebar-search", "sidebar-filter-key", "question-hover", "attention", "approvals", "done-check", "stale-rows", "activity-filter", "sidebar-locate", "sidebar-rows", "sidebar-rows-empty", "sidebar-mark"
 ];
 const needs017 = ["badges", "spinner-phase", "one-row", "read-pill"];
 const minimumMinor = only.some(n => needs017.includes(n)) ? 17
@@ -5089,6 +5089,8 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("prs-send-fix")) await prsSendFixShots({ shoot });
   if (only.includes("prs-reviewers")) await prsReviewersShots({ shoot, call });
   if (only.includes("prs-markdown")) await prsMarkdownShots({ shoot, call });
+  if (only.includes("prs-links")) await prsLinksShots({ shoot, call });
+  if (only.includes("prs-design")) await prsDesignShots({ shoot, call });
   if (only.includes("prs-facts")) await prsFactsShots({ shoot, call });
   if (only.includes("prs-instant")) await prsInstantShots({ shoot, call, cli, out });
   if (only.includes("prs-review")) await prsReviewShots({ shoot, call });
@@ -5101,6 +5103,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("attention")) await attentionShots({ shoot, call, seeded });
   if (only.includes("approvals")) await approvalShots({ shoot, call, seeded });
   if (only.includes("activity-filter")) await activityFilterShots({ shoot, call, seeded });
+  if (only.includes("sidebar-mark")) await sidebarMarkShots({ shoot, call, seeded });
   if (only.includes("sidebar-rows") || only.includes("sidebar-rows-empty")) await sidebarRowsShots({ shoot, call, seeded, empty: only.includes("sidebar-rows-empty") });
   if (only.includes("sidebar-locate")) await sidebarLocateShots({ shoot, call, seeded });
   if (only.includes("stale-rows")) await staleRowsShots({ shoot, call, seeded });
@@ -6119,8 +6122,8 @@ async function prStatsShots({ shoot }) {
   };
   const repo = async (page, vp, name, wait) => {
     await open(page, vp);
-    await page.getByRole("button", { name: /^Repository example\/app, change/ }).filter({ visible: true }).first().click();
-    await page.getByRole("button", { name }).filter({ visible: true }).last().click();
+    await page.getByRole("button", { name: /^Repository: example\/app/ }).filter({ visible: true }).first().click();
+    await page.getByRole("menuitem", { name }).filter({ visible: true }).last().click();
     await page.getByText(wait).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
     await healthy(page, vp);
   };
@@ -9902,6 +9905,54 @@ async function sidebarRowsShots({ shoot: shootAny, call, seeded, empty }) {
 }
 
 /**
+ * sidebar-mark (invariant 429, follow-ups-rows-carry-its-mark): the sidebar's top rows with Follow-up's mark on Catch up,
+ * Dispatch and Pull requests, at 1024, 1440, 2560 and a phone's drawer, plus Catch up open (its row lit), light and dark.
+ * `--mark-tag <before|end>` names the frames (sm-<tag>-...): `before` runs on main's client with this script copied
+ * in. Paseo's History, Search and Schedules rows are off first.
+ */
+async function sidebarMarkShots({ shoot: shootAny, call, seeded }) {
+  const tag = arg("--mark-tag", "end");
+  const caller = seeded.workspaces[0].agentId;
+  const init = { init: `try { localStorage.setItem("@paseo:plugin-execution-approval-bypass", "true"); } catch {}`, noWide: true };
+  const shoot = (name, vp, theme, drive) => shootAny(`sm-${tag}-${name}-${theme}`, vp, theme, drive, init);
+  await actPlanned(call, caller, "set_display", { values: { enable_catch_up_sidebar_row: true, showSidebar: true, enable_new_sidebar_row: true, enable_prs_sidebar_row: true } });
+  await new Promise(r => setTimeout(r, 1500));
+  const paseoRows = async page => {
+    await page.goto(`${ORIGIN}/settings/sidebar`);
+    await page.getByTestId("sidebar-nav-section-header").waitFor({ timeout: 30_000 });
+    for (const id of ["history", "search", "schedules"]) {
+      const sw = page.getByTestId(`sidebar-nav-toggle-${id}`);
+      if (await sw.count() && (await sw.getAttribute("aria-checked")) !== "false") { await sw.click(); await page.waitForTimeout(200); }
+    }
+  };
+  const drawer = async (page, vp) => {
+    await page.setViewportSize(vp); await page.waitForTimeout(400);
+    const row = page.getByText(/^(New workspace|Workspaces)$/).filter({ visible: true });
+    for (let i = 0; i < 3 && !await row.count(); i++) {
+      const lead = await page.evaluate(() => [...document.querySelectorAll('[role="button"], button')].map(b => ({ b, r: b.getBoundingClientRect() })).filter(({ r }) => r.width && r.top < 100 && r.left < 120)
+        .map(({ r }) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 }))[0] ?? null);
+      if (!lead) break; await page.mouse.click(lead.x, lead.y); await page.waitForTimeout(1200);
+    }
+  };
+  const report = async (page, name) => {
+    const marks = await page.evaluate(() => document.querySelectorAll('[data-testid="follow-up-row-mark"]').length);
+    const rows = await page.evaluate(() => [...document.querySelectorAll('[role="button"], a')].map(b => b.innerText?.trim()).filter(t => t && /^(Follow-up|Catch up|Dispatch|Pull requests|New workspace)\b/.test(t)).slice(0, 6));
+    log(`sidebar-mark: ${tag} ${name}: marks ${marks}: ${rows.map(r => r.replace(/\s+/g, " ")).join(" | ")}`);
+    if (await page.evaluate(() => document.documentElement.scrollWidth) > page.viewportSize().width) failures.push(`sidebar-mark: ${name} scrolls sideways`);
+  };
+  // Catch up from Home's button: the same screen and view the row opens, so the row lights.
+  const catchUp = async page => { await openHome(page); await page.waitForTimeout(1500); await page.getByText(/^Catch up on \d+ that needs? you$/).filter({ visible: true }).first().click(); await page.waitForTimeout(2500); };
+  // Paseo 0.21's phone drawer folds plugin rows under "Plugins": open it.
+  const plugins = async page => { const p = page.getByText("Plugins", { exact: true }).filter({ visible: true }); if (await p.count() && !await page.getByText("Pull requests", { exact: true }).filter({ visible: true }).count()) { await p.first().click({ timeout: 5000, force: true }).catch(() => {}); await page.waitForTimeout(1200); } };
+  const SIZES = [["1024", { width: 1024, height: 800 }], ["1440", { width: 1440, height: 900 }], ["2560", { width: 2560, height: 1440 }]];
+  for (const theme of ["light", "dark"]) {
+    for (const [w, vp] of SIZES) await shoot(w, vp, theme, async page => { await page.setViewportSize(vp); await paseoRows(page); await openHome(page); await page.waitForTimeout(1500); await report(page, `${w}-${theme}`); });
+    await shoot("catchup-1440", SIZES[1][1], theme, async page => { await page.setViewportSize(SIZES[1][1]); await paseoRows(page); await catchUp(page); await report(page, `catchup-1440-${theme}`); });
+    await shoot("phone", PHONE, theme, async page => { await paseoRows(page); await openHome(page); await page.waitForTimeout(1000); await drawer(page, PHONE); await page.waitForTimeout(800); await plugins(page); await report(page, `phone-${theme}`); });
+  }
+}
+
+/**
  * Where am I (`--only sidebar-locate`, the-current-row-is-always-drawn, the-current-row-is-always-findable), review
  * only, Paseo 0.16+: 40 invented workspaces with Follow-up as the sidebar view; the open workspace's row on screen,
  * scrolled off below and above (the edge marker, then pressed), inside a folded Quiet, filtered out by Display's
@@ -12850,6 +12901,20 @@ function prsThreadList(number) {
       ]);
       return PRS_THREADS.get(142);
     }
+    // prs-links (invariant 422): a review bot's comments on #2205, each a link whose words are an image and its label
+    // over several lines, once from an <img> tag and once as Markdown, as review bots write them.
+    if (number === 2205 && only.includes("prs-links")) {
+      const long = "https://review-bot.example.com/open?action=fix-all&repo=example%2Fapp&pr=2205&run=7f3e91c4&files=src%2Fplans%2Fcache.ts%2Csrc%2Fplans%2Flookup.ts&token=c2FtcGxlLXRva2VuLW9ubHktZm9yLWEtcmVuZGVy";
+      PRS_THREADS.set(2205, [
+        t("PRRT_l1", { path: "src/plans/cache.ts", line: 27, comments: [
+          c("c51", "review-bot", "Review Bot", `The cache is never cleared when a request throws.\n\n[\n<img alt="Fix All in Editor" src="https://review-bot.example.com/badges/fix-all.svg" width="120" height="28"> Fix All in Editor\n](${long})\n\n<sub>Made by *the review helper for **Review Bot***</sub>`, 1.2),
+        ] }),
+        t("PRRT_l2", { path: "src/plans/lookup.ts", line: 9, comments: [
+          c("c61", "review-bot", "Review Bot", `\`plan\` can be undefined here.\n\n[\n![Fix in Editor](https://review-bot.example.com/badges/fix.svg) Fix in Editor\n](${long.replace("fix-all", "fix")})`, 1.1),
+        ] }),
+      ]);
+      return PRS_THREADS.get(2205);
+    }
     PRS_THREADS.set(number, number !== 2201 ? [] : [
       t("PRRT_a1", { path: "src/audit/writer.ts", line: 58, comments: [
         c("c11", "dana-l", "Dana Lee", "If the queue is full this drops the entry silently. Can we count drops and log once a minute?", 4.2),
@@ -13482,6 +13547,251 @@ async function prsMarkdownShots({ shoot, call }) {
   await fs.writeFile(join(out, "prs-markdown.json"), JSON.stringify(results, null, 2));
   const bad = results.filter(r => !r.ok);
   if (bad.length) fail(`prs-markdown: ${JSON.stringify(bad)}`);
+}
+
+/**
+ * prs-design (invariants 425-428): the Pull requests page's design pass at 1440, 2560 and the phone, light and dark.
+ * The header: its title and picker at the same place in List and Stats, one repository picker in each view, and a
+ * repository picked in Stats is the list's filter. The fold: the All section under each repository filter, rows drawn
+ * and its "Show all N". A heading in #2205's description a size step above its text. The gear: List's lands on
+ * Following → Pull requests, Stats' on PR statistics, in view. Writes prs-design.json; `--prs-design-before` shoots
+ * the same states and checks nothing (the base's renders).
+ */
+async function prsDesignShots({ shoot, call }) {
+  const before = argv.includes("--prs-design-before");
+  const results = [];
+  const title = "Cache the plan lookup per request";
+  const url = (params = {}) => `${ORIGIN.replace(/\/$/, "")}/h/${SERVER_ID}/plugin/follow-up/surface/prs?${new URLSearchParams({ ...Object.fromEntries(Object.entries(params).map(([k, v]) => [`param.${k}`, v])), "param.n": String(Date.now()) })}`;
+  const visible = l => l.filter({ visible: true }).first();
+  const view = await call("follow.pr-inbox", { fresh: true, wait: true });
+  for (const p of view.prs ?? []) await call("follow.pr-seen", { key: `${p.repo}#${p.number}`, updatedAt: p.updatedAt });
+  const overflow = page => page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+  const pickers = page => page.evaluate(() => [...document.querySelectorAll('[aria-label^="Repository"]')].filter(el => el.getBoundingClientRect().width > 0).map(el => { const r = el.getBoundingClientRect(); return { label: el.getAttribute("aria-label"), x: Math.round(r.x), y: Math.round(r.y) }; }));
+  const headBox = page => page.evaluate(() => { const h = [...document.querySelectorAll('[role="heading"]')].find(el => el.getBoundingClientRect().width > 0 && /^Pull requests/.test(el.innerText)); const r = h?.getBoundingClientRect(); return r ? { x: Math.round(r.x), y: Math.round(r.y) } : null; });
+  const SIZES = [["1440", { width: 1440, height: 900 }], ["2560", { width: 2560, height: 1440 }], ["phone", PHONE]];
+  for (const theme of ["light", "dark"]) for (const [size, vp] of SIZES) {
+    const phone = size === "phone";
+    // The header in List, then Stats (invariant 428).
+    let listHead = null; let listPick = null;
+    await shoot(`prs-design-list-${size}-${theme}`, vp, theme, async page => {
+      await page.setViewportSize(vp); await openHome(page); await page.goto(url());
+      await visible(page.getByRole("tab", { name: "Stats" })).waitFor({ timeout: 60_000 }); await page.waitForTimeout(800);
+      listHead = await headBox(page); listPick = (await pickers(page))[0] ?? null;
+      results.push({ shot: `prs-design-list-${size}-${theme}`, head: listHead, pickers: await pickers(page), ok: before || !(await overflow(page)) });
+    });
+    await shoot(`prs-design-stats-${size}-${theme}`, vp, theme, async page => {
+      await page.setViewportSize(vp); await openHome(page); await page.goto(url());
+      await visible(page.getByRole("tab", { name: "Stats" })).click();
+      await visible(page.getByRole("button", { name: /^Repository: example\/app/ })).waitFor({ timeout: 60_000 }); await page.waitForTimeout(1000);
+      const head = await headBox(page); const p = await pickers(page);
+      const still = !phone ? !!head && !!listHead && Math.abs(head.x - listHead.x) <= 1 && Math.abs(head.y - listHead.y) <= 1 : true;
+      const samePlace = !!listPick && !!p[0] && Math.abs(p[0].x - listPick.x) <= 1 && Math.abs(p[0].y - listPick.y) <= 1;
+      results.push({ shot: `prs-design-stats-${size}-${theme}`, head, listHead, pickers: p, listPick, still, samePlace, ok: before || (still && p.length === 1 && (phone || samePlace) && !(await overflow(page))) });
+    });
+    // A repository picked in Stats is the list's filter.
+    if (!before) await shoot(`prs-design-shared-${size}-${theme}`, vp, theme, async page => {
+      await page.setViewportSize(vp); await openHome(page); await page.goto(url({ view: "stats" }));
+      const button = visible(page.getByRole("button", { name: /^Repository: example\/app/ }));
+      await button.waitFor({ timeout: 60_000 }); await page.waitForTimeout(600); await button.click();
+      await visible(page.getByRole("menuitem", { name: /example\/web/ })).click(); await page.waitForTimeout(800);
+      const inStats = await visible(page.getByRole("button", { name: /^Repository: example\/web/ })).count() > 0;
+      await visible(page.getByRole("tab", { name: "List" })).click(); await page.waitForTimeout(1000);
+      const inList = await visible(page.getByRole("button", { name: /^Repository: example\/web/ })).count() > 0;
+      const rows = await page.evaluate(() => [...document.querySelectorAll("[data-pr-key]")].filter(el => el.getBoundingClientRect().width > 0).map(el => el.getAttribute("data-pr-key")));
+      results.push({ shot: `prs-design-shared-${size}-${theme}`, inStats, inList, rows: rows.length, ok: inStats && inList && rows.length > 0 && rows.every(k => k.startsWith("example/web#")) });
+    });
+    // The fold (invariant 425): the All section under each filter.
+    if (!phone) await shoot(`prs-design-fold-${size}-${theme}`, vp, theme, async page => {
+      await page.setViewportSize(vp); await openHome(page); await page.goto(url());
+      await visible(page.getByRole("button", { name: /^All, / })).waitFor({ timeout: 60_000 }); await page.waitForTimeout(600);
+      const seen = [];
+      for (const repo of ["All repositories", "example/app", "example/web"]) {
+        await visible(page.getByRole("button", { name: /^Repository: / })).click(); await page.waitForTimeout(300);
+        await visible(page.getByRole("menuitem", { name: new RegExp(`^${repo.replace(/[/.]/g, "\\$&")}`) })).click(); await page.waitForTimeout(600);
+        const all = visible(page.getByRole("button", { name: /^All, / }));
+        if (!/aria-selected="true"/.test(await all.evaluate(el => el.outerHTML.slice(0, 400)))) await all.click();
+        await page.waitForTimeout(600);
+        const s = await page.evaluate(() => ({ rows: [...document.querySelectorAll("[data-pr-key]")].filter(el => el.getBoundingClientRect().width > 0).length,
+          showAll: [...document.querySelectorAll('[role="button"]')].filter(el => el.getBoundingClientRect().width > 0).map(el => el.innerText.trim()).find(t => /^Show all \d+/.test(t)) ?? null }));
+        const n = Number(/\d+/.exec(s.showAll ?? "")?.[0] ?? 0);
+        seen.push({ repo, ...s, hides: n ? n - s.rows : 0 });
+      }
+      results.push({ shot: `prs-design-fold-${size}-${theme}`, seen, ok: before || seen.every(x => !x.showAll || x.hides > 2) });
+    });
+    // A heading in #2205's description, a size step above its text (invariant 426).
+    await shoot(`prs-design-heading-${size}-${theme}`, vp, theme, async page => {
+      await page.setViewportSize(vp); await openHome(page);
+      if (phone) await page.goto(url({ item: "example/app#2205" }));
+      else { await page.goto(url()); await visible(page.getByRole("button", { name: new RegExp(title) })).click(); }
+      const head = visible(page.getByText("Numbers", { exact: true }));
+      await head.waitFor({ timeout: 60_000 }); await page.waitForTimeout(600);
+      await head.evaluate(el => el.scrollIntoView({ block: "center" })); await page.waitForTimeout(300);
+      const f = await page.evaluate(() => {
+        const px = el => el ? parseFloat(getComputedStyle(el).fontSize) : 0;
+        const h = [...document.querySelectorAll("*")].find(el => el.childElementCount === 0 && el.textContent === "Numbers" && el.getBoundingClientRect().width > 0);
+        const p = [...document.querySelectorAll("*")].find(el => el.childElementCount === 0 && /^Plan lookups hit the database/.test(el.textContent ?? "") && el.getBoundingClientRect().width > 0);
+        return { heading: px(h), body: px(p) };
+      });
+      results.push({ shot: `prs-design-heading-${size}-${theme}`, ...f, ok: before || (f.heading >= f.body + 2 && f.body > 0) });
+    });
+    // The gear (invariant 427): List's and Stats' each land on their own settings, in view.
+    for (const v of ["list", "stats"]) await shoot(`prs-design-gear-${v}-${size}-${theme}`, vp, theme, async page => {
+      await page.setViewportSize(vp); await openHome(page); await page.goto(url(v === "stats" ? { view: "stats" } : {}));
+      const gear = visible(page.getByRole("button", { name: /^Pull requests settings$/ }));
+      await gear.waitFor({ timeout: 60_000 }); await page.waitForTimeout(800); await gear.click(); await page.waitForTimeout(2500);
+      const want = v === "stats" ? "PR statistics" : "Pull requests";
+      const at = await page.evaluate(w => { const h = [...document.querySelectorAll("*")].filter(el => el.childElementCount === 0 && el.textContent?.trim() === w && el.getBoundingClientRect().width > 0).map(el => el.getBoundingClientRect()).find(r => r.top >= 60 && r.bottom <= window.innerHeight); return h ? Math.round(h.top) : null; }, want);
+      results.push({ shot: `prs-design-gear-${v}-${size}-${theme}`, want, at, ok: before || at !== null });
+    });
+  }
+  await fs.writeFile(join(out, "prs-design.json"), JSON.stringify(results, null, 2));
+  const bad = results.filter(r => !r.ok);
+  if (bad.length) fail(`prs-design: ${JSON.stringify(bad)}`);
+}
+
+/**
+ * prs-links (invariants 421, 422): the page's repository filter and a review bot's image links, at 1440, 2560 and the
+ * phone, light and dark. The filter: a click opens a menu listing All repositories and each repository, the list stays
+ * as it was until a pick, a pick narrows it and Escape closes it; the Stats view's repository picker the same. The
+ * links: #2205's two bot comments read as one link each (an image and its words), no raw `[`, `](` or URL. The pane
+ * (invariant 423): at 1440 it opens as wide straight away as after Stats then List, its facts column's width. Writes
+ * prs-links.json; `--prs-links-before` shoots the same states and checks nothing (main's renders).
+ */
+async function prsLinksShots({ shoot, call }) {
+  const before = argv.includes("--prs-links-before");
+  const results = [];
+  const paneWidths = {};
+  const title = "Cache the plan lookup per request";
+  const url = (params = {}) => `${ORIGIN.replace(/\/$/, "")}/h/${SERVER_ID}/plugin/follow-up/surface/prs?${new URLSearchParams({ ...Object.fromEntries(Object.entries(params).map(([k, v]) => [`param.${k}`, v])), "param.n": String(Date.now()) })}`;
+  const visible = l => l.filter({ visible: true }).first();
+  const view = await call("follow.pr-inbox", { fresh: true, wait: true });
+  for (const p of view.prs ?? []) await call("follow.pr-seen", { key: `${p.repo}#${p.number}`, updatedAt: p.updatedAt });
+  const rowsShown = page => page.evaluate(() => [...document.querySelectorAll("[data-pr-key]")].filter(el => el.getBoundingClientRect().width > 0).map(el => el.getAttribute("data-pr-key")));
+  const menuItems = page => page.evaluate(() => [...document.querySelectorAll('[role="menu"] [role="menuitem"], [role="dialog"] [role="button"]')].filter(el => el.getBoundingClientRect().width > 0).map(el => el.innerText.trim()));
+  const overflow = page => page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+  const SIZES = [["1440", { width: 1440, height: 900 }], ["1920", { width: 1920, height: 1080 }], ["2560", { width: 2560, height: 1440 }], ["phone", PHONE]];
+  // The pane's default (invariant 423, `prPaneFraction`): half the page, the wide pane (722) while the list keeps 560.
+  const curve = total => Math.round(total * Math.min(0.7, Math.max(0.5, Math.min(722, total - 560) / total)));
+  // What the list and the pane draw with the pane open: titles cut, rows without their +/- (the Changes facts), and
+  // the description's table stacked into per-row cards ("Row 1") instead of a grid.
+  const fit = page => page.evaluate(() => {
+    const rows = [...document.querySelectorAll("[data-pr-key]")].filter(el => el.getBoundingClientRect().width > 0);
+    const cut = rows.filter(r => [...r.querySelectorAll("*")].some(el => el.childElementCount === 0 && el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).textOverflow === "ellipsis")).map(r => r.getAttribute("data-pr-key"));
+    const noChanges = rows.filter(r => !/\+\d+\s*[−-]\d+/.test(r.innerText)).map(r => r.getAttribute("data-pr-key"));
+    const pane = [...document.querySelectorAll('[data-testid="follow-up-pr-pane"]')].find(el => el.getBoundingClientRect().width > 0);
+    const stacked = !!pane && [...pane.querySelectorAll('[aria-label="Row 1"]')].some(el => el.getBoundingClientRect().width > 0);
+    return { rows: rows.length, cut, noChanges, stacked };
+  });
+  // Invariant 430: the description's table head words that break across lines (a grid's head cell narrower than a word).
+  const headBreaks = page => page.evaluate(() => {
+    const pane = [...document.querySelectorAll('[data-testid="follow-up-pr-pane"]')].find(el => el.getBoundingClientRect().width > 0);
+    const out = [];
+    for (const t of pane?.querySelectorAll('[aria-label^="Table, "]') ?? []) {
+      const head = t.firstElementChild?.firstElementChild;
+      if (!head || t.querySelector('[aria-label="Row 1"]')) continue;
+      for (const cell of head.children) {
+        const walk = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+        for (let n; (n = walk.nextNode());) for (const m of n.data.matchAll(/\S+/g)) {
+          const r = document.createRange(); r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length);
+          if (new Set([...r.getClientRects()].map(x => Math.round(x.top))).size > 1) out.push(m[0]);
+        }
+      }
+    }
+    return out;
+  });
+  for (const theme of ["light", "dark"]) for (const [size, vp] of SIZES) {
+    const phone = size === "phone";
+    // The list's filter, opened.
+    await shoot(`prs-links-filter-${size}-${theme}`, vp, theme, async page => {
+      await page.setViewportSize(vp); await openHome(page); await page.goto(url());
+      const button = visible(page.getByRole("button", { name: /^Repository: All repositories/ }));
+      await button.waitFor({ timeout: 60_000 }); await page.waitForTimeout(600);
+      const rows0 = await rowsShown(page);
+      await button.click(); await page.waitForTimeout(500);
+      const items = await menuItems(page);
+      const rows1 = await rowsShown(page);
+      const label = await visible(page.getByRole("button", { name: /^Repository: / })).getAttribute("aria-label");
+      results.push({ shot: `prs-links-filter-${size}-${theme}`, items, label, unchanged: rows0.join() === rows1.join(), overflow: await overflow(page),
+        ok: before || (items[0] === "All repositories" && items.includes("example/app") && items.includes("example/web") && rows0.join() === rows1.join() && /All repositories/.test(label ?? "")) });
+    });
+    // A pick narrows the list to that repository; the button says it; Escape closes a reopened menu.
+    if (!before) await shoot(`prs-links-picked-${size}-${theme}`, vp, theme, async page => {
+      await page.setViewportSize(vp); await openHome(page); await page.goto(url());
+      const button = visible(page.getByRole("button", { name: /^Repository: All repositories/ }));
+      await button.waitFor({ timeout: 60_000 }); await button.click();
+      await visible(page.getByRole("menuitem", { name: /example\/web/ })).click(); await page.waitForTimeout(600);
+      const rows = await rowsShown(page);
+      const picked = visible(page.getByRole("button", { name: /^Repository: example\/web/ }));
+      const named = await picked.count() > 0;
+      await picked.click(); await page.waitForTimeout(300);
+      const opened = (await menuItems(page)).length > 0;
+      await page.keyboard.press("Escape"); await page.waitForTimeout(300);
+      const closed = (await menuItems(page)).length === 0;
+      // The keyboard: reopen, End moves to the last repository, Enter picks it.
+      let keyed = true;
+      if (!phone) {
+        await picked.click(); await page.waitForTimeout(300);
+        const last = (await menuItems(page)).at(-1);
+        await page.keyboard.press("End"); await page.keyboard.press("Enter"); await page.waitForTimeout(500);
+        keyed = !!last && await visible(page.getByRole("button", { name: new RegExp(`^Repository: ${last.replace(/[/.]/g, "\\$&")}`) })).count() > 0 && (await menuItems(page)).length === 0;
+      }
+      results.push({ shot: `prs-links-picked-${size}-${theme}`, rows: rows.length, named, opened, closed, keyed, ok: rows.length > 0 && rows.every(k => k.startsWith("example/web#")) && named && opened && closed && keyed && !(await overflow(page)) });
+    });
+    // The Stats view's repository picker.
+    await shoot(`prs-links-stats-${size}-${theme}`, vp, theme, async page => {
+      await page.setViewportSize(vp); await openHome(page); await page.goto(url({ view: "stats" }));
+      const button = visible(page.getByRole("button", { name: /^Repository:? example\/app/ }));
+      await button.waitFor({ timeout: 60_000 }); await page.waitForTimeout(600);
+      await button.click(); await page.waitForTimeout(500);
+      const items = await menuItems(page);
+      results.push({ shot: `prs-links-stats-${size}-${theme}`, items, ok: before || (items.some(i => i.startsWith("example/app")) && items.length >= 2) });
+    });
+    // The pane's width (invariant 423): straight to a row, and Stats then List then the row, in the same window.
+    if (!phone) for (const via of ["direct", "stats"]) await shoot(`prs-links-pane-${via}-${size}-${theme}`, vp, theme, async page => {
+      await page.setViewportSize(vp); await openHome(page); await page.goto(url(via === "stats" ? { view: "stats" } : {}));
+      if (via === "stats") {
+        await visible(page.getByRole("tab", { name: "Stats" })).waitFor({ timeout: 60_000 }); await page.waitForTimeout(800);
+        await visible(page.getByRole("tab", { name: "List" })).click();
+      }
+      await visible(page.getByRole("button", { name: new RegExp(title) })).click();
+      await visible(page.getByTestId("follow-up-prs-split-side")).waitFor({ timeout: 60_000 }); await page.waitForTimeout(800);
+      const w = await page.evaluate(() => { const side = [...document.querySelectorAll('[data-testid="follow-up-prs-split-side"]')].find(el => el.getBoundingClientRect().width > 0); const split = side?.parentElement; return { side: Math.round(side?.getBoundingClientRect().width ?? 0), total: Math.round(split?.getBoundingClientRect().width ?? 0) }; });
+      paneWidths[`${via}-${theme}-${w.total}`] = w;
+      // At a 1440 window the list keeps its titles and row facts and the description's table stays a grid.
+      const f = size === "1440" && w.total < 1300 ? await fit(page) : null;
+      const fits = !f || (!f.cut.length && !f.noChanges.length && !f.stacked);
+      const broken = await headBreaks(page);
+      results.push({ shot: `prs-links-pane-${via}-${size}-${theme}`, ...w, want: curve(w.total), ...(f ? { fit: f } : {}), headBreaks: broken,
+        ok: before || (Math.abs(w.side - curve(w.total)) <= 2 && fits && !broken.length && (via === "direct" || Math.abs(w.side - (paneWidths[`direct-${theme}-${w.total}`]?.side ?? -99)) <= 2)) });
+    });
+    // The bot's two links in #2205's Conversation.
+    await shoot(`prs-links-bot-${size}-${theme}`, vp, theme, async page => {
+      await page.setViewportSize(vp); await openHome(page);
+      if (phone) await page.goto(url({ item: "example/app#2205" }));
+      else { await page.goto(url()); await visible(page.getByRole("button", { name: new RegExp(title) })).click(); }
+      const said = visible(page.getByText("The cache is never cleared when a request throws."));
+      await said.waitFor({ timeout: 60_000 }); await page.waitForTimeout(800);
+      await said.evaluate(el => el.scrollIntoView({ block: "center" })); await page.waitForTimeout(400);
+      const s = await page.evaluate(() => {
+        const pane = [...document.querySelectorAll('[data-testid="follow-up-pr-pane"]')].find(el => el.getBoundingClientRect().width > 0) ?? document.body;
+        const links = [...pane.querySelectorAll("a[href]")].filter(a => a.href.includes("review-bot.example.com/open")).map(a => ({ text: a.innerText.replace(/\s+/g, " ").trim(), label: a.getAttribute("aria-label") }));
+        // Invariant 424: every block head (a Block's uppercase label, never a description's own heading) has something under it.
+        const bareHeads = [...pane.querySelectorAll('[role="heading"]')].filter(h => h.getBoundingClientRect().width > 0 && getComputedStyle(h).textTransform === "uppercase").filter(h => {
+          // A head with an action sits in its own row (head wrapper + action): the block is the row's parent.
+          const head = h.parentElement?.children.length === 1 ? h.parentElement.parentElement : h;
+          const block = head?.parentElement; if (!block || block.firstElementChild !== head) return false;
+          return [...block.children].slice(1).every(x => x.getBoundingClientRect().height < 2);
+        }).map(h => h.innerText);
+        return { text: pane.innerText, links, bareHeads };
+      });
+      const raw = /\]\(|review-bot\.example\.com\/open|^\[$|\*\*|<sub>/m.test(s.text) || !s.text.includes("the review helper for Review Bot");
+      results.push({ shot: `prs-links-bot-${size}-${theme}`, raw, links: s.links, bareHeads: s.bareHeads, overflow: await overflow(page),
+        ok: before || (!s.bareHeads.length && !raw && s.links.length === 2 && s.links.every(l => /Fix (All )?in Editor/.test(`${l.text} ${l.label}`)) && !(await overflow(page))) });
+    });
+  }
+  await fs.writeFile(join(out, "prs-links.json"), JSON.stringify(results, null, 2));
+  const bad = results.filter(r => !r.ok);
+  if (bad.length) fail(`prs-links: ${JSON.stringify(bad)}`);
 }
 
 /**
@@ -16615,7 +16925,7 @@ try {
   await writePrImages(join(root, "pr-images"));
   await fs.writeFile(join(home, "gh-fixture.json"), JSON.stringify({ ...pulls(), ...(only.includes("pr-scale") ? prScalePulls() : {}), ...(only.includes("pr-stats-settings") ? { _statsSearch: 1840 } : {}), ...(only.includes("prs-undo") ? prsUndoPulls() : {}), ...(only.includes("prs-send-fix") ? prsSendFixPulls() : {}) }));
   if (only.includes("pr-stats-settings")) await seedPrStatsSettings(join(home, "plugin-data", "follow-up"));
-  if (only.includes("pr-stats") || only.includes("pr-stats-header") || only.includes("prs") || only.includes("prs-keys") || only.includes("prs-menu") || only.includes("prs-sections") || only.includes("prs-undo") || only.includes("prs-send-fix") || only.includes("prs-markdown") || only.includes("prs-facts") || only.includes("prs-review")) await seedPrStats(join(home, "plugin-data", "follow-up"));
+  if (only.includes("pr-stats") || only.includes("pr-stats-header") || only.includes("prs") || only.includes("prs-keys") || only.includes("prs-menu") || only.includes("prs-sections") || only.includes("prs-undo") || only.includes("prs-send-fix") || only.includes("prs-markdown") || only.includes("prs-links") || only.includes("prs-design") || only.includes("prs-facts") || only.includes("prs-review")) await seedPrStats(join(home, "plugin-data", "follow-up"));
   if (!variant || variant.gh) { await fs.writeFile(join(bin, "gh"), fakeGh(join(home, "gh-fixture.json"))); await fs.chmod(join(bin, "gh"), 0o700); }
   // Stand-ins Paseo finds on PATH (it only checks the binary resolves): never the host's real CLI, and they never run a model.
   for (const id of (variant?.providers ?? []).filter(p => p === "claude" || p === "codex")) { await fs.writeFile(join(bin, id), id === "codex" && variant.codexTrust ? codexHooksStandIn(variant.codexTrust) : `#!/bin/sh\ncase "$1" in --version|-v) echo "${id} 1.0.0 (stand-in)"; exit 0;; esac\nexec cat >/dev/null\n`); await fs.chmod(join(bin, id), 0o700); }
@@ -16633,7 +16943,7 @@ try {
     // overseer-setup: the day's GitHub read (review-requested:@me, as the active account) answers, with nothing asked.
     ...(only.includes("overseer-setup") ? { active: "fixture-example", handle: ({ path }) => path.startsWith("search/issues") ? { status: 200, body: { total_count: 0, items: [] } } : path === "user" ? { status: 200, body: { login: "alice-example" } } : null } : {}),
     ...(only.includes("prs-instant") ? { handle: prsSlowHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}),
-    ...(only.includes("prs") || only.includes("pr-stats-header") || only.includes("prs-keys") || only.includes("prs-menu") || only.includes("prs-sections") || only.includes("prs-undo") || only.includes("prs-send-fix") || only.includes("prs-markdown") || only.includes("prs-facts") || only.includes("prs-review") || only.includes("prs-reviewers") || only.includes("prs-gitlab") || only.includes("pr-sheet-detail") ? { handle: prsHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}) });
+    ...(only.includes("prs") || only.includes("pr-stats-header") || only.includes("prs-keys") || only.includes("prs-menu") || only.includes("prs-sections") || only.includes("prs-undo") || only.includes("prs-send-fix") || only.includes("prs-markdown") || only.includes("prs-links") || only.includes("prs-design") || only.includes("prs-facts") || only.includes("prs-review") || only.includes("prs-reviewers") || only.includes("prs-gitlab") || only.includes("pr-sheet-detail") ? { handle: prsHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}) });
   if (variant?.gh) await fs.writeFile(join(root, "gh-auth"), `#!/bin/sh\n[ "$1" = auth ] && [ "$2" = token ] && echo fixture-token-example && exit 0\nexit 1\n`);
   // No mcpproxy for a stranger: harnessEnv's stub, which exits like a missing tool. overseer-setup: a teammate's host,
   // where mcpproxy isn't installed at all (ENOENT, below), so the agent reader is the host and the invite shows.

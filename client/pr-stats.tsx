@@ -13,6 +13,7 @@ import type { PrStatsOutput } from "../shared/pr-stats-settings";
 import { refOf } from "../shared/forge";
 import { Button, errorText, IconButton, PrLinkButton, space, text, useNow, type Theme } from "./kit";
 import { PrStatsSettings } from "./pr-stats-settings";
+import { RepoMenu, type RepoChoice } from "./repo-menu";
 import { Pressable, Text } from "./text";
 import { withAlpha } from "./theme";
 import { Disc } from "./pr-detail";
@@ -43,10 +44,18 @@ export const prStatsKey = (repo: string | null, period: string, person: string |
  * `embedded`: drawn under the Pull requests page's header (its Stats switch), which already names the page and holds
  * Settings, so the page's own Home link, title and gear are left out; Read GitHub now and a person's name stay.
  */
-export function StatsPage({ theme, compact, params, deps, embedded = false }: { theme: Theme; compact: boolean; params: StatsParams; deps: StatsDeps; embedded?: boolean }) {
+/** The Pull requests page's one repository (invariant 428): the page holds it and draws the picker in its header. */
+export type StatsRepoLink = { repo: string | null; onRepo: (repo: string) => void; onChoices: (x: { choices: RepoChoice[]; shown: string | null }) => void };
+
+export function StatsPage({ theme, compact, params, deps, embedded = false, link }: { theme: Theme; compact: boolean; params: StatsParams; deps: StatsDeps; embedded?: boolean; link?: StatsRepoLink }) {
   const c = theme.colors; const t = text(c, compact); const sp = space(compact);
   const read = useRpc(prStatsRpc); const cache = useQueryClient();
-  const [repo, setRepo] = useState<string | null>(params.repo ?? null);
+  const [ownRepo, setOwnRepo] = useState<string | null>(params.repo ?? null);
+  // The page's repository, when it's one Stats reads (a list filter on a repository without stats reads the default).
+  const known = useRef<readonly string[] | null>(null);
+  const linked = link?.repo ?? null;
+  const repo = link ? (linked && (!known.current || known.current.includes(linked)) ? linked : null) : ownRepo;
+  const setRepo = link ? link.onRepo : setOwnRepo;
   const [period, setPeriod] = useState<Period>(PERIODS.includes(params.period as Period) ? params.period as Period : "week");
   const [sort, setSort] = useState<SortKey>(isSortKey(params.sort) ? params.sort : DEFAULT_SORT);
   const [sheet, setSheet] = useKept<string | null>("pr-stats:sheet", null);
@@ -56,6 +65,9 @@ export function StatsPage({ theme, compact, params, deps, embedded = false }: { 
   const query = useQuery({ queryKey: prStatsKey(repo, period, person), queryFn: () => read({ ...(repo ? { repo } : {}), period, ...(person ? { person } : {}) }), placeholderData: prev => prev, staleTime: 60_000 });
   const out = query.data;
   const shown = out?.repo ?? null;
+  if (out) known.current = out.repos.map(r => r.repo);
+  const choices = useMemo(() => out?.repos.map(r => ({ value: r.repo, note: r.state === "paused" ? "paused" : undefined })) ?? null, [out?.repos]);
+  useEffect(() => { if (choices) link?.onChoices({ choices, shown }); }, [choices, shown]); // eslint-disable-line react-hooks/exhaustive-deps
   // The feed: only while this page is on screen, for the repository it shows.
   const feed = useFeed(prStatsFeed, { repo: shown ?? "example/none" }, () => { void cache.invalidateQueries({ queryKey: ["follow-up", "pr-stats", shown] }); void cache.invalidateQueries({ queryKey: ["follow-up", "pr-stats", null] }); });
   const live = !!shown && feed.status === "live";
@@ -97,11 +109,11 @@ export function StatsPage({ theme, compact, params, deps, embedded = false }: { 
     if (out.empty || !out.model) return <NotOnYet theme={theme} compact={compact} />;
     if (person) return <PersonView theme={theme} compact={compact} out={out} login={person} />;
     return <Leaderboard theme={theme} compact={compact} out={out} now={now} period={period} sort={sort} onSort={setSort}
-      onPeriod={setPeriod} onRepo={setRepo} onPerson={openPerson} onSettings={deps.openSettings} trailing={embedded ? refreshButton : undefined} />;
+      onPeriod={setPeriod} onRepo={setRepo} onPerson={openPerson} onSettings={deps.openSettings} trailing={embedded ? refreshButton : undefined} picker={!link} />;
   })();
 
   return <View style={{ flex: 1, backgroundColor: c.surface0 }}>
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: compact ? sp.gutter : 28, ...(embedded ? { paddingTop: compact ? 0 : 4 } : {}), paddingBottom: 48, gap: 14, maxWidth: 1120, width: "100%", alignSelf: "center" }}>
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: compact ? sp.gutter : 28, ...(embedded ? { paddingTop: compact ? 0 : 4 } : {}), ...(link && !compact ? { paddingHorizontal: 20, alignSelf: "flex-start" } : { alignSelf: "center" }), paddingBottom: 48, gap: 14, maxWidth: 1120, width: "100%" }}>
       {header}
       {body}
     </ScrollView>
@@ -118,8 +130,9 @@ function NotOnYet({ theme, compact }: { theme: Theme; compact: boolean }) {
   </View>;
 }
 
-export function Leaderboard({ theme, compact, out, now, period, sort, onSort, onPeriod, onRepo, onPerson, onSettings, trailing }: {
+export function Leaderboard({ theme, compact, out, now, period, sort, onSort, onPeriod, onRepo, onPerson, onSettings, trailing, picker = true }: {
   theme: Theme; compact: boolean; out: PrStatsOutput; now: number; period: Period; sort: SortKey;
+  /** False under the Pull requests page's header, which draws the one repository picker (invariant 428). */ picker?: boolean;
   /** Drawn at the end of the picker row (the embedded page's Read GitHub now). */ trailing?: ReactNode;
   onSort: (k: SortKey) => void; onPeriod: (p: Period) => void; onRepo: (r: string) => void; onPerson: (login: string) => void; onSettings?: () => void;
 }) {
@@ -133,10 +146,12 @@ export function Leaderboard({ theme, compact, out, now, period, sort, onSort, on
   const toneColor = sync?.tone === "danger" ? c.statusDanger : sync?.tone === "warning" ? c.statusWarning : c.foregroundMuted;
   return <View style={{ gap: 14 }}>
     <View style={{ flexDirection: compact ? "column" : "row", alignItems: compact ? "stretch" : "center", gap: 10, flexWrap: "wrap" }}>
-      {compact && trailing
+      {picker && (compact && trailing
         ? <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><View style={{ flex: 1, minWidth: 0, alignItems: "flex-start" }}><RepoPicker theme={theme} compact={compact} out={out} onRepo={onRepo} /></View>{trailing}</View>
-        : <RepoPicker theme={theme} compact={compact} out={out} onRepo={onRepo} />}
-      <Segmented theme={theme} compact={compact} label="Period" value={period} options={PERIODS.map(p => ({ value: p, text: PERIOD_LABELS[p] }))} onChange={onPeriod} />
+        : <RepoPicker theme={theme} compact={compact} out={out} onRepo={onRepo} />)}
+      {!picker && compact && trailing
+        ? <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><View style={{ flex: 1, minWidth: 0, alignItems: "flex-start" }}><Segmented theme={theme} compact={compact} label="Period" value={period} options={PERIODS.map(p => ({ value: p, text: PERIOD_LABELS[p] }))} onChange={onPeriod} /></View>{trailing}</View>
+        : <Segmented theme={theme} compact={compact} label="Period" value={period} options={PERIODS.map(p => ({ value: p, text: PERIOD_LABELS[p] }))} onChange={onPeriod} />}
       {!compact && trailing && <><View style={{ flex: 1 }} />{trailing}</>}
     </View>
     <View style={{ gap: 4 }}>
@@ -166,32 +181,10 @@ export function Leaderboard({ theme, compact, out, now, period, sort, onSort, on
   </View>;
 }
 
-/** The repository on screen; with more than one, a chip opening the list. */
+/** The repository on screen; with more than one, the page's repository menu (invariant 421, `RepoMenu`). */
 function RepoPicker({ theme, compact, out, onRepo }: { theme: Theme; compact: boolean; out: PrStatsOutput; onRepo: (r: string) => void }) {
-  const c = theme.colors; const t = text(c, compact);
-  const [open, setOpen] = useState(false);
-  const many = out.repos.length > 1;
-  const chip = <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-    <Icon name="BookMarked" size={compact ? 16 : 14} color={c.foregroundMuted} />
-    <Text style={[t.label]}>{out.repo}</Text>
-    {out.repos.find(r => r.repo === out.repo)?.state === "paused" && <Text style={t.meta}>paused</Text>}
-    {many && <Icon name="ChevronDown" size={14} color={c.foregroundMuted} />}
-  </View>;
-  if (!many) return <View style={{ minHeight: compact ? 44 : 32, justifyContent: "center" }}>{chip}</View>;
-  return <>
-    <Pressable accessibilityRole="button" accessibilityLabel={`Repository ${out.repo}, change`} onPress={() => setOpen(true)}
-      style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({ minHeight: compact ? 44 : 32, paddingHorizontal: 10, borderRadius: 8, justifyContent: "center", alignSelf: "flex-start", borderWidth: 1, borderColor: c.border, backgroundColor: pressed || hovered ? c.surface2 : c.surface1 })}>{chip}</Pressable>
-    {open && <Modal title="Repository" open onOpenChange={next => { if (!next) setOpen(false); }}>
-      <Modal.Content contentContainerStyle={{ padding: compact ? 8 : 12 }}>
-        {out.repos.map(r => <Pressable key={r.repo} accessibilityRole="button" accessibilityState={{ selected: r.repo === out.repo }} onPress={() => { setOpen(false); onRepo(r.repo); }}
-          style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({ minHeight: 44, paddingHorizontal: 12, borderRadius: 8, flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: pressed || hovered ? c.surface2 : "transparent" })}>
-          <Text style={[t.body, { flex: 1 }]}>{r.repo}</Text>
-          {r.state === "paused" && <Text style={t.meta}>paused</Text>}
-          {r.repo === out.repo && <Icon name="Check" size={14} color={c.foreground} />}
-        </Pressable>)}
-      </Modal.Content>
-    </Modal>}
-  </>;
+  const paused = (r: string) => out.repos.find(x => x.repo === r)?.state === "paused" ? "paused" : undefined;
+  return <RepoMenu theme={theme} compact={compact} icon="BookMarked" value={out.repo ?? null} choices={out.repos.map(r => ({ value: r.repo, note: paused(r.repo) }))} onPick={r => { if (r) onRepo(r); }} />;
 }
 
 /** A row of choices, one selected (radio semantics). */
@@ -287,7 +280,7 @@ function PhoneTable({ theme, rows, max, sort, onSort, onPerson }: { theme: Theme
   return <View style={{ borderWidth: 1, borderColor: c.border, borderRadius: 12, backgroundColor: c.surface1, overflow: "hidden" }}>
     <View style={{ flexDirection: "row", alignItems: "center", paddingLeft: 16, paddingRight: 8, minHeight: 52, borderBottomWidth: 1, borderBottomColor: c.border }}>
       <Text style={[t.meta, { flex: 1 }]}>Sorted by</Text>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Sorted by ${col.long}, change`} onPress={() => setOpen(true)}
+      <Pressable accessibilityRole="button" accessibilityLabel={`Sorted by ${col.long}, change`} aria-expanded={open} accessibilityState={{ expanded: open }} onPress={() => setOpen(true)}
         style={({ pressed }: { pressed: boolean }) => ({ minHeight: 44, paddingHorizontal: 10, borderRadius: 8, flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: pressed ? c.surface2 : "transparent" })}>
         <Text style={t.label}>{col.long}</Text><Icon name="ChevronDown" size={14} color={c.foregroundMuted} />
       </Pressable>

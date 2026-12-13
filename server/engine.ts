@@ -8,7 +8,7 @@ import { randomUUID } from "node:crypto";
 import { AUTO_BASELINE_MAX, AUTO_BASELINE_SETTLE_MS, completionBlockers, completionCheck, completionGate, DONE_CHECK_DECLARED, revokesDone, type CompletionGate, type Workspace, type State, type Batch, type Task } from "../shared/model";
 import { Store } from "./store";
 import { Github } from "./github";
-import { forgeOf } from "../shared/forge";
+import { forgeOf, sameRepo } from "../shared/forge";
 import { batchPrompt, messageText, tasksFor, isRecovery, needsPrObservations, type TaskWording } from "./tasks";
 import { answerRecipients, developerAnswer, dismissQuestion, undoDismiss, syncTaskQuestions, type AnswerAction } from "./questions";
 import { answerMessage, isOpen as isOpenQuestion, type Question } from "../shared/questions";
@@ -96,7 +96,7 @@ export function inferBaseChains(w: Workspace): void {
   for (const pr of w.prs) {
     const s = pr.snapshot;
     if (pr.parent || s?.prWorkflow !== "github" || s.state !== "OPEN" || !s.base || s.base === s.trunk) continue;
-    const parent = w.prs.find(p => p !== pr && p.repo === pr.repo && p.snapshot?.headBranch === s.base);
+    const parent = w.prs.find(p => p !== pr && sameRepo(p.repo, pr.repo) && p.snapshot?.headBranch === s.base);
     if (!parent) continue;
     // No cycles: the parent must not already sit on this PR.
     let up: string | null = parent.key; const seen = new Set<string>();
