@@ -50,10 +50,11 @@ export async function fakeGithub({ dir, gh, owners = ["example"], handle, handle
   const server = createServer(async (req, res) => {
     // gzip: answer compressed when the client accepts it, as api.github.com does (the worker's fetch then inflates every
     // read, which a plain-text fake never exercises).
-    const send = (status, body) => {
+    // `extra`: a handler's own response headers (a rate limit's x-ratelimit-*).
+    const send = (status, body, extra = {}) => {
       const text = typeof body === "string" ? body : JSON.stringify(body);
-      if (gzip && /gzip/.test(req.headers["accept-encoding"] ?? "")) { res.writeHead(status, { "content-type": "application/json", "content-encoding": "gzip" }); res.end(gzipSync(text)); return; }
-      res.writeHead(status, { "content-type": "application/json" }); res.end(text);
+      if (gzip && /gzip/.test(req.headers["accept-encoding"] ?? "")) { res.writeHead(status, { ...extra, "content-type": "application/json", "content-encoding": "gzip" }); res.end(gzipSync(text)); return; }
+      res.writeHead(status, { ...extra, "content-type": "application/json" }); res.end(text);
     };
     try {
       let raw = ""; for await (const chunk of req) raw += chunk;
@@ -74,7 +75,7 @@ export async function fakeGithub({ dir, gh, owners = ["example"], handle, handle
       if (handle && (!graphql || handleGraphql)) {
         const answer = await handle({ method: req.method, path: req.url.replace(/^\//, ""), body: raw ? JSON.parse(raw) : undefined, authorization: req.headers.authorization ?? null });
         if (answer?.raw) { requests.push({ method: req.method, path: req.url, repo: null }); res.writeHead(answer.status, { "content-type": answer.type ?? "application/octet-stream" }); res.end(answer.raw); return; }
-        if (answer) { requests.push({ method: req.method, path: req.url, repo: null }); return send(answer.status, answer.body ?? {}); }
+        if (answer) { requests.push({ method: req.method, path: req.url, repo: null }); return send(answer.status, answer.body ?? {}, answer.headers); }
       }
       const body = graphql ? JSON.parse(raw) : null;
       const rest = req.url.replace(/^\//, "");
