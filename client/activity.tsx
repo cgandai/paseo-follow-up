@@ -97,10 +97,11 @@ function Body({ theme, compact, p, cols, deps, jump, anchor }: { theme: Theme; c
   // The columns, by width (DESIGN.md "Layout"): an empty column is dropped, never drawn empty.
   const layout: ReactNode = cols === 1 ? <Column items={present([now, jobs, did, when, ai, gh, machine])} />
     : cols === 2 ? <Row cols={[{ flex: 5, items: present([now, jobs, did]) }, { flex: 7, items: present([when, ai, gh, machine]) }]} />
-    : cols === 3 ? <Row cols={[{ flex: 1, items: present([now, jobs]) }, { flex: 1, items: present([did]) }, { flex: 1.25, items: present([when, ai, gh, machine]) }]} />
-    : <Row cols={[{ flex: 1, items: present([now, jobs]) }, { flex: 1, items: present([did]) }, { flex: 2.2, items: [<View key="cost" style={{ gap: 22 }}>
+    // Wide: Machine sits under What it did, so the middle column isn't a short strip beside the long cost column.
+    : cols === 3 ? <Row cols={[{ flex: 1, items: present([now, jobs]) }, { flex: 1, items: present([did, machine]) }, { flex: 1.25, items: present([when, ai, gh]) }]} />
+    : <Row cols={[{ flex: 1, items: present([now, jobs]) }, { flex: 1, items: present([did, machine]) }, { flex: 2.2, items: [<View key="cost" style={{ gap: 22 }}>
       {when}
-      <Row cols={[{ flex: 1, items: [ai] }, { flex: 1, items: present([gh, machine]) }]} />
+      <Row cols={[{ flex: 1, items: [ai] }, { flex: 1, items: present([gh]) }]} />
     </View>] }]} />;
   return <>
     <Headline theme={theme} compact={compact} p={p} />

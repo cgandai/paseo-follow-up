@@ -46,7 +46,7 @@ export class Governor {
   private cpu: { idle: number; total: number } | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
   private cgroup: Promise<string | null> | null = null;
-  /** Follow-up's own CPU: process.cpuUsage() samples over the last minute, as (time, microseconds used). */
+  /** Follow-up's own CPU: process.cpuUsage() samples over the last minute, as (monotonic ms, microseconds used). */
   private ownCpu: { at: number; us: number }[] = [];
   /** The last 24 h of level changes: background work was held from `from` to `to` (activity page, Machine). */
   private spans: LevelSpan[] = [];
@@ -85,9 +85,10 @@ export class Governor {
     }
     const next: Resources = { memoryPct, memoryBytes, memoryHighBytes, cpuPct: cpuPct ?? this.last.cpuPct, memoryPressure: pressure(memPressure), cpuPressure: pressure(cpuPressure), level: "ok", at: new Date().toISOString(), worker: workerMemory() };
     next.level = governorLevel(next);
-    const at = Date.now(), used = process.cpuUsage();
-    this.ownCpu.push({ at, us: used.user + used.system });
-    while (this.ownCpu.length > 2 && this.ownCpu[0]!.at < at - 60_000) this.ownCpu.shift();
+    // CPU time is timed on the monotonic clock: wall time can stand still (a pinned clock) or jump.
+    const at = Date.now(), used = process.cpuUsage(), mono = performance.now();
+    this.ownCpu.push({ at: mono, us: used.user + used.system });
+    while (this.ownCpu.length > 2 && this.ownCpu[0]!.at < mono - 60_000) this.ownCpu.shift();
     if (next.level !== this.last.level) {
       const open = this.spans.at(-1);
       if (open && open.to === null) open.to = at;

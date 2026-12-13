@@ -34,6 +34,17 @@ test("activity: a failing job heads the page, red, with Retry; an off job folds 
   assert.equal(activityTone([job("summaries", { lastFailedAt: NOW })], {}, false), "failing");
 });
 
+test("activity: the headline ranks by impact: a memory pause, then a GitHub limit, then a failing job", () => {
+  const hold = { since: NOW - 30 * 60_000, until: NOW + 20 * 60_000, reason: "spent", words: "GitHub's limit is used up" };
+  const github = { accounts: [{ account: "acme-dev", buckets: [{ bucket: "core", limit: 5000, remaining: 0, resetAt: NOW + 20 * 60_000, hold }] }], day: { calls: 10 } } as never;
+  const spans = [{ level: "constrained" as const, from: NOW - 5 * 60_000, to: null }];
+  const p = page([job("updates", { lastFailedAt: NOW - 60_000, failure: "No answer", nextAt: NOW + 60_000 })], { github, machine: { ...machine, level: "constrained", paseoMemoryPct: 78, spans } as never });
+  assert.match(p.headline.title, /^Paused: Paseo is short on memory since/);
+  assert.equal(p.headline.line, "Background work waits until Paseo's memory is under 75%. 2 more things below.");
+  assert.deepEqual(p.attention.map(a => a.key.split(":")[0]), ["machine", "github", "job"]);
+  assert.match(p.tiles.now.sub, /^Since /);
+});
+
 test("activity: the register keeps failing since across a save, and never keeps a URL", async t => {
   const dir = await tempDir(t, "job-runs-");
   let now = NOW;
