@@ -43,6 +43,8 @@ export const updatesViewSchema = z.object({
   version: z.string(),
   installKind: z.enum(INSTALL_KINDS),
   mode: z.enum(UPDATE_MODES),
+  /** The mode was saved (Settings, setup, an agent); false while the install's default applies. */
+  modeChosen: z.boolean().default(false),
   channel: z.enum(["stable", "beta"]),
   /** What's new opens after an update that brings new release notes (stables only). Applies to every install kind. */
   enable_whats_new: z.boolean().default(true),

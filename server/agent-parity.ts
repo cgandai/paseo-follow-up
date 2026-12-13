@@ -70,7 +70,7 @@ export const RPC_TOOLS: readonly RpcTool[] = [
   { name: "project_settings", rpc: "follow.project-settings", kind: "read", input: none },
   { name: "set_project_tracking", rpc: "follow.set-project-tracking", kind: "planned", before: { rpc: "follow.project-settings" },
     input: z.strictObject({ projectId: id.optional(), enable_default_tracking: z.boolean().optional(), ...confirm }) },
-  // Settings → Following → Shipping PRs (workflow, merge method and review fixes, per repository or the default)
+  // Settings → Pull requests → Shipping PRs (workflow, merge method and review fixes, per repository or the default)
   { name: "pr_workflow", rpc: "follow.pr-workflow", kind: "read", input: z.strictObject({ refresh: z.boolean().optional() }) },
   { name: "set_pr_workflow", rpc: "follow.set-pr-workflow", kind: "planned", before: { rpc: "follow.pr-workflow" }, input: setPrWorkflowInputSchema.extend(confirm) },
   // PR statistics (docs/pr-stats.md): the page's model, Settings → PR statistics, and its writes. Turning a repository
@@ -106,7 +106,7 @@ export const RPC_TOOLS: readonly RpcTool[] = [
   { name: "usage_stats", rpc: "follow.usage-stats", kind: "read", input: z.strictObject({ period: z.enum(USAGE_PERIODS) }) },
   { name: "pr_stats_settings", rpc: "follow.pr-stats-settings", kind: "read", input: z.strictObject({ repo: statsRepoName.optional(), estimate: z.boolean().optional() }) },
   { name: "set_pr_stats", rpc: "follow.set-pr-stats", kind: "planned", before: { rpc: "follow.pr-stats-settings", input: a => ({ ...(a.repo ? { repo: a.repo } : {}), estimate: a.enable === true }) }, input: setPrStatsInputSchema.extend(confirm) },
-  // Settings → Reviewers
+  // Settings → Pull requests → Reviewer lists
   { name: "reviewer_settings", rpc: "follow.reviewer-settings", kind: "read", input: none },
   { name: "reviewer_suggestions", rpc: "follow.reviewer-suggestions", kind: "read", input: z.strictObject({ repo }) },
   { name: "save_reviewers", rpc: "follow.save-reviewers", kind: "planned", before: { rpc: "follow.reviewer-settings" },
@@ -375,6 +375,7 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.waive-task": { tools: ["waive_task", "update_obligation"], note: "waive_task is the row's Not needed for any workspace (planned); a main agent waives its own task with update_obligation status waived." },
   "follow.trust-bypass": { tools: ["trust_bypass_status", "display_settings"] },
   "settings.display": { tools: ["display_settings", "set_display"] },
+  "settings.questions": { tools: ["question_settings", "set_question_mode"] },
   "follow.release-notes": { tools: ["release_notes"] },
   "follow.updates": { tools: ["updates_status", "check_updates"] },
   "follow.set-updates": { tools: ["set_updates"] },

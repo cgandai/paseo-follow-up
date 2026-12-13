@@ -132,7 +132,7 @@ export default function contribute(host: PluginClientContext) {
   setReportError((message, at) => openReportSheet({ kind: "bug", error: message, at }));
   // Every navigable surface registers the host's browser for loopback links (client/open-link.ts).
   const reportHost = (props: PluginSurfaceProps | PluginWorkspacePanelProps) => <><KeptHost id={props.host?.id} /><LinkBrowser navigation={props.navigation} serverId={props.host?.id} /><ReportSheetHost theme={props.theme} layout={props.layout} openAgent={props.navigation ? agentId => props.navigation!.openAgent({ agentId }) : undefined} /><RenameHost theme={props.theme} compact={props.layout.compact} /></>;
-  const Settings = (props: PluginSurfaceProps & { category?: SettingsCategory }) => <KeyboardRoom compact={props.layout.compact}><FollowSettings {...props} openSetup={openSetup} openReport={() => openReportSheet()} openSettings={category => openSettings(category)} />{reportHost(props)}</KeyboardRoom>;
+  const Settings = (props: PluginSurfaceProps & { category?: SettingsCategory }) => <KeyboardRoom compact={props.layout.compact}><FollowSettings {...props} openUsage={() => openUsage()} openSetup={openSetup} openReport={() => openReportSheet()} openSettings={category => openSettings(category)} />{reportHost(props)}</KeyboardRoom>;
   // Paseo 0.16: one settings screen per category (its own tabs); 0.15: one screen with Follow-up's tabs (client/settings-screens.ts).
   const settings = createSettings(client, Settings);
   const openSettings = settings.open;
@@ -201,9 +201,9 @@ export default function contribute(host: PluginClientContext) {
     const params = (props.params ?? {}) as Record<string, string | undefined>;
     const compact = props.layout.compact;
     const stats = params.view === "stats" ? <StatsPage key={params.n ?? "stats"} embedded theme={props.theme} compact={compact} params={{ repo: params.repo, period: params.period, person: params.person, sort: params.sort }}
-      deps={{ onHome: () => openPrs(), openSettings: () => openSettings("following"), openStats }} /> : undefined;
+      deps={{ onHome: () => openPrs(), openSettings: () => openSettings("reviewers"), openStats }} /> : undefined;
     return <PrsPage theme={props.theme} compact={compact} params={{ item: params.item, view: params.view, repo: params.repo }} stats={stats}
-      deps={{ openPr: key => openPrs({ item: key }), openSettings: () => openSettings("following"), onView: v => v === "stats" ? openStats() : openPrs(), openWorkspace: openPanel }} />;
+      deps={{ openPr: key => openPrs({ item: key }), openSettings: () => openSettings("reviewers"), onView: v => v === "stats" ? openStats() : openPrs(), openWorkspace: openPanel }} />;
   };
   const Prs = (props: PluginScreenProps) => <KeyboardRoom compact={props.layout.compact}><PrsScreen {...props} />{reportHost(props)}</KeyboardRoom>;
   const Overview = (props: PluginScreenProps) => <KeyboardRoom compact={props.layout.compact}><FollowHome {...props} deps={homeDeps} />{reportHost(props)}</KeyboardRoom>;

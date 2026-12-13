@@ -101,7 +101,7 @@ export function contributePrsRow(client: Pick<PluginClientContext, "addSidebarHe
 }
 
 /**
- * Settings → Following → Pull requests: the page's one switch (invariant 242). Its sidebar row's switch lives with
+ * Settings → Pull requests: the page's one switch (invariant 242). Its sidebar row's switch lives with
  * every other Follow-up row in Settings → Chats & display → In the sidebar (invariant 332); this tab points there.
  */
 export function PrsSettings({ theme, compact }: { theme: Theme; compact: boolean }) {

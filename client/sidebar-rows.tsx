@@ -5,7 +5,7 @@ import { useSettings } from "@getpaseo/plugin/client";
 import type { PluginClientContext, PluginSidebarItemProps } from "@getpaseo/plugin/client";
 import { Icon, SettingsCard, SettingsSwitch, SidebarRow } from "@getpaseo/plugin/client/ui";
 import { Pressable, Text } from "./text";
-import { displayPreferences } from "../shared/display";
+import { displayPreferences, followUpRowOn } from "../shared/display";
 import { displayValues } from "./display-store";
 import { subscribeDisplay } from "./display-store";
 import { sidebarVisibility } from "./sidebar-visibility";
@@ -157,7 +157,7 @@ export function SidebarRowsCard({ theme, compact }: { theme: Theme; compact: boo
   const values = settings.values;
   const dispatchOn = featureOnNow("dispatch");
   const prsOn = featureOnNow("prs");
-  const on: Record<RowKey, boolean> = { home: values.showSidebar, catchUp: catchUpRowOn(values), dispatch: dispatchOn && values.enable_new_sidebar_row !== false,
+  const on: Record<RowKey, boolean> = { home: followUpRowOn(values), catchUp: catchUpRowOn(values), dispatch: dispatchOn && values.enable_new_sidebar_row !== false,
     prs: prsOn && (values as { enable_prs_sidebar_row?: boolean }).enable_prs_sidebar_row !== false };
   const save = (field: Field, v: boolean) => void settings.save({ ...values, [field]: v }, settings.revision);
   const sources = countSources;
@@ -165,7 +165,7 @@ export function SidebarRowsCard({ theme, compact }: { theme: Theme; compact: boo
     <View style={{ flexDirection: compact ? "column" : "row", gap: compact ? 4 : 20, padding: compact ? 12 : 16, paddingBottom: compact ? 0 : 16, alignItems: compact ? "stretch" : "flex-start" }}>
       {sources ? <CountedPreview sources={sources} theme={theme} on={on} compact={compact} /> : <SidebarPreview theme={theme} on={on} needs={0} compact={compact} />}
       <View style={{ flex: 1, minWidth: 0 }}>
-        <SettingsSwitch label="Follow-up" hint={ROW_HINTS.home} value={on.home} disabled={settings.saving} onValueChange={v => save("showSidebar", v)} />
+        <SettingsSwitch label="Follow-up" hint={ROW_HINTS.home} value={on.home} disabled={settings.saving} onValueChange={v => save("enable_follow_up_sidebar_row", v)} />
         <SettingsSwitch label={MODE.name} hint={ROW_HINTS.catchUp} value={on.catchUp} disabled={settings.saving} onValueChange={v => save("enable_catch_up_sidebar_row", v)} />
         <SettingsSwitch label={NEW_NAME} hint={dispatchOn ? ROW_HINTS.dispatch : ROW_HINTS.dispatchOff} value={on.dispatch} disabled={settings.saving || !dispatchOn} onValueChange={v => save("enable_new_sidebar_row", v)} />
         <SettingsSwitch label={PRS_NAME} hint={prsOn ? ROW_HINTS.prs : ROW_HINTS.prsOff} value={on.prs} disabled={settings.saving || !prsOn} onValueChange={v => save("enable_prs_sidebar_row", v)} />

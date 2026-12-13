@@ -1,0 +1,3 @@
+- Setup is now three short pages: what Follow-up adds to your agents, chats and pull requests, what it needs (GitHub, GitLab, your agents), and what it may do on its own, each with its cost. You can skip it on any screen, phone included, and skipping saves nothing.
+- Updates in setup are an explicit choice. Prompt approvals for agents in Bypass or Full access start off on a new install, and setup asks about them.
+- Settings: a Pull requests category with shipping, reviewer lists and stats. Agents gains With your agents. General gains What Follow-up changes. Changing auto-send asks whether to apply it to the workspaces you follow now.

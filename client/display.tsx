@@ -12,11 +12,12 @@ import { useEffect, type ReactElement, type ReactNode } from "react";
 import { ActivityIndicator, Platform, View } from "react-native";
 import { Text } from "./text";
 import { sharedRead } from "./shared-read";
-import { BRIEF_NUDGE_HINT, DEFAULT_OPEN_WORKSPACE_ON, headerButtonOpens, type HeaderButtonOpens, displayPreferences, displayRpc, trustCountText, type OpenWorkspaceOn } from "../shared/display";
+import { BRIEF_NUDGE_HINT, followUpRowOn, trustBypassEnabled, DEFAULT_OPEN_WORKSPACE_ON, headerButtonOpens, type HeaderButtonOpens, displayPreferences, displayRpc, trustCountText, type OpenWorkspaceOn } from "../shared/display";
 import { sidebarVisibility } from "./sidebar-visibility";
 import { SidebarRowsCard, SIDEBAR_ROWS_INFO, SIDEBAR_ROWS_PASEO } from "./sidebar-rows";
 import { appVisible, onVisible } from "./visibility";
 import { NEW_NAME } from "../shared/new-name";
+import { useOnboarding } from "./onboarding-read";
 import { isLanguageChoice, languageOptions, languageRowShown, localesNow, SAME_AS_PASEO } from "../shared/i18n";
 import { useAppLocale, useText } from "./i18n";
 import { recallLastKnown, registerLastKnown } from "./last-known";
@@ -61,21 +62,25 @@ function TrustCount({ theme, inCard = false }: Pick<PluginSurfaceProps, "theme">
  * before (enable_overseer, enable_ranker); only where they show moved.
  */
 /**
- * Permissions, in Settings → Following after Defaults: Trust bypass agents and how many prompts it approved.
- * Same Display preference as before (enable_trust_bypass); only where it shows moved.
+ * Settings → Agents → With your agents (2.9): the two Display switches that act on agents, under the question mode.
+ * Ask agents to say what they need (the nudge, an extra short turn) was in Chats & display; Approve prompts for agents in
+ * Bypass or Full access (trust bypass, with how many it approved) was Following → Permissions. Same fields as before.
+ * Trust bypass reads the install's default while unset (`trustBypassEnabled`: off on a fresh install, on for an upgrade).
  */
-export function PermissionsSection({ theme }: Pick<PluginSurfaceProps, "theme">) {
+export function AgentDisplaySwitches({ theme }: Pick<PluginSurfaceProps, "theme">) {
   const settings = useSettings(displayPreferences);
+  const install = useOnboarding().data?.install ?? null;
   if (settings.status !== "ready") return null;
-  // The hint stands on its own (the tooltip only adds who still asks); the count sits inside the card, under its switch.
-  return <SettingsSection title="Permissions" info="Agents in any other mode still ask, and so do questions and plan approval.">
+  const trust = trustBypassEnabled(settings.values, install);
+  return <>
     <SettingsCard>
-      <SettingsSwitch label="Trust bypass agents" hint="Claude Code in Bypass and Codex in Full access still stop on some tool calls. This approves them while the agent is in that mode. Questions and plan approval still come to you." value={settings.values.enable_trust_bypass} disabled={settings.saving}
+      <SettingsSwitch label="Ask agents to say what they need" hint={BRIEF_NUDGE_HINT} value={settings.values.enable_brief_nudge} disabled={settings.saving || !settings.values.enable_inbox} onValueChange={enable_brief_nudge => void settings.save({ ...settings.values, enable_brief_nudge }, settings.revision)} />
+      <SettingsSwitch label="Approve prompts for agents in Bypass or Full access" hint="Claude Code in Bypass and Codex in Full access still stop on some tool prompts. Follow-up approves those while the agent is in that mode, and logs each one. Agents in any other mode still ask, and questions and plan approvals still come to you." value={trust} disabled={settings.saving}
         onValueChange={enable_trust_bypass => void settings.save({ ...settings.values, enable_trust_bypass }, settings.revision)} />
-      {settings.values.enable_trust_bypass && <TrustCount theme={theme} inCard />}
+      {trust && <TrustCount theme={theme} inCard />}
     </SettingsCard>
     {settings.saveError && <Text accessibilityRole="alert" style={{ color: theme.colors.statusDanger }}>{settings.saveError}</Text>}
-  </SettingsSection>;
+  </>;
 }
 
 /**
@@ -132,12 +137,11 @@ export function DisplaySections({ theme, compact = false }: Pick<PluginSurfacePr
   const save = (patch: Partial<Display>) => void settings.save({ ...settings.values, ...patch }, settings.revision);
   return (
     <>
-    <SettingsSection title="In your chats" info="What Follow-up adds to your agents' chats and what it tells agents. Off takes a feature away completely: nothing drawn, no words to agents, no extra turns. Needs you and Home still list everything.">
+    <SettingsSection title="In your chats" info="What Follow-up adds to your agents' chats. Off takes a feature away completely: nothing drawn, no words to agents. Needs you and Home still list everything. What it sends to agents is in Settings → Agents → With your agents.">
       <SettingsCard>
-        <SettingsSwitch label="Composer pill" hint="One pill above the message box, only while that agent or its workspace needs you." value={settings.values.enable_composer_pill} disabled={settings.saving} onValueChange={(enable_composer_pill) => save({ enable_composer_pill })} />
+        <SettingsSwitch label="Pill above the message box" hint="Shows only while that agent or its workspace needs you." value={settings.values.enable_composer_pill} disabled={settings.saving} onValueChange={(enable_composer_pill) => save({ enable_composer_pill })} />
         <SettingsSwitch label="Cards in chats" hint="The card at the end of a turn saying what the agent needs, and cards for repairs, answers and Done. Off: chats show Paseo's own rows." value={settings.values.enable_chat_cards} disabled={settings.saving} onValueChange={(enable_chat_cards) => save({ enable_chat_cards })} />
-        <SettingsSwitch label="Ask agents to state what they need" hint={BRIEF_NUDGE_HINT} value={settings.values.enable_brief_nudge} disabled={settings.saving || !settings.values.enable_inbox} onValueChange={(enable_brief_nudge) => save({ enable_brief_nudge })} />
-        <SettingsSwitch label="Agent cards" hint="Screenshots, benchmarks and reports agents show in the workspace view. Off: none are shown and agents can't add them." value={settings.values.enable_cards} disabled={settings.saving} onValueChange={(enable_cards) => save({ enable_cards })} />
+        <SettingsSwitch label="Screenshots and reports from agents" hint="Screenshots, benchmarks and reports agents show in the workspace view. Off: none are shown and agents can't add them." value={settings.values.enable_cards} disabled={settings.saving} onValueChange={(enable_cards) => save({ enable_cards })} />
         <SettingsSwitch label="Questions you ask in chat" hint="They land in Your questions with the answer. Off: they stay in the chat. /ask still adds one." value={settings.values.enable_chat_questions} disabled={settings.saving} onValueChange={(enable_chat_questions) => save({ enable_chat_questions })} />
       </SettingsCard>
       {settings.values.enable_inbox && !!share.data?.briefStats && <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, lineHeight: 17, paddingHorizontal: 4 }}>{briefShareText(share.data.briefStats)}</Text>}
@@ -153,8 +157,8 @@ export function DisplaySections({ theme, compact = false }: Pick<PluginSurfacePr
         <SettingsSelect label="Header button opens" hint="Press it again to go back, or to close the side panel."
           value={headerButtonOpens(settings.values)} options={[{ value: "view", label: "Workspace view" }, { value: "side", label: "Side panel" }]} disabled={settings.saving || !settings.values.enable_header_button}
           onValueChange={(header_button_opens: HeaderButtonOpens) => save({ header_button_opens })} />
-        <SettingsSwitch label="Needs-you inbox" hint="Off: no agent is flagged. The pill still shows workspace items, and the sidebar badge counts workspaces instead." value={settings.values.enable_inbox} disabled={settings.saving} onValueChange={(enable_inbox) => save({ enable_inbox })} />
-        <SettingsSwitch label="Flag merged and closed PRs" hint="At the lowest priority, as the cue to archive." value={settings.values.enable_inbox_pr_closed} disabled={settings.saving || !settings.values.enable_inbox} onValueChange={(enable_inbox_pr_closed) => save({ enable_inbox_pr_closed })} />
+        <SettingsSwitch label="Flag agents that need you" hint="Each agent that needs you gets its own row in Needs you. Off: only workspaces are flagged, the pill shows workspace items, and the sidebar badge counts workspaces." value={settings.values.enable_inbox} disabled={settings.saving} onValueChange={(enable_inbox) => save({ enable_inbox })} />
+        <SettingsSwitch label="Flag merged and closed PRs" hint="Moves a workspace to the bottom once all its PRs merged or closed, so you know it's ready to archive." value={settings.values.enable_inbox_pr_closed} disabled={settings.saving || !settings.values.enable_inbox} onValueChange={(enable_inbox_pr_closed) => save({ enable_inbox_pr_closed })} />
       </SettingsCard>
     </SettingsSection>
     <SettingsSection title="Opening from the sidebar and Home" info="A workspace in Follow-up's sidebar list or Home's Open. Cmd or Ctrl-click opens the other one.">
@@ -163,11 +167,20 @@ export function DisplaySections({ theme, compact = false }: Pick<PluginSurfacePr
           value={settings.values.open_workspace_on ?? DEFAULT_OPEN_WORKSPACE_ON} options={[{ value: "view", label: "Workspace view" }, { value: "chat", label: "Main agent's chat" }]} disabled={settings.saving}
           onValueChange={(open_workspace_on: OpenWorkspaceOn) => save({ open_workspace_on })} />
         <SettingsSwitch label="Show Follow-up beside the chat" hint="Opening a chat from Follow-up also opens its workspace view in the side panel. Off: just the chat." value={settings.values.enable_dock_beside_chat} disabled={settings.saving} onValueChange={(enable_dock_beside_chat) => save({ enable_dock_beside_chat })} />
+      </SettingsCard>
+      {settings.saveError && <Text accessibilityRole="alert" style={{ color: theme.colors.statusDanger }}>{settings.saveError}</Text>}
+    </SettingsSection>
+    <SettingsSection title="Lists" info="Which workspaces Home and Follow-up's sidebar list show. Each list's Display menu sets the same.">
+      <SettingsCard>
         {/* Display → Active on each list (invariant 294): the same two settings, here so Settings search finds them. */}
         <SettingsSelect label="Home shows workspaces active" hint={ACTIVE_HINT.home} value={activeWindows(settings.values).home}
           options={ACTIVE_WINDOWS.map(w => ({ value: w, label: ACTIVE_LABEL[w] }))} disabled={settings.saving} onValueChange={(home_active: ActiveWindow) => save({ home_active })} />
         <SettingsSelect label="Sidebar list shows workspaces active" hint={ACTIVE_HINT.sidebar} value={activeWindows(settings.values).sidebar}
           options={ACTIVE_WINDOWS.map(w => ({ value: w, label: ACTIVE_LABEL[w] }))} disabled={settings.saving} onValueChange={(sidebar_active: ActiveWindow) => save({ sidebar_active })} />
+      </SettingsCard>
+    </SettingsSection>
+    <SettingsSection title="Try new things" info="Features still being shaped. Each is off until you turn it on, and off brings back what you had.">
+      <SettingsCard>
         <SettingsSwitch label="New workspace view (beta)" hint="Everything in the workspace as a list, the item you pick read whole beside it. Off: the workspace view you know." value={settings.values.enable_workspace_view_beta} disabled={settings.saving} onValueChange={(enable_workspace_view_beta) => save({ enable_workspace_view_beta })} />
       </SettingsCard>
       {settings.saveError && <Text accessibilityRole="alert" style={{ color: theme.colors.statusDanger }}>{settings.saveError}</Text>}
@@ -205,7 +218,7 @@ export function contributeDisplay(client: PluginClientContext, item: PluginSideb
   let disposed = false;
   let pending = false;
   let generation = 0;
-  const update = (values: Display) => { generation += 1; sidebar.set(values.showSidebar); };
+  const update = (values: Display) => { generation += 1; sidebar.set(followUpRowOn(values)); };
   const offUpdate = subscribeDisplay(update);
   const refresh = async () => {
     if (disposed || pending) return;
@@ -222,7 +235,7 @@ export function contributeDisplay(client: PluginClientContext, item: PluginSideb
       if (!disposed && result.status === "ready") {
         publishDisplayDoc(result);
         const parsed = displayPreferences.schema.safeParse(result.values);
-        if (parsed.success) { sidebar.set(parsed.data.showSidebar); publishDisplay(parsed.data); }
+        if (parsed.success) { sidebar.set(followUpRowOn(parsed.data)); publishDisplay(parsed.data); }
       }
   };
   // Changes made on this client notify at once. Paseo 0.16 pushes other clients' and agents' changes
