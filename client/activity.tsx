@@ -4,7 +4,7 @@ import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { pluginActivityRpc, retryJobRpc, setFeatureRpc } from "../shared/contracts";
-import { agoWords, heldWords, sinceWords, type ActivityPage as Page, type Attention, type JobRow, type Section, type Tone } from "../shared/activity-page";
+import { heldWords, sinceWords, type ActivityPage as Page, type Attention, type JobRow, type Section, type Tone } from "../shared/activity-page";
 import { BUCKET_LABEL, countWords, leftWords, pathDetail, type GithubUsageView } from "../shared/github-usage";
 import { PERIOD_LABEL, PERIODS, tokenWords, type UsagePeriod } from "../shared/usage-stats";
 import { Button, IconButton, Switch, errorText, space, text, type Theme } from "./kit";
@@ -68,8 +68,10 @@ export function ActivityPage({ theme, compact, period: initial, section, deps }:
     : p ? <Body theme={theme} compact={compact} p={p} cols={cols} deps={deps} jump={jump} anchor={anchor} /> : null;
   return <View style={{ flex: 1, backgroundColor: c.surface0 }} onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}>
     <ScrollView ref={scroll as never} style={{ flex: 1 }} contentContainerStyle={{ padding: compact ? sp.gutter : 28, paddingBottom: 56, gap: compact ? 18 : 22, width: "100%" }}>
-      {header}
-      {body}
+      <View testID="follow-up-activity" style={{ gap: compact ? 18 : 22 }}>
+        {header}
+        {body}
+      </View>
     </ScrollView>
   </View>;
 }
@@ -80,17 +82,17 @@ function Body({ theme, compact, p, cols, deps, jump, anchor }: { theme: Theme; c
   const c = theme.colors; const t = text(c, compact);
   const since = Date.parse(p.cost.ai.from);
   const log = deps.log(since, compact);
-  const now = p.attention.length ? <Block key="now" anchor={anchor("now")} title="Right now" theme={theme} compact={compact}><RightNow theme={theme} compact={compact} p={p} jump={jump} /></Block> : null;
-  const jobs = <Block key="jobs" title="Running and coming up" theme={theme} compact={compact} anchor={p.attention.length ? undefined : anchor("now")}><Jobs theme={theme} compact={compact} p={p} deps={deps} /></Block>;
+  const now = p.attention.length ? <Block id="now" key="now" anchor={anchor("now")} title="Right now" theme={theme} compact={compact}><RightNow theme={theme} compact={compact} p={p} jump={jump} /></Block> : null;
+  const jobs = <Block id="jobs" key="jobs" title="Running and coming up" theme={theme} compact={compact} anchor={p.attention.length ? undefined : anchor("now")}><Jobs theme={theme} compact={compact} p={p} deps={deps} /></Block>;
   const didEmpty = !log.count && !p.did.repairs && !p.did.summaries && !p.did.ranked && !p.did.prChecks;
-  const did = didEmpty ? null : <Block key="did" anchor={anchor("did")} title="What it did" theme={theme} compact={compact}>
+  const did = didEmpty ? null : <Block id="did" key="did" anchor={anchor("did")} title="What it did" theme={theme} compact={compact}>
     <Text style={[t.body, { color: c.foreground }]}>{p.did.line}</Text>
     {log.rows}
   </Block>;
-  const when = p.when.buckets.some(b => b.tokens || b.requests) ? <Block key="when" anchor={anchor("cost")} title="What it cost · When" theme={theme} compact={compact}><When theme={theme} compact={compact} p={p} /></Block> : null;
-  const ai = <Block key="ai" anchor={anchor("ai")} title="AI" theme={theme} compact={compact}><AiUsage theme={theme} compact={compact} s={p.cost.ai} deps={{ onHome: deps.onHome, openAgents: () => deps.openSettings("agents") }} /></Block>;
-  const gh = p.cost.github && (p.cost.github.accounts.length || p.cost.github.day.calls) ? <Block key="github" anchor={anchor("github")} title="GitHub" theme={theme} compact={compact}><GithubCost theme={theme} compact={compact} g={p.cost.github} now={p.now} /></Block> : null;
-  const machine = <Block key="machine" anchor={anchor("machine")} title="Machine" theme={theme} compact={compact}><MachineCost theme={theme} compact={compact} p={p} /></Block>;
+  const when = p.when.buckets.some(b => b.tokens || b.requests) ? <Block id="when" key="when" anchor={anchor("cost")} title="What it cost · When" theme={theme} compact={compact}><When theme={theme} compact={compact} p={p} /></Block> : null;
+  const ai = <Block id="ai" key="ai" anchor={anchor("ai")} title="AI" theme={theme} compact={compact}><AiUsage theme={theme} compact={compact} s={p.cost.ai} deps={{ onHome: deps.onHome, openAgents: () => deps.openSettings("agents") }} /></Block>;
+  const gh = p.cost.github && (p.cost.github.accounts.length || p.cost.github.day.calls) ? <Block id="github" key="github" anchor={anchor("github")} title="GitHub" theme={theme} compact={compact}><GithubCost theme={theme} compact={compact} g={p.cost.github} now={p.now} /></Block> : null;
+  const machine = <Block id="machine" key="machine" anchor={anchor("machine")} title="Machine" theme={theme} compact={compact}><MachineCost theme={theme} compact={compact} p={p} /></Block>;
   const present = (xs: (ReactNode | null)[]) => xs.filter(Boolean) as ReactNode[];
   // The columns, by width (DESIGN.md "Layout"): an empty column is dropped, never drawn empty.
   const layout: ReactNode = cols === 1 ? <Column items={present([now, jobs, did, when, ai, gh, machine])} />
@@ -115,9 +117,9 @@ function Row({ cols }: { cols: { flex: number; items: ReactNode[] }[] }) {
     {shown.map((x, i) => <View key={i} style={{ flex: x.flex, minWidth: 0, gap: 22 }}>{x.items}</View>)}
   </View>;
 }
-function Block({ title, theme, compact, children, anchor }: { title: string; theme: Theme; compact: boolean; children: ReactNode; anchor?: (r: unknown) => void }) {
+function Block({ id, title, theme, compact, children, anchor }: { id: string; title: string; theme: Theme; compact: boolean; children: ReactNode; anchor?: (r: unknown) => void }) {
   const t = text(theme.colors, compact);
-  return <View ref={anchor as never} style={{ gap: 8 }}>
+  return <View ref={anchor as never} testID={`activity-${id}`} style={{ gap: 8 }}>
     <Text accessibilityRole="header" style={t.section}>{title}</Text>
     {children}
   </View>;
@@ -126,7 +128,7 @@ function Block({ title, theme, compact, children, anchor }: { title: string; the
 function Headline({ theme, compact, p }: { theme: Theme; compact: boolean; p: Page }) {
   const c = theme.colors; const t = text(c, compact);
   const color = toneColor(theme, p.headline.tone);
-  return <View accessibilityRole="summary" style={{ gap: 4 }}>
+  return <View accessibilityRole="summary" testID="activity-headline" style={{ gap: 4 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
       <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: color }} />
       <Text accessibilityRole="header" style={{ color: p.headline.tone === "ok" || p.headline.tone === "starting" ? c.foreground : color, fontSize: compact ? 20 : 22, lineHeight: compact ? 26 : 28, fontWeight: "600", flex: 1 }}>{p.headline.title}</Text>
@@ -138,7 +140,7 @@ function Headline({ theme, compact, p }: { theme: Theme; compact: boolean; p: Pa
 function Tiles({ theme, compact, p, jump }: { theme: Theme; compact: boolean; p: Page; jump: (s: Section) => void }) {
   const c = theme.colors; const t = text(c, compact);
   const list: [Section, Page["tiles"]["now"]][] = [["now", p.tiles.now], ["ai", p.tiles.ai], ["github", p.tiles.github], ["machine", p.tiles.machine]];
-  return <View style={{ flexDirection: "row", flexWrap: "wrap", gap: compact ? 8 : 12 }}>
+  return <View testID="activity-tiles" style={{ flexDirection: "row", flexWrap: "wrap", gap: compact ? 8 : 12 }}>
     {list.map(([id, tile]) => <Pressable key={id} accessibilityRole="link" accessibilityLabel={`${tile.title}: ${tile.line}. ${tile.sub}`} onPress={() => jump(id)}
       style={(st: { pressed: boolean; hovered?: boolean }) => ({ flexBasis: compact ? "47%" : 0, flexGrow: 1, minWidth: compact ? 0 : 180, gap: 2, padding: compact ? 12 : 14, borderRadius: 10, borderWidth: 1,
         borderColor: tile.tone === "ok" || tile.tone === "starting" ? c.border : withAlpha(toneColor(theme, tile.tone), 0.5), backgroundColor: st.hovered ? c.surface2 : c.surface1 })}>
@@ -169,8 +171,8 @@ function AttentionRow({ theme, compact, a, now, jump }: { theme: Theme; compact:
       catch (e) { toast.error(errorText(e)); } finally { setBusy(false); }
     }
   };
-  return <View style={{ flexDirection: compact ? "column" : "row", alignItems: compact ? "stretch" : "center", gap: compact ? 10 : 14, padding: 12, borderRadius: 8, backgroundColor: withAlpha(color, 0.08), borderLeftWidth: 3, borderLeftColor: color }}>
-    <View style={{ flex: compact ? undefined : 1, minWidth: 0, gap: 2 }}>
+  return <View style={{ flexDirection: "row", alignItems: compact ? "flex-start" : "center", gap: compact ? 10 : 14, padding: 12, borderRadius: 8, backgroundColor: withAlpha(color, 0.08), borderLeftWidth: 3, borderLeftColor: color }}>
+    <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
       <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-start" }}>
         <View style={{ paddingTop: 2 }}><Icon name={a.tone === "failing" ? "OctagonAlert" : "CirclePause"} size={14} color={color} /></View>
         <Text style={[t.label, { flex: 1 }]}>{a.what}</Text>
@@ -307,6 +309,6 @@ function MachineCost({ theme, compact, p }: { theme: Theme; compact: boolean; p:
     {line("Follow-up's CPU", m.cpuPct !== null ? `${m.cpuPct}%` : "measuring", "Over the last minute, as a share of one core")}
     {m.paseoMemoryPct !== null && line("Paseo's memory", `${m.paseoMemoryPct}%`, "All of Paseo, of its limit. Background work pauses at 75%", m.paseoMemoryPct / 100, m.level !== "ok" ? amber(theme) : undefined)}
     {m.hostCpuPct !== null && line("Machine CPU", `${m.hostCpuPct}%`, "Every process on this machine")}
-    {line("Background work held today", heldWords(m.heldTodayMs), open ? `Held ${agoWords(open.from, p.now).replace(" ago", "")} so far, since ${new Date(open.from).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false })}` : undefined, undefined, open ? amber(theme) : undefined)}
+    {line("Background work held today", open && m.heldTodayMs < 60_000 ? "just started" : heldWords(m.heldTodayMs), open ? `Held now, since ${new Date(open.from).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false })}` : undefined, undefined, open ? amber(theme) : undefined)}
   </View>;
 }

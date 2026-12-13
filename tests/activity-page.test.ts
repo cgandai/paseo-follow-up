@@ -12,7 +12,7 @@ const job = (id: JobRun["id"], o: Partial<JobRun> = {}): JobRun => ({ id, lastSt
 const page = (jobs: JobRun[], extra: Partial<Parameters<typeof followUpActivity>[0]> = {}) => followUpActivity({ period: "window", now: NOW, from: NOW - 3_600_000, jobs, on: {}, ai: ai(NOW), github: null, machine, log: [], workspaces: 3, ...extra });
 
 test("activity: a fresh install says Starting up, and nothing is in Right now", () => {
-  const p = page(JOB_IDS.map(id => job(id)));
+  const p = page(JOB_IDS.map(id => job(id)), { workspaces: 0 });
   assert.equal(p.headline.title, "Starting up");
   assert.equal(p.attention.length, 0);
   assert.equal(p.jobs[0]!.last, "Not run yet");

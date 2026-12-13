@@ -196,7 +196,7 @@ export function followUpActivity(i: ActivityInput): ActivityPage {
   // Tiles: one line each.
   const failingN = attention.filter(a => a.tone === "failing").length, heldN = attention.length - failingN;
   const nowTile = { title: "Right now", tone: (failingN ? "failing" : heldN ? "hold" : "ok") as Tone,
-    line: failingN ? `${plural(failingN, "thing")} failing` : heldN ? `${plural(heldN, "hold")}` : "Nothing failing",
+    line: failingN ? `${failingN} failing${heldN ? ` · ${heldN} held` : ""}` : heldN ? `${heldN} held` : "Nothing failing",
     sub: `${plural(jobs.length, "job")}${failingN || heldN ? "" : ", all on"}` };
   const ai = i.ai;
   const aiTile = { title: "AI", tone: (ai.limit && ai.limit.ourPct >= 10 ? "hold" : "ok") as Tone,
@@ -214,12 +214,13 @@ export function followUpActivity(i: ActivityInput): ActivityPage {
     sub: m.paseoMemoryPct !== null ? `Paseo memory ${m.paseoMemoryPct}%${m.level !== "ok" ? " · paused" : ""}` : m.cpuPct !== null ? `CPU ${m.cpuPct}% of a core` : "Paseo's memory isn't readable here" };
 
   // The headline: the worst problem first, else running normally, else starting up.
-  const nothingRan = i.jobs.every(j => j.lastOkAt === null && j.lastFailedAt === null) && !ai.calls && !i.github?.day.calls;
+  // A fresh install: no workspace to follow yet, no model call, no GitHub request (the PR check's empty passes don't count).
+  const nothingRan = i.workspaces === 0 && !ai.calls && !i.github?.day.calls && i.jobs.every(j => j.id === "pr-check" || (j.lastOkAt === null && j.lastFailedAt === null));
   const worst = attention[0];
   const dueSoon = jobs.filter(j => { const r = run(j.id); return r?.nextAt && r.nextAt > now && r.nextAt <= now + HOUR; }).length;
   const check = run("pr-check");
   const headline = worst ? { tone: worst.tone, title: headlineTitle(worst, now), line: worst.tone === "failing" ? `${worst.doing}.${attention.length > 1 ? ` ${plural(attention.length - 1, "more thing")} below.` : ""}` : `${worst.doing}.` }
-    : nothingRan ? { tone: "starting" as Tone, title: "Starting up", line: "Nothing has run yet. Follow-up starts checking PRs as soon as a workspace has an agent." }
+    : nothingRan ? { tone: "starting" as Tone, title: "Starting up", line: "No workspace is followed yet. Its jobs start once you follow one." }
     : { tone: "ok" as Tone, title: "Running normally", line: [check?.lastOkAt ? `Checked ${plural(i.workspaces, "workspace")} ${agoWords(check.lastOkAt, now)}` : null,
         check?.nextAt && check.nextAt > now ? `next check ${inWords(check.nextAt, now)}` : null, dueSoon ? `${plural(dueSoon, "job")} due in the next hour` : null].filter(Boolean).join(" · ") };
   return { period: i.period, now, headline, tiles: { now: nowTile, ai: aiTile, github: githubTile, machine: machineTile }, attention, jobs, off,
@@ -242,7 +243,8 @@ export const SECTIONS = ["now", "did", "cost", "ai", "github", "machine"] as con
 export type Section = typeof SECTIONS[number];
 /** "1 h 20 min" of held time. */
 export function heldWords(ms: number): string {
-  if (ms < MIN) return "none";
+  if (ms <= 0) return "none";
+  if (ms < MIN) return "under 1 min";
   const h = Math.floor(ms / HOUR), m = Math.round((ms % HOUR) / MIN);
   return h ? `${h} h${m ? ` ${m} min` : ""}` : `${m} min`;
 }
