@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Modal as RNModal, ScrollView, Platform, View, useWindowDimensions, type ViewStyle } from "react-native";
+import { ScrollView, Platform, View, useWindowDimensions, type ViewStyle } from "react-native";
 import { Pressable } from "./text";
+import { Layer } from "./layer";
 import { floatingPlacement, intersectFloatBox, type FloatBox, type FloatSide } from "../shared/floating";
 
 type Node = { getBoundingClientRect?(): { left: number; top: number; width: number; height: number }; measureInWindow?(f: (x: number, y: number, width: number, height: number) => void): void };
@@ -70,11 +71,11 @@ export function FloatingSurface({ children, anchor, side = "below", width = 256,
     <View ref={probe} nativeID={owner} collapsable={false} pointerEvents="none" style={{ position: "absolute", inset: 0 }} />
     {/* Web Escape belongs to keydown, never RN Web's additional keyup callback. Native keeps hardware Back.
         Nonmodal keys help stays within its visible pane, so the list behind it keeps its keyboard walk. */}
-    {modal ? <RNModal transparent visible animationType="none" onRequestClose={Platform.OS === "web" ? undefined : onClose}>
+    {modal ? <Layer animationType="none" onRequestClose={Platform.OS === "web" ? undefined : onClose}>
       <View style={{ flex: 1 }}>
         <Pressable accessible={false} focusable={false} onPress={onClose} style={{ position: "absolute", inset: 0 }} />
         {content}
       </View>
-    </RNModal> : content}
+    </Layer> : content}
   </>;
 }

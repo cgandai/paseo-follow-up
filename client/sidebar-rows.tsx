@@ -14,6 +14,7 @@ import { useHomeCounts, type HomeSources } from "./home-data";
 import { useSidebarViewActive } from "./inbox";
 import { useReducedMotion } from "./motion";
 import { FOLLOW_UP_ICON } from "./follow-up-icon";
+import { EndMark, OwnedSidebarRow } from "./sidebar-mark";
 import { NEW_NAME } from "../shared/new-name";
 import { MODE } from "../shared/catch-up";
 import { ROW_ICONS, SIDEBAR_CARD_ROWS, catchUpRowOn, countRow, ownedTitle } from "../shared/sidebar-rows";
@@ -62,7 +63,7 @@ function CatchUpRow(sources: HomeSources, screenId: string, open: () => void) {
     const active = currentScreen?.screenId === screenId && (currentScreen.params as Record<string, unknown> | undefined)?.view === "catchup";
     // Nothing new: the row stays and opens Catch up's "Nothing needs you" end; only the count goes.
     const shown = count > 0 && !inSidebarView;
-    return <SidebarRow icon={ROW_ICONS.catchUp} label={MODE.name} active={active} onPress={open}
+    return <OwnedSidebarRow theme={theme} icon={ROW_ICONS.catchUp} label={MODE.name} active={active} onPress={open}
       trailing={shown ? <CountBadge theme={theme} count={count} label={`${count} to catch up on`} /> : undefined} />;
   };
   return function FollowCatchUpRow(props: PluginSidebarItemProps) {
@@ -104,7 +105,8 @@ export const SIDEBAR_ROWS_INFO = "Follow-up's rows at the top of Paseo's sidebar
 export const SIDEBAR_ROWS_PASEO = "To reorder these rows, or hide one on this device only: Paseo Settings → Sidebar.";
 
 /** One row of the picture: slides open and fades in when switched on, folds away when off. */
-function PreviewRow({ theme, on, icon, label, count, gear, reduced }: { theme: Theme; on: boolean; icon: string | typeof FOLLOW_UP_ICON; label: string; count?: number; gear?: boolean; reduced: boolean }) {
+/** `marked`: a Follow-up row other than Follow-up's own, drawn with the sidebar's mark (invariant 429). */
+function PreviewRow({ theme, on, icon, label, count, gear, marked, reduced }: { theme: Theme; on: boolean; icon: string | typeof FOLLOW_UP_ICON; label: string; count?: number; gear?: boolean; marked?: boolean; reduced: boolean }) {
   const c = theme.colors;
   const v = useRef(new Animated.Value(on ? 1 : 0)).current;
   useEffect(() => { Animated.timing(v, { toValue: on ? 1 : 0, duration: reduced ? 0 : 220, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start(); }, [on, reduced]);
@@ -116,6 +118,7 @@ function PreviewRow({ theme, on, icon, label, count, gear, reduced }: { theme: T
       <Text numberOfLines={1} style={{ flex: 1, color: c.foreground, fontSize: 13, fontWeight: "500" }}>{label}</Text>
       {!!count && <View style={{ minWidth: 16, height: 16, paddingHorizontal: 4, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: c.statusWarning }}><Text style={{ color: c.surface0, fontSize: 10, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{count}</Text></View>}
       {gear && <Icon name="Settings" size={12} color={c.foregroundMuted} />}
+      {marked && <EndMark theme={theme as never} />}
     </Animated.View>
   </Animated.View>;
 }
@@ -137,9 +140,9 @@ function SidebarPreview({ theme, on, needs, compact }: { theme: Theme; on: Recor
   return <View accessibilityLabel="Preview of the sidebar" style={{ width: compact ? "100%" : 220, borderRadius: 12, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface1, paddingVertical: 8, overflow: "hidden" }}>
     <PaseoRow theme={theme} icon="Plus" label="New workspace" />
     <PreviewRow theme={theme} reduced={reduced} on={on.home} icon={FOLLOW_UP_ICON} label="Follow-up" count={counted === "home" ? needs : undefined} gear />
-    <PreviewRow theme={theme} reduced={reduced} on={on.catchUp} icon={ROW_ICONS.catchUp} label={MODE.name} count={counted === "catchUp" ? needs : undefined} />
-    <PreviewRow theme={theme} reduced={reduced} on={on.dispatch} icon={ROW_ICONS.dispatch} label={NEW_NAME} />
-    <PreviewRow theme={theme} reduced={reduced} on={on.prs} icon={ROW_ICONS.prs} label={PRS_NAME} />
+    <PreviewRow theme={theme} reduced={reduced} on={on.catchUp} icon={ROW_ICONS.catchUp} label={MODE.name} count={counted === "catchUp" ? needs : undefined} marked />
+    <PreviewRow theme={theme} reduced={reduced} on={on.dispatch} icon={ROW_ICONS.dispatch} label={NEW_NAME} marked />
+    <PreviewRow theme={theme} reduced={reduced} on={on.prs} icon={ROW_ICONS.prs} label={PRS_NAME} marked />
     <View style={{ height: 1, backgroundColor: c.border, marginHorizontal: 10, marginTop: 8 }} />
     {[62, 78, 50, 70].map(stub)}
     <View style={{ height: 6 }} />

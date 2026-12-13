@@ -6,12 +6,15 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { markPrsShown, notePrsNoun, PRS_KEY } from "./prs-entry";
 import { useFeatureOn } from "./features";
 import { Pressable, Text } from "./text";
+import { RepoMenu, type RepoChoice } from "./repo-menu";
+import type { StatsRepoLink } from "./pr-stats";
 import { Button, errorText, IconButton, SubmitScope, bottomInset, text, focusRing, rowDomId, useNow, type Theme } from "./kit";
 import { focusRow, useListKeys } from "./list-keys";
 import { KeysSheet } from "./catch-up";
 import { extendSelection, keyBatch, keyTargets, nextSectionKey, prsKey, prsKeysSheet } from "../shared/prs-keys";
 import { isLight, withAlpha } from "./theme";
 import { ResizableSplit } from "./split";
+import { prPaneFraction } from "../shared/split";
 import { useOpenLink } from "./open-link";
 import { PagedRows } from "./paged-list";
 import { useHoverWithin } from "./hover-within";
@@ -66,8 +69,6 @@ export type PrsDeps = {
 const WIDE_LIST = 900;
 const WIDE_PANE = 720;
 const COLUMN_W = 200;
-/** The pane opens wide enough for its facts column (WIDE_PANE) when the list keeps 380 px, else half. */
-const paneFraction = (total: number) => total >= WIDE_PANE + 380 ? Math.min(0.7, Math.max(0.5, (WIDE_PANE + 2) / total)) : 0.5;
 const POLL_MS = 60_000;
 /** How soon the page reads again while the worker's search runs. */
 const READING_MS = 1_500;
@@ -93,11 +94,12 @@ function useInboxRead(on: boolean) {
 }
 
 export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme; compact: boolean; params: PrsParams; deps: PrsDeps;
-  /** The Stats view's body (StatsPage, embedded), drawn under the page header when `params.view` is "stats". */ stats?: ReactNode }) {
+  /** The Stats view's body (StatsPage, embedded, given the page's one repository), drawn under the page header when `params.view` is "stats". */ stats?: (link: StatsRepoLink) => ReactNode }) {
   const c = theme.colors;
   const on = useFeatureOn("prs");
   const view: "list" | "stats" = params.view === "stats" ? "stats" : "list";
-  const query = useInboxRead(on && view === "list");
+  // Both views read the list: Stats keeps its sections column, so the header holds its place (invariant 428).
+  const query = useInboxRead(on);
   const cache = useQueryClient();
   const toast = useToast();
   const readFresh = useRpc(prInboxRpc);
@@ -114,7 +116,10 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
     const d = (globalThis as { document?: { addEventListener(t: string, f: (e: { key: string }) => void): void; removeEventListener(t: string, f: (e: { key: string }) => void): void } }).document;
     d?.addEventListener("keydown", onKey); return () => d?.removeEventListener("keydown", onKey);
   }, [view, deps]);
-  const [repo, setRepo] = useState<string | null>(params.repo ?? null);
+  // One repository for List and Stats (invariant 428): kept across the views' screens, a link's own repo first.
+  const [repo, setRepo] = useKept<string | null>("prs:repo", params.repo ?? null);
+  useEffect(() => { if (params.repo) setRepo(params.repo); }, [params.repo]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [statsRepos, setStatsRepos] = useState<{ choices: RepoChoice[]; shown: string | null } | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [open, setOpen] = useState<string | null>(params.item ?? null);
   const [selecting, setSelecting] = useState(false);
@@ -334,9 +339,19 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   useEffect(() => { if (compact && params.item) markSeen(params.item); }, [compact, params.item, v === undefined]);
 
   const toasts = <ToastHost theme={theme} compact={compact} />;
-  const header = <PageHeader ctx={ctx} view={view} meta={metaLine(v, now, inbox.noun)} warn={!!v?.error || !!v?.waitUntil} repo={repo} onRepo={setRepo} deps={deps}
+  const header = <PageHeader ctx={ctx} view={view} meta={metaLine(v, now, inbox.noun)} warn={!!v?.error || !!v?.waitUntil} repo={repo} onRepo={setRepo} deps={deps} statsRepos={statsRepos}
     selecting={selecting} onSelecting={() => { setSelecting(s => !s); clearSelection(); }} refreshing={refreshing || !!v?.reading} onRefresh={refresh} onSearch={openSearch} onKeys={listOn && Platform.OS === "web" ? () => setKeysOpen(o => !o) : undefined} />;
-  if (view === "stats") return <View style={{ flex: 1, backgroundColor: c.surface0 }}>{header}<View style={{ flex: 1 }}>{stats}</View></View>;
+  if (view === "stats") {
+    const body = <View style={{ flex: 1 }}>{stats?.({ repo, onRepo: setRepo, onChoices: setStatsRepos })}</View>;
+    // The list's sections column stays (a press shows that section's list), so the header sits where List has it.
+    const column = !compact && on && !!v && pageOffered(v) && inbox.rows.size > 0;
+    return <View style={{ flex: 1, backgroundColor: c.surface0 }}>
+      {column ? <View style={{ flex: 1, flexDirection: "row" }}>
+        <SectionsColumn ctx={ctx} focus={null} onFocus={id => { setFocus(id); deps.onView?.("list"); }} />
+        <View style={{ flex: 1, minWidth: 0 }}>{header}{body}</View>
+      </View> : <>{header}{body}</>}
+    </View>;
+  }
   if (!on) return <View style={{ flex: 1, backgroundColor: c.surface0 }}>{header}<OffPage theme={theme} compact={compact} noun={inbox.noun} onSettings={deps.openSettings} /></View>;
   if (v && !pageOffered(v)) return <View style={{ flex: 1, backgroundColor: c.surface0 }}>{header}<NothingToList theme={theme} compact={compact} noun={inbox.noun} /></View>;
   if (!v || (v.at === null && v.reading)) return <View style={{ flex: 1, backgroundColor: c.surface0 }}>{header}
@@ -386,8 +401,8 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
     add={narrowCounts && !focus && !typed} search={searchLine} noMatch={noMatch} />;
   return <View ref={rootRef} style={{ flex: 1, backgroundColor: c.surface0 }} onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}>
     {paneRow
-      ? <ResizableSplit theme={theme} main={list(true)} side={<PrPane ctx={ctx} row={paneRow} width={Math.round(width * paneFraction(width))} onSwitch={k => { markSeen(k); setOpen(k); }} onClose={() => setOpen(null)} />}
-        fraction={undefined} defaultFraction={paneFraction(width)} minSide={360} minMain={380} range={[0.3, 0.75]} onCommit={() => undefined} label={`Resize the ${inbox.noun.one} pane`} testID="follow-up-prs-split" />
+      ? <ResizableSplit theme={theme} main={list(true)} side={<PrPane ctx={ctx} row={paneRow} width={Math.round(width * prPaneFraction(width))} onSwitch={k => { markSeen(k); setOpen(k); }} onClose={() => setOpen(null)} />}
+        fraction={undefined} defaultFraction={prPaneFraction} minSide={360} minMain={380} range={[0.3, 0.75]} onCommit={() => undefined} label={`Resize the ${inbox.noun.one} pane`} testID="follow-up-prs-split" />
       : <View style={{ flex: 1, flexDirection: "row" }}>
         {!empty && <SectionsColumn ctx={ctx} focus={focus} onFocus={setFocus} />}
         {list(false)}
@@ -459,7 +474,8 @@ function ViewSwitch({ theme, compact, view, onView }: { theme: Theme; compact: b
   </View>;
 }
 
-function PageHeader({ ctx, view, meta, warn, repo, onRepo, deps, selecting, onSelecting, refreshing, onRefresh, onKeys, onSearch }: {
+function PageHeader({ ctx, view, meta, warn, repo, onRepo, deps, statsRepos, selecting, onSelecting, refreshing, onRefresh, onKeys, onSearch }: {
+  /** The repositories Stats reads and the one it shows (its picker, invariant 428); null until Stats has read. */ statsRepos: { choices: RepoChoice[]; shown: string | null } | null;
   /** Opens the page's search ("/" from the keyboard). */ onSearch: () => void;
   ctx: RowCtx; view: "list" | "stats"; meta: string; warn: boolean; repo: string | null; onRepo: (r: string | null) => void; deps: PrsDeps;
   selecting: boolean; onSelecting: () => void; refreshing: boolean; onRefresh: () => void;
@@ -468,14 +484,11 @@ function PageHeader({ ctx, view, meta, warn, repo, onRepo, deps, selecting, onSe
   const { theme, compact, inbox } = ctx; const c = theme.colors; const t = text(c, compact);
   const noun = inbox.noun.Many;
   const repos = inbox.repos;
-  // The picker steps through All and each repository (a menu comes with custom sections' editor).
-  const nextRepo = () => { const i = repo ? repos.indexOf(repo) : -1; onRepo(i + 1 < repos.length ? repos[i + 1]! : null); };
-  const picker = repos.length > 1 && <Pressable accessibilityRole="button" accessibilityLabel={`Repository: ${repo ?? "All repositories"}`} onPress={nextRepo}
-    style={state => ({ ...focusRing(focused(state), c), flexDirection: "row", alignItems: "center", gap: 6, minHeight: compact ? 44 : 30, paddingHorizontal: 10, borderRadius: 6, borderWidth: 1, borderColor: c.border, backgroundColor: hovered(state) ? c.surface1 : "transparent" })}>
-    <Icon name="Folder" size={13} color={c.foregroundMuted} />
-    <Text style={t.body}>{repo ?? "All repositories"}</Text>
-    <Icon name="ChevronDown" size={12} color={c.foregroundMuted} />
-  </Pressable>;
+  // A menu of All and each repository (invariant 421): a press opens it, only a pick filters.
+  // Stats has no All: it reads one repository at a time, so its menu lists the repositories with stats (invariant 428).
+  const picker = view === "stats"
+    ? statsRepos && statsRepos.choices.length > 0 && <RepoMenu theme={theme} compact={compact} icon="BookMarked" value={statsRepos.shown} choices={statsRepos.choices} onPick={r => { if (r) onRepo(r); }} />
+    : repos.length > 1 && <RepoMenu theme={theme} compact={compact} value={repo} all="All repositories" choices={repos.map(value => ({ value }))} onPick={onRepo} />;
   const metaText = <Text numberOfLines={1} style={[t.meta, { flexShrink: 1 }, warn ? { color: warnInk(c) } : null]}>{meta}</Text>;
   const sw = <ViewSwitch theme={theme} compact={compact} view={view} onView={deps.onView} />;
   if (compact) return <View style={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: 6, gap: 8 }}>
@@ -485,7 +498,7 @@ function PageHeader({ ctx, view, meta, warn, repo, onRepo, deps, selecting, onSe
       {view === "list" && inbox.rows.size > 0 && <IconButton theme={theme} compact icon="Search" label="Search" onPress={onSearch} />}
       <IconButton theme={theme} compact icon="Settings" label={`${noun} settings`} onPress={() => deps.openSettings?.()} />
     </View>
-    {view === "list" && (picker ? <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>{picker}{metaText}</View> : metaText)}
+    {view === "list" ? (picker ? <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>{picker}{metaText}</View> : metaText) : picker || null}
   </View>;
   return <View style={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: 10, gap: 8 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
@@ -497,7 +510,7 @@ function PageHeader({ ctx, view, meta, warn, repo, onRepo, deps, selecting, onSe
     </View>
     <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", columnGap: 12, rowGap: 6 }}>
       {sw}
-      {view === "list" && picker}
+      {picker}
       {view === "list" && metaText}
     </View>
   </View>;

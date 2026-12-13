@@ -386,6 +386,11 @@ the cold start's spawns and compares).
 
 - **Merge flow.** `follow.prepare-pr-action` builds a plan, re-checking the stack and blockers.
   `follow.confirm-pr-action` runs it (target or downstack), and `follow.check-pr-action` polls progress.
+  The bottom PR must sit on the branch the stack lands on (`landingBranch`, invariant 419): the default branch, or any
+  branch no open PR has as its head (an integration branch such as `dev`; GitHub's read records it as `baseIsPr`).
+  Children are retargeted to that branch as their parents merge, and Graphite gets it as the trunk. Once parents
+  have merged, the branch is the one the stack's bottom tracked PR landed on (`stackLanding`), never a merged parent's
+  old branch; a confirm refuses when its reads disagree on it.
 - **Add reviewers is one click** (`a-click-on-add-reviewers-asks`, `a-clicked-row-holds-its-place`). A Needs-you row
   "Add reviewers to #240: Ravi and Mina", Catch up's card and a brief's Add reviewers move ask exactly the people the
   row names at once (`follow.request-reviewers` with no `reviewers`: the saved list, minus the author), through
@@ -430,6 +435,16 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
 - **What it lists.** Every open PR the developer authored, reviewed, is assigned or is asked to review (themselves or a team), plus
   their PRs merged in the last 24 hours, read with one GitHub search per signed-in account (`server/pr-inbox.ts`,
   `graphqlAs`). Not only tracked workspaces' PRs: a colleague's PR waiting on the developer's review is here too.
+- **The pane's width** (invariant 423). The pane opens at half the page and grows to the wide pane (its facts
+  column) only while the list keeps 560 px for its titles and row facts (`prPaneFraction`, `shared/split.ts`): about
+  560 px in a 1440 window, 800 in a 1920 one and 1120 in a 2560 one, the same however you got there, until you drag it.
+- **Repository filter** (invariant 421). With PRs from two repositories or more, the header has a repository button
+  ("All repositories" or the one picked, a folder and a chevron). A press opens a menu, All repositories first, then
+  each repository with the current one checked; a pick narrows the list and closes the menu. The Stats view's
+  repository picker is the same component (`RepoMenu`, `client/repo-menu.tsx`), without All.
+- **One repository for both views** (invariant 428). List and Stats share the header's repository picker and one
+  selected repository; Stats lists only the repositories with stats, and on desktop keeps the sections column, so the
+  header stays put when you switch. The header's gear opens the view's own settings (invariant 427).
 - **GitLab merge requests** (invariant 347). The GitLab merge requests the developer is on are listed beside them:
   authored, asked to review, assigned, merged in the last day, and the open ones they approved, read from each GitLab
   host of a repository Follow-up follows with a few `glab api` list reads (`listMine`, `server/gitlab.ts`, loaded on the
@@ -520,7 +535,8 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   actions, the stack, and the description (`follow.pr-detail`). GitHub bodies mix in HTML, which the page never renders
   as HTML: `bodyMarkdown` turns `<img>` into Markdown images, keeps `<details>` and `<summary>` for the parser and drops
   other tags, keeping their words. The parser (`shared/markdown.ts`, invariant 374) reads GitHub's extras: a table is a
-  grid whose cells wrap, aligned by its delimiter row, and on a box too narrow for its columns (`tableFits`) each row
+  grid whose cells wrap, aligned by its delimiter row, each column at least its head's longest word wide (`columnWidths`,
+  invariant 430), and on a box too narrow for its columns or their heads (`tableFits`) each row
   stacks as "head cell" lines, never a sideways scroll; a task item shows a read-only box (checked or not); a
   `<details>` is a fold, its summary line with a chevron, closed unless the tag says `open`. Every other surface that
   reads Markdown (chat, Home, briefs) gets the same. Images GitHub
