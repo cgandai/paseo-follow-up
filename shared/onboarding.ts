@@ -305,6 +305,13 @@ export type ToolsInput = {
   codexHooksOff?: readonly string[];
 };
 /** Whether Follow-up's tools reach agents: through Paseo's MCP, or a small bridge per agent; and its hooks. */
+/**
+ * The rows setup's Connect page shows (invariant 435): everything but the agent tools row unless the tools actually
+ * fail. Tools served through the fallback process work, so on that page they're no note; Settings and the docs still
+ * say it.
+ */
+export const setupChecks = (checks: readonly Check[]): Check[] => checks.filter(c => c.id !== "tools" || c.state === "fail");
+
 export function toolsCheck({ config, nativeAgents, hookError, codexHooksOff = [] }: ToolsInput): Check[] {
   const codex = codexHooksOff.length ? [codexHooksRow] : [];
   const label = "Agent tools";

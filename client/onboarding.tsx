@@ -7,13 +7,13 @@ import { useRpc, useSettings } from "@getpaseo/plugin/client";
 import { Icon, copyText, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { followSettingsRpc, onboardingChecksRpc, setFollowSettingsRpc, setOnboardingRpc, setUpdatesRpc, updatesRpc } from "../shared/contracts";
-import { BRIEF_NUDGE_HINT, displayPreferences, trustBypassEnabled } from "../shared/display";
+import { BRIEF_NUDGE_SETUP_HINT, displayPreferences, trustBypassEnabled } from "../shared/display";
 import { QUESTION_MODES, QUESTION_MODE_RULES, questionPreferences, type QuestionMode } from "../shared/questions";
 import { SETTINGS_CATEGORIES } from "../shared/settings-nav";
 import { ROLE_COST } from "../shared/agent-settings";
 import { NEW_ICON, NEW_NAME } from "../shared/new-name";
 import { isMac, searchShortcutOf, shortcutLabel } from "../shared/search-key";
-import { ONBOARDING_STEPS, autoSendWrites, checksSummary, finishSavesUpdates, type Check, type Checks, type OnboardingStep, type OnboardingView } from "../shared/onboarding";
+import { ONBOARDING_STEPS, autoSendWrites, checksSummary, finishSavesUpdates, setupChecks, type Check, type Checks, type OnboardingStep, type OnboardingView } from "../shared/onboarding";
 import { Button, IconButton, errorText, text, type Theme } from "./kit";
 import { useFeature } from "./features";
 import { Spinner, useReducedMotion } from "./motion";
@@ -107,7 +107,7 @@ export function Setup({ theme, compact, view, deps, open = true }: { theme: Them
   const leaveTo = (category: string) => { setupSession.set({ done: false }); deps.openSettings(category); };
   const skip = () => move.mutate({ action: "skip" }, { onSuccess: () => toast.show("Setup skipped: the defaults stay. Set it up any time from Follow-up settings, General.") });
   const last = index === steps.length - 1;
-  const failing = step === "connect" && checks.data ? checksSummary(checks.data.checks).state === "fail" : false;
+  const failing = step === "connect" && checks.data ? checksSummary(setupChecks(checks.data.checks)).state === "fail" : false;
   // What's new only for someone who has used Follow-up before: a first install has nothing "new" yet.
   const firstInstall = view.install === "fresh" && !view.reopened;
 
@@ -118,7 +118,7 @@ export function Setup({ theme, compact, view, deps, open = true }: { theme: Them
   const facts: DoneFact[] = [
     { icon: "Radar", tone: "success", line: followed ? `Following ${followed} workspace${followed === 1 ? "" : "s"}` : "Following the next workspace you create" },
     { icon: "Send", line: follow.data?.enable_auto_sends_default ? "Fixes go to the agent on their own, once it's idle" : "Fixes wait for your click" },
-    { icon: "GitPullRequest", tone: gh0?.state === "ok" ? "success" : "muted", line: gh0?.state === "ok" ? "GitHub connected: Follow-up follows your PRs" : "GitHub not connected: Follow-up works without it" },
+    { icon: "GitPullRequest", tone: gh0?.state === "ok" ? "success" : "muted", line: gh0?.state === "ok" ? "GitHub connected: Follow-up follows your PRs" : "GitHub not signed in: pull requests aren't followed until you sign in" },
     ...mode ? [{ icon: "CircleArrowUp", line: mode === "auto" ? "Updates install on their own when no agent is busy" : mode === "notify" ? "Follow-up tells you when an update is out" : "Updates are off" }] : [],
     // Only when it works: a setup that skipped it says nothing about it (never a nag).
     ...send.data?.state === "working" ? [{ icon: "Chrome", tone: "success" as const, line: "Send to Paseo paired: your PRs show their workspace in Chrome" }] : [],
@@ -205,7 +205,7 @@ function ChecksStep({ theme, compact, checks, deps }: { theme: Theme; compact: b
   const read = useRpc(onboardingChecksRpc); const cache = useQueryClient();
   const again = useMutation({ mutationFn: () => read({ fresh: true }), onSuccess: data => cache.setQueryData(checksKey, data) });
   const busy = checks.isPending || again.isPending;
-  const rows = checks.data?.checks ?? null;
+  const rows = checks.data ? setupChecks(checks.data.checks) : null;
   const summary = rows ? checksSummary(rows) : null;
   return <View style={{ gap: 10 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
@@ -347,7 +347,7 @@ function ChooseStep({ theme, compact, held, install, updates }: { theme: Theme; 
           hint={`Review comments and failed checks that arrive go to the agent that made the PR once it's idle. Each fix is one turn of that agent.${held ? " Nothing goes until you finish setup." : ""}`}
           onChange={v => change.mutate(autoSendWrites(v, list))} />
         <SwitchRow theme={theme} compact={compact} label="Ask agents to say what they need" value={values ? values.enable_brief_nudge !== false : null}
-          hint={BRIEF_NUDGE_HINT}
+          hint={BRIEF_NUDGE_SETUP_HINT}
           onChange={v => saveDisplay({ enable_brief_nudge: v })} />
         <SwitchRow theme={theme} compact={compact} label="Approve prompts for agents in Bypass or Full access" value={values ? trustBypassEnabled(values, install) : null}
           hint="Agents you started in Bypass (Claude Code) or Full access (Codex) still stop on some tool prompts. Follow-up approves those and logs each one. Questions and plan approvals still come to you."

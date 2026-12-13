@@ -424,3 +424,28 @@ test("checks: another provider runs the helpers, so a missing Claude only costs 
   assert.equal(mixed.state, "fail");
   assert.match(mixed.fix?.text ?? "", /Or switch the Assistant to Acme agent in Settings → Agents\./);
 });
+
+test("Connect shows the agent tools row only when the tools fail; the working fallback is no note there (invariant 435)", async () => {
+  const { setupChecks, toolsCheck } = await import("../shared/onboarding");
+  const fallback = toolsCheck({ config: { daemon: { mcp: { enabled: false } } }, nativeAgents: 2, hookError: null });
+  assert.equal(fallback[0]!.state, "warn", "Settings and agents still read the note");
+  const gh: Check = { id: "gh", label: "GitHub", state: "ok", detail: "Signed in as demo-dev.", fix: null };
+  const shown = setupChecks([gh, ...fallback]);
+  assert.deepEqual(shown.map(c => c.id), ["gh"]);
+  assert.equal(checksSummary(shown).line, "All set", "no 'with 1 note' for something that works");
+  const failed: Check = { id: "tools", label: "Agent tools", state: "fail", detail: "Agents can't reach Follow-up's tools.", fix: null };
+  assert.deepEqual(setupChecks([gh, failed]).map(c => c.id), ["gh", "tools"], "a real failure still shows");
+  const flow = await readFile(new URL("../client/onboarding.tsx", import.meta.url), "utf8");
+  assert.match(flow, /const rows = checks\.data \? setupChecks\(checks\.data\.checks\) : null;/);
+  // Done says the same as Connect: without GitHub, pull requests aren't followed.
+  assert.match(flow, /"GitHub not signed in: pull requests aren't followed until you sign in"/);
+  assert.doesNotMatch(flow, /Follow-up works without it/);
+});
+
+test("Choose's nudge hint is one sentence with its cost; the provider detail stays in Settings", async () => {
+  const { BRIEF_NUDGE_SETUP_HINT, BRIEF_NUDGE_HINT } = await import("../shared/display");
+  assert.equal(BRIEF_NUDGE_SETUP_HINT.split(". ").length, 1);
+  assert.match(BRIEF_NUDGE_SETUP_HINT, /one extra short turn/);
+  assert.doesNotMatch(BRIEF_NUDGE_SETUP_HINT, /Claude Code|Codex/);
+  assert.match(BRIEF_NUDGE_HINT, /Claude Code and Codex/);
+});
