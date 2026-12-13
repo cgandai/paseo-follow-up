@@ -10842,7 +10842,13 @@ async function runningNeedsShots({ shoot: shootAny, call, seeded, home }) {
   for (const theme of ["light", "dark"]) {
     await shoot(`rn-brief-1440-${theme}`, size, theme, async page => {
       await page.setViewportSize(size); await openHome(page);
-      await page.getByText("Nothing needs you", { exact: false }).filter({ visible: true }).first().waitFor({ timeout: 60_000 });
+      // The brief pane's heading, whatever it says: since the daily message model (1b7e9f62, shared/daily-message.ts)
+      // it is written from the date and what changed ("Nothing new since yesterday"), never the fixed "Nothing needs
+      // you" this waited for (2026-12-13: all four rn-brief shots timed out on a correct Home). Needs you reads 0 first.
+      await page.getByText("Needs you", { exact: true }).filter({ visible: true }).first().waitFor({ timeout: 60_000 });
+      await page.waitForFunction(() => [...document.querySelectorAll('[role="heading"], h1, h2')].some(el => el.getClientRects().length && el.getBoundingClientRect().left > 1150 && el.textContent.trim()), null, { timeout: 60_000 });
+      const stillNeeds = (await call("follow.inbox-list", {})).rows.filter(r => r.needs && !r.snooze).map(r => r.agentId);
+      if (stillNeeds.length) throw new Error(`rn-brief-1440-${theme}: Needs you should be empty, still has ${stillNeeds.join(", ")}`);
       await page.waitForTimeout(1200); await park(page, size);
       // The brief pane's headline (the right pane) and the Morning brief row's line, whatever they say.
       const said = await page.evaluate(() => [...document.querySelectorAll('[role="heading"], h1, h2')].filter(el => el.getClientRects().length && el.getBoundingClientRect().left > 1150).map(el => el.textContent.trim()).slice(0, 2));
