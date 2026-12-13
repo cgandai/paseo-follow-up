@@ -199,3 +199,19 @@ test("add-reviewers-is-one-click-everywhere: the worker's batch asks each PR its
   assert.deepEqual((await inbox.read()).lastAsked?.["example/app"], { logins: ["sol-v"], at: NOW, key: "example/app#2150" }, "the page's own request is the newest record");
   await inbox.close();
 });
+
+test("a-github-limit-shows-the-last-read (invariant 438): the pane keeps its last read and says when GitHub resets", async t => {
+  const dir = await tempDir(t, "pr-inbox-");
+  let now = NOW, limited = false; const reset = NOW + 3_600_000;
+  const inbox = trackPersistence(dir, new PrInbox(deps({ dir, now: () => now, repoApi: { graphql: async () => {
+    if (limited) throw Object.assign(new Error("GitHub API rate limit exceeded"), { rateLimited: true, resetAt: reset });
+    return { data: { repository: { pullRequest: { body: "Keeps the queue warm.", bodyHTML: "<p>Keeps the queue warm.</p>", headRefOid: "abc1234" } } } };
+  } } })));
+  assert.equal((await inbox.detail("example/app#631")).limitedUntil, undefined);
+  limited = true; now += 60 * 60_000;
+  const kept = await inbox.detail("example/app#631", { head: "def5678" });
+  assert.equal(kept.body, "Keeps the queue warm.", "the last read, not an error");
+  assert.equal(kept.limitedUntil, reset);
+  await assert.rejects(inbox.detail("example/app#632"), /rate limit/, "with nothing read yet it is still an error");
+  await inbox.close();
+});
