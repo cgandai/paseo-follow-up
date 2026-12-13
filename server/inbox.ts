@@ -25,7 +25,7 @@ import { classify, compactionOnly, finishedReply, turnPrompt, type Sources } fro
 import { isCompactCommand } from "../shared/status";
 import { STALE_BRIEF } from "../shared/errors";
 import type { Question } from "../shared/questions";
-import { OFFLINE_FINISH, askExpired, briefAnswer, briefReply, briefAsks, briefAnswers, briefOrigin, briefQuestionsEvent, sealedStep, pickBrief, shouldReopen, validPick, wholeBrief, type Brief, type BriefEvent, type BriefKind, type BriefSources, type NeedsYouRecord, type PrState } from "../shared/brief";
+import { OFFLINE_FINISH, askExpired, cardHoldsRow, briefAnswer, briefReply, briefAsks, briefAnswers, briefOrigin, briefQuestionsEvent, sealedStep, pickBrief, shouldReopen, validPick, wholeBrief, type Brief, type BriefEvent, type BriefKind, type BriefSources, type NeedsYouRecord, type PrState } from "../shared/brief";
 import { OTHER_LABEL, isOther } from "../shared/questions";
 import { foldPointerBrief } from "../shared/needs-block";
 import { cacheAge } from "../shared/cache-age";
@@ -527,8 +527,10 @@ export class Inbox {
     // the agent can tell whether they answered; the worker notes it so this turn's end can name what is still open.
     if (answers && this.o.briefs?.replied) {
       const b = (await this.store.snapshot()).entries[root.rootId]?.brief;
-      // A card without stored questions is named as "card" (record_answer id "card").
-      const asks = b?.state === "open" && b.kind !== "done" && b.kind !== "error" && b.kind !== "paused" && b.kind !== "permission";
+      // A card without stored questions is named as "card" (record_answer id "card"), only while it asks: the one rule
+      // recordReply takes it by (cardHoldsRow). The fallback card ("It didn't say what it needs from you") asks nothing
+      // (invariant 21), so a message after it notes nothing to record (no-record-answer-loop, invariant 432).
+      const asks = cardHoldsRow(b);
       if (b) await this.o.briefs.replied(root.rootId, !asks ? [] : b.questionIds.length ? b.questionIds : ["card"]).catch(() => undefined);
     }
   }
@@ -1145,7 +1147,7 @@ export class Inbox {
    */
   async recordReply(agentId: string): Promise<Brief> {
     const b = (await this.store.snapshot()).entries[agentId]?.brief;
-    if (!b || b.state !== "open" || b.kind === "done") throw new Error("You have no open card to record an answer on. record_answer with id \"card\" settles your own open needs_you card after the developer answered it in chat.");
+    if (!b || !cardHoldsRow(b)) throw new Error("You have no open card to record an answer on. record_answer with id \"card\" settles your own open needs_you card after the developer answered it in chat.");
     if (b.questionIds.length) throw new Error(`Your card asks ${b.questionIds.join(", ")}: call record_answer with that question's id instead.`);
     const appends: { agentId: string; brief: Brief }[] = [];
     const at = this.iso();

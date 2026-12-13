@@ -836,3 +836,32 @@ test("an agent's inbox_act is recorded against each row it touched as that agent
   assert.deepEqual(ledger.filter(l => l.agentId === "main" && l.action).map(l => [l.by, l.action]), [["agent:helper-1", "mute_turn"]]);
   await s.done();
 });
+// no-record-answer-loop (invariant 432). 2026-12-13, an outside report: a turn that stated nothing left the fallback card
+// ("It didn't say what it needs from you"); the developer's next message noted it as `card`; the agent answered with
+// needs_you done, yet its turn end still said "Your card is still open: … record_answer with id \"card\"", and
+// record_answer refused ("no open card"). That bookkeeping turn ended without needs_you, left a new fallback card, and
+// the next message started it again. One rule says which card takes record_answer "card": cardHoldsRow.
+test("invariant 432: a developer message after a turn that stated nothing notes no card to record", async () => {
+  const replied: [string, string[]][] = [];
+  const s = await service([agent({ id: "main" })], { tails: { main: [{ type: "user_message", text: "Unrelated: rename the staging banner" }] } });
+  (s.inbox as unknown as { o: { briefs: { replied(a: string, ids: string[]): Promise<void> } } }).o.briefs.replied = async (a, ids) => { replied.push([a, ids]); };
+  await s.inbox.turnEnded(main, { kind: "completed" }, "t1");
+  assert.equal((await s.entry()).brief?.source, "none", "the fallback card");
+  await s.inbox.turnStarted(main, "t2");
+  assert.deepEqual(replied.at(-1), ["main", []], "nothing for the agent to record");
+  await assert.rejects(s.inbox.recordReply("main"), /no open card/, "and record_answer agrees there is no card");
+  await s.done();
+});
+test("invariant 432: record_answer \"card\" takes exactly the cards a developer message notes", async () => {
+  for (const [call, takes] of [[{ ask: "Rotate the staging API key", kind: "action" as const }, true], [{ ask: "Nothing needed: the export runs nightly now", kind: "done" as const }, false]] as const) {
+    const replied: [string, string[]][] = [];
+    const s = await service([agent({ id: "main" })], { calls: { main: { at: Date.parse(at(1)), turnId: "t1", call } }, tails: { main: [{ type: "user_message", text: "Thanks" }] } });
+    (s.inbox as unknown as { o: { briefs: { replied(a: string, ids: string[]): Promise<void> } } }).o.briefs.replied = async (a, ids) => { replied.push([a, ids]); };
+    await s.inbox.turnEnded(main, { kind: "completed" }, "t1");
+    await s.inbox.turnStarted(main, "t2");
+    assert.deepEqual(replied.at(-1)?.[1], takes ? ["card"] : [], `${call.kind}: noted`);
+    if (takes) assert.equal((await s.inbox.recordReply("main")).state, "answered");
+    else await assert.rejects(s.inbox.recordReply("main"), /no open card/);
+    await s.done();
+  }
+});
