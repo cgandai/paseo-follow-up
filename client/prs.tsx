@@ -6,12 +6,14 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { markPrsShown, notePrsNoun, PRS_KEY } from "./prs-entry";
 import { useFeatureOn } from "./features";
 import { Pressable, Text } from "./text";
+import { RepoMenu } from "./repo-menu";
 import { Button, errorText, IconButton, SubmitScope, bottomInset, text, focusRing, rowDomId, useNow, type Theme } from "./kit";
 import { focusRow, useListKeys } from "./list-keys";
 import { KeysSheet } from "./catch-up";
 import { extendSelection, keyBatch, keyTargets, nextSectionKey, prsKey, prsKeysSheet } from "../shared/prs-keys";
 import { isLight, withAlpha } from "./theme";
 import { ResizableSplit } from "./split";
+import { prPaneFraction } from "../shared/split";
 import { useOpenLink } from "./open-link";
 import { PagedRows } from "./paged-list";
 import { useHoverWithin } from "./hover-within";
@@ -66,8 +68,6 @@ export type PrsDeps = {
 const WIDE_LIST = 900;
 const WIDE_PANE = 720;
 const COLUMN_W = 200;
-/** The pane opens wide enough for its facts column (WIDE_PANE) when the list keeps 380 px, else half. */
-const paneFraction = (total: number) => total >= WIDE_PANE + 380 ? Math.min(0.7, Math.max(0.5, (WIDE_PANE + 2) / total)) : 0.5;
 const POLL_MS = 60_000;
 /** How soon the page reads again while the worker's search runs. */
 const READING_MS = 1_500;
@@ -386,8 +386,8 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
     add={narrowCounts && !focus && !typed} search={searchLine} noMatch={noMatch} />;
   return <View ref={rootRef} style={{ flex: 1, backgroundColor: c.surface0 }} onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}>
     {paneRow
-      ? <ResizableSplit theme={theme} main={list(true)} side={<PrPane ctx={ctx} row={paneRow} width={Math.round(width * paneFraction(width))} onSwitch={k => { markSeen(k); setOpen(k); }} onClose={() => setOpen(null)} />}
-        fraction={undefined} defaultFraction={paneFraction(width)} minSide={360} minMain={380} range={[0.3, 0.75]} onCommit={() => undefined} label={`Resize the ${inbox.noun.one} pane`} testID="follow-up-prs-split" />
+      ? <ResizableSplit theme={theme} main={list(true)} side={<PrPane ctx={ctx} row={paneRow} width={Math.round(width * prPaneFraction(width))} onSwitch={k => { markSeen(k); setOpen(k); }} onClose={() => setOpen(null)} />}
+        fraction={undefined} defaultFraction={prPaneFraction} minSide={360} minMain={380} range={[0.3, 0.75]} onCommit={() => undefined} label={`Resize the ${inbox.noun.one} pane`} testID="follow-up-prs-split" />
       : <View style={{ flex: 1, flexDirection: "row" }}>
         {!empty && <SectionsColumn ctx={ctx} focus={focus} onFocus={setFocus} />}
         {list(false)}
@@ -468,14 +468,8 @@ function PageHeader({ ctx, view, meta, warn, repo, onRepo, deps, selecting, onSe
   const { theme, compact, inbox } = ctx; const c = theme.colors; const t = text(c, compact);
   const noun = inbox.noun.Many;
   const repos = inbox.repos;
-  // The picker steps through All and each repository (a menu comes with custom sections' editor).
-  const nextRepo = () => { const i = repo ? repos.indexOf(repo) : -1; onRepo(i + 1 < repos.length ? repos[i + 1]! : null); };
-  const picker = repos.length > 1 && <Pressable accessibilityRole="button" accessibilityLabel={`Repository: ${repo ?? "All repositories"}`} onPress={nextRepo}
-    style={state => ({ ...focusRing(focused(state), c), flexDirection: "row", alignItems: "center", gap: 6, minHeight: compact ? 44 : 30, paddingHorizontal: 10, borderRadius: 6, borderWidth: 1, borderColor: c.border, backgroundColor: hovered(state) ? c.surface1 : "transparent" })}>
-    <Icon name="Folder" size={13} color={c.foregroundMuted} />
-    <Text style={t.body}>{repo ?? "All repositories"}</Text>
-    <Icon name="ChevronDown" size={12} color={c.foregroundMuted} />
-  </Pressable>;
+  // A menu of All and each repository (invariant 421): a press opens it, only a pick filters.
+  const picker = repos.length > 1 && <RepoMenu theme={theme} compact={compact} value={repo} all="All repositories" choices={repos.map(value => ({ value }))} onPick={onRepo} />;
   const metaText = <Text numberOfLines={1} style={[t.meta, { flexShrink: 1 }, warn ? { color: warnInk(c) } : null]}>{meta}</Text>;
   const sw = <ViewSwitch theme={theme} compact={compact} view={view} onView={deps.onView} />;
   if (compact) return <View style={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: 6, gap: 8 }}>

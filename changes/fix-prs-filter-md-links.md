@@ -1,0 +1,1 @@
+- Pull requests: the repository filter opens a list, the side pane opens at one width however you got there, and bots' links, bold-in-italic text and table headings read as GitHub shows them.

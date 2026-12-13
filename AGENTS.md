@@ -102,7 +102,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Linked items (Linear issues, Slack threads, docs a workspace is about) | `server/linked.ts`, `shared/linked.ts`, `shared/linked-extract.ts`, `shared/linked-display.ts`, `client/linked.tsx`, `client/brand-icons.ts` | [linked-items](docs/linked-items.md) |
 | Overseer, priority ranker, AI jobs, Settings → Agents | `server/overseer.ts`, `server/overseer-prompt.md`, `server/ranker.ts`, `server/priorities.ts`, `server/ai-jobs.ts`, `server/job-guard.ts`, `server/agent-settings.ts`, `shared/overseer.ts`, `shared/ranker.ts`, `shared/priorities.ts`, `shared/agent-settings.ts` | [ai-roles](docs/ai-roles.md) |
 | PR workflow (Graphite or GitHub), PR actions, reviewers, deployments, Send to Paseo; repositories, PR keys and URLs on GitHub and GitLab (`shared/forge.ts`, invariant 334); reading GitLab merge requests (invariant 335); acting on them through glab (invariant 336) | `shared/forge.ts`, `server/gitlab-hosts.ts`, `server/gitlab.ts`, `server/pr-workflow.ts`, `server/github.ts`, `server/github-api.ts`, `shared/poll.ts`, `server/graphite.ts`, `server/pr-actions.ts`, `server/browser-bridge.ts`, `server/reviewer-config.ts`, `server/deployments.ts`, `server/deployment-anchor.ts`, `shared/pr-workflow.ts`, `shared/workflows.ts`, `shared/pr-actions.ts`, `shared/reviewers.ts`, `shared/reviewers-click.ts`, `shared/keep-in-place.ts`, `client/reviewers-button.tsx`, `server/github-setup.ts`, `shared/github-setup.ts`, `server/send-to-paseo.ts`, `shared/send-to-paseo.ts`, `client/send-to-paseo.tsx`, `scripts/send-to-paseo-stub.ts` | [prs](docs/prs.md) |
-| The Pull requests page: every open PR the developer is on, in sections by what each needs, its sidebar row, the pane with the description, row and batch actions without a workspace (`pr_inbox`, `pr_detail`, `pr_batch`, `set_pr_sections`, `pr_send_to_agent`), its keys (invariant 370), its row menu (invariant 371), Undo (invariant 372), Add reviewers in one click and in bulk (invariant 395), Send fix for a tracked PR (invariant 397), custom sections and each card's gear (invariant 375), the pane's facts column (invariant 376), the one PR detail the pane and the workspace PR sheet draw (invariant 377), its search (invariant 379), an approved PR leaving Needs your review (invariant 399) | `shared/pr-inbox.ts`, `server/pr-inbox.ts`, `client/prs.tsx`, `client/pr-detail.tsx`, `shared/avatars.ts`, `server/avatars.ts`, `client/face.tsx` (faces, invariant 393), `shared/pr-subject.ts`, `client/prs-entry.tsx`, `shared/prs-keys.ts`, `shared/pr-menu.ts`, `shared/pr-undo.ts`, `shared/pr-sections.ts`, `shared/reviewer-preset.ts`, `server/pr-send-fix.ts`; reviews written on the description (invariants 384, 385, `pr_review`), boxes on its images and sent reviews read back (invariant 386; `client/image-viewer.tsx`'s drawing mode, `shared/image-fit.ts`): `shared/pr-review.ts`, `server/pr-review.ts`, `client/pr-review.tsx`; the same review on a GitLab merge request as draft notes, Approve there with Undo, and its description images (invariants 409, 410, 411): `server/gitlab-review.ts`, `server/png-box.ts` (a box drawn into a PNG, Node's zlib only) | [prs](docs/prs.md#the-pull-requests-page) |
+| The Pull requests page: every open PR the developer is on, in sections by what each needs, its sidebar row, the pane with the description, row and batch actions without a workspace (`pr_inbox`, `pr_detail`, `pr_batch`, `set_pr_sections`, `pr_send_to_agent`), its keys (invariant 370), its row menu (invariant 371), Undo (invariant 372), Add reviewers in one click and in bulk (invariant 395), Send fix for a tracked PR (invariant 397), custom sections and each card's gear (invariant 375), the pane's facts column (invariant 376), the one PR detail the pane and the workspace PR sheet draw (invariant 377), its search (invariant 379), an approved PR leaving Needs your review (invariant 399) | `shared/pr-inbox.ts`, `server/pr-inbox.ts`, `client/prs.tsx`, `client/repo-menu.tsx` (the page's repository menu, invariant 421), `client/pr-detail.tsx`, `shared/avatars.ts`, `server/avatars.ts`, `client/face.tsx` (faces, invariant 393), `shared/pr-subject.ts`, `client/prs-entry.tsx`, `shared/prs-keys.ts`, `shared/pr-menu.ts`, `shared/pr-undo.ts`, `shared/pr-sections.ts`, `shared/reviewer-preset.ts`, `server/pr-send-fix.ts`; reviews written on the description (invariants 384, 385, `pr_review`), boxes on its images and sent reviews read back (invariant 386; `client/image-viewer.tsx`'s drawing mode, `shared/image-fit.ts`): `shared/pr-review.ts`, `server/pr-review.ts`, `client/pr-review.tsx`; the same review on a GitLab merge request as draft notes, Approve there with Undo, and its description images (invariants 409, 410, 411): `server/gitlab-review.ts`, `server/png-box.ts` (a box drawn into a PNG, Node's zlib only) | [prs](docs/prs.md#the-pull-requests-page) |
 | PR statistics (records, store, sync, the GitHub budget gate, metrics, settings, tools and the page) | `shared/pr-stats-records.ts`, `shared/pr-stats.ts`, `shared/pr-stats-settings.ts`, `shared/pr-stats-page.ts`, `shared/workweek.ts`, `server/pr-stats.ts`, `client/pr-stats-settings.tsx`, `client/pr-stats.tsx`, `server/pr-stats-gate.ts`, `server/pr-stats-store.ts`, `server/pr-stats-sync.ts` | [pr-stats](docs/pr-stats.md) |
 | Outside runs: another plugin's run (Progress first) read-only, its asks and stuck items, answers to it, the run line and bookkeeping turns; the pill rule, the notice and Settings words | `shared/outside-run.ts`, `shared/progress-run.mjs`, `server/outside-runs/index.ts`, `server/outside-runs/progress.ts`, `server/outside-runs/turn-print.ts`, `server/outside-answers.ts`, `scripts/scale-progress.mjs` | [outside-runs](docs/outside-runs.md), [progress](docs/progress.md) (the developer's page) |
 | Agent tools and agent parity; agent requests to install or start outside code (Approve/Decline in Needs you) | `server/mcp.mjs`, `server/rpc-bridge.ts`, `server/approvals.ts`, `shared/approvals.ts`, `server/native-tools.ts`, `server/session-mcp.ts`, `server/agent-mcp.ts`, `server/mcp-registrations.ts`, `server/scopes.ts`, `server/agent-actions.ts`, `server/agent-parity.ts`, `shared/plan-change.ts`, `shared/actor.ts`, `shared/chat.ts` | [rpcs-and-tools](docs/rpcs-and-tools.md) |
@@ -4997,6 +4997,54 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    archived: an agent Paseo unloaded (status `closed`) still gets it, and the send resumes it; an archived (or deleted)
    agent or workspace never does. Before, such a task only came due for the Stop hook's nudge, which needs the agent to
    end a turn, so an idle agent never heard its PR merged. Guarded by `tests/merged-dependency-reaches-agent.test.ts`.
+421. **A chevron opens its list** (`a-chevron-opens-its-list`). A control drawn with a chevron-down opens a list of its
+   choices and says whether it is open (`aria-expanded` / `accessibilityState.expanded`); opening it picks nothing, a
+   pick sets the value and closes the list, and Escape or a click outside closes it unchanged. The Pull requests page's
+   repository filter and its Stats view's repository picker are one component, `RepoMenu` (`client/repo-menu.tsx`):
+   All repositories first where there is one, then each repository, the current one checked. 2026-12-12, the
+   developer: the filter's button "doesn't open the dropdown, but is a buggy mess"; it was a stepper drawn as a menu,
+   each press moving to the next repository. Guarded by `tests/prs-filter-links.test.ts` (the real `RepoMenu`, and a
+   scan of every client chevron-down control) and `scripts/screenshots.mjs --only prs-links`.
+422. **A link holds any words** (`a-link-holds-any-words`). A Markdown link's words run to the `]` that balances its
+   `[` (`linkAt`, `shared/markdown.ts`), so they may hold brackets, an image and line breaks (read as spaces), as review
+   bots write them: `[`, newline, an image (`<img>` or `![]()`), words, newline, `](url)`. An image inside a link is
+   part of the link (its span carries the `url`, `ownImage` is false): RichText draws it as a link-coloured image glyph
+   before the link's words, never a thumbnail or a raw link, its alt shown only when the link has no other words and
+   naming the link for a reader; a card's runs read it as the link. Every surface that renders Markdown (a PR's
+   description, its conversation and review threads, agent text) goes through this one parser (invariant 187). A link
+   across a blank line is not a link, as on GitHub. Emphasis nests the same way (`emphasis`): a marker run is one unit,
+   an opener met inside is matched first, a closer run longer than its opener closes with its leading markers, so
+   `*Made by **Name***` is italic around bold and `***x** y*` bold inside italic, for `*` and `_` alike; nesting past
+   `EMPHASIS_DEPTH` reads as typed and a parse memoises per position, so unclosed markers stay linear. 2026-12-12, the
+   developer on a review bot's comment: the page showed the raw `[`, the image and words, then `](` and the whole URL;
+   the same review found a footer's `*… **Word***` drawn as italic then a raw `*Word***`. A link's image acts as the link:
+   `[![x](img) View the run](url)` opens `url` and is named by its words, never "Open image". Guarded by
+   `tests/prs-filter-links.test.ts` and `scripts/screenshots.mjs --only prs-links`.
+423. **A default split follows its width** (`a-default-split-follows-its-width`). A split's default share is read from
+   its own measured width (`ResizableSplit`'s `defaultFraction` may be a function of it, recomputed as the width
+   changes, until a drag), never a width measured elsewhere or once at mount, and it is continuous in that width. The
+   Pull requests pane is half the page (DESIGN's "default half the window"), growing to the wide pane (its facts
+   column) only while the list keeps 560 px for its titles and row facts, at most 0.7 (`prPaneFraction`, `PR_PANE`,
+   `shared/split.ts`): 560 px at a 1440 window's page (1120), 800 at 1920's (1600), 1120 at 2560's (2240), and never
+   more than a few px of pane for a px of window. 2026-12-12, the live review: in one 1440 window the pane opened at
+   559 px straight away and at 722 px after Stats then List (the old default jumped from 0.5 to 0.65 at 1100 px, the
+   page about 1120 wide); then the first fix's 722 at 1440 cut the list's titles, dropped its row facts and folded the
+   description's table into cards. Guarded by `tests/prs-filter-links.test.ts` and `scripts/screenshots.mjs --only
+   prs-links` (both ways in, one width; 1440, 1920 and 2560).
+424. **A block has content** (`a-block-has-content`). A labelled block in the Pull requests pane (`Block`,
+   `client/pr-detail.tsx`) whose children draw nothing (`drawsSomething`: null, false, undefined and "" at any depth)
+   draws nothing, never a bare head; a block's content is null when empty, never an empty wrapper (the Status lines).
+   2026-12-12, the live review: a PR waiting on the developer's review, with no status line and no Merge when ready,
+   showed STATUS with nothing under it. Guarded by `tests/prs-filter-links.test.ts`.
+430. **A table's head keeps its words** (`a-table-head-keeps-its-words`). A Markdown table drawn as a grid gives each
+   column at least its head's longest word (bold, at the table's font size), each short value (12 characters or
+   fewer, "121 ms") whole and each longer cell's longest word, plus the cell's padding and border, and shares only the
+   rest by its cells' lengths (`columnWidths`, `client/rich-text.tsx`); when the heads' words alone
+   don't fit the width, the rows stack (`head  cell` lines) instead. No head cell breaks inside a word at any width.
+   2026-12-12, the live review at 1920: the description's table drew its last head as "Chang" over "e"; shares came
+   from character counts, so a short column could get fewer px than its bold head word. Guarded by
+   `tests/prs-filter-links.test.ts` (every width 300-1400, three font sizes) and `scripts/screenshots.mjs --only
+   prs-links` (the pane's table at 1440, 1920 and 2560).
 
 ## Bugs
 
