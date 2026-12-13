@@ -2829,7 +2829,7 @@ export default function contribute(server: PluginServerContext) {
   // The page's Retry on a failing job: that job's own pass, now. A job with no pass to run here says when it runs.
   const retryJob = async (job: JobId): Promise<{ ok: boolean; message: string }> => {
     const done = (p: Promise<unknown>) => p.then(() => ({ ok: true, message: "Ran it now." }), error => ({ ok: false, message: error instanceof Error ? error.message : String(error) }));
-    if (job === "pr-check") return done(jobRuns().track("pr-check", () => engine.tick({ background: false }), () => Date.now() + TICK_MS));
+    if (job === "pr-check") return done(jobRuns().track("pr-check", () => engine.nudge(), () => Date.now() + TICK_MS));
     if (job === "summaries") return done(jobRuns().track("summaries", async () => about.background(((await store.snapshot()).workspaces.filter(w => w.enable_tracking && !w.archived).map(w => w.id)))));
     if (job === "ranker" && ranker) return done(jobRuns().track("ranker", () => ranker!.run({ trigger: "manual" })));
     if (job === "open-prs") return done(jobRuns().track("open-prs", async () => (await prInbox()).warm()));

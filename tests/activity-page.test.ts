@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { activityTone, followUpActivity, JOB_IDS, type JobRun } from "../shared/activity-page";
 import { usageStats } from "../shared/usage-stats";
 import { JobRuns } from "../server/job-runs";
-import { tempDir } from "./support/store-temp-dir";
+import { tempDir, trackPersistence } from "./support/store-temp-dir";
 import { readFileSync } from "node:fs";
 import { AGENT_TOOLS } from "../server/agent-actions";
 import { githubUsageView } from "../shared/github-usage";
@@ -57,10 +57,10 @@ test("activity: the headline ranks by impact: a memory pause, then a GitHub limi
 test("activity: the register keeps failing since across a save, and never keeps a URL", async t => {
   const dir = await tempDir(t, "job-runs-");
   let now = NOW;
-  const a = new JobRuns({ dir, now: () => now });
+  const a = trackPersistence(dir, new JobRuns({ dir, now: () => now }));
   a.fail("summaries", new Error("GET https://example.com/x failed\nstack"));
   await a.flush();
-  const b = new JobRuns({ dir, now: () => now }); await b.load();
+  const b = trackPersistence(dir, new JobRuns({ dir, now: () => now })); await b.load();
   const s = b.list().find(j => j.id === "summaries")!;
   assert.equal(s.lastFailedAt, NOW);
   assert.equal(s.failure, "GET a link failed");
