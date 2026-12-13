@@ -143,6 +143,7 @@ A Pull requests page, GitLab merge requests, and one Home for all your Paseo hos
 - An answer an agent found only by reading files or running read-only commands stays its visible reply; Follow-up no longer asks it to sync after that turn.
 - An agent is no longer asked again and again to record an answer on a card it no longer has.
 - When a pull request that a waiting task depends on merges or deploys, the agent that recorded the task gets a message about it, even while it's idle.
+- Setup and What's new no longer freeze Paseo desktop when they open beside Paseo's plugin approval sheet or another Paseo dialog: they wait for it to close, and Follow-up's dialogs never pull focus back from Paseo's.
 
 </details>
 
