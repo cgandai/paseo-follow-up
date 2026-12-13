@@ -268,7 +268,7 @@ export class Updater {
     const now = this.now();
     const events = await readEvents(this.d.directory);
     const channels = { stable: offerVersion("stable", snap), beta: offerVersion("beta", snap) };
-    const base = { version: me.version, installKind: me.installKind, mode, channel, enable_whats_new, channels, checkedAt: snap.okAt, registryError: snap.error,
+    const base = { version: me.version, installKind: me.installKind, mode, modeChosen: !!file.mode, channel, enable_whats_new, channels, checkedAt: snap.okAt, registryError: snap.error,
       nextCheckAt: mode === "off" || me.installKind !== "npm" ? null : (snap.checkedAt ?? now) + CHECK_INTERVAL_MS, pendingNotes: [] as UpdatesView["pendingNotes"], history: historyOf(events) };
     const phase = await this.phase(file, me.version, mode, channel, snap, events, now);
     const dismissed = new Set(file.dismissed ?? []);

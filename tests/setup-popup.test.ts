@@ -32,16 +32,16 @@ const note = (version: string): ReleaseNote => ({ version, date: "2026-11-20", i
 
 test("a first install opens the popup; existing installs, upgrades and settled setups never do", () => {
   assert.equal(setupPopup({ view: view(), closed: false, done: false }), "open");
-  assert.equal(setupPopup({ view: view({ status: "active", step: "setup" }), closed: false, done: false }), "open");
+  assert.equal(setupPopup({ view: view({ status: "active", step: "connect" }), closed: false, done: false }), "open");
   for (const status of ["idle", "done", "skipped"] as const)
     assert.equal(setupPopup({ view: view({ install: "existing", status, show: false, holdsAutoSends: false }), closed: false, done: false }), "none", status);
   assert.equal(setupPopup({ view: undefined, closed: false, done: false }), "none", "nothing decides before the view loads");
 });
 
 test("Close puts the popup away; Home's Finish setup line names where setup stopped", () => {
-  const v = view({ status: "active", step: "setup" });
+  const v = view({ status: "active", step: "connect" });
   assert.equal(setupPopup({ view: v, closed: true, done: false }), "closed");
-  assert.deepEqual(finishSetupLine(v, true), { label: "Finish setup", step: "setup" });
+  assert.deepEqual(finishSetupLine(v, true), { label: "Finish setup", step: "connect" });
   assert.equal(finishSetupLine(v, false), null, "no line while the popup is open");
   assert.equal(finishSetupLine(view({ install: "existing", status: "done", show: false }), true), null, "no line once setup is over");
   assert.equal(SETUP_CLOSED_KEY, "follow-up.setup.closed");
@@ -123,23 +123,23 @@ test("a first install pops the popup on whichever surface mounts first, once", a
 });
 
 test("Close keeps the step and tells the host (every device); Finish setup reopens there; Continue moves through the same RPC", async () => {
-  current = view({ status: "active", step: "setup" }); resetSetupSession(); deviceStorage.set(SETUP_CLOSED_KEY, null as never);
+  current = view({ status: "active", step: "connect" }); resetSetupSession(); deviceStorage.set(SETUP_CLOSED_KEY, null as never);
   // Home: the gate and its Finish setup line on one query cache, as in the app.
   const gate = await mount(createElement(Fragment, null, createElement(SetupGate, { surface: "home", theme, compact: desktop }), createElement(FinishSetupLine, { theme, compact: desktop })));
   const line = gate;
   assert.equal(dialogs(gate), 1);
-  assert.match(progress(gate) ?? "", /^Step 2 of \d+$/, "opens on the saved step");
+  assert.match(progress(gate) ?? "", /^Step 1 of 2$/, "opens on the saved step");
   const before = rpcCalls.filter(c => c.name === "follow.set-onboarding").length;
   await act(async () => { (pressable(gate, "Close")!.props.onPress as () => void)(); }); await tick();
   assert.equal(dialogs(gate), 0, "Close puts it away");
   assert.deepEqual(rpcCalls.filter(c => c.name === "follow.set-onboarding").slice(before).map(c => c.input), [{ action: "close" }], "Close tells the host, and nothing else: setup stays on its step");
-  assert.equal(current.step, "setup");
+  assert.equal(current.step, "connect");
   const open = pressable(line, "Finish setup");
   assert.ok(open, "Home shows Finish setup");
   await act(async () => { (open!.props.onPress as () => void)(); }); await tick();
   assert.equal(dialogs(gate), 1, "Finish setup opens the popup again");
-  assert.match(progress(gate) ?? "", /^Step 2 of \d+$/, "on the step it was left on");
-  // The one step is the last: its moves are Back (to the welcome page) and Finish, both through set-onboarding.
+  assert.match(progress(gate) ?? "", /^Step 1 of 2$/, "on the step it was left on");
+  // Connect moves Back (to the welcome page) and on to Choose, both through set-onboarding.
   await act(async () => { (pressable(gate, "Back")!.props.onPress as () => void)(); }); await tick();
   assert.deepEqual(rpcCalls.filter(c => c.name === "follow.set-onboarding").at(-1)?.input, { action: "step", step: current.step }, "a move is the same set-onboarding step agents send");
   await act(async () => { gate.unmount(); });

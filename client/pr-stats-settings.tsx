@@ -18,7 +18,7 @@ type Row = StatsSettingsView["repos"][number];
 export const PR_STATS_INFO = "PR statistics show who opens PRs and whose PRs wait longest for a first review, from each repository's own GitHub data. Turn them on per repository. They read GitHub slowly in the background, stop whenever GitHub's limit drops under 40% so your agents and PR checks come first, and stay on this machine.";
 
 /**
- * Settings → Following → PR statistics: one switch per repository Follow-up knows. Turning one on opens the opt-in
+ * Settings → Pull requests → PR statistics: one switch per repository Follow-up knows. Turning one on opens the opt-in
  * sheet (the estimate first, `OptInSheet`); turning one off asks in place, with keeping the data as the default and
  * deleting it as the quiet extra. Options per repository (window, team, hidden people) fold under it; the clock and
  * GitHub share are host-wide.
@@ -77,7 +77,7 @@ export function PrStatsSettings({ theme, compact, onPage = false }: { theme: The
       {withStats.length > 0 && !onPage && openStatsPage && <SettingsCard><SettingsAction label="PR stats" hint="Who opens PRs and whose PRs wait longest, per repository." actionLabel="Open PR stats" onPress={() => openStatsPage?.()} /></SettingsCard>}
       {withStats.length > 0 && <Text style={[t.meta, { marginTop: 4, paddingHorizontal: compact ? 6 : 5 }]}>All repositories</Text>}
       {withStats.length > 0 && <SettingsCard>
-        <SettingsSelect label="GitHub share for stats" hint="At most this much of GitHub's hourly limit in any hour; stats always stop under 40% left." value={String(Math.round(data.settings.slice * 100))} disabled={change.isPending}
+        <SettingsSelect label="Most of GitHub's hourly limit stats may use" hint="At most this much of GitHub's hourly limit in any hour; stats always stop under 40% left." value={String(Math.round(data.settings.slice * 100))} disabled={change.isPending}
           options={["1", "2", "5", "10"].map(v => ({ value: v, label: `${v}%` }))} onValueChange={v => change.mutate({ slice: Number(v) / 100, toast: `Stats may use ${v}% of GitHub's limit` })} />
         <SettingsSelect<"calendar" | "working"> label="Clock" hint={`Working hours use one schedule for everyone: ${hoursWords(data.hours)}, ${data.timeZone}.`} value={data.settings.clock} disabled={change.isPending}
           options={[{ value: "calendar", label: "Calendar time" }, { value: "working", label: "Working hours" }]} onValueChange={v => change.mutate({ clock: v, toast: v === "working" ? "Stats count working hours" : "Stats count calendar time" })} />

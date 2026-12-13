@@ -11,16 +11,18 @@ import { GITHUB_ADDS, GITHUB_CLI_URL, GITHUB_LOGIN_COMMAND } from "./github-setu
  */
 
 /**
- * Setup is a welcome page and one step (2.7, `setup-asks-only-what-must-be-chosen`): what Follow-up needs to work
- * (GitHub signed in, a provider) and the choices that change the developer's chats or spend their model usage, each
- * with its cost in plain words. Everything else (shipping, reviewers, updates, models, where it shows) stays in
- * Settings, and the step says where.
+ * Setup is three pages, each with one job (2.9, `setup-pages-one-job-each`, invariant 435): the welcome page (what
+ * Follow-up is and what it adds), Connect (what it needs: GitHub, GitLab, the agent providers) and Choose (what it may
+ * do on its own, each with its cost), then the done page. Everything else stays in Settings, with good defaults.
  */
-export const ONBOARDING_STEPS = ["intro", "setup"] as const;
+export const ONBOARDING_STEPS = ["intro", "connect", "choose"] as const;
 export type OnboardingStep = typeof ONBOARDING_STEPS[number];
-/** The steps 2.6 and earlier saved: all of them read as the one step, so a setup left mid-way resumes there. */
-export const LEGACY_STEPS = ["checks", "defaults", "shipping", "reviewers", "updates", "helpers", "tour"] as const;
-const readStep = (v: unknown) => typeof v === "string" && (LEGACY_STEPS as readonly string[]).includes(v) ? "setup" : v;
+/**
+ * The steps older setups saved: 2.6's seven and 2.7-2.8's one step ("setup") read as Connect, the first page after the
+ * welcome, so a setup left mid-way resumes there.
+ */
+export const LEGACY_STEPS = ["setup", "checks", "defaults", "shipping", "reviewers", "updates", "helpers", "tour"] as const;
+const readStep = (v: unknown) => typeof v === "string" && (LEGACY_STEPS as readonly string[]).includes(v) ? "connect" : v;
 /** A step as saved or asked for: an older step name means the one step. */
 export const stepSchema = z.preprocess(readStep, z.enum(ONBOARDING_STEPS));
 export const isStep = (v: unknown): v is OnboardingStep => typeof v === "string" && (ONBOARDING_STEPS as readonly string[]).includes(v);
@@ -121,12 +123,12 @@ export function offerVisible(file: OnboardingFile, now: number): boolean {
  * says and does for where setup stands. `resume` opens the flow where it was left instead of from the top.
  */
 export type SetupEntry = { label: string; hint: string; line: string; action: string; resume: boolean };
-const SETUP_WHAT = "Checks GitHub (optional) and your agents, and asks what Follow-up may do on its own and in your chats. About two minutes.";
+const SETUP_WHAT = "Says what Follow-up adds, checks GitHub and your agents, and asks what it may do on its own. About two minutes.";
 export function setupEntry(view: Pick<OnboardingView, "status" | "step"> | null | undefined): SetupEntry {
   const label = "Set up Follow-up again";
   switch (view?.status) {
     case "new": case "active": return { label: "Continue setup", hint: `In progress. ${SETUP_WHAT}`, line: "In progress", action: "Continue", resume: true };
-    case "done": return { label, hint: "Recheck GitHub and your agents, or change what Follow-up does on its own and in your chats.", line: "Finished. Run it again any time", action: "Open setup", resume: false };
+    case "done": return { label, hint: "Recheck GitHub and your agents, or change what Follow-up does on its own.", line: "Finished. Run it again any time", action: "Open setup", resume: false };
     case "skipped": return { label, hint: `Skipped. ${SETUP_WHAT}`, line: "Skipped. About two minutes", action: "Open setup", resume: false };
     default: return { label, hint: SETUP_WHAT, line: "About two minutes", action: "Open setup", resume: false };
   }
@@ -204,11 +206,24 @@ export function classifyGhError(error: unknown): GhResult {
 export function ghCheck(r: GhResult): Check {
   const label = "GitHub";
   if ("login" in r) return { id: "gh", label, state: "ok", detail: r.login ? `Signed in as ${r.login}` : "Signed in", fix: null };
-  // Optional (works-without-github): never a failure. Without it, everything but GitHub's own parts works.
-  const optional = `Optional: everything else works without it. Adds ${GITHUB_ADDS}.`;
+  // Never a failure (works-without-github): without it, everything but GitHub's own parts works. Said as what it's for.
+  const optional = `Needed for pull requests on GitHub: ${GITHUB_ADDS}. Everything else works without it.`;
   if (r.error === "missing") return { id: "gh", label, state: "off", detail: `The GitHub CLI isn't installed. ${optional}`, fix: fix("To turn it on, install the GitHub CLI on the computer running Paseo, then sign in there. Follow-up picks it up on its own.", GITHUB_LOGIN_COMMAND, null, GITHUB_CLI_URL) };
   if (r.error === "signed-out") return { id: "gh", label, state: "off", detail: `The GitHub CLI isn't signed in. ${optional}`, fix: fix("To turn it on, sign in on the computer running Paseo. Follow-up picks it up on its own.", GITHUB_LOGIN_COMMAND) };
   return { id: "gh", label, state: "warn", detail: `Couldn't reach GitHub${r.message ? `: ${r.message}` : "."}`, fix: fix("Check that computer's network, then check again.") };
+}
+
+/** `glab auth status` on the daemon host: signed in to some GitLab, or why it is off (optional; never a failure). */
+export type GlabResult = { signedIn: true } | { error: "missing" | "signed-out" };
+export const GLAB_CLI_URL = "https://gitlab.com/gitlab-org/cli";
+export const GLAB_LOGIN_COMMAND = "glab auth login";
+/** GitLab's row (invariant 435): it says only what glab adds. A GitHub-only developer reads one quiet off row. */
+export function glabCheck(r: GlabResult): Check {
+  const label = "GitLab";
+  if ("signedIn" in r) return { id: "glab", label, state: "ok", detail: "Signed in. Follow-up follows your merge requests on GitLab.", fix: null };
+  const only = "Only for merge requests on GitLab; skip it if you don't use GitLab.";
+  if (r.error === "missing") return { id: "glab", label, state: "off", detail: `The GitLab CLI (glab) isn't installed. ${only}`, fix: fix("To turn it on, install glab on the computer running Paseo, then sign in there. Follow-up picks it up on its own.", GLAB_LOGIN_COMMAND, null, GLAB_CLI_URL) };
+  return { id: "glab", label, state: "off", detail: `The GitLab CLI (glab) isn't signed in. ${only}`, fix: fix("To turn it on, sign in on the computer running Paseo. Follow-up picks it up on its own.", GLAB_LOGIN_COMMAND) };
 }
 
 export type ProviderInfo = { id: string; label: string; available: boolean; reason: string | null; base?: string };
@@ -236,7 +251,7 @@ const nameOf = (catalog: { providers: ProviderInfo[] }, id: string) => providerN
  * one that's ready, preferring Claude, then Codex, then the catalog's order.
  */
 export function providerChecks(catalog: { providers: ProviderInfo[]; error: string | null } | null, use: ProviderUse): Check[] {
-  if (!catalog || (catalog.error && !catalog.providers.length)) return [{ id: "providers", label: "Helper agents", state: "warn", detail: catalog?.error ?? "Couldn't read Paseo's providers.", fix: fix("Check again in a moment.") }];
+  if (!catalog || (catalog.error && !catalog.providers.length)) return [{ id: "providers", label: "Agent providers", state: "warn", detail: catalog?.error ?? "Couldn't read Paseo's providers.", fix: fix("Check again in a moment.") }];
   const ready = catalog.providers.filter(p => p.available).map(p => p.id).sort((x, y) => rank(x) - rank(y));
   // A custom provider is guarded as the provider it extends (provider-kind-from-extends).
   const guardedProvider = (id: string) => isGuarded(catalog.providers.find(p => p.id === id)?.base ?? id);
@@ -249,8 +264,8 @@ export function providerChecks(catalog: { providers: ProviderInfo[]; error: stri
     const p = catalog.providers.find(x => x.id === id);
     const label = nameOf(catalog, id);
     const users = use[id] ?? [];
-    const usedBy = users.length ? `Used by ${joinNames(users)}.` : "Not used by any helper right now.";
-    if (p?.available) { rows.push({ id: `provider-${id}`, label, state: "ok", detail: `Available. ${usedBy}`, fix: null }); continue; }
+    const usedBy = users.length ? `Follow-up's own small jobs run on it: ${joinNames(users)}.` : "Follow-up's own jobs don't use it right now.";
+    if (p?.available) { rows.push({ id: `provider-${id}`, label, state: "ok", detail: `Ready. ${usedBy}`, fix: null }); continue; }
     if (p?.reason === "Still loading") { rows.push({ id: `provider-${id}`, label, state: "pending", detail: "Paseo is still checking this provider.", fix: fix("Check again in a few seconds.") }); continue; }
     // Installed but not answering yet (a slow start, a timeout): not missing. Never "no provider", never optional.
     if (p && unsettled(p)) { rows.push({ id: `provider-${id}`, label, state: "pending", detail: `Paseo couldn't reach it yet${p.reason ? ` (${p.reason})` : ""}.`, fix: fix("Check again in a moment. If it stays, check it in Paseo's settings.") }); continue; }
@@ -258,7 +273,7 @@ export function providerChecks(catalog: { providers: ProviderInfo[]; error: stri
     const why = p?.reason ? sentenceStart(p.reason) : p ? "Not available" : "Paseo doesn't have it";
     // No provider at all: the one "Agents" row says what to set up, so no provider gets a row of its own (never a second alarm).
     if (!ready.length && !pendingAny) continue;
-    if (!users.length) { rows.push({ id: `provider-${id}`, label, state: "off", detail: `${why}. Optional: no helper uses it.`, fix: null }); continue; }
+    if (!users.length) { rows.push({ id: `provider-${id}`, label, state: "off", detail: `${why}. Optional: none of Follow-up's own jobs use it.`, fix: null }); continue; }
     const setup = PROVIDER_FIX[id] ?? { text: `Set up ${label} on the computer running Paseo, then check again.`, command: null };
     // A job that runs only where it can have no tools (AI priority) never moves to a provider that can't promise that.
     const guarded = users.filter(u => GUARDED_TITLES.includes(u));
@@ -269,12 +284,12 @@ export function providerChecks(catalog: { providers: ProviderInfo[]; error: stri
     if (!movable.length && ready.length && !ready.some(guardedProvider)) continue;
     const switchable = guarded.length && other && !guardedProvider(other) ? movable : users;
     rows.push({ id: `provider-${id}`, label, state: "fail", detail: `${why}. ${sentenceStart(joinNames(users))} won't run until it is.`,
-      fix: other && switchable.length ? fix(`${setup.text} Or switch ${switchable.length === users.length ? "those helpers" : joinNames(switchable)} to ${nameOf(catalog, other)} in Settings → Agents.`, setup.command, "agents") : fix(setup.text, setup.command) });
+      fix: other && switchable.length ? fix(`${setup.text} Or switch ${switchable.length === users.length ? "those jobs" : joinNames(switchable)} to ${nameOf(catalog, other)} in Settings → Agents.`, setup.command, "agents") : fix(setup.text, setup.command) });
   }
   // A provider Paseo is still loading isn't missing: the rows say "still checking" and the step checks again.
   if (rows.some(r => r.state === "pending")) return rows;
   // None at all: Paseo itself has nothing to run agents on yet. Said as the next step, not as a failure of Follow-up.
-  if (!ready.length) rows.unshift({ id: "providers", label: "Agents", state: "warn", detail: "Paseo has no agent provider set up yet, so there are no agents to follow and the helper agents can't run.", fix: fix("Set one up in Paseo's settings (Claude Code, Codex or any other provider Paseo runs), then check again.") });
+  if (!ready.length) rows.unshift({ id: "providers", label: "Agents", state: "warn", detail: "Paseo has no agent provider set up yet, so there are no agents to follow and Follow-up's own jobs can't run.", fix: fix("Set one up in Paseo's settings (Claude Code, Codex or any other provider Paseo runs), then check again.") });
   return rows;
 }
 const GUARDED_TITLES = (Object.keys(ROLE_INFO) as AgentRole[]).filter(needsGuard).map(r => ROLE_INFO[r].title);
@@ -290,6 +305,13 @@ export type ToolsInput = {
   codexHooksOff?: readonly string[];
 };
 /** Whether Follow-up's tools reach agents: through Paseo's MCP, or a small bridge per agent; and its hooks. */
+/**
+ * The rows setup's Connect page shows (invariant 435): everything but the agent tools row unless the tools actually
+ * fail. Tools served through the fallback process work, so on that page they're no note; Settings and the docs still
+ * say it.
+ */
+export const setupChecks = (checks: readonly Check[]): Check[] => checks.filter(c => c.id !== "tools" || c.state === "fail");
+
 export function toolsCheck({ config, nativeAgents, hookError, codexHooksOff = [] }: ToolsInput): Check[] {
   const codex = codexHooksOff.length ? [codexHooksRow] : [];
   const label = "Agent tools";
@@ -324,9 +346,11 @@ export function checksSummary(checks: readonly Check[]): { state: CheckState; li
   const warns = checks.filter(c => c.state === "warn").length;
   if (checks.some(c => c.id === "providers")) return { state: "warn", line: "Set up an agent provider in Paseo to start" };
   if (fails) return { state: "fail", line: warns ? `${fails} to fix, ${warns} to look at` : `${fails} thing${fails === 1 ? "" : "s"} to fix` };
-  if (warns) return { state: "warn", line: `Ready, with ${warns} note${warns === 1 ? "" : "s"}` };
-  if (checks.some(c => c.state === "pending")) return { state: "pending", line: "Ready so far" };
-  return { state: "ok", line: "All set" };
+  // GitHub off is never a failure (works-without-github), but the line says what it means: never "All set" without it.
+  const gh = checks.some(c => c.id === "gh" && c.state === "off") ? "GitHub isn't signed in: pull requests won't be followed" : null;
+  if (warns) return { state: "warn", line: `Ready, with ${warns} note${warns === 1 ? "" : "s"}${gh ? `. ${gh}` : ""}` };
+  if (checks.some(c => c.state === "pending")) return { state: "pending", line: gh ?? "Ready so far" };
+  return { state: "ok", line: gh ?? "All set" };
 }
 
 // ---------- choices ----------
@@ -340,22 +364,19 @@ export const CHOICE_WRITES = {
   autoSendDefault: { rpc: "follow.set-follow-settings", field: "enable_auto_sends_default" },
   autoSendWorkspace: { rpc: "follow.set-follow-settings", field: "workspace.enable_auto_sends" },
   summaries: { settings: "display", field: "enable_summaries" },
-  ranker: { settings: "display", field: "enable_ranker" },
-  chatCards: { settings: "display", field: "enable_chat_cards" },
-  composerPill: { settings: "display", field: "enable_composer_pill" },
   briefNudge: { settings: "display", field: "enable_brief_nudge" },
   trustBypass: { settings: "display", field: "enable_trust_bypass" },
+  questionMode: { settings: "questions", field: "mode" },
+  updates: { rpc: "follow.set-updates", field: "mode" },
 } as const;
 
 /**
- * A fresh install's setup is its consent to automatic updates: finishing or skipping setup saves Install automatically
- * (when nothing was chosen yet), and the step says so with a link to Settings → General. An existing install never
- * gets this: its default stays Tell me.
+ * Setup's Updates row (invariant 435) shows the mode updates run in now: a saved choice, or the install's default (a
+ * fresh install installs automatically, `defaultMode` in index.server.ts). Changing it saves through set-updates at
+ * once; Finish saves what the row shows when nothing was saved yet, so the choice is on record. Skip and Close save
+ * nothing: the default keeps applying, never a silent write.
  */
-export function updatesConsent(input: { install: InstallKind; settled: boolean; action: OnboardingAction }): boolean {
-  if (input.install !== "fresh" || input.settled) return false;
-  return input.action === "skip" || input.action === "finish";
-}
+export const finishSavesUpdates = (view: { modeChosen?: boolean } | null | undefined): boolean => !!view && !view.modeChosen;
 
 type FollowRow = { id: string; enable_tracking: boolean; enable_auto_sends: boolean; optedOut: boolean };
 /**

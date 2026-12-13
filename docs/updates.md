@@ -30,8 +30,10 @@ Updates part of Settings → General (`UpdatesSections` in `client/updates.tsx`)
 
 ## Defaults and modes
 
-- A fresh install defaults to Install automatically. Setup's Updates step pre-selects it, and `updatesConsent` in
-  `shared/onboarding.ts` saves it when the step is passed or setup is skipped.
+- A fresh install defaults to Install automatically. Setup's Choose page shows the mode in effect (Install
+  automatically or Tell me first), and Finish saves what it shows through `follow.set-updates` only when no mode is
+  saved yet (`finishSavesUpdates`; the updates view's `modeChosen`). Skip and Close save nothing, so the default keeps
+  applying.
 - An existing install defaults to Tell me, and its setup never writes a mode it didn't pick.
 - Off means no scheduled checks and no check when Settings opens. Check now still works.
 - Home's available-update line follows `update-notice-every-stable`: major, minor and patch releases count;

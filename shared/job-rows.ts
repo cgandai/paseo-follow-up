@@ -4,11 +4,9 @@ import { guardAction } from "./provider-support";
 import { NEW_NAME } from "./new-name";
 
 /**
- * One job row, as both setup's step and Settings → Agents show it (client/job-rows.tsx renders it).
- * Everything a row says comes from here, so the two surfaces can't drift apart (tests/job-rows.test.ts).
+ * One job row, as Settings → Agents shows it (client/job-rows.tsx renders it).
+ * Everything a row says comes from here (tests/job-rows.test.ts).
  */
-/** Setup shows only the jobs that run on their own and spend model usage (setup-asks-only-what-must-be-chosen). */
-export const SETUP_JOBS: readonly AgentRole[] = ["about", "ranker"];
 export const SETTINGS_ORDER: readonly AgentRole[] = ["about", "overseer", "dispatch", "recovery", "ranker"];
 
 type RoleView = AgentSettingsView["roles"][number];

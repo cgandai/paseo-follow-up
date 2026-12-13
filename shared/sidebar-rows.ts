@@ -16,7 +16,7 @@ export const ROW_ICONS = { catchUp: "Layers", dispatch: NEW_ICON, prs: "GitPullR
  * tests/sidebar-rows.test.ts. Dispatch's and Pull requests' rows also follow their feature's switch.
  */
 export const SIDEBAR_CARD_ROWS = [
-  { id: "follow-up-overview", field: "showSidebar" },
+  { id: "follow-up-overview", field: "enable_follow_up_sidebar_row" },
   { id: "catch-up", field: "enable_catch_up_sidebar_row" },
   { id: "new", field: "enable_new_sidebar_row" },
   { id: "prs", field: "enable_prs_sidebar_row" },
@@ -29,7 +29,7 @@ export const SIDEBAR_CARD_ROWS = [
  */
 export const MARKED_ROWS = SIDEBAR_CARD_ROWS.map(r => r.id).filter(id => id !== "follow-up-overview");
 
-/** Settings → Following → Pull requests' pointer to its row's switch (one switch per row, invariant 332). */
+/** Settings → Pull requests' pointer to its row's switch (one switch per row, invariant 332). */
 export const PRS_ROW_POINTER = "Its sidebar row, with Follow-up's other rows, is in Settings → Chats & display → In the sidebar.";
 
 /** Paseo's Settings → Sidebar lists plugin rows by title alone; the title names whose row it is. */
