@@ -6,8 +6,8 @@ What changed in each version of Follow-up, newest first. Follow-up shows "What's
 
 A Pull requests page, GitLab merge requests, and one Home for all your Paseo hosts.
 
-- **A Pull requests page.** Every open PR you're on, sorted by what it needs from you, with its description, conversation and files beside the list. Approve, merge or add reviewers for one or many at once; Send fix hands fixes to the agent.
-- **Review from the page.** Comment on the description or draw a box on one of its images, then send it all as one review.
+- **A Pull requests page.** Every open PR you're on, sorted by what it needs from you, with its description, conversation and files beside it. Approve, merge or add reviewers in bulk, send fixes to the agent, or comment as one review.
+- **Setup in a few clear pages,** each saying what it adds, what it needs and what it may do on its own. Every setting says what it changes, and Pull requests have their own Settings category.
 - **GitLab merge requests** work like pull requests: pipelines, approvals and discussions show up, failures go back to the agent, and the Pull requests page lists them.
 - **Several Paseo hosts, one Home.** Home, Catch up, the sidebar and every Needs-you count are one list across your hosts.
 - **The Overseer is now the Assistant.** It has a message for your day and can connect your tools for you. Compass is now Sources.
@@ -118,6 +118,14 @@ A Pull requests page, GitLab merge requests, and one Home for all your Paseo hos
 - A key set to None isn't listed there until you pick one in Follow-up's Keyboard settings, and New is listed only while Dispatch is on.
 - On Paseo 0.20, the Search key (Ctrl/Cmd+Shift+K) wins over the file editor's delete line. Change it in Paseo's Settings → Shortcuts.
 - Catch up, Dispatch and Pull requests in Paseo's sidebar carry Follow-up's mark, so you can tell them from Paseo's own rows.
+
+### Setup and Settings
+
+- Setup is three short pages: what Follow-up adds to your agents, chats and pull requests, what it needs (GitHub, GitLab, your agents), and what it may do on its own, each with its cost.
+- Skip setup on any screen, phone included; skipping saves nothing. Updates are an explicit choice in setup.
+- Prompt approvals for agents in Bypass or Full access start off on a new install, and setup asks about them.
+- Settings has a Pull requests category with shipping, reviewer lists and stats. Agents gains With your agents, and General gains What Follow-up changes.
+- Changing auto-send asks whether to apply it to the workspaces you follow now.
 
 ### The new workspace view (beta)
 
