@@ -383,9 +383,11 @@ function requests(clause: string): boolean {
   const [, verb, rest] = m;
   if (PARTICLE[verb] && !PARTICLE[verb].test(rest)) return false;
   // The verb's object, past particles, articles and counts: "spin up agents", "start a new workspace", "kick them off".
-  const object = rest.trim().split(/[\s,:]+/).find(w => !/^(up|off|on|a|an|the|new|some|more|another|\d+|two|three|separate|fresh|working)$/.test(w)) ?? "";
+  // One object for every kind of key: a word split at spaces and commas, its edge colons trimmed, so a link's own
+  // "://" stays whole. A key or a link later in the clause ("start the tests for #12") is not the object.
+  const object = rest.trim().split(/[\s,]+/).map(w => w.replace(/^:+|:+$/g, "")).find(w => w && !/^(up|off|on|a|an|the|new|some|more|another|\d+|two|three|separate|fresh|working)$/.test(w)) ?? "";
   if (WORKSPACE.test(object)) return true;
-  return STRONG.has(verb) && (linearKeyMatches(object, { anyCase: true }).length > 0 || workRefs([rest.trim().split(/[\s,]+/).find(w => /[/#]/.test(w)) ?? ""]).length > 0 || ANAPHOR.test(object) || object === "work");
+  return STRONG.has(verb) && (linearKeyMatches(object, { anyCase: true }).length > 0 || workRefs([object]).length > 0 || ANAPHOR.test(object) || object === "work");
 }
 
 /** Keys named in clauses that say no ("not ACME-14", "skip ACME-14", "don't start ACME-14"). */

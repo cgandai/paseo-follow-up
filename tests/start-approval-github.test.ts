@@ -47,3 +47,13 @@ test("417: Linear keys work as before", () => {
   const a = startApproval("start them", "I'd start ACME-41 and ACME-42.", ["ACME"]);
   assert.ok(a && approvalCovers(a, "ACME-41") && approvalCovers(a, "acme-42") && !approvalCovers(a, "ACME-43"));
 });
+
+test("417: a GitHub reference approves only as the verb's object, as a Linear key does", () => {
+  for (const message of ["start https://github.com/example/app/pull/12", "start example/app#12", "start: example/app#12", "please start #12"]) {
+    assert.ok(startApproval(message, "", []), message);
+  }
+  // The object here is "the tests", not the PR: no approval, as "start the tests for ACME-12" in the corpus.
+  for (const message of ["start the tests for https://github.com/example/app/pull/12", "start the tests for example/app#12", "kick off the checks on #12"]) {
+    assert.equal(startApproval(message, "", []), null, message);
+  }
+});
