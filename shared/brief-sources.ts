@@ -21,7 +21,9 @@ import { isWriteShaped, SOURCE_HOSTS, type SourceHost } from "./source-hosts";
 /** `listed` (the agent reader): false while no turn has looked at the server's tools yet; turning it on lists it. */
 export type Upstream = { host?: SourceHost; connector?: boolean; listed?: boolean; name: string; enabled: boolean; connected: boolean; authenticated: boolean; oauth: boolean; quarantined: boolean; action: string | null; summary: string | null; tools: number };
 /** A read-only tool, from `mcpproxy tools list --risk read -o json` or the agent reader's listing: its inputs, and (for Ask's planner and its argument check) each input's type and description. */
-export type ReadTool = { server: string; name: string; description: string; props: string[]; required: string[]; params?: Record<string, { type: string | null; description: string }> };
+export type ReadTool = { server: string; name: string; description: string; props: string[]; required: string[]; params?: Record<string, ToolParam> };
+/** One input of a read tool: its JSON type, an array's item type, the values it allows (shared/tool-args.ts shapes and checks a call by these). */
+export type ToolParam = { type: string | null; description: string; items?: string | null; enum?: (string | number | boolean)[] };
 
 const str = (v: unknown) => typeof v === "string" ? v : null;
 const list = (text: string): unknown[] => {
@@ -56,8 +58,11 @@ export function parseReadTools(text: string): ReadTool[] {
     const name = raw.startsWith(`${server}:`) ? raw.slice(server.length + 1) : raw.startsWith(`${server}__`) ? raw.slice(server.length + 2) : raw;
     const schema = (o.schema ?? o.inputSchema ?? {}) as { properties?: Record<string, unknown>; required?: unknown };
     const params = Object.fromEntries(Object.entries(schema.properties ?? {}).map(([k, v]) => {
-      const p = (v ?? {}) as { type?: unknown; description?: unknown };
-      return [k, { type: typeof p.type === "string" ? p.type : null, description: (str(p.description) ?? "").slice(0, 200) }];
+      const p = (v ?? {}) as { type?: unknown; description?: unknown; items?: { type?: unknown }; enum?: unknown };
+      const items = typeof p.items?.type === "string" ? p.items.type : null;
+      const allowed = Array.isArray(p.enum) ? p.enum.filter((e): e is string | number | boolean => ["string", "number", "boolean"].includes(typeof e)).slice(0, 50) : [];
+      const param: ToolParam = { type: typeof p.type === "string" ? p.type : null, description: (str(p.description) ?? "").slice(0, 200), ...(items ? { items } : {}), ...(allowed.length ? { enum: allowed } : {}) };
+      return [k, param];
     }));
     out.push({ server, name, description: (str(o.description) ?? "").slice(0, 1200), props: Object.keys(schema.properties ?? {}), required: Array.isArray(schema.required) ? schema.required.filter((r): r is string => typeof r === "string") : [], params });
   }
@@ -183,7 +188,7 @@ export function selfIdFrom(tools: readonly ReadTool[]): string | null {
   return null;
 }
 
-/** Only the inputs a tool takes: a recipe's call carries what that tool's schema has, nothing else. */
+/** Only the inputs a tool takes (names only; a read's arguments are shaped to the whole schema by shapeArgs, shared/tool-args.ts). */
 export function fitArgs(props: readonly string[], args: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(args).filter(([k, v]) => props.includes(k) && v !== undefined));
 }

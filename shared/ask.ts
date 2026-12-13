@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { ReadTool } from "./brief-sources";
+import { argProblem } from "./tool-args";
 
 /**
  * Ask for unknown sources (docs/morning-brief.md#ask): a server mcpproxy has that no recipe fits can still feed the
@@ -50,14 +51,6 @@ export const askItemsReplySchema = z.object({
 export const askItemSchema = z.object({ title: z.string(), why: z.string(), url: z.string().nullable(), due: z.string().nullable() });
 export const askCallSchema = z.object({ tool: z.string(), args: z.record(z.string(), z.unknown()) });
 
-const TYPE_OK: Record<string, (v: unknown) => boolean> = {
-  string: v => typeof v === "string",
-  number: v => typeof v === "number" && Number.isFinite(v),
-  integer: v => typeof v === "number" && Number.isInteger(v),
-  boolean: v => typeof v === "boolean",
-  array: v => Array.isArray(v),
-  object: v => !!v && typeof v === "object" && !Array.isArray(v),
-};
 
 /**
  * A proposed read, checked: the tool is one of this server's read tools, every argument is one its schema takes (of
@@ -69,8 +62,8 @@ export function validateCall(tools: readonly ReadTool[], call: { tool: string; a
   if (!tool) return { ok: false, error: `${call.tool} isn't one of the server's read tools` };
   for (const [k, v] of Object.entries(call.args)) {
     if (!tool.props.includes(k)) return { ok: false, error: `${tool.name} takes no input ${k}` };
-    const type = tool.params?.[k]?.type;
-    if (type && TYPE_OK[type] && !TYPE_OK[type](v)) return { ok: false, error: `${tool.name}'s ${k} must be a ${type}` };
+    const problem = argProblem(tool, k, v);
+    if (problem) return { ok: false, error: problem };
     if (typeof v === "string" && v.length > ASK.argChars) return { ok: false, error: `${tool.name}'s ${k} is too long` };
     if (v !== null && typeof v === "object" && JSON.stringify(v).length > ASK.argChars * 4) return { ok: false, error: `${tool.name}'s ${k} is too long` };
   }

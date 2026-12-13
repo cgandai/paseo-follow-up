@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { openLinkQuietly } from "./open-link";
-import { ActivityIndicator, View } from "react-native";
+import { ActivityIndicator, Platform, View } from "react-native";
 import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, SettingsSection, SettingsSelect, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -160,7 +160,7 @@ function Line({ icon, tone, text: line, theme, compact }: { icon: string; tone: 
   const t = text(theme.colors, compact);
   return <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 6 }}>
     <View style={{ paddingTop: compact ? 4 : 3 }}><Icon name={icon} size={12} color={tone} /></View>
-    <Text style={[t.meta, { color: tone, flex: 1 }]}>{line}</Text>
+    <Text style={[t.meta, { color: tone, flex: 1, minWidth: 0 }, Platform.OS === "web" ? { overflowWrap: "anywhere", wordBreak: "break-word" } as object : null]}>{line}</Text>
   </View>;
 }
 
