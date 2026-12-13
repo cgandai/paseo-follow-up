@@ -1,7 +1,7 @@
 // Syntax highlighting and word-level changes for a PR file's patch (invariant 434, `pr-files-tree-and-highlight`).
 //
 // This module runs in the worker only: `follow.pr-patch` tokenizes the patch it read and sends each drawn line's runs
-// (`marks`) and changed range (`changed`) beside the patch, so the client draws colours from a short string and ships
+// (`marks`) and changed ranges (`changed`) beside the patch, so the client draws colours from a short string and ships
 // no grammar. `tests/pr-files-tree.test.ts` fails when a client file imports it.
 //
 // It is a small lexer, not a parser: per language a set of comment, string and keyword rules, read line by line with
@@ -223,8 +223,8 @@ export function tokenizeLine(text: string, lang: Lang, state: State): { runs: Ru
   return { runs: out.runs, state: st };
 }
 
-/** Runs as the wire carries them: `k6 _1 f4` (a kind and a length per run). */
-export const encodeRuns = (runs: Run[]): string => runs.map(r => `${r.kind}${r.length}`).join(" ");
+/** Runs as the wire carries them: `k6_1f4` (a kind letter, then its length, per run). */
+export const encodeRuns = (runs: Run[]): string => runs.map(r => `${r.kind}${r.length}`).join("");
 
 /**
  * Each drawn line's runs (`patchLines`' lines, in order): hunk and note lines are empty. Old and new sides keep their

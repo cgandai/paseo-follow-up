@@ -55,7 +55,7 @@ test("files view: a Display field, list unless it reads tree (invariant 7)", () 
   assert.equal(displayPreferences.schema.safeParse({ prs_files_view: "grid" }).success, false);
 });
 
-const runsOf = (s: string) => s.split(" ").filter(Boolean).map(r => [r[0], Number(r.slice(1))] as const);
+const runsOf = (s: string) => [...s.matchAll(/([a-z_])(\d+)/g)].map(m => [m[1]!, Number(m[2])] as const);
 const painted = (text: string, enc: string) => { let at = 0; return runsOf(enc).map(([k, l]) => { const part = text.slice(at, at + l); at += l; return `${k}:${part}`; }).filter(p => !p.startsWith("_:") && !p.startsWith("p:")); };
 
 test("highlight: languages by name and extension; unknown stays plain", () => {
