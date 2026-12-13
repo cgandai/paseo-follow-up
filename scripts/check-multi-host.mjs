@@ -70,9 +70,36 @@ const hosts = {};
 const summary = { mode, followUp: withFollowUp, paseo: null, hosts: {}, steps: [] };
 let browser;
 
+/**
+ * The plugins this daemon run is still starting: Paseo compiles every directory plugin (client and server bundles, no
+ * cache) and starts it before it writes `listen` to paseo.pid, and the CLI answers DAEMON_NOT_READY until then.
+ * 2026-12-13: Follow-up's compile took ~14 s at load 7 (the other 20 plugins ~40 ms each), ~95 s on 12-10's loaded run,
+ * so a restart with Follow-up installed timed out a 60 s "daemon" budget while the daemon itself listened at once.
+ */
+function startingPlugins(text) {
+  const loading = new Set();
+  for (const line of text.split("\n")) {
+    const m = /"pluginId":"([^"]+)".*"message":"\[paseo\] (Loading plugin|Plugin ready)"/.exec(line);
+    if (m) { if (m[2] === "Loading plugin") loading.add(m[1]); else loading.delete(m[1]); }
+  }
+  return [...loading];
+}
 async function startDaemon(h) {
+  const offset = await fs.stat(h.logFile).then(s => s.size, () => 0);
+  const since = async () => (await fs.readFile(h.logFile, "utf8").catch(() => "")).slice(offset);
   h.daemon = spawnDaemon(["daemon", "run", "--home", h.home], { env: h.env, stdio: ["ignore", openSync(h.logFile, "a"), openSync(h.logFile, "a")] });
-  await waitUntil(`host ${h.name}'s daemon`, async () => { assert.equal(h.daemon.exitCode, null, `host ${h.name}'s daemon exited`); try { await h.cli("workspace", "ls"); return true; } catch { return false; } }, { baseMs: Number(process.env.MULTI_HOST_DAEMON_WAIT_MS) || 60_000 });
+  const alive = () => assert.equal(h.daemon.exitCode, null, `host ${h.name}'s daemon exited`);
+  // 1. The daemon itself: listening (seconds).
+  await waitUntil(`host ${h.name}'s daemon listening`, async () => { alive(); return (await since()).includes("Server listening on"); }, { baseMs: 60_000 });
+  // 2. Its plugins compiled and started: only then does the CLI answer (a-restart-waits-for-plugin-start).
+  const listenedAt = Date.now();
+  try {
+    await waitUntil(`host ${h.name}'s plugins started`, async () => { alive(); try { await h.cli("workspace", "ls"); return true; } catch { return false; } }, { baseMs: Number(process.env.MULTI_HOST_PLUGIN_START_MS) || 240_000 });
+  } catch (error) {
+    const pending = startingPlugins(await since());
+    throw new Error(`${error.message}; still starting: ${pending.join(", ") || "none named in daemon.log"} (Paseo compiles each directory plugin on every start)`);
+  }
+  log(`host ${h.name}: listening, plugins started ${Math.round((Date.now() - listenedAt) / 1000)} s later`);
 }
 async function stopDaemon(h) {
   await h.client?.close().catch(() => {}); h.client = null;

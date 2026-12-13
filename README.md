@@ -65,11 +65,11 @@ and answering stay yours: see [what it never does on its own](#what-it-never-doe
 ### Every pull request you're on
 
 The Pull requests page lists every open PR you author or review, on GitHub and GitLab, in sections by what each needs
-from you: your review, a fix, a merge. Pick one and its description, conversation, checks and changed files open
-beside the list. Approve, merge, turn on auto-merge or add reviewers from a row or for a whole selection, with Undo
-where it can be undone, and Send fix hands a tracked PR's waiting fixes to its agent in one click. Comment on the
-description, or draw a box on one of its images, and send it all as one review. Add your own sections from search
-words, and drive it all from the keyboard.
+from you: your review, a fix, a merge. Pick one and its description, conversation, checks and changed files open beside
+the list, the files as a list or a folder tree with the changed words marked in each patch. Approve, merge, turn on
+auto-merge or add reviewers from a row or for a whole selection, with Undo where it can be undone, and Send fix hands a
+tracked PR's waiting fixes to its agent in one click. Comment on the description, or draw a box on one of its images,
+and send it all as one review. Add your own sections from search words, and drive it all from the keyboard.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-prs-dark.png">

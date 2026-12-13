@@ -1,5 +1,5 @@
-import { Children, useMemo, useState, type ReactNode, type RefObject } from "react";
-import { Image, Platform, View, type LayoutChangeEvent } from "react-native";
+import { Children, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
+import { Image, Platform, View, type LayoutChangeEvent, type TextInput } from "react-native";
 import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -24,6 +24,10 @@ import {
   issueStateWord, issueTone, mergeWhenReadyShown, reviewerStateWord,
 } from "../shared/pr-inbox";
 import { fileTotals, type PrSubject } from "../shared/pr-subject";
+import { DEFAULT_FILES_VIEW, FILTER_FROM, fileTree, filesView, filterFiles, type FilesView, type TreeRow } from "../shared/file-tree";
+import { displayRpc, writeDisplay, type DisplayClient } from "../shared/display";
+import { displayValues, subscribeDisplay } from "./display-store";
+import { QueryField } from "./home-chrome";
 
 /**
  * One PR's detail (invariant 377, `one-pr-detail`): its description, conversation and changed files beside (or, in a
@@ -50,6 +54,9 @@ const focused = (s: unknown) => (s as { focused?: boolean }).focused;
  * rail when there is one, then Description, Conversation and Files. Without a read (`description.enabled` false) it is
  * the facts alone. `anchors` marks each section for a caller's jump line.
  */
+/** Prose keeps a reading width; the Files section (its tree and patches) takes the pane's whole width (invariant 434). */
+export const READING_MAX = 760;
+
 export function PrDetailBody({ ctx, s, description, facts, rail, anchors, edit, initialWidth = 0, factsWidth = FACTS_W }: { ctx: DetailCtx; s: PrSubject; description: Description; facts: (wide: boolean) => ReactNode; rail?: ReactNode; anchors?: DetailAnchors;
   /** Description's Edit (`editLink`): the developer's own open PR on its forge. */ edit?: { label: string; url: string } | null;
   /** The box's width before it lays out (the pane's split), so a wide pane doesn't draw folded first. */ initialWidth?: number;
@@ -60,17 +67,20 @@ export function PrDetailBody({ ctx, s, description, facts, rail, anchors, edit, 
   const github = forgeOf(s.repo) === "github";
   // Reviews on the description work on both forges (invariants 384, 410); Conversation and Files are GitHub's for now.
   const reviewable = github || forgeOf(s.repo) === "gitlab";
-  const reading = description.enabled ? <View style={{ flex: 1, minWidth: 0, maxWidth: 760, gap: 18 }}>
-    <View ref={anchors?.description} collapsable={false}><Block theme={theme} label="Description" action={edit ? <IconButton theme={theme} compact={compact} icon="Pencil" label={edit.label} tooltip onPress={() => ctx.openLink(edit.url)} /> : undefined}>
+  const reading = description.enabled ? <View style={{ flex: 1, minWidth: 0, gap: 18 }}>
+    <View ref={anchors?.description} collapsable={false} style={{ maxWidth: READING_MAX }}><Block theme={theme} label="Description" action={edit ? <IconButton theme={theme} compact={compact} icon="Pencil" label={edit.label} tooltip onPress={() => ctx.openLink(edit.url)} /> : undefined}>
       {description.body ? reviewable && description.detail ? <ReviewDescription ctx={ctx} s={s} body={description.body} raw={description.detail.body} shown={description.shown ?? {}} style={t.body} /> : <RichText markdown={c} style={t.body}>{bodyMarkdown(description.body)}</RichText>
         : description.loading ? <Text style={[t.body, { color: c.foregroundMuted }]}>Reading the description…</Text>
         : description.error ? <Text style={[t.body, { color: c.statusDanger }]}>{`Couldn't read the description: ${errorText(description.error)}`}</Text>
         : <Text style={[t.body, { color: c.foregroundMuted }]}>No description.</Text>}
     </Block></View>
     {/* Threads and files are GitHub's only for now: a merge request's detail has its description (absent, not empty). */}
-    {description.detail && github && <View ref={anchors?.conversation} collapsable={false}><Conversation ctx={ctx} s={s} detail={description.detail} queryKey={description.queryKey} shown={description.shown} /></View>}
-    {description.detail && github && <View ref={anchors?.files} collapsable={false}><Files ctx={ctx} s={s} detail={description.detail} queryKey={description.queryKey} /></View>}
+    {description.detail && github && <View ref={anchors?.conversation} collapsable={false} style={{ maxWidth: READING_MAX }}><Conversation ctx={ctx} s={s} detail={description.detail} queryKey={description.queryKey} shown={description.shown} /></View>}
   </View> : null;
+  // Files sits under the row, not in the reading column, so beside the facts it still spans the pane's whole width:
+  // a patch uses a wide window, the prose keeps its reading width (invariant 434).
+  const files = description.enabled && description.detail && github
+    ? <View ref={anchors?.files} collapsable={false}><Files ctx={ctx} s={s} detail={description.detail} queryKey={description.queryKey} /></View> : null;
   const beside = wide && !!reading;
   // The facts keep one parent and key across the breakpoint, so what they hold (the sheet's reviewer picker) stays
   // mounted through a resize: only the row's direction changes (beside: the reading first, the facts on the right).
@@ -81,6 +91,7 @@ export function PrDetailBody({ ctx, s, description, facts, rail, anchors, edit, 
       {!beside && rail ? <View key="rail">{rail}</View> : null}
       {reading ? <View key="reading" style={beside ? { flex: 1, minWidth: 0 } : undefined}>{reading}</View> : null}
     </View>
+    {files}
   </View>;
 }
 
@@ -216,17 +227,42 @@ export function AnchorLine({ ctx, detail, onJump, onHeight }: { ctx: DetailCtx; 
 }
 
 const CHANGE_ICON: Record<PrFile["change"], string> = { added: "FilePlus", removed: "FileMinus", modified: "FileDiff", renamed: "FileDiff", copied: "FileDiff", changed: "FileDiff" };
+const changeTone = (f: PrFile, c: Colors) => f.change === "added" ? c.statusSuccess : f.change === "removed" ? c.statusDanger : c.foregroundMuted;
 
 /**
- * The PR's changed files, from the pane's one read (invariant 331): each with what changed and its +/−. A file opens
- * its patch in place, read then (one page of patches serves the next 99 files). Past the first 100, Show more reads
- * the next page on ask. No line comments yet.
+ * How the pane lists files (invariant 434): Display `prs_files_view`, live from the Display store, list until a read
+ * says tree (unknown is the default, invariant 7). Setting it shows at once and saves to the host, so every device and
+ * an agent's display_settings read the same choice.
+ */
+function useFilesView(): [FilesView, (v: FilesView) => void] {
+  const stored = useSyncExternalStore(subscribeDisplay, () => filesView(displayValues()?.prs_files_view), () => DEFAULT_FILES_VIEW);
+  const [mine, setMine] = useState<FilesView | null>(null);
+  const read = useRpc(displayRpc.read); const write = useRpc(displayRpc.write);
+  const toast = useToast();
+  const set = (v: FilesView) => {
+    setMine(v);
+    const client: DisplayClient = { rpc: (contract, input) => (contract as unknown) === displayRpc.read ? read(input as never) : write(input as never) };
+    void writeDisplay(client, { prs_files_view: v }).then(ok => { if (!ok) toast.error("Couldn't save the files view. It resets when the pane reopens."); }).catch(e => toast.error(errorText(e)));
+  };
+  // A later push (another device, an agent's set_display) wins over this pane's own pick.
+  useEffect(() => { setMine(null); }, [stored]);
+  return [mine ?? stored, set];
+}
+
+/**
+ * The PR's changed files, from the pane's one read (invariant 331): as a list or a tree of folders (invariant 434),
+ * with a filter from FILTER_FROM files. A file opens its patch in place, read then (one page of patches serves the
+ * next 99 files). Past the first 100, Show more reads the next page on ask. No line comments yet.
  */
 export function Files({ ctx, s, detail, queryKey }: { ctx: DetailCtx; s: PrSubject; detail: PrDetail; queryKey: readonly unknown[] }) {
   const { theme, compact } = ctx; const c = theme.colors;
   const queryClient = useQueryClient(); const toast = useToast();
   const read = useRpc(prDetailRpc);
   const [paging, setPaging] = useState(false);
+  const [view, setView] = useFilesView();
+  const [query, setQuery] = useKept(`prs:${s.key}:files-filter`, "");
+  const [closed, setClosed] = useKept<readonly string[]>(`prs:${s.key}:folders-closed`, []);
+  const inputRef = useRef<TextInput | null>(null);
   const more = async () => {
     if (!detail.filesCursor) return;
     setPaging(true);
@@ -236,16 +272,32 @@ export function Files({ ctx, s, detail, queryKey }: { ctx: DetailCtx; s: PrSubje
     } catch (error) { toast.error(`Couldn't read more files: ${errorText(error)}`); }
     finally { setPaging(false); }
   };
+  const closedSet = useMemo(() => new Set(closed), [closed]);
+  const shown = useMemo(() => filterFiles(detail.files, query), [detail.files, query]);
+  const rows = useMemo(() => view === "tree" ? fileTree(detail.files, closedSet, query) : null, [view, detail.files, closedSet, query]);
   if (!detail.files.length) return null;
   const totals = fileTotals(s, detail);
   const total = totals.files;
+  const toggleFolder = (path: string) => setClosed(was => was.includes(path) ? was.filter(p => p !== path) : [...was, path]);
+  const typed = !!query.trim();
   return <View accessibilityLabel="Files" testID="follow-up-pr-files" style={{ gap: 8 }}>
-    <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8 }}>
-      <Text accessibilityRole="header" style={{ color: c.foregroundMuted, fontSize: 11, lineHeight: 15, fontWeight: "600", letterSpacing: 0.5, textTransform: "uppercase" }}>Files</Text>
-      <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{`${total}`}{totals.additions !== undefined && <>{" · "}<Text style={{ color: c.statusSuccess }}>{`+${totals.additions}`}</Text>{" "}<Text style={{ color: c.statusDanger }}>{`−${totals.deletions}`}</Text></>}</Text>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+      <View style={{ flex: 1, minWidth: 120, flexDirection: "row", alignItems: "baseline", gap: 8 }}>
+        <Text accessibilityRole="header" style={{ color: c.foregroundMuted, fontSize: 11, lineHeight: 15, fontWeight: "600", letterSpacing: 0.5, textTransform: "uppercase" }}>Files</Text>
+        <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{`${total}`}{totals.additions !== undefined && <>{" · "}<Text style={{ color: c.statusSuccess }}>{`+${totals.additions}`}</Text>{" "}<Text style={{ color: c.statusDanger }}>{`−${totals.deletions}`}</Text></>}</Text>
+      </View>
+      <ViewSwitch theme={theme} compact={compact} value={view} onChange={setView} />
     </View>
-    <View style={{ borderWidth: 1, borderColor: c.border, borderRadius: 8, overflow: "hidden" }}>
-      {detail.files.map((f, i) => <FileRow key={f.path} ctx={ctx} s={s} file={f} first={i === 0} />)}
+    {detail.files.length >= FILTER_FROM && <View style={{ flexDirection: "row" }}>
+      <QueryField theme={theme} inputRef={inputRef} slashHint={false} value={query} onChange={setQuery} icon="Search" dense={compact}
+        placeholder={["Filter files", "Filter"]} count={typed ? `${shown.length} of ${detail.files.length}` : undefined} onEscape={() => setQuery("")} />
+    </View>}
+    <View testID={view === "tree" ? "follow-up-pr-files-tree" : "follow-up-pr-files-list"} style={{ borderWidth: 1, borderColor: c.border, borderRadius: 8, overflow: "hidden" }}>
+      {rows ? rows.map((r, i) => r.kind === "folder"
+        ? <FolderRow key={`d:${r.path}`} ctx={ctx} row={r} open={typed || !closedSet.has(r.path)} first={i === 0} onToggle={() => toggleFolder(r.path)} />
+        : <FileRow key={r.path} ctx={ctx} s={s} file={r.file} first={i === 0} depth={r.depth} label={r.label} />)
+        : shown.map((f, i) => <FileRow key={f.path} ctx={ctx} s={s} file={f} first={i === 0} />)}
+      {typed && !shown.length && <Text style={{ paddingHorizontal: 10, paddingVertical: 10, color: c.foregroundMuted, fontSize: 12.5 }}>{`No file matches “${query.trim()}”${detail.filesCursor ? " in the files read so far" : ""}.`}</Text>}
     </View>
     {detail.filesCursor && <View style={{ alignSelf: "flex-start" }}>
       <Button theme={theme} compact={compact} kind="ghost" icon="ChevronsDown" title={paging ? "Reading…" : `Show more files · ${total - detail.files.length}`} disabled={paging} onPress={() => void more()} />
@@ -254,34 +306,134 @@ export function Files({ ctx, s, detail, queryKey }: { ctx: DetailCtx; s: PrSubje
   </View>;
 }
 
-function FileRow({ ctx, s, file: f, first }: { ctx: DetailCtx; s: PrSubject; file: PrFile; first: boolean }) {
+/** List | Tree: two choices, one picked (radio semantics); icons and words on desktop, icons on a phone. */
+function ViewSwitch({ theme, compact, value, onChange }: { theme: Theme; compact: boolean; value: FilesView; onChange: (v: FilesView) => void }) {
+  const c = theme.colors;
+  const options: { value: FilesView; icon: string; text: string }[] = [{ value: "list", icon: "List", text: "List" }, { value: "tree", icon: "ListTree", text: "Tree" }];
+  return <View testID="follow-up-pr-files-view" accessibilityRole="radiogroup" accessibilityLabel="Show files as" style={{ flexDirection: "row", padding: 2, gap: 2, borderRadius: 8, backgroundColor: c.surface2 }}>
+    {options.map(o => {
+      const on = o.value === value;
+      return <Pressable key={o.value} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={o.text} onPress={() => onChange(o.value)}
+        style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: 5, minHeight: compact ? 40 : 26, minWidth: compact ? 44 : undefined, justifyContent: "center", paddingHorizontal: compact ? 10 : 8, borderRadius: 6,
+          backgroundColor: on ? c.surface0 : hovered(state) ? withAlpha(c.foreground, 0.05) : "transparent", ...(on ? { shadowColor: "#000", shadowOpacity: 0.08, shadowRadius: 2, shadowOffset: { width: 0, height: 1 } } : {}) })}>
+        <Icon name={o.icon as never} size={compact ? 16 : 13} color={on ? c.foreground : c.foregroundMuted} />
+        {!compact && <Text numberOfLines={1} style={{ color: on ? c.foreground : c.foregroundMuted, fontSize: 12, lineHeight: 16, fontWeight: on ? "600" : "500" }}>{o.text}</Text>}
+      </Pressable>;
+    })}
+  </View>;
+}
+
+/** Each depth's indent in the tree; a phone indents less, so deep paths keep room for their names. */
+/** Desktop row heights, dense like a code host's file tree; phones keep 44 for touch. */
+export const ROW_TREE = 28, ROW_LIST = 30;
+const indentOf = (depth: number, compact: boolean) => 10 + depth * (compact ? 12 : 16);
+
+/**
+ * A file's +N in green and −N in red; a zero side is left out. A file with no line changes (a pure rename, an image or
+ * other binary) says its change instead ("renamed", "added"), so no row is silent about what happened to it.
+ */
+function ChangeCounts({ c, f }: { c: Theme["colors"]; f: PrFile }) {
+  const { additions, deletions } = f;
+  if (additions === 0 && deletions === 0) return <Text style={{ fontSize: 12, color: c.foregroundMuted }}>{f.change}</Text>;
+  return <Text style={{ fontSize: 12, fontVariant: ["tabular-nums"] }}>
+    {additions > 0 && <Text style={{ color: c.statusSuccess }}>{`+${additions}`}</Text>}{additions > 0 && deletions > 0 ? " " : ""}{deletions > 0 && <Text style={{ color: c.statusDanger }}>{`−${deletions}`}</Text>}
+  </Text>;
+}
+
+/** A folder row (`a/b/c` when single-child folders fold together): presses fold and unfold what it holds. */
+export function FolderRow({ ctx, row, open, first, onToggle }: { ctx: DetailCtx; row: Extract<TreeRow, { kind: "folder" }>; open: boolean; first: boolean; onToggle: () => void }) {
+  const { theme, compact } = ctx; const c = theme.colors;
+  return <View style={first ? undefined : { borderTopWidth: 1, borderTopColor: c.border }}>
+    <Pressable accessibilityRole="button" aria-expanded={open} accessibilityLabel={`Folder ${row.path}, ${row.files} ${row.files === 1 ? "file" : "files"}, ${open ? "open" : "folded"}`} onPress={onToggle}
+      style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: 7, minHeight: compact ? 44 : ROW_TREE, paddingLeft: indentOf(row.depth, compact), paddingRight: 10, paddingVertical: compact ? 4 : 2, backgroundColor: hovered(state) ? c.surface1 : "transparent" })}>
+      <Icon name={open ? "ChevronDown" : "ChevronRight"} size={12} color={c.foregroundMuted} />
+      <Icon name={open ? "FolderOpen" : "Folder"} size={13} color={c.foregroundMuted} />
+      <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, fontSize: 13, color: c.foregroundMuted }}>{row.label}</Text>
+      {!open && <Text style={{ fontSize: 12, color: c.foregroundMuted, fontVariant: ["tabular-nums"] }}>{String(row.files)}</Text>}
+    </Pressable>
+  </View>;
+}
+
+/** A file row: in the list its folder muted before its name, in the tree its name at its depth; +N −N; opens its patch. */
+export function FileRow({ ctx, s, file: f, first, depth, label }: { ctx: DetailCtx; s: PrSubject; file: PrFile; first: boolean; depth?: number; label?: string }) {
   const { theme, compact } = ctx; const c = theme.colors;
   const [open, setOpen] = useKept(`prs:${s.key}:file:${f.path}`, false);
   const { dir, name } = fileName(f.path);
-  const words = `${f.change}, ${f.additions} added, ${f.deletions} removed`;
+  const words = f.additions === 0 && f.deletions === 0 ? `${f.change}, no line changes` : `${f.change}, ${f.additions} added, ${f.deletions} removed`;
+  const inTree = depth !== undefined;
   return <View style={first ? undefined : { borderTopWidth: 1, borderTopColor: c.border }}>
     <Pressable accessibilityRole="button" aria-expanded={open} accessibilityLabel={`${f.path}, ${words}, ${open ? "patch shown" : "open the patch"}`} onPress={() => setOpen(v => !v)}
-      style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: 8, minHeight: compact ? 44 : 34, paddingHorizontal: 10, paddingVertical: 6, backgroundColor: hovered(state) || open ? c.surface1 : "transparent" })}>
-      <Icon name={open ? "ChevronDown" : "ChevronRight"} size={13} color={c.foregroundMuted} />
-      <Icon name={CHANGE_ICON[f.change] as never} size={13} color={f.change === "added" ? c.statusSuccess : f.change === "removed" ? c.statusDanger : c.foregroundMuted} />
-      <Text numberOfLines={compact ? 2 : 1} style={{ flex: 1, minWidth: 0, fontFamily: MONO, fontSize: 12.5, color: c.foreground }}>
-        <Text style={{ color: c.foregroundMuted, fontFamily: MONO }}>{dir}</Text>{name}
+      style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: 7, minHeight: compact ? 44 : inTree ? ROW_TREE : ROW_LIST, paddingLeft: inTree ? indentOf(depth, compact) : 10, paddingRight: 10, paddingVertical: compact ? 4 : 2,
+        backgroundColor: open ? withAlpha(c.accent, 0.1) : hovered(state) ? c.surface1 : "transparent" })}>
+      {open && <View style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 2, backgroundColor: c.accent }} />}
+      <Icon name={open ? "ChevronDown" : "ChevronRight"} size={12} color={c.foregroundMuted} />
+      <Icon name={CHANGE_ICON[f.change] as never} size={13} color={changeTone(f, c)} />
+      <Text numberOfLines={inTree ? 1 : compact ? 2 : 1} style={{ flex: 1, minWidth: 0, fontSize: 13, color: c.foreground, fontWeight: open ? "600" : "400" }}>
+        {inTree ? label ?? name : <><Text style={{ color: c.foregroundMuted, fontWeight: "400" }}>{dir}</Text>{name}</>}
       </Text>
-      <Text style={{ fontSize: 12, fontVariant: ["tabular-nums"] }}>
-        {f.additions > 0 && <Text style={{ color: c.statusSuccess }}>{`+${f.additions}`}</Text>}{f.additions > 0 && f.deletions > 0 ? " " : ""}{f.deletions > 0 && <Text style={{ color: c.statusDanger }}>{`−${f.deletions}`}</Text>}
-      </Text>
+      <ChangeCounts c={c} f={f} />
     </Pressable>
     {open && <Patch ctx={ctx} s={s} file={f} />}
   </View>;
 }
 
-/** One file's patch, read when it opens (follow.pr-patch) and kept for the PR's head. Lines wrap: nothing scrolls sideways (invariant 155). */
+/**
+ * Syntax colours by run kind (shared/highlight.ts), GitHub's for light and dark grounds: each reads at 4.5:1 on the
+ * page ground and on an added or removed line's tint. Punctuation and plain text keep the foreground.
+ */
+const SYNTAX = {
+  light: { k: "#cf222e", s: "#0a3069", c: "#6e7781", n: "#0550ae", t: "#953800", f: "#8250df", a: "#0550ae", m: "#116329" },
+  dark: { k: "#ff7b72", s: "#a5d6ff", c: "#8b949e", n: "#79c0ff", t: "#ffa657", f: "#d2a8ff", a: "#79c0ff", m: "#7ee787" },
+} as const;
+export type Paint = (from: number, to: number) => ReactNode;
+const CODE_FONT = { fontFamily: MONO, fontSize: 12, lineHeight: 18 };
+
+/**
+ * A line's painter: its text from `from` to `to` as runs of colour (the worker's `marks`), each changed range
+ * (`changed`) on a stronger tint. Without either it is the plain text.
+ */
+export function linePainter(text: string, marks: string | undefined, changed: string | undefined, palette: Record<string, string>, strong: string | null): Paint | undefined {
+  if (!marks && !changed) return undefined;
+  const runs: { end: number; color?: string }[] = [];
+  let at = 0;
+  const re = /([a-z_])(\d+)/g;
+  for (let m = re.exec(marks ?? ""); m; m = re.exec(marks ?? "")) {
+    const len = Number(m[2]); if (!(len > 0)) continue;
+    at += len; runs.push({ end: Math.min(at, text.length), color: palette[m[1]!] });
+  }
+  if (at < text.length) runs.push({ end: text.length });
+  const ranges = strong ? (changed ?? "").split(" ").filter(Boolean).map(x => x.split(",").map(Number) as [number, number]).filter(([a, l]) => l > 0 && a >= 0) : [];
+  return (from, to) => {
+    const cuts = new Set<number>([from, to]);
+    for (const r of runs) if (r.end > from && r.end < to) cuts.add(r.end);
+    for (const [a, l] of ranges) { if (a > from && a < to) cuts.add(a); if (a + l > from && a + l < to) cuts.add(a + l); }
+    const points = [...cuts].sort((x, y) => x - y);
+    const out: ReactNode[] = [];
+    for (let i = 0; i + 1 < points.length; i++) {
+      const p = points[i]!, q = points[i + 1]!;
+      const run = runs.find(r => r.end > p);
+      const hot = ranges.some(([a, l]) => p >= a && p < a + l);
+      // Each span carries the code's own font: the client's Text sets the app's defaults on every node, nested too.
+      const style = { ...CODE_FONT, ...(run?.color ? { color: run.color } : {}), ...(hot && strong ? { backgroundColor: strong, borderRadius: 2 } : {}) };
+      out.push(run?.color || hot ? <Text key={p} style={style}>{text.slice(p, q)}</Text> : <Text key={p} style={CODE_FONT}>{text.slice(p, q)}</Text>);
+    }
+    return out;
+  };
+}
+
+/**
+ * One file's patch, read when it opens (follow.pr-patch) and kept for the PR's head. Coloured by the worker's runs and
+ * changed words (invariant 434); added and removed lines carry a tint, a stronger gutter and their sign. Lines wrap:
+ * nothing scrolls sideways (invariant 155).
+ */
 function Patch({ ctx, s, file: f }: { ctx: DetailCtx; s: PrSubject; file: PrFile }) {
   const { theme, compact } = ctx; const c = theme.colors;
   const read = useRpc(prPatchRpc);
   const q = useQuery({ queryKey: ["follow-up", "pr-patch", s.key, s.headSha, f.path], queryFn: () => read({ key: s.key, path: f.path }), staleTime: 30 * 60_000 });
   const lines = useMemo(() => q.data?.patch ? patchLines(q.data.patch) : [], [q.data]);
   const all = q.data?.patch ? q.data.patch.split("\n").length : 0;
+  const light = isLight(c);
+  const palette = light ? SYNTAX.light : SYNTAX.dark;
   const pad = { paddingHorizontal: 10, paddingVertical: 8 };
   if (q.isPending) return <Text style={[pad, { color: c.foregroundMuted, fontSize: 12.5 }]}>Reading the patch…</Text>;
   if (q.error) return <Text style={[pad, { color: c.statusDanger, fontSize: 12.5 }]}>{`Couldn't read the patch: ${errorText(q.error)}`}</Text>;
@@ -291,12 +443,19 @@ function Patch({ ctx, s, file: f }: { ctx: DetailCtx; s: PrSubject; file: PrFile
   const colPx = (digits: number) => digits * 7 + 12;
   const widths = layout === "two" ? [colPx(gutterDigits(lines, "old")), colPx(gutterDigits(lines, "new"))]
     : [colPx(Math.max(gutterDigits(lines, "new"), gutterDigits(lines.filter(l => l.kind === "del"), "old")))];
-  return <View testID="follow-up-pr-patch" style={{ borderTopWidth: 1, borderTopColor: c.border, paddingVertical: 4, backgroundColor: c.surface0 }}>
-    {lines.map((l: PatchLine, i: number) => <View key={i} style={{ flexDirection: "row", backgroundColor: l.kind === "add" ? withAlpha(c.statusSuccess, 0.12) : l.kind === "del" ? withAlpha(c.statusDanger, 0.12) : l.kind === "hunk" ? withAlpha(c.foregroundMuted, 0.08) : "transparent" }}>
-      {patchGutter(l, layout).map((cell, j) => <Text key={j} accessibilityElementsHidden importantForAccessibility="no" style={{ width: widths[j], textAlign: "right", paddingRight: 6, fontFamily: MONO, fontSize: 11.5, lineHeight: 18, color: c.foregroundMuted, opacity: cell.dim ? 0.5 : 1 }}>{cell.text}</Text>)}
-      <Text style={{ width: 14, textAlign: "center", fontFamily: MONO, fontSize: 12, lineHeight: 18, color: l.kind === "add" ? c.statusSuccess : l.kind === "del" ? c.statusDanger : c.foregroundMuted }}>{l.kind === "add" ? "+" : l.kind === "del" ? "−" : ""}</Text>
-      <CodeText text={l.text} code={l.kind !== "hunk" && l.kind !== "note"} cap={compact ? HANG_CAP_PHONE : HANG_CAP} color={l.kind === "hunk" || l.kind === "note" ? c.foregroundMuted : c.foreground} />
-    </View>)}
+  const tint = (l: PatchLine, a: number) => l.kind === "add" ? withAlpha(c.statusSuccess, a) : l.kind === "del" ? withAlpha(c.statusDanger, a) : l.kind === "hunk" ? withAlpha(c.accent, a * 0.6) : "transparent";
+  return <View testID="follow-up-pr-patch" style={{ borderTopWidth: 1, borderTopColor: c.border, paddingBottom: 4, backgroundColor: c.surface0 }}>
+    {lines.map((l: PatchLine, i: number) => {
+      const strong = l.kind === "add" ? withAlpha(c.statusSuccess, light ? 0.3 : 0.38) : l.kind === "del" ? withAlpha(c.statusDanger, light ? 0.28 : 0.38) : null;
+      const paint = l.kind === "hunk" || l.kind === "note" ? undefined : linePainter(l.text, q.data?.marks?.[i], q.data?.changed?.[i], palette, strong);
+      return <View key={i} style={{ flexDirection: "row", backgroundColor: tint(l, 0.12), ...(l.kind === "hunk" ? { marginTop: i ? 4 : 0, paddingVertical: 2 } : {}) }}>
+        <View style={{ flexDirection: "row", backgroundColor: tint(l, 0.12) }}>
+          {patchGutter(l, layout).map((cell, j) => <Text key={j} accessibilityElementsHidden importantForAccessibility="no" style={{ width: widths[j], textAlign: "right", paddingRight: 6, fontFamily: MONO, fontSize: 11.5, lineHeight: 18, color: c.foregroundMuted, opacity: cell.dim ? 0.5 : 0.85 }}>{cell.text}</Text>)}
+        </View>
+        <Text style={{ width: 16, textAlign: "center", fontFamily: MONO, fontSize: 12, lineHeight: 18, fontWeight: "600", color: l.kind === "add" ? c.statusSuccess : l.kind === "del" ? c.statusDanger : c.foregroundMuted }}>{l.kind === "add" ? "+" : l.kind === "del" ? "−" : ""}</Text>
+        <CodeText text={l.text} code={l.kind !== "hunk" && l.kind !== "note"} cap={compact ? HANG_CAP_PHONE : HANG_CAP} color={l.kind === "hunk" || l.kind === "note" ? c.foregroundMuted : c.foreground} paint={paint} />
+      </View>;
+    })}
     {all > PATCH_LINES && <Pressable accessibilityRole="link" onPress={() => ctx.openLink(`${s.url}/files`)} style={state => ({ ...focusRing(focused(state), c, true), ...pad, minHeight: compact ? 44 : undefined })}>
       <Text style={{ color: c.foregroundMuted, fontSize: 12.5 }}>{`${all - PATCH_LINES} more lines · `}<Text style={{ color: c.accent }}>{`Open on ${changeNoun([s.repo]).site}`}</Text></Text>
     </Pressable>}
@@ -309,18 +468,19 @@ const HANG_CAP = 40, HANG_CAP_PHONE = 16;
  * One diff line's code. On the web a wrapped continuation hangs under the line's own indent (`hangingIndent`): the
  * line is one selectable text whose start is padded by the indent's columns, and its real leading whitespace is an
  * inline box as wide as those columns pulled back over the padding, so a copy gives the patch line, tabs and spaces
- * as written. A phone app's text can't size an inline box, so there the line wraps from the code's edge.
+ * as written. A phone app's text can't size an inline box, so there the line wraps from the code's edge. `paint`
+ * colours a range of the line (syntax and changed words); without it the text is plain.
  */
-export function CodeText({ text, code, cap, color }: { text: string; code: boolean; cap: number; color: string }) {
-  const style = { fontFamily: MONO, fontSize: 12, lineHeight: 18, color };
+export function CodeText({ text, code, cap, color, paint }: { text: string; code: boolean; cap: number; color: string; paint?: Paint }) {
+  const style = { fontFamily: MONO, fontSize: 12, lineHeight: 18, color, ...(Platform.OS === "web" ? { tabSize: 4 } as object : {}) };
   const box = { flex: 1, minWidth: 0, paddingRight: 8 };
   const hang = code && Platform.OS === "web" ? hangingIndent(text, 4, cap) : { columns: 0, rest: text };
-  if (hang.columns === 0) return <Text selectable style={[style, box]}>{text || " "}</Text>;
+  if (hang.columns === 0) return <Text selectable style={[style, box]}>{text ? paint ? paint(0, text.length) : text : " "}</Text>;
   const w = `${hang.columns}ch`;
   const lead = text.slice(0, text.length - hang.rest.length);
   return <Text selectable style={[style, box, { paddingLeft: w } as object]}>
     <Text style={{ display: "inline-block", width: w, marginLeft: `-${w}`, overflow: "hidden", whiteSpace: "pre", tabSize: 4 } as object}>{lead}</Text>
-    {hang.rest}
+    {paint ? paint(lead.length, text.length) : hang.rest}
   </Text>;
 }
 

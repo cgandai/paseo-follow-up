@@ -575,6 +575,27 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   under the head, held at the pane's top while it scrolls, reads Description · Conversation N · Files N and jumps to
   each, landing the section's heading below the line's drawn height (`ANCHOR_GAP` under it). Agents read the files in `pr_detail` (`files_after` pages them) and one file's patch with `pr_patch`
   (clipped at 20,000 characters).
+- **List or tree, a filter, colours** (invariant 434, `pr-files-tree-and-highlight`): a List / Tree switch beside the
+  Files heading picks how the files show. Tree (`fileTree`, `shared/file-tree.ts`) nests them under folder rows, folders
+  first and then files, each by name, indented by depth; a chain of single-child folders is one row (`src/lib/util`).
+  A folder folds and unfolds on a press (kept per PR while the app runs) and shows its file count while folded, never
+  line totals (as on Graphite). A file row says +N in green and −N in red; one with no line changes (a pure rename, an
+  image) says its change instead ("renamed", "added"). Names are in the UI font (patches stay monospace); desktop rows
+  are dense (`ROW_TREE` 28, `ROW_LIST` 30) and phones keep 44 for touch. Description and Conversation keep a reading
+  width (`READING_MAX`, 760) while Files is drawn under the facts and reading row and takes the pane's whole width, so a patch uses a wide
+  window. The
+  choice is the Display field `prs_files_view` (`list`, the default when absent, or `tree`), so it holds on every device
+  and `set_display` sets it. From 4 files (`FILTER_FROM`) a "Filter files" field narrows both views by path words (case
+  ignored, `a/b` matches across folders; "3 of 12"); in the tree it opens every folder that holds a match. The open
+  file's row is marked (an accent bar and tint). Patches are coloured by language (about 30 by extension or file name,
+  `languageOf`) and each removed line paired with an added one marks the words that changed (a longest common run of
+  words, punctuation and spaces, `wordChanges`; a pair that shares under half its length, or differs only in indent,
+  marks nothing). Both are worked out in the worker (`patchMarks`, `shared/highlight.ts`) and ride `follow.pr-patch` as
+  `marks` (runs: `k6_1f4`) and `changed` (`start,length`), one per drawn line, so the client ships no grammar; an
+  older worker's reply draws plain. The lexer is line by line with each side's state (a block comment or multi-line
+  string opened in context colours the lines under it on both sides; a hunk resets it); lines over 1000 characters stay
+  plain. What GitHub and Graphite have that this view doesn't yet: expanding context between hunks (needs the file's
+  contents), split view, line comments and Viewed marks. `pr_patch` stays plain text for agents.
 - **One PR detail** (invariant 377, `one-pr-detail`): the description, conversation, files and facts are one component,
   `PrDetailBody` (`client/pr-detail.tsx`), drawn by the pane and by the workspace view's PR sheet
   (`client/pr-sheet.tsx`, Home, the panel, the pill and the brief open it). Each brings its own facts: the pane its
