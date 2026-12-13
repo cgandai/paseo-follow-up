@@ -85,7 +85,9 @@ test("pr-files-patches-read-on-open: a patch is read when its file opens, a page
   await inbox.detail(KEY);
   assert.equal(calls.filter(c => c.kind === "rest").length, 0, "opening the pane reads no patch");
   const p = await inbox.patch(KEY, "src/webhooks/retry.ts");
-  assert.deepEqual(p, { key: KEY, path: "src/webhooks/retry.ts", patch: PATCH, why: null });
+  const { marks, changed, ...plain } = p;
+  assert.deepEqual(plain, { key: KEY, path: "src/webhooks/retry.ts", patch: PATCH, why: null });
+  assert.equal(marks?.length, changed?.length, "invariant 434: the worker's colours and changed words, a line each");
   const rest = calls.filter(c => c.kind === "rest");
   assert.deepEqual(rest.map(c => c.query), ["repos/example/app/pulls/2140/files?per_page=100&page=1"]);
   const q = await inbox.patch(KEY, "src/webhooks/queue.ts");
