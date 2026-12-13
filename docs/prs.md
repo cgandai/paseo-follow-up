@@ -440,6 +440,9 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   ("All repositories" or the one picked, a folder and a chevron). A press opens a menu, All repositories first, then
   each repository with the current one checked; a pick narrows the list and closes the menu. The Stats view's
   repository picker is the same component (`RepoMenu`, `client/repo-menu.tsx`), without All.
+- **One repository for both views** (invariant 428). List and Stats share the header's repository picker and one
+  selected repository; Stats lists only the repositories with stats, and on desktop keeps the sections column, so the
+  header stays put when you switch. The header's gear opens the view's own settings (invariant 427).
 - **GitLab merge requests** (invariant 347). The GitLab merge requests the developer is on are listed beside them:
   authored, asked to review, assigned, merged in the last day, and the open ones they approved, read from each GitLab
   host of a repository Follow-up follows with a few `glab api` list reads (`listMine`, `server/gitlab.ts`, loaded on the

@@ -198,6 +198,19 @@ const CHARS_PER_LINE = 60; // shared/turn-clamp.ts overflows() counts the same, 
 
 type MdProps = { style?: StyleProp<TextStyle>; linkColor?: string; selectable?: boolean; colors: Colors | undefined; prs: ReadonlyMap<number, NumberedPr> | undefined; open: (url: string) => void; thumbs?: boolean; plain?: boolean };
 
+/**
+ * A heading's look (invariant 426, `headings-step-above-the-text`): semibold, and h1-h3 a small size step above the
+ * text around them (+3, +2, +1 px, line height scaled with it); h4-h6 keep the text's size.
+ */
+export const HEADING_STEP = [3, 2, 1] as const;
+export function headingStyle(level: number, base: StyleProp<TextStyle>): TextStyle {
+  const flat = StyleSheet.flatten(base) ?? {};
+  const step = HEADING_STEP[level - 1] ?? 0;
+  const size = typeof flat.fontSize === "number" ? flat.fontSize : 14;
+  const line = typeof flat.lineHeight === "number" ? flat.lineHeight : null;
+  return { fontWeight: "600", ...(step ? { fontSize: size + step, ...(line ? { lineHeight: Math.round(line * (size + step) / size) } : null) } : null) };
+}
+
 /** Tints for code, quotes and rules: the theme's when the caller passed it, else a grey that reads on light and dark. */
 const NEUTRAL = "#8a8a8a";
 const tintOf = (c: Colors | undefined, alpha: number) => withAlpha(c?.foregroundMuted ?? NEUTRAL, alpha);
@@ -364,7 +377,7 @@ function renderBlocks(blocks: MdBlock[], budget: number, p: MdProps, muted = fal
         const n = spanLines(b.spans, p.thumbs && b.kind === "paragraph");
         const block = b.kind === "paragraph" ? SpanBlock({ spans: b.spans, textStyle: base, numberOfLines: bounded ? left : undefined, ...p }) : null;
         if (block) { out.push(<View key={i} style={{ minWidth: 0 }}>{block}</View>); if (n > left) cut = true; left -= n; break; }
-        out.push(<Text key={i} accessibilityRole={b.kind === "heading" ? "header" : undefined} style={[base, b.kind === "heading" ? { fontWeight: "600" } : null]} numberOfLines={bounded ? left : undefined} selectable={p.selectable}><Spans spans={b.spans} {...p} /></Text>);
+        out.push(<Text key={i} accessibilityRole={b.kind === "heading" ? "header" : undefined} style={[base, b.kind === "heading" ? headingStyle(b.level, base) : null]} numberOfLines={bounded ? left : undefined} selectable={p.selectable}><Spans spans={b.spans} {...p} /></Text>);
         if (n > left) cut = true;
         left -= n; break;
       }
