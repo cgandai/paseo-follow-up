@@ -1,3 +1,4 @@
+import { activityPageSchema, JOB_IDS } from "./activity-page";
 import { PERIODS as USAGE_PERIODS, usageStatsSchema } from "./usage-stats";
 import { githubUsageSchema } from "./github-usage";
 import { approvalActInput, approvalActOutput } from "./approvals";
@@ -205,6 +206,10 @@ export const workspaceAboutRpc = defineRpc({ name: "follow.workspace-about", inp
 export const renameStatusRpc = defineRpc({ name: "follow.rename-status", input: z.object({ workspaceId: idSchema, suggest: z.boolean().optional() }), output: renameStatusSchema });
 export const renameWorkspaceRpc = defineRpc({ name: "follow.rename-workspace", input: z.object({ workspaceId: idSchema, title: z.string().max(300).optional(), undo: z.boolean().optional() }), output: renameResultSchema });
 /** Follow-up's own model use for a period (shared/usage-stats.ts, docs/usage.md); agents read it as `usage_stats`. */
+/** Follow-up activity, the whole page (shared/activity-page.ts, docs/usage.md#activity); agents read it as `activity`. */
+export const pluginActivityRpc = defineRpc({ name: "follow.plugin-activity", input: z.object({ period: z.enum(USAGE_PERIODS) }), output: activityPageSchema });
+/** Runs one background job's pass now (the page's Retry on a failing job); agents do the same with `activity` `retry`. */
+export const retryJobRpc = defineRpc({ name: "follow.retry-job", input: z.object({ job: z.enum(JOB_IDS) }), output: z.object({ ok: z.boolean(), message: z.string() }) });
 export const usageStatsRpc = defineRpc({ name: "follow.usage-stats", input: z.object({ period: z.enum(USAGE_PERIODS) }), output: usageStatsSchema });
 /** Follow-up's GitHub requests (shared/github-usage.ts, invariant 439, docs/usage.md#github); agents read it as `github_usage`. */
 export const githubUsageRpc = defineRpc({ name: "follow.github-usage", input: z.object({}), output: githubUsageSchema });

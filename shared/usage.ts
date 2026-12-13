@@ -22,6 +22,8 @@ export const usageSchema = z.object({
   resources: resourcesSchema.optional(),
   /** Follow-up's own use in the current 5-hour window (docs/usage.md), for the meter line's link. Absent from older workers. */
   own: ownWindowSchema.optional(),
+  /** Home's Activity button dot (docs/usage.md#activity): a job failing, or background work held (memory, a GitHub limit). */
+  activity: z.enum(["ok", "hold", "failing"]).optional(),
 });
 export type UsageWindow = z.infer<typeof windowSchema>;
 export type UsageAccount = z.infer<typeof accountSchema>;
