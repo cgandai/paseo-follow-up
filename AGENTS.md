@@ -5055,6 +5055,19 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    from character counts, so a short column could get fewer px than its bold head word. Guarded by
    `tests/prs-filter-links.test.ts` (every width 300-1400, three font sizes) and `scripts/screenshots.mjs --only
    prs-links` (the pane's table at 1440, 1920 and 2560).
+431. **Our layers never fight the host** (`our-layers-never-fight-the-host`). Every Follow-up layer drawn over the page
+   (dialogs, the setup popup, What's new, the image and notes viewers, floating menus) is `Layer`
+   (`client/layer.tsx`); nothing else in the client renders react-native's Modal. On the web that Modal holds
+   react-native-web's focus trap, which pulls focus back into the topmost Modal on every focus move, while Paseo's
+   own overlays (the plugin approval sheet, host dialogs and menus) pull focus back into themselves a microtask
+   later. So while a Follow-up layer is open, a focus move to an element outside every Follow-up layer stops at the
+   window (`yieldsFocus`, `holdLayer`) before the trap sees it: the host keeps what it takes, and Tab and nested
+   layers inside ours work as before. A popup that opens by itself (setup, What's new) waits while a host overlay is
+   showing and steps aside while one opens over it (`hostOverlayUp`, `useHostOverlayClear`: a visible
+   `aria-modal` element that isn't ours and holds no `LAYER_MARK`, re-read every `OVERLAY_POLL_MS` only while the popup
+   wants to show). The fix is ours and needs no host change. 2026-12-13 (an outside report on Paseo 0.21.1 desktop):
+   the setup popup opened while the approval sheet still showed the next plugin, the two traps took focus from each
+   other forever and the renderer spun at full CPU. Guarded by `tests/layer-focus.test.ts`.
 432. **No record_answer loop** (`no-record-answer-loop`). A turn-end check names the card the developer wrote to
    (`card`, invariant 280) only while that card can take `record_answer` "card", by one rule, `cardHoldsRow`
    (`shared/brief.ts`): the developer's message notes `card` only for a card that asks (`Inbox.turnStarted`, so never
@@ -5076,19 +5089,6 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    archived: an agent Paseo unloaded (status `closed`) still gets it, and the send resumes it; an archived (or deleted)
    agent or workspace never does. Before, such a task only came due for the Stop hook's nudge, which needs the agent to
    end a turn, so an idle agent never heard its PR merged. Guarded by `tests/merged-dependency-reaches-agent.test.ts`.
-431. **Our layers never fight the host** (`our-layers-never-fight-the-host`). Every Follow-up layer drawn over the page
-   (dialogs, the setup popup, What's new, the image and notes viewers, floating menus) is `Layer`
-   (`client/layer.tsx`); nothing else in the client renders react-native's Modal. On the web that Modal holds
-   react-native-web's focus trap, which pulls focus back into the topmost Modal on every focus move, while Paseo's
-   own overlays (the plugin approval sheet, host dialogs and menus) pull focus back into themselves a microtask
-   later. So while a Follow-up layer is open, a focus move to an element outside every Follow-up layer stops at the
-   window (`yieldsFocus`, `holdLayer`) before the trap sees it: the host keeps what it takes, and Tab and nested
-   layers inside ours work as before. A popup that opens by itself (setup, What's new) waits while a host overlay is
-   showing and steps aside while one opens over it (`hostOverlayUp`, `useHostOverlayClear`: a visible
-   `aria-modal` element that isn't ours and holds no `LAYER_MARK`, re-read every `OVERLAY_POLL_MS` only while the popup
-   wants to show). The fix is ours and needs no host change. 2026-12-13 (an outside report on Paseo 0.21.1 desktop):
-   the setup popup opened while the approval sheet still showed the next plugin, the two traps took focus from each
-   other forever and the renderer spun at full CPU. Guarded by `tests/layer-focus.test.ts`.
 
 ## Bugs
 
