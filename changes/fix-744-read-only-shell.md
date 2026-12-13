@@ -1,1 +1,0 @@
-- An answer an agent found by only reading files or running read-only commands stays its visible reply; Follow-up no longer asks it for a sync after such a turn.

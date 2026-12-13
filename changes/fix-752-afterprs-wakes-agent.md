@@ -1,1 +1,0 @@
-- When a PR a waiting task depends on merges or deploys, the agent that recorded the task now gets a message about it, instead of hearing only at the end of its next turn.
