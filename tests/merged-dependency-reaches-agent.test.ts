@@ -90,3 +90,28 @@ test("Auto-send off waits for the developer's Send; an agent out of use waits fo
   await stale.engine.tick(); stale.advance(61_000); await stale.engine.tick();
   assert.equal(stale.sends.length, 0, "invariant 1: outside the active window only Send sends");
 });
+
+test("upgrade: old waiting tasks whose PRs merged long ago go as one message per workspace, sent once", async t => {
+  // The first run after the upgrade finds every such task due at once. They are tasks of one repair batch, so the
+  // workspace's main agent gets one message naming them all, still behind Auto-send and the active window.
+  const month = 30 * 86_400_000;
+  const old = (n: number) => pr({ key: `example/app#${n}`, number: n, snapshot: snapshot({ url: `https://github.com/example/app/pull/${n}`, state: "MERGED", mergedAt: new Date(clock - month).toISOString() }) });
+  const past = new Date(clock - month + 86_400_000).toISOString();
+  const tasks = ["Check the import dashboard", "Tell support the export is back", "Drop the old feature flag"].map((title, i) =>
+    waiting({ id: `old-${i}`, title, afterPrs: [`example/app#${i + 1}`], recheckAt: past }));
+  const many = () => workspace({ mainAgentId: MAIN, prs: [old(1), old(2), old(3)], obligations: tasks, enable_auto_sends: true });
+  const f = await fixture(t, many());
+  await f.engine.tick(); f.advance(61_000); await f.engine.tick();
+  assert.equal(f.sends.length, 1, "one message for the workspace, not one per task");
+  for (const o of tasks) assert.match(f.sends[0]!, new RegExp(o.title));
+  const batch = (await f.get()).batches.find(b => f.sends[0]!.includes(b.id))!;
+  assert.equal(batch.tasks.length, 3, "one batch carries all three");
+  await f.engine.acknowledge(MAIN, batch.id, "completed", "Did all three and closed the tasks with evidence");
+  for (let i = 0; i < 4; i++) { await f.engine.tick(); f.advance(61_000); }
+  assert.equal(f.sends.length, 1, "sent once");
+  const stale = await fixture(t, many());
+  stale.runtime({ busy: false, reason: null, archived: false, mainRecent: false });
+  for (let i = 0; i < 4; i++) { await stale.engine.tick(); stale.advance(61_000); }
+  assert.equal(stale.sends.length, 0, "an agent out of use waits for Send");
+  assert.equal((await stale.get()).batches[0]?.tasks.length, 3, "one batch holds all three for Send");
+});
