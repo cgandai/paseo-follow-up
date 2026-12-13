@@ -759,7 +759,13 @@ export class PrInbox {
     const settled = kept && !kept.value.checks.some(c => c.state === "running");
     // The caller's head wins (invariant 377): the workspace can see a push the list hasn't read yet.
     if (kept && (!o.head || kept.head === o.head) && (known ? kept.head === known.headSha && kept.updatedAt === known.updatedAt && (settled || fresh) : fresh)) return { ...kept.value, linked: await this.linkedOf(key, kept.branch, kept.closing) };
-    const reply = await this.d.repoApi.graphql(ref.repo, detailQuery(ref.number), ref.vars);
+    let reply: Node;
+    try { reply = await this.d.repoApi.graphql(ref.repo, detailQuery(ref.number), ref.vars); } catch (error) {
+      // Invariant 438: a limit never blanks a read the pane has; it shows the last one and when GitHub resets.
+      const e = error as { rateLimited?: boolean; resetAt?: number } | null;
+      if (kept && e?.rateLimited) return { ...kept.value, linked: await this.linkedOf(key, kept.branch, kept.closing), ...(e.resetAt ? { limitedUntil: e.resetAt } : {}) };
+      throw error;
+    }
     const pr = reply?.data?.repository?.pullRequest;
     if (!pr) throw new Error(`${changeNoun([ref.repo]).site} didn't return ${refOf(ref.repo, ref.number)}.`);
     const threads = threadsOf(pr.reviewThreads);

@@ -207,8 +207,12 @@ export const prDetailSchema = z.object({
   // Invariant 377: whether the developer opened it, from the forge (GitHub's viewerDidAuthor, GitLab's author among the
   // developer's logins), so the sheet's Edit follows the pane's rule; absent when unknown (no Edit).
   mine: z.boolean().optional(),
+  // Invariant 438: GitHub's limit stopped a fresh read, so this is the last one, until GitHub's reset (epoch ms).
+  limitedUntil: z.number().optional(),
 });
 export type PrDetail = z.infer<typeof prDetailSchema>;
+/** The pane's line over a kept read while GitHub's limit holds (invariant 438). */
+export function limitLine(until: number, at: (ms: number) => string = ms => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })): string { return `GitHub limit reached, updates again at ${at(until)}`; }
 /** Threads per read, and comments per thread (GitHub's own page sizes; the rest is a count). */
 export const THREADS_PAGE = 50;
 export const THREAD_COMMENTS = 30;
