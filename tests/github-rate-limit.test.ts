@@ -23,14 +23,16 @@ test("a-github-limit-never-blanks-a-known-pr: GitHub's RATE_LIMIT answer is a ra
   assert.match(logs.join("\n"), /example\/app.*HTTP 200.*rate limit/i, "the failure is logged with the repo and status");
   // Same token (another owner on the same account): no request until the reset.
   await assert.rejects(api.graphql("example/other", "{x}", {}), (e: { rateLimited?: boolean }) => !!e.rateLimited);
-  await assert.rejects(api.rest("example/app", "repos/example/app"), (e: { rateLimited?: boolean }) => !!e.rateLimited);
-  assert.equal(calls, 1, "a resting token isn't used");
+  assert.equal(calls, 1, "a resting token isn't used for GraphQL");
+  // REST core is its own bucket (invariant 438): a spent GraphQL budget doesn't stop it.
+  await assert.rejects(api.rest("example/app", "repos/example/app"));
+  assert.equal(calls, 2, "REST still reads on the same token");
   // Another account's token is unaffected; after the reset the first one is used again.
   await assert.rejects(api.graphql("acme/site", "{x}", {}));
-  assert.equal(calls, 2);
+  assert.equal(calls, 3);
   now = RESET * 1000 + 1;
   await assert.rejects(api.graphql("example/app", "{x}", {}));
-  assert.equal(calls, 3, "after the reset it asks again");
+  assert.equal(calls, 4, "after the reset it asks again");
 });
 
 test("GitHub reads keep at most 4 requests in flight per token", async () => {

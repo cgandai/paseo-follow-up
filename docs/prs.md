@@ -795,6 +795,24 @@ changes. gcloud runs only for the access token, reused for 45 minutes (invariant
 or 403 drops it and retries once, and every read is aborted after 8 s. Tasks with `trigger: deploy` wait for it
 ([workspaces.md](workspaces.md)).
 
+**Is the merge in production** (invariant 438, `the-deploy-check-reads-no-diff`): one REST compare per (merge, serving
+commit), cached for good, from production to the merge, `compare/<prod>...<merge>?per_page=1`. Its diff is what the
+merge has that production lacks, so once deployed it is empty and the answer is a few hundred bytes ("behind" or
+"identical": deployed; "ahead" or "diverged": pending). The other direction diffed everything merged since the PR and
+grew past the 4 MB read limit (2026-12-13 live). A local `git merge-base --is-ancestor` would cost nothing, but the
+worker has no checkout it can name for a deploy repository, and GraphQL's `compare` takes refs, not commits.
+
+**A failing read backs off** (invariant 438, `a-failing-read-backs-off`, `server/read-backoff.ts`): a failed ancestry
+compare or branch-rules read rests a minute, then twice as long after each failure up to 30 minutes, and a GitHub
+limit rests until its reset; a failed fleet read retries on the next refresh (15 s), then doubles the same way. None is
+retried on every tick.
+
+**Limits rest per bucket** (`github-limits-rest-per-bucket`, `httpApi`): GitHub counts REST core, GraphQL and search
+apart, so a token rests per (token, bucket) (`bucketOf`, or the answer's `x-ratelimit-resource`); a spent core never
+stops the token's GraphQL reads, nor the reverse. A secondary limit (`retry-after` with budget left) rests every
+bucket. The Pull requests page's pane keeps its last read when a limit stops a fresh one and says "GitHub limit
+reached, updates again at <time>" (`limitedUntil`, `limitLine`) instead of an error.
+
 **No deploy check** (a fresh install, or the window between an install and the private seed that writes it):
 `server/github.ts` keeps each merged PR's last observation and evidence, marks it `notSetUp`, and a deploy-triggered
 task waits with "Deploy check not set up for owner/repo" without firing, erroring or changing state

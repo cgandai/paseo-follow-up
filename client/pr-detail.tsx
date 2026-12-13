@@ -21,7 +21,7 @@ import {
   canAddReviewers, checksInOrder, checksUrl, checksWords, foldedFacts, issueRef, reviewerName, paneFacts,
   type BatchKind, type FoldedFact, type Outcome, type PrCheck, type PrIssue, type Row, type Tone,
   type PrDetail, type PrFile, type PatchLine, type Reviewer, type ReviewThread, type ThreadAction,
-  issueStateWord, issueTone, mergeWhenReadyShown, reviewerStateWord,
+  issueStateWord, issueTone, limitLine, mergeWhenReadyShown, reviewerStateWord,
 } from "../shared/pr-inbox";
 import { fileTotals, type PrSubject } from "../shared/pr-subject";
 import { DEFAULT_FILES_VIEW, FILTER_FROM, fileTree, filesView, filterFiles, type FilesView, type TreeRow } from "../shared/file-tree";
@@ -68,6 +68,7 @@ export function PrDetailBody({ ctx, s, description, facts, rail, anchors, edit, 
   // Reviews on the description work on both forges (invariants 384, 410); Conversation and Files are GitHub's for now.
   const reviewable = github || forgeOf(s.repo) === "gitlab";
   const reading = description.enabled ? <View style={{ flex: 1, minWidth: 0, gap: 18 }}>
+    {description.detail?.limitedUntil && description.detail.limitedUntil > ctx.now ? <Text testID="follow-up-pr-limit" style={[t.body, { color: c.foregroundMuted, maxWidth: READING_MAX }]}>{limitLine(description.detail.limitedUntil)}</Text> : null}
     <View ref={anchors?.description} collapsable={false} style={{ maxWidth: READING_MAX }}><Block theme={theme} label="Description" action={edit ? <IconButton theme={theme} compact={compact} icon="Pencil" label={edit.label} tooltip onPress={() => ctx.openLink(edit.url)} /> : undefined}>
       {description.body ? reviewable && description.detail ? <ReviewDescription ctx={ctx} s={s} body={description.body} raw={description.detail.body} shown={description.shown ?? {}} style={t.body} /> : <RichText markdown={c} style={t.body}>{bodyMarkdown(description.body)}</RichText>
         : description.loading ? <Text style={[t.body, { color: c.foregroundMuted }]}>Reading the description…</Text>
