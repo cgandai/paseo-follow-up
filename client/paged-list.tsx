@@ -3,7 +3,7 @@ import { Platform, View } from "react-native";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { Pressable, Text } from "./text";
 import { FoldRow, focusRing, type Theme } from "./kit";
-import { PAGE, pageInfo, pageLabel, pageSpoken, type PageInfo } from "../shared/paged";
+import { PAGE, foldHides, pageInfo, pageLabel, pageSpoken, type PageInfo } from "../shared/paged";
 
 /**
  * Every list that grows with use draws through here (invariant pr-scale-lists-batch-not-throw, "every list pages"):
@@ -37,7 +37,8 @@ export function usePagedList<T>({ items, open = true, onToggle, searching = fals
   const page = state.key === resetKey ? state.page : follow !== undefined && follow >= 0 ? Math.floor(follow / size) : 0;
   const setPage = (p: number) => setState({ key: resetKey, page: p });
   const c = theme.colors;
-  const folds = !!onToggle && !searching;
+  // Two rows or fewer past the preview show in place: no fold, no Show all (invariant 425).
+  const folds = !!onToggle && !searching && foldHides(items.length, preview);
   if (folds && !open) {
     const footer = items.length > preview ? <FoldRow theme={theme} compact={compact} open={false} onPress={onToggle!} icon={icon} iconColor={c.foregroundMuted} label={`Show all ${items.length}`} /> : null;
     return { shown: items.slice(0, preview), footer, info: null };

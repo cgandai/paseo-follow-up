@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { useRpc, type PluginClientContext, type PluginSidebarItemProps } from "@getpaseo/plugin/client";
-import { SettingsSection, SidebarRow } from "@getpaseo/plugin/client/ui";
+import { SettingsSection } from "@getpaseo/plugin/client/ui";
+import { OwnedSidebarRow } from "./sidebar-mark";
 import { text, type Theme } from "./kit";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Text } from "./text";
@@ -75,7 +76,7 @@ export function PrsSidebarRow(enter: (openScreen: PluginSidebarItemProps["openSc
   return function FollowPrsRow({ openScreen, theme }: PluginSidebarItemProps) {
     const active = usePrsShown();
     const s = usePrsSummary();
-    return <SidebarRow icon={ROW_ICONS.prs} label={s.name} active={active} onPress={() => enter(openScreen)}
+    return <OwnedSidebarRow theme={theme} icon={ROW_ICONS.prs} label={s.name} active={active} onPress={() => enter(openScreen)}
       trailing={s.review ? <Text accessibilityLabel={`${s.review} need your review`} style={{ color: s.overDay ? theme.colors.statusWarning : theme.colors.foregroundMuted, fontSize: 12, fontVariant: ["tabular-nums"] }}>{String(s.review)}</Text> : undefined} />;
   };
 }
