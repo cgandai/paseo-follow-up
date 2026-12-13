@@ -149,6 +149,17 @@ export const PER_TOKEN_CONCURRENCY = 4;
 export const PIN_REPROBE_MS = 10 * 60_000;
 /** GitHub's GraphQL answer when the account's budget is spent: HTTP 200 with this error type (2026-11-12 live). */
 const LIMIT_TYPES = new Set(["RATE_LIMIT", "RATE_LIMITED"]);
+/**
+ * The rate-limit bucket a request spends (GitHub's `x-ratelimit-resource`): GraphQL, search, or REST core. A response's
+ * own header wins when it names another (invariant 438).
+ */
+export function bucketOf(url: string): string {
+  const path = (() => { try { return new URL(url).pathname; } catch { return url; } })();
+  if (/\/graphql\/?$/.test(path)) return "graphql";
+  if (/\/search\/code\b/.test(path)) return "code_search";
+  if (/\/search\//.test(path)) return "search";
+  return "core";
+}
 const limitError = (resetAt: number, status: number) => Object.assign(new Error("GitHub API rate limit exceeded"), { status, rateLimited: true, resetAt });
 export function httpApi(o: { setup?: Pick<GithubSetup, "current" | "invalidate"> | null; tokens?: TokenSource; accountToken?: (account: string | null) => Promise<string>; status?: () => Promise<string>; env?: NodeJS.ProcessEnv; request?: typeof fetch; base?: string; timeoutMs?: number; now?: () => number; log?: (line: string) => void } = {}): GithubApi & AccountReads & RestSend & OwnerToken {
   const tokens = o.tokens ?? ghTokens();
@@ -204,17 +215,26 @@ export function httpApi(o: { setup?: Pick<GithubSetup, "current" | "invalidate">
   const log = o.log ?? (line => console.warn(line));
   // Per token, since one account's token serves many owners: when GitHub says its budget is spent, no request goes out
   // until the reset (a-github-limit-never-blanks-a-known-pr), and at most PER_TOKEN_CONCURRENCY are in flight.
+  // The rest is per (token, bucket) (invariant 438): GitHub keeps REST core, GraphQL and search apart, so a spent core
+  // never stops GraphQL reads on the same token, nor the reverse. A secondary limit (retry-after) rests every bucket.
+  // 2026-12-13 live: the deploy check spent core, and the pane's GraphQL reads said "rate limit exceeded" with GraphQL almost unspent.
   const resting = new Map<string, number>();
+  const restingUntil = (secret: string, bucket: string) => Math.max(resting.get(`${secret}|${bucket}`) ?? 0, resting.get(`${secret}|*`) ?? 0);
   const slots = new Map<string, { busy: number; queue: (() => void)[] }>();
   const acquire = async (t: string) => {
     const slot = slots.get(t) ?? { busy: 0, queue: [] }; slots.set(t, slot);
     if (slot.busy >= PER_TOKEN_CONCURRENCY) await new Promise<void>(resolve => slot.queue.push(resolve)); else slot.busy++;
     return () => { const next = slot.queue.shift(); if (next) next(); else slot.busy--; };
   };
+  const rest = (secret: string, bucket: string, at: number) => {
+    for (const [k, v] of resting) if (v <= now()) resting.delete(k);
+    resting.set(`${secret}|${bucket}`, at);
+  };
   const call = async (key: string, label: string, url: string, init: { method: string; body?: string }, retried = false, raw = false): Promise<unknown> => {
     const secret = await token(key);
-    const until = resting.get(secret);
-    if (until !== undefined) { if (until > now()) throw limitError(until, 0); resting.delete(secret); }
+    const bucket = bucketOf(url);
+    const until = restingUntil(secret, bucket);
+    if (until > now()) throw limitError(until, 0);
     const slot = await acquire(secret); let released = false;
     const release = () => { if (!released) { released = true; slot(); } };
     const abort = new AbortController(); const timer = setTimeout(() => abort.abort(), o.timeoutMs ?? 25_000);
@@ -229,11 +249,13 @@ export function httpApi(o: { setup?: Pick<GithubSetup, "current" | "invalidate">
       if (response.status === 401) { setup?.invalidate(); throw new GithubAuthError("GitHub refused the token (HTTP 401)"); }
       const reset = () => Number(response.headers?.get("x-ratelimit-reset")) * 1000 || now() + Number(response.headers?.get("retry-after") || 60) * 1000;
       if ((response.status === 403 || response.status === 429) && (response.headers?.get("x-ratelimit-remaining") === "0" || response.headers?.get("retry-after"))) {
-        const at = reset(); resting.set(secret, at); throw limitError(at, response.status);
+        const at = reset(); const spent = response.headers?.get("x-ratelimit-remaining") === "0";
+        rest(secret, spent ? bucket : "*", at); if (spent) rest(secret, response.headers?.get("x-ratelimit-resource") ?? bucket, at);
+        throw limitError(at, response.status);
       }
       if (!response.ok) throw Object.assign(new Error(`GitHub HTTP ${response.status}`), { status: response.status });
       const body = JSON.parse(text) as { errors?: { type?: string }[] } | null;
-      if (body?.errors?.some(e => LIMIT_TYPES.has(e?.type ?? ""))) { const at = reset(); resting.set(secret, at); throw limitError(at, response.status); }
+      if (body?.errors?.some(e => LIMIT_TYPES.has(e?.type ?? ""))) { const at = reset(); rest(secret, bucket, at); throw limitError(at, response.status); }
       return body;
     } catch (error) {
       const e = error as { message?: string; rateLimited?: boolean; resetAt?: number; logged?: boolean };

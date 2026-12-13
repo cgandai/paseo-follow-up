@@ -16,7 +16,8 @@ function fixture() {
   const run = async (command: string, args: string[]) => {
     calls.push(`${command} ${args.slice(0, 3).join(" ")}`);
     if (failure) throw new Error("private transport details");
-    if (command === "gh") return JSON.stringify({ status: args[1].endsWith(current) ? "ahead" : "behind" });
+    // compare/<prod>...<merge>: "behind" when production contains the merge (the current image does, the old one doesn't).
+    if (command === "gh") return JSON.stringify({ status: args[1].includes(`compare/${current}...`) ? "behind" : "ahead" });
     if (args[0] === "auth") return "private-fixture-access-token";
     throw new Error(`unexpected gcloud ${args.join(" ")}`);
   };
@@ -42,7 +43,7 @@ function fixture() {
 test("deployment follows the squash merge commit into actual serving images, and caches fleet reads", async () => {
   const f = fixture(); const result = (await f.adapter.observe([f.target])).get(f.target.key)!;
   assert.equal(result.state, "deployed"); assert.deepEqual(result.commits, [current]);
-  assert.ok(f.calls.some(c => c.includes(`compare/${merged}...${current}`)));
+  assert.ok(f.calls.some(c => c.includes(`compare/${current}...${merged}?per_page=1`)));
   const count = f.calls.length; await f.adapter.observe([f.target, f.target]); assert.equal(f.calls.length, count);
   assert.ok(!JSON.stringify(result).includes("private-fixture-access-token"));
 });
@@ -94,7 +95,7 @@ test("missing services, unready revisions, and read failures remain unknown with
     assert.equal(value.state, "unknown"); assert.ok(!JSON.stringify(value).includes("private transport"));
   }
 });
-test("a failed probe says why, without transport detail, and retries on the next refresh instead of a minute later", async () => {
+test("a failed probe says why, without transport detail, and retries on the next refresh instead of a minute later (then backs off, invariant 438)", async () => {
   const f = fixture(); f.failure();
   const value = (await f.adapter.observe([f.target])).get(f.target.key)!;
   assert.equal(value.state, "unknown"); assert.match(value.evidence, /Could not verify serving production revisions \(lookup failed\)/);

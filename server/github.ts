@@ -7,6 +7,7 @@ import type { Deployments } from "./deployments";
 import { notSetUpEvidence } from "../shared/task-trigger";
 import { budgetTier, cadence, dueForRead, probeVerdict, SAFETY_READ_MS, type Budget, type Fingerprint } from "../shared/poll";
 import { cliApi, githubApi, type GithubApi } from "./github-api";
+import { ReadBackoff } from "./read-backoff";
 import { githubSetup, type GithubSetup } from "./github-setup";
 import { githubOffText, type GithubOff } from "../shared/github-setup";
 import { splitReviewers, TEAM_SLUG, USER_LOGIN } from "../shared/reviewers";
@@ -209,6 +210,8 @@ function rateLimited(error: unknown): boolean {
 
 export class Github {
   private ruleCache = new Map<string, { until: number; contexts: Promise<string[]> }>();
+  /** A failing rules read rests (invariant 438), never retried on every tick. */
+  private ruleBackoff = new ReadBackoff(() => this.now());
   private readAt = new Map<string, number>();
   private budgets = new Map<string, Budget>();
   private last = new Map<string, Observation>();
@@ -315,8 +318,10 @@ export class Github {
       return rules.filter((r: Node) => r.type === "required_status_checks").flatMap((r: Node) => r.parameters.required_status_checks.map((c: Node) => c.context as string));
     });
     // One lookup per branch per RULES_TTL_MS, shared by every PR (and concurrent tick) that targets it.
-    this.ruleCache.set(key, { until: this.now() + RULES_TTL_MS, contexts });
-    void contexts.catch(() => this.ruleCache.delete(key));
+    // A failure is kept for its backoff (invariant 438): a minute, doubling to 30, or until a limit's reset.
+    const entry = { until: this.now() + RULES_TTL_MS, contexts };
+    this.ruleCache.set(key, entry);
+    void contexts.then(() => this.ruleBackoff.succeeded(key), error => { entry.until = this.ruleBackoff.failed(key, error); });
     return contexts;
   }
   /**
