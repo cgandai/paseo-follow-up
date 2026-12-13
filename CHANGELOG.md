@@ -30,6 +30,8 @@ A Pull requests page, GitLab merge requests, and one Home for all your Paseo hos
 - Add reviewers asks in one click and says who: your saved reviewers, else the people last asked on that repository. Add them to every PR in No reviewers yet, or a selection, at once.
 - A tracked PR with a fix waiting has Send fix: it sends the queued repairs to the workspace's agent in one click, from the row, the pane or a selection. Send to an agent on your own PR asks to fix review comments only when there are some.
 - The pane shows the description with its images, tables, task boxes and collapsible sections, then the review conversation, then the changed files with their +/−; open a file to read its patch in place. A line at the top jumps between them.
+- Changed files show as a list or a folder tree, with a filter to find a file, and the page remembers which you picked.
+- A file's patch is coloured by language, like a code review tool, and the exact words that changed are marked on each edited line.
 - It also shows the PR's linked issue, assignees and every check, lets you add reviewers or refresh in place, and has Edit on your own description. On a narrow pane or a phone each fact opens in place.
 - Reply to, resolve or unresolve a review thread from the pane. Agents can read the same threads and, when you ask, reply or resolve them, except where a repository's review comments are left to people.
 - Comment on the description: select text (or long-press a paragraph on a phone), write a comment, and it waits under that paragraph until you send it. Comment on an image by drawing a box around what you mean, or on the whole image.
