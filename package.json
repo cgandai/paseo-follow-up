@@ -56,7 +56,7 @@
     "check:paseo-keys": "tsx scripts/check-paseo-keys.ts"
   },
   "devDependencies": {
-    "@babel/core": "7.29.7",
+    "@babel/core": "7.29.17",
     "@babel/plugin-transform-block-scoping": "7.29.16",
     "@getpaseo/client": "0.16.0-beta.1",
     "@getpaseo/plugin": "0.16.0-beta.1",
