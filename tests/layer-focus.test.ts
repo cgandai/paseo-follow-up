@@ -119,6 +119,27 @@ test("a host overlay counts only when it is visible and isn't ours", () => {
   assert.equal(hostOverlayUp(undefined), false, "no DOM (the phone app)");
 });
 
+test("the phone's approval sheet counts too: a bottom sheet with no aria-modal (invariant 431)", () => {
+  // 2026-12-13, the #746 harness on Paseo 0.21.1 at 390x844: the approval sheet is a bottom sheet (role=slider in the
+  // compact shell) and nothing on the page is aria-modal, so Setup's Welcome opened over it and covered its Allow.
+  // The sheet's one name in both layouts is its test id. The fake answers selectors the way a browser does.
+  type Node = { attrs: Record<string, string>; hidden?: boolean; ours?: boolean };
+  const matches = (n: Node, sel: string) => sel.split(",").some(part => {
+    const m = /^\s*\[([\w-]+)="([^"]*)"\]\s*$/.exec(part);
+    return !!m && n.attrs[m[1]!] === m[2];
+  });
+  const el = (n: Node) => ({
+    contains: () => false, closest: () => null, querySelector: (s: string) => (n.ours && s === "[data-follow-up-layer]" ? {} : null),
+    getClientRects: () => ({ length: n.hidden ? 0 : 1 }),
+  });
+  const doc = (...nodes: Node[]) => ({ querySelectorAll: (sel: string) => nodes.filter(n => matches(n, sel)).map(el) });
+  const phoneSheet = { attrs: { "data-testid": "plugin-execution-approval" } };
+  assert.equal(hostOverlayUp(doc(phoneSheet, { attrs: { role: "slider" } })), true, "the phone's approval sheet");
+  assert.equal(hostOverlayUp(doc({ ...phoneSheet, hidden: true })), false, "a closed sheet kept mounted");
+  assert.equal(hostOverlayUp(doc({ attrs: { role: "slider" } }, { attrs: { "data-testid": "compact-shell" } })), false, "the shell alone");
+  assert.equal(hostOverlayUp(doc({ attrs: { "aria-modal": "true" } })), true, "desktop's modal still counts");
+});
+
 test("a popup that opens by itself waits while a host overlay is up, and steps aside when one opens over it", async (t) => {
   const saved = Platform.OS; Platform.OS = "web"; t.after(() => { Platform.OS = saved; });
   mock.timers.enable({ apis: ["setInterval"] }); t.after(() => mock.timers.reset());
