@@ -1016,7 +1016,7 @@ export const mcpSource: string = [
   "  \"following.projects\": \"repositories repos track\",",
   "  \"reviewers.reviewer-lists\": \"code review reviewers people team\",",
   "  \"agents.with-your-agents.while-a-question-is-open\": \"questions ask wait block\",",
-  "  \"agents.with-your-agents.wait-for-background-jobs\": \"paseo background jobs\",",
+  "  \"agents.with-your-agents.use-paseo-background-jobs\": \"wait for background jobs long commands\",",
   "  \"agents.follow-up-s-own-agents\": \"helper agents model provider llm claude codex effort\",",
   "  \"agents.follow-up-s-own-agents.summaries\": \"about description title one line model\",",
   "  \"agents.follow-up-s-own-agents.assistant\": \"overseer ask chat model\",",
