@@ -1,7 +1,7 @@
 import { STOP_WAIT_MS, settleWithin, type Deadline } from "./teardown";
 import { GithubOffError } from "../shared/github-setup";
 import { randomUUID } from "node:crypto";
-import { autoMergeAllowed, landingBranch, GITLAB_NO_PIPELINE, gitlabPipelineOnHead, realPrError, downstack, forgeMerges, forgeName, prRefs, mergeBlockers, prActionBlocks, readinessChanged, type ActionPlan, type BrowserPr, type MergeStage, type PrActionKind } from "../shared/pr-actions";
+import { autoMergeAllowed, landingBranch, stackLanding, GITLAB_NO_PIPELINE, gitlabPipelineOnHead, realPrError, downstack, forgeMerges, forgeName, prRefs, mergeBlockers, prActionBlocks, readinessChanged, type ActionPlan, type BrowserPr, type MergeStage, type PrActionKind } from "../shared/pr-actions";
 import type { MergeMethod } from "../shared/pr-workflow";
 import { maintainersLine, whoMerges } from "../shared/pr-workflow";
 import type { Workspace, Pr } from "../shared/model";
@@ -13,12 +13,17 @@ import { BrowserBridge } from "./browser-bridge";
 import { allAssigned, alreadyAsked, askedFor, noteAsked, noReviewers, reviewerLabel, sameLogin, withoutAuthor, type ReviewerEntry } from "../shared/reviewers";
 import { chooseMethod, GithubWriteError, ReviewRequestError } from "./github";
 import { errorText, plainError } from "../shared/errors";
-import { forgeOf, repoOfKey, refOf } from "../shared/forge";
+import { forgeOf, repoOfKey, refOf, sameRepo } from "../shared/forge";
 
 function active(w: Workspace) {
   if (!w.enable_tracking || w.archived) throw new Error("This workspace is not actively tracked.");
 }
-function identity(prs: Pr[]) { return JSON.stringify(prs.map(p => [p.key, p.parent, p.snapshot?.head, p.snapshot?.base, p.snapshot?.trunk])); }
+function identity(prs: Pr[], landing?: string | null) { return JSON.stringify([prs.map(p => [p.key, p.parent, p.snapshot?.head, p.snapshot?.base, p.snapshot?.trunk]), landing ?? null]); }
+/**
+ * What a merge confirmation covers: the stack's unmerged PRs and the branch it lands on. Every read a confirm makes
+ * must agree with it, so the landing branch the merge uses is the one readiness checked (invariant 419).
+ */
+function stackIdentity(all: Pr[], target: string) { const prs = downstack(all, target); return identity(prs, prs.length ? stackLanding(all, prs[0].key) : null); }
 /** The service that ships these PRs, for messages: GitHub or GitLab when the forge merges them, else Graphite. */
 const via = (prs: Pr[]) => { const direct = prs.find(p => forgeMerges(p.snapshot)); return direct ? forgeName(direct.snapshot) : "Graphite"; };
 const onGitlab = (repo: string) => forgeOf(repo) === "gitlab";
@@ -52,7 +57,7 @@ export class PrActions {
     const result = await this.browser.request("read", prs[0].repo, wire(prs));
     if (result.outcome !== "completed") throw new Error(result.error || "Graphite state could not be read.");
     return prs.map(p => {
-      const matching = result.prs.filter(r => r.repo === p.repo && r.number === p.number);
+      const matching = result.prs.filter(r => sameRepo(r.repo, p.repo) && r.number === p.number);
       if (matching.length !== 1 || matching[0].head !== p.snapshot?.head || matching[0].state !== p.snapshot.state) throw new Error("GitHub and Graphite show different PR revisions. Refresh before continuing.");
       return matching[0];
     });
@@ -73,7 +78,7 @@ export class PrActions {
     if (!browser.ready || realPrError(p.error) || !p.snapshot?.complete || p.snapshot.state !== "OPEN") return { browser, pr: null, error: null };
     const cached = this.browser.cached(p.repo, p.number, p.snapshot.head);
     if (cached) return { browser, pr: cached, error: null };
-    const rows = w.prs.filter(row => row.repo === p.repo && !realPrError(row.error) && row.snapshot?.complete && row.snapshot.state === "OPEN");
+    const rows = w.prs.filter(row => sameRepo(row.repo, p.repo) && !realPrError(row.error) && row.snapshot?.complete && row.snapshot.state === "OPEN");
     const readKey = `${w.id}:${identity(rows)}`;
     if (!this.reads.has(readKey)) this.reads.set(readKey, this.read(rows).finally(() => this.reads.delete(readKey)));
     try { return { browser, pr: (await this.reads.get(readKey)!).find(row => row.number === p.number) ?? null, error: null }; }
@@ -100,8 +105,9 @@ export class PrActions {
     if (kind === "merge") {
       for (let i = 0; i < prs.length; i++) {
         const s = prs[i].snapshot;
-        // The bottom PR lands on the default branch or a long-lived one such as `dev`, never on another PR's branch (invariant 419).
-        const expectedBase = i ? prs[i - 1].snapshot?.headBranch : landingBranch(s);
+        // The bottom unmerged PR lands where its stack does: the default branch or a long-lived one such as `dev`, never
+        // on another PR's branch, nor on a merged parent's old branch (invariant 419).
+        const expectedBase = i ? prs[i - 1].snapshot?.headBranch : stackLanding(w.prs, prs[0].key);
         if (!s || !expectedBase || s.base !== expectedBase) rows[i].blockers.push("Refresh the stack's parent relationships");
       }
     } else if (forgeMerges(prs.at(-1)!.snapshot)) {
@@ -120,7 +126,7 @@ export class PrActions {
       ...(gitlab ? { via: "gitlab" as const, ...(gitlabMethod ? { method: gitlabMethod } : {}), mergeQueue: false }
         : github ? { via: "github" as const, method: chooseMethod(prs[0].snapshot?.repoMerge, this.savedMethod(prs[0].repo)), mergeQueue: !!prs[0].snapshot?.repoMerge?.mergeQueue } : {}) };
     for (const [id, saved] of this.plans) if (Date.parse(saved.plan.expiresAt) <= this.now()) this.plans.delete(id);
-    this.plans.set(plan.id, { plan, identity: identity(prs) });
+    this.plans.set(plan.id, { plan, identity: stackIdentity(w.prs, key) });
     return plan;
   }
   /** The repository a pending plan acts on (its target's), or null once it's gone. */
@@ -290,13 +296,13 @@ export class PrActions {
     const { plan } = saved;
     const w = await this.fresh(plan.workspaceId);
     const full = downstack(w.prs, plan.target);
-    if (identity(full) !== saved.identity) throw new Error("PR revisions or stack membership changed. Review a fresh confirmation.");
+    if (stackIdentity(w.prs, plan.target) !== saved.identity) throw new Error("PR revisions or stack membership changed. Review a fresh confirmation.");
     const prs = scope === "target" ? full.slice(-1) : full;
     if (plan.kind === "merge") {
       if (scope === "target" && full.length > 1) throw new Error("This PR still depends on downstack PRs. Merge the listed stack together or cancel.");
       const updated = await this.prepare(plan.workspaceId, plan.target, plan.kind); this.plans.delete(updated.id);
       if (updated.blockers.length || updated.prs.some(p => p.blockers.length)) throw new Error(readinessChanged(plan, updated));
-      if (identity(downstack(findWorkspace(await this.store.snapshot(), plan.workspaceId).prs, plan.target)) !== saved.identity) throw new Error("The stack changed during readiness verification.");
+      if (stackIdentity(findWorkspace(await this.store.snapshot(), plan.workspaceId).prs, plan.target) !== saved.identity) throw new Error("The stack changed during readiness verification.");
     } else {
       if (prs.some(p => realPrError(p.error) || !p.snapshot?.complete || p.snapshot.state !== "OPEN" || plan.kind === "enable_mwr" && p.snapshot.draft)) throw new Error("A selected PR is no longer eligible.");
       if (forgeMerges(prs[0].snapshot)) {
@@ -313,17 +319,19 @@ export class PrActions {
       const current = findWorkspace(state, w.id); active(current);
       if (current.prActions.some(a => prActionBlocks(a, prs.map(p => p.key)))) throw new Error("A PR action is already in progress or needs checking.");
       if (plan.kind === "merge" && current.prActions.some(a => a.kind === "merge" && a.state === "submitted" && prs.some(p => a.heads[p.key] === p.snapshot?.head) && this.now() - Date.parse(a.createdAt) < 30_000)) throw new Error(`A merge was just submitted for this revision. Wait for ${via(prs)}'s result.`);
-      if (identity(downstack(current.prs, plan.target)) !== saved.identity) throw new Error("The stack changed before submission.");
+      if (stackIdentity(current.prs, plan.target) !== saved.identity) throw new Error("The stack changed before submission.");
       current.prActions.push({ id, kind: plan.kind, prs: prs.map(p => p.key), heads: Object.fromEntries(prs.map(p => [p.key, p.snapshot!.head])), createdAt: new Date(this.now()).toISOString(), state: "sending", result: forgeMerges(prs[0].snapshot) ? `Waiting for ${forgeName(prs[0].snapshot)} to confirm.` : plan.kind === "merge" ? "Waiting for Graphite to confirm." : "Confirm this PR setting change in the Send to Paseo extension in Chrome." });
       current.completion = null; current.declaration = null;
     });
     let state: "submitted" | "failed" | "uncertain" = "submitted";
     let result: string;
     let merge: MergeStage | undefined;
+    // The branch the stack lands on, as every read of this confirm agreed (stackIdentity).
+    const landing = stackLanding(w.prs, full[0].key) ?? prs[0].snapshot!.trunk;
     try {
-      if (forgeMerges(prs[0].snapshot)) ({ state, result, merge } = await this.githubExecute(plan.kind, prs));
+      if (forgeMerges(prs[0].snapshot)) ({ state, result, merge } = await this.githubExecute(plan.kind, prs, landing));
       else if (plan.kind === "merge") {
-        await this.graphite.merge(prs[0].repo, prs.map(p => p.number), landingBranch(prs[0].snapshot) ?? prs[0].snapshot!.trunk);
+        await this.graphite.merge(prs[0].repo, prs.map(p => p.number), landing);
         merge = "requested";
         result = `Merge submitted to Graphite for ${prs.length} PR${prs.length === 1 ? "" : "s"}. Waiting for the merge result.`;
       } else {
@@ -361,7 +369,7 @@ export class PrActions {
    * merges, its child is retargeted to trunk with `gh pr edit --base` when GitHub hasn't already, and gets a few seconds
    * for GitHub to recompute mergeability. When ready is the forge's auto-merge. Partial progress is reported as it happened.
    */
-  private async githubExecute(kind: PrActionKind, prs: Pr[]): Promise<{ state: "submitted" | "failed" | "uncertain"; result: string; merge?: MergeStage }> {
+  private async githubExecute(kind: PrActionKind, prs: Pr[], landing = landingBranch(prs[0].snapshot) ?? prs[0].snapshot!.trunk): Promise<{ state: "submitted" | "failed" | "uncertain"; result: string; merge?: MergeStage }> {
     const gh = this.github;
     const forge = forgeName(prs[0].snapshot);
     await this.needGithub("Merging", true, prs[0].repo);
@@ -369,8 +377,7 @@ export class PrActions {
     // What happened so far, as numbers: said with prRefs, so a long stack's result stays one short paragraph.
     const retargeted: number[] = [], merged: number[] = [], toggled: number[] = []; let queued: number | null = null;
     const refs = (ns: number[]) => prRefs(ns.map(n => refOf(prs[0].repo, n)));
-    // Children move to the branch the stack lands on, which may be an integration branch, not the default one (invariant 419).
-    const landing = landingBranch(prs[0].snapshot) ?? prs[0].snapshot!.trunk;
+    // Children move to `landing`, the branch the stack lands on, which may be an integration branch, not the default one (invariant 419).
     const progress = () => [retargeted.length ? `Retargeted ${refs(retargeted)} to ${landing}.` : "", merged.length ? `Merged ${refs(merged)}.` : "",
       queued !== null ? `Added ${refOf(prs[0].repo, queued)} to the merge queue.` : "", toggled.length ? `Auto-merge ${kind === "enable_mwr" ? "on" : "off"} for ${refs(toggled)}.` : ""].filter(Boolean).join(" ");
     const partial = (error: unknown) => { const message = error instanceof Error ? error.message : `${forge} action failed.`; const done = progress(); return done ? `${done} Then: ${message}` : message; };

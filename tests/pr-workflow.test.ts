@@ -281,16 +281,19 @@ test("stacks come from base-branch chains, never overriding a registered parent"
   inferBaseChains(g); assert.equal(g.prs[1].parent, null);
 });
 
-async function githubFixture(o: { refuseFirstChildMerge?: boolean; land?: { base: string; baseIsPr?: boolean } } = {}) {
+async function githubFixture(o: { refuseFirstChildMerge?: boolean; land?: { base: string; baseIsPr?: boolean }; topRepo?: string } = {}) {
   const root = await mkdtemp(join(tmpdir(), "follow-gh-actions-")); const store = testStore(Store, root);
   const bottom = pr({ snapshot: ghSnapshot({ headBranch: "feat-a", head: "a1", ...(o.land ? { base: o.land.base, ...(o.land.baseIsPr !== undefined ? { baseIsPr: o.land.baseIsPr } : {}) } : {}) }) });
-  const top = pr({ key: "example/app#2", number: 2, parent: bottom.key, snapshot: ghSnapshot({ headBranch: "feat-b", base: "feat-a", head: "b1" }) });
+  const topRepo = o.topRepo ?? "example/app";
+  const top = pr({ key: `${topRepo}#2`, repo: topRepo, number: 2, parent: bottom.key, snapshot: ghSnapshot({ headBranch: "feat-b", base: "feat-a", head: "b1" }) });
   await store.mutate(s => s.workspaces.push(workspace({ prs: [top, bottom] })));
   let observed: Pr[] = [top, bottom];
+  // Reads in order, one list per observe call, the last one repeating (then `observed`).
+  let reads: Pr[][] = [];
   const calls: string[] = []; const graphiteCalls: string[] = [];
   let refuseFirstChildMerge = o.refuseFirstChildMerge ?? true;
   const github = {
-    observe: async () => new Map(observed.map(p => [p.key, { snapshot: p.snapshot, error: p.error }])),
+    observe: async () => { const now = reads.length > 1 ? reads.shift()! : reads[0] ?? observed; return new Map(now.map(p => [p.key, { snapshot: p.snapshot, error: p.error }])); },
     merge: async (p: Pick<Pr, "number">, o: { method: string | null; head: string }) => {
       if (p.number === 2 && refuseFirstChildMerge) { refuseFirstChildMerge = false; const { GithubWriteError } = await import("../server/github"); throw new GithubWriteError("GitHub refused it: not mergeable yet", false); }
       calls.push(`merge #${p.number} ${o.method} ${o.head}`);
@@ -301,7 +304,7 @@ async function githubFixture(o: { refuseFirstChildMerge?: boolean; land?: { base
   const actions = new PrActions(store, github, { invalidate() {}, merge: async () => { graphiteCalls.push("merge"); } }, new BrowserBridge());
   actions.settle = async () => undefined;
   actions.savedMethod = () => "merge";
-  return { store, actions, calls, graphiteCalls, bottom, top, observe: (prs: Pr[]) => { observed = prs; }, close: async () => { await actions.close(); await rm(root, { recursive: true, force: true }); } };
+  return { store, actions, calls, graphiteCalls, bottom, top, observe: (prs: Pr[]) => { observed = prs; }, reads: (list: Pr[][]) => { reads = list; }, close: async () => { await actions.close(); await rm(root, { recursive: true, force: true }); } };
 }
 
 // Invariant 419 a-stack-lands-on-its-base: the default branch is one landing branch, not the only one. A stack into a
@@ -324,6 +327,63 @@ test("419: a bottom PR on another PR's branch, or on a base not read yet, still 
       assert.deepEqual(plan.prs[0].blockers, ["Refresh the stack's parent relationships"], JSON.stringify(land));
     } finally { await f.close(); }
   }
+});
+
+const mergedCopy = (p: Pr, patch: Partial<Snapshot> = {}): Pr => ({ ...p, snapshot: { ...p.snapshot!, state: "MERGED", mergedAt: "2026-01-01T00:00:00.000Z", ...patch } });
+const onBase = (p: Pr, base: string, patch: Partial<Snapshot> = {}): Pr => ({ ...p, snapshot: { ...p.snapshot!, base, ...patch } });
+
+test("419: after a parent merged, its child lands where the parent landed, never on the parent's old branch", async () => {
+  // #1 (feat-a into main or stage) merged; retargeting #2 failed, so #2 still targets feat-a. feat-a stays, and no open
+  // PR owns it now, so a read says baseIsPr false. Merging #2 must not land it on feat-a.
+  for (const land of [{ base: "main" }, { base: "stage", baseIsPr: false }]) {
+    const f = await githubFixture({ land }); try {
+      const stale = [onBase(f.top, "feat-a", { baseIsPr: false }), mergedCopy(f.bottom)];
+      f.observe(stale); await f.store.mutate(s => { s.workspaces[0].prs = stale; });
+      const plan = await f.actions.prepare("workspace", f.top.key, "merge");
+      assert.deepEqual(plan.prs.map(p => [p.number, p.blockers]), [[2, ["Refresh the stack's parent relationships"]]], JSON.stringify(land));
+      // Retargeted to where #1 landed, #2 merges there.
+      const moved = [onBase(f.top, land.base, land.baseIsPr === false ? { baseIsPr: false } : {}), mergedCopy(f.bottom)];
+      f.observe(moved); await f.store.mutate(s => { s.workspaces[0].prs = moved; });
+      const ok = await f.actions.prepare("workspace", f.top.key, "merge");
+      assert.deepEqual(ok.prs.map(p => [p.number, p.blockers]), [[2, []]], JSON.stringify(land));
+    } finally { await f.close(); }
+  }
+});
+
+test("419: a confirm acts on the landing branch readiness checked; a landing branch that changed between reads refuses", async () => {
+  // Planned while the base wasn't known; by the readiness read GitHub said `stage` belongs to no PR. The confirm's
+  // first read still had it unknown, which once sent the child to main, a branch nobody checked.
+  const f = await githubFixture({ land: { base: "stage" }, refuseFirstChildMerge: false }); try {
+    const known = [f.top, onBase(f.bottom, "stage", { baseIsPr: false })];
+    f.reads([[f.top, f.bottom], [f.top, f.bottom], known]);
+    const plan = await f.actions.prepare("workspace", f.top.key, "merge");
+    await assert.rejects(f.actions.confirm(plan.id, "downstack"), /changed/);
+    assert.deepEqual(f.calls, [], "nothing merged or retargeted");
+  } finally { await f.close(); }
+});
+
+test("419: the restack after a stack merge names the branch the stack landed on, not a merged parent's branch", () => {
+  for (const landing of ["main", "stage"]) {
+    const a = pr({ key: "example/app#1", number: 1, snapshot: ghSnapshot({ state: "MERGED", headBranch: "feat-a", base: landing, ...(landing === "stage" ? { baseIsPr: false } : {}) }) });
+    // #2 was retargeted to the landing branch and merged, but its merged copy keeps base feat-a (merged PRs aren't re-read).
+    const b = pr({ key: "example/app#2", number: 2, parent: a.key, snapshot: ghSnapshot({ state: "MERGED", headBranch: "feat-b", base: "feat-a", baseIsPr: false }) });
+    const c = pr({ key: "example/app#3", number: 3, parent: b.key, snapshot: ghSnapshot({ headBranch: "feat-c", base: "feat-b", head: "c1" }) });
+    const restack = tasksFor(workspace({ prs: [a, b, c] }), Date.now(), { reviewFix: () => null }).find(t => t.kind === "restack");
+    assert.match(restack!.title, new RegExp(`^Restack example/app#3 onto ${landing} after example/app#2 merged.*gh pr edit --base ${landing} `), restack!.title);
+  }
+});
+
+// Invariant 418 one-pr-whatever-the-case: a child registered as Example/App#2 on parent example/app#1 is one stack.
+test("418: a stack whose PRs write their repository in two cases merges as one stack", async () => {
+  const f = await githubFixture({ topRepo: "Example/App", refuseFirstChildMerge: false }); try {
+    const plan = await f.actions.prepare("workspace", f.top.key, "merge");
+    assert.deepEqual(plan.prs.map(p => [p.number, p.blockers]), [[1, []], [2, []]]);
+    const reply = await f.actions.confirm(plan.id, "downstack");
+    assert.equal(reply.state, "submitted", reply.result);
+    assert.deepEqual(f.calls, ["merge #1 merge a1", "retarget #2 main", "merge #2 merge b1"]);
+    const { downstackScan } = await import("../shared/pr-actions");
+    assert.equal(downstackScan([f.top, f.bottom], () => true)(f.top.key), null, "the scan reads the same stack");
+  } finally { await f.close(); }
 });
 
 test("GitHub mode: downstack merge goes in order, retargets the child after its parent merges, and never calls Graphite", async () => {
