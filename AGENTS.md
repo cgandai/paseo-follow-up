@@ -4976,27 +4976,6 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    turn-end check (`changedSomething`, from the shell item's command). Issue #744: every answer that investigated with
    Bash got the sync continuation, and the reply written after it replaced the answer as the turn's visible message.
    Guarded by `tests/read-only-shell.test.ts` and `tests/sync-changed-turn.test.ts`.
-432. **No record_answer loop** (`no-record-answer-loop`). A turn-end check names the card the developer wrote to
-   (`card`, invariant 280) only while that card can take `record_answer` "card", by one rule, `cardHoldsRow`
-   (`shared/brief.ts`): the developer's message notes `card` only for a card that asks (`Inbox.turnStarted`, so never
-   the fallback "It didn't say what it needs from you", invariant 21, a done card, a failed or paused turn's or a
-   permission's), `Inbox.recordReply` takes exactly those, and the turn end drops `card` when the live card no longer
-   asks (`stillOpenAfterReply`'s `cardAsks`) or the turn called `needs_you`, which replaced it (`turnEndDecision`, both
-   the Stop hook and the turn-end event; stored question ids stay named). So a check never asks for a call that is
-   refused, and a check turn never leaves a fallback card that restarts it. 2026-12-13 (an outside report): after a
-   turn that stated nothing, each developer message noted `card`; the agent's needs_you done raced the turn end, which
-   still said "Your card is still open", `record_answer` refused ("no open card"), and the check's own turn left a new
-   fallback card, round after round. Guarded by `tests/no-record-answer-loop.test.ts` and `tests/brief.test.ts`.
-433. **A merged dependency reaches its agent** (`a-merged-dependency-reaches-its-agent`). When a registered PR reaches
-   the stage an open waiting task's `afterPrs` needs (`dependencyStage`: merged, or deployed), the task's own main agent
-   gets one message saying so, as a merge or deploy trigger would: the task goes out as an obligation in the repair
-   batch (`reachedDependency`, `shared/task-due.ts`; `tasksFor`, `server/tasks.ts`), so the batch's rules hold: Auto-send
-   and the hold are honored, a main agent not in use within the active window waits for Send (invariant 1), and the
-   fingerprint (task id plus the fact) sends it once. Only for a task the main agent recorded itself (`createdBy` is
-   the main agent) with no trigger of its own; a task with a trigger already goes as its trigger. Closed is not
-   archived: an agent Paseo unloaded (status `closed`) still gets it, and the send resumes it; an archived (or deleted)
-   agent or workspace never does. Before, such a task only came due for the Stop hook's nudge, which needs the agent to
-   end a turn, so an idle agent never heard its PR merged. Guarded by `tests/merged-dependency-reaches-agent.test.ts`.
 421. **A chevron opens its list** (`a-chevron-opens-its-list`). A control drawn with a chevron-down opens a list of its
    choices and says whether it is open (`aria-expanded` / `accessibilityState.expanded`); opening it picks nothing, a
    pick sets the value and closes the list, and Escape or a click outside closes it unchanged. The Pull requests page's
@@ -5058,15 +5037,6 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (`StatsRepoLink`). On desktop Stats keeps the sections column (a press shows that section's list), so switching
    views never moves the header. 2026-12-12, the live review: List and Stats each had a picker, and the header jumped
    left on Stats. Guarded by `tests/prs-design.test.ts`.
-430. **A table's head keeps its words** (`a-table-head-keeps-its-words`). A Markdown table drawn as a grid gives each
-   column at least its head's longest word (bold, at the table's font size), each short value (12 characters or
-   fewer, "121 ms") whole and each longer cell's longest word, plus the cell's padding and border, and shares only the
-   rest by its cells' lengths (`columnWidths`, `client/rich-text.tsx`); when the heads' words alone
-   don't fit the width, the rows stack (`head  cell` lines) instead. No head cell breaks inside a word at any width.
-   2026-12-12, the live review at 1920: the description's table drew its last head as "Chang" over "e"; shares came
-   from character counts, so a short column could get fewer px than its bold head word. Guarded by
-   `tests/prs-filter-links.test.ts` (every width 300-1400, three font sizes) and `scripts/screenshots.mjs --only
-   prs-links` (the pane's table at 1440, 1920 and 2560).
 429. **Follow-up's rows carry its mark** (`follow-ups-rows-carry-its-mark`). Every row Follow-up adds to Paseo's
    sidebar other than Follow-up's own (Catch up, Dispatch, Pull requests: `MARKED_ROWS`, every `SIDEBAR_CARD_ROWS` id
    but `follow-up-overview`) draws through `OwnedSidebarRow` (`client/sidebar-mark.tsx`), which adds Follow-up's
@@ -5076,6 +5046,36 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    Settings' picture of the sidebar draws the same mark. 2026-12-12: the rows' icons and owned titles told them apart
    only in Paseo's Settings, not in the sidebar itself. Guarded by
    `tests/sidebar-mark.test.ts` (a row drawn with a bare `SidebarRow` fails it).
+430. **A table's head keeps its words** (`a-table-head-keeps-its-words`). A Markdown table drawn as a grid gives each
+   column at least its head's longest word (bold, at the table's font size), each short value (12 characters or
+   fewer, "121 ms") whole and each longer cell's longest word, plus the cell's padding and border, and shares only the
+   rest by its cells' lengths (`columnWidths`, `client/rich-text.tsx`); when the heads' words alone
+   don't fit the width, the rows stack (`head  cell` lines) instead. No head cell breaks inside a word at any width.
+   2026-12-12, the live review at 1920: the description's table drew its last head as "Chang" over "e"; shares came
+   from character counts, so a short column could get fewer px than its bold head word. Guarded by
+   `tests/prs-filter-links.test.ts` (every width 300-1400, three font sizes) and `scripts/screenshots.mjs --only
+   prs-links` (the pane's table at 1440, 1920 and 2560).
+432. **No record_answer loop** (`no-record-answer-loop`). A turn-end check names the card the developer wrote to
+   (`card`, invariant 280) only while that card can take `record_answer` "card", by one rule, `cardHoldsRow`
+   (`shared/brief.ts`): the developer's message notes `card` only for a card that asks (`Inbox.turnStarted`, so never
+   the fallback "It didn't say what it needs from you", invariant 21, a done card, a failed or paused turn's or a
+   permission's), `Inbox.recordReply` takes exactly those, and the turn end drops `card` when the live card no longer
+   asks (`stillOpenAfterReply`'s `cardAsks`) or the turn called `needs_you`, which replaced it (`turnEndDecision`, both
+   the Stop hook and the turn-end event; stored question ids stay named). So a check never asks for a call that is
+   refused, and a check turn never leaves a fallback card that restarts it. 2026-12-13 (an outside report): after a
+   turn that stated nothing, each developer message noted `card`; the agent's needs_you done raced the turn end, which
+   still said "Your card is still open", `record_answer` refused ("no open card"), and the check's own turn left a new
+   fallback card, round after round. Guarded by `tests/no-record-answer-loop.test.ts` and `tests/brief.test.ts`.
+433. **A merged dependency reaches its agent** (`a-merged-dependency-reaches-its-agent`). When a registered PR reaches
+   the stage an open waiting task's `afterPrs` needs (`dependencyStage`: merged, or deployed), the task's own main agent
+   gets one message saying so, as a merge or deploy trigger would: the task goes out as an obligation in the repair
+   batch (`reachedDependency`, `shared/task-due.ts`; `tasksFor`, `server/tasks.ts`), so the batch's rules hold: Auto-send
+   and the hold are honored, a main agent not in use within the active window waits for Send (invariant 1), and the
+   fingerprint (task id plus the fact) sends it once. Only for a task the main agent recorded itself (`createdBy` is
+   the main agent) with no trigger of its own; a task with a trigger already goes as its trigger. Closed is not
+   archived: an agent Paseo unloaded (status `closed`) still gets it, and the send resumes it; an archived (or deleted)
+   agent or workspace never does. Before, such a task only came due for the Stop hook's nudge, which needs the agent to
+   end a turn, so an idle agent never heard its PR merged. Guarded by `tests/merged-dependency-reaches-agent.test.ts`.
 
 ## Bugs
 
