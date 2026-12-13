@@ -101,6 +101,8 @@ export type SourceSetupDeps = {
 
 type Session = { server: string; label: string; url: string; port: number; path: string; proc: LoginProcess; at: number };
 const oneLine = (e: unknown) => String((e as Error)?.message ?? e).split("\n")[0].replace(/\s+/g, " ").slice(0, 200);
+/** A failed read's full message for the card's Details (SourceReadError's `detail`), when it says more than the reason. */
+const readDetail = (e: unknown): string | null => { const d = (e as { detail?: unknown })?.detail; return typeof d === "string" && d.trim() ? d.slice(0, 4000) : null; };
 const digest = (s: string) => createHash("sha256").update(s).digest("hex");
 
 export class SourceSetup {
@@ -130,12 +132,12 @@ export class SourceSetup {
   }
 
   /** One read of one server, as a count. A server no turn has looked at gets its listing turn first. */
-  async test(server: string): Promise<{ server: string; label: string; ok: boolean; count: number | null; noun: string; line: string }> {
+  async test(server: string): Promise<{ server: string; label: string; ok: boolean; count: number | null; noun: string; line: string; detail: string | null }> {
     const label = serverLabel(server);
     const done = async (o: TestOutcome) => {
       const line = testLine(o);
       await this.d.store.mutate(f => { f.tested[server] = { at: this.iso(), line, ok: o.ok }; });
-      return { server, label, ok: o.ok, count: o.ok ? o.count : null, noun: o.ok ? o.noun : "items", line };
+      return { server, label, ok: o.ok, count: o.ok ? o.count : null, noun: o.ok ? o.noun : "items", line, detail: o.ok ? null : o.detail ?? null };
     };
     let view = await this.d.sources.view();
     let row = view.sources.find(s => s.server === server);
@@ -165,7 +167,7 @@ export class SourceSetup {
     try {
       const text = await this.d.tools.callTool(server, tool, fitArgs(props(tool), plan.args), { reason: "setup: one test read", timeoutMs: 60_000, trigger: "developer" });
       return done({ ok: true, ...countRead(m.recipe, text) });
-    } catch (e) { return done({ ok: false, error: oneLine(e) }); }
+    } catch (e) { return done({ ok: false, error: oneLine(e), detail: readDetail(e) }); }
   }
 
   /** The dry run: the exact command, its scope. Runs nothing. */
