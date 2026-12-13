@@ -5072,7 +5072,11 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `aria-modal` element that isn't ours and holds no `LAYER_MARK`, re-read every `OVERLAY_POLL_MS` only while the popup
    wants to show). The fix is ours and needs no host change. 2026-12-13 (an outside report on Paseo 0.21.1 desktop):
    the setup popup opened while the approval sheet still showed the next plugin, the two traps took focus from each
-   other forever and the renderer spun at full CPU. Guarded by `tests/layer-focus.test.ts`.
+   other forever and the renderer spun at full CPU. **A host overlay is found in every layout**: what counts is one
+   selector, `HOST_OVERLAY_SELECTOR`: a visible `aria-modal` element, or the approval sheet by its own test id
+   (`plugin-execution-approval`), since on a phone Paseo draws that sheet as a bottom sheet nothing marks `aria-modal`.
+   The same day, the harness at 390x844: the page held no `aria-modal` at all, so setup's Welcome opened over the
+   sheet and covered its Allow (main did the same; the focus loop was already gone). Guarded by `tests/layer-focus.test.ts`.
 432. **No record_answer loop** (`no-record-answer-loop`). A turn-end check names the card the developer wrote to
    (`card`, invariant 280) only while that card can take `record_answer` "card", by one rule, `cardHoldsRow`
    (`shared/brief.ts`): the developer's message notes `card` only for a card that asks (`Inbox.turnStarted`, so never
