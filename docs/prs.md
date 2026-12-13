@@ -813,6 +813,33 @@ stops the token's GraphQL reads, nor the reverse. A secondary limit (`retry-afte
 bucket. The Pull requests page's pane keeps its last read when a limit stops a fresh one and says "GitHub limit
 reached, updates again at <time>" (`limitedUntil`, `limitLine`) instead of an error.
 
+## GitHub usage
+
+Invariant 439. Every request Follow-up sends GitHub (`httpApi` in `server/github-api.ts`, and the gh CLI fallback in
+`server/github.ts`) is recorded by `GithubUsage` (`server/github-usage.ts`) per minute, kept 24 hours in
+`github-usage.json`: the path that made it, its bucket, the account (its `@login` when known), calls, units (GraphQL
+points from the answer's `rateLimit.cost`, 1 per REST call), failed, not modified and held. A caller names its path
+with `withGithub({ path })`; an untagged request counts as `other`. The paths and their plain labels are
+`GITHUB_PATHS` and `PATH_LABEL` (`shared/github-usage.ts`).
+
+- **Budget**: every answer's `x-ratelimit-*` headers set the (account, bucket) budget: limit, remaining, reset and tier
+  (`tierOf`: `normal`, `reserve` under 20 % left, `critical` under 100).
+- **Priority** (`clicks-first-background-last`): a client RPC runs as `click`, an agent tool's call (a native tool, or
+  an RPC with `agentId` from the bridge) as `agent`, anything else as `background`. `holds(tier, priority)`: `reserve`
+  holds background, `critical` holds everything but clicks. A held request is never sent: it throws a limit error with
+  `held: true`, counted as held, and the poller doesn't mark its own budget spent for it (`heldBack`).
+- **Conditional REST reads** (`rest-reads-are-conditional`): a non-raw REST GET sends the ETag of its last 200
+  (`if-none-match`, at most 200 kept per token and URL, bodies up to 512 KB); GitHub's 304 doesn't count against the
+  limit and the kept body answers it.
+- **Warnings**: a path past 20 % (`WARN_SHARE`) of its bucket's hourly limit in the last hour is a warning line.
+- **Agents' gh commands** (`agents-gh-commands-are-counted`): the provider hook's PostToolUse appends each shell
+  call's gh command words (`gh pr view`, `gh api`; never arguments, never `gh auth`) to `hook-state/gh-commands.jsonl`;
+  the worker takes the file every 10 minutes and on each read (`ingestCommands`) and counts them per minute.
+- **Reading it**: `follow.github-usage` and the `github_usage` tool return the view (`githubUsageView`): accounts and
+  their buckets with any hold (since, until, reason), paths for the last hour with their last ok and failed times,
+  warnings, the day's totals, an hourly series per bucket and the agents' gh command counts. The usage page draws it
+  ([usage.md](usage.md#github)).
+
 **No deploy check** (a fresh install, or the window between an install and the private seed that writes it):
 `server/github.ts` keeps each merged PR's last observation and evidence, marks it `notSetUp`, and a deploy-triggered
 task waits with "Deploy check not set up for owner/repo" without firing, erroring or changing state

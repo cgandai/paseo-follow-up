@@ -115,6 +115,22 @@ export function pollsGithub(tool, input) {
   if (GH_WATCH.test(text)) return true;
   return GH_QUERY.test(text) && LOOP.test(text);
 }
+/**
+ * The gh commands a shell tool call runs, as words only (`gh pr view`, `gh api`): invariant 439 counts agents' GitHub
+ * use by command, never an argument, a repository or output. `gh auth` and `gh help` spend nothing and aren't counted.
+ */
+const GH_COMMAND = /(?:^|[\s;&|()`$])gh\s+([a-z][a-z-]{0,20})(?:\s+([a-z][a-z-]{0,20}))?/g;
+const GH_ONE_WORD = new Set(["api", "status", "browse", "search"]);
+export function ghCommands(tool, input) {
+  if (!SHELL_TOOL.test(String(tool ?? ""))) return [];
+  const out = [];
+  for (const m of commandText(input).matchAll(GH_COMMAND)) {
+    const [, group, verb] = m;
+    if (group === "auth" || group === "help") continue;
+    out.push(GH_ONE_WORD.has(group) || !verb ? `gh ${group}` : `gh ${group} ${verb}`);
+  }
+  return out;
+}
 /** The same for GitLab's CLI: a live pipeline watch, or a glab pipeline read inside a loop. A single glab ci status never nudges. */
 const GLAB_QUERY = /\bglab\s+(?:ci\s+(?:status|view|get|list)\b|mr\s+view\b|api\b[^\n;|&]*(?:pipelines|\/jobs\b|merge_requests))/;
 const GLAB_WATCH = /\bglab\s+ci\s+(?:status|view)\b[^\n;|&]*(?:--live\b|--wait\b|\s-[lw]\b)/;
@@ -358,6 +374,9 @@ async function main() {
     const tool = String(event.tool_name ?? "");
     const args = JSON.stringify(event.tool_input ?? {});
     const trackedTool = isFollowTool(tool) || isBridgeCall(args, join(directory, "mcp.mjs"));
+    // Invariant 439: agents' gh commands, one line each (minute and command words), appended for the worker to count.
+    const gh = ghCommands(event.tool_name, event.tool_input);
+    if (gh.length) { const m = Math.floor(Date.now() / 60_000); await appendFile(join(directory, "hook-state", "gh-commands.jsonl"), gh.map(c => JSON.stringify({ m, c })).join("\n") + "\n").catch(() => undefined); }
     // Another tool asked the developer this turn (PostToolUse fires only on success): the Stop nudge stays quiet.
     const asked = !trackedTool && isAskInput(event.tool_input) ? { askedAt: Date.now() } : {};
     if (!workspace) {

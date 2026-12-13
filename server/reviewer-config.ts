@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { withGithub } from "./github-usage";
 import { githubOffText, isGithubOff } from "../shared/github-setup";
 import { join } from "node:path";
 import { WriteBehind } from "./write-behind";
@@ -129,7 +130,7 @@ export class ReviewerSuggestions {
   }
   private async load(repo: string) {
     const owner = repo.split("/")[0];
-    const read = (path: string) => this.api.rest(repo, path);
+    const read = (path: string) => withGithub({ path: "reviewers" }, () => this.api.rest(repo, path));
     const [people, teams] = await Promise.allSettled([read(`repos/${repo}/collaborators?per_page=100`), read(`repos/${repo}/teams?per_page=100`)]);
     const suggestions: Suggestion[] = [];
     if (people.status === "fulfilled" && Array.isArray(people.value))

@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { withGithub } from "./github-usage";
 import { SUMMARIES_PER_HOUR, type UsageTrigger } from "../shared/usage-record";
 import { isGithubOff } from "../shared/github-setup";
 import { guardedProvider } from "../shared/agent-settings";
@@ -88,7 +89,7 @@ export function liveSources(run: Run = liveRun, api: Pick<GithubApi, "rest"> = g
         const state = mr?.state === "opened" || mr?.state === "locked" ? "OPEN" : (mr?.state ?? "").toUpperCase();
         return typeof mr?.title === "string" ? { title: mr.title, state, body: (mr.description ?? "").slice(0, LIMITS.prBodyChars) } : null;
       }
-      const j = await api.rest(repo, `repos/${repo}/pulls/${number}`) as { title?: string; state?: string; merged_at?: string | null; body?: string | null } | null;
+      const j = await withGithub({ path: "linked" }, () => api.rest(repo, `repos/${repo}/pulls/${number}`)) as { title?: string; state?: string; merged_at?: string | null; body?: string | null } | null;
       // REST says open/closed plus merged_at; the prompt keeps gh's OPEN/CLOSED/MERGED.
       const state = j?.merged_at ? "MERGED" : (j?.state ?? "").toUpperCase();
       return typeof j?.title === "string" ? { title: j.title, state, body: (j.body ?? "").slice(0, LIMITS.prBodyChars) } : null;

@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { withGithub } from "./github-usage";
 import type { GithubOff } from "../shared/github-setup";
 import { join } from "node:path";
 import { graphitePrUrl } from "../shared/presentation";
@@ -129,7 +130,7 @@ export class PrStats {
     const query = `query($owner:String!,$name:String!,$q:String!){rateLimit{cost remaining resetAt limit} repository(owner:$owner,name:$name){id} search(type:ISSUE,query:$q,first:0){issueCount}}`;
     try {
       const answer = await this.gate.run(owner, async () => {
-        const body = await this.d.api.graphql(repo, query, { owner, name: repo.split("/")[1]!, q: `repo:${repo} is:pr updated:>=${since}` });
+        const body = await withGithub({ path: "pr-stats" }, () => this.d.api.graphql(repo, query, { owner, name: repo.split("/")[1]!, q: `repo:${repo} is:pr updated:>=${since}` }));
         return { value: body, rate: body?.data?.rateLimit as RateLimit | undefined };
       }, { origin });
       const none = { repo, prs: null, points: null, slicePoints, bytes: null, wait: null, unreadable: false };
@@ -290,7 +291,7 @@ export class PrStats {
     const owner = repo.split("/")[0]!;
     try {
       const answer = await this.gate.run(owner, async () => {
-        const body = await this.d.api.graphql(repo, `query($org:String!,$slug:String!){rateLimit{cost remaining resetAt limit} organization(login:$org){team(slug:$slug){members(first:100){nodes{login}}}}}`, { org, slug });
+        const body = await withGithub({ path: "pr-stats" }, () => this.d.api.graphql(repo, `query($org:String!,$slug:String!){rateLimit{cost remaining resetAt limit} organization(login:$org){team(slug:$slug){members(first:100){nodes{login}}}}}`, { org, slug }));
         return { value: body, rate: body?.data?.rateLimit as RateLimit | undefined };
       });
       if (!answer.ok) return undefined;

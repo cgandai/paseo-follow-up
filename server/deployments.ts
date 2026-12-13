@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { withGithub } from "./github-usage";
 import { promisify } from "node:util";
 import type { Deployment, Pr } from "../shared/model";
 import type { DeployConfig } from "../shared/pr-workflow";
@@ -157,7 +158,7 @@ export class Deployments {
   private contains(repo: string, merge: string, commit: string): Promise<boolean> {
     if (merge === commit) return Promise.resolve(true);
     const key = `${repo}:${merge}:${commit}`; const cached = this.ancestry.get(key); if (cached) return cached;
-    const work = this.backoff.guard(`compare:${key}`, () => this.api.rest(repo, `repos/${repo}/compare/${commit}...${merge}?per_page=1`).then(body => {
+    const work = this.backoff.guard(`compare:${key}`, () => withGithub({ path: "deploy-check" }, () => this.api.rest(repo, `repos/${repo}/compare/${commit}...${merge}?per_page=1`)).then(body => {
       const value = body as { status?: string };
       if (!["ahead", "identical", "behind", "diverged"].includes(value?.status ?? "")) throw new Error("Commit ancestry unknown");
       return value.status === "behind" || value.status === "identical";
