@@ -93,6 +93,19 @@ test("a-link-holds-any-words: nested emphasis reads as GitHub reads it (bold in 
   for (const m of ["*a ", "**a ", "_a ", "~~a "]) { const t0 = Date.now(); parseInline(m.repeat(8000)); assert.ok(Date.now() - t0 < 1000, `unclosed ${m.trim()} markers are linear: ${Date.now() - t0} ms`); }
 });
 
+test("422: unmatched link brackets parse in linear time, and an inner link still balances", () => {
+  // Each `[` used to walk the rest of the text looking for its `]`: 32,000 of them took ~5e8 steps.
+  for (const m of ["[", "[a ", "[`x` ", "**label** ["]) {
+    const t0 = Date.now(); const spans = parseInline(m.repeat(32000));
+    assert.ok(Date.now() - t0 < 1000, `unmatched ${JSON.stringify(m)} brackets are linear: ${Date.now() - t0} ms`);
+    if (!m.includes("*")) assert.equal(spans.map(s => s.text).join(""), m.replace(/`/g, "").repeat(32000).replace(/`/g, ""));
+  }
+  // An outer `[` that never closes leaves the inner link whole.
+  assert.deepEqual(parseInline("[[docs](https://example.com/d) and [more](https://example.com/m)"),
+    [{ text: "[" }, { text: "docs", url: "https://example.com/d" }, { text: " and " }, { text: "more", url: "https://example.com/m" }]);
+  assert.deepEqual(parseInline("[a [b] c](https://example.com/x) [x"), [{ text: "a [b] c", url: "https://example.com/x" }, { text: " [x" }]);
+});
+
 // ---------- 422: RichText draws one link, no thumbnail, no raw marks ----------
 
 register("./support/native/hooks.mjs", import.meta.url);
