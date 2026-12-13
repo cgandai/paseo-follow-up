@@ -392,7 +392,8 @@ export default function contribute(server: PluginServerContext) {
       return a ? { status: a.status, archived: !!a.archivedAt, workspaceId: a.workspaceId ?? null } : null;
     },
   });
-  engine.scheduledTasks = scheduledTasks;
+  // The job register (Follow-up activity) times each pass of the scheduled tasks; the engine calls it after every tick.
+  engine.scheduledTasks = { evaluate: ids => jobRuns().track("scheduled-tasks", () => scheduledTasks.evaluate(ids), () => Date.now() + TICK_MS) };
   engine.wording = { reviewFix: repo => commandName(prWorkflow.reviewFix(repo)), reviewComments: repo => prWorkflow.reviewComments(repo) };
   actions.settleTasks = w => engine.settleTasks(w);
   const governor = new Governor();
@@ -413,7 +414,7 @@ export default function contribute(server: PluginServerContext) {
   const listCache = new ListCache();
   engine.paused = () => !governor.allowsBackground();
   // PR statistics (docs/pr-stats.md): every request through the stats gate, which reads and feeds the PR poller's budget.
-  const prStats = new PrStats({ directory, api: githubApi(), githubOff: () => github.off(), clientTimeZone: () => clientTimeZone, graphite: repo => prWorkflow.cachedWorkflow(repo) === "graphite",
+  const prStats = new PrStats({ directory, api: githubApi(), githubOff: () => github.off(), onRun: r => r.ok ? jobRuns().ok("pr-stats") : jobRuns().fail("pr-stats", r.error), clientTimeZone: () => clientTimeZone, graphite: repo => prWorkflow.cachedWorkflow(repo) === "graphite",
     gate: { budget: owner => github.budget(owner), noteRateLimit: (owner, rate) => github.noteRateLimit(owner, rate), noteLimited: (owner, at) => github.noteLimited(owner, at), allowsBackground: () => governor.allowsBackground() } });
   engine.autoSendsHeld = () => onboarding.holdsAutoSends();
   const archive = batchArchive(directory);
@@ -710,7 +711,7 @@ export default function contribute(server: PluginServerContext) {
       // The brief's sources: the host is asked again once a workday after the sweep time (same loop, same rule).
       if (briefSources) round.push(briefSources.tick().catch(() => undefined));
       // Compass's morning read: once a workday after the sweep time (same loop, same rule). It brings this week's plan too.
-      if (compass) round.push(compass.tick().catch(() => undefined));
+      if (compass) round.push(compass.tick().then(r => { if (r) { if (r.ok) jobRuns().ok("compass"); else jobRuns().fail("compass", r.error ?? "A source didn't answer"); } }, error => jobRuns().fail("compass", error)));
     }
     // The day's message: once a workday after the same time, with or without sources (zero sources: no reads, no model).
     if (dailyMessages) void dailyMessages.tick(round).catch(() => undefined);
@@ -1996,6 +1997,7 @@ export default function contribute(server: PluginServerContext) {
     provenance: version => checkProvenance({ fetch: (url, init) => fetch(url, init), registry: registryUrl(), name: "paseo-follow-up", version }),
     busy: busyNow,
     installerAlive,
+    onChecked: r => r.ok ? jobRuns().ok("updates", r.nextAt) : jobRuns().fail("updates", r.error, r.nextAt),
     spawn: async job => {
       if (await installerAlive()) return false;
       await startWatchdog({ ...job, pluginId: (await selfInstall()).id ?? PLUGIN_ID }, job.to);
@@ -2831,11 +2833,13 @@ export default function contribute(server: PluginServerContext) {
     if (job === "summaries") return done(jobRuns().track("summaries", async () => about.background(((await store.snapshot()).workspaces.filter(w => w.enable_tracking && !w.archived).map(w => w.id)))));
     if (job === "ranker" && ranker) return done(jobRuns().track("ranker", () => ranker!.run({ trigger: "manual" })));
     if (job === "open-prs") return done(jobRuns().track("open-prs", async () => (await prInbox()).warm()));
-    if (job === "updates") return done(jobRuns().track("updates", () => updater.check("manual")));
+    if (job === "updates") return done(updater.check("manual"));
+    if (job === "compass" && compass) return done(compass.read("manual").then(r => { if (r?.ok === false) { jobRuns().fail("compass", r.error ?? "A source didn't answer"); throw new Error(r.error ?? "A source didn't answer."); } jobRuns().ok("compass"); }));
+    if (job === "scheduled-tasks") return done(jobRuns().track("scheduled-tasks", () => scheduledTasks.evaluate()));
     return { ok: false, message: "This one runs on its own pass; it can't be started from here." };
   };
   handle(rpc.retryJobRpc, async ({ job }) => retryJob(job));
-  // Invariant 439: Follow-up's GitHub requests, the page's GitHub part and `github_usage`. Agents' gh commands are
+  // Invariant 439: Follow-up's GitHub requests, the Activity page's GitHub part and `activity`'s cost.github. Agents' gh commands are
   // counted by the provider hook into hook-state; a read takes them in first.
   handle(rpc.githubUsageRpc, async () => { await ingestCommands(join(directory, "hook-state"), githubUsage()).catch(() => 0); return githubUsage().view(); });
   // Home's Activity dot: from the register, the switches and the holds the worker already keeps (no read of its own).
@@ -3174,7 +3178,9 @@ export default function contribute(server: PluginServerContext) {
   };
   const withWait = (handler: SessionOpen): SessionOpen => async (input, context) => {
     const background = await isBackground(input.request.agentId, context.paseo);
-    const opened = await wait.open((await handler(input, context)) ?? input.request, { background });
+    const request = (await handler(input, context)) ?? input.request;
+    // The job register's Wait jobs row: each session Wait sets up, and why one failed.
+    const opened = await wait.open(request, { background }).then(r => { jobRuns().ok("waits"); return r; }, error => { jobRuns().fail("waits", error); throw error; });
     return withSystemPrompt(opened, promptDeps, { background });
   };
   /** When each agent's current turn started, for the usage record's Follow-up-started turns (removed at its end). */

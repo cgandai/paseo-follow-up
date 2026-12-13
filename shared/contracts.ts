@@ -211,7 +211,7 @@ export const pluginActivityRpc = defineRpc({ name: "follow.plugin-activity", inp
 /** Runs one background job's pass now (the page's Retry on a failing job); agents do the same with `activity` `retry`. */
 export const retryJobRpc = defineRpc({ name: "follow.retry-job", input: z.object({ job: z.enum(JOB_IDS) }), output: z.object({ ok: z.boolean(), message: z.string() }) });
 export const usageStatsRpc = defineRpc({ name: "follow.usage-stats", input: z.object({ period: z.enum(USAGE_PERIODS) }), output: usageStatsSchema });
-/** Follow-up's GitHub requests (shared/github-usage.ts, invariant 439, docs/usage.md#github); agents read it as `github_usage`. */
+/** Follow-up's GitHub requests (shared/github-usage.ts, invariant 439, docs/usage.md#github); agents read it as the `activity` tool's cost.github. */
 export const githubUsageRpc = defineRpc({ name: "follow.github-usage", input: z.object({}), output: githubUsageSchema });
 export const usageRpc = defineRpc({ name: "follow.usage", input: z.object({}), output: usageSchema });
 // Trust bypass agents: how many permission prompts were approved today, and the newest few (tool and a short summary).

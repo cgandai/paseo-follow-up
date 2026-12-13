@@ -13,6 +13,7 @@ import { age, wakeLabel, wakeShort } from "../shared/inbox";
 import { headlineColor, mergedColor, readable, runningColor, tint, toneColor, withAlpha, type Colors } from "./theme";
 import { useMinute } from "./home-data";
 import { marked, RichText } from "./rich-text";
+import { ActivityLink } from "./activity-link";
 import { looksLikeMarkdown } from "../shared/markdown";
 import { Spinner } from "./motion";
 import { Button, focusRing, rowDomId, type Theme } from "./kit";
@@ -722,6 +723,8 @@ function HoldLine({ theme, text: line, dense, touch }: { theme: Theme; text: str
     borderRadius: 6, backgroundColor: withAlpha(c.statusWarning, 0.1) }}>
     <View style={{ paddingTop: 2 }}><Icon name="CirclePause" size={touch ? 15 : 13} color={c.statusWarning} /></View>
     <Text style={{ flex: 1, minWidth: 0, color: c.foreground, fontSize: touch ? 13 : 12, lineHeight: touch ? 18 : 17 }}>{line}</Text>
+    {/* Why → : the hold's story (since when, what waits) on Follow-up activity's Right now. */}
+    <ActivityLink theme={theme} touch={touch} title="Why →" section="now" testID="follow-up-hold-why" />
   </View>;
 }
 

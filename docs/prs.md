@@ -835,7 +835,7 @@ with `withGithub({ path })`; an untagged request counts as `other`. The paths an
 - **Agents' gh commands** (`agents-gh-commands-are-counted`): the provider hook's PostToolUse appends each shell
   call's gh command words (`gh pr view`, `gh api`; never arguments, never `gh auth`) to `hook-state/gh-commands.jsonl`;
   the worker takes the file every 10 minutes and on each read (`ingestCommands`) and counts them per minute.
-- **Reading it**: `follow.github-usage` and the `github_usage` tool return the view (`githubUsageView`): accounts and
+- **Reading it**: `follow.github-usage` and the `activity` tool (as `cost.github`, unchanged) return the view (`githubUsageView`): accounts and
   their buckets with any hold (since, until, reason), paths for the last hour with their last ok and failed times,
   warnings, the day's totals, an hourly series per bucket and the agents' gh command counts. The usage page draws it
   ([usage.md](usage.md#github)).

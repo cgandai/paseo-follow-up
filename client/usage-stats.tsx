@@ -54,8 +54,9 @@ export function UsagePage({ theme, compact, period: initial, deps }: { theme: Th
 }
 
 /** The AI part, for the Activity page's What it cost: the same body without its own timeline and footnote. */
-export function AiUsage(props: { theme: Theme; compact: boolean; s: UsageStats; deps: UsageDeps }) { return <Body {...props} inside />; }
-function Body({ theme, compact, s, deps, inside = false }: { theme: Theme; compact: boolean; s: UsageStats; deps: UsageDeps; inside?: boolean }) {
+/** `fold`: on a phone or a narrow window, show this many lines, then "Show all N" (Follow-up activity, invariant 440). */
+export function AiUsage(props: { theme: Theme; compact: boolean; s: UsageStats; deps: UsageDeps; fold?: number }) { return <Body {...props} inside />; }
+function Body({ theme, compact, s, deps, inside = false, fold }: { theme: Theme; compact: boolean; s: UsageStats; deps: UsageDeps; inside?: boolean; fold?: number }) {
   const c = theme.colors; const t = text(c, compact);
   const now = useNow(30_000);
   const h = headline(s);
@@ -73,7 +74,7 @@ function Body({ theme, compact, s, deps, inside = false }: { theme: Theme; compa
     {s.calls === 0 ? <Idle theme={theme} compact={compact} s={s} deps={deps} /> : <>
       <View style={{ gap: 4 }}>
         <Text accessibilityRole="header" style={t.section}>Where it went</Text>
-        <Lines theme={theme} compact={compact} s={s} />
+        {fold ? <FoldedLines theme={theme} compact={compact} s={s} preview={fold} /> : <Lines theme={theme} compact={compact} s={s} />}
       </View>
       {!inside && <Timeline theme={theme} compact={compact} s={s} />}
     </>}
@@ -81,6 +82,12 @@ function Body({ theme, compact, s, deps, inside = false }: { theme: Theme; compa
   </>;
 }
 
+/** Narrow: the first `preview` lines (largest first), then "Show all N", like every list (invariant 63). */
+function FoldedLines({ theme, compact, s, preview }: { theme: Theme; compact: boolean; s: UsageStats; preview: number }) {
+  const [all, setAll] = useState(false);
+  return <PagedRows items={s.features} open={all} onToggle={() => setAll(v => !v)} preview={preview} theme={theme} compact={compact} icon="Sparkles" noun="lines"
+    row={(f, i) => <FeatureRow key={f.feature} theme={theme} compact={compact} f={f} first={i === 0} s={s} />} />;
+}
 function Lines({ theme, compact, s }: { theme: Theme; compact: boolean; s: UsageStats }) {
   const c = theme.colors; const t = text(c, compact);
   const [open, setOpen] = useState(false);
