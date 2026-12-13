@@ -40,6 +40,7 @@ A Pull requests page, GitLab merge requests, and one Home for all your Paseo hos
 - The page works from the keyboard: J and K move, X selects, M merges, A approves, Enter opens the pane, G jumps sections; S shows the keys and P opens the page from Home.
 - People's GitHub and GitLab pictures show on the page and in PR stats, with initials while a picture loads or when it can't.
 - The page opens on its last list at once, refreshes in place and stays up to date while it's on. With several GitHub accounts each keeps its own rows, and the page says when part of it is from the last read.
+- List and Stats share one repository picker and keep the same header, and the gear opens the page's own settings. Descriptions show headings at their sizes, and links with images, bold inside italics and table headings as GitHub shows them.
 
 ### GitLab merge requests
 
@@ -116,6 +117,7 @@ A Pull requests page, GitLab merge requests, and one Home for all your Paseo hos
 - On Paseo 0.20 and later, Search from anywhere and New from anywhere are listed in Paseo's Settings → Shortcuts, where you can change their keys, and their Command Center rows show the key.
 - A key set to None isn't listed there until you pick one in Follow-up's Keyboard settings, and New is listed only while Dispatch is on.
 - On Paseo 0.20, the Search key (Ctrl/Cmd+Shift+K) wins over the file editor's delete line. Change it in Paseo's Settings → Shortcuts.
+- Catch up, Dispatch and Pull requests in Paseo's sidebar carry Follow-up's mark, so you can tell them from Paseo's own rows.
 
 ### The new workspace view (beta)
 
@@ -135,6 +137,13 @@ A Pull requests page, GitLab merge requests, and one Home for all your Paseo hos
 - In the workspace view, cards no longer jump between columns when you fold a section, answer the last question or come back to a workspace. The agent card stays under Needs you.
 - On a phone, the sidebar's list no longer runs under Paseo's bottom bar: its last rows end above it again.
 - In PR stats, each column's name sits over its own bar and number. In a narrow window the table becomes a list sorted by one column.
+- The Assistant starts workspaces for GitHub issues it proposed when you reply "start them" or "yes", instead of refusing them for lacking a Linear key.
+- A pull request an agent opens and then registers no longer shows twice in its workspace when the repository's name has capital letters.
+- Merge works for pull requests into an integration branch such as dev when the default branch is another one, instead of asking you to refresh the stack.
+- An answer an agent found only by reading files or running read-only commands stays its visible reply; Follow-up no longer asks it to sync after that turn.
+- An agent is no longer asked again and again to record an answer on a card it no longer has.
+- When a pull request that a waiting task depends on merges or deploys, the agent that recorded the task gets a message about it, even while it's idle.
+- Setup and What's new no longer freeze Paseo or cover its plugin approval sheet: on desktop and phone they wait for that sheet or another Paseo dialog to close, and Follow-up's dialogs never pull focus back from Paseo's.
 
 </details>
 

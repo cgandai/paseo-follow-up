@@ -19,7 +19,8 @@ export type SplitProps = {
   side: ReactNode;
   /** The side pane's share of the width (from settings); undefined while they load, which draws `defaultFraction`. */
   fraction: number | undefined;
-  defaultFraction: number;
+  /** The default share, or the share for the split's own measured width (recomputed as it changes, until a drag). */
+  defaultFraction: number | ((total: number) => number);
   /** The side pane is never narrower than this, nor the main side narrower than `minMain` (px). */
   minSide: number;
   minMain: number;
@@ -49,7 +50,8 @@ export function ResizableSplit({ theme, main, side, fraction, defaultFraction, m
   const [hover, setHover] = useState(false);
   const [focus, setFocus] = useState(false);
   const [dragging, setDragging] = useState(false);
-  const chosen = fraction ?? defaultFraction;
+  const byWidth = typeof defaultFraction === "function" ? defaultFraction(total) : defaultFraction;
+  const chosen = fraction ?? byWidth;
   const width = live ?? sideWidth(chosen, total, minSide, minMain);
   const [minW, maxW] = paneBounds(total, minSide, minMain);
 
@@ -104,7 +106,7 @@ export function ResizableSplit({ theme, main, side, fraction, defaultFraction, m
 
   const setTo = (w: number) => { const next = clamp(w); state.current.width = next; setLive(commitRef.current(next) ? next : null); };
   const step = (dir: 1 | -1, big: boolean) => setTo(state.current.width + dir * (big ? BIG_STEP : STEP) * state.current.total);
-  const reset = () => { setLive(null); if (fraction !== undefined && fraction !== defaultFraction) onCommit(defaultFraction); };
+  const reset = () => { setLive(null); if (fraction !== undefined && fraction !== byWidth) onCommit(byWidth); };
   const onKeyDown = (e: { key: string; shiftKey?: boolean; preventDefault(): void }) => {
     // The pane is on the right: Left widens it, Right narrows it. Home is its narrowest, End its widest, Enter resets.
     if (e.key === "ArrowLeft") step(1, !!e.shiftKey);

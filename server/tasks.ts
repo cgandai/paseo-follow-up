@@ -8,6 +8,8 @@ import { clientEntry, paseoHome } from "./daemon";
 import { join } from "node:path";
 import { communicationReady } from "../shared/communication";
 import { taskSchedule } from "../shared/task-trigger";
+import { stackRoot } from "../shared/pr-actions";
+import { reachedDependency } from "../shared/task-due";
 import { isWorkspaceRoot, type WorkspaceAgent } from "./workspace-agent";
 import { addedChecks, mergedParent, personPart, repairable, reviewAsks, taskUpdate, threadsToFix } from "../shared/send-decision";
 import { FIX_ONLY_LINE, type ReviewComments } from "../shared/pr-workflow";
@@ -54,11 +56,23 @@ export function tasksFor(w: Workspace, now = Date.now(), wording: TaskWording = 
     if (s.failedChecks.length && !added.length) add("checks", pr.key, `Fix required checks on ${fullRefOf(pr.repo, pr.number)}: ${s.failedChecks.join(", ")}`, [s.head, s.failedChecks.slice().sort()]);
     else if (added.length) add("checks", pr.key, `Fix ${s.failedChecks.length ? "checks" : "optional checks"} on ${fullRefOf(pr.repo, pr.number)}: ${[...s.failedChecks, ...added].join(", ")}${s.failedChecks.length ? ` (${added.join(", ")} optional, added by the developer)` : " (added by the developer)"}`, [s.head, s.failedChecks.slice().sort(), added.slice().sort()]);
     const parent = mergedParent(w, pr);
-    if (parent?.snapshot) add("restack", pr.key, s.prWorkflow === "gitlab" ? `Restack ${fullRefOf(pr.repo, pr.number)} onto ${s.trunk} after ${fullRefOf(parent.repo, parent.number)} merged: rebase, push with --force-with-lease, and retarget with glab mr update --target-branch ${s.trunk} if GitLab didn't` : wording.github?.(pr.repo) || s.prWorkflow === "github" ? `Restack ${fullRefOf(pr.repo, pr.number)} onto ${s.trunk} after ${fullRefOf(parent.repo, parent.number)} merged: rebase, push with --force-with-lease, and retarget with gh pr edit --base ${s.trunk} if GitHub didn't` : `Reconcile stack parent after ${fullRefOf(parent.repo, parent.number)} merged`, [parent.key, parent.snapshot.head]);
+    // Where the stack landed: the base of its bottom PR, past every merged parent, never a merged parent's own base
+    // (that may be another merged PR's branch, its copy not re-read after a retarget): the default branch or an
+    // integration branch (invariant 419).
+    const onto = (parent && stackRoot(w.prs, pr.key)?.snapshot?.base) || s.trunk;
+    if (parent?.snapshot) add("restack", pr.key, s.prWorkflow === "gitlab" ? `Restack ${fullRefOf(pr.repo, pr.number)} onto ${onto} after ${fullRefOf(parent.repo, parent.number)} merged: rebase, push with --force-with-lease, and retarget with glab mr update --target-branch ${onto} if GitLab didn't` : wording.github?.(pr.repo) || s.prWorkflow === "github" ? `Restack ${fullRefOf(pr.repo, pr.number)} onto ${onto} after ${fullRefOf(parent.repo, parent.number)} merged: rebase, push with --force-with-lease, and retarget with gh pr edit --base ${onto} if GitHub didn't` : `Reconcile stack parent after ${fullRefOf(parent.repo, parent.number)} merged`, [parent.key, parent.snapshot.head]);
   }
   for (const o of followUpObligations(w)) {
     if (!o.enable_follow_up || !["pending", "waiting"].includes(o.status) || !communicationReady(o.communication)) continue;
     if (taskSchedule(o, w, now).ready) add("obligation", o.id, o.title, [o.id, o.revision]);
+  }
+  // a-merged-dependency-reaches-its-agent (invariant 433): a task the main agent recorded as waiting on PRs that reached
+  // their stage joins the next message like a merge or deploy trigger's, with Auto-send, the hold, the active window and
+  // the archive checks of every repair. Its fingerprint is the fact, so it goes once; a new fact (a re-check) is new.
+  for (const o of followUpObligations(w)) {
+    if (tasks.some(t => t.key === `obligation:${o.id}`) || !communicationReady(o.communication)) continue;
+    const d = reachedDependency(o, w, now);
+    if (d) add("obligation", o.id, `${o.title} (${d.fact}: do it and close the task with evidence)`, [o.id, d.key]);
   }
   if ((w.prs.length || followUpObligations(w).length || w.inventory && w.inventory.syncedRevision >= w.inventory.revision) && !w.completion && !w.declaration && !w.runtimeBusy &&
       // Merged is permanent and a deploy is latched, so a status or probe hiccup never flips this (no create/cancel churn).
