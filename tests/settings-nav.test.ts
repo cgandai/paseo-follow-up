@@ -75,8 +75,8 @@ test("Workspaces: search by title words, exceptions first, capped with the rest 
   assert.equal(projectsSummary([{ enable_default_tracking: true }]), "All 1 followed");
   assert.equal(projectsOpenByDefault(6), true); assert.equal(projectsOpenByDefault(7), false);
   assert.equal(workspacesOpenByDefault(0), false); assert.equal(workspacesOpenByDefault(2), true);
-  assert.equal(followingSummary({ enable_follow_every: true, enable_auto_sends_default: true, workspaces: all }), "Following every workspace · 2 exceptions · Auto-send on for new workspaces");
-  assert.equal(followingSummary({ enable_follow_every: false, enable_auto_sends_default: false, workspaces: [] }), "Following chosen projects · no exceptions · Auto-send off for new workspaces");
+  assert.equal(followingSummary({ enable_follow_every: true, enable_auto_sends_default: true, workspaces: all }), "Following every workspace · 2 exceptions · Fixes sent on their own in new workspaces");
+  assert.equal(followingSummary({ enable_follow_every: false, enable_auto_sends_default: false, workspaces: [] }), "Following chosen projects · no exceptions · Fixes wait for you in new workspaces");
 });
 
 test("desktop Agents tab: no status line above the card; the Helper agents header says it once (phone list keeps it)", async () => {

@@ -412,7 +412,7 @@ function MoreToTurnOn({ theme, compact, open }: { theme: Theme; compact: boolean
     { icon: NEW_ICON, title: NEW_NAME, line: "Start an agent on an issue, a pull request or your own words. Each start is that agent's turns.", category: "new" },
     { icon: "Sparkles", title: "Assistant", line: "One agent you ask about all your workspaces. It starts only when you click Start on Home.", category: "agents" },
     { icon: categoryIcon("brief"), title: "Sources", line: "Connect Slack, Linear or your calendar so Follow-up can rank what matters. A few small model calls a day.", category: "brief" },
-    { icon: "Chrome", title: "Send to Paseo", line: "Shows each pull request's workspace on its GitHub page, in Chrome. Another plugin and a browser extension.", category: "display" },
+    { icon: "Send", title: "Send to Paseo", line: "Shows each pull request's workspace on its GitHub page, in Chrome. Another plugin and a browser extension.", category: "display" },
   ];
   const row = (key: string, icon: string, title: string, line: string, onPress: () => void, first: boolean, hint: string) =>
     <Pressable key={key} accessibilityRole="button" accessibilityLabel={title} accessibilityHint={hint} onPress={onPress}
