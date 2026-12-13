@@ -107,10 +107,13 @@ test("cards off draws no card and no link to one", async () => {
 test("the switches are in Settings with plain labels", async () => {
   const display = await src("client/display.tsx");
   assert.match(display, /label="Show Follow-up beside the chat"[^\n]*enable_dock_beside_chat/);
-  assert.match(display, /label="Agent cards"[^\n]*enable_cards/);
+  assert.match(display, /label="Screenshots and reports from agents"[^\n]*enable_cards/);
   assert.match(display, /label="Questions you ask in chat"[^\n]*enable_chat_questions/);
-  // 2.7: grouped by what they touch, in Chats & display's In your chats beside the pill and Cards in chats.
+  // 2.7: grouped by what they touch, in Chats & display's In your chats beside the pill and Cards in chats. 2.9: the
+  // nudge moved to Agents → With your agents, beside the other things Follow-up does with agents.
   const chats = display.slice(display.indexOf('title="In your chats"'), display.indexOf('title="Where it shows"'));
-  for (const label of ["Composer pill", "Cards in chats", "Ask agents to state what they need", "Agent cards", "Questions you ask in chat"]) assert.match(chats, new RegExp(`label="${label}"`), label);
+  for (const label of ["Pill above the message box", "Cards in chats", "Screenshots and reports from agents", "Questions you ask in chat"]) assert.match(chats, new RegExp(`label="${label}"`), label);
+  const agents = display.slice(display.indexOf("export function AgentDisplaySwitches"));
+  assert.match(agents, /label="Ask agents to say what they need"/);
   assert.doesNotMatch(await src("client/settings.tsx"), /AgentFeatureRows/, "no second copy under Agents → Questions");
 });

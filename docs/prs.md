@@ -21,7 +21,7 @@
 - **Where the workflow is used.** `scopes.json` carries each agent's workflow, so the hook's and the tools'
   instructions match (`describeAction` in `server/mcp.mjs`). The engine words repairs per repository
   (`TaskWording` in `server/tasks.ts`).
-- **UI:** Settings → Following → Shipping PRs (`client/shipping.tsx`). Tests: `tests/pr-workflow.test.ts`.
+- **UI:** Settings → Pull requests → Shipping PRs (`client/shipping.tsx`). Tests: `tests/pr-workflow.test.ts`.
   End to end: `npm run test:github-mode`.
 
 ## Repositories, keys and links (GitHub and GitLab)
@@ -231,7 +231,7 @@ own with that change, an existing one or a new one named after the difference, a
 the rule's. Setup's shipping step and the Needs-you "Let the agent merge" link use them. Without `repo`, `default`,
 `reviewComments` and `reviewFix` edit the rule's workflow for other repositories.
 
-**Settings** (Settings → Following → Shipping PRs, `client/shipping.tsx`): Workflows, one fold each (Ship with, Merge
+**Settings** (Settings → Pull requests → Shipping PRs, `client/shipping.tsx`): Workflows, one fold each (Ship with, Merge
 method, Review, Review comments, Fix with; Rename, Duplicate, Delete, with Delete refused up front and the reason when
 the rule uses it), New repositories (the rule's two pickers and whose accounts count), then Repositories, each a
 workflow picker ("By the rule · Team review" first) with why and what it ships with. `pr_workflow` reads the same
@@ -428,7 +428,7 @@ the cold start's spawns and compares).
 
 Since 2.8 Follow-up has a page of its own for pull requests: screen `prs`, opened from its sidebar row ("Follow-up: Pull requests",
 `enable_prs_sidebar_row`, switched in Settings → Chats & display → In the sidebar), Home's header icon, ⌘K "Follow-up: Pull requests" and agents'
-`pr_inbox`. One switch turns it off (`prs`, Settings → Following → Pull requests; invariant 242): then the row, the icon
+`pr_inbox`. One switch turns it off (`prs`, Settings → Pull requests; invariant 242): then the row, the icon
 and the ⌘K item go, ⌘K offers "Follow-up: PR stats" again and the worker reads nothing for it. It says "merge requests"
 where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
 
@@ -484,7 +484,7 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   `PrActions.inboxAct`, pinned to the head the row showed.
 - **Add reviewers in one click** (invariant 395, `add-reviewers-is-one-click-everywhere`; `shared/reviewer-preset.ts`).
   Every row on No reviewers yet knows whom its click asks and says where they came from in its word ("Rin Quill, asked
-  on #3095"): the repository's saved list (Settings → Reviewers), else the default list, else the people last asked on
+  on #3095"): the repository's saved list (Settings → Pull requests → Reviewer lists), else the default list, else the people last asked on
   that repository, from the developer's newest other PR on the page with reviewers or Follow-up's own record of a
   request (`lastAskedFromHistory` over the workspaces' PR actions, plus the page's own requests), whichever is newer,
   at most `RECENT_MAX`, never the author or the developer. The worker's read carries the lists it asks from
@@ -786,7 +786,7 @@ or it fails; a team request keeps the team glyph.
 entry in `pr-workflow.json` (`deployConfigSchema` in `shared/pr-workflow.ts`: GCP project, service label and name
 prefix, roles, registry, image path and names, an optional build-SHA env var). It is host settings, never code
 (invariant `public-code-carries-no-host-identifiers`): an agent sets or clears it with `set_pr_workflow` (`deploy`,
-planned and confirmed), `pr_workflow` returns it, and Settings → Following → PR workflow → the repository's fold shows
+planned and confirmed), `pr_workflow` returns it, and Settings → Pull requests → Shipping PRs → the repository's fold shows
 it read-only (Deploy check: Production · project, or Not set up). With no config there is no gcloud call.
 
 A fleet read (at most once a minute per configuration) is one Cloud Run services list, filtered by the configured label

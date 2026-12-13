@@ -286,14 +286,12 @@ test("the features' states carry what each does and what off stops, for Settings
   for (const s of states) { assert.ok(s.does.length > 20 && s.off.startsWith("Off"), s.id); assert.ok(s.off.length <= 240, `${s.id}'s off line fits a settings hint`); }
 });
 
-test("setup asks the big features that spend model usage, through the same switch (invariants 242, 243)", async () => {
+test("setup asks none of the big features; Done offers them, each opening its own Settings spot with its one switch (invariants 242, 435)", async () => {
   const setup = await src("client/onboarding.tsx");
-  const group = setup.slice(setup.indexOf('title="Features"'), setup.indexOf('title="On its own, with your model usage"'));
-  assert.ok(group.includes("SETUP_FEATURES.map"), "the Features group sits above the model-usage group");
-  for (const id of ["dispatch", "compass", "overseer"]) assert.match(setup, new RegExp(`\\{ id: "${id}", hint: "`), `${id} is asked in setup`);
-  assert.match(setup, /const f = useFeature\(id\);[\s\S]{0,400}onChange=\{v => f\.set\(v\)\}/, "each row writes through follow.set-feature");
-  // Sources while off (a fresh install's default) is setup's Set up link, not a bare switch (setup by conversation).
-  assert.match(setup, /id === "compass" && !f\.on\) return <SetupLinkRow/, "Sources off offers Set up");
+  assert.doesNotMatch(setup, /SETUP_FEATURES|useFeature\("(dispatch|compass|overseer)"\)/, "no big-feature switch on a setup page");
+  const more = setup.slice(setup.indexOf("function MoreToTurnOn"), setup.indexOf("function SidebarPicture"));
+  for (const category of ["new", "agents", "brief"]) assert.match(more, new RegExp(`category: "${category}"`), `${category} is offered on Done`);
+  assert.match(more, /onPress=\{onPress\}[\s\S]*open\(r\.category\)/, "each row opens its Settings category, where the one switch lives");
 });
 
 

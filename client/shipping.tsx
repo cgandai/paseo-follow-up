@@ -44,7 +44,7 @@ function viewRules(v: PrWorkflowView) {
 }
 
 /**
- * Settings → Following → Shipping PRs: the workflows (one fold each), the rule that gives new repositories one, then
+ * Settings → Pull requests → Shipping PRs: the workflows (one fold each), the rule that gives new repositories one, then
  * every repository with its workflow picker. Invariant a-no-review-repo-never-asks-for-review-or-merge.
  */
 export function ShippingSettings({ theme, compact }: { theme: Theme; compact: boolean }) {
@@ -218,7 +218,7 @@ export function ShippingStep({ theme, compact }: { theme: Theme; compact: boolea
     onSuccess: v => cache.setQueryData(shippingKey, v),
     onError: e => toast.error(errorText(e)),
   });
-  const later = <Text style={t.meta}>Change this later in Settings → Following → Shipping PRs.</Text>;
+  const later = <Text style={t.meta}>Change this later in Settings → Pull requests → Shipping PRs.</Text>;
   if (query.isPending) return <ActivityIndicator accessibilityLabel="Checking how your repositories ship PRs" color={c.foregroundMuted} style={{ alignSelf: "flex-start" }} />;
   if (query.error) return <Text accessibilityRole="alert" style={[t.meta, { color: c.statusDanger }]}>{errorText(query.error)}</Text>;
   const data = query.data!;

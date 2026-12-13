@@ -99,7 +99,7 @@ test("never on yourself: an agent can't answer its own brief or act on its own i
 
 test("set_display: trust bypass and the other Display switches, planned, merged into the current document", async () => {
   const f = rpcFixture();
-  assert.deepEqual((await f.agent.run("a", "display_settings", {}) as { values: unknown }).values, { home_sort: "priority", sidebar_sort: "priority", home_view: DEFAULT_HOME_VIEW, home_active: "any", sidebar_active: "any", home_detail_fraction: 0.42, catch_up_rail_fraction: 0.28, search_shortcut: "mod-shift-k", open_workspace_on: "view", header_button_opens: "view", prs_files_view: "list", language: "app", enable_trust_bypass: true, enable_inbox: true, enable_ranker: true });
+  assert.deepEqual((await f.agent.run("a", "display_settings", {}) as { values: unknown }).values, { home_sort: "priority", sidebar_sort: "priority", home_view: DEFAULT_HOME_VIEW, home_active: "any", sidebar_active: "any", home_detail_fraction: 0.42, catch_up_rail_fraction: 0.28, search_shortcut: "mod-shift-k", open_workspace_on: "view", header_button_opens: "view", prs_files_view: "list", language: "app", enable_trust_bypass: true, enable_inbox: true, enable_ranker: true, enable_follow_up_sidebar_row: true, showSidebar: undefined });
   await assert.rejects(f.agent.run("a", "set_display", { values: { enable_everything: true } }), /unknown setting/);
   const same = await f.agent.run("a", "set_display", { values: { enable_inbox: true } }) as { planId: string | null };
   assert.equal(same.planId, null, "nothing changes, nothing to confirm");
@@ -108,6 +108,31 @@ test("set_display: trust bypass and the other Display switches, planned, merged 
   assert.deepEqual(f.writes, []);
   await f.agent.run("a", "set_display", { confirm: true, planId: plan.planId });
   assert.deepEqual(f.writes, [{ revision: "r1", values: { enable_trust_bypass: false, enable_inbox: true } }]);
+});
+
+test("question_settings and set_question_mode: the questions document Settings writes, planned and confirmed (invariant 437)", async () => {
+  let doc = { revision: "q1", values: { mode: "work-around" } as Record<string, unknown> };
+  const writes: unknown[] = [];
+  const f = rpcFixture({ questions: { read: async () => doc, write: async (revision: string, values: Record<string, unknown>) => { writes.push({ revision, values }); doc = { revision: "q2", values }; return { status: "saved" }; } } } as Partial<AgentActionDeps>);
+  const read = await f.agent.run("a", "question_settings", {}) as { mode: string; modes: { id: string }[] };
+  assert.equal(read.mode, "work-around");
+  assert.deepEqual(read.modes.map(m => m.id), ["stop", "work-around", "keep-building"]);
+  assert.equal((await f.agent.run("a", "set_question_mode", { mode: "work-around" }) as { planId: string | null }).planId, null, "nothing changes");
+  const plan = await f.agent.run("a", "set_question_mode", { mode: "stop" }) as { planId: string; changes: unknown };
+  assert.deepEqual(plan.changes, [{ key: "mode", from: "work-around", to: "stop" }]);
+  assert.deepEqual(writes, [], "a plan writes nothing");
+  await f.agent.run("a", "set_question_mode", { confirm: true, planId: plan.planId });
+  assert.deepEqual(writes, [{ revision: "q1", values: { mode: "stop" } }]);
+  assert.ok(PLANNED_TOOLS.includes("set_question_mode" as never) && READ_ONLY_TOOLS.includes("question_settings" as never));
+});
+
+test("set_display: 2.8's showSidebar still works and lands on enable_follow_up_sidebar_row", async () => {
+  const f = rpcFixture();
+  const plan = await f.agent.run("a", "set_display", { values: { showSidebar: false } }) as { planId: string; changes: unknown };
+  assert.deepEqual(plan.changes, [{ key: "enable_follow_up_sidebar_row", from: true, to: false }]);
+  await f.agent.run("a", "set_display", { confirm: true, planId: plan.planId });
+  assert.equal((f.writes.at(-1) as { values: Record<string, unknown> }).values.enable_follow_up_sidebar_row, false);
+  assert.equal("showSidebar" in (f.writes.at(-1) as { values: Record<string, unknown> }).values, false, "the old name is never written");
 });
 
 /**

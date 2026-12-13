@@ -21,7 +21,7 @@ import { PluginMove } from "./server/plugin-move";
 import { recordDrop } from "./server/client-drops";
 import { moveData, dataDirs, writeLegacyHeartbeat, type DataMove } from "./server/data-move";
 import { isRecovery, withRuntimePrelude, invokeSelf, PLUGIN_ID } from "./shared/legacy";
-import { displayPreferences, rankerEnabled } from "./shared/display";
+import { displayPreferences, followUpRowMigration, rankerEnabled, trustBypassEnabled } from "./shared/display";
 import { DEFAULT_QUESTION_MODE, QUESTION_DEDUPE_MIGRATION, anyAnsweredInChat, dropUnsentAnswers, collapseDuplicateQuestions, questionPreferences, type QuestionMode } from "./shared/questions";
 import { askQuestion, coverNote, needsYouQuestions, recordAnswer, settleTaskAsks, syncTaskQuestions, withdrawQuestion } from "./server/questions";
 import { dismissItem, dismissedNeeds, undoDismissItem } from "./server/dismiss";
@@ -125,7 +125,7 @@ import { PrWorkflowStore } from "./server/pr-workflow";
 import { anyNoReview, commandName, handsMergeBack, reviewRules } from "./shared/pr-workflow";
 import { applyChange, configReviewRules, mergeMethodFor, noReviewRepos } from "./shared/workflows";
 import { gitProjectRepo } from "./server/daemon";
-import { gitlabHosts } from "./server/gitlab-hosts";
+import { gitlabHosts, glabSetupStatus } from "./server/gitlab-hosts";
 import { batchArchive, pruneUnsent } from "./server/batch-archive";
 import { statusCheck } from "./server/status-check";
 import { NO_USAGE, usageKey, type Usage } from "./shared/usage";
@@ -185,7 +185,7 @@ import { AgentSettingsStore, ProviderCatalog, type CatalogSource } from "./serve
 import { labelsFor, providerName, resolveRole, roleSummary, type AgentSettingsView } from "./shared/agent-settings";
 import type { LoadSignals } from "./shared/agent-load";
 import { OnboardingStore, ReadinessChecks, nativeAgentCount } from "./server/onboarding";
-import { updatesConsent, type GhResult } from "./shared/onboarding";
+import { type GhResult } from "./shared/onboarding";
 import { execFile, spawn } from "node:child_process";
 import { compactHeap, watchMemory, writeHeartbeat } from "./server/memory";
 import { UpdatesStore } from "./server/updates";
@@ -2634,6 +2634,20 @@ export default function contribute(server: PluginServerContext) {
       return result;
     },
   };
+  // Settings → Agents → While a question is open, the host document `questions` (invariant 437): agents read and set it
+  // through question_settings and set_question_mode, written through the host's settings RPC as the screen writes it.
+  const questionsBridge = {
+    async read() { const state = await questionSettings.read(); if (state.status !== "ready") throw new Error(`The question setting can't be read: ${state.error}`); return { revision: state.revision, values: state.values as Record<string, unknown> }; },
+    async write(revision: string, values: Record<string, unknown>) {
+      const result = await withDaemon(client => invokeSelf(id => client.invokePluginRpc(id, `settings.${questionPreferences.id}.write`, { revision, values }))) as { status?: string; error?: string } | null;
+      if (result?.status !== "saved") throw new Error(result?.status === "conflict" ? "The question setting changed since the dry run. Run set_question_mode again." : result?.error ?? "The question setting wasn't saved. Try again.");
+      return result;
+    },
+  };
+  // 2.9: the Follow-up sidebar row's switch moves from `showSidebar` to `enable_follow_up_sidebar_row`, once per host;
+  // the value carries over and readers take either name meanwhile (followUpRowOn).
+  void ready.then(async () => { const doc = await displayBridge.read(); const next = followUpRowMigration(doc.values); if (next) await displayBridge.write(doc.revision, next); })
+    .catch(e => console.warn(`[follow-up] display: couldn't move showSidebar yet (${e instanceof Error ? e.message : e}); readers take either name`));
   // Report an issue's workspaces (server/report-send.ts): one per report, archived once it's filed, cancelled or failed.
   const reportWorkspaces = new ReportWorkspaces({
     path: join(directory, "reports.json"),
@@ -2663,7 +2677,7 @@ export default function contribute(server: PluginServerContext) {
     agents: async workspaceId => ((await gateway.directory.read().catch(() => null))?.agents ?? []).map(r => r.agent).filter(a => a.workspaceId === workspaceId && !a.background)
       .map(a => ({ id: a.id, title: a.title ?? null, provider: a.provider, status: a.status, archived: !!a.archivedAt, lastActivityAt: a.lastUserMessageAt ?? a.createdAt })),
   });
-  const agentActions = new AgentActions({ timeZone: () => clientTimeZone, autoSendsHeld: () => !governor.allowsBackground(), store, prActions: actions, engine, inbox, priorities: priorityStore, about, agentSettings, wait: { status: currentWait }, outsideRuns, prWorkflows: () => prWorkflowView(), rpc: rpcBridge, approvals: agentApprovals, display: displayBridge, filters: filtersNow, installKind: () => onboarding.init().then(f => f.install, () => null), report: { run: (caller, args) => reportKit.reporter.run(caller, args) }, agentTitle: async id => (await api?.agents.ref(id).refresh().catch(() => null))?.agent?.title ?? null,
+  const agentActions = new AgentActions({ timeZone: () => clientTimeZone, autoSendsHeld: () => !governor.allowsBackground(), store, prActions: actions, engine, inbox, priorities: priorityStore, about, agentSettings, wait: { status: currentWait }, outsideRuns, prWorkflows: () => prWorkflowView(), rpc: rpcBridge, approvals: agentApprovals, display: displayBridge, questions: questionsBridge, filters: filtersNow, installKind: () => onboarding.init().then(f => f.install, () => null), report: { run: (caller, args) => reportKit.reporter.run(caller, args) }, agentTitle: async id => (await api?.agents.ref(id).refresh().catch(() => null))?.agent?.title ?? null,
     pins: {
       async read(workspaceId) {
         const w = await api?.workspaces.ref(workspaceId).refresh().catch(() => null) as { name?: string; title?: string | null; pinnedAt?: string | null } | null | undefined;
@@ -2998,7 +3012,7 @@ export default function contribute(server: PluginServerContext) {
   // this approval causes cancels it, so an approved prompt never flags Needs you.
   let trustApi: PaseoApi | null = null;
   const trust = new TrustBypass(directory, {
-    enabled: async () => (await inboxSettings()).enable_trust_bypass,
+    enabled: async () => trustBypassEnabled(await inboxSettings(), await onboarding.init().then(f => f.install, () => null)),
     // The mode the provider reports now; never the one the agent was created with.
     // Before any handler context exists (the load sweep below), the same reads go through a daemon connection.
     mode: async agentId => {
@@ -3021,12 +3035,8 @@ export default function contribute(server: PluginServerContext) {
   handle(rpc.onboardingRpc, async () => { await requireReady(); return onboarding.view(); });
   handle(rpc.setOnboardingRpc, async ({ action, step }) => {
     await requireReady();
-    const before = await onboarding.init();
-    const view = await onboarding.act(action, step ?? null);
-    // A fresh install finishing or skipping setup takes Install automatically (see updatesConsent).
-    if (updatesConsent({ install: before.install, settled: !!before.settledAt, action }) && !(await updatesStore.read()).mode)
-      await updater.setSettings({ mode: "auto" }).catch(() => undefined);
-    return view;
+    // Nothing else is written here: setup's Updates row saves through set-updates (invariant 435, never a silent write).
+    return onboarding.act(action, step ?? null);
   });
   // Readiness checks for the setup flow: gh, the helper providers and whether tools attach. On demand only, cached.
   /**
@@ -3050,6 +3060,7 @@ export default function contribute(server: PluginServerContext) {
       const user = await githubApi().restAs(listed[0] ?? null, "user") as { login?: unknown } | null;
       return { login: listed.length ? listed.join(", ") : typeof user?.login === "string" ? user.login : "" };
     },
+    glab: () => glabSetupStatus(),
     catalog: () => providerCatalog.read(),
     use: async () => {
       const on = await inboxSettings();
