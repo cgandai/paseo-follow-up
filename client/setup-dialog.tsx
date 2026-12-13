@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
-import { Modal as RNModal, View, useWindowDimensions, type ScrollView as NativeScrollView } from "react-native";
+import { View, useWindowDimensions, type ScrollView as NativeScrollView } from "react-native";
 import { Pressable, Text } from "./text";
+import { Layer, LAYER_PROPS } from "./layer";
 import { Icon, Modal } from "@getpaseo/plugin/client/ui";
 import { DockedPane } from "./docked-pane";
 import { FOLLOW_UP_DOT, FOLLOW_UP_ICON } from "./follow-up-icon";
@@ -59,6 +60,7 @@ export function SetupShell({ theme, compact, open, page, onClose, footer, scroll
 
   if (compact) return <Modal title={page.kind === "step" ? `${SETUP_TITLE} · ${page.index + 1} of ${page.count}` : SETUP_TITLE} open={open} onOpenChange={next => { if (!next) onClose(); }}>
     <Modal.Content scrollable={false} contentContainerStyle={{ padding: 0, gap: 0 }} style={{ flex: 1 }}>
+      <View {...LAYER_PROPS} />
       {rule}
       {/* While a field has focus or the keyboard is up, the footer steps aside (invariant 43). */}
       <DockedPane compact scrollRef={scrollRef as never} contentContainerStyle={{ paddingHorizontal: 20, paddingTop: page.kind === "cover" ? 24 : 16, paddingBottom: 24 }}
@@ -71,7 +73,7 @@ export function SetupShell({ theme, compact, open, page, onClose, footer, scroll
     onPress={onClose} style={state => headerButton(state as { hovered?: boolean })}>
     {state => <Icon name="X" size={16} color={state.pressed ? c.foreground : c.foregroundMuted} />}
   </Pressable>;
-  return <RNModal transparent visible={open} animationType={reduced ? "none" : "fade"} onRequestClose={onClose}>
+  return <Layer visible={open} animationType={reduced ? "none" : "fade"} onRequestClose={onClose}>
     <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, backgroundColor: "rgba(0,0,0,0.55)" }}>
       <View role="dialog" aria-modal aria-label={SETUP_TITLE}
         style={{ width: Math.min(WIDTH, win.width - 48), height: Math.min(HEIGHT, win.height - 48), overflow: "hidden", backgroundColor: c.surface0, borderRadius: 12, borderWidth: 1, borderColor: c.surface2 }}>
@@ -90,7 +92,7 @@ export function SetupShell({ theme, compact, open, page, onClose, footer, scroll
           contentContainerStyle={{ paddingHorizontal: INSET, paddingTop: page.kind === "cover" ? 32 : 24, paddingBottom: page.kind === "cover" ? 32 : 24, ...(page.kind === "cover" ? { flexGrow: 1, justifyContent: "center" } : null) }}>{children}</DockedPane>
       </View>
     </View>
-  </RNModal>;
+  </Layer>;
 }
 
 const FEATURES = [

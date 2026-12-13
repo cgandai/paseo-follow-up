@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { openLinkQuietly } from "./open-link";
 import { PagedRows, usePagedList } from "./paged-list";
-import { Image, Platform, Modal as RNModal, View, useWindowDimensions, type ScrollView as NativeScrollView, type StyleProp, type ViewStyle } from "react-native";
+import { Image, Platform, View, useWindowDimensions, type ScrollView as NativeScrollView, type StyleProp, type ViewStyle } from "react-native";
 import { Pressable, Text } from "./text";
+import { Layer, LAYER_PROPS, useHostOverlayClear } from "./layer";
 import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, Modal, ScrollView } from "@getpaseo/plugin/client/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -221,7 +222,7 @@ function NotesDialog({ title, open, onDismiss, theme, width, releases, openUrl, 
   const close = useRef<View>(null);
   useEffect(() => { if (open) (close.current as unknown as { focus?: () => void } | null)?.focus?.(); }, [open]);
   const headerButton = (state: { hovered?: boolean }) => ({ padding: 8, borderRadius: 8, backgroundColor: state.hovered ? c.surface1 : "transparent" });
-  return <RNModal transparent visible={open} animationType={reduced ? "none" : "fade"} onRequestClose={onDismiss}>
+  return <Layer visible={open} animationType={reduced ? "none" : "fade"} onRequestClose={onDismiss}>
     <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, backgroundColor: "rgba(0,0,0,0.55)" }}>
       <Pressable accessible={false} focusable={false} importantForAccessibility="no" onPress={onDismiss} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} />
       <View role="dialog" aria-modal aria-label={title} style={{ width, maxHeight: "85%", flexShrink: 1, minHeight: 0, overflow: "hidden", backgroundColor: c.surface0, borderRadius: 12, borderWidth: 1, borderColor: c.surface2 }}>
@@ -239,7 +240,7 @@ function NotesDialog({ title, open, onDismiss, theme, width, releases, openUrl, 
       </View>
       {overlay}
     </View>
-  </RNModal>;
+  </Layer>;
 }
 
 /**
@@ -267,6 +268,7 @@ export function WhatsNewSheet({ open, name, feed, releases, theme, compact, onCl
     width={Math.min(NOTES_COLUMN + 2 * DIALOG_INSET, win.width - 48)} overlay={viewer}>{body}</NotesDialog>;
   return <Modal title={title} open={open} onOpenChange={next => { if (!next) dismiss(); }}>
     <Modal.Content scrollable={false} contentContainerStyle={{ padding: 0, gap: 0 }} style={{ flex: 1 }}>
+      <View {...LAYER_PROPS} />
       <NotesScroll theme={theme} style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: SHEET_INSET, paddingTop: 16, paddingBottom: 24 }}>{body}</NotesScroll>
       <View style={{ borderTopWidth: 1, borderTopColor: c.border, flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: c.surface1, paddingHorizontal: SHEET_INSET - 8, paddingTop: 8, paddingBottom: 12 }}>
         {releases && <Button title="On GitHub" icon="ExternalLink" kind="ghost" theme={theme} compact accessibilityLabel="Release notes on GitHub" accessibilityHint="Every version's full changelog, in your browser" onPress={() => openUrl(releases)} />}
@@ -330,12 +332,15 @@ export function WhatsNewGate({ surface, theme, compact }: { surface: string; the
     if (claimedBy == null) { claimedBy = surface; listeners.forEach(l => l()); }
   }, [decision, view, surface]);
   useEffect(() => () => { if (claimedBy === surface) { claimedBy = null; listeners.forEach(l => l()); } }, [surface]);
-  if (!view || !decision?.show || owner !== surface || closedFor === view.version) return null;
+  const wants = !!view && !!decision?.show && owner === surface && closedFor !== view.version;
+  // Never over a host overlay (the plugin approval sheet, a host dialog): wait, and step aside while one opens (invariant 431).
+  const clear = useHostOverlayClear(wants);
+  if (!view || !wants) return null;
   const close = () => {
     deviceStorage.set(LAST_SEEN_KEY, view.version); setClosedFor(view.version);
     void seen({ version: view.version }).then(v => cache.setQueryData(releaseNotesKey, v), () => undefined);
   };
-  return <WhatsNewSheet open name={view.name} feed={notesFeed(view.notes, view.version, pending, offered)} releases={view.releases} theme={theme} compact={compact} onClose={close} />;
+  return <WhatsNewSheet open={clear} name={view.name} feed={notesFeed(view.notes, view.version, pending, offered)} releases={view.releases} theme={theme} compact={compact} onClose={close} />;
 }
 
 /** What's new opened by hand (Home's version line, Settings → General): the same scroll, opened at the newest version. */
