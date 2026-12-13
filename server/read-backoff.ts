@@ -8,12 +8,12 @@ export const FIRST_MS = 60_000;
 export const MAX_MS = 30 * 60_000;
 
 export class ReadBackoff {
-  private keys = new Map<string, { count: number; until: number; error: unknown }>();
+  private keys = new Map<string, { count: number; until: number; failure: unknown }>();
   constructor(private now: () => number = Date.now, private o: { firstMs?: number; maxMs?: number; size?: number } = {}) {}
   /** The failure `key` still rests on, or null when it may be read. */
-  resting(key: string): { error: unknown; until: number } | null {
+  resting(key: string): { failure: unknown; until: number } | null {
     const k = this.keys.get(key);
-    return k && k.until > this.now() ? { error: k.error, until: k.until } : null;
+    return k && k.until > this.now() ? { failure: k.failure, until: k.until } : null;
   }
   /** Records a failure; returns when `key` may be read again. */
   failed(key: string, error: unknown): number {
@@ -22,13 +22,13 @@ export class ReadBackoff {
     const reset = (error as { rateLimited?: boolean; resetAt?: number } | null)?.rateLimited ? Number((error as { resetAt?: number }).resetAt) || 0 : 0;
     const until = Math.max(this.now() + delay, reset);
     if (!this.keys.has(key) && this.keys.size >= (this.o.size ?? 2000)) this.keys.delete(this.keys.keys().next().value!);
-    this.keys.set(key, { count, until, error });
+    this.keys.set(key, { count, until, failure: error });
     return until;
   }
   succeeded(key: string): void { this.keys.delete(key); }
   /** `read` unless `key` rests, when it throws the kept failure without a request. */
   async guard<T>(key: string, read: () => Promise<T>): Promise<T> {
-    const rest = this.resting(key); if (rest) throw rest.error;
+    const rest = this.resting(key); if (rest) throw rest.failure;
     try { const value = await read(); this.succeeded(key); return value; } catch (error) { this.failed(key, error); throw error; }
   }
 }
