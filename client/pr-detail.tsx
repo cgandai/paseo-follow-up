@@ -54,6 +54,9 @@ const focused = (s: unknown) => (s as { focused?: boolean }).focused;
  * rail when there is one, then Description, Conversation and Files. Without a read (`description.enabled` false) it is
  * the facts alone. `anchors` marks each section for a caller's jump line.
  */
+/** Prose keeps a reading width; the Files section (its tree and patches) takes the pane's whole width (invariant 434). */
+export const READING_MAX = 760;
+
 export function PrDetailBody({ ctx, s, description, facts, rail, anchors, edit, initialWidth = 0, factsWidth = FACTS_W }: { ctx: DetailCtx; s: PrSubject; description: Description; facts: (wide: boolean) => ReactNode; rail?: ReactNode; anchors?: DetailAnchors;
   /** Description's Edit (`editLink`): the developer's own open PR on its forge. */ edit?: { label: string; url: string } | null;
   /** The box's width before it lays out (the pane's split), so a wide pane doesn't draw folded first. */ initialWidth?: number;
@@ -64,15 +67,15 @@ export function PrDetailBody({ ctx, s, description, facts, rail, anchors, edit, 
   const github = forgeOf(s.repo) === "github";
   // Reviews on the description work on both forges (invariants 384, 410); Conversation and Files are GitHub's for now.
   const reviewable = github || forgeOf(s.repo) === "gitlab";
-  const reading = description.enabled ? <View style={{ flex: 1, minWidth: 0, maxWidth: 760, gap: 18 }}>
-    <View ref={anchors?.description} collapsable={false}><Block theme={theme} label="Description" action={edit ? <IconButton theme={theme} compact={compact} icon="Pencil" label={edit.label} tooltip onPress={() => ctx.openLink(edit.url)} /> : undefined}>
+  const reading = description.enabled ? <View style={{ flex: 1, minWidth: 0, gap: 18 }}>
+    <View ref={anchors?.description} collapsable={false} style={{ maxWidth: READING_MAX }}><Block theme={theme} label="Description" action={edit ? <IconButton theme={theme} compact={compact} icon="Pencil" label={edit.label} tooltip onPress={() => ctx.openLink(edit.url)} /> : undefined}>
       {description.body ? reviewable && description.detail ? <ReviewDescription ctx={ctx} s={s} body={description.body} raw={description.detail.body} shown={description.shown ?? {}} style={t.body} /> : <RichText markdown={c} style={t.body}>{bodyMarkdown(description.body)}</RichText>
         : description.loading ? <Text style={[t.body, { color: c.foregroundMuted }]}>Reading the description…</Text>
         : description.error ? <Text style={[t.body, { color: c.statusDanger }]}>{`Couldn't read the description: ${errorText(description.error)}`}</Text>
         : <Text style={[t.body, { color: c.foregroundMuted }]}>No description.</Text>}
     </Block></View>
     {/* Threads and files are GitHub's only for now: a merge request's detail has its description (absent, not empty). */}
-    {description.detail && github && <View ref={anchors?.conversation} collapsable={false}><Conversation ctx={ctx} s={s} detail={description.detail} queryKey={description.queryKey} shown={description.shown} /></View>}
+    {description.detail && github && <View ref={anchors?.conversation} collapsable={false} style={{ maxWidth: READING_MAX }}><Conversation ctx={ctx} s={s} detail={description.detail} queryKey={description.queryKey} shown={description.shown} /></View>}
     {description.detail && github && <View ref={anchors?.files} collapsable={false}><Files ctx={ctx} s={s} detail={description.detail} queryKey={description.queryKey} /></View>}
   </View> : null;
   const beside = wide && !!reading;
@@ -317,42 +320,54 @@ function ViewSwitch({ theme, compact, value, onChange }: { theme: Theme; compact
 }
 
 /** Each depth's indent in the tree; a phone indents less, so deep paths keep room for their names. */
+/** Desktop row heights, dense like a code host's file tree; phones keep 44 for touch. */
+export const ROW_TREE = 28, ROW_LIST = 30;
 const indentOf = (depth: number, compact: boolean) => 10 + depth * (compact ? 12 : 16);
 
+/**
+ * A file's +N in green and −N in red; a zero side is left out. A file with no line changes (a pure rename, an image or
+ * other binary) says its change instead ("renamed", "added"), so no row is silent about what happened to it.
+ */
+function ChangeCounts({ c, f }: { c: Theme["colors"]; f: PrFile }) {
+  const { additions, deletions } = f;
+  if (additions === 0 && deletions === 0) return <Text style={{ fontSize: 12, color: c.foregroundMuted }}>{f.change}</Text>;
+  return <Text style={{ fontSize: 12, fontVariant: ["tabular-nums"] }}>
+    {additions > 0 && <Text style={{ color: c.statusSuccess }}>{`+${additions}`}</Text>}{additions > 0 && deletions > 0 ? " " : ""}{deletions > 0 && <Text style={{ color: c.statusDanger }}>{`−${deletions}`}</Text>}
+  </Text>;
+}
+
 /** A folder row (`a/b/c` when single-child folders fold together): presses fold and unfold what it holds. */
-function FolderRow({ ctx, row, open, first, onToggle }: { ctx: DetailCtx; row: Extract<TreeRow, { kind: "folder" }>; open: boolean; first: boolean; onToggle: () => void }) {
+export function FolderRow({ ctx, row, open, first, onToggle }: { ctx: DetailCtx; row: Extract<TreeRow, { kind: "folder" }>; open: boolean; first: boolean; onToggle: () => void }) {
   const { theme, compact } = ctx; const c = theme.colors;
   return <View style={first ? undefined : { borderTopWidth: 1, borderTopColor: c.border }}>
     <Pressable accessibilityRole="button" aria-expanded={open} accessibilityLabel={`Folder ${row.path}, ${row.files} ${row.files === 1 ? "file" : "files"}, ${open ? "open" : "folded"}`} onPress={onToggle}
-      style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: 7, minHeight: compact ? 44 : 30, paddingLeft: indentOf(row.depth, compact), paddingRight: 10, paddingVertical: 4, backgroundColor: hovered(state) ? c.surface1 : "transparent" })}>
+      style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: 7, minHeight: compact ? 44 : ROW_TREE, paddingLeft: indentOf(row.depth, compact), paddingRight: 10, paddingVertical: compact ? 4 : 2, backgroundColor: hovered(state) ? c.surface1 : "transparent" })}>
       <Icon name={open ? "ChevronDown" : "ChevronRight"} size={12} color={c.foregroundMuted} />
       <Icon name={open ? "FolderOpen" : "Folder"} size={13} color={c.foregroundMuted} />
-      <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, fontFamily: MONO, fontSize: 12.5, color: c.foregroundMuted }}>{row.label}</Text>
+      <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, fontSize: 13, color: c.foregroundMuted }}>{row.label}</Text>
       {!open && <Text style={{ fontSize: 12, color: c.foregroundMuted, fontVariant: ["tabular-nums"] }}>{String(row.files)}</Text>}
     </Pressable>
   </View>;
 }
 
 /** A file row: in the list its folder muted before its name, in the tree its name at its depth; +N −N; opens its patch. */
-function FileRow({ ctx, s, file: f, first, depth, label }: { ctx: DetailCtx; s: PrSubject; file: PrFile; first: boolean; depth?: number; label?: string }) {
+export function FileRow({ ctx, s, file: f, first, depth, label }: { ctx: DetailCtx; s: PrSubject; file: PrFile; first: boolean; depth?: number; label?: string }) {
   const { theme, compact } = ctx; const c = theme.colors;
   const [open, setOpen] = useKept(`prs:${s.key}:file:${f.path}`, false);
   const { dir, name } = fileName(f.path);
-  const words = `${f.change}, ${f.additions} added, ${f.deletions} removed`;
+  const words = f.additions === 0 && f.deletions === 0 ? `${f.change}, no line changes` : `${f.change}, ${f.additions} added, ${f.deletions} removed`;
   const inTree = depth !== undefined;
   return <View style={first ? undefined : { borderTopWidth: 1, borderTopColor: c.border }}>
     <Pressable accessibilityRole="button" aria-expanded={open} accessibilityLabel={`${f.path}, ${words}, ${open ? "patch shown" : "open the patch"}`} onPress={() => setOpen(v => !v)}
-      style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: 7, minHeight: compact ? 44 : inTree ? 30 : 34, paddingLeft: inTree ? indentOf(depth, compact) : 10, paddingRight: 10, paddingVertical: inTree ? 4 : 6,
+      style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: 7, minHeight: compact ? 44 : inTree ? ROW_TREE : ROW_LIST, paddingLeft: inTree ? indentOf(depth, compact) : 10, paddingRight: 10, paddingVertical: compact ? 4 : 2,
         backgroundColor: open ? withAlpha(c.accent, 0.1) : hovered(state) ? c.surface1 : "transparent" })}>
       {open && <View style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 2, backgroundColor: c.accent }} />}
       <Icon name={open ? "ChevronDown" : "ChevronRight"} size={12} color={c.foregroundMuted} />
       <Icon name={CHANGE_ICON[f.change] as never} size={13} color={changeTone(f, c)} />
-      <Text numberOfLines={inTree ? 1 : compact ? 2 : 1} style={{ flex: 1, minWidth: 0, fontFamily: MONO, fontSize: 12.5, color: c.foreground, fontWeight: open ? "600" : "400" }}>
-        {inTree ? label ?? name : <><Text style={{ color: c.foregroundMuted, fontFamily: MONO, fontWeight: "400" }}>{dir}</Text>{name}</>}
+      <Text numberOfLines={inTree ? 1 : compact ? 2 : 1} style={{ flex: 1, minWidth: 0, fontSize: 13, color: c.foreground, fontWeight: open ? "600" : "400" }}>
+        {inTree ? label ?? name : <><Text style={{ color: c.foregroundMuted, fontWeight: "400" }}>{dir}</Text>{name}</>}
       </Text>
-      <Text style={{ fontSize: 12, fontVariant: ["tabular-nums"] }}>
-        {f.additions > 0 && <Text style={{ color: c.statusSuccess }}>{`+${f.additions}`}</Text>}{f.additions > 0 && f.deletions > 0 ? " " : ""}{f.deletions > 0 && <Text style={{ color: c.statusDanger }}>{`−${f.deletions}`}</Text>}
-      </Text>
+      <ChangeCounts c={c} f={f} />
     </Pressable>
     {open && <Patch ctx={ctx} s={s} file={f} />}
   </View>;
