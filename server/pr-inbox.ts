@@ -10,7 +10,7 @@ import { checkSections, filtersChanged } from "../shared/pr-sections";
 import {
   BATCH_ACTIONS, EMPTY_SECTIONS, FILES_PAGE, FILE_CHANGES, REPLY_MAX, THREAD_COMMENTS, THREADS_PAGE, REVIEWS_PAGE, REVIEW_BODY_MAX, batchPlan, buildInbox, inboxInputOf, mineOf, prKey, prSectionsSchema, threadRefusal, threadWhere,
   type BatchKind, type BatchPlan, type InboxPr, type PrSections, type Reviewer, type PrInboxView, type PrDetail, type PrFile, type PrPatch, type PrCheck, type ReviewThread, type SubmittedReview, type ThreadAction, type ThreadPlan,
-  needsYourReview,
+  needsYourReview, patchLines,
 } from "../shared/pr-inbox";
 import type { ReviewComments } from "../shared/pr-workflow";
 import type { Actor } from "../shared/actor";
@@ -20,6 +20,7 @@ import type { InboxAction } from "./pr-actions";
 import { PR_ISSUES_MAX, prIssueLinks, type LinkedFile, type PrIssueLink } from "../shared/linked";
 import { changeRequestAnswer } from "../shared/pr-ownership";
 import { pendingOf } from "./pr-review";
+import { changedRanges, highlightPatch } from "../shared/highlight";
 import { REVIEW_STATE, type PendingReview, type ReviewEvent } from "../shared/pr-review";
 import { lastAsked as askedNow, mergeAsked, repoKey, reviewerConfig } from "../shared/reviewers";
 import { ownAsked, type LastAsked } from "../shared/reviewer-preset";
@@ -848,7 +849,8 @@ export class PrInbox {
       }
       if (got.has(path)) {
         const patch = got.get(path) ?? null;
-        return { key, path, patch, why: patch === null ? `${noun.site} shows no patch for this file (binary, or too large to show). Open it on ${noun.site}.` : null };
+        if (patch === null) return { key, path, patch, why: `${noun.site} shows no patch for this file (binary, or too large to show). Open it on ${noun.site}.` };
+        return { key, path, patch, why: null, ...patchMarks(path, patch) };
       }
     }
     throw new Error(`${noun.site} didn't return ${path} for ${refOf(ref.repo, ref.number)}. Read the ${noun.short} again.`);
@@ -1032,4 +1034,14 @@ export function signedImages(body: string, html: string): Record<string, string>
 async function readJson<T>(path: string, schema: z.ZodType<T>, fallback: T): Promise<T> {
   try { const parsed = schema.safeParse(JSON.parse(await readFile(path, "utf8"))); return parsed.success ? parsed.data : structuredClone(fallback); }
   catch { return structuredClone(fallback); }
+}
+
+/**
+ * A patch's colours and changed words, worked out here so the client ships no grammar (invariant 434): one entry per
+ * line the pane draws. A language Follow-up doesn't read still gets its changed words.
+ */
+export function patchMarks(path: string, patch: string): { marks?: string[]; changed: string[] } {
+  const lines = patchLines(patch);
+  const marks = highlightPatch(path, patch, lines);
+  return { ...(marks ? { marks } : {}), changed: changedRanges(lines) };
 }
