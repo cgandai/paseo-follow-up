@@ -91,7 +91,9 @@ this path the SessionStart hook adds nothing.
   without stored questions "Your card is still open: if their message answered it, call record_answer with id
   "card"."): the Stop hook from
   the note (skipped once the turn called `record_answer`, `answeredAt`), the turn-end event from the note and the
-  workspace's questions (`stillOpen` in `turnEndDecision`). Ordinary turns read one missing file and say nothing; an
+  workspace's questions (`stillOpen` in `turnEndDecision`). `card` is named only while the card still takes
+  `record_answer` (`cardHoldsRow`, the rule the note and `Inbox.recordReply` share) and never after a turn that called
+  `needs_you`, which replaced it (`no-record-answer-loop`, invariant 432). Ordinary turns read one missing file and say nothing; an
   affected turn end costs the line (about 18 tokens) plus the continuation it opens.
 - **Who gets what doesn't change**: `tests/session-prompt.test.ts` runs every role (main native and stdio, contributor,
   untracked root, the Assistant, a subagent, recovery, a background helper) on both paths and checks that the system
