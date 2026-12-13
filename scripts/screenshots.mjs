@@ -2533,6 +2533,21 @@ const RO_STATES = [
  * clause without its issue key, at most six words, ending on a content word.
  */
 const SOFT_END = new Set(["a", "an", "the", "to", "for", "with", "and", "or", "of", "in", "on", "new", "as", "at", "by"]);
+// Clicks an agent tab by its label. Paseo's tab row (0.21) starts with an opacity-0 copy of every label, used to
+// measure them, at the row's top-left; Playwright counts opacity 0 as visible, so `.filter({ visible: true }).first()`
+// picked the copy and every click landed on the real tab above it until the 10 s timeout (2026-12-13, rn-panel/rn-tab
+// whenever a workspace opened on its other agent's tab). Skip any label under an opacity-0 ancestor.
+async function clickWorkspaceTab(page, title) {
+  const labels = page.getByTestId("workspace-tabs-row").getByText(title, { exact: true });
+  await labels.first().waitFor({ timeout: 10_000 });
+  const shown = await labels.evaluateAll(els => els.findIndex(el => {
+    for (let n = el; n; n = n.parentElement) if (getComputedStyle(n).opacity === "0") return false;
+    return el.getClientRects().length > 0;
+  }));
+  if (shown < 0) throw new Error(`no shown workspace tab "${title}"`);
+  await labels.nth(shown).click({ timeout: 10_000 });
+}
+
 function agentTitleFor(spec) {
   if (spec.agentTitle) return spec.agentTitle;
   const clause = String(spec.prompt ?? "").replace(/^[A-Z][A-Z0-9]+-\d+:\s*/, "").split(/[.,;:!?]|\s(?:then|and then|so)\s/)[0].trim();
@@ -10079,7 +10094,7 @@ async function needsYouRowsShots({ shoot: shootAny, call, seeded, home }) {
     await page.getByText(s.title, { exact: true }).first().click({ timeout: 30_000 });
     const prompt = page.getByText(s.prompt).filter({ visible: true }).first();
     if (!await prompt.waitFor({ timeout: 5000 }).then(() => true, () => false)) {
-      await page.getByTestId("workspace-tabs-row").getByText(agentTitleFor(s), { exact: true }).filter({ visible: true }).first().click({ timeout: 10_000 });
+      await clickWorkspaceTab(page, agentTitleFor(s));
       // A long chat (acme-invoice-pdf's, after the other agent's note) scrolls its first prompt out of view.
       await prompt.waitFor({ timeout: 8000 }).catch(() => page.waitForTimeout(1500));
     }
@@ -10754,7 +10769,7 @@ async function runningNeedsShots({ shoot: shootAny, call, seeded, home }) {
     await page.getByText(spec.title, { exact: true }).first().click({ timeout: 30_000 });
     const prompt = page.getByText(spec.prompt).filter({ visible: true }).first();
     if (!await prompt.waitFor({ timeout: 5000 }).then(() => true, () => false)) {
-      await page.getByTestId("workspace-tabs-row").getByText(agentTitleFor(spec), { exact: true }).filter({ visible: true }).first().click({ timeout: 10_000 });
+      await clickWorkspaceTab(page, agentTitleFor(spec));
       await prompt.waitFor({ timeout: 30_000 });
     }
   };
@@ -10846,12 +10861,12 @@ async function runningNeedsShots({ shoot: shootAny, call, seeded, home }) {
       // it is written from the date and what changed ("Nothing new since yesterday"), never the fixed "Nothing needs
       // you" this waited for (2026-12-13: all four rn-brief shots timed out on a correct Home). Needs you reads 0 first.
       await page.getByText("Needs you", { exact: true }).filter({ visible: true }).first().waitFor({ timeout: 60_000 });
-      await page.waitForFunction(() => [...document.querySelectorAll('[role="heading"], h1, h2')].some(el => el.getClientRects().length && el.getBoundingClientRect().left > 1150 && el.textContent.trim()), null, { timeout: 60_000 });
+      await page.waitForFunction(() => [...document.querySelectorAll('[role="heading"], h1, h2')].some(el => el.getClientRects().length && el.getBoundingClientRect().left > innerWidth / 2 && el.textContent.trim()), null, { timeout: 60_000 });
       const stillNeeds = (await call("follow.inbox-list", {})).rows.filter(r => r.needs && !r.snooze).map(r => r.agentId);
       if (stillNeeds.length) throw new Error(`rn-brief-1440-${theme}: Needs you should be empty, still has ${stillNeeds.join(", ")}`);
       await page.waitForTimeout(1200); await park(page, size);
       // The brief pane's headline (the right pane) and the Morning brief row's line, whatever they say.
-      const said = await page.evaluate(() => [...document.querySelectorAll('[role="heading"], h1, h2')].filter(el => el.getClientRects().length && el.getBoundingClientRect().left > 1150).map(el => el.textContent.trim()).slice(0, 2));
+      const said = await page.evaluate(() => [...document.querySelectorAll('[role="heading"], h1, h2')].filter(el => el.getClientRects().length && el.getBoundingClientRect().left > innerWidth / 2).map(el => el.textContent.trim()).slice(0, 2));
       const row = await page.getByText("Morning brief", { exact: true }).filter({ visible: true }).first().evaluate(el => el.parentElement?.parentElement?.textContent?.trim() ?? "").catch(() => "");
       log(`rn-brief-1440-${theme}: brief pane "${said.join(" / ")}"; brief row "${row}"`); await report(page, `rn-brief-1440-${theme}`);
     });
