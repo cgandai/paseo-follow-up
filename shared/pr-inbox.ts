@@ -215,7 +215,11 @@ export const THREAD_COMMENTS = 30;
 /** Changed files per read (GitHub's REST files page is the same 100, so one page of patches covers one page of files). */
 export const FILES_PAGE = 100;
 /** One file's patch, read when it opens (`follow.pr-patch`). `patch` is null when GitHub gives none (binary, too large). */
-export const prPatchSchema = z.object({ key: z.string(), path: z.string(), patch: z.string().nullable(), why: z.string().nullable() });
+export const prPatchSchema = z.object({ key: z.string(), path: z.string(), patch: z.string().nullable(), why: z.string().nullable(),
+  // Invariant 434: the worker's highlighting, one entry per drawn line (`patchLines`): its runs (`k6_1f4`, the kinds
+  // in shared/highlight.ts) and its changed range (`start,length`, else ""). Absent: an older worker, or a language
+  // Follow-up doesn't read; the client draws the line plain.
+  marks: z.array(z.string()).optional(), changed: z.array(z.string()).optional() });
 export type PrPatch = z.infer<typeof prPatchSchema>;
 /** Lines of a patch the pane draws; the rest is a line saying how many, with the file on GitHub. */
 export const PATCH_LINES = 400;
