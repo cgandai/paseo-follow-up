@@ -165,7 +165,7 @@ still controls focus. `tests/move-testids.test.ts` pins the strings, every rende
 | `client/view-store.ts` | The device settings document `follow-up-view` (Paseo 0.16): view state per device, seeded once from localStorage; `<ViewSync />` mounts it on each surface ([settings.md](settings.md#where-settings-live)). |
 | `client/agents.tsx` | Settings → Agents: the shared job rows with each row's More, and Background jobs (Wait). |
 | `client/job-rows.tsx` | The job rows Settings → Agents and setup's step share (`JobRows`, `RolePickers`). |
-| `client/shipping.tsx` | Settings → Following → Shipping PRs. |
+| `client/shipping.tsx` | Settings → Pull requests → Shipping PRs. |
 | `client/review-mode.tsx` | Per-repository review mode: the Settings Review row (its menu uses `MenuItemContent`), the Needs-you reviewers row's "Let the agent merge in <repo>" link, and the Undo toast both share. See [docs/prs.md](prs.md#review-mode). |
 | `client/onboarding.tsx` | Getting started: the steps and their moves. |
 | `client/onboarding-read.ts` | `useOnboarding`: the one read of setup's state (once per installed version), shared by setup, Home and the job rows (the install kind). |
@@ -1039,7 +1039,7 @@ Follow-up adds up to four rows at the top of Paseo's sidebar (invariants 332, 33
 
 | Row | Opens | Display field | Icon |
 | --- | --- | --- | --- |
-| Follow-up | Home, Needs you first (`sidebarItem`, `client/live.tsx`) | `showSidebar` | `FOLLOW_UP_ICON` |
+| Follow-up | Home, Needs you first (`sidebarItem`, `client/live.tsx`) | `enable_follow_up_sidebar_row` (2.8: `showSidebar`) | `FOLLOW_UP_ICON` |
 | Catch up | Catch up, full width (`contributeCatchUpRow`) | `enable_catch_up_sidebar_row` | Layers |
 | Dispatch | Dispatch (`contributeNewRow`, `client/new-entry.tsx`) | `enable_new_sidebar_row` | ClipboardPlus (`NEW_ICON`) |
 | Pull requests | the Pull requests page (`contributePrsRow`, `client/prs-entry.tsx`) | `enable_prs_sidebar_row` | GitPullRequest |

@@ -10,9 +10,10 @@ import { SETUP_CLOSED_KEY } from "./setup-popup";
 export const SETTINGS_CATEGORIES = [
   // First and the default on a device that never picked one: setup, the installed version and its updates.
   { id: "general", title: "General", icon: "Settings2", blurb: "Updates, setup, version" },
-  { id: "following", title: "Following", icon: "Radar", blurb: "Projects, workspaces, auto-send" },
-  { id: "reviewers", title: "Reviewers", icon: "UserCheck", blurb: "Default and per-repo lists" },
-  { id: "agents", title: "Agents", icon: "Bot", blurb: "Questions, Assistant, models" },
+  { id: "following", title: "Following", icon: "Radar", blurb: "Which workspaces, sending fixes" },
+  // Was Reviewers (2.9): everything about pull requests in one place. The id stays, so saved links and screen ids land here.
+  { id: "reviewers", title: "Pull requests", icon: "GitPullRequest", blurb: "How they ship, reviewers, the PR page, stats" },
+  { id: "agents", title: "Agents", icon: "Bot", blurb: "What it does with your agents, its own agents" },
   { id: "new", title: NEW_WORK, icon: NEW_ICON, blurb: `${NEW_OF} actions, where work goes, bases` },
   { id: "display", title: "Chats & display", icon: "Inbox", blurb: "What it adds to chats, where it shows" },
   // Was Morning brief: the one place for what sets the developer's priorities (one-place-for-priority-inputs). The id
@@ -25,7 +26,7 @@ export const DEFAULT_CATEGORY: SettingsCategory = "general";
  * Where the Pull requests page's gear lands (invariant 427, `a-gear-lands-on-its-settings`): the settings index entry
  * holding the page's own settings, per view, revealed in its category like a Settings search pick.
  */
-export const PRS_SETTINGS = { list: "following.pull-requests", stats: "following.pr-statistics" } as const;
+export const PRS_SETTINGS = { list: "reviewers.pull-requests", stats: "reviewers.pr-statistics" } as const;
 export const isCategory = (v: unknown): v is SettingsCategory => typeof v === "string" && SETTINGS_CATEGORIES.some(c => c.id === v);
 export const categoryTitle = (id: SettingsCategory) => SETTINGS_CATEGORIES.find(c => c.id === id)!.title;
 
@@ -188,10 +189,10 @@ export function projectsSummary(projects: readonly { enable_default_tracking: bo
 export const projectsOpenByDefault = (count: number) => count <= 6;
 export const workspacesOpenByDefault = (exceptions: number) => exceptions > 0;
 /**
- * The Following tab's line: "Following every workspace · 3 exceptions · Auto-send on for new workspaces". The default
+ * The Following tab's line: "Following every workspace · 3 exceptions · Fixes sent on their own in new workspaces". The default
  * applies to workspaces followed from now on, so the line says so: an existing workspace keeps its own switch (P2-4).
  */
 export function followingSummary(d: { enable_follow_every: boolean; enable_auto_sends_default: boolean; workspaces: readonly WorkspaceSetting[] }): string {
   const ex = d.workspaces.filter(w => isException(w, d.enable_auto_sends_default)).length;
-  return [d.enable_follow_every ? "Following every workspace" : "Following chosen projects", ex ? `${ex} exception${ex === 1 ? "" : "s"}` : "no exceptions", `Auto-send ${d.enable_auto_sends_default ? "on" : "off"} for new workspaces`].join(" · ");
+  return [d.enable_follow_every ? "Following every workspace" : "Following chosen projects", ex ? `${ex} exception${ex === 1 ? "" : "s"}` : "no exceptions", d.enable_auto_sends_default ? "Fixes sent on their own in new workspaces" : "Fixes wait for you in new workspaces"].join(" · ");
 }

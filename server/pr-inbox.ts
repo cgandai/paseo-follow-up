@@ -258,7 +258,7 @@ export type PrInboxDeps = {
   repairOf?: (workspace: string, key: string) => { tasks: number } | null | Promise<{ tasks: number } | null>;
   sendFix?: (workspace: string) => Promise<{ state: "submitted" | "failed" | "uncertain"; result: string }>;
   /**
-   * What agents do with a repository's review comments (Settings → Following → Shipping PRs, invariant 245): an
+   * What agents do with a repository's review comments (Settings → Pull requests → Shipping PRs, invariant 245): an
    * agent's reply or resolve runs only under "reply" (Fix and reply). The developer's own click always runs.
    */
   reviewComments?: (repo: string) => ReviewComments;
@@ -882,7 +882,7 @@ export class PrInbox {
     const repo = parsePrKey(key)?.repo ?? "";
     const mode = this.d.reviewComments?.(repo) ?? "reply";
     return mode === "reply" ? null
-      : `Review comments for ${repo} are left to people (Settings → Following → Shipping PRs → Review comments: ${mode === "fix" ? "Fix only" : "Off"}), so an agent doesn't reply or resolve there.`;
+      : `Review comments for ${repo} are left to people (Settings → Pull requests → Shipping PRs → Review comments: ${mode === "fix" ? "Fix only" : "Off"}), so an agent doesn't reply or resolve there.`;
   }
   /** What a thread action would do: the thread as read, the change and any refusal (the dry run; writes nothing). */
   async threadPlan(key: string, id: string, action: ThreadAction, body: string | undefined, actor: Actor): Promise<ThreadPlan> {

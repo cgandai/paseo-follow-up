@@ -15,6 +15,9 @@
 | Morning brief: this week's plan link and the Linear queue (states, sweep time, since, time zone, workdays) | `morning-brief.json` | [morning-brief.md](morning-brief.md#settings) |
 | View state: settings category, settings folds, Home group folds, What's new "seen" | Paseo 0.16 device settings document `follow-up-view`, with localStorage as the first-paint cache; on 0.15, localStorage (memory on the phone) | `client/view-store.ts`, `shared/settings-nav.ts` |
 
+- **The Follow-up sidebar row** is the Display field `enable_follow_up_sidebar_row` (2.9; 2.8 called it `showSidebar`).
+  The host moves a saved `showSidebar` to the new name once, on start (`followUpRowMigration`), every reader goes
+  through `followUpRowOn`, and `set_display` still takes `showSidebar` for a release.
 - **Booleans** use positive `enable_` names. Fields only ever gain defaults, so documents saved by older versions
   keep parsing.
 - **Home's order** is the Display field `home_sort` (absent until first chosen, read as Priority), and **the sidebar
@@ -130,6 +133,10 @@
   - **0.15.** `useSettings` is missing there, so nothing syncs and view state stays in localStorage, else memory.
   - **Manual check (the harness can't drive the phone):** on the phone app, pick a settings category and fold a
     section, close the app fully, reopen it: the same category and folds come back.
+- **Categories (2.9):** General (setup, What Follow-up changes, updates), Following (which workspaces, sending
+  fixes), Pull requests (how they ship, reviewer lists, the PR page, stats; its id stays `reviewers`, so older links
+  land there), Agents (With your agents: the question mode, the nudge, trust bypass, Wait for background jobs; then
+  Follow-up's own agents and What Follow-up used), New work, Chats & display, Sources.
 - **The settings screen.** `client/settings.tsx` (categories), `client/settings-shell.tsx` (collapsible blocks) and
   `shared/settings-nav.ts` (categories, summaries, saved view state). `client/settings-screens.ts` registers them
   with Paseo (`settings-link-lands-on-its-category`):
@@ -246,8 +253,8 @@ First, pick where it lives:
 
 ## Getting started (onboarding)
 
-- **Files.** `shared/onboarding.ts` defines the pages (`ONBOARDING_STEPS`: intro, the welcome page, and setup, the one
-  step; `stepSchema` reads 2.6's saved steps, `LEGACY_STEPS`, as setup), install detection and the checks schema. `server/onboarding.ts` holds `OnboardingStore`
+- **Files.** `shared/onboarding.ts` defines the pages (`ONBOARDING_STEPS`: intro, the welcome page; connect; choose;
+  `stepSchema` reads 2.7-2.8's `setup` and 2.6's saved steps, `LEGACY_STEPS`, as connect), install detection and the checks schema. `server/onboarding.ts` holds `OnboardingStore`
   (`onboarding.json`) and `ReadinessChecks`.
 - **Fresh or existing install** is decided once, before anything writes state. A host with any Follow-up data is
   existing and only gets an offer.
@@ -257,31 +264,34 @@ First, pick where it lives:
   - GitHub (optional, `works-without-github`): `GithubSetup.check()` (`server/github-setup.ts`), then the signed-in
     login over the in-process client (`restAs(null, "user")`). Missing or signed out is an `off` row with the install
     link (`fix.url`, drawn as Get the GitHub CLI) and `gh auth login` to copy, never a failure;
+  - GitLab (optional, 2.9): `glab auth status` (`glabSetupStatus`, `server/gitlab-hosts.ts`). Signed in is `ok`;
+    missing or signed out is an `off` row that says it's only for merge requests on GitLab (`glabCheck`);
   - the provider snapshot;
   - Paseo's `config.json`;
   - the count of `hook-state/native-*.json`.
-- **The one step** (`setup-asks-only-what-must-be-chosen`, invariant 243, `SetupStep` in `client/onboarding.tsx`) has
-  five parts: What Follow-up needs (the checks), In your chats (Cards in chats, Composer pill, Ask agents to state what
-  they need, Trust bypass agents), On its own, with your model usage (Follow every workspace, Auto-send repairs, then
-  the Summaries and AI priority job rows, `SETUP_JOBS`, each with its cost, `ROLE_COST`; AI priority starts off on a
-  fresh install, `rankerEnabled`), On the pull request (optional: Send to Paseo's card, the same one Settings →
-  Chats & display shows, [prs.md](prs.md#setting-it-up)), Use Follow-up as your sidebar (optional, invariant 289: a
-  picture of Paseo's Settings → Sidebar and the place to pick, only on a Paseo with sidebar views and only while
-  Follow-up isn't the sidebar; Paseo gives plugins no way to switch it), and one line per Settings
-  category saying what's there (Following, Agents, General with "updates install on their own", Chats & display).
-  Shipping, reviewers, the update mode, the other agents' models and the sidebar's Dispatch row are Settings only.
+- **The pages** (`setup-pages-one-job-each`, invariant 435, `client/onboarding.tsx`):
+  - Welcome: what Follow-up is, What it adds (`ADDS` in `client/setup-dialog.tsx`: to your agents, to your chats, to
+    your pull requests) and how to undo it (`UNDO_LINE`). What's new is linked only on an upgrade's setup.
+  - Connect, What Follow-up needs: the checks above (`setupChecks`: the agent tools row only when the tools fail; the
+    working fallback through an extra process is a note in Settings and `onboarding_checks`, not on this page).
+  - Choose, What Follow-up may do on its own: With your agents (Send fixes to agents on their own, applied to every
+    followed workspace; Ask agents to say what they need; Approve prompts for agents in Bypass or Full access, off on
+    a fresh install, `trustBypassEnabled`; While a question is open) and In the background (Follow every workspace,
+    Summaries as a switch with its cost, `ROLE_COST`; Updates: Install automatically or Tell me first).
+  - Done: what is now true, Try next (Home, the pill, search) and More you can turn on: Dispatch, the Assistant,
+    Sources, Send to Paseo ([prs.md](prs.md#setting-it-up)) and, on a Paseo with sidebar views while Follow-up isn't
+    the sidebar, Follow-up as your sidebar with a picture of where to pick it (invariant 289). Each row opens its
+    Settings spot.
+  - Skip, on every screen size, keeps the defaults and writes nothing. Finish saves the Updates choice through
+    `follow.set-updates` only when no mode is saved yet (`finishSavesUpdates`, invariant 436).
+  Models, AI priority, shipping, reviewer lists, cards and the pill are Settings only.
 - **Choices** write through the same RPCs and settings document the Settings screen uses (`CHOICE_WRITES`).
-- **Setup's step and Settings → Agents share one component.** `client/job-rows.tsx` (`JobRows`) renders both;
-  setup passes `brief` (Q161), so each helper is one line (`JobLine`: its name, the model it will use, Change, which
-  opens the same pickers, and its switch), plus a line only when it can't run;
+- **Settings → Agents' job rows** come from one component, `client/job-rows.tsx` (`JobRows`);
   `shared/job-rows.ts` decides what each row says (`jobRow`: what the job does, the current pick, the Recommended
   chip, the need line, an amber line when the saved provider can't run here), the header (`jobsHeader`, with Use
   recommended) and what Use recommended saves (`recommendedEntry`: provider, model and effort only; limits and
-  schedule stay). The surfaces differ only in which jobs they list (`SETUP_JOBS`: Summaries and AI priority; `SETTINGS_ORDER`: every role), Settings' per-row More
-  (Permissions, limits, AI priority's schedule, Reset to defaults) and setup's `preselect`, which fills in a
-  recommendation only for a job with nothing saved whose default can't run here. `tests/job-rows.test.ts` fails if
-  either surface grows row content of its own.
-- **No empty step** (`every-setup-step-has-something-to-do`, invariant 119): there is one step, and its checks name
+  schedule stay). Setup shows no job rows. `tests/job-rows.test.ts` fails if Settings grows row content of its own.
+- **No empty step** (`every-setup-step-has-something-to-do`, invariant 119): Connect's checks name
   only what applies here (no provider row for one the developer lacks, GitHub as optional).
 - **Providers in the checks:** a provider Paseo is still loading is `pending` ("still checking"), and the step asks
   again (`fresh`) every 3 s for up to a minute; with no provider at all there's one `warn` row, Agents, saying to set
@@ -345,6 +355,7 @@ First, pick where it lives:
   approves plain tool permissions that Claude Code still prompts for (compound `cd … && git`, writes under `.git/`,
   and so on). Each approval is logged, redacted, to `trust-bypass.jsonl`.
 - **What it never answers:** questions, plan approval, MCP elicitation or auth, or any other mode.
-- **The switch.** Display `enable_trust_bypass`, on by default.
+- **The switch.** Display `enable_trust_bypass`. Unset reads the install kind (`trustBypassEnabled`, 2.9): off on a
+  fresh install, where setup's Choose page asks it, and on for an upgrade, as before; a saved value always wins.
 - **RPC:** `follow.trust-bypass`, today's count and the recent approvals (tool `trust_bypass_status`).
 - **Tests:** `tests/trust-bypass.test.ts` and `npm run test:trust` (a real daemon, in CI).

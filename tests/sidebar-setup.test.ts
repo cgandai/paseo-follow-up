@@ -22,10 +22,12 @@ test("sidebar setup: names the place as Paseo's settings say it, with a picture 
   assert.ok(SIDEBAR_SETUP_IMAGE.width > 0 && SIDEBAR_SETUP_IMAGE.height > 0 && SIDEBAR_SETUP_IMAGE.alt.length > 20);
 });
 
-test("sidebar setup: the step reads both signals, and only a registered view marks the host as offering one", () => {
+test("sidebar setup: Done's More you can turn on reads both signals, and only a registered view marks the host as offering one", () => {
   const onboarding = read("client/onboarding.tsx");
-  assert.match(onboarding, /sidebarSetupShown\(\{ offered: useSidebarViewOffered\(\), chosen: useSidebarViewActive\(\) \}\)/);
-  assert.match(onboarding, /Use Follow-up as your sidebar/);
+  const more = onboarding.slice(onboarding.indexOf("function MoreToTurnOn"), onboarding.indexOf("function SidebarPicture"));
+  assert.match(more, /sidebarSetupShown\(\{ offered: useSidebarViewOffered\(\), chosen: useSidebarViewActive\(\) \}\)/);
+  assert.match(more, /"Follow-up as your sidebar"/);
+  assert.match(more, /<SidebarPicture /, "the row shows where to pick it in Paseo");
   // Offered is set where the view registers, so a Paseo without addSidebarView never shows the group.
   assert.match(read("index.client.tsx"), /if \(views\) \{ markSidebarViewOffered\(\);/);
 });

@@ -7,15 +7,19 @@ import { ActivityIndicator, View } from "react-native";
 import { Pressable, Text } from "./text";
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { useRpc, useSettings } from "@getpaseo/plugin/client";
-import { Icon, SettingsAction, SettingsCard, SettingsSection, SettingsSelect, SettingsSwitch, useToast } from "@getpaseo/plugin/client/ui";
+import { Icon, SettingsAction, SettingsCard, SettingsRow, SettingsSection, SettingsSelect, SettingsSwitch, useToast } from "@getpaseo/plugin/client/ui";
+import { ADDS, UNDO_LINE } from "./setup-dialog";
+import { openLink } from "./open-link";
+import { DATA_ACCESS_URL } from "../shared/github-setup";
 import { ScrollView } from "./keyboard";
 import { QUESTION_MODES, QUESTION_MODE_RULES, questionPreferences, type QuestionMode } from "../shared/questions";
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { followSettingsRpc, projectSettingsRpc, setFollowSettingsRpc, setProjectTrackingRpc } from "../shared/contracts";
 import { DEFAULT_MAX_AUTO_SENDS, MAX_AUTO_SENDS_RANGE } from "../shared/send-decision";
-import { Switch, bottomInset, errorText, space, text, type Theme } from "./kit";
-import { DisplaySections, LanguageSection, PermissionsSection } from "./display";
-import { ReviewerSettings, reviewerSettingsKey } from "./reviewers";
+import { Button, Switch, bottomInset, errorText, space, text, type Theme } from "./kit";
+import { autoSendWrites } from "../shared/onboarding";
+import { AgentDisplaySwitches, DisplaySections, LanguageSection } from "./display";
+import { ReviewerSettings } from "./reviewers";
 import { AgentSettings, OutsideRunsSettings, OwnerQuestionLine, WaitSettings, agentSettingsKey } from "./agents";
 import { ShippingSettings } from "./shipping";
 import { MorningBriefCategory, briefSettingsKey, briefSourcesKey } from "./morning-brief-settings";
@@ -32,12 +36,11 @@ import { BackHeader, CategoryList, CategoryTabs, Disclosure } from "./settings-s
 import { useOnboarding } from "./onboarding";
 import { setupEntry, type SetupEntry } from "../shared/onboarding";
 import {
-  categoryTitle, followingSummary, hasSavedCategory, projectsOpenByDefault, projectsSummary, readCategory, reviewersSummary, workspaceRows, workspaceState, workspacesOpenByDefault, workspacesSummary,
+  categoryTitle, followingSummary, hasSavedCategory, projectsOpenByDefault, projectsSummary, readCategory, workspaceRows, workspaceState, workspacesOpenByDefault, workspacesSummary,
   writeCategory, type SettingsCategory, type WorkspaceSetting,
 } from "../shared/settings-nav";
 import type { AgentSettingsView } from "../shared/agent-settings";
 import { jobRow, jobsHeader } from "../shared/job-rows";
-import type { ReviewerConfig } from "../shared/reviewers";
 import { Field } from "./field";
 import { SettingsSearch } from "./settings-search";
 
@@ -49,7 +52,7 @@ function QuestionSettings({ theme }: Pick<PluginSurfaceProps, "theme">) {
   const settings = useSettings(questionPreferences);
   const toast = useToast();
   const info = "Agents ask decisions they can't make themselves in Follow-up, with lettered options and a recommendation. The mode tells the agent what to do until you answer, and applies to questions asked from now on. Big questions, ones that would reach outside this computer or that most of the work depends on, always wait.";
-  return <SettingsSection title="Questions" info={info}>
+  return <SettingsSection title="With your agents" info={`What Follow-up tells your agents, or answers for them. ${info}`}>
     {settings.status === "loading" && <ActivityIndicator accessibilityLabel="Loading question settings" color={c.foregroundMuted} style={{ alignSelf: "flex-start", marginVertical: 8 }} />}
     {(settings.status === "error" || settings.status === "invalid") && <SettingsCard>
       <SettingsAction label="Couldn't load the question mode" hint={settings.error} actionLabel="Retry" onPress={() => void settings.reload()} />
@@ -62,6 +65,8 @@ function QuestionSettings({ theme }: Pick<PluginSurfaceProps, "theme">) {
       <OwnerQuestionLine theme={theme} />
     </SettingsCard>}
     {settings.status === "ready" && settings.saveError && <Text accessibilityRole="alert" style={{ color: c.statusDanger }}>{settings.saveError}</Text>}
+    <AgentDisplaySwitches theme={theme} />
+    <WaitSettings theme={theme} />
   </SettingsSection>;
 }
 
@@ -82,6 +87,8 @@ function FollowingCategory({ theme, compact }: { theme: Theme; compact: boolean 
     onError: error => toast.error(errorText(error)),
   });
   const data = query.data;
+  // The switch just changed: ask whether the workspaces followed now change too (one auto-send control, 2.9).
+  const [ask, setAsk] = useState<boolean | null>(null);
   return <>
     <SettingsSection title="Defaults" info="Follow-up follows every workspace's PR stack and tasks as soon as the workspace has an agent. Turn Follow every workspace off to follow only the projects switched on below. Follow-up never merges, requests reviewers or archives on its own.">
       {query.isPending && <ActivityIndicator accessibilityLabel="Loading following settings" color={c.foregroundMuted} style={{ alignSelf: "flex-start", marginVertical: 8 }} />}
@@ -89,14 +96,12 @@ function FollowingCategory({ theme, compact }: { theme: Theme; compact: boolean 
       {data && <SettingsCard>
         <SettingsSwitch label="Follow every workspace" hint="New and existing workspaces, except the ones turned off under Workspaces below." value={data.enable_follow_every} disabled={change.isPending}
           onValueChange={value => change.mutate({ enable_follow_every: value })} />
-        <SettingsSwitch label="Auto-send for new workspaces" hint="Repairs (review threads, conflicts, red CI) go to the workspace's agent on their own. Applies to workspaces Follow-up starts following from now on; each workspace keeps its own switch under Workspaces below." value={data.enable_auto_sends_default} disabled={change.isPending}
-          onValueChange={value => change.mutate({ enable_auto_sends_default: value })} />
+        <SettingsSwitch label="Send fixes to agents on their own" hint="Review comments, conflicts and failed checks go to the workspace's agent once it's idle; each fix is one turn of that agent. New workspaces get this; each workspace can differ under Workspaces below." value={data.enable_auto_sends_default} disabled={change.isPending}
+          onValueChange={value => { change.mutate({ enable_auto_sends_default: value }); setAsk(value); }} />
+        {ask !== null && <AlsoForFollowed theme={theme} compact={compact} value={ask} workspaces={data.workspaces} busy={change.isPending} done={() => setAsk(null)}
+          apply={inputs => { for (const input of inputs) change.mutate(input); setAsk(null); }} />}
       </SettingsCard>}
     </SettingsSection>
-    <ShippingSettings theme={theme} compact={compact} />
-    <PrsSettings theme={theme} compact={compact} />
-    <PrStatsSettings theme={theme} compact={compact} />
-    <PermissionsSection theme={theme} />
     <ProjectsFold theme={theme} compact={compact} />
     {data && (data.workspaces.length
       ? <WorkspacesFold theme={theme} compact={compact} all={data.workspaces} autoDefault={data.enable_auto_sends_default} busy={change.isPending}
@@ -104,6 +109,26 @@ function FollowingCategory({ theme, compact }: { theme: Theme; compact: boolean 
       : <Text style={t.meta}>Workspaces appear here once they have an agent.</Text>)}
     {data && <AdvancedSection data={data} busy={change.isPending} set={input => change.mutate(input)} />}
   </>;
+}
+
+/**
+ * After "Send fixes to agents on their own" changes (one auto-send control, 2.9): the same value for the workspaces
+ * followed now, only on the developer's yes. It says how many it changes; nothing changes for them until then.
+ */
+function AlsoForFollowed({ theme, compact, value, workspaces, busy, apply, done }: { theme: Theme; compact: boolean; value: boolean; workspaces: WorkspaceSetting[]; busy: boolean;
+  apply: (inputs: ReturnType<typeof autoSendWrites>) => void; done: () => void }) {
+  const c = theme.colors; const t = text(c, compact);
+  const writes = autoSendWrites(value, workspaces).filter(w => w.workspace);
+  if (!writes.length) return null;
+  const n = writes.length; const noun = n === 1 ? "workspace" : "workspaces";
+  return <View accessibilityRole="alert" style={{ gap: 8, paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: 1, borderTopColor: c.border }}>
+    <Text style={t.body}>{`Also for the ${n} ${noun} you follow now?`}</Text>
+    <Text style={t.meta}>{value ? `Fixes would go to their agents on their own too. Each one keeps its switch under Workspaces.` : `Their fixes would wait for your Send too. Each one keeps its switch under Workspaces.`}</Text>
+    <View style={{ flexDirection: "row", gap: 8 }}>
+      <Button theme={theme} compact={compact} kind="primary" title={`Change ${n} ${noun}`} disabled={busy} onPress={() => apply(writes)} />
+      <Button theme={theme} compact={compact} kind="ghost" title="Only new ones" onPress={done} />
+    </View>
+  </View>;
 }
 
 /**
@@ -204,13 +229,28 @@ function WorkspacesFold({ theme, compact, all, autoDefault, busy, set }: { theme
   </Disclosure>;
 }
 
-/** Agents: Questions (the mode, then Agent cards and chat questions), Wait for background jobs, then the four agent cards. The Overseer and AI priority switches lead their own cards. */
-function AgentsCategory({ theme, compact }: { theme: Theme; compact: boolean }) {
+/**
+ * Agents: With your agents first (what Follow-up tells your agents or answers for them: the question mode, the nudge,
+ * Wait for background jobs, approving prompts), then other plugins' runs, then Follow-up's own agents and what they used.
+ */
+function AgentsCategory({ theme, compact, openUsage }: { theme: Theme; compact: boolean; openUsage?: () => void }) {
   return <>
     <QuestionSettings theme={theme} />
     <OutsideRunsSettings theme={theme} />
-    <WaitSettings theme={theme} />
     <AgentSettings theme={theme} compact={compact} />
+    {openUsage && <SettingsSection title="Usage">
+      <SettingsCard><SettingsAction label="What Follow-up used" hint="The model usage Follow-up's own agents and jobs spent, by feature, with each feature's switch." actionLabel="Open" onPress={openUsage} /></SettingsCard>
+    </SettingsSection>}
+  </>;
+}
+
+/** Pull requests (2.9): the PR page's switch, how PRs ship, who reviews them, and stats; all of it was in Following and Reviewers. */
+function PullRequestsCategory({ theme, compact }: { theme: Theme; compact: boolean }) {
+  return <>
+    <PrsSettings theme={theme} compact={compact} />
+    <ShippingSettings theme={theme} compact={compact} />
+    <SettingsSection title="Reviewer lists" info={REVIEWERS_INFO}><ReviewerSettings theme={theme} compact={compact} /></SettingsSection>
+    <PrStatsSettings theme={theme} compact={compact} />
   </>;
 }
 
@@ -225,6 +265,15 @@ function GeneralCategory({ theme, compact, setup, openReport }: { theme: Theme; 
     </SettingsSection>}
     <LanguageSection theme={theme} />
     <UpdatesSections theme={theme} compact={compact} />
+    {/* What it changes and how to undo it (setup-says-what-it-changes, invariant 436): the welcome page's words, here for good. */}
+    <SettingsSection title="What Follow-up changes" info={UNDO_LINE}>
+      <SettingsCard>
+        <SettingsRow label="To your agents" hint={ADDS[0].line} />
+        <SettingsRow label="To your chats" hint={ADDS[1].line} />
+        <SettingsRow label="To your pull requests" hint={ADDS[2].line} />
+        <SettingsAction label="Data and access" hint="Exactly what it reads and writes, and where it keeps its data." actionLabel="Open" onPress={() => void openLink(DATA_ACCESS_URL).catch(() => undefined)} />
+      </SettingsCard>
+    </SettingsSection>
     {/* Report an issue (docs/report-issue.md): findable where people look for it, next to the version and release notes. */}
     {openReport && <SettingsSection title="Help">
       <SettingsCard><SettingsAction label="Report an issue" hint={REPORT_HINT} actionLabel="Report" onPress={openReport} /></SettingsCard>
@@ -247,7 +296,6 @@ function agentsSummary(agents: AgentSettingsView, changed: number): string {
 function useSummaries(): Partial<Record<SettingsCategory, string | null>> {
   // skipToken: subscribe to what's cached (re-rendering when it arrives) without ever fetching for the summary.
   const follow = useQuery({ queryKey: followKey, queryFn: skipToken }).data as Parameters<typeof followingSummary>[0] | undefined;
-  const reviewers = useQuery({ queryKey: reviewerSettingsKey, queryFn: skipToken }).data as { config: ReviewerConfig } | undefined;
   const agents = useQuery({ queryKey: agentSettingsKey, queryFn: skipToken }).data as AgentSettingsView | undefined;
   const changed = agents?.roles.filter(r => !r.isDefault).length ?? 0;
   // General's line reads the updates view (local files, no npm request), so the phone list shows it before a drill-in.
@@ -260,7 +308,8 @@ function useSummaries(): Partial<Record<SettingsCategory, string | null>> {
   return {
     general: updates ? generalSummary(updates) : null,
     following: follow ? followingSummary(follow) : null,
-    reviewers: reviewers ? reviewersSummary(reviewers.config) : null,
+    // Pull requests (the reviewers id): the tab's blurb says what's there; reviewer lists alone would mislead.
+    reviewers: null,
     agents: agents ? agentsSummary(agents, changed) : null,
     // Compass off: the line says so, not when it would sweep.
     brief: !compassOn ? "Off" : brief ? briefSummary(brief, Date.now(), sources?.line) : null,
@@ -278,7 +327,7 @@ const REVIEWERS_INFO = "Who Add reviewers asks on a PR: a list per repository, o
 /** Settings → General → Help → Report an issue. */
 export const REPORT_HINT = "Or an idea or feedback. An agent writes it up and shows you the issue before filing it.";
 
-export function FollowSettings({ theme, layout, openSetup, openReport, openSettings, category: only }: PluginSurfaceProps & { openSetup?: (resume?: boolean) => void; openReport?: () => void; openSettings?: (category: SettingsCategory) => void;
+export function FollowSettings({ theme, layout, openSetup, openReport, openSettings, openUsage, category: only }: PluginSurfaceProps & { openSetup?: (resume?: boolean) => void; openReport?: () => void; openSettings?: (category: SettingsCategory) => void; openUsage?: () => void;
   /** Paseo 0.16: this screen is one category, and Paseo's own tabs switch between them (client/settings-screens.ts). */
   category?: SettingsCategory }) {
   const compact = layout.compact;
@@ -301,13 +350,9 @@ export function FollowSettings({ theme, layout, openSetup, openReport, openSetti
   const setup = openSetup ? { entry, open: () => openSetup(entry.resume) } : undefined;
   const content = category === "general" ? <GeneralCategory theme={theme} compact={compact} setup={setup} openReport={openReport} />
     : category === "following" ? <FollowingCategory theme={theme} compact={compact} />
-    // Under Paseo's tabs, Reviewers is a titled section like every other category, its explanation in the info tip.
-    : category === "reviewers" ? only ? <SettingsSection title="Reviewer lists" info={REVIEWERS_INFO}><ReviewerSettings theme={theme} compact={compact} /></SettingsSection>
-    : <View style={{ gap: 8 }}>
-      <Text style={t.meta}>{REVIEWERS_INFO}</Text>
-      <ReviewerSettings theme={theme} compact={compact} />
-    </View>
-    : category === "agents" ? <AgentsCategory theme={theme} compact={compact} />
+    // Pull requests (the id is Reviewers' from before 2.9): the PR page, how PRs ship, reviewer lists and stats.
+    : category === "reviewers" ? <PullRequestsCategory theme={theme} compact={compact} />
+    : category === "agents" ? <AgentsCategory theme={theme} compact={compact} openUsage={openUsage} />
     : category === "brief" ? <MorningBriefCategory theme={theme} compact={compact} />
     // settings-link-lands-on-its-category: under Paseo's tabs the link opens the Agents screen; on 0.15 it picks the tab.
     : category === "new" ? <NewWorkCategory theme={theme} compact={compact} openAgents={() => openSettings ? openSettings("agents") : pick("agents")} />
@@ -316,8 +361,7 @@ export function FollowSettings({ theme, layout, openSetup, openReport, openSetti
   const page = { padding: compact ? space(true).gutter : 24, gap: 18, maxWidth: 720, width: "100%" as const, alignSelf: "center" as const, paddingBottom: 40 };
   const line = summaries[category];
   // General's status card and the Agents card header say it already; their lines are for the phone list.
-  // Reviewers' card says its own state, so under Paseo's tabs it has no line of its own.
-  const lead = line && category !== "general" && category !== "agents" && !(only && category === "reviewers") ? <Text style={[t.meta, !only && !compact ? { marginTop: -6 } : null]}>{line}</Text> : null;
+  const lead = line && category !== "general" && category !== "agents" ? <Text style={[t.meta, !only && !compact ? { marginTop: -6 } : null]}>{line}</Text> : null;
   // One category under Paseo's own tabs: no tabs, list or back row of Follow-up's own, and no column or gutter of its
   // own either. Paseo's plugin page scrolls and sets the width, so the category lines up with its tabs. The line sits
   // on the section titles' inset at a readable measure, and a section's worth of space parts the last card from

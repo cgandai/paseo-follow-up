@@ -125,7 +125,7 @@ function ReviewerList({ repo, list, theme, compact, fallback, first, titled = tr
 }
 
 /**
- * Settings → Reviewers: who "Add reviewers" asks. The default list stays open; the repositories fold away behind one
+ * Settings → Pull requests → Reviewer lists: who "Add reviewers" asks. The default list stays open; the repositories fold away behind one
  * line ("3 with their own list · 5 use the default"), collapsed by default once anything is set. Inside, each
  * repository with a list folds to its names, and the ones on the default fold together.
  */

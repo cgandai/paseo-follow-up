@@ -1,8 +1,8 @@
 import { writeFileAtomic } from "./atomic-write";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { applyOnboarding, repairReopened, classifyGhError, holdsAutoSends, classifyInstall, ghCheck, initialOnboarding, offerVisible, onboardingFileSchema, onboardingView, providerChecks, toolsCheck,
-  type Check, type Checks, type GhResult, type OnboardingAction, type OnboardingFile, type OnboardingStep, type OnboardingView, type ProviderInfo, type ProviderUse, type ToolsInput } from "../shared/onboarding";
+import { applyOnboarding, repairReopened, classifyGhError, holdsAutoSends, classifyInstall, ghCheck, glabCheck, initialOnboarding, offerVisible, onboardingFileSchema, onboardingView, providerChecks, toolsCheck,
+  type Check, type Checks, type GhResult, type GlabResult, type OnboardingAction, type OnboardingFile, type OnboardingStep, type OnboardingView, type ProviderInfo, type ProviderUse, type ToolsInput } from "../shared/onboarding";
 import { cacheAge } from "../shared/cache-age";
 
 /**
@@ -87,6 +87,8 @@ export type CheckDeps = {
   /** `gh api user --jq .login` on the daemon host. */
   /** GitHub on the host: the signed-in login, or why it is off (optional; never a failure). */
   gh: () => Promise<GhResult>;
+  /** GitLab on the host (`glab auth status`): signed in, or why not. Optional; absent means no GitLab row. */
+  glab?: () => Promise<GlabResult>;
   catalog: () => Promise<{ providers: ProviderInfo[]; error: string | null } | null>;
   /** Which helper roles use which provider right now. */
   use: () => Promise<ProviderUse>;
@@ -115,9 +117,10 @@ export class ReadinessChecks {
       catch (error) { result = classifyGhError(error); }
       return [ghCheck(result)];
     };
+    const glab = async (): Promise<Check[]> => this.deps.glab ? [glabCheck(await this.deps.glab().catch(() => ({ error: "missing" as const })))] : [];
     const providers = async (): Promise<Check[]> => providerChecks(await this.deps.catalog().catch(e => ({ providers: [], error: e instanceof Error ? e.message : String(e) })), await this.deps.use().catch(() => ({})));
     const tools = async (): Promise<Check[]> => toolsCheck(await this.deps.tools());
-    const groups = await Promise.all([gh(), providers(), tools()]);
+    const groups = await Promise.all([gh(), glab(), providers(), tools()]);
     return { checks: groups.flat(), checkedAt: new Date(now).toISOString() };
   }
 }

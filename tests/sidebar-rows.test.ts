@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { bundleStores, fakeHost, settle } from "./client-stores";
-import { displayPreferences } from "../shared/display";
+import { displayPreferences, followUpRowMigration, followUpRowOn } from "../shared/display";
 import { MODE } from "../shared/catch-up";
 import { NEW_ICON, NEW_NAME } from "../shared/new-name";
 import { ROW_ICONS, catchUpRowOn, countRow, followUpRowActive, ownedTitle } from "../shared/sidebar-rows";
@@ -61,9 +61,9 @@ test("332: each row's switch removes only its own row, live, and on brings back 
 
 test("332: one Display field per row, on by default, so set_display reaches each", async () => {
   const d = displayPreferences.schema.parse({});
-  assert.equal(d.showSidebar, true); assert.equal(d.enable_catch_up_sidebar_row, true); assert.equal(d.enable_new_sidebar_row, true);
+  assert.equal(followUpRowOn(d), true); assert.equal(d.enable_catch_up_sidebar_row, true); assert.equal(d.enable_new_sidebar_row, true);
   const mcp = await read("server/mcp.mjs");
-  for (const f of ["showSidebar", "enable_catch_up_sidebar_row", "enable_new_sidebar_row"]) assert.match(mcp.split("\n").find(l => l.includes('["set_display"'))!, new RegExp(f), `set_display names ${f}`);
+  for (const f of ["enable_follow_up_sidebar_row", "showSidebar", "enable_catch_up_sidebar_row", "enable_new_sidebar_row"]) assert.match(mcp.split("\n").find(l => l.includes('["set_display"'))!, new RegExp(f), `set_display names ${f}`);
 });
 
 test("332: the three switches sit in one card, In the sidebar, and nowhere else in Chats & display", async () => {
@@ -71,7 +71,7 @@ test("332: the three switches sit in one card, In the sidebar, and nowhere else 
   assert.match(display, /<SettingsSection title="In the sidebar"[^>]*>\s*<SidebarRowsCard /);
   assert.ok(!/label="Sidebar item"/.test(display), "the old lone switch is gone from Where it shows");
   const card = await read("client/sidebar-rows.tsx");
-  for (const f of ["showSidebar", "enable_catch_up_sidebar_row", "enable_new_sidebar_row"]) assert.match(card, new RegExp(`save\\("${f}"`), `${f} has its switch in the card`);
+  for (const f of ["enable_follow_up_sidebar_row", "enable_catch_up_sidebar_row", "enable_new_sidebar_row"]) assert.match(card, new RegExp(`save\\("${f}"`), `${f} has its switch in the card`);
   const entries = await read("shared/settings-index.mjs");
   for (const id of ["display.in-the-sidebar.follow-up", "display.in-the-sidebar.catch-up", "display.in-the-sidebar.dispatch"]) assert.ok(entries.includes(id), `Settings search finds ${id}`);
 });
@@ -134,4 +134,13 @@ test("332: every row Follow-up registers in the sidebar is in the one card, unde
   assert.ok(card.has("follow-up-overview"), "Follow-up's own row (registered by index.client.tsx) is in the card");
   const src = await read("client/sidebar-rows.tsx");
   for (const [id, field] of card) assert.ok(src.includes(`save("${field}"`), `the card has a switch for "${id}" (${field})`);
+});
+
+test("2.9: showSidebar moves to enable_follow_up_sidebar_row once; either name reads, and the value carries over", () => {
+  assert.equal(followUpRowOn({}), true, "unset: on");
+  assert.equal(followUpRowOn({ showSidebar: false }), false, "the 2.8 name still reads before the move");
+  assert.equal(followUpRowOn({ showSidebar: false, enable_follow_up_sidebar_row: true }), true, "the 2.9 name wins");
+  assert.deepEqual(followUpRowMigration({ showSidebar: false, enable_inbox: true } as Record<string, unknown>), { enable_follow_up_sidebar_row: false, enable_inbox: true }, "moved, old key dropped");
+  assert.deepEqual(followUpRowMigration({ showSidebar: true, enable_follow_up_sidebar_row: false } as Record<string, unknown>), { enable_follow_up_sidebar_row: false }, "a saved 2.9 value is never overwritten");
+  assert.equal(followUpRowMigration({ enable_follow_up_sidebar_row: false }), null, "nothing to move: no write");
 });

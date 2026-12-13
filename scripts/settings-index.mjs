@@ -61,7 +61,7 @@ export const UNREAD_OK = {
  * no longer reaches that component, so a moved table can't go stale quietly.
  */
 export const TABLES = [
-  { file: "shared/agent-settings.ts", table: "ROLE_INFO", label: "title", hint: "does", drawnBy: "AgentSettings", section: "Helper agents", options: ["Provider", "Model", "Effort"] },
+  { file: "shared/agent-settings.ts", table: "ROLE_INFO", label: "title", hint: "does", drawnBy: "AgentSettings", section: "Follow-up's own agents", options: ["Provider", "Model", "Effort"] },
 ];
 
 export function buildSettingsIndex(root = ROOT) {
