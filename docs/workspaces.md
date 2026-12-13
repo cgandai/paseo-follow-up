@@ -658,8 +658,8 @@ answer nothing, and nothing changes. A harness on an older host can render the w
   arrival check confirms it never arrived asks its channel's `beforeResend` (both channels) before the stored text goes
   again, and a closed task cancels it there. An agent's confirmed `waive_task` records the agent (`waivedBy`
   `agent:<id>`), so the reason says an agent marked it.
-- **No Paseo call on the reply.** Send on a message, Retry, a Q or card answer, an Assistant forward and a report handed
-  to an agent reply once the item is saved. What needs fresh state (the agent idle, tasks still due, the recovery
+- **No Paseo call on the reply.** Send on a message, Retry, a Q or card answer and an Assistant forward reply once the
+  item is saved. (Report's Send opens a workspace of its own and doesn't use the queue: [report-issue.md](report-issue.md).) What needs fresh state (the agent idle, tasks still due, the recovery
   agent made) runs in the sender; a refusal lands on the batch (`refusal`, "didn't send: …").
 
 - **Saved before sent.** An action records its answer, adds a queue item and replies; it never waits on Paseo. The
