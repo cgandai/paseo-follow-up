@@ -990,7 +990,7 @@ export const hookSource: string = [
   " * The gh commands a shell tool call runs, as words only (`gh pr view`, `gh api`): invariant 439 counts agents' GitHub",
   " * use by command, never an argument, a repository or output. `gh auth` and `gh help` spend nothing and aren't counted.",
   " */",
-  "const GH_COMMAND = /(?:^|[\\s;&|()`$])gh\\s+([a-z][a-z-]{0,20})(?:\\s+([a-z][a-z-]{0,20}))?/g;",
+  "const GH_COMMAND = /(?:^|[\\s;&|()\\x60$])gh\\s+([a-z][a-z-]{0,20})(?:\\s+([a-z][a-z-]{0,20}))?/g;",
   "const GH_ONE_WORD = new Set([\"api\", \"status\", \"browse\", \"search\"]);",
   "export function ghCommands(tool, input) {",
   "  if (!SHELL_TOOL.test(String(tool ?? \"\"))) return [];",

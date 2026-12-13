@@ -5,7 +5,10 @@ import { join } from "node:path";
 import { httpApi } from "../server/github-api";
 import { GithubUsage, COMMANDS_FILE, ingestCommands, withGithub } from "../server/github-usage";
 import { githubUsageView, holds, tierOf, WARN_SHARE } from "../shared/github-usage";
-import { tempDir } from "./support/store-temp-dir";
+import { tempDir, trackPersistence } from "./support/store-temp-dir";
+
+/** A recorder never attached to a directory writes nothing; invariant 39 still wants every one registered. */
+const UNATTACHED = "github-usage-unattached";
 
 /**
  * Invariant 439 (`every-github-request-is-counted`, `clicks-first-background-last`, `rest-reads-are-conditional`,
@@ -29,7 +32,7 @@ const budgetHeaders = (resource: string, remaining: number, limit = 5000) => ({ 
 const api = (request: typeof fetch, usage: GithubUsage, now = () => clock) => httpApi({ usage, tokens: async () => "token-acme", base: "https://github.test", request, now, log: () => {} });
 
 test("every-github-request-is-counted: per path, bucket and account, with failures and the GraphQL cost", async () => {
-  const usage = new GithubUsage({ now: () => clock });
+  const usage = trackPersistence(UNATTACHED, new GithubUsage({ now: () => clock }));
   const { request } = fakeFetch(url => url.endsWith("/graphql") ? { body: { data: { rateLimit: { cost: 3 } } }, headers: budgetHeaders("graphql", 4100) }
     : url.includes("/compare/") ? { status: 502, headers: budgetHeaders("core", 3900) } : { body: [], headers: budgetHeaders("core", 3899) });
   const gh = api(request, usage);
@@ -60,7 +63,7 @@ test("every-github-request-is-counted: a path over 20% of a bucket in the last h
 });
 
 test("rest-reads-are-conditional: a REST GET sends its ETag again, and a 304 is free and answers the kept body", async () => {
-  const usage = new GithubUsage({ now: () => clock });
+  const usage = trackPersistence(UNATTACHED, new GithubUsage({ now: () => clock }));
   const { request, seen } = fakeFetch((_url, headers) => headers["if-none-match"] === '"v1"' ? { status: 304, headers: budgetHeaders("core", 4000) } : { body: [{ name: "bug" }], headers: { ...budgetHeaders("core", 4000), etag: '"v1"' } });
   const gh = api(request, usage);
   const first = await withGithub({ path: "compass" }, () => gh.rest("acme/app", "repos/acme/app/labels"));
@@ -77,7 +80,7 @@ test("rest-reads-are-conditional: a REST GET sends its ETag again, and a 304 is 
 
 test("clicks-first-background-last: under 20% left background waits, under 100 only clicks go, with no request", async () => {
   for (const [remaining, sent] of [[4000, ["background", "agent", "click"]], [900, ["agent", "click"]], [60, ["click"]]] as const) {
-    const usage = new GithubUsage({ now: () => clock });
+    const usage = trackPersistence(UNATTACHED, new GithubUsage({ now: () => clock }));
     const { request, seen } = fakeFetch(() => ({ body: { data: {} }, headers: budgetHeaders("graphql", remaining) }));
     const gh = api(request, usage);
     await withGithub({ priority: "click" }, () => gh.graphql("acme/app", "query{a}", {})); // learns the budget
@@ -99,7 +102,7 @@ test("clicks-first-background-last: under 20% left background waits, under 100 o
 
 test("clicks-first-background-last: a spent bucket shows a hold since when it began, and GraphQL still goes", async () => {
   let now = clock;
-  const usage = new GithubUsage({ now: () => now });
+  const usage = trackPersistence(UNATTACHED, new GithubUsage({ now: () => now }));
   const { request } = fakeFetch(url => url.endsWith("/graphql") ? { body: { data: {} }, headers: budgetHeaders("graphql", 4500) } : { status: 403, headers: budgetHeaders("core", 0) });
   const gh = api(request, usage, () => now);
   await gh.rest("acme/app", "repos/acme/app/labels").catch(() => null);
@@ -120,7 +123,7 @@ test("agents-gh-commands-are-counted: the hook's lines become counts, never argu
   const m = Math.floor(clock / 60_000);
   await mkdir(dir, { recursive: true });
   await writeFile(join(dir, COMMANDS_FILE), [{ m, c: "gh pr view" }, { m, c: "gh pr view" }, { m, c: "gh api" }, { m, c: "gh api repos/example/app --paginate" }].map(l => JSON.stringify(l)).join("\n") + "\n{torn");
-  const usage = new GithubUsage({ now: () => clock });
+  const usage = trackPersistence(UNATTACHED, new GithubUsage({ now: () => clock }));
   assert.equal(await ingestCommands(dir, usage), 3, "a line with arguments is refused");
   assert.equal(await ingestCommands(dir, usage), 0, "the file was taken");
   assert.deepEqual(usage.view().commands, [{ command: "gh pr view", count: 2 }, { command: "gh api", count: 1 }]);
@@ -128,12 +131,12 @@ test("agents-gh-commands-are-counted: the hook's lines become counts, never argu
 
 test("every-github-request-is-counted: the counts survive a restart", async t => {
   const dir = await tempDir(t, "gh-usage-");
-  const a = new GithubUsage({ now: () => clock }); await a.attach(dir);
+  const a = trackPersistence(dir, new GithubUsage({ now: () => clock })); await a.attach(dir);
   a.record({ path: "pr-page", bucket: "graphql", account: "acme-dev", outcome: "ok", units: 2 });
   a.noteBudget("acme-dev", "graphql", 5000, 4800, clock + 600_000);
   await a.flush();
   assert.match(await readFile(join(dir, "github-usage.json"), "utf8"), /"pr-page"/);
-  const b = new GithubUsage({ now: () => clock }); await b.attach(dir);
+  const b = trackPersistence(dir, new GithubUsage({ now: () => clock })); await b.attach(dir);
   assert.equal(b.view().paths[0]!.units, 2);
   assert.equal(b.view().accounts[0]!.buckets[0]!.remaining, 4800);
 });
