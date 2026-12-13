@@ -553,7 +553,7 @@ function ActivityButton({ theme, compact, sources, onPress }: { theme: Theme; co
   const tone = useSyncExternalStore(sources.extras.subscribe, () => sources.extras.usage().activity ?? "ok", () => "ok");
   const c = theme.colors;
   const dot = tone === "failing" ? c.statusDanger : tone === "hold" ? c.statusWarning : null;
-  return <View>
+  return <View testID="follow-up-activity-button">
     <IconButton theme={theme} compact={compact} icon="Activity" label={dot ? `Follow-up activity: ${tone === "failing" ? "something is failing" : "something is held"}` : "Follow-up activity"} tooltip={!compact} onPress={onPress} />
     {dot && <View pointerEvents="none" style={{ position: "absolute", top: compact ? 8 : 4, right: compact ? 8 : 4, width: 8, height: 8, borderRadius: 4, backgroundColor: dot, borderWidth: 1.5, borderColor: c.surface0 }} />}
   </View>;
