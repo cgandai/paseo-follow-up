@@ -1,2 +1,0 @@
-- The Pull requests page can show a pull request's changed files as a folder tree, with a filter to find a file, and remembers List or Tree.
-- A file's changes now read like a code review tool: colours by language, and the exact words that changed are marked on each edited line.
