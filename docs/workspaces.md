@@ -441,7 +441,10 @@ waiting one, and a waiting one says what moves it ("Check alert emails in stagin
   5), and the Stop hook names at most 3 whose time passed (`pickNudges`), each at most twice for the same fact and
   revision and at most once a day, sharing `hook-state/task-nudges-<workspace>.json`: "Task <id> "<title, 60 chars>":
   #231 deployed. Do it and close it with evidence, or keep it with recheck="YYYY-MM-DD" and why." Nothing due adds
-  nothing. Every 10 minutes the worker reads that receipt into each task's `nudged` (`maintainTasks`); two nudges with
+  nothing. A main agent's own waiting task with `afterPrs` and no trigger also goes to it as one message when the
+  fact is merged or deployed (`reachedDependency`, invariant `a-merged-dependency-reaches-its-agent`): an obligation
+  in the repair batch, so Auto-send, the hold and the active window decide when, and an archived agent or workspace
+  never gets it. Every 10 minutes the worker reads that receipt into each task's `nudged` (`maintainTasks`); two nudges with
   no change to the task make it **stale** (`isStale`: "Stale · #231 deployed · nudged twice, no answer"), and it is
   never closed for the agent (only a supersede by id waives one). The task row says the moving fact: "Due · #231
   merged", "After #232 merges", "Re-check Nov 25", "Due since Nov 22" (`dueLabel` through `taskSchedule`). A waiting task whose recorded agent (`workingAgentId`, not the main agent) is running names it first ("Waiting on Copy pass · working · re-check Nov 25"); an idle, closed or unlisted one is left out, since the field stays after an agent finishes (`waitingOn`, invariant 212). The same pass stamps tasks from
