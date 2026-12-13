@@ -5,13 +5,13 @@
 // Invariant 340 setup-changes-config-only-after-confirm: Apply is the developer's click on the exact command shown.
 // Invariant 341 sign-in-callback-is-local-and-single-use: the pasted address goes to the server, which checks it.
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { View } from "react-native";
+import { Platform, Pressable, View, type TextStyle } from "react-native";
 import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, copyText, useToast } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
 import { regenerateDayRpc, setCompassRpc, sourceConnectRpc, sourceSetupStartRpc, sourceSetupStateRpc, sourceSignInRpc } from "../shared/contracts";
 import { errorText } from "../shared/errors";
-import { CONNECTORS_URL, EXPLAIN_FOOT, signInButtons, type SetupCard } from "../shared/source-setup";
+import { CONNECTORS_URL, EXPLAIN_FOOT, signInButtons, stateInline, VALUE_LINES, VALUE_MORE_FROM, type SetupCard } from "../shared/source-setup";
 import { Button, IconButton, Switch, text, type Theme } from "./kit";
 import { Field } from "./field";
 import { Text } from "./text";
@@ -80,16 +80,51 @@ function Frame({ c, compact, icon, title, tone, children }: { c: Colors; compact
   </View>;
 }
 
-function Line({ c, compact, name, via, state, tone, detail }: { c: Colors; compact: boolean; name: string; via?: string | null; state: string; tone: "ok" | "warn" | "off"; detail?: string | null }) {
+// A long token (a URL, a JSON blob) breaks instead of widening the card (web; native wraps on its own).
+const breaks: TextStyle = Platform.OS === "web" ? { overflowWrap: "anywhere", wordBreak: "break-word" } as unknown as TextStyle : {};
+const breaksAll: TextStyle = Platform.OS === "web" ? { whiteSpace: "pre-wrap", overflowWrap: "anywhere", wordBreak: "break-all" } as unknown as TextStyle : {};
+
+/** A small text toggle under a value: More / Less, Details / Hide details. */
+function Toggle({ c, open, label, openLabel, onPress }: { c: Colors; open: boolean; label: string; openLabel: string; onPress: () => void }) {
+  return <Pressable accessibilityRole="button" aria-expanded={open} accessibilityLabel={open ? openLabel : label} onPress={onPress} hitSlop={8}
+    style={{ alignSelf: "flex-start", minHeight: 24, justifyContent: "center" }}>
+    <Text style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 17, fontWeight: "600", textDecorationLine: "underline" }}>{open ? openLabel : label}</Text>
+  </Pressable>;
+}
+
+/** A value that wraps (long tokens break), clamped to VALUE_LINES lines with More once it is long. */
+function LongText({ c, style, children }: { c: Colors; style: TextStyle | TextStyle[]; children: string }) {
+  const [open, setOpen] = useState(false);
+  const long = children.length > VALUE_MORE_FROM;
+  return <View style={{ gap: 2, minWidth: 0 }}>
+    <Text selectable numberOfLines={long && !open ? VALUE_LINES : undefined} style={[...(Array.isArray(style) ? style : [style]), breaks]}>{children}</Text>
+    {long && <Toggle c={c} open={open} label="More" openLabel="Less" onPress={() => setOpen(v => !v)} />}
+  </View>;
+}
+
+/**
+ * One server's row on a setup card. The name never shrinks: a short state sits on the right; a long one (an error)
+ * goes under the name, wrapped and clamped (stateInline). `more` is a failure's whole message, behind Details.
+ */
+function Line({ c, compact, name, via, state, tone, detail, more }: { c: Colors; compact: boolean; name: string; via?: string | null; state: string; tone: "ok" | "warn" | "off"; detail?: string | null; more?: string | null }) {
   const t = text(c, compact);
+  const [details, setDetails] = useState(false);
   const col = tone === "ok" ? c.statusSuccess : tone === "warn" ? c.statusWarning : c.foregroundMuted;
-  return <View accessible accessibilityLabel={[name, via, detail, state].filter(Boolean).join(", ")} style={{ flexDirection: "row", gap: 10, alignItems: compact ? "flex-start" : "center", paddingVertical: 4 }}>
-    <Icon name={tone === "ok" ? "CircleCheck" : tone === "warn" ? "CircleAlert" : "CircleDashed"} size={14} color={col} />
-    <View style={{ flex: 1, minWidth: 0 }}>
-      <Text style={t.body}>{name}{via ? <Text style={t.meta}>{`  ${via}`}</Text> : null}</Text>
-      {!!detail && <Text style={t.meta}>{detail}</Text>}
+  const inline = stateInline(state);
+  return <View accessible accessibilityLabel={[name, via, detail, state].filter(Boolean).join(", ")} style={{ flexDirection: "row", gap: 10, alignItems: "flex-start", paddingVertical: 4 }}>
+    <View style={{ height: compact ? 20 : 18, justifyContent: "center" }}><Icon name={tone === "ok" ? "CircleCheck" : tone === "warn" ? "CircleAlert" : "CircleDashed"} size={14} color={col} /></View>
+    <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+      <View style={{ flexDirection: "row", gap: 10, alignItems: "flex-start" }}>
+        <Text style={[t.body, breaks, { flex: 1, minWidth: 0 }]}>{name}{via ? <Text style={t.meta}>{`  ${via}`}</Text> : null}</Text>
+        {inline && !!state && <Text style={[t.meta, { color: col, flexShrink: 0, lineHeight: compact ? 20 : 18 }]}>{state}</Text>}
+      </View>
+      {!!detail && <LongText c={c} style={t.meta}>{detail}</LongText>}
+      {!inline && <LongText c={c} style={[t.meta, { color: col }]}>{state}</LongText>}
+      {!!more && <Toggle c={c} open={details} label="Details" openLabel="Hide details" onPress={() => setDetails(v => !v)} />}
+      {!!more && details && <View style={{ padding: 8, borderRadius: 6, backgroundColor: c.surface2 }}>
+        <Text selectable style={[t.small, { fontFamily: mono }, breaksAll]}>{more}</Text>
+      </View>}
     </View>
-    <Text style={[t.meta, { color: col, flexShrink: 0 }]}>{state}</Text>
   </View>;
 }
 
@@ -109,7 +144,7 @@ export function SetupCardView({ card, c, compact }: { card: SetupCard; c: Colors
       </Frame>
     </View>;
     case "test": return <Frame c={c} compact={compact} icon="FlaskConical" title={`Tested ${card.label} with one read`}>
-      <Line c={c} compact={compact} name={card.label} state={card.line} tone={card.ok ? "ok" : "warn"} />
+      <Line c={c} compact={compact} name={card.label} state={card.line} tone={card.ok ? "ok" : "warn"} more={card.ok ? null : card.detail} />
     </Frame>;
     case "connect": return <ConnectCard card={card} c={c} compact={compact} />;
     case "applied": return <Frame c={c} compact={compact} icon="CircleCheck" title={`${card.name} added${card.line ? ` · ${card.line}` : ""}`}>

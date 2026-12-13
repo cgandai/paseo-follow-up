@@ -95,7 +95,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | The daily message: the Overseer's page for today (title by date and content, Since yesterday, main tasks, action items, the day), its build once a workday and on Regenerate, the Overseer row's line and dot, its chat card (`daily_message`, `regenerate_day`) | `shared/daily-message.ts`, `server/daily-message.ts`, `client/daily-message.tsx` | [morning-brief](docs/morning-brief.md#the-daily-message) |
 | The Overseer panel: one component for Home's detail pane, the sidebar's Overseer row (full width) and phones; today's message, What's moving, the conversation | `shared/overseer-panel.ts`, `client/overseer-panel.tsx` | [morning-brief](docs/morning-brief.md#the-overseer-panel) |
 | Settings → Sources (was Compass, before that Morning brief): this week's plan (from Compass, a link, off; the one-time import and the move into Compass), the queue's settings and the brief's When | `shared/morning-brief.ts`, `server/morning-brief.ts`, `client/morning-brief-settings.tsx` | [morning-brief](docs/morning-brief.md#settings) |
-| The brief's sources: recipes matched by tools, discovery, health, switches, Retry, Ask for unknown sources; the one read seam (mcpproxy's tool-read, or the agent reader: the developer's Claude Code and Codex servers read through guarded turns) | `shared/brief-sources.ts`, `server/brief-sources.ts`, `server/source-tools.ts`, `shared/source-hosts.ts`, `server/source-hosts.ts`, `shared/ask.ts`, `server/ask.ts` | [morning-brief](docs/morning-brief.md#sources) |
+| The brief's sources: recipes matched by tools, discovery, health, switches, Retry, Ask for unknown sources; the one read seam (mcpproxy's tool-read, or the agent reader: the developer's Claude Code and Codex servers read through guarded turns) | `shared/brief-sources.ts`, `server/brief-sources.ts`, `server/source-tools.ts`, `shared/tool-args.ts`, `shared/source-hosts.ts`, `server/source-hosts.ts`, `shared/ask.ts`, `server/ask.ts` | [morning-brief](docs/morning-brief.md#sources) |
 | Setup by conversation: the Overseer's setup tools (scan, one test read, connect as planned, sign-in link and paste-back), their cards in its chat, setup mode, the entry points (Settings → Sources' Start setup, the invite, New's Linear line, onboarding, the message's footer), the invite's state and a fresh install's Sources default | `shared/source-setup.ts`, `server/source-setup.ts`, `client/source-setup.tsx` | [morning-brief](docs/morning-brief.md#setup-by-conversation) |
 | Compass: the one place for priority inputs (Settings → Compass: its sources and the built-in inputs, each with a role), the sources that set the developer's priorities (who, places, roles, reading notes, glossary), their reads, notes and matching, plans on arrival; pinned context on screen (the panel's Why it matters, Home's reason line, Catch up's line) | `shared/compass.ts`, `server/compass.ts`, `client/compass-settings.tsx`, `client/why-it-matters.tsx`, `client/priority-line.tsx` | [compass](docs/compass.md) |
 | What agents show in the workspace view (cards: `show_card`, blocks, media, freshness, the spec card) | `shared/cards.ts`, `server/cards.ts`, `shared/card-view.ts`, `shared/card-md.ts`, `client/shown-cards.tsx`, `client/card-blocks.tsx`, `client/card-data.ts`, `client/card-viewer.tsx`, `client/card-link.tsx`, `client/spec-card-chip.tsx`, `client/before-after.tsx` | [cards](docs/cards.md) |
@@ -5160,6 +5160,21 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    again: 12,752 failed reads in 2 h 20 min spent the account's REST budget, and the token-wide rest then failed the
    pane's GraphQL reads with "rate limit exceeded". Guarded by `tests/deploy-check-leak.test.ts`,
    `tests/github-rate-limit.test.ts` and `tests/pr-inbox-server.test.ts` ([docs/prs.md](docs/prs.md)).
+
+441. **A read fits its tool's schema** (`a-read-fits-its-tools-schema`). Every outside read (a recipe's read, Ask's
+   calls, setup's test read) goes through `shapeArgs` (`shared/tool-args.ts`) inside `SourceDirectory`, on either host:
+   only the inputs the tool's schema lists, each converted to the type it asks for where that is plain (text to a list
+   of single words with quoted phrases whole, a list to text, "20" to 20), and search operators (`to:me`, `from:…`,
+   `after:…`) moved into the tool's operator field (`filters`) when it has one. What still doesn't fit is refused before
+   the call (`ToolArgsError`, naming the field); Ask's plan check uses the same rule (`argProblem`). Discovery keeps an
+   input's item type and allowed values (`ToolParam`). Readers stay generic: they find tools by shape and write one
+   argument set for every shape. A failed read says why in plain words (`readFailure`: the tool's own error, else
+   mcpproxy's stderr), never the command line, which stays in `SourceReadError.detail`. Setup's cards keep a row's name
+   whole: a short state sits beside it, a longer one goes under it (`stateInline`), wraps, breaks long tokens and is
+   clamped to `VALUE_LINES` with More; a failure's whole message is behind Details. 2026-12-13: a chat server changed its
+   search's `keywords` from text to a list, setup's test read sent `keywords: "to:me"`, and the card showed mcpproxy's
+   command line beside a label squeezed to one letter per line. Guarded by `tests/source-read-schema.test.ts`
+   ([docs/morning-brief.md](docs/morning-brief.md#sources)).
 
 ## Bugs
 

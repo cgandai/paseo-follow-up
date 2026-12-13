@@ -50,7 +50,7 @@ export const LIST_BATCH = 4;
 export const CODEX_ONLY = "Reads need Claude Code or mcpproxy.";
 
 const readToolSchema = z.object({ server: z.string(), name: z.string(), description: z.string(), props: z.array(z.string()), required: z.array(z.string()),
-  params: z.record(z.string(), z.object({ type: z.string().nullable(), description: z.string() })).optional() });
+  params: z.record(z.string(), z.object({ type: z.string().nullable(), description: z.string(), items: z.string().nullable().optional(), enum: z.array(z.union([z.string(), z.number(), z.boolean()])).optional() })).optional() });
 const sourceToolsFileSchema = z.object({
   version: z.literal(1),
   /** Each listed server: when, and its read tools (write-shaped ones never stored). */
