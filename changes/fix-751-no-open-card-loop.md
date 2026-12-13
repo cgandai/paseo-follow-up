@@ -1,0 +1,1 @@
+- An agent is no longer asked again and again to record an answer on a card it no longer has: after it calls needs_you, or after a turn that asked nothing, the turn end stays quiet.
