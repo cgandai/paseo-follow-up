@@ -311,7 +311,7 @@ test("pending notes: read from the new version's verified tarball, only versions
 
 test("status copy: a reason without a full stop never runs into the next sentence; settling says the next minute", async () => {
   const { statusCopy } = await import("../shared/updates");
-  const view = { version: "1.4.0-beta.24", installKind: "npm" as const, mode: "auto" as const, channel: "beta" as const, enable_whats_new: true, channels: { stable: null, beta: null }, checkedAt: 0, nextCheckAt: null, registryError: null, pendingNotes: [], history: [], notice: null };
+  const view = { version: "1.4.0-beta.24", installKind: "npm" as const, mode: "auto" as const, modeChosen: false, channel: "beta" as const, enable_whats_new: true, channels: { stable: null, beta: null }, checkedAt: 0, nextCheckAt: null, registryError: null, pendingNotes: [], history: [], notice: null };
   const rolled = statusCopy({ ...view, phase: { kind: "rolled-back", version: "1.4.0-beta.25", from: "1.4.0-beta.24", reason: "It reported an error: couldn't open its saved state", at: 0 } }, 0);
   assert.match(rolled.detail, /saved state\. You're on 1\.4\.0-beta\.24 again\./);
   const failed = statusCopy({ ...view, phase: { kind: "install-failed", version: "1.4.0-beta.25", reason: "Paseo couldn't install it.", at: 0 } }, 0);

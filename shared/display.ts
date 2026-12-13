@@ -10,6 +10,26 @@ import { DEFAULT_SEARCH_SHORTCUT, NEW_SHORTCUTS, SEARCH_SHORTCUTS } from "./sear
  * install starts with it off, since with only GitHub signed in it would run hourly on workdays with little to rank,
  * and an upgrade keeps what it had (on). An unknown install counts as an upgrade (invariant 7).
  */
+/**
+ * Trust bypass on or off (2.9, like AI priority): unset means the install's default. A fresh install starts off and
+ * setup asks; an upgrade keeps it on, as it always was; an unknown install counts as an upgrade (invariant 7).
+ */
+export const trustBypassEnabled = (values: { enable_trust_bypass?: boolean } | null | undefined, install: "fresh" | "existing" | null | undefined): boolean =>
+  values?.enable_trust_bypass ?? install !== "fresh";
+
+/** The Follow-up sidebar row's switch: the 2.9 field, else its 2.8 name `showSidebar`, else on. */
+export const followUpRowOn = (values: { enable_follow_up_sidebar_row?: boolean; showSidebar?: boolean } | null | undefined): boolean =>
+  values?.enable_follow_up_sidebar_row ?? values?.showSidebar ?? true;
+/**
+ * The one-time move of `showSidebar` to `enable_follow_up_sidebar_row`: the patch to write, or null when there's nothing
+ * to move. The value carries over; the old key is dropped on the write.
+ */
+export function followUpRowMigration<T extends { enable_follow_up_sidebar_row?: boolean; showSidebar?: boolean }>(values: T): T | null {
+  if (values.showSidebar === undefined) return null;
+  const { showSidebar, ...rest } = values;
+  return { ...rest, enable_follow_up_sidebar_row: values.enable_follow_up_sidebar_row ?? showSidebar } as T;
+}
+
 export const rankerEnabled = (values: { enable_ranker?: boolean } | null | undefined, install: "fresh" | "existing" | null | undefined): boolean =>
   values?.enable_ranker ?? install !== "fresh";
 
@@ -76,7 +96,9 @@ export const displayPreferences = defineSettings({
   scope: "host",
   version: 1,
   // Fields only ever gain defaults, so documents saved by older versions keep parsing unchanged.
-  schema: z.object({ enable_header_button: z.boolean().default(true), showSidebar: z.boolean().default(true), enable_composer_pill: z.boolean().default(true),
+  // 2.9: the Follow-up sidebar row's switch is `enable_follow_up_sidebar_row` (unset: on). `showSidebar` is its 2.8 name,
+  // read once (`followUpRowOn`, `followUpRowMigration`) and still accepted by set_display for a release.
+  schema: z.object({ enable_header_button: z.boolean().default(true), enable_follow_up_sidebar_row: z.boolean().optional(), showSidebar: z.boolean().optional(), enable_composer_pill: z.boolean().default(true),
     // Needs-you inbox (beta). Off means nothing flags and no pill or header item shows.
     enable_inbox: z.boolean().default(true),
     // 1.2.0-beta.1 removed "Show the sidebar item at zero" (enable_inbox_header_when_empty): the one Follow-up
@@ -91,9 +113,10 @@ export const displayPreferences = defineSettings({
     // 2.7: no default here. Unset reads off on a fresh install and on for an upgrade (`rankerEnabled`); a value the
     // developer or an agent saved always wins.
     enable_ranker: z.boolean().optional(),
-    // Trust bypass agents: a plain tool permission from an agent whose current mode is bypassPermissions (Claude) or
-    // full-access (Codex) is approved automatically. Off restores the prompt.
-    enable_trust_bypass: z.boolean().default(true),
+    // Approve prompts for agents in Bypass or Full access (trust bypass): a plain tool permission from an agent whose
+    // current mode is bypassPermissions (Claude) or full-access (Codex) is approved automatically. Off restores the
+    // prompt. 2.9: no default here. Unset reads off on a fresh install and on for an upgrade (`trustBypassEnabled`).
+    enable_trust_bypass: z.boolean().optional(),
     // 2.1: Home's order (the sidebar view's too until 2.6, which gave it sidebar_sort), on the host so it follows the developer across
     // devices and set_display covers it. Absent until first chosen: the first client to load writes the order it kept
     // per device before (client/home-view.ts), then everyone reads it from here.

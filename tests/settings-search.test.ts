@@ -63,9 +63,9 @@ test("forgiving matching: case, word order, partial words, a typo, words people 
   assert.equal(top("once repairs")?.label, "Repairs at once");
   assert.equal(top("repai")?.label, "Repairs at once");
   assert.equal(top("langauge")?.label, "Language");
-  assert.equal(top("composr pill")?.label, "Composer pill");
+  assert.equal(top("composr pill")?.label, "Pill above the message box");
   assert.ok(labels("shortcut").includes("Search from anywhere"));
-  assert.ok(labels("notifications").includes("Needs-you inbox"));
+  assert.ok(labels("notifications").includes("Flag agents that need you"));
   assert.ok(labels("model", 8).includes("Assistant"));
   assert.ok(labels("changelog").includes("Release notes"));
   assert.equal(top("ranker")?.label, "AI priority");
@@ -73,17 +73,17 @@ test("forgiving matching: case, word order, partial words, a typo, words people 
 
 test("Shipping PRs' workflows: 'workflow' and 'review' land on the workflow rows", () => {
   const workflow = searchSettings("workflow").map(h => settingPath(h.entry));
-  assert.equal(workflow[0], "Following → Shipping PRs → Workflows");
-  for (const row of ["Ship with", "Merge method", "Review", "Review comments"]) assert.ok(workflow.includes(`Following → Workflows → ${row}`), `workflow finds ${row}`);
+  assert.equal(workflow[0], "Pull requests → Shipping PRs → Workflows");
+  for (const row of ["Ship with", "Merge method", "Review", "Review comments"]) assert.ok(workflow.includes(`Pull requests → Workflows → ${row}`), `workflow finds ${row}`);
   const review = searchSettings("review").slice(0, 3).map(h => settingPath(h.entry));
-  assert.ok(review.includes("Following → Workflows → Review"), JSON.stringify(review));
-  assert.ok(review.includes("Following → Workflows → Review comments"), JSON.stringify(review));
+  assert.ok(review.includes("Pull requests → Workflows → Review"), JSON.stringify(review));
+  assert.ok(review.includes("Pull requests → Workflows → Review comments"), JSON.stringify(review));
   assert.equal(top("graphite")?.label, "Workflows");
 });
 
 test("action words are optional and lift switches: 'turn off the pill' finds the switch", () => {
-  assert.equal(top("turn off the composer pill")?.label, "Composer pill");
-  assert.equal(top("disable trust bypass")?.label, "Trust bypass agents");
+  assert.equal(top("turn off the composer pill")?.label, "Pill above the message box");
+  assert.equal(top("disable trust bypass")?.label, "Approve prompts for agents in Bypass or Full access");
   assert.equal(top("enable auto-send")?.kind, "switch");
   // A query of only such words still searches them.
   assert.ok(searchSettings("show").length > 0);

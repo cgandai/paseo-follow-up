@@ -101,9 +101,9 @@ function InputRows({ view, sources, theme, compact }: { view: BriefSettingsView;
     if (row.recipe === "linear") return { line: q.states.map(queueStateLabel).join(", "), body: <ChipGroup label="Counts as the queue" hint="Issues assigned to you in these states. At least one."
       options={QUEUE_STATE_TYPES.map(st => ({ value: st, label: queueStateLabel(st) }))} value={q.states} disabled={windows.isPending}
       onChange={states => windows.mutate({ states: states as typeof q.states })} theme={theme} compact={compact} /> };
-    if (row.recipe === "chat") return { line: `last ${q.chatHours} h`, body: <SettingsCard><SettingsSelect label="Chat window" hint="How far back AI priority reads DMs and mentions." value={String(q.chatHours)} disabled={windows.isPending}
+    if (row.recipe === "chat") return { line: `last ${q.chatHours} h`, body: <SettingsCard><SettingsSelect label="AI priority reads chat from" hint="How far back AI priority reads your DMs and mentions." value={String(q.chatHours)} disabled={windows.isPending}
       options={[24, 48, 72].map(h => ({ value: String(h), label: `Last ${h} h` }))} onValueChange={v => windows.mutate({ chatHours: Number(v) as 24 | 48 | 72 })} /></SettingsCard> };
-    if (row.recipe === "calendar") return { line: q.calendarDays === 2 ? "today and tomorrow" : "today", body: <SettingsCard><SettingsSelect label="Meetings" hint="Which meetings AI priority reads." value={String(q.calendarDays)} disabled={windows.isPending}
+    if (row.recipe === "calendar") return { line: q.calendarDays === 2 ? "today and tomorrow" : "today", body: <SettingsCard><SettingsSelect label="AI priority reads meetings for" hint="Which meetings AI priority reads." value={String(q.calendarDays)} disabled={windows.isPending}
       options={[{ value: "1", label: "Today" }, { value: "2", label: "Today and tomorrow" }]} onValueChange={v => windows.mutate({ calendarDays: Number(v) as 1 | 2 })} /></SettingsCard> };
     return null;
   };
