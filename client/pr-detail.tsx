@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode, type RefObject } from "react";
+import { Children, useMemo, useState, type ReactNode, type RefObject } from "react";
 import { Image, Platform, View, type LayoutChangeEvent } from "react-native";
 import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
@@ -400,8 +400,16 @@ function ThreadCard({ ctx, s, thread: t, onAct }: { ctx: DetailCtx; s: PrSubject
   </View>;
 }
 
+/** Whether children draw anything: null, false, undefined and "" (at any depth of arrays) draw nothing. */
+export const drawsSomething = (children: ReactNode): boolean => Children.toArray(children).some(ch => ch !== "");
+
+/**
+ * A labelled block of the pane's side column. A block with nothing under its label draws nothing (invariant 424,
+ * `a-block-has-content`): never a bare head.
+ */
 export function Block({ theme, label, children, action }: { theme: Theme; label: string; children: ReactNode; action?: ReactNode }) {
   const c = theme.colors;
+  if (!drawsSomething(children)) return null;
   const head = <Text accessibilityRole="header" style={{ color: c.foregroundMuted, fontSize: 11, lineHeight: 15, fontWeight: "600", letterSpacing: 0.5, textTransform: "uppercase" }}>{label}</Text>;
   return <View style={{ gap: 8 }}>
     {action ? <View style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 22 }}><View style={{ flex: 1 }}>{head}</View>{action}</View> : head}
@@ -477,7 +485,7 @@ export function Facts({ ctx, row, state, compact, folded, detail }: { ctx: Facts
   const [opened, setOpened] = useKept<string | null>(`prs:${row.key}:fact`, null);
   const showing = (id: string) => opened === id || (id === "reviewers" && ctx.picking === row.key);
   const canAuto = mergeWhenReadyShown(row);
-  const statusLines = <View style={{ gap: compact ? 4 : 2 }}>
+  const statusLines = glyphs.length > 0 && <View style={{ gap: compact ? 4 : 2 }}>
     {glyphs.map(g => <View key={g.what} style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: compact ? 32 : 24 }}>
       <Icon name={GLYPH_ICON[g.kind] ?? "Minus"} size={13} color={g.kind === "none" ? c.foregroundMuted : toneInk(c, g.tone)} />
       <Text numberOfLines={2} style={[t.meta, { flex: 1, color: g.tone === "muted" ? c.foregroundMuted : toneInk(c, g.tone) }]}>{g.words}</Text>

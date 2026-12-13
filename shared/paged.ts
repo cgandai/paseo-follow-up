@@ -11,6 +11,8 @@ export const PAGE = {
   size: 25,
   /** Rows a folded list shows before "Show all N". */
   preview: 5,
+  /** A fold hiding this many rows or fewer isn't worth a press: the list shows them (invariant 425). */
+  slack: 2,
   /** Finished items an agent tool returns in full before it says "+N more" (paging or a filter gets the rest). */
   recentDone: 5,
   /** Rows one page of an agent tool's finished items holds when the call names no limit (a page stays under TOOL_BUDGET). */
@@ -18,6 +20,12 @@ export const PAGE = {
   /** The most rows one paged read returns, whatever it asks for. */
   maxLimit: 100,
 } as const;
+
+/**
+ * Whether a folded list of `total` rows hides any behind "Show all N" (invariant 425, `a-fold-hides-more-than-it-costs`):
+ * only when more than `PAGE.slack` would be hidden; "Show all 7" for two more rows costs a press and a row of its own.
+ */
+export const foldHides = (total: number, preview: number = PAGE.preview) => total > preview + PAGE.slack;
 
 export type PageInfo = {
   /** 0-based, clamped to the pages there are. */

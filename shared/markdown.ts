@@ -17,7 +17,8 @@ export type MdSpan = { text: string; code?: true; bold?: true; italic?: true; st
 export type MdAlign = "left" | "center" | "right" | null;
 export type MdBlock =
   | { kind: "paragraph"; spans: MdSpan[] }
-  | { kind: "heading"; spans: MdSpan[] }
+  /** `level`: its `#` count (1-6); h1-h3 draw a step above the text (invariant 426). */
+  | { kind: "heading"; spans: MdSpan[]; level: number }
   /** `task`: a task list item's box (`- [ ]` open, `- [x]` done), read-only. */
   | { kind: "list"; ordered: boolean; items: { marker: string; spans: MdSpan[]; depth: number; task?: "open" | "done" }[] }
   /** Every row has the head's column count (short rows padded with empty cells, as GitHub does). */
@@ -29,7 +30,7 @@ export type MdBlock =
   | { kind: "rule" };
 
 const FENCE = /^ {0,3}(`{3,}|~{3,})\s*([\w+#.-]*)\s*$/;
-const HEADING = /^ {0,3}#{1,6}\s+(.*?)(?:\s+#+\s*)?$/;
+const HEADING = /^ {0,3}(#{1,6})\s+(.*?)(?:\s+#+\s*)?$/;
 const RULE = /^ {0,3}([-*_])(?:\s*\1){2,}\s*$/;
 const ITEM = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/;
 const QUOTE = /^ {0,3}>\s?(.*)$/;
@@ -117,7 +118,7 @@ export function parseMarkdown(source: string): MdBlock[] {
     }
     if (RULE.test(line) && !(para.length && /^ {0,3}-+\s*$/.test(line))) { flush(); blocks.push({ kind: "rule" }); continue; }
     const heading = HEADING.exec(line);
-    if (heading) { flush(); blocks.push({ kind: "heading", spans: parseInline(heading[1]!) }); continue; }
+    if (heading) { flush(); blocks.push({ kind: "heading", spans: parseInline(heading[2]!), level: heading[1]!.length }); continue; }
     const quote = QUOTE.exec(line);
     if (quote) {
       flush();
@@ -155,7 +156,7 @@ export function parseMarkdown(source: string): MdBlock[] {
 /** A span list back to source-ish text, only to re-parse an item that wraps onto a second line. */
 function spansSource(spans: MdSpan[]): string {
   return spans.map(s => {
-    if (s.image) return `![${s.text.replace(/[\\\]]/g, "\\$&")}](${s.image.replace(/[\\()]/g, "\\$&")})`;
+    if (s.image) { const img = `![${s.text.replace(/[\\\]]/g, "\\$&")}](${s.image.replace(/[\\()]/g, "\\$&")})`; return s.url ? `[${img}](${s.url})` : img; }
     if (s.file) {
       const m = /^(.*?):(\d+)(?:-(\d+))?$/.exec(s.file);
       const rawPath = m ? m[1]! : s.file;
@@ -198,6 +199,37 @@ function formatFileChip(rawLabel: string, rawHref: string): { text: string; file
   return { text, file };
 }
 
+const LINK_TAIL = /^\(\s*<?([^\s()<>]+(?:\([^\s()]*\))?[^\s()<>]*)>?(?:\s+"[^"]*")?\s*\)/;
+/** Per parse: where the `]` balancing the `[` at a position is, or null when none does. */
+type Brackets = Map<number, number | null>;
+/**
+ * A `[words](url)` link at `i`, as a RegExpExecArray-like `[whole, words, url]`, or null. The words run to the `]`
+ * that balances the opening `[` (escapes and code spans skipped), so they may hold brackets, an image or a line break.
+ * One walk records the answer for every `[` it passes (a later walk from one of them would take the same steps), so a
+ * run of brackets that never close costs one walk, not one per bracket.
+ */
+function linkAt(text: string, i: number, brackets: Brackets = new Map()): [string, string, string] | null {
+  if (!brackets.has(i)) {
+    const open: number[] = [];
+    let j = i;
+    for (; j < text.length; j++) {
+      const ch = text[j]!;
+      if (ch === "\\") { j++; continue; }
+      if (ch === "`") { TICKS.lastIndex = j; const ticks = TICKS.exec(text)![0]; const end = text.indexOf(ticks, j + ticks.length); j = (end > j ? end : j) + ticks.length - 1; continue; }
+      if (ch === "\n" && text[j + 1] === "\n") break;
+      if (ch === "[") { if (brackets.has(j)) { const close = brackets.get(j); if (close == null) break; j = close; continue; } open.push(j); }
+      else if (ch === "]" && open.length) { brackets.set(open.pop()!, j); if (!open.length) break; }
+    }
+    for (const k of open) brackets.set(k, null);
+  }
+  const close = brackets.get(i);
+  if (close == null) return null;
+  const words = text.slice(i + 1, close);
+  const tail = LINK_TAIL.exec(text.slice(close + 1));
+  return words.trim() && tail ? [text.slice(i, close + 1 + tail[0].length), words, tail[1]!] : null;
+}
+const TICKS = /`+/y;
+
 /**
  * Inline Markdown to spans. Code spans first (nothing inside them is Markdown), then links, then emphasis. Markers
  * without a partner stay as written, so "2 * 3" or a lone backtick reads as typed.
@@ -210,6 +242,8 @@ export function parseInline(text: string, style: Style = {}): MdSpan[] {
     if (prev && sameStyle(prev, s)) prev.text += t; else out.push({ text: t, ...s });
   };
   let i = 0; let plain = "";
+  const memo = new Map() as Memo;
+  const brackets: Brackets = new Map();
   const emit = () => { push(plain, style); plain = ""; };
   while (i < text.length) {
     const ch = text[i]!;
@@ -234,10 +268,13 @@ export function parseInline(text: string, style: Style = {}): MdSpan[] {
       }
     }
     if (ch === "[" && !style.url) {
-      const m = /^\[((?:[^\[\]\\]|\\.)+)\]\(\s*<?([^\s()<>]+(?:\([^\s()]*\))?[^\s()<>]*)>?(?:\s+"[^"]*")?\s*\)/.exec(text.slice(i));
+      const m = linkAt(text, i, brackets);
       if (m && SAFE_URL.test(m[2]!)) {
         emit();
-        for (const s of parseInline(m[1]!, { ...style, url: m[2]! })) push(s.text, s);
+        // Invariant 422 (`a-link-holds-any-words`): the words may hold an image and run over lines, as review bots
+        // write them (`[` newline, image, words, newline, `](url)`); a line break inside reads as a space.
+        const words = m[1]!.replace(/\s*\n\s*/g, " ").trim();
+        for (const s of parseInline(words, { ...style, url: m[2]! })) push(s.text, s);
         i += m[0].length; continue;
       }
       if (m && FILE_URL.test(m[2]!)) {
@@ -247,7 +284,7 @@ export function parseInline(text: string, style: Style = {}): MdSpan[] {
         i += m[0].length; continue;
       }
     }
-    const em = emphasis(text, i);
+    const em = emphasis(text, i, memo);
     if (em) {
       emit();
       const add: Style = em.kind === "bold" ? { bold: true } : em.kind === "italic" ? { italic: true } : em.kind === "both" ? { bold: true, italic: true } : { strike: true };
@@ -291,31 +328,72 @@ export function imagesAsWords(text: string): string {
   return out;
 }
 
+/** An image span drawn as a picture of its own (a thumbnail or its chip); one inside a link is part of the link's words (invariant 422). */
+export const ownImage = (s: MdSpan): boolean => !!s.image && !s.url;
+
 /** True when the text holds an image span RichText must draw (not its raw link). */
 export const hasImage = (text: string): boolean => text.includes("![") && imagesAsWords(text) !== text;
 
-/** `***x***`, `**x**`, `__x__`, `*x*`, `_x_` or `~~x~~` starting at `i`: the marker opens on a word and closes on one. */
-function emphasis(text: string, i: number): { kind: "bold" | "italic" | "both" | "strike"; inner: string; end: number } | null {
+type Emphasis = { kind: "bold" | "italic" | "both" | "strike"; inner: string; end: number } | null;
+/**
+ * `***x***`, `**x**`, `__x__`, `*x*`, `_x_` or `~~x~~` starting at `i`, nested as GitHub nests them (invariant 422's
+ * class, `a-link-holds-any-words`): a marker run is one unit; an opener opens on a word and a closer closes on one; an
+ * opener met inside is matched first, so `*Generated by **Word***` is italic around bold; a closer run longer than its
+ * opener closes with its leading markers (the rest close an outer one); `***x** y*` is italic around bold. `n` forces
+ * the opener's length (that split). `memo` holds every answer per position for one parse, and a walk that finds no
+ * closer marks every position it passed: a walk is the same from any position on, so a later opener of that marker
+ * that reaches one stops there. Unclosed markers cost one walk in all, never one per opener (linear, not quadratic).
+ */
+const EMPHASIS_DEPTH = 32;
+type Memo = Map<number | string, Emphasis | true>;
+/** The length of the run of `text[i]` starting at `i` (no copy of the text, so a long text costs nothing per marker). */
+function runAt(text: string, i: number): number {
+  let k = i; while (k < text.length && text[k] === text[i]) k++;
+  return k - i;
+}
+function emphasis(text: string, i: number, memo: Memo = new Map(), n?: number, depth = 0): Emphasis {
+  const key = i * 4 + (n ?? 0);
+  if (memo.has(key)) return memo.get(key) as Emphasis;
+  // Deeper than any real text nests: read as typed (a run of unclosed openers can't grow the stack).
+  if (depth > EMPHASIS_DEPTH) return null;
+  const found = emphasisAt(text, i, memo, n, depth);
+  memo.set(key, found);
+  return found;
+}
+function emphasisAt(text: string, i: number, memo: Memo, forced: number | undefined, depth: number): Emphasis {
   const ch = text[i]!;
   if (ch !== "*" && ch !== "_" && ch !== "~") return null;
-  const run = /^([*_~])\1*/.exec(text.slice(i))![0];
-  if (ch === "~" && run.length !== 2) return null;
-  const n = ch === "~" ? 2 : Math.min(run.length, 3);
-  const marker = ch.repeat(n);
-  const after = text[i + n];
+  const run = runAt(text, i);
+  if (ch === "~" && run !== 2) return null;
+  const n = forced ?? (ch === "~" ? 2 : Math.min(run, 3));
+  const after = text[i + run];
   if (!after || /\s/.test(after)) return null;
   // `_` inside a word (snake_case) is not emphasis.
   if (ch === "_" && i > 0 && /\w/.test(text[i - 1]!)) return null;
-  // From right after the opening marker, so a code span that starts there (`**`x`**`) is skipped whole: starting one
-  // later read its closing backtick as an opening one and jumped past the closing marker.
-  for (let j = i + n; j <= text.length - n; j++) {
+  const kind = (k: number) => ch === "~" ? "strike" as const : k === 3 ? "both" as const : k === 2 ? "bold" as const : "italic" as const;
+  // From right after the opening marker, so a code span that starts there (`**`x`**`) is skipped whole.
+  const passed: number[] = [];
+  const dead = (j: number) => `${ch}${n}:${j}`;
+  for (let j = i + n; j < text.length;) {
+    if (j > i + run) { if (memo.has(dead(j))) break; passed.push(j); }
+    if (text[j] === "\\") { j += 2; continue; }
     const code = codeSpanEnd(text, j);
-    if (code > j) { j = code - 1; continue; }
-    if (j > i + n && text.startsWith(marker, j) && !/\s/.test(text[j - 1]!) && text[j + n] !== ch) {
-      if (ch === "_" && j + n < text.length && /\w/.test(text[j + n]!)) continue;
-      return { kind: ch === "~" ? "strike" : n === 3 ? "both" : n === 2 ? "bold" : "italic", inner: text.slice(i + n, j), end: j + n };
+    if (code > j) { j = code; continue; }
+    if (text[j] !== ch) { j++; continue; }
+    const m = runAt(text, j);
+    // The rest of the opener's own run is never a closer: it can only open a nested one.
+    const canClose = j > i + n && !/\s/.test(text[j - 1]!) && !(ch === "_" && j + m < text.length && /\w/.test(text[j + m]!));
+    const canOpen = j + m < text.length && !/\s/.test(text[j + m]!);
+    if (canClose && (ch === "~" ? m === 2 : m >= n)) return { kind: kind(n), inner: text.slice(i + n, j), end: j + n };
+    if (canClose && ch !== "~" && n === 3) return emphasis(text, i, memo, 3 - m, depth);
+    if (canOpen && ch !== "~") {
+      const inner = emphasis(text, j, memo, undefined, depth + 1);
+      if (inner) { j = inner.end; continue; }
     }
+    j += m;
   }
+  // No closer from here on, for this marker and length: every position this walk passed leads nowhere.
+  for (const j of passed) memo.set(dead(j), true);
   return null;
 }
 

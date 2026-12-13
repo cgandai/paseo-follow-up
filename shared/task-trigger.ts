@@ -104,7 +104,7 @@ export function taskSchedule(o: Obligation, w: Workspace, now = Date.now()): { r
 
 /** The one line under the sheet's choices: what the selected one does. */
 export const TRIGGER_HELP = {
-  manual: "Comes due when its PRs merge or deploy, or on its re-check date; the agent is reminded at the end of its turn.",
+  manual: "Comes due when its PRs merge or deploy (the agent gets a message), or on its re-check date; the agent is reminded at the end of its turn.",
   now: "Joins the next message to the agent, and follows your Auto-send choice.",
   at: "Sends once at this time, even with Auto-send off.",
   merge: "Joins the next message once the PRs merge, and follows your Auto-send choice.",
