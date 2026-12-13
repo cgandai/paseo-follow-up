@@ -200,26 +200,35 @@ function formatFileChip(rawLabel: string, rawHref: string): { text: string; file
 }
 
 const LINK_TAIL = /^\(\s*<?([^\s()<>]+(?:\([^\s()]*\))?[^\s()<>]*)>?(?:\s+"[^"]*")?\s*\)/;
+/** Per parse: where the `]` balancing the `[` at a position is, or null when none does. */
+type Brackets = Map<number, number | null>;
 /**
  * A `[words](url)` link at `i`, as a RegExpExecArray-like `[whole, words, url]`, or null. The words run to the `]`
  * that balances the opening `[` (escapes and code spans skipped), so they may hold brackets, an image or a line break.
+ * One walk records the answer for every `[` it passes (a later walk from one of them would take the same steps), so a
+ * run of brackets that never close costs one walk, not one per bracket.
  */
-function linkAt(text: string, i: number): [string, string, string] | null {
-  let depth = 0;
-  for (let j = i; j < text.length; j++) {
-    const ch = text[j]!;
-    if (ch === "\\") { j++; continue; }
-    if (ch === "`") { const ticks = /^`+/.exec(text.slice(j))![0]; const end = text.indexOf(ticks, j + ticks.length); if (end > j) { j = end + ticks.length - 1; continue; } j += ticks.length - 1; continue; }
-    if (ch === "\n" && text[j + 1] === "\n") return null;
-    if (ch === "[") depth++;
-    else if (ch === "]" && --depth === 0) {
-      const words = text.slice(i + 1, j);
-      const tail = LINK_TAIL.exec(text.slice(j + 1));
-      return words.trim() && tail ? [text.slice(i, j + 1 + tail[0].length), words, tail[1]!] : null;
+function linkAt(text: string, i: number, brackets: Brackets = new Map()): [string, string, string] | null {
+  if (!brackets.has(i)) {
+    const open: number[] = [];
+    let j = i;
+    for (; j < text.length; j++) {
+      const ch = text[j]!;
+      if (ch === "\\") { j++; continue; }
+      if (ch === "`") { TICKS.lastIndex = j; const ticks = TICKS.exec(text)![0]; const end = text.indexOf(ticks, j + ticks.length); j = (end > j ? end : j) + ticks.length - 1; continue; }
+      if (ch === "\n" && text[j + 1] === "\n") break;
+      if (ch === "[") { if (brackets.has(j)) { const close = brackets.get(j); if (close == null) break; j = close; continue; } open.push(j); }
+      else if (ch === "]" && open.length) { brackets.set(open.pop()!, j); if (!open.length) break; }
     }
+    for (const k of open) brackets.set(k, null);
   }
-  return null;
+  const close = brackets.get(i);
+  if (close == null) return null;
+  const words = text.slice(i + 1, close);
+  const tail = LINK_TAIL.exec(text.slice(close + 1));
+  return words.trim() && tail ? [text.slice(i, close + 1 + tail[0].length), words, tail[1]!] : null;
 }
+const TICKS = /`+/y;
 
 /**
  * Inline Markdown to spans. Code spans first (nothing inside them is Markdown), then links, then emphasis. Markers
@@ -234,6 +243,7 @@ export function parseInline(text: string, style: Style = {}): MdSpan[] {
   };
   let i = 0; let plain = "";
   const memo = new Map() as Memo;
+  const brackets: Brackets = new Map();
   const emit = () => { push(plain, style); plain = ""; };
   while (i < text.length) {
     const ch = text[i]!;
@@ -258,7 +268,7 @@ export function parseInline(text: string, style: Style = {}): MdSpan[] {
       }
     }
     if (ch === "[" && !style.url) {
-      const m = linkAt(text, i);
+      const m = linkAt(text, i, brackets);
       if (m && SAFE_URL.test(m[2]!)) {
         emit();
         // Invariant 422 (`a-link-holds-any-words`): the words may hold an image and run over lines, as review bots
