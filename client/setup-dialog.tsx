@@ -109,7 +109,7 @@ export const ADDS = [
  * How to undo it, said only as far as it is true: Paseo's uninstall stops the plugin, and stopping takes Follow-up's
  * hooks back out of Claude Code's and Codex's settings (`AgentHooks.stop`); its data folder is left where it is.
  */
-export const UNDO_LINE = "Turn any of it off in Settings. Uninstalling takes its hooks back out; the folder it keeps its data in (plugin-data/follow-up in Paseo's home) stays until you delete it.";
+export const UNDO_LINE = "Turn any of it off in Settings. Uninstalling removes its hooks; its data folder (plugin-data/follow-up in Paseo's home) stays until you delete it.";
 
 /** The welcome page: the tile, the name, what Follow-up is in one line, what it adds, and how to undo it. */
 export function WelcomeBody({ theme, compact, name }: { theme: Theme; compact: boolean; name: string }) {

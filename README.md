@@ -27,7 +27,7 @@ paseo plugin install npm:paseo-follow-up
 You need Paseo 0.15 or later and Node 22+ on the machine Paseo runs on; a signed-in GitHub CLI (`gh`) there is optional and turns on PR tracking, and a signed-in GitLab CLI (`glab`) does the same for [GitLab merge requests](#gitlab-merge-requests). It works with any agent Paseo runs. Then open
 Follow-up in Paseo's sidebar. A short setup says what Follow-up adds to your agents, chats and pull requests, checks
 GitHub, GitLab and your agents, then asks what it may do on its own, each choice with what it costs. Skip it and the
-defaults apply. Uninstalling takes its hooks back out; its data folder (`plugin-data/follow-up` in Paseo's home) stays
+defaults apply. Uninstalling removes its hooks; its data folder (`plugin-data/follow-up` in Paseo's home) stays
 until you delete it.
 
 ## What it does

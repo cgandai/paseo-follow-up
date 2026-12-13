@@ -409,7 +409,7 @@ function MoreToTurnOn({ theme, compact, open }: { theme: Theme; compact: boolean
   const sidebar = sidebarSetupShown({ offered: useSidebarViewOffered(), chosen: useSidebarViewActive() });
   const [picture, setPicture] = useState(false);
   const rows: { icon: string; title: string; line: string; category: string }[] = [
-    { icon: NEW_ICON, title: NEW_NAME, line: "Start an agent on an issue, a pull request or your own words. Each start is that agent's turns.", category: "new" },
+    { icon: NEW_ICON, title: NEW_NAME, line: "Start an agent on an issue, a pull request or your own words. It costs only the turns of the agent it starts.", category: "new" },
     { icon: "Sparkles", title: "Assistant", line: "One agent you ask about all your workspaces. It starts only when you click Start on Home.", category: "agents" },
     { icon: categoryIcon("brief"), title: "Sources", line: "Connect Slack, Linear or your calendar so Follow-up can rank what matters. A few small model calls a day.", category: "brief" },
     { icon: "Send", title: "Send to Paseo", line: "Shows each pull request's workspace on its GitHub page, in Chrome. Another plugin and a browser extension.", category: "display" },

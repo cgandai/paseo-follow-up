@@ -17028,7 +17028,8 @@ try {
     const frames = [["welcome", null], ["connect", "connect"], ["choose", "choose"], ["choose-end", "choose"], ["closed", "connect"], ["done", "choose"], ["done-end", "choose"]];
     const sizes = [["phone", PHONE], ["panel", SIDEBAR], ["1440", DESKTOP], ["1920", { width: 1920, height: 1080 }], ["2560", { width: 2560, height: 1440 }]];
     const pick = process.env.SETUP_POPUP_SIZES?.split(",");
-    for (const [frame, step] of frames) for (const [device, vp] of sizes.filter(([d]) => !pick || pick.includes(d))) for (const theme of ["light", "dark"]) {
+    const only_frames = process.env.SETUP_POPUP_FRAMES?.split(",");
+    for (const [frame, step] of frames.filter(([f]) => !only_frames || only_frames.includes(f))) for (const [device, vp] of sizes.filter(([d]) => !pick || pick.includes(d))) for (const theme of ["light", "dark"]) {
       await shoot(`setup-popup-${frame}-${device}-${theme}`, vp, theme, async page => {
         await call("follow.set-onboarding", { action: "restart" });
         if (step) await call("follow.set-onboarding", { action: "step", step });
