@@ -197,7 +197,7 @@ import { busyAgents, type Busy } from "./shared/update-policy";
 import { VersionsStore, demoOverride, describeSelf, readPackage, type SelfInstall } from "./server/release-notes";
 import { updatesViewSchema, type UpdatesView } from "./shared/updates";
 import { PLUGIN_NAME, releaseNotesViewSchema, type ReleaseNote, type ReleaseNotesView } from "./shared/changelog";
-import { BRIEF_KIND, BRIEF_VERSION, prState, prStates, validateNeedsYou, type NeedsYouRecord } from "./shared/brief";
+import { BRIEF_KIND, BRIEF_VERSION, cardHoldsRow, prState, prStates, validateNeedsYou, type NeedsYouRecord } from "./shared/brief";
 import { POINTER_FOLD_MIGRATION, foldedAsk } from "./shared/needs-block";
 import { ARCHIVED_NEEDS_YOU_NOTE, paseoShowsLive } from "./shared/reopen";
 import { ImageStore, readAttachmentImage } from "./server/image-store";
@@ -639,7 +639,7 @@ export default function contribute(server: PluginServerContext) {
         syncedAt: synced && synced.workspaceId === w.id && typeof synced.at === "number" ? synced.at : null,
         needsYouAt: typeof called?.at === "number" ? called.at : null,
         nudge: settings.enable_inbox === true && settings.enable_brief_nudge === true && !inbox.pendingPermissions().includes(agentId),
-        stillOpen: w.mainAgentId === agentId ? stillOpenAfterReply(repliedOpen.get(agentId), startedAt, w.questions, items) : [],
+        stillOpen: w.mainAgentId === agentId ? stillOpenAfterReply(repliedOpen.get(agentId), startedAt, w.questions, items, cardHoldsRow(await inbox.brief(agentId))) : [],
       };
     },
     saveReceipt: async (workspaceId, receipt) => { if (/^[\w-]+$/.test(workspaceId)) await writeFile(join(directory, "hook-state", `task-nudges-${workspaceId}.json`), JSON.stringify(receipt), { mode: 0o600 }); },

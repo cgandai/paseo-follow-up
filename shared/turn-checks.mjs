@@ -152,7 +152,8 @@ export function pickNudges(entries, receipt, now) {
  *   costs the agent a whole turn, so there it also needs a turn the developer started (`developerTurn`).
  * - due: the tracked agent's due tasks (pickNudges).
  * - stillOpen: questions the agent's card links that are still open after the developer wrote free text this turn
- *   (invariant 280); only for the agent that owns the card (a main or root agent), and the line names them.
+ *   (invariant 280); only for the agent that owns the card (a main or root agent), and the line names them. "card"
+ *   (the card itself, no stored question) is dropped once the turn called needs_you (invariant 432).
  */
 /**
  * The paths `git status --porcelain=v2 --branch` names (changed, renamed, unmerged, untracked), so a fingerprint can
@@ -213,7 +214,9 @@ export function turnEndDecision(f) {
   const nudge = f.role !== "contributor" && f.role !== "recovery" && f.root && f.nudgeOn && !f.needsYouCalled && !f.askedElsewhere && !f.bookkeeping
     && (f.trigger === "hook" || f.developerTurn === true);
   const picked = tracked && f.due?.length ? pickNudges(f.due, f.receipt ?? {}, f.now) : { lines: [], receipt: null };
-  const stillOpen = f.role !== "contributor" && f.role !== "recovery" && (f.role === "main" || f.root) && Array.isArray(f.stillOpen) ? f.stillOpen : [];
+  // no-record-answer-loop (invariant 432): "card" is the card the developer wrote to; a turn that called needs_you
+  // replaced it, so there is nothing left to record. Stored questions outlive the card and stay named (invariant 280).
+  const stillOpen = f.role !== "contributor" && f.role !== "recovery" && (f.role === "main" || f.root) && Array.isArray(f.stillOpen) ? f.stillOpen.filter(id => id !== "card" || !f.needsYouCalled) : [];
   return { sync, nudge, due: picked.lines, receipt: picked.lines.length ? picked.receipt : null, stillOpen, any: sync || nudge || picked.lines.length > 0 || stillOpen.length > 0 };
 }
 
