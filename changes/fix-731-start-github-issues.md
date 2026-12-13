@@ -1,1 +1,0 @@
-- The Assistant can start workspaces for GitHub issues it proposed when you reply "start them" or "yes"; it no longer refuses them for lacking a Linear key.

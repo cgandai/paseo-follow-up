@@ -1,1 +1,0 @@
-- Catch up, Dispatch and Pull requests in the sidebar now carry Follow-up's mark, so you can tell them from Paseo's own rows.

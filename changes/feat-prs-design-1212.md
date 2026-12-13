@@ -1,1 +1,0 @@
-- Pull requests: List and Stats share one repository picker and the header stays put between them, headings in descriptions read larger, short sections show every row, and the gear opens the page's own settings.
