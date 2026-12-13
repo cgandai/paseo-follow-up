@@ -82,11 +82,13 @@ type OverlayDoc = { querySelectorAll(selector: string): ArrayLike<{ contains(oth
 /**
  * Whether a host overlay is showing: a visible modal element (`aria-modal`, the approval sheet, a host dialog, the
  * command center) that isn't a Follow-up layer and holds none. Our own popups don't count, so the setup popup and the
- * notes it opens never wait on each other.
+ * notes it opens never wait on each other. On a phone Paseo draws the approval sheet as a bottom sheet that nothing marks
+ * `aria-modal`, so the sheet's own test id, the one name it has in both layouts, counts too.
  */
+export const HOST_OVERLAY_SELECTOR = '[aria-modal="true"], [data-testid="plugin-execution-approval"]';
 export function hostOverlayUp(doc: OverlayDoc | undefined = (globalThis as { document?: OverlayDoc }).document): boolean {
   if (!doc) return false;
-  const modals = doc.querySelectorAll('[aria-modal="true"]');
+  const modals = doc.querySelectorAll(HOST_OVERLAY_SELECTOR);
   for (let i = 0; i < modals.length; i++) {
     const el = modals[i];
     if (el.closest?.(LAYER_SELECTOR) || el.querySelector?.(LAYER_SELECTOR)) continue;
