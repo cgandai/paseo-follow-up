@@ -2,7 +2,7 @@ import { checksState } from "./pr-status";
 import { z } from "zod";
 import { idSchema, textSchema } from "./model";
 import type { ListPr as Pr, ListSnapshot as Snapshot, ListWorkspace as Workspace } from "./list";
-import { forgeOf, githubRepoSchema, refOf, prRef } from "./forge";
+import { findPr, forgeOf, githubRepoSchema, refOf, prRef, sameRepo } from "./forge";
 
 export const prActionKind = z.enum(["merge", "enable_mwr", "disable_mwr"]);
 export const actionPrSchema = z.object({ key: idSchema, repo: z.string(), number: z.number(), title: z.string(), head: z.string(), parent: idSchema.nullable(), base: z.string(), trunk: z.string(), blockers: z.array(z.string()) });
@@ -56,6 +56,8 @@ export const actionResultSchema = z.object({ state: z.enum(["submitted", "failed
  */
 export function downstackScan<P extends Pr>(prs: P[], ok: (p: P) => boolean): (key: string) => P | null | "unreadable" {
   const byKey = new Map<string, P>(); for (const p of prs) if (!byKey.has(p.key)) byKey.set(p.key, p);
+  // A parent named in another case of its repository's name is that PR (invariant 418).
+  for (const p of prs) if (!byKey.has(p.key.toLowerCase())) byKey.set(p.key.toLowerCase(), p);
   const memo = new Map<string, P | null | "unreadable">();
   return (target: string) => {
     if (memo.has(target)) return memo.get(target)!;
@@ -64,8 +66,8 @@ export function downstackScan<P extends Pr>(prs: P[], ok: (p: P) => boolean): (k
     let key: string | null = target; let base: P | null | "unreadable" = null;
     while (key !== null) {
       if (onChain.has(key)) { base = "unreadable"; break; }
-      const pr = byKey.get(key);
-      if (!pr || chain.length && pr.repo !== chain.at(-1)!.repo) { base = "unreadable"; break; }
+      const pr: P | undefined = byKey.get(key) ?? byKey.get(key.toLowerCase());
+      if (!pr || chain.length && !sameRepo(pr.repo, chain.at(-1)!.repo)) { base = "unreadable"; break; }
       if (memo.has(key)) {
         // A known PR below: its answer, plus the PR itself (the memo holds what is under it, not the PR).
         const known = memo.get(key)!;
@@ -88,12 +90,14 @@ export function downstack<P extends Pr>(prs: P[], target: string): P[] {
   // One index per call, never a find per step: callers walk every PR's downstack, so a find made a 520-PR stack cubic
   // (2.5 s of one Home build; invariant a-check-costs-linear-in-its-workspace).
   const byKey = new Map<string, P>(); for (const p of prs) if (!byKey.has(p.key)) byKey.set(p.key, p);
+  // A parent named in another case of its repository's name is that PR (invariant 418).
+  for (const p of prs) if (!byKey.has(p.key.toLowerCase())) byKey.set(p.key.toLowerCase(), p);
   let key: string | null = target; let repo: string | null = null;
   while (key) {
     if (seen.has(key)) throw new Error("This stack has a parent cycle. Reconcile its tracking before merging.");
     seen.add(key);
-    const pr = byKey.get(key);
-    if (!pr || repo && pr.repo !== repo) throw new Error("A downstack PR is outside this workspace's inventory. Reconcile ownership before merging.");
+    const pr: P | undefined = byKey.get(key) ?? byKey.get(key.toLowerCase());
+    if (!pr || repo && !sameRepo(pr.repo, repo)) throw new Error("A downstack PR is outside this workspace's inventory. Reconcile ownership before merging.");
     repo = pr.repo;
     if (pr.snapshot?.state !== "MERGED") selected.push(pr);
     key = pr.parent;
@@ -154,6 +158,36 @@ export function githubBlocker(s: Snapshot): string | null {
  * What stands between a PR and Merge, each a noun phrase (P3-18): the PR sheet reads them after "Merge opens when it
  * clears:", and the Merge confirm lists them, so "Required checks failed" read as a sentence where a thing was due.
  */
+/**
+ * The branch a stack lands on: its bottom PR's base when that is the default branch, or a branch no open PR has as its
+ * head (a long-lived integration branch such as `dev`). Null while the base is another PR's branch or isn't known yet.
+ * The default branch is one landing branch, not the only one (invariant 419).
+ */
+export function landingBranch(s: { base?: string; trunk?: string; baseIsPr?: boolean } | null | undefined): string | null {
+  if (!s?.base) return null;
+  return s.base === s.trunk || s.baseIsPr === false ? s.base : null;
+}
+
+/**
+ * The bottom of the stack holding `key`: walking down its tracked parents, merged ones included. Null on a cycle.
+ */
+export function stackRoot<P extends Pick<Pr, "key" | "parent">>(prs: readonly P[], key: string): P | null {
+  let pr = findPr(prs, key) ?? null; const seen = new Set<string>();
+  while (pr?.parent) {
+    if (seen.has(pr.key)) return null;
+    seen.add(pr.key);
+    const parent = findPr(prs, pr.parent);
+    if (!parent) break;
+    pr = parent;
+  }
+  return pr;
+}
+/**
+ * Where the stack holding `key` lands: `landingBranch` of its bottom PR, merged or not. A child whose parents merged
+ * lands where they did, never on a merged parent's branch, which outlives it and then belongs to no open PR (invariant 419).
+ */
+export const stackLanding = (prs: readonly { key: string; parent: string | null; snapshot?: Parameters<typeof landingBranch>[0] }[], key: string): string | null => landingBranch(stackRoot(prs, key)?.snapshot);
+
 export function mergeBlockers(pr: Pr): string[] {
   const s = pr.snapshot;
   if (realPrError(pr.error) || !s?.complete) return ["An unread PR status (refresh it)"];
