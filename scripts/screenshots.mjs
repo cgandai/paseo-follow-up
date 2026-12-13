@@ -16214,6 +16214,8 @@ async function overseerPanelShots({ shoot, call, home, rowsOnly = false }) {
 const INVITE_TITLE = "Connect Slack, Linear or your calendar to your day";
 /** shared/source-setup.ts INVITE_KEY (this script imports no TypeScript). */
 const INVITE_KEY = "sources-invite";
+/** A long, invented failure for the setup test card (one unbroken request id included, to check it breaks). */
+const SETUP_TEST_ERROR = "Couldn't read it: acme-chat refused the search: the workspace's search service is still indexing new channels, try again in a few minutes (request_id req_8f2c1a7e9b04d6f35e21c0a9b8d7e6f5a4c3b2a1f0e9d8c7)";
 async function overseerSetupShots({ shoot, call, home }) {
   const visible = l => l.filter({ visible: true }).first();
   const out = v => ({ type: "unknown", output: JSON.stringify(v) });
@@ -16227,6 +16229,9 @@ async function overseerSetupShots({ shoot, call, home }) {
       { server: "acme-wiki", label: "acme-wiki", kind: null, via: "Claude Code", state: "Connected", tone: "ok", tested: null },
     ], github: "Already on: merges and reviews asked of you" }),
     card(2, "source_test", { server: "acme-issues" }, { server: "acme-issues", label: "acme-issues", ok: true, count: 23, noun: "issues", line: "Read 23 issues" }),
+    // A test read that failed with a long reason (invariant 441's card half): the name keeps its width, the reason wraps
+    // under it, clamped, and the whole message is behind Details.
+    card(7, "source_test", { server: "acme-chat" }, { server: "acme-chat", label: "acme-chat", ok: false, line: SETUP_TEST_ERROR, detail: `Command failed: mcpproxy call tool-read --tool-name=acme-chat:search_messages_all --json_args={"keywords":["standup"],"filters":"in:#acme-team"} --reason=Follow-up: setup: one test read --log-level=error -o json\nError: ${SETUP_TEST_ERROR.slice("Couldn't read it: ".length)}` }),
     msg("Linear reads fine. Your calendar isn't set up for Claude Code here, so this adds it for your user:"),
     card(3, "source_connect", { name: "acme-cal", url: "https://cal.acme.example/mcp" }, { dryRun: true, planId: "plan-cal", tool: "source_connect", change: { name: "acme-cal", url: "https://cal.acme.example/mcp" },
       before: { command: "claude mcp add --transport http --scope user acme-cal https://cal.acme.example/mcp", scope: "your user settings, so every project can read it", name: "acme-cal" } }),
@@ -16341,6 +16346,31 @@ async function overseerSetupShots({ shoot, call, home }) {
         if (await scrollsSideways(page)) throw new Error("setup: the panel scrolls sideways");
       });
       await shoot(`overseer-setup-found-${device}-${theme}`, vp, theme, async page => { await open(page, device); await at(page, "What connecting gives you"); });
+      // The test cards: a pass keeps its short line beside the name; a long failure goes under it, clamped, with Details.
+      await shoot(`overseer-setup-test-${device}-${theme}`, vp, theme, async page => {
+        await open(page, device); await at(page, "Tested acme-chat with one read");
+        const p = panel(page);
+        const name = visible(p.getByText("acme-chat", { exact: true }));
+        const nameBox = await name.boundingBox();
+        if (!nameBox || nameBox.width < 50 || nameBox.height > 30) throw new Error(`test card: the name is squeezed (${nameBox ? `${Math.round(nameBox.width)}x${Math.round(nameBox.height)}` : "none"})`);
+        const reason = visible(p.getByText(SETUP_TEST_ERROR, { exact: true }));
+        const rb = await reason.boundingBox();
+        if (!rb || rb.y < nameBox.y + nameBox.height - 2) throw new Error("test card: the failure isn't under the name");
+        if (rb.height > 3 * 20) throw new Error(`test card: the failure runs past three lines (${Math.round(rb.height)} px)`);
+        await visible(p.getByRole("button", { name: "Details" })).waitFor();
+        await visible(p.getByRole("button", { name: "More" })).waitFor();
+        if (await p.getByText(/Command failed/).filter({ visible: true }).count()) throw new Error("test card: the command line shows before Details");
+        await visible(p.getByText("Read 23 issues", { exact: true })).waitFor();
+        if (await scrollsSideways(page)) throw new Error("test card: the panel scrolls sideways");
+      });
+      await shoot(`overseer-setup-test-details-${device}-${theme}`, vp, theme, async page => {
+        await open(page, device); await at(page, "Tested acme-chat with one read");
+        const p = panel(page);
+        await visible(p.getByRole("button", { name: "Details" })).click();
+        const cmd = visible(p.getByText(/^Command failed/));
+        await cmd.waitFor(); await cmd.scrollIntoViewIfNeeded(); await page.waitForTimeout(300);
+        if (await scrollsSideways(page)) throw new Error("test card: Details scrolls sideways");
+      });
       await shoot(`overseer-setup-connect-${device}-${theme}`, vp, theme, async page => {
         await open(page, device); await at(page, "Connect acme-cal");
         await visible(panel(page).getByRole("button", { name: "Apply" })).waitFor();

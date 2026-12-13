@@ -74,7 +74,7 @@ export function listingPrompt(servers: readonly string[]): string {
     `Tool name prefixes: ${servers.map(toolPrefix).join(", ")}`,
     "Your deferred tools list names every tool. For each prefix above, take every deferred tool whose name starts with it and load them with one ToolSearch call per prefix: query \"select:<name1>,<name2>,...\", max_results 100.",
     "Then reply with only this JSON object, one entry per tool you loaded:",
-    "{\"tools\":[{\"name\":\"<full tool name>\",\"description\":\"<its description, at most 160 characters>\",\"inputs\":[{\"name\":\"<input>\",\"type\":\"<its JSON type, or null>\",\"required\":true}]}]}",
+    "{\"tools\":[{\"name\":\"<full tool name>\",\"description\":\"<its description, at most 160 characters>\",\"inputs\":[{\"name\":\"<input>\",\"type\":\"<its JSON type, or null>\",\"items\":\"<an array's item type, or null>\",\"required\":true}]}]}",
   ].join("\n");
 }
 
@@ -85,7 +85,7 @@ export const listingReplySchema = z.object({
   tools: z.array(z.object({
     name: z.string().min(1).max(200),
     description: z.string().max(2000).catch(""),
-    inputs: z.array(z.object({ name: z.string().min(1).max(100), type: z.string().nullable().catch(null), required: z.boolean().catch(false) })).max(LISTED_INPUTS_MAX).catch([]),
+    inputs: z.array(z.object({ name: z.string().min(1).max(100), type: z.string().nullable().catch(null), items: z.string().nullable().optional().catch(null), required: z.boolean().catch(false) })).max(LISTED_INPUTS_MAX).catch([]),
   })).max(LISTED_TOOLS_MAX),
 });
 export type ListingReply = z.infer<typeof listingReplySchema>;
@@ -105,7 +105,7 @@ export function listedTools(reply: ListingReply, loaded: ReadonlySet<string>, se
     if (!name || isWriteShaped(name)) continue;
     seen.add(t.name);
     out.push({ server: hit[0], name, description: t.description.slice(0, 200), props: t.inputs.map(i => i.name), required: t.inputs.filter(i => i.required).map(i => i.name),
-      params: Object.fromEntries(t.inputs.map(i => [i.name, { type: i.type, description: "" }])) });
+      params: Object.fromEntries(t.inputs.map(i => [i.name, { type: i.type, description: "", ...(i.items ? { items: i.items } : {}) }])) });
   }
   return out;
 }

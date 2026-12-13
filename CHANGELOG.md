@@ -136,6 +136,7 @@ A Pull requests page, GitLab merge requests, and one Home for all your Paseo hos
 ### Fixes
 
 - The deploy check no longer uses up your GitHub budget: it reads a few bytes per merged PR, a failed read waits before trying again, and the PR pane shows its last read with when GitHub resets instead of an error.
+- Testing Slack while setting up your sources works again: reads now match each tool's current inputs, and a failed read says why in plain words, with the full message under Details.
 - Follow-up no longer sends your agent work for someone else's pull request, even when you can push to its branch, and your own review comments are never treated as something to fix.
 - Opening an agent's chat in Paseo no longer loads its whole history: Follow-up's cards stopped stretching across later turns.
 - Agents on a custom provider that extends Claude Code or Codex get each turn-end check once, and Sources and the other helpers run on them.

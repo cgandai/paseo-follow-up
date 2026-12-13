@@ -24,7 +24,7 @@ test("ask-is-validated: a proposed read must be one of the server's read tools, 
   assert.deepEqual(validateCall(tracker, { tool: "search_tickets", args: { query: "assigned to me", limit: 5 } }), { ok: true, call: { tool: "search_tickets", args: { query: "assigned to me", limit: 5 } } });
   assert.match((validateCall(tracker, { tool: "delete_ticket", args: { id: "T-1" } }) as { error: string }).error, /isn't one of the server's read tools/, "a tool not in the read list (a write) is refused");
   assert.match((validateCall(tracker, { tool: "search_tickets", args: { query: "x", sql: "drop" } }) as { error: string }).error, /takes no input sql/);
-  assert.match((validateCall(tracker, { tool: "search_tickets", args: { query: "x", limit: "five" } }) as { error: string }).error, /must be a integer/);
+  assert.match((validateCall(tracker, { tool: "search_tickets", args: { query: "x", limit: "five" } }) as { error: string }).error, /limit takes a whole number, not text/);
   assert.match((validateCall(tracker, { tool: "get_ticket", args: {} }) as { error: string }).error, /needs id/);
   assert.match((validateCall(tracker, { tool: "search_tickets", args: { query: "x".repeat(ASK.argChars + 1) } }) as { error: string }).error, /too long/);
   // A plan keeps at most ASK.calls valid calls, drops duplicates, and says why it refused the rest.
