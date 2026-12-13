@@ -76,8 +76,11 @@ export function PrDetailBody({ ctx, s, description, facts, rail, anchors, edit, 
     </Block></View>
     {/* Threads and files are GitHub's only for now: a merge request's detail has its description (absent, not empty). */}
     {description.detail && github && <View ref={anchors?.conversation} collapsable={false} style={{ maxWidth: READING_MAX }}><Conversation ctx={ctx} s={s} detail={description.detail} queryKey={description.queryKey} shown={description.shown} /></View>}
-    {description.detail && github && <View ref={anchors?.files} collapsable={false}><Files ctx={ctx} s={s} detail={description.detail} queryKey={description.queryKey} /></View>}
   </View> : null;
+  // Files sits under the row, not in the reading column, so beside the facts it still spans the pane's whole width:
+  // a patch uses a wide window, the prose keeps its reading width (invariant 434).
+  const files = description.enabled && description.detail && github
+    ? <View ref={anchors?.files} collapsable={false}><Files ctx={ctx} s={s} detail={description.detail} queryKey={description.queryKey} /></View> : null;
   const beside = wide && !!reading;
   // The facts keep one parent and key across the breakpoint, so what they hold (the sheet's reviewer picker) stays
   // mounted through a resize: only the row's direction changes (beside: the reading first, the facts on the right).
@@ -88,6 +91,7 @@ export function PrDetailBody({ ctx, s, description, facts, rail, anchors, edit, 
       {!beside && rail ? <View key="rail">{rail}</View> : null}
       {reading ? <View key="reading" style={beside ? { flex: 1, minWidth: 0 } : undefined}>{reading}</View> : null}
     </View>
+    {files}
   </View>;
 }
 

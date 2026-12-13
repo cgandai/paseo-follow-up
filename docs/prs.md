@@ -582,7 +582,8 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   line totals (as on Graphite). A file row says +N in green and −N in red; one with no line changes (a pure rename, an
   image) says its change instead ("renamed", "added"). Names are in the UI font (patches stay monospace); desktop rows
   are dense (`ROW_TREE` 28, `ROW_LIST` 30) and phones keep 44 for touch. Description and Conversation keep a reading
-  width (`READING_MAX`, 760) while Files takes the pane's whole width, so a patch uses a wide window. The
+  width (`READING_MAX`, 760) while Files is drawn under the facts and reading row and takes the pane's whole width, so a patch uses a wide
+  window. The
   choice is the Display field `prs_files_view` (`list`, the default when absent, or `tree`), so it holds on every device
   and `set_display` sets it. From 4 files (`FILTER_FROM`) a "Filter files" field narrows both views by path words (case
   ignored, `a/b` matches across folders; "3 of 12"); in the tree it opens every folder that holds a match. The open
