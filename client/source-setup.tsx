@@ -5,7 +5,7 @@
 // Invariant 340 setup-changes-config-only-after-confirm: Apply is the developer's click on the exact command shown.
 // Invariant 341 sign-in-callback-is-local-and-single-use: the pasted address goes to the server, which checks it.
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { Platform, Pressable, View, type TextStyle } from "react-native";
+import { Platform, View, type TextStyle } from "react-native";
 import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, copyText, useToast } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
@@ -14,7 +14,7 @@ import { errorText } from "../shared/errors";
 import { CONNECTORS_URL, EXPLAIN_FOOT, signInButtons, stateInline, VALUE_LINES, VALUE_MORE_FROM, type SetupCard } from "../shared/source-setup";
 import { Button, IconButton, Switch, text, type Theme } from "./kit";
 import { Field } from "./field";
-import { Text } from "./text";
+import { Pressable, Text } from "./text";
 import { openLinkQuietly } from "./open-link";
 import { withAlpha, type Colors } from "./theme";
 
