@@ -367,6 +367,7 @@ const SYNTAX = {
   dark: { k: "#ff7b72", s: "#a5d6ff", c: "#8b949e", n: "#79c0ff", t: "#ffa657", f: "#d2a8ff", a: "#79c0ff", m: "#7ee787" },
 } as const;
 export type Paint = (from: number, to: number) => ReactNode;
+const CODE_FONT = { fontFamily: MONO, fontSize: 12, lineHeight: 18 };
 
 /**
  * A line's painter: its text from `from` to `to` as runs of colour (the worker's `marks`), each changed range
@@ -376,10 +377,10 @@ export function linePainter(text: string, marks: string | undefined, changed: st
   if (!marks && !changed) return undefined;
   const runs: { end: number; color?: string }[] = [];
   let at = 0;
-  for (const r of (marks ?? "").split(" ")) {
-    if (!r) continue;
-    const len = Number(r.slice(1)); if (!(len > 0)) continue;
-    at += len; runs.push({ end: Math.min(at, text.length), color: palette[r[0]!] });
+  const re = /([a-z_])(\d+)/g;
+  for (let m = re.exec(marks ?? ""); m; m = re.exec(marks ?? "")) {
+    const len = Number(m[2]); if (!(len > 0)) continue;
+    at += len; runs.push({ end: Math.min(at, text.length), color: palette[m[1]!] });
   }
   if (at < text.length) runs.push({ end: text.length });
   const ranges = strong ? (changed ?? "").split(" ").filter(Boolean).map(x => x.split(",").map(Number) as [number, number]).filter(([a, l]) => l > 0 && a >= 0) : [];
@@ -393,8 +394,9 @@ export function linePainter(text: string, marks: string | undefined, changed: st
       const p = points[i]!, q = points[i + 1]!;
       const run = runs.find(r => r.end > p);
       const hot = ranges.some(([a, l]) => p >= a && p < a + l);
-      const style = { ...(run?.color ? { color: run.color } : {}), ...(hot && strong ? { backgroundColor: strong, borderRadius: 2 } : {}) };
-      out.push(Object.keys(style).length ? <Text key={p} style={style}>{text.slice(p, q)}</Text> : text.slice(p, q));
+      // Each span carries the code's own font: the client's Text sets the app's defaults on every node, nested too.
+      const style = { ...CODE_FONT, ...(run?.color ? { color: run.color } : {}), ...(hot && strong ? { backgroundColor: strong, borderRadius: 2 } : {}) };
+      out.push(run?.color || hot ? <Text key={p} style={style}>{text.slice(p, q)}</Text> : <Text key={p} style={CODE_FONT}>{text.slice(p, q)}</Text>);
     }
     return out;
   };

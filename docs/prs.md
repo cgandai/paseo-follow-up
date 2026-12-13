@@ -570,7 +570,7 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   `languageOf`) and each removed line paired with an added one marks the words that changed (a longest common run of
   words, punctuation and spaces, `wordChanges`; a pair that shares under half its length, or differs only in indent,
   marks nothing). Both are worked out in the worker (`patchMarks`, `shared/highlight.ts`) and ride `follow.pr-patch` as
-  `marks` (runs: `k6 _1 f4`) and `changed` (`start,length`), one per drawn line, so the client ships no grammar; an
+  `marks` (runs: `k6_1f4`) and `changed` (`start,length`), one per drawn line, so the client ships no grammar; an
   older worker's reply draws plain. The lexer is line by line with each side's state (a block comment or multi-line
   string opened in context colours the lines under it on both sides; a hunk resets it); lines over 1000 characters stay
   plain. What GitHub and Graphite have that this view doesn't yet: expanding context between hunks (needs the file's
