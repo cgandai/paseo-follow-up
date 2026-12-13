@@ -286,8 +286,12 @@ refuse to render when 600 draws no heavier than 400. `scripts/daemon-counter.mjs
   for an MCP protocol it doesn't speak, the agent gets no Paseo tools. 2026-11-27 (#358): the pinned claude 2.1.300
   asked Paseo 0.15.4 for 2026-07-28 (it supports through 2025-11-25) and `check-wait` waited out 180 s at "adoption
   wait starts". Every real-agent check's waits run `agentMcpGuard` over its `daemon.log` and fail at once with
-  `AgentMcpMismatch`, naming both CLIs and both protocol versions. No pair is both CI's pin and speaks 0.15's protocol,
-  so `check-wait`'s job cases need a claude CLI that speaks 2025-11-25 on 0.15.x; Wait itself stays.
+  `AgentMcpMismatch`, naming both CLIs and both protocol versions. The harness's own pair lives in
+  `scripts/harness-pins.json` (2026-12-13): Paseo 0.15.4 with claude 2.1.220, the newest CLI that speaks 2025-11-25
+  (2.1.221 asks for 2026-07-28). Only a 0.15 host runs Wait's job cases: 0.16+ advertises its own background work and
+  Wait steps aside (`check-wait` then passes its host-default case). CI's pin (`ci.yml`) runs no real agent and stays.
+  Install the pair with `node ~/paseo-harness/tools/install-agent-clis.mjs scripts/harness-pins.json`;
+  `tests/harness-pins.test.ts` fails on a pair that can't speak one protocol.
 - **A crashed worker fails the run.** `screenshots.mjs` checks the daemon's log after every shot (`daemonCrashes`:
   "Uncaught exception", a worker restart) and fails at that shot with the log line, not with timeouts after it.
 - **A fictional host name, `dev-box`.** Paseo labels its host with `os.hostname()` (the phone header, `server_info`)
