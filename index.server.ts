@@ -2826,9 +2826,11 @@ export default function contribute(server: PluginServerContext) {
       machine: { rssMb: r.worker?.rssMb ?? null, cpuPct: governor.ownCpuPct(), paseoMemoryPct: r.memoryPct, hostCpuPct: r.cpuPct, level: r.level, spans: governor.heldSpans() },
       log: followUpLog(tracked, from), workspaces: tracked.length });
   });
-  // The page's Retry on a failing job: that job's own pass, now. A job with no pass to run here says when it runs.
+  // The page's Retry on a failing job: that job's own pass, started now. The reply comes once it has started, never
+  // after (an-ack-never-waits: the pass reads GitHub, Paseo or a model); the register records how it went and the page
+  // shows it. A job with no pass to run here says so.
   const retryJob = async (job: JobId): Promise<{ ok: boolean; message: string }> => {
-    const done = (p: Promise<unknown>) => p.then(() => ({ ok: true, message: "Ran it now." }), error => ({ ok: false, message: error instanceof Error ? error.message : String(error) }));
+    const done = (p: Promise<unknown>) => { p.catch(error => console.warn(`[follow-up] retry ${job}: ${error instanceof Error ? error.message : String(error)}`)); return { ok: true, message: "Started. Follow-up activity shows how it went." }; };
     if (job === "pr-check") return done(jobRuns().track("pr-check", () => engine.nudge(), () => Date.now() + TICK_MS));
     if (job === "summaries") return done(jobRuns().track("summaries", async () => about.background(((await store.snapshot()).workspaces.filter(w => w.enable_tracking && !w.archived).map(w => w.id)))));
     if (job === "ranker" && ranker) return done(jobRuns().track("ranker", () => ranker!.run({ trigger: "manual" })));
