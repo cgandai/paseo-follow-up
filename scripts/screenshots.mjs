@@ -6329,14 +6329,16 @@ async function activityShots({ shoot: shootAny, home, call, seeded, cli, out }) 
   const level = async want => { for (let i = 0; i < 120; i++) { const r = (await call("follow.usage", {}).catch(() => null))?.resources; if (r?.level === want) return; await new Promise(res => setTimeout(res, 500)); } throw new Error(`activity: the governor never reached ${want}`); };
   // usage.jsonl rows (shared/usage-record.ts), the window's own model calls.
   let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const rec = (at, name, model, input, output, cost, o = {}) => ({ v: 1, at: new Date(at).toISOString(), kind: o.kind ?? "job", name, trigger: o.trigger ?? "background", provider: "claude", model, workspaceId: null, ok: true, reason: null,
+  const rec = (at, name, model, input, output, cost, o = {}) => ({ v: 1, at: new Date(at).toISOString(), kind: o.kind ?? "job", name, trigger: o.trigger ?? "background", provider: "claude", model, workspaceId: o.workspaceId ?? null, ok: true, reason: null,
     inputTokens: Math.round(input), cachedInputTokens: 0, outputTokens: Math.round(output), costUsd: cost, durationMs: 4000 });
   const records = () => {
     const outRows = [];
     for (let k = 0; k < 34; k++) outRows.push(rec(NOW - 4.6 * H + k * 8 * MIN + rnd() * MIN, "about", "claude-haiku-4", 6000 + rnd() * 3000, 300, 0.008));
     for (let k = 0; k < 4; k++) outRows.push(rec(NOW - 4 * H + k * H + 7 * MIN, "rank", "claude-sonnet-4", 22_000 + rnd() * 5000, 900, 0.08));
     for (let k = 0; k < 2; k++) outRows.push(rec(NOW - 3.5 * H + k * 2 * H, "compass-extract", "claude-haiku-4", 13_000, 600, 0.014));
-    for (let k = 0; k < 3; k++) outRows.push(rec(NOW - 2.2 * H + k * 40 * MIN, "auto-send", "claude-opus-4", 60_000 + rnd() * 20_000, 3000, 1.6, { kind: "agent-turn" }));
+    // Auto-send's repairs land on tracked workspaces, so its list reads like real repairs (two in one, one in another).
+    const repairWs = ["billing", "billing", "audit"].map(k => seeded.workspaces.find(w => w.key === k)?.workspaceId ?? null);
+    for (let k = 0; k < 3; k++) outRows.push(rec(NOW - 2.2 * H + k * 40 * MIN, "auto-send", "claude-opus-4", 60_000 + rnd() * 20_000, 3000, 1.6, { kind: "agent-turn", workspaceId: repairWs[k] }));
     return outRows.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   };
   const meter = async () => {
@@ -6444,6 +6446,8 @@ async function activityShots({ shoot: shootAny, home, call, seeded, cli, out }) 
     if (name !== "empty") await meter(); else { await fs.rm(join(smart, "window-usage.json"), { force: true }); }
     await restart(st.write);
     await level(st.level);
+    // Follow-up's CPU needs two governor samples (5 s apart): wait for a number, so no render reads "measuring".
+    for (let i = 0; i < 40; i++) { const m = (await call("follow.plugin-activity", { period: "window" }).catch(() => null))?.cost?.machine; if (m?.cpuPct != null) break; await new Promise(res => setTimeout(res, 500)); }
     for (const theme of ["light", "dark"]) {
       for (const [size, vp] of [["desktop", DESK], ["panel", PANEL], ["phone", PHONE_]])
         await shoot(`act-${name}-${size}-${theme}`, vp, theme, async page => {

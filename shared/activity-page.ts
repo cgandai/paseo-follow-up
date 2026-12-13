@@ -146,7 +146,7 @@ export function followUpActivity(i: ActivityInput): ActivityPage {
   const memorySpan = i.machine.level !== "ok" ? [...i.machine.spans].reverse().find(s => s.to === null) : undefined;
   if (i.machine.level !== "ok") attention.push({ key: "machine", tone: "hold", since: memorySpan?.from ?? now,
     what: `Paseo is short on memory${i.machine.paseoMemoryPct !== null ? ` (${i.machine.paseoMemoryPct}%)` : ""}`,
-    doing: i.machine.level === "critical" ? "Background work and extras are paused until memory comes back under 85%" : "Background work is paused until Paseo's memory is back under 75%", action: null });
+    doing: i.machine.level === "critical" ? "Background work and extras are paused until memory comes back under 85%" : "Background work waits until Paseo's memory is under 75%", action: null });
   for (const id of JOB_IDS) {
     const j = run(id);
     if (!isOn(id) || !j || !failing(j)) continue;
@@ -154,7 +154,9 @@ export function followUpActivity(i: ActivityInput): ActivityPage {
       doing: j.nextAt && j.nextAt > now ? `Retrying at ${clock(j.nextAt)}` : "Retrying on the next pass",
       action: id === "compass" || id === "morning" ? { kind: "sources", label: "Open Settings → Sources" } : { kind: "retry", label: "Retry", job: id } });
   }
-  attention.sort((a, b) => (a.tone === "failing" ? 0 : 1) - (b.tone === "failing" ? 0 : 1) || a.since - b.since);
+  // By impact, not by tone: a pause of all background work, then a GitHub limit used up, then one job failing.
+  const rank = (a: Attention) => a.key === "machine" ? 0 : a.key.startsWith("github:") ? 1 : 2;
+  attention.sort((a, b) => rank(a) - rank(b) || a.since - b.since);
 
   const jobs: JobRow[] = JOB_IDS.filter(isOn).map(id => {
     const j = run(id);
@@ -197,10 +199,10 @@ export function followUpActivity(i: ActivityInput): ActivityPage {
   const failingN = attention.filter(a => a.tone === "failing").length, heldN = attention.length - failingN;
   const nowTile = { title: "Right now", tone: (failingN ? "failing" : heldN ? "hold" : "ok") as Tone,
     line: failingN ? `${failingN} failing${heldN ? ` · ${heldN} held` : ""}` : heldN ? `${heldN} held` : "Nothing failing",
-    sub: `${plural(jobs.length, "job")}${failingN || heldN ? "" : ", all on"}` };
+    sub: attention.length ? cap(sinceWords(Math.min(...attention.map(a => a.since)), now)) : `${plural(jobs.length, "job")}, all on` };
   const ai = i.ai;
   const aiTile = { title: "AI", tone: (ai.limit && ai.limit.ourPct >= 10 ? "hold" : "ok") as Tone,
-    line: ai.limit && ai.period === "window" && ai.tokens ? `${pctWords(ai.limit.ourPct)} of your 5-hour limit` : ai.calls ? `${tokenWords(ai.tokens)} tokens` : "No model calls yet",
+    line: ai.limit && ai.period === "window" && ai.tokens ? `${cap(pctWords(ai.limit.ourPct))} of your 5-hour limit` : ai.calls ? `${tokenWords(ai.tokens)} tokens` : "No model calls yet",
     sub: ai.calls ? `${tokenWords(ai.tokens)} tokens · ${plural(ai.calls, "call")}` : "Nothing used in this period" };
   const core = i.github?.accounts.flatMap(a => a.buckets.filter(b => b.bucket === "core")).sort((a, b) => a.remaining / a.limit - b.remaining / b.limit)[0];
   const gql = i.github?.accounts.flatMap(a => a.buckets.filter(b => b.bucket === "graphql")).sort((a, b) => a.remaining / a.limit - b.remaining / b.limit)[0];
@@ -219,7 +221,7 @@ export function followUpActivity(i: ActivityInput): ActivityPage {
   const worst = attention[0];
   const dueSoon = jobs.filter(j => { const r = run(j.id); return r?.nextAt && r.nextAt > now && r.nextAt <= now + HOUR; }).length;
   const check = run("pr-check");
-  const headline = worst ? { tone: worst.tone, title: headlineTitle(worst, now), line: worst.tone === "failing" ? `${worst.doing}.${attention.length > 1 ? ` ${plural(attention.length - 1, "more thing")} below.` : ""}` : `${worst.doing}.` }
+  const headline = worst ? { tone: worst.tone, title: headlineTitle(worst, now), line: `${worst.doing}.${attention.length > 1 ? ` ${plural(attention.length - 1, "more thing")} below.` : ""}` }
     : nothingRan ? { tone: "starting" as Tone, title: "Starting up", line: "No workspace is followed yet. Its jobs start once you follow one." }
     : { tone: "ok" as Tone, title: "Running normally", line: [check?.lastOkAt ? `Checked ${plural(i.workspaces, "workspace")} ${agoWords(check.lastOkAt, now)}` : null,
         check?.nextAt && check.nextAt > now ? `next check ${inWords(check.nextAt, now)}` : null, dueSoon ? `${plural(dueSoon, "job")} due in the next hour` : null].filter(Boolean).join(" · ") };
