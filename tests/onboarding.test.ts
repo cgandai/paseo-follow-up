@@ -449,3 +449,14 @@ test("Choose's nudge hint is one sentence with its cost; the provider detail sta
   assert.doesNotMatch(BRIEF_NUDGE_SETUP_HINT, /Claude Code|Codex/);
   assert.match(BRIEF_NUDGE_HINT, /Claude Code and Codex/);
 });
+
+test("Connect's summary never says All set while GitHub isn't signed in; it says what that means, and stays no failure", () => {
+  const off: Check = { id: "gh", label: "GitHub", state: "off", detail: "The GitHub CLI isn't signed in.", fix: null };
+  const agent: Check = { id: "provider-claude", label: "Claude", state: "ok", detail: "Ready.", fix: null };
+  const s = checksSummary([off, agent]);
+  assert.equal(s.state, "ok", "Continue stays plain");
+  assert.equal(s.line, "GitHub isn't signed in: pull requests won't be followed");
+  const note: Check = { id: "hooks", label: "Agent instructions", state: "warn", detail: "x", fix: null };
+  assert.equal(checksSummary([off, agent, note]).line, "Ready, with 1 note. GitHub isn't signed in: pull requests won't be followed");
+  assert.equal(checksSummary([{ ...off, state: "ok" }, agent]).line, "All set");
+});

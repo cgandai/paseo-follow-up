@@ -346,9 +346,11 @@ export function checksSummary(checks: readonly Check[]): { state: CheckState; li
   const warns = checks.filter(c => c.state === "warn").length;
   if (checks.some(c => c.id === "providers")) return { state: "warn", line: "Set up an agent provider in Paseo to start" };
   if (fails) return { state: "fail", line: warns ? `${fails} to fix, ${warns} to look at` : `${fails} thing${fails === 1 ? "" : "s"} to fix` };
-  if (warns) return { state: "warn", line: `Ready, with ${warns} note${warns === 1 ? "" : "s"}` };
-  if (checks.some(c => c.state === "pending")) return { state: "pending", line: "Ready so far" };
-  return { state: "ok", line: "All set" };
+  // GitHub off is never a failure (works-without-github), but the line says what it means: never "All set" without it.
+  const gh = checks.some(c => c.id === "gh" && c.state === "off") ? "GitHub isn't signed in: pull requests won't be followed" : null;
+  if (warns) return { state: "warn", line: `Ready, with ${warns} note${warns === 1 ? "" : "s"}${gh ? `. ${gh}` : ""}` };
+  if (checks.some(c => c.state === "pending")) return { state: "pending", line: gh ?? "Ready so far" };
+  return { state: "ok", line: gh ?? "All set" };
 }
 
 // ---------- choices ----------
