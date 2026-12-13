@@ -54,6 +54,9 @@
   on every press). Follow-up's list as Paseo's sidebar view isn't a choice: Paseo lets a plugin register a sidebar view
   but not switch to it. Settings → Chats & display → Where it shows, under Workspace header button (greyed out while
   the button is off); `set_display` sets it with `{ values: { header_button_opens: "side" } }`.
+- **How the Pull requests pane lists files** is the Display field `prs_files_view` (invariant 434): `list` (the default
+  when absent) or `tree`. The pane's List / Tree switch writes it; `set_display` sets it with
+  `{ values: { prs_files_view: "tree" } }` ([prs](prs.md#the-pull-requests-page)).
 - **Language** is the Display field `language` (invariant 199, [translations](translations.md)): `app`, Same as Paseo
   (the default when absent), or a language Follow-up ships, each listed in its own name. It changes only Follow-up's
   screens. Settings → General → Language picks it, a row shown only once Follow-up ships a second language (with
