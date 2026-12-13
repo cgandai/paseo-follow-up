@@ -269,7 +269,8 @@ First, pick where it lives:
 - **The pages** (`setup-pages-one-job-each`, invariant 435, `client/onboarding.tsx`):
   - Welcome: what Follow-up is, What it adds (`ADDS` in `client/setup-dialog.tsx`: to your agents, to your chats, to
     your pull requests) and how to undo it (`UNDO_LINE`). What's new is linked only on an upgrade's setup.
-  - Connect, What Follow-up needs: the checks above.
+  - Connect, What Follow-up needs: the checks above (`setupChecks`: the agent tools row only when the tools fail; the
+    working fallback through an extra process is a note in Settings and `onboarding_checks`, not on this page).
   - Choose, What Follow-up may do on its own: With your agents (Send fixes to agents on their own, applied to every
     followed workspace; Ask agents to say what they need; Approve prompts for agents in Bypass or Full access, off on
     a fresh install, `trustBypassEnabled`; While a question is open) and In the background (Follow every workspace,
