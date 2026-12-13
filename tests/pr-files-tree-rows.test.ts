@@ -66,6 +66,7 @@ test("Files takes the pane's width; only the prose sections keep the reading wid
   assert.match(src, /anchors\?\.description\} collapsable=\{false\} style=\{\{ maxWidth: READING_MAX \}\}/);
   assert.match(src, /anchors\?\.conversation\} collapsable=\{false\} style=\{\{ maxWidth: READING_MAX \}\}/);
   assert.match(src, /<View ref=\{anchors\?\.files\} collapsable=\{false\}>/, "the Files section has no maxWidth");
+  assert.match(src, /\{reading \? <View key="reading"[^\n]*\n    <\/View>\n    \{files\}/, "Files sits under the facts and reading row, so the facts column never narrows it");
 });
 
 test("a folder chains into one row only when it holds one folder and nothing else", () => {
