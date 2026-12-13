@@ -175,6 +175,7 @@ still controls focus. `tests/move-testids.test.ts` pins the strings, every rende
 | `client/release-notes.tsx` | What's new and the notes list. Home's version marker is `VersionMark` in `client/updates.tsx`. |
 | `client/image-viewer.tsx` | The image viewer a notes screenshot or an attached image opens in (Paseo's SDK has none for plugins), in a `FullWindow`: dimmed, fitted to the window, never past the image's CSS width; closes on a click, Esc or the X. Its sizing is `fitImage` in `shared/image-fit.ts`. With `draw` (the PR pane's description images, `ImageCommentsContext`) it is also where a box is drawn to comment on: a crosshair, drag or B and the arrows, the caller's composer beside the box or docked on a phone, and a click on the image no longer closes it (invariant 386, [prs](prs.md)). |
 | `client/full-window.tsx` | `FullWindow`: every layer meant to cover the whole window (the image viewers, New's desktop dialog) opens in a Modal at the top of the page, never `position: fixed` inside its opener (`a-full-window-layer-covers-the-window`, AGENTS.md invariant 145). |
+| `client/layer.tsx` | `Layer`: the one react-native Modal in the client. While one is open it lets a focus move to anything outside every Follow-up layer go, so react-native-web's focus trap never fights a Paseo overlay's (the plugin approval sheet); `useHostOverlayClear` keeps setup and What's new from opening, or staying, over a host overlay (`our-layers-never-fight-the-host`, AGENTS.md invariant 431). |
 | `shared/notes-scrollbar.ts` | The notes' scrollbar style: always visible while they overflow (macOS hides overlay scrollbars otherwise), scoped to the notes' scroll container. |
 | `client/docked-pane.tsx`, `client/dock.ts` | `DockedPane`: a scrolling pane with a bar docked under it (Home's detail pane, the Assistant's pane, setup, Catch up's card). On a phone, while a field in the pane has focus or the keyboard is up, the dock drops its extras (`dockYields`), the pane stops above a keyboard that overlays the page (`keyboardOverlap`), and the focused field's primary form, the field with its Send marked `PRIMARY_FORM`, scrolls into view (`revealFocused`), again when the keyboard or the dock changes size. Native scrolls the focused input clear of the keyboard with room for its Send. Invariant `a-focused-field-and-its-send-stay-in-view`, `tests/dock-in-view.test.ts`. The dock is at most a share of the pane (`dockMaxHeight`: 60 %, 85 % while its own field has focus) and scrolls on its own when taller, so a question docked under its card (`CardScreen`, a card opened from a question on a phone) reaches its last option and Send; no dock caps its own height (invariant `a-docked-half-scrolls-on-its-own`, `tests/dock-scrolls.test.ts`, `--only split-scroll`). |
 | `client/field.tsx`, `client/keyboard.tsx` | The phone keyboard never covers the field you type in (invariant `the-keyboard-never-covers-a-field`). Paseo moves its own composer and positions fields in its sheets, but its app draws edge to edge, so a plugin's screens and panels get no room from the keyboard on iOS or Android. `Field` is the one text field (the SDK's `TextInput`, so sheets still position it) and reports focus to the nearest `KeyboardRoom`. Every surface (Home and the Assistant, the workspace view in the panel and its tab, every settings screen) and `DockedPane` is a `KeyboardRoom`: it reads the keyboard once for the whole client (`useKeyboard`: native `endCoordinates.screenY`, web the visual viewport), pads its bottom by what the keyboard covers of it (`roomOverlap`, so a host that already moved it leaves nothing), then brings the focused field into view: on the web `revealFocused`, on native `revealPlan` (`client/dock.ts`) scrolls the field's `ScrollView` (this file's, which knows its offset; a docked pane keeps room for Send) and lifts the room by what scrolling can't cover. Guarded by `tests/keyboard-field.test.ts`. |
@@ -610,7 +611,7 @@ it. Esc or ✕ closes it, and focus returns to the icon. There's no key binding,
 Every list that grows with use draws one page at a time (invariant `pr-scale-lists-batch-not-throw`, "every list
 pages"). One component, `client/paged-list.tsx`: `usePagedList` returns the rows to draw and the footer, and
 `PagedRows` is the same as an element, for a list inside a condition or a fold. Page math and copy are
-`shared/paged.ts` (`PAGE.size` 25 rows a page, `PAGE.preview` 5 folded).
+`shared/paged.ts` (`PAGE.size` 25 rows a page, `PAGE.preview` 5 folded; a fold that would hide 2 rows or fewer shows them all, `foldHides`, invariant 425). Headings in rich text step up in size (h1-h3, invariant 426).
 
 - **Folded**: a list with its own fold shows `preview` rows and "Show all N". **Opened**: one page and the pager:
   Show less on the left, then Previous, "26–50 of 312" (read as "Rows 26 to 50 of 312 …, page 2 of 13", a polite
@@ -1033,7 +1034,7 @@ and scrolls there, instead of drawing into host chrome. Action menus and popover
 
 ## Sidebar rows
 
-Follow-up adds up to four rows at the top of Paseo's sidebar (invariants 332 and 333; `client/sidebar-rows.tsx`,
+Follow-up adds up to four rows at the top of Paseo's sidebar (invariants 332, 333 and 429; `client/sidebar-rows.tsx`,
 `shared/sidebar-rows.ts`):
 
 | Row | Opens | Display field | Icon |
@@ -1063,5 +1064,11 @@ Follow-up adds up to four rows at the top of Paseo's sidebar (invariants 332 and
 - **The count shows once** (`countRow`): on Catch up while its row is on, else on Follow-up's. Both read the same Home
   counts (`useHomeCounts`, invariant 249), and so does the card's picture. With nothing to catch up on the Catch up row
   stays, without a count, and opens Catch up's "Nothing needs you" end.
+- **Follow-up's mark on its rows** (invariant 429, `client/sidebar-mark.tsx`): Catch up, Dispatch and Pull requests
+  draw through `OwnedSidebarRow`, which adds Follow-up's glyph (`FOLLOW_UP_ICON`), so they read as Follow-up's beside
+  Paseo's own rows. Follow-up's row needs none: its icon is the glyph. The mark is a faint 12 px glyph last in the
+  row's trailing slot, after any count or key, one column down the rows (a corner badge on each row's icon was tried and
+  dropped: at sidebar size it read as a scribble and its cut-out ring couldn't match hover or active). Settings'
+  picture of the sidebar draws the same mark.
 - **One row is lit at a time** (`followUpRowActive`): Catch up is Home's screen with `view: "catchup"`, so while the
   Catch up row is on that view lights Catch up's row only; with it off, Follow-up's row stays lit for Catch up.

@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Modal as RNModal, useWindowDimensions, View, type StyleProp, type ViewStyle } from "react-native";
+import { useWindowDimensions, View, type StyleProp, type ViewStyle } from "react-native";
 import { Icon, Modal, ScrollView } from "@getpaseo/plugin/client/ui";
 import { Pressable, Text } from "./text";
 import type { Theme } from "./kit";
 import { useReducedMotion } from "./motion";
+import { Layer } from "./layer";
 import { DockedPane } from "./docked-pane";
 import { dialogBodyMax } from "../shared/dialog-fit";
 
@@ -58,7 +59,7 @@ export function WideDialog({ theme, title, icon, open, onClose, width, footer, c
   const reduced = useReducedMotion();
   const close = useRef<View>(null);
   useEffect(() => { if (open) (close.current as unknown as { focus?: () => void } | null)?.focus?.(); }, [open]);
-  return <RNModal transparent visible={open} animationType={reduced ? "none" : "fade"} onRequestClose={onClose}>
+  return <Layer visible={open} animationType={reduced ? "none" : "fade"} onRequestClose={onClose}>
     <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, backgroundColor: "rgba(0,0,0,0.55)" }}>
       <Pressable accessible={false} focusable={false} importantForAccessibility="no" onPress={onClose} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} />
       <View role="dialog" aria-modal aria-label={title} style={{ width, maxHeight: "85%", flexShrink: 1, minHeight: 0, overflow: "hidden", backgroundColor: c.surface0, borderRadius: 12, borderWidth: 1, borderColor: c.surface2 }}>
@@ -73,5 +74,5 @@ export function WideDialog({ theme, title, icon, open, onClose, width, footer, c
         <View testID="dialog-footer">{footer}</View>
       </View>
     </View>
-  </RNModal>;
+  </Layer>;
 }
