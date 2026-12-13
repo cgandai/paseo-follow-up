@@ -52,7 +52,7 @@ export const TITLES: Record<OnboardingStep, string> = {
   setup: "Choose what Follow-up does",
 };
 
-export function Setup({ theme, compact, view, deps }: { theme: Theme; compact: boolean; view: OnboardingView; deps: SetupDeps }) {
+export function Setup({ theme, compact, view, deps, open = true }: { theme: Theme; compact: boolean; view: OnboardingView; deps: SetupDeps; open?: boolean }) {
   const c = theme.colors; const t = text(c);
   const act = useRpc(setOnboardingRpc); const cache = useQueryClient(); const toast = useToast();
   const [saved, setStep] = useState<OnboardingStep>(view.step);
@@ -107,15 +107,15 @@ export function Setup({ theme, compact, view, deps }: { theme: Theme; compact: b
     ...send.data?.state === "working" ? [{ icon: "Chrome", tone: "success" as const, line: "Send to Paseo paired: your PRs show their workspace in Chrome" }] : [],
   ];
   const whatsNewLink = deps.whatsNew && <FooterLink theme={theme} compact={compact} icon="Gift" title={compact ? "What's new" : `What's new in ${deps.whatsNew.version}`} onPress={deps.whatsNew.open} />;
-  if (ui.done) return <SetupShell theme={theme} compact={compact} open page={{ kind: "cover" }} onClose={closeDone} scrollRef={scroll}
+  if (ui.done) return <SetupShell theme={theme} compact={compact} open={open} page={{ kind: "cover" }} onClose={closeDone} scrollRef={scroll}
     footer={<>{whatsNewLink}<View style={{ flex: 1 }} /><Button theme={theme} compact={compact} grow={compact} kind="primary" title={compact ? "Done" : "Go to Home"} onPress={closeDone} /></>}>
     <StepFade key="done" style={{}}><DoneBody theme={theme} compact={compact} facts={facts} following={followed > 0} /></StepFade>
   </SetupShell>;
-  if (step === "intro") return <SetupShell theme={theme} compact={compact} open page={{ kind: "cover" }} onClose={closeUi} scrollRef={scroll}
+  if (step === "intro") return <SetupShell theme={theme} compact={compact} open={open} page={{ kind: "cover" }} onClose={closeUi} scrollRef={scroll}
     footer={<>{whatsNewLink}<View style={{ flex: 1 }} /><Button theme={theme} compact={compact} grow={compact} kind="primary" title={SETUP_TITLE} accessibilityHint="About two minutes. Nothing is sent on its own until you finish." onPress={() => go(steps[1])} /></>}>
     <StepFade key="intro" style={{}}><WelcomeBody theme={theme} compact={compact} name={deps.name ?? "Follow-up"} /></StepFade>
   </SetupShell>;
-  return <SetupShell theme={theme} compact={compact} open page={{ kind: "step", index, count: steps.length }} onClose={closeUi} scrollRef={scroll}
+  return <SetupShell theme={theme} compact={compact} open={open} page={{ kind: "step", index, count: steps.length }} onClose={closeUi} scrollRef={scroll}
     footer={<>
       {!compact && <FooterLink theme={theme} compact={compact} title="Skip setup" hint="Leaves setup. Every setting keeps its current value." onPress={skip} />}
       {compact && <IconButton theme={theme} compact icon="ChevronLeft" label="Back" onPress={() => go(steps[index - 1])} />}

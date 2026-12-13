@@ -1,0 +1,1 @@
+- Setup and What's new no longer freeze Paseo desktop when they open beside Paseo's plugin approval sheet or another Paseo dialog: they wait for it to close, and Follow-up's dialogs never pull focus back from Paseo's.
