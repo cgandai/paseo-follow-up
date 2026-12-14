@@ -117,7 +117,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Follow-up's usage page: its own model use by feature, the one cheaper setting per heavy line, Home's meter link, `usage_stats` | `shared/usage-stats.ts`, `client/usage-stats.tsx` | [usage](docs/usage.md) |
 | The workspace view (Home's pane, side panel, tab), its agent card and section hints; the reply box's `/` list; the new view (index and reader, beta) | `client/view-r.tsx`, `client/view-r-header.tsx`, `shared/view-r.ts`, `shared/overview-board.ts`, `shared/overview-waits.ts`, `client/send-hold.ts`, `shared/question-layout.ts`, `client/option-list.tsx`, `shared/option-rows.ts`, `client/panel.tsx`, `client/card-boundary.tsx`, `client/agent-card.tsx`, `client/agent-live.tsx`, `client/reply-box.tsx`, `client/hint.tsx`, `client/tab-showing.ts`, `shared/tab-showing.ts`, `shared/workspace-layout.ts`, `client/large.tsx`, `client/slash-commands.tsx`, `client/float-over.ts`, `shared/agent-commands.ts`, `server/agent-commands.ts` | [client](docs/client.md#the-workspace-view) |
 | The Chat section's body (steady height, read-back, Show more) and the reply box's draft (shared with the agent's composer) and growing height | `shared/turn-clamp.ts`, `client/composers.ts`, `shared/composer-text.ts`, `client/draft-text.ts`, `client/reply-draft.ts`, `shared/reply-draft.ts`, `client/grow.ts`, `shared/grow.ts` | [client](docs/client.md#chat-section), [client](docs/client.md#the-reply-draft) |
-| UI | `index.client.tsx`, `client/`, `client/fleet.ts` (one list over every host, invariant 356), `client/fleet-view.tsx` (the gate every list and count reads through, invariant 401), `shared/own-version.ts` (this copy's version, for the handoff), `client/question-title.tsx`, `shared/question-title.ts`, `client/kept.ts`, `client/last-known.ts`, `shared/last-known.ts`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/dialog-frame.tsx`, `shared/dialog-fit.ts`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `client/display-split.tsx`, `shared/split.ts`, `client/layout-notice.tsx`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/anywhere-actions.ts`, `client/key-badge.tsx`, `client/search-focus.ts`, `shared/search-focus.ts`, `client/layout-capture.ts`, `shared/send-shortcut.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts`, `shared/markdown.ts`, `client/text-image.tsx`, `client/full-window.tsx`, `client/layer.tsx`, `shared/line-hover.ts`, `client/line-hover.tsx`, `client/hover-within.ts`, `shared/hover-within.ts`, `client/current-row.tsx`, `shared/current-row.ts` | [client](docs/client.md), [images in agent text](docs/client.md#images-in-agent-text) |
+| UI | `index.client.tsx`, `client/`, `client/fleet.ts` (one list over every host, invariant 356), `client/fleet-view.tsx` (the gate every list and count reads through, invariant 401), `shared/own-version.ts` (this copy's version, for the handoff), `client/question-title.tsx`, `shared/question-title.ts`, `client/kept.ts`, `client/last-known.ts`, `shared/last-known.ts`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/one-shot.ts`, `shared/one-shot.ts` (one-shot route requests, invariant 452), `client/dialog-frame.tsx`, `shared/dialog-fit.ts`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `client/display-split.tsx`, `shared/split.ts`, `client/layout-notice.tsx`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/anywhere-actions.ts`, `client/key-badge.tsx`, `client/search-focus.ts`, `shared/search-focus.ts`, `client/layout-capture.ts`, `shared/send-shortcut.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts`, `shared/markdown.ts`, `client/text-image.tsx`, `client/full-window.tsx`, `client/layer.tsx`, `shared/line-hover.ts`, `client/line-hover.tsx`, `client/hover-within.ts`, `shared/hover-within.ts`, `client/current-row.tsx`, `shared/current-row.ts` | [client](docs/client.md), [images in agent text](docs/client.md#images-in-agent-text) |
 | Chat card for agents and workspaces an agent creates | `shared/created.ts`, `server/created-items.ts`, `client/created.tsx` | [client](docs/client.md#created-agent-and-workspace-cards) |
 | Chat cards for Follow-up's moments (a card shown, a question asked, a question asked in chat) and the frame every chat card shares | `shared/moments.ts`, `client/moments.tsx`, `client/timeline-card.tsx`, `client/view-at.ts` | [client](docs/client.md#follow-up-s-moments-in-the-chat) |
 | Pasted images in every field whose words reach an agent (caps, the store, who takes them, the one component) | `shared/images.ts`, `server/image-store.ts`, `server/image-support.ts`, `client/image-attach.tsx`, `client/unsent-images.ts` | [client](docs/client.md#pasted-images), [rpcs-and-tools](docs/rpcs-and-tools.md#pasted-images) |
@@ -2998,8 +2998,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    what Follow-up does on its own: Choose's two groups (invariant 435), each row one switch or choice with its cost.
    Every choice writes what Settings writes (`CHOICE_WRITES`: follow-settings, the display and questions documents,
    set-updates). Everything else stays in Settings with its default: models, AI priority, Dispatch, the Assistant,
-   Sources, Send to Paseo, the sidebar view, cards and the pill; the done page lists the ones worth turning on, each
-   opening its Settings spot. Auto-send still holds until setup ends, and acts only on what appears after it's on
+   Sources, cards and the pill; the done page lists the ones worth turning on, each opening its Settings spot. The
+   sidebar rows and Send to Paseo have setup pages of their own (invariant 451). Auto-send still holds until setup ends, and acts only on what appears after it's on
    (invariant 203). AI priority (`rankerEnabled`) and, since 2.9, trust bypass (`trustBypassEnabled`) start off on a
    fresh install and keep their value on an upgrade: unset reads the install kind, a saved value always wins.
    2026-12-03, the developer: "think what's also needed to be added in the setup of the plugin"; setup had seven
@@ -3204,10 +3204,10 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    "it's not clear where the answer is", and the new view had no Your questions at all. Guarded by
    `tests/question-answers.test.ts` and `tests/moment-cards.test.ts`.
 
-260. **Send to Paseo's setup says what is true** (`send-to-paseo-setup-says-what-is-true`). Setup's done page lists it
-   under "More you can turn on", opening Settings → Chats & display's "On pull requests": one card
+260. **Send to Paseo's setup says what is true** (`send-to-paseo-setup-says-what-is-true`). Setup's Send to Paseo page
+   (invariant 451) and Settings → Chats & display's "On pull requests" show the same card
    (`client/send-to-paseo.tsx`) saying what the PR page gives, Follow-up's own picture of it, and two steps, each
-   with its detected state (`shared/send-to-paseo.ts`, `server/send-to-paseo.ts`): the plugin from Paseo's plugin list
+   with its detected state and what to do next (`sendToPaseoNext`; `shared/send-to-paseo.ts`, `server/send-to-paseo.ts`): the plugin from Paseo's plugin list
    (absent, installing, off, running) and pairing from the plugin's own `send-to-paseo.summary` (unpaired, working).
    What couldn't be read is `unknown` or `checking`, never absent, and every read answers within `REPLY_MS` from a 10 s
    cache. Install is Paseo's own plugin install of `npm:send-to-paseo`, one click (or the command beside it), answering
@@ -3552,8 +3552,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    the peek closing over its own buttons. Guarded by `tests/hover-reveal.test.ts` (every Pressable `onHoverOut` left in
    the client is listed with why nothing it takes away can be under the pointer) and `tests/view-r-tab.test.ts`.
 
-289. **The sidebar step shows only where it helps** (`the-sidebar-step-shows-only-where-it-helps`). Setup's done-page row
-   "Follow-up as your sidebar" (under "More you can turn on", with a picture of where to pick it) shows only on a Paseo with sidebar views (Follow-up registered its view,
+289. **The sidebar step shows only where it helps** (`the-sidebar-step-shows-only-where-it-helps`). "Or make Follow-up
+   the whole sidebar" (in `SidebarSetup`, on setup's In your sidebar page and Settings → In the sidebar, with a picture
+   of where to pick it) shows only on a Paseo with sidebar views (Follow-up registered its view,
    `markSidebarViewOffered`) and only while Follow-up's view isn't on screen as the sidebar (`useSidebarViewActive`);
    one function decides it, `sidebarSetupShown` (`shared/sidebar-setup.ts`). It is optional and names the place in
    Paseo's own words with a picture of it: Paseo 0.19 gives plugins no way to switch the sidebar view or open Settings →
@@ -5118,8 +5119,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
 435. **Setup pages have one job each** (`setup-pages-one-job-each`). Setup is four pages: Welcome (what Follow-up is,
    what it adds to agents, chats and pull requests, how to undo it), Connect (what it needs: GitHub, GitLab, the agent
    providers, tools only when something is wrong), Choose (what it may do on its own: "With your agents" and "In the
-   background") and Done (what is now true, Try next, More you can turn on). The steps are `intro`, `connect` and
-   `choose` (`ONBOARDING_STEPS`); a step an older version saved (2.7-2.8's `setup`, every `LEGACY_STEPS` name) resumes
+   background"), In your sidebar and Send to Paseo (invariant 451), and Done (what is now true, Try next, More you can
+   turn on). The steps are `intro`, `connect`, `choose`, `sidebar` and `send` (`ONBOARDING_STEPS`); a step an older version saved (2.7-2.8's `setup`, every `LEGACY_STEPS` name) resumes
    on Connect. No setup page shows a model picker or a big-feature switch: those live in Settings, one tap from Done.
    Skip is on every screen size, phone included, and means "use the defaults"; Close (X) means "come back later".
    2026-12-13, the setup audit: one step mixed checks, chat switches, jobs with model pickers and four feature
@@ -5229,6 +5230,19 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    pane) each stack row puts its pill under the PR's title, which may take two lines; side by side, the pill cut titles
    to a few letters. A pager arrow that is disabled draws no focus ring. Guarded by `tests/prs-polish.test.ts` and
    `scripts/screenshots.mjs --only prs-polish`.
+452. **A one-shot route request acts once** (`one-shot-route-requests-act-once`). A request carried in a screen's route
+   (`new` opens Dispatch, `ask` focuses the Assistant's reply box, `next` relays "& next", `setup` reopens setup) acts
+   on the mount that first sees it and never again on that page: Home takes it through `useOneShot`/`takeOneShot`
+   (`client/one-shot.ts`) and every producer mints it with `newOneShot` (a time and a random part,
+   `shared/one-shot.ts`). Taken tokens are the page's (`globalThis`, mirrored in sessionStorage), not a module's: each
+   host's copy of Follow-up is its own module, and Paseo's host picker moves a route, params and all, to the other
+   host's copy. A token older than `ONE_SHOT_MS` never acts (a reload restoring an old route). A request no screen shows
+   within `NEVER_SHOWN_MS` is dropped (`requestExpired`, `client/host-slot.tsx`), so it never opens on whatever later
+   mounts that copy's Home. The class: an action read from route state on every mount, while Paseo mounts screens again
+   on its own (host picker, a host reconnecting, a plugin reload or update). 2026-12-14, a developer with two hosts
+   running Follow-up: clicking the Assistant opened Dispatch. Guarded by `tests/one-shot-route-requests.test.ts` (two
+   module copies, remounts, the expiry, and a scan of every producer and reader) and
+   `scripts/check-multi-host.mjs --repro dispatch`.
 
 ## Bugs
 
@@ -5413,3 +5427,16 @@ reconstruction is trusted only for verified append/backspace edits; paste, selec
    0.19's workspace descriptor sends no `activityAt`; 2026-12-06 renders: without it every signed-off workspace hid. Without that map (an older worker, or before the first read) the filter fails open and hides nothing (`HomeModel.activityKnown`, invariant 7); with it, a workspace with no known activity counts as old. A filtered list says what it hides in one line ("Active in the last week · 19 hidden", Show all);
    search ignores it. 2026-12-06, the developer (Q239): "give the option to change the filter for both the sidebar and
    homepage, and don't sync them, like the sorting." Guarded by `tests/active-filter.test.ts`.
+
+451. **Setup does it in place** (`setup-does-it-in-place`). What setup offers, it sets up on its own page rather than
+   linking to Settings: after Choose, In your sidebar (`SidebarSetup` in `client/sidebar-rows.tsx`: the sidebar picture
+   with a switch per Follow-up row, Paseo's reorder line, and on a Paseo with sidebar views the place to make Follow-up
+   the whole sidebar) and Send to Paseo (what it is, why, and what it installs, then `SendToPaseoCard`, each state
+   saying what's next through `sendToPaseoNext`). Both are the components Settings → Chats & display renders, defined
+   once; setup never copies them. The steps count 1 of 4 to 4 of 4, each saves as it changes, and moving on from Send
+   to Paseo without it installs nothing and says so (`SEND_SKIP_LINE`). Done's More you can turn on keeps Dispatch, the
+   Assistant and Sources; Send to Paseo appears on Done only as a fact once it works. Every choice has its agent tool
+   (`set_display` for the rows, `set_up_send_to_paseo`), and `set_onboarding` reaches both steps; older saved steps
+   still resume on Connect. 2026-12-14, the developer: "I want this to be actually in the setup, not just route to it in
+   the Finished page, also the send to paseo should have its own page properly". Guarded by `tests/setup-steps.test.ts`
+   and `scripts/screenshots.mjs --only setup-popup`.
