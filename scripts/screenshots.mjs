@@ -2415,6 +2415,11 @@ const PH_STATES = [
     steps: [rpc("follow.enroll", { goal: "One CSV import path" }),
       rpc("follow.ask-question", { title: "Wait for the webhook retries?", question: "https://github.com/example/app/pull/2210 changes the delivery queue this cleanup touches, and https://github.com/example/app/pull/2299 drops the old importer. Rebase on both, or go first?", options: [{ letter: "A", label: "Wait and rebase on both" }, { letter: "B", label: "Go first" }], recommend: "A" }),
       msg("Two open PRs touch the same code; one question for you.")] },
+  // The workspace that owns #2210 waits on a question: the Pull requests pane names it beside Open workspace.
+  { key: "ph-retries", title: "Webhook retry window", minute: 182, prompt: "Retry failed webhook deliveries with backoff.", flag: false,
+    steps: [rpc("follow.enroll", { goal: "Webhook retries with backoff" }), rpc("follow.register-pr", { repo: "example/app", number: 2210, stack: "Webhook retries" }),
+      rpc("follow.ask-question", { title: "Retry for 24 or 72 hours?", question: "Failed deliveries retry with backoff. Stop after 24 hours, or keep going for 72?" }),
+      msg("Opened example/app#2210; one question on the retry window.")] },
 ];
 
 /** own-repos only (own-repos-are-opt-in): a PR in a repository under the developer's GitHub login, beside an org's. */
@@ -4862,7 +4867,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
     if (name === "pr-sheet") await shoot("pr-sheet", DESKTOP, "dark", async page => {
       await openChat(page, "Billing retries", billing.prompt);
       await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
-      await page.getByRole("button", { name: /^Pull request 142: / }).first().click();
+      await page.getByRole("button", { name: /^Pull request #?142: / }).first().click();
       await page.getByText("Pull request #142").first().waitFor();
       await page.getByText(/check.*failed.*test/i).first().waitFor();
     });
@@ -7842,6 +7847,28 @@ async function prHoverShots({ shoot, call, out }) {
       results.push({ shot: `ph-sheet-phone-${theme}`, ok: await page.getByText("Pull request #2299", { exact: true }).filter({ visible: true }).count() > 0 });
     }, { noWide: true, mobile: true });
   }
+  // The PR's workspace waits on a question: the pane's line beside Open workspace, and a press opens it on Home.
+  const retries = PH_STATES[1];
+  const prsAt = key => `${ORIGIN.replace(/\/$/, "")}/h/${SERVER_ID}/plugin/follow-up/surface/prs?param.item=${encodeURIComponent(key)}&param.n=${Date.now()}`;
+  const waitingLine = page => visible(page.getByRole("link", { name: /^Waiting on you\. Question: Failed deliveries retry with backoff/ }));
+  const openWaiting = async (page, vp) => {
+    await page.setViewportSize(vp); await openHome(page); await homeRow(page, retries.title);
+    await page.goto(prsAt("example/app#2210")); await waitingLine(page).waitFor({ timeout: 60_000 }); await page.waitForTimeout(800);
+  };
+  for (const theme of ["light", "dark"]) for (const [label, vp] of [["1440", SIZES[0][1]], ["2560", SIZES[2][1]], ["phone", PHONE]]) {
+    await shot(`ph-waiting-${label}-${theme}`, vp, theme, async page => {
+      await openWaiting(page, vp);
+      const line = await waitingLine(page).boundingBox(), ws = await visible(page.getByRole("button", { name: "Open workspace" })).boundingBox().catch(() => null);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+      results.push({ shot: `ph-waiting-${label}-${theme}`, line, ws, ok: !!line && !overflow });
+    });
+  }
+  await shot("ph-waiting-opened-1440-light", SIZES[0][1], "light", async page => {
+    await openWaiting(page, SIZES[0][1]); await waitingLine(page).click();
+    const ok = await visible(page.getByText("Failed deliveries retry with backoff.", { exact: false })).waitFor({ timeout: 20_000 }).then(() => true, () => false);
+    await page.waitForTimeout(600);
+    results.push({ shot: "ph-waiting-opened-1440-light", ok });
+  });
   // Click timings (invariant 462): a press on a question's PR url opens its page; first paint is the page's head
   // (Back), loaded is the description. Cold: a fresh page and a PR whose detail nobody read yet; warm: the same press
   // again after Back.
@@ -15308,6 +15335,11 @@ async function prsUndoShots({ shoot, call }) {
   const bad = results.filter(r => !r.ok);
   if (bad.length) fail(`prs-undo: ${JSON.stringify(bad)}`);
 }
+/** pr-hover: #2210 as the fake gh reads it for the engine, so a workspace can own it (the pane's waiting line). */
+function prHoverPulls() {
+  const green = ["test", "lint"].map(name => ({ __typename: "CheckRun", name, status: "COMPLETED", conclusion: "SUCCESS" }));
+  return { 2210: { repo: "example/app", title: "Retry failed webhook deliveries with backoff", state: "OPEN", author: "dana-l", reviewers: ["ravi-k"], checks: green } };
+}
 /** prs-send-fix: #2201 as the fake gh reads it for the engine: changes requested, two open threads, green checks. */
 function prsSendFixPulls() {
   const green = ["test", "lint", "build"].map(name => ({ __typename: "CheckRun", name, status: "COMPLETED", conclusion: "SUCCESS" }));
@@ -18007,7 +18039,7 @@ try {
   }
   await fs.writeFile(join(root, "clock.cjs"), CLOCK_PRELOAD);
   await writePrImages(join(root, "pr-images"));
-  await fs.writeFile(join(home, "gh-fixture.json"), JSON.stringify({ ...pulls(), ...(only.includes("pr-scale") ? prScalePulls() : {}), ...(only.includes("pr-stats-settings") ? { _statsSearch: 1840 } : {}), ...(only.includes("prs-undo") ? prsUndoPulls() : {}), ...(only.includes("prs-send-fix") ? prsSendFixPulls() : {}) }));
+  await fs.writeFile(join(home, "gh-fixture.json"), JSON.stringify({ ...pulls(), ...(only.includes("pr-scale") ? prScalePulls() : {}), ...(only.includes("pr-stats-settings") ? { _statsSearch: 1840 } : {}), ...(only.includes("prs-undo") ? prsUndoPulls() : {}), ...(only.includes("prs-send-fix") ? prsSendFixPulls() : {}), ...(only.includes("pr-hover") ? prHoverPulls() : {}) }));
   if (only.includes("pr-stats-settings")) await seedPrStatsSettings(join(home, "plugin-data", "follow-up"));
   if (only.includes("pr-stats") || only.includes("pr-stats-header") || only.includes("prs") || only.includes("prs-keys") || only.includes("prs-menu") || only.includes("prs-sections") || only.includes("prs-undo") || only.includes("prs-send-fix") || only.includes("prs-markdown") || only.includes("prs-images") || only.includes("prs-links") || only.includes("prs-design") || only.includes("prs-pane-list") || only.includes("prs-polish") || only.includes("prs-facts") || only.includes("prs-review")) await seedPrStats(join(home, "plugin-data", "follow-up"));
   if (!variant || variant.gh) { await fs.writeFile(join(bin, "gh"), fakeGh(join(home, "gh-fixture.json"))); await fs.chmod(join(bin, "gh"), 0o700); }
