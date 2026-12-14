@@ -185,12 +185,14 @@ function useReportOutcomes() {
     return () => { stopped = true; watchers--; poke = null; if (timer) clearTimeout(timer); };
   }, []);
 }
-type Outcome = { state: "filed" | "link" | "cancelled" | "failed"; title: string; issueTitle: string | null; url: string | null; reason: string | null };
+type Outcome = { state: "filed" | "link" | "delivered" | "cancelled" | "failed"; title: string; issueTitle: string | null; url: string | null; reason: string | null; where?: string | null };
 /** One toast per outcome, in plain words; the link opens the issue. */
 export function outcomeToast(o: Outcome): { tone: "success" | "info" | "warning"; message: string; action: string | null } {
   const name = o.issueTitle || o.title;
   if (o.state === "filed") return { tone: "success", message: `Issue filed: ${name}`, action: o.url ? "Open issue" : null };
   if (o.state === "link") return { tone: "info", message: `Ready to file on GitHub: ${name}. No GitHub sign-in here, so it opens prefilled.`, action: o.url ? "Open on GitHub" : null };
+  // Reports to a workspace on this host (invariant 464): it became a private task there; nothing went to GitHub.
+  if (o.state === "delivered") return { tone: "success", message: `Sent to ${o.where ?? "your workspace"}: ${name}`, action: null };
   if (o.state === "cancelled") return { tone: "info", message: `Not filed: ${name}`, action: null };
   return { tone: "warning", message: `Couldn't file ${name}${o.reason ? `: ${o.reason}` : ""}`, action: null };
 }

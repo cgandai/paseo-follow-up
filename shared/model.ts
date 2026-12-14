@@ -155,6 +155,11 @@ export const obligationSchema = z.object({
   need: z.enum(["decision", "action"]).optional(),
   /** Background the task carries for whoever works it: Make a task from Your questions puts the question and its answer here. */
   note: z.string().max(2000).optional(),
+  /**
+   * A plugin report delivered to this workspace (Settings → General → Developer, invariants 464 and 465): the same
+   * bug's fingerprint (kind and title), the local file holding every occurrence's full record, and how many came in.
+   */
+  report: z.object({ fingerprint: z.string().max(64), file: z.string().max(4096), occurrences: z.number().int().positive(), lastAt: z.string() }).optional(),
   enable_follow_up: z.boolean().default(false), revision: z.number().int().nonnegative(),
   dependencyStage: z.enum(["merged", "deployed"]).optional(), category: z.enum(["follow_up", "pr_lifecycle"]).optional(),
   previousTitles: z.array(z.string()).optional(),
@@ -413,6 +418,11 @@ export const stateSchema = z.object({
   maxAutoSends: z.number().int().min(1).max(10).optional(),
   /** Workspaces whose auto-send the active-scope migration turned off; it turns back on when they become active. */
   autoSendsParked: z.array(idSchema).optional(),
+  /**
+   * Settings → General → Developer: the workspace on this host Follow-up's reports go to instead of GitHub issues
+   * (invariant 464). Absent: GitHub. A workspace no longer followed, or archived, reads as GitHub.
+   */
+  reportWorkspaceId: idSchema.optional(),
 });
 export type Snapshot = z.infer<typeof snapshotSchema>;
 export type Deployment = z.infer<typeof deploymentSchema>;

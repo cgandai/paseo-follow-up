@@ -124,7 +124,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Shared copy and errors, scale bounds, paged lists | `shared/presentation.ts`, `shared/errors.ts`, `shared/tool-result.ts`, `shared/tool-name.ts`, `shared/scale.ts`, `shared/paged.ts`, `shared/history.ts`, `shared/finished.ts`, `server/bounded-reply.ts`, `client/paged-list.tsx` | [client](docs/client.md) |
 | Each workspace's sidebar word as Paseo workspace metadata (`follow-up.state`) and the client's presence marker | `shared/workspace-state.ts`, `server/workspace-state.ts`, `client/workspace-state.ts` | [workspace-state](docs/workspace-state.md) |
 | Tests, checks and README screenshots | `tests/`, `scripts/`, `scripts/screenshots.mjs`, `scripts/graphql-vars.mjs`, `scripts/graphql-vars.d.mts`, `scripts/fixture-face.mjs` (invented faces the fake GitHub serves, invariant 393), `scripts/split-search-stub.mjs`, `scripts/split-search-stub.d.mts`, `button-visibility.test.mjs` | [testing](docs/testing.md) |
-| Report an issue (shared module, Follow-up's adapter, the sheet) | `server/report-issue/index.ts`, `server/report-issue/redact.ts`, `server/report-issue/render.ts`, `server/report-issue/github.ts`, `server/report-issue/diagnostics.ts`, `server/report-issue/session.ts`, `shared/report-issue-sheet/index.ts` (vendored from paseo-plugin-kit), `server/report-issue-adapter.ts`, `server/report-send.ts`, `shared/report-send.ts`, `client/report-issue.tsx`, `scripts/fake-github.d.mts` | [report-issue](docs/report-issue.md) |
+| Report an issue (shared module, Follow-up's adapter, the sheet) | `server/report-issue/index.ts`, `server/report-issue/redact.ts`, `server/report-issue/render.ts`, `server/report-issue/github.ts`, `server/report-issue/diagnostics.ts`, `server/report-issue/session.ts`, `shared/report-issue-sheet/index.ts` (vendored from paseo-plugin-kit), `server/report-issue-adapter.ts`, `server/report-send.ts`, `server/report-local.ts`, `shared/report-send.ts`, `client/report-issue.tsx`, `scripts/fake-github.d.mts` | [report-issue](docs/report-issue.md) |
 | Moving a workspace's Follow-up state to another host (the bundle, export, import, moved; the two-daemon check) | `shared/workspace-transfer.ts`, `scripts/check-transfer.mjs` | [workspaces](docs/workspaces.md#moving-to-another-host) |
 | Releases | `changes/`, `CHANGELOG.md`, `scripts/release-notes.mjs`, `scripts/publish-npm.mjs`, `scripts/release-body.mjs`, `scripts/backfill-release-notes.mjs`, `scripts/check-release-note.mjs`, `.github/workflows/` | [releasing](docs/releasing.md) |
 
@@ -417,7 +417,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
 11. **Reporting an issue costs no standing context and posts nothing without a yes**
    (`report-issue-costs-no-standing-context`, `report-issue-files-only-after-confirm`,
    `report-issue-never-carries-secrets`). `report_issue`'s description is one line of at most 150 chars; its procedure
-   comes back from the first call, and nothing is added to hooks or instructions. The dry run only reads; filing needs
+   comes back from the first call, and nothing is added to hooks or instructions but one sentence (report plugin bugs
+   with the plugin's report tool, never `gh issue create`; invariant 464). The dry run only reads; filing needs
    `confirm` with the plan id (and `screenshot_consent` when there are screenshots). Everything an issue carries goes
    through one Redactor. A report about one workspace files only its structure (invariant 154). The same report files once (invariant 165). A report session (invariant 263) files only after the developer's File it on the question card the dry run hands over. Guarded by `tests/report-issue.test.ts` and `tests/report-issue-redact.test.ts`
    ([docs/report-issue.md](docs/report-issue.md)).
@@ -5315,6 +5316,25 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    by the first sentence cut at 60 characters, not by AI as Paseo's New workspace names them. Guarded by
    `tests/workspace-names.test.ts` (Dispatch and start_workspace against a fake Paseo, a record saved before, and a scan
    of every create).
+
+464. **A report goes where the developer set it** (`report-goes-local-when-set`). Settings → General → Developer names
+   where Follow-up's reports go: GitHub issues, or a followed workspace on this host (`reportWorkspaceId`, read on every
+   `report_issue` call; `set_report_destination` for agents). With a workspace set, the report keeps its interview and
+   then becomes a private task there with a now trigger (`deliverLocalReport`, `server/report-local.ts`), sent to that
+   workspace's main agent at send time through the normal batch path, never to a fixed agent id; nothing goes to GitHub,
+   so there is no redaction or confirm, and the full record stays in `reports/local/`. The task's title and the message
+   say it is private: never copy its names, titles or numbers into public text. `destination: "github"` still files
+   publicly. A workspace no longer followed or archived reads as GitHub. Workspace agents get one sentence: report plugin
+   bugs with the plugin's report tool, never `gh issue create` (`REPORT_LINE`, `shared/agent-text.mjs`); the tool's own
+   procedure still comes only from its first call (invariant 11). 2026-12-14, the developer: their agents' Follow-up
+   reports should land in their own Follow-up dev workspace, not on GitHub. Guarded by
+   `tests/report-to-workspace.test.ts`.
+
+465. **The same bug is one task** (`a-repeat-report-adds-an-occurrence`). A report delivered to a workspace whose open
+   task already holds the same bug (the kit's fingerprint: the same kind and title, case and spacing aside) adds an
+   occurrence to that task: its file gets the new record and its note the count, and its revision stays, so its agent
+   gets no second message. A done or waived task's bug reported again is a new task. Guarded by
+   `tests/report-to-workspace.test.ts`.
 
 ## Bugs
 
