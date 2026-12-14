@@ -118,10 +118,10 @@ test("seen marks and sections are per host and survive a restart", async t => {
   await b.close();
 });
 
-test("a description's images pair with GitHub's signed links, and only signed hosts load", async t => {
+test("a description's images pair with GitHub's signed links and its camo proxy, and only GitHub's hosts load unasked", async t => {
   const body = "Before ![shot](https://github.com/user-attachments/assets/1111) and <img src=\"https://example.com/x.png\">";
   const html = '<p><img src="https://private-user-images.githubusercontent.com/1/a.png?jwt=x&amp;y=1"> <img src="https://camo.githubusercontent.com/zz"></p>';
-  assert.deepEqual(signedImages(body, html), { "https://github.com/user-attachments/assets/1111": "https://private-user-images.githubusercontent.com/1/a.png?jwt=x&y=1" });
+  assert.deepEqual(signedImages(body, html), { "https://github.com/user-attachments/assets/1111": "https://private-user-images.githubusercontent.com/1/a.png?jwt=x&y=1", "https://example.com/x.png": "https://camo.githubusercontent.com/zz" });
   assert.deepEqual(signedImages(body, '<img src="https://private-user-images.githubusercontent.com/1/a.png">'), {}, "counts differ: nothing is guessed");
   const dir = await tempDir(t, "pr-inbox-");
   const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0, 0, 0, 0, 0]);
