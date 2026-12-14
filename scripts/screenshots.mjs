@@ -11627,6 +11627,7 @@ async function reportLocalShots({ shoot: shootAny, call, seeded, cli }) {
     }
   };
   const SENDS = `sends it to ${destSpec.title} as a private task`;
+  const CHIP = "The report carries its full local view, titles and text included.";
   // 1. Settings → General → Developer: GitHub issues (the default), then the workspace (set as an agent would).
   await settings("github", "Reports become public issues");
   await actPlanned(call, reporter.agentId, "set_report_destination", { workspaceId: dest.workspaceId });
@@ -11734,7 +11735,8 @@ async function reportLocalShots({ shoot: shootAny, call, seeded, cli }) {
     const edit = `rl-sheet-edit-${device}-${theme}`;
     await shoot(edit, size, theme, async page => {
       await sheet(page, size); await page.getByLabel("Describe it").last().fill(LINE); await page.waitForTimeout(500);
-      await sideways(page, edit, size); await mark(edit, page, [[`then ${SENDS}.`]]);
+      await sideways(page, edit, size); await mark(edit, page, [[`then ${SENDS}.`], [CHIP]]);
+      console.log(edit, "chip", JSON.stringify(await page.evaluate(t => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) { if (!n.textContent.includes(t) || !n.parentElement?.getClientRects().length) continue; const el = n.parentElement, r = document.createRange(); r.selectNodeContents(n); const lines = new Set([...r.getClientRects()].map(b => Math.round(b.top))).size; return { lines, clipped: el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight, text: n.textContent }; } return null; }, CHIP)));
     });
   }
   for (const theme of ["light", "dark"]) for (const [device, size] of [["1440", DESKTOP], ["phone", PHONE]]) {
