@@ -53,7 +53,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["overview-v4", "question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "not-needed", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "gitlab", "restart", "view-r", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "approvals", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "sidebar-overlap", "read-pill", "chip-clip", "pointer-ask", "split-scroll", "subagents-idle", "prs", "prs-keys", "prs-gitlab", "day-message", "overseer-panel", "overseer-panel-rows", "overseer-setup", "usage-stats", "prs-menu", "prs-markdown", "prs-images", "prs-undo", "prs-reviewers", "prs-sections", "header-button", "prs-facts", "prs-instant", "pr-sheet-detail", "important", "sidebar-locate", "group-alike", "sidebar-rows", "sidebar-rows-empty", "show-wide", "prs-send-fix", "prs-review", "pr-stats-header", "prs-links", "sidebar-mark", "prs-design", "prs-files-tree", "prs-limit", "prs-pane-list", "prs-polish", "pane-width", "restack-waiting"];
+const REVIEW_SHOTS = ["overview-v4", "question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "not-needed", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "gitlab", "restart", "view-r", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "approvals", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "sidebar-overlap", "read-pill", "chip-clip", "pointer-ask", "split-scroll", "subagents-idle", "prs", "prs-keys", "prs-gitlab", "day-message", "overseer-panel", "overseer-panel-rows", "overseer-setup", "usage-stats", "prs-menu", "prs-markdown", "prs-images", "prs-undo", "prs-reviewers", "prs-sections", "header-button", "prs-facts", "prs-instant", "pr-sheet-detail", "important", "sidebar-locate", "group-alike", "sidebar-rows", "sidebar-rows-empty", "show-wide", "prs-send-fix", "prs-review", "pr-stats-header", "prs-links", "sidebar-mark", "prs-design", "prs-files-tree", "prs-limit", "prs-pane-list", "prs-polish", "pane-width", "restack-waiting", "pr-hover"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -2399,6 +2399,14 @@ const REVIEW_MODE_STATES = [
       msg("Opened example/app#246; checks are running.")] },
 ];
 
+/** pr-hover only (invariants 461, 462): a question naming one PR the Pull requests page lists (#2210) and one it doesn't (#2299). */
+const PH_STATES = [
+  { key: "ph-import", title: "CSV import cleanup", minute: 181, prompt: "Clean up the CSV import paths before the webhook work lands.", flag: false,
+    steps: [rpc("follow.enroll", { goal: "One CSV import path" }),
+      rpc("follow.ask-question", { title: "Wait for the webhook retries?", question: "https://github.com/example/app/pull/2210 changes the delivery queue this cleanup touches, and https://github.com/example/app/pull/2299 drops the old importer. Rebase on both, or go first?", options: [{ letter: "A", label: "Wait and rebase on both" }, { letter: "B", label: "Go first" }], recommend: "A" }),
+      msg("Two open PRs touch the same code; one question for you.")] },
+];
+
 /** own-repos only (own-repos-are-opt-in): a PR in a repository under the developer's GitHub login, beside an org's. */
 const OWN_REPOS_STATES = [
   { key: "or-notes", title: "Notes search", minute: 184, prompt: "Add full-text search to the notes app.", flag: false,
@@ -2616,11 +2624,11 @@ async function seed({ call, home }) {
     }
   }
   // review-mode: someone reviews example/app, so its PR without reviewers asks for them.
-  if (only.includes("review-mode") || only.includes("pr-link")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "ravi", name: "Ravi" }] });
+  if (only.includes("review-mode") || only.includes("pr-link") || only.includes("pr-hover")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "ravi", name: "Ravi" }] });
   // reviewers-click: Ravi and Mina review example/app, so each PR's row reads "Add reviewers to #N: Ravi and Mina".
   if (only.includes("group-alike")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "alice", name: "alice" }, { login: "bob", name: "bob" }] });
   if (only.includes("reviewers-click")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "ravi", name: "Ravi" }, { login: "mina", name: "Mina" }] });
-  const specs = [...(only.includes("sidebar-rows-empty") ? SR_EMPTY_STATES : []), ...WORKSPACES.filter(w => !only.includes("sidebar-rows-empty")).filter(w => !only.includes("pr-now") || ["audit", "billing"].includes(w.key)).filter(w => !(argv.includes("--rename-fixup-review") || only.includes("local-titles")) || ["audit", "billing"].includes(w.key)), ...(only.includes("needs-you-states") || only.includes("panel-folds") || only.includes("tasks-view") || only.includes("not-needed") || only.includes("own-answer") || only.includes("optimistic-answers") || (only.includes("keyboard-room") || only.includes("enter-send")) || only.includes("more-context") || only.includes("dismiss") || only.includes("instant-remove") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") || only.includes("tasks-waiting") || PASTE_LIKE(only) ? NEEDS_YOU_STATES : []), ...(only.includes("done-brief") ? DONE_BRIEF : []), ...(only.includes("replied-open") ? RO_STATES : []), ...(only.includes("closed-settled") ? CLOSED_SETTLED_STATES : []), ...(only.includes("pick-notes") || only.includes("optimistic-answers") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") ? PICK_NOTES : []), ...(only.includes("review-mode") || only.includes("pr-link") ? REVIEW_MODE_STATES : []), ...(only.includes("sending") ? SENDING_STATES : []), ...(only.includes("merge-click") || only.includes("dismiss") || only.includes("instant-remove") ? MERGE_CLICK_STATES : []), ...(only.includes("reviewers-click") ? REVIEWERS_CLICK_STATES : []), ...(only.includes("pr-scale") ? PR_SCALE_STATES : []), ...(only.includes("batch-churn") ? BATCH_CHURN_STATES : []), ...(only.includes("scheduled-tasks") ? SCHEDULED_STATES : []), ...(only.includes("paged-lists") ? PAGED_STATES : []), ...(only.includes("now-line") || only.includes("spinner-phase") ? NOW_LINE_STATES : []), ...(only.includes("peek") ? PEEK_STATES : []), ...(only.includes("steps-md") ? STEPS_MD_STATES : []), ...(only.includes("chat-images") ? CHAT_IMG_STATES : []), ...(only.includes("chat-section") ? RS_STATES : []), ...(only.includes("pr-now") ? PR_NOW_STATES : []), ...(only.includes("question-links") ? QL_STATES : []), ...(only.includes("chip-clip") ? CC_STATES : []), ...(only.includes("pointer-ask") ? PTR_STATES : []), ...(only.includes("split-scroll") ? SPLIT_STATES : []), ...(only.includes("progress") ? PROGRESS_STATES : []), ...(only.includes("question-block") ? QB_STATES : []), ...(only.includes("needs-you-chips") ? NYC_STATES : []), ...(only.includes("question-hover") ? [...NYC_STATES, ...QH_STATES] : []), ...(only.includes("cards") ? CARD_STATES : only.includes("instant-remove") || only.includes("feature-switches") ? CARD_STATES.slice(0, 1) : []), ...(only.includes("agent-card") ? AC_STATES : []), ...(only.includes("md-list") ? MD_LIST_STATES : []), ...(only.includes("who-merges") ? WHO_MERGES_STATES : []), ...(only.includes("prs-send-fix") ? SF_STATES : []), ...(only.includes("gitlab") || only.includes("prs-gitlab") ? GL_STATES : []), ...(only.includes("view-r") ? R_STATES : []), ...(only.includes("overview-v4") ? [...V4_STATES, R_STATES[0]] : []), ...(only.includes("view-r-resources") && !only.includes("view-r") ? [R_STATES[0]] : []), ...(only.includes("view-r-panel") ? RP_STATES : []), ...(only.includes("subagents-idle") ? SI_STATES : []), ...((only.includes("running-needs") || only.includes("working-filter")) ? RUNNING_NEEDS_STATES : []), ...(only.includes("one-row") ? ONE_ROW_STATES : []), ...(only.includes("restack-waiting") ? RESTACK_WAIT_STATES : []), ...(only.includes("read-pill") ? READ_PILL_STATES : []), ...(only.includes("needs-you-rows") ? [R_STATES[0], ...NEEDS_YOU_ROWS_STATES] : []), ...(only.includes("person-part") ? PERSON_PART_STATES : []), ...(only.includes("group-alike") ? GROUP_ALIKE_STATES : []), ...(only.includes("question-number") ? QN_STATES : []), ...(only.includes("question-layout") ? QL_LAYOUT_STATES : []), ...(only.includes("phone-answer") ? PA_STATES : []), ...(only.includes("task-ask") ? TASK_ASK_STATES : []), ...(only.includes("own-repos") ? [...REVIEW_MODE_STATES, ...OWN_REPOS_STATES] : []), ...(only.includes("attention") ? ATTENTION_STATES : []), ...(only.includes("approvals") ? APPROVAL_STATES : []), ...(only.includes("done-check") ? DONE_CHECK_STATES : []), ...(only.includes("stale-rows") ? STALE_ROWS_STATES : []), ...(argv.includes("--report-sheet-review") && !argv.includes("--report-sheet-before") ? REPORT_STATES : []), ...(only.includes("updates") ? [...UPDATES_STATES, ...UPDATES_SCENARIOS, ...UPDATES_VOLUME] : [])];
+  const specs = [...(only.includes("sidebar-rows-empty") ? SR_EMPTY_STATES : []), ...WORKSPACES.filter(w => !only.includes("sidebar-rows-empty")).filter(w => !only.includes("pr-now") || ["audit", "billing"].includes(w.key)).filter(w => !(argv.includes("--rename-fixup-review") || only.includes("local-titles")) || ["audit", "billing"].includes(w.key)), ...(only.includes("needs-you-states") || only.includes("panel-folds") || only.includes("tasks-view") || only.includes("not-needed") || only.includes("own-answer") || only.includes("optimistic-answers") || (only.includes("keyboard-room") || only.includes("enter-send")) || only.includes("more-context") || only.includes("dismiss") || only.includes("instant-remove") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") || only.includes("tasks-waiting") || PASTE_LIKE(only) ? NEEDS_YOU_STATES : []), ...(only.includes("done-brief") ? DONE_BRIEF : []), ...(only.includes("replied-open") ? RO_STATES : []), ...(only.includes("closed-settled") ? CLOSED_SETTLED_STATES : []), ...(only.includes("pick-notes") || only.includes("optimistic-answers") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") ? PICK_NOTES : []), ...(only.includes("review-mode") || only.includes("pr-link") || only.includes("pr-hover") ? REVIEW_MODE_STATES : []), ...(only.includes("pr-hover") ? PH_STATES : []), ...(only.includes("sending") ? SENDING_STATES : []), ...(only.includes("merge-click") || only.includes("dismiss") || only.includes("instant-remove") ? MERGE_CLICK_STATES : []), ...(only.includes("reviewers-click") ? REVIEWERS_CLICK_STATES : []), ...(only.includes("pr-scale") ? PR_SCALE_STATES : []), ...(only.includes("batch-churn") ? BATCH_CHURN_STATES : []), ...(only.includes("scheduled-tasks") ? SCHEDULED_STATES : []), ...(only.includes("paged-lists") ? PAGED_STATES : []), ...(only.includes("now-line") || only.includes("spinner-phase") ? NOW_LINE_STATES : []), ...(only.includes("peek") ? PEEK_STATES : []), ...(only.includes("steps-md") ? STEPS_MD_STATES : []), ...(only.includes("chat-images") ? CHAT_IMG_STATES : []), ...(only.includes("chat-section") ? RS_STATES : []), ...(only.includes("pr-now") ? PR_NOW_STATES : []), ...(only.includes("question-links") ? QL_STATES : []), ...(only.includes("chip-clip") ? CC_STATES : []), ...(only.includes("pointer-ask") ? PTR_STATES : []), ...(only.includes("split-scroll") ? SPLIT_STATES : []), ...(only.includes("progress") ? PROGRESS_STATES : []), ...(only.includes("question-block") ? QB_STATES : []), ...(only.includes("needs-you-chips") ? NYC_STATES : []), ...(only.includes("question-hover") ? [...NYC_STATES, ...QH_STATES] : []), ...(only.includes("cards") ? CARD_STATES : only.includes("instant-remove") || only.includes("feature-switches") ? CARD_STATES.slice(0, 1) : []), ...(only.includes("agent-card") ? AC_STATES : []), ...(only.includes("md-list") ? MD_LIST_STATES : []), ...(only.includes("who-merges") ? WHO_MERGES_STATES : []), ...(only.includes("prs-send-fix") ? SF_STATES : []), ...(only.includes("gitlab") || only.includes("prs-gitlab") ? GL_STATES : []), ...(only.includes("view-r") ? R_STATES : []), ...(only.includes("overview-v4") ? [...V4_STATES, R_STATES[0]] : []), ...(only.includes("view-r-resources") && !only.includes("view-r") ? [R_STATES[0]] : []), ...(only.includes("view-r-panel") ? RP_STATES : []), ...(only.includes("subagents-idle") ? SI_STATES : []), ...((only.includes("running-needs") || only.includes("working-filter")) ? RUNNING_NEEDS_STATES : []), ...(only.includes("one-row") ? ONE_ROW_STATES : []), ...(only.includes("restack-waiting") ? RESTACK_WAIT_STATES : []), ...(only.includes("read-pill") ? READ_PILL_STATES : []), ...(only.includes("needs-you-rows") ? [R_STATES[0], ...NEEDS_YOU_ROWS_STATES] : []), ...(only.includes("person-part") ? PERSON_PART_STATES : []), ...(only.includes("group-alike") ? GROUP_ALIKE_STATES : []), ...(only.includes("question-number") ? QN_STATES : []), ...(only.includes("question-layout") ? QL_LAYOUT_STATES : []), ...(only.includes("phone-answer") ? PA_STATES : []), ...(only.includes("task-ask") ? TASK_ASK_STATES : []), ...(only.includes("own-repos") ? [...REVIEW_MODE_STATES, ...OWN_REPOS_STATES] : []), ...(only.includes("attention") ? ATTENTION_STATES : []), ...(only.includes("approvals") ? APPROVAL_STATES : []), ...(only.includes("done-check") ? DONE_CHECK_STATES : []), ...(only.includes("stale-rows") ? STALE_ROWS_STATES : []), ...(argv.includes("--report-sheet-review") && !argv.includes("--report-sheet-before") ? REPORT_STATES : []), ...(only.includes("updates") ? [...UPDATES_STATES, ...UPDATES_SCENARIOS, ...UPDATES_VOLUME] : [])];
   // running-needs draws its five rows alone.
   if ((only.includes("running-needs") || only.includes("working-filter"))) specs.splice(0, specs.length, ...specs.filter(w => RUNNING_NEEDS_STATES.includes(w)));
   if (only.includes("one-row")) specs.splice(0, specs.length, ...specs.filter(w => ONE_ROW_STATES.includes(w)));
@@ -5196,6 +5204,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("question-number")) await qnShots({ shoot, call, seeded, home, cli });
   if (only.includes("deploy-check")) await deployCheckShots({ shoot, call });
   if (only.includes("pr-link")) await prLinkShots({ shoot, billing });
+  if (only.includes("pr-hover")) await prHoverShots({ shoot, call, cli, out });
   if (only.includes("merge-click")) await mergeClickShots({ shoot, billing });
   if (only.includes("closed-settled")) await closedSettledShots({ shoot });
   if (only.includes("reviewers-click")) await reviewersClickShots({ shoot });
@@ -7737,6 +7746,124 @@ async function prLinkShots({ shoot, billing }) {
     });
     await shoot(`pl-${r.key}-home-phone-${theme}`, PHONE, theme, async page => { await openHome(page); await page.setViewportSize(PHONE); await openHomeRow(page, r.title); await settle(page); });
   }
+}
+
+/**
+ * pr-hover (invariants 461, 462): a PR link's preview on hover (a Needs-you card's Open pull request, Home's row chip,
+ * a question's PR urls), its long description scrolled, text selected in it, flipped above a link near the bottom, the
+ * phone's long-press sheet; then a press opening the PR's page (listed and unlisted), timed from the click to the first
+ * paint and to the loaded description, cold and warm. Sizes: panel, phone, 1440, 1920, 2560; light and dark. Writes
+ * pr-hover.json (each shot's preview box, overflow, and the timings).
+ */
+async function prHoverShots({ shoot, call, out }) {
+  const results = [];
+  // The capture moves the pointer away and blurs focus before its picture; a preview needs both kept.
+  const shot = (n, vp, t, d) => shoot(n, vp, t, async page => { page.keepPointer = true; page.keepFocus = true; await d(page); }, { noWide: true });
+  const view = await call("follow.pr-inbox", { fresh: true, wait: true });
+  for (const p of view.prs ?? []) await call("follow.pr-seen", { key: `${p.repo}#${p.number}`, updatedAt: p.updatedAt });
+  const audit = REVIEW_MODE_STATES[0], imp = PH_STATES[0];
+  const visible = l => l.filter({ visible: true }).first();
+  const preview = page => visible(page.locator('[data-follow-pr-preview]'));
+  const facts = async (page, shot) => {
+    const box = await preview(page).boundingBox().catch(() => null);
+    const vw = page.viewportSize();
+    const r = await page.evaluate(() => ({ overflow: document.documentElement.scrollWidth > window.innerWidth, err: /Couldn't read|Something went wrong/.test(document.body.innerText) }));
+    const inside = !!box && box.x >= 0 && box.y >= 0 && box.x + box.width <= vw.width + 1 && box.y + box.height <= vw.height + 1;
+    results.push({ shot, box, inside, ...r, ok: !!box && inside && !r.overflow && !r.err });
+  };
+  // Off the link first, a beat for the pane to settle, then onto it (a second try if a re-render ate the first enter).
+  const hover = async (page, link) => { await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur()); for (let i = 0; i < 4; i++) { await page.mouse.move(2, 2); await page.waitForTimeout(700); if (!await link.scrollIntoViewIfNeeded().then(() => link.hover()).then(() => true, () => false)) continue; if (await preview(page).waitFor({ timeout: 4000 }).then(() => true, () => false)) break; } await preview(page).waitFor({ timeout: 2000 }); await page.getByText(/^(A short change|Moves the|Webhook deliveries)/).filter({ visible: true }).first().waitFor({ timeout: 30_000 }).catch(() => {}); await page.waitForTimeout(500); };
+  const cardLink = page => visible(page.getByRole("link", { name: "Open pull request #246" }));
+  const homeAudit = async (page, vp) => { await page.setViewportSize(vp); await openHome(page); const row = await homeRow(page, `${audit.title}. Add reviewers`); await row.getByText(audit.title, { exact: true }).first().click(); await cardLink(page).waitFor({ timeout: 60_000 }); };
+  const panelAudit = async (page, vp) => { await page.setViewportSize(vp); await openChat(page, audit.title, audit.prompt); await page.getByRole("button", { name: "Follow-up", exact: true }).last().click(); await cardLink(page).waitFor({ timeout: 60_000 }); };
+  const SIZES = [["1440", { width: 1440, height: 900 }], ["1920", { width: 1920, height: 1080 }], ["2560", { width: 2560, height: 1440 }]];
+  for (const theme of ["light", "dark"]) {
+    // Needs you card's link: Home's detail pane at each desktop size, the workspace panel, and the phone's sheet.
+    for (const [label, vp] of SIZES) await shot(`ph-card-${label}-${theme}`, vp, theme, async page => { await homeAudit(page, vp); await hover(page, cardLink(page)); await facts(page, `ph-card-${label}-${theme}`);
+      results.at(-1).align = await preview(page).evaluate(root => { const el = [...root.querySelectorAll("*")].find(n => n.childElementCount === 0 && /^3 passed$/.test(n.textContent ?? "")); const out = []; for (let n = el; n; n = n.parentElement) out.push(`${n.tagName}${n.getAttribute("role") ? `[${n.getAttribute("role")}]` : ""}:${getComputedStyle(n).textAlign}:${n.style.textAlign || "-"}`); return out.slice(0, 30); }).catch(e => String(e));
+      // A fact's value sits beside its label: the browser centres a <button>'s text outside the app root (pr-link.tsx resetButtons).
+      results.at(-1).ok &&= Array.isArray(results.at(-1).align) && /^SPAN:start/.test(results.at(-1).align[0] ?? ""); });
+    await shot(`ph-card-panel-${theme}`, { width: 1280, height: 900 }, theme, async page => { await panelAudit(page, { width: 1280, height: 900 }); await hover(page, cardLink(page)); await facts(page, `ph-card-panel-${theme}`); });
+    // Home's row: the PR chip on the list row.
+    await shot(`ph-row-1440-${theme}`, SIZES[0][1], theme, async page => {
+      await page.setViewportSize(SIZES[0][1]); await openHome(page);
+      // Webhook signing's review row carries its PR's link chip, "Open #170" (shared/row-chips.ts openpr).
+      const chip = visible(page.getByText("Open #170", { exact: true }));
+      await chip.waitFor({ timeout: 60_000 }); await hover(page, chip); await facts(page, `ph-row-1440-${theme}`);
+    });
+    // A question's PR url (listed #2210, long description): scrolled inside, then a line selected.
+    const qLink = (page, n) => visible(page.locator(`a[href="https://github.com/example/app/pull/${n}"]`));
+    const homeImport = async (page, vp) => { await page.setViewportSize(vp); await openHome(page); await openHomeRow(page, imp.title); await qLink(page, 2210).waitFor({ timeout: 60_000 }); };
+    await shot(`ph-scrolled-1440-${theme}`, SIZES[0][1], theme, async page => {
+      await homeImport(page, SIZES[0][1]); await hover(page, qLink(page, 2210));
+      const box = await preview(page).boundingBox(); await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.7); await page.mouse.wheel(0, 600); await page.waitForTimeout(600);
+      await facts(page, `ph-scrolled-1440-${theme}`);
+      results.at(-1).scrolled = await preview(page).evaluate(el => [...el.querySelectorAll("*")].some(n => n.scrollTop > 0));
+    });
+    await shot(`ph-selected-1440-${theme}`, SIZES[0][1], theme, async page => {
+      await homeImport(page, SIZES[0][1]); await hover(page, qLink(page, 2210));
+      const line = visible(preview(page).getByText(/^Webhook deliveries that fail/));
+      const b = await line.boundingBox(); await page.mouse.move(b.x + 2, b.y + b.height / 2); await page.mouse.down(); await page.mouse.move(b.x + Math.min(b.width, 360), b.y + b.height / 2, { steps: 8 }); await page.mouse.up(); await page.waitForTimeout(400);
+      await facts(page, `ph-selected-1440-${theme}`);
+      results.at(-1).selection = await page.evaluate(() => String(window.getSelection())); results.at(-1).ok &&= results.at(-1).selection.length > 10;
+    });
+    // Flipped: the link near the window's bottom edge, so the preview opens above it.
+    await shot(`ph-flipped-1440-${theme}`, { width: 1440, height: 640 }, theme, async page => {
+      await homeImport(page, { width: 1440, height: 640 });
+      const link = qLink(page, 2299);
+      // No scroll: at 640 high the question's second link sits ~170 px above the edge, less than the preview needs below.
+      await page.waitForTimeout(300); await hover(page, link); await page.waitForTimeout(700);
+      await facts(page, `ph-flipped-1440-${theme}`);
+      const lb = await link.boundingBox(), pb = await preview(page).boundingBox(); results.at(-1).above = !!pb && !!lb && pb.y + pb.height <= lb.y + 1;
+    });
+    // Phone: a long press opens the preview as a sheet.
+    await shoot(`ph-sheet-phone-${theme}`, PHONE, theme, async page => {
+      page.keepPointer = true; page.keepFocus = true;
+      await homeImport(page, PHONE); await page.waitForTimeout(600);
+      const link = qLink(page, 2299); await link.scrollIntoViewIfNeeded(); const b = await link.boundingBox();
+      // A held touch (the phone browser has no hover): touchstart, 800 ms, touchend.
+      const cdp = await page.context().newCDPSession(page);
+      const at = [{ x: Math.round(b.x + Math.min(40, b.width / 2)), y: Math.round(b.y + b.height / 2) }];
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at }); await page.waitForTimeout(800);
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await page.getByText("Drop the legacy CSV importer").filter({ visible: true }).first().waitFor({ timeout: 15_000 }); await page.waitForTimeout(1500);
+      results.push({ shot: `ph-sheet-phone-${theme}`, ok: await page.getByText("Pull request #2299", { exact: true }).filter({ visible: true }).count() > 0 });
+    }, { noWide: true, mobile: true });
+  }
+  // Click timings (invariant 462): a press on a question's PR url opens its page; first paint is the page's head
+  // (Back), loaded is the description. Cold: a fresh page and a PR whose detail nobody read yet; warm: the same press
+  // again after Back.
+  const timings = [];
+  const time = async (page, n, kind) => {
+    const t0 = Date.now();
+    await qLink(page, n).click();
+    const first = await visible(page.getByRole("button", { name: /^Back/ })).waitFor({ timeout: 20_000 }).then(() => Date.now() - t0, () => null);
+    const fallbackSeen = { v: false };
+    const loaded = await visible(page.getByText(/^(Moves the CSV importer|Webhook deliveries that fail)/)).waitFor({ timeout: 30_000 }).then(() => Date.now() - t0, () => null);
+    timings.push({ pr: n, kind, firstPaintMs: first, loadedMs: loaded, fallbackSeen: fallbackSeen.v });
+  };
+  const qLink = (page, n) => visible(page.locator(`a[href="https://github.com/example/app/pull/${n}"]`));
+  await shot("ph-click-page-1440-light", { width: 1440, height: 900 }, "light", async page => {
+    await page.setViewportSize({ width: 1440, height: 900 }); await openHome(page); await openHomeRow(page, imp.title); await qLink(page, 2299).waitFor({ timeout: 60_000 });
+    await time(page, 2299, "cold, unlisted");
+    await page.waitForTimeout(600);
+    await visible(page.getByRole("button", { name: /^Back/ })).click(); await qLink(page, 2299).waitFor({ timeout: 20_000 });
+    results.push({ shot: "ph-back", ok: await page.getByText(imp.title).filter({ visible: true }).count() > 0 });
+    await time(page, 2299, "warm, unlisted");
+    await page.waitForTimeout(600);
+    await visible(page.getByRole("button", { name: /^Back/ })).click(); await qLink(page, 2210).waitFor({ timeout: 20_000 });
+    await time(page, 2210, "cold, listed");
+    await visible(page.getByRole("button", { name: /^Back/ })).click(); await qLink(page, 2210).waitFor({ timeout: 20_000 });
+    await time(page, 2210, "warm, listed");
+    await page.waitForTimeout(800);
+  });
+  await shot("ph-click-page-phone-dark", PHONE, "dark", async page => {
+    await page.setViewportSize(PHONE); await openHome(page); await openHomeRow(page, imp.title); await qLink(page, 2299).waitFor({ timeout: 60_000 });
+    await qLink(page, 2299).click(); await visible(page.getByText(/^Moves the CSV importer/)).waitFor({ timeout: 30_000 }); await page.waitForTimeout(600);
+  });
+  await fs.writeFile(join(out, "pr-hover.json"), JSON.stringify({ results, timings }, null, 2));
+  const bad = results.filter(r => !r.ok);
+  if (bad.length) console.error(`pr-hover: ${JSON.stringify(bad)}`);
 }
 
 /**
@@ -13158,11 +13285,28 @@ function prsDetailReply(number) {
   const body = prsBody(number);
   const html = number === 2210 || number === 2205 ? `<p>…</p><img src="https://private-user-images.githubusercontent.com/1/${id}.png?jwt=fixture-signed" alt="${number === 2210 ? "Delivery log with retries" : "Plan queries per request, before and after"}">` : "<p>A short change.</p>";
   const files = PRS_FILES.get(number) ?? [];
-  return { data: { repository: { pullRequest: { body, bodyHTML: html, headRefOid: `7d1e${number}a`, viewerDidAuthor: number === 142 || undefined, reviewThreads: prsThreads(number), submitted: prsSubmitted(number), ...prsFacts(number),
+  return { data: { repository: { pullRequest: { ...prsRowFields(number), body, bodyHTML: html, headRefOid: `7d1e${number}a`, viewerDidAuthor: number === 142 || undefined, reviewThreads: prsThreads(number), submitted: prsSubmitted(number), ...prsFacts(number),
     files: { totalCount: files.length, pageInfo: { hasNextPage: false, endCursor: null }, nodes: files.map(([path, changeType, additions, deletions]) => ({ path, changeType, additions, deletions })) } } } } };
 }
+/**
+ * The list row a PR's detail read carries (invariant 462): the search's own node, its commits as `rowCommits`; a PR the
+ * page doesn't list (pr-hover's #246 and #2299) gets an invented one on the same shape.
+ */
+const PRS_UNLISTED = { 170: ["Sign outgoing webhook payloads", "kai-dev", "Kai Doe"], 246: ["Export the audit log as CSV", "kai-dev", "Kai Doe"], 2299: ["Drop the legacy CSV importer", "omar-s", "Omar Saleh"] };
+function prsRowFields(number) {
+  const known = PRS_KNOWN.get(`PR_example/app#${number}`);
+  const extra = PRS_UNLISTED[number];
+  const base = known ?? (extra && [...PRS_KNOWN.values()].find(n => n.state === "OPEN"));
+  if (!base) return {};
+  const node = known ? base : { ...base, number, id: `PR_example/app#${number}`, title: extra[0], url: `https://github.com/example/app/pull/${number}`, author: { login: extra[1], name: extra[2] },
+    headRefName: `${extra[1]}/change-${number}`, headRefOid: `7d1e${number}a`, reviewRequests: { nodes: [] }, latestReviews: { nodes: [] }, reviewDecision: "REVIEW_REQUIRED", mergeStateStatus: "BLOCKED", labels: { nodes: [] } };
+  return { ...node, rowCommits: node.commits };
+}
+const PRS_BODY_LONG = (number) => [`Moves the ${number === 246 ? "audit log export" : "CSV importer"} onto the shared job runner.`, "", "## What changes", "",
+  ...Array.from({ length: 14 }, (_, i) => `- Step ${i + 1}: a line that keeps the description long enough to scroll inside the preview.`), "", "## Testing", "", "Ran the suite twice on a copy of staging."].join("\n");
 function prsBody(number) {
   const id = `5c1f0e2a-${number}`;
+  if (PRS_UNLISTED[number] && only.includes("pr-hover")) return PRS_BODY_LONG(number);
   return number === 2205 ? PRS_MARKDOWN_BODY : number === 142 ? PR_SHEET_BODY : number === 2210
     ? `Webhook deliveries that fail now retry with backoff: 1 min, 5 min, then every 30 min for a day.\n\n## What changes\n\n- A failed delivery goes to the retry queue instead of the dead-letter table.\n- The delivery log shows each attempt and its status.\n- \`WEBHOOK_RETRY_MAX\` caps the attempts (default 12).\n\n![Delivery log with retries](https://github.com/user-attachments/assets/${id})\n\n## Testing\n\nRan the suite and replayed 40 failed deliveries from staging.`
     : `A short change. See the commits for details.`;
@@ -17672,7 +17816,7 @@ try {
     // overseer-setup: the day's GitHub read (review-requested:@me, as the active account) answers, with nothing asked.
     ...(only.includes("overseer-setup") ? { active: "fixture-example", handle: ({ path }) => path.startsWith("search/issues") ? { status: 200, body: { total_count: 0, items: [] } } : path === "user" ? { status: 200, body: { login: "alice-example" } } : null } : {}),
     ...(only.includes("prs-instant") ? { handle: prsSlowHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}),
-    ...(only.includes("prs") || only.includes("pr-stats-header") || only.includes("prs-keys") || only.includes("prs-menu") || only.includes("prs-sections") || only.includes("prs-undo") || only.includes("prs-send-fix") || only.includes("prs-markdown") || only.includes("prs-images") || only.includes("prs-links") || only.includes("prs-design") || only.includes("prs-pane-list") || only.includes("prs-polish") || only.includes("prs-facts") || only.includes("prs-review") || only.includes("prs-reviewers") || only.includes("prs-gitlab") || only.includes("pr-sheet-detail") || only.includes("prs-limit") || only.includes("prs-files-tree") ? { handle: prsHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}) });
+    ...(only.includes("prs") || only.includes("pr-stats-header") || only.includes("prs-keys") || only.includes("prs-menu") || only.includes("prs-sections") || only.includes("prs-undo") || only.includes("prs-send-fix") || only.includes("prs-markdown") || only.includes("prs-images") || only.includes("prs-links") || only.includes("prs-design") || only.includes("prs-pane-list") || only.includes("prs-polish") || only.includes("prs-facts") || only.includes("prs-review") || only.includes("prs-reviewers") || only.includes("prs-gitlab") || only.includes("pr-sheet-detail") || only.includes("prs-limit") || only.includes("prs-files-tree") || only.includes("pr-hover") ? { handle: prsHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}) });
   if (variant?.gh) await fs.writeFile(join(root, "gh-auth"), `#!/bin/sh\n[ "$1" = auth ] && [ "$2" = token ] && echo fixture-token-example && exit 0\nexit 1\n`);
   // No mcpproxy for a stranger: harnessEnv's stub, which exits like a missing tool. overseer-setup: a teammate's host,
   // where mcpproxy isn't installed at all (ENOENT, below), so the agent reader is the host and the invite shows.

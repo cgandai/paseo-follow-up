@@ -18,10 +18,10 @@ import { Field } from "./field";
 import { useKept } from "./kept";
 import { useAvatar } from "./face";
 import {
-  ago, bodyMarkdown, conversation, conversationCount, REVIEW_STATE_WORDS, type SubmittedReview, initials, threadRefusal, threadWhere, fileName, patchLines, patchGutter, gutterDigits, hangingIndent, PATCH_LINES,
+  age, ago, bodyMarkdown, conversation, conversationCount, REVIEW_STATE_WORDS, type SubmittedReview, initials, threadRefusal, threadWhere, fileName, patchLines, patchGutter, gutterDigits, hangingIndent, PATCH_LINES,
   canAddReviewers, checksInOrder, checksUrl, checksWords, foldedFacts, issueRef, reviewerName, paneFacts,
   type BatchKind, type FoldedFact, type Outcome, type PrCheck, type PrIssue, type Row, type Tone,
-  type PrDetail, type PrFile, type PatchLine, type Reviewer, type ReviewThread, type ThreadAction,
+  type InboxPr, type PrDetail, type PrFile, type PatchLine, type Reviewer, type ReviewThread, type ThreadAction,
   issueStateWord, issueTone, limitLine, mergeWhenReadyShown, reviewerStateWord,
 } from "../shared/pr-inbox";
 import { fileTotals, type PrSubject } from "../shared/pr-subject";
@@ -594,6 +594,8 @@ export type FactsCtx = DetailCtx & {
   picking: string | null; setPicking: (key: string | null) => void;
   pickReviewers: (key: string, reviewers: { login: string; name: string | null }[], remember: boolean) => void;
   refresh: () => void; refreshing: boolean;
+  /** The hover preview (invariant 461): the facts as words, without the switch, the picker or Refresh (those are the page's). */
+  readOnly?: boolean;
 };
 
 /**
@@ -628,6 +630,18 @@ export function SmallButton({ theme, compact, title, onPress, kind = "secondary"
   </Pressable>;
 }
 
+/**
+ * A PR's title and the line under it (author, branches, files and lines, age): the Pull requests pane's head and the
+ * hover preview's (invariant 461), one component. `p` absent (a closed PR, which has no list row): its title alone.
+ */
+export function PrHeadline({ theme, compact, p, title, now }: { theme: Theme; compact: boolean; p: InboxPr | null; title: string; now: number }) {
+  const c = theme.colors; const t = text(c, compact);
+  return <>
+    <Text selectable accessibilityRole="header" style={compact ? t.title : t.headline}>{p?.title ?? title}</Text>
+    {p && <Text selectable numberOfLines={2} style={t.meta}>{`${p.author.name} · ${p.headRef} → ${p.baseRef} · `}{p.files + p.additions + p.deletions > 0 && <>{`${p.files} files · `}<Text style={{ color: c.statusSuccess }}>{`+${p.additions}`}</Text>{" "}<Text style={{ color: c.statusDanger }}>{`−${p.deletions}`}</Text>{" · "}</>}{age(p, now)}</Text>}
+  </>;
+}
+
 /** The pane's facts (invariant 376). Status reads the row's three glyphs in the same words as their hover tips (paneFacts). */
 export function Facts({ ctx, row, state, compact, folded, detail }: { ctx: FactsCtx; row: Row; state: { text: string; tone: Tone }; compact: boolean; folded: boolean; detail: PrDetail | undefined }) {
   const { theme } = ctx; const c = theme.colors; const t = text(c, compact);
@@ -637,7 +651,7 @@ export function Facts({ ctx, row, state, compact, folded, detail }: { ctx: Facts
   // reviewers… from the row menu opens Reviewers, where the picker is.
   const [opened, setOpened] = useKept<string | null>(`prs:${row.key}:fact`, null);
   const showing = (id: string) => opened === id || (id === "reviewers" && ctx.picking === row.key);
-  const canAuto = mergeWhenReadyShown(row);
+  const canAuto = !ctx.readOnly && mergeWhenReadyShown(row);
   const statusLines = glyphs.length > 0 && <View style={{ gap: compact ? 4 : 2 }}>
     {glyphs.map(g => <View key={g.what} style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: compact ? 32 : 24 }}>
       <Icon name={GLYPH_ICON[g.kind] ?? "Minus"} size={13} color={g.kind === "none" ? c.foregroundMuted : toneInk(c, g.tone)} />
@@ -676,7 +690,7 @@ export function Facts({ ctx, row, state, compact, folded, detail }: { ctx: Facts
       {canAuto && <View style={{ alignSelf: "flex-start" }}><Switch theme={theme} label="Merge when ready" value={p.autoMerge} onChange={on => ctx.act(on ? "auto_merge" : "auto_merge_off", [row.key])} hint={`${changeNoun([p.repo]).site} merges it once checks and reviews pass.`} /></View>}
     </Block>
     {blocks.checks && <Block theme={theme} label="Checks">{blocks.checks}</Block>}
-    <Block theme={theme} label="Reviewers" action={<IconButton theme={theme} compact={compact} icon="RefreshCw" label={`Read ${changeNoun([p.repo]).site} again`} tooltip spinning={ctx.refreshing} disabled={ctx.refreshing} onPress={ctx.refresh} />}>{blocks.reviewers}</Block>
+    <Block theme={theme} label="Reviewers" action={ctx.readOnly ? undefined : <IconButton theme={theme} compact={compact} icon="RefreshCw" label={`Read ${changeNoun([p.repo]).site} again`} tooltip spinning={ctx.refreshing} disabled={ctx.refreshing} onPress={ctx.refresh} />}>{blocks.reviewers}</Block>
     <DetailFacts ctx={ctx} detail={detail} />
     {!!p.labels?.length && <Block theme={theme} label="Labels">
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>{p.labels.map(l => <View key={l} style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, borderWidth: 1, borderColor: c.border }}><Text style={{ color: c.foreground, fontSize: 12 }}>{l}</Text></View>)}</View>
@@ -746,8 +760,8 @@ function ReviewersFacts({ ctx, row, detail, compact, folded }: { ctx: FactsCtx; 
     {picking && <ReviewerPicker key={row.key} repo={p.repo} author={p.author.login} theme={theme} compact={compact} busy={ctx.outcomes[row.key]?.phase === "running"}
       onCancel={() => ctx.setPicking(null)} onRequest={(picked, remember) => ctx.pickReviewers(row.key, picked, remember)} />}
     {!picking && <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-      {canAddReviewers(row) && <SmallButton theme={theme} compact={compact} title="Add" icon="UserPlus" kind="secondary" disabled={ctx.outcomes[row.key]?.phase === "running"} onPress={() => ctx.setPicking(row.key)} />}
-      {folded && <SmallButton theme={theme} compact={compact} title="Refresh" icon="RefreshCw" kind="secondary" spinning={ctx.refreshing} disabled={ctx.refreshing} onPress={ctx.refresh} />}
+      {!ctx.readOnly && canAddReviewers(row) && <SmallButton theme={theme} compact={compact} title="Add" icon="UserPlus" kind="secondary" disabled={ctx.outcomes[row.key]?.phase === "running"} onPress={() => ctx.setPicking(row.key)} />}
+      {folded && !ctx.readOnly && <SmallButton theme={theme} compact={compact} title="Refresh" icon="RefreshCw" kind="secondary" spinning={ctx.refreshing} disabled={ctx.refreshing} onPress={ctx.refresh} />}
     </View>}
   </View>;
 }

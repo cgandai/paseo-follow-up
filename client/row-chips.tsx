@@ -7,6 +7,7 @@
  * row below never slides under the pointer (a-clicked-row-holds-its-place). Read uses the inbox's own Undo bar;
  * Open PR is a link.
  */
+import { PrHover, pressLink } from "./pr-link";
 import { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { View } from "react-native";
 import { useRoutedRpc as useRpc } from "./fleet";
@@ -76,7 +77,7 @@ export function useRowChipActions(inbox: InboxStore | null, open: (s: ChipRow) =
   const act = useCallback((s: ChipRow, chip: RowChip) => {
     const r = s.chips; if (!r) return;
     if (chip.kind === "read") { open(s); return; }
-    if (chip.kind === "openpr") { openLinkQuietly(chip.url, { workspaceId: s.workspaceId }); return; }
+    if (chip.kind === "openpr") { pressLink(chip.url, () => openLinkQuietly(chip.url, { workspaceId: s.workspaceId })); return; }
     const k = heldKey(s);
     if (held.get(k)?.state === "holding") return;
     const undone = () => setHeld(k, null);
@@ -279,7 +280,9 @@ export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, ancho
       </Pressable>;
       // A wrapped line starts where the fit says (the last option keeps Read company), not where flex happens to break.
       const card = own && chip.kind === "pick" && hover && !touch ? <ChipCard key={`card${i}`} chip={chip} els={own} beside={anchor ? besideRef.current : undefined} theme={theme} /> : null;
-      return [...(brk ? [<View key={`brk${i}`} style={{ flexBasis: "100%", height: 0 }} />] : []), el, ...(card ? [card] : [])];
+      // The row's PR chip previews its PR on hover (invariant 461); its press opens the PR's page (onChip, pressLink).
+      const shown = chip.kind === "openpr" ? <PrHover key={i} url={chip.url} browser={() => openLinkQuietly(chip.url, { workspaceId: s.workspaceId })} style={{ flexShrink: 0, ...(max && !whole ? { maxWidth: max } : {}) }}>{el}</PrHover> : el;
+      return [...(brk ? [<View key={`brk${i}`} style={{ flexBasis: "100%", height: 0 }} />] : []), shown, ...(card ? [card] : [])];
     })}
   </View>;
 });
