@@ -3222,6 +3222,8 @@ async function openSettingsAt(page, category, vp = page.viewportSize()) {
 }
 /** The sidebar shot's window: every group of the fixture fits, down to Quiet, and the chat beside it lays out whole. */
 const SIDEBAR = { width: 960, height: 1060 };
+/** Setup's sizes (Tom's screens, up to 2560): a phone, the side panel's 860, 1440, 1920 and 2560. */
+const SETUP_SIZES = [["phone", PHONE], ["panel", { width: 860, height: 1000 }], ["1440", DESKTOP], ["1920", { width: 1920, height: 1080 }], ["2560", { width: 2560, height: 1440 }]];
 /**
  * The phone detail pane scrolls under a dock pinned to the bottom. Where the dock's top edge cuts a bordered block (an
  * option card, a button), the shot shows a sliver of it above the dock. Scroll the pane just enough that the cut block
@@ -17391,19 +17393,21 @@ try {
     // Under reduced motion (the context's) StepFade shows the page at once, so there is no fade to wait out.
     await page.getByText("Welcome to Follow-up").first().waitFor();
   });
-  // setup-popup (invariant 435): setup's popup on this fresh install, every page: Welcome, Connect, Choose (top and
-  // end), Close and Done (top and end), on a phone (390x844), a narrow window (the side panel's 960), 1440, 1920 and
-  // 2560, light and dark.
+  // setup-popup (invariants 435, 451): setup's popup on this fresh install, every page: Welcome, Connect, Choose (top and
+  // end), In your sidebar, Send to Paseo (not installed here; send-setup shoots its other states), Close and Done (top
+  // and end), on a phone (390x844), a narrow window (the side panel, 860), 1440, 1920 and 2560, light and dark.
   if (only.includes("setup-popup")) {
     // Closed before done: once setup is finished, Set up again closed half way goes back to finished (invariant 244).
-    const frames = [["welcome", null], ["connect", "connect"], ["choose", "choose"], ["choose-end", "choose"], ["closed", "connect"], ["done", "choose"], ["done-end", "choose"]];
-    const sizes = [["phone", PHONE], ["panel", SIDEBAR], ["1440", DESKTOP], ["1920", { width: 1920, height: 1080 }], ["2560", { width: 2560, height: 1440 }]];
+    const frames = [["welcome", null], ["connect", "connect"], ["choose", "choose"], ["choose-end", "choose"], ["sidebar", "sidebar"], ["send", "send"], ["closed", "connect"], ["done", "send"], ["done-end", "send"]];
+    const sizes = SETUP_SIZES;
     const pick = process.env.SETUP_POPUP_SIZES?.split(",");
     const only_frames = process.env.SETUP_POPUP_FRAMES?.split(",");
     for (const [frame, step] of frames.filter(([f]) => !only_frames || only_frames.includes(f))) for (const [device, vp] of sizes.filter(([d]) => !pick || pick.includes(d))) for (const theme of ["light", "dark"]) {
       await shoot(`setup-popup-${frame}-${device}-${theme}`, vp, theme, async page => {
         await call("follow.set-onboarding", { action: "restart" });
         if (step) await call("follow.set-onboarding", { action: "step", step });
+        // The context opens at the 1440 desktop: the panel and wide sizes take theirs before Home loads.
+        if (vp.width >= 768 && vp.width !== DESKTOP.width) await page.setViewportSize(vp);
         await openHome(page, { keepDialogs: true });
         if (vp.width < 768) await page.setViewportSize(vp);
         if (frame === "welcome") await page.getByText("Welcome to Follow-up").first().waitFor();
@@ -17413,20 +17417,22 @@ try {
         // Close: the popup goes away and Home keeps its one Finish setup line.
         if (frame === "closed") { await page.getByLabel("Set up Follow-up").filter({ visible: true }).first().getByRole("button", { name: "Close", exact: true }).click(); await page.getByRole("button", { name: "Finish setup" }).filter({ visible: true }).first().waitFor(); }
         if (frame.startsWith("done")) { await page.getByRole("button", { name: "Finish" }).filter({ visible: true }).click(); await page.getByText("You're set up").first().waitFor(); }
-        if (frame === "done-end") { await page.getByText("More you can turn on").filter({ visible: true }).last().waitFor(); await scrollStepToEnd(page, "Send to Paseo"); }
+        if (frame === "sidebar") { await page.getByLabel("Preview of the sidebar").filter({ visible: true }).first().waitFor(); await page.waitForTimeout(600); }
+        if (frame === "send") { await page.getByText("Not installed", { exact: false }).filter({ visible: true }).first().waitFor({ timeout: 30000 }); await page.waitForTimeout(1200); }
+        if (frame === "done-end") { await page.getByText("More you can turn on").filter({ visible: true }).last().waitFor(); await scrollStepToEnd(page, "Sources"); }
         await page.waitForTimeout(700);
       });
     }
     await call("follow.set-onboarding", { action: "restart" });
   }
-  // sidebar-setup (invariant 289, the-sidebar-step-shows-only-where-it-helps): the done page's "Follow-up as your sidebar".
+  // sidebar-setup (invariants 289, 451): setup's In your sidebar page with "Or make Follow-up the whole sidebar".
   // First its picture, Paseo's Settings → Sidebar with Follow-up picked, cropped to the Sidebar view section at 2x
   // (follow-up-sidebar-setup-<theme>.png, copied to docs/screenshots for the raw URL the step loads). Then the step
   // with Paseo's default sidebar, desktop and 390x844, light and dark (the picture served from the fresh crop), and a
   // check that the group is gone once Follow-up is the sidebar.
   if (only.includes("sidebar-setup")) {
     const { SIDEBAR_SETUP_IMAGE } = await tsImport("../shared/sidebar-setup.ts", import.meta.url);
-    const GROUP = "Follow-up as your sidebar";
+    const GROUP = "Or make Follow-up the whole sidebar";
     const pick = async page => {
       await page.goto(`${ORIGIN}/settings/sidebar`);
       await page.getByText("Default view", { exact: true }).first().click();
@@ -17450,12 +17456,11 @@ try {
     const serve = async page => { for (const theme of ["light", "dark"]) await page.route(SIDEBAR_SETUP_IMAGE[theme], route => route.fulfill({ path: join(out, `follow-up-sidebar-setup-${theme}.png`), contentType: "image/png" })); };
     const inSetup = async (page, vp) => {
       await call("follow.set-onboarding", { action: "restart" });
-      await call("follow.set-onboarding", { action: "step", step: "choose" });
+      await call("follow.set-onboarding", { action: "step", step: "sidebar" });
       await openHome(page, { keepDialogs: true });
       if (vp.width < 768) await page.setViewportSize(vp);
       await page.getByRole("progressbar").first().waitFor();
-      await page.getByRole("button", { name: "Finish" }).filter({ visible: true }).click();
-      await page.getByText("More you can turn on").filter({ visible: true }).first().waitFor();
+      await page.getByText("In your sidebar", { exact: true }).filter({ visible: true }).first().waitFor();
     };
     for (const [device, vp] of [["desktop", DESKTOP], ["phone", PHONE]]) for (const theme of ["light", "dark"]) {
       await shoot(`sidebar-setup-${device}-${theme}`, vp, theme, async page => {
@@ -17463,9 +17468,7 @@ try {
         await inSetup(page, vp);
         const group = page.getByText(GROUP, { exact: true }).filter({ visible: true }).first();
         await group.waitFor({ timeout: 30000 });
-        // The row opens the picture of where to pick it in Paseo.
-        await group.click();
-        await page.getByText("In Paseo, pick it in", { exact: false }).filter({ visible: true }).first().waitFor();
+        await page.getByText("Only Paseo can switch it", { exact: false }).filter({ visible: true }).first().waitFor();
         await page.waitForTimeout(800);
         await group.evaluate(el => el.scrollIntoView({ block: "center" }));
         await page.waitForTimeout(300);
@@ -17479,7 +17482,7 @@ try {
       await pick(page);
       await inSetup(page, DESKTOP);
       await page.getByTestId("plugin-sidebar-view").first().waitFor({ timeout: 60000 });
-      await page.getByText("More you can turn on", { exact: true }).filter({ visible: true }).first().waitFor({ timeout: 30000 });
+      await page.getByText("In your sidebar", { exact: true }).filter({ visible: true }).first().waitFor({ timeout: 30000 });
       if (await page.getByText(GROUP, { exact: true }).filter({ visible: true }).count()) throw new Error("sidebar-setup: the group shows while Follow-up is the sidebar");
       log("sidebar-setup: hidden while Follow-up is the sidebar");
     });
@@ -17494,15 +17497,14 @@ try {
     const words = { absent: "Not installed", unpaired: "Installed. Not paired with Chrome yet", working: "Working: paired with Chrome", off: "Installed, turned off in Paseo" };
     // The card re-renders while it polls: a locator found a moment ago can be detached, so retry the scroll.
     const settle = async (loc, fn) => { for (let i = 0; ; i++) { try { return await fn(loc()); } catch (e) { if (i >= 5 || !/not attached|detached/i.test(String(e))) throw e; await new Promise(r => setTimeout(r, 300)); } } };
-    // Setup's done page lists it under More you can turn on (invariant 260); its row opens the Settings section.
+    // Setup's own Send to Paseo page (invariant 451): the same card, set up in place.
     const inSetup = async (page, vp) => {
       await call("follow.set-onboarding", { action: "restart" });
-      await call("follow.set-onboarding", { action: "step", step: "choose" });
+      await call("follow.set-onboarding", { action: "step", step: "send" });
+      if (vp.width >= 768 && vp.width !== DESKTOP.width) await page.setViewportSize(vp);
       await openHome(page, { keepDialogs: true });
       if (vp.width < 768) await page.setViewportSize(vp);
       await page.getByRole("progressbar").first().waitFor();
-      await page.getByRole("button", { name: "Finish" }).filter({ visible: true }).click();
-      await settle(() => page.getByRole("button", { name: "Send to Paseo" }).filter({ visible: true }).first(), l => l.scrollIntoViewIfNeeded());
     };
     const inSettings = async (page, vp) => {
       // Open at desktop size, then narrow: the phone layout keeps the tab it opened on.
@@ -17512,30 +17514,26 @@ try {
     };
     const stage = async state => {
       await call("follow.send-to-paseo", { fresh: true });
-      for (const [device, vp] of [["desktop", DESKTOP], ["phone", PHONE]]) for (const theme of ["light", "dark"]) for (const [where, go] of [["settings", inSettings]]) {
+      const places = [...[["desktop", DESKTOP], ["phone", PHONE]].map(([d, vp]) => ["settings", inSettings, d, vp]), ...SETUP_SIZES.map(([d, vp]) => ["setup", inSetup, d, vp])];
+      for (const [where, go, device, vp] of places) for (const theme of ["light", "dark"]) {
         await shoot(`send-setup-${state}-${where}-${device}-${theme}`, vp, theme, async page => {
           await go(page, vp);
           await page.getByText(words[state], { exact: false }).filter({ visible: true }).first().waitFor({ timeout: 30000 });
           // The card's picture loads from GitHub: give it a moment, never fail the shot on it.
           await page.waitForTimeout(1500);
           // The status line in the middle of the frame: card above and the steps below it.
-          await settle(() => page.getByText(words[state], { exact: false }).filter({ visible: true }).first(), l => l.evaluate(el => el.scrollIntoView({ block: "center" })));
+          // In setup, scroll only the step's own scroller (scrollIntoView would move Paseo's phone sheet off the page).
+          await settle(() => page.getByText(words[state], { exact: false }).filter({ visible: true }).first(), l => where === "setup" ? l.evaluate(el => {
+            let box = el.parentElement;
+            while (box && !(box.scrollHeight > box.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+            if (box) box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 3;
+          }) : l.evaluate(el => el.scrollIntoView({ block: "center" })));
           await page.waitForTimeout(300);
         });
       }
     };
     await fs.writeFile(stubFile, JSON.stringify({ state: "running", paired: false }));
-    for (const [device, vp] of [["desktop", DESKTOP], ["phone", PHONE]]) for (const theme of ["light", "dark"]) await shoot(`send-setup-done-${device}-${theme}`, vp, theme, async page => {
-      await inSetup(page, vp);
-      await page.waitForTimeout(600);
-    });
-    // The done page's row leads to the card in Settings → Chats & display.
-    await shoot("send-setup-done-opens-settings-desktop-light", DESKTOP, "light", async page => {
-      await inSetup(page, DESKTOP);
-      await page.getByRole("button", { name: "Send to Paseo" }).filter({ visible: true }).first().click();
-      await settle(() => page.getByText("On pull requests", { exact: true }).filter({ visible: true }).first(), l => l.scrollIntoViewIfNeeded());
-      await page.waitForTimeout(800);
-    });
+    // Done names it only once it works (invariant 451): shot after the working stage below.
     await stage("absent");
     // The one-click Install, clicked: Paseo installs the stub and the card reads it back on its own.
     await shoot("send-setup-installed-settings-desktop-light", DESKTOP, "light", async page => {
@@ -17550,6 +17548,13 @@ try {
     await stage("unpaired");
     await fs.writeFile(stubFile, JSON.stringify({ state: "running", paired: true }));
     await stage("working");
+    for (const [device, vp] of SETUP_SIZES) for (const theme of ["light", "dark"]) await shoot(`send-setup-done-working-${device}-${theme}`, vp, theme, async page => {
+      await inSetup(page, vp);
+      await page.getByText(words.working, { exact: false }).filter({ visible: true }).first().waitFor({ timeout: 30000 });
+      await page.getByRole("button", { name: "Finish" }).filter({ visible: true }).click();
+      await page.getByText("You're set up").first().waitFor();
+      await page.waitForTimeout(700);
+    });
     await cli("plugin", "disable", "send-to-paseo");
     await stage("off");
     await call("follow.set-onboarding", { action: "restart" });

@@ -2998,8 +2998,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    what Follow-up does on its own: Choose's two groups (invariant 435), each row one switch or choice with its cost.
    Every choice writes what Settings writes (`CHOICE_WRITES`: follow-settings, the display and questions documents,
    set-updates). Everything else stays in Settings with its default: models, AI priority, Dispatch, the Assistant,
-   Sources, Send to Paseo, the sidebar view, cards and the pill; the done page lists the ones worth turning on, each
-   opening its Settings spot. Auto-send still holds until setup ends, and acts only on what appears after it's on
+   Sources, cards and the pill; the done page lists the ones worth turning on, each opening its Settings spot. The
+   sidebar rows and Send to Paseo have setup pages of their own (invariant 451). Auto-send still holds until setup ends, and acts only on what appears after it's on
    (invariant 203). AI priority (`rankerEnabled`) and, since 2.9, trust bypass (`trustBypassEnabled`) start off on a
    fresh install and keep their value on an upgrade: unset reads the install kind, a saved value always wins.
    2026-12-03, the developer: "think what's also needed to be added in the setup of the plugin"; setup had seven
@@ -3204,10 +3204,10 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    "it's not clear where the answer is", and the new view had no Your questions at all. Guarded by
    `tests/question-answers.test.ts` and `tests/moment-cards.test.ts`.
 
-260. **Send to Paseo's setup says what is true** (`send-to-paseo-setup-says-what-is-true`). Setup's done page lists it
-   under "More you can turn on", opening Settings → Chats & display's "On pull requests": one card
+260. **Send to Paseo's setup says what is true** (`send-to-paseo-setup-says-what-is-true`). Setup's Send to Paseo page
+   (invariant 451) and Settings → Chats & display's "On pull requests" show the same card
    (`client/send-to-paseo.tsx`) saying what the PR page gives, Follow-up's own picture of it, and two steps, each
-   with its detected state (`shared/send-to-paseo.ts`, `server/send-to-paseo.ts`): the plugin from Paseo's plugin list
+   with its detected state and what to do next (`sendToPaseoNext`; `shared/send-to-paseo.ts`, `server/send-to-paseo.ts`): the plugin from Paseo's plugin list
    (absent, installing, off, running) and pairing from the plugin's own `send-to-paseo.summary` (unpaired, working).
    What couldn't be read is `unknown` or `checking`, never absent, and every read answers within `REPLY_MS` from a 10 s
    cache. Install is Paseo's own plugin install of `npm:send-to-paseo`, one click (or the command beside it), answering
@@ -3552,8 +3552,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    the peek closing over its own buttons. Guarded by `tests/hover-reveal.test.ts` (every Pressable `onHoverOut` left in
    the client is listed with why nothing it takes away can be under the pointer) and `tests/view-r-tab.test.ts`.
 
-289. **The sidebar step shows only where it helps** (`the-sidebar-step-shows-only-where-it-helps`). Setup's done-page row
-   "Follow-up as your sidebar" (under "More you can turn on", with a picture of where to pick it) shows only on a Paseo with sidebar views (Follow-up registered its view,
+289. **The sidebar step shows only where it helps** (`the-sidebar-step-shows-only-where-it-helps`). "Or make Follow-up
+   the whole sidebar" (in `SidebarSetup`, on setup's In your sidebar page and Settings → In the sidebar, with a picture
+   of where to pick it) shows only on a Paseo with sidebar views (Follow-up registered its view,
    `markSidebarViewOffered`) and only while Follow-up's view isn't on screen as the sidebar (`useSidebarViewActive`);
    one function decides it, `sidebarSetupShown` (`shared/sidebar-setup.ts`). It is optional and names the place in
    Paseo's own words with a picture of it: Paseo 0.19 gives plugins no way to switch the sidebar view or open Settings →
@@ -5118,8 +5119,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
 435. **Setup pages have one job each** (`setup-pages-one-job-each`). Setup is four pages: Welcome (what Follow-up is,
    what it adds to agents, chats and pull requests, how to undo it), Connect (what it needs: GitHub, GitLab, the agent
    providers, tools only when something is wrong), Choose (what it may do on its own: "With your agents" and "In the
-   background") and Done (what is now true, Try next, More you can turn on). The steps are `intro`, `connect` and
-   `choose` (`ONBOARDING_STEPS`); a step an older version saved (2.7-2.8's `setup`, every `LEGACY_STEPS` name) resumes
+   background"), In your sidebar and Send to Paseo (invariant 451), and Done (what is now true, Try next, More you can
+   turn on). The steps are `intro`, `connect`, `choose`, `sidebar` and `send` (`ONBOARDING_STEPS`); a step an older version saved (2.7-2.8's `setup`, every `LEGACY_STEPS` name) resumes
    on Connect. No setup page shows a model picker or a big-feature switch: those live in Settings, one tap from Done.
    Skip is on every screen size, phone included, and means "use the defaults"; Close (X) means "come back later".
    2026-12-13, the setup audit: one step mixed checks, chat switches, jobs with model pickers and four feature
@@ -5403,3 +5404,16 @@ reconstruction is trusted only for verified append/backspace edits; paste, selec
    0.19's workspace descriptor sends no `activityAt`; 2026-12-06 renders: without it every signed-off workspace hid. Without that map (an older worker, or before the first read) the filter fails open and hides nothing (`HomeModel.activityKnown`, invariant 7); with it, a workspace with no known activity counts as old. A filtered list says what it hides in one line ("Active in the last week · 19 hidden", Show all);
    search ignores it. 2026-12-06, the developer (Q239): "give the option to change the filter for both the sidebar and
    homepage, and don't sync them, like the sorting." Guarded by `tests/active-filter.test.ts`.
+
+451. **Setup does it in place** (`setup-does-it-in-place`). What setup offers, it sets up on its own page rather than
+   linking to Settings: after Choose, In your sidebar (`SidebarSetup` in `client/sidebar-rows.tsx`: the sidebar picture
+   with a switch per Follow-up row, Paseo's reorder line, and on a Paseo with sidebar views the place to make Follow-up
+   the whole sidebar) and Send to Paseo (what it is, why, and what it installs, then `SendToPaseoCard`, each state
+   saying what's next through `sendToPaseoNext`). Both are the components Settings → Chats & display renders, defined
+   once; setup never copies them. The steps count 1 of 4 to 4 of 4, each saves as it changes, and moving on from Send
+   to Paseo without it installs nothing and says so (`SEND_SKIP_LINE`). Done's More you can turn on keeps Dispatch, the
+   Assistant and Sources; Send to Paseo appears on Done only as a fact once it works. Every choice has its agent tool
+   (`set_display` for the rows, `set_up_send_to_paseo`), and `set_onboarding` reaches both steps; older saved steps
+   still resume on Connect. 2026-12-14, the developer: "I want this to be actually in the setup, not just route to it in
+   the Finished page, also the send to paseo should have its own page properly". Guarded by `tests/setup-steps.test.ts`
+   and `scripts/screenshots.mjs --only setup-popup`.
