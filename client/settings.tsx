@@ -43,6 +43,7 @@ import type { AgentSettingsView } from "../shared/agent-settings";
 import { jobRow, jobsHeader } from "../shared/job-rows";
 import { Field } from "./field";
 import { SettingsSearch } from "./settings-search";
+import { SettingsHostBar } from "./settings-host";
 
 const settingsKey = ["follow-up", "project-settings"];
 
@@ -327,7 +328,9 @@ const REVIEWERS_INFO = "Who Add reviewers asks on a PR: a list per repository, o
 /** Settings → General → Help → Report an issue. */
 export const REPORT_HINT = "Or an idea or feedback. An agent writes it up and shows you the issue before filing it.";
 
-export function FollowSettings({ theme, layout, openSetup, openReport, openSettings, openUsage, category: only }: PluginSurfaceProps & { openSetup?: (resume?: boolean) => void; openReport?: () => void; openSettings?: (category: SettingsCategory) => void; openUsage?: () => void;
+export function FollowSettings({ theme, layout, host, openSetup, openReport, openSettings, openUsage, settingsCopy, category: only }: PluginSurfaceProps & { openSetup?: (resume?: boolean) => void; openReport?: () => void; openSettings?: (category: SettingsCategory) => void; openUsage?: () => void;
+  /** This copy's key in the settings registry (client/settings-host.tsx): names the host with two hosts or more. */
+  settingsCopy?: string;
   /** Paseo 0.16: this screen is one category, and Paseo's own tabs switch between them (client/settings-screens.ts). */
   category?: SettingsCategory }) {
   const compact = layout.compact;
@@ -369,7 +372,10 @@ export function FollowSettings({ theme, layout, openSetup, openReport, openSetti
   // Settings search (client/settings-search.tsx): one field on every category, searching all of them. Under Paseo's
   // tabs a pick opens the other category's own screen; with Follow-up's own tabs it picks the tab (and drills in on a phone).
   const openCategory = (id: SettingsCategory) => { if (only && openSettings) openSettings(id); else { pick(id); setDrilled(true); } };
+  // settings-name-their-host (invariant 453): with two hosts or more, which host these settings are, and the others'.
+  const hostBar = settingsCopy !== undefined ? <SettingsHostBar own={settingsCopy} host={host} category={only ?? (compact && !drilled ? null : category)} theme={theme} compact={compact} /> : null;
   if (only) return <View style={{ paddingTop: 12, paddingBottom: 40 }}>
+    {hostBar && <View style={{ marginBottom: 14 }}>{hostBar}</View>}
     <SettingsSearch theme={theme} compact={compact} category={category} open={openCategory}>
       {lead && <View style={{ paddingHorizontal: 5, maxWidth: 680 }}>{lead}</View>}
       {content}
@@ -377,6 +383,7 @@ export function FollowSettings({ theme, layout, openSetup, openReport, openSetti
   </View>;
   // The host's header sits right above: no extra top space on a phone.
   if (compact) return <ScrollView style={{ flex: 1, backgroundColor: c.surface0 }} contentContainerStyle={{ ...page, paddingTop: 4, ...bottomInset(true, 28) }}>
+    {hostBar}
     <SettingsSearch theme={theme} compact={compact} category={drilled ? category : null} open={openCategory}>
       {drilled ? <>
         <BackHeader title={categoryTitle(category)} onBack={() => setDrilled(false)} theme={theme} />
@@ -386,6 +393,7 @@ export function FollowSettings({ theme, layout, openSetup, openReport, openSetti
   </ScrollView>;
   return <ScrollView style={{ flex: 1, backgroundColor: c.surface0 }} stickyHeaderIndices={[0]} contentContainerStyle={{ ...page, paddingTop: 0 }}>
     <View style={{ paddingTop: 24, backgroundColor: c.surface0 }}><CategoryTabs value={category} onChange={pick} theme={theme} /></View>
+    {hostBar}
     <SettingsSearch theme={theme} compact={compact} category={category} open={openCategory}>
       {lead}
       {content}
