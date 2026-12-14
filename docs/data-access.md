@@ -22,6 +22,13 @@ Another plugin's run (outside runs, [outside-runs.md](outside-runs.md)): while S
 
 The PR workflow setting lives in `plugin-data/follow-up/pr-workflow.json` (owner-only): the default, per-repository overrides, merge methods and the review-fix instruction. Auto-detection reads only files: PATH for a `gt` executable, `<config>/graphite/user_config`, `<config>/graphite/auth`, then `~/.graphite_user_config` for a sign-in token's presence (`<config>` is `$XDG_CONFIG_HOME` or `~/.config`) (never sent anywhere by detection), and `<git dir>/.graphite_repo_config` in the checkout of the repository's Paseo project, then in the working directories of tracked workspaces with PRs in that repository (from the agent list Follow-up already has). It never runs `gt` and caches for ten minutes. Repositories that resolve to GitHub get no Graphite API calls; their readiness, merge method and auto-merge come from the same `gh api graphql` query that already reads each PR, so there is no extra polling. The first start with this setting seeds the review-fix instruction to `/fix-pr` when `~/.claude/commands/fix-pr.md` or `~/.claude/skills/fix-pr/SKILL.md` exists, once.
 
+Images in a PR's words (its description, sent reviews and review threads) are read by the daemon while the PR pane
+or a workspace's PR sheet shows that PR, and handed to the app as image data, so the app never fetches them and never
+holds a token: GitHub's signed attachment links and its camo image proxy (the addresses GitHub's own page draws, from
+the PR read the pane already makes), a GitLab project's uploads through glab, and an image on another https host only
+when a PR it read names it, only from a public internet address, with no cookies or tokens. Image bytes only, at most
+5 MB each and 40 a PR, kept in the worker's memory (at most 16 MB in all) and never stored.
+
 GitLab merge requests go through the GitLab CLI, `glab`, signed in on the daemon host (`glab auth login`, or
 `GITLAB_TOKEN` with `GITLAB_HOST` in the daemon's environment); Follow-up keeps no GitLab token of its own. A project
 whose remote isn't on github.com counts as GitLab when its host is gitlab.com or the host in `GITLAB_HOST`, or when
