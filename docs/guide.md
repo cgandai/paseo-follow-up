@@ -193,6 +193,16 @@ To stop it, turn off **Show What's new after updates** in Settings → General. 
 
 Betas are on npm's `beta` dist-tag: `paseo plugin install npm:paseo-follow-up@beta`.
 
+Installed from Paseo's plugin list? Updates, the Beta channel and rollback work the same. Paseo itself only moves a
+plugin-list copy to the version the list has reviewed, so the first update Follow-up installs reinstalls it from npm
+under the same name; your settings and tracked work stay, and Settings → General says so before it happens. If that
+update fails, Follow-up goes back to the plugin-list copy.
+
+A copy run from a Git checkout or a local folder can't update itself. Settings → General still shows the update
+settings, greyed out, with the one command that reinstalls Follow-up from npm:
+`paseo plugin remove follow-up && paseo plugin install npm:paseo-follow-up` (tracked work stays; display settings go
+back to their defaults).
+
 ## Helper agents and providers
 
 Follow-up runs a few small background jobs ("helpers") for you. Each one is optional, and Settings → **Agents** shows
