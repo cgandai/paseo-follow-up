@@ -1,7 +1,7 @@
 import { realPrError } from "./pr-error";
 import { completionCheck, type Task, type Batch as StoredBatch } from "./model";
 import type { ListBatch as Batch, ListPr, ListWorkspace as Workspace } from "./list";
-import { finishedTask } from "./finished";
+import { finishedPr, finishedTask, prState } from "./finished";
 import { recoveryBatch } from "./follow-up";
 import { refOf } from "./forge";
 import { developersPr, reviewAsks } from "./pr-ownership";
@@ -347,9 +347,9 @@ export function stillApplies(w: Pick<Workspace, "prs">, b: Pick<Batch, "tasks">,
 /** Why a stuck batch that stopped mattering settled, in the developer's words ("No longer needed: #1 merged."). */
 export function mootReason(w: Pick<Workspace, "prs">, b: Pick<Batch, "tasks">): string {
   const prs = [...new Set(b.tasks.map(t => t.target))].map(key => w.prs.find(p => p.key === key)).filter(p => !!p);
-  const ended = prs.filter(p => p.snapshot?.state === "MERGED" || p.snapshot?.state === "CLOSED");
+  const ended = prs.filter(finishedPr);
   if (prs.length && ended.length === prs.length && ended.length === new Set(b.tasks.map(t => t.target)).size)
-    return `No longer needed: ${ended.map(p => `${refOf(p.repo, p.number)} ${p.snapshot!.state === "MERGED" ? "merged" : "closed"}`).join(", ")}.`;
+    return `No longer needed: ${ended.map(p => `${refOf(p.repo, p.number)} ${prState(p) === "MERGED" ? "merged" : "closed"}`).join(", ")}.`;
   return "No longer needed: GitHub no longer shows what it asked for.";
 }
 

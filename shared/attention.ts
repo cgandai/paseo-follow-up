@@ -6,6 +6,7 @@ import { batchView, doneCheckLine, FINISH_LINE, perSnapshot, stuckLine, unconfir
 import { deliveryStatus } from "./queue";
 import { sentence } from "./errors";
 import { blockedOnDeveloper, completionCheck, liveWorkingTask, statusKnown, summary, type Task, type Status } from "./model";
+import { finishedPr, prState } from "./finished";
 import type { ListBatch as Batch, ListPr as Pr, ListWorkspace as Workspace } from "./list";
 import { BASELINE_REASON, backlogOnly, MAIN_CLOSED_FINISH, MAIN_CLOSED_SEND, STALE_REASON, MAIN_WAIT, NO_PROGRESS_CAP, QUIET_WAIT, holdsQueue, mainWait, personPart, repairable, reviewAsks, stuckBatch } from "./send-decision";
 import { mainClosed } from "./main-closed";
@@ -74,8 +75,8 @@ export function stackBar(w: Workspace, now = Date.now()): { segments: Segment[];
   const shown = (active.length ? active : stacks).flatMap(s => stackOrder(s.prs));
   return {
     segments: shown.map(p => ({ key: p.key, number: p.number, stack: p.stack, tone: shownTone(p, w, now) })),
-    merged: shown.filter(p => p.snapshot?.state === "MERGED").length,
-    closed: shown.filter(p => p.snapshot?.state === "CLOSED").length,
+    merged: shown.filter(p => prState(p) === "MERGED").length,
+    closed: shown.filter(p => prState(p) === "CLOSED").length,
     total: shown.length,
   };
 }
@@ -606,7 +607,7 @@ export function headline(w: Workspace, now = Date.now(), needs?: number): Headli
   const short = changeNoun(w.prs.map(p => p.repo)).short;
   if (state.status === "done") {
     const unconfirmed = w.completion?.unconfirmed ?? [];
-    const closed = w.prs.filter(p => p.snapshot?.state === "CLOSED").length, shipped = w.prs.length - closed;
+    const closed = w.prs.filter(p => prState(p) === "CLOSED").length, shipped = w.prs.length - closed;
     const done = (verb: string) => `Done · ${shipped || !closed ? `${plural(shipped, short)} ${verb}${closed ? `, ${closed} closed` : ""}` : `${plural(closed, short)} closed`}`;
     return unconfirmed.length ? [{ text: done("merged"), tone: "success" }, { text: `deploy unconfirmed for ${unconfirmedRefs(unconfirmed)}`, tone: "warning" }, ...needPart(needs ?? 0)]
       : [{ text: done("shipped"), tone: "success" }, ...needPart(needs ?? 0)];
@@ -673,7 +674,7 @@ export function liveLine(w: Workspace, now = Date.now()): { icon: LiveIcon; text
   if (waiting) { const d = taskDue(waiting, w, now); return named(waiting, d && !d.due && !titleSaysTrigger(waiting.title, d.label) ? d.label : null); }
   // GitHub off (works-without-github): nothing is retrying and the statuses below are from before, so the line says
   // why, in the Pull requests card's words (githubOffLine), never "retrying".
-  if (w.githubOff && w.prs.some(p => p.snapshot?.state !== "MERGED" && p.snapshot?.state !== "CLOSED")) return { icon: "waiting", text: githubOffLine(w.githubOff)!.title, since: null };
+  if (w.githubOff && w.prs.some(p => !finishedPr(p))) return { icon: "waiting", text: githubOffLine(w.githubOff)!.title, since: null };
   if (w.prs.some(p => !statusKnown(p))) return { icon: "alert", text: "Some PR status is unavailable · retrying", since: null };
   // The worst open PR first (a-pr-summary-says-the-worst): failing checks before running ones, never the reverse.
   const failing = w.prs.filter(p => p.snapshot?.state === "OPEN" && p.snapshot.failedChecks?.length);
