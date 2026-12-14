@@ -1,0 +1,1 @@
+- In a narrow window (the side panel's 860), Home's right pane and its list now fit their columns: buttons give way with an ellipsis instead of running past the edge, and the Home title no longer sits under Dispatch.
