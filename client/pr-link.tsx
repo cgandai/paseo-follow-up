@@ -36,16 +36,9 @@ import { changeNoun, refOf } from "../shared/forge";
  * (react-native-web's Modal focuses itself on open; focus goes back where it was).
  */
 
-// ---------- the surface's theme (a link inside RichText has none of its own) ----------
-
-const ThemeContext = createContext<Theme | null>(null);
-let lastTheme: Theme | null = null;
-/** Each surface's root says its theme (KeyboardRoom), so a link anywhere inside can draw the preview in it. */
-export function PrLinkTheme({ theme, children }: { theme: Theme | undefined; children: ReactNode }) {
-  if (theme) lastTheme = theme;
-  return theme ? <ThemeContext.Provider value={theme}>{children}</ThemeContext.Provider> : <>{children}</>;
-}
-const usePreviewTheme = () => useContext(ThemeContext) ?? lastTheme;
+import { bindPrLinkSeam, usePreviewTheme, type PrLinkProps } from "./pr-link-seam";
+export { PrLinkTheme } from "./pr-link-seam";
+export type { PrLinkProps };
 
 // ---------- the press (invariant 462) ----------
 
@@ -73,19 +66,10 @@ export function pressPrLink(target: PrLinkTarget, e: unknown, browser: () => voi
 let closeOpen: (() => void) | null = null;
 const clock = () => (globalThis as { performance?: { now(): number } }).performance?.now() ?? Date.now();
 type Rect = { left: number; top: number; right: number; bottom: number; width: number; height: number };
-type El = { getBoundingClientRect?(): Rect; contains?(n: unknown): boolean; addEventListener?(t: string, f: (e: unknown) => void, o?: unknown): void; removeEventListener?(t: string, f: (e: unknown) => void, o?: unknown): void; focus?(): void };
+type El = { getBoundingClientRect?(): Rect; contains?(n: unknown): boolean; addEventListener?(t: string, f: (e: unknown) => void, o?: unknown): void; removeEventListener?(t: string, f: (e: unknown) => void, o?: unknown): void; focus?(o?: { preventScroll?: boolean }): void };
 type Doc = { activeElement?: unknown; addEventListener(t: string, f: (e: never) => void, o?: unknown): void; removeEventListener(t: string, f: (e: never) => void, o?: unknown): void };
 const doc = () => (globalThis as { document?: Doc }).document;
 const inside = (box: Rect | null | undefined, x: number, y: number, slop = 0) => !!box && x >= box.left - slop && x <= box.right + slop && y >= box.top - slop && y <= box.bottom + slop;
-
-export type PrLinkProps = {
-  /** Spread on the link's own press: opens the page or the browser (`browser` is what it did before). */
-  onPress: (e?: unknown) => void;
-  /** Touch: the preview as a sheet. */
-  onLongPress?: () => void;
-  /** Draw beside the link (it portals; it takes no room): the popover or the sheet while open. */
-  preview: ReactNode;
-};
 
 /**
  * A PR link's press and preview, or null when `url` names no PR. `node` is the link's element (any: a Text run, a
@@ -166,13 +150,30 @@ export function usePrLink(url: string | null | undefined, node: { current: unkno
     d.addEventListener("keydown", key); d.addEventListener("pointerdown", down, true); d.addEventListener("pointermove", move, { capture: true, passive: true });
     return () => { d.removeEventListener("keydown", key); d.removeEventListener("pointerdown", down, true); d.removeEventListener("pointermove", move, { capture: true, passive: true } as never); };
   }, [open, web, node, close]);
-  const onPress = useCallback((e?: unknown) => { close(); if (target) pressPrLink(target, e, () => browserRef.current()); else browserRef.current(); }, [target, close]);
+  // Web on a touch screen: a held press opens the sheet (a Text has no onLongPress there) and the click after it is
+  // swallowed; a press that moves is a scroll.
+  const held = useRef(false);
+  useEffect(() => {
+    if (!on || !web) return;
+    const n = node.current as El | null;
+    if (!n?.addEventListener) return;
+    let timer: ReturnType<typeof setTimeout> | null = null; let from: { x: number; y: number } | null = null;
+    const stop = () => { if (timer) clearTimeout(timer); timer = null; };
+    const start = (e: unknown) => { const p = (e as { touches?: { clientX: number; clientY: number }[] }).touches?.[0]; if (!p) return; from = { x: p.clientX, y: p.clientY }; held.current = false; stop(); timer = setTimeout(() => { timer = null; held.current = true; dispatch({ type: "close" }); setSheet(true); }, LONG_PRESS_MS); };
+    const move = (e: unknown) => { const p = (e as { touches?: { clientX: number; clientY: number }[] }).touches?.[0]; if (p && from && Math.hypot(p.clientX - from.x, p.clientY - from.y) > 10) stop(); };
+    const menu = (e: unknown) => { if (held.current || timer) (e as { preventDefault(): void }).preventDefault(); };
+    const click = (e: unknown) => { if (!held.current) return; held.current = false; (e as { preventDefault(): void }).preventDefault(); (e as { stopPropagation(): void }).stopPropagation(); };
+    n.addEventListener("touchstart", start, { passive: true }); n.addEventListener("touchmove", move, { passive: true }); n.addEventListener("touchend", stop); n.addEventListener("touchcancel", stop);
+    n.addEventListener("contextmenu", menu); n.addEventListener("click", click, true);
+    return () => { stop(); n.removeEventListener?.("touchstart", start); n.removeEventListener?.("touchmove", move); n.removeEventListener?.("touchend", stop); n.removeEventListener?.("touchcancel", stop); n.removeEventListener?.("contextmenu", menu); n.removeEventListener?.("click", click, true); };
+  }, [on, web, node, id]);
+  const onPress = useCallback((e?: unknown) => { if (held.current) { held.current = false; return; } close(); if (target) pressPrLink(target, e, () => browserRef.current()); else browserRef.current(); }, [target, close]);
   if (!target) return null;
   const fromFocus = opener.current === "focus";
   if (!state.open) opener.current = null;
   const preview = !on || !theme ? null
-    : sheet ? <PreviewSheet theme={theme} target={target} onClose={() => setSheet(false)} />
-    : open && box ? <PreviewPopover theme={theme} target={target} link={box} popRef={pop} keepFocus={fromFocus} onClose={close}
+    : sheet ? <PreviewSheet theme={theme} target={target} font={fontOf(node.current)} onClose={() => setSheet(false)} />
+    : open && box ? <PreviewPopover theme={theme} target={target} link={box} font={fontOf(node.current)} popRef={pop} keepFocus={fromFocus} onClose={close}
         onPointer={inside => dispatch({ type: inside ? "peekEnter" : "peekLeave", t: clock() })} /> : null;
   return { onPress, ...(on ? { onLongPress: () => { close(); setSheet(true); } } : {}), preview };
 }
@@ -205,7 +206,20 @@ function passThrough(node: unknown) {
   const self = node as N | null; if (self?.style) self.style.pointerEvents = "auto";
 }
 
-function PreviewPopover({ theme, target, link, popRef, keepFocus, onClose, onPointer }: { theme: Theme; target: PrLinkTarget; link: Rect; popRef: { current: El | null }; keepFocus: boolean; onClose: () => void; onPointer: (inside: boolean) => void }) {
+/** The link's own font: the preview portals outside the app's root, where text would fall back to the browser's serif. */
+const fontOf = (n: unknown): string => Platform.OS === "web" ? (globalThis as { getComputedStyle?(n: unknown): { fontFamily?: string } }).getComputedStyle?.(n)?.fontFamily ?? "" : "";
+/**
+ * A ref that puts the app's inherited text styles on the element (web): `font`, and a start alignment, since the portal
+ * otherwise inherits the modal's centred text (a fact's value drew in the middle of its row).
+ */
+const withFont = (font: string) => (n: unknown) => {
+  const style = (n as { style?: { fontFamily?: string; textAlign?: string } } | null)?.style;
+  if (!style) return;
+  if (font) style.fontFamily = font;
+  style.textAlign = "start";
+};
+
+function PreviewPopover({ theme, target, link, font, popRef, keepFocus, onClose, onPointer }: { theme: Theme; target: PrLinkTarget; link: Rect; font: string; popRef: { current: El | null }; keepFocus: boolean; onClose: () => void; onPointer: (inside: boolean) => void }) {
   const c = theme.colors;
   const win = useWindowDimensions();
   const place = previewPlace(link, win);
@@ -214,15 +228,15 @@ function PreviewPopover({ theme, target, link, popRef, keepFocus, onClose, onPoi
   const set = useCallback((n: unknown) => {
     popRef.current = n as El | null;
     if (!n || Platform.OS !== "web") return;
-    passThrough(n);
+    passThrough(n); withFont(font)(n);
     const el = n as El;
     el.addEventListener?.("mouseenter", () => pointer.current(true)); el.addEventListener?.("mouseleave", () => pointer.current(false));
     // react-native-web's Modal moves focus into itself as it opens; a hover gives it straight back.
     if (!keepFocus) {
-      const back = () => { const d = doc(); if (d && el.contains?.(d.activeElement)) { const b = before.current as El | null; if (b?.focus && b !== d.activeElement) b.focus(); else (d.activeElement as { blur?(): void } | null)?.blur?.(); } };
-      setTimeout(back, 0); setTimeout(back, 50);
+      const back = () => { const d = doc(); if (d && el.contains?.(d.activeElement)) { const b = before.current as El | null; if (b?.focus && b !== d.activeElement) b.focus({ preventScroll: true }); else (d.activeElement as { blur?(): void } | null)?.blur?.(); } };
+      for (const ms of [0, 50, 150, 300]) setTimeout(back, ms);
     }
-  }, [popRef, keepFocus]);
+  }, [popRef, keepFocus, font]);
   return <Layer animationType="none">
     <View ref={set as never} role="dialog" aria-label={`${refOf(target.repo, target.number)} preview`} {...({ dataSet: { followPrPreview: target.key } } as object)}
       style={{ position: "absolute", left: place.left, ...(place.above ? { bottom: place.bottom } : { top: place.top }), width: place.width, maxHeight: place.maxHeight,
@@ -235,10 +249,10 @@ function PreviewPopover({ theme, target, link, popRef, keepFocus, onClose, onPoi
   </Layer>;
 }
 
-function PreviewSheet({ theme, target, onClose }: { theme: Theme; target: PrLinkTarget; onClose: () => void }) {
+function PreviewSheet({ theme, target, font, onClose }: { theme: Theme; target: PrLinkTarget; font: string; onClose: () => void }) {
   return <Modal title={`${changeNoun([target.repo]).One} ${refOf(target.repo, target.number)}`} open onOpenChange={o => { if (!o) onClose(); }}>
     <Modal.Content contentContainerStyle={{ padding: 16, gap: 12 }}>
-      <PreviewBody theme={theme} compact target={target} onLeave={onClose} />
+      <View ref={withFont(font) as never} style={{ gap: 12 }}><PreviewBody theme={theme} compact target={target} onLeave={onClose} /></View>
     </Modal.Content>
   </Modal>;
 }
@@ -270,9 +284,9 @@ function PreviewBody({ theme, compact, target, onLeave }: { theme: Theme; compac
   return <>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
       <Icon name={p?.state === "MERGED" ? "GitMerge" : "GitPullRequest"} size={13} color={c.foregroundMuted} />
-      <Text selectable style={[t.meta, { flex: 1 }]}>{`${target.repo} ${refOf(target.repo, target.number)}`}</Text>
-      {openPage && <Button theme={theme} compact={compact} kind="ghost" icon="PanelRightOpen" title="Open full page" onPress={() => { onLeave(); noteLinkPush(); openPage?.(target); }} />}
-      <IconButton theme={theme} compact={compact} icon={site.site === "GitHub" ? "Github" : "ExternalLink"} label={`Open on ${site.site}`} tooltip onPress={() => { onLeave(); openLink(site.url); }} />
+      <Text selectable numberOfLines={1} style={[t.meta, { flex: 1, minWidth: 0 }]}>{`${target.repo} ${refOf(target.repo, target.number)}`}</Text>
+      {openPage && <View style={{ flexShrink: 0 }}><Button theme={theme} compact={compact} kind="ghost" icon="PanelRightOpen" title="Open full page" onPress={() => { onLeave(); noteLinkPush(); openPage?.(target); }} /></View>}
+      <IconButton theme={theme} compact={compact} icon="ExternalLink" label={`Open on ${site.site}`} tooltip onPress={() => { onLeave(); openLink(site.url); }} />
     </View>
     <PrHeadline theme={theme} compact={compact} p={p} title={description.detail?.title ?? (description.loading ? `Reading ${refOf(target.repo, target.number)}…` : refOf(target.repo, target.number))} now={now} />
     {state && <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
@@ -312,3 +326,6 @@ export function pressLink(url: string, browser: () => void, e?: unknown) {
   const target = prLinkOf(url);
   if (target) pressPrLink(target, e ?? null, browser); else browser();
 }
+
+const LONG_PRESS_MS = 500;
+bindPrLinkSeam(usePrLink, PrLinkText);

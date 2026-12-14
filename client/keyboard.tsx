@@ -7,7 +7,7 @@
 import { createContext, forwardRef, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Keyboard, Platform, View, type KeyboardEvent, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollView as NativeScrollView, type ScrollViewProps, type StyleProp, type ViewStyle } from "react-native";
 import { ScrollView as HostScrollView } from "@getpaseo/plugin/client/ui";
-import { PrLinkTheme } from "./pr-link";
+import { PrLinkTheme } from "./pr-link-seam";
 import type { Theme } from "./theme";
 import { KEYBOARD_MIN, keyboardOverlap, revealFocused, revealPlan, roomOverlap, type DockNode } from "./dock";
 

@@ -9,12 +9,12 @@ const src = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), "ut
 
 test("RichText's links hand every PR link to PrLinkText", () => {
   const s = src("client/rich-text.tsx");
-  assert.match(s, /function LinkRun[\s\S]{0,400}if \(prLinkOf\(url\)\) return <PrLinkText/);
+  assert.match(s, /function LinkRun[\s\S]{0,500}prLinkOf\(url\) \? prLinkText\(\)[\s\S]{0,80}if \(PrLinkText\) return <PrLinkText/);
 });
 
 test("each site that draws a PR link uses the wrapper", () => {
   const sites: [string, RegExp][] = [
-    ["client/kit.tsx", /function PrLinkButton[\s\S]{0,700}usePrLink\(link\.url/], // Needs you's icon link, PR statistics' rows
+    ["client/kit.tsx", /function PrLinkButton[\s\S]{0,700}usePrLinkSeam\(link\.url/], // Needs you's icon link, PR statistics' rows
     ["client/needs-you.tsx", /<PrHover url=\{item\.pr\.url\}/], // Open #N on a person part
     ["client/row-chips.tsx", /chip\.kind === "openpr" \? <PrHover/], // a row's PR chip (Home, the sidebar, the workspace index)
     ["client/row-chips.tsx", /chip\.kind === "openpr"\) \{ pressLink\(/],
@@ -42,4 +42,18 @@ test("the page opens a PR the list doesn't hold, with the forge button from the 
   assert.match(s, /!inbox\.rows\.has\(params\.item\)/);
   assert.match(s, /fallbackShown\(\{ loaded: !!d, failed/);
   assert.match(src("index.client.tsx"), /bindOpenPrPage\(target => client\.openScreen\(\{ screenId: PRS_SCREEN, params: linkParams\(target/);
+});
+
+test("client/pr-link.tsx binds itself into the seam on import, and index.client.tsx imports it before anything renders", () => {
+  assert.match(src("client/pr-link.tsx"), /\nbindPrLinkSeam\(usePrLink, PrLinkText\);\n/);
+  assert.match(src("index.client.tsx"), /from "\.\/client\/pr-link"/);
+});
+
+test("a held touch on a web phone opens the sheet and swallows the click after it; the preview takes the link's font", () => {
+  const s = src("client/pr-link.tsx");
+  assert.match(s, /addEventListener\("touchstart", start/);
+  assert.match(s, /held\.current = true; dispatch\(\{ type: "close" \}\); setSheet\(true\)/);
+  assert.match(s, /addEventListener\("click", click, true\)/);
+  assert.match(s, /const onPress = useCallback\(\(e\?: unknown\) => \{ if \(held\.current\) \{ held\.current = false; return; \}/);
+  assert.match(s, /passThrough\(n\); withFont\(font\)\(n\);/);
 });
