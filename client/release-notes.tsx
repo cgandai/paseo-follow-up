@@ -8,7 +8,7 @@ import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, Modal, ScrollView } from "@getpaseo/plugin/client/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { releaseNotesRpc, whatsNewSeenRpc } from "../shared/contracts";
-import { LAST_SEEN_KEY, deviceSeenFrom, inlineRuns, notesFeed, plainInline, richRuns, versionReleaseUrl, whatsNew, type FeedNote, type InlineRun, type NoteBlock, type ReleaseNote, type ReleaseNotesView } from "../shared/changelog";
+import { LAST_SEEN_KEY, deviceSeenFrom, fullCount, inlineRuns, offersFullList, seeAllLabel, notesFeed, plainInline, richRuns, versionReleaseUrl, whatsNew, type FeedNote, type InlineRun, type NoteBlock, type ReleaseNote, type ReleaseNotesView } from "../shared/changelog";
 import { deviceStorage, viewStatus } from "../shared/settings-nav";
 import { useViewVersion } from "./view-store";
 import { Button, text, type Theme } from "./kit";
@@ -87,7 +87,36 @@ function NoteImage({ block, theme, compact }: { block: Extract<NoteBlock, { kind
 }
 
 /**
- * One version's notes. Shared by What's new and Settings' update card. A curated section (an intro, headings,
+ * A version's full list, in place under its curated notes: folded, one quiet "See all N changes" row; opened, the
+ * changes by area, a page at a time, with Show less (the same paging every long list uses, client/paged-list.tsx).
+ * N is the list counted (`fullCount`), the number the CHANGELOG's "All N changes since X" says. 2026-12-14, the
+ * developer: the curated notes "don't make it clear just how much we did this release", and "maybe add a toggle to
+ * open the full ones straight in the UI popup?"
+ */
+function FullList({ note, theme, compact, openUrl }: { note: ReleaseNote; theme: Theme; compact: boolean; openUrl: (url: string) => void }) {
+  const c = theme.colors; const t = text(c, compact);
+  const [open, setOpen] = useState(false);
+  const entries = offersFullList(note) ? note.full ?? [] : [];
+  const page = usePagedList({ items: entries, open, onToggle: () => setOpen(v => !v), preview: 0, theme, compact, noun: "changes", showAll: seeAllLabel(fullCount(note)) });
+  if (!entries.length) return null;
+  const from = page.info?.from ?? 0;
+  return <View style={{ gap: 8, marginTop: 4 }}>
+    {page.shown.map((e, i) => {
+      // An area's name opens its first change on the page, so a page that starts mid-area still says where it is.
+      const head = i === 0 || entries[from + i - 1]?.area !== e.area;
+      const runs = inlineRuns(e.text);
+      return <View key={from + i} style={{ gap: 8 }}>
+        {head && <Text accessibilityRole="header" style={[t.label, { marginTop: i ? 12 : 4 }]}>{e.area}</Text>}
+        <Bullet text={plainInline(e.text)} runs={richRuns(runs) ? runs : undefined} theme={theme} compact={compact} openUrl={openUrl} />
+      </View>;
+    })}
+    {page.footer}
+  </View>;
+}
+
+/**
+ * One version's notes. Shared by What's new and Settings' update card, each with "See all N changes" under them
+ * when the version has a full list (`FullList`). A curated section (an intro, headings,
  * paragraphs and images, like 2.0.0) reads in full as written, its intro as the first paragraph; whatever follows a
  * `---` rule (the credits) reads as a quiet footnote. Every bullet shows: only a caller that previews a version
  * (Settings' "What's in X", `max`) folds a long list behind "Show all N".
@@ -111,11 +140,13 @@ export function VersionNotes({ note, theme, compact = false, max = Infinity, ope
         if (b.kind === "text") return <Text key={i} style={[quiet ? t.meta : t.body]}>{inline(b.text, b.runs, theme, openUrl)}</Text>;
         return <Bullet key={i} text={b.text} runs={b.runs} theme={theme} compact={compact} openUrl={openUrl} />;
       })}
+      <FullList note={note} theme={theme} compact={compact} openUrl={openUrl} />
     </View>;
   }
   return <View style={{ gap: 8 }}>
     {page.shown.map((item, i) => { const runs = inlineRuns(item); return <Bullet key={i} text={plainInline(item)} runs={richRuns(runs) ? runs : undefined} theme={theme} compact={compact} openUrl={openUrl} />; })}
     {page.footer}
+    <FullList note={note} theme={theme} compact={compact} openUrl={openUrl} />
   </View>;
 }
 

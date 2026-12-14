@@ -387,7 +387,7 @@ export function CardRow({ theme, onPress, accessibilityLabel, children, style, f
 /** The fold row that hides finished items: "3 merged · Show". */
 export function FoldRow({ theme, label, open, onPress, icon, iconColor, compact = false }: { theme: Theme; label: string; open: boolean; onPress: () => void; icon: string; iconColor: string; compact?: boolean }) {
   const c = theme.colors;
-  return <Pressable accessibilityRole="button" aria-expanded={open} accessibilityState={{ expanded: open }} accessibilityLabel={`${open ? "Hide" : "Show"} ${label}`} onPress={onPress}
+  return <Pressable accessibilityRole="button" aria-expanded={open} accessibilityState={{ expanded: open }} accessibilityLabel={/^(See|Show|Hide) /.test(label) ? label : `${open ? "Hide" : "Show"} ${label}`} onPress={onPress}
     style={state => ({ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: compact ? 14 : 12, paddingVertical: 8, minHeight: compact ? 48 : undefined, borderTopWidth: 1, borderTopColor: c.border, backgroundColor: state.pressed ? c.surface2 : (state as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
     <View style={{ width: 16, alignItems: "center" }}><Icon name={icon} size={13} color={iconColor} /></View>
     <Text style={{ flex: 1, color: c.foregroundMuted, fontSize: 12, lineHeight: 17, fontWeight: "600", fontVariant: ["tabular-nums"] }}>{label}</Text>
