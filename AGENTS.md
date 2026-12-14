@@ -5175,6 +5175,20 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    search's `keywords` from text to a list, setup's test read sent `keywords: "to:me"`, and the card showed mcpproxy's
    command line beside a label squeezed to one letter per line. Guarded by `tests/source-read-schema.test.ts`
    ([docs/morning-brief.md](docs/morning-brief.md#sources)).
+442. **A PR reads one state** (`a-pr-reads-one-state`). Whether a PR is open, merged or closed is `prState`
+   (`shared/finished.ts`), on every host kind and every surface that decides finished or open: `finishedPr` and
+   `settled`, the PR rows' status (`prPresentation`), the counts (`prTally`, the stack bar, the Done headline), the
+   workspace view's Pull requests summary, the completion gate and its task, the workspace summary, `workspace_status`,
+   `workstreams` and Summary. A complete read of the PR (GitHub's or GitLab's snapshot) always wins; without one (a host
+   Follow-up can't read, such as Forgejo, or a read that never completed) the state the agent recorded with register_pr
+   `state` (`recordedState`: OPEN, MERGED or CLOSED); else what a partial read saw. A PR settled on the agent's word alone
+   (`recordedSettled`) has nothing to refresh and no deploy to check. The record is structured, never parsed from free
+   text: a disposition says why, and "merged" or "closed" words in it were the only way to say it before `state`, so such
+   a disposition is lifted into the record once where the state is parsed (`LEGACY_SETTLED`), and an explicit record
+   wins. A live PR no read can see is open with its status unknown, never "all merged". Issue #771 (2026-12-14): a
+   Forgejo PR with `snapshot: null` stayed open in the PR list, the counts and the sidebar summary after the agent
+   recorded it merged. Guarded by `tests/unreadable-pr-settled.test.ts` and `tests/closed-prs-settled.test.ts`
+   ([docs/rpcs-and-tools.md](docs/rpcs-and-tools.md#bounded-answers)).
 443. **Every PR image shows** (`every-pr-image-shows`). Every image in a PR's words (its description, its sent
    reviews and its review threads' comments) is drawn in the PR pane and the workspace PR sheet as a picture, fitted to
    the column at its own shape (`fitSize`, at most `FIT_MAX_H` tall, never past its own pixels), opening the viewer on a
@@ -5191,21 +5205,6 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    the developer: a private repository's PR showed its before/after screenshots, and the images in its comments, as link
    rows (the screenshots sat in a bucket GitHub draws through camo, which wasn't read; comments were never paired).
    Guarded by `tests/every-pr-image-shows.test.ts` ([docs/prs.md](docs/prs.md#the-pull-requests-page)).
-
-442. **A PR reads one state** (`a-pr-reads-one-state`). Whether a PR is open, merged or closed is `prState`
-   (`shared/finished.ts`), on every host kind and every surface that decides finished or open: `finishedPr` and
-   `settled`, the PR rows' status (`prPresentation`), the counts (`prTally`, the stack bar, the Done headline), the
-   workspace view's Pull requests summary, the completion gate and its task, the workspace summary, `workspace_status`,
-   `workstreams` and Summary. A complete read of the PR (GitHub's or GitLab's snapshot) always wins; without one (a host
-   Follow-up can't read, such as Forgejo, or a read that never completed) the state the agent recorded with register_pr
-   `state` (`recordedState`: OPEN, MERGED or CLOSED); else what a partial read saw. A PR settled on the agent's word alone
-   (`recordedSettled`) has nothing to refresh and no deploy to check. The record is structured, never parsed from free
-   text: a disposition says why, and "merged" or "closed" words in it were the only way to say it before `state`, so such
-   a disposition is lifted into the record once where the state is parsed (`LEGACY_SETTLED`), and an explicit record
-   wins. A live PR no read can see is open with its status unknown, never "all merged". Issue #771 (2026-12-14): a
-   Forgejo PR with `snapshot: null` stayed open in the PR list, the counts and the sidebar summary after the agent
-   recorded it merged. Guarded by `tests/unreadable-pr-settled.test.ts` and `tests/closed-prs-settled.test.ts`
-   ([docs/rpcs-and-tools.md](docs/rpcs-and-tools.md#bounded-answers)).
 
 ## Bugs
 
