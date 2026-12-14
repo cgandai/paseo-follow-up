@@ -209,6 +209,9 @@ export const prDetailSchema = z.object({
   mine: z.boolean().optional(),
   // Invariant 438: GitHub's limit stopped a fresh read, so this is the last one, until GitHub's reset (epoch ms).
   limitedUntil: z.number().optional(),
+  // Invariant 462 (`a-pr-link-opens-its-page`): the PR's title, state and list row ride the same request, so a PR the
+  // list doesn't show (opened from a link) draws the same pane. No row for a closed PR (the list has no such state).
+  title: z.string().optional(), state: z.enum(["OPEN", "MERGED", "CLOSED"]).optional(), pr: inboxPrSchema.optional(),
 });
 export type PrDetail = z.infer<typeof prDetailSchema>;
 /** The pane's line over a kept read while GitHub's limit holds (invariant 438). */
