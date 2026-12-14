@@ -123,8 +123,9 @@ export class DailyMessages {
       const started = this.now();
       const since = Math.max(started - ASKS_LOOKBACK_MAX_MS, before ? Date.parse(before.createdAt) : started - 24 * 60 * 60_000);
       const errors: string[] = [];
+      let chatFailed: string | null = null;
       // The chat read goes out with the round's other reads (one reader turn); its failure is one line, not the message's.
-      const chat = this.d.chat(since).catch(e => { errors.push(sourceErrorLine("Chat", e)); return null; });
+      const chat = this.d.chat(since).catch(e => { errors.push(chatFailed = sourceErrorLine("Chat", e)); return null; });
       await Promise.allSettled(round.filter(Boolean));
       const read = await chat;
       let asks: MessageInput["asks"] = null;
@@ -139,7 +140,9 @@ export class DailyMessages {
       const now = this.now();
       const ground = await this.d.ground(now);
       const message = buildDailyMessage({ ...ground, now, timeZone: clock.timeZone, trigger, asks, chatLabel: read?.label ?? null,
-        sources: [...new Set([...ground.sources, ...(read ? [read.label] : [])])], readAt: read ? new Date(started).toISOString() : ground.readAt, errors: [...(ground.errors ?? []), ...errors] });
+        sources: [...new Set([...ground.sources, ...(read ? [read.label] : [])])], readAt: read ? new Date(started).toISOString() : ground.readAt, errors: [...(ground.errors ?? []), ...errors],
+        // This build's chat failure wins over the chat source's older read (invariant 450).
+        reads: ground.reads?.map(r => chatFailed && r.recipe === "chat" ? { ...r, state: "failed" as const, detail: chatFailed, at: new Date(started).toISOString() } : r) });
       await this.d.store.mutate(f => { f.message = message; });
       if (!before || before.day !== message.day) this.d.onNewDay?.(message);
       return message;
