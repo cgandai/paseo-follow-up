@@ -307,7 +307,7 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.pr-inbox-badge": { exempt: "The sidebar row's and Home's icon count: Needs your review's length from the page's last read, which pr_inbox returns whole." },
   "follow.pr-detail": { tools: ["pr_detail"] },
   "follow.pr-patch": { tools: ["pr_patch"] },
-  "follow.pr-image": { exempt: "Draws a description image GitHub signed as a thumbnail, read-only; pr_detail gives the agent the description and its image links." },
+  "follow.pr-image": { exempt: "Draws an image in a PR's words (description, reviews, threads) in the pane, read-only; pr_detail gives the agent the words and their image links." },
   "follow.avatars": { exempt: "Draws each person's forge picture on their face (invariant 393), read-only; agents already get every login." },
   "follow.pr-seen": { exempt: "Marks a PR read when the developer opens it in the pane: their own read marks, nothing an agent reads for them." },
   "follow.set-pr-sections": { tools: ["set_pr_sections"] },

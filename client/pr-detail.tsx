@@ -10,6 +10,7 @@ import { isLight, mergedColor, withAlpha, type Colors } from "./theme";
 import { usePagedList } from "./paged-list";
 import { ReviewerPicker } from "./reviewers";
 import { RichText } from "./rich-text";
+import { PrImagesContext } from "./text-image";
 import { ReviewBodyView, ReviewDescription } from "./pr-review";
 import { changeNoun, forgeOf, parsePrKey } from "../shared/forge";
 import { prDetailRpc, prImageRpc, prPatchRpc, prThreadRpc } from "../shared/contracts";
@@ -44,8 +45,9 @@ export type DetailAnchors = Record<Anchor, RefObject<View | null>>;
 /** At this inner width and over, the facts stand in a column beside the reading (the pane's 720 less its padding). */
 export const WIDE_DETAIL = 680;
 const FACTS_W = 280;
-/** At most this many signed images load in one description. */
-const IMAGES_MAX = 12;
+/** At most this many images load for one PR (description, reviews and threads), IMAGES_AT_ONCE at a time. */
+const IMAGES_MAX = 40;
+const IMAGES_AT_ONCE = 4;
 const hovered = (s: unknown) => !!(s as { hovered?: boolean }).hovered;
 const focused = (s: unknown) => (s as { focused?: boolean }).focused;
 
@@ -67,7 +69,8 @@ export function PrDetailBody({ ctx, s, description, facts, rail, anchors, edit, 
   const github = forgeOf(s.repo) === "github";
   // Reviews on the description work on both forges (invariants 384, 410); Conversation and Files are GitHub's for now.
   const reviewable = github || forgeOf(s.repo) === "gitlab";
-  const reading = description.enabled ? <View style={{ flex: 1, minWidth: 0, gap: 18 }}>
+  // Invariant 443: every image in the PR's words draws from what the daemon read, fitted to the column.
+  const reading = description.enabled ? <PrImagesContext.Provider value={description.shown ?? {}}><View style={{ flex: 1, minWidth: 0, gap: 18 }}>
     {description.detail?.limitedUntil && description.detail.limitedUntil > ctx.now ? <Text testID="follow-up-pr-limit" style={[t.body, { color: c.foregroundMuted, maxWidth: READING_MAX }]}>{limitLine(description.detail.limitedUntil)}</Text> : null}
     <View ref={anchors?.description} collapsable={false} style={{ maxWidth: READING_MAX }}><Block theme={theme} label="Description" action={edit ? <IconButton theme={theme} compact={compact} icon="Pencil" label={edit.label} tooltip onPress={() => ctx.openLink(edit.url)} /> : undefined}>
       {description.body ? reviewable && description.detail ? <ReviewDescription ctx={ctx} s={s} body={description.body} raw={description.detail.body} shown={description.shown ?? {}} style={t.body} /> : <RichText markdown={c} style={t.body}>{bodyMarkdown(description.body)}</RichText>
@@ -77,7 +80,7 @@ export function PrDetailBody({ ctx, s, description, facts, rail, anchors, edit, 
     </Block></View>
     {/* Threads and files are GitHub's only for now: a merge request's detail has its description (absent, not empty). */}
     {description.detail && github && <View ref={anchors?.conversation} collapsable={false} style={{ maxWidth: READING_MAX }}><Conversation ctx={ctx} s={s} detail={description.detail} queryKey={description.queryKey} shown={description.shown} /></View>}
-  </View> : null;
+  </View></PrImagesContext.Provider> : null;
   // Files sits under the row, not in the reading column, so beside the facts it still spans the pane's whole width:
   // a patch uses a wide window, the prose keeps its reading width (invariant 434).
   const files = description.enabled && description.detail && github
@@ -110,8 +113,11 @@ export function useDescription(s: PrSubject, enabled = true): Description {
     enabled: enabled && !!detail.data && Object.keys(detail.data.images).length > 0, staleTime: 30 * 60_000,
     queryFn: async () => {
       const pairs = Object.entries((detail.data as PrDetail).images).slice(0, IMAGES_MAX);
-      const loaded = await Promise.all(pairs.map(([src, signed]) => image({ url: signed }).then(r => [src, r.dataUrl] as const, () => null)));
-      return Object.fromEntries(loaded.filter((x): x is readonly [string, string] => !!x));
+      const loaded: (readonly [string, string])[] = [];
+      let next = 0;
+      const lane = async () => { while (next < pairs.length) { const [src, url] = pairs[next++]!; const r = await image({ url }).catch(() => null); if (r) loaded.push([src, r.dataUrl] as const); } };
+      await Promise.all(Array.from({ length: Math.min(IMAGES_AT_ONCE, pairs.length) }, lane));
+      return Object.fromEntries(loaded);
     },
   });
   const body = useMemo(() => {
@@ -170,7 +176,7 @@ export function Conversation({ ctx, s, detail, queryKey, shown = {} }: { ctx: De
     setPaging(true);
     try {
       const page = await read({ key: s.key, after: detail.threadsCursor });
-      queryClient.setQueryData<PrDetail>(queryKey, d => d ? { ...d, threads: [...d.threads.filter(x => !page.threads.some(n => n.id === x.id)), ...page.threads], threadsCursor: page.threadsCursor } : d);
+      queryClient.setQueryData<PrDetail>(queryKey, d => d ? { ...d, threads: [...d.threads.filter(x => !page.threads.some(n => n.id === x.id)), ...page.threads], threadsCursor: page.threadsCursor, images: { ...d.images, ...page.images } } : d);
     } catch (error) { toast.error(`Couldn't read more threads: ${errorText(error)}`); }
     finally { setPaging(false); }
   };
@@ -207,10 +213,12 @@ export const ANCHOR_GAP = 8;
 /** Description · Conversation 4 · Files 7, held at the pane's top while it scrolls; each jumps to its section. */
 export function AnchorLine({ ctx, detail, onJump, onHeight }: { ctx: DetailCtx; detail: PrDetail; onJump: (to: Anchor) => void; onHeight?: (h: number) => void }) {
   const { theme, compact } = ctx; const c = theme.colors;
-  const open = conversation(detail.threads).open.length;
+  // Each count is what its section holds (invariant 444): Conversation's reviews and every thread, open or resolved,
+  // with the ones not loaded yet, as its heading counts them; never "Conversation 0" over a section that lists a review.
+  const talk = (detail.reviews?.length ?? 0) + Math.max(detail.threadsTotal, detail.threads.length);
   const items: { to: Anchor; label: string; count?: number }[] = [
     { to: "description", label: "Description" },
-    ...(detail.threads.length || detail.reviews?.length ? [{ to: "conversation" as const, label: "Conversation", count: open }] : []),
+    ...(detail.threads.length || detail.reviews?.length ? [{ to: "conversation" as const, label: "Conversation", count: talk }] : []),
     ...(detail.files.length ? [{ to: "files" as const, label: "Files", count: detail.filesTotal || detail.files.length }] : []),
   ];
   return <View accessibilityRole="toolbar" accessibilityLabel="Jump to" onLayout={e => onHeight?.(e.nativeEvent.layout.height)} style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 2, minHeight: ANCHOR_H, paddingHorizontal: compact ? 12 : 16, backgroundColor: c.surface0, borderBottomWidth: 1, borderBottomColor: c.border }}>
