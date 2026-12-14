@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { LEGACY_BASELINE, announcesUpdate, isRc, versionReleaseUrl, quietRelease, imageBlock, inlineRuns, notesFeed, notesSince, releasesUrl, releaseNoteSchema, notesVersion, parseChangelog, recentNotes, recentUpdate, whatsNew } from "../shared/changelog";
 // @ts-expect-error plain ESM script without types
-import { CURATED_MAX_BULLETS, DRAFT_MARKER, featuresInPatch, fragmentBullets, handChangelogLink, isBeta, isMajor, lintBullet, nextVersion, notesVersion as scriptNotesVersion } from "../scripts/release-notes.mjs";
+import { CURATED_MAX_BULLETS, MINOR_MAX_SECTIONS, MINOR_MAX_SECTION_BULLETS, curatedProblems, isMinor, DRAFT_MARKER, featuresInPatch, fragmentBullets, handChangelogLink, isBeta, isMajor, lintBullet, nextVersion, notesVersion as scriptNotesVersion } from "../scripts/release-notes.mjs";
 
 const exec = promisify(execFile);
 const SAMPLE = `# Release notes
@@ -54,6 +54,8 @@ test("changelog: the shipped CHANGELOG.md shows only curated stable sections in 
     const headings = (n.blocks ?? []).filter(b => b.kind === "heading").length;
     // AGENTS.md "Release notes": a major gets a handful of headed pillars; a minor or patch one intro line and a few bullets.
     if (isMajor(n.version)) assert.ok(headings >= 3 && headings <= 8, `${n.version}: a handful of pillars (${headings})`);
+    // A minor that carries a lot may go by area instead (2026-12-14): a few short headed areas, never the full list.
+    else if (isMinor(n.version) && headings) assert.ok(headings <= MINOR_MAX_SECTIONS, `${n.version}: a few areas (${headings})`);
     else assert.ok(headings === 0 && n.items.length <= CURATED_MAX_BULLETS, `${n.version}: short notes, no headings (${headings} headings, ${n.items.length} bullets)`);
     assert.match(text, new RegExp(`<details><summary>Full changelog since ${n.version === "2.0.0" ? "1\\.0\\.1" : "\\d+\\.\\d+\\.\\d+"}</summary>`));
   }
@@ -299,11 +301,11 @@ test("release notes script: a minor or patch's notes stay short, and a patch nev
   await assert.rejects(run("1.0.1", "--date", "2026-11-14"), /1\.0\.1 is a patch, but 1 pending note\(s\) are features/);
   assert.deepEqual(await readdir(join(dir, "changes")), ["feat-rename.md"], "a refused patch consumes nothing");
   await run("1.1.0", "--date", "2026-11-14");
-  // A curated minor with headings and more than a few bullets fails check:notes.
+  // A minor's area with more than a few bullets fails check:notes (a minor may go by area since 2026-12-14).
   const long = `# Release notes\n\n## 1.1.0 (2026-11-14)\n\nIntro.\n\n### Group\n\n${Array.from({ length: CURATED_MAX_BULLETS + 1 }, (_, i) => `- Note ${i}.`).join("\n")}\n\n## 1.0.0 (2026-01-01)\n\n- Old.\n`;
   await writeFile(join(dir, "CHANGELOG.md"), long);
   await writeFile(join(dir, "package.json"), JSON.stringify({ version: "1.1.0", files: ["CHANGELOG.md"] }));
-  await assert.rejects(run("--check"), /1\.1\.0: a minor or patch's notes are one intro line and at most 6 bullets/);
+  await assert.rejects(run("--check"), /1\.1\.0: area "Group" has 7 bullets; an area has 1 to 5/);
   await writeFile(join(dir, "CHANGELOG.md"), "# Release notes\n\n## 1.1.0 (2026-11-14)\n\nIntro.\n\n- One.\n- Two.\n\n<details><summary>Full changelog since 1.0.0</summary>\n\n### More\n\n" + Array.from({ length: 20 }, (_, i) => `- Listed ${i}.`).join("\n") + "\n\n</details>\n\n## 1.0.0 (2026-01-01)\n\n- Old.\n");
   await run("--check"); // the full list below <details> doesn't count
   // A minor may carry up to 3 screenshots, which don't count toward its characters; a patch carries none (2026-11-30).
@@ -539,4 +541,15 @@ test("the notes feed opens the release pages from the repository in package.json
   assert.equal(releasesUrl(undefined), null);
   const pkg = JSON.parse(readFileSync(join(import.meta.dirname, "..", "package.json"), "utf8")) as { repository: unknown };
   assert.match(releasesUrl(pkg.repository) ?? "", /^https:\/\/github\.com\/[\w.-]+\/paseo-follow-up\/releases$/, "this package's own release pages");
+});
+
+test("release notes: a minor may go by area (a few headed areas, every bullet under one); a patch keeps the short list (2026-12-14)", () => {
+  const area = (name: string, n: number) => [`### ${name}`, ...Array.from({ length: n }, (_, i) => `- ${name} change ${i}.`)];
+  const ok = ["Intro.", ...area("Pull requests", MINOR_MAX_SECTION_BULLETS), ...area("Fixes", 2)];
+  assert.deepEqual(curatedProblems("1.1.0", ok), [], "areas within the caps pass");
+  assert.match(curatedProblems("1.1.0", ["Intro.", "- Loose.", ...area("Fixes", 1)]).join(), /1 bullets before the first heading/);
+  assert.match(curatedProblems("1.1.0", ["Intro.", ...area("Big", MINOR_MAX_SECTION_BULLETS + 1)]).join(), /area "Big" has 6 bullets/);
+  assert.match(curatedProblems("1.1.0", ["Intro.", ...Array.from({ length: MINOR_MAX_SECTIONS + 1 }, (_, i) => area(`A${i}`, 1)).flat()]).join(), /at most 9 headed areas/);
+  assert.match(curatedProblems("1.1.0", ["Intro.", "### Empty", ...area("Fixes", 1)]).join(), /area "Empty" has 0 bullets/);
+  assert.match(curatedProblems("1.1.1", ok).join(), /a patch's notes are one intro line and at most 6 bullets/, "a patch never goes by area");
 });
