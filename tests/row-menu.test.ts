@@ -150,7 +150,9 @@ test("every row action runs through runAction", async () => {
 test("the browser's menu is replaced on rows only", async () => {
   for (const f of (await readdir("client")).filter(f => /\.tsx?$/.test(f))) {
     const source = await readFile(join("client", f), "utf8");
-    for (const m of source.matchAll(/(\w+)(?:\?)?\.addEventListener\("contextmenu"/g)) assert.equal(m[1], "node", `${f}: contextmenu is listened to on ${m[1]}, not a row`);
+    // One exception: a PR link's long-press on a phone browser opens its preview sheet (invariant 461), so the
+    // browser's link menu that the same hold raises is the one thing that press replaces.
+    for (const m of source.matchAll(/(\w+)(?:\?)?\.addEventListener\("contextmenu"/g)) if (!(f === "pr-link.tsx" && m[1] === "n")) assert.equal(m[1], "node", `${f}: contextmenu is listened to on ${m[1]}, not a row`);
   }
 });
 

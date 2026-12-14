@@ -5,6 +5,7 @@ import { Pressable, Text } from "./text";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { type PluginSvgIcon } from "@getpaseo/plugin/client";
 import { PressScale, Spinner } from "./motion";
+import { usePrLinkSeam } from "./pr-link-seam";
 import { disabledPrimary, isLight, raised, tint, withAlpha, type Colors, type Theme } from "./theme";
 import { FoldButton, PANEL_FOLDS, useFold, type PanelFold } from "./fold";
 import { HintBubble, HintIcon, useHint } from "./hint";
@@ -259,13 +260,16 @@ export function PrLinkButton({ link, theme, compact = false }: { link: { url: st
   const size = compact ? 44 : 28;
   const tip = useRef<View | null>(null);
   const open = useOpenLink();
-  useEffect(() => { if (Platform.OS === "web") (tip.current as unknown as { setAttribute?: (k: string, v: string) => void } | null)?.setAttribute?.("title", `Open ${link.ref}`); }, [link.number]);
-  return <View ref={tip}><PressScale accessibilityRole="link" accessibilityLabel={link.label} accessibilityHint="Opens in your browser" hitSlop={compact ? 0 : 6}
+  // Hover previews the PR, a press opens its page in Pull requests (invariants 461, 462); the title would cover the preview.
+  const pr = usePrLinkSeam(link.url, tip, () => open(link.url));
+  useEffect(() => { if (Platform.OS === "web" && !pr) (tip.current as unknown as { setAttribute?: (k: string, v: string) => void } | null)?.setAttribute?.("title", `Open ${link.ref}`); }, [link.number, !pr]);
+  return <View ref={tip}><PressScale accessibilityRole="link" accessibilityLabel={link.label} accessibilityHint={pr ? "Opens it in Pull requests; hover to preview" : "Opens in your browser"} hitSlop={compact ? 0 : 6}
     {...(Platform.OS === "web" ? { href: link.url, hrefAttrs: { target: "_blank", rel: "noopener noreferrer" } } as object : {})}
-    onPress={(e: { preventDefault?: () => void }) => { e?.preventDefault?.(); open(link.url); }}
+    onLongPress={pr?.onLongPress}
+    onPress={(e: { preventDefault?: () => void }) => { e?.preventDefault?.(); if (pr) pr.onPress(e); else open(link.url); }}
     style={({ pressed, hovered }) => ({ width: size, height: size, borderRadius: 6, alignItems: "center", justifyContent: "center", backgroundColor: pressed ? c.surface2 : hovered ? c.surface1 : "transparent" })}>
     <Icon name="ExternalLink" size={compact ? 18 : 15} color={c.foregroundMuted} />
-  </PressScale></View>;
+  </PressScale>{pr?.preview}</View>;
 }
 
 export function IconButton({ icon, label, onPress, theme, compact = false, disabled = false, spinning = false, color, tooltip = false, nativeID }: { icon: string; label: string; onPress: () => void; theme: Theme; compact?: boolean; disabled?: boolean; spinning?: boolean; color?: string; tooltip?: boolean; nativeID?: string }) {
