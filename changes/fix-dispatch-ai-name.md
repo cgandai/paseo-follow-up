@@ -1,1 +1,0 @@
-- Workspaces Dispatch starts from your own words now get the AI name Paseo gives a workspace from its New workspace button, instead of your first sentence cut short. Issue and PR workspaces keep their key and title.

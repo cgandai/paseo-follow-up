@@ -1,1 +1,0 @@
-- Screenshots in a pull request's description, reviews and comments now show as pictures in the pane, private repositories included, sized to the column and opening larger on a click.
