@@ -52,7 +52,9 @@ export function requestExpired(r: { owner: number | null; shownAt: number | null
 
 export type HostSlot<R extends object> = ReturnType<typeof createHostSlot<R>>;
 
-export function createHostSlot<R extends object>() {
+/** `now`: the clock (tests pin it, a-pinned-clock-reaches-every-instance). */
+export function createHostSlot<R extends object>(opts: { now?: () => number } = {}) {
+  const now = opts.now ?? (() => Date.now());
   let current: (R & { token: number }) | null = null;
   let token = 0;
   const listeners = new Set<() => void>();
@@ -71,21 +73,23 @@ export function createHostSlot<R extends object>() {
   const notify = () => { version++; for (const l of listeners) l(); };
   const settle = () => {
     owner = current ? pick(owner) : null;
-    if (current && owner !== null) shownAt = Date.now();
+    if (current && owner !== null) shownAt = now();
     // Shown, then off screen for good (the developer left that Home): drop it, so it never comes back on its own on a
     // later screen nor swallows the next New. A short grace covers a host hidden for a frame mid-navigation.
     // Never shown at all within NEVER_SHOWN_MS: dropped too, so it never pops up on a Home mounted much later.
-    if (current && requestExpired({ owner, shownAt, openedAt }, Date.now())) { current = null; shownAt = null; }
+    if (current && requestExpired({ owner, shownAt, openedAt }, now())) { current = null; shownAt = null; }
     if (!current) shownAt = null;
     // A host can come on screen or leave it without mounting (Paseo brings a kept screen forward): while a request is
     // open, look again a few times a second. Closed, nothing runs.
     if (current && !watch) {
-      watch = setInterval(() => { const before = owner, was = current; settle(); if (owner !== before || current !== was) notify(); }, HOST_LOOK_MS);
+      watch = setInterval(look, HOST_LOOK_MS);
       (watch as { unref?: () => void }).unref?.();
     }
     if (!current && watch) { clearInterval(watch); watch = null; }
   };
   const emit = () => { settle(); notify(); };
+  /** One look: a host came on screen or left it, or the request expired. The watch runs it a few times a second. */
+  const look = () => { const before = owner, was = current; settle(); if (owner !== before || current !== was) notify(); };
   const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
   const snapshot = () => version;
 
@@ -97,11 +101,13 @@ export function createHostSlot<R extends object>() {
      */
     open(request: R, opts: { navigate?: ((r: R) => void) | null } = {}): void {
       current = { ...request, token: ++token };
-      shownAt = null; openedAt = Date.now();
+      shownAt = null; openedAt = now();
       emit();
       if (owner === null) (opts.navigate === undefined ? fallback : opts.navigate)?.(request);
     },
     close(): void { current = null; emit(); },
+    /** Test seam: what the watch does on its next beat, now. */
+    look,
     now: () => current,
     /** Whether any host is on screen now. */
     shown: () => pick(null) !== null,
