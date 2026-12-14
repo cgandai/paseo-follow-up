@@ -286,7 +286,45 @@ try {
   await page.goto(ORIGIN); await closeSheets(); await settle(8000);
   summary.registryAfterLoad = await page.evaluate(key => { try { return JSON.parse(localStorage.getItem(key) ?? "null")?.map(h => ({ serverId: h.serverId, label: h.label, connections: h.connections?.map(c => c.endpoint ?? c.type) })); } catch { return "unreadable"; } }, REGISTRY_KEY);
 
-  if (mode === "both") {
+  // --repro dispatch (mode both): a one-shot request in Home's route (`?new=<nonce>`, Dispatch) must act once. Opens
+  // Dispatch from the sidebar's row, closes it, then does what remounts Home without asking for Dispatch: switches host
+  // with Paseo's host picker (it carries the params), restarts that host (the screen waits, then mounts again), and
+  // clicks the Assistant. Each step records whether Dispatch's dialog is open (one-shot-route-requests-act-once).
+  const REPRO = arg("--repro");
+  if (REPRO === "dispatch") {
+    const dialog = () => page.getByRole("dialog", { name: "Dispatch" }).filter({ visible: true });
+    const dispatchOpen = async (ms = 4000) => dialog().first().waitFor({ timeout: ms }).then(() => true, () => false);
+    const closeDispatch = async () => { await page.getByRole("button", { name: "Close Dispatch" }).filter({ visible: true }).first().click({ timeout: 3000 }).catch(() => page.keyboard.press("Escape")); await settle(800); return !(await dispatchOpen(500)); };
+    const params = () => Object.fromEntries([...new URL(page.url()).searchParams].filter(([k]) => k.startsWith("param.")));
+    const pickHost = async label => { await page.getByTestId("plugin-host-filter-trigger").first().click({ timeout: 10_000 }); await settle(600); await page.getByText(label, { exact: true }).filter({ visible: true }).last().click({ timeout: 5000 }); await settle(5000); };
+    const [aWs] = hosts.a.workspaces;
+    await step("r1-dispatch-from-row", "Dispatch from the sidebar's row on a host-A workspace", async () => {
+      await page.goto(`${ORIGIN}/h/${hosts.a.serverId}/workspace/${aWs.workspaceId}`); await closeSheets(); await settle(6000);
+      const row = page.locator('[data-testid*="follow-up-new"]').filter({ visible: true }).first();
+      const viaRow = await row.click({ timeout: 8000 }).then(() => true, () => false);
+      if (!viaRow) await page.goto(`${homeUrl(ORIGIN, hosts.a.serverId)}?param.new=${Date.now()}`);
+      return { viaRow, opened: await dispatchOpen(15_000), params: params() };
+    });
+    await step("r2-closed", "Dispatch closed", async () => ({ closed: await closeDispatch(), params: params() }));
+    await step("r3-switch-to-b", "Paseo's host picker → host-b (nothing asked for Dispatch)", async () => { await pickHost("host-b"); return { onHostB: page.url().includes(hosts.b.serverId), dispatchOpen: await dispatchOpen(), params: params() }; });
+    await closeDispatch();
+    await step("r4-switch-to-a", "Paseo's host picker → host-a", async () => { await pickHost("host-a"); return { onHostA: page.url().includes(hosts.a.serverId), dispatchOpen: await dispatchOpen(), params: params() }; });
+    await closeDispatch();
+    await step("r5-assistant-on-home", "Click the Assistant row on Home (host A)", async () => {
+      await page.getByText("Assistant", { exact: true }).filter({ visible: true }).first().click({ timeout: 8000 }); await settle(3000);
+      return { dispatchOpen: await dispatchOpen(), params: params() };
+    });
+    await closeDispatch();
+    await pickHost("host-b"); await closeDispatch();
+    await stopDaemon(hosts.b);
+    await step("r6-b-stopped", "Host B stopped while its Home is on screen", async () => ({ dispatchOpen: await dispatchOpen(1000), params: params() }));
+    await startDaemon(hosts.b); await connect(hosts.b);
+    await step("r7-b-back", "Host B back: its Home mounts again (nothing asked for Dispatch)", async () => { await settle(20_000); return { dispatchOpen: await dispatchOpen(), params: params() }; });
+    summary.replayed = summary.steps.filter(s => s.id >= "r3" && s.dispatchOpen).map(s => s.id);
+    const json = JSON.stringify(summary, null, 2);
+    await fs.writeFile(join(out, `${mode}-repro-dispatch.json`), json);
+    console.log(json);
+  } else if (mode === "both") {
     // 1. Home on A, Home on B's route, Paseo's own sidebar.
     await step("1a-home-host-a", "Follow-up Home on host A's route", async () => { await goHome(hosts.a.serverId); return await homeList(); });
     await step("1b-home-host-b", "Follow-up Home on host B's route (/h/<B>/plugin/follow-up/...)", async () => { await goHome(hosts.b.serverId); return await homeList(); });
