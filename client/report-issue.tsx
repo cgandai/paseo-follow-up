@@ -6,7 +6,7 @@ import { Pressable, Text } from "./text";
 import { useRpc, type PluginHostProps } from "@getpaseo/plugin/client";
 import { Icon, Modal } from "@getpaseo/plugin/client/ui";
 import { reportDestinationRpc, reportLinkRpc, reportOutcomesRpc, reportPlaceRpc, reportSendRpc } from "../shared/contracts";
-import { ABOUT_LINE, SHEET_BODY, deliveredToast, placeLine, reportSubject, sentLine } from "../shared/report-send";
+import { SHEET_BODY, aboutLine, deliveredToast, placeLine, reportSubject, sentLine } from "../shared/report-send";
 import { pushToast } from "./toast-store";
 import { errorText } from "../shared/errors";
 import { bottomInset, Button, SubmitScope, text } from "./kit";
@@ -143,7 +143,7 @@ export function ReportSheet({ request, theme, layout, openAgent, onClose }: { re
         <Icon name="Folder" size={14} color={c.foregroundMuted} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text numberOfLines={1} style={t.body}>About {aboutName}</Text>
-          <Text numberOfLines={compact ? 2 : 1} style={t.meta}>{ABOUT_LINE}</Text>
+          <Text numberOfLines={compact ? 2 : 1} style={t.meta}>{aboutLine(to)}</Text>
         </View>
         <Pressable accessibilityRole="button" accessibilityLabel={`Don't include ${aboutName}`} hitSlop={compact ? 14 : 8} onPress={() => setAboutRemoved(true)}
           style={{ minWidth: compact ? 28 : 16, minHeight: compact ? 28 : 16, alignItems: "center", justifyContent: "center" }}><Icon name="X" size={14} color={c.foregroundMuted} /></Pressable>
