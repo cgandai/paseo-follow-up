@@ -11627,7 +11627,7 @@ async function reportLocalShots({ shoot: shootAny, call, seeded, cli }) {
     }
   };
   const SENDS = `sends it to ${destSpec.title} as a private task`;
-  const CHIP = "The report carries its full local view, titles and text included.";
+  const CHIP = "The report includes everything about this workspace, titles and text too.";
   // 1. Settings → General → Developer: GitHub issues (the default), then the workspace (set as an agent would).
   await settings("github", "Reports become public issues");
   await actPlanned(call, reporter.agentId, "set_report_destination", { workspaceId: dest.workspaceId });
