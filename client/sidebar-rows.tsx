@@ -1,6 +1,6 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { WithFleet } from "./fleet-view";
-import { Animated, Easing, View } from "react-native";
+import { Animated, Easing, Image, View } from "react-native";
 import { useSettings } from "@getpaseo/plugin/client";
 import type { PluginClientContext, PluginSidebarItemProps } from "@getpaseo/plugin/client";
 import { Icon, SettingsCard, SettingsSwitch, SidebarRow } from "@getpaseo/plugin/client/ui";
@@ -11,7 +11,9 @@ import { subscribeDisplay } from "./display-store";
 import { sidebarVisibility } from "./sidebar-visibility";
 import { featureOnNow } from "./features";
 import { useHomeCounts, type HomeSources } from "./home-data";
-import { useSidebarViewActive } from "./inbox";
+import { useSidebarViewActive, useSidebarViewOffered } from "./inbox";
+import { isLight } from "./theme";
+import { SIDEBAR_SETUP_IMAGE, SIDEBAR_SETUP_PLACE, sidebarSetupShown } from "../shared/sidebar-setup";
 import { useReducedMotion } from "./motion";
 import { FOLLOW_UP_ICON } from "./follow-up-icon";
 import { EndMark, OwnedSidebarRow } from "./sidebar-mark";
@@ -175,4 +177,33 @@ export function SidebarRowsCard({ theme, compact }: { theme: Theme; compact: boo
       </View>
     </View>
   </SettingsCard>;
+}
+
+/** Paseo's Settings → Sidebar with Follow-up picked (shared/sidebar-setup.ts), in the theme's own variant. */
+function SidebarPicture({ theme, compact }: { theme: Theme; compact: boolean }) {
+  const c = theme.colors; const img = SIDEBAR_SETUP_IMAGE;
+  return <View style={{ borderRadius: 8, overflow: "hidden", borderWidth: 1, borderColor: c.border, backgroundColor: c.surface2, maxWidth: compact ? undefined : 460, width: "100%" }}>
+    <Image accessibilityLabel={img.alt} source={{ uri: isLight(c) ? img.light : img.dark }} resizeMode="contain" style={{ width: "100%", aspectRatio: img.width / img.height }} />
+  </View>;
+}
+
+/**
+ * What Follow-up adds to Paseo's sidebar, one component for Settings → Chats & display → In the sidebar and setup's In
+ * your sidebar page (setup-does-it-in-place, invariant 451): the rows card, where Paseo reorders them, and, on a Paseo
+ * with sidebar views while Follow-up isn't the sidebar yet (invariant 289), where to make it the whole sidebar. Paseo
+ * gives plugins no way to switch the view, so it names the place and shows it.
+ */
+export function SidebarSetup({ theme, compact }: { theme: Theme; compact: boolean }) {
+  const c = theme.colors;
+  const view = sidebarSetupShown({ offered: useSidebarViewOffered(), chosen: useSidebarViewActive() });
+  const meta = { color: c.foregroundMuted, fontSize: 12, lineHeight: 17 } as const;
+  return <View style={{ gap: 10 }}>
+    <SidebarRowsCard theme={theme} compact={compact} />
+    <Text style={[meta, { paddingHorizontal: 4 }]}>{SIDEBAR_ROWS_PASEO}</Text>
+    {view && <View style={{ gap: 8, marginTop: 6, paddingHorizontal: 4 }}>
+      <Text accessibilityRole="header" style={{ color: c.foreground, fontSize: 13, lineHeight: 18, fontWeight: "600" }}>Or make Follow-up the whole sidebar</Text>
+      <Text style={meta}>Needs you and your workspaces in place of Paseo's workspace list. Only Paseo can switch it: in Paseo, pick <Text style={{ color: c.foreground }}>{SIDEBAR_SETUP_PLACE}</Text>.</Text>
+      <SidebarPicture theme={theme} compact={compact} />
+    </View>}
+  </View>;
 }
