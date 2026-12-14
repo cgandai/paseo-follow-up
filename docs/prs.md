@@ -620,7 +620,8 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
 - **PR links: a preview on hover, the page on a press** (invariants 461, 462; `shared/pr-link.ts`, `client/pr-link.tsx`, `client/pr-link-seam.tsx`).
   Every PR link in Follow-up goes through one wrapper: RichText's links (a PR URL, `owner/repo#N`, a tracked "#N"),
   Needs you's icon link and Open #N, a row's PR chip, a brief's links and Open PR, a workspace's PR resource lines and
-  PR statistics' rows. Resting on one (or focusing it) opens a popover with the PR as this page shows it: repository and
+  PR statistics' rows, an agent card's links and ref chips, and a linked item that is a PR. The workspace's PR sheet has
+  Open in Pull requests (feature on), which opens the same PR's page there; Back returns to the workspace. Resting on one (or focusing it) opens a popover with the PR as this page shows it: repository and
   number with Open full page and the forge's icon, title and line, state, then `PrDetailBody` with the page's facts,
   read-only. It reads only once open, through the pane's read (`useDescription`), so it shares the pane's cache: a PR
   previewed and then opened draws its detail at once. A plain press (feature on) opens the PR here; a PR the list holds
@@ -747,6 +748,10 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   "Workspace · <name>" on its second line, and the field says how many it found. Esc clears
   and closes it. `pr_inbox` takes the same `query`. A custom section's PRs also stay in their built-in sections; the
   gear's Edit filter… says so under the filter.
+- **Waiting on you** (`waitingFor` in `shared/home.ts`, the pane's `WaitingLine`): when the workspace that owns the PR
+  waits on the developer, the pane's actions row names its Needs-you item beside Open workspace, Home's own word and
+  line ("Question · …"), and a press opens that item on Home. Phone: the line sits under the dock's state. It reads
+  Home's shared model (`useHomeModel`), so it costs no read of its own; a workspace that waits on nothing shows no line.
 - **Send to an agent** (the menu and the pane's actions row, "Send to agent" in a phone's dock, where a tracked PR shows Open workspace instead): opens
   Dispatch's form with the PR's link as the source and "Fix review comments" (the developer's own with unresolved
   threads or changes requested), "Work on this PR" (the developer's own with nothing to fix) or "Review this PR"
