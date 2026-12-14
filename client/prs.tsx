@@ -18,7 +18,7 @@ import { prPaneFraction } from "../shared/split";
 import { useOpenLink } from "./open-link";
 import { PagedRows } from "./paged-list";
 import { useHoverWithin } from "./hover-within";
-import { changeNoun, forgeOf, parsePrKey, refOf, prRef } from "../shared/forge";
+import { changeNoun, forgeOf, parsePrKey, refOf, prRef, prUrl } from "../shared/forge";
 import { prBatchRpc, prInboxRpc, prSeenRpc, setPrSectionsRpc } from "../shared/contracts";
 import { Field } from "./field";
 import { QueryField } from "./home-chrome";
@@ -39,8 +39,11 @@ import { saveReviewersRpc } from "../shared/contracts";
 import type { RowMenuItem } from "../shared/row-menu";
 import type { Workstream } from "../shared/home";
 import { useKept } from "./kept";
-import { ANCHOR_GAP, ANCHOR_H, AnchorLine, Disc, Facts, GLYPH_ICON, MONO, PrDetailBody, SmallButton, toneInk, warnInk, useDescription, type Anchor, type DetailAnchors, type Measured } from "./pr-detail";
-import { subjectOfInbox } from "../shared/pr-subject";
+import { ANCHOR_GAP, ANCHOR_H, AnchorLine, Disc, Facts, PrHeadline, GLYPH_ICON, MONO, PrDetailBody, SmallButton, toneInk, warnInk, useDescription, type Anchor, type DetailAnchors, type Measured } from "./pr-detail";
+import { subjectOfInbox, type PrSubject } from "../shared/pr-subject";
+import { browserTarget, fallbackShown, FALLBACK_MS, PR_FROM_LINK, prLinkOf, type PrLinkTarget } from "../shared/pr-link";
+import { canGoBack, goBack } from "./pr-link";
+import type { Description } from "./pr-detail";
 import { ReviewButton, useQuoting } from "./pr-review";
 import { startEvent, type ReviewEvent } from "../shared/pr-review";
 /** Kept here too for tests that import it from the page (tests/pr-copy-line.test.ts). */
@@ -51,7 +54,7 @@ import {
   rowLabel, CUSTOM_MAX, SORTS, statusGlyphs, threadsTone, threadsWords, type Action, type BatchKind, type Column, type Glyph, type Inbox, type InboxPr,
   type Outcome, type PageNoun, type PrInboxView, type PrSections, type Row, type Section, type SectionPref, type Tone,
   refuseWhy,
-  compactRef, rowSubLine, threadsShort, wideLayout, slackBefore, reviewerName,
+  compactRef, rowSubLine, threadsShort, wideLayout, slackBefore, reviewerName, linkedRow,
 } from "../shared/pr-inbox";
 
 /**
@@ -60,7 +63,9 @@ import {
  * PR open in a pane beside the list. It reads `follow.pr-inbox` while on screen (every 60 s, never while hidden or
  * off: invariant 328) and acts through `follow.pr-batch`, the same path as `pr_batch` (invariant 327).
  */
-export type PrsParams = { item?: string; view?: string; repo?: string };
+export type PrsParams = { item?: string; view?: string; repo?: string;
+  /** Opened from a PR link (invariant 462): "link", the press's time (a new press reopens it) and how the link's PR ships. */
+  from?: string; n?: string; via?: string };
 export type PrsDeps = {
   openPr?: (key: string) => void; openSettings?: () => void; onView?: (view: "list" | "stats") => void;
   openWorkspace?: (workspaceId: string) => void;
@@ -122,6 +127,8 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   const [statsRepos, setStatsRepos] = useState<{ choices: RepoChoice[]; shown: string | null } | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [open, setOpen] = useState<string | null>(params.item ?? null);
+  // A PR link's press while the page is kept mounted (invariant 462): its PR opens, past any focus or search.
+  useEffect(() => { if (params.from === PR_FROM_LINK && params.item) { setOpen(params.item); setFocus(null); setSearch(""); } }, [params.n]); // eslint-disable-line react-hooks/exhaustive-deps
   // Which cards show all their rows (invariant 445): the page's, not a card's own state, so opening or closing the pane
   // (which draws the list in a split) never folds a card back to its first rows under the reader.
   const [shownAll, setShownAll] = useState<ReadonlySet<string>>(() => new Set());
@@ -356,6 +363,14 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
       </View> : <>{header}{body}</>}
     </View>;
   }
+  // A PR opened from a link that the list doesn't show (or hasn't read yet): its pane at once, full width, from what is
+  // known, then the pane itself once its read is in (invariant 462). One the list holds opens in the list's own pane.
+  const linked = on && view === "list" && params.from === PR_FROM_LINK && params.item && open === params.item && !inbox.rows.has(params.item) ? prLinkOf(prUrl(parsePrKey(params.item)?.repo ?? "", parsePrKey(params.item)?.number ?? 0)) : null;
+  if (linked) return <View style={{ flex: 1, backgroundColor: c.surface0 }} onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}>
+    <LinkedPane ctx={ctx} target={linked} via={params.via} logins={v?.logins ?? []} width={width || 720} phone={compact} onSwitch={k => { markSeen(k); setOpen(k); }} />
+    {rowMenu}
+    {toasts}
+  </View>;
   if (!on) return <View style={{ flex: 1, backgroundColor: c.surface0 }}>{header}<OffPage theme={theme} compact={compact} noun={inbox.noun} onSettings={deps.openSettings} /></View>;
   if (v && !pageOffered(v)) return <View style={{ flex: 1, backgroundColor: c.surface0 }}>{header}<NothingToList theme={theme} compact={compact} noun={inbox.noun} /></View>;
   if (!v || (v.at === null && v.reading)) return <View style={{ flex: 1, backgroundColor: c.surface0 }}>{header}
@@ -405,7 +420,8 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
     add={narrowCounts && !focus && !typed} search={searchLine} noMatch={noMatch} />;
   return <View ref={rootRef} style={{ flex: 1, backgroundColor: c.surface0 }} onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}>
     {paneRow
-      ? <ResizableSplit theme={theme} main={list(true)} side={<PrPane ctx={ctx} row={paneRow} width={Math.round(width * prPaneFraction(width))} onSwitch={k => { markSeen(k); setOpen(k); }} onClose={() => setOpen(null)} />}
+      ? <ResizableSplit theme={theme} main={list(true)} side={<PrPane ctx={ctx} row={paneRow} width={Math.round(width * prPaneFraction(width))} onSwitch={k => { markSeen(k); setOpen(k); }} onClose={() => setOpen(null)}
+        back={params.from === PR_FROM_LINK && params.item === paneRow.key && canGoBack()} forge={params.from === PR_FROM_LINK && params.item === paneRow.key ? browserTarget(paneRow.pr, params.via === "graphite" ? "graphite" : params.via === "github" ? "github" : null) : undefined} />}
         fraction={undefined} defaultFraction={prPaneFraction} minSide={360} minMain={380} range={[0.3, 0.75]} onCommit={() => undefined} label={`Resize the ${inbox.noun.one} pane`} testID="follow-up-prs-split" />
       : <View style={{ flex: 1, flexDirection: "row" }}>
         {!empty && <SectionsColumn ctx={ctx} focus={focus} onFocus={setFocus} />}
@@ -1100,7 +1116,10 @@ function BatchBar({ ctx, onClear }: { ctx: RowCtx; onClear: () => void }) {
   </View>;
 }
 
-function PrPane({ ctx, row, width, phone = false, onSwitch, onClose }: { ctx: RowCtx; row: Row; width: number; phone?: boolean; onSwitch: (key: string) => void; onClose?: () => void }) {
+function PrPane({ ctx, row, width, phone = false, onSwitch, onClose, read, forge, back }: { ctx: RowCtx; row: Row; width: number; phone?: boolean; onSwitch: (key: string) => void; onClose?: () => void;
+  /** The linked page's read (LinkedPane), so the pane draws it without reading again. */ read?: Description;
+  /** Where its forge button goes: the linked page's GitHub or Graphite (`browserTarget`); else the PR's own page. */ forge?: { url: string; site: string };
+  /** Back to where a PR link was pressed (web, opened from a link). */ back?: boolean }) {
   const { theme, now, inbox } = ctx; const c = theme.colors;
   const compact = phone;
   const t = text(c, compact);
@@ -1108,7 +1127,8 @@ function PrPane({ ctx, row, width, phone = false, onSwitch, onClose }: { ctx: Ro
   const state = mergeState(row);
   const stack = inbox.stacks.get(row.key);
   const subject = subjectOfInbox(p, row.me);
-  const description = useDescription(subject);
+  const own = useDescription(subject, !read);
+  const description = read ?? own;
   // The anchor line's jumps: each section's place in the window against the scroller's, plus how far it has scrolled.
   const scroll = useRef<Measured & { scrollTo(o: { y: number; animated?: boolean }): void }>(null);
   const scrollY = useRef(0);
@@ -1144,13 +1164,13 @@ function PrPane({ ctx, row, width, phone = false, onSwitch, onClose }: { ctx: Ro
   // Esc closes the pane through the page's keys (invariant 370), so it closes the pane first, then the selection.
   const head = <View style={{ gap: 8, paddingHorizontal: compact ? 16 : 20, paddingTop: compact ? 12 : 16, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: c.border }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+      {back && <BackButton theme={theme} />}
       <Icon name="GitPullRequest" size={13} color={c.foregroundMuted} />
       <Text style={[t.meta, { flex: 1 }]}>{`${p.repo} ${refOf(p.repo, p.number)}`}</Text>
-      <IconButton theme={theme} compact={compact} icon="ExternalLink" label={`Open on ${changeNoun([p.repo]).site}`} tooltip onPress={() => ctx.openLink(p.url)} />
+      <IconButton theme={theme} compact={compact} icon="ExternalLink" label={`Open on ${forge?.site ?? changeNoun([p.repo]).site}`} tooltip onPress={() => ctx.openLink(forge?.url ?? p.url)} />
       {onClose && <IconButton theme={theme} icon="X" label="Close the pane (Esc)" tooltip onPress={onClose} />}
     </View>
-    <Text accessibilityRole="header" style={compact ? t.title : t.headline}>{p.title}</Text>
-    <Text numberOfLines={2} style={t.meta}>{`${p.author.name} · ${p.headRef} → ${p.baseRef} · `}{p.files + p.additions + p.deletions > 0 && <>{`${p.files} files · `}<Text style={{ color: c.statusSuccess }}>{`+${p.additions}`}</Text>{" "}<Text style={{ color: c.statusDanger }}>{`−${p.deletions}`}</Text>{" · "}</>}{age(p, now)}</Text>
+    <PrHeadline theme={theme} compact={compact} p={p} title={p.title} now={now} />
     {!phone && <ActionsRow ctx={ctx} row={row} state={state} />}
   </View>;
   const rail = stack && stack.prs.length > 1 ? <StackRail ctx={ctx} row={row} prs={stack.prs} compact={compact} onSwitch={onSwitch} /> : null;
@@ -1295,5 +1315,55 @@ function StackRail({ ctx, row, prs, compact, onSwitch }: { ctx: RowCtx; row: Row
       <View style={{ width: 14, alignItems: "center" }}><View style={{ width: 10, height: 2, backgroundColor: c.foregroundMuted }} /></View>
       <Text style={{ color: c.foregroundMuted, fontSize: 12, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace" }}>{prs[0]!.baseRef}</Text>
     </View>
+  </View>;
+}
+
+
+/** Back to where a PR link was pressed (invariant 462): the app's own history, so the place comes back as it was. */
+function BackButton({ theme }: { theme: Theme }) {
+  return <IconButton theme={theme} icon="ArrowLeft" label="Back" tooltip onPress={goBack} />;
+}
+
+/**
+ * A PR opened from a link that the list doesn't hold (invariant 462): drawn at once from what Follow-up knows (its
+ * repository and number, a title a hover's read already holds), Open on GitHub (or Graphite) in its head from the first
+ * frame, and its read's progress in the body, whose reserved row shows the same button after FALLBACK_MS or at once on
+ * a failed read. Once the read is in, the page's own pane (PrPane) with the list row the read carries (`linkedRow`);
+ * a closed PR, which has no row, its title, state and detail.
+ */
+function LinkedPane({ ctx, target, via, logins, width, phone, onSwitch }: { ctx: RowCtx; target: PrLinkTarget; via?: string; logins: readonly string[]; width: number; phone: boolean; onSwitch: (key: string) => void }) {
+  const { theme, now } = ctx; const c = theme.colors; const t = text(c, phone);
+  const subject: PrSubject = { key: target.key, repo: target.repo, number: target.number, url: target.url, headSha: "", updatedAt: 0 };
+  const description = useDescription(subject);
+  const forge = browserTarget(target, via === "graphite" ? "graphite" : via === "github" ? "github" : null);
+  const [waited, setWaited] = useState(false);
+  useEffect(() => { const id = setTimeout(() => setWaited(true), FALLBACK_MS); return () => clearTimeout(id); }, [target.key]);
+  const d = description.detail;
+  const back = !phone && canGoBack();
+  if (d?.pr) return <PrPane ctx={ctx} row={linkedRow(d.pr, logins, now)} width={width} phone={phone} onSwitch={onSwitch} read={description} forge={forge} back={back} />;
+  const failed = !!description.error;
+  const fallback = fallbackShown({ loaded: !!d, failed, waited: waited ? FALLBACK_MS : 0 });
+  const title = d?.title ?? `${changeNoun([target.repo]).One} ${refOf(target.repo, target.number)}`;
+  return <View testID="follow-up-pr-linked" style={{ flex: 1 }}>
+    <View style={{ gap: 8, paddingHorizontal: phone ? 16 : 20, paddingTop: phone ? 12 : 16, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: c.border }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+        {back && <BackButton theme={theme} />}
+        <Icon name="GitPullRequest" size={13} color={c.foregroundMuted} />
+        <Text style={[t.meta, { flex: 1 }]}>{`${target.repo} ${refOf(target.repo, target.number)}`}</Text>
+        <IconButton theme={theme} compact={phone} icon="ExternalLink" label={`Open on ${forge.site}`} tooltip onPress={() => ctx.openLink(forge.url)} />
+      </View>
+      <PrHeadline theme={theme} compact={phone} p={null} title={title} now={now} />
+      {d?.state === "CLOSED" && <Text style={[t.meta, { fontWeight: "600" }]}>Closed</Text>}
+    </View>
+    {d ? <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: phone ? 16 : 20, paddingTop: 14, paddingBottom: 48 }}>
+      <PrDetailBody ctx={ctx} s={subject} description={description} initialWidth={width - (phone ? 32 : 40)} facts={() => null} />
+    </ScrollView>
+      // The loading body: its line, then the row the fallback button takes, held from the first frame (nothing moves).
+      : <View style={{ paddingHorizontal: phone ? 16 : 20, paddingTop: 16, gap: 10 }}>
+        <Text style={[t.body, { color: failed ? c.statusDanger : c.foregroundMuted }]}>{failed ? `Couldn't read ${refOf(target.repo, target.number)}: ${errorText(description.error)}` : `Reading ${refOf(target.repo, target.number)} from ${changeNoun([target.repo]).site}…`}</Text>
+        <View style={{ minHeight: phone ? 44 : 32, alignItems: "flex-start", justifyContent: "center" }}>
+          {fallback && <Button theme={theme} compact={phone} kind="secondary" icon="ExternalLink" title={`Open on ${forge.site}`} onPress={() => ctx.openLink(forge.url)} />}
+        </View>
+      </View>}
   </View>;
 }

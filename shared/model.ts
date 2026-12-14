@@ -156,7 +156,7 @@ export const obligationSchema = z.object({
   /** Background the task carries for whoever works it: Make a task from Your questions puts the question and its answer here. */
   note: z.string().max(2000).optional(),
   /**
-   * A plugin report delivered to this workspace (Settings → General → Developer, invariants 464 and 465): the same
+   * A plugin report delivered to this workspace (Settings → General → Developer, invariants 470 and 471): the same
    * bug's fingerprint (kind and title), the local file holding every occurrence's full record, and how many came in.
    */
   report: z.object({ fingerprint: z.string().max(64), file: z.string().max(4096), occurrences: z.number().int().positive(), lastAt: z.string() }).optional(),
@@ -420,7 +420,7 @@ export const stateSchema = z.object({
   autoSendsParked: z.array(idSchema).optional(),
   /**
    * Settings → General → Developer: the workspace on this host Follow-up's reports go to instead of GitHub issues
-   * (invariant 464). Absent: GitHub. A workspace no longer followed, or archived, reads as GitHub.
+   * (invariant 470). Absent: GitHub. A workspace no longer followed, or archived, reads as GitHub.
    */
   reportWorkspaceId: idSchema.optional(),
 });

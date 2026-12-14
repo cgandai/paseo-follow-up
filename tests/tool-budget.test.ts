@@ -90,7 +90,7 @@ test("find_action finds by words, gives schemas by name and lists everything wit
   assert.equal(byName.actions[0]!.name, "merge"); assert.equal(byName.actions[0]!.destructive, true); assert.deepEqual(byName.unknown, ["nope"]);
   const all = findActions({}, callable);
   assert.equal(all.actions.length, actionTools.length);
-  // 20,500 (was 20,000; 2026-12-14, invariant 464): set_report_destination took the list from 19,983 to ~20,090.
+  // 20,500 (was 20,000; 2026-12-14, invariant 470): set_report_destination took the list from 19,983 to ~20,090.
   assert.ok(JSON.stringify(all).length < 20_500, "the whole list stays a few thousand tokens");
   assert.equal(findActions({}, callableTools(...ROLES.contributor)).actions.length, 2, "a contributor sees only its own two");
 });
@@ -183,7 +183,7 @@ for (const [name, s] of Object.entries(SCAN)) {
 // 2026-12-02, invariant 208 (agent-text-has-one-home): each rule said once, start in chars before → after:
 //   main 8,134 → 3,645 (~2034 → ~911 tokens) · contributor 3,135 → 1,838 · untracked 2,760 → 1,183 · Overseer 2,900 → 1,390
 // A budget is a ceiling with a little room; raising one is a decision: say why in the PR.
-// 2026-12-14, invariant 464: main 1000 → 1030 and contributor 520 → 550 for REPORT_LINE (~25 tokens: report plugin bugs
+// 2026-12-14, invariant 470: main 1000 → 1030 and contributor 520 → 550 for REPORT_LINE (~25 tokens: report plugin bugs
 // with the plugin's report tool, never gh issue create), which the developer asked for in every workspace's text.
 const TEXT_BUDGET = {
   main: { start: 1030, perTurn: 0, resume: 0, stop: 200 },

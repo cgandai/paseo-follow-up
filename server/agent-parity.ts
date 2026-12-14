@@ -67,7 +67,7 @@ export const RPC_TOOLS: readonly RpcTool[] = [
     input: z.strictObject({ enable_follow_every: z.boolean().optional(), enable_auto_sends_default: z.boolean().optional(), activeWindowDays: z.number().int().min(1).max(60).optional(),
       maxAutoSends: z.number().int().min(1).max(10).optional(),
       workspace: z.strictObject({ workspaceId: id, follow: z.boolean().optional(), enable_auto_sends: z.boolean().optional() }).optional(), ...confirm }) },
-  // Settings → General → Developer: where Follow-up's reports go (invariant 464)
+  // Settings → General → Developer: where Follow-up's reports go (invariant 470)
   { name: "set_report_destination", rpc: "follow.set-report-destination", kind: "planned", before: { rpc: "follow.report-destination" },
     input: z.strictObject({ workspaceId: id.nullable().optional(), ...confirm }), toRpc: a => ({ workspaceId: a.workspaceId ?? null }) },
   { name: "project_settings", rpc: "follow.project-settings", kind: "read", input: none },

@@ -2652,7 +2652,7 @@ export default function contribute(server: PluginServerContext) {
   void ready.then(async () => { const doc = await displayBridge.read(); const next = followUpRowMigration(doc.values); if (next) await displayBridge.write(doc.revision, next); })
     .catch(e => console.warn(`[follow-up] display: couldn't move showSidebar yet (${e instanceof Error ? e.message : e}); readers take either name`));
   // Report an issue's workspaces (server/report-send.ts): one per report, archived once it's filed, cancelled or failed.
-  // Whether reports go to a workspace on this host now (invariant 464): kept current on every store change, so a
+  // Whether reports go to a workspace on this host now (invariant 470): kept current on every store change, so a
   // report agent's prompt (built synchronously) says so.
   let reportLocal = false;
   void ready.then(async () => { reportLocal = !!reportTarget(await store.snapshot()); }).catch(() => undefined);
@@ -2677,7 +2677,7 @@ export default function contribute(server: PluginServerContext) {
   store.onChanged = async state => { await changedBeforeReports(state); reportQuestions(state.workspaces); reportLocal = !!reportTarget(state); };
   // Report an issue (server/report-issue/, adapter server/report-issue-adapter.ts): reads only while a report is prepared.
   const reportKit = followUpReporter({
-    // Reports to a workspace on this host (server/report-local.ts, invariants 464 and 465).
+    // Reports to a workspace on this host (server/report-local.ts, invariants 470 and 471).
     local: { dir: directory, snapshot: () => store.snapshot(), mutateWorkspace: (id, fn) => store.mutateWorkspace(id, fn), nudge: workspaceId => void engine.nudge(workspaceId) },
     session: { of: caller => reportWorkspaces.sessionOf(caller), end: (caller, outcome) => reportWorkspaces.end(caller, outcome) },
     github: githubApi(), updates: () => updatesView(), call: (method, input) => rpcBridge.call(method, input ?? {}), snapshot: () => store.snapshot(),
@@ -2764,7 +2764,7 @@ export default function contribute(server: PluginServerContext) {
     if (shown?.length) await reportWorkspaces.seen(shown);
     return { outcomes: (await reportWorkspaces.outcomes()).map(r => ({ id: r.id, kind: r.kind, title: r.title, state: r.state, url: r.url, issueTitle: r.issueTitle, reason: r.reason, where: r.where })), open: await reportWorkspaces.openCount() };
   });
-  // Settings → General → Developer (invariant 464): where reports go. set_report_destination is the same handler, planned.
+  // Settings → General → Developer (invariant 470): where reports go. set_report_destination is the same handler, planned.
   handle(rpc.reportDestinationRpc, async () => { await requireReady(); return reportDestinationView(await store.snapshot()); });
   handle(rpc.setReportDestinationRpc, async ({ workspaceId }) => {
     await requireReady();

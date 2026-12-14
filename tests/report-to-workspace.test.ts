@@ -12,7 +12,7 @@ import { followUpReportConfig, reportPrompt } from "../server/report-issue-adapt
 import { workspaceText, REPORT_LINE } from "../shared/agent-text.mjs";
 
 /**
- * Reports to a workspace on this host (invariants 464 and 465; 2026-12-14, the developer: their agents' Follow-up
+ * Reports to a workspace on this host (invariants 470 and 471; 2026-12-14, the developer: their agents' Follow-up
  * reports should land in their own Follow-up dev workspace, not on GitHub). Settings → General → Developer names the
  * workspace (`reportWorkspaceId`); with one set, report_issue's last step adds a private task there whose message goes
  * to its main agent through the normal batch path, and a repeat of the same bug adds an occurrence to the open task.
@@ -49,7 +49,7 @@ const report = (over: Partial<LocalReport> = {}): LocalReport => ({
 type T = { after(fn: () => Promise<void> | void): void };
 const withDir = (fn: (dir: string) => Promise<void>) => async (t: T) => fn(await tempDir(t, "report-local-"));
 
-test("report-to-workspace (464): the target is the followed, unarchived workspace the setting names; anything else is GitHub", () => {
+test("report-to-workspace (470): the target is the followed, unarchived workspace the setting names; anything else is GitHub", () => {
   assert.equal(reportTarget(state()), null, "nothing set: GitHub");
   assert.deepEqual(reportTarget(state({ reportWorkspaceId: "ws-dev" }))?.label, "Plugin lab");
   const archived = state({ reportWorkspaceId: "ws-dev" }); archived.workspaces[0].archived = true;
@@ -59,7 +59,7 @@ test("report-to-workspace (464): the target is the followed, unarchived workspac
   assert.equal(reportTarget(state({ reportWorkspaceId: "ws-gone" })), null);
 });
 
-test("report-to-workspace (464): the setting's view lists followed workspaces and says when the chosen one is gone", () => {
+test("report-to-workspace (470): the setting's view lists followed workspaces and says when the chosen one is gone", () => {
   const v = reportDestinationView(state({ reportWorkspaceId: "ws-gone" }));
   assert.deepEqual(v.workspaces.map(w => w.id), ["ws-dev", "ws-shop"]);
   assert.equal(v.workspaceId, "ws-gone");
@@ -67,7 +67,7 @@ test("report-to-workspace (464): the setting's view lists followed workspaces an
   assert.equal(reportDestinationView(state()).workspaceId, null);
 });
 
-test("report-to-workspace (464): a delivery is a private task in the workspace with a now trigger, its full record in a local file", withDir(async dir => {
+test("report-to-workspace (470): a delivery is a private task in the workspace with a now trigger, its full record in a local file", withDir(async dir => {
   const w = world(state({ reportWorkspaceId: "ws-dev" }));
   const out = await deliverLocalReport(w.deps(dir), report());
   assert.deepEqual({ where: out.where, repeat: out.repeat, occurrences: out.occurrences }, { where: "Plugin lab", repeat: false, occurrences: 1 });
@@ -86,7 +86,7 @@ test("report-to-workspace (464): a delivery is a private task in the workspace w
   assert.deepEqual(w.nudged, ["ws-dev"], "the engine looks at it now: the batch goes out through the normal path");
 }));
 
-test("report-to-workspace (464): the batch to the main agent carries the task, the file and the privacy rule", withDir(async dir => {
+test("report-to-workspace (470): the batch to the main agent carries the task, the file and the privacy rule", withDir(async dir => {
   const w = world(state({ reportWorkspaceId: "ws-dev" }));
   const out = await deliverLocalReport(w.deps(dir), report());
   const lab = w.state.workspaces.find(x => x.id === "ws-dev")!;
@@ -98,7 +98,7 @@ test("report-to-workspace (464): the batch to the main agent carries the task, t
   assert.ok(text.includes(REPORT_PRIVATE_LINE));
 }));
 
-test("report-to-workspace (465): the same bug again adds an occurrence to the open task, sends nothing new; a finished one gets a new task", withDir(async dir => {
+test("report-to-workspace (471): the same bug again adds an occurrence to the open task, sends nothing new; a finished one gets a new task", withDir(async dir => {
   const w = world(state({ reportWorkspaceId: "ws-dev" }));
   const first = await deliverLocalReport(w.deps(dir), report());
   const before = tasksFor(w.state.workspaces[0], NOW).find(t => t.target === first.id)!.fingerprint;
@@ -155,7 +155,7 @@ test("report-to-workspace: the agent instructions carry one sentence: report plu
   }
 });
 
-test("report-to-workspace (464): with a workspace set, the sheet, Help and the toast never show the GitHub wording", async () => {
+test("report-to-workspace (470): with a workspace set, the sheet, Help and the toast never show the GitHub wording", async () => {
   const { placeLine, sentLine, reportHint, deliveredToast, aboutLine, ABOUT_LINE } = await import("../shared/report-send");
   // The subject chip: a local report carries the subject's whole local view (deliverLocalReport writes it to the file),
   // so local mode says so instead of "the issue … never titles or text" (invariant 154 is about public issues).

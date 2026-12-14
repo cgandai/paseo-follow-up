@@ -128,7 +128,7 @@ export function messageText(w: Workspace, batch: Pick<Batch, "tasks">): string {
     const part = personPart({ batches: before }, t.key);
     // Its own sentence after the item, quoted: inside the update's parentheses it read three colons deep, after "fix".
     const update = taskUpdate(before, t);
-    // A plugin report (invariant 464): the task's own title stays short; the message says where its record is and that it's private.
+    // A plugin report (invariant 470): the task's own title stays short; the message says where its record is and that it's private.
     const report = t.kind === "obligation" ? reportLine(w.obligations.find(o => o.id === t.target)) : null;
     return `${i + 1}. ${t.title}${update ? ` (${update})` : ""}${report ? `: ${report}` : ""}${part ? `. Leave this part for a person: "${part.text.replace(/\s+/g, " ").trim()}"` : ""}`;
   }).join("\n");

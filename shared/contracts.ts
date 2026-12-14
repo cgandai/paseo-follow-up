@@ -533,10 +533,10 @@ export const reportSendRpc = defineRpc({ name: "follow.report-issue-send", input
   output: z.object({ reportId: z.string(), agentId: idSchema, workspaceId: idSchema, title: z.string() }) });
 /** Reports that ended and haven't been shown (the toast with the issue's link), and how many are still open; `seen` marks shown ones. */
 const reportOutcomeSchema = z.object({ id: z.string(), kind: reportKindSchema, title: z.string(), state: z.enum(["filed", "link", "delivered", "cancelled", "failed"]), url: z.string().nullable(), issueTitle: z.string().nullable(), reason: z.string().nullable(),
-  /** A delivered report: the workspace on this host it went to (invariant 464). */
+  /** A delivered report: the workspace on this host it went to (invariant 470). */
   where: z.string().nullable().optional() });
 /**
- * Settings → General → Developer (invariant 464): where Follow-up's reports go, GitHub issues (null) or a followed
+ * Settings → General → Developer (invariant 470): where Follow-up's reports go, GitHub issues (null) or a followed
  * workspace on this host. `available` false: the chosen workspace is no longer followed or was archived, so reports go
  * to GitHub until another is picked.
  */
