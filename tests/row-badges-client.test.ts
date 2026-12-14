@@ -32,12 +32,12 @@ test("an older Paseo gets no row badge item", () => {
   remove();
 });
 
-test("a Paseo with row badges gets one Done item that shows only on Done rows", async t => {
+test("a Paseo with row badges gets a Done item that shows only on Done rows, and the Waiting item (463)", async t => {
   const items: { id: string; title: string; icon: string; Component: (p: { workspaceId: string }) => unknown }[] = [];
   let removed = 0;
   const store = liveStore([done, open]);
   const remove = contributeRowBadges({ addWorkspaceRowBadgeItem: (c: never) => { items.push(c); return () => { removed++; }; } } as never, store as never);
-  assert.deepEqual(items.map(({ id, title, icon }) => ({ id, title, icon })), [{ id: "done", title: "Follow-up: Done", icon: "CircleCheck" }]);
+  assert.deepEqual(items.map(({ id, title, icon }) => ({ id, title, icon })), [{ id: "done", title: "Follow-up: Done", icon: "CircleCheck" }, { id: "waiting", title: "Follow-up: Waiting", icon: "Clock" }]);
   const Done = items[0].Component as never;
   const badges = (r: ReturnType<typeof create>) => r.root.findAll(n => typeof n.type === "string" && n.props.testID === "row-badge").map(n => n.props.accessibilityLabel);
   let a!: ReturnType<typeof create>, b!: ReturnType<typeof create>, c!: ReturnType<typeof create>;
@@ -51,5 +51,5 @@ test("a Paseo with row badges gets one Done item that shows only on Done rows", 
   assert.deepEqual(badges(a), []);
   assert.deepEqual(badges(b), ["Follow-up: Done"]);
   remove();
-  assert.equal(removed, 1);
+  assert.equal(removed, 2, "both items removed");
 });
