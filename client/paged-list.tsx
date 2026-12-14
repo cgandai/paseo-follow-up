@@ -63,7 +63,8 @@ export function Pager({ theme, compact, info, onPage: setPage, onLess, noun, bus
   const arrow = (iconName: string, label: string, to: number, enabled: boolean) => <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !enabled }} aria-disabled={!enabled}
     disabled={!enabled} onPress={() => onPage(to)} hitSlop={compact ? 0 : 4}
     style={state => ({ width: size, height: size, borderRadius: 6, alignItems: "center", justifyContent: "center", opacity: enabled ? 1 : 0.35,
-      backgroundColor: state.pressed ? c.surface2 : (state as { hovered?: boolean }).hovered && enabled ? c.surface1 : "transparent", ...focusRing((state as { focused?: boolean }).focused, c) })}>
+      // A disabled arrow draws no ring (the last page's Next keeps focus after the press that reached it).
+      backgroundColor: state.pressed ? c.surface2 : (state as { hovered?: boolean }).hovered && enabled ? c.surface1 : "transparent", ...focusRing(enabled && (state as { focused?: boolean }).focused, c) })}>
     <Icon name={iconName} size={15} color={c.foregroundMuted} />
   </Pressable>;
   const spoken = `${pageSpoken(info)}${noun ? ` ${noun}` : ""}, page ${info.page + 1} of ${info.pages}`;
