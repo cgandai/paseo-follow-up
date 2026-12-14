@@ -51,7 +51,24 @@ export function imageBlock(line: string): NoteBlock | null {
   const aspect = size && +size[2]! > 0 ? +size[1]! / +size[2]! : null;
   return { kind: "image", text: plainInline(m[1]!), url: m[2]!.replace(/#.*$/, ""), aspect, width: size && aspect ? +size[1]! : null };
 }
-export type ReleaseNote = { version: string; date: string | null; items: string[]; blocks?: NoteBlock[] };
+/**
+ * One entry of a version's full list (the `<details>` under its curated notes): its area (the `###` it sits under,
+ * "More" without one) and its markdown. What's new and Settings' update card open the full list in place behind
+ * "See all N changes" (`fullCount`); N is these entries counted, the same number the `<details>` summary says
+ * ("All N changes since X", written and checked by scripts/release-notes.mjs).
+ */
+export type FullEntry = { area: string; text: string };
+export type ReleaseNote = { version: string; date: string | null; items: string[]; blocks?: NoteBlock[]; full?: FullEntry[] };
+/** How many changes a version's full list holds (0 without one). */
+export const fullCount = (n: Pick<ReleaseNote, "full">): number => n.full?.length ?? 0;
+/**
+ * Whether a version offers "See all N changes": only when its full list says more than its notes already do (more
+ * entries than its notes' bullets, and more than a fold is worth: invariant 425). A patch whose one fix is its note
+ * has nothing to open.
+ */
+export const offersFullList = (n: Pick<ReleaseNote, "full" | "items">): boolean => fullCount(n) > Math.max(n.items.length, 2);
+/** The words of the control that opens a version's full list in place: "See all 172 changes". */
+export const seeAllLabel = (n: number): string => `See all ${n} ${n === 1 ? "change" : "changes"}`;
 /** Links to their label, no backticks or italics markers (bold is left to the caller). */
 const stripInline = (s: string): string =>
   s.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/`([^`]*)`/g, "$1").replace(/(^|\W)_([^_]+)_(?=\W|$)/g, "$1$2");
@@ -102,12 +119,27 @@ export function parseChangelog(text: string): ReleaseNote[] {
   let open: NoteBlock | null = null;
   /** The open block's markdown so far, so a wrapped line keeps its bold. */
   let md = "";
-  /** Inside a <details> list (a section's "Full changelog", the 1.x archive): never shown, headings in it included. */
+  /**
+   * Inside a <details> list (a section's full list, the 1.x archive): never part of the curated notes. Its `###` areas
+   * and bullets become the section's `full` list; an archive (version headings inside it) has none.
+   */
   let folded = false;
+  /** The open <details> list's entries and area, and the section it belongs to; null once it turns out an archive. */
+  let full: FullEntry[] | null = null; let area = "More"; let owner: ReleaseNote | null = null;
   for (const line of text.replace(/\r\n?/g, "\n").split("\n")) {
     // A <details> list ends at its </details>, not the file: each stable section carries one (2.0.1, 2026-11-14).
-    if (folded) { if (/<\/details>/i.test(line)) folded = false; continue; }
-    if (/^\s*<details/i.test(line)) { folded = !/<\/details>/i.test(line); open = null; continue; }
+    if (folded) {
+      if (/<\/details>/i.test(line)) { folded = false; if (owner && full?.length) owner.full = full; continue; }
+      if (!full) continue;
+      if (/^#{1,2}\s/.test(line)) { full = null; continue; }
+      const sub = /^#{3,6}\s+(.*)$/.exec(line);
+      if (sub) { area = plainInline(sub[1]!); continue; }
+      const b = /^[-*]\s+(.*)$/.exec(line);
+      if (b) full.push({ area, text: b[1]!.trim() });
+      else if (/^\s+\S/.test(line) && full.length) full[full.length - 1]!.text += ` ${line.trim()}`;
+      continue;
+    }
+    if (/^\s*<details/i.test(line)) { folded = !/<\/details>/i.test(line); open = null; full = []; area = "More"; owner = current; continue; }
     const heading = HEADING.exec(line);
     if (heading) {
       current = parseVersion(heading[1]!) ? { version: heading[1]!, date: heading[2] ?? null, items: [], blocks: [] } : null;
@@ -236,7 +268,9 @@ export const releaseNoteSchema = z.object({ version: z.string(), date: z.string(
     z.object({ kind: z.enum(["heading", "text", "bullet", "rule"]), text: z.string(),
       runs: z.array(z.object({ text: z.string(), bold: z.literal(true).optional(), url: z.string().optional() })).optional() }),
     z.object({ kind: z.literal("image"), text: z.string(), url: z.string(), aspect: z.number().nullable(), width: z.number().nullable() }),
-  ])).optional() });
+  ])).optional(),
+  /** The version's full list, by area (`FullEntry`): what "See all N changes" opens. */
+  full: z.array(z.object({ area: z.string(), text: z.string() })).optional() });
 /** `follow.release-notes`: this host's version record and every shipped note. Read once per app session; never polled. */
 /** The display name when the manifest can't be read; the manifest's `name` (paseo-plugin.json) is the source. */
 export const PLUGIN_NAME = "Follow-up";
