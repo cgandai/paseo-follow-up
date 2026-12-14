@@ -130,7 +130,10 @@ Chrome keeps Ctrl/Cmd+Shift+N for a new incognito window and never hands it to a
 screen (a chat in front, or only a Home Paseo keeps mounted behind) the request waits and Home opens with
 `?new=<nonce>`, whose host shows it (`enterNew`, `index.client.tsx`). Which Home shows it is the host slot's rule
 (`client/host-slot.tsx`, invariant 96 `new-opens-where-you-are`): the one showing it keeps it, else the newest host on
-screen, never a hidden one; Report an issue and Rename title with AI use the same slot.
+screen, never a hidden one; Report an issue and Rename title with AI use the same slot. The `new` token acts once per page (invariant 452,
+`client/one-shot.ts`): Paseo mounting Home again with the same route (its host picker, a host reconnecting, a plugin
+reload) never opens Dispatch again, and a request no screen shows within `NEVER_SHOWN_MS` (15 s) is dropped rather than
+opening on a Home mounted later.
 
 - **Quick:** picking an action closes Dispatch at once, and the next Dispatch opens empty: once an action is
   accepted the task field forgets its words (`a-clear-before-close-is-kept`). Closing without starting anything keeps
