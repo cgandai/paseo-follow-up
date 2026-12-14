@@ -1,3 +1,4 @@
+import { NAME_FROM_MAX } from "./workspace-name";
 import { z } from "zod";
 import { imageRefSchema, imageUploadsSchema, MAX_IMAGES } from "./images";
 import { classifyLink, linearKey, teamOf } from "./linked";
@@ -541,6 +542,8 @@ export const dispatchRecordSchema = z.object({
   branch: z.string().max(200).nullable(),
   prNumber: z.number().int().positive().nullable(),
   title: z.string().max(200),
+  /** The developer's words Paseo names the workspace from (invariant 458); null: `title` is the name. */
+  nameFrom: z.string().max(NAME_FROM_MAX).nullish(),
   agentLabel: z.string().max(200),
   /** The dispatch's own agent pick (the Agent chip), kept so a queued retry starts the same agent. */
   agent: actionAgentSchema.nullable().default(null),
