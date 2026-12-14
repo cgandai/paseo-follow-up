@@ -143,7 +143,7 @@ try {
   await page.keyboard.press("Escape"); await page.waitForTimeout(1000);
   await step("panel-pr-row", () => measure("panel-pr-row (open a PR sheet)", () => btn(/^Pull request 500\d\d: /).first().click(), null, { settleMs: 2000 }));
   await page.keyboard.press("Escape"); await page.waitForTimeout(1000);
-  await step("panel-activity-all", () => measure("panel-activity-all (Show all)", () => btn(/^Show Show all/).first().click(), null, { settleMs: 2500 }));
+  await step("panel-activity-all", () => measure("panel-activity-all (Show all)", () => btn(/^Show all/).first().click(), null, { settleMs: 2500 }));
   await step("panel-idle", () => idle("panel-idle"));
 } finally {
   results.samples = Object.fromEntries(s.rpc.samples);
