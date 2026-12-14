@@ -207,10 +207,12 @@ export const ANCHOR_GAP = 8;
 /** Description · Conversation 4 · Files 7, held at the pane's top while it scrolls; each jumps to its section. */
 export function AnchorLine({ ctx, detail, onJump, onHeight }: { ctx: DetailCtx; detail: PrDetail; onJump: (to: Anchor) => void; onHeight?: (h: number) => void }) {
   const { theme, compact } = ctx; const c = theme.colors;
-  const open = conversation(detail.threads).open.length;
+  // Each count is what its section holds (invariant 444): Conversation's reviews and every thread, open or resolved,
+  // with the ones not loaded yet, as its heading counts them; never "Conversation 0" over a section that lists a review.
+  const talk = (detail.reviews?.length ?? 0) + Math.max(detail.threadsTotal, detail.threads.length);
   const items: { to: Anchor; label: string; count?: number }[] = [
     { to: "description", label: "Description" },
-    ...(detail.threads.length || detail.reviews?.length ? [{ to: "conversation" as const, label: "Conversation", count: open }] : []),
+    ...(detail.threads.length || detail.reviews?.length ? [{ to: "conversation" as const, label: "Conversation", count: talk }] : []),
     ...(detail.files.length ? [{ to: "files" as const, label: "Files", count: detail.filesTotal || detail.files.length }] : []),
   ];
   return <View accessibilityRole="toolbar" accessibilityLabel="Jump to" onLayout={e => onHeight?.(e.nativeEvent.layout.height)} style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 2, minHeight: ANCHOR_H, paddingHorizontal: compact ? 12 : 16, backgroundColor: c.surface0, borderBottomWidth: 1, borderBottomColor: c.border }}>

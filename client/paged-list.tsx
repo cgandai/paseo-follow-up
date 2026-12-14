@@ -33,7 +33,8 @@ export function usePagedList<T>({ items, open = true, onToggle, searching = fals
   /** What a row is, for the spoken pager ("questions"). */
   noun?: string;
 }): Paged<T> {
-  const [state, setState] = useState({ key: resetKey, page: 0 });
+  // A list drawn again (the Pull requests page's list moving into the pane's split) opens on the followed row's page.
+  const [state, setState] = useState(() => ({ key: resetKey, page: follow !== undefined && follow >= 0 ? Math.floor(follow / size) : 0 }));
   const page = state.key === resetKey ? state.page : follow !== undefined && follow >= 0 ? Math.floor(follow / size) : 0;
   const setPage = (p: number) => setState({ key: resetKey, page: p });
   const c = theme.colors;
