@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { register } from "node:module";
 import { createElement as ce } from "react";
 import { tempDir, trackPersistence } from "./support/store-temp-dir";
+import { checkedApi } from "./support/checked-graphql";
 import { PrInbox, type PrInboxDeps } from "../server/pr-inbox";
 import { fetchPublicImage, pairImages, publicAddress } from "../server/pr-images";
 
@@ -43,19 +44,19 @@ const LISTED = {
 function inbox(dir: string, clock: { now: number }, reads: { n: number }, fetched: string[]) {
   const deps: PrInboxDeps = {
     dir, now: () => clock.now, on: () => true, workspaceOf: async () => null,
-    repoApi: { graphql: async () => { reads.n++; return { data: { repository: { pullRequest: pr(reads.n) } } }; } },
+    repoApi: checkedApi({ graphql: async () => { reads.n++; return { data: { repository: { pullRequest: pr(reads.n) } } }; } }),
     // The list knows the PR at this head and update time, so only the signature's age can move the kept read.
-    api: { accounts: async () => ["kai-dev"], graphqlAs: async () => ({ data: { viewer: { login: "kai-dev" }, rateLimit: { remaining: 4990, limit: 5000, cost: 1, resetAt: "2026-04-02T10:00:00Z" }, open: { nodes: [LISTED] }, merged: { nodes: [] }, requested: { nodes: [] }, nodes: [LISTED] } }) },
+    api: checkedApi({ accounts: async () => ["kai-dev"], graphqlAs: async () => ({ data: { viewer: { login: "kai-dev" }, rateLimit: { remaining: 4990, limit: 5000, cost: 1, resetAt: "2026-04-02T10:00:00Z" }, open: { nodes: [LISTED] }, merged: { nodes: [] }, requested: { nodes: [] }, nodes: [LISTED] } }) }),
     act: async () => ({ state: "submitted", result: "ok" }),
     fetchImage: (async (url: string) => { fetched.push(url); return new Response(PNG); }) as typeof fetch,
   };
-  return new PrInbox(deps);
+  return trackPersistence(dir, new PrInbox(deps));
 }
 
 test("every image in a PR's words pairs with an address the daemon loads: description, review and thread", async t => {
   const dir = await tempDir(t, "pr-images-");
   const clock = { now: NOW }; const reads = { n: 0 }; const fetched: string[] = [];
-  const p = trackPersistence(dir, inbox(dir, clock, reads, fetched));
+  const p = inbox(dir, clock, reads, fetched);
   const d = await p.detail("example/app#318");
   assert.deepEqual(d.images, {
     [SHOT]: signed("6a1f2c3d-4b5e-4f60-8a71-92b3c4d5e6f7", 1), [BUCKET]: CAMO, [BADGE]: BADGE,
@@ -69,7 +70,7 @@ test("every image in a PR's words pairs with an address the daemon loads: descri
 test("a kept read holding a private image's signature is read again once it may have expired; its bytes aren't fetched twice", async t => {
   const dir = await tempDir(t, "pr-images-");
   const clock = { now: NOW }; const reads = { n: 0 }; const fetched: string[] = [];
-  const p = trackPersistence(dir, inbox(dir, clock, reads, fetched));
+  const p = inbox(dir, clock, reads, fetched);
   await p.read();
   const first = await p.detail("example/app#318");
   await p.image(first.images[SHOT]!);
