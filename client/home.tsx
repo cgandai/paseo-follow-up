@@ -31,7 +31,7 @@ import { BriefCard, type BriefDeps } from "./brief";
 import { SummaryLine } from "./about";
 import { ReferencesLine } from "./linked";
 import { WhyItMatters } from "./why-it-matters";
-import { bottomGap, bottomInset, Button, focusSoon, IconButton, space, text, type Theme } from "./kit";
+import { bottomGap, bottomInset, Button, focusSoon, IconButton, space, text, WholeOrNone, type Theme } from "./kit";
 import { CardBoundary } from "./card-boundary";
 import { DispatchRows, NewHost, openNew, useNewOpen } from "./new";
 import { OverseerPanel } from "./overseer-panel";
@@ -526,14 +526,12 @@ function ListHeader({ theme, compact, onSettings, onKeys, onStats, onPrs, onNew,
   const c = theme.colors;
   return <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16 }}>
     {/* Home first, the version second: a muted caption on the title's line, never a control beside the cog. */}
-    {/* a-split-pane-fits-its-column: in a narrow list the title and the controls share the shortfall (auto basis), and
-        the title clips its version instead of drawing under New. */}
-    <View style={{ flexGrow: 1, flexShrink: 1, minWidth: 0, overflow: "hidden", flexDirection: "row", alignItems: "center", gap: 4 }}>
-      <Text accessibilityRole="header" numberOfLines={1} style={{ color: c.foreground, fontSize: compact ? 17 : 15, fontWeight: "600", flexShrink: 0 }}>Home</Text>
-      <VersionMark theme={theme} touch={compact} openSettings={onSettings} />
-    </View>
+    {/* a-split-pane-fits-its-column, a-button-never-cuts-a-word: "Home" never gives way; in a narrow list the version
+        goes first, whole (never "v…"), and its slot takes the row's free room so the controls stay at the end. */}
+    <Text accessibilityRole="header" numberOfLines={1} style={{ color: c.foreground, fontSize: compact ? 17 : 15, fontWeight: "600", flexShrink: 0 }}>Home</Text>
+    <WholeOrNone grow={1} style={{ marginLeft: -4 }}><VersionMark theme={theme} touch={compact} openSettings={onSettings} /></WholeOrNone>
     {/* New first, then the other header controls. */}
-    {onNew && <Button theme={theme} compact={compact} kind="secondary" icon={NEW_ICON} title={NEW_NAME} keyHint={newLabel ?? undefined} keyBadge={newBadge} accessibilityLabel={newLabel ? `${NEW_NAME} (${newLabel})` : `${NEW_NAME}`} onPress={onNew} />}
+    {onNew && <Button theme={theme} compact={compact} kind="secondary" icon={NEW_ICON} title={NEW_NAME} iconAlign="end" keyHint={newLabel ?? undefined} keyBadge={newBadge} accessibilityLabel={newLabel ? `${NEW_NAME} (${newLabel})` : `${NEW_NAME}`} onPress={onNew} />}
     {/* The keys sheet's way in for the mouse (S from the keyboard); desktop web, where the keys are. */}
     {onKeys && Platform.OS === "web" && <IconButton theme={theme} compact={compact} icon="Keyboard" label="Keys (S)" tooltip onPress={onKeys} />}
     {/* Shown once a repository has PR statistics (docs/pr-stats.md#where-it-opens-from). */}
@@ -674,7 +672,7 @@ function DetailPane({ s, model, theme, compact, deps, openFull, signOffNext, ask
       {onBack && <IconButton theme={theme} compact icon="ChevronLeft" label="Back to Home" onPress={onBack} />}
       <Icon name={s.icon} size={16} color={color} />
       <Text accessibilityRole="header" numberOfLines={2} style={[t.title, { flex: 1, fontSize: 16 }]}><RichText plain>{s.title}</RichText>{s.agent ? <Text style={{ color: c.foregroundMuted, fontWeight: "400" }}>{` › ${s.agent}`}</Text> : null}{hostName ? <Text testID="follow-up-detail-host" style={{ color: c.foregroundMuted, fontWeight: "400" }}>{` · on ${hostName}`}</Text> : null}</Text>
-      <Button theme={theme} compact={compact} icon="PanelRightOpen" title="Open full" keyHint="↵" accessibilityHint="Opens the agent's chat and docks this list beside it (Enter)" onPress={() => openFull(s)} />
+      <Button theme={theme} compact={compact} icon="PanelRightOpen" title="Open full" iconAlign="end" keyHint="↵" accessibilityHint="Opens the agent's chat and docks this list beside it (Enter)" onPress={() => openFull(s)} />
     </View>
     {s.workspaceId && w && <SummaryLine key={s.workspaceId} workspace={w} theme={theme} compact={false} />}
     {s.workspaceId && w && <ReferencesLine key={`refs:${s.workspaceId}`} workspace={w} theme={theme} compact={false} />}
