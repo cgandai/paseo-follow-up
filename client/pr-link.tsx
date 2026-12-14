@@ -322,6 +322,12 @@ let pushed = 0;
 const history = () => (globalThis as { history?: { length: number; back(): void } }).history;
 /** A link's press counts its page's entry, so the page's Back knows there is somewhere to return to. */
 export function noteLinkPush() { pushed++; }
+/** Opens `url`'s PR in Pull requests (feature on, the page bound); false when it can't, so the caller keeps its own way. */
+export function openPrPage(url: string): boolean {
+  const target = prLinkOf(url);
+  if (!target || !openPage || !featureOnNow("prs")) return false;
+  noteLinkPush(); openPage(target); return true;
+}
 /** Web only: the app's own history holds where the press came from (the host keeps each screen's state). */
 export const canGoBack = () => Platform.OS === "web" && pushed > 0 && (history()?.length ?? 0) > 1;
 export function goBack() { if (!canGoBack()) return; pushed = Math.max(0, pushed - 1); history()?.back(); }

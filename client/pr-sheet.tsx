@@ -18,6 +18,7 @@ import { DialogFrame, WideDialog } from "./dialog-frame";
 import { prSheetFacts, prSheetWidth } from "../shared/dialog-fit";
 import { toneColor } from "./theme";
 import { useFeatureOn } from "./features";
+import { openPrPage } from "./pr-link";
 import { DetailFacts, Disc, PrDetailBody, useDescription } from "./pr-detail";
 import { sheetReviewers, type PrDetail as PrDetailRead } from "../shared/pr-inbox";
 import { sheetEdit, sheetReads, subjectOfWorkspacePr } from "../shared/pr-subject";
@@ -94,10 +95,14 @@ function PrTitle({ workspace: w, pr, theme, compact }: { workspace: Workspace; p
 }
 
 /** The links to the PR on its forge (and Graphite when it ships there). */
-function PrLinks({ workspace: w, pr, theme, compact }: { workspace: Workspace; pr: Pr; theme: Theme; compact: boolean }) {
+function PrLinks({ workspace: w, pr, theme, compact, onLeave }: { workspace: Workspace; pr: Pr; theme: Theme; compact: boolean; onLeave?: () => void }) {
   const s = pr.snapshot;
   const open = (url: string) => openLinkQuietly(url, { workspaceId: w.id });
+  // The same PR on the Pull requests tab (invariant 462): its whole page, Back returns here.
+  const prsOn = useFeatureOn("prs");
+  const page = prLink(pr).url;
   return <>
+    {prsOn && <View style={compact ? { flex: 1 } : undefined}><Button theme={theme} compact={compact} grow={compact} icon="PanelRightOpen" title="Open in Pull requests" accessibilityLabel={`Open ${pr.repo} ${refOf(pr.repo, pr.number)} in Pull requests`} onPress={() => { if (openPrPage(page)) onLeave?.(); else open(page); }} /></View>}
     {viaGraphite(pr) && <View style={compact ? { flex: 1 } : undefined}><Button theme={theme} compact={compact} grow={compact} icon="ExternalLink" title="Open in Graphite" accessibilityLabel={`Open ${pr.repo} pull request ${pr.number} in Graphite`} onPress={() => open(graphitePrUrl(pr))} /></View>}
     {s?.url && s.prWorkflow === "github" && <View style={compact ? { flex: 1 } : undefined}><Button theme={theme} compact={compact} grow={compact} icon="ExternalLink" title="Open on GitHub" accessibilityLabel={`Open ${pr.repo} pull request ${pr.number} on GitHub`} onPress={() => open(s.url)} /></View>}
     {forgeOf(pr.repo) === "gitlab" && <View style={compact ? { flex: 1 } : undefined}><Button theme={theme} compact={compact} grow={compact} icon="ExternalLink" title="Open on GitLab" accessibilityLabel={`Open ${pr.repo} merge request ${pr.number} on GitLab`} onPress={() => open(prLink(pr).url)} /></View>}
@@ -121,7 +126,7 @@ export function PrSheet({ workspace: w, prKey, intent, theme, compact, browserRe
   const wide = compact ? null : prSheetWidth(win.width);
   if (wide) return <WideDialog theme={theme} title={title} icon={icon} open={!!pr} onClose={onClose} width={wide} contentContainerStyle={{ padding: 20, gap: 14 }}
     footer={pr && <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, paddingTop: 12, borderTopWidth: 1, borderTopColor: c.border, marginHorizontal: 20, paddingBottom: 20 }}>
-      <PrLinks workspace={w} pr={pr} theme={theme} compact={false} />
+      <PrLinks workspace={w} pr={pr} theme={theme} compact={false} onLeave={onClose} />
     </View>}>
     {pr && <SheetBody key={pr.key} workspace={w} pr={pr} intent={intent} theme={theme} compact={false} browserReady={browserReady} factsWidth={prSheetFacts(wide)} />}
   </WideDialog>;
@@ -130,7 +135,7 @@ export function PrSheet({ workspace: w, prKey, intent, theme, compact, browserRe
     <DialogFrame compact={compact} contentContainerStyle={{ padding: compact ? 16 : 20, gap: compact ? 16 : 14 }} footer={pr && <>
         {/* Phones: the links split the row evenly. GitHub-mode repositories have no Graphite link; GitHub is the link. */}
         <View style={{ flexDirection: "row", flexWrap: compact ? "nowrap" : "wrap", gap: 8, paddingTop: 12, borderTopWidth: 1, borderTopColor: c.border, marginHorizontal: compact ? 16 : 20, paddingBottom: compact ? 24 : 20 }}>
-          <PrLinks workspace={w} pr={pr} theme={theme} compact={compact} />
+          <PrLinks workspace={w} pr={pr} theme={theme} compact={compact} onLeave={onClose} />
         </View>
       </>}>
       {pr && <SheetBody key={pr.key} workspace={w} pr={pr} intent={intent} theme={theme} compact={compact} browserReady={browserReady} />}

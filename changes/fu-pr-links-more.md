@@ -1,0 +1,1 @@
+- PR links in agent cards and linked items preview and open the PR too, and the workspace's PR sheet has Open in Pull requests.
