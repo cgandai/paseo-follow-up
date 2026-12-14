@@ -53,7 +53,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["overview-v4", "question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "not-needed", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "gitlab", "restart", "view-r", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "approvals", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "sidebar-overlap", "read-pill", "chip-clip", "pointer-ask", "split-scroll", "subagents-idle", "prs", "prs-keys", "prs-gitlab", "day-message", "overseer-panel", "overseer-panel-rows", "overseer-setup", "usage-stats", "prs-menu", "prs-markdown", "prs-images", "prs-undo", "prs-reviewers", "prs-sections", "header-button", "prs-facts", "prs-instant", "pr-sheet-detail", "important", "sidebar-locate", "group-alike", "sidebar-rows", "sidebar-rows-empty", "show-wide", "prs-send-fix", "prs-review", "pr-stats-header", "prs-links", "sidebar-mark", "prs-design", "prs-files-tree", "prs-limit", "prs-pane-list", "prs-polish", "pane-width", "report-local"];
+const REVIEW_SHOTS = ["overview-v4", "question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "not-needed", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "gitlab", "restart", "view-r", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "approvals", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "sidebar-overlap", "read-pill", "chip-clip", "pointer-ask", "split-scroll", "subagents-idle", "prs", "prs-keys", "prs-gitlab", "day-message", "overseer-panel", "overseer-panel-rows", "overseer-setup", "usage-stats", "prs-menu", "prs-markdown", "prs-images", "prs-undo", "prs-reviewers", "prs-sections", "header-button", "prs-facts", "prs-instant", "pr-sheet-detail", "important", "sidebar-locate", "group-alike", "sidebar-rows", "sidebar-rows-empty", "show-wide", "prs-send-fix", "prs-review", "pr-stats-header", "prs-links", "sidebar-mark", "prs-design", "prs-files-tree", "prs-limit", "prs-pane-list", "prs-polish", "pane-width", "restack-waiting", "report-local"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -154,7 +154,7 @@ const needs016 = [
   "working-filter", "phone-sidebar", "sidebar-overlap", "subagents-idle", "config-options", "needs-you-rows", "updates", "tasks-waiting", "question-number", "question-layout", "phone-answer",
   "sidebar-search", "sidebar-filter-key", "question-hover", "attention", "approvals", "done-check", "stale-rows", "activity-filter", "sidebar-locate", "sidebar-rows", "sidebar-rows-empty", "sidebar-mark"
 ];
-const needs017 = ["badges", "spinner-phase", "one-row", "read-pill"];
+const needs017 = ["badges", "spinner-phase", "one-row", "read-pill", "restack-waiting"];
 const minimumMinor = only.some(n => needs017.includes(n)) ? 17
   : only.some(n => needs016.includes(n)) || argv.includes("--sidebar-review") ? 16 : 15;
 if (!paseoAtLeast(paseoVersion, 0, minimumMinor)) fail(`${only.join(", ")} needs the Paseo CLI 0.${minimumMinor}.0 or later on PATH (found ${paseoVersion ?? "none"}); run through harness-slot with a compatible HARNESS_PASEO`);
@@ -315,6 +315,15 @@ function pulls() {
     // one-row only (one-row-per-workspace): a conflict whose repair Auto-send queues behind the main agent's turn.
     ...(only.includes("one-row") ? {
       612: { title: "ACME-602: Sample kite telemetry at the edge", state: "OPEN", author: "dana", conflict: true, reviewers: ["ravi"], checks: [ok("test"), ok("lint")] },
+    } : {}),
+    // restack-waiting only (invariant 463, a-held-send-says-since-when): acme/app's Search filters stack (#41 merges once
+    // Auto-send's baseline has read it, so #42's restack is new) and two PRs that conflict once their baselines read them.
+    ...(only.includes("restack-waiting") ? {
+      41: { repo: "acme/app", title: "Search filters: index the filter fields", state: "OPEN", author: "dana", approved: true, reviewed: ["ravi"], checks: [ok("test"), ok("lint")] },
+      42: { repo: "acme/app", title: "Search filters: filter API", base: "branch-41", state: "OPEN", author: "dana", reviewers: ["ravi"], checks: [ok("test"), ok("lint")] },
+      43: { repo: "acme/app", title: "Search filters: filter chips in the results", base: "branch-42", state: "OPEN", author: "dana", reviewers: ["ravi"], checks: [ok("test"), ok("lint")] },
+      44: { repo: "acme/app", title: "Invoice PDFs in the customer's language", state: "OPEN", author: "dana", reviewers: ["ravi"], checks: [ok("test"), ok("lint")] },
+      45: { repo: "acme/app", title: "Gift cards at checkout", state: "OPEN", author: "dana", reviewers: ["ravi"], checks: [ok("test"), ok("lint")] },
     } : {}),
     // read-pill only (invariant 34): the pinned update's merged PR.
     ...(only.includes("read-pill") ? {
@@ -895,6 +904,25 @@ const ONE_ROW_STATES = [
       think("Q1 decides the rate; the buffer works either way."), bash("pnpm test telemetry/buffer", "pass 23"), { hold: true }] },
   { key: "or-plain", project: "web", title: "acme-wind-alerts", minute: 156, prompt: "ACME-608: alert when gusts pass the safe limit.", waitFor: "running", flag: false,
     steps: [rpc("follow.enroll", { goal: "ACME-608 Gust alerts" }), think("Thresholds per kite size."), bash("pnpm test alerts", "pass 9"), { hold: true }] },
+];
+
+/**
+ * restack-waiting only (invariant 463, a-held-send-says-since-when): every name and number invented (acme/app #41-#45).
+ * acme-search-filters' main agent works (its turn held open) when #41 merges, so #42's restack waits for that turn
+ * (the muted Waiting badge). With Repairs at once at 1, acme-invoices' conflict fix goes out and its agent keeps working
+ * on it, so acme-gift-cards' conflict fix waits for a free turn (the amber badge).
+ */
+const RESTACK_WAIT_STATES = [
+  { key: "rw-stack", project: "app", title: "acme-search-filters", minute: 150, prompt: "ACME-701: filter search results by brand, price and rating.", waitFor: "running", flag: false,
+    steps: [rpc("follow.enroll", { goal: "ACME-701 Search filters" }),
+      rpc("follow.register-pr", { repo: "acme/app", number: 41, stack: "Search filters" }),
+      rpc("follow.register-pr", { repo: "acme/app", number: 42, stack: "Search filters", parentNumber: 41 }),
+      rpc("follow.register-pr", { repo: "acme/app", number: 43, stack: "Search filters", parentNumber: 42 }),
+      think("Chips next: one per active filter, tap to clear."), bash("pnpm test search/chips", "pass 14"), { hold: true }] },
+  { key: "rw-holder", project: "app", title: "acme-invoices", minute: 152, prompt: "ACME-705: send invoice PDFs in the customer's language.", flag: false,
+    steps: [rpc("follow.enroll", { goal: "ACME-705 Localized invoice PDFs" }), rpc("follow.register-pr", { repo: "acme/app", number: 44, stack: "Invoice PDFs" }), msg("Opened acme/app#44.")] },
+  { key: "rw-conflict", project: "app", title: "acme-gift-cards", minute: 154, prompt: "ACME-709: accept gift cards at checkout.", flag: false,
+    steps: [rpc("follow.enroll", { goal: "ACME-709 Gift cards at checkout" }), rpc("follow.register-pr", { repo: "acme/app", number: 45, stack: "Gift cards" }), msg("Opened acme/app#45.")] },
 ];
 
 /**
@@ -2602,10 +2630,11 @@ async function seed({ call, home }) {
   // reviewers-click: Ravi and Mina review example/app, so each PR's row reads "Add reviewers to #N: Ravi and Mina".
   if (only.includes("group-alike")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "alice", name: "alice" }, { login: "bob", name: "bob" }] });
   if (only.includes("reviewers-click")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "ravi", name: "Ravi" }, { login: "mina", name: "Mina" }] });
-  const specs = [...(only.includes("sidebar-rows-empty") ? SR_EMPTY_STATES : []), ...WORKSPACES.filter(w => !only.includes("sidebar-rows-empty")).filter(w => !only.includes("pr-now") || ["audit", "billing"].includes(w.key)).filter(w => !(argv.includes("--rename-fixup-review") || only.includes("local-titles")) || ["audit", "billing"].includes(w.key)), ...(only.includes("needs-you-states") || only.includes("panel-folds") || only.includes("tasks-view") || only.includes("not-needed") || only.includes("own-answer") || only.includes("optimistic-answers") || (only.includes("keyboard-room") || only.includes("enter-send")) || only.includes("more-context") || only.includes("dismiss") || only.includes("instant-remove") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") || only.includes("tasks-waiting") || PASTE_LIKE(only) ? NEEDS_YOU_STATES : []), ...(only.includes("done-brief") ? DONE_BRIEF : []), ...(only.includes("replied-open") ? RO_STATES : []), ...(only.includes("closed-settled") ? CLOSED_SETTLED_STATES : []), ...(only.includes("pick-notes") || only.includes("optimistic-answers") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") ? PICK_NOTES : []), ...(only.includes("review-mode") || only.includes("pr-link") ? REVIEW_MODE_STATES : []), ...(only.includes("sending") ? SENDING_STATES : []), ...(only.includes("merge-click") || only.includes("dismiss") || only.includes("instant-remove") ? MERGE_CLICK_STATES : []), ...(only.includes("reviewers-click") ? REVIEWERS_CLICK_STATES : []), ...(only.includes("pr-scale") ? PR_SCALE_STATES : []), ...(only.includes("batch-churn") ? BATCH_CHURN_STATES : []), ...(only.includes("scheduled-tasks") ? SCHEDULED_STATES : []), ...(only.includes("paged-lists") ? PAGED_STATES : []), ...(only.includes("now-line") || only.includes("spinner-phase") ? NOW_LINE_STATES : []), ...(only.includes("peek") ? PEEK_STATES : []), ...(only.includes("steps-md") ? STEPS_MD_STATES : []), ...(only.includes("chat-images") ? CHAT_IMG_STATES : []), ...(only.includes("chat-section") ? RS_STATES : []), ...(only.includes("pr-now") ? PR_NOW_STATES : []), ...(only.includes("question-links") ? QL_STATES : []), ...(only.includes("chip-clip") ? CC_STATES : []), ...(only.includes("pointer-ask") ? PTR_STATES : []), ...(only.includes("split-scroll") ? SPLIT_STATES : []), ...(only.includes("progress") ? PROGRESS_STATES : []), ...(only.includes("question-block") ? QB_STATES : []), ...(only.includes("needs-you-chips") ? NYC_STATES : []), ...(only.includes("question-hover") ? [...NYC_STATES, ...QH_STATES] : []), ...(only.includes("cards") ? CARD_STATES : only.includes("instant-remove") || only.includes("feature-switches") ? CARD_STATES.slice(0, 1) : []), ...(only.includes("agent-card") ? AC_STATES : []), ...(only.includes("md-list") ? MD_LIST_STATES : []), ...(only.includes("who-merges") ? WHO_MERGES_STATES : []), ...(only.includes("prs-send-fix") ? SF_STATES : []), ...(only.includes("gitlab") || only.includes("prs-gitlab") ? GL_STATES : []), ...(only.includes("view-r") ? R_STATES : []), ...(only.includes("overview-v4") ? [...V4_STATES, R_STATES[0]] : []), ...(only.includes("view-r-resources") && !only.includes("view-r") ? [R_STATES[0]] : []), ...(only.includes("view-r-panel") ? RP_STATES : []), ...(only.includes("subagents-idle") ? SI_STATES : []), ...((only.includes("running-needs") || only.includes("working-filter")) ? RUNNING_NEEDS_STATES : []), ...(only.includes("one-row") ? ONE_ROW_STATES : []), ...(only.includes("report-local") ? RL_STATES : []), ...(only.includes("read-pill") ? READ_PILL_STATES : []), ...(only.includes("needs-you-rows") ? [R_STATES[0], ...NEEDS_YOU_ROWS_STATES] : []), ...(only.includes("person-part") ? PERSON_PART_STATES : []), ...(only.includes("group-alike") ? GROUP_ALIKE_STATES : []), ...(only.includes("question-number") ? QN_STATES : []), ...(only.includes("question-layout") ? QL_LAYOUT_STATES : []), ...(only.includes("phone-answer") ? PA_STATES : []), ...(only.includes("task-ask") ? TASK_ASK_STATES : []), ...(only.includes("own-repos") ? [...REVIEW_MODE_STATES, ...OWN_REPOS_STATES] : []), ...(only.includes("attention") ? ATTENTION_STATES : []), ...(only.includes("approvals") ? APPROVAL_STATES : []), ...(only.includes("done-check") ? DONE_CHECK_STATES : []), ...(only.includes("stale-rows") ? STALE_ROWS_STATES : []), ...(argv.includes("--report-sheet-review") && !argv.includes("--report-sheet-before") ? REPORT_STATES : []), ...(only.includes("updates") ? [...UPDATES_STATES, ...UPDATES_SCENARIOS, ...UPDATES_VOLUME] : [])];
+  const specs = [...(only.includes("sidebar-rows-empty") ? SR_EMPTY_STATES : []), ...WORKSPACES.filter(w => !only.includes("sidebar-rows-empty")).filter(w => !only.includes("pr-now") || ["audit", "billing"].includes(w.key)).filter(w => !(argv.includes("--rename-fixup-review") || only.includes("local-titles")) || ["audit", "billing"].includes(w.key)), ...(only.includes("needs-you-states") || only.includes("panel-folds") || only.includes("tasks-view") || only.includes("not-needed") || only.includes("own-answer") || only.includes("optimistic-answers") || (only.includes("keyboard-room") || only.includes("enter-send")) || only.includes("more-context") || only.includes("dismiss") || only.includes("instant-remove") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") || only.includes("tasks-waiting") || PASTE_LIKE(only) ? NEEDS_YOU_STATES : []), ...(only.includes("done-brief") ? DONE_BRIEF : []), ...(only.includes("replied-open") ? RO_STATES : []), ...(only.includes("closed-settled") ? CLOSED_SETTLED_STATES : []), ...(only.includes("pick-notes") || only.includes("optimistic-answers") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") ? PICK_NOTES : []), ...(only.includes("review-mode") || only.includes("pr-link") ? REVIEW_MODE_STATES : []), ...(only.includes("sending") ? SENDING_STATES : []), ...(only.includes("merge-click") || only.includes("dismiss") || only.includes("instant-remove") ? MERGE_CLICK_STATES : []), ...(only.includes("reviewers-click") ? REVIEWERS_CLICK_STATES : []), ...(only.includes("pr-scale") ? PR_SCALE_STATES : []), ...(only.includes("batch-churn") ? BATCH_CHURN_STATES : []), ...(only.includes("scheduled-tasks") ? SCHEDULED_STATES : []), ...(only.includes("paged-lists") ? PAGED_STATES : []), ...(only.includes("now-line") || only.includes("spinner-phase") ? NOW_LINE_STATES : []), ...(only.includes("peek") ? PEEK_STATES : []), ...(only.includes("steps-md") ? STEPS_MD_STATES : []), ...(only.includes("chat-images") ? CHAT_IMG_STATES : []), ...(only.includes("chat-section") ? RS_STATES : []), ...(only.includes("pr-now") ? PR_NOW_STATES : []), ...(only.includes("question-links") ? QL_STATES : []), ...(only.includes("chip-clip") ? CC_STATES : []), ...(only.includes("pointer-ask") ? PTR_STATES : []), ...(only.includes("split-scroll") ? SPLIT_STATES : []), ...(only.includes("progress") ? PROGRESS_STATES : []), ...(only.includes("question-block") ? QB_STATES : []), ...(only.includes("needs-you-chips") ? NYC_STATES : []), ...(only.includes("question-hover") ? [...NYC_STATES, ...QH_STATES] : []), ...(only.includes("cards") ? CARD_STATES : only.includes("instant-remove") || only.includes("feature-switches") ? CARD_STATES.slice(0, 1) : []), ...(only.includes("agent-card") ? AC_STATES : []), ...(only.includes("md-list") ? MD_LIST_STATES : []), ...(only.includes("who-merges") ? WHO_MERGES_STATES : []), ...(only.includes("prs-send-fix") ? SF_STATES : []), ...(only.includes("gitlab") || only.includes("prs-gitlab") ? GL_STATES : []), ...(only.includes("view-r") ? R_STATES : []), ...(only.includes("overview-v4") ? [...V4_STATES, R_STATES[0]] : []), ...(only.includes("view-r-resources") && !only.includes("view-r") ? [R_STATES[0]] : []), ...(only.includes("view-r-panel") ? RP_STATES : []), ...(only.includes("subagents-idle") ? SI_STATES : []), ...((only.includes("running-needs") || only.includes("working-filter")) ? RUNNING_NEEDS_STATES : []), ...(only.includes("one-row") ? ONE_ROW_STATES : []), ...(only.includes("report-local") ? RL_STATES : []), ...(only.includes("restack-waiting") ? RESTACK_WAIT_STATES : []), ...(only.includes("read-pill") ? READ_PILL_STATES : []), ...(only.includes("needs-you-rows") ? [R_STATES[0], ...NEEDS_YOU_ROWS_STATES] : []), ...(only.includes("person-part") ? PERSON_PART_STATES : []), ...(only.includes("group-alike") ? GROUP_ALIKE_STATES : []), ...(only.includes("question-number") ? QN_STATES : []), ...(only.includes("question-layout") ? QL_LAYOUT_STATES : []), ...(only.includes("phone-answer") ? PA_STATES : []), ...(only.includes("task-ask") ? TASK_ASK_STATES : []), ...(only.includes("own-repos") ? [...REVIEW_MODE_STATES, ...OWN_REPOS_STATES] : []), ...(only.includes("attention") ? ATTENTION_STATES : []), ...(only.includes("approvals") ? APPROVAL_STATES : []), ...(only.includes("done-check") ? DONE_CHECK_STATES : []), ...(only.includes("stale-rows") ? STALE_ROWS_STATES : []), ...(argv.includes("--report-sheet-review") && !argv.includes("--report-sheet-before") ? REPORT_STATES : []), ...(only.includes("updates") ? [...UPDATES_STATES, ...UPDATES_SCENARIOS, ...UPDATES_VOLUME] : [])];
   // running-needs draws its five rows alone.
   if ((only.includes("running-needs") || only.includes("working-filter"))) specs.splice(0, specs.length, ...specs.filter(w => RUNNING_NEEDS_STATES.includes(w)));
   if (only.includes("one-row")) specs.splice(0, specs.length, ...specs.filter(w => ONE_ROW_STATES.includes(w)));
+  if (only.includes("restack-waiting")) specs.splice(0, specs.length, ...specs.filter(w => RESTACK_WAIT_STATES.includes(w)));
   if (only.includes("read-pill")) specs.splice(0, specs.length, ...specs.filter(w => READ_PILL_STATES.includes(w)));
   // needs-you-rows too: its own workspaces only.
   // (and view-r's packed workspace, first: its minute is the earliest)
@@ -5161,6 +5190,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("running-needs")) await runningNeedsShots({ shoot, call, seeded, home });
   if (only.includes("working-filter")) await workingFilterShots({ shoot, seeded });
   if (only.includes("one-row")) await oneRowShots({ shoot, call, seeded });
+  if (only.includes("restack-waiting")) await restackWaitingShots({ shoot, call, seeded, home });
   if (only.includes("read-pill")) await readPillShots({ shoot, call, seeded });
   if (only.includes("needs-you-rows")) await needsYouRowsShots({ shoot, call, seeded, home });
   if (only.includes("attention")) await attentionShots({ shoot, call, seeded });
@@ -10747,6 +10777,169 @@ async function oneRowShots({ shoot: shootAny, call, seeded }) {
       await park(page, size); await rowsOf(page, "home", `or-home-1440-${theme}`);
     });
   }
+}
+
+/**
+ * A held send says since when (`--only restack-waiting`, invariant 463): #41 merges while acme-search-filters' main agent
+ * works, so #42's restack waits for that turn; acme-gift-cards' conflict fix waits for a free turn (Repairs at once at
+ * 1, held by acme-invoices' repair). The daemon's clock is put a few minutes before the browser's (BASE + VIEW), so both
+ * sends are past their settle minute on screen. Then: the workspace view's stack ladder ("Restack waiting since …") as
+ * a tab at 1440, the side panel and a phone; acme-gift-cards' conflict line the same way; and Paseo's own sidebar rows
+ * with the Waiting badge (muted and amber) at 1440 and on a phone; light and dark. Fails when a line or badge is missing.
+ * Needs Paseo 0.17.1+ for the row badge (HARNESS_PASEO=0.16 runs the ~/.local CLI).
+ */
+async function restackWaitingShots({ shoot: shootAny, call, seeded, home }) {
+  const shoot = (name, vp, theme, drive) => shootAny(name, vp, theme, drive, { init: () => { try { localStorage.setItem("@paseo:plugin-execution-approval-bypass", "true"); } catch { /* none */ } } });
+  const ws = key => seeded.workspaces.find(w => w.key === key);
+  const spec = key => RESTACK_WAIT_STATES.find(w => w.key === key);
+  const stack = ws("rw-stack"), holder = ws("rw-holder"), queued = ws("rw-conflict");
+  const record = async w => (await call("follow.list", {})).workspaces.find(x => x.id === w.workspaceId);
+  const fixture = join(home, "gh-fixture.json");
+  const patchPr = async (number, patch) => { const d = JSON.parse(await fs.readFile(fixture, "utf8")); d[number] = { ...d[number], ...patch }; await fs.writeFile(fixture, JSON.stringify(d)); };
+  const stepClock = async ms => { const c = JSON.parse(await fs.readFile(clockFile, "utf8")); await setDaemonClock(Math.round(c.fake + (Date.now() - c.real) * c.rate) + ms); };
+  // Invariant 203: what is there when Auto-send turns on waits for the developer's Send. So each change comes after the
+  // workspace's baseline has read its PR: a new condition Auto-send acts on.
+  const afterBaseline = async (w, number, patch) => {
+    let seen = null;
+    await until(() => `${w.key}'s Auto-send baseline to read #${number} (${JSON.stringify(seen)})`, async () => {
+      await call("follow.refresh", { workspaceId: w.workspaceId });
+      const full = (await call("follow.get", { workspaceId: w.workspaceId })).workspace;
+      seen = full?.autoSendsBaseline ?? null;
+      return !!full?.enable_auto_sends && Array.isArray(seen?.keys) && (seen.prs ?? []).some(k => k.endsWith(`#${number}`));
+    }, { tries: 240, every: 500 });
+    await patchPr(number, patch);
+    await call("follow.refresh", { workspaceId: w.workspaceId });
+  };
+  await setDaemonClock(BASE + VIEW - 12 * 60_000);
+  await call("follow.set-follow-settings", { maxAutoSends: 1 });
+  // acme-invoices' conflict fix goes out on its own and its agent keeps working on it: the one turn is taken.
+  const scriptsFile = join(home, "fixture-scripts.json");
+  const scripts = JSON.parse(await fs.readFile(scriptsFile, "utf8"));
+  scripts[`agent:${holder.agentId}`] = [think("Rebase on main, then keep the invoice template's language switch."), { hold: true }];
+  await fs.writeFile(scriptsFile, JSON.stringify(scripts));
+  await call("follow.inbox-act", { action: "sign_off", agentIds: [holder.agentId, queued.agentId] });
+  await call("follow.control", { workspaceId: holder.workspaceId, enable_auto_sends: true });
+  await afterBaseline(holder, 44, { conflict: true });
+  await until("acme-invoices' repair is queued", async () => { await call("follow.refresh", {}); return (await record(holder))?.batches.some(b => b.state === "pending"); }, { tries: 240, every: 500 });
+  await stepClock(60_000);
+  // Past its settle minute it joins the outbox (automatic), which waits for an idle agent on the crawling clock: step again.
+  await until("acme-invoices' repair is handed to the outbox", async () => { await call("follow.refresh", {}); return (await record(holder))?.batches.some(b => b.automatic); }, { tries: 240, every: 500 });
+  await stepClock(4 * 60_000);
+  let nudges = 0;
+  await until("acme-invoices' repair goes out", async () => { if (++nudges % 20 === 0 && nudges <= 80) await stepClock(30_000); await call("follow.refresh", {}); return (await record(holder))?.batches.some(b => b.state === "sent"); }, { tries: 240, every: 500 });
+  // acme-gift-cards' conflict waits for a free turn (amber).
+  await call("follow.control", { workspaceId: queued.workspaceId, enable_auto_sends: true });
+  await afterBaseline(queued, 45, { conflict: true });
+  await until("acme-gift-cards' conflict fix is queued", async () => { await call("follow.refresh", {}); return (await record(queued))?.batches.some(b => b.state === "pending"); }, { tries: 240, every: 500 });
+  await stepClock(70_000);
+  await until("acme-gift-cards waits for a free turn", async () => { await call("follow.refresh", {}); return (await record(queued))?.sendWait === "limit"; }, { tries: 240, every: 500 });
+  // #41 merges while acme-search-filters' main agent works: #42's restack waits for that turn (muted).
+  await call("follow.control", { workspaceId: stack.workspaceId, enable_auto_sends: true });
+  await afterBaseline(stack, 41, { state: "MERGED", mergedAt: new Date(BASE + VIEW - 6 * 60_000).toISOString() });
+  await until("acme-search-filters' restack queued behind its turn", async () => {
+    await call("follow.refresh", {});
+    const w = await record(stack);
+    return !!w?.batches.some(b => b.state === "pending" && b.tasks.some(t => t.kind === "restack"));
+  }, { tries: 240, every: 500 });
+  // Past the settle minute on the daemon too, so its own Sending answer says since when.
+  await stepClock(2 * 60_000);
+  for (const w of [stack, queued]) {
+    const r = await record(w); const b = r?.batches.find(x => x.state === "pending");
+    log(`restack-waiting: ${w.key} sendWait=${r?.sendWait} batch=${b?.id} created=${b?.createdAt} tasks=${b?.tasks.map(t => t.kind).join(",")}`);
+  }
+  await inboxTicks(null, 1);
+  for (const w of [stack, queued]) log(`restack-waiting: ${w.key} sending ${JSON.stringify((await call("follow.status", { workspaceId: w.workspaceId }).catch(e => ({ error: String(e?.message ?? e) })))?.sending ?? null)}`);
+
+  const PANEL = { width: 1440, height: 1000 };
+  const size = { ...DESKTOP, height: 1000 };
+  const park = async (page, vp) => { page.keepPointer = true; await page.mouse.move(Math.round(vp.width / 2), 6); await page.waitForTimeout(500); };
+  const index = page => page.locator('[data-testid="follow-up-index"]').filter({ visible: true }).first();
+  // What changed, per shot, in CSS pixels of the viewport: rw-boxes.json, for the red boxes on the review copies.
+  const boxes = {};
+  const mark = async (name, el) => { const b = await el.boundingBox().catch(() => null); if (b) (boxes[name] ??= []).push([b.x, b.y, b.width, b.height].map(Math.round)); };
+  const bring = async (page, words, name) => {
+    // In the reader only: the sidebar's Waiting badge says the same words.
+    const el = page.locator('[data-testid="follow-up-reader"]').filter({ visible: true }).first().getByText(words).filter({ visible: true }).first();
+    await el.waitFor({ timeout: 90_000 });
+    await el.evaluate(e => e.scrollIntoView({ block: "center" })).catch(() => {});
+    await page.waitForTimeout(400);
+    log(`restack-waiting: "${(await el.innerText()).replace(/\s+/g, " ").slice(0, 200)}"`);
+    await mark(name, el);
+  };
+  const noSideways = async (page, name) => { if (await page.evaluate(() => document.documentElement.scrollWidth) > page.viewportSize().width) throw new Error(`${name} scrolls sideways`); };
+  // The stack's (or PR's) ladder in the workspace view: its index entry opens it.
+  // The stack's entry ("Stack Search filters, …") or All pull requests sits in the index's Pull requests fold.
+  const openLadder = async (page, entry) => {
+    await index(page).waitFor({ timeout: 60_000 });
+    const btn = index(page).getByRole("button", { name: entry }).filter({ visible: true }).first();
+    if (!await btn.waitFor({ timeout: 5000 }).then(() => true, () => false)) {
+      const fold = index(page).getByRole("button", { name: /^Pull requests\b/i }).filter({ visible: true }).first();
+      if (await fold.count()) { await fold.click(); await page.waitForTimeout(800); }
+    }
+    if (await btn.waitFor({ timeout: 15_000 }).then(() => true, () => false)) await btn.click();
+    else {
+      const labels = await index(page).getByRole("button").evaluateAll(els => els.map(el => el.getAttribute("aria-label") ?? el.textContent ?? "").slice(0, 30)).catch(() => []);
+      throw new Error(`no index entry ${entry}; index: ${labels.join(" | ")}`);
+    }
+    await page.waitForTimeout(1200);
+  };
+  const views = [
+    ["stack", spec("rw-stack"), /^Stack Search filters,|^All pull requests, in the reader$/, /^Restack waiting since \d\d:\d\d/],
+    ["conflict", spec("rw-conflict"), /^All .*, in the reader$|^See all /, /^Conflict fix waiting since \d\d:\d\d/],
+  ];
+  await actPlanned(call, stack.agentId, "set_display", { values: { enable_workspace_view_beta: true } });
+  for (const theme of ["light", "dark"]) for (const [what, s, entry, words] of views) {
+    await shoot(`rw-${what}-tab-1440-${theme}`, size, theme, async page => {
+      await page.setViewportSize(size); await openChat(page, s.title, s.prompt);
+      await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+      await page.locator('[data-testid="follow-up-view-tab"]').filter({ visible: true }).first().waitFor({ timeout: 60_000 });
+      await openLadder(page, entry); await park(page, size); await bring(page, words, `rw-${what}-tab-1440-${theme}`); await noSideways(page, `rw-${what}-tab-1440-${theme}`);
+    });
+    await shoot(`rw-${what}-panel-${theme}`, PANEL, theme, async page => {
+      await page.setViewportSize(PANEL); await openChat(page, s.title, s.prompt);
+      await page.keyboard.press("Control+k"); await page.keyboard.type("Follow-up: open in the side panel");
+      await page.getByText("Follow-up: open in the side panel").first().waitFor(); await page.keyboard.press("Enter");
+      await page.locator('[data-testid="follow-up-view-panel"]').filter({ visible: true }).first().waitFor({ timeout: 60_000 });
+      await openLadder(page, entry); await park(page, PANEL); await bring(page, words, `rw-${what}-panel-${theme}`);
+    });
+    await shoot(`rw-${what}-phone-${theme}`, PHONE, theme, async page => {
+      await openHome(page); await page.setViewportSize(PHONE);
+      await (await homeRow(page, s.title, { timeout: 60_000 })).click();
+      await page.locator('[data-testid="follow-up-view-home"], [data-testid="follow-up-index"]').filter({ visible: true }).first().waitFor({ timeout: 60_000 });
+      await openLadder(page, entry); await bring(page, words, `rw-${what}-phone-${theme}`); await noSideways(page, `rw-${what}-phone-${theme}`);
+    });
+  }
+  // Paseo's own sidebar (its default view) with Follow-up's Waiting badge on both rows.
+  const badges = async (page, name) => {
+    const found = [];
+    for (const [title, words] of [[spec("rw-stack").title, /Restack waiting since \d\d:\d\d/], [spec("rw-conflict").title, /Conflict fix waiting since \d\d:\d\d/]]) {
+      const el = page.getByText(words).filter({ visible: true }).first();
+      await el.waitFor({ timeout: 60_000 }).catch(() => { throw new Error(`${name}: no Waiting badge on ${title}`); });
+      found.push(`${title}: ${await el.innerText()}`);
+      await mark(name, el);
+    }
+    log(`restack-waiting: ${name} badges ${found.join(" | ")}`);
+  };
+  for (const theme of ["light", "dark"]) {
+    await shoot(`rw-sidebar-1440-${theme}`, size, theme, async page => {
+      await page.setViewportSize(size); await openChat(page, spec("rw-holder").title, spec("rw-holder").prompt);
+      await badges(page, `rw-sidebar-1440-${theme}`); await park(page, size);
+    });
+    await shoot(`rw-sidebar-phone-${theme}`, PHONE, theme, async page => {
+      await openHome(page); await page.setViewportSize(PHONE);
+      // Paseo's phone header: press the top-left button (Back, then the menu glyph) until the drawer shows the rows.
+      // Home names the workspaces too; only the drawer's rows carry the badge.
+      const row = page.getByText(/^Restack waiting since \d\d:\d\d$/).filter({ visible: true }).first();
+      for (let i = 0; i < 3 && !await row.isVisible().catch(() => false); i++) {
+        const lead = await page.evaluate(() => [...document.querySelectorAll('[role="button"], button')].map(b => ({ b, r: b.getBoundingClientRect() })).filter(({ r }) => r.width && r.top < 100 && r.left < 120)
+          .map(({ r }) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 }))[0] ?? null);
+        if (!lead) break;
+        await page.mouse.click(lead.x, lead.y); await page.waitForTimeout(1200);
+      }
+      await badges(page, `rw-sidebar-phone-${theme}`);
+    });
+  }
+  await fs.writeFile(join(out, "rw-boxes.json"), JSON.stringify(boxes, null, 2));
 }
 
 /**
@@ -17686,7 +17879,7 @@ try {
     // The workspace PR sheet reads the PR's detail (invariant 377): pr-sheet and gallery get that read only, and any
     // set below that brings its own handle keeps it.
     ...(only.includes("pr-sheet") || only.includes("gallery") ? { handle: prsDetailOnly, handleGraphql: true } : {}),
-    ...(only.includes("own-repos") ? { owners: ["example", "acme", "dana-dev"], logins: ["dana-dev"] } : {}), ...(only.includes("pr-now") || only.includes("who-merges") || only.includes("view-r") || only.includes("view-r-panel") || only.includes("view-r-resources") || only.includes("needs-you-rows") || only.includes("updates") || only.includes("overview-v4") || only.includes("overseer-setup") ? { owners: ["example", "acme", ...(only.includes("view-r") ? ["octo"] : [])] } : {}), ...(variant?.gh ? { handle: ({ path }) => path === "user" ? { status: 200, body: { login: "alice-example" } } : null } : {}),
+    ...(only.includes("own-repos") ? { owners: ["example", "acme", "dana-dev"], logins: ["dana-dev"] } : {}), ...(only.includes("pr-now") || only.includes("who-merges") || only.includes("view-r") || only.includes("view-r-panel") || only.includes("view-r-resources") || only.includes("needs-you-rows") || only.includes("updates") || only.includes("overview-v4") || only.includes("overseer-setup") || only.includes("restack-waiting") ? { owners: ["example", "acme", ...(only.includes("view-r") ? ["octo"] : [])] } : {}), ...(variant?.gh ? { handle: ({ path }) => path === "user" ? { status: 200, body: { login: "alice-example" } } : null } : {}),
     // overseer-setup: the day's GitHub read (review-requested:@me, as the active account) answers, with nothing asked.
     ...(only.includes("overseer-setup") ? { active: "fixture-example", handle: ({ path }) => path.startsWith("search/issues") ? { status: 200, body: { total_count: 0, items: [] } } : path === "user" ? { status: 200, body: { login: "alice-example" } } : null } : {}),
     ...(only.includes("prs-instant") ? { handle: prsSlowHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}),
