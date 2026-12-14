@@ -5,7 +5,7 @@ import { Pressable, Text } from "./text";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { type PluginSvgIcon } from "@getpaseo/plugin/client";
 import { PressScale, Spinner } from "./motion";
-import { disabledPrimary, raised, tint, withAlpha, type Colors, type Theme } from "./theme";
+import { disabledPrimary, isLight, raised, tint, withAlpha, type Colors, type Theme } from "./theme";
 import { FoldButton, PANEL_FOLDS, useFold, type PanelFold } from "./fold";
 import { HintBubble, HintIcon, useHint } from "./hint";
 import { messageEnter, readSendShortcut } from "../shared/send-shortcut";
@@ -333,5 +333,40 @@ export function EdgeFade({ color, side = "right", testID, masked = false }: { co
   const steps = masked ? [] : [0.15, 0.35, 0.55, 0.75, 0.9];
   return <View testID={testID} pointerEvents="none" style={{ position: "absolute", [side]: 0, top: 0, bottom: 0, width: 25, flexDirection: side === "right" ? "row" : "row-reverse" }}>
     {steps.map(a => <View key={a} style={{ width: 5, backgroundColor: withAlpha(color, a) }} />)}
+  </View>;
+}
+
+/** One choice of a `Segmented` control: its words (or icon only on a phone), an optional count, what a reader hears. */
+export type Segment<T extends string> = { value: T; label: string; icon?: string; count?: number; iconOnlyCompact?: boolean };
+
+/**
+ * The one segmented control (invariant 447): a tinted track with the picked segment raised on it, so the choice reads
+ * as a button group at a glance. The Pull requests page's List | Stats, the pane's sections (Description, Conversation,
+ * Files, with their counts) and its files' List | Tree all draw through here. `role` "tablist" for views and sections,
+ * "radiogroup" for a setting. Hover tints a segment; keyboard focus rings it; a phone segment is 44 px tall.
+ */
+export function Segmented<T extends string>({ theme, compact = false, value, options, onChange, role = "tablist", label, testID, fill = false }: {
+  theme: Theme; compact?: boolean; value: T | null; options: readonly Segment<T>[]; onChange: (v: T) => void;
+  role?: "tablist" | "radiogroup"; label?: string; testID?: string; /** Stretch the segments to the row's width. */ fill?: boolean;
+}) {
+  const c = theme.colors; const light = isLight(c);
+  return <View testID={testID} accessibilityRole={role} accessibilityLabel={label} style={{ flexDirection: "row", padding: 2, gap: 2, borderRadius: 8, backgroundColor: withAlpha(c.foregroundMuted, light ? 0.1 : 0.16), alignSelf: fill ? "stretch" : "flex-start" }}>
+    {options.map(o => {
+      const on = o.value === value;
+      const iconOnly = compact && !!o.iconOnlyCompact && !!o.icon;
+      const heard = o.count === undefined ? o.label : `${o.label}, ${o.count}`;
+      const selected = role === "tablist" ? { "aria-selected": on, accessibilityState: { selected: on } } : { "aria-checked": on, accessibilityState: { checked: on } };
+      return <Pressable key={o.value} accessibilityRole={role === "tablist" ? "tab" : "radio"} {...selected} accessibilityLabel={heard} onPress={() => onChange(o.value)}
+        style={state => ({ ...focusRing((state as { focused?: boolean }).focused, c), flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6,
+          minHeight: compact ? 44 : 28, minWidth: compact ? 44 : undefined, paddingHorizontal: iconOnly || fill ? 10 : compact ? 14 : 12, borderRadius: 6, ...(fill ? { flexGrow: 1, flexShrink: 1, flexBasis: "auto" } : {}),
+          backgroundColor: on ? c.surface0 : (state as { hovered?: boolean }).hovered ? withAlpha(c.foregroundMuted, 0.1) : "transparent",
+          ...(on ? { boxShadow: light ? "0px 1px 2px rgba(0,0,0,0.12), 0px 0px 0px 1px rgba(0,0,0,0.06)" : "0px 0px 0px 1px rgba(255,255,255,0.10)" } : {}) } as object)}>
+        {o.icon && <Icon name={o.icon as never} size={compact ? 16 : 14} color={on ? c.foreground : c.foregroundMuted} />}
+        {!iconOnly && <Text numberOfLines={1} style={{ color: on ? c.foreground : c.foregroundMuted, fontSize: compact ? 14 : 13, lineHeight: compact ? 19 : 17, fontWeight: on ? "600" : "500" }}>{o.label}</Text>}
+        {o.count !== undefined && <View style={{ minWidth: 18, paddingHorizontal: 5, height: 18, borderRadius: 9, alignItems: "center", justifyContent: "center", backgroundColor: on ? withAlpha(c.foreground, light ? 0.08 : 0.12) : withAlpha(c.foregroundMuted, light ? 0.12 : 0.18) }}>
+          <Text style={{ color: on ? c.foreground : c.foregroundMuted, fontSize: 11, lineHeight: 14, fontWeight: "600", fontVariant: ["tabular-nums"] }}>{String(o.count)}</Text>
+        </View>}
+      </Pressable>;
+    })}
   </View>;
 }
