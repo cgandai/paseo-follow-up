@@ -847,6 +847,15 @@ export function nextNeeds(model: HomeModel, after: string | null): Workstream | 
   return model.groups.find(g => g.id === "needs")?.items.find(s => s.key !== after) ?? null;
 }
 
+/**
+ * The workspace's waiting Needs-you item (its first, in Home's order), for the Pull requests pane's line beside Open
+ * workspace: Home's own word and line, so the ask reads the same in both places. Null when it waits on nothing.
+ */
+export function waitingFor(model: Pick<HomeModel, "groups">, workspaceId: string): { key: string; word: string | null; line: string } | null {
+  const s = model.groups.find(g => g.id === "needs")?.items.find(x => x.workspaceId === workspaceId);
+  return s ? { key: s.key, word: s.word, line: s.line } : null;
+}
+
 /** Quiet, folded by project. Projects with the most recent activity first. */
 export function quietFolds(items: Workstream[]): { project: string; items: Workstream[]; archivable: number }[] {
   const by = new Map<string, Workstream[]>();
