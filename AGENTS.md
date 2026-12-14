@@ -5442,6 +5442,11 @@ Guarded by `npm run check:notes` and `release:notes` (`scripts/release-notes.mjs
     (`![alt](url#WxH)`, pinned to a commit like a major's); they don't count toward the 1200 characters. A patch has
     none. 2026-11-30, the developer on 2.6.0: "screenshots for major UI changes like the new sidebar maybe, maybe also
     an example of the new workspace view with custom panel containing a graph or something cool".
+  - Or a minor by area, when one release carries a lot: an intro sentence, then one short `###` heading per area
+    (at most 9), each with 1 to 5 plain bullets of its best changes, under 4500 characters and up to 6 screenshots
+    placed under the area they show (`MINOR_MAX_*`, `curatedProblems`). Still a summary: the full list stays in
+    `<details>`. 2026-12-14, the developer on 2.8.0's six bullets: "we merged so many PRs and the release notes are
+    pretty small", "I think they should be bigger". A patch keeps the short list.
   - A major: an intro and 3 to 8 headed pillars, with screenshots if they help.
 - **Write for the person using Follow-up.** Name what they can now do or what stopped bothering them, in their words:
   no PR numbers, file names, internal terms (worker, RPC, store), or measurements nobody asked for.
