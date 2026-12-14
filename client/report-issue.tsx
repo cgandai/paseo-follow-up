@@ -5,8 +5,8 @@ import { Platform, View } from "react-native";
 import { Pressable, Text } from "./text";
 import { useRpc, type PluginHostProps } from "@getpaseo/plugin/client";
 import { Icon, Modal } from "@getpaseo/plugin/client/ui";
-import { reportLinkRpc, reportOutcomesRpc, reportPlaceRpc, reportSendRpc } from "../shared/contracts";
-import { ABOUT_LINE, SHEET_BODY, placeLine, reportSubject } from "../shared/report-send";
+import { reportDestinationRpc, reportLinkRpc, reportOutcomesRpc, reportPlaceRpc, reportSendRpc } from "../shared/contracts";
+import { ABOUT_LINE, SHEET_BODY, deliveredToast, placeLine, reportSubject, sentLine } from "../shared/report-send";
 import { pushToast } from "./toast-store";
 import { errorText } from "../shared/errors";
 import { bottomInset, Button, SubmitScope, text } from "./kit";
@@ -61,6 +61,14 @@ function Segmented({ value, onChange, theme, compact }: { value: ReportKind; onC
   </View>;
 }
 
+/** The workspace reports go to (invariant 464), by title, or null for GitHub issues; null until read or if the read fails. */
+function useReportTo(): string | null {
+  const read = useRpc(reportDestinationRpc);
+  const [to, setTo] = useState<string | null>(null);
+  useEffect(() => { let live = true; read({}).then(v => { if (live) setTo(v.workspaceId && v.available ? v.title : null); }, () => {}); return () => { live = false; }; }, []);
+  return to;
+}
+
 type Phase = { kind: "edit" } | { kind: "sending" } | { kind: "sent"; agentId: string; title: string; project: string } | { kind: "failed"; message: string };
 type Place = { fromWorkspaceId: string | null; project: { projectId: string; title: string } | null; subject: { id: string; title: string } | null };
 
@@ -76,6 +84,7 @@ export function ReportSheet({ request, theme, layout, openAgent, onClose }: { re
   const subject = reportSubject(request, kind, aboutRemoved);
   const subjectAvailable = !!(request.about ?? request.workspaceId) && kind === "bug";
   const aboutName = request.aboutTitle || place?.subject?.title || "this workspace";
+  const to = useReportTo();
   const readPlace = useRpc(reportPlaceRpc); const send = useRpc(reportSendRpc); const link = useRpc(reportLinkRpc);
   const opened = request.about ?? request.workspaceId;
   useEffect(() => {
@@ -108,7 +117,7 @@ export function ReportSheet({ request, theme, layout, openAgent, onClose }: { re
         <Icon name="CircleCheck" size={16} color={c.statusSuccess} />
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={t.label}>Started {phase.title}</Text>
-          <Text style={t.body}>Its agent asks you anything it needs in Needs you, then shows you the issue there. It files only after your yes, and the workspace archives itself when it's done.</Text>
+          <Text style={t.body}>{sentLine(to)}</Text>
         </View>
       </View>
     </View>
@@ -147,7 +156,7 @@ export function ReportSheet({ request, theme, layout, openAgent, onClose }: { re
       {phase.kind === "failed" ? <Text accessibilityRole="alert" numberOfLines={3} style={{ color: c.statusDanger, fontSize: 12, lineHeight: 17 }}>Not sent: {phase.message}</Text>
         : <View style={{ flexDirection: "row", gap: 8 }}>
           <Icon name={nowhere ? "Info" : "ShieldCheck"} size={14} color={c.foregroundMuted} />
-          <Text numberOfLines={3} style={[t.meta, { flex: 1 }]}>{!place ? " " : nowhere ? "No project to open a report workspace in here. Open on GitHub files it yourself; your text goes into the new issue." : placeLine(place.project!.title)}</Text>
+          <Text numberOfLines={3} style={[t.meta, { flex: 1 }]}>{!place ? " " : nowhere ? "No project to open a report workspace in here. Open on GitHub files it yourself; your text goes into the new issue." : placeLine(place.project!.title, to)}</Text>
         </View>}
     </View>
   </SheetFrame>;
@@ -192,7 +201,7 @@ export function outcomeToast(o: Outcome): { tone: "success" | "info" | "warning"
   if (o.state === "filed") return { tone: "success", message: `Issue filed: ${name}`, action: o.url ? "Open issue" : null };
   if (o.state === "link") return { tone: "info", message: `Ready to file on GitHub: ${name}. No GitHub sign-in here, so it opens prefilled.`, action: o.url ? "Open on GitHub" : null };
   // Reports to a workspace on this host (invariant 464): it became a private task there; nothing went to GitHub.
-  if (o.state === "delivered") return { tone: "success", message: `Sent to ${o.where ?? "your workspace"}: ${name}`, action: null };
+  if (o.state === "delivered") return { tone: "success", message: deliveredToast(o.where ?? null, name), action: null };
   if (o.state === "cancelled") return { tone: "info", message: `Not filed: ${name}`, action: null };
   return { tone: "warning", message: `Couldn't file ${name}${o.reason ? `: ${o.reason}` : ""}`, action: null };
 }

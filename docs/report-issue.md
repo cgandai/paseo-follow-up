@@ -194,7 +194,8 @@ paths) is a Markdown file in `reports/local/<task id>.md`, which the task's note
 The same bug again (the kit's `fingerprint`: the same kind and title) while that task is open adds an occurrence to it
 (invariant 465): the file gets an "Occurrence N" section and the note the count, but the task's revision doesn't move,
 so its agent gets no second message. Once the task is done or waived, the next report is a new task. A report
-workspace's outcome is then `delivered` ("Sent to the workspace …"), and its agent's prompt asks for no yes.
+workspace's outcome is then `delivered` ("Sent to <workspace>: <title>"), and its agent's prompt asks for no yes. The
+sheet's lines and Help's hint name that workspace instead of promising an issue and a yes (`shared/report-send.ts`).
 
 `destination: "github"` on `report_issue` still files on GitHub the usual way, for when the developer asks for it.
 

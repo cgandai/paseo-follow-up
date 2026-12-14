@@ -51,7 +51,7 @@ const withDir = (fn: (dir: string) => Promise<void>) => async (t: T) => fn(await
 
 test("report-to-workspace (464): the target is the followed, unarchived workspace the setting names; anything else is GitHub", () => {
   assert.equal(reportTarget(state()), null, "nothing set: GitHub");
-  assert.deepEqual(reportTarget(state({ reportWorkspaceId: "ws-dev" }))?.label, "the workspace \"Plugin lab\"");
+  assert.deepEqual(reportTarget(state({ reportWorkspaceId: "ws-dev" }))?.label, "Plugin lab");
   const archived = state({ reportWorkspaceId: "ws-dev" }); archived.workspaces[0].archived = true;
   assert.equal(reportTarget(archived), null);
   const unfollowed = state({ reportWorkspaceId: "ws-dev" }); unfollowed.workspaces[0].enable_tracking = false;
@@ -70,7 +70,7 @@ test("report-to-workspace (464): the setting's view lists followed workspaces an
 test("report-to-workspace (464): a delivery is a private task in the workspace with a now trigger, its full record in a local file", withDir(async dir => {
   const w = world(state({ reportWorkspaceId: "ws-dev" }));
   const out = await deliverLocalReport(w.deps(dir), report());
-  assert.deepEqual({ where: out.where, repeat: out.repeat, occurrences: out.occurrences }, { where: "the workspace \"Plugin lab\"", repeat: false, occurrences: 1 });
+  assert.deepEqual({ where: out.where, repeat: out.repeat, occurrences: out.occurrences }, { where: "Plugin lab", repeat: false, occurrences: 1 });
   const lab = w.state.workspaces.find(x => x.id === "ws-dev")!;
   assert.equal(w.state.workspaces.find(x => x.id === "ws-shop")!.obligations.length, 0, "never the reporting workspace");
   const task = lab.obligations.find(o => o.id === out.id)!;
@@ -133,7 +133,7 @@ test("report-to-workspace: Follow-up's report config sends local when set, and r
   });
   const r = new Reporter(config);
   const p = await r.run("agent-shop", { kind: "bug", summary: "Send stays queued" }) as Record<string, unknown>;
-  assert.equal(p.deliversTo, "the workspace \"Plugin lab\"");
+  assert.equal(p.deliversTo, "Plugin lab");
   const out = await r.run("agent-shop", { kind: "bug", fields: report().fields }) as Record<string, unknown>;
   assert.equal(out.delivered, true);
   assert.deepEqual(calls, [], "nothing leaves the machine");
@@ -153,4 +153,26 @@ test("report-to-workspace: the agent instructions carry one sentence: report plu
     const text = workspaceText({ contributor, native: true, clientEntry: "/x/client.js", bridge: "/x/mcp.mjs" });
     assert.equal(text.split(REPORT_LINE).length - 1, 1, `once for ${contributor ? "a contributor" : "the main agent"}`);
   }
+});
+
+test("report-to-workspace (464): with a workspace set, the sheet, Help and the toast never show the GitHub wording", async () => {
+  const { placeLine, sentLine, reportHint, deliveredToast } = await import("../shared/report-send");
+  const github = /GitHub|after your yes|before filing|files only|posts only|redact/i;
+  const local = [placeLine("Shop checkout", "Plugin lab"), sentLine("Plugin lab"), reportHint("Plugin lab"), deliveredToast("Plugin lab", "Snooze resets")];
+  for (const line of local) { assert.doesNotMatch(line, github, line); }
+  assert.ok(local.slice(0, 3).every(line => line.includes("Plugin lab")), "each local line names the workspace");
+  assert.equal(deliveredToast("Plugin lab", "Snooze resets"), "Sent to Plugin lab: Snooze resets");
+  // GitHub mode keeps its words.
+  assert.match(placeLine("Shop checkout", null), /after your yes/);
+  assert.match(sentLine(null), /after your yes/);
+  assert.match(reportHint(null), /before filing it/);
+  // The client draws these lines only through those helpers, so a new surface can't hard-code the GitHub words.
+  for (const file of ["client/report-issue.tsx", "client/settings.tsx"]) {
+    const src = await readFile(join(import.meta.dirname, "..", file), "utf8");
+    assert.doesNotMatch(src, /after your yes|before filing it|Sent to \$\{o\.where/, `${file} hard-codes report wording`);
+  }
+});
+
+test("report-to-workspace: the delivery names the workspace by its title, which the toast and the tool result show", () => {
+  assert.equal(reportTarget(state({ reportWorkspaceId: "ws-dev" }))?.label, "Plugin lab");
 });

@@ -11,8 +11,23 @@ import { placeLine as kitPlaceLine } from "./report-issue-sheet/index";
  * sheet's height.
  */
 export { ABOUT_LINE, KIND_WORD, WORKSPACE_TITLE_MAX, reportSubject, reportWorkspaceTitle, type ReportKind } from "./report-issue-sheet/index";
+/*
+ * Where reports go (invariant 464): `to` is the workspace's title when Settings → General → Developer names one on this
+ * host, null for GitHub issues. In that mode there is no GitHub, no redaction and no yes, so no line may say so.
+ */
 /** The sheet's line under the text: where the report goes and what happens there. */
-export const placeLine = (project: string) => kitPlaceLine(project, "in Needs you");
+export const placeLine = (project: string, to: string | null = null) => to
+  ? `Opens a report workspace in ${project}. Its agent asks you in Needs you, then sends it to ${to} as a private task.`
+  : kitPlaceLine(project, "in Needs you");
+/** The sheet's line once the report workspace started. */
+export const sentLine = (to: string | null) => to
+  ? `Its agent asks you anything it needs in Needs you, then sends it to ${to} as a private task. The workspace archives itself when it's done.`
+  : "Its agent asks you anything it needs in Needs you, then shows you the issue there. It files only after your yes, and the workspace archives itself when it's done.";
+/** Settings → General → Help's Report an issue hint (the GitHub one first: Settings search indexes it). */
+export const REPORT_HINT = "Or an idea or feedback. An agent writes it up and shows you the issue before filing it.";
+export const reportHint = (to: string | null) => !to ? REPORT_HINT : `Or an idea or feedback. An agent writes it up and sends it to ${to} as a private task.`;
+/** The toast for a report that became a private task in that workspace. */
+export const deliveredToast = (where: string | null, name: string) => `Sent to ${where ?? "your workspace"}: ${name}`;
 /**
  * The sheet's body height, whatever it holds (2026-12-05: it grew and shrank with its content); the text box takes what
  * the other lines leave. On a phone it fits between the sheet's title and its docked footer (420 hid the last line under

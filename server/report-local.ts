@@ -27,7 +27,7 @@ export type ReportLocalDeps = {
 };
 
 const usable = (w: Workspace | undefined): w is Workspace => !!w && w.enable_tracking && !w.archived;
-const label = (w: Pick<Workspace, "title">) => `the workspace "${w.title}"`;
+const label = (w: Pick<Workspace, "title">) => w.title;
 
 /** Where reports go now: the followed, unarchived workspace the setting names, or null for GitHub. */
 export function reportTarget(state: Pick<State, "workspaces" | "reportWorkspaceId">): { workspaceId: string; label: string } | null {
