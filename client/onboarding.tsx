@@ -146,7 +146,8 @@ export function Setup({ theme, compact, view, deps, open = true }: { theme: Them
   </SetupShell>;
   return <SetupShell theme={theme} compact={compact} open={open} page={{ kind: "step", index: index - 1, count: steps.length - 1 }} onClose={closeUi} scrollRef={scroll}
     footer={<>
-      {skipLink}
+      {/* The last step's Finish already leaves; its one plain line says what skipping it means. */}
+      {step !== "send" && skipLink}
       <View style={{ flex: 1 }} />
       {step === "send" && !compact && send.data?.state !== "working" && <Text style={[t.meta, { flexShrink: 1, textAlign: "right", marginRight: 4 }]}>{SEND_SKIP_LINE}</Text>}
       {compact ? <IconButton theme={theme} compact icon="ChevronLeft" label="Back" onPress={() => go(steps[index - 1])} />
@@ -392,7 +393,7 @@ function SendStep({ theme, compact }: { theme: Theme; compact: boolean }) {
   const lines = [
     { icon: "GitPullRequest", line: "On a pull request's GitHub page in Chrome, it shows which workspace and agent own it, and what they need." },
     { icon: "ArrowUpRight", line: "One button takes you back to that agent in Paseo, or sends it an instruction from the page." },
-    { icon: "Package", line: "It adds another Paseo plugin (the bridge) and a Chrome extension you pair with this Paseo." },
+    { icon: "Package", line: "It adds a small Paseo plugin and a Chrome extension you pair with this Paseo." },
   ];
   return <View style={{ gap: compact ? 14 : 16 }}>
     <View style={{ gap: 8, paddingHorizontal: 2 }}>
