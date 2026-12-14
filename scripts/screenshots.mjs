@@ -53,7 +53,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["overview-v4", "question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "not-needed", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "gitlab", "restart", "view-r", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "approvals", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "sidebar-overlap", "read-pill", "chip-clip", "pointer-ask", "split-scroll", "subagents-idle", "prs", "prs-keys", "prs-gitlab", "day-message", "overseer-panel", "overseer-panel-rows", "overseer-setup", "usage-stats", "prs-menu", "prs-markdown", "prs-images", "prs-undo", "prs-reviewers", "prs-sections", "header-button", "prs-facts", "prs-instant", "pr-sheet-detail", "important", "sidebar-locate", "group-alike", "sidebar-rows", "sidebar-rows-empty", "show-wide", "prs-send-fix", "prs-review", "pr-stats-header", "prs-links", "sidebar-mark", "prs-design", "prs-files-tree", "prs-limit", "prs-pane-list", "prs-polish"];
+const REVIEW_SHOTS = ["overview-v4", "question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "not-needed", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "gitlab", "restart", "view-r", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "approvals", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "sidebar-overlap", "read-pill", "chip-clip", "pointer-ask", "split-scroll", "subagents-idle", "prs", "prs-keys", "prs-gitlab", "day-message", "overseer-panel", "overseer-panel-rows", "overseer-setup", "usage-stats", "prs-menu", "prs-markdown", "prs-images", "prs-undo", "prs-reviewers", "prs-sections", "header-button", "prs-facts", "prs-instant", "pr-sheet-detail", "important", "sidebar-locate", "group-alike", "sidebar-rows", "sidebar-rows-empty", "show-wide", "prs-send-fix", "prs-review", "pr-stats-header", "prs-links", "sidebar-mark", "prs-design", "prs-files-tree", "prs-limit", "prs-pane-list", "prs-polish", "pane-width"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -2618,7 +2618,7 @@ async function seed({ call, home }) {
   if ((only.includes("keyboard-room") || only.includes("enter-send"))) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing", "ny-lone"].includes(w.key)));
   if (only.includes("needs-you-chips")) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing"].includes(w.key) || NYC_STATES.includes(w)));
   if (only.includes("overseer-pane")) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing"].includes(w.key)));
-  if (only.includes("day-message") || only.includes("overseer-panel") || only.includes("overseer-panel-rows") || only.includes("overseer-setup")) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing", "email"].includes(w.key)));
+  if (only.includes("day-message") || only.includes("overseer-panel") || only.includes("overseer-panel-rows") || only.includes("overseer-setup") || only.includes("pane-width")) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing", "email"].includes(w.key)));
   // Geometry checks need one question, one repair and one permission row, not the full README inventory.
   // optimistic-answers needs one lone question and one chat card; the clock only moves forward (pn-one sits before the last needs-you states).
   if (only.includes("optimistic-answers")) specs.splice(0, specs.length, ...specs.filter(w => !NEEDS_YOU_STATES.includes(w) && !PICK_NOTES.includes(w) || ["ny-lone", "pn-one"].includes(w.key)));
@@ -5488,6 +5488,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("overseer-pane")) await overseerPaneShots({ shoot, call, home });
   if (only.includes("day-message")) await dayMessageShots({ shoot, call, home });
   if (only.includes("overseer-panel") || only.includes("overseer-panel-rows")) await overseerPanelShots({ shoot, call, home, rowsOnly: !only.includes("overseer-panel") });
+  if (only.includes("pane-width")) await overseerPanelShots({ shoot, call, home, paneWidth: { out } });
   if (only.includes("overseer-setup")) await overseerSetupShots({ shoot, call, home });
   if (only.includes("search-wrap")) await searchWrapShots({ shoot, out });
   if (only.includes("strip-wrap")) await stripWrapShots({ shoot, out });
@@ -16294,7 +16295,7 @@ async function dayMessageShots({ shoot, call, home }) {
  * the reply box pinned. Then the chat card opens it too. Checks: no workspace twice (What's moving leaves out the main
  * task's workspace and every Needs-you one), nothing scrolls sideways. Every string and number is invented.
  */
-async function overseerPanelShots({ shoot, call, home, rowsOnly = false }) {
+async function overseerPanelShots({ shoot, call, home, rowsOnly = false, paneWidth = null }) {
   const visible = l => l.filter({ visible: true }).first();
   const started = await call("follow.overseer-start", {});
   const scripts = JSON.parse(await fs.readFile(join(home, "fixture-scripts.json"), "utf8").catch(() => "{}"));
@@ -16350,6 +16351,7 @@ async function overseerPanelShots({ shoot, call, home, rowsOnly = false }) {
   // A row on the full-width page (`view=overseer`, the day's card) shows its row (invariant 387,
   // a-panel-row-tap-shows-its-row): a desktop click on a main task opens Home with that workspace in the detail pane.
   // 2026-12-10, live QA of 2.8.0-beta.0: the click only set a selection the page never draws, so nothing happened.
+  if (paneWidth) return paneWidthShots({ shoot, page: { check, visible, full }, out: paneWidth.out });
   const auditRow = page => visible(page.getByTestId("follow-up-overseer-panel").getByRole("button", { name: /Audit log export/ }));
   await shoot("overseer-panel-row-before-light", DESKTOP, "light", async page => { await fromCard(page); await check(page, "row-before"); await auditRow(page).hover(); await page.waitForTimeout(400); });
   await shoot("overseer-panel-row-opens-light", DESKTOP, "light", async page => {
@@ -16406,6 +16408,108 @@ async function overseerPanelShots({ shoot, call, home, rowsOnly = false }) {
   });
   // The day's chat card opens the panel (full width, the native chat behind it).
   for (const theme of ["light", "dark"]) await shoot(`overseer-panel-from-card-${theme}`, DESKTOP, theme, async page => { await fromCard(page); await check(page, "from-card"); });
+}
+
+/**
+ * pane-width (invariant 457, a-split-pane-fits-its-column): every pane in Home's split draws inside its column. At the
+ * side panel's 860 the split is narrower than both panes' minimums, so the detail pane gets ~230 px; nothing in it (the
+ * Overseer's header and Open full, its buttons, a selected workspace's detail) may reach past the pane's right edge, at
+ * 860 and 1440, light and dark, with nothing selected and with a workspace selected. Writes pane-width.json.
+ */
+async function paneWidthShots({ shoot, page: { check, visible }, out }) {
+  const ROW_BLEED = 8;
+  const report = [];
+  const sizes = [["860", { width: 860, height: 1000 }], ["1440", DESKTOP]];
+  // Every element in the pane whose drawn right edge (clipped by any clipping ancestor inside the pane) passes the
+  // pane's own right edge. A horizontal scroller's content is its own business; the scroller itself is checked.
+  // For each column of the split (the list, the pane): every element that reaches past the content box (inside the
+  // padding) of an ancestor in the column, up to the first ancestor that clips it (a clipped child is that ancestor's
+  // business, and the ancestor is checked itself). Absolutely placed views (the divider, menus) and a horizontal
+  // scroller's content are left out.
+  const overflow = page => page.evaluate(bleed => {
+    const split = [...document.querySelectorAll('[data-testid="follow-up-home-split"]')].find(e => e.offsetParent);
+    if (!split) return { missing: true, bad: [] };
+    const cols = [...split.children].filter(e => getComputedStyle(e).position !== "absolute");
+    const bad = [];
+    const widths = cols.map(col => Math.round(col.getBoundingClientRect().width));
+    cols.forEach((col, i) => {
+      const name = i === cols.length - 1 ? "pane" : "list";
+      for (const el of col.querySelectorAll("*")) {
+        const r = el.getBoundingClientRect();
+        if (!r.width || !r.height || getComputedStyle(el).position === "absolute" || getComputedStyle(el).position === "fixed") continue;
+        // A clipping ancestor cuts what shows (an ellipsis, a rail): only the part it lets through counts, and the
+        // ancestor itself is checked on its own turn. Rows bleed their hover fill up to ROW_BLEED into the padding.
+        let limit = Infinity, edge = r.right, skip = false;
+        for (let a = el.parentElement; a; a = a.parentElement) {
+          const cs = getComputedStyle(a);
+          if (cs.position === "absolute" || cs.position === "fixed") { skip = true; break; }
+          if (/auto|scroll/.test(cs.overflowX) && a.scrollWidth > a.clientWidth + 1) { skip = true; break; }
+          const ar = a.getBoundingClientRect();
+          if (cs.overflowX !== "visible" && a !== col) { edge = Math.min(edge, ar.right); break; }
+          limit = Math.min(limit, ar.right - parseFloat(cs.borderRightWidth) - parseFloat(cs.paddingRight));
+          if (a === col) break;
+        }
+        if (getComputedStyle(el).overflowX !== "visible") edge = Math.min(edge, r.right);
+        if (!skip && edge > limit + bleed + 1) bad.push({ col: name, text: (el.getAttribute("aria-label") || el.innerText || `${el.tagName} in ${el.closest("[aria-label]")?.getAttribute("aria-label") ?? "?"}`).replace(/\s+/g, " ").slice(0, 50), by: Math.round(edge - limit) });
+      }
+    });
+    // The outermost offenders only: a child repeats its parent's text and overflow.
+    const out = bad.filter((b, i) => !bad.slice(0, i).some(o => o.col === b.col && o.text.includes(b.text) && o.by >= b.by));
+    // a-button-never-cuts-a-word: a kit button's drawn label (not its off-screen forms) and a whole-or-none caption
+    // are never cut to an ellipsis in either column.
+    const cut = [];
+    cols.forEach((col, i) => {
+      const name = i === cols.length - 1 ? "pane" : "list";
+      for (const holder of col.querySelectorAll('[data-testid="kit-button-slot"], [data-testid="kit-whole-or-none"]')) {
+        if (!holder.getBoundingClientRect().width) continue;
+        for (const el of holder.querySelectorAll("*")) {
+          let hidden = false;
+          for (let a = el; a && a !== holder; a = a.parentElement) { const cs = getComputedStyle(a); if ((cs.position === "absolute" && holder.dataset.testid === "kit-button-slot") || cs.opacity === "0") { hidden = true; break; } }
+          if (hidden || !el.textContent.trim()) continue;
+          // The element that clips (an ellipsis or a line clamp), whether the words sit in it or in a span inside it.
+          const cs = getComputedStyle(el);
+          if (cs.overflowX === "visible" && cs.textOverflow !== "ellipsis") continue;
+          // scrollWidth is whole pixels, and a label a fraction too wide still draws its ellipsis: compare the words'
+          // own laid-out width (a Range over them) with the box too.
+          const range = document.createRange(); range.selectNodeContents(el);
+          const fraction = range.getBoundingClientRect().width - el.getBoundingClientRect().width;
+          if (fraction > 0.25 || el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1) cut.push({ col: name, text: `cut: ${el.textContent.trim().slice(0, 40)}`, by: Math.max(el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight) });
+        }
+      }
+    });
+    // What each kit button drew, for pane-width.json: its words and whether they fit.
+    const slots = [...split.querySelectorAll('[data-testid="kit-button-slot"]')].filter(h => h.getBoundingClientRect().width).map(h => {
+      const words = [...h.querySelectorAll("*")].filter(e => !e.children.length && e.textContent.trim() && !e.closest('[aria-hidden="true"]') && getComputedStyle(e).opacity !== "0").map(e => { const cs = getComputedStyle(e); return { text: e.textContent.trim().slice(0, 30), sw: e.scrollWidth, cw: e.clientWidth, sh: e.scrollHeight, ch: e.clientHeight, ox: cs.overflowX, to: cs.textOverflow, ws: cs.whiteSpace }; });
+      return { slot: Math.round(h.getBoundingClientRect().width), words };
+    });
+    return { list: widths[0], pane: widths[widths.length - 1], bad: [...out.slice(0, 16), ...cut], slots };
+  }, ROW_BLEED);
+  for (const [size, vp] of sizes) for (const theme of ["light", "dark"]) for (const what of ["assistant", "selected"]) {
+    await shoot(`pane-width-${what}-${size}-${theme}`, vp, theme, async page => {
+      // openHome sizes the window to its default; the shot's own size comes after it (as the phone shots do).
+      await openHome(page); await page.setViewportSize(vp); await check(page, `pane-width ${size}`);
+      if (what === "selected") {
+        // Home keeps its selection across a reload, and a click on the selected row opens its chat: click only when
+        // the pane doesn't already show it.
+        const shown = () => page.getByTestId("follow-up-home-split-side").getByText("Billing retries", { exact: true }).filter({ visible: true }).count();
+        await page.waitForTimeout(1500);
+        for (let i = 0; i < 3 && !await shown(); i++) {
+          await page.mouse.move(1, 1);
+          await visible(page.getByTestId("follow-up-home-split").getByRole("button", { name: /^Billing retries/ })).click({ position: { x: 40, y: 12 } });
+          await page.waitForTimeout(2000);
+        }
+        await visible(page.getByTestId("follow-up-home-split-side").getByText("Billing retries", { exact: true })).waitFor({ timeout: 30_000 });
+        await page.waitForTimeout(800);
+      }
+      await page.mouse.move(1, 1);
+      const o = await overflow(page);
+      report.push({ shot: `${what}-${size}-${theme}`, ...o });
+      log(`pane-width ${what} ${size} ${theme}: list ${o.list}px, pane ${o.pane}px, ${o.bad.length ? o.bad.map(b => `${b.col}: ${b.text} +${b.by}`).join(" · ") : "fits"}`);
+    });
+  }
+  await fs.writeFile(join(out, "pane-width.json"), JSON.stringify(report, null, 2));
+  const failed = report.filter(r => r.missing || r.bad.length);
+  if (failed.length) throw new Error(`pane-width: ${failed.length} shot(s) draw past the pane: ${failed.map(r => r.shot).join(", ")}`);
 }
 
 /**
