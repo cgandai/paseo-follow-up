@@ -1,1 +1,0 @@
-- With Follow-up on more than one host, Dispatch no longer opens by itself when you click the Assistant, switch hosts or a host reconnects.
