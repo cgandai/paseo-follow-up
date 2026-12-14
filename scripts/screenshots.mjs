@@ -4957,6 +4957,51 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
         await page.waitForFunction(() => [...document.images].every(i => i.complete), null, { timeout: 30000 });
       };
       await shoot("whats-new", DESKTOP, "dark", sheet(false), { seen: WHATS_NEW_FROM });
+      // Review evidence for "See all N changes" (rc.5): the newest version's curated notes end in the button (folded),
+      // and a press opens the full list in place, by area, one page at a time (opened). Panel width (860), phone, 1440.
+      if (argv.includes("--whats-new-full")) {
+        const seeAll = page => page.getByRole("button", { name: /^See all \d+ changes?$/ }).filter({ visible: true }).first();
+        const toEl = async (locator, offset) => locator.evaluate((el, off) => {
+          const scroller = el.closest("[data-follow-up-notes-scroll]");
+          if (!scroller) { el.scrollIntoView({ block: "center" }); return; }
+          scroller.scrollTop += el.getBoundingClientRect().top - scroller.getBoundingClientRect().top - off;
+        }, offset);
+        /** The phone's way in: Settings → General → Release notes, See all (as pendingAt, with no update out). */
+        const phoneNotes = async page => {
+          await page.setViewportSize(PHONE);
+          await page.goto(`${ORIGIN}/settings/hosts/${SERVER_ID}/plugins/follow-up/projects`);
+          const more = page.getByRole("button", { name: "See all" }).filter({ visible: true }).first();
+          const general = page.getByText("General", { exact: true }).filter({ visible: true }).last();
+          await more.or(general).first().waitFor({ state: "visible" });
+          if (!(await more.isVisible())) await general.click();
+          await more.click();
+          await header(WHATS_NEW_TO)(page).waitFor();
+          await page.waitForFunction(() => [...document.images].every(i => i.complete), null, { timeout: 30000 });
+        };
+        const full = (phone, open, size) => async page => {
+          await (phone ? phoneNotes(page) : sheet(false)(page));
+          // openHome lays Home out at the desktop size and What's new opens there; the panel's width and the phone's are set after
+          // (at 390 wide on Paseo 0.21 the sheet no longer opens by itself, as --whats-new-all's whats-new-phone shows).
+          if (size) { await page.setViewportSize(size); await page.waitForTimeout(500); }
+          const button = seeAll(page);
+          await button.waitFor({ state: "attached", timeout: 15000 });
+          // Folded: the button with the curated notes above it. Opened: the same spot, now the list's first rows.
+          await toEl(button, open ? 140 : 260);
+          if (open) {
+            await button.click();
+            await page.getByText(/^1–\d+ of \d+$/).first().waitFor({ state: "attached", timeout: 15000 });
+          }
+          await page.waitForTimeout(300);
+        };
+        const PANEL_W = { width: 860, height: 900 };
+        for (const [scheme, sfx] of [["dark", ""], ["light", "-light"]]) {
+          for (const [open, st] of [[false, "folded"], [true, "open"]]) {
+            await shoot(`whats-new-full-${st}-1440${sfx}`, DESKTOP, scheme, full(false, open), { seen: WHATS_NEW_FROM });
+            await shoot(`whats-new-full-${st}-panel${sfx}`, PANEL_W, scheme, full(false, open, PANEL_W), { seen: WHATS_NEW_FROM });
+            await shoot(`whats-new-full-${st}-phone${sfx}`, DESKTOP, scheme, full(true, open), { seen: WHATS_NEW_FROM });
+          }
+        }
+      }
       // Review evidence for the sheet itself (not README images): light and dark, desktop and the phone's bottom sheet;
       // the update case, an older version a scroll down, the end, and the Installed pill under an update that's out.
       if (argv.includes("--whats-new-all")) {
@@ -6476,7 +6521,7 @@ async function prStatsSettingsShots({ shoot, call, home }) {
 async function pagedListShots({ shoot }) {
   const spec = PAGED_STATES[0];
   const TALL = { width: DESKTOP.width, height: 1300 };
-  const activity = page => page.getByRole("button", { name: /^Show Show all \d+$/ }).filter({ visible: true }).first();
+  const activity = page => page.getByRole("button", { name: /^Show all \d+$/ }).filter({ visible: true }).first();
   const check = async (page, vp, label) => {
     const body = await page.evaluate(() => document.body.innerText);
     const bad = body.match(/Too big|expected array|Invalid input|Something went wrong/i);

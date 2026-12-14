@@ -19,7 +19,7 @@ A Pull requests page, GitLab merge requests, and one Home for all your Paseo hos
 
 Follow-up adds four sidebar rows: Follow-up, Catch up, Dispatch and Pull requests. Turn any off in the setup or in Settings → Chats & display → In the sidebar.
 
-<details><summary>Full changelog since 2.7.5</summary>
+<details><summary>All 110 changes since 2.7.5</summary>
 
 ### The Pull requests page
 
@@ -135,6 +135,7 @@ Follow-up adds four sidebar rows: Follow-up, Catch up, Dispatch and Pull request
 - Prompt approvals for agents in Bypass or Full access start off on a new install, and setup asks about them.
 - Settings has a Pull requests category with shipping, reviewer lists and stats. Agents gains With your agents, and General gains What Follow-up changes.
 - Changing auto-send asks whether to apply it to the workspaces you follow now.
+- What's new and Settings' update card end each version with "See all N changes": every change in that version, by area, opens in place.
 
 ### The new workspace view (beta)
 
@@ -142,6 +143,7 @@ Follow-up adds four sidebar rows: Follow-up, Catch up, Dispatch and Pull request
 
 ### Fixes
 
+- In a narrow window (the side panel's 860), Home's columns fit and nothing is cut mid-word: Dispatch and Open full show their icon (name on hover), Catch up reads "Catch up · 2", and Home's version steps aside.
 - A pull request on a host Follow-up can't read shows as merged or closed once the agent records it, instead of staying open in lists and counts.
 - The deploy check no longer uses up your GitHub budget: it reads a few bytes per merged PR, a failed read waits before trying again, and the PR pane shows its last read with when GitHub resets instead of an error.
 - Testing Slack while setting up your sources works again: reads now match each tool's current inputs, and a failed read says why in plain words, with the full message under Details.
