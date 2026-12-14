@@ -779,7 +779,8 @@ export class PrInbox {
     const reviews = reviewsOf(pr.submitted);
     const { closing, ...facts } = factsOf(pr);
     const branch = String(pr.headRefName ?? known?.headRef ?? "");
-    const images = { ...reviewImages(pr.submitted), ...threadImages(pr.reviewThreads), ...signedImages(String(pr.body ?? ""), String(pr.bodyHTML ?? "")) };
+    // The description's first, so the pane's cap (IMAGES_MAX) never drops one of its images for a comment's.
+    const images = { ...signedImages(String(pr.body ?? ""), String(pr.bodyHTML ?? "")), ...reviewImages(pr.submitted), ...threadImages(pr.reviewThreads) };
     this.images.learn(images);
     const value: PrDetail = { key, body: String(pr.body ?? ""), images, ...threads, reviews, ...filesOf(pr.files), ...facts, linked: await this.linkedOf(key, branch, closing),
       ...(typeof pr.viewerDidAuthor === "boolean" ? { mine: pr.viewerDidAuthor } : {}) };
