@@ -62,6 +62,7 @@ Follow-up adds four sidebar rows: Follow-up, Catch up, Dispatch and Pull request
 - Answers, sign-offs and opens act on the row's own host, and the detail pane names it.
 - When your hosts run different versions of Follow-up, the sidebar view is drawn by the newest one, whichever host Paseo loaded it from.
 - Display → Host shows one host's workspaces, with the same line saying how many need you elsewhere.
+- With Follow-up on more than one host, its settings say which host they belong to, with a link to each other host's settings.
 
 ### The Assistant
 
