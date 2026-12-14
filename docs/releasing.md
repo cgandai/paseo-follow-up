@@ -32,7 +32,9 @@ stop.
      notes"). Run `npm run release:version` to get the version; a minor or major goes to Tom as an rc with its
      notes (see Permission). After an rc it prints the rc's own version (`2.6.0` once `v2.6.0-rc.N` is tagged and
      `v2.6.0` isn't), never one counted past the section the rc wrote. Features ship in a minor, never a patch, and a minor or patch gets one intro line and
-     at most 6 bullets; a minor may add up to 3 screenshots (image lines, not counted toward its characters).
+     at most 6 bullets; a minor may add up to 3 screenshots (image lines, not counted toward its characters). A minor
+     that carries a lot may instead go by area: one `###` heading per area (at most 9), 1 to 5 bullets each, under 4500
+     characters, up to 6 screenshots under the areas they show (AGENTS.md, "Release notes").
    - **A stable version or an rc is curated.** `npm run release:notes <version>` (`scripts/release-notes.mjs`)
      writes a DRAFT section: the fragments as starting material under a `<!-- DRAFT … -->` line, then a generated
      "All N changes since <last stable>" in a collapsed `<details>` block (every fragment, deduplicated and grouped by
