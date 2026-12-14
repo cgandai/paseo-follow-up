@@ -1,4 +1,4 @@
-// the-sidebar-step-shows-only-where-it-helps (invariant 289): setup's "Use Follow-up as your sidebar" group shows only
+// the-sidebar-step-shows-only-where-it-helps (invariant 289): setup's and Settings' "Or make Follow-up the whole sidebar" group shows only
 // on a Paseo that has sidebar views (Follow-up registered its view) and only while Follow-up isn't the sidebar already.
 // Paseo 0.19 has no plugin API to switch the sidebar view or open Settings → Sidebar, so the group names the place.
 import test from "node:test";
@@ -22,12 +22,12 @@ test("sidebar setup: names the place as Paseo's settings say it, with a picture 
   assert.ok(SIDEBAR_SETUP_IMAGE.width > 0 && SIDEBAR_SETUP_IMAGE.height > 0 && SIDEBAR_SETUP_IMAGE.alt.length > 20);
 });
 
-test("sidebar setup: Done's More you can turn on reads both signals, and only a registered view marks the host as offering one", () => {
-  const onboarding = read("client/onboarding.tsx");
-  const more = onboarding.slice(onboarding.indexOf("function MoreToTurnOn"), onboarding.indexOf("function SidebarPicture"));
-  assert.match(more, /sidebarSetupShown\(\{ offered: useSidebarViewOffered\(\), chosen: useSidebarViewActive\(\) \}\)/);
-  assert.match(more, /"Follow-up as your sidebar"/);
-  assert.match(more, /<SidebarPicture /, "the row shows where to pick it in Paseo");
+test("sidebar setup: SidebarSetup (setup's In your sidebar page and Settings) reads both signals, and only a registered view marks the host as offering one", () => {
+  const rows = read("client/sidebar-rows.tsx");
+  const shared = rows.slice(rows.indexOf("export function SidebarSetup("));
+  assert.match(shared, /sidebarSetupShown\(\{ offered: useSidebarViewOffered\(\), chosen: useSidebarViewActive\(\) \}\)/);
+  assert.match(shared, /Or make Follow-up the whole sidebar/);
+  assert.match(shared, /<SidebarPicture /, "shows where to pick it in Paseo");
   // Offered is set where the view registers, so a Paseo without addSidebarView never shows the group.
   assert.match(read("index.client.tsx"), /if \(views\) \{ markSidebarViewOffered\(\);/);
 });

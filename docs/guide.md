@@ -16,20 +16,29 @@ the app, settings, updates and a few things for specific setups. Screenshots use
 
 ## Setup
 
-The first time Follow-up loads, setup opens as a popup: a welcome page with what Follow-up does and **Set up
-Follow-up**, then one page of choices, then a done page. It takes about two minutes, and **Skip setup** leaves it at any
-point. Close (X) puts it away without losing your place: Home shows **Finish setup**, which opens it again.
+The first time Follow-up loads, setup opens as a popup: a welcome page with what Follow-up adds and how to undo it,
+then four short steps and a done page. It takes about two minutes, and **Skip setup** leaves it on any screen with the
+defaults. Close (X) puts it away without losing your place: Home shows **Finish setup**, which opens it again.
 
 <img alt="Follow-up's setup popup, welcome page: the Follow-up logo, a one-line pitch, four features and a Set up Follow-up button" src="screenshots/follow-up-setup.png">
 
-The page checks GitHub and your agents (with the fix to copy for anything missing), then asks only what changes your
-chats or uses your model usage: Follow-up's cards in chats, the composer pill, asking agents to state what they need,
-Trust bypass, following every workspace, auto-send, Summaries and AI priority. Each says what it costs. It ends with
-an optional card for Send to Paseo, which shows each pull request's workspace on GitHub and Graphite: one click
-installs its plugin (the `send-to-paseo` package from npm, only after you click Install or approve an agent's request), then you add the Chrome extension and pair it, and the card says which steps are done. Everything
-else (how you ship PRs, who reviews, updates, other agents' models, where Follow-up shows) is in Settings, and the page
-says where. A fresh install's updates install on their own when no agent is busy; Settings → General changes that.
-Every switch is the same one Settings shows. Run it again from Settings → General → **Set up Follow-up again**.
+1. **What Follow-up needs** checks GitHub, GitLab and your agent providers, with the fix to copy for anything missing.
+2. **What Follow-up may do on its own** asks only what sends turns to your agents, answers for them or runs without a
+   click: sending fixes on their own, asking agents to say what they need, approving prompts for agents in Bypass or
+   Full access, what agents do while a question is open, following every workspace, Summaries and updates. Each says
+   what it costs.
+3. **In your sidebar** is the same card as Settings → Chats & display → In the sidebar: a picture of Paseo's sidebar
+   and a switch for each of Follow-up's rows (Follow-up, Catch up, Dispatch, Pull requests). On a Paseo with sidebar
+   views, it also shows where in Paseo to make Follow-up the whole sidebar.
+4. **Send to Paseo** says what it is (each pull request's GitHub page in Chrome shows the workspace and agent that own
+   it, with a way back to Paseo) and what it adds (another Paseo plugin and a Chrome extension), then sets it up with
+   the same card Settings shows: one click installs the plugin (the `send-to-paseo` package from npm, only after you
+   click Install or approve an agent's request), then you add the extension and pair it. Finish without it and
+   nothing is installed.
+
+The done page says what is now true, what to try next, and links Dispatch, the Assistant and Sources in Settings.
+Every switch is the same one Settings shows, and saves as it changes. Run it again from Settings → General → **Set up
+Follow-up again**.
 
 GitHub is optional. Without the GitHub CLI (`gh`), or with it signed out, setup lists GitHub as optional with a link to
 install it and `gh auth login` to copy, and everything that isn't about GitHub works: workspaces, Needs you, questions,

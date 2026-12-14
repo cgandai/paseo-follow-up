@@ -14,7 +14,7 @@ import { Text } from "./text";
 import { sharedRead } from "./shared-read";
 import { BRIEF_NUDGE_HINT, followUpRowOn, trustBypassEnabled, DEFAULT_OPEN_WORKSPACE_ON, headerButtonOpens, type HeaderButtonOpens, displayPreferences, displayRpc, trustCountText, type OpenWorkspaceOn } from "../shared/display";
 import { sidebarVisibility } from "./sidebar-visibility";
-import { SidebarRowsCard, SIDEBAR_ROWS_INFO, SIDEBAR_ROWS_PASEO } from "./sidebar-rows";
+import { SidebarSetup, SIDEBAR_ROWS_INFO } from "./sidebar-rows";
 import { appVisible, onVisible } from "./visibility";
 import { NEW_NAME } from "../shared/new-name";
 import { useOnboarding } from "./onboarding-read";
@@ -148,8 +148,7 @@ export function DisplaySections({ theme, compact = false }: Pick<PluginSurfacePr
       {settings.saveError && <Text accessibilityRole="alert" style={{ color: theme.colors.statusDanger }}>{settings.saveError}</Text>}
     </SettingsSection>
     <SettingsSection title="In the sidebar" info={SIDEBAR_ROWS_INFO}>
-      <SidebarRowsCard theme={theme} compact={compact} />
-      <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, lineHeight: 17, paddingHorizontal: 4 }}>{SIDEBAR_ROWS_PASEO}</Text>
+      <SidebarSetup theme={theme} compact={compact} />
     </SettingsSection>
     <SettingsSection title="Where it shows" info="Command-K (Ctrl-K on Windows and Linux) works whatever you hide here. Agents stay in Needs you until you sign them off or write to them; opening an agent doesn't clear it.">
       <SettingsCard>
