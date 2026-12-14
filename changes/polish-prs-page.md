@@ -1,0 +1,1 @@
+- Pull requests: a PR's Description, Conversation and Files now look like tabs, with counts in badges and the section you are reading picked. On a phone, stack rows keep their titles readable.
