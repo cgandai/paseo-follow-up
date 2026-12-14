@@ -253,5 +253,5 @@ test("gitlab-description-images-load: a project's uploads load through glab, cap
   const out = await inbox.image(`https://${REPO}/uploads/${SECRET}/log.png`);
   assert.match(out.dataUrl, /^data:image\/png;base64,/);
   assert.deepEqual(asked, [`${HOST} projects/platform%2Fapp/uploads/${SECRET}/log.png 5242880`]);
-  await assert.rejects(inbox.image(`https://other.example/platform/app/uploads/${SECRET}/log.png`), /Only images GitHub signed or a GitLab project's uploads load here/);
+  await assert.rejects(inbox.image(`https://other.example/platform/app/uploads/${SECRET}/log.png`), /Only images GitHub signed, a GitLab project's uploads or images a PR's words name load here/);
 });
