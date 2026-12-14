@@ -175,6 +175,31 @@ file on GitHub" with Open on GitHub (no sign-in on this machine), "Not filed", o
 (`outcomeToast`). One watcher per app reads `follow.report-issue-outcomes` when the app opens, then every 30 s only
 while a report is open, and marks what it showed.
 
+## Reports to a workspace
+
+Settings → General → **Developer** has one setting, **Send Follow-up reports to**: GitHub issues (the default) or a
+workspace on this host that Follow-up follows (`State.reportWorkspaceId`; `follow.report-destination`,
+`follow.set-report-destination`; agents set it with `set_report_destination`, planned, whose dry run shows the
+current one). A workspace no longer followed, or archived, reads as GitHub, and the setting says so.
+
+While one is set, `report_issue` delivers there instead of filing (the kit's `local` destination, read on every call,
+invariant 470): the agent still interviews and inspects, but there is no redaction, dry run, confirm or screenshot
+consent, since nothing leaves the machine. `deliverLocalReport` (`server/report-local.ts`) adds a task to that
+workspace, "Private bug report: <title>", pending with a now trigger, so it joins the next message to the workspace's
+main agent at send time through the normal batch path (sent when that agent is free, Needs you when it can't be). The
+message line says where the full record is and that it is private (`reportLine`): never copy its names, titles or
+numbers into public text. The record (the fields, the diagnostics unredacted, the subject's local view, screenshot
+paths) is a Markdown file in `reports/local/<task id>.md`, which the task's note points at.
+
+The same bug again (the kit's `fingerprint`: the same kind and title) while that task is open adds an occurrence to it
+(invariant 471): the file gets an "Occurrence N" section and the note the count, but the task's revision doesn't move,
+so its agent gets no second message. Once the task is done or waived, the next report is a new task. A report
+workspace's outcome is then `delivered` ("Sent to <workspace>: <title>"), and its agent's prompt asks for no yes. The
+sheet's lines and Help's hint name that workspace instead of promising an issue and a yes, and the subject chip says
+the report includes everything about that workspace, titles and text too (`shared/report-send.ts`).
+
+`destination: "github"` on `report_issue` still files on GitHub the usual way, for when the developer asks for it.
+
 ## The UI: `client/report-issue.tsx`
 
 - **Settings → General → Help:** a **Report an issue** row ("Or an idea or feedback…") with Report.
