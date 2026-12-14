@@ -748,6 +748,10 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   "Workspace · <name>" on its second line, and the field says how many it found. Esc clears
   and closes it. `pr_inbox` takes the same `query`. A custom section's PRs also stay in their built-in sections; the
   gear's Edit filter… says so under the filter.
+- **Waiting on you** (`waitingFor` in `shared/home.ts`, the pane's `WaitingLine`): when the workspace that owns the PR
+  waits on the developer, the pane's actions row names its Needs-you item beside Open workspace, Home's own word and
+  line ("Question · …"), and a press opens that item on Home. Phone: the line sits under the dock's state. It reads
+  Home's shared model (`useHomeModel`), so it costs no read of its own; a workspace that waits on nothing shows no line.
 - **Send to an agent** (the menu and the pane's actions row, "Send to agent" in a phone's dock, where a tracked PR shows Open workspace instead): opens
   Dispatch's form with the PR's link as the source and "Fix review comments" (the developer's own with unresolved
   threads or changes requested), "Work on this PR" (the developer's own with nothing to fix) or "Review this PR"

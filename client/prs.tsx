@@ -69,7 +69,11 @@ export type PrsParams = { item?: string; view?: string; repo?: string;
 export type PrsDeps = {
   openPr?: (key: string) => void; openSettings?: () => void; onView?: (view: "list" | "stats") => void;
   openWorkspace?: (workspaceId: string) => void;
+  /** The owning workspace's waiting Needs-you item (Home's word and line), opening it on Home: the pane's line beside Open workspace. */
+  waitingFor?: (workspaceId: string) => Waiting | null;
 };
+
+export type Waiting = { word: string | null; line: string; open: () => void };
 
 const WIDE_LIST = 900;
 const WIDE_PANE = 720;
@@ -252,7 +256,7 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
     addSection: canAddSection(inbox, v?.sections) ? () => setForm({ field: "name" }) : null,
     editFilter: id => setForm({ id, field: "filter" }),
     shownAll, showAll: (id, on) => setShownAll(prev => { const next = new Set(prev); if (on) next.add(id); else next.delete(id); return next; }),
-    openLink, openWorkspace: deps.openWorkspace, cursor, extendTo,
+    openLink, openWorkspace: deps.openWorkspace, waitingFor: deps.waitingFor, cursor, extendTo,
     retry: (row, action) => action === "add_reviewers" ? act("add_reviewers", [row.key], retryReviewers(action, pickedLogins.current[row.key])) : runPrimary(ctx, row, action),
     dispatchOn, menuKey: menu?.key ?? null,
     reviewing, openReview: (key, event) => { setReviewing(event ? { key, event } : null); if (event && open !== key) openRow(key); },
@@ -448,7 +452,7 @@ function metaLine(v: PrInboxView | undefined, now: number, noun: PageNoun): stri
 type RowCtx = {
   theme: Theme; compact: boolean; now: number; inbox: Inbox; selected: string[]; outcomes: Record<string, Outcome>; open: string | null;
   selecting: boolean; toggle: (key: string) => void; openRow: (key: string) => void; act: (action: BatchKind, keys: string[]) => void;
-  savePref: (id: string, patch: SectionPref) => void; openLink: (url: string) => void; openWorkspace?: (workspaceId: string) => void;
+  savePref: (id: string, patch: SectionPref) => void; openLink: (url: string) => void; openWorkspace?: (workspaceId: string) => void; waitingFor?: (workspaceId: string) => Waiting | null;
   /** The keyboard's row (desktop web). */ cursor?: string | null;
   /** ⇧click: select every row from where the range started to this one. */ extendTo?: (key: string) => void;
   /** Dispatch is on: Send to an agent opens its form. */ dispatchOn: boolean;
@@ -1231,6 +1235,8 @@ function ActionsRow({ ctx, row, state, dock = false }: { ctx: RowCtx; row: Row; 
   // page's words, which starts nothing until the developer picks an action there (invariant 371).
   const workspace = p.workspace && ctx.openWorkspace ? { title: "Open workspace", icon: "PanelRightOpen", run: () => ctx.openWorkspace!(p.workspace!) }
     : ctx.dispatchOn ? { title: "Send to an agent", icon: "Bot", run: () => openNew({ source: p.url, note: sendWords(row) }) } : null;
+  // The owning workspace waits on the developer: its Needs-you item, one press from here (Home's word and line).
+  const waiting = p.workspace ? ctx.waitingFor?.(p.workspace) ?? null : null;
   const stateWord = <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
     <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: toneInk(c, state.tone) }} />
     <Text style={{ color: toneInk(c, state.tone), fontSize: compact ? 13 : 12, fontWeight: "600" }}>{state.text}</Text>
@@ -1243,6 +1249,7 @@ function ActionsRow({ ctx, row, state, dock = false }: { ctx: RowCtx; row: Row; 
     open={ctx.reviewing?.key === row.key ? ctx.reviewing.event : null} setOpen={e => ctx.openReview(row.key, e)} /> : null;
   if (dock) return <View style={{ gap: 8 }}>
     {stateWord}
+    {waiting && <WaitingLine theme={theme} compact waiting={waiting} />}
     {(buttons.length > 0 || workspace || review) && <View style={{ flexDirection: "row", gap: 8 }}>
       {review}
       {buttons.slice(0, 2).map(b => <View key={b.title} style={{ flex: 1 }}><Button theme={theme} compact kind={b.primary ? "primary" : "secondary"} icon={b.icon} title={b.title} grow disabled={busy} onPress={b.run} /></View>)}
@@ -1254,8 +1261,26 @@ function ActionsRow({ ctx, row, state, dock = false }: { ctx: RowCtx; row: Row; 
     {buttons.map(b => <Button key={b.title} theme={theme} kind={b.primary ? "primary" : "secondary"} icon={b.icon} title={b.title} disabled={busy} onPress={b.run} />)}
     {stateWord}
     <View style={{ flex: 1 }} />
-    {workspace && <Button theme={theme} kind="ghost" icon={workspace.icon} title={workspace.title} onPress={workspace.run} />}
+    {/* Together, so a narrow pane cuts the waiting line short instead of pushing Open workspace to its own row. */}
+    {(waiting || workspace) && <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 4, flexGrow: 1, flexBasis: waiting ? 260 : "auto", minWidth: 0 }}>
+      {waiting && <WaitingLine theme={theme} compact={compact} waiting={waiting} />}
+      {workspace && <View style={{ flexShrink: 0 }}><Button theme={theme} kind="ghost" icon={workspace.icon} title={workspace.title} onPress={workspace.run} /></View>}
+    </View>}
   </View>;
+}
+
+/** The workspace's waiting item as one line: its word in amber, its ask muted; a press opens it on Home. */
+function WaitingLine({ theme, compact, waiting }: { theme: Theme; compact: boolean; waiting: Waiting }) {
+  const c = theme.colors;
+  const label = waiting.word ? `${waiting.word}: ${waiting.line}` : waiting.line;
+  return <Pressable accessibilityRole="link" accessibilityLabel={`Waiting on you. ${label}`} onPress={waiting.open}
+    style={state => ({ ...focusRing(focused(state), c), flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1, minWidth: 0, maxWidth: compact ? undefined : 380,
+      minHeight: compact ? 40 : 28, paddingHorizontal: 8, borderRadius: 6, backgroundColor: hovered(state) ? c.surface1 : "transparent" })}>
+    <Icon name="CircleAlert" size={13} color={warnInk(c)} />
+    <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: compact ? 13 : 12.5, color: c.foregroundMuted }}>
+      {waiting.word && <Text style={{ color: warnInk(c), fontWeight: "600" }}>{`${waiting.word} · `}</Text>}{waiting.line}
+    </Text>
+  </Pressable>;
 }
 
 
