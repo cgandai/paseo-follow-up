@@ -9,6 +9,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
+import { rm } from "./support/store-temp-dir";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Updater, type InstallJob } from "../server/updater";
@@ -144,7 +145,7 @@ function switchDaemon(o: { failNpm?: "install" | "load"; failRegistry?: boolean;
   const calls: string[] = [];
   let row: { kind: "registry" | "npm"; version: string } | null = { kind: "registry", version: "3.0.0" };
   const client = {
-    removePlugin: async (id: string) => { calls.push(`remove ${id}`); row = null; await import("node:fs/promises").then(fs => fs.rm(join(o.settingsRoot, id), { recursive: true, force: true })); },
+    removePlugin: async (id: string) => { calls.push(`remove ${id}`); row = null; await rm(join(o.settingsRoot, id), { recursive: true, force: true }); },
     installPluginSource: async ({ source }: { source: string }) => {
       calls.push(`install ${source}`);
       if (row) throw new Error(`Plugin ID "follow-up" is already configured; choose another ID with --id`);
