@@ -286,6 +286,11 @@ export const briefSourceSchema = z.object({
   /** Whether the developer (or an agent) can turn it on or off. Paseo can't; a source with no recipe can't yet. */
   canToggle: z.boolean(),
   health: z.enum(SOURCE_HEALTH),
+  /**
+   * The server's own health, whatever the brief does with it: whether the Assistant can read it now (the header row,
+   * invariant 450). A source off in the brief whose server is fine is live. Absent on rows saved before 2.8.1.
+   */
+  live: z.enum(SOURCE_HEALTH).optional(),
   /** One short line: why it isn't ok, or what it read. */
   detail: z.string().nullable(),
   /** A command that fixes it (a sign-in), shown to copy. */
@@ -351,7 +356,7 @@ export function briefSources(input: {
       const on = input.on[id] ?? (input.defaultsOff ? false : r.defaultOn);
       const health = !on ? "off" : up.health !== "ok" ? up.health : read && !read.ok ? "failed" : "ok";
       const detail = !on ? (input.on[id] === false ? "Off in the brief." : input.defaultsOff ? "Off until you turn it on." : r.offWhy ?? "Off until you turn it on.") : up.health !== "ok" ? up.detail : read && !read.ok ? read.error : null;
-      rows.push({ id, kind: "recipe", recipe: r.id, label: r.label, server, via, adds: r.adds, cost: r.cost, on, canToggle: true, health, detail, command: on && up.health === "sign-in" ? up.command ?? null : null, readAt: read?.at ?? null, readTools: m!.readTools });
+      rows.push({ id, kind: "recipe", recipe: r.id, label: r.label, server, via, adds: r.adds, cost: r.cost, on, canToggle: true, health, live: up.health, detail, command: on && up.health === "sign-in" ? up.command ?? null : null, readAt: read?.at ?? null, readTools: m!.readTools });
     } else if (m?.readTools) {
       // Ask: off until the developer previews it and turns it on (ask-is-validated).
       const asked = input.asked?.[id] ?? null;
@@ -362,7 +367,7 @@ export function briefSources(input: {
       rows.push({
         id, kind: "ask", recipe: null, label: server, server, via,
         adds: on ? "Asked each workday morning · a fast model picks the reads" : asked ? "Off · previewed, not on yet" : "Not read yet. Preview to see what it would add.",
-        cost: on ? ASK_COST : null, on, canToggle: true, health, detail, command: on && up.health === "sign-in" ? up.command ?? null : null, readAt: asked && !asked.preview ? asked.at : null, readTools: m.readTools,
+        cost: on ? ASK_COST : null, on, canToggle: true, health, live: up.health, detail, command: on && up.health === "sign-in" ? up.command ?? null : null, readAt: asked && !asked.preview ? asked.at : null, readTools: m.readTools,
         asked: asked ? { at: asked.at, preview: asked.preview, items: asked.items, tools: [...new Set(asked.calls.map(c => c.tool))], error: asked.error, canTurnOn: !asked.error && (input.now ?? Date.now()) - Date.parse(asked.at) <= ASK.previewMs } : null,
       });
     } else {
@@ -373,7 +378,7 @@ export function briefSources(input: {
       const on = found && (input.on[id] ?? false);
       rows.push({
         id, kind: "skipped", recipe: null, label: server, server, via, adds: agent && u?.summary ? u.summary : "Only has tools that change things, so the brief stays away.",
-        cost: null, on, canToggle: found, health: up.health === "ok" ? (on ? "ok" : "off") : up.health, detail: up.health === "ok" || (agent && up.detail === u?.summary) ? null : up.detail, command: on && up.health === "sign-in" ? up.command ?? null : null, readAt: null, readTools: 0,
+        cost: null, on, canToggle: found, health: up.health === "ok" ? (on ? "ok" : "off") : up.health, live: up.health, detail: up.health === "ok" || (agent && up.detail === u?.summary) ? null : up.detail, command: on && up.health === "sign-in" ? up.command ?? null : null, readAt: null, readTools: 0,
       });
     }
   }
@@ -385,11 +390,12 @@ export function briefSources(input: {
     on: ghOn, canToggle: true,
     // accounts null: gh didn't answer in time; the last read decides.
     health: !ghOn ? "off" : input.github.off || input.github.accounts === 0 ? "sign-in" : gh && !gh.ok ? "failed" : "ok",
+    live: input.github.off || input.github.accounts === 0 ? "sign-in" : gh && !gh.ok ? "failed" : "ok",
     detail: !ghOn ? "Off in the brief." : input.github.off ? githubOffText(input.github.off, "Review requests") : input.github.accounts === 0 ? "Needs a sign-in to the GitHub CLI." : gh && !gh.ok ? gh.error : null,
     command: ghOn && input.github.accounts === 0 ? "gh auth login" : null,
     readAt: gh?.at ?? null, readTools: 0,
   });
-  rows.push({ id: PASEO_SOURCE, kind: "builtin", recipe: null, label: "Paseo", server: null, adds: "Your workspaces, their asks and PRs", cost: "no outside calls", on: true, canToggle: false, health: "ok", detail: null, command: null, readAt: null, readTools: 0 });
+  rows.push({ id: PASEO_SOURCE, kind: "builtin", recipe: null, label: "Paseo", server: null, adds: "Your workspaces, their asks and PRs", cost: "no outside calls", on: true, canToggle: false, health: "ok", live: "ok", detail: null, command: null, readAt: null, readTools: 0 });
   return rows;
 }
 

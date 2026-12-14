@@ -12,11 +12,12 @@ import { zoned } from "./linear-queue";
 import type { SinceLine } from "./brief-since";
 import type { Workstream } from "./home";
 import type { NobodyNeed } from "./nobody";
+import type { BriefRead, Evidence } from "./source-display";
 
 /** Where a line goes when tapped: a Home row, an issue (Dispatch, Start…), or a link. */
 export type MessageOpen = { kind: "row"; key: string } | { kind: "issue"; key: string; url: string | null } | { kind: "url"; url: string };
-export type MessageLine = { id: string; icon: string; warn: boolean; title: string; meta: string | null; open: MessageOpen | null };
-export type MainTask = { id: string; title: string; why: string; open: MessageOpen };
+export type MessageLine = { id: string; icon: string; warn: boolean; title: string; meta: string | null; open: MessageOpen | null; evidence?: Evidence[] };
+export type MainTask = { id: string; title: string; why: string; open: MessageOpen; evidence?: Evidence[] };
 /**
  * Something someone asked of the developer, or an issue nobody's on: what Open a workspace starts from. `source` is
  * what Dispatch takes (an issue key or a link, or the ask's words when there is neither).
@@ -28,7 +29,11 @@ export type ActionItem = { id: string; kind: "chat" | "issue"; title: string;
    */
   who: string; quote: string | null; url: string | null; source: string;
   /** The workspace already on it: the item shows it instead of Open a workspace. */
-  workspace: { key: string; title: string } | null };
+  workspace: { key: string; title: string } | null;
+  /** When the ask was sent (a chat ask's message time). */
+  at?: string | null;
+  /** What it is based on, each opened in one click (invariant 450). Absent on messages saved before 2.8.1. */
+  evidence?: Evidence[] };
 export type DailyMessage = {
   /** The developer's day it is for (YYYY-MM-DD in their zone). */
   day: string;
@@ -51,6 +56,8 @@ export type DailyMessage = {
   trigger: "morning" | "developer" | "agent";
   /** A read that failed, in one line ("Slack: needs a sign-in"); the message is built from what came back. */
   errors: string[];
+  /** Each source that is on, in the state its read ended in, and when (invariant 450). Absent before 2.8.1. */
+  reads?: BriefRead[];
 };
 
 /** Main tasks shown; the rest are Home's Needs you. */
@@ -98,9 +105,19 @@ export type MessageInput = {
   sources: string[];
   readAt: string | null;
   errors?: string[];
+  /** Each source that is on and what its read did (`briefReads`); absent: the worker didn't say. */
+  reads?: BriefRead[];
 };
 
-const issueLine = (l: SinceLine): MessageLine => ({ id: `linear:${l.id}`, icon: l.icon, warn: l.warn, title: [l.head, l.sub].filter(Boolean).join(" · "), meta: l.meta, open: l.source ? { kind: "issue", key: l.source, url: l.url } : l.workspace ? { kind: "row", key: `ws:${l.workspace.workspaceId}` } : l.url ? { kind: "url", url: l.url } : null });
+/** Where evidence comes from: Linear, GitHub, the chat the asks came from. */
+const LINEAR = { label: "Linear", recipe: "linear" } as const;
+const GITHUB = { label: "GitHub", recipe: null } as const;
+const prEvidence = (p: { repo: string; number: number; url: string | null }, at: string | null = null): Evidence => ({ source: GITHUB, label: `${p.repo}${refOf(p.repo, p.number)}`, url: p.url ?? prUrl(p.repo, p.number), at });
+/** Evidence is something to open: an item with no link carries none, never a dead chip. */
+const linked = (e: Evidence[]): Evidence[] => e.filter(x => !!x.url);
+
+const issueLine = (l: SinceLine): MessageLine => ({ id: `linear:${l.id}`, icon: l.icon, warn: l.warn, title: [l.head, l.sub].filter(Boolean).join(" · "), meta: l.meta, open: l.source ? { kind: "issue", key: l.source, url: l.url } : l.workspace ? { kind: "row", key: `ws:${l.workspace.workspaceId}` } : l.url ? { kind: "url", url: l.url } : null,
+  evidence: linked([{ source: LINEAR, label: l.source ?? l.id, url: l.url, at: null }]) });
 
 /** Since yesterday: Linear's changes, merges, workspaces that finished (reviews asked are main tasks). */
 export function sinceLines(input: Pick<MessageInput, "linear" | "merged" | "reviews" | "cleared">): MessageLine[] {
@@ -108,9 +125,10 @@ export function sinceLines(input: Pick<MessageInput, "linear" | "merged" | "revi
   if (input.merged.length) {
     const named = input.merged.slice(0, 2).map(p => `${refOf(p.repo, p.number)} ${p.title}`).join(" and ");
     const more = input.merged.length > 2 ? ` and ${input.merged.length - 2} more` : "";
-    out.push({ id: "merged", icon: "GitMerge", warn: false, title: `${named}${more} merged`, meta: [...new Set(input.merged.map(p => p.repo))].join(", "), open: input.merged.length === 1 && input.merged[0].url ? { kind: "url", url: input.merged[0].url } : null });
+    out.push({ id: "merged", icon: "GitMerge", warn: false, title: `${named}${more} merged`, meta: [...new Set(input.merged.map(p => p.repo))].join(", "), open: input.merged.length === 1 && input.merged[0].url ? { kind: "url", url: input.merged[0].url } : null,
+      evidence: input.merged.slice(0, 3).map(p => prEvidence(p, p.at)) });
   }
-  if (input.cleared.line) out.push({ id: "cleared", icon: "CircleCheck", warn: false, title: input.cleared.line, meta: input.cleared.titles.slice(0, 3).join(", ") || null, open: null });
+  if (input.cleared.line) out.push({ id: "cleared", icon: "CircleCheck", warn: false, title: input.cleared.line, meta: input.cleared.titles.slice(0, 3).join(", ") || null, open: null, evidence: [] });
   return out.slice(0, SINCE_MAX);
 }
 
@@ -121,15 +139,15 @@ export function sinceLines(input: Pick<MessageInput, "linear" | "merged" | "revi
  */
 export function mainTasks(needs: readonly Workstream[], others: readonly Workstream[], nobody: readonly NobodyNeed[], reviews: readonly ReviewAsk[]): MainTask[] {
   const out: MainTask[] = [];
-  for (const n of nobody) out.push({ id: `issue:${n.key}`, title: `${n.key} ${n.title}`, why: n.raisedTo === 1 ? "Urgent · nobody's on it" : n.raisedTo === 2 ? "High · nobody's on it" : "Nobody's on it", open: { kind: "issue", key: n.key, url: n.url } });
-  for (const r of reviews) out.push({ id: `review:${prKeyOf(r.repo, r.number)}`, title: `Review ${refOf(r.repo, r.number)} ${r.title}`, why: [r.author ? `${r.author} asked you` : "Asked of you", r.repo].join(" · "), open: { kind: "url", url: r.url ?? prUrl(r.repo, r.number) } });
+  for (const n of nobody) out.push({ id: `issue:${n.key}`, title: `${n.key} ${n.title}`, why: n.raisedTo === 1 ? "Urgent · nobody's on it" : n.raisedTo === 2 ? "High · nobody's on it" : "Nobody's on it", open: { kind: "issue", key: n.key, url: n.url }, evidence: linked([{ source: LINEAR, label: n.key, url: n.url, at: n.at ?? null }]) });
+  for (const r of reviews) out.push({ id: `review:${prKeyOf(r.repo, r.number)}`, title: `Review ${refOf(r.repo, r.number)} ${r.title}`, why: [r.author ? `${r.author} asked you` : "Asked of you", r.repo].join(" · "), open: { kind: "url", url: r.url ?? prUrl(r.repo, r.number) }, evidence: [prEvidence(r)] });
   const seen = new Set(needs.map(w => w.workspaceId ?? w.key));
   for (const w of others) {
     if (w.group !== "running" && w.group !== "waiting") continue;
     const id = w.workspaceId ?? w.key;
     if (seen.has(id)) continue;
     seen.add(id);
-    out.push({ id: w.key, title: w.title, why: [w.word, w.line].filter(Boolean).join(" · "), open: { kind: "row", key: w.key } });
+    out.push({ id: w.key, title: w.title, why: [w.word, w.line].filter(Boolean).join(" · "), open: { kind: "row", key: w.key }, evidence: [] });
   }
   return out.slice(0, TASKS_MAX);
 }
@@ -196,7 +214,8 @@ export function quoteSaysMore(title: string, quote: string | null): boolean {
 
 /** Issues nobody's on, as action items (no model: the rule that picked each says why). */
 export function issueActions(nobody: readonly NobodyNeed[]): ActionItem[] {
-  return nobody.map(n => ({ id: `issue:${n.key}`, kind: "issue" as const, title: `${n.key} ${n.title}`, who: issueWhy(n), quote: null, url: n.url, source: n.key, workspace: null }));
+  return nobody.map(n => ({ id: `issue:${n.key}`, kind: "issue" as const, title: `${n.key} ${n.title}`, who: issueWhy(n), quote: null, url: n.url, source: n.key, workspace: null,
+    evidence: linked([{ source: LINEAR, label: n.key, url: n.url, at: n.at ?? null }]) }));
 }
 
 /** What's in it, in a few words: the two loudest things, never a concept name. */
@@ -215,12 +234,19 @@ export function messageHeadline(input: Pick<MessageInput, "linear" | "merged" | 
   return head.charAt(0).toUpperCase() + head.slice(1);
 }
 
+/** A chat ask's evidence: the message it came from ("Dana in DM"), its link and when it was sent. */
+function askEvidence(a: ActionItem, chat: string | null): Evidence[] {
+  const m = /^(?:.* · )?(.+?) asked you(?: in (.+))?$/.exec(a.who);
+  const label = m ? [m[1], m[2]].filter(Boolean).join(" in ") : a.title.slice(0, 40);
+  return linked([{ source: { label: chat ?? "Chat", recipe: "chat" }, label, url: a.url, at: a.at ?? null }]);
+}
+
 /** The day's message from what the round found. Pure: the same inputs give the same message. */
 export function buildDailyMessage(input: MessageInput): DailyMessage {
   const z = zoned(input.now, input.timeZone);
   const date = dateWords(input.now, input.timeZone);
   // A chat ask's meta line names the chat it came from ("Slack · Dana asked you in DM").
-  const chat = (input.asks?.filter(a => a.kind === "chat") ?? []).map(a => input.chatLabel && !a.who.startsWith(`${input.chatLabel} · `) ? { ...a, who: `${input.chatLabel} · ${a.who}` } : a);
+  const chat = (input.asks?.filter(a => a.kind === "chat") ?? []).map(a => ({ ...(input.chatLabel && !a.who.startsWith(`${input.chatLabel} · `) ? { ...a, who: `${input.chatLabel} · ${a.who}` } : a), evidence: askEvidence(a, input.chatLabel) }));
   const actions = input.asks === null ? null : [...chat, ...issueActions(input.nobody)].slice(0, ACTIONS_MAX);
   const headline = messageHeadline({ ...input, chatAsks: chat.length });
   // An issue that is an action item isn't a main task too, and a main task's workspace isn't an action item's.
@@ -231,6 +257,7 @@ export function buildDailyMessage(input: MessageInput): DailyMessage {
     since: sinceLines(input), tasks, actions,
     day_line: input.meetings ? dayLine(input.meetings, input.now, input.timeZone) : null,
     sources: input.sources, readAt: input.readAt, createdAt: new Date(input.now).toISOString(), trigger: input.trigger, errors: input.errors ?? [],
+    ...(input.reads ? { reads: input.reads } : {}),
   };
 }
 
@@ -272,7 +299,7 @@ export function validAsks(candidates: readonly AskCandidate[], reply: AskReply):
     const title = squash(a.title).slice(0, TITLE_MAX);
     if (!c || used.has(c.id) || !title || !quote || !squash(c.text).includes(quote)) continue;
     used.add(c.id);
-    out.push({ id: `chat:${c.id}`, kind: "chat", title, who: askWhy(c.who, c.where), quote, url: c.url, source: c.url ?? quote, workspace: null });
+    out.push({ id: `chat:${c.id}`, kind: "chat", title, who: askWhy(c.who, c.where), quote, url: c.url, source: c.url ?? quote, workspace: null, at: c.at });
   }
   const order = new Map(candidates.map((c, i) => [`chat:${c.id}`, i]));
   return out.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));

@@ -82,11 +82,13 @@ export function parseSlackSearch(text: string, self: string | null): RankMessage
   for (const m of body.matchAll(/(?:^|\n)\s*\d+\.\s+([\s\S]*?)(?=\n\s*\d+\.\s|\n*$)/g)) {
     const item = m[1].replace(/\\n/g, " ").replace(/\s+/g, " ").trim();
     const at = /(\d{4}-\d{2}-\d{2} \d{2}:\d{2}(?::\d{2})?(?: [A-Z]{2,4})?)\s*$/.exec(item);
-    const rest = at ? item.slice(0, at.index).trim() : item;
+    // A result's permalink, when the search gives one: the ask's evidence link (invariant 450), never part of its text.
+    const link = /\s*(https:\/\/[^\s]+\/archives\/[^\s]+)\s*/.exec(at ? item.slice(0, at.index) : item);
+    const rest = (at ? item.slice(0, at.index) : item).replace(link?.[0] ?? "\u0000", " ").trim();
     const head = /^(.*?),\s*([^:]{1,80}?)\s*-\s*([^:]{1,80}?):\s*([\s\S]*)$/.exec(rest);
     const where = head ? head[1] : "Slack"; const who = head ? head[3].trim() : null; const msg = (head ? head[4] : rest).replace(/…$/, "").trim();
     if (!msg || (who && self && who.toLowerCase() === self.toLowerCase()) || /^(GitHub|Linear|Graphite|Jira|Sentry|Datadog|Slackbot)\b/i.test(who ?? "")) continue;
-    out.push({ where, who, text: msg, at: at ? at[1] : null });
+    out.push({ where, who, text: msg, at: at ? at[1] : null, ...(link ? { url: link[1] } : {}) });
   }
   return out;
 }

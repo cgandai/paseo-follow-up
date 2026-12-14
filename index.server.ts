@@ -167,7 +167,8 @@ import { askSource } from "./server/ask";
 import { BriefSources } from "./server/brief-sources";
 import { Compass, CompassStore } from "./server/compass";
 import { FeatureSwitches } from "./server/features";
-import type { SourcesChange } from "./shared/brief-sources";
+import { GITHUB_SOURCE, type SourcesChange } from "./shared/brief-sources";
+import { briefReads } from "./shared/source-display";
 import { featureOffMessage } from "./shared/features.mjs";
 import { heardWords, nobodyNeeds } from "./shared/nobody";
 import { COMPASS } from "./shared/compass";
@@ -2388,10 +2389,13 @@ export default function contribute(server: PluginServerContext) {
       }
     }
     // Review requests: Follow-up's in-process GitHub reads (no model), gated like the ranker's.
-    const reviews = await rankSources.github().then(r => { sources.push("GitHub"); return r; }, e => { if (!(e instanceof SourceOffError)) errors.push(sourceErrorLine("GitHub", e)); return []; });
+    const failed: Record<string, string> = {};
+    const reviews = await rankSources.github().then(r => { sources.push("GitHub"); return r; }, e => { if (!(e instanceof SourceOffError)) { errors.push(sourceErrorLine("GitHub", e)); failed[GITHUB_SOURCE] = errors[errors.length - 1]; } return []; });
     if (kept) sources.push("Calendar");
+    // Each source that is on and what its read did (invariant 450): Settings → Sources' own rows, which keep each read.
+    const reads = briefSources ? briefReads((await briefSources.view({ check: false }).catch(() => null))?.sources ?? [], failed) : undefined;
     return { linear, merged, reviews, cleared: { line: signed.length ? `${signed.length} cleared on their own` : null, titles: signed.map(r => r.title).filter(Boolean).slice(0, 3) as string[] },
-      needs: model.groups.find(g => g.id === "needs")?.items ?? [], others: model.groups.filter(g => g.id === "running" || g.id === "waiting").flatMap(g => g.items), nobody: queue?.needs ?? [], meetings: kept?.events ?? null, sources, readAt: sources.length ? new Date(now).toISOString() : null, errors };
+      needs: model.groups.find(g => g.id === "needs")?.items ?? [], others: model.groups.filter(g => g.id === "running" || g.id === "waiting").flatMap(g => g.items), nobody: queue?.needs ?? [], meetings: kept?.events ?? null, sources, readAt: sources.length ? new Date(now).toISOString() : null, errors, reads };
   };
   dailyMessages = new DailyMessages({
     store: dailyMessageStore, clock: briefClock, sweepAt: async () => (await morningBrief!.settings()).sweepAt, ground: dayGround,
@@ -2402,7 +2406,7 @@ export default function contribute(server: PluginServerContext) {
       if (!tool) return null;
       try {
         const messages = await rankSources.slack(since);
-        return { label: chatLabel(tool.slice(0, tool.indexOf(":"))), candidates: messages.slice(0, ASK_CANDIDATES_MAX).map((m, i) => ({ id: `c${i + 1}`, where: m.where, who: m.who, text: m.text, at: m.at, url: null })) };
+        return { label: chatLabel(tool.slice(0, tool.indexOf(":"))), candidates: messages.slice(0, ASK_CANDIDATES_MAX).map((m, i) => ({ id: `c${i + 1}`, where: m.where, who: m.who, text: m.text, at: m.at, url: m.url ?? null })) };
       } catch (e) { if (e instanceof SourceOffError || e instanceof NoSourceError) return null; throw e; }
     },
     pick: async (prompt, system, trigger) => {
