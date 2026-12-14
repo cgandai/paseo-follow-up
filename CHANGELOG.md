@@ -4,20 +4,69 @@ What changed in each version of Follow-up, newest first. Follow-up shows "What's
 
 ## 2.8.0 (2026-12-11)
 
-A Pull requests page, GitLab merge requests, and one Home for all your Paseo hosts.
+A Pull requests page, GitLab merge requests, one Home for all your Paseo hosts, and the Assistant.
 
-- **A Pull requests page.** Every open PR you're on, by what it needs from you, with its description, images, conversation and files in tabs. Approve, merge or add reviewers in bulk, send fixes to the agent, or comment as one review.
-- **Setup in a few clear pages:** what Follow-up needs, what it may do on its own, your sidebar rows and Send to Paseo.
-- **GitLab merge requests** work like pull requests: pipelines, approvals and discussions show up, failures go back to the agent, and the Pull requests page lists them.
-- **Several Paseo hosts, one Home.** Home, Catch up, the sidebar and every Needs-you count are one list across your hosts.
-- **The Overseer is now the Assistant.** It writes you a daily message and can connect your tools. Compass is now Sources.
-- **Filter to one project or host,** star a workspace as important, filter Home to what's ready to archive, and see what Follow-up spends on models. Plus many smaller fixes.
+### The Pull requests page
+
+- Every open PR you're on, in sections by what it needs from you: your review, returned to you, ready to merge, no reviewers yet.
+- Open one to read its description, conversation and changed files in tabs, with colored patches and the exact words that changed.
+- Approve, merge, turn on auto-merge or add reviewers from a row or for several PRs at once, with Undo where it can be taken back.
+- Comment on a paragraph or draw a box on a screenshot, then send it all as one review: Approve, Request changes or Comment.
+- Send fix hands a PR's waiting repairs to its agent in one click. The page works from the keyboard: J and K move, A approves, M merges.
+
+![A pull request open on the Pull requests page with two comments on its description, and the Submit review box picking Approve with a short summary, ready to send as one review](https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/0cd8abbbafa87ff6a77a71246b6be6f743bc9f8c/docs/screenshots/follow-up-notes-280-review.png#900x563)
+
+### GitLab merge requests
+
+- Merge requests on gitlab.com and your own GitLab show like pull requests: pipelines, approvals and open discussions.
+- Failed jobs, conflicts and open discussions go back to the agent, as they do on GitHub.
+- The Pull requests page lists them beside your GitHub PRs, with Merge, Approve, Add reviewers and reviews on the description.
 
 ![The Pull requests page: PRs in sections by what each needs from you, and a GitLab merge request open beside the GitHub pull requests, with a comment on its description and a box drawn on its image waiting to be sent as one review](https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/0cd8abbbafa87ff6a77a71246b6be6f743bc9f8c/docs/screenshots/follow-up-notes-280-gitlab.png#900x563)
 
+### Several Paseo hosts, one Home
+
+- With two or more Paseo hosts, Home, Catch up, the sidebar and every Needs-you count are one list across all of them.
+- Answers and actions run on the row's own host, and Display → Host shows one host at a time.
+
+### The Assistant
+
+- The Overseer is now the Assistant. It writes you a daily message: what changed since yesterday, your main tasks and asks from chat.
+- Click it for one panel with today's message, what's moving and your conversation, on Home, in the sidebar or on your phone.
+- It can connect your tools: it finds what your agents already reach, tests each with one read, and adds what's missing after you OK it.
+- Compass is now Sources, and it reads the MCP servers your Claude Code already has, claude.ai connectors included.
+
+![The Assistant's panel: today's message with action items from Slack and Linear, your main tasks and what changed since yesterday, beside a conversation asking what's blocked](https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/3d99d94a9dc8990e15c2e110d7cbb80b152fb720/docs/screenshots/follow-up-notes-280-assistant.png#900x563)
+
+### Home and Needs you
+
+- Filter to one project, star a workspace so it leads Needs you, and filter Home to what's ready to archive.
+- Alike asks group: PRs that need the same reviewers are one row with one button, and rows waiting on someone else fold into one quiet line.
+- Mark a task Not needed with a short reason. Only that task closes, and no agent gets a message about it.
+- The workspace you're in is marked in the sidebar and on Home, and when it's scrolled away a marker jumps back to it.
+
+### Setup and Settings
+
+- Setup is a few short pages: what Follow-up adds, what it needs, what it may do on its own, your sidebar rows and Send to Paseo.
+- Follow-up adds four sidebar rows: Follow-up, Catch up, Dispatch and Pull requests. Turn any off in the setup or in Settings → Chats & display → In the sidebar.
+- Settings has a Pull requests category, and a usage page shows what Follow-up itself spends on models.
+
+![Setup's page on what Follow-up may do on its own: send fixes to agents, ask agents to say what they need, approve prompts in Bypass, each with what it costs](https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/3d99d94a9dc8990e15c2e110d7cbb80b152fb720/docs/screenshots/follow-up-notes-280-setup.png#900x563)
+
 ![Paseo's sidebar with Follow-up's four rows on top: Follow-up with its gear, Catch up with a count, Dispatch with its key, and Pull requests, then your workspaces](https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/7359d1fb38ffd844b8fff8170e3fdd9e5fbd39ba/docs/screenshots/follow-up-notes-280-sidebar.png#320x385)
 
-Follow-up adds four sidebar rows: Follow-up, Catch up, Dispatch and Pull requests. Turn any off in the setup or in Settings → Chats & display → In the sidebar.
+### Agents and chats
+
+- File links in agent text show as short chips you click to copy the path, and code blocks have a Copy button.
+- In a chat, an answer Follow-up delivered reads as the answer you gave.
+- Dispatch suggests the project your task names, and its workspaces get Paseo's AI name instead of your first sentence cut short.
+- On Paseo 0.21, an agent waiting on agents it started counts as working, so it no longer shows as finished.
+
+### Fixes
+
+- Home fits a narrow window and the side panel without cutting words.
+- The deploy check no longer uses up your GitHub budget, and Follow-up never sends your agent work for someone else's PR.
+- Opening an agent's chat no longer loads its whole history, and setup and What's new no longer freeze Paseo behind its approval sheet.
 
 <details><summary>All 110 changes since 2.7.5</summary>
 
