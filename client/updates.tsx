@@ -171,6 +171,7 @@ function StatusCard({ view, theme, compact, onWhatsNew }: { view: UpdatesView; t
       <VersionNotes note={pending[0]!} theme={theme} max={6} />
       {pending.length > 1 && <Text style={t.small}>{`and ${pending.length - 1} earlier version${pending.length === 2 ? "" : "s"} since yours`}</Text>}
     </View>}
+    <SourceLine view={view} theme={theme} compact={compact} />
   </View>;
 }
 
@@ -193,7 +194,8 @@ function SourceLine({ view, theme, compact }: { view: UpdatesView; theme: Theme;
   const t = text(theme.colors);
   const line = sourceLine(view);
   if (!line) return null;
-  return <Text style={[t.small, { paddingHorizontal: compact ? 4 : 2 }]}>{line}</Text>;
+  // Inside the status card, on its text column (the 16 px icon plus its 10 px gap), so it reads as the card's own note.
+  return <Text style={[t.small, { marginTop: compact ? 12 : 10, paddingLeft: 26 }]}>{line}</Text>;
 }
 
 const HISTORY_RESULT: Record<string, string> = { updated: "Updated", "rolled-back": "Rolled back", failed: "Failed", skipped: "Skipped" };
@@ -218,7 +220,6 @@ export function UpdatesSections({ theme, compact }: { theme: Theme; compact: boo
   return <View style={{ gap: 18 }}>
     <SettingsSection title="Updates">
       <StatusCard view={view} theme={theme} compact={compact} onWhatsNew={() => setSheet(true)} />
-      <SourceLine view={view} theme={theme} compact={compact} />
       <MoveLine view={view} theme={theme} compact={compact} />
     </SettingsSection>
     <SettingsSection title="How Follow-up updates">
