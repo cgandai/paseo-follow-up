@@ -18,6 +18,7 @@ import { openFold } from "./client/fold";
 import { PRS_SETTINGS } from "./shared/settings-nav";
 import { NEW_ICON, NEW_NAME, OLD_NAMES } from "./shared/new-name";
 import { closeNew, newShowing, openNew, setNewFallback, type NewRequest } from "./client/new";
+import { newOneShot } from "./client/one-shot";
 import { withButtonVisibility } from "./client/button-visibility";
 import { type PluginClientContext, type PluginButtonRegistration, type PluginScreenProps, type PluginSurfaceProps, type PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
 import { FollowSettings } from "./client/settings";
@@ -129,7 +130,7 @@ export default function contribute(host: PluginClientContext) {
   setOpenUsage(() => openUsage());
   // "Set up Follow-up again" (Settings and ⌘K): restart the flow on the server, then open Home, which shows it.
   // `resume`: setup is already in progress, so open it where it was left instead of from the top.
-  const openSetup = (resume = false) => { void (resume ? Promise.resolve() : client.rpc(setOnboardingRpc, { action: "restart" }).catch(() => undefined)).then(() => client.openScreen({ screenId: OVERVIEW, params: { setup: String(Date.now()) } })); };
+  const openSetup = (resume = false) => { void (resume ? Promise.resolve() : client.rpc(setOnboardingRpc, { action: "restart" }).catch(() => undefined)).then(() => client.openScreen({ screenId: OVERVIEW, params: { setup: newOneShot() } })); };
   // Report an issue (docs/report-issue.md): the sheet lives on Home, the panel and Settings; with none on screen, Home opens
   // and its host shows the request already waiting.
   setReportFallback(() => client.openScreen({ screenId: OVERVIEW }));
@@ -171,8 +172,7 @@ export default function contribute(host: PluginClientContext) {
   // screen (a chat in front, or only a Home Paseo keeps mounted behind), the request waits and Home opens with `new`
   // set, whose host shows it (new-opens-where-you-are). The key toggles it.
   const newKey = createNewKey();
-  let newToken = 0;
-  const homeWithNew = (r: NewRequest) => ({ screenId: OVERVIEW, params: { new: String(++newToken), ...(r.source ? { source: r.source } : {}), ...(r.note ? { note: r.note } : {}) } });
+  const homeWithNew = (r: NewRequest) => ({ screenId: OVERVIEW, params: { new: newOneShot(), ...(r.source ? { source: r.source } : {}), ...(r.note ? { note: r.note } : {}) } });
   setNewFallback(r => client.openScreen(homeWithNew(r)));
   const enterNew = (openScreen: (t: { screenId: string; params?: Record<string, string> }) => void) => openNew({}, { navigate: r => openScreen(homeWithNew(r)) });
   const openNewAnywhere = () => { if (newShowing()) { closeNew(); return; } enterNew(t => client.openScreen(t)); };
@@ -182,8 +182,7 @@ export default function contribute(host: PluginClientContext) {
   const settingsCopy = registerSettingsCopy({ workspaceIds: () => sources.paseo.all().map(w => w.id), subscribe: sources.paseo.subscribe, knownHost: notedHost, open: category => openSettings(category) });
   const offActivity = extras.onActivity(() => { inbox.nudge(); store.nudge(); });
   // "Sign off & next" from a pill or ⌘K: the screen relays it to the host's navigation.
-  let nextToken = 0;
-  const openNext = (from: string | null) => client.openScreen({ screenId: OVERVIEW, params: { next: String(++nextToken), ...(from ? { from } : {}) } });
+  const openNext = (from: string | null) => client.openScreen({ screenId: OVERVIEW, params: { next: newOneShot(), ...(from ? { from } : {}) } });
 
   // Follow-up's language (invariant 199): the host's for Same as Paseo, read where no hook can (⌘K, the row menu).
   // `client.i18n` is the plugin's translation runtime (the one useTranslation reads); its `subscribe` is how a running
@@ -194,7 +193,7 @@ export default function contribute(host: PluginClientContext) {
   const removeCatchUpRow = contributeCatchUpRow(client, sources, OVERVIEW, () => openCatchUp());
   const briefDeps: BriefDeps = {
     signOff: agentId => void inbox.signOff([agentId]), openNext,
-    openAgent: agentId => client.openScreen({ screenId: OVERVIEW, params: { next: String(++nextToken), open: agentId } }),
+    openAgent: agentId => client.openScreen({ screenId: OVERVIEW, params: { next: newOneShot(), open: agentId } }),
     workspace: id => store.get(id), openPanel, row: agentId => inbox.rows().find(r => r.agentId === agentId) ?? null,
     noteDone: (agentId, cancel) => inbox.noteDone(agentId, cancel), endDone: agentId => inbox.endDone(agentId),
     holdAnswered: agentId => inbox.holdAnswered(agentId),
@@ -263,7 +262,7 @@ export default function contribute(host: PluginClientContext) {
     client.addSlashCommand({ name: "follow-up", description: "Open this workspace's PRs and remaining work", argumentHint: "", context: "agent", onSubmit({ openPanel }) { openPanel(VIEW, { location: "workspace" }); } }),
     contributeChat(client),
     // Agents and workspaces an agent creates: a card that opens them, relayed through Home (timeline items get no navigation).
-    contributeCreated(client, { watchAgent: hasFeeds(client) ? extras.watchAgent : null, openAgent: briefDeps.openAgent, openWorkspace: workspaceId => client.openScreen({ screenId: OVERVIEW, params: { next: String(++nextToken), openWorkspace: workspaceId } }) }),
+    contributeCreated(client, { watchAgent: hasFeeds(client) ? extras.watchAgent : null, openAgent: briefDeps.openAgent, openWorkspace: workspaceId => client.openScreen({ screenId: OVERVIEW, params: { next: newOneShot(), openWorkspace: workspaceId } }) }),
     // A card shown, a question asked, a question asked in chat: a card that opens it (client/moments.tsx). The view
     // opens docked beside the chat unless Display enable_dock_beside_chat is off or it's a phone (no side panel), else
     // the tab. The new workspace view (Display enable_workspace_view_beta on): the reader at the question's or card's row (client/view-at.ts).
@@ -288,7 +287,7 @@ export default function contribute(host: PluginClientContext) {
   let removeAsk: (() => unknown) | null = null;
   const syncAsk = () => {
     const on = !!extras.overseer()?.enabled;
-    if (on && !removeAsk) removeAsk = client.addCommandCenterItem({ id: "follow-up-ask-overseer", title: "Follow-up: Ask the Assistant", icon: "MessagesSquare", keywords: ["assistant", "overseer", "ask", "route", "tell", "delegate", "assign", "which agent"], context: "global", onSelect({ openScreen }) { openScreen({ screenId: OVERVIEW, params: { ask: String(Date.now()) } }); } });
+    if (on && !removeAsk) removeAsk = client.addCommandCenterItem({ id: "follow-up-ask-overseer", title: "Follow-up: Ask the Assistant", icon: "MessagesSquare", keywords: ["assistant", "overseer", "ask", "route", "tell", "delegate", "assign", "which agent"], context: "global", onSelect({ openScreen }) { openScreen({ screenId: OVERVIEW, params: { ask: newOneShot() } }); } });
     else if (!on && removeAsk) { void removeAsk(); removeAsk = null; }
   };
   removers.push(extras.subscribe(syncAsk), () => removeAsk?.());
