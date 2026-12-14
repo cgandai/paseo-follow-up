@@ -122,6 +122,9 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   const [statsRepos, setStatsRepos] = useState<{ choices: RepoChoice[]; shown: string | null } | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [open, setOpen] = useState<string | null>(params.item ?? null);
+  // Which cards show all their rows (invariant 445): the page's, not a card's own state, so opening or closing the pane
+  // (which draws the list in a split) never folds a card back to its first rows under the reader.
+  const [shownAll, setShownAll] = useState<ReadonlySet<string>>(() => new Set());
   const [selecting, setSelecting] = useState(false);
   const [focus, setFocus] = useState<string | null>(null);
   const [width, setWidth] = useState(0);
@@ -241,6 +244,7 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
     openGear: (id, anchor, returnTo) => setGear({ id, anchor: compact ? null : anchor, returnTo }), gearId: gear?.id ?? null,
     addSection: canAddSection(inbox, v?.sections) ? () => setForm({ field: "name" }) : null,
     editFilter: id => setForm({ id, field: "filter" }),
+    shownAll, showAll: (id, on) => setShownAll(prev => { const next = new Set(prev); if (on) next.add(id); else next.delete(id); return next; }),
     openLink, openWorkspace: deps.openWorkspace, cursor, extendTo,
     retry: (row, action) => action === "add_reviewers" ? act("add_reviewers", [row.key], retryReviewers(action, pickedLogins.current[row.key])) : runPrimary(ctx, row, action),
     dispatchOn, menuKey: menu?.key ?? null,
@@ -447,6 +451,7 @@ type RowCtx = {
   openGear: (id: string, anchor: MenuAnchor, returnTo: DomNode | null) => void; gearId: string | null;
   /** Add section's form, or null at the cap or where custom sections can't search (a GitLab-only page). */ addSection: (() => void) | null;
   /** A refused filter's Edit filter. */ editFilter: (customId: string) => void;
+  /** The cards whose Show all is pressed, and its toggle (invariant 445). */ shownAll: ReadonlySet<string>; showAll: (id: string, on: boolean) => void;
 };
 
 /** A press with Shift held (react-native-web hands the DOM event over; native has none). */
@@ -647,9 +652,12 @@ function Tally({ theme, tally, size }: { theme: Theme; tally: ReturnType<typeof 
 }
 const tallyWords = (s: Section) => { const t = sectionTally(s); return t === "refused" ? SECTION_WORDS.refused : t === "reading" ? SECTION_WORDS.reading(s.custom?.filter ?? "") : String(t); };
 
+/** The row a card keeps on its page (invariant 445): the open PR's, else the keyboard's; -1 when neither is on it. */
+const followed = (ctx: RowCtx, section: Section) => { const k = ctx.open ?? ctx.cursor; return k ? section.rows.findIndex(r => r.key === k) : -1; };
+
 function SectionCard({ ctx, section, wide, grid }: { ctx: RowCtx; section: Section; wide: boolean; grid: Grid }) {
   const { theme } = ctx; const c = theme.colors;
-  const [all, setAll] = useState(false);
+  const all = ctx.shownAll.has(section.id); const setAll = (on: boolean) => ctx.showAll(section.id, on);
   const folded = section.folded;
   const muted = section.id === "merging";
   return <View accessibilityLabel={section.name} style={{ borderWidth: 1, borderColor: c.border, borderRadius: 8, backgroundColor: c.surface0, overflow: "hidden" }}>
@@ -666,7 +674,7 @@ function SectionCard({ ctx, section, wide, grid }: { ctx: RowCtx; section: Secti
     </View>
     {!folded && section.custom && !section.count && <CustomState ctx={ctx} section={section} />}
     {!folded && section.count > 0 && <>
-      <PagedRows items={section.rows} open={all} onToggle={() => setAll(!all)} preview={PREVIEW} resetKey={section.id} theme={theme} compact={false} icon="GitPullRequest" noun={ctx.inbox.noun.many}
+      <PagedRows items={section.rows} open={all} onToggle={() => setAll(!all)} preview={PREVIEW} resetKey={section.id} follow={followed(ctx, section)} theme={theme} compact={false} icon="GitPullRequest" noun={ctx.inbox.noun.many}
         row={(r, i) => wide ? <WideRow key={r.key} ctx={ctx} row={r} first={i === 0} grid={grid} section={section.id} /> : <NarrowRow key={r.key} ctx={ctx} row={r} first={i === 0} section={section.id} />} />
     </>}
   </View>;
@@ -967,7 +975,7 @@ function NarrowRow({ ctx, row, first, section }: { ctx: RowCtx; row: Row; first:
 
 function PhoneSection({ ctx, section }: { ctx: RowCtx; section: Section }) {
   const { theme } = ctx; const c = theme.colors;
-  const [all, setAll] = useState(false);
+  const all = ctx.shownAll.has(section.id); const setAll = (on: boolean) => ctx.showAll(section.id, on);
   const folded = section.folded;
   return <View style={{ marginTop: 6 }}>
     <View style={{ flexDirection: "row", alignItems: "center", paddingLeft: 16, paddingRight: 4 }}>
@@ -980,7 +988,7 @@ function PhoneSection({ ctx, section }: { ctx: RowCtx; section: Section }) {
     </View>
     {!folded && section.custom && !section.count && <CustomState ctx={ctx} section={section} />}
     {!folded && section.count > 0 && <View style={{ borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.border }}>
-      <PagedRows items={section.rows} open={all} onToggle={() => setAll(!all)} preview={PREVIEW} resetKey={section.id} theme={theme} compact icon="GitPullRequest" noun={ctx.inbox.noun.many}
+      <PagedRows items={section.rows} open={all} onToggle={() => setAll(!all)} preview={PREVIEW} resetKey={section.id} follow={followed(ctx, section)} theme={theme} compact icon="GitPullRequest" noun={ctx.inbox.noun.many}
         row={(r, i) => <NarrowRow key={r.key} ctx={ctx} row={r} first={i === 0} section={section.id} />} />
     </View>}
   </View>;

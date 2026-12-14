@@ -364,7 +364,7 @@ test("drawing a box: a drag, B and the arrows, the composer beside it, a thumbna
 });
 
 test("the pane's read carries sent reviews with words, oldest first, in the same request", () => {
-  assert.match(detailQuery(2210), /submitted: reviews\(states: \[APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED\], last: 20\) \{ nodes \{ id body state url submittedAt author \{ login \.\.\. on User \{ name \} \} \} \}/);
+  assert.match(detailQuery(2210), /submitted: reviews\(states: \[APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED\], last: 20\) \{ nodes \{ id body bodyHTML state url submittedAt author \{ login \.\.\. on User \{ name \} \} \} \}/);
   const got = reviewsOf({ nodes: [
     { id: "R2", body: "Ship it.", state: "APPROVED", url: "https://github.com/example/app/pull/2210#pullrequestreview-2", submittedAt: "2026-03-10T11:00:00Z", author: { login: "kai-dev", name: "Kai Doe" } },
     { id: "R1", body: "  ", state: "APPROVED", url: "u", submittedAt: "2026-03-10T10:00:00Z", author: { login: "rin-q" } },
