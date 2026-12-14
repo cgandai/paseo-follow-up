@@ -43,6 +43,8 @@ export type ReportWorkspaceDeps = {
   track: (workspaceId: string) => Promise<unknown>;
   /** The host's Paseo handle, when one is known. */
   paseo: () => Promise<ReportPaseo | null>;
+  /** Whether reports go to a workspace on this host now (invariant 464): the agent's prompt then asks for no yes. */
+  local?: () => boolean;
   now?: () => number;
 };
 
@@ -66,7 +68,7 @@ export class ReportWorkspaces extends ReportSessions<ReportQuestionOf> {
     super({
       name: "Follow-up", dataDir: dirname(d.path), askTool: "follow_ask_question", title: reportWorkspaceTitle,
       store: new JsonFileStore<ReportsFile>({ path: d.path, schema: reportsFileSchema, empty: () => ({ reports: [] }) }),
-      prompt: (kind, text, error, subjectId) => reportPrompt(kind, text, error, subjectId, { session: true }),
+      prompt: (kind, text, error, subjectId) => reportPrompt(kind, text, error, subjectId, { session: true, local: d.local?.() ?? false }),
       project: async workspaceId => {
         const rows = await d.rows();
         const projectId = rows?.workspaces.find(w => w.id === workspaceId)?.projectId;
