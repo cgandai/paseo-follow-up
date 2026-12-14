@@ -22,3 +22,26 @@ test("the workspace PR sheet offers the PR's page in Pull requests while the fea
   assert.match(s, /useFeatureOn\("prs"\)/);
   assert.match(s, /title="Open in Pull requests"[\s\S]{0,300}openPrPage\(/);
 });
+
+import { waitingFor, type HomeModel, type Workstream } from "../shared/home.ts";
+
+const ws = (key: string, workspaceId: string | null, word: string | null, line: string): Workstream => ({ key, workspaceId, word, line } as Workstream);
+const model = (needs: Workstream[], running: Workstream[] = []): HomeModel => ({
+  groups: [{ id: "needs", title: "Needs you", items: needs }, { id: "running", title: "Working", items: running }],
+} as HomeModel);
+
+test("a PR's workspace that waits on the developer names its Needs-you item; otherwise nothing", () => {
+  const m = model([ws("agent:a1", "w-other", "Permission", "Run the migration"), ws("ws:w-7", "w-7", "Question", "Which date format for the export?")],
+    [ws("agent:a9", "w-9", null, "Writing tests")]);
+  assert.deepEqual(waitingFor(m, "w-7"), { key: "ws:w-7", word: "Question", line: "Which date format for the export?" });
+  assert.equal(waitingFor(m, "w-9"), null, "working, not waiting: no line");
+  assert.equal(waitingFor(m, "w-none"), null);
+});
+
+test("the Pull requests pane draws the waiting line beside Open workspace, opening the item on Home", () => {
+  const s = src("client/prs.tsx");
+  assert.match(s, /waitingFor\?: \(workspaceId: string\) =>/);
+  assert.match(s, /function ActionsRow[\s\S]{0,3000}ctx\.waitingFor\?\.\(p\.workspace\)[\s\S]{0,4000}<WaitingLine/);
+  const i = src("index.client.tsx");
+  assert.match(i, /waitingFor\(home, id\)[\s\S]{0,200}openItem\(/);
+});
