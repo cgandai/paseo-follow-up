@@ -5315,6 +5315,19 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    by the first sentence cut at 60 characters, not by AI as Paseo's New workspace names them. Guarded by
    `tests/workspace-names.test.ts` (Dispatch and start_workspace against a fake Paseo, a record saved before, and a scan
    of every create).
+459. **Every version's changes are one press away** (`every-version-s-changes-are-one-press-away`). What's new and
+   Settings' update card end a version's curated notes with "See all N changes" when its full list says more than its
+   notes (`offersFullList`, `shared/changelog.ts`): it opens the full list in place, by area, a page at a time with
+   Show less, through the same paging every long list uses (`usePagedList`'s `showAll` label, `FullList` in
+   `client/release-notes.tsx`), never a new surface; the Full changelog link to GitHub stays (invariant 313). The parser
+   keeps each `<details>` list as the version's `full` (an archive with version headings in it has none). N is counted
+   by code on both sides: the client counts `full` (`fullCount`) and the CHANGELOG's summary reads "All N changes since
+   X", written by `release:notes` (`fullSummary`, kept counting by `appendToFull`), rewritten by `--fix-counts`
+   (`recount`) and checked by check:notes; lists from before 2.8.0 keep "Full changelog since X". No PR count: it
+   counts what users get. 2026-12-14, the developer: the curated notes "don't make it clear just how much we did this
+   release", and "Maybe add a toggle to open the full ones straight in the UI popup?". Guarded by
+   `tests/notes-full-list.test.ts` (the parser, the label rule, every counted summary in CHANGELOG.md against the
+   parsed list, and the script's count).
 
 ## Bugs
 
@@ -5432,8 +5445,9 @@ Guarded by `npm run check:notes` and `release:notes` (`scripts/release-notes.mjs
   - A major: an intro and 3 to 8 headed pillars, with screenshots if they help.
 - **Write for the person using Follow-up.** Name what they can now do or what stopped bothering them, in their words:
   no PR numbers, file names, internal terms (worker, RPC, store), or measurements nobody asked for.
-- **The full list stays collapsed.** `release:notes` puts every fragment in the `<details>` "Full changelog" block.
-  It shows on GitHub, never in the app, and doesn't count toward the limits above. Don't copy it into the curated part,
+- **The full list stays collapsed.** `release:notes` puts every fragment in the `<details>` "All N changes since X"
+  block (N counted by code; `--fix-counts` rewrites it, check:notes fails on a wrong one, invariant 459). It shows
+  collapsed on GitHub and behind "See all N changes" in the app, and doesn't count toward the limits above. Don't copy it into the curated part,
   and don't link to it: What's new ends every version with its own Full changelog link (invariant 313).
 - **Fragments** follow `changes/README.md`: one to three plain bullets per PR, named after the branch (`feat-`,
   `fix-`, `perf-`), which is how `release:version` and `release:notes` tell a feature from a fix.
