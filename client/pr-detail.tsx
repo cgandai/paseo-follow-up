@@ -5,7 +5,7 @@ import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { PRS_KEY } from "./prs-entry";
 import { Pressable, Text } from "./text";
-import { Button, errorText, IconButton, SubmitScope, Switch, text, focusRing, type Theme } from "./kit";
+import { Button, errorText, IconButton, Segmented, SubmitScope, type Segment, Switch, text, focusRing, type Theme } from "./kit";
 import { isLight, mergedColor, withAlpha, type Colors } from "./theme";
 import { usePagedList } from "./paged-list";
 import { ReviewerPicker } from "./reviewers";
@@ -206,32 +206,27 @@ export function Conversation({ ctx, s, detail, queryKey, shown = {} }: { ctx: De
 
 export type Measured = { measureInWindow(cb: (x: number, y: number, w: number, h: number) => void): void };
 export type Anchor = "description" | "conversation" | "files";
-export const ANCHOR_H = 40;
+export const ANCHOR_H = 49; // desktop; a phone line is taller and reports its own height (onHeight)
 /** Room a jump leaves between the held line and the section's heading, so the heading reads whole under it. */
 export const ANCHOR_GAP = 8;
 
-/** Description · Conversation 4 · Files 7, held at the pane's top while it scrolls; each jumps to its section. */
-export function AnchorLine({ ctx, detail, onJump, onHeight }: { ctx: DetailCtx; detail: PrDetail; onJump: (to: Anchor) => void; onHeight?: (h: number) => void }) {
+/**
+ * The pane's section tabs, held at its top while it scrolls (invariant 447): Description, Conversation and Files as one
+ * segmented control with each count in a badge; the section in view is the picked one, and pressing a tab scrolls to
+ * its section. 2026-12-14, Tom: "They just don't look like buttons / tabs" (plain dim words between dots).
+ */
+export function AnchorLine({ ctx, detail, active = "description", onJump, onHeight }: { ctx: DetailCtx; detail: PrDetail; active?: Anchor; onJump: (to: Anchor) => void; onHeight?: (h: number) => void }) {
   const { theme, compact } = ctx; const c = theme.colors;
   // Each count is what its section holds (invariant 444): Conversation's reviews and every thread, open or resolved,
   // with the ones not loaded yet, as its heading counts them; never "Conversation 0" over a section that lists a review.
   const talk = (detail.reviews?.length ?? 0) + Math.max(detail.threadsTotal, detail.threads.length);
-  const items: { to: Anchor; label: string; count?: number }[] = [
-    { to: "description", label: "Description" },
-    ...(detail.threads.length || detail.reviews?.length ? [{ to: "conversation" as const, label: "Conversation", count: talk }] : []),
-    ...(detail.files.length ? [{ to: "files" as const, label: "Files", count: detail.filesTotal || detail.files.length }] : []),
+  const items: Segment<Anchor>[] = [
+    { value: "description", label: "Description" },
+    ...(detail.threads.length || detail.reviews?.length ? [{ value: "conversation" as const, label: "Conversation", count: talk }] : []),
+    ...(detail.files.length ? [{ value: "files" as const, label: "Files", count: detail.filesTotal || detail.files.length }] : []),
   ];
-  return <View accessibilityRole="toolbar" accessibilityLabel="Jump to" onLayout={e => onHeight?.(e.nativeEvent.layout.height)} style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 2, minHeight: ANCHOR_H, paddingHorizontal: compact ? 12 : 16, backgroundColor: c.surface0, borderBottomWidth: 1, borderBottomColor: c.border }}>
-    {items.map((it, i) => <View key={it.to} style={{ flexDirection: "row", alignItems: "center" }}>
-      {i > 0 && <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>·</Text>}
-      <Pressable accessibilityRole="link" accessibilityLabel={it.count === undefined ? it.label : `${it.label}, ${it.count}`} onPress={() => onJump(it.to)}
-        style={state => ({ ...focusRing(focused(state), c, true), minHeight: compact ? 44 : 28, justifyContent: "center", paddingHorizontal: 6, borderRadius: 6, backgroundColor: hovered(state) ? c.surface1 : "transparent" })}>
-        <View style={{ flexDirection: "row", alignItems: "baseline", gap: 5 }}>
-          <Text style={{ color: c.foreground, fontSize: 13 }}>{it.label}</Text>
-          {it.count !== undefined && <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{String(it.count)}</Text>}
-        </View>
-      </Pressable>
-    </View>)}
+  return <View onLayout={e => onHeight?.(e.nativeEvent.layout.height)} style={{ minHeight: ANCHOR_H, justifyContent: "center", paddingHorizontal: compact ? 12 : 16, paddingVertical: 8, backgroundColor: c.surface0, borderBottomWidth: 1, borderBottomColor: c.border }}>
+    <Segmented theme={theme} compact={compact} value={items.some(i => i.value === active) ? active : "description"} options={items} onChange={onJump} label="Sections" fill={compact} testID="follow-up-pr-sections" />
   </View>;
 }
 
@@ -317,19 +312,8 @@ export function Files({ ctx, s, detail, queryKey }: { ctx: DetailCtx; s: PrSubje
 
 /** List | Tree: two choices, one picked (radio semantics); icons and words on desktop, icons on a phone. */
 function ViewSwitch({ theme, compact, value, onChange }: { theme: Theme; compact: boolean; value: FilesView; onChange: (v: FilesView) => void }) {
-  const c = theme.colors;
-  const options: { value: FilesView; icon: string; text: string }[] = [{ value: "list", icon: "List", text: "List" }, { value: "tree", icon: "ListTree", text: "Tree" }];
-  return <View testID="follow-up-pr-files-view" accessibilityRole="radiogroup" accessibilityLabel="Show files as" style={{ flexDirection: "row", padding: 2, gap: 2, borderRadius: 8, backgroundColor: c.surface2 }}>
-    {options.map(o => {
-      const on = o.value === value;
-      return <Pressable key={o.value} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={o.text} onPress={() => onChange(o.value)}
-        style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: 5, minHeight: compact ? 40 : 26, minWidth: compact ? 44 : undefined, justifyContent: "center", paddingHorizontal: compact ? 10 : 8, borderRadius: 6,
-          backgroundColor: on ? c.surface0 : hovered(state) ? withAlpha(c.foreground, 0.05) : "transparent", ...(on ? { shadowColor: "#000", shadowOpacity: 0.08, shadowRadius: 2, shadowOffset: { width: 0, height: 1 } } : {}) })}>
-        <Icon name={o.icon as never} size={compact ? 16 : 13} color={on ? c.foreground : c.foregroundMuted} />
-        {!compact && <Text numberOfLines={1} style={{ color: on ? c.foreground : c.foregroundMuted, fontSize: 12, lineHeight: 16, fontWeight: on ? "600" : "500" }}>{o.text}</Text>}
-      </Pressable>;
-    })}
-  </View>;
+  return <Segmented theme={theme} compact={compact} value={value} onChange={onChange} role="radiogroup" label="Show files as" testID="follow-up-pr-files-view"
+    options={[{ value: "list", label: "List", icon: "List", iconOnlyCompact: true }, { value: "tree", label: "Tree", icon: "ListTree", iconOnlyCompact: true }]} />;
 }
 
 /** Each depth's indent in the tree; a phone indents less, so deep paths keep room for their names. */

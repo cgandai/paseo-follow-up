@@ -8,7 +8,7 @@ import { useFeatureOn } from "./features";
 import { Pressable, Text } from "./text";
 import { RepoMenu, type RepoChoice } from "./repo-menu";
 import type { StatsRepoLink } from "./pr-stats";
-import { Button, errorText, IconButton, SubmitScope, bottomInset, text, focusRing, rowDomId, useNow, type Theme } from "./kit";
+import { Button, errorText, IconButton, Segmented, SubmitScope, bottomInset, text, focusRing, rowDomId, useNow, type Theme } from "./kit";
 import { focusRow, useListKeys } from "./list-keys";
 import { KeysSheet } from "./catch-up";
 import { extendSelection, keyBatch, keyTargets, nextSectionKey, prsKey, prsKeysSheet } from "../shared/prs-keys";
@@ -468,15 +468,7 @@ function CursorMark({ ctx, row }: { ctx: RowCtx; row: Row }) {
 
 /** The page's two-way switch: List or Stats (the host bar and the heading already name the page; say it once). */
 function ViewSwitch({ theme, compact, view, onView }: { theme: Theme; compact: boolean; view: "list" | "stats"; onView?: (v: "list" | "stats") => void }) {
-  const c = theme.colors;
-  const seg = (v: "list" | "stats", label: string) => <Pressable key={v} accessibilityRole="tab" aria-selected={view === v} accessibilityState={{ selected: view === v }} onPress={() => onView?.(v)}
-    style={state => ({ ...focusRing(focused(state), c), minHeight: compact ? 40 : 28, paddingHorizontal: compact ? 14 : 12, justifyContent: "center", borderRadius: 5,
-      backgroundColor: view === v ? c.surface0 : hovered(state) ? withAlpha(c.foregroundMuted, 0.08) : "transparent", ...(view === v ? { boxShadow: isLight(c) ? "0px 1px 2px rgba(0,0,0,0.12), 0px 0px 0px 1px rgba(0,0,0,0.06)" : "0px 0px 0px 1px rgba(255,255,255,0.10)" } : {}) } as object)}>
-    <Text style={{ color: view === v ? c.foreground : c.foregroundMuted, fontSize: compact ? 14 : 13, fontWeight: view === v ? "600" : "500" }}>{label}</Text>
-  </Pressable>;
-  return <View accessibilityRole="tablist" style={{ flexDirection: "row", padding: 2, gap: 2, borderRadius: 7, backgroundColor: withAlpha(c.foregroundMuted, isLight(c) ? 0.1 : 0.16), alignSelf: "flex-start" }}>
-    {seg("list", "List")}{seg("stats", "Stats")}
-  </View>;
+  return <Segmented theme={theme} compact={compact} value={view} onChange={v => onView?.(v)} options={[{ value: "list", label: "List" }, { value: "stats", label: "Stats" }]} />;
 }
 
 function PageHeader({ ctx, view, meta, warn, repo, onRepo, deps, statsRepos, selecting, onSelecting, refreshing, onRefresh, onKeys, onSearch }: {
@@ -1124,9 +1116,29 @@ function PrPane({ ctx, row, width, phone = false, onSwitch, onClose }: { ctx: Ro
   // The held line's drawn height (taller on a phone, where its links are 44 px, or when it wraps), so a jump lands
   // with the section's heading below it, never under it.
   const anchorH = useRef(ANCHOR_H);
+  // The section in view is the picked tab (invariant 447): the last whose heading has reached the held line.
+  const [active, setActive] = useState<Anchor>("description");
+  // A pressed tab holds while its jump scrolls (a short last section can't reach the line, so the spy would pick the next).
+  const held = useRef(0);
+  useEffect(() => { setActive("description"); held.current = 0; }, [row.key]);
+  const spy = (atEnd: boolean) => {
+    const root = scroll.current; if (!root || Date.now() < held.current) return;
+    const order: Anchor[] = ["description", "conversation", "files"];
+    if (atEnd) { const last = [...order].reverse().find(a => anchors[a].current); if (last) setActive(last); return; }
+    root.measureInWindow((_x, top) => {
+      let seen = 0; let pick: Anchor = "description";
+      for (const a of order) {
+        const el = anchors[a].current;
+        if (!el) { seen++; continue; }
+        el.measureInWindow((_ax, y) => { if (y - top <= anchorH.current + ANCHOR_GAP + 4) pick = a; if (++seen === order.length) setActive(pick); });
+      }
+      if (seen === order.length) setActive(pick);
+    });
+  };
   const jump = (to: Anchor) => {
     const target = anchors[to].current, root = scroll.current;
     if (!target || !root) return;
+    setActive(to); held.current = Date.now() + 900;
     root.measureInWindow((_x, top) => target.measureInWindow((_tx, y) => root.scrollTo({ y: Math.max(0, scrollY.current + y - top - anchorH.current - ANCHOR_GAP), animated: true })));
   };
   // Esc closes the pane through the page's keys (invariant 370), so it closes the pane first, then the selection.
@@ -1143,9 +1155,12 @@ function PrPane({ ctx, row, width, phone = false, onSwitch, onClose }: { ctx: Ro
   </View>;
   const rail = stack && stack.prs.length > 1 ? <StackRail ctx={ctx} row={row} prs={stack.prs} compact={compact} onSwitch={onSwitch} /> : null;
   const anchorLine = description.detail && (description.detail.threads.length > 0 || description.detail.files.length > 0)
-    ? <AnchorLine ctx={ctx} detail={description.detail} onJump={jump} onHeight={h => { anchorH.current = h; }} /> : null;
+    ? <AnchorLine ctx={ctx} detail={description.detail} active={active} onJump={jump} onHeight={h => { anchorH.current = h; }} /> : null;
   const body = <ScrollView ref={scroll as never} style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: phone ? 24 : 48 }} stickyHeaderIndices={anchorLine ? [1] : undefined}
-    scrollEventThrottle={32} onScroll={(e: { nativeEvent: { contentOffset: { y: number } } }) => { scrollY.current = e.nativeEvent.contentOffset.y; }}>
+    scrollEventThrottle={32} onScroll={(e: { nativeEvent: { contentOffset: { y: number }; contentSize?: { height: number }; layoutMeasurement?: { height: number } } }) => {
+      const n = e.nativeEvent; scrollY.current = n.contentOffset.y;
+      spy(!!n.contentSize && !!n.layoutMeasurement && n.contentOffset.y + n.layoutMeasurement.height >= n.contentSize.height - 4);
+    }}>
     {head}
     {anchorLine}
     <View style={{ paddingHorizontal: compact ? 16 : 20, paddingTop: 14 }}>
@@ -1224,6 +1239,9 @@ function ActionsRow({ ctx, row, state, dock = false }: { ctx: RowCtx; row: Row; 
 }
 
 
+/** Below this width a stack rail's pill goes under its PR's title (invariant 448). */
+const RAIL_STACK_BELOW = 560;
+
 function StackRail({ ctx, row, prs, compact, onSwitch }: { ctx: RowCtx; row: Row; prs: InboxPr[]; compact: boolean; onSwitch: (key: string) => void }) {
   const { theme, now, inbox } = ctx; const c = theme.colors;
   const top = [...prs].reverse(); // head at the top, base at the bottom by the trunk
@@ -1234,7 +1252,11 @@ function StackRail({ ctx, row, prs, compact, onSwitch }: { ctx: RowCtx; row: Row
   const highestRow = open.map(p => inbox.rows.get(prKey(p))).filter(r => r?.primary?.action === "merge").pop();
   const highest = highestRow?.key;
   const count = highestRow ? open.findIndex(p => prKey(p) === highestRow.key) + 1 : 0;
-  return <View accessibilityLabel="Stack" style={{ borderWidth: 1, borderColor: c.border, borderRadius: 8, paddingVertical: 6 }}>
+  // A narrow rail (a phone, a slim pane) puts each PR's pill under its title (invariant 448): side by side, the pill
+  // took the row and cut titles to a few letters.
+  const [w, setW] = useState(0);
+  const stacked = compact || (w > 0 && w < RAIL_STACK_BELOW);
+  return <View accessibilityLabel="Stack" onLayout={(e: LayoutChangeEvent) => setW(e.nativeEvent.layout.width)} style={{ borderWidth: 1, borderColor: c.border, borderRadius: 8, paddingVertical: 6 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, paddingBottom: 4 }}>
       <Icon name="Layers" size={13} color={c.foregroundMuted} />
       <Text style={{ flex: 1, color: c.foreground, fontSize: 13, fontWeight: "600" }}>{`Stack · ${open.length} open${merged ? `, ${merged} merged` : ""}`}</Text>
@@ -1255,15 +1277,17 @@ function StackRail({ ctx, row, prs, compact, onSwitch }: { ctx: RowCtx; row: Row
           <View style={{ width: 10, height: 10, borderRadius: 5, borderWidth: 2, borderColor: ink, backgroundColor: m ? ink : c.surface0 }} />
           <View style={{ width: 2, flex: 1, backgroundColor: c.border }} />
         </View>
-        <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, color: m ? c.foregroundMuted : c.foreground, fontSize: compact ? 14 : 13, fontWeight: cur ? "600" : "400" }}>
+        <View style={stacked ? { flex: 1, minWidth: 0, alignItems: "flex-start", gap: 3, paddingVertical: 6 } : { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <Text numberOfLines={stacked ? 2 : 1} style={{ ...(stacked ? { alignSelf: "stretch" } : { flex: 1 }), minWidth: 0, color: m ? c.foregroundMuted : c.foreground, fontSize: compact ? 14 : 13, lineHeight: compact ? 19 : 18, fontWeight: cur ? "600" : "400" }}>
             <Text style={{ color: c.foregroundMuted, fontVariant: ["tabular-nums"] }}>{`${refOf(p.repo, p.number)} `}</Text>{p.title}
           </Text>
-          {p.threads.total > 0 && !compact && <Text accessibilityLabel={threadsWords(p)} style={{ color: toneInk(c, threadsTone(p)), fontSize: 12, fontVariant: ["tabular-nums"] }}>{threadsShort(p)}</Text>}
-          <View style={{ paddingHorizontal: 7, paddingVertical: 1, borderRadius: 9, backgroundColor: withAlpha(pill.tone === "muted" ? c.foregroundMuted : ink, isLight(c) ? 0.12 : 0.18) }}>
-            <Text numberOfLines={1} style={{ color: ink, fontSize: 11, lineHeight: 16, fontWeight: "600" }}>{pill.text}</Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            {p.threads.total > 0 && !compact && <Text accessibilityLabel={threadsWords(p)} style={{ color: toneInk(c, threadsTone(p)), fontSize: 12, fontVariant: ["tabular-nums"] }}>{threadsShort(p)}</Text>}
+            <View style={{ paddingHorizontal: 7, paddingVertical: 1, borderRadius: 9, backgroundColor: withAlpha(pill.tone === "muted" ? c.foregroundMuted : ink, isLight(c) ? 0.12 : 0.18) }}>
+              <Text numberOfLines={1} style={{ color: ink, fontSize: 11, lineHeight: 16, fontWeight: "600" }}>{pill.text}</Text>
+            </View>
+            {!compact && <Text style={{ minWidth: 28, textAlign: stacked ? "left" : "right", color: c.foregroundMuted, fontSize: 12, fontVariant: ["tabular-nums"] }}>{age(p, now)}</Text>}
           </View>
-          {!compact && <Text style={{ width: 28, textAlign: "right", color: c.foregroundMuted, fontSize: 12, fontVariant: ["tabular-nums"] }}>{age(p, now)}</Text>}
         </View>
       </Pressable>;
     })}

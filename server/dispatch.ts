@@ -1,3 +1,4 @@
+import { paseoNamesFrom, workspaceName } from "../shared/workspace-name";
 import { featureOffMessage } from "../shared/features.mjs";
 import type { Suggestion } from "../shared/nobody";
 import { join } from "node:path";
@@ -272,7 +273,7 @@ export class DispatchService {
     const record: DispatchRecord = dispatchRecordSchema.parse({
       id, at: this.iso(), by: actorBy(actor), source: { kind: plan.source.kind, key: plan.source.key, title: plan.source.title.slice(0, 500), url: plan.source.url },
       actionId: action.id, actionName: action.name, projectId: plan.where.projectId!, projectName: plan.where.projectName!, workspace: plan.workspace,
-      base: plan.base?.name ?? null, branch: plan.branch, prNumber: plan.source.kind === "pr" ? plan.source.number : null, title: plan.title, agentLabel: plan.agent, agent: input.agent ? plan.agentPick.own ?? input.agent : null,
+      base: plan.base?.name ?? null, branch: plan.branch, prNumber: plan.source.kind === "pr" ? plan.source.number : null, title: plan.title, nameFrom: paseoNamesFrom({ kind: plan.source.kind, words: plan.source.body, typedTitle: input.title }), agentLabel: plan.agent, agent: input.agent ? plan.agentPick.own ?? input.agent : null,
       promptHash: plan.hash, prompt: plan.instructions, images, state: "queued", step: "Waiting to start", workspaceId: null, agentId: null, error: null, leftBehind: null,
       attempts: 0, nextTryAt: null, undoUntil: null,
     });
@@ -332,7 +333,8 @@ export class DispatchService {
       const sourceSpec = local ? { kind: "directory", path: project.path, projectId: project.id }
         : r.prNumber ? { kind: "worktree", projectId: project.id, action: "checkout", githubPrNumber: r.prNumber, checkoutSource: { kind: "change_request", forge: "github", number: r.prNumber } }
         : { kind: "worktree", projectId: project.id, action: "branch-off", baseBranch: r.base, branchName: r.branch };
-      workspace = await paseo.workspaces.create({ title: r.title, source: sourceSpec });
+      // Named as Paseo's New workspace names it, unless Dispatch's title is the right name (invariant 458).
+      workspace = await paseo.workspaces.create({ ...workspaceName(r.title, r.nameFrom), source: sourceSpec });
     } catch (error) {
       if (paseoUnreachable(error)) { await this.retryLater({ ...r, attempts: r.attempts + 1 }, "Paseo can't be reached."); return; }
       await this.patch(id, { state: "failed", error: errorLine(error), leftBehind: "Nothing was created.", prompt: null });
