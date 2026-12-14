@@ -5279,6 +5279,21 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    one host nothing is drawn. 2026-12-14, the developer: a teammate with Follow-up on a laptop and a VM couldn't tell
    whose settings were on screen ("each host had separate plugin configs"). Settings sync is not this rule. Guarded by
    `tests/settings-name-their-host.test.ts` and `scripts/check-multi-host.mjs` (step 7).
+457. **A split pane fits its column** (`a-split-pane-fits-its-column`). Every column of Home's split (the list and the
+   detail pane, which holds the Assistant or the selected item) draws inside itself at every width, the side panel's
+   860 included, where the split is narrower than both minimums and `paneBounds` gives the pane about 230 px: nothing
+   in a column reaches past its padding (a row's hover fill may bleed `ROW_BLEED`, 8 px), and nothing draws over a
+   neighbour. The class is a control sized by its words in a column that can be narrower than them, so the fix is in
+   the kit: every `Button` is at most its container's width and gives way in a tight row (`flexShrink`, its title
+   ending in an ellipsis; `minHeight` keeps a column from squashing it; its icon never shrinks and its key hint gives
+   way first, `KEY_HINT_SHRINK`, so a narrow Dispatch reads "Disp…" rather than only its keys), a `Card`'s title gives way to an ellipsis
+   and a folding card's header controls wrap under it once it is down to `CARD_TITLE_MIN` (Activity's tabs and search),
+   Catch up's hover-title wrapper passes the width on, and Home's title row shares the shortfall with New instead of
+   drawing "Home" under it. 2026-12-14 (#778's
+   renders): at 860 the Assistant pane's Catch up button ran to the window's edge and the list's "Home" sat under
+   Dispatch. Guarded by `tests/split-pane-fits.test.ts` and `scripts/screenshots.mjs --only pane-width` (both columns
+   at 860 and 1440, light and dark, the Assistant and a selected workspace; writes `pane-width.json`).
+
 458. **A workspace Follow-up opens gets Paseo's own name** (`workspaces-get-paseo-s-name`). A workspace Follow-up
    creates for the developer's work is named as Paseo's New workspace button names one: Paseo's AI name from the words
    the work starts with (`firstAgentContext`, and no title, since Paseo replaces only its own provisional title). Every

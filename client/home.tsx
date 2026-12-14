@@ -526,8 +526,10 @@ function ListHeader({ theme, compact, onSettings, onKeys, onStats, onPrs, onNew,
   const c = theme.colors;
   return <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16 }}>
     {/* Home first, the version second: a muted caption on the title's line, never a control beside the cog. */}
-    <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 4 }}>
-      <Text accessibilityRole="header" style={{ color: c.foreground, fontSize: compact ? 17 : 15, fontWeight: "600" }}>Home</Text>
+    {/* a-split-pane-fits-its-column: in a narrow list the title and the controls share the shortfall (auto basis), and
+        the title clips its version instead of drawing under New. */}
+    <View style={{ flexGrow: 1, flexShrink: 1, minWidth: 0, overflow: "hidden", flexDirection: "row", alignItems: "center", gap: 4 }}>
+      <Text accessibilityRole="header" numberOfLines={1} style={{ color: c.foreground, fontSize: compact ? 17 : 15, fontWeight: "600", flexShrink: 0 }}>Home</Text>
       <VersionMark theme={theme} touch={compact} openSettings={onSettings} />
     </View>
     {/* New first, then the other header controls. */}

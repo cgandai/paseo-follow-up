@@ -134,6 +134,9 @@ export function SubmitScope({ enabled, onSubmit, children, style, accessibilityR
 
 export type ButtonKind = "primary" | "secondary" | "ghost" | "danger";
 /** One button vocabulary for the whole plugin: 32px on desktop with a hit slop, 44px on touch layouts. */
+/** A button's key hint shrinks this many times faster than its title, so the words outlast the hint. */
+const KEY_HINT_SHRINK = 1000;
+
 export function Button({ title, onPress, theme, kind = "secondary", disabled = false, loading = false, icon, compact = false, accessibilityLabel, accessibilityHint, grow = false, shortcut = false, keyHint, keyBadge, nativeID, testID, onInteract }: {
   /** Focus and hover, for a surface that pauses while the button is in use (the Undo bar). */ onInteract?: (event: "focus" | "blur" | "hoverIn" | "hoverOut") => void;
   /** A DOM id on web, so focusSoon can move focus here after the control that had it goes away. */ nativeID?: string;
@@ -154,7 +157,10 @@ export function Button({ title, onPress, theme, kind = "secondary", disabled = f
   const [badgeKey, setBadgeKey] = useState<string | null>(null);
   useEffect(() => showBadge ? watchBadgeText(badgeRef.current as unknown as { textContent: string | null } | null, setBadgeKey) : (setBadgeKey(null), undefined), [showBadge, keyBadge]);
   return <PressScale nativeID={nativeID} testID={testID} onFocus={() => onInteract?.("focus")} onBlur={() => onInteract?.("blur")} onHoverIn={() => onInteract?.("hoverIn")} onHoverOut={() => onInteract?.("hoverOut")} accessibilityRole="button" accessibilityLabel={labelWithKey(accessibilityLabel ?? title, showBadge ? badgeKey : null)} accessibilityHint={accessibilityHint} accessibilityState={{ disabled: inactive, busy: loading }}
-    disabled={inactive} onPress={onPress} hitSlop={compact ? 0 : 4} outerStyle={grow ? { flexGrow: 1 } : { alignSelf: "flex-start" }}
+    disabled={inactive} onPress={onPress} hitSlop={compact ? 0 : 4}
+    // a-split-pane-fits-its-column: never wider than the row or column it sits in; in a tight row it gives way (its
+    // title ends in an ellipsis) instead of running past the pane. minHeight keeps a column from squashing it.
+    outerStyle={{ ...(grow ? { flexGrow: 1 } : { alignSelf: "flex-start" }), flexShrink: 1, maxWidth: "100%", minHeight: compact ? 44 : 32 }}
     style={({ pressed, hovered }) => ({
       minHeight: compact ? 44 : 32, paddingHorizontal: compact ? 14 : 11, borderRadius: compact ? 8 : 6, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6,
       opacity: disabled && !off ? 0.45 : 1,
@@ -162,10 +168,11 @@ export function Button({ title, onPress, theme, kind = "secondary", disabled = f
         : kind === "ghost" ? { backgroundColor: pressed ? c.surface2 : hovered ? c.surface1 : "transparent" }
         : { ...raised(c), backgroundColor: pressed ? c.surface2 : hovered ? c.surface2 : c.surface1 }),
     })}>
-    {loading ? <Spinner color={fg} size={12} /> : icon ? <Icon name={icon} size={compact ? 16 : 14} color={fg} /> : null}
-    <Text numberOfLines={1} style={{ color: fg, fontSize: compact ? 14 : 12, lineHeight: compact ? 19 : 16, fontWeight: "600" }}>{title}</Text>
-    {showBadge && <View ref={badgeRef} accessibilityElementsHidden importantForAccessibility="no" style={{ marginLeft: 2 }}>{keyBadge}</View>}
-    {(shortcut || keyHint) && !inactive && !(keyBadge && !shortcut) && !compact && Platform.OS === "web" && <Text accessibilityElementsHidden importantForAccessibility="no" style={{ color: fg, opacity: 0.6, fontSize: 11, lineHeight: 16, fontWeight: "500", marginLeft: 2 }}>{shortcut ? submitHint() : keyHint}</Text>}
+    {/* In a tight row the key hint gives way first, then the title (an ellipsis); the icon keeps its size. */}
+    {loading ? <View style={{ flexShrink: 0 }}><Spinner color={fg} size={12} /></View> : icon ? <View style={{ flexShrink: 0 }}><Icon name={icon} size={compact ? 16 : 14} color={fg} /></View> : null}
+    <Text numberOfLines={1} style={{ color: fg, fontSize: compact ? 14 : 12, lineHeight: compact ? 19 : 16, fontWeight: "600", flexShrink: 1, minWidth: 0 }}>{title}</Text>
+    {showBadge && <View ref={badgeRef} accessibilityElementsHidden importantForAccessibility="no" style={{ marginLeft: 2, flexShrink: KEY_HINT_SHRINK, minWidth: 0, overflow: "hidden" }}>{keyBadge}</View>}
+    {(shortcut || keyHint) && !inactive && !(keyBadge && !shortcut) && !compact && Platform.OS === "web" && <Text accessibilityElementsHidden importantForAccessibility="no" numberOfLines={1} style={{ color: fg, opacity: 0.6, fontSize: 11, lineHeight: 16, fontWeight: "500", marginLeft: 2, flexShrink: KEY_HINT_SHRINK, minWidth: 0 }}>{shortcut ? submitHint() : keyHint}</Text>}
   </PressScale>;
 }
 
@@ -211,6 +218,9 @@ export type CardTone = "plain" | "attention" | "success";
  * button (client/fold.tsx), remembered per device per section; folded, the body unmounts and the header keeps the
  * count and `summary`. Controls in `right` (search, tabs) sit outside the button and show only while open.
  */
+/** A card header's title, glyph and chevron keep this much before its controls wrap under them (a-split-pane-fits-its-column). */
+export const CARD_TITLE_MIN = 128;
+
 export function Card({ theme, icon, title, tone = "plain", count, right, children, compact = false, style, search, fold, hint }: {
   theme: Theme; icon: string | PluginSvgIcon; title: string; tone?: CardTone; count?: string | number; right?: ReactNode; children: ReactNode; compact?: boolean; style?: StyleProp<ViewStyle>; search?: ReactNode;
   /** The section's help text, behind a ? after the title (client/hint.tsx); never in the body. */
@@ -229,9 +239,11 @@ export function Card({ theme, icon, title, tone = "plain", count, right, childre
   // panel) squeezed it to a sliver, a stray mark before the title.
   const glyph = <View style={{ flexShrink: 0 }}>{typeof icon === "string" ? <Icon name={icon} size={compact ? 16 : 14} color={accent ?? c.foregroundMuted} /> : <Icon icon={icon} size={compact ? 16 : 14} color={accent ?? c.foregroundMuted} />}</View>;
   const titled = <>
-    <Text accessibilityRole={fold ? undefined : "header"} numberOfLines={1} style={{ flexShrink: 0, color: accent ?? c.foreground, fontSize: compact ? 14 : 13, lineHeight: compact ? 20 : 18, fontWeight: "600" }}>{title}</Text>
+    {/* a-split-pane-fits-its-column: in a narrow pane the title ends in an ellipsis; at flexShrink 0 it pushed the
+        chevron and the search icon past the card's clip (the selected workspace's Pull requests at 860). */}
+    <Text accessibilityRole={fold ? undefined : "header"} numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: accent ?? c.foreground, fontSize: compact ? 14 : 13, lineHeight: compact ? 20 : 18, fontWeight: "600" }}>{title}</Text>
     {!!hint && <HintIcon hint={help} text={hint} theme={theme} compact={compact} />}
-    {count !== undefined && count !== "" && <Chip theme={theme} color={accent ?? c.foregroundMuted} label={String(count)} />}
+    {count !== undefined && count !== "" && <View style={{ flexShrink: 0 }}><Chip theme={theme} color={accent ?? c.foregroundMuted} label={String(count)} /></View>}
   </>;
   const summary = fold ? (open ? fold.openSummary : fold.summary) : null;
   const summaryNode = summary == null || summary === "" ? null : typeof summary === "string"
@@ -248,9 +260,11 @@ export function Card({ theme, icon, title, tone = "plain", count, right, childre
       <View style={{ flex: 1, minWidth: 0, flexDirection: "row", justifyContent: "flex-end", marginLeft: summaryNode ? 0 : -row.gap }}>{summaryNode}</View>
     </FoldButton>;
     // The section's heading for screen readers wraps the button, as a disclosure's heading does.
-    head = open && right ? <View style={{ flexDirection: "row", alignItems: "center" }}>
-      <View accessibilityRole="header" style={{ flex: 1, minWidth: 0 }}>{button}</View>
-      <View style={{ flexDirection: "row", alignItems: "center", paddingRight: compact ? 10 : 8, paddingTop: 2 }}>{right}</View>
+    // a-split-pane-fits-its-column: the title keeps CARD_TITLE_MIN, and controls that don't fit beside it (Activity's
+    // tabs and search in a 230 px pane) wrap onto their own line at the right, never over the title's glyph and chevron.
+    head = open && right ? <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center" }}>
+      <View accessibilityRole="header" style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: CARD_TITLE_MIN }}>{button}</View>
+      <View style={{ flexDirection: "row", alignItems: "center", marginLeft: "auto", paddingRight: compact ? 10 : 8, paddingTop: 2 }}>{right}</View>
     </View> : <View accessibilityRole="header">{button}</View>;
   }
   // dataSet: a paged list inside turns its page back to this card's header (client/paged-list.tsx, toListStart).
