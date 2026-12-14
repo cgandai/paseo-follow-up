@@ -41,7 +41,9 @@ test("setup-does-it-in-place: Send to Paseo has its own page with Settings' card
   // What it is, why, and what it installs, in plain words before the setup itself.
   assert.match(page, /GitHub page/);
   assert.match(page, /Chrome extension/);
-  assert.match(page, /another Paseo plugin/i);
+  assert.match(page, /a small Paseo plugin and a Chrome extension/);
+  assert.doesNotMatch(page + read("client/send-to-paseo.tsx"), /bridge/, "no term a newcomer doesn't know (ruling 9)");
+  assert.match(onboarding, /\{step !== "send" && skipLink\}/, "the last step has one way out: Finish, with its plain line");
   assert.match(onboarding, /SEND_SKIP_LINE/);
   assert.match(read("shared/onboarding.ts"), /export const SEND_SKIP_LINE = "[^"]*nothing is installed[^"]*"/i);
 });

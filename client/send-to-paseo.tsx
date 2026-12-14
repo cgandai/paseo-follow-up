@@ -103,7 +103,7 @@ export function SendToPaseoCard({ theme, compact, quiet = false, picture = true,
   </View>;
   const steps = view ? sendToPaseoSteps(view) : { plugin: "later" as StepMark, extension: "later" as StepMark };
   const pluginLine = view?.state === "off" ? (view.disabled ? "Installed, turned off in Paseo." : view.detail ?? "Installed, not running.")
-    : steps.plugin === "done" ? "Installed and running." : "A small Paseo plugin. It runs the local bridge the extension talks to.";
+    : steps.plugin === "done" ? "Installed and running." : "A small Paseo plugin the Chrome extension talks to.";
   return <View style={{ gap: 12 }}>
     {picture && <Picture c={c} compact={compact} />}
     {pitch && <Text style={[t.body, { color: c.foreground }]}>{SEND_TO_PASEO_PITCH}</Text>}
