@@ -217,7 +217,22 @@ const withFont = (font: string) => (n: unknown) => {
   if (!style) return;
   if (font) style.fontFamily = font;
   style.textAlign = "start";
+  resetButtons();
 };
+/**
+ * react-native-web draws a Pressable with a button role as a <button>, whose browser default centres its text; the app
+ * resets that inside its root, which the portal is outside of (a fact's label and value drew centred in their row).
+ * One rule, added once, scoped to the preview and the sheet's body.
+ */
+let buttonsReset = false;
+function resetButtons() {
+  const d = doc() as unknown as { createElement?(t: string): { textContent: string; setAttribute(k: string, v: string): void }; head?: { appendChild(n: unknown): void } } | undefined;
+  if (buttonsReset || !d?.createElement || !d.head) return;
+  buttonsReset = true;
+  const el = d.createElement("style"); el.setAttribute("data-follow-pr-preview-reset", "");
+  el.textContent = "[data-follow-pr-preview] button, [data-follow-pr-sheet] button { text-align: inherit; font: inherit; color: inherit; }";
+  d.head.appendChild(el);
+}
 
 function PreviewPopover({ theme, target, link, font, popRef, keepFocus, onClose, onPointer }: { theme: Theme; target: PrLinkTarget; link: Rect; font: string; popRef: { current: El | null }; keepFocus: boolean; onClose: () => void; onPointer: (inside: boolean) => void }) {
   const c = theme.colors;
@@ -252,7 +267,7 @@ function PreviewPopover({ theme, target, link, font, popRef, keepFocus, onClose,
 function PreviewSheet({ theme, target, font, onClose }: { theme: Theme; target: PrLinkTarget; font: string; onClose: () => void }) {
   return <Modal title={`${changeNoun([target.repo]).One} ${refOf(target.repo, target.number)}`} open onOpenChange={o => { if (!o) onClose(); }}>
     <Modal.Content contentContainerStyle={{ padding: 16, gap: 12 }}>
-      <View ref={withFont(font) as never} style={{ gap: 12 }}><PreviewBody theme={theme} compact target={target} onLeave={onClose} /></View>
+      <View ref={withFont(font) as never} {...({ dataSet: { followPrSheet: target.key } } as object)} style={{ gap: 12 }}><PreviewBody theme={theme} compact target={target} onLeave={onClose} /></View>
     </Modal.Content>
   </Modal>;
 }

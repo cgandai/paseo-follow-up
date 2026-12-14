@@ -7704,7 +7704,10 @@ async function prHoverShots({ shoot, call, out }) {
   const SIZES = [["1440", { width: 1440, height: 900 }], ["1920", { width: 1920, height: 1080 }], ["2560", { width: 2560, height: 1440 }]];
   for (const theme of ["light", "dark"]) {
     // Needs you card's link: Home's detail pane at each desktop size, the workspace panel, and the phone's sheet.
-    for (const [label, vp] of SIZES) await shot(`ph-card-${label}-${theme}`, vp, theme, async page => { await homeAudit(page, vp); await hover(page, cardLink(page)); await facts(page, `ph-card-${label}-${theme}`); });
+    for (const [label, vp] of SIZES) await shot(`ph-card-${label}-${theme}`, vp, theme, async page => { await homeAudit(page, vp); await hover(page, cardLink(page)); await facts(page, `ph-card-${label}-${theme}`);
+      results.at(-1).align = await preview(page).evaluate(root => { const el = [...root.querySelectorAll("*")].find(n => n.childElementCount === 0 && /^3 passed$/.test(n.textContent ?? "")); const out = []; for (let n = el; n; n = n.parentElement) out.push(`${n.tagName}${n.getAttribute("role") ? `[${n.getAttribute("role")}]` : ""}:${getComputedStyle(n).textAlign}:${n.style.textAlign || "-"}`); return out.slice(0, 30); }).catch(e => String(e));
+      // A fact's value sits beside its label: the browser centres a <button>'s text outside the app root (pr-link.tsx resetButtons).
+      results.at(-1).ok &&= Array.isArray(results.at(-1).align) && /^SPAN:start/.test(results.at(-1).align[0] ?? ""); });
     await shot(`ph-card-panel-${theme}`, { width: 1280, height: 900 }, theme, async page => { await panelAudit(page, { width: 1280, height: 900 }); await hover(page, cardLink(page)); await facts(page, `ph-card-panel-${theme}`); });
     // Home's row: the PR chip on the list row.
     await shot(`ph-row-1440-${theme}`, SIZES[0][1], theme, async page => {
