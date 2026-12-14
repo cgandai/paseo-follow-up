@@ -32,6 +32,7 @@
     "test:install": "node scripts/check-install.mjs && node scripts/check-wait.mjs && node scripts/check-archived-lookup.mjs",
     "test:move": "tsx scripts/check-move.mjs",
     "test:move:registry": "tsx scripts/check-move.mjs --registry",
+    "test:registry-updates": "tsx scripts/check-registry-updates.mjs",
     "test:github-mode": "node scripts/check-github-mode.mjs",
     "test:no-gh": "node scripts/check-no-gh.mjs && node scripts/check-no-gh.mjs --signed-out",
     "test:native": "node scripts/check-native-tools.mjs --agents 10",
