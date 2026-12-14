@@ -16455,7 +16455,34 @@ async function paneWidthShots({ shoot, page: { check, visible }, out }) {
     });
     // The outermost offenders only: a child repeats its parent's text and overflow.
     const out = bad.filter((b, i) => !bad.slice(0, i).some(o => o.col === b.col && o.text.includes(b.text) && o.by >= b.by));
-    return { list: widths[0], pane: widths[widths.length - 1], bad: out.slice(0, 16) };
+    // a-button-never-cuts-a-word: a kit button's drawn label (not its off-screen forms) and a whole-or-none caption
+    // are never cut to an ellipsis in either column.
+    const cut = [];
+    cols.forEach((col, i) => {
+      const name = i === cols.length - 1 ? "pane" : "list";
+      for (const holder of col.querySelectorAll('[data-testid="kit-button-slot"], [data-testid="kit-whole-or-none"]')) {
+        if (!holder.getBoundingClientRect().width) continue;
+        for (const el of holder.querySelectorAll("*")) {
+          let hidden = false;
+          for (let a = el; a && a !== holder; a = a.parentElement) { const cs = getComputedStyle(a); if ((cs.position === "absolute" && holder.dataset.testid === "kit-button-slot") || cs.opacity === "0") { hidden = true; break; } }
+          if (hidden || !el.textContent.trim()) continue;
+          // The element that clips (an ellipsis or a line clamp), whether the words sit in it or in a span inside it.
+          const cs = getComputedStyle(el);
+          if (cs.overflowX === "visible" && cs.textOverflow !== "ellipsis") continue;
+          // scrollWidth is whole pixels, and a label a fraction too wide still draws its ellipsis: compare the words'
+          // own laid-out width (a Range over them) with the box too.
+          const range = document.createRange(); range.selectNodeContents(el);
+          const fraction = range.getBoundingClientRect().width - el.getBoundingClientRect().width;
+          if (fraction > 0.25 || el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1) cut.push({ col: name, text: `cut: ${el.textContent.trim().slice(0, 40)}`, by: Math.max(el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight) });
+        }
+      }
+    });
+    // What each kit button drew, for pane-width.json: its words and whether they fit.
+    const slots = [...split.querySelectorAll('[data-testid="kit-button-slot"]')].filter(h => h.getBoundingClientRect().width).map(h => {
+      const words = [...h.querySelectorAll("*")].filter(e => !e.children.length && e.textContent.trim() && !e.closest('[aria-hidden="true"]') && getComputedStyle(e).opacity !== "0").map(e => { const cs = getComputedStyle(e); return { text: e.textContent.trim().slice(0, 30), sw: e.scrollWidth, cw: e.clientWidth, sh: e.scrollHeight, ch: e.clientHeight, ox: cs.overflowX, to: cs.textOverflow, ws: cs.whiteSpace }; });
+      return { slot: Math.round(h.getBoundingClientRect().width), words };
+    });
+    return { list: widths[0], pane: widths[widths.length - 1], bad: [...out.slice(0, 16), ...cut], slots };
   }, ROW_BLEED);
   for (const [size, vp] of sizes) for (const theme of ["light", "dark"]) for (const what of ["assistant", "selected"]) {
     await shoot(`pane-width-${what}-${size}-${theme}`, vp, theme, async page => {

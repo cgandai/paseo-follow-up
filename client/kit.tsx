@@ -133,15 +133,32 @@ export function SubmitScope({ enabled, onSubmit, children, style, accessibilityR
 }
 
 export type ButtonKind = "primary" | "secondary" | "ghost" | "danger";
-/** One button vocabulary for the whole plugin: 32px on desktop with a hit slop, 44px on touch layouts. */
 /** A button's key hint shrinks this many times faster than its title, so the words outlast the hint. */
 const KEY_HINT_SHRINK = 1000;
+/**
+ * What a Button draws in the room it has (a-button-never-cuts-a-word): the whole label with its key hint, the whole
+ * label, its short label, then its icon alone. A label is never cut while a smaller whole form fits; only a button with
+ * no icon and no short label falls back to an ellipsis.
+ */
+export type ButtonFit = "full" | "title" | "short" | "icon";
+/** Pure: which form a Button draws, from the widths of its forms (measured off screen) and the room its slot got. */
+export function buttonFit(room: number | null, widths: { full?: number; title?: number; short?: number }, has: { icon: boolean; short: boolean }): ButtonFit {
+  if (room === null || widths.full === undefined) return "full";
+  const fits = (w: number | undefined) => w !== undefined && w <= room + 0.5;
+  if (fits(widths.full)) return "full";
+  if (fits(widths.title)) return "title";
+  if (has.short && fits(widths.short)) return "short";
+  return has.icon ? "icon" : has.short ? "short" : "title";
+}
 
-export function Button({ title, onPress, theme, kind = "secondary", disabled = false, loading = false, icon, compact = false, accessibilityLabel, accessibilityHint, grow = false, shortcut = false, keyHint, keyBadge, nativeID, testID, onInteract }: {
+/** One button vocabulary for the whole plugin: 32px on desktop with a hit slop, 44px on touch layouts. */
+export function Button({ title, shortTitle, onPress, theme, kind = "secondary", disabled = false, loading = false, icon, compact = false, accessibilityLabel, accessibilityHint, grow = false, shortcut = false, keyHint, keyBadge, nativeID, testID, onInteract, iconAlign = "start" }: {
   /** Focus and hover, for a surface that pauses while the button is in use (the Undo bar). */ onInteract?: (event: "focus" | "blur" | "hoverIn" | "hoverOut") => void;
   /** A DOM id on web, so focusSoon can move focus here after the control that had it goes away. */ nativeID?: string;
   /** Stable automation selector, forwarded to the underlying pressable on every platform. */ testID?: string;
   title: string; onPress: () => void; theme: Theme; kind?: ButtonKind; disabled?: boolean; loading?: boolean; icon?: string; compact?: boolean; accessibilityLabel?: string; accessibilityHint?: string; grow?: boolean;
+  /** A whole shorter label for a narrow column ("Catch up · 2"), drawn before the button goes icon-only. */ shortTitle?: string;
+  /** Where a smaller form sits in the room the whole label would take: "end" for a header's trailing control. */ iconAlign?: "start" | "end";
   /** The SubmitScope's action: shows a quiet ⌘↵ on desktop web. */ shortcut?: boolean;
   /** A key that does what this button does from elsewhere on the screen (Home's ↵ for Open full): the same quiet hint. */ keyHint?: string;
   /** Paseo 0.20's own badge for the key, in place of keyHint (keys-are-paseo-actions-on-0-20). */ keyBadge?: ReactElement | null;
@@ -153,27 +170,82 @@ export function Button({ title, onPress, theme, kind = "secondary", disabled = f
   const inactive = disabled || loading;
   // Paseo 0.20's key badge is hidden from accessibility: read the key it draws into the button's name instead.
   const showBadge = !!keyBadge && !shortcut && !inactive && !compact && Platform.OS === "web";
+  const showHint = !!(shortcut || keyHint) && !inactive && !(keyBadge && !shortcut) && !compact && Platform.OS === "web";
   const badgeRef = useRef<View>(null);
   const [badgeKey, setBadgeKey] = useState<string | null>(null);
   useEffect(() => showBadge ? watchBadgeText(badgeRef.current as unknown as { textContent: string | null } | null, setBadgeKey) : (setBadgeKey(null), undefined), [showBadge, keyBadge]);
-  return <PressScale nativeID={nativeID} testID={testID} onFocus={() => onInteract?.("focus")} onBlur={() => onInteract?.("blur")} onHoverIn={() => onInteract?.("hoverIn")} onHoverOut={() => onInteract?.("hoverOut")} accessibilityRole="button" accessibilityLabel={labelWithKey(accessibilityLabel ?? title, showBadge ? badgeKey : null)} accessibilityHint={accessibilityHint} accessibilityState={{ disabled: inactive, busy: loading }}
-    disabled={inactive} onPress={onPress} hitSlop={compact ? 0 : 4}
-    // a-split-pane-fits-its-column: never wider than the row or column it sits in; in a tight row it gives way (its
-    // title ends in an ellipsis) instead of running past the pane. minHeight keeps a column from squashing it.
-    outerStyle={{ ...(grow ? { flexGrow: 1 } : { alignSelf: "flex-start" }), flexShrink: 1, maxWidth: "100%", minHeight: compact ? 44 : 32 }}
-    style={({ pressed, hovered }) => ({
-      minHeight: compact ? 44 : 32, paddingHorizontal: compact ? 14 : 11, borderRadius: compact ? 8 : 6, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6,
-      opacity: disabled && !off ? 0.45 : 1,
-      ...(off ? { backgroundColor: off.fill } : kind === "primary" ? { backgroundColor: pressed ? withAlpha(c.accent, 0.85) : hovered ? withAlpha(c.accent, 0.92) : c.accent }
-        : kind === "ghost" ? { backgroundColor: pressed ? c.surface2 : hovered ? c.surface1 : "transparent" }
-        : { ...raised(c), backgroundColor: pressed ? c.surface2 : hovered ? c.surface2 : c.surface1 }),
-    })}>
-    {/* In a tight row the key hint gives way first, then the title (an ellipsis); the icon keeps its size. */}
-    {loading ? <View style={{ flexShrink: 0 }}><Spinner color={fg} size={12} /></View> : icon ? <View style={{ flexShrink: 0 }}><Icon name={icon} size={compact ? 16 : 14} color={fg} /></View> : null}
-    <Text numberOfLines={1} style={{ color: fg, fontSize: compact ? 14 : 12, lineHeight: compact ? 19 : 16, fontWeight: "600", flexShrink: 1, minWidth: 0 }}>{title}</Text>
-    {showBadge && <View ref={badgeRef} accessibilityElementsHidden importantForAccessibility="no" style={{ marginLeft: 2, flexShrink: KEY_HINT_SHRINK, minWidth: 0, overflow: "hidden" }}>{keyBadge}</View>}
-    {(shortcut || keyHint) && !inactive && !(keyBadge && !shortcut) && !compact && Platform.OS === "web" && <Text accessibilityElementsHidden importantForAccessibility="no" numberOfLines={1} style={{ color: fg, opacity: 0.6, fontSize: 11, lineHeight: 16, fontWeight: "500", marginLeft: 2, flexShrink: KEY_HINT_SHRINK, minWidth: 0 }}>{shortcut ? submitHint() : keyHint}</Text>}
-  </PressScale>;
+  // a-button-never-cuts-a-word: each form is laid out off screen, the slot takes the whole form's width and gives way
+  // in a tight row; the form drawn is the largest that fits the room the slot got. The slot keeps its width whatever
+  // form is drawn, so the choice never feeds back into the room.
+  const [widths, setWidths] = useState<{ full?: number; title?: number; short?: number }>({});
+  const [room, setRoom] = useState<number | null>(null);
+  const measure = (key: "full" | "title" | "short") => (e: { nativeEvent: { layout: { width: number } } }) => {
+    // +1: onLayout reports whole pixels on web, and a label a fraction wider than its slot is drawn with an ellipsis.
+    const w = Math.ceil(e.nativeEvent.layout.width) + 1;
+    setWidths(prev => prev[key] === w ? prev : { ...prev, [key]: w });
+  };
+  const fit = buttonFit(room, widths, { icon: !!icon || loading, short: !!shortTitle });
+  const label = accessibilityLabel ?? title;
+  const slotRef = useRef<View>(null);
+  useEffect(() => {
+    if (Platform.OS !== "web") return;
+    const node = slotRef.current as unknown as { setAttribute?: (k: string, v: string) => void; removeAttribute?: (k: string) => void } | null;
+    if (fit === "icon" || fit === "short") node?.setAttribute?.("title", label); else node?.removeAttribute?.("title");
+  }, [fit, label]);
+  const chrome = ({ pressed, hovered }: { pressed: boolean; hovered: boolean }): ViewStyle => ({
+    minHeight: compact ? 44 : 32, paddingHorizontal: compact ? 14 : 11, borderRadius: compact ? 8 : 6, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6,
+    opacity: disabled && !off ? 0.45 : 1,
+    ...(off ? { backgroundColor: off.fill } : kind === "primary" ? { backgroundColor: pressed ? withAlpha(c.accent, 0.85) : hovered ? withAlpha(c.accent, 0.92) : c.accent }
+      : kind === "ghost" ? { backgroundColor: pressed ? c.surface2 : hovered ? c.surface1 : "transparent" }
+      : { ...raised(c), backgroundColor: pressed ? c.surface2 : hovered ? c.surface2 : c.surface1 }),
+  });
+  const glyph = loading ? <View style={{ flexShrink: 0 }}><Spinner color={fg} size={12} /></View> : icon ? <View style={{ flexShrink: 0 }}><Icon name={icon} size={compact ? 16 : 14} color={fg} /></View> : null;
+  // A measured form never shrinks (flexShrink 0, its natural width), or a narrow clip would measure it short.
+  const words = (text: string, measured = false) => <Text numberOfLines={1} style={{ color: fg, fontSize: compact ? 14 : 12, lineHeight: compact ? 19 : 16, fontWeight: "600", ...(measured ? { flexShrink: 0 } : { flexShrink: 1, minWidth: 0 }) }}>{text}</Text>;
+  const hint = (measured = false) => showHint ? <Text accessibilityElementsHidden importantForAccessibility="no" numberOfLines={1} style={{ color: fg, opacity: 0.6, fontSize: 11, lineHeight: 16, fontWeight: "500", marginLeft: 2, ...(measured ? { flexShrink: 0 } : { flexShrink: KEY_HINT_SHRINK, minWidth: 0 }) }}>{shortcut ? submitHint() : keyHint}</Text> : null;
+  // Off-screen forms: inside a zero-size clip, so they add nothing to any scroll width and nothing to the layout.
+  const form = (key: "full" | "title" | "short", text: string, withHint: boolean) => <View key={key} onLayout={measure(key)} style={[chrome({ pressed: false, hovered: false }), { alignSelf: "flex-start", flexShrink: 0 }]}>
+    {glyph}{words(text, true)}{withHint && showBadge ? <View style={{ marginLeft: 2, flexShrink: 0 }}>{keyBadge}</View> : null}{withHint ? hint(true) : null}
+  </View>;
+  return <View ref={slotRef} testID="kit-button-slot" onLayout={e => setRoom(Math.floor(e.nativeEvent.layout.width))}
+    // a-split-pane-fits-its-column: never wider than the row or column it sits in; in a tight row the slot gives way.
+    style={{ ...(grow ? { flexGrow: 1 } : { alignSelf: "flex-start" }), ...(widths.full !== undefined && !grow ? { width: widths.full } : null), flexShrink: 1, maxWidth: "100%", minWidth: 0, flexDirection: "row", justifyContent: iconAlign === "end" ? "flex-end" : "flex-start" }}>
+    {/* Web only (where a column can be narrower than a label); the inner box is wide enough that a form's width is
+        its natural width whatever the text's wrapping rules, and the zero-size clip keeps it out of every layout. */}
+    {Platform.OS === "web" && <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, width: 0, height: 0, overflow: "hidden", opacity: 0 }}>
+      <View style={{ position: "absolute", left: 0, top: 0, width: 100000, alignItems: "flex-start" }}>
+        {form("full", title, true)}{(showBadge || showHint) && form("title", title, false)}{shortTitle && form("short", shortTitle, false)}
+      </View>
+    </View>}
+    <PressScale nativeID={nativeID} testID={testID} onFocus={() => onInteract?.("focus")} onBlur={() => onInteract?.("blur")} onHoverIn={() => onInteract?.("hoverIn")} onHoverOut={() => onInteract?.("hoverOut")} accessibilityRole="button" accessibilityLabel={labelWithKey(accessibilityLabel ?? title, showBadge ? badgeKey : null)} accessibilityHint={accessibilityHint} accessibilityState={{ disabled: inactive, busy: loading }}
+      disabled={inactive} onPress={onPress} hitSlop={compact ? 0 : 4}
+      // minHeight keeps a column from squashing it; in the slot it gives way too (the no-icon fallback's ellipsis).
+      outerStyle={{ ...(grow ? { flexGrow: 1 } : null), flexShrink: 1, maxWidth: "100%", minWidth: 0, minHeight: compact ? 44 : 32 }}
+      style={chrome}>
+      {/* The icon keeps its size; the key hint gives way first; a word is never cut while a smaller form fits. */}
+      {glyph}
+      {fit === "icon" ? null : words(fit === "short" && shortTitle ? shortTitle : title)}
+      {fit === "full" && showBadge && <View ref={badgeRef} accessibilityElementsHidden importantForAccessibility="no" style={{ marginLeft: 2, flexShrink: KEY_HINT_SHRINK, minWidth: 0, overflow: "hidden" }}>{keyBadge}</View>}
+      {fit === "full" && hint()}
+    </PressScale>
+  </View>;
+}
+
+/**
+ * Something that is drawn whole or not at all (a-button-never-cuts-a-word): a caption beside a title (Home's version)
+ * takes its whole width in a row and gives way before its neighbours (`shrink`); once the room it gets is less than its
+ * width it isn't drawn, never cut. It keeps its slot either way, so hiding it never feeds back into the room.
+ */
+export function WholeOrNone({ children, shrink = KEY_HINT_SHRINK, grow = 0, style }: { children: ReactNode; shrink?: number; grow?: number; style?: ViewStyle }) {
+  const [size, setSize] = useState<{ width: number; height: number } | null>(null);
+  const [room, setRoom] = useState<number | null>(null);
+  const shown = size === null || room === null || size.width <= room + 0.5;
+  return <View testID="kit-whole-or-none" onLayout={e => setRoom(Math.floor(e.nativeEvent.layout.width))}
+    style={{ ...style, flexGrow: grow, flexShrink: shrink, minWidth: 0, ...(size ? { width: size.width, height: size.height } : { alignSelf: "stretch" }) }}>
+    <View onLayout={e => { const { width, height } = e.nativeEvent.layout; const next = { width: Math.ceil(width) + 1, height: Math.ceil(height) }; setSize(prev => prev && prev.width === next.width && prev.height === next.height ? prev : next); }}
+      accessibilityElementsHidden={!shown} importantForAccessibility={shown ? "auto" : "no-hide-descendants"} pointerEvents={shown ? "auto" : "none"}
+      style={{ position: "absolute", left: 0, top: 0, flexDirection: "row", alignItems: "center", opacity: shown ? 1 : 0 }}>{children}</View>
+  </View>;
 }
 
 /** A square icon-only control with an accessible name, for settings and refresh. */

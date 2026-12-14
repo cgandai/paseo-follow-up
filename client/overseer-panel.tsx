@@ -144,7 +144,7 @@ export function OverseerPanel(props: OverseerPanelProps) {
       <Text numberOfLines={1} style={[t.meta, { flex: 1, minWidth: 0 }]}>{agentModel ?? configured ?? ""}</Text>
       {openFull && (compact
         ? <IconButton theme={theme} compact icon="PanelRightOpen" label="Open full" onPress={openFull} />
-        : <Button theme={theme} icon="PanelRightOpen" title="Open full" accessibilityHint="Opens the Assistant's whole chat" onPress={openFull} />)}
+        : <Button theme={theme} icon="PanelRightOpen" iconAlign="end" title="Open full" accessibilityHint="Opens the Assistant's whole chat" onPress={openFull} />)}
     </View>
     {/* Settings → Agents changed: offered, never done mid-conversation on its own. */}
     {restartRow}

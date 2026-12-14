@@ -39,6 +39,9 @@ still controls focus. `tests/move-testids.test.ts` pins the strings, every rende
 
 - Use native React Native controls and host theme tokens (`client/theme.ts`).
 - Use the type scale in `client/kit.tsx`.
+- A kit `Button` never cuts a word (`a-button-never-cuts-a-word`): in a narrow column it drops its key hint, then
+  draws its `shortTitle`, then its icon alone (name on hover and in its accessible label). Give a long label a
+  `shortTitle`, a trailing header control `iconAlign="end"`, and wrap a caption beside a title in `WholeOrNone`.
 - Use the motion helpers in `client/motion.tsx`. `useReducedMotion()` is right on the first render
   (`shared/motion.ts`), but it can still change later: an effect or value that reads it must follow it (list it in
   the deps, derive in render), never decide once at mount (`tests/reduced-motion.test.ts`).

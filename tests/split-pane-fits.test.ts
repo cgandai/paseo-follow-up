@@ -16,7 +16,8 @@ import { join } from "node:path";
 import { paneBounds } from "../shared/split";
 
 register("./support/native/hooks.mjs", import.meta.url);
-const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => { root: { findAll(f: (n: { type: unknown; props: Record<string, unknown> }) => boolean): { type: unknown; props: Record<string, unknown> }[] } }; act: (f: () => Promise<void>) => Promise<void> };
+type Node = { type: unknown; props: Record<string, unknown>; findAll(f: (n: Node) => boolean): Node[] };
+const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => { root: Node }; act: (f: () => Promise<void>) => Promise<void> };
 const { Button } = await import("../client/kit");
 const colors = new Proxy({}, { get: () => "#888888" });
 const theme = new Proxy({ colors }, { get: (t, k) => (k in t ? t[k as keyof typeof t] : colors) }) as never;
@@ -40,17 +41,19 @@ for (const compact of [false, true]) test(`a kit Button never grows past its con
   const r = await rendered({ compact });
   const press = r.root.findAll(n => n.props.accessibilityRole === "button" && typeof n.type !== "string")[0];
   assert.ok(press, "the button renders");
+  const slot = flat(r.root.findAll(n => n.props.testID === "kit-button-slot" && typeof n.type !== "string")[0]?.props.style);
+  assert.equal(slot.maxWidth, "100%", "the button is at most as wide as its container");
+  assert.equal(slot.flexShrink, 1, "in a tight row the button gives way instead of pushing past the pane");
   const outer = flat(press.props.outerStyle ?? press.props.style);
-  assert.equal(outer.maxWidth, "100%", "the button is at most as wide as its container");
-  assert.equal(outer.flexShrink, 1, "in a tight row the button gives way instead of pushing past the pane");
+  assert.equal(outer.flexShrink, 1, "inside its slot too");
   assert.equal(outer.minHeight, compact ? 44 : 32, "a column can't squash it below its own height");
-  const title = r.root.findAll(n => n.props.children === "Catch up on 2 that need you" && n.props.numberOfLines === 1)[0];
+  const title = press.findAll(n => n.props.children === "Catch up on 2 that need you" && n.props.numberOfLines === 1)[0];
   assert.ok(title, "the title is one line");
   const s = flat(title.props.style);
   assert.equal(s.flexShrink, 1, "the title gives way (an ellipsis) instead of pushing the button wider");
   assert.equal(s.minWidth, 0, "the title can shrink below its words' width");
   // The icon keeps its size while the words give way (2026-12-14: at 860 Dispatch kept only its key hint).
-  const glyph = r.root.findAll(n => typeof n.type === "string" && flat(n.props.style).flexShrink === 0)[0];
+  const glyph = press.findAll(n => typeof n.type === "string" && flat(n.props.style).flexShrink === 0)[0];
   assert.ok(glyph, "the icon sits in a slot that never shrinks");
 });
 
