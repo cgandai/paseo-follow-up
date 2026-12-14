@@ -6,18 +6,18 @@ What changed in each version of Follow-up, newest first. Follow-up shows "What's
 
 A Pull requests page, GitLab merge requests, and one Home for all your Paseo hosts.
 
-- **A Pull requests page.** Every open PR you're on, sorted by what it needs from you, with its description, conversation and files beside it. Approve, merge or add reviewers in bulk, send fixes to the agent, or comment as one review.
-- **Setup in a few clear pages,** each saying what it adds, what it needs and what it may do on its own. Every setting says what it changes, and Pull requests have their own Settings category.
+- **A Pull requests page.** Every open PR you're on, sorted by what it needs from you, with its description and files beside it. Approve, merge or add reviewers in bulk, send fixes to the agent, or comment as one review.
+- **Setup in a few clear pages,** each saying what it adds and what it needs. Every setting says what it changes.
 - **GitLab merge requests** work like pull requests: pipelines, approvals and discussions show up, failures go back to the agent, and the Pull requests page lists them.
 - **Several Paseo hosts, one Home.** Home, Catch up, the sidebar and every Needs-you count are one list across your hosts.
 - **The Overseer is now the Assistant.** It has a message for your day and can connect your tools for you. Compass is now Sources.
-- **Filter to one project or host** from Display or a row's menu, star a workspace as important, filter Home to what's ready to archive, and see what Follow-up spends on models. Plus many smaller fixes.
+- **Filter to one project or host,** star a workspace as important, filter Home to what's ready to archive, and see what Follow-up spends on models. Plus many smaller fixes.
 
 ![The Pull requests page: PRs in sections by what each needs from you, and a GitLab merge request open beside the GitHub pull requests, with a comment on its description and a box drawn on its image waiting to be sent as one review](https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/0cd8abbbafa87ff6a77a71246b6be6f743bc9f8c/docs/screenshots/follow-up-notes-280-gitlab.png#900x563)
 
 ![Paseo's sidebar with Follow-up's four rows on top: Follow-up with its gear, Catch up with a count, Dispatch with its key, and Pull requests, then your workspaces](https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/7359d1fb38ffd844b8fff8170e3fdd9e5fbd39ba/docs/screenshots/follow-up-notes-280-sidebar.png#320x385)
 
-Follow-up adds four rows to Paseo's sidebar: Follow-up (Home), Catch up (what needs you, one card at a time), Dispatch (start new work) and Pull requests. You can turn any of them off in the setup, or later in Settings → Chats & display → In the sidebar.
+Follow-up's sidebar rows: Home, Catch up (one card at a time), Dispatch (start work) and Pull requests. Turn any off in the setup or in Settings → Chats & display → In the sidebar.
 
 <details><summary>Full changelog since 2.7.5</summary>
 
