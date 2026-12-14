@@ -11570,7 +11570,39 @@ async function reportLocalShots({ shoot: shootAny, call, seeded, cli }) {
   const reporter = seeded.workspaces.find(w => w.key === "rl-reporter"); const repSpec = RL_STATES[1];
   const TITLE = "Snooze resets after a reload";
   const TASK = `Private bug report: ${TITLE}`;
-  const WHERE = `the workspace "${destSpec.title}"`;
+  // The delivery's `where` is the workspace's bare title (the toast reads "Sent to acme-follow-up-fixes: …").
+  const WHERE = destSpec.title;
+  // Red boxes on the changed words (screenshot-highlight): each shot records where its words are drawn, in the PNG's
+  // pixels, in report-local-boxes.json; a box is the union of a group's text ranges, padded.
+  const boxesFile = join(out, "report-local-boxes.json");
+  const boxes = JSON.parse(await fs.readFile(boxesFile, "utf8").catch(() => "{}"));
+  const mark = async (name, page, groups) => {
+    const found = await page.evaluate(gs => {
+      const rectOf = needle => {
+        const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        const hits = [];
+        for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+          const i = n.textContent.indexOf(needle);
+          if (i < 0 || !n.parentElement?.getClientRects().length) continue;
+          const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + needle.length);
+          const b = r.getBoundingClientRect();
+          if (b.width && b.bottom > 0 && b.top < innerHeight && b.right > 0 && b.left < innerWidth) hits.push(b);
+        }
+        return hits.at(-1) ?? null;
+      };
+      return gs.map(g => {
+        const rs = g.map(rectOf).filter(Boolean);
+        if (!rs.length) return null;
+        const x = Math.min(...rs.map(r => r.left)), y = Math.min(...rs.map(r => r.top)), x2 = Math.max(...rs.map(r => r.right)), y2 = Math.max(...rs.map(r => r.bottom));
+        return { x, y, w: x2 - x, h: y2 - y };
+      });
+    }, groups);
+    const dpr = await page.evaluate(() => devicePixelRatio);
+    const pad = 6;
+    found.forEach((b, i) => { if (!b) log(`${name}: no "${groups[i].join(" + ")}" on screen`); });
+    boxes[widePass ? `${name}-w${widePass}` : name] = found.filter(Boolean).map(b => [b.x - pad, b.y - pad, b.w + 2 * pad, b.h + 2 * pad].map(v => Math.max(0, Math.round(v * dpr))).join(","));
+    await fs.writeFile(boxesFile, JSON.stringify(boxes, null, 2));
+  };
   const vis = (page, text, exact = true) => page.getByText(text, { exact }).filter({ visible: true }).first();
   // Names what runs past the window's right edge, so a failure says whose it is.
   const noSideways = async (page, name) => {
@@ -11588,16 +11620,18 @@ async function reportLocalShots({ shoot: shootAny, call, seeded, cli }) {
     await label.evaluate(el => el.scrollIntoView({ block: "center" }));
     await page.waitForTimeout(600);
   };
-  const settings = async (state, hint) => {
+  const settings = async (state, hint, marks = []) => {
     for (const theme of ["light", "dark"]) for (const [device, size] of [["1440", DESKTOP], ["phone", PHONE]]) {
       const name = `rl-settings-${state}-${device}-${theme}`;
-      await shoot(name, size, theme, async page => { await developer(page, size, hint); await noSideways(page, name); });
+      await shoot(name, size, theme, async page => { await developer(page, size, hint); await noSideways(page, name); if (marks.length) await mark(name, page, marks); });
     }
   };
+  const SENDS = `sends it to ${destSpec.title} as a private task`;
   // 1. Settings → General → Developer: GitHub issues (the default), then the workspace (set as an agent would).
   await settings("github", "Reports become public issues");
   await actPlanned(call, reporter.agentId, "set_report_destination", { workspaceId: dest.workspaceId });
-  await settings("workspace", "Each report becomes a private task");
+  // Help's Report an issue hint says where reports go; the Developer card beside it names the workspace.
+  await settings("workspace", "Each report becomes a private task", [[SENDS], ["Send Follow-up reports to", "Each report becomes a private task", destSpec.title]]);
 
   // 2. The reporting agent's report_issue, delivered: its turn calls the tool through follow.agent-act, then shows the
   // reply in its chat as the provider would.
@@ -11660,6 +11694,7 @@ async function reportLocalShots({ shoot: shootAny, call, seeded, cli }) {
     const result = page.getByText(/"delivered": true/).filter({ visible: true }).first();
     await result.waitFor({ timeout: 30_000 }).then(() => result.evaluate(el => el.scrollIntoView({ block: "center" })), () => log("rl-tool: the result's words aren't drawn"));
     await page.waitForTimeout(800); await noSideways(page, "rl-tool");
+    await mark(`rl-tool-1440-${theme}`, page, [[`"where": "${WHERE}"`], [`Delivered to ${WHERE}.`]]);
   });
   // The toast a report workspace's delivered outcome shows (reports.json, as report-toast seeds a filed one).
   const delivered = async () => {
@@ -11673,9 +11708,45 @@ async function reportLocalShots({ shoot: shootAny, call, seeded, cli }) {
     await shoot(`${name}-settled`, DESKTOP, theme, async page => {
       await delivered(); await openHome(page);
       await page.getByText(`Sent to ${WHERE}: ${TITLE}`).filter({ visible: true }).first().waitFor({ timeout: 60_000 });
-      await shootAny.now(name, page, theme);
+      await mark(name, page, [[`Sent to ${WHERE}:`]]);
+      // Its own name per wide pass, so the 2000-wide copy never overwrites the 1440 one.
+      await shootAny.now(widePass ? `${name}-w${widePass}` : name, page, theme);
     });
     await fs.rm(join(out, `follow-up-${name}-settled.png`), { force: true });
+  }
+
+  // The report sheet with a workspace set (from the reporting workspace's panel, More → Report an issue…): its place
+  // line while editing, then Started (each a real report workspace on the harness daemon, so after every other shot).
+  const sheet = async (page, size) => {
+    await page.setViewportSize(DESKTOP); await openChat(page, repSpec.title, REPORT);
+    await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+    await page.getByRole("button", { name: "More actions for this workspace" }).first().click();
+    await page.getByRole("menuitem", { name: "Report an issue…" }).filter({ visible: true }).first().click();
+    await page.getByLabel("Describe it").last().waitFor({ timeout: 30_000 });
+    if (size !== DESKTOP) await page.setViewportSize(size);
+    await page.getByText(`then ${SENDS}`, { exact: false }).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
+  };
+  const LINE = "The Read pill covers the time on a pinned row at 1024 wide.";
+  // On a phone the sheet is opened at 1440 and the window resized, which leaves the chat's own text box measured past
+  // the edge (as rl-task-phone): logged there, failed at 1440.
+  const sideways = (page, name, size) => size === PHONE ? noSideways(page, name).catch(e => log(String(e.message))) : noSideways(page, name);
+  for (const theme of ["light", "dark"]) for (const [device, size] of [["1440", DESKTOP], ["phone", PHONE]]) {
+    const edit = `rl-sheet-edit-${device}-${theme}`;
+    await shoot(edit, size, theme, async page => {
+      await sheet(page, size); await page.getByLabel("Describe it").last().fill(LINE); await page.waitForTimeout(500);
+      await sideways(page, edit, size); await mark(edit, page, [[`then ${SENDS}.`]]);
+    });
+  }
+  for (const theme of ["light", "dark"]) for (const [device, size] of [["1440", DESKTOP], ["phone", PHONE]]) {
+    const started = `rl-sheet-started-${device}-${theme}`;
+    await shoot(started, size, theme, async page => {
+      await sheet(page, size); await page.getByLabel("Describe it").last().fill(LINE);
+      await page.getByRole("button", { name: /^Start report/ }).filter({ visible: true }).last().click();
+      const done = page.getByText(`then ${SENDS}. The workspace archives itself`, { exact: false }).or(page.getByText(/^Not sent:/)).filter({ visible: true }).first();
+      await done.waitFor({ timeout: 90_000 });
+      if (/^Not sent:/.test(await done.textContent())) throw new Error(`${started}: ${await done.textContent()}`);
+      await page.waitForTimeout(500); await sideways(page, started, size); await mark(started, page, [[`then ${SENDS}.`]]);
+    });
   }
 
   // 1b. The destination no longer followed: the setting says reports go to GitHub.
