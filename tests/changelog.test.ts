@@ -153,7 +153,7 @@ test("release notes script: lints style; a stable release moves fragments under 
   await run("--check");
   assert.match((await run("1.1.0", "--date", "2026-11-09")).stdout, /DRAFT: curate it/);
   const out = await readFile(join(dir, "CHANGELOG.md"), "utf8");
-  assert.equal(out, `# Release notes\n\nIntro.\n\n## 1.1.0 (2026-11-09)\n\n${DRAFT_MARKER}\n\n- First.\n- Second.\n\n<details><summary>Full changelog since 1.0.0</summary>\n\n### More\n\n- First.\n- Second.\n\n</details>\n\n## 1.0.0 (2026-01-01)\n\n- Old.\n`,
+  assert.equal(out, `# Release notes\n\nIntro.\n\n## 1.1.0 (2026-11-09)\n\n${DRAFT_MARKER}\n\n- First.\n- Second.\n\n<details><summary>All 2 changes since 1.0.0</summary>\n\n### More\n\n- First.\n- Second.\n\n</details>\n\n## 1.0.0 (2026-01-01)\n\n- Old.\n`,
     "the next stable drafts its curated notes from every beta's fragments, with the full list under them");
   // Curation is the default path: the draft can't ship until someone rewrites it and drops the marker.
   await writeFile(join(dir, "package.json"), JSON.stringify({ version: "1.1.0", files: ["CHANGELOG.md"] }));
@@ -502,7 +502,9 @@ test("the notes feed: every stable version's curated notes up to the installed o
   assert.deepEqual(feed.map(n => n.version), ["2.4.2", "2.4.1", "2.4.0", "2.0.0"]);
   assert.deepEqual(feed.map(n => n.installed), [true, false, false, false], "one Installed pill, on the installed version");
   assert.deepEqual(feed.map(n => n.date), ["2026-11-26", "2026-11-25", "2026-11-24", "2026-11-11"], "each version keeps its date");
-  assert.ok(!JSON.stringify(feed).includes("stays on GitHub"), "the collapsed full changelog stays on the GitHub release pages");
+  // The full list is never part of the curated notes; it rides along as `full`, opened in place by "See all N changes".
+  assert.ok(!JSON.stringify(feed.map(n => ({ items: n.items, blocks: n.blocks }))).includes("stays on GitHub"), "the full list stays out of the curated notes");
+  assert.ok(feed.some(n => n.full?.some(e => e.text.includes("stays on GitHub"))), "the full list is the version's `full`");
   assert.equal(feed[0]!.blocks?.[0]?.text, "A shorter plugin page.", "the intro line is the version's first paragraph");
 });
 
