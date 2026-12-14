@@ -13,18 +13,18 @@ A Pull requests page, GitLab merge requests, and one Home for all your Paseo hos
 - **The Overseer is now the Assistant.** It has a message for your day and can connect your tools for you. Compass is now Sources.
 - **Filter to one project or host** from Display or a row's menu, star a workspace as important, filter Home to what's ready to archive, and see what Follow-up spends on models. Plus many smaller fixes.
 
-![The Pull requests page: PRs in sections by what each needs from you, Approve and Merge on the rows, and one PR's description and conversation open beside the list](https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/2a9a67eded8a70d8e2f437945f4962270d1d814c/docs/screenshots/follow-up-notes-280-prs.png#1440x900)
+![The Pull requests page: PRs in sections by what each needs from you, and a GitLab merge request open beside the GitHub pull requests, with a comment on its description and a box drawn on its image waiting to be sent as one review](https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/0cd8abbbafa87ff6a77a71246b6be6f743bc9f8c/docs/screenshots/follow-up-notes-280-gitlab.png#900x563)
 
-![A review on the Pull requests page: two comments quoted from the description, a summary, and Approve picked before Submit](https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/0cd8abbbafa87ff6a77a71246b6be6f743bc9f8c/docs/screenshots/follow-up-notes-280-review.png#900x563)
+![Paseo's sidebar with Follow-up's four rows on top: Follow-up with its gear, Catch up with a count, Dispatch with its key, and Pull requests, then your workspaces](https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/7359d1fb38ffd844b8fff8170e3fdd9e5fbd39ba/docs/screenshots/follow-up-notes-280-sidebar.png#320x385)
 
-![A GitLab merge request open beside GitHub pull requests, with a comment on its description and a box drawn on its image waiting to be sent as one review](https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/0cd8abbbafa87ff6a77a71246b6be6f743bc9f8c/docs/screenshots/follow-up-notes-280-gitlab.png#900x563)
+Follow-up adds four rows to Paseo's sidebar: Follow-up (Home), Catch up (what needs you, one card at a time), Dispatch (start new work) and Pull requests. You can turn any of them off in the setup, or later in Settings → Chats & display → In the sidebar.
 
 <details><summary>Full changelog since 2.7.5</summary>
 
 ### The Pull requests page
 
 - A Pull requests page: every open PR you're on, in sections by what each needs from you, with its description beside the list.
-- The sidebar has a Pull requests row, and PR stats moved under the page's header; turn either off in Settings → Following.
+- The sidebar has a Pull requests row, and PR stats moved under the page's header.
 - Approve, merge, turn on auto-merge or add reviewers from a row or for several at once, even for PRs no workspace tracks.
 - Auto-merge, Ready for review, Mark as draft and Add reviewers show a toast with Undo for 8 seconds; Merge and Approve can't be taken back, so they have none.
 - Add reviewers asks in one click and says who: your saved reviewers, else the people last asked on that repository. Add them to every PR in No reviewers yet, or a selection, at once.
@@ -83,7 +83,7 @@ A Pull requests page, GitLab merge requests, and one Home for all your Paseo hos
 - Home's Add reviewers names the same people as the Pull requests page, including people last asked on that repository. Triage access can add reviewers; read-only rows no longer offer it.
 - The workspace you're in is easy to find in the sidebar and on Home: its row has a bar on its left edge, stays shown in folded groups and filters, and when scrolled away a marker with its name jumps back to it.
 - Catch up can have its own row in the sidebar, carrying the Needs-you count.
-- Settings → Chats & display → In the sidebar switches each of Follow-up's sidebar rows (Follow-up, Catch up, Dispatch) on or off, beside a live picture of your sidebar.
+- Settings → Chats & display → In the sidebar switches each of Follow-up's sidebar rows (Follow-up, Catch up, Dispatch, Pull requests) on or off, beside a live picture of your sidebar.
 - Paseo's Settings → Sidebar lists those rows as "Follow-up: Catch up" and "Follow-up: Dispatch".
 - Dispatch has one icon everywhere it shows, so the plain + is Paseo's New workspace alone. Follow-up's sidebar row has a gear that opens Settings in one click.
 - Display › Show › Branch, Project and Labels show on wide Home rows too, on a line under the row. Under Grouping › Project rows no longer repeat their project.
