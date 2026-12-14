@@ -64,7 +64,7 @@ test("setup-does-it-in-place: Done keeps Dispatch, Assistant and Sources, and no
   for (const kept of ["NEW_NAME", '"Assistant"', '"Sources"']) assert.match(more, new RegExp(kept));
   assert.doesNotMatch(more, /Send to Paseo|as your sidebar|SidebarPicture/);
   // Done names Send to Paseo only as a fact, once it works.
-  assert.match(onboarding, /send\.data\?\.state === "working" \? \[\{ icon: "Chrome"/);
+  assert.match(onboarding, /send\.data\?\.state === "working" \? \[\{ icon: "Globe"/);
 });
 
 test("setup-does-it-in-place: invariant 451 is in AGENTS.md", () => {
