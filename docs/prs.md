@@ -617,7 +617,7 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   on (invariant 328; off, it shows its status as before), keyed by the PR's head and newest thread
   (`subjectOfWorkspacePr`, `shared/pr-subject.ts`), the same read, cache and budget as the pane's. A GitLab merge
   request shows its description only, as in the pane.
-- **PR links: a preview on hover, the page on a press** (invariants 461, 462; `shared/pr-link.ts`, `client/pr-link.tsx`).
+- **PR links: a preview on hover, the page on a press** (invariants 461, 462; `shared/pr-link.ts`, `client/pr-link.tsx`, `client/pr-link-seam.tsx`).
   Every PR link in Follow-up goes through one wrapper: RichText's links (a PR URL, `owner/repo#N`, a tracked "#N"),
   Needs you's icon link and Open #N, a row's PR chip, a brief's links and Open PR, a workspace's PR resource lines and
   PR statistics' rows. Resting on one (or focusing it) opens a popover with the PR as this page shows it: repository and
@@ -629,7 +629,10 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   is in. The description's one request also carries the PR's title, state and list row (`ROW_FIELDS`, `rowNode`,
   `PrDetail.pr`), still 1 point. The loading body's reserved row shows the forge button after 3 s, or at once on a
   failed read. Cmd/Ctrl/Shift-click and the middle button open the browser. On touch, a tap is the press and a
-  long-press opens the preview as a sheet. Feature off: links open the browser as before and nothing previews.
+  long-press opens the preview as a sheet (on a phone browser through the link's own touch events, since a web Text has
+  no long-press, and the click after it is swallowed). The popover takes the link's font (it portals outside the app's
+  root) and hands focus back after a hover open without scrolling. `client/pr-link-seam.tsx` is how kit, RichText and
+  KeyboardRoom reach it without an import cycle (invariant 357). Feature off: links open the browser as before and nothing previews.
 - **Reviews on the description** (invariants 384, 385; `shared/pr-review.ts`, `server/pr-review.ts`,
   `client/pr-review.tsx`): on a GitHub PR, select text in the description (the pane and the workspace PR sheet, one
   `PrDetailBody`) and a **Comment** button shows at the end of the selection; `C` does the same. The composer opens under

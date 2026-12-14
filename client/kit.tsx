@@ -5,7 +5,7 @@ import { Pressable, Text } from "./text";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { type PluginSvgIcon } from "@getpaseo/plugin/client";
 import { PressScale, Spinner } from "./motion";
-import { usePrLink } from "./pr-link";
+import { usePrLinkSeam } from "./pr-link-seam";
 import { disabledPrimary, isLight, raised, tint, withAlpha, type Colors, type Theme } from "./theme";
 import { FoldButton, PANEL_FOLDS, useFold, type PanelFold } from "./fold";
 import { HintBubble, HintIcon, useHint } from "./hint";
@@ -261,7 +261,7 @@ export function PrLinkButton({ link, theme, compact = false }: { link: { url: st
   const tip = useRef<View | null>(null);
   const open = useOpenLink();
   // Hover previews the PR, a press opens its page in Pull requests (invariants 461, 462); the title would cover the preview.
-  const pr = usePrLink(link.url, tip, () => open(link.url));
+  const pr = usePrLinkSeam(link.url, tip, () => open(link.url));
   useEffect(() => { if (Platform.OS === "web" && !pr) (tip.current as unknown as { setAttribute?: (k: string, v: string) => void } | null)?.setAttribute?.("title", `Open ${link.ref}`); }, [link.number, !pr]);
   return <View ref={tip}><PressScale accessibilityRole="link" accessibilityLabel={link.label} accessibilityHint={pr ? "Opens it in Pull requests; hover to preview" : "Opens in your browser"} hitSlop={compact ? 0 : 6}
     {...(Platform.OS === "web" ? { href: link.url, hrefAttrs: { target: "_blank", rel: "noopener noreferrer" } } as object : {})}
