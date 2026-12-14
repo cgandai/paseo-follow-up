@@ -5329,7 +5329,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `shared/row-badges.ts`: muted while it waits only for the main agent's own turn, amber otherwise, the why in its
    tooltip). Never a silent hold. 2026-12-14 live: a 5-PR stack's restack sat queued 18 minutes with the main agent
    idle and Auto-send on, behind the hour's pace (seven Auto-sends in the hour before), and nothing on the PR row or
-   the sidebar said so. Guarded by `tests/restack-at-once.test.ts`, `tests/status-invariants.test.ts` and `INVARIANTS`.
+   the sidebar said so. Guarded by `tests/restack-at-once.test.ts`, `tests/status-invariants.test.ts` and `INVARIANTS`;
+   renders: `scripts/screenshots.mjs --only restack-waiting`.
 
 ## Bugs
 
