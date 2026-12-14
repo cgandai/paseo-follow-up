@@ -1983,7 +1983,9 @@ export default function contribute(server: PluginServerContext) {
     installerAlive,
     spawn: async job => {
       if (await installerAlive()) return false;
-      await startWatchdog({ ...job, pluginId: (await selfInstall()).id ?? PLUGIN_ID }, job.to);
+      // A registry install switches to npm (invariant 468): the installer needs the package and where its settings live.
+      const switching = job.registry !== undefined ? { packageName: "paseo-follow-up", settingsRoot: join(paseoHome, "plugin-settings") } : {};
+      await startWatchdog({ ...job, ...switching, pluginId: (await selfInstall()).id ?? PLUGIN_ID }, job.to);
       return true;
     },
     log: message => console.warn(message),
