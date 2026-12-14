@@ -56,6 +56,7 @@ import { registerOpenOverseer } from "./client/source-setup";
 import { clientDropRpc, clientTimeZoneRpc, setOnboardingRpc } from "./shared/contracts";
 import { setDropSender } from "./client/drop-report";
 import { createSettings } from "./client/settings-screens";
+import { registerSettingsCopy } from "./client/settings-host";
 import type { SettingsCategory } from "./shared/settings-nav";
 import { openReportSheet, ReportSheetHost, setReportFallback } from "./client/report-issue";
 import { openRename, RenameHost } from "./client/rename";
@@ -136,7 +137,7 @@ export default function contribute(host: PluginClientContext) {
   setReportError((message, at) => openReportSheet({ kind: "bug", error: message, at }));
   // Every navigable surface registers the host's browser for loopback links (client/open-link.ts).
   const reportHost = (props: PluginSurfaceProps | PluginWorkspacePanelProps) => <><KeptHost id={props.host?.id} /><LinkBrowser navigation={props.navigation} serverId={props.host?.id} /><ReportSheetHost theme={props.theme} layout={props.layout} openAgent={props.navigation ? agentId => props.navigation!.openAgent({ agentId }) : undefined} /><RenameHost theme={props.theme} compact={props.layout.compact} /></>;
-  const Settings = (props: PluginSurfaceProps & { category?: SettingsCategory }) => <KeyboardRoom compact={props.layout.compact}><FollowSettings {...props} openUsage={() => openUsage()} openSetup={openSetup} openReport={() => openReportSheet()} openSettings={category => openSettings(category)} />{reportHost(props)}</KeyboardRoom>;
+  const Settings = (props: PluginSurfaceProps & { category?: SettingsCategory }) => <KeyboardRoom compact={props.layout.compact}><FollowSettings {...props} openUsage={() => openUsage()} openSetup={openSetup} openReport={() => openReportSheet()} openSettings={category => openSettings(category)} settingsCopy={settingsCopy.key} />{reportHost(props)}</KeyboardRoom>;
   // Paseo 0.16: one settings screen per category (its own tabs); 0.15: one screen with Follow-up's tabs (client/settings-screens.ts).
   const settings = createSettings(client, Settings);
   const openSettings = settings.open;
@@ -176,6 +177,9 @@ export default function contribute(host: PluginClientContext) {
   const enterNew = (openScreen: (t: { screenId: string; params?: Record<string, string> }) => void) => openNew({}, { navigate: r => openScreen(homeWithNew(r)) });
   const openNewAnywhere = () => { if (newShowing()) { closeNew(); return; } enterNew(t => client.openScreen(t)); };
   const sources = { inbox, live: store, paseo: paseoWorkspaces, extras };
+  // settings-name-their-host (invariant 453): with two hosts or more, each settings screen names its host and links
+  // to the others' settings, which each host's own copy opens (client/settings-host.tsx).
+  const settingsCopy = registerSettingsCopy({ workspaceIds: () => sources.paseo.all().map(w => w.id), subscribe: sources.paseo.subscribe, knownHost: notedHost, open: category => openSettings(category) });
   const offActivity = extras.onActivity(() => { inbox.nudge(); store.nudge(); });
   // "Sign off & next" from a pill or ⌘K: the screen relays it to the host's navigation.
   const openNext = (from: string | null) => client.openScreen({ screenId: OVERVIEW, params: { next: newOneShot(), ...(from ? { from } : {}) } });
@@ -223,7 +227,7 @@ export default function contribute(host: PluginClientContext) {
     client.addScreen({ id: CARD_SCREEN, title: params => { const w = store.get(params.workspaceId ?? ""); return (w && "shownCards" in w ? w.shownCards?.find(x => x.id === params.card)?.title : null) ?? "Follow-up"; }, Component: CardLarge }),
     () => bindOpenLarge(null),
     ...LEGACY_SETTINGS_SCREENS.map(id => client.addScreen({ id, title: "Follow-up settings", Component: Settings })),
-    settings.remove,
+    settings.remove, settingsCopy.remove,
     client.addWorkspacePanel({ id: PANEL, title: "Follow-up side panel", icon: FOLLOW_UP_ICON, locations: ["explorer", "workspace"], Component: Panel }),
     client.addWorkspacePanel({ id: VIEW, title: "Follow-up", icon: FOLLOW_UP_ICON, locations: ["workspace"], Component: ViewTab }),
     client.addCommandCenterItem({ id: "open-follow-up", title: "Follow-up: open for this workspace", icon: FOLLOW_UP_ICON, keywords: ["PR", "stack", "repairs", "done", "archive", "expand", "full screen", "larger view"], context: "workspace", onSelect({ openPanel }) { openPanel(VIEW, { location: "workspace" }); } }),

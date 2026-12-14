@@ -137,6 +137,13 @@
   fixes), Pull requests (how they ship, reviewer lists, the PR page, stats; its id stays `reviewers`, so older links
   land there), Agents (With your agents: the question mode, the nudge, trust bypass, Wait for background jobs; then
   Follow-up's own agents and What Follow-up used), New work, Chats & display, Sources.
+- **Settings name their host** (invariant 453, `settings-name-their-host`). Settings are per host: each host's copy of
+  Follow-up keeps its own, and Paseo opens them under Settings → Hosts → <host> → Plugins. When two hosts or more on
+  the page have Follow-up, every settings screen starts with "Settings for <host>" and a link per other host ("Open
+  settings for laptop", "(offline)" when Paseo can't reach it) that opens that host's settings on the same category,
+  through that host's own copy (`client/settings-host.tsx`: every copy registers on `globalThis` with its workspace
+  ids and its `open`; `followUpHosts` in `shared/settings-hosts.ts` places them). One host draws nothing. No sync:
+  changing a setting on one host never changes another's.
 - **The settings screen.** `client/settings.tsx` (categories), `client/settings-shell.tsx` (collapsible blocks) and
   `shared/settings-nav.ts` (categories, summaries, saved view state). `client/settings-screens.ts` registers them
   with Paseo (`settings-link-lands-on-its-category`):
