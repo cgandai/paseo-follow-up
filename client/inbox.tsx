@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { takeOneShot } from "./one-shot";
 import { View } from "react-native";
 import { Text } from "./text";
 import type { PluginClientContext } from "@getpaseo/plugin/client";
@@ -128,14 +129,13 @@ export function nextTarget(store: InboxStore, from: string | null, archived?: Re
  * created-workspace card "open this workspace" (`openWorkspace`, which lands on that workspace's Follow-up panel).
  */
 export function useNextRelay(store: InboxStore, params: Record<string, string>, openAgent: ((row: InboxRow) => void) | undefined, openWorkspace?: (workspaceId: string) => void, archived?: () => ReadonlySet<string>, keep?: (r: InboxRow) => boolean) {
-  const done = useRef<string | null>(null);
   const ready = useInbox(store, () => !!store.data());
   useEffect(() => {
     const token = params.next;
-    if (!token || done.current === token) return;
-    if (params.openWorkspace) { if (!openWorkspace) return; done.current = token; openWorkspace(params.openWorkspace); return; }
-    if (!openAgent || !ready) return;
-    done.current = token;
+    if (!token) return;
+    // One-shot (invariant 452): taken once per page, so Home mounted again with this route never relays it again.
+    if (params.openWorkspace) { if (!openWorkspace || !takeOneShot("next", token)) return; openWorkspace(params.openWorkspace); return; }
+    if (!openAgent || !ready || !takeOneShot("next", token)) return;
     if (params.open) { openAgent({ agentId: params.open } as InboxRow); return; }
     // Display's filters (shared/filters.ts): "& next" stays inside them.
     const target = nextTarget(store, params.from ?? null, archived?.(), keep);
