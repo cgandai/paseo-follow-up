@@ -35,8 +35,8 @@ stop.
      at most 6 bullets; a minor may add up to 3 screenshots (image lines, not counted toward its characters).
    - **A stable version or an rc is curated.** `npm run release:notes <version>` (`scripts/release-notes.mjs`)
      writes a DRAFT section: the fragments as starting material under a `<!-- DRAFT … -->` line, then a generated
-     "Full changelog since <last stable>" in a collapsed `<details>` block (every fragment, deduplicated and grouped by
-     area), and deletes the fragments. Rewrite the draft into a short section grouped by what a user gets, lead with
+     "All N changes since <last stable>" in a collapsed `<details>` block (every fragment, deduplicated and grouped by
+     area; N counted by the script, never typed, invariant 459), and deletes the fragments. Rewrite the draft into a short section grouped by what a user gets, lead with
      what matters, cut internal fixes, and delete the DRAFT line. `check:notes` (in `verify`, so in the publish
      workflow too) fails while the line is there. A curated section can use `###` headings, paragraphs, images and
      a `---` rule; What's new shows them as written, the first paragraph as the intro and what follows the rule (the
