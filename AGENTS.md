@@ -5329,6 +5329,38 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    release", and "Maybe add a toggle to open the full ones straight in the UI popup?". Guarded by
    `tests/notes-full-list.test.ts` (the parser, the label rule, every counted summary in CHANGELOG.md against the
    parsed list, and the script's count).
+463. **A merged parent restacks at once, and a held send says since when** (`a-merged-parent-restacks-at-once`,
+   `a-held-send-says-since-when`). A restack (the PR's own parent merged) goes out once its settle minute passes and the
+   main agent is free: Auto-send's hourly pace (invariant 203) and the turns at once (invariant 133) count it but never
+   hold it (`paceExempt`, `shared/send-decision.ts`; the engine sets no `paced` or `limit` for it), because the
+   developer's merge started it, like a click, and the rest of the stack can't merge until it's done. Later merges fold
+   into the one queued message (its settle clock stays at the first), so a cascade of merges is one restack message
+   naming the newest parent. A stack stays read for merges after an agent's `wait_for_checks` ends: an open, settled
+   parent is read every `POLL_IDLE_MS` without a watch. Any message queued to go out on its own that is past its settle
+   minute and still waits, for any reason, says what, since when and why: Home's Sending row and the agent tools
+   (`Sending.since`, "1 repair waiting since 16:09 · why"), the PR row in the stack ladder ("Restack waiting since
+   16:09 · why", `QueuedFix.since`, `queuedWords`) and Paseo's sidebar row (the Waiting badge, `waitingBadge`,
+   `shared/row-badges.ts`: muted while it waits only for the main agent's own turn, amber otherwise, the why in its
+   tooltip). Never a silent hold. 2026-12-14 live: a 5-PR stack's restack sat queued 18 minutes with the main agent
+   idle and Auto-send on, behind the hour's pace (seven Auto-sends in the hour before), and nothing on the PR row or
+   the sidebar said so. Guarded by `tests/restack-at-once.test.ts`, `tests/status-invariants.test.ts` and `INVARIANTS`;
+   renders: `scripts/screenshots.mjs --only restack-waiting`.
+
+468. **A registry install updates from npm** (`registry-installs-update-from-npm`). An install from Paseo's plugin list
+   gets what an npm install gets: checks, Install automatically, Tell me, the Beta channel and rollback, from npm
+   (`selfUpdates`, `shared/updates.ts`; `updatable`, `server/updater.ts`). Paseo moves a registry install only to the
+   list's reviewed pin and refuses any other target, so the installer switches it to npm under the same id
+   (`run` with `job.registry`, `server/update-watchdog.mjs`): plugin settings saved and put back around Paseo's remove,
+   `plugin-data` untouched, the checked integrity confirmed, then probation; any failure puts the registry install back
+   (else the old version from npm). Settings → General says once what the switch means (`sourceLine`). 2026-12-14, the
+   developer: a user who installed from Paseo's plugin list had no Beta channel and read "managed by your checkout";
+   "I want them to be able to have all the features we have." Guarded by `tests/registry-updates.test.ts` and
+   `npm run test:registry-updates` (an isolated daemon: registry install, a beta that fails and goes back to the
+   registry, a stable and a beta that stick, data and settings intact).
+469. **Updates are never hidden** (`updates-never-hidden`). An install Follow-up can't update (a Git checkout, a local
+   folder, a source it can't tell) still shows Settings → General's mode and channel and setup's Updates step, disabled,
+   with one line on why and the command that fixes it (`REINSTALL_COMMAND`, Copy command); no surface says "managed by
+   your checkout" for an install that isn't one. Guarded by `tests/registry-updates.test.ts`.
 
 464. **A report goes where the developer set it** (`report-goes-local-when-set`). Settings → General → Developer names
    where Follow-up's reports go: GitHub issues, or a followed workspace on this host (`reportWorkspaceId`, read on every
@@ -5462,6 +5494,11 @@ Guarded by `npm run check:notes` and `release:notes` (`scripts/release-notes.mjs
     (`![alt](url#WxH)`, pinned to a commit like a major's); they don't count toward the 1200 characters. A patch has
     none. 2026-11-30, the developer on 2.6.0: "screenshots for major UI changes like the new sidebar maybe, maybe also
     an example of the new workspace view with custom panel containing a graph or something cool".
+  - Or a minor by area, when one release carries a lot: an intro sentence, then one short `###` heading per area
+    (at most 9), each with 1 to 5 plain bullets of its best changes, under 4500 characters and up to 6 screenshots
+    placed under the area they show (`MINOR_MAX_*`, `curatedProblems`). Still a summary: the full list stays in
+    `<details>`. 2026-12-14, the developer on 2.8.0's six bullets: "we merged so many PRs and the release notes are
+    pretty small", "I think they should be bigger". A patch keeps the short list.
   - A major: an intro and 3 to 8 headed pillars, with screenshots if they help.
 - **Write for the person using Follow-up.** Name what they can now do or what stopped bothering them, in their words:
   no PR numbers, file names, internal terms (worker, RPC, store), or measurements nobody asked for.

@@ -184,6 +184,38 @@ export const CURATED_MAX_CHARS = 1200;
  * patch carries none. 2026-11-30, the developer on 2.6.0: "screenshots for major UI changes like the new sidebar maybe".
  */
 export const CURATED_MAX_IMAGES = 3;
+/**
+ * A minor may instead be grouped by area: one short `###` heading per area, each with a few plain bullets, and more
+ * pictures. Still a summary, never the full list (that stays in <details>). 2026-12-14, the developer on 2.8.0's six
+ * bullets: "we merged so many PRs and the release notes are pretty small", "I think they should be bigger".
+ */
+export const MINOR_MAX_SECTIONS = 9;
+export const MINOR_MAX_SECTION_BULLETS = 5;
+export const MINOR_MAX_CHARS = 4500;
+export const MINOR_MAX_IMAGES = 6;
+/** What a curated part breaks: [] when it fits its version's shape (a patch's short list, a minor's short list or areas). */
+export function curatedProblems(version, part) {
+  const images = part.filter(l => IMAGE_LINE.test(l)).length, text = part.filter(l => !IMAGE_LINE.test(l));
+  const bullets = text.filter(l => /^[-*]\s/.test(l)).length, chars = text.join(" ").length;
+  const headings = text.filter(l => /^#{3,6}\s/.test(l)).length;
+  const problems = [];
+  if (isMinor(version) && headings) {
+    // Areas: every bullet sits under a heading, a few per heading.
+    const sections = []; let cur = null, loose = 0;
+    for (const l of text) {
+      if (/^#{3,6}\s/.test(l)) sections.push(cur = { name: l.replace(/^#+\s*/, ""), bullets: 0 });
+      else if (/^[-*]\s/.test(l)) cur ? cur.bullets++ : loose++;
+    }
+    if (headings > MINOR_MAX_SECTIONS || chars > MINOR_MAX_CHARS || loose) problems.push(`a minor's notes by area are an intro line and at most ${MINOR_MAX_SECTIONS} headed areas (${MINOR_MAX_CHARS} characters, every bullet under a heading); this one has ${headings} headings, ${chars} characters, ${loose} bullets before the first heading`);
+    for (const sec of sections) if (sec.bullets > MINOR_MAX_SECTION_BULLETS || !sec.bullets) problems.push(`area "${sec.name}" has ${sec.bullets} bullets; an area has 1 to ${MINOR_MAX_SECTION_BULLETS}`);
+    if (images > MINOR_MAX_IMAGES) problems.push(`a minor's notes by area carry at most ${MINOR_MAX_IMAGES} screenshots; this one has ${images}`);
+    return problems;
+  }
+  if (bullets > CURATED_MAX_BULLETS || chars > CURATED_MAX_CHARS || headings) problems.push(`a ${isMinor(version) ? "minor" : "patch"}'s notes are one intro line and at most ${CURATED_MAX_BULLETS} bullets (${CURATED_MAX_CHARS} characters, no headings${isMinor(version) ? ", or areas under ### headings" : ""}); this one has ${bullets} bullets, ${chars} characters, ${headings} headings`);
+  const maxImages = isMinor(version) ? CURATED_MAX_IMAGES : 0;
+  if (images > maxImages) problems.push(isMinor(version) ? `a minor's notes carry at most ${CURATED_MAX_IMAGES} screenshots; this one has ${images}` : `a patch's notes carry no screenshots; this one has ${images}`);
+  return problems;
+}
 const IMAGE_LINE = /^\s*!\[[^\]]*\]\(\s*\S+?\s*\)\s*$/;
 export const isMinor = version => /^\d+\.\d+\.0$/.test(version) && !isMajor(version);
 export const isMajor = version => /^\d+\.0\.0$/.test(version);
@@ -267,12 +299,7 @@ async function check() {
   for (const v of seen) for (const l of curatedPart(changelog, v)) if (handChangelogLink(l)) problems.push(`CHANGELOG.md ${v}: drop the hand-written full changelog line; What's new links every version's full changelog itself (invariant 313): ${l.trim()}`);
   for (const v of seen) {
     if (isPrerelease(v) || isMajor(v) || draftIn(changelog, v)) continue;
-    const part = curatedPart(changelog, v);
-    const images = part.filter(l => IMAGE_LINE.test(l)).length, text = part.filter(l => !IMAGE_LINE.test(l));
-    const bullets = text.filter(l => /^[-*]\s/.test(l)).length, chars = text.join(" ").length, headings = text.filter(l => /^#{3,6}\s/.test(l)).length;
-    if (bullets > CURATED_MAX_BULLETS || chars > CURATED_MAX_CHARS || headings) problems.push(`CHANGELOG.md ${v}: a minor or patch's notes are one intro line and at most ${CURATED_MAX_BULLETS} bullets (${CURATED_MAX_CHARS} characters, no headings); this one has ${bullets} bullets, ${chars} characters, ${headings} headings. See AGENTS.md, "Release notes".`);
-    const maxImages = isMinor(v) ? CURATED_MAX_IMAGES : 0;
-    if (images > maxImages) problems.push(`CHANGELOG.md ${v}: ${isMinor(v) ? `a minor's notes carry at most ${CURATED_MAX_IMAGES} screenshots` : "a patch's notes carry no screenshots"}; this one has ${images}. See AGENTS.md, "Release notes".`);
+    for (const p of curatedProblems(v, curatedPart(changelog, v))) problems.push(`CHANGELOG.md ${v}: ${p}. See AGENTS.md, "Release notes".`);
   }
   // A counted summary says what its list holds (`recount`): N is never typed by hand.
   for (const f of recount(changelog).fixed) problems.push(`CHANGELOG.md ${f.split(":")[0]}: its full list's summary says ${f.split(": ")[1].split(" -> ")[0]} changes but the list holds ${f.split(" -> ")[1]}. Run node scripts/release-notes.mjs --fix-counts.`);
