@@ -7,6 +7,8 @@
 import { createContext, forwardRef, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Keyboard, Platform, View, type KeyboardEvent, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollView as NativeScrollView, type ScrollViewProps, type StyleProp, type ViewStyle } from "react-native";
 import { ScrollView as HostScrollView } from "@getpaseo/plugin/client/ui";
+import { PrLinkTheme } from "./pr-link";
+import type { Theme } from "./theme";
 import { KEYBOARD_MIN, keyboardOverlap, revealFocused, revealPlan, roomOverlap, type DockNode } from "./dock";
 
 /** The keyboard: whether it is up, and its top edge in window coordinates (null when down or not over the page). */
@@ -88,7 +90,8 @@ export const useFieldRoom = () => ({ room: useContext(RoomContext), scroll: useC
  * view. Rooms nest: a field reports to the nearest, and an inner room under an outer one that already stopped finds
  * nothing covered. `compact` turns it on for the web; native always is.
  */
-export function KeyboardRoom({ compact, style, children }: { compact: boolean; style?: StyleProp<ViewStyle>; children: ReactNode }) {
+export function KeyboardRoom({ compact, style, theme, children }: { compact: boolean; style?: StyleProp<ViewStyle>; children: ReactNode;
+  /** The surface's theme, for what a link inside draws on its own (a PR link's preview, client/pr-link.tsx). */ theme?: Theme }) {
   const kb = useKeyboard(compact);
   const frame = useRef<View | null>(null);
   const [bottom, setBottom] = useState<number | null>(null);
@@ -128,7 +131,7 @@ export function KeyboardRoom({ compact, style, children }: { compact: boolean; s
   const onLayout = useCallback((_e: LayoutChangeEvent) => { if (kb.up) measure(); }, [kb.up, measure]);
   return <RoomContext.Provider value={room}>
     <View ref={frame} onLayout={onLayout} style={[{ flexGrow: 1, flexShrink: 1 }, style, overlap ? { paddingBottom: overlap } : null]}>
-      <View style={[{ flexGrow: 1, flexShrink: 1 }, lift ? { transform: [{ translateY: -lift }] } : null]}>{children}</View>
+      <View style={[{ flexGrow: 1, flexShrink: 1 }, lift ? { transform: [{ translateY: -lift }] } : null]}><PrLinkTheme theme={theme}>{children}</PrLinkTheme></View>
     </View>
   </RoomContext.Provider>;
 }

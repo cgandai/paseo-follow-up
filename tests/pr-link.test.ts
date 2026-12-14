@@ -2,7 +2,7 @@
 // press on it goes. Invented repositories and numbers.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { browserTarget, fallbackShown, FALLBACK_MS, linkPressGoes, prLinkOf } from "../shared/pr-link";
+import { browserTarget, fallbackShown, FALLBACK_MS, linkPressGoes, prLinkOf, previewPlace, PREVIEW_W } from "../shared/pr-link";
 
 test("a link names a PR on GitHub, Graphite and GitLab, and nothing else", () => {
   assert.deepEqual(prLinkOf("https://github.com/acme/garden/pull/418"), { key: "acme/garden#418", repo: "acme/garden", number: 418, url: "https://github.com/acme/garden/pull/418" });
@@ -31,4 +31,16 @@ test("Open on … follows the workspace's workflow, then the link pressed", () =
   assert.equal(browserTarget({ repo: "acme/garden", number: 4, url: "https://app.graphite.com/github/pr/acme/garden/4" }, null).site, "Graphite");
   assert.equal(browserTarget({ repo: "acme/garden", number: 4, url: "https://app.graphite.com/github/pr/acme/garden/4" }, "github").site, "GitHub");
   assert.equal(browserTarget({ repo: "gitlab.example.com/tools/app", number: 4 }, "graphite").site, "GitLab");
+});
+
+test("the preview fits the window: under the link, flipped above near the bottom edge, capped to its side's room", () => {
+
+  const view = { width: 1440, height: 900 };
+  const under = previewPlace({ left: 300, top: 100, bottom: 118 }, view);
+  assert.equal(under.above, false); assert.equal(under.top, 124); assert.equal(under.width, PREVIEW_W); assert.equal(under.left, 300);
+  const flip = previewPlace({ left: 1300, top: 820, bottom: 838 }, view);
+  assert.equal(flip.above, true); assert.equal(flip.bottom, 900 - 820 + 6); assert.equal(flip.left, 1440 - PREVIEW_W - 8, "held inside the window");
+  assert.ok(flip.maxHeight <= 820 - 14);
+  const phoneish = previewPlace({ left: 10, top: 400, bottom: 418 }, { width: 390, height: 844 });
+  assert.equal(phoneish.width, 374); assert.ok(phoneish.maxHeight <= 844 - 418 - 14);
 });
