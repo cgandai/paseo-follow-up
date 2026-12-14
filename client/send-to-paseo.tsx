@@ -3,7 +3,7 @@ import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, copyText, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { sendToPaseoRpc, setUpSendToPaseoRpc } from "../shared/contracts";
-import { PAIRING_STEPS, SEND_TO_PASEO_COMMAND, SEND_TO_PASEO_EXTENSION_URL, SEND_TO_PASEO_IMAGE, SEND_TO_PASEO_PITCH, SEND_TO_PASEO_REPO_URL, sendToPaseoLine, sendToPaseoSteps, type SendToPaseoView, type StepMark } from "../shared/send-to-paseo";
+import { PAIRING_STEPS, SEND_TO_PASEO_COMMAND, SEND_TO_PASEO_EXTENSION_URL, SEND_TO_PASEO_IMAGE, SEND_TO_PASEO_PITCH, SEND_TO_PASEO_REPO_URL, sendToPaseoLine, sendToPaseoNext, sendToPaseoSteps, type SendToPaseoView, type StepMark } from "../shared/send-to-paseo";
 import { Button, IconButton, errorText, text, type Theme } from "./kit";
 import { openLink } from "./open-link";
 import { Spinner } from "./motion";
@@ -85,10 +85,11 @@ function Picture({ c, compact }: { c: Colors; compact: boolean }) {
 }
 
 /**
- * The card. `quiet` (Settings): once it works, only the Working line. `picture` off where space is tight. `framed`
+ * The card. `quiet` (Settings): once it works, only the Working line. `picture` off where space is tight. `pitch` off
+ * where the page already says what it is (setup's own page). `framed`
  * draws the panel's own background (setup); Settings passes false and sits in its own card.
  */
-export function SendToPaseoCard({ theme, compact, quiet = false, picture = true }: { theme: Theme; compact: boolean; quiet?: boolean; picture?: boolean }) {
+export function SendToPaseoCard({ theme, compact, quiet = false, picture = true, pitch = true }: { theme: Theme; compact: boolean; quiet?: boolean; picture?: boolean; pitch?: boolean }) {
   const c = theme.colors; const t = text(c, compact); const toast = useToast();
   const state = useSendToPaseo(); const cache = useQueryClient();
   const act = useRpc(setUpSendToPaseoRpc); const read = useRpc(sendToPaseoRpc);
@@ -105,11 +106,12 @@ export function SendToPaseoCard({ theme, compact, quiet = false, picture = true 
     : steps.plugin === "done" ? "Installed and running." : "A small Paseo plugin. It runs the local bridge the extension talks to.";
   return <View style={{ gap: 12 }}>
     {picture && <Picture c={c} compact={compact} />}
-    <Text style={[t.body, { color: c.foreground }]}>{SEND_TO_PASEO_PITCH}</Text>
+    {pitch && <Text style={[t.body, { color: c.foreground }]}>{SEND_TO_PASEO_PITCH}</Text>}
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
       <View style={{ flex: 1 }}><SendToPaseoStatus theme={theme} view={view} busy={again.isPending} /></View>
       {view?.state !== "working" && <Button theme={theme} compact={compact} kind="ghost" icon="RefreshCw" title="Check again" disabled={again.isPending || run.isPending} onPress={() => again.mutate()} />}
     </View>
+    {view && <Text style={[t.meta, { color: c.foreground }]}>{sendToPaseoNext(view)}</Text>}
     {state.error && <Text accessibilityRole="alert" style={[t.meta, { color: c.statusDanger }]}>{errorText(state.error)}</Text>}
     <View style={{ ...raised(c), borderRadius: 10, backgroundColor: c.surface1, overflow: "hidden" }}>
       <Step first theme={theme} compact={compact} n={1} mark={steps.plugin} title="Paseo plugin" line={pluginLine}>

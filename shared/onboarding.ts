@@ -11,11 +11,14 @@ import { GITHUB_ADDS, GITHUB_CLI_URL, GITHUB_LOGIN_COMMAND } from "./github-setu
  */
 
 /**
- * Setup is three pages, each with one job (2.9, `setup-pages-one-job-each`, invariant 435): the welcome page (what
- * Follow-up is and what it adds), Connect (what it needs: GitHub, GitLab, the agent providers) and Choose (what it may
- * do on its own, each with its cost), then the done page. Everything else stays in Settings, with good defaults.
+ * Setup's pages, each with one job (`setup-pages-one-job-each`, invariant 435): the welcome page (what Follow-up is and
+ * what it adds), Connect (what it needs: GitHub, GitLab, the agent providers), Choose (what it may do on its own, each
+ * with its cost), In your sidebar (Follow-up's sidebar rows) and Send to Paseo (the Chrome companion, set up right
+ * there; `setup-does-it-in-place`, invariant 451), then the done page. Everything else stays in Settings.
  */
-export const ONBOARDING_STEPS = ["intro", "connect", "choose"] as const;
+export const ONBOARDING_STEPS = ["intro", "connect", "choose", "sidebar", "send"] as const;
+/** Send to Paseo's page: what moving on without it means (invariant 451). */
+export const SEND_SKIP_LINE = "Not now? Finish without it: nothing is installed, and Settings → Chats & display has it later.";
 export type OnboardingStep = typeof ONBOARDING_STEPS[number];
 /**
  * The steps older setups saved: 2.6's seven and 2.7-2.8's one step ("setup") read as Connect, the first page after the
