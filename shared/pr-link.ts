@@ -49,4 +49,29 @@ export function browserTarget(t: { repo: string; number: number; url?: string | 
 
 /** The Pull requests screen's params for a PR opened from a link: the PR, and that it came from a link (Back's cue). */
 export const PR_FROM_LINK = "link";
-export const linkParams = (key: string, at: number): Record<string, string> => ({ item: key, from: PR_FROM_LINK, n: String(at) });
+export const linkParams = (t: PrLinkTarget, at: number): Record<string, string> => ({ item: t.key, from: PR_FROM_LINK, n: String(at),
+  // How the link's PR ships: a Graphite link was made for a PR that ships there (invariant 23's rule), so Open on … follows it.
+  via: /^https:\/\/app\.graphite\.(com|dev)\//.test(t.url) ? "graphite" : "github" });
+
+/** The preview's width and tallest height: the pane's reading width, never past the window less its margins. */
+export const PREVIEW_W = 640;
+export const PREVIEW_MAX_H = 640;
+/** Below this room under the link (and more above it), the preview opens above. */
+export const PREVIEW_MIN_ROOM = 320;
+const MARGIN = 8;
+const GAP = 6;
+
+/**
+ * Where the preview sits (viewport coordinates): under the link, its left edge on the link's, held inside the window;
+ * above it when the room below is short and there's more above (the flip near the bottom edge). Its height is capped
+ * to the side's room, so it always fits and scrolls inside.
+ */
+export function previewPlace(link: { left: number; top: number; bottom: number }, view: { width: number; height: number }): { left: number; top?: number; bottom?: number; width: number; maxHeight: number; above: boolean } {
+  const width = Math.max(0, Math.min(PREVIEW_W, view.width - 2 * MARGIN));
+  const left = Math.max(MARGIN, Math.min(link.left, view.width - width - MARGIN));
+  const below = view.height - link.bottom - GAP - MARGIN;
+  const over = link.top - GAP - MARGIN;
+  const above = below < PREVIEW_MIN_ROOM && over > below;
+  const maxHeight = Math.max(0, Math.min(PREVIEW_MAX_H, above ? over : below));
+  return above ? { left, bottom: view.height - link.top + GAP, width, maxHeight, above } : { left, top: link.bottom + GAP, width, maxHeight, above };
+}

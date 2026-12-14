@@ -4,6 +4,8 @@ import { Platform, StyleSheet, View, type DimensionValue, type StyleProp, type T
 import { Pressable, Text } from "./text";
 import { copyText, Icon } from "@getpaseo/plugin/client/ui";
 import { linkify, type NumberedPr } from "../shared/links";
+import { prLinkOf } from "../shared/pr-link";
+import { PrLinkText } from "./pr-link";
 import { highlightRuns, type Range } from "../shared/search";
 import { withAlpha, type Colors } from "./theme";
 import { notice } from "./toast-store";
@@ -52,6 +54,8 @@ const textOf = (style: StyleProp<TextStyle>) => splitStyle(style).text;
 
 /** One link: underlined, an anchor on web (Tab reaches it, Enter opens it), opened through Paseo's one link opener. */
 function LinkRun({ url, label, linkColor, open, children }: { url: string; label?: string; linkColor?: string; open: (url: string) => void; children: ReactNode }) {
+  // A PR's link previews it on hover and opens its page (invariants 461, 462): the one PR link wrapper.
+  if (prLinkOf(url)) return <PrLinkText url={url} label={label} linkColor={linkColor} open={open}>{children}</PrLinkText>;
   return <Text accessibilityRole="link" accessibilityLabel={label ?? `Open ${typeof children === "string" ? children : url}`} accessibilityHint="Opens in your browser"
     // Web: an anchor, so Tab reaches it and Enter opens it; the click opens it through Paseo, not this page.
     {...(Platform.OS === "web" ? { href: url, hrefAttrs: { target: "_blank", rel: "noopener noreferrer" } } : {})}

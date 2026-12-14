@@ -556,6 +556,19 @@ export function buildInbox({ prs, logins, now, seen = {}, repo = null, sections:
 }
 
 /**
+ * The row a PR opened from a link draws (invariant 462): the list's own row when the list would show it, else one with
+ * no section action (someone else's PR the developer isn't on, an older merged one), so the pane draws its facts the
+ * same way and offers nothing the server would refuse.
+ */
+export function linkedRow(p: InboxPr, logins: readonly string[], now: number): Row {
+  const key = prKey(p);
+  const built = buildInbox({ prs: [p], logins, now }).rows.get(key);
+  if (built) return built;
+  return { key, pr: p, section: p.state === "MERGED" ? "merging" : "waiting", mine: mineOf(p, logins), stack: null, parent: null, me: logins, preset: null,
+    word: { text: p.state === "MERGED" ? "Merged" : p.draft ? "Draft" : "Open", tone: "muted" }, primary: null, restful: true, unread: false };
+}
+
+/**
  * Rows in a sort. Updated and Waiting longest keep a stack whole and in order (base first), placed by its newest
  * (or oldest) PR; Title and Changes go flat. Merged rows sort by when they merged, newest first.
  */
