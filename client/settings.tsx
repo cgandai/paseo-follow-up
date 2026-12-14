@@ -15,6 +15,7 @@ import { ScrollView } from "./keyboard";
 import { QUESTION_MODES, QUESTION_MODE_RULES, questionPreferences, type QuestionMode } from "../shared/questions";
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { followSettingsRpc, projectSettingsRpc, reportDestinationRpc, setFollowSettingsRpc, setProjectTrackingRpc, setReportDestinationRpc } from "../shared/contracts";
+import { REPORT_HINT, reportHint } from "../shared/report-send";
 import { DEFAULT_MAX_AUTO_SENDS, MAX_AUTO_SENDS_RANGE } from "../shared/send-decision";
 import { Button, Switch, bottomInset, errorText, space, text, type Theme } from "./kit";
 import { autoSendWrites } from "../shared/onboarding";
@@ -277,13 +278,20 @@ function GeneralCategory({ theme, compact, setup, openReport }: { theme: Theme; 
     </SettingsSection>
     {/* Report an issue (docs/report-issue.md): findable where people look for it, next to the version and release notes. */}
     {openReport && <SettingsSection title="Help">
-      <SettingsCard><SettingsAction label="Report an issue" hint={REPORT_HINT} actionLabel="Report" onPress={openReport} /></SettingsCard>
+      <HelpCard openReport={openReport} />
     </SettingsSection>}
     <DeveloperSection />
   </>;
 }
 
 const reportDestinationKey = ["follow-up", "report-destination"] as const;
+/** Help's Report an issue: its hint says where reports go, so local mode never promises a GitHub issue (invariant 464). */
+function HelpCard({ openReport }: { openReport: () => void }) {
+  const read = useRpc(reportDestinationRpc);
+  const v = useQuery({ queryKey: reportDestinationKey, queryFn: () => read({}) }).data;
+  const to = v?.workspaceId && v.available ? v.title : null;
+  return <SettingsCard><SettingsAction label="Report an issue" hint={!to ? REPORT_HINT : reportHint(to)} actionLabel="Report" onPress={openReport} /></SettingsCard>;
+}
 const GITHUB = "github";
 /**
  * General → Developer (invariant 464): where Follow-up's reports go. GitHub issues by default; a followed workspace on
@@ -359,7 +367,6 @@ function useSummaries(): Partial<Record<SettingsCategory, string | null>> {
 const REVIEWERS_INFO = "Who Add reviewers asks on a PR: a list per repository, or the default for every repository without one. A login is a GitHub user (octocat) or a team (org/team). Teammates each keep their own lists.";
 
 /** Settings → General → Help → Report an issue. */
-export const REPORT_HINT = "Or an idea or feedback. An agent writes it up and shows you the issue before filing it.";
 
 export function FollowSettings({ theme, layout, host, openSetup, openReport, openSettings, openUsage, settingsCopy, category: only }: PluginSurfaceProps & { openSetup?: (resume?: boolean) => void; openReport?: () => void; openSettings?: (category: SettingsCategory) => void; openUsage?: () => void;
   /** This copy's key in the settings registry (client/settings-host.tsx): names the host with two hosts or more. */
