@@ -539,9 +539,11 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   invariant 430), and on a box too narrow for its columns or their heads (`tableFits`) each row
   stacks as "head cell" lines, never a sideways scroll; a task item shows a read-only box (checked or not); a
   `<details>` is a fold, its summary line with a chevron, closed unless the tag says `open`. Every other surface that
-  reads Markdown (chat, Home, briefs) gets the same. Images GitHub
-  signed load through `follow.pr-image` as data URLs (`SIGNED_HOSTS`, at most 5 MB, image bytes; `IMAGES_MAX` a
-  description); any other image is a link chip (invariant 185). Files come in a later release.
+  reads Markdown (chat, Home, briefs) gets the same. Every image in
+  the description, the sent reviews and the thread comments loads through `follow.pr-image` as a data URL and is drawn
+  fitted to the column (invariant 443, `server/pr-images.ts`): GitHub's signed attachments, its camo proxy for any other
+  host, other https hosts a read paired (public addresses only) and GitLab uploads (invariant 411); at most 5 MB, image
+  bytes, `IMAGES_MAX` a PR. One that can't be read is a link chip (invariant 185). Files come in a later release.
 - **Facts** (invariant 376): beside the description on a wide pane (720 px and over), a 280 px column: Status (the
   merge words and Merge when ready, on the developer's own PR, or someone else's only while it is on so it can be
   turned off: `mergeWhenReadyShown`), Checks (a pass/fail/running bar, the failed by name, View all: up to 100 checks in

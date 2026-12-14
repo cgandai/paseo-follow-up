@@ -186,7 +186,7 @@ still controls focus. `tests/move-testids.test.ts` pins the strings, every rende
 | `client/scroll-allowlist.ts` | The React Native ScrollView/FlatList imports allowed to stay native, each with why it never renders inside a host sheet or popover; every other scroll view is the kit's (invariant `sheet-content-scrolls-with-the-sheet`, `tests/sheet-scroll.test.ts`). |
 | `client/kit.tsx`, `client/motion.tsx`, `shared/motion.ts`, `client/theme.ts`, `client/keys.ts` | The type scale, motion (and the first-render reduced-motion read), theme helpers and query keys. |
 | `client/rich-text.tsx`, `shared/links.ts`, `shared/markdown.ts` | The one renderer for agent-written text, the linkifier behind it, and its Markdown parser. |
-| `client/text-image.tsx` | An image in agent text ([Images in agent text](#images-in-agent-text)): `TextImage` (a thumbnail, or the chip) and `ImageChip`. |
+| `client/text-image.tsx` | An image in agent text ([Images in agent text](#images-in-agent-text)): `TextImage` (a thumbnail, or the chip) and `ImageChip`; inside `PrImagesContext` (the PR pane) an image draws from the daemon's data URL, fitted to the column (`fitSize`, invariant 443). |
 | `client/text.tsx`, `client/text-rules.ts` | Follow-up's own `Text` and `Pressable`: text is selectable on web and desktop, except a control's label (a Pressable with a button, link, tab or option role). Surfaces never import react-native's. |
 | `client/toasts.tsx`, `client/toast-store.ts`, `client/pending-answers.ts` | The toast host, `runAction` for quick actions, and answers kept until the server has them. |
 

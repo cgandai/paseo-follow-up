@@ -76,7 +76,7 @@ test("pr-threads-ride-the-description-read: past 50 threads pages on ask, never 
   const page = await inbox.threadsPage(KEY, "CUR1");
   assert.equal(calls.length, 2);
   assert.equal(calls[1]!.variables.after, "CUR1");
-  assert.doesNotMatch(calls[1]!.query, /bodyHTML/, "a page reads threads only");
+  assert.doesNotMatch(calls[1]!.query, /\{ body bodyHTML headRefOid|files\(/, "a page reads threads only (their comments' words and images, invariant 443), never the description or files");
   assert.deepEqual(page.threads.map(t => t.id), ["PRRT_page2"]);
 });
 

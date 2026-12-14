@@ -24,7 +24,7 @@
 // Paseo CLI 0.15 or later on PATH (some groups need 0.16 or 0.17; harness-slot selects the CLI).
 import { execFile, execFileSync } from "node:child_process";
 import { promisify } from "node:util";
-import { openSync, existsSync } from "node:fs";
+import { openSync, existsSync, readFileSync as readFileNow } from "node:fs";
 import * as fs from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import { createHash } from "node:crypto";
@@ -53,7 +53,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["overview-v4", "question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "not-needed", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "gitlab", "restart", "view-r", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "approvals", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "sidebar-overlap", "read-pill", "chip-clip", "pointer-ask", "split-scroll", "subagents-idle", "prs", "prs-keys", "prs-gitlab", "day-message", "overseer-panel", "overseer-panel-rows", "overseer-setup", "usage-stats", "prs-menu", "prs-markdown", "prs-undo", "prs-reviewers", "prs-sections", "header-button", "prs-facts", "prs-instant", "pr-sheet-detail", "important", "sidebar-locate", "group-alike", "sidebar-rows", "sidebar-rows-empty", "show-wide", "prs-send-fix", "prs-review", "pr-stats-header", "prs-links", "sidebar-mark", "prs-design", "prs-files-tree", "prs-limit", "prs-pane-list"];
+const REVIEW_SHOTS = ["overview-v4", "question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "not-needed", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "gitlab", "restart", "view-r", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "approvals", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "sidebar-overlap", "read-pill", "chip-clip", "pointer-ask", "split-scroll", "subagents-idle", "prs", "prs-keys", "prs-gitlab", "day-message", "overseer-panel", "overseer-panel-rows", "overseer-setup", "usage-stats", "prs-menu", "prs-markdown", "prs-images", "prs-undo", "prs-reviewers", "prs-sections", "header-button", "prs-facts", "prs-instant", "pr-sheet-detail", "important", "sidebar-locate", "group-alike", "sidebar-rows", "sidebar-rows-empty", "show-wide", "prs-send-fix", "prs-review", "pr-stats-header", "prs-links", "sidebar-mark", "prs-design", "prs-files-tree", "prs-limit", "prs-pane-list"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -182,7 +182,7 @@ globalThis.Date = ShiftedDate;
 // signed host answers from FOLLOW_SHOTS_IMAGES (an invented chart, writePrImages), and a file it lacks goes on to fetch.
 const imageDir = process.env.FOLLOW_SHOTS_IMAGES;
 if (imageDir) { const realFetch = globalThis.fetch; globalThis.fetch = async (input, init) => {
-  try { const u = new URL(String(input && input.url || input)); if (u.hostname === "private-user-images.githubusercontent.com") {
+  try { const u = new URL(String(input && input.url || input)); if (u.hostname === "private-user-images.githubusercontent.com" || u.hostname === "camo.githubusercontent.com") {
     const bytes = fs.readFileSync(require("node:path").join(imageDir, u.pathname.split("/").pop()));
     return new Response(bytes, { status: 200, headers: { "content-type": "image/png" } }); } } catch {}
   return realFetch(input, init); }; }
@@ -5091,6 +5091,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("prs-send-fix")) await prsSendFixShots({ shoot });
   if (only.includes("prs-reviewers")) await prsReviewersShots({ shoot, call });
   if (only.includes("prs-markdown")) await prsMarkdownShots({ shoot, call });
+  if (only.includes("prs-images")) await prsImagesShots({ shoot, call });
   if (only.includes("prs-links")) await prsLinksShots({ shoot, call });
   if (only.includes("prs-design")) await prsDesignShots({ shoot, call });
   if (only.includes("prs-pane-list")) await prsPaneListShots({ shoot, call });
@@ -12805,6 +12806,28 @@ async function writePrImages(dir) {
   const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 6;
   await fs.mkdir(dir, { recursive: true });
   await fs.writeFile(join(dir, "5c1f0e2a-2205.png"), Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr), chunk("IDAT", zlib.deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]));
+  // prs-images (invariant 443): #2210's invented screenshots, an app's list before and after, a cropped empty state
+  // (a review's) and a phone-shaped one (a thread comment's), drawn as plain shapes.
+  const png = (file, w, h, draw) => {
+    const px = Buffer.alloc(w * h * 4);
+    const fill = (x0, y0, x1, y1, [r, g, b]) => { for (let y = Math.max(0, y0); y < Math.min(h, y1); y++) for (let x = Math.max(0, x0); x < Math.min(w, x1); x++) { const i = (y * w + x) * 4; px[i] = r; px[i + 1] = g; px[i + 2] = b; px[i + 3] = 255; } };
+    draw(fill);
+    const raw = Buffer.alloc((w * 4 + 1) * h);
+    for (let y = 0; y < h; y++) px.copy(raw, y * (w * 4 + 1) + 1, y * w * 4, (y + 1) * w * 4);
+    const hdr = Buffer.alloc(13); hdr.writeUInt32BE(w, 0); hdr.writeUInt32BE(h, 4); hdr[8] = 8; hdr[9] = 6;
+    return fs.writeFile(join(dir, file), Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", hdr), chunk("IDAT", zlib.deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]));
+  };
+  const app = (rows, accent, more) => fill => {
+    fill(0, 0, 1280, 720, [246, 247, 249]); fill(0, 0, 1280, 64, [255, 255, 255]); fill(0, 64, 1280, 66, [227, 229, 232]);
+    fill(32, 22, 52, 42, accent); fill(64, 26, 220, 38, [60, 66, 76]);
+    fill(40, 96, 1240, 680, [255, 255, 255]); fill(64, 124, 360, 144, [40, 44, 52]);
+    for (let i = 0; i < rows; i++) { const y = 180 + i * 44; fill(64, y, 1216, y + 1, [238, 240, 243]); fill(64, y + 14, 300, y + 28, [90, 96, 108]); fill(420, y + 14, 640, y + 28, [160, 166, 176]); fill(1060, y + 10, 1140, y + 32, i % 3 === 2 ? [251, 228, 228] : [227, 244, 234]); }
+    if (more) { fill(64, 636, 1216, 637, [238, 240, 243]); fill(560, 648, 720, 672, accent); }
+  };
+  await png("9001-7e3a1c20-4b6d-4f1e-9a2b-3c4d5e6f2210.png", 1280, 720, app(11, [180, 186, 196], false));
+  await png("after-2210", 1280, 720, app(6, [46, 140, 90], true));
+  await png("9002-8f4b2d31-5c7e-4a2f-8b3c-4d5e6f702210.png", 900, 500, fill => { fill(0, 0, 900, 500, [255, 255, 255]); fill(0, 0, 900, 56, [246, 247, 249]); fill(330, 170, 570, 330, [236, 238, 242]); fill(370, 360, 530, 380, [120, 126, 136]); fill(0, 470, 900, 500, [220, 60, 60]); });
+  await png("9003-9a5c3e42-6d8f-4b3a-9c4d-5e6f70812210.png", 600, 1000, fill => { fill(0, 0, 600, 1000, [246, 247, 249]); fill(0, 0, 600, 90, [255, 255, 255]); for (let i = 0; i < 8; i++) fill(24, 120 + i * 100, 576, 200 + i * 100, [255, 255, 255]); fill(24, 120, 576, 200, [253, 240, 220]); });
 }
 /** prs-markdown (invariant 374): #2205's description holds GitHub's extras, a table, a task list and a <details>. */
 const PRS_MARKDOWN_BODY = [
@@ -12839,8 +12862,38 @@ function prsFacts(number) {
     commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { totalCount: 3, nodes: [run("lint", "COMPLETED", "SUCCESS"), run("test", "COMPLETED", "FAILURE"), run("build", "IN_PROGRESS", null)] } } } }] },
   };
 }
+/**
+ * prs-images (invariant 443): #2210 on a private repository: its description's before/after screenshots under an
+ * appendix (an attachment GitHub signs, and a bucket's image GitHub draws through camo), a review with an image and a
+ * thread comment with one. Ids, hosts and words are invented.
+ */
+const PRS_IMAGES_ON = only.includes("prs-images");
+const IMG_IDS = { before: "7e3a1c20-4b6d-4f1e-9a2b-3c4d5e6f2210", review: "8f4b2d31-5c7e-4a2f-8b3c-4d5e6f702210", thread: "9a5c3e42-6d8f-4b3a-9c4d-5e6f70812210" };
+const IMG_SIGNED = (k, n) => `https://private-user-images.githubusercontent.com/1/${n}-${IMG_IDS[k]}.png?jwt=fixture-signed-${n}`;
+const IMG_BUCKET = "https://storage.acme-shots.test/pr-shots/after-2210.png?Expires=1900000000&Signature=fixture";
+const IMG_CAMO = "https://camo.githubusercontent.com/4f1d2e/after-2210";
+const PRS_IMAGES_BODY = [
+  "Webhook deliveries that fail now retry with backoff, and the delivery list loads a page of 50 at a time.", "",
+  "## Appendix: before and after", "", "### Before", "",
+  `<img width="1280" alt="Delivery list before: every row at once" src="https://github.com/user-attachments/assets/${IMG_IDS.before}">`, "",
+  "### After", "", `![Delivery list after: the first page of 50](${IMG_BUCKET})`, "",
+  "Ran the suite and replayed 40 failed deliveries from staging.",
+].join("\n");
+const PRS_IMAGES_HTML = `<p>Webhook deliveries…</p><h2>Appendix: before and after</h2><h3>Before</h3><p><a href="${IMG_SIGNED("before", 9001)}"><img width="1280" alt="Delivery list before: every row at once" src="${IMG_SIGNED("before", 9001)}"></a></p>`
+  + `<h3>After</h3><p><a href="${IMG_CAMO}"><img src="${IMG_CAMO}" alt="Delivery list after: the first page of 50" data-canonical-src="${IMG_BUCKET.replace(/&/g, "&amp;")}"></a></p><p>Ran the suite…</p>`;
+const prsImagesReview = () => ({ nodes: [{ id: "PRR_shots", body: `The empty state is cut off at the bottom:\n\n![Empty state, cropped at the bottom](https://github.com/user-attachments/assets/${IMG_IDS.review})`,
+  bodyHTML: `<p>The empty state is cut off at the bottom:</p><p><img src="${IMG_SIGNED("review", 9002)}" alt="Empty state, cropped at the bottom"></p>`, state: "COMMENTED", url: "https://github.com/example/app/pull/2210#pullrequestreview-91",
+  submittedAt: new Date(Date.now() - 40 * 60_000).toISOString(), author: { login: "rin-q", name: "Rin Quill" } }] });
+const prsImagesThreads = () => ({ totalCount: 1, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [{ id: "PRRT_shots", isResolved: false, isOutdated: false, path: "web/deliveries/list.tsx", line: 48, viewerCanReply: true, viewerCanResolve: true, viewerCanUnresolve: false,
+  comments: { totalCount: 1, nodes: [{ id: "PRRC_shots", body: `On a phone the first row sits under the header:\n\n![Delivery list on a phone](https://github.com/user-attachments/assets/${IMG_IDS.thread})`,
+    bodyHTML: `<p>On a phone the first row sits under the header:</p><p><img src="${IMG_SIGNED("thread", 9003)}" alt="Delivery list on a phone"></p>`, createdAt: new Date(Date.now() - 30 * 60_000).toISOString(), url: "https://github.com/example/app/pull/2210#discussion_r91", author: { login: "omar-s", name: "Omar Saleh" } }] } }] });
 /** prs only: the pane's description (server/pr-inbox.ts detail), with one image GitHub would sign. */
 function prsDetailReply(number) {
+  if (PRS_IMAGES_ON && number === 2210) {
+    const files = PRS_FILES.get(number) ?? [];
+    return { data: { repository: { pullRequest: { body: PRS_IMAGES_BODY, bodyHTML: PRS_IMAGES_HTML, headRefOid: `7d1e${number}a`, reviewThreads: prsImagesThreads(), submitted: prsImagesReview(), ...prsFacts(number),
+      files: { totalCount: files.length, pageInfo: { hasNextPage: false, endCursor: null }, nodes: files.map(([path, changeType, additions, deletions]) => ({ path, changeType, additions, deletions })) } } } } };
+  }
   const id = `5c1f0e2a-${number}`;
   const body = prsBody(number);
   const html = number === 2210 || number === 2205 ? `<p>…</p><img src="https://private-user-images.githubusercontent.com/1/${id}.png?jwt=fixture-signed" alt="${number === 2210 ? "Delivery log with retries" : "Plan queries per request, before and after"}">` : "<p>A short change.</p>";
@@ -13202,6 +13255,8 @@ function prsSubmitted(number) {
   return { nodes };
 }
 function prsHandle({ path, body }) {
+  // prs-images: the fake signed and camo hosts serve writePrImages' files by their last path segment.
+  if (path.startsWith("_signed/") && PRS_IMAGES_ON) { try { return { status: 200, raw: readFileNow(join(root, "pr-images", path.split("/").pop())), type: "image/png" }; } catch { return { status: 404, body: { message: "Not Found" } }; } }
   if (path.startsWith("_signed/") && PRS_IMAGE_PNG) return { status: 200, raw: PRS_IMAGE_PNG, type: "image/png" };
   // A file's patch: the REST files page (invariant 331).
   const files = /^repos\/example\/app\/pulls\/(\d+)\/files\?/.exec(path ?? "");
@@ -13642,6 +13697,61 @@ async function prsKeysShots({ shoot, call }) {
  * Copy stack on a stack's rail). Phone: a long-press opens the menu as a sheet. Checks each, and no sideways scroll;
  * writes prs-menu.json.
  */
+/**
+ * prs-images (invariant 443, every-pr-image-shows): #2210's pane on a private repository at 1440, 2560, 860 (a narrow
+ * pane) and 390, light and dark: the description's before/after screenshots under its appendix, then the Conversation
+ * (a review's image and a thread comment's). Checks every image draws from a data URL inside its column, at its own
+ * shape, and no sideways scroll; one shot opens an image in the viewer. Writes prs-images.json.
+ */
+async function prsImagesShots({ shoot, call }) {
+  const results = [];
+  const title = "Retry failed webhook deliveries with backoff";
+  const url = (params = {}) => `${ORIGIN.replace(/\/$/, "")}/h/${SERVER_ID}/plugin/follow-up/surface/prs?${new URLSearchParams({ ...Object.fromEntries(Object.entries(params).map(([k, v]) => [`param.${k}`, v])), "param.n": String(Date.now()) })}`;
+  const visible = l => l.filter({ visible: true }).first();
+  const view = await call("follow.pr-inbox", { fresh: true, wait: true });
+  for (const p of view.prs ?? []) await call("follow.pr-seen", { key: `${p.repo}#${p.number}`, updatedAt: p.updatedAt });
+  const open = async (page, vp, phone) => {
+    await page.setViewportSize(vp); await openHome(page);
+    if (phone) await page.goto(url({ item: "example/app#2210" }));
+    else { await page.goto(url()); await visible(page.getByRole("button", { name: new RegExp(title) })).click(); }
+    await visible(page.getByText("Appendix: before and after")).waitFor({ timeout: 60_000 });
+    await page.waitForFunction(() => [...document.querySelectorAll('[data-testid="follow-up-pr-pane"] img')].filter(i => i.src.startsWith("data:image/") && i.getBoundingClientRect().width > 0).length >= 4, null, { timeout: 15_000 }).catch(() => undefined);
+    await page.waitForTimeout(900);
+  };
+  const state = page => page.evaluate(() => {
+    const pane = [...document.querySelectorAll('[data-testid="follow-up-pr-pane"]')].find(el => el.getBoundingClientRect().width > 0) ?? document.body;
+    const imgs = [...pane.querySelectorAll("img")].filter(i => i.src.startsWith("data:image/") && i.getBoundingClientRect().width > 40);
+    const frames = imgs.map(i => { const f = i.parentElement.getBoundingClientRect(); const col = i.closest('[aria-label="Conversation"]') ?? pane; return { w: Math.round(f.width), h: Math.round(f.height), aspect: +(i.naturalWidth / i.naturalHeight).toFixed(2), shown: +(f.width / f.height).toFixed(2), inside: f.right <= col.getBoundingClientRect().right + 1 }; });
+    return { images: imgs.length, frames, chips: [...pane.querySelectorAll('[aria-label^="Open image"]')].length, overflow: document.documentElement.scrollWidth > window.innerWidth + 1 };
+  });
+  const sizes = [["1440", { width: 1440, height: 900 }], ["2560", { width: 2560, height: 1440 }], ["860", { width: 860, height: 1000 }], ["phone", PHONE]];
+  for (const theme of ["light", "dark"]) {
+    for (const [size, vp] of sizes) {
+      const phone = size === "phone";
+      for (const part of ["description", "conversation"]) {
+        await shoot(`prs-images-${part}-${size}-${theme}`, vp, theme, async page => {
+          await open(page, vp, phone);
+          const anchor = part === "description" ? page.getByText("Appendix: before and after") : page.getByText("The empty state is cut off at the bottom:");
+          await visible(anchor).evaluate(el => el.scrollIntoView({ block: "start" }));
+          await page.waitForTimeout(400);
+          const s = await state(page);
+          results.push({ shot: `prs-images-${part}-${size}-${theme}`, ...s, ok: s.images >= 4 && s.chips === 0 && !s.overflow && s.frames.every(f => f.inside && Math.abs(f.aspect - f.shown) < 0.05)
+            // A wide screenshot uses the reading column, not a thumbnail's width.
+            && (size === "1440" || size === "2560" ? s.frames[0].w >= 480 : s.frames[0].w >= 200) });
+        });
+      }
+    }
+    await shoot(`prs-images-viewer-1440-${theme}`, { width: 1440, height: 900 }, theme, async page => {
+      await open(page, { width: 1440, height: 900 }, false);
+      await visible(page.getByRole("button", { name: /View image: Delivery list after/ })).click();
+      await page.waitForTimeout(700);
+    });
+  }
+  await fs.writeFile(join(out, "prs-images.json"), JSON.stringify(results, null, 2));
+  const bad = results.filter(r => !r.ok);
+  if (bad.length) fail(`prs-images: ${JSON.stringify(bad)}`);
+}
+
 /**
  * prs-markdown (invariant 374, pr-bodies-read-githubs-markdown): #2205's pane, whose description holds a table, a task
  * list and a <details>, at 1440, 2560 and 390, light and dark, with the fold closed and then opened. Checks no raw marks
@@ -17147,7 +17257,7 @@ try {
   await writePrImages(join(root, "pr-images"));
   await fs.writeFile(join(home, "gh-fixture.json"), JSON.stringify({ ...pulls(), ...(only.includes("pr-scale") ? prScalePulls() : {}), ...(only.includes("pr-stats-settings") ? { _statsSearch: 1840 } : {}), ...(only.includes("prs-undo") ? prsUndoPulls() : {}), ...(only.includes("prs-send-fix") ? prsSendFixPulls() : {}) }));
   if (only.includes("pr-stats-settings")) await seedPrStatsSettings(join(home, "plugin-data", "follow-up"));
-  if (only.includes("pr-stats") || only.includes("pr-stats-header") || only.includes("prs") || only.includes("prs-keys") || only.includes("prs-menu") || only.includes("prs-sections") || only.includes("prs-undo") || only.includes("prs-send-fix") || only.includes("prs-markdown") || only.includes("prs-links") || only.includes("prs-design") || only.includes("prs-pane-list") || only.includes("prs-facts") || only.includes("prs-review")) await seedPrStats(join(home, "plugin-data", "follow-up"));
+  if (only.includes("pr-stats") || only.includes("pr-stats-header") || only.includes("prs") || only.includes("prs-keys") || only.includes("prs-menu") || only.includes("prs-sections") || only.includes("prs-undo") || only.includes("prs-send-fix") || only.includes("prs-markdown") || only.includes("prs-images") || only.includes("prs-links") || only.includes("prs-design") || only.includes("prs-pane-list") || only.includes("prs-facts") || only.includes("prs-review")) await seedPrStats(join(home, "plugin-data", "follow-up"));
   if (!variant || variant.gh) { await fs.writeFile(join(bin, "gh"), fakeGh(join(home, "gh-fixture.json"))); await fs.chmod(join(bin, "gh"), 0o700); }
   // Stand-ins Paseo finds on PATH (it only checks the binary resolves): never the host's real CLI, and they never run a model.
   for (const id of (variant?.providers ?? []).filter(p => p === "claude" || p === "codex")) { await fs.writeFile(join(bin, id), id === "codex" && variant.codexTrust ? codexHooksStandIn(variant.codexTrust) : `#!/bin/sh\ncase "$1" in --version|-v) echo "${id} 1.0.0 (stand-in)"; exit 0;; esac\nexec cat >/dev/null\n`); await fs.chmod(join(bin, id), 0o700); }
@@ -17165,7 +17275,7 @@ try {
     // overseer-setup: the day's GitHub read (review-requested:@me, as the active account) answers, with nothing asked.
     ...(only.includes("overseer-setup") ? { active: "fixture-example", handle: ({ path }) => path.startsWith("search/issues") ? { status: 200, body: { total_count: 0, items: [] } } : path === "user" ? { status: 200, body: { login: "alice-example" } } : null } : {}),
     ...(only.includes("prs-instant") ? { handle: prsSlowHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}),
-    ...(only.includes("prs") || only.includes("pr-stats-header") || only.includes("prs-keys") || only.includes("prs-menu") || only.includes("prs-sections") || only.includes("prs-undo") || only.includes("prs-send-fix") || only.includes("prs-markdown") || only.includes("prs-links") || only.includes("prs-design") || only.includes("prs-pane-list") || only.includes("prs-facts") || only.includes("prs-review") || only.includes("prs-reviewers") || only.includes("prs-gitlab") || only.includes("pr-sheet-detail") || only.includes("prs-limit") || only.includes("prs-files-tree") ? { handle: prsHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}) });
+    ...(only.includes("prs") || only.includes("pr-stats-header") || only.includes("prs-keys") || only.includes("prs-menu") || only.includes("prs-sections") || only.includes("prs-undo") || only.includes("prs-send-fix") || only.includes("prs-markdown") || only.includes("prs-images") || only.includes("prs-links") || only.includes("prs-design") || only.includes("prs-pane-list") || only.includes("prs-facts") || only.includes("prs-review") || only.includes("prs-reviewers") || only.includes("prs-gitlab") || only.includes("pr-sheet-detail") || only.includes("prs-limit") || only.includes("prs-files-tree") ? { handle: prsHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}) });
   if (variant?.gh) await fs.writeFile(join(root, "gh-auth"), `#!/bin/sh\n[ "$1" = auth ] && [ "$2" = token ] && echo fixture-token-example && exit 0\nexit 1\n`);
   // No mcpproxy for a stranger: harnessEnv's stub, which exits like a missing tool. overseer-setup: a teammate's host,
   // where mcpproxy isn't installed at all (ENOENT, below), so the agent reader is the host and the invite shows.
