@@ -66,7 +66,7 @@ export const areaOf = b => AREAS.find(([, re]) => re.test(b))?.[0] ?? "More";
  */
 export function appendToFull(sectionLines, since, bullets) {
   const out = [...sectionLines];
-  const open = out.findIndex(l => /^<details><summary>Full changelog/.test(l));
+  const open = out.findIndex(l => SUMMARY.test(l));
   const close = open < 0 ? -1 : out.findIndex((l, i) => i > open && /^<\/details>/.test(l));
   if (open < 0 || close < 0) {
     while (out.length && !out[out.length - 1].trim()) out.pop();
@@ -86,11 +86,42 @@ export function appendToFull(sectionLines, since, bullets) {
       out.splice(at, 0, "", `### ${areaOf(b)}`, "", `- ${b}`);
     }
   }
+  // A counted summary keeps counting: N is what the list holds now.
+  const m = SUMMARY.exec(out[open]);
+  if (m?.[1] !== undefined) out[open] = fullSummary(m[2], countEntries(out.slice(open + 1, out.findIndex((l, i) => i > open && /^<\/details>/.test(l)))));
   return out;
 }
 
-/** The collapsible full list that follows a curated section. */
-export const fullBlock = (since, bullets) => `<details><summary>Full changelog since ${since}</summary>\n\n${groupByArea(bullets)}\n\n</details>`;
+/**
+ * A full list's summary line: "All 109 changes since 2.7.5", N counted from the list by code, never typed
+ * (`recount`, checked by check:notes). Lists from before 2.8.0 keep their "Full changelog since X".
+ */
+export const fullSummary = (since, n) => `<details><summary>All ${n} ${n === 1 ? "change" : "changes"} since ${since}</summary>`;
+/** A full list's opening line, in either form; `[1]` the counted form's N (undefined for "Full changelog"), `[2]` since. */
+export const SUMMARY = /^<details><summary>(?:Full changelog|All (\d+) changes?) since (.+?)<\/summary>\s*$/;
+/** The entries of a full list: its bullets, the same lines What's new counts (shared/changelog.ts `fullCount`). */
+const countEntries = lines => lines.filter(l => /^[-*]\s/.test(l)).length;
+/**
+ * Every counted summary ("All N changes since X") with N set to its list's bullets. Lines and order otherwise as they
+ * were; a "Full changelog" summary is left as written. `fixed` names each version whose count changed.
+ */
+export function recount(changelog) {
+  const lines = changelog.split("\n"); const fixed = [];
+  let version = null;
+  for (let i = 0; i < lines.length; i++) {
+    const h = HEADING.exec(lines[i]); if (h) { version = h[1]; continue; }
+    const m = SUMMARY.exec(lines[i]); if (!m || m[1] === undefined) continue;
+    let end = i + 1; while (end < lines.length && !/^<\/details>/.test(lines[end])) end++;
+    const n = countEntries(lines.slice(i + 1, end));
+    if (+m[1] !== n) { lines[i] = fullSummary(m[2], n); fixed.push(`${version ?? "?"}: ${m[1]} -> ${n}`); }
+  }
+  return { changelog: lines.join("\n"), fixed };
+}
+/** The collapsible full list that follows a curated section, its summary counting what it holds. */
+export function fullBlock(since, bullets) {
+  const body = groupByArea(bullets);
+  return `${fullSummary(since, countEntries(body.split("\n")))}\n\n${body}\n\n</details>`;
+}
 
 /** Style rules for user-facing notes; returns the problems with one bullet. */
 export function lintBullet(text) {
@@ -243,6 +274,8 @@ async function check() {
     const maxImages = isMinor(v) ? CURATED_MAX_IMAGES : 0;
     if (images > maxImages) problems.push(`CHANGELOG.md ${v}: ${isMinor(v) ? `a minor's notes carry at most ${CURATED_MAX_IMAGES} screenshots` : "a patch's notes carry no screenshots"}; this one has ${images}. See AGENTS.md, "Release notes".`);
   }
+  // A counted summary says what its list holds (`recount`): N is never typed by hand.
+  for (const f of recount(changelog).fixed) problems.push(`CHANGELOG.md ${f.split(":")[0]}: its full list's summary says ${f.split(": ")[1].split(" -> ")[0]} changes but the list holds ${f.split(" -> ")[1]}. Run node scripts/release-notes.mjs --fix-counts.`);
   let pending = [];
   try { pending = await fragments(); } catch (e) { problems.push(e.message); }
   for (const f of pending) for (const b of f.bullets) for (const p of lintBullet(b)) problems.push(`changes/${f.name}: ${p}: ${b}`);
@@ -313,6 +346,10 @@ if (isMain) {
       const tags = spawnSync("git", ["tag", "--list", "v*"], { cwd: ROOT, encoding: "utf8" });
       const { last, version, reason } = nextVersion(await readFile(CHANGELOG, "utf8"), (await fragments()).map(f => f.name), tags.status === 0 ? tags.stdout.split("\n").filter(Boolean) : null);
       console.log(`${version}  (${reason}; last stable ${last}. A major is Tom's call. A minor or major ships only after Tom approves its notes in an rc; a patch needs no ask. See docs/releasing.md "Permission".)`);
+    } else if (args.includes("--fix-counts")) {
+      const { changelog, fixed } = recount(await readFile(CHANGELOG, "utf8"));
+      if (fixed.length) await writeFile(CHANGELOG, changelog);
+      console.log(fixed.length ? `CHANGELOG.md: recounted ${fixed.join(", ")}` : "CHANGELOG.md: every count already matches its list");
     } else if (args.includes("--check")) {
       const problems = await check();
       if (problems.length) { console.error(problems.join("\n")); process.exit(1); }

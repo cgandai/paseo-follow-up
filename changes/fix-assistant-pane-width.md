@@ -1,1 +1,0 @@
-- In a narrow window (the side panel's 860), Home's columns fit and nothing is cut mid-word: Dispatch and Open full show their icon (name on hover), Catch up reads "Catch up · 2", and Home's version steps aside.

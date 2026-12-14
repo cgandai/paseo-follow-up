@@ -129,7 +129,7 @@ test("the Activity card draws at most PAGE.preview rows folded and PAGE.size a p
   const c = await card();
   assert.ok(c.rows() <= PAGE.preview, `folded: ${c.rows()} rows`);
   assert.ok(c.texts().some(x => /^Show all \d+$/.test(x)), `Show all names the whole count: ${JSON.stringify(c.texts().slice(0, 30))} calls ${JSON.stringify(c.calls)}`);
-  await c.press(c.labels().find(l => /^Show Show all/.test(l))!);
+  await c.press(c.labels().find(l => /^Show all/.test(l))!);
   assert.ok(c.rows() <= PAGE.size && c.rows() > PAGE.preview, `opened: ${c.rows()} rows`);
   assert.ok(c.texts().some(x => /^1–25 of \d+$/.test(x)), "the pager says where it is");
   await c.press("Next page");
