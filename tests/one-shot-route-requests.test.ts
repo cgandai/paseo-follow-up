@@ -64,17 +64,16 @@ test("a request no screen shows within NEVER_SHOWN_MS is dropped, so it never po
   assert.equal(requestExpired({ owner: null, shownAt: null, openedAt: NOW }, NOW + NEVER_SHOWN_MS), true);
   assert.equal(requestExpired({ owner: 3, shownAt: null, openedAt: NOW }, NOW + 10 * NEVER_SHOWN_MS), false, "on screen: kept");
   assert.equal(requestExpired({ owner: null, shownAt: NOW, openedAt: NOW }, NOW + LEFT_BEHIND_MS), true, "shown, then left behind");
-  const slot = createHostSlot<{ source?: string }>();
-  const realNow = Date.now;
+  let at = NOW;
+  const slot = createHostSlot<{ source?: string }>({ now: () => at });
   try {
-    let at = realNow();
-    Date.now = () => at;
     slot.open({ source: "ACME-12" }, { navigate: null });
+    slot.look();
     assert.ok(slot.now(), "kept while it may still be shown");
     at += NEVER_SHOWN_MS + 1;
-    await new Promise(r => setTimeout(r, 400));
+    slot.look();
     assert.equal(slot.now(), null, "dropped: the next Home this copy mounts shows nothing");
-  } finally { Date.now = realNow; slot.close(); }
+  } finally { slot.close(); }
 });
 
 test("every one-shot route param is minted by newOneShot and taken through the one guard", () => {
