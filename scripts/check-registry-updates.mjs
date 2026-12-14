@@ -129,14 +129,30 @@ async function renderGeneral(name) {
   const serverId = (await readFile(join(home, "server-id"), "utf8")).trim();
   const out = [];
   for (const scheme of ["light", "dark"]) for (const [label, vp] of VIEWPORTS) {
-    const context = await browser.newContext({ viewport: vp, colorScheme: scheme, deviceScaleFactor: 1 });
+    const phone = label === "phone";
+    const context = await browser.newContext({ viewport: vp, colorScheme: scheme, deviceScaleFactor: 1, });
     const page = await context.newPage();
     try {
+      // As scripts/check-move.mjs: the plugin list first (the app settles its host), then Follow-up's screen.
+      await page.goto(`http://127.0.0.1:${port}/settings/hosts/${serverId}/plugins`);
+      await page.getByText("Plugin source", { exact: true }).first().waitFor({ timeout: 60_000 }).catch(() => {});
       await page.goto(`http://127.0.0.1:${port}/settings/hosts/${serverId}/plugins/${ID}/projects`);
-      const updates = page.getByText("How Follow-up updates", { exact: true }).filter({ visible: true });
-      const general = page.getByText("General", { exact: true }).filter({ visible: true });
-      await updates.or(general).first().waitFor({ state: "visible", timeout: 60_000 });
-      if (!(await updates.isVisible())) await general.last().click();
+      // Desktop says "Back to plugins"; a phone shows only an arrow over Follow-up's category list.
+      await page.getByText("Back to plugins", { exact: true }).filter({ visible: true }).or(page.getByRole("button", { name: "General", exact: true }).filter({ visible: true })).first().waitFor({ timeout: 60_000 });
+      const updates = page.getByText("Show What's new after updates", { exact: true }).filter({ visible: true });
+      // Phones open Follow-up's screen on its category list: General is its first row, after "Back to plugins".
+      if (!(await updates.first().isVisible().catch(() => false))) {
+        await page.waitForTimeout(2_000);
+        // The General row's summary ("Follow-up 9.0.0 · …") opens it; try a few times while the list settles.
+        for (let i = 0; i < 4 && !(await updates.first().isVisible().catch(() => false)); i++) {
+          // As screenshots.mjs's openSettingsAt: the category row is a button named by its title.
+          const row = page.getByRole("button", { name: "General", exact: true }).filter({ visible: true }).first();
+          const how = i === 0 ? {} : i === 1 ? { force: true } : null;
+          await (how ? row.click({ timeout: 10_000, ...how }) : row.evaluate(el => el.click())).catch(e => say(`General click ${i}: ${String(e.message).split("\n")[0]}`));
+          say(`after click ${i}: ${page.url()} buttons ${JSON.stringify(await page.getByRole("button").filter({ visible: true }).allInnerTexts().catch(() => []))}`.slice(0, 600));
+          await page.waitForTimeout(2_000);
+        }
+      }
       await updates.first().waitFor({ state: "visible", timeout: 60_000 });
       // The Updates section's title sits right above the status card: start the shot there.
       await page.getByText("Updates", { exact: true }).filter({ visible: true }).first().scrollIntoViewIfNeeded();
@@ -147,6 +163,10 @@ async function renderGeneral(name) {
       await page.screenshot({ path: file });
       out.push({ file, overflow });
       say(`render ${file}${overflow ? " (OVERFLOW)" : ""}`);
+    } catch (e) {
+      await page.screenshot({ path: join(shots, `${name}-${label}-${scheme}-FAILED.png`) }).catch(() => {});
+      say(`page text: ${JSON.stringify((await page.evaluate(() => document.body.innerText).catch(() => "")).slice(0, 2000))}`);
+      throw e;
     } finally { await context.close(); }
   }
   return out;
