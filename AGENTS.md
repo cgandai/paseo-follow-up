@@ -89,7 +89,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Agent peek: an agent's current turn on hover (panel lines, Home rows) or a phone sheet; `TurnView` rows, "timeline already on screen" | `shared/turn.ts`, `shared/peek.ts`, `client/turn-view.tsx`, `client/on-screen.tsx`, `server/transcript.ts` | [client](docs/client.md#agent-peek) |
 | Needs-you inbox, brief, Home | `server/inbox.ts`, `server/replied-open.ts`, `server/brief-timeline.ts`, `server/inbox-classifier.ts`, `shared/message-sender.ts`, `server/inbox-directory.ts`, `server/turn-timeline.ts`, `shared/inbox.ts`, `shared/brief.ts`, `shared/headline.ts`, `shared/optimistic-answers.ts`, `shared/optimistic-removals.ts`, `client/pending-removals.ts`, `shared/home.ts`, `shared/home-arrange.ts`, `shared/sending.ts`, `shared/needs-block.ts`, `shared/needs-group.ts`, `shared/search.ts`, `shared/match.mjs`, `shared/layout-swap.mjs`, `shared/sort.ts`, `shared/attention.ts`, `shared/pr-tone.ts`, `client/note-link.tsx`, `server/dismiss.ts`, `client/dismiss.tsx`, `shared/catch-up.ts`, `client/catch-up.tsx`, `client/more-context.tsx`, `client/question-context.tsx`, `shared/question-draft.ts`, `client/question-draft.ts`, `shared/dictation.ts`, `client/dictation.tsx`, `server/context-requests.ts`, `shared/your-questions.ts`, `client/chat-seen.tsx`, `shared/row-chips.ts`, `client/row-chips.tsx`, `client/send-control.tsx`, `shared/alerts.ts`, `server/alerts.ts`, `client/alert-rows.tsx`, `server/call-plugin/index.ts` (vendored from paseo-plugin-kit), `shared/read.ts`, `shared/filters.ts` | [needs-you](docs/needs-you.md) |
 | Summary (internal id `about`), Rename title with AI | `server/about.ts`, `server/transcript.ts`, `shared/about.ts`, `server/rename.ts`, `shared/rename.ts` | [ai-roles](docs/ai-roles.md) |
-| Dispatch (New before 2.4): start work from an issue, PR, link or words | `shared/dispatch.ts`, `shared/issue-workspace.ts`, `shared/linear-issues.ts`, `shared/new-view.ts`, `server/dispatch.ts`, `server/linear-issues.ts`, `client/new.tsx`, `client/dispatch-toast.ts`, `client/action-row.tsx`, `client/new-entry.tsx`, `client/sidebar-rows.tsx`, `client/sidebar-mark.tsx`, `shared/sidebar-rows.ts`, `shared/new-name.ts`, `shared/new-settings.ts`, `client/new-settings.tsx` | [dispatch](docs/dispatch.md) |
+| Dispatch (New before 2.4): start work from an issue, PR, link or words | `shared/dispatch.ts`, `shared/issue-workspace.ts`, `shared/linear-issues.ts`, `shared/new-view.ts`, `server/dispatch.ts`, `server/linear-issues.ts`, `client/new.tsx`, `client/dispatch-toast.ts`, `client/action-row.tsx`, `client/new-entry.tsx`, `client/sidebar-rows.tsx`, `client/sidebar-mark.tsx`, `shared/sidebar-rows.ts`, `shared/new-name.ts`, `shared/new-settings.ts`, `client/new-settings.tsx`, `shared/workspace-name.ts` (how a workspace Follow-up opens is named, invariant 458) | [dispatch](docs/dispatch.md) |
 | Morning brief: the whole Linear queue (sweep, snapshot, changes since you last read it), the brief's Since block, the queue screen, raised issues in Needs you | `shared/linear-queue.ts`, `server/linear-queue.ts`, `shared/brief-since.ts`, `client/brief-since.tsx` | [morning-brief](docs/morning-brief.md) |
 | The day line: today's meetings on a line and the day's headline, which the daily message draws | `shared/daily-brief.ts` | [morning-brief](docs/morning-brief.md#the-day-line) |
 | The daily message: the Overseer's page for today (title by date and content, Since yesterday, main tasks, action items, the day), its build once a workday and on Regenerate, the Overseer row's line and dot, its chat card (`daily_message`, `regenerate_day`) | `shared/daily-message.ts`, `server/daily-message.ts`, `client/daily-message.tsx` | [morning-brief](docs/morning-brief.md#the-daily-message) |
@@ -5243,6 +5243,18 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    running Follow-up: clicking the Assistant opened Dispatch. Guarded by `tests/one-shot-route-requests.test.ts` (two
    module copies, remounts, the expiry, and a scan of every producer and reader) and
    `scripts/check-multi-host.mjs --repro dispatch`.
+458. **A workspace Follow-up opens gets Paseo's own name** (`workspaces-get-paseo-s-name`). A workspace Follow-up
+   creates for the developer's work is named as Paseo's New workspace button names one: Paseo's AI name from the words
+   the work starts with (`firstAgentContext`, and no title, since Paseo replaces only its own provisional title). Every
+   such create goes through `workspaceName` (`shared/workspace-name.ts`): Dispatch from the developer's words
+   (`nameFrom` on the record, `paseoNamesFrom`) and the Assistant's start_workspace with no issue. Follow-up's own title
+   stays where it is the right name: it carries an issue or PR key (Follow-up links a workspace to its issue by the key
+   in its title, `workspaceRefs`, and the issue's title is its name) or the developer typed it. Follow-up's own
+   workspaces keep their fixed names (the Assistant's home, the jobs workspace, Report an issue's). The class: a create
+   that set a title, which turns Paseo's naming off. 2026-12-14, the developer: workspaces Dispatch created were named
+   by the first sentence cut at 60 characters, not by AI as Paseo's New workspace names them. Guarded by
+   `tests/workspace-names.test.ts` (Dispatch and start_workspace against a fake Paseo, a record saved before, and a scan
+   of every create).
 
 ## Bugs
 
