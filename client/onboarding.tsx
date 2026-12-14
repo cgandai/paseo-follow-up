@@ -124,7 +124,7 @@ export function Setup({ theme, compact, view, deps, open = true }: { theme: Them
     { icon: "GitPullRequest", tone: gh0?.state === "ok" ? "success" : "muted", line: gh0?.state === "ok" ? "GitHub connected: Follow-up follows your PRs" : "GitHub not signed in: pull requests aren't followed until you sign in" },
     ...mode ? [{ icon: "CircleArrowUp", line: mode === "auto" ? "Updates install on their own when no agent is busy" : mode === "notify" ? "Follow-up tells you when an update is out" : "Updates are off" }] : [],
     // Only when it works: a setup that skipped it says nothing about it (never a nag).
-    ...send.data?.state === "working" ? [{ icon: "Chrome", tone: "success" as const, line: "Send to Paseo paired: your PRs show their workspace in Chrome" }] : [],
+    ...send.data?.state === "working" ? [{ icon: "Globe", tone: "success" as const, line: "Send to Paseo paired: your PRs show their workspace in Chrome" }] : [],
   ];
   const whatsNewLink = deps.whatsNew && !firstInstall && <FooterLink theme={theme} compact={compact} icon="Gift" title={compact ? "What's new" : `What's new in ${deps.whatsNew.version}`} onPress={deps.whatsNew.open} />;
   if (ui.done) return <SetupShell theme={theme} compact={compact} open={open} page={{ kind: "cover" }} onClose={closeDone} scrollRef={scroll}

@@ -18,7 +18,7 @@ import { GITHUB_ADDS, GITHUB_CLI_URL, GITHUB_LOGIN_COMMAND } from "./github-setu
  */
 export const ONBOARDING_STEPS = ["intro", "connect", "choose", "sidebar", "send"] as const;
 /** Send to Paseo's page: what moving on without it means (invariant 451). */
-export const SEND_SKIP_LINE = "Not now? Finish without it: nothing is installed, and Settings → Chats & display has it later.";
+export const SEND_SKIP_LINE = "Not now? Finish without it: nothing is installed.";
 export type OnboardingStep = typeof ONBOARDING_STEPS[number];
 /**
  * The steps older setups saved: 2.6's seven and 2.7-2.8's one step ("setup") read as Connect, the first page after the

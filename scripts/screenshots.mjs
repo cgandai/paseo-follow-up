@@ -17239,6 +17239,8 @@ try {
       await shoot(`setup-popup-${frame}-${device}-${theme}`, vp, theme, async page => {
         await call("follow.set-onboarding", { action: "restart" });
         if (step) await call("follow.set-onboarding", { action: "step", step });
+        // The context opens at the 1440 desktop: the panel and wide sizes take theirs before Home loads.
+        if (vp.width >= 768 && vp.width !== DESKTOP.width) await page.setViewportSize(vp);
         await openHome(page, { keepDialogs: true });
         if (vp.width < 768) await page.setViewportSize(vp);
         if (frame === "welcome") await page.getByText("Welcome to Follow-up").first().waitFor();
@@ -17332,6 +17334,7 @@ try {
     const inSetup = async (page, vp) => {
       await call("follow.set-onboarding", { action: "restart" });
       await call("follow.set-onboarding", { action: "step", step: "send" });
+      if (vp.width >= 768 && vp.width !== DESKTOP.width) await page.setViewportSize(vp);
       await openHome(page, { keepDialogs: true });
       if (vp.width < 768) await page.setViewportSize(vp);
       await page.getByRole("progressbar").first().waitFor();
@@ -17352,7 +17355,12 @@ try {
           // The card's picture loads from GitHub: give it a moment, never fail the shot on it.
           await page.waitForTimeout(1500);
           // The status line in the middle of the frame: card above and the steps below it.
-          await settle(() => page.getByText(words[state], { exact: false }).filter({ visible: true }).first(), l => l.evaluate(el => el.scrollIntoView({ block: "center" })));
+          // In setup, scroll only the step's own scroller (scrollIntoView would move Paseo's phone sheet off the page).
+          await settle(() => page.getByText(words[state], { exact: false }).filter({ visible: true }).first(), l => where === "setup" ? l.evaluate(el => {
+            let box = el.parentElement;
+            while (box && !(box.scrollHeight > box.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+            if (box) box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 3;
+          }) : l.evaluate(el => el.scrollIntoView({ block: "center" })));
           await page.waitForTimeout(300);
         });
       }
