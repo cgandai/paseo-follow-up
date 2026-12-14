@@ -156,7 +156,12 @@ test("report-to-workspace: the agent instructions carry one sentence: report plu
 });
 
 test("report-to-workspace (464): with a workspace set, the sheet, Help and the toast never show the GitHub wording", async () => {
-  const { placeLine, sentLine, reportHint, deliveredToast } = await import("../shared/report-send");
+  const { placeLine, sentLine, reportHint, deliveredToast, aboutLine, ABOUT_LINE } = await import("../shared/report-send");
+  // The subject chip: a local report carries the subject's whole local view (deliverLocalReport writes it to the file),
+  // so local mode says so instead of "the issue … never titles or text" (invariant 154 is about public issues).
+  assert.doesNotMatch(aboutLine("Plugin lab"), /\bissue\b|never titles/i);
+  assert.match(aboutLine("Plugin lab"), /titles and text/);
+  assert.equal(aboutLine(null), ABOUT_LINE);
   const github = /GitHub|after your yes|before filing|files only|posts only|redact/i;
   const local = [placeLine("Shop checkout", "Plugin lab"), sentLine("Plugin lab"), reportHint("Plugin lab"), deliveredToast("Plugin lab", "Snooze resets")];
   for (const line of local) { assert.doesNotMatch(line, github, line); }
@@ -169,7 +174,7 @@ test("report-to-workspace (464): with a workspace set, the sheet, Help and the t
   // The client draws these lines only through those helpers, so a new surface can't hard-code the GitHub words.
   for (const file of ["client/report-issue.tsx", "client/settings.tsx"]) {
     const src = await readFile(join(import.meta.dirname, "..", file), "utf8");
-    assert.doesNotMatch(src, /after your yes|before filing it|Sent to \$\{o\.where/, `${file} hard-codes report wording`);
+    assert.doesNotMatch(src, /after your yes|before filing it|Sent to \$\{o\.where|\{ABOUT_LINE\}/, `${file} hard-codes report wording`);
   }
 });
 
