@@ -9949,6 +9949,24 @@ async function sidebarMarkShots({ shoot: shootAny, call, seeded }) {
   // Paseo 0.21's phone drawer folds plugin rows under "Plugins": open it.
   const plugins = async page => { const p = page.getByText("Plugins", { exact: true }).filter({ visible: true }); if (await p.count() && !await page.getByText("Pull requests", { exact: true }).filter({ visible: true }).count()) { await p.first().click({ timeout: 5000, force: true }).catch(() => {}); await page.waitForTimeout(1200); } };
   const SIZES = [["1024", { width: 1024, height: 800 }], ["1440", { width: 1440, height: 900 }], ["2560", { width: 2560, height: 1440 }]];
+  // `--mark-tag notes`: the release notes' sidebar image (follow-up-notes-280-sidebar.png): Paseo's sidebar as a new
+  // install draws it (Paseo's own rows left on), all four of Follow-up's rows, light, 2x, cropped to the sidebar's top.
+  if (tag === "notes") {
+    const vp = SIZES[1][1];
+    await shootAny("sm-notes-sidebar-light", vp, "light", async page => {
+      await page.setViewportSize(vp); await openHome(page); await page.waitForTimeout(2500); await report(page, "notes-light");
+      return page.evaluate(() => {
+        const own = e => [...e.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join("").trim();
+        const find = t => [...document.querySelectorAll("div,span")].filter(e => own(e) === t && e.getBoundingClientRect().width > 0 && e.getBoundingClientRect().left < 400)[0];
+        // The sidebar's width: the widest ancestor of the Pull requests row still narrower than half the window.
+        let el = find("Pull requests"), width = 0;
+        while (el && el.getBoundingClientRect().width < innerWidth / 2) { width = Math.max(width, el.getBoundingClientRect().right); el = el.parentElement; }
+        const head = find("Workspaces").getBoundingClientRect();
+        return { x: 0, y: 0, width: Math.ceil(width), height: Math.ceil(head.bottom + 200) };
+      });
+    }, { ...init, scale: 2 });
+    return;
+  }
   for (const theme of ["light", "dark"]) {
     for (const [w, vp] of SIZES) await shoot(w, vp, theme, async page => { await page.setViewportSize(vp); await paseoRows(page); await openHome(page); await page.waitForTimeout(1500); await report(page, `${w}-${theme}`); });
     await shoot("catchup-1440", SIZES[1][1], theme, async page => { await page.setViewportSize(SIZES[1][1]); await paseoRows(page); await catchUp(page); await report(page, `catchup-1440-${theme}`); });
