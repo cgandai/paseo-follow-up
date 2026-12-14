@@ -3,7 +3,8 @@ import { join } from "node:path";
 import { z } from "zod";
 import { cacheAge } from "../shared/cache-age";
 import { isGithubOff } from "../shared/github-setup";
-import { sniffImageType, MAX_IMAGE_BYTES } from "../shared/images";
+import { MAX_IMAGE_BYTES } from "../shared/images";
+import { GITHUB_IMAGE_HOSTS, PrImages, SIGNED_FRESH_MS, SIGNED_HOSTS, fetchPublicImage, imageDataUrl, pairImages } from "./pr-images";
 import { changeNoun, gitlabUpload, gitlabUploadOfUrl, isGithubRepo, parsePrKey, prKeyOf, refOf, prRef } from "../shared/forge";
 import type { Pr } from "../shared/model";
 import { checkSections, filtersChanged } from "../shared/pr-sections";
@@ -55,8 +56,7 @@ type Saved = z.infer<typeof savedSchema>;
 /** Whose list a copy is: the gh accounts searched and the custom sections' filters. Another of either drops it. */
 export const savedSig = (accounts: readonly (string | null)[], customs: readonly { id: string; filter: string }[]) =>
   JSON.stringify({ accounts: accounts.map(a => a ?? "").sort(), customs: customs.map(c => [c.id, c.filter]) });
-/** Signed image hosts the pane may fetch a description's image from; any other host stays a chip. */
-export const SIGNED_HOSTS = ["private-user-images.githubusercontent.com", "user-images.githubusercontent.com"];
+export { SIGNED_HOSTS } from "./pr-images";
 
 
 
@@ -94,7 +94,7 @@ export const detailsQuery = `query($ids: [ID!]!) {
  */
 export const detailQuery = (number: number) => `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { pullRequest(number: ${Math.trunc(number)}) { body bodyHTML headRefOid headRefName viewerDidAuthor
   reviews(states: [PENDING], first: 5) { nodes { id body viewerDidAuthor comments { totalCount } } }
-  submitted: reviews(states: [APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED], last: ${REVIEWS_PAGE}) { nodes { id body state url submittedAt author { login ... on User { name } } } }
+  submitted: reviews(states: [APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED], last: ${REVIEWS_PAGE}) { nodes { id body bodyHTML state url submittedAt author { login ... on User { name } } } }
   reviewThreads(first: ${THREADS_PAGE}) { ${THREAD_FIELDS} }
   files(first: ${FILES_PAGE}) { ${FILE_FIELDS} }
   ${FACT_FIELDS} } } }`;
@@ -312,6 +312,8 @@ export class PrInbox {
   /** The pane's reads, kept per head and per the list's update time (a new comment moves it), and updated by a write. */
   /** GitLab descriptions from the last list (the pane's read for a merge request: no request of its own). */
   private bodies = new Map<string, string>();
+  /** The pane's images: what each paired address stands for, and the bytes read (invariant 443). */
+  private images = new PrImages();
   private details = new Map<string, { head: string; updatedAt: number; at: number; value: PrDetail; branch: string; closing: PrIssueLink[]; pending: PendingReview | null }>();
   /** Patches read when a file opens, by REST page, kept for the head they were read at (invariant 331). */
   private patches = new Map<string, { head: string; pages: Map<number, Map<string, string | null>> }>();
@@ -747,7 +749,9 @@ export class PrInbox {
       if (!this.bodies.has(key) && this.d.gitlab?.description) this.bodies.set(key, await this.d.gitlab.description(key));
       const body = this.bodies.get(key) ?? "";
       // Invariant 411: the project's own uploads load through glab (follow.pr-image), as GitHub's signed images do.
-      return { key, body, images: gitlabImages(lab.repo, body), ...(mr ? { mine: mineOf(mr, this.cache?.logins ?? []) } : {}), threads: [], threadsTotal: 0, threadsCursor: null, reviews: [], files: [], filesTotal: 0, filesCursor: null,
+      const images = gitlabImages(lab.repo, body);
+      this.images.learn(images);
+      return { key, body, images, ...(mr ? { mine: mineOf(mr, this.cache?.logins ?? []) } : {}), threads: [], threadsTotal: 0, threadsCursor: null, reviews: [], files: [], filesTotal: 0, filesCursor: null,
         assignees: (mr?.assignees ?? []).map(login => ({ login })), linked: await this.linkedOf(key, mr?.headRef ?? "", []), checks: [], checksTotal: 0 };
     }
     const ref = this.githubRef(key);
@@ -759,7 +763,9 @@ export class PrInbox {
     const fresh = kept && cacheAge(this.now(), kept.at) < OPEN_MS;
     const settled = kept && !kept.value.checks.some(c => c.state === "running");
     // The caller's head wins (invariant 377): the workspace can see a push the list hasn't read yet.
-    if (kept && (!o.head || kept.head === o.head) && (known ? kept.head === known.headSha && kept.updatedAt === known.updatedAt && (settled || fresh) : fresh)) return { ...kept.value, linked: await this.linkedOf(key, kept.branch, kept.closing) };
+    // Invariant 443: GitHub's signature on a private image lasts 300 s, so a read holding one is kept only SIGNED_FRESH_MS.
+    const signedFresh = !kept || cacheAge(this.now(), kept.at) < SIGNED_FRESH_MS || !Object.values(kept.value.images).some(signedImage);
+    if (kept && signedFresh && (!o.head || kept.head === o.head) && (known ? kept.head === known.headSha && kept.updatedAt === known.updatedAt && (settled || fresh) : fresh)) return { ...kept.value, linked: await this.linkedOf(key, kept.branch, kept.closing) };
     let reply: Node;
     try { reply = await this.d.repoApi.graphql(ref.repo, detailQuery(ref.number), ref.vars); } catch (error) {
       // Invariant 438: a limit never blanks a read the pane has; it shows the last one and when GitHub resets.
@@ -773,7 +779,9 @@ export class PrInbox {
     const reviews = reviewsOf(pr.submitted);
     const { closing, ...facts } = factsOf(pr);
     const branch = String(pr.headRefName ?? known?.headRef ?? "");
-    const value: PrDetail = { key, body: String(pr.body ?? ""), images: signedImages(String(pr.body ?? ""), String(pr.bodyHTML ?? "")), ...threads, reviews, ...filesOf(pr.files), ...facts, linked: await this.linkedOf(key, branch, closing),
+    const images = { ...reviewImages(pr.submitted), ...threadImages(pr.reviewThreads), ...signedImages(String(pr.body ?? ""), String(pr.bodyHTML ?? "")) };
+    this.images.learn(images);
+    const value: PrDetail = { key, body: String(pr.body ?? ""), images, ...threads, reviews, ...filesOf(pr.files), ...facts, linked: await this.linkedOf(key, branch, closing),
       ...(typeof pr.viewerDidAuthor === "boolean" ? { mine: pr.viewerDidAuthor } : {}) };
     this.details.set(key, { head: String(pr.headRefOid ?? ""), updatedAt: known?.updatedAt ?? 0, at: this.now(), value, branch, closing, pending: pendingOf(pr) });
     if (this.details.size > 50) this.details.delete(this.details.keys().next().value!);
@@ -803,15 +811,17 @@ export class PrInbox {
     if (this.cache) this.cache = { ...this.cache, stale: true, prs: this.withReviewed(this.cache.prs, this.cache.logins) };
   }
   /** The next page of a PR's review threads, on ask only (the pane's "Show more", pr_detail's threads_after). */
-  async threadsPage(key: string, after: string): Promise<Pick<PrDetail, "threads" | "threadsTotal" | "threadsCursor">> {
+  async threadsPage(key: string, after: string): Promise<Pick<PrDetail, "threads" | "threadsTotal" | "threadsCursor" | "images">> {
     const ref = this.githubRef(key);
     const reply = await this.d.repoApi.graphql(ref.repo, threadsQuery(ref.number), { ...ref.vars, after });
     const pr = reply?.data?.repository?.pullRequest;
     if (!pr) throw new Error(`${changeNoun([ref.repo]).site} didn't return ${refOf(ref.repo, ref.number)}.`);
     const page = threadsOf(pr.reviewThreads);
+    const images = threadImages(pr.reviewThreads);
+    this.images.learn(images);
     const kept = this.details.get(key);
-    if (kept) kept.value = { ...kept.value, threads: [...kept.value.threads.filter(t => !page.threads.some(n => n.id === t.id)), ...page.threads], threadsCursor: page.threadsCursor };
-    return page;
+    if (kept) kept.value = { ...kept.value, images: { ...kept.value.images, ...images }, threads: [...kept.value.threads.filter(t => !page.threads.some(n => n.id === t.id)), ...page.threads], threadsCursor: page.threadsCursor };
+    return { ...page, images };
   }
   /** The next page of a PR's changed files, on ask only (the pane's "Show more files", pr_detail's files_after). */
   async filesPage(key: string, after: string): Promise<Pick<PrDetail, "files" | "filesTotal" | "filesCursor">> {
@@ -923,6 +933,10 @@ export class PrInbox {
       const c = reply?.data?.addPullRequestReviewThreadReply?.comment;
       if (!c) throw new Error(firstError(reply) ?? `${changeNoun([repo]).site} didn't take the reply.`);
       next = { ...t, comments: [...t.comments, commentOf(c)] };
+      const images = pairImages(String(c.body ?? ""), String(c.bodyHTML ?? ""));
+      this.images.learn(images);
+      const held = this.details.get(key);
+      if (held && Object.keys(images).length) held.value = { ...held.value, images: { ...held.value.images, ...images } };
     } else {
       const field = action === "resolve" ? "resolveReviewThread" : "unresolveReviewThread";
       const reply = await this.d.repoApi.graphql(repo, action === "resolve" ? RESOLVE_MUTATION : UNRESOLVE_MUTATION, { thread: id });
@@ -937,24 +951,32 @@ export class PrInbox {
     return next;
   }
 
-  /** One signed description image as a data: URL: only GitHub's signed hosts, only image bytes, at most 5 MB. Nothing is stored. */
+  /**
+   * One image of a PR's words as a data: URL (invariant 443): GitHub's signed hosts and its camo proxy, a GitLab
+   * project's upload through glab (invariant 411), or another https host only when a read of a PR paired it (public
+   * addresses only). Only image bytes, at most 5 MB; kept in memory by the source as written, never stored.
+   */
   async image(url: string): Promise<{ dataUrl: string }> {
     let u: URL; try { u = new URL(url); } catch { throw new Error("Not an image link."); }
+    const hit = this.images.cached(url);
+    if (hit) return { dataUrl: hit };
+    const github = u.protocol === "https:" && GITHUB_IMAGE_HOSTS.includes(u.hostname);
     // A GitLab project's upload on a host Follow-up follows (invariant 411): read through glab, the same caps.
-    const hosts = !SIGNED_HOSTS.includes(u.hostname) && this.d.gitlab?.image ? new Set((await this.d.gitlab.hosts()).map(h => h.toLowerCase())) : null;
+    const hosts = !github && this.d.gitlab?.image ? new Set((await this.d.gitlab.hosts()).map(h => h.toLowerCase())) : null;
     const lab = hosts ? gitlabUploadOfUrl(url, h => hosts.has(h.toLowerCase())) : null;
-    if (!lab && (u.protocol !== "https:" || !SIGNED_HOSTS.includes(u.hostname))) throw new Error("Only images GitHub signed or a GitLab project's uploads load here; open the others in the browser.");
+    const other = !github && !lab && u.protocol === "https:" && this.images.known(url);
+    if (!github && !lab && !other) throw new Error("Only images GitHub signed, a GitLab project's uploads or images a PR's words name load here; open the others in the browser.");
     let bytes: Uint8Array;
     if (lab) bytes = await this.d.gitlab!.image!(lab.host, lab.api, MAX_IMAGE_BYTES).catch((e: unknown) => { throw new Error(`GitLab didn't give the image: ${(e as Error).message}`); });
-    else {
+    else if (github || this.d.fetchImage) {
       const response = await (this.d.fetchImage ?? fetch)(u.toString(), { redirect: "error" });
-      if (!response.ok) throw new Error(`GitHub answered ${response.status} for the image.`);
+      if (!response.ok) throw new Error(github && SIGNED_HOSTS.includes(u.hostname) && (response.status === 403 || response.status === 404)
+        ? "GitHub's link to the image expired. Read the PR again." : `${github ? "GitHub" : "The image's host"} answered ${response.status} for the image.`);
       bytes = new Uint8Array(await response.arrayBuffer());
-    }
-    if (bytes.byteLength > MAX_IMAGE_BYTES) throw new Error("The image is over 5 MB.");
-    const type = sniffImageType(bytes.subarray(0, 16));
-    if (!type) throw new Error("That link isn't an image.");
-    return { dataUrl: `data:${type};base64,${Buffer.from(bytes).toString("base64")}` };
+    } else bytes = await fetchPublicImage(u.toString());
+    const dataUrl = imageDataUrl(bytes);
+    this.images.keep(url, dataUrl);
+    return { dataUrl };
   }
   async flush() { await this.persisting; await Promise.all([this.seenStore?.flush(), this.sectionsStore?.flush(), this.savedStore?.flush()]); }
   async close() { await this.flush().catch(() => undefined); }
@@ -963,12 +985,12 @@ export class PrInbox {
 
 const FILE_FIELDS = "totalCount pageInfo { hasNextPage endCursor } nodes { path additions deletions changeType }";
 const THREAD_FIELDS = `totalCount pageInfo { hasNextPage endCursor } nodes { id isResolved isOutdated path line viewerCanReply viewerCanResolve viewerCanUnresolve
-      comments(first: ${THREAD_COMMENTS}) { totalCount nodes { id body createdAt url author { login ... on User { name } } } } }`;
+      comments(first: ${THREAD_COMMENTS}) { totalCount nodes { id body bodyHTML createdAt url author { login ... on User { name } } } } }`;
 const filesQuery = (number: number) => `query($owner: String!, $name: String!, $filesAfter: String!) { repository(owner: $owner, name: $name) { pullRequest(number: ${Math.trunc(number)}) {
   files(first: ${FILES_PAGE}, after: $filesAfter) { ${FILE_FIELDS} } } } }`;
 const threadsQuery = (number: number) => `query($owner: String!, $name: String!, $after: String!) { repository(owner: $owner, name: $name) { pullRequest(number: ${Math.trunc(number)}) {
   reviewThreads(first: ${THREADS_PAGE}, after: $after) { ${THREAD_FIELDS} } } } }`;
-const COMMENT_FIELDS = "id body createdAt url author { login ... on User { name } }";
+const COMMENT_FIELDS = "id body bodyHTML createdAt url author { login ... on User { name } }";
 const REPLY_MUTATION = `mutation($thread: ID!, $body: String!) { addPullRequestReviewThreadReply(input: { pullRequestReviewThreadId: $thread, body: $body }) { comment { ${COMMENT_FIELDS} } } }`;
 const RESOLVE_MUTATION = "mutation($thread: ID!) { resolveReviewThread(input: { threadId: $thread }) { thread { id isResolved } } }";
 const UNRESOLVE_MUTATION = "mutation($thread: ID!) { unresolveReviewThread(input: { threadId: $thread }) { thread { id isResolved } } }";
@@ -1024,17 +1046,16 @@ export function gitlabImages(repo: string, body: string): Record<string, string>
   }
   return out;
 }
-/**
- * Pairs each image in the markdown body with the URL GitHub put in bodyHTML for it, in order. Only signed hosts are
- * kept; when the counts differ (an image GitHub dropped), nothing is paired, so nothing is fetched by a guess.
- */
-export function signedImages(body: string, html: string): Record<string, string> {
-  const inBody = [...body.matchAll(/!\[[^\]]*\]\(\s*<?([^)\s>]+)>?[^)]*\)|<img\b[^>]*\bsrc=["']([^"']+)["']/gi)].map(m => m[1] ?? m[2]!);
-  const inHtml = [...html.matchAll(/<img\b[^>]*\bsrc=["']([^"']+)["']/gi)].map(m => m[1]!.replace(/&amp;/g, "&"));
-  if (!inBody.length || inBody.length !== inHtml.length) return {};
-  const out: Record<string, string> = {};
-  inBody.forEach((src, i) => { try { if (SIGNED_HOSTS.includes(new URL(inHtml[i]!).hostname)) out[src] = inHtml[i]!; } catch { /* not a URL */ } });
-  return out;
+/** A body's images paired with the addresses GitHub drew for them (`pairImages`, server/pr-images.ts; invariant 443). */
+export const signedImages = pairImages;
+/** Whether an address is one GitHub signed for a short time (a private attachment). */
+const signedImage = (url: string) => { try { return SIGNED_HOSTS.includes(new URL(url).hostname); } catch { return false; } };
+/** The images in sent reviews' and thread comments' words, paired the same way (invariant 443). */
+export function reviewImages(conn: Node | undefined): Record<string, string> {
+  return Object.assign({}, ...(conn?.nodes ?? []).map((n: Node) => pairImages(String(n?.body ?? ""), String(n?.bodyHTML ?? ""))));
+}
+export function threadImages(conn: Node | undefined): Record<string, string> {
+  return Object.assign({}, ...(conn?.nodes ?? []).flatMap((t: Node) => (t?.comments?.nodes ?? []).map((c: Node) => pairImages(String(c?.body ?? ""), String(c?.bodyHTML ?? "")))));
 }
 
 async function readJson<T>(path: string, schema: z.ZodType<T>, fallback: T): Promise<T> {
