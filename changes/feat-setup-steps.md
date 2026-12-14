@@ -1,2 +1,0 @@
-- Setup now does the sidebar and Send to Paseo in place: In your sidebar has the same picture and switches as Settings, and Send to Paseo has its own page that says what it is and sets it up there.
-- Send to Paseo says what to do next in each state, in setup and in Settings. Finishing setup without it installs nothing.
