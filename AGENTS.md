@@ -102,7 +102,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Linked items (Linear issues, Slack threads, docs a workspace is about) | `server/linked.ts`, `shared/linked.ts`, `shared/linked-extract.ts`, `shared/linked-display.ts`, `client/linked.tsx`, `client/brand-icons.ts` | [linked-items](docs/linked-items.md) |
 | Overseer, priority ranker, AI jobs, Settings → Agents | `server/overseer.ts`, `server/overseer-prompt.md`, `server/ranker.ts`, `server/priorities.ts`, `server/ai-jobs.ts`, `server/job-guard.ts`, `server/agent-settings.ts`, `shared/overseer.ts`, `shared/ranker.ts`, `shared/priorities.ts`, `shared/agent-settings.ts` | [ai-roles](docs/ai-roles.md) |
 | PR workflow (Graphite or GitHub), PR actions, reviewers, deployments, Send to Paseo; repositories, PR keys and URLs on GitHub and GitLab (`shared/forge.ts`, invariant 334); reading GitLab merge requests (invariant 335); acting on them through glab (invariant 336) | `shared/forge.ts`, `server/gitlab-hosts.ts`, `server/gitlab.ts`, `server/pr-workflow.ts`, `server/github.ts`, `server/github-api.ts`, `server/read-backoff.ts`, `shared/poll.ts`, `server/graphite.ts`, `server/pr-actions.ts`, `server/browser-bridge.ts`, `server/reviewer-config.ts`, `server/deployments.ts`, `server/deployment-anchor.ts`, `shared/pr-workflow.ts`, `shared/workflows.ts`, `shared/pr-actions.ts`, `shared/reviewers.ts`, `shared/reviewers-click.ts`, `shared/keep-in-place.ts`, `client/reviewers-button.tsx`, `server/github-setup.ts`, `shared/github-setup.ts`, `server/send-to-paseo.ts`, `shared/send-to-paseo.ts`, `client/send-to-paseo.tsx`, `scripts/send-to-paseo-stub.ts` | [prs](docs/prs.md) |
-| The Pull requests page: every open PR the developer is on, in sections by what each needs, its sidebar row, the pane with the description, row and batch actions without a workspace (`pr_inbox`, `pr_detail`, `pr_batch`, `set_pr_sections`, `pr_send_to_agent`), its keys (invariant 370), its row menu (invariant 371), Undo (invariant 372), Add reviewers in one click and in bulk (invariant 395), Send fix for a tracked PR (invariant 397), custom sections and each card's gear (invariant 375), the pane's facts column (invariant 376), the one PR detail the pane and the workspace PR sheet draw (invariant 377), its search (invariant 379), an approved PR leaving Needs your review (invariant 399) | `shared/pr-inbox.ts`, `server/pr-inbox.ts`, `client/prs.tsx`, `client/repo-menu.tsx` (the page's repository menu, invariant 421), `client/pr-detail.tsx`, `shared/avatars.ts`, `server/avatars.ts`, `client/face.tsx` (faces, invariant 393), `shared/pr-subject.ts`, `client/prs-entry.tsx`, `shared/prs-keys.ts`, `shared/pr-menu.ts`, `shared/pr-undo.ts`, `shared/pr-sections.ts`, `shared/reviewer-preset.ts`, `server/pr-send-fix.ts`; reviews written on the description (invariants 384, 385, `pr_review`), boxes on its images and sent reviews read back (invariant 386; `client/image-viewer.tsx`'s drawing mode, `shared/image-fit.ts`): `shared/pr-review.ts`, `server/pr-review.ts`, `client/pr-review.tsx`; the same review on a GitLab merge request as draft notes, Approve there with Undo, and its description images (invariants 409, 410, 411): `server/gitlab-review.ts`, `server/png-box.ts` (a box drawn into a PNG, Node's zlib only); every image in a PR's words read by the daemon and fitted in the pane (invariant 443): `server/pr-images.ts`; the files as a list or tree, their filter and the patch's colours and changed words (invariant 434): `shared/file-tree.ts`, `shared/highlight.ts` (worker only) | [prs](docs/prs.md#the-pull-requests-page) |
+| The Pull requests page: every open PR the developer is on, in sections by what each needs, its sidebar row, the pane with the description, row and batch actions without a workspace (`pr_inbox`, `pr_detail`, `pr_batch`, `set_pr_sections`, `pr_send_to_agent`), its keys (invariant 370), its row menu (invariant 371), Undo (invariant 372), Add reviewers in one click and in bulk (invariant 395), Send fix for a tracked PR (invariant 397), custom sections and each card's gear (invariant 375), the pane's facts column (invariant 376), the one PR detail the pane and the workspace PR sheet draw (invariant 377), its search (invariant 379), an approved PR leaving Needs your review (invariant 399) | `shared/pr-inbox.ts`, `server/pr-inbox.ts`, `client/prs.tsx`, `client/repo-menu.tsx` (the page's repository menu, invariant 421), `client/pr-detail.tsx`, `shared/pr-link.ts`, `client/pr-link.tsx` and `client/pr-link-seam.tsx` (every PR link's hover preview and its press to the PR's page, invariants 461, 462), `shared/avatars.ts`, `server/avatars.ts`, `client/face.tsx` (faces, invariant 393), `shared/pr-subject.ts`, `client/prs-entry.tsx`, `shared/prs-keys.ts`, `shared/pr-menu.ts`, `shared/pr-undo.ts`, `shared/pr-sections.ts`, `shared/reviewer-preset.ts`, `server/pr-send-fix.ts`; reviews written on the description (invariants 384, 385, `pr_review`), boxes on its images and sent reviews read back (invariant 386; `client/image-viewer.tsx`'s drawing mode, `shared/image-fit.ts`): `shared/pr-review.ts`, `server/pr-review.ts`, `client/pr-review.tsx`; the same review on a GitLab merge request as draft notes, Approve there with Undo, and its description images (invariants 409, 410, 411): `server/gitlab-review.ts`, `server/png-box.ts` (a box drawn into a PNG, Node's zlib only); every image in a PR's words read by the daemon and fitted in the pane (invariant 443): `server/pr-images.ts`; the files as a list or tree, their filter and the patch's colours and changed words (invariant 434): `shared/file-tree.ts`, `shared/highlight.ts` (worker only) | [prs](docs/prs.md#the-pull-requests-page) |
 | PR statistics (records, store, sync, the GitHub budget gate, metrics, settings, tools and the page) | `shared/pr-stats-records.ts`, `shared/pr-stats.ts`, `shared/pr-stats-settings.ts`, `shared/pr-stats-page.ts`, `shared/workweek.ts`, `server/pr-stats.ts`, `client/pr-stats-settings.tsx`, `client/pr-stats.tsx`, `server/pr-stats-gate.ts`, `server/pr-stats-store.ts`, `server/pr-stats-sync.ts` | [pr-stats](docs/pr-stats.md) |
 | Outside runs: another plugin's run (Progress first) read-only, its asks and stuck items, answers to it, the run line and bookkeeping turns; the pill rule, the notice and Settings words | `shared/outside-run.ts`, `shared/progress-run.mjs`, `server/outside-runs/index.ts`, `server/outside-runs/progress.ts`, `server/outside-runs/turn-print.ts`, `server/outside-answers.ts`, `scripts/scale-progress.mjs` | [outside-runs](docs/outside-runs.md), [progress](docs/progress.md) (the developer's page) |
 | Agent tools and agent parity; agent requests to install or start outside code (Approve/Decline in Needs you) | `server/mcp.mjs`, `server/rpc-bridge.ts`, `server/approvals.ts`, `shared/approvals.ts`, `server/native-tools.ts`, `server/session-mcp.ts`, `server/agent-mcp.ts`, `server/mcp-registrations.ts`, `server/scopes.ts`, `server/agent-actions.ts`, `server/agent-parity.ts`, `shared/plan-change.ts`, `shared/actor.ts`, `shared/chat.ts` | [rpcs-and-tools](docs/rpcs-and-tools.md) |
@@ -418,7 +418,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (`report-issue-costs-no-standing-context`, `report-issue-files-only-after-confirm`,
    `report-issue-never-carries-secrets`). `report_issue`'s description is one line of at most 150 chars; its procedure
    comes back from the first call, and nothing is added to hooks or instructions but one sentence (report plugin bugs
-   with the plugin's report tool, never `gh issue create`; invariant 464). The dry run only reads; filing needs
+   with the plugin's report tool, never `gh issue create`; invariant 470). The dry run only reads; filing needs
    `confirm` with the plan id (and `screenshot_consent` when there are screenshots). Everything an issue carries goes
    through one Redactor. A report about one workspace files only its structure (invariant 154). The same report files once (invariant 165). A report session (invariant 263) files only after the developer's File it on the question card the dry run hands over. Guarded by `tests/report-issue.test.ts` and `tests/report-issue-redact.test.ts`
    ([docs/report-issue.md](docs/report-issue.md)).
@@ -5329,6 +5329,38 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    release", and "Maybe add a toggle to open the full ones straight in the UI popup?". Guarded by
    `tests/notes-full-list.test.ts` (the parser, the label rule, every counted summary in CHANGELOG.md against the
    parsed list, and the script's count).
+461. **A PR link previews its PR** (`a-pr-link-previews-its-pr`). Every PR link in Follow-up (a PR number or URL in
+   rendered text, Needs you's Open #N and its icon link, a row's PR chip, a brief's links and Open PR, a workspace's PR
+   resource lines, PR statistics' rows) goes through one wrapper (`usePrLink`, `PrLinkText`, `PrHover`;
+   `client/pr-link.tsx`, its rules pure in `shared/pr-link.ts`), never per-site code. On desktop web a rest of the
+   peek's intent (`OPEN_MS`) on the link, or keyboard focus on it, opens the Pull requests page's PR detail in a popover:
+   its head, title and line (`PrHeadline`), its state, then `PrDetailBody` with the page's facts, read-only (no switch,
+   picker or Refresh: those are the page's). Text selects, the body scrolls inside it (`overscrollBehavior: contain`),
+   and it stays while the pointer or focus is in the link or the popover, through DOM enter and leave (invariant 287)
+   and the document's pointer (invariant 151's rule), with the peek's grace; leave, Esc or a click outside closes it,
+   one open app-wide. It sits under the link, or above it near the bottom edge, inside the window with its height capped
+   to that side's room (`previewPlace`). It draws in a Follow-up Layer whose page-wide shield lets the pointer through,
+   and a hover gives focus back where it was. Open full page opens the PR in Pull requests; the forge's icon opens it on
+   GitHub (or Graphite, GitLab). Touch: long-press opens the same body as a sheet. Its read is the page's
+   (`useDescription`: one `follow.pr-detail`, its cache and budget, invariants 328, 329, 331), made only once the preview
+   opens, so a pointer passing over costs nothing; with the Pull requests feature off there is no preview (nothing reads
+   for the page then). 2026-12-14, the developer: "on hover on the PR link, I get a preview of the whole PR description
+   and status ... I can interact with the preview (select text, scroll further) and I have the ability to view the full
+   page". Guarded by `tests/pr-link.test.ts` and `tests/pr-link-sites.test.ts`.
+462. **A PR link opens its page** (`a-pr-link-opens-its-page`). With the Pull requests feature on, a plain press on a
+   PR link opens that PR in the Pull requests tab (`linkParams`: the PR, `from=link`, how its link ships); Cmd/Ctrl/Shift
+   and the middle button open the browser, as every press does with the feature off (`linkPressGoes`). It paints at
+   once: a PR the list holds opens in the list's own pane; any other (someone else's, an older merged one, the list not
+   read yet) opens full width (`LinkedPane`) from what is known, its repository and number, a title a preview's read
+   holds, with Open on GitHub (or Graphite) in its head from the first frame, and its loading body keeps a row for the
+   same button, shown after `FALLBACK_MS` (3 s) or at once on a failed read, so nothing moves (`fallbackShown`). The
+   description's one request carries the PR's title, state and list row (`ROW_FIELDS`, `rowNode`; still 1 point,
+   measured 12-14, where a second threads connection had made it 2), so the pane draws the page's own facts and
+   actions for it (`linkedRow`; a closed PR, which has no row, its title, Closed and its detail). Back (web) returns
+   through the app's history to where the press came from. 2026-12-14, the developer: "if the Pull Requests feature is
+   turned on, on click on the link it goes to the PR page we have ... if the Pull Request page doesn't load in like 3
+   seconds, it displays a button to go to the github / graphite PR pages". Guarded by `tests/pr-link.test.ts`,
+   `tests/pr-link-detail.test.ts` and `tests/pr-link-sites.test.ts`.
 463. **A merged parent restacks at once, and a held send says since when** (`a-merged-parent-restacks-at-once`,
    `a-held-send-says-since-when`). A restack (the PR's own parent merged) goes out once its settle minute passes and the
    main agent is free: Auto-send's hourly pace (invariant 203) and the turns at once (invariant 133) count it but never
@@ -5362,7 +5394,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    with one line on why and the command that fixes it (`REINSTALL_COMMAND`, Copy command); no surface says "managed by
    your checkout" for an install that isn't one. Guarded by `tests/registry-updates.test.ts`.
 
-464. **A report goes where the developer set it** (`report-goes-local-when-set`). Settings → General → Developer names
+470. **A report goes where the developer set it** (`report-goes-local-when-set`). Settings → General → Developer names
    where Follow-up's reports go: GitHub issues, or a followed workspace on this host (`reportWorkspaceId`, read on every
    `report_issue` call; `set_report_destination` for agents). With a workspace set, the report keeps its interview and
    then becomes a private task there with a now trigger (`deliverLocalReport`, `server/report-local.ts`), sent to that
@@ -5375,7 +5407,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    reports should land in their own Follow-up dev workspace, not on GitHub. Guarded by
    `tests/report-to-workspace.test.ts`.
 
-465. **The same bug is one task** (`a-repeat-report-adds-an-occurrence`). A report delivered to a workspace whose open
+471. **The same bug is one task** (`a-repeat-report-adds-an-occurrence`). A report delivered to a workspace whose open
    task already holds the same bug (the kit's fingerprint: the same kind and title, case and spacing aside) adds an
    occurrence to that task: its file gets the new record and its note the count, and its revision stays, so its agent
    gets no second message. A done or waived task's bug reported again is a new task. Guarded by

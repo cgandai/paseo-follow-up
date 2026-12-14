@@ -6,7 +6,7 @@ import { updateObligation } from "./obligations";
 import type { Diagnostics, LocalDelivery, LocalReport } from "./report-issue";
 
 /**
- * Reports to a workspace on this host (invariants 464 and 465, docs/report-issue.md#reports-to-a-workspace).
+ * Reports to a workspace on this host (invariants 470 and 471, docs/report-issue.md#reports-to-a-workspace).
  * Settings → General → Developer names one followed workspace (`State.reportWorkspaceId`); while it is set, the
  * kit's report_issue skips GitHub and hands its full local record here. It becomes a private task in that workspace
  * with a now trigger, so its main agent at send time gets it through the normal batch path (sent when it's free,

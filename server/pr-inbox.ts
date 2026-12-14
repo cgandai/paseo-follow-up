@@ -97,7 +97,26 @@ export const detailQuery = (number: number) => `query($owner: String!, $name: St
   submitted: reviews(states: [APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED], last: ${REVIEWS_PAGE}) { nodes { id body bodyHTML state url submittedAt author { login ... on User { name } } } }
   reviewThreads(first: ${THREADS_PAGE}) { ${THREAD_FIELDS} }
   files(first: ${FILES_PAGE}) { ${FILE_FIELDS} }
-  ${FACT_FIELDS} } } }`;
+  ${FACT_FIELDS}
+  ${ROW_FIELDS} } } }`;
+/**
+ * The list row's own fields (PR_FIELDS) in the description's request (invariant 462, `a-pr-link-opens-its-page`), so a
+ * PR the list doesn't show (opened from a link anywhere in Follow-up) draws the same pane: its title, state, checks,
+ * reviewers and merge state. Two of its connections are aliased, since the request already asks `commits` and
+ * `reviewThreads` with other arguments; `rowNode` puts them back under their own names for `parsePrNode`.
+ */
+const ROW_FIELDS = PR_FIELDS.replace("commits(last: 1)", "rowCommits: commits(last: 1)").replace(/\n\s*reviewThreads\(first: 50\)[^\n]*/, "");
+/**
+ * The detail's reply as a list node: the row's checks from their alias, and its thread facts from the threads the
+ * request already reads (first and last comment of each; a second threads connection doubled the request's cost to 2
+ * points, measured 12-14 with rateLimit { cost }).
+ */
+export const rowNode = (pr: Node): Node => ({ ...pr, commits: pr.rowCommits, reviewThreads: pr.reviewThreads && {
+  totalCount: pr.reviewThreads.totalCount,
+  nodes: (pr.reviewThreads.nodes ?? []).map((t: Node) => { const c = t?.comments?.nodes ?? []; return { isResolved: !!t?.isResolved, first: { nodes: c.slice(0, 1) }, comments: { nodes: c.slice(-1) } }; }),
+} });
+/** GitHub's PR state as the detail keeps it: a closed PR has a title and a state, but no list row. */
+const stateOf = (s: unknown): "OPEN" | "MERGED" | "CLOSED" | undefined => s === "OPEN" || s === "MERGED" || s === "CLOSED" ? s : undefined;
 /** Checks the pane reads at most; the rest are a count and View all opens the forge's Checks tab. */
 export const CHECKS_PAGE = 100;
 /**
@@ -782,8 +801,12 @@ export class PrInbox {
     // The description's first, so the pane's cap (IMAGES_MAX) never drops one of its images for a comment's.
     const images = { ...signedImages(String(pr.body ?? ""), String(pr.bodyHTML ?? "")), ...reviewImages(pr.submitted), ...threadImages(pr.reviewThreads) };
     this.images.learn(images);
+    // The PR's own row (invariant 462): what the list would draw for it, so a PR opened by its link has the same pane.
+    const state = stateOf(pr.state);
+    const row = state && state !== "CLOSED" && pr.repository?.nameWithOwner ? parsePrNode(rowNode(pr), this.cache?.logins ?? [], new Set(known?.requested ? [key] : [])) : null;
     const value: PrDetail = { key, body: String(pr.body ?? ""), images, ...threads, reviews, ...filesOf(pr.files), ...facts, linked: await this.linkedOf(key, branch, closing),
-      ...(typeof pr.viewerDidAuthor === "boolean" ? { mine: pr.viewerDidAuthor } : {}) };
+      ...(typeof pr.viewerDidAuthor === "boolean" ? { mine: pr.viewerDidAuthor } : {}),
+      ...(typeof pr.title === "string" ? { title: pr.title } : {}), ...(state ? { state } : {}), ...(row ? { pr: row } : {}) };
     this.details.set(key, { head: String(pr.headRefOid ?? ""), updatedAt: known?.updatedAt ?? 0, at: this.now(), value, branch, closing, pending: pendingOf(pr) });
     if (this.details.size > 50) this.details.delete(this.details.keys().next().value!);
     return value;

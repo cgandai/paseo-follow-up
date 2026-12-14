@@ -230,7 +230,7 @@ export function followUpReportConfig(d: FollowUpReportDeps): ReportPluginConfig 
     redaction: () => redaction(d),
     subject: { param: "workspace_id", read: id => workspaceSubject(d, id) },
     ...(d.session ? { session: d.session } : {}),
-    // While a workspace is set, reports go there instead of GitHub (invariant 464); read on every call.
+    // While a workspace is set, reports go there instead of GitHub (invariant 470); read on every call.
     ...(d.local ? { local: { target: async () => reportTarget(await d.local!.snapshot()), deliver: report => deliverLocalReport(d.local!, report) } } : {}),
     now: d.now,
   };

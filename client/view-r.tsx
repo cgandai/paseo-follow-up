@@ -1,3 +1,4 @@
+import { usePrLink } from "./pr-link";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { NotNeededSheet } from "./tasks";
 import { useLineHover } from "./line-hover";
@@ -682,7 +683,9 @@ function IndexRowBody({ row: r, selected, theme, compact, lines = 1, onPress, on
   const openMenu = useCallback((anchor: MenuAnchor) => { if (anchor && !compact) setPop(anchor); else setSheet(true); }, [compact, setSheet]);
   const onMenu = useMemo(() => res ? (_s: Workstream, anchor: MenuAnchor) => openMenu(anchor) : undefined, [!!res, openMenu]); // eslint-disable-line react-hooks/exhaustive-deps
   const trigger = useRowMenuTrigger(res ? { key: r.key, title: r.title } as unknown as Workstream : undefined, onMenu, compact);
-  const go = res ? () => { if (res.url) openLinkQuietly(res.url, { workspaceId: res.workspaceId }); else onPress(); } : onPress;
+  // A resource that is a PR previews it on hover and opens its page on a press (invariants 461, 462).
+  const prLink = usePrLink(res?.url, rowRef, () => { if (res?.url) openLinkQuietly(res.url, { workspaceId: res.workspaceId }); });
+  const go = res ? (e?: unknown) => { if (res.url) { if (prLink) prLink.onPress(e); else openLinkQuietly(res.url, { workspaceId: res.workspaceId }); } else onPress(); } : onPress;
   // A question's row: the title, then its number muted after it (QuestionTitle, invariant 274).
   const rowTitle = (style: TextStyle, n: number) => r.number ? <QuestionTitle plain numberOfLines={n} question={{ id: r.number, title: r.title }} colors={c} style={style} />
     : <RichText plain numberOfLines={n} style={style}>{r.title}</RichText>;
@@ -713,6 +716,7 @@ function IndexRowBody({ row: r, selected, theme, compact, lines = 1, onPress, on
   const dotsAt = () => { const b = (dots.current as unknown as DomNode | null)?.getBoundingClientRect?.() as { right?: number; left: number; bottom: number } | undefined; return b ? { x: b.right ?? b.left, y: b.bottom + 4 } : null; };
   return <View ref={trigger.ref} collapsable={false} testID={`follow-up-resource-${r.key}`} {...(hover.props as object)} style={{ marginHorizontal: compact ? 8 : 6 }}>
     {row}
+    {prLink?.preview}
     {showDots && <View ref={dots} collapsable={false} style={{ position: "absolute", right: compact ? 0 : 1, top: 0, bottom: 0, justifyContent: "center" }}>
       <IconButton icon="Ellipsis" label={`Actions for ${r.title}`} tooltip onPress={() => openMenu(compact ? null : dotsAt())} theme={theme} compact={compact} />
     </View>}

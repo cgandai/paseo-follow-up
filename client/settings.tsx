@@ -285,7 +285,7 @@ function GeneralCategory({ theme, compact, setup, openReport }: { theme: Theme; 
 }
 
 const reportDestinationKey = ["follow-up", "report-destination"] as const;
-/** Help's Report an issue: its hint says where reports go, so local mode never promises a GitHub issue (invariant 464). */
+/** Help's Report an issue: its hint says where reports go, so local mode never promises a GitHub issue (invariant 470). */
 function HelpCard({ openReport }: { openReport: () => void }) {
   const read = useRpc(reportDestinationRpc);
   const v = useQuery({ queryKey: reportDestinationKey, queryFn: () => read({}) }).data;
@@ -294,7 +294,7 @@ function HelpCard({ openReport }: { openReport: () => void }) {
 }
 const GITHUB = "github";
 /**
- * General → Developer (invariant 464): where Follow-up's reports go. GitHub issues by default; a followed workspace on
+ * General → Developer (invariant 470): where Follow-up's reports go. GitHub issues by default; a followed workspace on
  * this host turns each report into a private task there for its main agent. set_report_destination sets it too.
  */
 function DeveloperSection() {

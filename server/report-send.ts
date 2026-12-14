@@ -43,7 +43,7 @@ export type ReportWorkspaceDeps = {
   track: (workspaceId: string) => Promise<unknown>;
   /** The host's Paseo handle, when one is known. */
   paseo: () => Promise<ReportPaseo | null>;
-  /** Whether reports go to a workspace on this host now (invariant 464): the agent's prompt then asks for no yes. */
+  /** Whether reports go to a workspace on this host now (invariant 470): the agent's prompt then asks for no yes. */
   local?: () => boolean;
   now?: () => number;
 };

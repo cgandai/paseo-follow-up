@@ -209,6 +209,9 @@ export const prDetailSchema = z.object({
   mine: z.boolean().optional(),
   // Invariant 438: GitHub's limit stopped a fresh read, so this is the last one, until GitHub's reset (epoch ms).
   limitedUntil: z.number().optional(),
+  // Invariant 462 (`a-pr-link-opens-its-page`): the PR's title, state and list row ride the same request, so a PR the
+  // list doesn't show (opened from a link) draws the same pane. No row for a closed PR (the list has no such state).
+  title: z.string().optional(), state: z.enum(["OPEN", "MERGED", "CLOSED"]).optional(), pr: inboxPrSchema.optional(),
 });
 export type PrDetail = z.infer<typeof prDetailSchema>;
 /** The pane's line over a kept read while GitHub's limit holds (invariant 438). */
@@ -550,6 +553,19 @@ export function buildInbox({ prs, logins, now, seen = {}, repo = null, sections:
     sections.push(error ? { ...s, filterError: error } : c.id in customKeys ? s : { ...s, reading: true });
   }
   return { sections, rows, stacks, repos, oneRepo: repos.length <= 1 || !!repo, all: sortRows(all, "updated", stacks, "all"), noun: pageNoun(repos) };
+}
+
+/**
+ * The row a PR opened from a link draws (invariant 462): the list's own row when the list would show it, else one with
+ * no section action (someone else's PR the developer isn't on, an older merged one), so the pane draws its facts the
+ * same way and offers nothing the server would refuse.
+ */
+export function linkedRow(p: InboxPr, logins: readonly string[], now: number): Row {
+  const key = prKey(p);
+  const built = buildInbox({ prs: [p], logins, now }).rows.get(key);
+  if (built) return built;
+  return { key, pr: p, section: p.state === "MERGED" ? "merging" : "waiting", mine: mineOf(p, logins), stack: null, parent: null, me: logins, preset: null,
+    word: { text: p.state === "MERGED" ? "Merged" : p.draft ? "Draft" : "Open", tone: "muted" }, primary: null, restful: true, unread: false };
 }
 
 /**

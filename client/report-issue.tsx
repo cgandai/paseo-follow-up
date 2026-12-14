@@ -61,7 +61,7 @@ function Segmented({ value, onChange, theme, compact }: { value: ReportKind; onC
   </View>;
 }
 
-/** The workspace reports go to (invariant 464), by title, or null for GitHub issues; null until read or if the read fails. */
+/** The workspace reports go to (invariant 470), by title, or null for GitHub issues; null until read or if the read fails. */
 function useReportTo(): string | null {
   const read = useRpc(reportDestinationRpc);
   const [to, setTo] = useState<string | null>(null);
@@ -200,7 +200,7 @@ export function outcomeToast(o: Outcome): { tone: "success" | "info" | "warning"
   const name = o.issueTitle || o.title;
   if (o.state === "filed") return { tone: "success", message: `Issue filed: ${name}`, action: o.url ? "Open issue" : null };
   if (o.state === "link") return { tone: "info", message: `Ready to file on GitHub: ${name}. No GitHub sign-in here, so it opens prefilled.`, action: o.url ? "Open on GitHub" : null };
-  // Reports to a workspace on this host (invariant 464): it became a private task there; nothing went to GitHub.
+  // Reports to a workspace on this host (invariant 470): it became a private task there; nothing went to GitHub.
   if (o.state === "delivered") return { tone: "success", message: deliveredToast(o.where ?? null, name), action: null };
   if (o.state === "cancelled") return { tone: "info", message: `Not filed: ${name}`, action: null };
   return { tone: "warning", message: `Couldn't file ${name}${o.reason ? `: ${o.reason}` : ""}`, action: null };
