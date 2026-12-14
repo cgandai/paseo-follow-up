@@ -30,7 +30,7 @@ export const reportHint = (to: string | null) => !to ? REPORT_HINT : `Or an idea
  * The subject chip's line. A GitHub issue gets only the subject's counts and states (invariant 154); a local report
  * carries its whole local view, since nothing leaves the machine.
  */
-export const aboutLine = (to: string | null) => !to ? ABOUT_LINE : "The report carries its full local view, titles and text included.";
+export const aboutLine = (to: string | null) => !to ? ABOUT_LINE : "The report includes everything about this workspace, titles and text too.";
 /** The toast for a report that became a private task in that workspace. */
 export const deliveredToast = (where: string | null, name: string) => `Sent to ${where ?? "your workspace"}: ${name}`;
 /**

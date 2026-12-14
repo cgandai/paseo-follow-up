@@ -160,7 +160,8 @@ test("report-to-workspace (464): with a workspace set, the sheet, Help and the t
   // The subject chip: a local report carries the subject's whole local view (deliverLocalReport writes it to the file),
   // so local mode says so instead of "the issue … never titles or text" (invariant 154 is about public issues).
   assert.doesNotMatch(aboutLine("Plugin lab"), /\bissue\b|never titles/i);
-  assert.match(aboutLine("Plugin lab"), /titles and text/);
+  assert.equal(aboutLine("Plugin lab"), "The report includes everything about this workspace, titles and text too.");
+  assert.doesNotMatch(aboutLine("Plugin lab"), /local view/i, "no internal terms in the UI");
   assert.equal(aboutLine(null), ABOUT_LINE);
   const github = /GitHub|after your yes|before filing|files only|posts only|redact/i;
   const local = [placeLine("Shop checkout", "Plugin lab"), sentLine("Plugin lab"), reportHint("Plugin lab"), deliveredToast("Plugin lab", "Snooze resets")];

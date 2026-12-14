@@ -196,7 +196,7 @@ The same bug again (the kit's `fingerprint`: the same kind and title) while that
 so its agent gets no second message. Once the task is done or waived, the next report is a new task. A report
 workspace's outcome is then `delivered` ("Sent to <workspace>: <title>"), and its agent's prompt asks for no yes. The
 sheet's lines and Help's hint name that workspace instead of promising an issue and a yes, and the subject chip says
-the report carries its full local view (`shared/report-send.ts`).
+the report includes everything about that workspace, titles and text too (`shared/report-send.ts`).
 
 `destination: "github"` on `report_issue` still files on GitHub the usual way, for when the developer asks for it.
 
