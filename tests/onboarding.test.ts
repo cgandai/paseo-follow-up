@@ -299,9 +299,9 @@ test("choices: every write is a Settings RPC or display-settings field, never a 
   assert.deepEqual(Object.keys(CHOICE_WRITES).sort(), ["autoSendDefault", "autoSendWorkspace", "briefNudge", "followEvery", "questionMode", "summaries", "trustBypass", "updates"]);
 });
 
-test("setup is the welcome page, Connect and Choose; a step saved by an older version resumes on Connect (invariant 435)", async t => {
+test("setup is the welcome page, Connect, Choose, In your sidebar and Send to Paseo; a step saved by an older version resumes on Connect (invariants 435, 451)", async t => {
   const { ONBOARDING_STEPS } = await import("../shared/onboarding");
-  assert.deepEqual([...ONBOARDING_STEPS], ["intro", "connect", "choose"]);
+  assert.deepEqual([...ONBOARDING_STEPS], ["intro", "connect", "choose", "sidebar", "send"]);
   assert.ok(LEGACY_STEPS.includes("setup"), "2.7-2.8's one step");
   for (const old of LEGACY_STEPS) assert.equal(stepSchema.parse(old), "connect", old);
   for (const now of ONBOARDING_STEPS) assert.equal(stepSchema.parse(now), now);
