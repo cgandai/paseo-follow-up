@@ -620,7 +620,8 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
 - **PR links: a preview on hover, the page on a press** (invariants 461, 462; `shared/pr-link.ts`, `client/pr-link.tsx`, `client/pr-link-seam.tsx`).
   Every PR link in Follow-up goes through one wrapper: RichText's links (a PR URL, `owner/repo#N`, a tracked "#N"),
   Needs you's icon link and Open #N, a row's PR chip, a brief's links and Open PR, a workspace's PR resource lines and
-  PR statistics' rows. Resting on one (or focusing it) opens a popover with the PR as this page shows it: repository and
+  PR statistics' rows, an agent card's links and ref chips, and a linked item that is a PR. The workspace's PR sheet has
+  Open in Pull requests (feature on), which opens the same PR's page there; Back returns to the workspace. Resting on one (or focusing it) opens a popover with the PR as this page shows it: repository and
   number with Open full page and the forge's icon, title and line, state, then `PrDetailBody` with the page's facts,
   read-only. It reads only once open, through the pane's read (`useDescription`), so it shares the pane's cache: a PR
   previewed and then opened draws its detail at once. A plain press (feature on) opens the PR here; a PR the list holds
