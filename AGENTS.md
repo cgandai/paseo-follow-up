@@ -5219,6 +5219,16 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    GitHub's merge state is (it can be CLEAN or UNSTABLE for one), so neither its row nor its pane offers "Can merge"
    until it is marked ready; conflicts still say so. 2026-12-14: a draft's pane said Draft in its head and Can merge
    under it. Guarded by `tests/pr-draft-never-can-merge.test.ts`.
+447. **One segmented control** (`one-segmented-control`). Every two-or-three-way choice on the Pull requests page draws
+   through `Segmented` (`client/kit.tsx`): the page's List | Stats, the pane's Description | Conversation | Files (each
+   count in a badge) and the files' List | Tree. A tinted track with the picked segment raised, hover tints, keyboard
+   focus rings, 44 px segments on a phone. The pane's sections are tabs: the section in view is the picked one (the
+   pane's scroll spy), and a pressed tab holds while its jump scrolls. 2026-12-14, Tom on the old dotted line: "They
+   just don't look like buttons / tabs". Guarded by `tests/pr-jump-counts.test.ts` and `tests/prs-polish.test.ts`.
+448. **A narrow stack rail stacks its rows** (`a-narrow-stack-rail-stacks`). Below `RAIL_STACK_BELOW` (a phone, a slim
+   pane) each stack row puts its pill under the PR's title, which may take two lines; side by side, the pill cut titles
+   to a few letters. A pager arrow that is disabled draws no focus ring. Guarded by `tests/prs-polish.test.ts` and
+   `scripts/screenshots.mjs --only prs-polish`.
 
 ## Bugs
 

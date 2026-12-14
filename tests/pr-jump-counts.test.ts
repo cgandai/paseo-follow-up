@@ -29,7 +29,7 @@ const detail = (threads: unknown[], reviews: unknown[], threadsTotal = threads.l
 async function labels(d: PrDetail): Promise<string[]> {
   let r!: Rendered;
   await act(async () => { r = create(createElement(AnchorLine, { ctx: { theme: { colors }, compact: false, now: AT, openLink() {} }, detail: d, onJump() {} })); });
-  const out = r.root.findAll(n => n.props?.accessibilityRole === "link").map(n => String(n.props.accessibilityLabel));
+  const out = r.root.findAll(n => n.props?.accessibilityRole === "tab").map(n => String(n.props.accessibilityLabel));
   r.unmount(); return [...new Set(out)];
 }
 
@@ -40,4 +40,14 @@ test("a Conversation with only a review counts it, never 0", async () => {
 test("resolved threads count too; the count matches what the section lists, plus threads not loaded yet", async () => {
   assert.deepEqual(await labels(detail([thread("T1", true), thread("T2", false)], [review("R1")])), ["Description", "Conversation, 3", "Files, 1"]);
   assert.deepEqual(await labels(detail([thread("T1", false)], [], 4)), ["Description", "Conversation, 4", "Files, 1"]);
+});
+
+test("the sections read as tabs: one tablist, the section in view picked (invariant 447)", async () => {
+  let r!: Rendered;
+  await act(async () => { r = create(createElement(AnchorLine, { ctx: { theme: { colors }, compact: false, now: AT, openLink() {} }, detail: detail([thread("T1", false)], []), active: "files", onJump() {} })); });
+  assert.equal(r.root.findAll(n => n.props?.accessibilityRole === "tablist").length > 0, true, "a tablist");
+  const tabs = r.root.findAll(n => n.props?.accessibilityRole === "tab" && typeof n.props.accessibilityLabel === "string");
+  const picked = [...new Set(tabs.filter(n => n.props["aria-selected"] === true).map(n => n.props.accessibilityLabel))];
+  assert.deepEqual(picked, ["Files, 1"]);
+  r.unmount();
 });
