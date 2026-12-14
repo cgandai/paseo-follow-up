@@ -1,0 +1,1 @@
+- With Follow-up on more than one host, its settings now say which host they belong to, with a link to each other host's settings.

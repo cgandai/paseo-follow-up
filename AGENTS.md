@@ -110,7 +110,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Wait for checks (one message when a PR's checks finish; the polling nudge) | `shared/check-watch.ts`, `server/check-watches.ts`, `server/wait-for-checks.ts` | [wait-for-checks](docs/wait-for-checks.md) |
 | Wait for background jobs | `server/wait.ts`, `server/host-features.ts`, `server/wait-jobs.ts`, `server/wait-runner.sh`, `shared/wait.ts` | [wait](docs/wait.md) |
 | Feature switches: one switch per big feature (the registry, the worker's gates, the screens' hooks and the header switch) | `shared/features.mjs`, `shared/features.d.mts`, `server/features.ts`, `client/features.tsx` | [settings](docs/settings.md#feature-switches) |
-| Onboarding, release notes and What's new, display settings, trust bypass | `server/onboarding.ts`, `shared/sidebar-setup.ts`, `shared/sidebar-hosts.ts`, `server/release-notes.ts`, `server/trust-bypass.ts`, `shared/onboarding.ts`, `shared/setup-popup.ts`, `shared/changelog.ts`, `shared/version.ts`, `shared/display.ts`, `client/display-store.ts`, `shared/header-press.ts`, `shared/settings-nav.ts`, `shared/settings-search.mjs`, `shared/settings-index.mjs` (generated), `client/settings-search.tsx`, `client/settings-reveal.ts` | [settings](docs/settings.md), [search](docs/settings.md#search) |
+| Onboarding, release notes and What's new, display settings, trust bypass | `server/onboarding.ts`, `shared/sidebar-setup.ts`, `shared/sidebar-hosts.ts`, `shared/settings-hosts.ts`, `client/settings-host.tsx`, `server/release-notes.ts`, `server/trust-bypass.ts`, `shared/onboarding.ts`, `shared/setup-popup.ts`, `shared/changelog.ts`, `shared/version.ts`, `shared/display.ts`, `client/display-store.ts`, `shared/header-press.ts`, `shared/settings-nav.ts`, `shared/settings-search.mjs`, `shared/settings-index.mjs` (generated), `client/settings-search.tsx`, `client/settings-reveal.ts` | [settings](docs/settings.md), [search](docs/settings.md#search) |
 | Translations: Follow-up's own Language setting, the one text layer, the translators' export | `shared/i18n.ts`, `client/i18n.tsx`, `scripts/i18n-export.ts`, `locales/` | [translations](docs/translations.md) |
 | Self-update (check, install, watchdog, rollback), 2.0's move from 1.x | `server/plugin-move.ts`, `server/data-move.ts`, `shared/plugin-move.ts`, `shared/legacy.ts`, `server/updater.ts`, `server/update-registry.ts`, `server/update-provenance.ts`, `server/update-watchdog.mjs`, `server/updates.ts`, `shared/updates.ts`, `shared/update-policy.ts`, `client/updates.tsx` | [updates](docs/updates.md) |
 | Resource governor, never waking agents, worker memory, usage meters; the usage record and Follow-up's own model budget (invariant 203) | `server/governor.ts`, `server/memory.ts`, `server/agent-load.ts`, `server/usage.ts`, `shared/agent-load.ts`, `shared/resources.ts`, `shared/usage.ts`, `shared/usage-record.ts`, `server/usage-record.ts`, `server/turn-usage.ts` | [resources](docs/resources.md) |
@@ -5268,6 +5268,17 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    running Follow-up: clicking the Assistant opened Dispatch. Guarded by `tests/one-shot-route-requests.test.ts` (two
    module copies, remounts, the expiry, and a scan of every producer and reader) and
    `scripts/check-multi-host.mjs --repro dispatch`.
+453. **Settings name their host** (`settings-name-their-host`). Each host runs its own copy of Follow-up, and its
+   settings (the host settings documents, the plugin-data files) are that host's alone; Paseo opens a plugin's settings
+   per host. When two hosts or more on the page have Follow-up, every settings screen (each of Paseo's tabs, 0.15's
+   own tabs and the phone's category list) starts with "Settings for <host>", says each host keeps its own, and links
+   to every other host's settings on the same category ("Open settings for laptop"), opened by that host's own copy
+   (`registerSettingsCopy`, `SettingsHostBar`, `client/settings-host.tsx`). Which hosts have Follow-up is every copy
+   registered on the page placed on its host (`followUpHosts`, `shared/settings-hosts.ts`, over
+   `assignHostSections`), this copy always on the host its screen was given; a host without a copy gets no link. With
+   one host nothing is drawn. 2026-12-14, the developer: a teammate with Follow-up on a laptop and a VM couldn't tell
+   whose settings were on screen ("each host had separate plugin configs"). Settings sync is not this rule. Guarded by
+   `tests/settings-name-their-host.test.ts` and `scripts/check-multi-host.mjs` (step 7).
 458. **A workspace Follow-up opens gets Paseo's own name** (`workspaces-get-paseo-s-name`). A workspace Follow-up
    creates for the developer's work is named as Paseo's New workspace button names one: Paseo's AI name from the words
    the work starts with (`firstAgentContext`, and no title, since Paseo replaces only its own provisional title). Every
