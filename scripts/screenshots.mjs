@@ -24,7 +24,7 @@
 // Paseo CLI 0.15 or later on PATH (some groups need 0.16 or 0.17; harness-slot selects the CLI).
 import { execFile, execFileSync } from "node:child_process";
 import { promisify } from "node:util";
-import { openSync, existsSync } from "node:fs";
+import { openSync, existsSync, readFileSync as readFileNow } from "node:fs";
 import * as fs from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import { createHash } from "node:crypto";
@@ -13254,6 +13254,8 @@ function prsSubmitted(number) {
   return { nodes };
 }
 function prsHandle({ path, body }) {
+  // prs-images: the fake signed and camo hosts serve writePrImages' files by their last path segment.
+  if (path.startsWith("_signed/") && PRS_IMAGES_ON) { try { return { status: 200, raw: readFileNow(join(root, "pr-images", path.split("/").pop())), type: "image/png" }; } catch { return { status: 404, body: { message: "Not Found" } }; } }
   if (path.startsWith("_signed/") && PRS_IMAGE_PNG) return { status: 200, raw: PRS_IMAGE_PNG, type: "image/png" };
   // A file's patch: the REST files page (invariant 331).
   const files = /^repos\/example\/app\/pulls\/(\d+)\/files\?/.exec(path ?? "");
@@ -13732,7 +13734,9 @@ async function prsImagesShots({ shoot, call }) {
           await visible(anchor).evaluate(el => el.scrollIntoView({ block: "start" }));
           await page.waitForTimeout(400);
           const s = await state(page);
-          results.push({ shot: `prs-images-${part}-${size}-${theme}`, ...s, ok: s.images >= 4 && s.chips === 0 && !s.overflow && s.frames.every(f => f.inside && Math.abs(f.aspect - f.shown) < 0.05) });
+          results.push({ shot: `prs-images-${part}-${size}-${theme}`, ...s, ok: s.images >= 4 && s.chips === 0 && !s.overflow && s.frames.every(f => f.inside && Math.abs(f.aspect - f.shown) < 0.05)
+            // A wide screenshot uses the reading column, not a thumbnail's width.
+            && (size === "1440" || size === "2560" ? s.frames[0].w >= 480 : s.frames[0].w >= 200) });
         });
       }
     }
