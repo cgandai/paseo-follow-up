@@ -6,18 +6,18 @@ What changed in each version of Follow-up, newest first. Follow-up shows "What's
 
 A Pull requests page, GitLab merge requests, and one Home for all your Paseo hosts.
 
-- **A Pull requests page.** Every open PR you're on, sorted by what it needs from you, with its description, images and files beside it. Approve, merge or add reviewers in bulk, send fixes to the agent, or comment as one review.
+- **A Pull requests page.** Every open PR you're on, by what it needs from you, with its description, images, conversation and files in tabs. Approve, merge or add reviewers in bulk, send fixes to the agent, or comment as one review.
 - **Setup in a few clear pages:** what Follow-up needs, what it may do on its own, your sidebar rows and Send to Paseo.
 - **GitLab merge requests** work like pull requests: pipelines, approvals and discussions show up, failures go back to the agent, and the Pull requests page lists them.
 - **Several Paseo hosts, one Home.** Home, Catch up, the sidebar and every Needs-you count are one list across your hosts.
-- **The Overseer is now the Assistant.** It has a message for your day and can connect your tools for you. Compass is now Sources.
+- **The Overseer is now the Assistant.** It writes you a daily message and can connect your tools. Compass is now Sources.
 - **Filter to one project or host,** star a workspace as important, filter Home to what's ready to archive, and see what Follow-up spends on models. Plus many smaller fixes.
 
 ![The Pull requests page: PRs in sections by what each needs from you, and a GitLab merge request open beside the GitHub pull requests, with a comment on its description and a box drawn on its image waiting to be sent as one review](https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/0cd8abbbafa87ff6a77a71246b6be6f743bc9f8c/docs/screenshots/follow-up-notes-280-gitlab.png#900x563)
 
 ![Paseo's sidebar with Follow-up's four rows on top: Follow-up with its gear, Catch up with a count, Dispatch with its key, and Pull requests, then your workspaces](https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/7359d1fb38ffd844b8fff8170e3fdd9e5fbd39ba/docs/screenshots/follow-up-notes-280-sidebar.png#320x385)
 
-Follow-up adds four sidebar rows: Follow-up, Catch up, Dispatch and Pull requests. Turn any of them off in the setup or in Settings → Chats & display → In the sidebar.
+Follow-up adds four sidebar rows: Follow-up, Catch up, Dispatch and Pull requests. Turn any off in the setup or in Settings → Chats & display → In the sidebar.
 
 <details><summary>Full changelog since 2.7.5</summary>
 
@@ -45,6 +45,7 @@ Follow-up adds four sidebar rows: Follow-up, Catch up, Dispatch and Pull request
 - List and Stats share one repository picker and keep the same header, and the gear opens the page's own settings. Descriptions show headings at their sizes, and links with images, bold inside italics and table headings as GitHub shows them.
 - Screenshots in a pull request's description, reviews and comments show as pictures in the pane, private repositories included, sized to the column and opening larger on a click.
 - Opening a PR keeps a section's Show all open, the pane's Conversation count includes reviews and resolved threads, and a draft no longer says Can merge.
+- A PR's Description, Conversation and Files look like tabs, with counts in badges and the one you are reading picked. On a phone, stack rows keep their titles readable.
 
 ### GitLab merge requests
 
@@ -122,6 +123,7 @@ Follow-up adds four sidebar rows: Follow-up, Catch up, Dispatch and Pull request
 - A key set to None isn't listed there until you pick one in Follow-up's Keyboard settings, and New is listed only while Dispatch is on.
 - On Paseo 0.20, the Search key (Ctrl/Cmd+Shift+K) wins over the file editor's delete line. Change it in Paseo's Settings → Shortcuts.
 - Catch up, Dispatch and Pull requests in Paseo's sidebar carry Follow-up's mark, so you can tell them from Paseo's own rows.
+- Workspaces Dispatch starts from your own words get the AI name Paseo gives a workspace from its New workspace button, instead of your first sentence cut short. Issue and PR workspaces keep their key and title.
 
 ### Setup and Settings
 
