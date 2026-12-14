@@ -9,7 +9,7 @@ import { briefKey, flagAt, flagHeadline, isNewsOnly, HEADLINE_ICON, HEADLINE_TON
 import type { BriefKind } from "./brief";
 import type { Question } from "./questions";
 import { ANSWERED_TASK } from "./task-status";
-import { finishedAgent, finishedPr, finishedTask } from "./finished";
+import { finishedAgent, finishedPr, finishedTask, prState } from "./finished";
 import type { LinkedViewItem } from "./linked";
 import type { SpecSource } from "./spec";
 import type { ContextRequest } from "./catch-up";
@@ -234,7 +234,7 @@ export function taskWord(status: string, waiting: boolean, answered: boolean): s
  */
 export function prTally(w: Pick<Workspace, "prs">): { open: number; merged: number; closed: number; total: number } {
   const open = w.prs.filter(p => !finishedPr(p)).length;
-  const closed = w.prs.filter(p => finishedPr(p) && p.snapshot?.state === "CLOSED").length;
+  const closed = w.prs.filter(p => prState(p) === "CLOSED").length;
   return { open, merged: w.prs.length - open - closed, closed, total: w.prs.length };
 }
 /** The tally in words: "14 open, 3 merged", "14 open, 3 merged, 1 closed", "All 17 merged", "No PRs registered yet". */
@@ -266,9 +266,10 @@ export function sectionSummary(s: IndexSection, w: Workspace, now: number, ctx: 
       const unhandled = open.some(p => shownTone(p, w, now) === "danger");
       const look = open.filter(p => prTone(p) === "warning").length;
       const approved = open.filter(p => prTone(p) === "approved").length;
-      const state = fix ? `${fix} to fix` : look ? `${plural(look, "needs", "need")} a look` : approved ? `${approved} approved` : open.length ? "in review" : w.prs.length ? "all merged" : null;
-      // Open PRs only (invariant 271): a merged or closed PR is settled (finishedPr), behind "Show all N".
+      // Open PRs only (invariant 271): a merged or closed PR is settled (finishedPr), behind "Show all N". A live PR no
+      // read can see (a host Follow-up can't read) is open with its status unknown, never "all merged" (invariant 442).
       const live = prTally(w).open;
+      const state = fix ? `${fix} to fix` : look ? `${plural(look, "needs", "need")} a look` : approved ? `${approved} approved` : open.length ? "in review" : live ? "status unknown" : w.prs.length ? "all merged" : null;
       return { count: live, state, tone: unhandled ? "danger" : fix ? "plain" : look ? "warning" : "plain", ...(w.prs.length > live ? { all: w.prs.length } : {}) };
     }
     case "agents": {

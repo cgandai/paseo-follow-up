@@ -1166,7 +1166,7 @@ export default function contribute(server: PluginServerContext) {
       return w;
     });
   });
-  handle(rpc.registerPrRpc, async ({ agentId, repo: givenRepo, number: givenNumber, url, stack, parentNumber, disposition, agentMerges }, { paseo }) => {
+  handle(rpc.registerPrRpc, async ({ agentId, repo: givenRepo, number: givenNumber, url, stack, parentNumber, disposition, state: recorded, agentMerges }, { paseo }) => {
     // A pasted link names the PR: GitHub's and Graphite's PR pages, or a GitLab merge request on any host.
     const linked = url ? prOfUrl(url) : null;
     if (url && !linked) throw new Error("That link isn't a GitHub pull request or a GitLab merge request. Give its URL, or repo and number.");
@@ -1178,7 +1178,7 @@ export default function contribute(server: PluginServerContext) {
     let registered = prKeyOf(repo, number);
     const result = await store.mutate(state => {
       const w = agentWorkspace(state, agentId, "write", workspaceId, "pr");
-      const { altered, key } = registerPr(w, agentId, { repo, number, stack, parentNumber, disposition, agentMerges });
+      const { altered, key } = registerPr(w, agentId, { repo, number, stack, parentNumber, disposition, state: recorded, agentMerges });
       registered = key;
       if (altered) changed(w); return w;
     });
