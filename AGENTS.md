@@ -5205,6 +5205,20 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    the developer: a private repository's PR showed its before/after screenshots, and the images in its comments, as link
    rows (the screenshots sat in a bucket GitHub draws through camo, which wasn't read; comments were never paired).
    Guarded by `tests/every-pr-image-shows.test.ts` ([docs/prs.md](docs/prs.md#the-pull-requests-page)).
+444. **A jump counts what its section holds** (`a-jump-counts-what-its-section-holds`). The PR pane's jump line
+   (Description · Conversation N · Files N, `AnchorLine` in `client/pr-detail.tsx`) counts each section as its own
+   heading does: Conversation is its reviews plus every thread, open or resolved, with the ones not loaded yet. A line
+   never says "Conversation 0" over a section that lists a review. 2026-12-14: a PR with one bot review and no threads
+   read "Conversation 0" above it. Guarded by `tests/pr-jump-counts.test.ts`.
+445. **Opening the pane keeps the list as it was** (`opening-the-pane-keeps-the-list`). The Pull requests page holds
+   which cards show all their rows (`shownAll`), not each card, because opening or closing a PR's pane draws the list
+   again inside the split; a remounted pager opens on the open PR's page (`usePagedList`'s `follow` sets its first
+   page). 2026-12-14: with All opened by Show all, opening a PR folded the card back to five rows and J stopped at the
+   fold. Guarded by `tests/prs-pane-keeps-list.test.ts` and `scripts/screenshots.mjs --only prs-pane-list`.
+446. **A draft never reads Can merge** (`a-draft-never-reads-can-merge`). A draft's merge glyph says Draft whatever
+   GitHub's merge state is (it can be CLEAN or UNSTABLE for one), so neither its row nor its pane offers "Can merge"
+   until it is marked ready; conflicts still say so. 2026-12-14: a draft's pane said Draft in its head and Can merge
+   under it. Guarded by `tests/pr-draft-never-can-merge.test.ts`.
 
 ## Bugs
 
