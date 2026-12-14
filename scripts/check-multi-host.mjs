@@ -11,6 +11,9 @@
 //   a host-B workspace and its Follow-up side panel, an answer to B's question from the UI (read back from B's
 //   plugin-data), and Home + the sidebar view with B stopped and after B starts again.
 // --follow-up a | b: only that host has Follow-up; Home, the sidebar view and a host-B workspace.
+// --settings: only step 7 (settings-name-their-host, invariant 453): Follow-up's settings on each host's route, the
+//   "Settings for host-a" line and its link to the other host's settings (both, landing on the same tab), none with one
+//   host; then shots of that screen at 390x844, 1024x768, 1440, 1920 and 2560, light and dark (7r-<size>-<scheme>).
 // Shots: <out>/<mode>-<step>.png at 1440x1000, light. Prints one JSON summary (also <out>/<mode>-summary.json): per
 // surface, which seeded workspace titles it lists, by host, and any error text or console errors seen.
 // It reports what the app shows; it asserts only that the harness itself came up.
@@ -286,12 +289,46 @@ try {
   await page.goto(ORIGIN); await closeSheets(); await settle(8000);
   summary.registryAfterLoad = await page.evaluate(key => { try { return JSON.parse(localStorage.getItem(key) ?? "null")?.map(h => ({ serverId: h.serverId, label: h.label, connections: h.connections?.map(c => c.endpoint ?? c.type) })); } catch { return "unreadable"; } }, REGISTRY_KEY);
 
+  // 7. settings-name-their-host (invariant 453): which host a settings screen is for, and the way to the other's.
+  const settingsUrl = (serverId, screen = "projects") => `${ORIGIN}/settings/hosts/${serverId}/plugins/follow-up/${screen}`;
+  const hostBar = async () => {
+    const bar = page.getByTestId("follow-up-settings-host").filter({ visible: true }).first(); // Paseo keeps the screen it left mounted, hidden
+    const shown = await bar.isVisible().catch(() => false);
+    return { hostBar: shown ? (await bar.innerText()).replace(/\s+/g, " ").trim() : null };
+  };
+  const goSettings = async (serverId, screen) => { await page.goto(settingsUrl(serverId, screen)); await closeSheets(); await settle(6000); return { ...(await hostBar()), onHost: Object.values(hosts).find(h => page.url().includes(h.serverId))?.name ?? null }; };
+  const followLink = async to => {
+    await page.getByTestId(`follow-up-settings-host-${to.serverId}`).filter({ visible: true }).first().click({ timeout: 10_000 }); await settle(5000);
+    return { ...(await hostBar()), onHost: Object.values(hosts).find(h => page.url().includes(h.serverId))?.name ?? null, screen: page.url().split("/").pop() };
+  };
+  const settingsSteps = async () => {
+    if (mode === "both") {
+      await step("7a-settings-host-a", "Follow-up settings (General) on host A: names host-a, links to host-b", async () => goSettings(hosts.a.serverId, "projects"));
+      await step("7b-settings-link-to-b", "Its link opens host B's settings", async () => followLink(hosts.b));
+      await step("7c-settings-agents-host-b", "Agents tab on host B: names host-b, links to host-a", async () => goSettings(hosts.b.serverId, "agents"));
+      await step("7d-settings-link-to-a", "Its link opens host A's Agents tab", async () => followLink(hosts.a));
+    } else {
+      const fu = hosts[withFollowUp[0]];
+      await step("7a-settings-one-host", `Follow-up settings on host ${fu.name}, the only host with Follow-up: no host line`, async () => goSettings(fu.serverId, "projects"));
+    }
+    const fu = hosts[withFollowUp[0]];
+    for (const [size, viewport] of [["phone", { width: 390, height: 844 }], ["1024", { width: 1024, height: 768 }], ["1440", { width: 1440, height: 1000 }], ["1920", { width: 1920, height: 1080 }], ["2560", { width: 2560, height: 1440 }]]) {
+      for (const scheme of ["light", "dark"]) {
+        await page.setViewportSize(viewport); await page.emulateMedia({ colorScheme: scheme });
+        await step(`7r-${size}-${scheme}`, `Settings on host ${fu.name} at ${size}, ${scheme}`, async () => goSettings(fu.serverId, "projects"));
+      }
+    }
+    await page.setViewportSize(VIEWPORT); await page.emulateMedia({ colorScheme: "light" });
+  };
+
   // --repro dispatch (mode both): a one-shot request in Home's route (`?new=<nonce>`, Dispatch) must act once. Opens
   // Dispatch from the sidebar's row, closes it, then does what remounts Home without asking for Dispatch: switches host
   // with Paseo's host picker (it carries the params), restarts that host (the screen waits, then mounts again), and
   // clicks the Assistant. Each step records whether Dispatch's dialog is open (one-shot-route-requests-act-once).
   const REPRO = arg("--repro");
-  if (REPRO === "dispatch") {
+  if (argv.includes("--settings")) {
+    await settingsSteps();
+  } else if (REPRO === "dispatch") {
     const dialog = () => page.getByRole("dialog", { name: "Dispatch" }).filter({ visible: true });
     const dispatchOpen = async (ms = 4000) => dialog().first().waitFor({ timeout: ms }).then(() => true, () => false);
     const closeDispatch = async () => { await page.getByRole("button", { name: "Close Dispatch" }).filter({ visible: true }).first().click({ timeout: 3000 }).catch(() => page.keyboard.press("Escape")); await settle(800); return !(await dispatchOpen(500)); };
