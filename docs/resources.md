@@ -150,7 +150,8 @@ the Assistant, a recovery agent). Invariant 203 (`follow-up-model-use-is-bounded
 - **Pacing a backlog.** Summaries ahead of time: at most `SUMMARIES_PER_HOUR` (6), only for non-dormant workspaces in
   Needs you, under the daily cap. Auto-send: at most `autoTurnsPerHour(maxAutoSends)` (3 per turn at once, 6 by
   default) turns started in a rolling hour across every workspace; the rest wait as `sendWait` `paced` with
-  `PACED_REASON`, and the developer's Send still goes at once. A fresh install with dozens of workspaces in Needs you
+  `PACED_REASON`, and the developer's Send still goes at once. A restack is never paced: it counts, but the
+  developer's merge started it (invariant 463). A fresh install with dozens of workspaces in Needs you
   fills in over hours, never in its first minutes.
 - **Auto-send's baseline.** Auto-send acts only on problems that appear after it is on. Turning it on (a new workspace
   followed with Auto-send, so an install; the switch in Settings; `set_auto_send`) goes through `turnAutoSendOn`, which

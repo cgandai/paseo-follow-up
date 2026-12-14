@@ -107,7 +107,8 @@ Tests: `tests/main-claim.test.ts`, `tests/main-handover.test.ts`.
      `sendWait` is `stale` and it waits for their Send). Whether Paseo has it loaded doesn't matter (Q177): the send
      resumes it.
    - Fewer than `maxAutoSends` Auto-send turns run across all workspaces (invariant 133; else `sendWait` is `limit`,
-     and turns go oldest batch first). The developer's Send and messages an agent asked for skip this.
+     and turns go oldest batch first). The developer's Send and messages an agent asked for skip this, and so does a
+     batch with a restack (invariant 463, `paceExempt`): it counts toward this and the hourly pace but neither holds it.
    - The main agent is free: `mainBusy` (`server/daemon.ts`
      `observe`, the same read that sets `runtimeBusy`) is its own turn (`turn`), its own background job while Wait for
      background jobs is on (`jobs`), a permission prompt or question (`permission`), a Session Guard pause (`guard`) or
@@ -122,7 +123,9 @@ Tests: `tests/main-claim.test.ts`, `tests/main-handover.test.ts`.
 
    One pending batch per workspace is updated in place as tasks come and go, and its settle clock stays at the
    first queued task: a task that joins a batch older than 60 s goes out on the next refresh, and a flapping check
-   can't keep it "in a moment". A batch is cancelled only when nothing is left to send.
+   can't keep it "in a moment". A batch is cancelled only when nothing is left to send. Past its settle minute a batch
+   that still waits says since when on Home's Sending row, the PR row and Paseo's sidebar row ("Restack waiting since
+   16:09", the Waiting badge; invariant 463).
    A refused automatic send (the dispatch's own re-check: the agent just started a turn, task dependencies changed)
    is stored on the batch as `refusal` and is the line's reason ("didn't send: … · tries again shortly"). It is
    retried once per settle window, and cleared by a send or a changed task list. Otherwise the batch waits for the

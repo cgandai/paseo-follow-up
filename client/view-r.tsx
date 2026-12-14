@@ -60,6 +60,7 @@ import { NO_SUBAGENTS, subagentsOf, type AgentTreeNode, type InboxRow, type Suba
 import type { InboxStore } from "./inbox-store";
 import type { Pr, Workspace } from "../shared/model";
 import { overviewPrRows, overviewWaits, queuedFix, shownTone, type PrWait, type QueuedFix } from "../shared/overview-waits";
+import { sinceWords } from "../shared/sending";
 import { useAutoSendHold } from "./send-hold";
 import { mergedColor, withAlpha } from "./theme";
 import { activityPage } from "../shared/history";
@@ -1008,8 +1009,10 @@ function StackLadder({ w, prs, now, theme, compact, onPick, fix }: { w: Workspac
       const tone = shownTone(p, w, now); const st = compactPrStatus(p); const s = p.snapshot;
       const mine = live.flatMap(b => b.tasks.filter(x => x.target === p.key).map(x => ({ kind: x.kind, sent: b.state === "sent", batch: b.id })));
       // Queued for the agent, and why it waits (the governor's hold included): the Sending answer's words, never our own.
-      const words = queuedWords(mine);
-      const queued = words && fix && mine.some(x => !x.sent && x.batch === fix.batchId) ? `${words} · ${fix.why}` : words;
+      const ours = !!fix && mine.some(x => !x.sent && x.batch === fix.batchId);
+      // Invariant 463: past its settle minute and still waiting, it says since when ("Restack waiting since 16:09 · why").
+      const words = queuedWords(mine, ours && fix!.since ? sinceWords(fix!.since, now) : null);
+      const queued = words && ours ? `${words} · ${fix!.why}` : words;
       const checks = s?.state === "OPEN" ? checksLine(p) : null;
       return <Pressable key={p.key} accessibilityRole="button" accessibilityLabel={`${refOf(p.repo, p.number)} ${s?.title ?? ""}, ${st.label}`} onPress={() => onPick({ kind: "pr", key: p.key })}
         style={state => ({ ...focusRing((state as { focused?: boolean }).focused, c, true), flexDirection: "row", gap: 12, paddingRight: 8, borderRadius: 6, backgroundColor: (state as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>

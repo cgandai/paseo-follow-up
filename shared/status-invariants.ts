@@ -27,7 +27,8 @@ import { sideWidth } from "./split";
 import { withLiveStatus } from "./agent-load";
 import { freshPriorities, type Priority } from "./priorities";
 import { agentCard, automaticHold, batchView, finishLine, holdSuperseded } from "./status";
-import { agentAnswered, conditionId, isCapped, mainWait, NO_PROGRESS_CAP, personHeld, personPart, sendDecision, stuckRepair, taskGone } from "./send-decision";
+import { agentAnswered, conditionId, isCapped, LIMIT_REASON, mainWait, NO_PROGRESS_CAP, PACED_REASON, paceExempt, personHeld, personPart, sendDecision, SETTLE_MS, stuckRepair, taskGone } from "./send-decision";
+import { sendingOf } from "./sending";
 import { messageStrip, obligationDelivery, repairRows } from "./task-rows";
 import { followUpObligations } from "./follow-up";
 import { changeRequestAnswer, reviewAsks as reviewAsksOf, someoneElses, threadsToFix as fixThreads } from "./pr-ownership";
@@ -509,6 +510,30 @@ export const INVARIANTS: Invariant[] = [
       if (!v.line.endsWith(d.reason)) return `line "${v.line}" but the decision is "${d.reason}"`;
       if (v.waitingOn !== d.waitingOn) return `line waits on ${v.waitingOn}, the decision on ${d.waitingOn}`;
       if (/going out now|waits a minute so new changes/.test(v.line) && d.waitingOn !== null) return `"${v.line}" while the send waits on ${d.waitingOn}`;
+      return null;
+    },
+  },
+  {
+    id: "a-merged-parent-restacks-at-once",
+    why: "2026-12-14 live: a 5-PR stack's restack sat queued 18 minutes, the main agent idle, because Auto-send's hourly pace was used up; the stack couldn't merge until it went. A restack counts toward the pace and the turns at once but neither holds it (invariant 463).",
+    check(w, now) {
+      const b = w.batches.find(b => b.state === "pending" && !recoveryBatch(b));
+      if (!b || !paceExempt(b)) return null;
+      const d = sendDecision(w, now, { batch: b });
+      return d.reason === PACED_REASON || d.reason === LIMIT_REASON ? `a restack waits: ${d.reason}` : null;
+    },
+  },
+  {
+    id: "a-held-send-says-since-when",
+    why: "2026-12-14 live: the same restack's hold showed nowhere on its PR row or the sidebar, and the developer had to ask. A message queued to go out on its own that is past its settle minute and still waits says since when, on Home's row, the PR row and the sidebar (invariant 463).",
+    check(w, now) {
+      const s = sendingOf(w, now);
+      if (!s || s.state !== "queued") return null;
+      const b = w.batches.find(b => b.id === s.batchId);
+      if (!b) return null;
+      const late = now >= Date.parse(b.createdAt) + SETTLE_MS;
+      if (late && !sendDecision(w, now, { batch: b }).send && (!s.since || !s.line.includes("waiting since"))) return `held past its settle minute but the line is "${s.line}"`;
+      if (!late && s.since) return "says waiting while it still settles";
       return null;
     },
   },
