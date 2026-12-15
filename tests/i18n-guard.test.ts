@@ -42,7 +42,12 @@ test("every word the copied recorder can show has a text key where it's shown (e
   (await import("node:module")).register("./support/native/hooks.mjs", import.meta.url);
   const { engineWordKey } = await import("../client/dictation-engine");
   // Shown only when the box is gone and the recorder's insert says so; Follow-up's insert never does (it toasts instead).
-  const NEVER_SHOWN = new Set(["The text box closed before the text was ready. It's in Settings → Dictation."]);
+  // "Couldn't send: …" comes only from stop({ send }), the plugin's own Send; Follow-up's boxes never send, they insert.
+  const NEVER_SHOWN = new Set([
+    "The text box closed before the text was ready. It's in Settings → Dictation.",
+    "Couldn't send: {} The text is in the message box.",
+    "Couldn't send: {} The text is in Settings → Dictation.",
+  ]);
   const files = readdirSync(new URL(VENDORED, root)).filter(f => f.endsWith(".ts")).map(f => `${VENDORED}${f}`);
   const words = files.flatMap(f => scanFile(new URL(f, root).pathname).map(h => h.text));
   assert.ok(words.length > 0, "the scanner reads the copied recorder");

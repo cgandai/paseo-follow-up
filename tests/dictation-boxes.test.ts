@@ -289,12 +289,13 @@ test("parts a reload left on this device go to the host once a box can reach it;
   session.connect(async input => {
     sent.push(input.op === "chunk" ? `chunk ${input.seq}` : input.op);
     if (input.op === "chunk") return { seq: input.seq };
-    if (input.op === "retry") { transcribed = true; return { recording: { id: input.id, state: "transcribing", text: "", pending: 2 } }; }
+    // The recorder finishes what the host has (all its parts), whatever state the old page left it in.
+    if (input.op === "finish") { transcribed = true; return { recording: { id: input.id, state: "transcribing", text: "", pending: 2 } }; }
     if (input.op === "get") return { recording: { id: (input as { id: string }).id, state: transcribed ? "done" : "transcribing", text: "the old note", pending: 0 } };
     return { recording: { id: (input as { id: string }).id, state: "recording", text: "", pending: 0 } };
   });
   for (let i = 0; i < 200 && !toasts.length; i++) await new Promise(res => setTimeout(res, 5));
-  assert.deepEqual(sent.slice(0, 4), ["start", "chunk 0", "chunk 1", "retry"], "sent in order, then transcribed");
+  assert.deepEqual(sent.slice(0, 4), ["start", "chunk 0", "chunk 1", "finish"], "sent in order, then finished");
   assert.equal(stored.length, 0, "dropped from this device once the host has them");
   assert.deepEqual(toasts, ["the old note"]);
   assert.equal(sent.includes("inserted"), false, "its box is gone, so it stays in the dictation plugin's Settings");

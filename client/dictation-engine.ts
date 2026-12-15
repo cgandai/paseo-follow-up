@@ -149,7 +149,12 @@ export class EngineSession {
       api: {
         start: async ({ id }) => summary((await this.call({ op: "start", id })).recording, id),
         chunk: async ({ id, seq, pcm }) => ({ seq: (await this.call({ op: "chunk", id, seq, pcm })).seq ?? seq }),
-        finish: async ({ id, total }) => summary((await this.call({ op: "finish", id, total })).recording, id),
+        // The live recording's Done, or (any other id) one an earlier page left, sent from this device after a reload.
+        finish: async ({ id, total }) => {
+          const done = summary((await this.call({ op: "finish", id, total })).recording, id);
+          if (id !== this.kit.state.id) this.followRecovered(id);
+          return done;
+        },
         cancel: async ({ id }) => summary((await this.call({ op: "cancel", id })).recording, id),
         retry: async ({ id }) => summary((await this.call({ op: "retry", id })).recording, id),
         // Only text that reached a box starts the engine's 24 h clock; an orphan stays in the dictation plugin's Settings.
@@ -170,7 +175,6 @@ export class EngineSession {
         this.deps.orphaned?.(text);
         return true;
       },
-      recovered: id => this.followRecovered(id),
       newId: deps.newId ?? randomId,
       ...(deps.uploadBackoffMs ? { uploadBackoffMs: deps.uploadBackoffMs } : {}),
       ...(deps.silentAfterMs ? { silentAfterMs: deps.silentAfterMs } : {}),
