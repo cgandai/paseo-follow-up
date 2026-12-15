@@ -3,7 +3,7 @@ import { RichText } from "./rich-text";
 import { Platform, View } from "react-native";
 import { usePaseo, type PluginScreenProps } from "@getpaseo/plugin/client";
 import { Text } from "./text";
-import { Skeleton } from "./motion";
+import { Skeleton, skeletonColor } from "./motion";
 import { Button, IconButton, text, useNow, type Theme } from "./kit";
 import { readable, withAlpha } from "./theme";
 import { FoldButton, PANEL_FOLDS, useFold } from "./fold";
@@ -22,6 +22,7 @@ import { CARD_VIEW, cardHint, cardMode, foldedBudget, freshLabel, pointedCards, 
 import { BlockView, flushBlock, type BlockCtx } from "./card-blocks";
 import { CardHere, canOpenLarge, openCardLarge, registerCard, useCardAct, useCards, type ViewCard } from "./card-data";
 import { useCardsOn } from "./display-store";
+import { useSteadyWidth } from "./steady-width";
 
 /**
  * What agents show the developer in the workspace view (docs/cards.md, the design's "Where cards live"): each card is the
@@ -45,7 +46,8 @@ export function ShownCard({ card, workspace: w, theme, compact, now, place = "vi
   openQuestion?: (id: string) => void;
 }) {
   const c = theme.colors; const t = text(c, compact);
-  const [width, setWidth] = useState(0);
+  // The card's width, never ping-ponging through a scrollbar (invariant 834): its image grid and tables pick their shape by it.
+  const [width, setWidth] = useSteadyWidth(0);
   // What the blocks get: the card's inside, its 1 px borders off (laid out at the outer width, a two-up grid wrapped).
   const inside = width ? width - 2 : 0;
   const mode = cardMode(inside || (compact ? 328 : 400), compact);
@@ -119,7 +121,7 @@ export function ShownCard({ card, workspace: w, theme, compact, now, place = "vi
   return <View ref={root} collapsable={false} testID={`follow-up-card-${card.id}`} {...({ dataSet: { shownCard: card.id, folded: open ? "0" : "1", budget: String(foldedBudget(compact)), laidOut: String(width) } } as object)}
     // Web reads the width only from useCardWidth's ResizeObserver: onLayout there can land after it with an older width and
     // leave a table laid out for a narrower card ("scrolls sideways" with nothing to scroll). Native has only onLayout.
-    onLayout={Platform.OS === "web" ? undefined : e => { const next = Math.round(e.nativeEvent.layout.width); if (next > 0 && next !== width) setWidth(next); }}
+    onLayout={Platform.OS === "web" ? undefined : e => setWidth(e.nativeEvent.layout.width)}
     style={[{ marginHorizontal: place === "large" ? 0 : compact ? 16 : 12, marginTop: place === "large" ? 0 : 12, borderRadius: 8, overflow: menu || hintOpen ? "visible" : "hidden", zIndex: menu ? 40 : hintOpen ? 30 : undefined, backgroundColor: c.surface0 },
       pointed ? { borderWidth: 1, borderColor: withAlpha(c.statusWarning, 0.7) } : { borderWidth: 1, borderColor: c.border }]}>
     {head}
@@ -135,7 +137,7 @@ function CardLoading({ title, theme, compact }: { title: string; theme: Theme; c
   const c = theme.colors;
   return <View accessibilityLabel={`Loading ${title}`} style={{ marginHorizontal: compact ? 16 : 12, marginTop: 12, borderRadius: 8, borderWidth: 1, borderColor: c.border, padding: 12, gap: 8 }}>
     <Text numberOfLines={2} style={text(c, compact).label}>{title}</Text>
-    <Skeleton width="60%" height={9} color={c.surface2} />
+    <Skeleton width="60%" height={9} color={skeletonColor(c)} />
   </View>;
 }
 
@@ -212,6 +214,7 @@ type Observer = new (f: () => void) => { observe(n: unknown): void; disconnect()
 /**
  * The card's width on the web, read from its element and kept by a ResizeObserver. onLayout alone left a card in the
  * side panel at the fallback width (the harness: blocks laid out 82 px wider than the card); native keeps onLayout.
+ * `set` is useSteadyWidth's: a width a scrollbar flips back and forth settles on the narrower one (invariant 834).
  */
 function useCardWidth(ref: { current: unknown }, set: (w: number) => void) {
   useEffect(() => {

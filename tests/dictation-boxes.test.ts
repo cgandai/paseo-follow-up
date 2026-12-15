@@ -312,3 +312,42 @@ test("Paseo's phone app can't save a file from a plugin: a failed bar offers Ret
   assert.ok(c.labelled(/^Retry transcribing/), "Retry stays");
   await c.unmount();
 });
+
+// ask-keeps-room-for-its-words (invariant 482): on a phone Home's ask sits beside five icon buttons, and its mic and
+// Add image took the words' last 44 px, so the field drew no input at all (Home at 390, 2026-12-15). On a phone the
+// ask is the field alone until it's in use; then it takes the row, with its mic and Add image.
+test("a phone's Home ask keeps room for its words: the mic and Add image come with the whole row, once it's in use", async () => {
+  const { SearchField } = await import("../client/home-chrome");
+  const { useImageAttachments } = await import("../client/image-attach");
+  const { useState } = await import("react");
+  const wide: boolean[] = [];
+  function Ask({ dense }: { dense: boolean }) {
+    const [query, setQuery] = useState("");
+    const images = useImageAttachments({ target: { kind: "overseer" } });
+    const omnibox = { query, setQuery, move: () => {}, inputRef: { current: null }, askOn: true, images, setPhysical: () => {}, onSearchLayout: () => {}, enterItem: () => null } as never;
+    return createElement(SearchField, { theme, omnibox, dense, onEnter: () => {}, onWide: (w: boolean) => wide.push(w) });
+  }
+  const phone = await mount(createElement(Ask, { dense: true }));
+  assert.equal(!!phone.labelled(/^Dictate$/), false, "idle on a phone: the field alone, so its words have the room");
+  const pill = phone.root().findAll(n => n.type === "View" && n.props.style?.flexDirection === "row" && n.props.style?.height === 44)[0];
+  assert.equal(pill?.props.style.minHeight, 44, "and it keeps its 44 px height with no controls in it (it fell to its text, 19 px)");
+  assert.notEqual(wide.at(-1), true, "the row keeps its icon buttons");
+  await act(() => { phone.field().props.onFocus?.(); }); await settle();
+  assert.ok(phone.labelled(/^Dictate$/), "in use: the mic is there");
+  assert.equal(wide.at(-1), true, "and the ask takes the row");
+  await phone.press(/^Dictate$/);
+  await act(() => { phone.field().props.onBlur?.(); }); await settle();
+  assert.equal(wide.at(-1), true, "a recording keeps the row while the keyboard is down");
+  assert.ok(phone.labelled(/^Done: stop and put the text in$/), "and its Done");
+  const bar = phone.root().findAll(n => n.props.accessibilityLiveRegion === "polite")[0];
+  const floats = (n: Node | null): boolean => { for (let p = n as (Node & { parent?: Node | null }) | null; p; p = p.parent ?? null) if (p.props?.style?.position === "absolute") return true; return false; };
+  assert.equal(floats(bar), false, "on a phone the bar is in the page's flow: it pushes the counts and Catch up down, never over them");
+  await phone.press(/^Done: stop and put the text in$/);
+  assert.equal(phone.field().props.value, "retry twice then email the customer");
+  assert.equal(wide.at(-1), true, "words in the ask keep it wide");
+  await phone.unmount();
+  assert.equal(wide.at(-1), false, "leaving Home gives the row back");
+  const desk = await mount(createElement(Ask, { dense: false }));
+  assert.ok(desk.labelled(/^Dictate$/), "a desktop's ask has room: the mic is always there");
+  await desk.unmount();
+});

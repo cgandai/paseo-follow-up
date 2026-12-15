@@ -37,7 +37,7 @@ import { ago, needsYou } from "../shared/attention";
 import { unconfirmedNote } from "../shared/status";
 import { Button, Card, CardRow, FoldRow, IconButton, errorText, text, useNow, type Theme } from "./kit";
 import { VersionMark } from "./updates";
-import { Reveal, Skeleton } from "./motion";
+import { Reveal, Skeleton, skeletonColor } from "./motion";
 import { WorkspaceHeader } from "./header";
 import { ViewR } from "./view-r";
 import { HeadMore, ViewRHeader } from "./view-r-header";
@@ -73,6 +73,7 @@ import { ToastHost, useQuestionOpener } from "./toasts";
 import { useShownCards } from "./shown-cards";
 import { useReportTabShowing, useTabShowing } from "./tab-showing";
 import { RaiseSlot } from "./float-over";
+import { STABLE_GUTTER } from "./scroll-gutter";
 
 export { overviewKey, workspaceKey };
 
@@ -145,7 +146,7 @@ function ShowingInTab({ theme, title }: { theme: Theme; title: string }) {
  * frame reads as this view. With a list copy the view draws at once instead (the-view-draws-before-its-read).
  */
 function PanelSkeleton({ theme, compact }: { theme: Theme; compact: boolean }) {
-  const c = theme.colors; const pad = compact ? 16 : 12; const rowPad = compact ? 14 : 12; const bar = c.surface2;
+  const c = theme.colors; const pad = compact ? 16 : 12; const rowPad = compact ? 14 : 12; const bar = skeletonColor(c);
   const card = (title: `${number}%`, rows: [`${number}%`, `${number}%`][]) => <View style={{ marginHorizontal: pad, marginTop: 12, borderRadius: 8, borderWidth: 1, borderColor: c.border, overflow: "hidden" }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: rowPad, paddingTop: 10, paddingBottom: 8, minHeight: compact ? 44 : undefined }}>
       <Skeleton width={14} height={14} color={bar} radius={7} /><Skeleton width={title} height={10} color={bar} />
@@ -186,7 +187,7 @@ function NothingYet({ theme, layout, loadError, openOverview, openSettings }: Pa
   ];
   return <View style={{ flex: 1, backgroundColor: c.surface0 }}>
     <PanelTop theme={theme} compact={compact} openOverview={openOverview} openSettings={openSettings} />
-    <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 24, gap: 16 }}>
+    <ScrollView style={STABLE_GUTTER} contentContainerStyle={{ padding: 16, paddingTop: 24, gap: 16 }}>
       <View style={{ gap: 6 }}>
         <Text accessibilityRole="header" style={tp.title}>Nothing to follow here yet</Text>
         <Text style={[tp.body, { color: c.foregroundMuted }]}>Once an agent opens a PR or records a task in this workspace, Follow-up tracks it here.</Text>
@@ -321,7 +322,7 @@ function WorkspaceCard({ workspace: w, theme, compact, openAgent, browserReady, 
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
             {actions.primary.kind === "run-queued" ? <Button title={actions.primary.title} theme={theme} compact={compact} loading={runQueued.isPending} onPress={() => runQueued.mutate(last!.id)} />
               : actions.primary.kind === "retry" ? <Button title={actions.primary.title} icon="RefreshCw" theme={theme} compact={compact} loading={retry.isPending} onPress={() => retry.mutate(last!.id)} />
-              : <Button title={actions.primary.title} icon="History" theme={theme} compact={compact} loading={recovery.isPending} disabled={actions.primary.disabled} onPress={() => recovery.mutate()} />}
+              : <Button title={actions.primary.title} icon="History" theme={theme} compact={compact} loading={actions.primary.loading} disabled={actions.primary.disabled} onPress={() => recovery.mutate()} />}
             {actions.openAgent && openAgent && <Button title="Open recovery agent" kind="ghost" theme={theme} compact={compact} onPress={() => openAgent(last!.recipientAgentId!)} />}
           </View>
         </View>
