@@ -3431,6 +3431,8 @@ async function putInChatShots({ shoot, seeded, call, billing }) {
 }
 
 async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
+  // dictation-boxes rides on another set's seed and renders only its own shots, so the set's own shots never run.
+  if (only.includes("dictation-boxes")) { await dictationBoxesShots({ shoot, call, seeded, home }); return; }
   if (only.includes("layout-search")) {
     for (const theme of ["light", "dark"]) for (const [device, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
       await shoot(`layout-search-${device}-${theme}`, viewport, theme, async page => {
@@ -5244,7 +5246,6 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("reviewers-click")) await reviewersClickShots({ shoot });
   if (only.includes("catch-up")) await catchUpShots({ shoot, call, out });
   if (only.includes("dictation")) await dictationShots({ shoot });
-  if (only.includes("dictation-boxes")) await dictationBoxesShots({ shoot, call, seeded, home });
   if (only.includes("icon")) await iconShots({ shoot, billing });
   if (only.includes("split")) await splitShots({ shoot, seeded, call, out });
   if (only.includes("settings-tabs")) await settingsTabsShots({ shoot, out });
@@ -8475,7 +8476,7 @@ async function dictationBoxesShots({ shoot, call, seeded, home }) {
       await vis(v.getByRole("radio", { name: /^B\. Retry with backoff/ })).click();
       const add = v.getByRole("button", { name: /^Add a note for the agent about Q1/ }).filter({ visible: true });
       if (await add.count()) await add.first().click();
-      return vis(v.getByLabel(/^Note for the agent/));
+      return vis(v.getByPlaceholder(/^Add a note/));
     };
     const PANEL = { tag: "panel", size: { width: 1440, height: 1100 } };
     await run("question-answer", sized(async (page, size) => other(await tab(page, size)), [{ ...PANEL, open: async page => other(await panel(page)) }]));
@@ -8567,7 +8568,7 @@ async function dictationBoxesShots({ shoot, call, seeded, home }) {
     }));
     await run("home-ask", sized(async (page, size) => {
       await openHome(page); if (size.width !== 1440) await page.setViewportSize(size);
-      const f = vis(page.getByRole("textbox", { name: /Ask the Assistant/ })); await f.waitFor({ timeout: 30_000 });
+      const f = vis(page.getByRole("textbox", { name: /ask the Assistant/i })); await f.waitFor({ timeout: 30_000 });
       return f;
     }));
   }
@@ -8584,6 +8585,8 @@ async function dictationBoxesShots({ shoot, call, seeded, home }) {
     await run("dispatch-note", sized(async (page, size) => {
       const f = await open(page, size); await f.fill("Add a retry limit to card checkout"); await page.waitForTimeout(300);
       if (size.width < 768) await vis(dialog(page).getByRole("button", { name: /^Start from your words/ })).click();
+      const app = dialog(page).getByRole("button", { name: /^app$/ }).filter({ visible: true });
+      if (await app.count()) await app.first().click();
       await vis(dialog(page).getByRole("button", { name: "Add a note for the agent" })).click();
       return vis(dialog(page).getByLabel("Note for the agent"));
     }));
@@ -8614,7 +8617,7 @@ async function dictationBoxesShots({ shoot, call, seeded, home }) {
     const url = (params = {}) => `${ORIGIN.replace(/\/$/, "")}/h/${SERVER_ID}/plugin/follow-up/surface/prs?${new URLSearchParams({ ...Object.fromEntries(Object.entries(params).map(([k, v]) => [`param.${k}`, v])), "param.n": String(Date.now()) })}`;
     await run("pr-thread-reply", sized(async (page, size) => {
       const phone = size.width < 768;
-      await page.setViewportSize(size); await openHome(page);
+      await openHome(page); await page.setViewportSize(size);
       if (phone) { await page.goto(url({ item: "example/app#2201" })); await vis(page.getByText("A short change. See the commits for details.")).waitFor({ timeout: 60_000 }); }
       else { await page.goto(url()); await vis(page.getByRole("button", { name: /Move the audit log writes off the request path/ })).click(); }
       const convo = vis(page.getByTestId("follow-up-pr-conversation")); await convo.waitFor({ timeout: 60_000 });
