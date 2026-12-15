@@ -20,6 +20,8 @@ import { withAlpha } from "./theme";
  */
 export type UsageDeps = { onHome: () => void; openAgents: () => void };
 const keyOf = (p: UsagePeriod) => ["follow-up", "usage-stats", p];
+/** After a switch or a tip: the usage page's read and the Activity page's (client/activity.tsx), which embeds it. */
+const refresh = (cache: ReturnType<typeof useQueryClient>, p: UsagePeriod) => Promise.all([cache.invalidateQueries({ queryKey: keyOf(p) }), cache.invalidateQueries({ queryKey: ["follow-up", "plugin-activity"] })]);
 
 export function UsagePage({ theme, compact, period: initial, deps }: { theme: Theme; compact: boolean; period?: string; deps: UsageDeps }) {
   const c = theme.colors; const t = text(c, compact); const sp = space(compact);
@@ -51,14 +53,17 @@ export function UsagePage({ theme, compact, period: initial, deps }: { theme: Th
   </View>;
 }
 
-function Body({ theme, compact, s, deps }: { theme: Theme; compact: boolean; s: UsageStats; deps: UsageDeps }) {
+/** The AI part, for the Activity page's What it cost: the same body without its own timeline and footnote. */
+/** `fold`: on a phone or a narrow window, show this many lines, then "Show all N" (Follow-up activity, invariant 440). */
+export function AiUsage(props: { theme: Theme; compact: boolean; s: UsageStats; deps: UsageDeps; fold?: number }) { return <Body {...props} inside />; }
+function Body({ theme, compact, s, deps, inside = false, fold }: { theme: Theme; compact: boolean; s: UsageStats; deps: UsageDeps; inside?: boolean; fold?: number }) {
   const c = theme.colors; const t = text(c, compact);
   const now = useNow(30_000);
   const h = headline(s);
   const share = s.limit && s.period === "window" && s.tokens > 0;
   return <>
     <View style={{ gap: 8 }}>
-      <Hover text={share ? shareHover(s.limit!) : undefined}><Text accessibilityRole="header" accessibilityHint={share ? shareHover(s.limit!) : undefined} style={{ color: h.tone === "warning" ? amber(theme) : c.foreground, fontSize: compact ? 28 : 32, lineHeight: compact ? 34 : 38, fontWeight: "600", letterSpacing: -0.5, fontVariant: ["tabular-nums"] }}>{h.big}</Text></Hover>
+      <Hover text={share ? shareHover(s.limit!) : undefined}><Text accessibilityRole="header" accessibilityHint={share ? shareHover(s.limit!) : undefined} style={{ color: h.tone === "warning" ? amber(theme) : c.foreground, fontSize: inside ? 20 : compact ? 28 : 32, lineHeight: inside ? 26 : compact ? 34 : 38, fontWeight: "600", letterSpacing: -0.5, fontVariant: ["tabular-nums"] }}>{h.big}</Text></Hover>
       <Text style={[t.body, { color: c.foregroundMuted, maxWidth: 620 }]}>{h.line}</Text>
       {share ? <LimitBar theme={theme} compact={compact} s={s} now={now} /> : s.period === "window" && s.meter && <PlainMeter theme={theme} compact={compact} s={s} now={now} />}
       {heldLines(s).map(line => <View key={line} style={{ flexDirection: "row", gap: 6, alignItems: "flex-start", marginTop: 2 }}>
@@ -69,14 +74,20 @@ function Body({ theme, compact, s, deps }: { theme: Theme; compact: boolean; s: 
     {s.calls === 0 ? <Idle theme={theme} compact={compact} s={s} deps={deps} /> : <>
       <View style={{ gap: 4 }}>
         <Text accessibilityRole="header" style={t.section}>Where it went</Text>
-        <Lines theme={theme} compact={compact} s={s} />
+        {fold ? <FoldedLines theme={theme} compact={compact} s={s} preview={fold} /> : <Lines theme={theme} compact={compact} s={s} />}
       </View>
-      <Timeline theme={theme} compact={compact} s={s} />
+      {!inside && <Timeline theme={theme} compact={compact} s={s} />}
     </>}
-    <Text style={[t.small, { maxWidth: 620 }]}>Counts every model call Follow-up causes: its own jobs, and the turns it starts in your agents (Auto-send repairs, the Assistant, recovery). Work you ask your agents for yourself isn't here. Agents read the same numbers with usage_stats.</Text>
+    {!inside && <Text style={[t.small, { maxWidth: 620 }]}>Counts every model call Follow-up causes: its own jobs, and the turns it starts in your agents (Auto-send repairs, the Assistant, recovery). Work you ask your agents for yourself isn't here. Agents read the same numbers with usage_stats.</Text>}
   </>;
 }
 
+/** Narrow: the first `preview` lines (largest first), then "Show all N", like every list (invariant 63). */
+function FoldedLines({ theme, compact, s, preview }: { theme: Theme; compact: boolean; s: UsageStats; preview: number }) {
+  const [all, setAll] = useState(false);
+  return <PagedRows items={s.features} open={all} onToggle={() => setAll(v => !v)} preview={preview} theme={theme} compact={compact} icon="Sparkles" noun="lines"
+    row={(f, i) => <FeatureRow key={f.feature} theme={theme} compact={compact} f={f} first={i === 0} s={s} />} />;
+}
 function Lines({ theme, compact, s }: { theme: Theme; compact: boolean; s: UsageStats }) {
   const c = theme.colors; const t = text(c, compact);
   const [open, setOpen] = useState(false);
@@ -95,7 +106,7 @@ function Lines({ theme, compact, s }: { theme: Theme; compact: boolean; s: Usage
   </View>;
 }
 
-const amber = (theme: Theme) => theme.colors.surface0.toLowerCase() === "#ffffff" || /^#f/i.test(theme.colors.surface0) ? "#b45309" : theme.colors.statusWarning;
+export const amber = (theme: Theme) => theme.colors.surface0.toLowerCase() === "#ffffff" || /^#f/i.test(theme.colors.surface0) ? "#b45309" : theme.colors.statusWarning;
 
 function LimitBar({ theme, compact, s, now }: { theme: Theme; compact: boolean; s: UsageStats; now: number }) {
   const c = theme.colors; const t = text(c, compact); const l = s.limit!;
@@ -192,7 +203,7 @@ function FeatureSwitch({ theme, compact, f, period }: { theme: Theme; compact: b
   const write = (v: boolean) => {
     setLocal(v);
     const done = sw.kind === "autosend-default" ? follow({ enable_auto_sends_default: v }) : setFeature({ id: sw.id, on: v });
-    void done.then(() => cache.invalidateQueries({ queryKey: keyOf(period) }), e => { setLocal(null); toast.error(errorText(e)); });
+    void done.then(() => refresh(cache, period), e => { setLocal(null); toast.error(errorText(e)); });
   };
   if (sw.kind === "autosend-default") return <Switch theme={theme} compact={compact} label="New workspaces" accessibilityLabel="Auto-send in newly tracked workspaces" value={value} onChange={write} />;
   return <Switch theme={theme} compact={compact} label={value ? "On" : "Off"} accessibilityLabel={FEATURE_INFO[f.feature].title} value={value} onChange={write} />;
@@ -219,7 +230,7 @@ function TipBlock({ theme, compact, f, period }: { theme: Theme; compact: boolea
       setApplied(undo || a.kind === "autosend" ? null : a);
       if (!undo) toast.show(a.done, { variant: "success" });
       // Auto-send's next button comes from the re-read (its reverse), so wait for it before the button frees up.
-      const reread = cache.invalidateQueries({ queryKey: keyOf(period) });
+      const reread = refresh(cache, period);
       if (a.kind === "autosend") await reread;
     } catch (e) { toast.error(errorText(e)); } finally { setBusy(false); }
   };
@@ -311,7 +322,7 @@ function AutoSendWorkspaces({ theme, compact, f, period }: { theme: Theme; compa
         </View>
         {!compact && <Text style={[t.meta, { width: 170, textAlign: "right" }]}>{used}</Text>}
         {on !== null ? <Switch theme={theme} compact={compact} label={on ? "On" : "Off"} accessibilityLabel={`Auto-send in ${w.title}`} value={on}
-          onChange={v => { setLocal(m => ({ ...m, [w.id]: v })); void follow({ workspace: { workspaceId: w.id, enable_auto_sends: v } }).then(() => cache.invalidateQueries({ queryKey: keyOf(period) }), e => { setLocal(m => { const n = { ...m }; delete n[w.id]; return n; }); toast.error(errorText(e)); }); }} />
+          onChange={v => { setLocal(m => ({ ...m, [w.id]: v })); void follow({ workspace: { workspaceId: w.id, enable_auto_sends: v } }).then(() => refresh(cache, period), e => { setLocal(m => { const n = { ...m }; delete n[w.id]; return n; }); toast.error(errorText(e)); }); }} />
           : <Text style={[t.meta, { width: 90, textAlign: "right" }]}>not tracked</Text>}
       </View>;
     }} />

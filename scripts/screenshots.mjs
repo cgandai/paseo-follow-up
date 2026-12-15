@@ -53,7 +53,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["overview-v4", "question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "not-needed", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "gitlab", "restart", "view-r", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "approvals", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "sidebar-overlap", "read-pill", "chip-clip", "pointer-ask", "split-scroll", "subagents-idle", "prs", "prs-keys", "prs-gitlab", "day-message", "overseer-panel", "overseer-panel-rows", "overseer-setup", "usage-stats", "prs-menu", "prs-markdown", "prs-images", "prs-undo", "prs-reviewers", "prs-sections", "header-button", "prs-facts", "prs-instant", "pr-sheet-detail", "important", "sidebar-locate", "group-alike", "sidebar-rows", "sidebar-rows-empty", "show-wide", "prs-send-fix", "prs-review", "pr-stats-header", "prs-links", "sidebar-mark", "prs-design", "prs-files-tree", "prs-limit", "prs-pane-list", "prs-polish", "pane-width", "restack-waiting", "pr-hover", "report-local", "brief-design"];
+const REVIEW_SHOTS = ["overview-v4", "question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "not-needed", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "gitlab", "restart", "view-r", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "approvals", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "sidebar-overlap", "read-pill", "chip-clip", "pointer-ask", "split-scroll", "subagents-idle", "prs", "prs-keys", "prs-gitlab", "day-message", "overseer-panel", "overseer-panel-rows", "overseer-setup", "usage-stats", "prs-menu", "prs-markdown", "prs-images", "prs-undo", "prs-reviewers", "prs-sections", "header-button", "prs-facts", "prs-instant", "pr-sheet-detail", "important", "sidebar-locate", "group-alike", "sidebar-rows", "sidebar-rows-empty", "show-wide", "prs-send-fix", "prs-review", "pr-stats-header", "prs-links", "sidebar-mark", "prs-design", "prs-files-tree", "prs-limit", "prs-pane-list", "prs-polish", "pane-width", "restack-waiting", "pr-hover", "report-local", "brief-design", "activity"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -3266,6 +3266,20 @@ const MOVES = (await tsImport("../shared/i18n.ts", import.meta.url)).EN.moves;
 const SETTINGS_SCREENS = Object.fromEntries(SETTINGS_CATEGORIES.map(c => [c.id, c.id === "general" ? "projects" : c.id]));
 const SETTINGS_TITLES = Object.fromEntries(SETTINGS_CATEGORIES.map(c => [c.id, c.title]));
 /** Settings → Follow-up → a category, on either host: 0.16+ opens its screen; 0.15 picks Follow-up's own tab (phone: its row). */
+/**
+ * activity's failure links (invariant 440, `a-failure-links-to-its-story`): the link's box, kept in
+ * activity-link-boxes.json beside the shots (merged, so each scene adds its own), for the review's red boxes.
+ */
+const ACT_TRUST = () => { try { localStorage.setItem("@paseo:plugin-execution-approval-bypass", "true"); } catch { /* none */ } };
+async function activityLinkBox(page, key, testId) {
+  const l = page.locator(`[data-testid="${testId}"]`).filter({ visible: true }).first();
+  await l.waitFor({ timeout: 60_000 }); await l.scrollIntoViewIfNeeded(); await page.waitForTimeout(500);
+  const b = await l.boundingBox();
+  const file = join(out, "activity-link-boxes.json");
+  const all = JSON.parse(await fs.readFile(file, "utf8").catch(() => "{}"));
+  all[`${key}@${page.viewportSize().width}`] = { viewport: page.viewportSize(), boxes: b ? [[Math.round(b.x - 4), Math.round(b.y - 4), Math.round(b.width + 8), Math.round(b.height + 8)]] : [] };
+  await fs.writeFile(file, JSON.stringify(all, null, 2));
+}
 async function openSettingsAt(page, category, vp = page.viewportSize()) {
   if (nativeSettingsTabs) {
     await page.goto(`${ORIGIN}/settings/hosts/${SERVER_ID}/plugins/follow-up/${SETTINGS_SCREENS[category]}`);
@@ -5249,6 +5263,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("pr-stats")) await prStatsShots({ shoot });
   if (only.includes("pr-stats-off")) await prStatsOffShots({ shoot });
   if (only.includes("usage-stats")) await usageStatsShots({ shoot, home, call, seeded });
+  if (only.includes("activity")) await activityShots({ shoot, home, call, seeded, cli, out });
   if (only.includes("archive")) await archiveShots({ shoot, call });
   if (only.includes("copy-workspace")) await copyWorkspaceShots({ shoot, call, seeded });
   if (only.includes("first-frame")) await firstFrameShots({ shoot, billing, out });
@@ -6417,6 +6432,227 @@ async function usageStatsShots({ shoot: shootAny, home, call, seeded }) {
     await page.getByText("What each one used →").filter({ visible: true }).first().click({ timeout: 60_000 });
     await page.getByText(/of your 5-hour limit/).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
   });
+}
+/**
+ * activity only (docs/usage.md#activity): Follow-up activity in the whole Paseo window, on invented data driven through
+ * the real stores: the job register (job-runs.json) and the GitHub counters (github-usage.json) are written while the
+ * plugin is disabled and read back when it starts, usage.jsonl and Smart Session's files as in usage-stats, and the
+ * governor's memory hold from the fake cgroup. States: healthy, failing (a GitHub hold, a failing job, Paseo short on
+ * memory) and empty (nothing tracked, nothing used). Sizes: 1440 (with --wide 1920 and 2560 copies), a panel-width
+ * window, phone; light and dark. Then each entry point once, desktop light and phone dark. Writes activity-boxes.json
+ * (what to box on each shot, CSS pixels) for the highlight pass.
+ */
+async function activityShots({ shoot: shootAny, home, call, seeded, cli, out }) {
+  const TRUST = () => { try { localStorage.setItem("@paseo:plugin-execution-approval-bypass", "true"); } catch { /* none */ } };
+  const shoot = (name, vp, theme, drive, extra = {}) => shootAny(name, vp, theme, drive, { init: TRUST, ...extra });
+  const dir = join(home, "plugin-data", "follow-up"), smart = join(home, "plugin-data", "smart-session");
+  await fs.mkdir(smart, { recursive: true });
+  const NOW = BASE + VIEW, MIN = 60_000, H = 60 * MIN, D = 24 * H;
+  const ACCOUNT = "acme-dev";
+  const boxes = {};
+  const cgroup = async current => { await fs.writeFile(process.env.FOLLOW_SHOTS_CGROUP, JSON.stringify({ high: 1000, current })); };
+  const level = async want => { for (let i = 0; i < 120; i++) { const r = (await call("follow.usage", {}).catch(() => null))?.resources; if (r?.level === want) return; await new Promise(res => setTimeout(res, 500)); } throw new Error(`activity: the governor never reached ${want}`); };
+  // usage.jsonl rows (shared/usage-record.ts), the window's own model calls.
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const rec = (at, name, model, input, output, cost, o = {}) => ({ v: 1, at: new Date(at).toISOString(), kind: o.kind ?? "job", name, trigger: o.trigger ?? "background", provider: "claude", model, workspaceId: o.workspaceId ?? null, ok: true, reason: null,
+    inputTokens: Math.round(input), cachedInputTokens: 0, outputTokens: Math.round(output), costUsd: cost, durationMs: 4000 });
+  const records = () => {
+    const outRows = [];
+    for (let k = 0; k < 34; k++) outRows.push(rec(NOW - 4.6 * H + k * 8 * MIN + rnd() * MIN, "about", "claude-haiku-4", 6000 + rnd() * 3000, 300, 0.008));
+    for (let k = 0; k < 4; k++) outRows.push(rec(NOW - 4 * H + k * H + 7 * MIN, "rank", "claude-sonnet-4", 22_000 + rnd() * 5000, 900, 0.08));
+    for (let k = 0; k < 2; k++) outRows.push(rec(NOW - 3.5 * H + k * 2 * H, "compass-extract", "claude-haiku-4", 13_000, 600, 0.014));
+    // Auto-send's repairs land on tracked workspaces, so its list reads like real repairs (two in one, one in another).
+    const repairWs = ["billing", "billing", "audit"].map(k => seeded.workspaces.find(w => w.key === k)?.workspaceId ?? null);
+    for (let k = 0; k < 3; k++) outRows.push(rec(NOW - 2.2 * H + k * 40 * MIN, "auto-send", "claude-opus-4", 60_000 + rnd() * 20_000, 3000, 1.6, { kind: "agent-turn", workspaceId: repairWs[k] }));
+    return outRows.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  };
+  const meter = async () => {
+    const month = new Date(NOW).toISOString().slice(0, 7);
+    await fs.writeFile(join(smart, `accounts-${month}.jsonl`), JSON.stringify({ accountId: "claude-main", family: "claude", fetchedAt: new Date(NOW - MIN).toISOString(),
+      windows: { five_hour: { pct: 46, resetsAt: new Date(NOW + 2 * H + 10 * MIN).toISOString() }, seven_day: { pct: 33, resetsAt: new Date(NOW + 3 * D).toISOString() } } }) + "\n");
+    await fs.writeFile(join(smart, "window-usage.json"), JSON.stringify({ costUsd: 41, since: new Date(NOW - 4.5 * H).toISOString() }));
+  };
+  // github-usage.json (server/github-usage.ts savedSchema): 24 hours of per-minute rows, budgets, holds, path times.
+  const githubFile = failing => {
+    const rows = []; const m0 = Math.floor(NOW / MIN);
+    const add = (minsAgo, path, bucket, calls, units, o = {}) => rows.push({ m: m0 - minsAgo, path, bucket, account: ACCOUNT, calls, units, failed: o.failed ?? 0, notModified: o.notModified ?? 0, held: o.held ?? 0 });
+    for (let h = 0; h < 24; h++) {
+      const busy = h >= 2 && h <= 9 ? 1.6 : 1;
+      add(h * 60 + 5, "pr-check", "graphql", Math.round(110 * busy), Math.round(110 * busy));
+      add(h * 60 + 6, "pr-read", "graphql", Math.round(14 * busy), Math.round(42 * busy));
+      add(h * 60 + 8, "pr-page", "graphql", 6, 30);
+      add(h * 60 + 9, "branch-rules", "core", Math.round(18 * busy), Math.round(18 * busy), { notModified: 11 });
+      add(h * 60 + 11, "deploy-check", "core", 24, 24, { failed: failing && h < 1 ? 19 : 0 });
+      add(h * 60 + 14, "pr-stats", "graphql", h % 3 ? 0 : 5, h % 3 ? 0 : 60);
+      add(h * 60 + 15, "reviewers", "core", 3, 3, { notModified: 2 });
+      add(h * 60 + 17, "linked", "core", 4, 4);
+    }
+    if (failing) { add(20, "branch-rules", "core", 1240, 1240, { notModified: 310 }); add(3, "pr-read", "core", 0, 0, { held: 46 }); add(2, "branch-rules", "core", 0, 0, { held: 31 }); }
+    const budgets = [
+      { account: ACCOUNT, bucket: "core", limit: 5000, remaining: failing ? 0 : 4120, resetAt: NOW + (failing ? 20 : 38) * MIN, at: NOW - MIN },
+      { account: ACCOUNT, bucket: "graphql", limit: 5000, remaining: failing ? 2310 : 3900, resetAt: NOW + 44 * MIN, at: NOW - MIN },
+      { account: ACCOUNT, bucket: "search", limit: 30, remaining: 30, resetAt: NOW + MIN, at: NOW - 30 * MIN },
+    ];
+    const holds = failing ? [{ account: ACCOUNT, bucket: "core", since: NOW - 18 * MIN, until: NOW + 20 * MIN, reason: "spent" }] : [];
+    const times = [{ path: "deploy-check", bucket: "core", lastOkAt: NOW - (failing ? 52 : 4) * MIN, lastFailedAt: failing ? NOW - 2 * MIN : NOW - 9 * H }];
+    const commands = [["gh pr view", 18], ["gh api", 11], ["gh pr checks", 7], ["gh run view", 6]].flatMap(([command, count], i) => Array.from({ length: count }, (_, k) => ({ m: m0 - 5 - i - k, command, count: 1 })));
+    return { v: 1, rows, budgets, commands, holds, times };
+  };
+  // job-runs.json (server/job-runs.ts): every job's last and next run, and runs per hour.
+  const jobsFile = failing => {
+    const hours = (every, back = 30, fails = 0) => Array.from({ length: back }, (_, i) => ({ h: Math.floor((NOW - (back - 1 - i) * H) / H) * H, runs: every, failures: i >= back - fails ? 2 : 0 }));
+    const j = (id, o) => ({ id, lastStartedAt: o.lastOkAt ?? null, lastOkAt: null, lastFailedAt: null, failure: null, nextAt: null, running: false, runs: 0, failures: 0, heldBy: null, hours: [], ...o });
+    return { v: 1, jobs: [
+      j("pr-check", { lastOkAt: NOW - 20_000, nextAt: NOW + 10_000, runs: 5840, hours: hours(240, 26) }),
+      j("summaries", { lastOkAt: NOW - 4 * MIN, nextAt: NOW + 6 * MIN, runs: 182, hours: hours(6) }),
+      j("ranker", { lastOkAt: NOW - 22 * MIN, nextAt: NOW + 38 * MIN, runs: 41, hours: hours(1) }),
+      j("compass", { lastOkAt: NOW - 95 * MIN, nextAt: NOW + 25 * MIN, runs: 12 }),
+      j("morning", { lastOkAt: NOW - 3.5 * H, nextAt: NOW + 20.5 * H, runs: 6 }),
+      j("open-prs", { lastOkAt: NOW - 6 * MIN, nextAt: NOW + 4 * MIN, runs: 140, hours: hours(6) }),
+      j("pr-stats", { lastOkAt: NOW - 35 * MIN, nextAt: NOW + 25 * MIN, runs: 30 }),
+      failing ? j("updates", { lastOkAt: NOW - 3.3 * H, lastFailedAt: NOW - 4 * MIN, failure: "The npm registry didn't answer in 15 s", nextAt: NOW + 11 * MIN, runs: 24, failures: 5, hours: [{ h: Math.floor((NOW - 3 * H) / H) * H, runs: 2, failures: 1 }, { h: Math.floor((NOW - 2 * H) / H) * H, runs: 2, failures: 2 }, { h: Math.floor(NOW / H) * H - H, runs: 2, failures: 2 }] })
+        : j("updates", { lastOkAt: NOW - 2 * H, nextAt: NOW + 4 * H, runs: 24 }),
+      j("scheduled-tasks", { lastOkAt: NOW - 12 * MIN, nextAt: NOW + 48 * MIN, runs: 9 }),
+      j("waits", { lastOkAt: NOW - 40 * MIN, runs: 5 }),
+    ] };
+  };
+  // The worker reads both files when it starts: write them while it's stopped (its own stop flush can't overwrite them).
+  const restart = async (write) => {
+    await cli("plugin", "disable", "follow-up");
+    await new Promise(r => setTimeout(r, 1500));
+    await write();
+    await cli("plugin", "enable", "follow-up");
+    for (let i = 0; i < 120; i++) { try { await call("follow.pr-sections", {}); break; } catch { await new Promise(r => setTimeout(r, 500)); } }
+    await new Promise(r => setTimeout(r, 3000));
+  };
+  const writeAll = async ({ github, jobs, usage }) => {
+    await fs.rm(join(dir, "usage.jsonl.1"), { force: true });
+    if (usage) await fs.writeFile(join(dir, "usage.jsonl"), usage.map(r => JSON.stringify(r)).join("\n") + "\n"); else await fs.rm(join(dir, "usage.jsonl"), { force: true });
+    if (github) await fs.writeFile(join(dir, "github-usage.json"), JSON.stringify(github)); else await fs.rm(join(dir, "github-usage.json"), { force: true });
+    if (jobs) await fs.writeFile(join(dir, "job-runs.json"), JSON.stringify(jobs)); else await fs.rm(join(dir, "job-runs.json"), { force: true });
+  };
+  const healthy = async (page, label) => {
+    const body = await page.evaluate(() => document.body.innerText);
+    const bad = body.match(/Something went wrong|Invalid input|Couldn't read Follow-up's activity|undefined|NaN/);
+    if (bad) throw new Error(`activity ${label}: the page shows "${bad[0]}"`);
+    if (await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)) throw new Error(`activity ${label}: the page scrolls sideways`);
+  };
+  const box = async (page, key, locators) => {
+    const list = [];
+    for (const l of locators) { const b = await l.first().boundingBox().catch(() => null); if (b && b.width > 2 && b.height > 2) list.push([Math.round(b.x - 4), Math.round(b.y - 4), Math.round(b.width + 8), Math.round(b.height + 8)]); }
+    boxes[`${key}@${page.viewportSize().width}`] = { viewport: page.viewportSize(), boxes: list };
+  };
+  const tid = (page, id) => page.locator(`[data-testid="${id}"]`).filter({ visible: true });
+  // Opens the page the way a person does: Home's Activity button.
+  const openPage = async (page, vp, phone) => {
+    await setDaemonClock(NOW); await page.setViewportSize(phone ? { width: vp.width, height: 844 } : { width: vp.width, height: 900 });
+    await openHome(page);
+    await tid(page, "follow-up-activity-button").first().click({ timeout: 60_000 });
+    await tid(page, "activity-headline").first().waitFor({ timeout: 60_000 });
+    await page.waitForTimeout(1200);
+    // The whole page in the window: as tall as its content (the page scrolls; a window this tall shows all of it).
+    const tall = await page.evaluate(() => { const el = document.querySelector('[data-testid="follow-up-activity"]'); const r = el?.getBoundingClientRect(); return r ? Math.ceil(r.top + r.height + 80) : 0; });
+    await page.setViewportSize({ width: vp.width, height: Math.min(6000, Math.max(vp.height, tall)) });
+    await page.waitForTimeout(800);
+  };
+  // A failed install that rolled back (updates.jsonl, the installer's log): Home's Updates notice with Details →. Only the
+  // failing state has it; the others put the log back as it was.
+  const updatesLog = join(dir, "updates.jsonl");
+  const updatesBefore = await fs.readFile(updatesLog, "utf8").catch(() => null);
+  const running = JSON.parse(await fs.readFile(new URL("../package.json", import.meta.url), "utf8")).version;
+  const [maj, min] = running.split(".").map(Number);
+  const rolledBack = async on => {
+    if (!on) { if (updatesBefore == null) await fs.rm(updatesLog, { force: true }); else await fs.writeFile(updatesLog, updatesBefore); return; }
+    const at = NOW - 4 * MIN, to = `${maj}.${min + 1}.0`;
+    const ev = e => JSON.stringify({ at: at + e[1], from: running, to, event: e[0], ...(e[0] === "rolled-back" ? { reason: "It didn't start cleanly." } : {}) });
+    await fs.writeFile(updatesLog, (updatesBefore ?? "") + [["installing", -60_000], ["applied", -40_000], ["rolling-back", -20_000], ["rolled-back", 0]].map(ev).join("\n") + "\n");
+  };
+  const states = {
+    healthy: { write: () => writeAll({ github: githubFile(false), jobs: jobsFile(false), usage: records() }), memory: 610, level: "ok",
+      marks: page => [tid(page, "activity-headline"), tid(page, "activity-tiles"), tid(page, "activity-jobs")] },
+    failing: { write: async () => { await writeAll({ github: githubFile(true), jobs: jobsFile(true), usage: records() }); await rolledBack(true); }, memory: 780, level: "constrained",
+      marks: page => [tid(page, "activity-headline"), tid(page, "activity-now"), tid(page, "activity-github").getByText(/GitHub's limit is used up/), tid(page, "activity-machine").getByText(/Paseo's memory/)] },
+    empty: { write: async () => { await writeAll({}); await rolledBack(false); }, memory: 220, level: "ok", marks: page => [tid(page, "activity-headline"), tid(page, "activity-jobs")] },
+  };
+  const DESK = { width: 1440, height: 1300 }, PANEL = { width: 860, height: 1600 }, PHONE_ = { width: 390, height: 2400 };
+  for (const [name, st] of Object.entries(states)) {
+    // A fresh install follows nothing yet: every seeded workspace untracked (and Follow every off, so none comes back).
+    // A true fresh install: the last state, so the seeded workspaces are archived (the isolated daemon only), and
+    // the sidebar, Home and Needs you are empty with them.
+    if (name === "empty") { await call("follow.set-follow-settings", { enable_follow_every: false }); for (const w of seeded.workspaces) { await call("follow.set-follow-settings", { workspace: { workspaceId: w.workspaceId, follow: false } }).catch(e => log(`activity: untrack ${w.title}: ${e.message}`)); await cli("workspace", "archive", w.workspaceId).catch(e => log(`activity: archive ${w.title}: ${e.message}`)); } for (const w of await cli("workspace", "ls").catch(() => [])) await cli("workspace", "archive", w.id ?? w.workspaceId).catch(() => {}); }
+    await setDaemonClock(NOW);
+    await cgroup(st.memory);
+    if (name !== "empty") await meter(); else { await fs.rm(join(smart, "window-usage.json"), { force: true }); }
+    await restart(st.write);
+    await level(st.level);
+    // Follow-up's CPU needs two governor samples (5 s apart): wait for a number, so no render reads "measuring".
+    for (let i = 0; i < 40; i++) { const m = (await call("follow.plugin-activity", { period: "window" }).catch(() => null))?.cost?.machine; if (m?.cpuPct != null) break; await new Promise(res => setTimeout(res, 500)); }
+    for (const theme of ["light", "dark"]) {
+      for (const [size, vp] of [["desktop", DESK], ["panel", PANEL], ["phone", PHONE_]])
+        await shoot(`act-${name}-${size}-${theme}`, vp, theme, async page => {
+          await openPage(page, vp, size === "phone");
+          await healthy(page, `${name} ${size}`);
+          await box(page, `act-${name}-${size}-${theme}`, st.marks(page));
+        }, size === "desktop" ? {} : { noWide: true });
+    }
+    if (name === "failing") await entryShots(page => page);
+  }
+  async function entryShots() {
+    const PH = { width: 390, height: 844 };
+    // Home's header: the Activity button with its dot (red: a job is failing).
+    await shoot("act-entry-home-button-desktop-light", BASE_DESKTOP, "light", async page => {
+      await setDaemonClock(NOW); await page.setViewportSize(BASE_DESKTOP); await openHome(page);
+      await tid(page, "follow-up-activity-button").first().waitFor({ timeout: 60_000 }); await page.waitForTimeout(1500);
+      await box(page, "act-entry-home-button-desktop-light", [tid(page, "follow-up-activity-button")]);
+    }, { noWide: true });
+    await shoot("act-entry-home-button-phone-dark", PH, "dark", async page => {
+      await setDaemonClock(NOW); await openHome(page); await page.setViewportSize(PH);
+      await tid(page, "follow-up-activity-button").first().waitFor({ timeout: 60_000 }); await page.waitForTimeout(1500);
+      await box(page, "act-entry-home-button-phone-dark", [tid(page, "follow-up-activity-button")]);
+    });
+    // A wider phone (480) has room for the word: icon, Activity, dot.
+    const PH480 = { width: 480, height: 844 };
+    await shoot("act-entry-home-button-phone480-dark", PH480, "dark", async page => {
+      await setDaemonClock(NOW); await openHome(page); await page.setViewportSize(PH480);
+      await tid(page, "follow-up-activity-button").first().waitFor({ timeout: 60_000 }); await page.waitForTimeout(1500);
+      await box(page, "act-entry-home-button-phone480-dark", [tid(page, "follow-up-activity-button")]);
+    });
+    // Home's memory meter: a link to Machine.
+    await shoot("act-entry-meter-desktop-light", BASE_DESKTOP, "light", async page => {
+      await setDaemonClock(NOW); await page.setViewportSize(BASE_DESKTOP); await openHome(page);
+      const link = page.getByRole("link", { name: /Open Follow-up activity/ }).filter({ visible: true });
+      await link.first().waitFor({ timeout: 60_000 }); await page.waitForTimeout(800);
+      await box(page, "act-entry-meter-desktop-light", [link]);
+    }, { noWide: true });
+    await shoot("act-entry-meter-phone-dark", PH, "dark", async page => {
+      await setDaemonClock(NOW); await openHome(page); await page.setViewportSize(PH);
+      const link = page.getByRole("link", { name: /Open Follow-up activity/ }).filter({ visible: true });
+      await link.first().waitFor({ state: "attached", timeout: 60_000 }); await link.first().scrollIntoViewIfNeeded(); await page.waitForTimeout(800);
+      await box(page, "act-entry-meter-phone-dark", [link]);
+    });
+    // ⌘K: one item, Follow-up: Activity (a phone has no command palette).
+    await shoot("act-entry-cmdk-desktop-light", BASE_DESKTOP, "light", async page => {
+      await setDaemonClock(NOW); await page.setViewportSize(BASE_DESKTOP); await openHome(page); await page.waitForTimeout(800);
+      await page.keyboard.press("Control+k"); await page.waitForTimeout(400); await page.keyboard.type("rate limit");
+      const item = page.getByText("Follow-up: Activity").filter({ visible: true });
+      await item.first().waitFor({ timeout: 30_000 }); await page.waitForTimeout(500);
+      await box(page, "act-entry-cmdk-desktop-light", [item]);
+    }, { noWide: true });
+    // The workspace view's Activity card: its footer link.
+    const ws = seeded.workspaces.find(w => w.key === "billing").title;
+    const panelLink = async (page, key) => {
+      await openHomeRow(page, ws);
+      const head = page.getByRole("button", { name: /^Activity(,|$)/ }).filter({ visible: true }).first();
+      await head.waitFor({ timeout: 60_000 });
+      const link = page.getByText("All of Follow-up's activity →").filter({ visible: true });
+      if (!await link.count()) await head.click();
+      await link.first().waitFor({ timeout: 30_000 }); await link.first().scrollIntoViewIfNeeded(); await page.waitForTimeout(800);
+      await box(page, key, [link]);
+    };
+    await shoot("act-entry-panel-desktop-light", BASE_DESKTOP, "light", async page => { await setDaemonClock(NOW); await page.setViewportSize(BASE_DESKTOP); await openHome(page); await panelLink(page, "act-entry-panel-desktop-light"); }, { noWide: true });
+    await shoot("act-entry-panel-phone-dark", PH, "dark", async page => { await setDaemonClock(NOW); await openHome(page); await page.setViewportSize(PH); await panelLink(page, "act-entry-panel-phone-dark"); });
+  }
+  await fs.writeFile(join(out, "activity-boxes.json"), JSON.stringify(boxes, null, 2));
 }
 /** pr-stats-off only (no stats seeded): the page from ⌘K before any repository is on; Home shows no icon. */
 async function prStatsOffShots({ shoot }) {
@@ -8393,6 +8629,9 @@ async function sendingShots({ shoot, seeded, call, home }) {
   const held = [/^Auto-sends are paused on this machine/, busyLine];
   await shoot("sending-hold-home-light", DESKTOP, "light", shown([...held, /^2 repairs waiting for your OK$/]));
   await shoot("sending-hold-home-phone-light", PHONE, "light", shown(held, true));
+  // The hold line's Why → (Follow-up activity's Right now), desktop and phone.
+  await shoot("act-link-hold-why-desktop-light", DESKTOP, "light", async page => { await page.setViewportSize(DESKTOP); await openHome(page); await activityLinkBox(page, "act-link-hold-why-desktop-light", "follow-up-hold-why"); }, { init: ACT_TRUST });
+  await shoot("act-link-hold-why-phone-dark", PHONE, "dark", async page => { await openHome(page); await page.setViewportSize(PHONE); await activityLinkBox(page, "act-link-hold-why-phone-dark", "follow-up-hold-why"); }, { init: ACT_TRUST });
   // Onboarding email's Auto goes back off first, so its repair doesn't take the one turn step 3 stages.
   await call("follow.control", { workspaceId: ws("email").workspaceId, enable_auto_sends: false });
   await fs.writeFile(process.env.FOLLOW_SHOTS_CGROUP, JSON.stringify({ high: 1000, current: 100 }));
@@ -12993,6 +13232,8 @@ async function compassSuggestShots({ shoot, call, home, seeded }) {
 }
 
 async function morningBriefShots({ shoot, call, home }) {
+  // A fresh install starts with Sources off (its setup turns it on); this scene draws Sources, so it turns it on first.
+  await call("follow.set-feature", { id: "compass", on: true });
   const A1 = "https://claude.ai/artifact/0a1b2c3d-week-plan", A2 = "https://claude.ai/artifact/7e6f5a4b-week-plan";
   const setChat = v => fs.writeFile(join(home, "chat-fixture.json"), JSON.stringify(v));
   const setSources = v => fs.writeFile(join(home, "sources-fixture.json"), JSON.stringify(v));
@@ -13040,6 +13281,11 @@ async function morningBriefShots({ shoot, call, home }) {
   await seedRead(A1, "Week of Mar 2", 18);
   await setSources({ compass: true, linear: true, mail: true, upstreams: { calendar: { connected: false, authenticated: false, oauth: {} } } });
   await states("sources-failing", async page => { await sourcesReady(page); await page.getByText("mcpproxy couldn't run the chat search.").first().waitFor(); await inputs(page); }, { top: true });
+  // A source in error links to its history on Follow-up activity (History →).
+  for (const [theme, vp] of [["light", DESKTOP], ["dark", PHONE]]) {
+    const key = `act-link-source-history-${vp.width < 768 ? "phone" : "desktop"}-${theme}`;
+    await shoot(key, vp, theme, async page => { await page.setViewportSize(vp); await openSettingsAt(page, "brief", vp); await sourcesReady(page); await activityLinkBox(page, key, "follow-up-source-history"); }, { init: ACT_TRUST });
+  }
   // Ask: a server no recipe fits (the tracker) shows Preview; the preview (the fake claude plans one read and sums it up)
   // shows what it would add, with Turn on.
   ranHealth = { health: { linear: "ok", slack: "ok", github: "ok", calendar: "ok", planning: "ok" }, errors: {} };
@@ -13835,7 +14081,15 @@ async function prsLimitShots({ shoot, call, billing }) {
       results.push({ shot: `prs-limit-panel-${theme}`, ...s, ok: !s.overflow && /^GitHub limit reached, updates again at /.test(s.text) && body.includes("Soft declines") && !body.includes("Couldn't read the description") });
     });
   }
-  PRS_LIMIT_RESET = 0;
+  // The page header's limit notice links to Follow-up activity's GitHub section (See GitHub use →): the page's own
+  // search answers GitHub's limit, so the list keeps its last read and the header says why.
+  PRS_SEARCH_LIMITED = PRS_LIMIT_RESET;
+  await call("follow.pr-inbox", { fresh: true, wait: true }).catch(e => log(`act-link: limited search ${e.message}`));
+  for (const [theme, vp] of [["light", MID], ["dark", PHONE]]) {
+    const key = `act-link-github-use-${vp.width < 768 ? "phone" : "desktop"}-${theme}`;
+    await shoot(key, vp, theme, async page => { await page.setViewportSize(vp); await openHome(page); await page.goto(url()); await activityLinkBox(page, key, "follow-up-prs-github-use"); }, { init: ACT_TRUST });
+  }
+  PRS_LIMIT_RESET = 0; PRS_SEARCH_LIMITED = 0;
   await fs.writeFile(join(out, "prs-limit.json"), JSON.stringify(results, null, 2));
   const bad = results.filter(r => !r.ok);
   if (bad.length) fail(`prs-limit: ${JSON.stringify(bad)}`);
@@ -13883,6 +14137,7 @@ function prsDetailOnly({ path, body }) {
 const PRS_KNOWN = new Map();
 /** prs-limit: while set (epoch ms), the fake answers the pane's read with GitHub's GraphQL limit until this reset. */
 let PRS_LIMIT_RESET = 0;
+let PRS_SEARCH_LIMITED = 0;
 /** The fake GitHub's handle for prs: the page's search and its descriptions; everything else falls through to the fixture gh. */
 /** prs-review (invariant 386): the invented "delivery log" screenshot #2210's description shows, as PNG bytes once drawn. */
 const PRS_IMAGE_SVG = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"960\" height=\"540\" viewBox=\"0 0 960 540\" font-family=\"Helvetica, Arial, sans-serif\">\n  <rect width=\"960\" height=\"540\" fill=\"#f6f7f9\"/>\n  <rect x=\"0\" y=\"0\" width=\"960\" height=\"56\" fill=\"#ffffff\"/>\n  <line x1=\"0\" y1=\"56\" x2=\"960\" y2=\"56\" stroke=\"#e3e5e8\"/>\n  <circle cx=\"32\" cy=\"28\" r=\"10\" fill=\"#5b6ee1\"/>\n  <text x=\"54\" y=\"34\" font-size=\"18\" font-weight=\"700\" fill=\"#1d2126\">Acme Hooks</text>\n  <text x=\"200\" y=\"34\" font-size=\"15\" fill=\"#6b7280\">Endpoints</text>\n  <text x=\"300\" y=\"34\" font-size=\"15\" fill=\"#1d2126\" font-weight=\"700\">Delivery log</text>\n  <text x=\"420\" y=\"34\" font-size=\"15\" fill=\"#6b7280\">Settings</text>\n  <rect x=\"32\" y=\"80\" width=\"896\" height=\"430\" rx=\"10\" fill=\"#ffffff\" stroke=\"#e3e5e8\"/>\n  <text x=\"56\" y=\"116\" font-size=\"20\" font-weight=\"700\" fill=\"#1d2126\">Deliveries</text>\n  <rect x=\"760\" y=\"96\" width=\"144\" height=\"30\" rx=\"6\" fill=\"#eef0f3\"/>\n  <text x=\"776\" y=\"116\" font-size=\"13\" fill=\"#4b5563\">Last 24 hours \u25be</text>\n  <g font-size=\"12\" fill=\"#6b7280\" font-weight=\"700\">\n    <text x=\"56\" y=\"160\">EVENT</text><text x=\"300\" y=\"160\">ENDPOINT</text><text x=\"560\" y=\"160\">STATUS</text><text x=\"690\" y=\"160\">ATTEMPTS</text><text x=\"820\" y=\"160\">LAST TRY</text>\n  </g>\n  <line x1=\"56\" y1=\"172\" x2=\"904\" y2=\"172\" stroke=\"#e3e5e8\"/>\n  <g font-size=\"14\" fill=\"#1d2126\">\n    <text x=\"56\" y=\"204\">invoice.paid</text><text x=\"300\" y=\"204\">hooks.acme.test/pay</text><text x=\"690\" y=\"204\">3 / 12</text><text x=\"820\" y=\"204\">2 min ago</text>\n    <text x=\"56\" y=\"252\">order.created</text><text x=\"300\" y=\"252\">hooks.acme.test/ord</text><text x=\"690\" y=\"252\">1 / 12</text><text x=\"820\" y=\"252\">5 min ago</text>\n    <text x=\"56\" y=\"300\">invoice.failed</text><text x=\"300\" y=\"300\">billing.example.test</text><text x=\"690\" y=\"300\">12 / 12</text><text x=\"820\" y=\"300\">1 h ago</text>\n    <text x=\"56\" y=\"348\">user.invited</text><text x=\"300\" y=\"348\">hooks.acme.test/usr</text><text x=\"690\" y=\"348\">2 / 12</text><text x=\"820\" y=\"348\">12 min ago</text>\n    <text x=\"56\" y=\"396\">order.shipped</text><text x=\"300\" y=\"396\">hooks.acme.test/ord</text><text x=\"690\" y=\"396\">1 / 12</text><text x=\"820\" y=\"396\">20 min ago</text>\n    <text x=\"56\" y=\"444\">refund.created</text><text x=\"300\" y=\"444\">billing.example.test</text><text x=\"690\" y=\"444\">5 / 12</text><text x=\"820\" y=\"444\">31 min ago</text>\n  </g>\n  <g font-size=\"12\" font-weight=\"700\">\n    <rect x=\"560\" y=\"189\" width=\"72\" height=\"22\" rx=\"11\" fill=\"#fdf0dc\"/><text x=\"572\" y=\"204\" fill=\"#a15c00\">Retrying</text>\n    <rect x=\"560\" y=\"237\" width=\"72\" height=\"22\" rx=\"11\" fill=\"#e3f4ea\"/><text x=\"568\" y=\"252\" fill=\"#1f7a4d\">Delivered</text>\n    <rect x=\"560\" y=\"285\" width=\"72\" height=\"22\" rx=\"11\" fill=\"#fbe4e4\"/><text x=\"576\" y=\"300\" fill=\"#b42318\">Gave up</text>\n    <rect x=\"560\" y=\"333\" width=\"72\" height=\"22\" rx=\"11\" fill=\"#fdf0dc\"/><text x=\"572\" y=\"348\" fill=\"#a15c00\">Retrying</text>\n    <rect x=\"560\" y=\"381\" width=\"72\" height=\"22\" rx=\"11\" fill=\"#e3f4ea\"/><text x=\"568\" y=\"396\" fill=\"#1f7a4d\">Delivered</text>\n    <rect x=\"560\" y=\"429\" width=\"72\" height=\"22\" rx=\"11\" fill=\"#fdf0dc\"/><text x=\"572\" y=\"444\" fill=\"#a15c00\">Retrying</text>\n  </g>\n  <g stroke=\"#eef0f3\"><line x1=\"56\" y1=\"224\" x2=\"904\" y2=\"224\"/><line x1=\"56\" y1=\"272\" x2=\"904\" y2=\"272\"/><line x1=\"56\" y1=\"320\" x2=\"904\" y2=\"320\"/><line x1=\"56\" y1=\"368\" x2=\"904\" y2=\"368\"/><line x1=\"56\" y1=\"416\" x2=\"904\" y2=\"416\"/></g>\n  <text x=\"56\" y=\"488\" font-size=\"13\" fill=\"#6b7280\">6 of 214 deliveries</text>\n</svg>";
@@ -13910,6 +14165,8 @@ function prsHandle({ path, body }) {
     filename, additions, deletions, ...(filename.endsWith(".png") || filename.endsWith("README.md") ? {} : { patch: PRS_PATCHES[filename] ?? `@@ -1,3 +1,3 @@\n context\n-${filename} before\n+${filename} after` }) })) };
   if (path !== "graphql" || typeof body?.query !== "string") return undefined;
   // Invariant 400: the search asks ids only and the PRs come by id; the fixture answers both from its whole nodes.
+  // act-link (invariant 440): the page's own search hits the limit too, so the page header warns (See GitHub use →).
+  if (PRS_SEARCH_LIMITED && isPageSearch(body.query)) return { status: 200, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(Math.floor(PRS_SEARCH_LIMITED / 1000)), "x-ratelimit-resource": "graphql" }, body: { errors: [{ type: "RATE_LIMITED", message: "API rate limit already exceeded for user ID 1." }] } };
   if (isPageSearch(body.query)) return { status: 200, body: rememberSearch(prsSearchReply(body.variables), PRS_KNOWN) };
   if (isNodesRead(body.query)) return { status: 200, body: nodesReply(body.variables?.ids, PRS_KNOWN) };
   // prs-limit (invariant 438): GitHub's GraphQL limit, as it answers it (HTTP 200, RATE_LIMITED, x-ratelimit-reset).
@@ -18212,7 +18469,7 @@ try {
   // It starts ten minutes before BASE, so the clock only ever moves forward.
   await fs.writeFile(clockFile, JSON.stringify({ fake: at(-10), real: Date.now(), rate: 1 }));
   // sending only: a fake cgroup at 10% of memory.high from the start (the governor finds its cgroup once), raised later.
-  if (only.includes("sending") || only.includes("pr-stats-settings")) { process.env.FOLLOW_SHOTS_CGROUP = join(root, "cgroup.json"); await fs.writeFile(process.env.FOLLOW_SHOTS_CGROUP, JSON.stringify({ high: 1000, current: 100 })); }
+  if (only.includes("sending") || only.includes("pr-stats-settings") || only.includes("activity")) { process.env.FOLLOW_SHOTS_CGROUP = join(root, "cgroup.json"); await fs.writeFile(process.env.FOLLOW_SHOTS_CGROUP, JSON.stringify({ high: 1000, current: 100 })); }
   // view-r: the same file, off (no meter, nothing held) until the ov-held-* shots put the host's CPU under load.
   if (only.includes("view-r") && !process.env.FOLLOW_SHOTS_CGROUP) { process.env.FOLLOW_SHOTS_CGROUP = join(root, "cgroup.json"); await fs.writeFile(process.env.FOLLOW_SHOTS_CGROUP, JSON.stringify({ high: 1000, current: 220, on: false })); }
 

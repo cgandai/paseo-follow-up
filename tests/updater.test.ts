@@ -16,7 +16,7 @@ import { until } from "./support/until";
 const INTEGRITY = "sha512-kM/c8bZm2HxcQQMwaiSMYCyjq+HTquHiLEbam/EyTedfZ9H+os1VcSNtQecqKxvKA/LyO+rOzm8ShRSOSy/QVQ==";
 const HEX = "90cfdcf1b666d87c5c4103306a248c602ca3abe1d3aae1e22c46da9bf1324de75f67d1fea2cd5571236d41e72a2b1bca03f2f23beacece6f1285148e4b2fd055";
 
-async function rig(o: { file?: UpdatesFile; installed?: string; tags?: Record<string, string>; versions?: string[]; trust?: (v: string) => Provenance; busy?: Busy[]; kind?: "npm" | "git" } = {}) {
+async function rig(o: { file?: UpdatesFile; installed?: string; tags?: Record<string, string>; versions?: string[]; trust?: (v: string) => Provenance; busy?: Busy[]; kind?: "npm" | "git"; checkError?: string; onChecked?: (r: { ok: boolean; error: string | null; nextAt: number }) => void } = {}) {
   const directory = await mkdtemp(join(tmpdir(), "updater-"));
   let file: UpdatesFile = o.file ?? {};
   let now = 1_000_000_000_000;
@@ -32,7 +32,7 @@ async function rig(o: { file?: UpdatesFile; installed?: string; tags?: Record<st
     directory,
     read: async () => file, write: async next => { file = next; },
     self: async () => ({ path: "/x", version: o.installed ?? "1.4.0-beta.23", installKind: o.kind ?? "npm", status: "running", error: null }),
-    registry: { check: async reason => { requests.push(reason); snap = { ...published, checkedAt: now, okAt: now }; return snap; }, snapshot: async () => snap },
+    registry: { check: async reason => { requests.push(reason); snap = o.checkError ? { ...published, checkedAt: now, error: o.checkError } : { ...published, checkedAt: now, okAt: now }; return snap; }, snapshot: async () => snap },
     provenance: async v => { provenanceAsked.push(v); return o.trust?.(v) ?? { ok: true, version: v, integrity: INTEGRITY, tarball: `https://r/${v}.tgz`, workflow: "w@t", publishedAt: null }; },
     busy: async () => busy,
     spawn: async job => { if (alive) return false; spawned.push(job); alive = true; return true; },
@@ -40,6 +40,7 @@ async function rig(o: { file?: UpdatesFile; installed?: string; tags?: Record<st
     now: () => now,
     setTimer: (fn, ms) => { const t = { fn, at: now + ms }; timers.push(t); return t; },
     clearTimer: h => { const i = timers.indexOf(h as never); if (i >= 0) timers.splice(i, 1); },
+    ...(o.onChecked ? { onChecked: o.onChecked } : {}),
   });
   return {
     updater, directory, requests, spawned, provenanceAsked, get file() { return file; },
@@ -373,4 +374,17 @@ test("Show What's new after updates: on by default, saved in updates.json, reada
   assert.equal(r.file.enable_whats_new, false, "a mode change keeps it");
   await r.updater.setSettings({ enable_whats_new: true });
   assert.equal((await r.updater.view()).enable_whats_new, true);
+});
+
+test("every-background-job-reports-its-outcome (invariant 440): each update check tells the job register how it went and when the next one is", async () => {
+  const seen: { ok: boolean; error: string | null; nextAt: number }[] = [];
+  const good = await rig({ onChecked: r => seen.push(r) });
+  await good.updater.check("manual");
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0]!.ok, true);
+  assert.equal(seen[0]!.error, null);
+  assert.ok(seen[0]!.nextAt > good.now, "the next scheduled check is ahead");
+  const bad = await rig({ checkError: "The registry didn't answer in time.", onChecked: r => seen.push(r) });
+  await bad.updater.check("manual");
+  assert.deepEqual([seen[1]!.ok, seen[1]!.error], [false, "The registry didn't answer in time."]);
 });

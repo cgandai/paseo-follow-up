@@ -1,4 +1,5 @@
 import { FeatureBody, FeatureSwitch, useFeatureOn } from "./features";
+import { ActivityLink } from "./activity-link";
 import { SourceMark } from "./source-strip";
 import { sourceFace } from "../shared/source-display";
 import { SetupEntryCard } from "./source-setup";
@@ -224,7 +225,9 @@ function SourceRow({ row, first, busy, checking, previewing, sweepAt, detail, on
       </View>
       <Text style={t.meta}>{meta}</Text>
       {bad && <Warning text={row.detail ?? (row.health === "sign-in" ? "Needs a sign-in." : "The last read failed.")} theme={theme} compact={compact}
-        action={row.health === "failed" ? action("Retry", onRetry, busy) : action("Check again", onCheck, checking)} />}
+        action={<>{row.health === "failed" ? action("Retry", onRetry, busy) : action("Check again", onCheck, checking)}
+          {/* History → : the job that reads it (Compass or the morning round), with its last runs and next try. */}
+          {row.health === "failed" && <ActivityLink theme={theme} touch={compact} title="History →" section="jobs" testID="follow-up-source-history" />}</>} />}
       {bad && row.command && <View style={{ flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", maxWidth: "100%", marginLeft: 18, paddingLeft: 10, borderRadius: 6, backgroundColor: c.surface2 }}>
         <Text selectable numberOfLines={1} style={{ flexShrink: 1, color: c.foreground, fontSize: 12, lineHeight: 17, fontFamily: MONO.fontFamily }}>{row.command}</Text>
         <IconButton theme={theme} compact={compact} icon="Copy" label={`Copy ${row.command}`} onPress={() => onCopy(row.command!)} />

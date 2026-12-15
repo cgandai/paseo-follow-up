@@ -38,6 +38,8 @@ const seconds = (ms: number) => Math.floor(ms / 1000);
 export type PrStatsDeps = {
   /** Why GitHub is off on the host (works-without-github), or null: while off, no sync starts on the timer. */
   githubOff?: () => Promise<GithubOff | null>;
+  /** A sync pass that had repositories due, and how it ended, for the job register (Follow-up activity). */
+  onRun?: (outcome: { ok: true } | { ok: false; error: unknown }) => void;
   directory: string;
   api: GithubApi;
   /** The gate's view of the shared budget and the governor. */
@@ -268,8 +270,10 @@ export class PrStats {
     if (this.running) return;
     this.running = (async () => {
       if (await this.d.githubOff?.()) return;
-      for (const repo of await this.due()) await this.runRepo(repo);
-    })().catch(error => (this.d.log ?? console.warn)(`[follow-up] PR stats: sync failed: ${error instanceof Error ? error.message : String(error)}`)).finally(() => { this.running = null; });
+      const due = await this.due();
+      for (const repo of due) await this.runRepo(repo);
+      if (due.length) this.d.onRun?.({ ok: true });
+    })().catch(error => { this.d.onRun?.({ ok: false, error }); (this.d.log ?? console.warn)(`[follow-up] PR stats: sync failed: ${error instanceof Error ? error.message : String(error)}`); }).finally(() => { this.running = null; });
   }
   /** One run for a repository, then its status summary in stats.json and the team's members when due. */
   async runRepo(repo: string, o: { backfillPages?: number; origin?: ReadOrigin } = {}): Promise<void> {

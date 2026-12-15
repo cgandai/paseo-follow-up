@@ -1,3 +1,4 @@
+import { setOpenActivity } from "./client/activity-link";
 import { featureOnNow, followFeature } from "./client/features";
 import { LEGACY_SETTINGS_SCREEN } from "./shared/legacy";
 import { announceWorkspaceState } from "./client/workspace-state";
@@ -120,7 +121,11 @@ export default function contribute(host: PluginClientContext) {
   setDropSender(drop => client.rpc(clientDropRpc, drop));
   const openOverview = () => client.openScreen({ screenId: OVERVIEW });
   const openGroup = (group: string) => client.openScreen({ screenId: OVERVIEW, params: { group, at: String(Date.now()) } });
-  const openLog = () => client.openScreen({ screenId: OVERVIEW, params: { view: "log" } });
+  // Follow-up activity (client/activity.tsx), Home's view `activity`; `section` lands on one of its sections.
+  const openActivity = (section?: string, period?: string) => client.openScreen({ screenId: OVERVIEW, params: { view: "activity", ...(section ? { section } : {}), ...(period ? { period } : {}), n: String(Date.now()) } });
+  setOpenActivity(section => openActivity(section));
+  // The old Done while you were away and usage page: the same page, at What it did and at AI.
+  const openLog = () => openActivity("did", "today");
   const openQueue = () => client.openScreen({ screenId: OVERVIEW, params: { view: "queue" } });
   const openCatchUp = () => client.openScreen({ screenId: OVERVIEW, params: { view: "catchup", at: "0", n: String(Date.now()) } });
   // PR stats (docs/pr-stats.md#the-page): the Pull requests page's Stats view while that page is on (docs/prs.md#the-pull-requests-page),
@@ -129,7 +134,7 @@ export default function contribute(host: PluginClientContext) {
   const openPrs = (params: Record<string, string> = {}) => client.openScreen({ screenId: PRS_SCREEN, params });
   setOpenStats(() => openStats());
   // Follow-up's usage page (docs/usage.md), Home's view `usage`; Settings → Agents links to it.
-  const openUsage = (period?: string) => client.openScreen({ screenId: OVERVIEW, params: { view: "usage", ...(typeof period === "string" && period ? { period } : {}), n: String(Date.now()) } });
+  const openUsage = (period?: string) => openActivity("ai", typeof period === "string" && period ? period : undefined);
   setOpenUsage(() => openUsage());
   // "Set up Follow-up again" (Settings and ⌘K): restart the flow on the server, then open Home, which shows it.
   // `resume`: setup is already in progress, so open it where it was left instead of from the top.
@@ -204,7 +209,7 @@ export default function contribute(host: PluginClientContext) {
   // The Overseer panel alone, full width (client/overseer-panel.tsx): the sidebar's Overseer row and the day card.
   const openOverseer = () => client.openScreen({ screenId: OVERVIEW, params: { view: "overseer", n: String(Date.now()) } });
   const openItem = (key: string, extra: { question?: string; at?: string } = {}) => client.openScreen({ screenId: OVERVIEW, params: { item: key, ...(extra.question ? { question: extra.question } : {}), ...(extra.at ? { at: extra.at } : {}) } });
-  const homeDeps = { sources, openSettings, openPanel, dockSide, openLog, openQueue, openCatchUp, openStats, openPrs, openUsage, openHome: openOverview, openGroup, openItem, briefDeps, searchKey, newKey };
+  const homeDeps = { sources, openSettings, openPanel, dockSide, openLog, openActivity, openQueue, openCatchUp, openStats, openPrs, openUsage, openHome: openOverview, openGroup, openItem, briefDeps, searchKey, newKey };
   // The Pull requests page (client/prs.tsx): its list, or Stats under its header switch.
   const PrsScreen = (props: PluginScreenProps) => {
     // Home's model (shared across its readers): a PR's workspace that waits on the developer names its item in the pane.
@@ -251,8 +256,8 @@ export default function contribute(host: PluginClientContext) {
       openPanel(VIEW, { location: "workspace" }); setTimeout(() => openRename({ workspaceId: workspace.id }), 0); } }),
     client.addCommandCenterItem({ id: "follow-up-overview", title: "Follow-up: Home", icon: "House", keywords: ["home", "workspaces", "needs you", "inbox", "attention", "brief", "overview"], context: "global", onSelect({ openScreen }) { openScreen({ screenId: OVERVIEW }); } }),
     client.addCommandCenterItem({ id: "follow-up-catch-up", title: MODE.command, icon: "Layers", keywords: ["catch up", "inbox", "needs you", "triage", "answer", "questions", "one by one"], context: "global", onSelect() { openCatchUp(); } }),
-    client.addCommandCenterItem({ id: "follow-up-usage", title: "Follow-up: Usage", icon: "Gauge", keywords: ["tokens", "usage", "limit", "cost", "5-hour", "assistant", "overseer", "summaries", "auto-send"], context: "global", onSelect() { openUsage(); } }),
-    client.addCommandCenterItem({ id: "follow-up-log", title: "Follow-up: Done while you were away", icon: "History", keywords: ["log", "overnight", "away", "repairs", "activity"], context: "global", onSelect({ openScreen }) { openScreen({ screenId: OVERVIEW, params: { view: "log" } }); } }),
+    // One page, one entry: the old "Usage" and "Done while you were away" titles stay as keywords.
+    client.addCommandCenterItem({ id: "follow-up-activity", title: "Follow-up: Activity", icon: "Activity", keywords: ["activity", "usage", "tokens", "cost", "limit", "5-hour", "GitHub", "rate limit", "log", "away", "done while you were away", "health", "memory", "jobs", "overnight", "repairs"], context: "global", onSelect() { openActivity(); } }),
     client.addCommandCenterItem({ id: "follow-up-settings", title: "Follow-up: settings", icon: "Settings", keywords: ["default", "following", "project", "display", "sidebar", "pill", "header", "inbox", "questions"], context: "global", onSelect() { openSettings(); } }),
     // "Set up Follow-up again": the setup flow from the top, on Home.
     client.addCommandCenterItem({ id: "follow-up-setup", title: "Follow-up: Set up again", icon: "ListChecks", keywords: ["set up again", "restart setup", "onboarding", "getting started"], context: "global", onSelect() { openSetup(); } }),
