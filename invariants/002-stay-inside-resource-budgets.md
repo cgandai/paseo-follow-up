@@ -78,6 +78,13 @@
      The send phase's bound comes from the worker's send schedule (`SETTLE_MS`, `POLL_IDLE_MS`, `NO_PROGRESS_CAP`) plus
      a named margin, timed from the worker loading the seed, never a literal that equals a normal run's length.
      Guarded by `tests/scale-budget.test.ts`.
+   - **Text tables load on first use** (`text-tables-load-on-first-use`): every `shared/text/<area>.ts` table is
+     `texts(() => ({ ... }))`, built the first time a string is looked up (`englishText()`, `textNotes()`, `english`),
+     never when a module loads. The worker imports `shared/i18n.ts` for the few strings it shows on request (the tool
+     policy note, the row menu, the Language check), so its start evaluates no UI text. 2026-12-15: two text-only
+     merges (#798, #806) and the import that made i18n a lazy-init module in the worker (#797) moved CI's judged peak
+     from ~335 to ~345 MB, and peak-follows-main failed on main. Guarded by `tests/text-tables-lazy.test.ts` and
+     `test:scale`.
    - **A tick copies the state at most once** (`a-tick-copies-the-state-at-most-once`): per-workspace writes copy one
      workspace, a tick saves and runs `onChanged` once (`Store.batch`), an untouched workspace isn't copied or
      re-checked, and a save validates only changed workspaces. Per-tick work never scales with workspaces × agents.

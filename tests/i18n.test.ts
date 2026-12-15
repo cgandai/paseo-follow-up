@@ -7,7 +7,8 @@ import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import { register } from "node:module";
 import { createElement } from "react";
-import { AREAS, CONTEXT, EN, LOCALES, languageRowShown, localesNow, english, exportEnglish, flatKeys, isLanguageChoice, languageOptions, localeChain, localeProblems, resolveLocale, translator, type TextResource } from "../shared/i18n";
+import { AREAS, englishText, textNotes, LOCALES, languageRowShown, localesNow, english, exportEnglish, flatKeys, isLanguageChoice, languageOptions, localeChain, localeProblems, resolveLocale, translator, type TextResource } from "../shared/i18n";
+const EN = englishText(); const CONTEXT = textNotes();
 
 register("./support/native/hooks.mjs", import.meta.url);
 type Node = { type: unknown; props: Record<string, unknown>; children: unknown[] };
@@ -91,7 +92,7 @@ test("each area of text has its own file and namespaces, all registered", async 
   const files = (await readdir(new URL("shared/text/", root))).filter(f => f.endsWith(".ts") && f !== "define.ts");
   assert.equal(files.length, Object.keys(AREAS).length, "register every shared/text/<area>.ts in AREAS (shared/i18n.ts)");
   const owner = new Map<string, string>();
-  for (const [area, def] of Object.entries(AREAS)) for (const ns of Object.keys(def)) {
+  for (const [area, def] of Object.entries(AREAS)) for (const ns of Object.keys(def())) {
     assert.ok(!owner.has(ns), `${area} and ${owner.get(ns)} both define the namespace ${ns}`);
     owner.set(ns, area);
   }
