@@ -1,5 +1,5 @@
 import { lstat, readFile } from "node:fs/promises";
-import { parseReadTools, type ReadTool } from "../shared/brief-sources";
+import { matchRecipe, parseReadTools, type ReadTool } from "../shared/brief-sources";
 import { isWriteShaped } from "../shared/source-hosts";
 import { mcpEndpointProblem, type McpEndpoint } from "../shared/http-mcp";
 
@@ -7,8 +7,8 @@ import { mcpEndpointProblem, type McpEndpoint } from "../shared/http-mcp";
  * The HTTP MCP host (sources-need-no-proxy, docs/morning-brief.md#sources): Follow-up's outside reads from one MCP
  * endpoint the developer configured (Settings → Sources → Connections, or `set_compass` `inputs.endpoint`), spoken to
  * in the worker over MCP's Streamable HTTP transport: initialize, `tools/list`, `tools/call`. No agent, no CLI, no
- * process per read. An aggregating endpoint (one that names its tools `<server>__<tool>`, like mcpproxy's
- * `/mcp/all`) shows each server as its own source; a plain server's tools belong to one source, `endpoint`.
+ * process per read. An aggregating endpoint (`<server>__<tool>` like mcpproxy's `/mcp/all`, or `<server>_<tool>`)
+ * shows each server as its own source; a plain server's tools belong to one source, `endpoint` (`listedReadTools`).
  *
  * Read-only, like every host: a tool whose `readOnlyHint` is false is never listed, and a write-shaped name is never
  * called (SourceDirectory.read refuses it first, and so does `call`).
@@ -72,24 +72,72 @@ export function replyMessage(contentType: string, body: string, id: number): { r
 /** A listed tool: the source it belongs to, and the name to call it by. */
 type Listed = { tool: ReadTool; wire: string };
 
-/** `tools/list` → read tools: `<server>__<tool>` splits into a source per server; the endpoint's own unprefixed tools are skipped beside them. */
+/**
+ * `tools/list` → read tools, through both aggregating namings:
+ * - `<server>__<tool>` (mcpproxy's `/mcp/all`): split at the first `__`; the endpoint's own unprefixed tools are
+ *   skipped beside them.
+ * - `<server>_<tool>` (one underscore, lowercased; a name that isn't `^[a-z][a-z0-9_]{0,63}$`, like a hyphenated
+ *   server id, is normalized and ends in `_<hex>`): the split is ambiguous, so it is inferred (`singleSplit`).
+ * - Neither: a plain server's tools, one source (`endpoint`).
+ */
 export function listedReadTools(tools: readonly unknown[]): Listed[] {
   const rows = tools.filter((t): t is Record<string, unknown> => !!t && typeof t === "object" && typeof (t as { name?: unknown }).name === "string");
   const aggregating = rows.some(t => /^[^_].*?__./.test(t.name as string));
+  const named: { row: Record<string, unknown>; server: string; name: string }[] = [];
+  if (aggregating) {
+    for (const t of rows) {
+      const wire = (t.name as string).trim(); const at = wire.indexOf("__");
+      if (at > 0 && at < wire.length - 2) named.push({ row: t, server: wire.slice(0, at), name: wire.slice(at + 2) });
+    }
+  } else named.push(...singleSplit(rows));
   const out: Listed[] = [];
-  for (const t of rows) {
-    const wire = (t.name as string).trim();
-    const at = wire.indexOf("__");
-    const prefixed = at > 0 && at < wire.length - 2;
-    if (aggregating && !prefixed) continue;
-    const server = prefixed ? wire.slice(0, at) : PLAIN_SERVER;
-    const name = prefixed ? wire.slice(at + 2) : wire;
-    if (isWriteShaped(name)) continue;
+  const seen = new Set<string>();
+  for (const { row, server, name } of named) {
+    if (isWriteShaped(name) || isWriteShaped(row.name as string) || seen.has(`${server}:${name}`)) continue;
     // parseReadTools drops readOnlyHint false and keeps the schema's shape, the mcpproxy host's own rules.
-    const [tool] = parseReadTools(JSON.stringify([{ ...t, server_name: server, name }]));
-    if (tool) out.push({ tool, wire });
+    const [tool] = parseReadTools(JSON.stringify([{ ...row, server_name: server, name }]));
+    if (tool) { seen.add(`${server}:${name}`); out.push({ tool, wire: (row.name as string).trim() }); }
   }
   return out;
+}
+
+const HASHED = /_[0-9a-f]{1,8}$/;
+/** Segment prefixes a single-underscore name is tried under (`acme`, `acme_chat`, `acme_chat_search`), at most four segments. */
+const PREFIX_SEGMENTS = 4;
+
+/**
+ * One-underscore names: which prefix is the server. Every prefix of up to PREFIX_SEGMENTS segments that two tools (or
+ * one tool with a recipe fit) share is a candidate; its tools' remainders (the `_<hex>` suffix dropped when every one
+ * of them carries it: a normalized server id hashes all its tools) are matched against the recipes. Candidates that
+ * fit a recipe claim their tools, longest prefix first; the rest group under their first segment. When nothing fits a
+ * recipe, the endpoint is read as one plain server (`endpoint`) with its names as they are, as before.
+ */
+export function singleSplit(rows: readonly Record<string, unknown>[]): { row: Record<string, unknown>; server: string; name: string }[] {
+  const names = rows.map(r => (r.name as string).trim());
+  const candidates = new Set<string>();
+  for (const n of names) { const seg = n.split("_"); for (let k = 1; k < Math.min(seg.length, PREFIX_SEGMENTS + 1); k++) candidates.add(seg.slice(0, k).join("_")); }
+  const remainders = (prefix: string, idx: number[]) => {
+    const rest = idx.map(i => names[i].slice(prefix.length + 1));
+    return rest.length && rest.every(r => HASHED.test(r) && r.replace(HASHED, "")) ? rest.map(r => r.replace(HASHED, "")) : rest;
+  };
+  const fit = [...candidates].map(prefix => {
+    const idx = names.flatMap((n, i) => n.startsWith(`${prefix}_`) && n.length > prefix.length + 1 ? [i] : []);
+    const rest = remainders(prefix, idx);
+    const tools: ReadTool[] = idx.map((i, j) => ({ ...(parseReadTools(JSON.stringify([{ ...rows[i], server_name: prefix, name: rest[j] }]))[0] ?? { server: prefix, name: rest[j], description: "", props: [], required: [] }) }));
+    return { prefix, idx, rest, recipe: matchRecipe(tools) };
+  }).filter(c => c.recipe).sort((a, b) => b.prefix.length - a.prefix.length);
+  if (!fit.length) return rows.map((row, i) => ({ row, server: PLAIN_SERVER, name: names[i] }));
+  const claimed = new Map<number, { server: string; name: string }>();
+  for (const c of fit) {
+    if (c.idx.some(i => claimed.has(i))) continue;
+    c.idx.forEach((i, j) => claimed.set(i, { server: c.prefix, name: c.rest[j] }));
+  }
+  return rows.map((row, i) => {
+    const got = claimed.get(i);
+    if (got) return { row, ...got };
+    const at = names[i].indexOf("_");
+    return at > 0 ? { row, server: names[i].slice(0, at), name: names[i].slice(at + 1) } : { row, server: PLAIN_SERVER, name: names[i] };
+  });
 }
 
 /** A tool's reply as text: its text blocks; an error result throws its first line (mcpproxy's map[] wrapping undone). */

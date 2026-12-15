@@ -10,7 +10,7 @@ import { SourceDirectory, type Run } from "../server/source-tools";
 import { BriefSources } from "../server/brief-sources";
 import { MorningBriefStore } from "../server/morning-brief";
 import { mcpEndpointProblem, type McpEndpoint } from "../shared/http-mcp";
-import { sourcesChangeSchema } from "../shared/brief-sources";
+import { matchServers, sourcesChangeSchema } from "../shared/brief-sources";
 
 // sources-need-no-proxy: the MCP endpoint host. A loopback Streamable HTTP MCP fixture stands in for an aggregating
 // endpoint (mcpproxy's /mcp/all names its tools `<server>__<tool>`). Every server, tool, key and reply is invented.
@@ -116,6 +116,55 @@ test("listing: <server>__<tool> splits into sources; read-only and write-shaped 
   assert.deepEqual(replyMessage("text/event-stream", `event: message\ndata: {"jsonrpc":"2.0","id":7,"result":{"ok":1}}\n\n`, 7).result, { ok: 1 });
   assert.throws(() => callText({ content: [{ type: "text", text: "Rate limited\nmore" }], isError: true }), /^Error: Rate limited$/);
   assert.equal(callText({ content: [{ type: "text", text: "[map[text:hello type:text]]" }] }), "hello");
+});
+
+// The MCP Proxy plugin's endpoint naming, as its `toolName` builds it: `<server>_<tool>`; a name that isn't
+// ^[a-z][a-z0-9_]{0,63}$ is lowercased, normalized and ends in `_<FNV-1a hex>`.
+function pluginToolName(server: string, tool: string): string {
+  const raw = `${server}_${tool}`;
+  if (/^[a-z][a-z0-9_]{0,63}$/.test(raw)) return raw;
+  let hash = 2166136261;
+  for (let i = 0; i < raw.length; i++) hash = Math.imul(hash ^ raw.charCodeAt(i), 16777619);
+  return `${raw.toLowerCase().replace(/[^a-z0-9_]/g, "_").replace(/^(?=[^a-z])/, "m_").slice(0, 55)}_${(hash >>> 0).toString(16)}`;
+}
+const TRACKER_TOOLS = [
+  { name: "list_issues", annotations: { readOnlyHint: true }, inputSchema: { type: "object", properties: { assignee: { type: "string" } } } },
+  { name: "get_issue", annotations: { readOnlyHint: true }, inputSchema: { type: "object", properties: { id: { type: "string" } } } },
+  { name: "list_teams", annotations: { readOnlyHint: true }, inputSchema: { type: "object", properties: {} } },
+  { name: "save_issue", annotations: { readOnlyHint: false }, inputSchema: { type: "object", properties: {} } },
+];
+const CHAT_TOOLS = [
+  { name: "search_public_and_private", annotations: { readOnlyHint: true }, inputSchema: { type: "object", properties: { query: { type: "string" }, filters: { type: "object" } } } },
+  { name: "search_channels", annotations: { readOnlyHint: true }, inputSchema: { type: "object", properties: { query: { type: "string" } } } },
+  { name: "read_thread", annotations: { readOnlyHint: true }, inputSchema: { type: "object", properties: { channel_id: { type: "string" }, ts: { type: "string" } } } },
+];
+const named = (server: string, tools: typeof TRACKER_TOOLS, name: (s: string, t: string) => string) => tools.map(t => ({ ...t, name: name(server, t.name) }));
+const recipesOf = (listed: ReturnType<typeof listedReadTools>) => matchServers(listed.map(l => l.tool)).filter(m => m.recipe).map(m => [m.server, m.recipe]);
+
+test("the tracker and chat recipes see through mcpproxy's <server>__<tool> naming (invented servers)", () => {
+  const listed = listedReadTools([...named("acme-tracker", TRACKER_TOOLS, (s, t) => `${s}__${t}`), ...named("acme-chat", CHAT_TOOLS, (s, t) => `${s}__${t}`),
+    { name: "retrieve_tools", annotations: { readOnlyHint: true }, inputSchema: { type: "object", properties: { query: { type: "string" } } } },
+    { name: "call_tool", annotations: { readOnlyHint: false }, inputSchema: { type: "object", properties: {} } }]);
+  assert.deepEqual(recipesOf(listed), [["acme-tracker", "linear"], ["acme-chat", "chat"]]);
+  assert.ok(!listed.some(l => /retrieve_tools|call_tool/.test(l.tool.name)), "the endpoint's own tools are skipped");
+  assert.equal(listed.find(l => l.tool.name === "list_issues")?.wire, "acme-tracker__list_issues");
+});
+
+test("the tracker and chat recipes see through the plugin endpoint's <server>_<tool> naming, plain and hashed (invented servers)", () => {
+  // Plain: lowercase ids stay `<server>_<tool>`.
+  const plain = listedReadTools([...named("ovenbird", TRACKER_TOOLS, pluginToolName), ...named("parrot", CHAT_TOOLS, pluginToolName)]);
+  assert.deepEqual(recipesOf(plain), [["ovenbird", "linear"], ["parrot", "chat"]]);
+  assert.equal(plain.find(l => l.tool.server === "ovenbird" && l.tool.name === "get_issue")?.wire, "ovenbird_get_issue");
+  // Hashed: hyphenated ids are normalized and every tool ends in _<hex>; a shared first segment doesn't merge them.
+  const hashed = listedReadTools([...named("acme-tracker", TRACKER_TOOLS, pluginToolName), ...named("acme-chat", CHAT_TOOLS, pluginToolName)]);
+  assert.ok(hashed.every(l => /_[0-9a-f]{1,8}$/.test(l.wire)), "the fixture names are hashed");
+  assert.deepEqual(recipesOf(hashed), [["acme_tracker", "linear"], ["acme_chat", "chat"]]);
+  const issue = hashed.find(l => l.tool.server === "acme_tracker" && l.tool.name === "list_issues")!;
+  assert.equal(issue.wire, pluginToolName("acme-tracker", "list_issues"));
+  // Never a write, in either form.
+  assert.ok(![...plain, ...hashed].some(l => l.tool.name === "save_issue"));
+  // A plain server (no prefix at all) is still one source, its names as they are.
+  assert.deepEqual(recipesOf(listedReadTools(TRACKER_TOOLS)), [[PLAIN_SERVER, "linear"]]);
 });
 
 test("configured, the endpoint serves discovery, health and reads in process, before mcpproxy; reads are counted per host", async t => {

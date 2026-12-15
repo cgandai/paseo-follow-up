@@ -3981,7 +3981,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    again. No string the developer sees says mcpproxy (a row shows only the server it reads), nor Compass or Morning brief (`tests/no-concept-names.test.ts`).
    **An MCP endpoint is tried first** (`an-mcp-endpoint-is-tried-first`): when the developer sets one (`sources.endpoint`:
    URL, key file path, header; server/http-mcp.ts), every discovery asks it first, in the worker over Streamable HTTP
-   (no process per read), with the same rules: read-only tools only (`readOnlyHint: false` and write shapes dropped),
+   (no process per read), seeing servers through both aggregating namings (`<server>__<tool>`, and `<server>_<tool>`
+   with a hashed suffix for a normalized id: `listedReadTools`, `singleSplit`), with the same rules: read-only tools only (`readOnlyHint: false` and write shapes dropped),
    arguments shaped to the schema. Its key lives only in a 0600 regular file it reads and keeps in memory, never in
    settings, logs, errors or views. When it fails, the usual order serves and source health says why in plain words
    (`hosts.endpointError`); a read whose endpoint went away rediscovers and reads once on the host that serves now.
