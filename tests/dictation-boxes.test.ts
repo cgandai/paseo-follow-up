@@ -247,3 +247,23 @@ test("a phone's Home ask keeps room for its words: the mic and Add image come wi
   assert.ok(desk.labelled(/^Dictate$/), "a desktop's ask has room: the mic is always there");
   await desk.unmount();
 });
+
+// a-dictating-box-stays-open (invariant 482): a pick's note is one quiet line until it's in use; its recording counts
+// as in use, so the field keeps its height under the bar instead of shrinking to the placeholder with the mic over the
+// option above and the bar over the next (phone, 2026-12-15). Every box that goes quiet asks DictationField (`open`).
+test("a pick's note stays open while its mic records, after the caret has left it", async () => {
+  const picky: Question = questionSchema.parse({ ...question, id: "Q8", options: [
+    { letter: "A", label: "Retry once a day" }, { letter: "B", label: "Retry with backoff" }, { letter: "C", label: "Ask for another card" }] });
+  const c = await mount(createElement(QuestionBody, { workspace: workspace({ questions: [picky] }), question: picky, theme, now: clock, compact: true }));
+  const pick = c.labelled(/Retry with backoff/);
+  assert.ok(pick, "option B");
+  await act(async () => { await pick.props.onPress(); }); await settle();
+  const note = () => c.field();
+  assert.equal(note().props.numberOfLines, 1, "an unused note is one quiet line");
+  await act(() => { note().props.onFocus?.(); }); await settle();
+  await c.press(/^Dictate$/);
+  await act(() => { note().props.onBlur?.(); }); await settle();
+  assert.equal(note().props.numberOfLines, undefined, "recording: the note keeps its full height");
+  assert.ok(c.labelled(/^Done: stop and put the text in$/), "and its mic (Done) stays in the field");
+  await c.unmount();
+});

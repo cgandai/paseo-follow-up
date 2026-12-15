@@ -109,17 +109,21 @@ const grows = (wrap?: ViewStyle) => !!wrap && ("flex" in wrap || "flexGrow" in w
  * One component, so any answer field (Catch up today; Home and the panel later) takes the same mic.
  */
 export function DictationField({ theme, compact, field, onText, disabled = false, keyHint = false, hideMic = false, wrap }: {
-  theme: Theme; compact: boolean; field: (pad: FieldPad) => ReactNode; onText: (text: string) => void; disabled?: boolean;
+  theme: Theme; compact: boolean; field: (pad: FieldPad, open: boolean) => ReactNode; onText: (text: string) => void; disabled?: boolean;
   /** The field's place in its parent (flex, width, margins), worn by the column that holds the field, its mic and its bar. */ wrap?: ViewStyle;
   /** Desktop Catch up: the button and its line name the key (V). */ keyHint?: boolean;
-  /** No mic for now (a pick's note while it's one quiet line), drawn in the same tree so the field keeps its caret. */ hideMic?: boolean;
+  /**
+   * No mic for now (a pick's note while it's one quiet line), drawn in the same tree so the field keeps its caret. While
+   * the box has a recording (live, transcribing, failed) the mic shows anyway and `field` gets `open` true: a box that
+   * collapses when quiet must stay open then (`a-dictating-box-stays-open`, invariant 482).
+   */ hideMic?: boolean;
 }) {
   const engine = useEngine();
   const use = hostDictation();
   // The local engine first: one model on the host, every recording saved before it's transcribed (invariant 482).
   if (engine) return <EngineMic theme={theme} compact={compact} field={field} onText={onText} disabled={disabled} keyHint={keyHint} hideMic={hideMic} wrap={wrap} />;
   return use ? <Mic use={use} theme={theme} compact={compact} field={field} onText={onText} disabled={disabled} keyHint={keyHint} hideMic={hideMic} wrap={wrap} />
-    : wrap ? <View style={wrap}>{field(null)}</View> : <>{field(null)}</>;
+    : wrap ? <View style={wrap}>{field(null, false)}</View> : <>{field(null, false)}</>;
 }
 
 /** The mic's round button in the field's corner, shared by both sources. */
@@ -191,17 +195,17 @@ function useEngineBox(onText: (text: string) => void, keyHint: boolean, compact:
  * recording with Retry and Download. Leaving the box mid-recording stops it, never drops it.
  */
 function EngineMic({ theme, compact, field, onText, disabled, keyHint, hideMic, wrap }: {
-  theme: Theme; compact: boolean; field: (pad: FieldPad) => ReactNode; onText: (text: string) => void; disabled: boolean; keyHint: boolean; hideMic: boolean; wrap?: ViewStyle;
+  theme: Theme; compact: boolean; field: (pad: FieldPad, open: boolean) => ReactNode; onText: (text: string) => void; disabled: boolean; keyHint: boolean; hideMic: boolean; wrap?: ViewStyle;
 }) {
   const box = useEngineBox(onText, keyHint, compact);
   const size = compact ? MIC.phone : MIC.desktop;
+  const barUp = box.mine && box.view.phase !== "idle";
   const show = !hideMic || box.mine;
   const min = useColumnMin(wrap);
-  const barUp = box.mine && box.view.phase !== "idle";
   useEffect(() => { if (!barUp) min.barGone(); });
   return <View style={[{ gap: 6 }, wrap, min.column]}>
     <View style={[{ position: "relative" }, min.field]}>
-      {field(show ? { paddingRight: size + 12, ...(compact ? { minHeight: size + 12 } : {}) } : null)}
+      {field(show ? { paddingRight: size + 12, ...(compact ? { minHeight: size + 12 } : {}) } : null, barUp)}
       {show && <View style={{ position: "absolute", right: 6, bottom: 6 }}><MicButton theme={theme} compact={compact} label={box.label} state={box.state} disabled={disabled || box.state === "busy" || box.state === "off"} onPress={box.press} /></View>}
     </View>
     {barUp && <View onLayout={min.onBarLayout} style={{ flexShrink: 0 }}><EngineBar view={box.view} theme={theme} compact={compact} session={box.session} /></View>}
@@ -262,7 +266,7 @@ function EngineBar({ view, theme, compact, session }: { view: EngineView; theme:
 }
 
 function Mic({ use, theme, compact, field, onText, disabled, keyHint, hideMic, wrap }: {
-  use: UseHostDictation; theme: Theme; compact: boolean; field: (pad: FieldPad) => ReactNode; onText: (text: string) => void; disabled: boolean; keyHint: boolean; hideMic: boolean; wrap?: ViewStyle;
+  use: UseHostDictation; theme: Theme; compact: boolean; field: (pad: FieldPad, open: boolean) => ReactNode; onText: (text: string) => void; disabled: boolean; keyHint: boolean; hideMic: boolean; wrap?: ViewStyle;
 }) {
   const c = theme.colors; const t = text(c, compact);
   const latest = useRef(onText); latest.current = onText;
@@ -297,12 +301,14 @@ function Mic({ use, theme, compact, field, onText, disabled, keyHint, hideMic, w
         : <Icon name={view.icon} size={compact ? 18 : 16} color={view.state === "unavailable" ? c.foregroundMuted : c.foreground} />}
     </PressScale>
   </View>;
+  const busy = live || view.state === "transcribing" || !!view.line;
+  const showMic = !hideMic || busy;
   const min = useColumnMin(wrap);
   useEffect(() => { if (!view.line) min.barGone(); });
   return <View style={[{ gap: 6 }, wrap, min.column]}>
     <View style={[{ position: "relative" }, min.field]}>
-      {field(hideMic ? null : { paddingRight: size + 12, ...(compact ? { minHeight: size + 12 } : {}) })}
-      {!hideMic && button}
+      {field(!showMic ? null : { paddingRight: size + 12, ...(compact ? { minHeight: size + 12 } : {}) }, busy)}
+      {showMic && button}
     </View>
     {view.line && <View onLayout={min.onBarLayout} accessibilityLiveRegion="polite" style={{ flexShrink: 0, flexDirection: "row", alignItems: "center", gap: 6, minHeight: 18 }}>
       {live ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.statusDanger, opacity: 0.75 + 0.25 * Math.min(1, Math.max(0, d.volume) * 3) }} />
