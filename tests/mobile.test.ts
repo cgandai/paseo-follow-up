@@ -119,7 +119,7 @@ test("phones: Home's search results use the list row, the offer sits after Needs
   assert.match(home, /\{!\(compact && nothing\) && <DisplayMenu/);
 });
 
-// a-footer-clears-the-home-bar: a sheet footer that touches a phone's bottom edge pads with bottomInset (env() on the
+// a-footer-clears-the-home-bar (invariant 872): a sheet footer that touches a phone's bottom edge pads with bottomInset (env() on the
 // web, the home bar's height on iOS, the gesture bar's on Android), never its own numbers. Dispatch's footer padded
 // `Platform.OS === "ios" ? 34 : 16`, so on the web at phone width 'Plan as artifact' and More sat inside the 34 px
 // home-bar inset (2026-12-15, phone renders with safe areas emulated).
