@@ -8549,8 +8549,27 @@ async function dictationBoxesShots({ shoot, call, seeded, home }) {
     try { const cdp = await page.context().newCDPSession(page); await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: DB_SAFE }); return true; }
     catch (error) { log(`dictation-boxes: no safe-area emulation (${error.message})`); return false; }
   };
-  const phoneChecks = async (page, mic, safe, keyboard) => {
+  const phoneChecks = async (page, mic, safe, keyboard, field) => {
     const { height } = page.viewportSize(); const found = [];
+    const fb = field && await field.boundingBox().catch(() => null);
+    if (field && (!fb || fb.width < 80)) found.push(`input is ${fb ? Math.round(fb.width) : 0} px wide`);
+    // The bar is on top of nothing and nothing is on top of it: sample points inside it, and the centers of the
+    // pressable things it overlaps.
+    const overlap = await bar(page).evaluate(barEl => {
+      const r = barEl.getBoundingClientRect(), out = [];
+      for (const fx of [0.05, 0.5, 0.95]) for (const fy of [0.1, 0.5, 0.9]) {
+        const hit = document.elementFromPoint(r.left + r.width * fx, r.top + r.height * fy);
+        if (hit && !barEl.contains(hit) && !hit.contains(barEl)) out.push(`something over the bar at ${Math.round(fx * 100)}%,${Math.round(fy * 100)}%: ${(hit.getAttribute("aria-label") || hit.textContent || hit.tagName).trim().slice(0, 40)}`);
+      }
+      for (const el of document.querySelectorAll("[role=button], button, input, textarea, [role=radio]")) {
+        if (barEl.contains(el) || el.contains(barEl)) continue;
+        const b = el.getBoundingClientRect(); if (!b.width || b.right < r.left || b.left > r.right || b.bottom < r.top || b.top > r.bottom) continue;
+        const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+        if (hit && barEl.contains(hit)) out.push(`the bar covers ${(el.getAttribute("aria-label") || el.textContent || el.tagName).trim().slice(0, 40)}`);
+      }
+      return out;
+    }).catch(() => []);
+    found.push(...overlap);
     const presses = [mic, ...await bar(page).locator('[role=button], button').filter({ visible: true }).all()];
     for (const l of presses) {
       const b = await l.boundingBox().catch(() => null); if (!b) continue;
@@ -8587,7 +8606,7 @@ async function dictationBoxesShots({ shoot, call, seeded, home }) {
         if (s.keyboard) { await page.setViewportSize(s.keyboard); await field.focus().catch(() => undefined); await page.waitForTimeout(300); }
         await record(page, mic, state);
         await mark(page, `follow-up-${name}`, mic);
-        if (phone) checks[`follow-up-${name}`] = await phoneChecks(page, mic, safe, !!s.keyboard);
+        if (phone) checks[`follow-up-${name}`] = await phoneChecks(page, mic, safe, !!s.keyboard, field);
       }, { noWide: true, scale: s.size.width >= 1920 ? 1 : 2 });
     }
   };
@@ -8741,11 +8760,37 @@ async function dictationBoxesShots({ shoot, call, seeded, home }) {
       if (size.width < 768) await vis(page.getByRole("button", { name: /^Assistant/ })).click();
       return vis(page.getByLabel(/^Reply to (the )?Assistant/));
     }));
-    await run("home-ask", sized(async (page, size) => {
+    const homeAsk = async (page, size) => {
       await openHome(page); if (size.width !== 1440) await page.setViewportSize(size);
-      const f = vis(page.getByPlaceholder(/ask the Assistant|Search or ask/i)); await f.waitFor({ timeout: 30_000 });
+      const f = vis(page.getByPlaceholder(/ask the Assistant|Search or ask|^Search/i)); await f.waitFor({ timeout: 30_000 });
       return f;
-    }));
+    };
+    // A phone's Home ask at rest and with the caret: its words have room, its buttons are 44.
+    for (const state of ["idle", "focused"]) for (const theme of ["light", "dark"]) {
+      const name = `db-home-ask-${state}-phone-${theme}`;
+      await shoot(name, PHONE, theme, async page => {
+        const safe = await safeArea(page);
+        const f = await homeAsk(page, PHONE);
+        if (state === "focused") { await f.focus(); await page.waitForTimeout(400); }
+        page.keepPointer = true; await page.mouse.move(1, 1);
+        const found = [];
+        const b = await f.boundingBox(); const dpr = await page.evaluate(() => devicePixelRatio);
+        if (!b || b.width < 80) found.push(`input is ${b ? Math.round(b.width) : 0} px wide`);
+        const ph = await f.evaluate(el => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el, "::placeholder"); return el.placeholder && !el.value && r.width > 40 ? cs.color : null; });
+        if (state === "idle" && !ph) found.push("placeholder not visible");
+        const row = f.locator("xpath=ancestor::*[.//button or .//*[@role='button']][1]");
+        for (const btn of await row.locator("[role=button], button").filter({ visible: true }).all()) {
+          const r = await btn.boundingBox(); if (!r) continue;
+          const what = (await btn.getAttribute("aria-label")) ?? "?";
+          const slop = (await btn.evaluate(el => !!el.closest("[data-dictate]"))) ? 8 : 0;
+          if (Math.min(r.width, r.height) + slop < 44) found.push(`target ${JSON.stringify(what)} is ${Math.round(r.width)}x${Math.round(r.height)} (< 44)`);
+        }
+        if (!safe) found.push("safe areas not emulated");
+        checks[`follow-up-${name}`] = found;
+        marks[`follow-up-${name}`] = b ? [[b.x, b.y, b.width, b.height].map(v => Math.round(v * dpr))] : [];
+      }, { noWide: true, scale: 2 });
+    }
+    await run("home-ask", sized(homeAsk));
   }
 
   // ---- new's seed: Dispatch's field and its note. ----
