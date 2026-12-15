@@ -760,6 +760,20 @@ export class PrInbox {
    * head and per the list's update time, so a new comment reads again and an unchanged PR doesn't.
    */
   async detail(key: string, o: { head?: string } = {}): Promise<PrDetail> {
+    // Invariant 483: a read of this PR already at GitHub answers this one too (a link's read with no head, then the
+    // list's pane with the head, ~100 ms apart), unless it turns out to be another head's; never a second request.
+    const joined = this.detailReads.get(key);
+    if (joined) {
+      const d = await joined.catch(() => null);
+      if (d && (!o.head || this.details.get(key)?.head === o.head)) return d;
+    }
+    const read = this.detailNow(key, o);
+    this.detailReads.set(key, read);
+    try { return await read; } finally { if (this.detailReads.get(key) === read) this.detailReads.delete(key); }
+  }
+  /** Detail reads in flight, by PR key (`detail` joins them). */
+  private readonly detailReads = new Map<string, Promise<PrDetail>>();
+  private async detailNow(key: string, o: { head?: string }): Promise<PrDetail> {
     const lab = parsePrKey(key);
     // A merge request's pane is its description from the list; threads and files are GitHub's only for now (absent).
     if (lab && !isGithubRepo(lab.repo)) {

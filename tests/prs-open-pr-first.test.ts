@@ -55,6 +55,27 @@ test("a PR read by its link before the list, then held by the list, is not read 
   assert.equal(listed.body, linked.body);
 });
 
+test("a link's read and the list's pane read overlapping make one GitHub request", async t => {
+  const dir = await tempDir(t, "prs-open-pr-first-");
+  const calls: string[] = [];
+  let release!: () => void;
+  const gate = new Promise<void>(r => { release = r; });
+  const d = deps(dir, calls);
+  const graphql = d.repoApi.graphql;
+  d.repoApi = { ...d.repoApi, graphql: async (...args: Parameters<typeof graphql>) => { await gate; return graphql(...args); } } as typeof d.repoApi;
+  const inbox = trackPersistence(dir, new PrInbox(d));
+  const linked = inbox.detail(KEY);            // the link's pane: no head yet
+  await new Promise(r => setTimeout(r, 5));
+  const listed = inbox.detail(KEY, { head: "beef" }); // the list landed: its pane reads with the head
+  release();
+  const [a, b] = await Promise.all([linked, listed]);
+  assert.equal(calls.length, 1, "joined, not read twice");
+  assert.equal(a.body, b.body);
+  // Another head than the one in flight reads again.
+  const other = await inbox.detail(KEY, { head: "cafe" });
+  assert.equal(calls.length, 2); assert.ok(other);
+});
+
 test("the newest kept read of a PR under any key is what the next surface draws first", async () => {
   const { keptDetail } = await import("../client/pr-detail");
   const client = new QueryClient();
