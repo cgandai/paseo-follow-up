@@ -373,7 +373,8 @@ export const overseerAskRpc = defineRpc({ name: "follow.overseer-ask", input: z.
 export const fleetFactsRpc = defineRpc({ name: "follow.fleet-facts", input: z.object({}), output: fleetFactsSchema });
 export const setFleetRpc = defineRpc({ name: "follow.set-fleet", input: fleetRecordSchema, output: z.object({ runsHere: z.boolean(), retired: z.boolean() }) });
 const courierRowSchema = z.object({ workspaceId: z.string().min(1).max(200) }).passthrough();
-export const fleetRowsOutRpc = defineRpc({ name: "follow.fleet-rows-out", input: z.object({}), output: z.object({ rows: z.array(courierRowSchema).max(SCALE.workspaces) }) });
+// `outbox`: this host's own queued dispatches for other hosts (invariant 505); the app delivers and acks them here.
+export const fleetRowsOutRpc = defineRpc({ name: "follow.fleet-rows-out", input: z.object({}), output: z.object({ rows: z.array(courierRowSchema).max(SCALE.workspaces), outbox: z.array(outboxItemSchema).max(OUTBOX_MAX).optional() }) });
 export const fleetRowsRpc = defineRpc({ name: "follow.fleet-rows", input: z.object({ hosts: z.array(z.object({ hostId: z.string().min(1).max(200), label: z.string().max(200), at: z.number(), rows: z.array(courierRowSchema).max(SCALE.workspaces) })).max(FLEET_HOSTS_MAX) }),
   output: z.object({ outbox: z.array(outboxItemSchema) }) });
 /** The owning host's side of a queued send: put on its own message queue (invariant 36), like the Assistant's forwards. */
