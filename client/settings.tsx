@@ -1,3 +1,5 @@
+import { english, type Tr } from "../shared/i18n";
+import { useText } from "./i18n";
 import { useFeatureOn } from "./features";
 import { useEffect, useState } from "react";
 import { usePagedList } from "./paged-list";
@@ -50,20 +52,21 @@ const settingsKey = ["follow-up", "project-settings"];
 
 /** What agents do between asking a question and getting the answer. Applies to questions asked from now on. */
 function QuestionSettings({ theme }: Pick<PluginSurfaceProps, "theme">) {
+  const tr = useText();
   const c = theme.colors;
   const settings = useSettings(questionPreferences);
   const toast = useToast();
-  const info = "Agents ask decisions they can't make themselves in Follow-up, with lettered options and a recommendation. The mode tells the agent what to do until you answer, and applies to questions asked from now on. Big questions, ones that would reach outside this computer or that most of the work depends on, always wait.";
-  return <SettingsSection title="With your agents" info={`What Follow-up tells your agents, or answers for them. ${info}`}>
-    {settings.status === "loading" && <ActivityIndicator accessibilityLabel="Loading question settings" color={c.foregroundMuted} style={{ alignSelf: "flex-start", marginVertical: 8 }} />}
+  const info = tr("settings.questions.agentsAskDecisionsTheyCanTMake");
+  return <SettingsSection title={tr("settings.questions.withYourAgents")} info={tr("settings.questions.whatFollowUpTellsYourAgentsOr", { info: info })}>
+    {settings.status === "loading" && <ActivityIndicator accessibilityLabel={tr("settings.questions.loadingQuestionSettings")} color={c.foregroundMuted} style={{ alignSelf: "flex-start", marginVertical: 8 }} />}
     {(settings.status === "error" || settings.status === "invalid") && <SettingsCard>
-      <SettingsAction label="Couldn't load the question mode" hint={settings.error} actionLabel="Retry" onPress={() => void settings.reload()} />
-      {settings.status === "invalid" && <SettingsAction label="Use the default, Work around" actionLabel="Reset" disabled={settings.saving} onPress={() => void settings.reset()} />}
+      <SettingsAction label={tr("settings.questions.couldnTLoadTheQuestionMode")} hint={settings.error} actionLabel={tr("settings.questions.retry")} onPress={() => void settings.reload()} />
+      {settings.status === "invalid" && <SettingsAction label={tr("settings.questions.useTheDefaultWorkAround")} actionLabel={tr("settings.questions.reset")} disabled={settings.saving} onPress={() => void settings.reset()} />}
     </SettingsCard>}
     {settings.status === "ready" && <SettingsCard>
-      <SettingsSelect<QuestionMode> label="While a question is open" hint={QUESTION_MODE_RULES[settings.values.mode].hint} value={settings.values.mode} disabled={settings.saving}
+      <SettingsSelect<QuestionMode> label={tr("settings.questions.whileAQuestionIsOpen")} hint={QUESTION_MODE_RULES[settings.values.mode].hint} value={settings.values.mode} disabled={settings.saving}
         options={QUESTION_MODES.map(mode => ({ value: mode, label: QUESTION_MODE_RULES[mode].label }))}
-        onValueChange={mode => { void settings.save({ ...settings.values, mode }, settings.revision).then(saved => { if (saved) toast.show(`Questions: ${QUESTION_MODE_RULES[mode].label}`, { variant: "success" }); }, () => undefined); }} />
+        onValueChange={mode => { void settings.save({ ...settings.values, mode }, settings.revision).then(saved => { if (saved) toast.show(tr("settings.questions.questions", { mode: QUESTION_MODE_RULES[mode].label }), { variant: "success" }); }, () => undefined); }} />
       <OwnerQuestionLine theme={theme} />
     </SettingsCard>}
     {settings.status === "ready" && settings.saveError && <Text accessibilityRole="alert" style={{ color: c.statusDanger }}>{settings.saveError}</Text>}
@@ -80,6 +83,7 @@ const followKey = ["follow-up", "follow-settings"];
  * one row open at a time, 25 rows and "Show more".
  */
 function FollowingCategory({ theme, compact }: { theme: Theme; compact: boolean }) {
+  const tr = useText();
   const c = theme.colors; const t = text(c, compact);
   const read = useRpc(followSettingsRpc); const write = useRpc(setFollowSettingsRpc); const cache = useQueryClient(); const toast = useToast();
   const query = useQuery({ queryKey: followKey, queryFn: () => read({}), refetchInterval: 30000 });
@@ -92,13 +96,13 @@ function FollowingCategory({ theme, compact }: { theme: Theme; compact: boolean 
   // The switch just changed: ask whether the workspaces followed now change too (one auto-send control, 2.9).
   const [ask, setAsk] = useState<boolean | null>(null);
   return <>
-    <SettingsSection title="Defaults" info="Follow-up follows every workspace's PR stack and tasks as soon as the workspace has an agent. Turn Follow every workspace off to follow only the projects switched on below. Follow-up never merges, requests reviewers or archives on its own.">
-      {query.isPending && <ActivityIndicator accessibilityLabel="Loading following settings" color={c.foregroundMuted} style={{ alignSelf: "flex-start", marginVertical: 8 }} />}
-      {query.error && <SettingsCard><SettingsAction label="Couldn't load following settings" hint={errorText(query.error)} actionLabel="Retry" onPress={() => void query.refetch()} /></SettingsCard>}
+    <SettingsSection title={tr("settings.following.defaults")} info={tr("settings.following.followUpFollowsEveryWorkspaceSPR")}>
+      {query.isPending && <ActivityIndicator accessibilityLabel={tr("settings.following.loadingFollowingSettings")} color={c.foregroundMuted} style={{ alignSelf: "flex-start", marginVertical: 8 }} />}
+      {query.error && <SettingsCard><SettingsAction label={tr("settings.following.couldnTLoadFollowingSettings")} hint={errorText(query.error)} actionLabel={tr("settings.following.retry")} onPress={() => void query.refetch()} /></SettingsCard>}
       {data && <SettingsCard>
-        <SettingsSwitch label="Follow every workspace" hint="New and existing workspaces, except the ones turned off under Workspaces below." value={data.enable_follow_every} disabled={change.isPending}
+        <SettingsSwitch label={tr("settings.following.followEveryWorkspace")} hint={tr("settings.following.newAndExistingWorkspacesExceptTheOnes")} value={data.enable_follow_every} disabled={change.isPending}
           onValueChange={value => change.mutate({ enable_follow_every: value })} />
-        <SettingsSwitch label="Send fixes to agents on their own" hint="Review comments, conflicts and failed checks go to the workspace's agent once it's idle; each fix is one turn of that agent. New workspaces get this; each workspace can differ under Workspaces below." value={data.enable_auto_sends_default} disabled={change.isPending}
+        <SettingsSwitch label={tr("settings.following.sendFixesToAgentsOnTheirOwn")} hint={tr("settings.following.reviewCommentsConflictsAndFailedChecksGo")} value={data.enable_auto_sends_default} disabled={change.isPending}
           onValueChange={value => { change.mutate({ enable_auto_sends_default: value }); setAsk(value); }} />
         {ask !== null && <AlsoForFollowed theme={theme} compact={compact} value={ask} workspaces={data.workspaces} busy={change.isPending} done={() => setAsk(null)}
           apply={inputs => { for (const input of inputs) change.mutate(input); setAsk(null); }} />}
@@ -108,7 +112,7 @@ function FollowingCategory({ theme, compact }: { theme: Theme; compact: boolean 
     {data && (data.workspaces.length
       ? <WorkspacesFold theme={theme} compact={compact} all={data.workspaces} autoDefault={data.enable_auto_sends_default} busy={change.isPending}
         set={(workspace, label) => change.mutate({ workspace }, { onSuccess: () => { if (label) toast.show(label, { variant: "success" }); } })} />
-      : <Text style={t.meta}>Workspaces appear here once they have an agent.</Text>)}
+      : <Text style={t.meta}>{tr("settings.following.workspacesAppearHereOnceTheyHaveAn")}</Text>)}
     {data && <AdvancedSection data={data} busy={change.isPending} set={input => change.mutate(input)} />}
   </>;
 }
@@ -119,16 +123,17 @@ function FollowingCategory({ theme, compact }: { theme: Theme; compact: boolean 
  */
 function AlsoForFollowed({ theme, compact, value, workspaces, busy, apply, done }: { theme: Theme; compact: boolean; value: boolean; workspaces: WorkspaceSetting[]; busy: boolean;
   apply: (inputs: ReturnType<typeof autoSendWrites>) => void; done: () => void }) {
+  const tr = useText();
   const c = theme.colors; const t = text(c, compact);
   const writes = autoSendWrites(value, workspaces).filter(w => w.workspace);
   if (!writes.length) return null;
-  const n = writes.length; const noun = n === 1 ? "workspace" : "workspaces";
+  const n = writes.length;
   return <View accessibilityRole="alert" style={{ gap: 8, paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: 1, borderTopColor: c.border }}>
-    <Text style={t.body}>{`Also for the ${n} ${noun} you follow now?`}</Text>
-    <Text style={t.meta}>{value ? `Fixes would go to their agents on their own too. Each one keeps its switch under Workspaces.` : `Their fixes would wait for your Send too. Each one keeps its switch under Workspaces.`}</Text>
+    <Text style={t.body}>{tr("settings.following.applyToFollowed", { count: n })}</Text>
+    <Text style={t.meta}>{value ? tr("settings.following.fixesWouldGoToTheirAgentsOn") : tr("settings.following.theirFixesWouldWaitForYourSend")}</Text>
     <View style={{ flexDirection: "row", gap: 8 }}>
-      <Button theme={theme} compact={compact} kind="primary" title={`Change ${n} ${noun}`} disabled={busy} onPress={() => apply(writes)} />
-      <Button theme={theme} compact={compact} kind="ghost" title="Only new ones" onPress={done} />
+      <Button theme={theme} compact={compact} kind="primary" title={tr("settings.following.changeFollowed", { count: n })} disabled={busy} onPress={() => apply(writes)} />
+      <Button theme={theme} compact={compact} kind="ghost" title={tr("settings.following.onlyNewOnes")} onPress={done} />
     </View>
   </View>;
 }
@@ -139,15 +144,16 @@ function AlsoForFollowed({ theme, compact, value, workspaces, busy, apply, done 
  * fields (follow.set-follow-settings, set_follow_settings), so agents set them the same way.
  */
 function AdvancedSection({ data, busy, set }: { data: { activeWindowDays?: number; maxAutoSends?: number }; busy: boolean; set: (input: { activeWindowDays?: number; maxAutoSends?: number }) => void }) {
+  const tr = useText();
   const days = data.activeWindowDays ?? 3;
   const atOnce = data.maxAutoSends ?? DEFAULT_MAX_AUTO_SENDS;
-  return <SettingsSection title="Advanced">
+  return <SettingsSection title={tr("settings.following.advanced")}>
     <SettingsCard>
-      <SettingsSelect label="Pause auto-send after" hint="If a workspace's agent hasn't been in use this long (no message from you, no work of its own), its repairs wait for your Send. Without an open PR the workspace also rests until a turn starts there."
+      <SettingsSelect label={tr("settings.following.pauseAutoSendAfter")} hint={tr("settings.following.ifAWorkspaceSAgentHasnT")}
         value={String(days)} disabled={busy}
-        options={[...new Set([1, 3, 7, 14, days])].sort((a, b) => a - b).map(d => ({ value: String(d), label: d === 1 ? "1 day" : `${d} days` }))}
+        options={[...new Set([1, 3, 7, 14, days])].sort((a, b) => a - b).map(d => ({ value: String(d), label: tr("settings.following.days", { count: d }) }))}
         onValueChange={value => set({ activeWindowDays: Number(value) })} />
-      <SettingsSelect label="Repairs at once" hint="How many repairs Follow-up sends on its own at the same time, across all workspaces. The rest go out, oldest first, as those finish. Your own Send never waits."
+      <SettingsSelect label={tr("settings.following.repairsAtOnce")} hint={tr("settings.following.howManyRepairsFollowUpSendsOn")}
         value={String(atOnce)} disabled={busy}
         options={Array.from({ length: MAX_AUTO_SENDS_RANGE.max - MAX_AUTO_SENDS_RANGE.min + 1 }, (_, i) => i + MAX_AUTO_SENDS_RANGE.min).map(n => ({ value: String(n), label: String(n) }))}
         onValueChange={value => set({ maxAutoSends: Number(value) })} />
@@ -156,6 +162,7 @@ function AdvancedSection({ data, busy, set }: { data: { activeWindowDays?: numbe
 }
 
 function ProjectsFold({ theme, compact }: { theme: Theme; compact: boolean }) {
+  const tr = useText();
   const c = theme.colors; const t = text(c, compact);
   const read = useRpc(projectSettingsRpc); const write = useRpc(setProjectTrackingRpc); const cache = useQueryClient(); const toast = useToast();
   const query = useQuery({ queryKey: settingsKey, queryFn: () => read({}), refetchInterval: 15000 });
@@ -164,7 +171,7 @@ function ProjectsFold({ theme, compact }: { theme: Theme; compact: boolean }) {
     onSuccess: (value, input) => {
       cache.setQueryData(settingsKey, value);
       const project = value.projects.find(p => p.id === input.projectId);
-      toast.show(input.enable_default_tracking ? `Following ${project?.name ?? "the project"}'s workspaces` : `New ${project?.name ?? "project"} workspaces won't be followed`, { variant: "success" });
+      toast.show(input.enable_default_tracking ? tr("settings.projects.followingSWorkspaces", { project: project?.name ?? tr("settings.projects.theProject") }) : tr("settings.projects.newWorkspacesWonTBeFollowed", { project: project?.name ?? tr("settings.projects.project") }), { variant: "success" });
       void cache.invalidateQueries({ queryKey: ["follow-up", "overview"] }); void cache.invalidateQueries({ queryKey: ["follow-up", "workspace"] }); void cache.invalidateQueries({ queryKey: followKey });
     },
     onError: error => toast.error(errorText(error)),
@@ -172,11 +179,11 @@ function ProjectsFold({ theme, compact }: { theme: Theme; compact: boolean }) {
   const projects = query.data?.projects;
   // A shared host lists hundreds of projects: pages (client/paged-list.tsx).
   const page = usePagedList({ items: projects ?? [], theme, compact, noun: "projects" });
-  if (query.isPending) return <ActivityIndicator accessibilityLabel="Loading projects" color={c.foregroundMuted} style={{ alignSelf: "flex-start", marginVertical: 8 }} />;
-  if (query.error || !projects) return <SettingsCard><SettingsAction label="Couldn't load projects" hint={query.error ? errorText(query.error) : undefined} actionLabel="Retry" onPress={() => void query.refetch()} /></SettingsCard>;
-  if (!projects.length) return <Text style={t.meta}>Projects appear here once you add them to Paseo.</Text>;
-  return <Disclosure id="following.projects" title="Projects" summary={projectsSummary(projects)} defaultOpen={projectsOpenByDefault(projects.length)} theme={theme} compact={compact}>
-      <Text style={[t.meta, { paddingHorizontal: 14, paddingTop: 10 }]}>With Follow every workspace on, a project that's off stops following its new workspaces; ones already followed stay followed (turn one off under Workspaces). With it off, only the projects on here are followed.</Text>
+  if (query.isPending) return <ActivityIndicator accessibilityLabel={tr("settings.projects.loadingProjects")} color={c.foregroundMuted} style={{ alignSelf: "flex-start", marginVertical: 8 }} />;
+  if (query.error || !projects) return <SettingsCard><SettingsAction label={tr("settings.projects.couldnTLoadProjects")} hint={query.error ? errorText(query.error) : undefined} actionLabel={tr("settings.projects.retry")} onPress={() => void query.refetch()} /></SettingsCard>;
+  if (!projects.length) return <Text style={t.meta}>{tr("settings.projects.projectsAppearHereOnceYouAddThem")}</Text>;
+  return <Disclosure id="following.projects" title={tr("settings.projects.projects")} summary={projectsSummary(projects)} defaultOpen={projectsOpenByDefault(projects.length)} theme={theme} compact={compact}>
+      <Text style={[t.meta, { paddingHorizontal: 14, paddingTop: 10 }]}>{tr("settings.projects.withFollowEveryWorkspaceOnAProject")}</Text>
       <View style={{ padding: 8 }}><SettingsCard>
         {page.shown.map(project => <SettingsSwitch key={project.id} label={project.name}
           hint={project.key.startsWith("remote:") ? project.key.slice(7) : project.path.split("/").filter(Boolean).slice(-2).join("/")}
@@ -189,19 +196,20 @@ function ProjectsFold({ theme, compact }: { theme: Theme; compact: boolean }) {
 
 function WorkspacesFold({ theme, compact, all, autoDefault, busy, set }: { theme: Theme; compact: boolean; all: WorkspaceSetting[]; autoDefault: boolean; busy: boolean;
   set: (w: { workspaceId: string; follow?: boolean; enable_auto_sends?: boolean }, toast?: string) => void }) {
+  const tr = useText();
   const c = theme.colors; const t = text(c, compact);
   const [q, setQ] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
   // Every match, paged (client/paged-list.tsx): "Show 25 more" used to add rows until all of them were drawn.
   const view = workspaceRows(all, autoDefault, q, Infinity);
   const page = usePagedList({ items: view.rows, resetKey: q, size: PAGE.size, theme, compact, noun: "workspaces" });
-  return <Disclosure id="following.workspaces" title="Workspaces" summary={workspacesSummary(all, autoDefault)} defaultOpen={workspacesOpenByDefault(view.exceptions)} theme={theme} compact={compact}>
+  return <Disclosure id="following.workspaces" title={tr("settings.workspaces.workspaces")} summary={workspacesSummary(all, autoDefault)} defaultOpen={workspacesOpenByDefault(view.exceptions)} theme={theme} compact={compact}>
     <View style={{ padding: 10, paddingBottom: 6 }}>
-      <Field accessibilityLabel="Search workspaces" value={q} onChangeText={v => { setQ(v); setOpenId(null); }} placeholder={`Search ${all.length} workspaces`} placeholderTextColor={c.foregroundMuted}
+      <Field accessibilityLabel={tr("settings.workspaces.searchWorkspaces")} value={q} onChangeText={v => { setQ(v); setOpenId(null); }} placeholder={tr("settings.workspaces.searchWorkspaceTotal", { workspaceTotal: all.length })} placeholderTextColor={c.foregroundMuted}
         autoCapitalize="none" autoCorrect={false}
         style={{ minHeight: compact ? 44 : 32, paddingHorizontal: 10, borderRadius: 6, borderWidth: 1, borderColor: c.border, color: c.foreground, fontSize: 13, backgroundColor: c.surface0 }} />
     </View>
-    {!view.rows.length && <Text style={[t.meta, { paddingHorizontal: 14, paddingBottom: 12 }]}>{`No workspace matches "${q.trim()}".`}</Text>}
+    {!view.rows.length && <Text style={[t.meta, { paddingHorizontal: 14, paddingBottom: 12 }]}>{tr("settings.workspaces.noWorkspaceMatches", { query: q.trim() })}</Text>}
     {page.shown.map(w => {
       const open = openId === w.id;
       const followed = !w.optedOut && w.enable_tracking;
@@ -212,7 +220,7 @@ function WorkspacesFold({ theme, compact, all, autoDefault, busy, set }: { theme
           <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
             <Text numberOfLines={1} style={t.body}>{w.title}</Text>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-              {exception && <View accessibilityLabel="Exception" style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c.statusWarning }} />}
+              {exception && <View accessibilityLabel={tr("settings.workspaces.exception")} style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c.statusWarning }} />}
               <Text numberOfLines={1} style={[t.meta, { flex: 1 }]}>{workspaceState(w)}</Text>
             </View>
           </View>
@@ -220,9 +228,9 @@ function WorkspacesFold({ theme, compact, all, autoDefault, busy, set }: { theme
         </Pressable>
         {/* Compact rows: two switches under the open workspace, not two full settings rows. */}
         {open && <View style={{ paddingLeft: 14, paddingRight: 14, paddingBottom: 10, gap: 4 }}>
-          <Switch theme={theme} compact={compact} label="Follow this workspace" value={followed} disabled={busy}
-            onChange={value => set({ workspaceId: w.id, follow: value }, value ? `Following ${w.title}` : `Stopped following ${w.title}`)} />
-          {followed && <Switch theme={theme} compact={compact} label="Auto-send" hint={w.parked ? "Resting. Auto-send was paused and comes back when the workspace is active again. Changing it here makes your choice stick." : w.dormant ? "Resting. Nothing is sent until you start a turn there." : undefined}
+          <Switch theme={theme} compact={compact} label={tr("settings.workspaces.followThisWorkspace")} value={followed} disabled={busy}
+            onChange={value => set({ workspaceId: w.id, follow: value }, value ? tr("settings.workspaces.following", { workspace: w.title }) : tr("settings.workspaces.stoppedFollowing", { workspace: w.title }))} />
+          {followed && <Switch theme={theme} compact={compact} label={tr("settings.workspaces.autoSend")} hint={w.parked ? tr("settings.workspaces.restingAutoSendWasPausedAndComes") : w.dormant ? tr("settings.workspaces.restingNothingIsSentUntilYouStart") : undefined}
             value={w.enable_auto_sends} disabled={busy} onChange={value => set({ workspaceId: w.id, enable_auto_sends: value })} />}
         </View>}
       </View>;
@@ -236,22 +244,24 @@ function WorkspacesFold({ theme, compact, all, autoDefault, busy, set }: { theme
  * Wait for background jobs, approving prompts), then other plugins' runs, then Follow-up's own agents and what they used.
  */
 function AgentsCategory({ theme, compact, openUsage }: { theme: Theme; compact: boolean; openUsage?: () => void }) {
+  const tr = useText();
   return <>
     <QuestionSettings theme={theme} />
     <OutsideRunsSettings theme={theme} />
     <AgentSettings theme={theme} compact={compact} />
-    {openUsage && <SettingsSection title="Usage">
-      <SettingsCard><SettingsAction label="What Follow-up used" hint="The model usage Follow-up's own agents and jobs spent, by feature, with each feature's switch." actionLabel="Open" onPress={openUsage} /></SettingsCard>
+    {openUsage && <SettingsSection title={tr("settings.agents.usage")}>
+      <SettingsCard><SettingsAction label={tr("settings.agents.whatFollowUpUsed")} hint={tr("settings.agents.theModelUsageFollowUpSOwn")} actionLabel={tr("settings.agents.open")} onPress={openUsage} /></SettingsCard>
     </SettingsSection>}
   </>;
 }
 
 /** Pull requests (2.9): the PR page's switch, how PRs ship, who reviews them, and stats; all of it was in Following and Reviewers. */
 function PullRequestsCategory({ theme, compact }: { theme: Theme; compact: boolean }) {
+  const tr = useText();
   return <>
     <PrsSettings theme={theme} compact={compact} />
     <ShippingSettings theme={theme} compact={compact} />
-    <SettingsSection title="Reviewer lists" info={REVIEWERS_INFO}><ReviewerSettings theme={theme} compact={compact} /></SettingsSection>
+    <SettingsSection title={tr("settings.reviewers.reviewerLists")} info={tr("settings.reviewers.whoAddReviewersAsksOnAPR")}><ReviewerSettings theme={theme} compact={compact} /></SettingsSection>
     <PrStatsSettings theme={theme} compact={compact} />
   </>;
 }
@@ -261,23 +271,24 @@ function PullRequestsCategory({ theme, compact }: { theme: Theme; compact: boole
  * "Set up Follow-up again" is the first row, so it's on the first screen Settings opens on.
  */
 function GeneralCategory({ theme, compact, setup, openReport }: { theme: Theme; compact: boolean; setup?: { entry: SetupEntry; open: () => void }; openReport?: () => void }) {
+  const tr = useText();
   return <>
-    {setup && <SettingsSection title="Setup">
+    {setup && <SettingsSection title={tr("settings.general.setup")}>
       <SettingsCard><SettingsAction label={setup.entry.label} hint={setup.entry.hint} actionLabel={setup.entry.action} onPress={setup.open} /></SettingsCard>
     </SettingsSection>}
     <LanguageSection theme={theme} />
     <UpdatesSections theme={theme} compact={compact} />
     {/* What it changes and how to undo it (setup-says-what-it-changes, invariant 436): the welcome page's words, here for good. */}
-    <SettingsSection title="What Follow-up changes" info={UNDO_LINE}>
+    <SettingsSection title={tr("settings.general.whatFollowUpChanges")} info={UNDO_LINE}>
       <SettingsCard>
-        <SettingsRow label="To your agents" hint={ADDS[0].line} />
-        <SettingsRow label="To your chats" hint={ADDS[1].line} />
-        <SettingsRow label="To your pull requests" hint={ADDS[2].line} />
-        <SettingsAction label="Data and access" hint="Exactly what it reads and writes, and where it keeps its data." actionLabel="Open" onPress={() => void openLink(DATA_ACCESS_URL).catch(() => undefined)} />
+        <SettingsRow label={tr("settings.general.toYourAgents")} hint={ADDS[0].line} />
+        <SettingsRow label={tr("settings.general.toYourChats")} hint={ADDS[1].line} />
+        <SettingsRow label={tr("settings.general.toYourPullRequests")} hint={ADDS[2].line} />
+        <SettingsAction label={tr("settings.general.dataAndAccess")} hint={tr("settings.general.exactlyWhatItReadsAndWritesAnd")} actionLabel={tr("settings.general.open")} onPress={() => void openLink(DATA_ACCESS_URL).catch(() => undefined)} />
       </SettingsCard>
     </SettingsSection>
     {/* Report an issue (docs/report-issue.md): findable where people look for it, next to the version and release notes. */}
-    {openReport && <SettingsSection title="Help">
+    {openReport && <SettingsSection title={tr("settings.general.help")}>
       <HelpCard openReport={openReport} />
     </SettingsSection>}
     <DeveloperSection />
@@ -287,10 +298,11 @@ function GeneralCategory({ theme, compact, setup, openReport }: { theme: Theme; 
 const reportDestinationKey = ["follow-up", "report-destination"] as const;
 /** Help's Report an issue: its hint says where reports go, so local mode never promises a GitHub issue (invariant 470). */
 function HelpCard({ openReport }: { openReport: () => void }) {
+  const tr = useText();
   const read = useRpc(reportDestinationRpc);
   const v = useQuery({ queryKey: reportDestinationKey, queryFn: () => read({}) }).data;
   const to = v?.workspaceId && v.available ? v.title : null;
-  return <SettingsCard><SettingsAction label="Report an issue" hint={!to ? REPORT_HINT : reportHint(to)} actionLabel="Report" onPress={openReport} /></SettingsCard>;
+  return <SettingsCard><SettingsAction label={tr("settings.help.reportAnIssue")} hint={!to ? REPORT_HINT : reportHint(to)} actionLabel={tr("settings.help.report")} onPress={openReport} /></SettingsCard>;
 }
 const GITHUB = "github";
 /**
@@ -298,44 +310,46 @@ const GITHUB = "github";
  * this host turns each report into a private task there for its main agent. set_report_destination sets it too.
  */
 function DeveloperSection() {
+  const tr = useText();
   const read = useRpc(reportDestinationRpc); const write = useRpc(setReportDestinationRpc); const cache = useQueryClient(); const toast = useToast();
   const query = useQuery({ queryKey: reportDestinationKey, queryFn: () => read({}) });
   const change = useMutation({
     mutationFn: (workspaceId: string | null) => write({ workspaceId }),
-    onSuccess: value => { cache.setQueryData(reportDestinationKey, value); toast.show(value.workspaceId ? `Reports go to ${value.title ?? "that workspace"}` : "Reports go to GitHub issues", { variant: "success" }); },
+    onSuccess: value => { cache.setQueryData(reportDestinationKey, value); toast.show(value.workspaceId ? tr("settings.developer.reportsGoTo", { workspace: value.title ?? tr("settings.developer.thatWorkspace") }) : tr("settings.developer.reportsGoToGitHubIssues"), { variant: "success" }); },
     onError: error => toast.error(errorText(error)),
   });
   const v = query.data;
   if (!v) return null;
   const value = v.workspaceId && v.available ? v.workspaceId : GITHUB;
-  const options = [{ value: GITHUB, label: "GitHub issues" }, ...v.workspaces.map(w => ({ value: w.id, label: w.title }))];
+  const options = [{ value: GITHUB, label: tr("settings.developer.gitHubIssues") }, ...v.workspaces.map(w => ({ value: w.id, label: w.title }))];
   // The default's words first: Settings search indexes the first one.
   const hint = !v.workspaceId
-    ? "Reports become public issues after the agent shows you the exact text. Pick a workspace on this host to keep them on this machine instead."
+    ? tr("settings.developer.reportsBecomePublicIssuesAfterTheAgent")
     : v.available
-      ? "Each report becomes a private task in that workspace, sent to its main agent. Nothing goes to GitHub, so nothing is redacted or confirmed."
-      : `${v.title ?? "The workspace you picked"} isn't followed any more, so reports go to GitHub issues. Pick another workspace.`;
-  return <SettingsSection title="Developer">
+      ? tr("settings.developer.eachReportBecomesAPrivateTaskIn")
+      : tr("settings.developer.isnTFollowedAnyMoreSoReports", { workspace: v.title ?? tr("settings.developer.theWorkspaceYouPicked") });
+  return <SettingsSection title={tr("settings.developer.developer")}>
     <SettingsCard>
-      <SettingsSelect label="Send Follow-up reports to" hint={hint} value={value} disabled={change.isPending}
+      <SettingsSelect label={tr("settings.developer.sendFollowUpReportsTo")} hint={hint} value={value} disabled={change.isPending}
         options={options} onValueChange={next => change.mutate(next === GITHUB ? null : next)} />
     </SettingsCard>
   </SettingsSection>;
 }
 
 /** Agents' line says what the rows' header says (recommended or not); without the catalog, how many differ from defaults. */
-function agentsSummary(agents: AgentSettingsView, changed: number): string {
+function agentsSummary(agents: AgentSettingsView, changed: number, tr: Tr = english): string {
   if (agents.catalog?.providers.length && !agents.catalog.error) {
     const header = jobsHeader(agents.roles.map(r => jobRow(r, agents.catalog)), agents.catalog, false);
-    if (header.action === "check") return "No provider is ready";
+    if (header.action === "check") return tr("settings.agents.noProviderIsReady");
     // The same words as the rows' header, so the tab line and the card never disagree.
-    return header.differ ? header.text.replace(/\.$/, "") : "All on the recommended models";
+    return header.differ ? header.text.replace(/\.$/, "") : tr("settings.agents.allOnTheRecommendedModels");
   }
-  return changed ? `${changed} of ${agents.roles.length} changed from the defaults` : "Every agent on its default";
+  return changed ? tr("settings.agents.ofChangedFromTheDefaults", { changed: changed, roleTotal: agents.roles.length }) : tr("settings.agents.everyAgentOnItsDefault");
 }
 
 /** Each category's one line, from data already loaded (never fetched for it). */
 function useSummaries(): Partial<Record<SettingsCategory, string | null>> {
+  const tr = useText();
   // skipToken: subscribe to what's cached (re-rendering when it arrives) without ever fetching for the summary.
   const follow = useQuery({ queryKey: followKey, queryFn: skipToken }).data as Parameters<typeof followingSummary>[0] | undefined;
   const agents = useQuery({ queryKey: agentSettingsKey, queryFn: skipToken }).data as AgentSettingsView | undefined;
@@ -352,9 +366,9 @@ function useSummaries(): Partial<Record<SettingsCategory, string | null>> {
     following: follow ? followingSummary(follow) : null,
     // Pull requests (the reviewers id): the tab's blurb says what's there; reviewer lists alone would mislead.
     reviewers: null,
-    agents: agents ? agentsSummary(agents, changed) : null,
+    agents: agents ? agentsSummary(agents, changed, tr) : null,
     // Compass off: the line says so, not when it would sweep.
-    brief: !compassOn ? "Off" : brief ? briefSummary(brief, Date.now(), sources?.line) : null,
+    brief: !compassOn ? tr("settings.categories.off") : brief ? briefSummary(brief, Date.now(), sources?.line) : null,
     new: newWorkSummary(newActions?.actions ?? null, newSettings ?? null),
   };
 }
@@ -364,7 +378,6 @@ function useSummaries(): Partial<Record<SettingsCategory, string | null>> {
  * on this device. Phone: the category list, drilling in with a back row. Only the open category mounts, so only its
  * data loads.
  */
-const REVIEWERS_INFO = "Who Add reviewers asks on a PR: a list per repository, or the default for every repository without one. A login is a GitHub user (octocat) or a team (org/team). Teammates each keep their own lists.";
 
 /** Settings → General → Help → Report an issue. */
 

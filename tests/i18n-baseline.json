@@ -47,7 +47,7 @@
 
   "client/dispatch-toast.ts": 3,
 
-  "client/display.tsx": 58,
+  "client/display.tsx": 0,
 
   "client/features.tsx": 1,
 
@@ -91,7 +91,7 @@
 
   "client/needs-you.tsx": 45,
 
-  "client/new-settings.tsx": 61,
+  "client/new-settings.tsx": 0,
 
   "client/new.tsx": 109,
 
@@ -121,7 +121,7 @@
 
   "client/pr-sheet.tsx": 28,
 
-  "client/pr-stats-settings.tsx": 64,
+  "client/pr-stats-settings.tsx": 0,
 
   "client/pr-stats.tsx": 45,
 
@@ -159,19 +159,19 @@
 
   "client/row-menu.tsx": 5,
 
-  "client/section-search.tsx": 1,
+  "client/section-search.tsx": 0,
 
   "client/send-control.tsx": 1,
 
   "client/send-to-paseo.tsx": 16,
 
-  "client/settings-screens.ts": 1,
+  "client/settings-screens.ts": 0,
 
-  "client/settings-search.tsx": 15,
+  "client/settings-search.tsx": 0,
 
-  "client/settings-shell.tsx": 1,
+  "client/settings-shell.tsx": 0,
 
-  "client/settings.tsx": 67,
+  "client/settings.tsx": 0,
 
   "client/setup-dialog.tsx": 18,
 
