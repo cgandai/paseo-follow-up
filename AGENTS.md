@@ -5654,7 +5654,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    mid-recording stops it (keeps it), and text whose box is gone stays in the dictation plugin's Settings (a toast says
    so; `inserted` is sent only for text that reached a box). Plugin absent, not running or older than socket version 2,
    or no web mic (phones): no mic and no error (`follow.dictation-check`, the kit's ok / absent / unknown). Local only:
-   no cloud speech, no network call with audio. 2026-12-15, the developer (Q281 = A, Q280: "Always local"): Follow-up's
+   no cloud speech, no network call with audio. A field's place in its parent goes on its column (`splitPlace`); a field
+   that grows (`flex: 1`) is the part that gives up height, the bar never shrinks, so the bar can't spill over the next
+   line and lose Done's taps (Report an issue on a phone). 2026-12-15, the developer (Q281 = A, Q280: "Always local"): Follow-up's
    text boxes dictate through the dictation plugin's engine. Guarded by `tests/dictation-engine.test.ts` and
    `tests/dictation-boxes.test.ts`.
 

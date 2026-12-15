@@ -83,7 +83,7 @@ async function mount(el: unknown) {
   const press = async (label: RegExp) => { const n = labelled(label); assert.ok(n, `a control labelled ${label}`); await act(async () => { await n.props.onPress(); }); await settle(); };
   const field = () => all(x => typeof x.props.onChangeText === "function")[0];
   const texts = () => all(x => typeof x.props.children === "string").map(x => x.props.children as string);
-  return { press, labelled, field, texts, unmount: () => act(() => r.unmount()) };
+  return { press, labelled, field, texts, root: () => r.root, unmount: () => act(() => r.unmount()) };
 }
 const card = () => mount(createElement(QuestionBody, { workspace: workspace({ questions: [question] }), question, theme, now: clock, compact: false }));
 
@@ -180,9 +180,25 @@ test("a dictated field's place goes on its column, so a field beside Send can't 
   const { splitPlace } = await import("../client/dictation");
   const { wrap, own } = splitPlace({ flex: 1, minHeight: 44, paddingHorizontal: 10, borderWidth: 1 });
   assert.deepEqual(wrap, { flex: 1, minWidth: 0 });
-  assert.deepEqual(own, { minHeight: 44, paddingHorizontal: 10, borderWidth: 1 });
+  assert.deepEqual(own, { minHeight: 44, paddingHorizontal: 10, borderWidth: 1, flexGrow: 1, flexShrink: 1, flexBasis: "auto" },
+    "the field fills the column and gives up height when the column gets less, never the bar (Report an issue on a phone)");
   // A field with nothing about its place keeps its style as it was, and its column none.
   const plain = { minHeight: 44 };
   assert.deepEqual(splitPlace(plain), { own: plain });
   assert.deepEqual(splitPlace([{ width: "100%" }, { marginTop: 4, padding: 8 }]).wrap, { width: "100%", marginTop: 4 });
+});
+
+test("a field that fills its sheet gives up height to the bar, never the other way (Report an issue on a phone)", async () => {
+  const { DictatedField } = await import("../client/dictation");
+  const flat = (style: unknown): Record<string, unknown> => Array.isArray(style) ? Object.assign({}, ...style.map(flat)) : (style as Record<string, unknown>) ?? {};
+  const c = await mount(createElement(DictatedField, { theme, compact: true, value: "", onChangeText: () => undefined, accessibilityLabel: "Describe it", multiline: true, style: { flex: 1, minHeight: 72 } }));
+  await c.press(/^Dictate$/);
+  const root = c.root();
+  const bar = root.findAll(n => n.props.accessibilityLiveRegion === "polite")[0];
+  assert.ok(bar, "the bar is up");
+  assert.equal(flat(bar.props.style).flexShrink, 0, "the bar keeps its height");
+  const input = c.root().findAll(n => typeof n.props.onChangeText === "function" && n.props.style !== undefined).at(-1)!;
+  assert.equal(flat(input.props.style).flexShrink, 1, "the field is what shrinks");
+  await c.press(/Cancel dictation/);
+  await c.unmount();
 });
