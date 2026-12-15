@@ -14195,7 +14195,7 @@ function prsHandle({ path, body }) {
  */
 const PRS_GL = arg("--prs-gitlab", "mixed");
 // !61's description carries one of the project's uploads (invariant 411): the fake glab serves this PNG for it (written
-// on the first shot, from PRS_IMAGE_SVG), answers the boxed SVG's upload, and logs every body glab sends to GL_LOG.
+// on the first shot, from PRS_IMAGE_SVG), answers the boxed PNG's upload, and logs every body glab sends to GL_LOG.
 const GL_SECRET = "0f1e2d3c4b5a69788796a5b4c3d2e1f0";
 const GL_BOXED = "9a8b7c6d5e4f30211203f4e5d6c7b8a9";
 let GL_IMAGE_FILE = null; let GL_LOG = null;
@@ -14229,7 +14229,7 @@ function prsGlFixture() {
     // GitLab, and a host older than 19.7, so the box says that draft goes too.
     [`${host} projects/platform%2Fweb%2Fapp/merge_requests/61`]: mr(61, { title: "Retry webhook deliveries on 5xx", branch: "feat/webhook-retry", reviewers: [u], body: GL_BODY_61 }),
     [`${host} projects/platform%2Fweb%2Fapp/uploads/${GL_SECRET}/delivery-log.png`]: { $file: GL_IMAGE_FILE },
-    [`${host} POST projects/platform%2Fweb%2Fapp/uploads`]: { id: 77, alt: "Delivery-log-png-box.svg", url: `/uploads/${GL_BOXED}/Delivery-log-png-box.svg`, full_path: `/platform/web/app/uploads/${GL_BOXED}/Delivery-log-png-box.svg`, markdown: `![Delivery-log-png-box.svg](/uploads/${GL_BOXED}/Delivery-log-png-box.svg)` },
+    [`${host} POST projects/platform%2Fweb%2Fapp/uploads`]: { id: 77, alt: "Delivery-log-box.png", url: `/uploads/${GL_BOXED}/Delivery-log-box.png`, full_path: `/platform/web/app/uploads/${GL_BOXED}/Delivery-log-box.png`, markdown: `![Delivery-log-box.png](/uploads/${GL_BOXED}/Delivery-log-box.png)` },
     [`${host} POST projects/platform%2Fweb%2Fapp/merge_requests/61/draft_notes`]: { $next: "id" },
     [`${host} projects/platform%2Fweb%2Fapp/merge_requests/61/approvals`]: { user_can_approve: true, user_has_approved: false, approved_by: [] },
     [`${host} projects/platform%2Fweb%2Fapp/merge_requests/61/draft_notes?per_page=100`]: [{ id: 901, note: "Check the jitter here." }],
@@ -14313,20 +14313,22 @@ async function prsGitlabShots({ shoot, call }) {
     });
   }
   // What GitLab gets for the boxed image (invariants 410, 411): the plan an agent sees, then a real Submit through the
-  // fake glab, whose log holds every body glab sent: the SVG upload, each draft note, the publish.
+  // fake glab, whose log holds every body glab sent: the boxed PNG upload, each draft note, the publish.
   if (!before) {
     const plan = await call("follow.pr-review-plan", { key: MR_KEY, op: "submit", event: "comment" });
     await fs.writeFile(GL_LOG, "");
     const sent = await call("follow.pr-review-act", { key: MR_KEY, op: "submit", event: "comment" });
     const log = (await fs.readFile(GL_LOG, "utf8")).split("\n");
     const bodies = []; for (let i = 0; i < log.length; i++) {
-      const m = log[i].match(/^ {2}(input|form): (.*)$/); if (!m) continue;
+      // [^\n], not ".": the upload is a PNG now, and its first bytes (logged raw) hold a \r.
+      const m = log[i].match(/^ {2}(input|form): ([^\n]*)$/); if (!m) continue;
       const call = log.slice(0, i).reverse().find(l => !/^ {2}/.test(l) && l.trim()) ?? "";
       bodies.push({ kind: m[1], call: (call.match(/--method (\w+)/)?.[1] ?? "") + " " + (call.match(/(projects\/\S+)/)?.[1] ?? ""), body: m[2] });
     }
-    const { boxedSvg } = await tsImport("../shared/pr-review.ts", import.meta.url);
-    const png = await fs.readFile(GL_IMAGE_FILE);
-    const svg = boxedSvg("image/png", png.toString("base64"), { width: 960, height: 540 }, { x: 0.04, y: 0.5, w: 0.92, h: 0.1 });
+    // Since 4526974e a box on a PNG upload is drawn into its pixels (server/png-box.ts); the page shows that PNG.
+    const { drawBoxOnPng } = await tsImport("../server/png-box.ts", import.meta.url);
+    const boxed = await drawBoxOnPng(await fs.readFile(GL_IMAGE_FILE), { x: 0.04, y: 0.5, w: 0.92, h: 0.1 });
+    if (!boxed) throw new Error("prs-gitlab: drawBoxOnPng couldn't read the fixture PNG");
     const esc = t => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;");
     const notes = bodies.filter(b => b.kind === "input" && /draft_notes$/.test(b.call)).map(b => JSON.parse(b.body).note);
     const publish = bodies.find(b => /bulk_publish/.test(b.call));
@@ -14344,8 +14346,8 @@ async function prsGitlabShots({ shoot, call }) {
     <div class="sub">gitlab.acme.dev/platform/web/app · Comment · invented fixture · the fake glab's log of this Submit (published: ${notes.length} notes and the 1 the developer started on GitLab, this host being on 19.6)</div>
     <div class="grid"><div>
       <h2>The plan (pr_review submit, dry run)</h2><pre id="plan">${esc(plan.body ?? plan.plan ?? JSON.stringify(plan))}</pre>
-      <h2>Uploaded first: ${esc(upload?.call ?? "")}</h2><img id="svg" src="data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}">
-      <pre>${esc(upload?.body ?? "no upload")}</pre>
+      <h2>Uploaded first: ${esc(upload?.call ?? "")}</h2><img id="boxed" src="data:image/png;base64,${boxed.toString("base64")}">
+      <pre>${esc(upload?.body.match(/^\S+ \d+ bytes/)?.[0] ?? "no upload")}</pre>
     </div><div>
       ${notes.map((n, i) => `<h2>Draft note ${i + 1}: POST …/merge_requests/61/draft_notes</h2><pre id="note-${i + 1}">${noteHtml(n)}</pre>`).join("")}
       <h2>Then: POST …/draft_notes/bulk_publish</h2><pre id="publish">${esc(publish?.body ?? "no publish")}</pre>
@@ -14353,7 +14355,7 @@ async function prsGitlabShots({ shoot, call }) {
     const GETS = { width: 1440, height: 1100 };
     for (const theme of ["light", "dark"]) await shoot(`prs-gl-${tag}-gets-1440-${theme}`, GETS, theme, async page => {
       await page.setViewportSize(GETS); await page.setContent(html); await page.waitForTimeout(400);
-      const r = await page.evaluate(() => Object.fromEntries(["upload-md", "words", "marker", "svg"].map(id => { const e = document.getElementById(id); if (!e) return [id, null]; const b = e.getBoundingClientRect(); const d = devicePixelRatio; return [id, [b.x, b.y, b.width, b.height].map(v => Math.round(v * d))]; })));
+      const r = await page.evaluate(() => Object.fromEntries(["upload-md", "words", "marker", "boxed"].map(id => { const e = document.getElementById(id); if (!e) return [id, null]; const b = e.getBoundingClientRect(); const d = devicePixelRatio; return [id, [b.x, b.y, b.width, b.height].map(v => Math.round(v * d))]; })));
       const missing = Object.entries(r).filter(([, v]) => !v).map(([k]) => k);
       results.push({ shot: `prs-gl-${tag}-gets-1440-${theme}`, rects: r, notes: notes.length, upload: !!upload, publish: !!publish, error: missing.length || notes.length !== 2 || !upload || !publish ? `what GitLab gets is missing: ${missing.join(", ") || "a note, the upload or the publish"}` : null });
     }, { noWide: true });
