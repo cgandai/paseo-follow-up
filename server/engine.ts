@@ -26,7 +26,7 @@ import { recordSnapshot } from "./deployment-anchor";
 import { askRefusal } from "../shared/reopen";
 import { pruneUnsent } from "./batch-archive";
 import { holdSuperseded, liftHold } from "../shared/status";
-import { agentAnswered, autoSentLastHour, changeRequestOnly, noProgressSends, autoTurnsPerHour, DEFAULT_MAX_AUTO_SENDS, runningAutoTurns, changedNotGone, conditionId, holdsQueue, inProgressHolds, IN_PROGRESS_MAX_MS, isCapped, MAIN_WAIT, movedOnReason, personHeld, personPart, QUIET_WAIT, readSince, repairWait, sendDecision, settleGoneParts, settleUnacknowledged, stillApplies, stuckRepair, UNACKNOWLEDGED_MS, type MainWait } from "../shared/send-decision";
+import { agentAnswered, autoSentLastHour, changeRequestOnly, noProgressSends, paceExempt, autoTurnsPerHour, DEFAULT_MAX_AUTO_SENDS, runningAutoTurns, changedNotGone, conditionId, holdsQueue, inProgressHolds, IN_PROGRESS_MAX_MS, isCapped, MAIN_WAIT, movedOnReason, personHeld, personPart, QUIET_WAIT, readSince, repairWait, sendDecision, settleGoneParts, settleUnacknowledged, stillApplies, stuckRepair, UNACKNOWLEDGED_MS, type MainWait } from "../shared/send-decision";
 import { isRepair } from "../shared/task-rows";
 import { outsideQuestions, parseOutsideId, type OutsideRun } from "../shared/outside-run";
 import { dismissItem, undoDismissItem } from "./dismiss";
@@ -401,9 +401,10 @@ export class Engine {
       let sendWait: Workspace["sendWait"] = this.autoSendsHeld() ? "setup" : runtime.mainRecent === false ? "stale" : null;
       const pending = current.batches.find(b => b.state === "pending" && !isRecovery(b));
       const sendable = !sendWait && pending && !pending.automatic && sendDecision({ ...current, sendWait: null }, this.now(), { settleMs: this.settleMs, batch: pending }).send;
-      // Invariant 203: Auto-send's hourly pace, then invariant 133's turns at once.
-      if (sendable && await this.pacedOut()) sendWait = "paced";
-      else if (sendable && !await this.turnFree(current.id, pending)) sendWait = "limit";
+      // Invariant 203: Auto-send's hourly pace, then invariant 133's turns at once. A restack counts toward both but
+      // neither holds it (invariant 463, paceExempt).
+      if (sendable && !paceExempt(pending) && await this.pacedOut()) sendWait = "paced";
+      else if (sendable && !paceExempt(pending) && !await this.turnFree(current.id, pending)) sendWait = "limit";
       if ((current.sendWait ?? null) !== sendWait) { await this.store.mutateWorkspace(original.id, w => { w.sendWait = sendWait; }); current = findWorkspace(await this.store.snapshot(), original.id); }
       // The refresh's runtime state is persisted above, so this reads the same inputs as every surface's line
       // (shared/send-decision.ts). It never sends past the active window or the limit, or sends the Done check.

@@ -380,8 +380,20 @@ from the chat tool's description at run time.
 
 **Only reads** (`sources-are-read-only`): `SourceDirectory` is the one place that reads: `mcpproxy call` is always
 `tool-read`, and the agent reader's grant is the one planned tool; never a tool whose name has a write shape
-(`WRITE_SHAPE`), on either host, even when a recipe's pattern would take it. Every read uses a tool from the read list, carrying only the inputs that tool's schema takes (`fitArgs`; a calendar's
-range goes into whatever inputs it has: `rangeArgs`). Replies are parsed tolerantly (`parseEvents`, `parseMail`: JSON at
+(`WRITE_SHAPE`), on either host, even when a recipe's pattern would take it. Every read uses a tool from the read list, carrying only the inputs that tool's schema takes (a calendar's
+range goes into whatever inputs it has: `rangeArgs`).
+
+**A read fits its tool's schema** (`a-read-fits-its-tools-schema`, invariant 441): `SourceDirectory` shapes every read's
+arguments to the tool's listed schema (`shapeArgs`, `shared/tool-args.ts`) before it runs, on either host. Inputs the
+tool doesn't list are dropped; a value is converted where that is plain (text to a list of single words, quoted phrases
+kept whole; a list to text; "20" to 20; "true" to true); search operators such as `to:me`, `from:<@U…>` or `after:2026-01-02`
+move into the tool's operator field (`filters`, `filter` or `modifiers`, as text) when it has one, so a reader writes
+one argument set for both a search that takes `keywords` as text and one that takes a list. A value that still doesn't
+fit (the wrong type, a value outside the allowed list, a required input missing) is refused before the call with a
+plain reason naming the field (`ToolArgsError`); Ask's plan check uses the same rule (`argProblem`). A read that fails at
+the server says why in plain words (`readFailure`: the tool's error, mcpproxy's stderr, or "It didn't answer within
+N s"), never mcpproxy's command line, which stays in `SourceReadError.detail` and shows only behind the setup card's
+Details. Replies are parsed tolerantly (`parseEvents`, `parseMail`: JSON at
 any depth, else text lines).
 
 **Discovery heals itself** (`discovery-heals-itself`): `SourceDirectory` keeps one discovery, but a reader whose recipe

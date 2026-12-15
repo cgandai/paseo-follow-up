@@ -1,3 +1,4 @@
+import { usePrLink } from "./pr-link";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { NotNeededSheet } from "./tasks";
 import { useLineHover } from "./line-hover";
@@ -59,6 +60,7 @@ import { NO_SUBAGENTS, subagentsOf, type AgentTreeNode, type InboxRow, type Suba
 import type { InboxStore } from "./inbox-store";
 import type { Pr, Workspace } from "../shared/model";
 import { overviewPrRows, overviewWaits, queuedFix, shownTone, type PrWait, type QueuedFix } from "../shared/overview-waits";
+import { sinceWords } from "../shared/sending";
 import { useAutoSendHold } from "./send-hold";
 import { mergedColor, withAlpha } from "./theme";
 import { activityPage } from "../shared/history";
@@ -681,7 +683,9 @@ function IndexRowBody({ row: r, selected, theme, compact, lines = 1, onPress, on
   const openMenu = useCallback((anchor: MenuAnchor) => { if (anchor && !compact) setPop(anchor); else setSheet(true); }, [compact, setSheet]);
   const onMenu = useMemo(() => res ? (_s: Workstream, anchor: MenuAnchor) => openMenu(anchor) : undefined, [!!res, openMenu]); // eslint-disable-line react-hooks/exhaustive-deps
   const trigger = useRowMenuTrigger(res ? { key: r.key, title: r.title } as unknown as Workstream : undefined, onMenu, compact);
-  const go = res ? () => { if (res.url) openLinkQuietly(res.url, { workspaceId: res.workspaceId }); else onPress(); } : onPress;
+  // A resource that is a PR previews it on hover and opens its page on a press (invariants 461, 462).
+  const prLink = usePrLink(res?.url, rowRef, () => { if (res?.url) openLinkQuietly(res.url, { workspaceId: res.workspaceId }); });
+  const go = res ? (e?: unknown) => { if (res.url) { if (prLink) prLink.onPress(e); else openLinkQuietly(res.url, { workspaceId: res.workspaceId }); } else onPress(); } : onPress;
   // A question's row: the title, then its number muted after it (QuestionTitle, invariant 274).
   const rowTitle = (style: TextStyle, n: number) => r.number ? <QuestionTitle plain numberOfLines={n} question={{ id: r.number, title: r.title }} colors={c} style={style} />
     : <RichText plain numberOfLines={n} style={style}>{r.title}</RichText>;
@@ -712,6 +716,7 @@ function IndexRowBody({ row: r, selected, theme, compact, lines = 1, onPress, on
   const dotsAt = () => { const b = (dots.current as unknown as DomNode | null)?.getBoundingClientRect?.() as { right?: number; left: number; bottom: number } | undefined; return b ? { x: b.right ?? b.left, y: b.bottom + 4 } : null; };
   return <View ref={trigger.ref} collapsable={false} testID={`follow-up-resource-${r.key}`} {...(hover.props as object)} style={{ marginHorizontal: compact ? 8 : 6 }}>
     {row}
+    {prLink?.preview}
     {showDots && <View ref={dots} collapsable={false} style={{ position: "absolute", right: compact ? 0 : 1, top: 0, bottom: 0, justifyContent: "center" }}>
       <IconButton icon="Ellipsis" label={`Actions for ${r.title}`} tooltip onPress={() => openMenu(compact ? null : dotsAt())} theme={theme} compact={compact} />
     </View>}
@@ -1004,8 +1009,10 @@ function StackLadder({ w, prs, now, theme, compact, onPick, fix }: { w: Workspac
       const tone = shownTone(p, w, now); const st = compactPrStatus(p); const s = p.snapshot;
       const mine = live.flatMap(b => b.tasks.filter(x => x.target === p.key).map(x => ({ kind: x.kind, sent: b.state === "sent", batch: b.id })));
       // Queued for the agent, and why it waits (the governor's hold included): the Sending answer's words, never our own.
-      const words = queuedWords(mine);
-      const queued = words && fix && mine.some(x => !x.sent && x.batch === fix.batchId) ? `${words} · ${fix.why}` : words;
+      const ours = !!fix && mine.some(x => !x.sent && x.batch === fix.batchId);
+      // Invariant 463: past its settle minute and still waiting, it says since when ("Restack waiting since 16:09 · why").
+      const words = queuedWords(mine, ours && fix!.since ? sinceWords(fix!.since, now) : null);
+      const queued = words && ours ? `${words} · ${fix!.why}` : words;
       const checks = s?.state === "OPEN" ? checksLine(p) : null;
       return <Pressable key={p.key} accessibilityRole="button" accessibilityLabel={`${refOf(p.repo, p.number)} ${s?.title ?? ""}, ${st.label}`} onPress={() => onPick({ kind: "pr", key: p.key })}
         style={state => ({ ...focusRing((state as { focused?: boolean }).focused, c, true), flexDirection: "row", gap: 12, paddingRight: 8, borderRadius: 6, backgroundColor: (state as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>

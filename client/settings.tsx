@@ -14,7 +14,8 @@ import { DATA_ACCESS_URL } from "../shared/github-setup";
 import { ScrollView } from "./keyboard";
 import { QUESTION_MODES, QUESTION_MODE_RULES, questionPreferences, type QuestionMode } from "../shared/questions";
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { followSettingsRpc, projectSettingsRpc, setFollowSettingsRpc, setProjectTrackingRpc } from "../shared/contracts";
+import { followSettingsRpc, projectSettingsRpc, reportDestinationRpc, setFollowSettingsRpc, setProjectTrackingRpc, setReportDestinationRpc } from "../shared/contracts";
+import { REPORT_HINT, reportHint } from "../shared/report-send";
 import { DEFAULT_MAX_AUTO_SENDS, MAX_AUTO_SENDS_RANGE } from "../shared/send-decision";
 import { Button, Switch, bottomInset, errorText, space, text, type Theme } from "./kit";
 import { autoSendWrites } from "../shared/onboarding";
@@ -43,6 +44,7 @@ import type { AgentSettingsView } from "../shared/agent-settings";
 import { jobRow, jobsHeader } from "../shared/job-rows";
 import { Field } from "./field";
 import { SettingsSearch } from "./settings-search";
+import { SettingsHostBar } from "./settings-host";
 
 const settingsKey = ["follow-up", "project-settings"];
 
@@ -276,9 +278,49 @@ function GeneralCategory({ theme, compact, setup, openReport }: { theme: Theme; 
     </SettingsSection>
     {/* Report an issue (docs/report-issue.md): findable where people look for it, next to the version and release notes. */}
     {openReport && <SettingsSection title="Help">
-      <SettingsCard><SettingsAction label="Report an issue" hint={REPORT_HINT} actionLabel="Report" onPress={openReport} /></SettingsCard>
+      <HelpCard openReport={openReport} />
     </SettingsSection>}
+    <DeveloperSection />
   </>;
+}
+
+const reportDestinationKey = ["follow-up", "report-destination"] as const;
+/** Help's Report an issue: its hint says where reports go, so local mode never promises a GitHub issue (invariant 470). */
+function HelpCard({ openReport }: { openReport: () => void }) {
+  const read = useRpc(reportDestinationRpc);
+  const v = useQuery({ queryKey: reportDestinationKey, queryFn: () => read({}) }).data;
+  const to = v?.workspaceId && v.available ? v.title : null;
+  return <SettingsCard><SettingsAction label="Report an issue" hint={!to ? REPORT_HINT : reportHint(to)} actionLabel="Report" onPress={openReport} /></SettingsCard>;
+}
+const GITHUB = "github";
+/**
+ * General → Developer (invariant 470): where Follow-up's reports go. GitHub issues by default; a followed workspace on
+ * this host turns each report into a private task there for its main agent. set_report_destination sets it too.
+ */
+function DeveloperSection() {
+  const read = useRpc(reportDestinationRpc); const write = useRpc(setReportDestinationRpc); const cache = useQueryClient(); const toast = useToast();
+  const query = useQuery({ queryKey: reportDestinationKey, queryFn: () => read({}) });
+  const change = useMutation({
+    mutationFn: (workspaceId: string | null) => write({ workspaceId }),
+    onSuccess: value => { cache.setQueryData(reportDestinationKey, value); toast.show(value.workspaceId ? `Reports go to ${value.title ?? "that workspace"}` : "Reports go to GitHub issues", { variant: "success" }); },
+    onError: error => toast.error(errorText(error)),
+  });
+  const v = query.data;
+  if (!v) return null;
+  const value = v.workspaceId && v.available ? v.workspaceId : GITHUB;
+  const options = [{ value: GITHUB, label: "GitHub issues" }, ...v.workspaces.map(w => ({ value: w.id, label: w.title }))];
+  // The default's words first: Settings search indexes the first one.
+  const hint = !v.workspaceId
+    ? "Reports become public issues after the agent shows you the exact text. Pick a workspace on this host to keep them on this machine instead."
+    : v.available
+      ? "Each report becomes a private task in that workspace, sent to its main agent. Nothing goes to GitHub, so nothing is redacted or confirmed."
+      : `${v.title ?? "The workspace you picked"} isn't followed any more, so reports go to GitHub issues. Pick another workspace.`;
+  return <SettingsSection title="Developer">
+    <SettingsCard>
+      <SettingsSelect label="Send Follow-up reports to" hint={hint} value={value} disabled={change.isPending}
+        options={options} onValueChange={next => change.mutate(next === GITHUB ? null : next)} />
+    </SettingsCard>
+  </SettingsSection>;
 }
 
 /** Agents' line says what the rows' header says (recommended or not); without the catalog, how many differ from defaults. */
@@ -325,9 +367,10 @@ function useSummaries(): Partial<Record<SettingsCategory, string | null>> {
 const REVIEWERS_INFO = "Who Add reviewers asks on a PR: a list per repository, or the default for every repository without one. A login is a GitHub user (octocat) or a team (org/team). Teammates each keep their own lists.";
 
 /** Settings → General → Help → Report an issue. */
-export const REPORT_HINT = "Or an idea or feedback. An agent writes it up and shows you the issue before filing it.";
 
-export function FollowSettings({ theme, layout, openSetup, openReport, openSettings, openUsage, category: only }: PluginSurfaceProps & { openSetup?: (resume?: boolean) => void; openReport?: () => void; openSettings?: (category: SettingsCategory) => void; openUsage?: () => void;
+export function FollowSettings({ theme, layout, host, openSetup, openReport, openSettings, openUsage, settingsCopy, category: only }: PluginSurfaceProps & { openSetup?: (resume?: boolean) => void; openReport?: () => void; openSettings?: (category: SettingsCategory) => void; openUsage?: () => void;
+  /** This copy's key in the settings registry (client/settings-host.tsx): names the host with two hosts or more. */
+  settingsCopy?: string;
   /** Paseo 0.16: this screen is one category, and Paseo's own tabs switch between them (client/settings-screens.ts). */
   category?: SettingsCategory }) {
   const compact = layout.compact;
@@ -369,7 +412,10 @@ export function FollowSettings({ theme, layout, openSetup, openReport, openSetti
   // Settings search (client/settings-search.tsx): one field on every category, searching all of them. Under Paseo's
   // tabs a pick opens the other category's own screen; with Follow-up's own tabs it picks the tab (and drills in on a phone).
   const openCategory = (id: SettingsCategory) => { if (only && openSettings) openSettings(id); else { pick(id); setDrilled(true); } };
+  // settings-name-their-host (invariant 453): with two hosts or more, which host these settings are, and the others'.
+  const hostBar = settingsCopy !== undefined ? <SettingsHostBar own={settingsCopy} host={host} category={only ?? (compact && !drilled ? null : category)} theme={theme} compact={compact} /> : null;
   if (only) return <View style={{ paddingTop: 12, paddingBottom: 40 }}>
+    {hostBar && <View style={{ marginBottom: 14 }}>{hostBar}</View>}
     <SettingsSearch theme={theme} compact={compact} category={category} open={openCategory}>
       {lead && <View style={{ paddingHorizontal: 5, maxWidth: 680 }}>{lead}</View>}
       {content}
@@ -377,6 +423,7 @@ export function FollowSettings({ theme, layout, openSetup, openReport, openSetti
   </View>;
   // The host's header sits right above: no extra top space on a phone.
   if (compact) return <ScrollView style={{ flex: 1, backgroundColor: c.surface0 }} contentContainerStyle={{ ...page, paddingTop: 4, ...bottomInset(true, 28) }}>
+    {hostBar}
     <SettingsSearch theme={theme} compact={compact} category={drilled ? category : null} open={openCategory}>
       {drilled ? <>
         <BackHeader title={categoryTitle(category)} onBack={() => setDrilled(false)} theme={theme} />
@@ -386,6 +433,7 @@ export function FollowSettings({ theme, layout, openSetup, openReport, openSetti
   </ScrollView>;
   return <ScrollView style={{ flex: 1, backgroundColor: c.surface0 }} stickyHeaderIndices={[0]} contentContainerStyle={{ ...page, paddingTop: 0 }}>
     <View style={{ paddingTop: 24, backgroundColor: c.surface0 }}><CategoryTabs value={category} onChange={pick} theme={theme} /></View>
+    {hostBar}
     <SettingsSearch theme={theme} compact={compact} category={category} open={openCategory}>
       {lead}
       {content}

@@ -104,6 +104,20 @@ export function sendToPaseoLine(view: Pick<SendToPaseoView, "state" | "detail"> 
   }
 }
 
+/** What to do next, for each state, in one plain sentence (setup-does-it-in-place, invariant 451). */
+export function sendToPaseoNext(view: Pick<SendToPaseoView, "state" | "detail" | "disabled" | "canInstall">): string {
+  switch (view.state) {
+    case "absent": return view.canInstall ? "Next: press Install. Paseo adds the plugin from npm; no restart." : "Next: run the command below on the computer running Paseo.";
+    case "installing": return "Installing the plugin. This takes a few seconds.";
+    case "off": return view.disabled ? "Next: press Turn on. The plugin is installed but switched off in Paseo." : "Next: the plugin didn't start. Its line below says why.";
+    case "unpaired": return "Next: add the Chrome extension and pair it with this Paseo.";
+    case "unknown": return view.detail ? "Next: press Check again in a moment." : "Next: pair the Chrome extension if you haven't, then Check again.";
+    case "working": return "Done. Open any pull request on GitHub in Chrome to see it.";
+    case "checking": return "Checking what is installed…";
+    default: return "Checking what is installed…";
+  }
+}
+
 /** How pairing works, in send-to-paseo's own steps (its Pairing section). */
 export const PAIRING_STEPS = [
   "Add the extension to Chrome.",
