@@ -203,30 +203,30 @@ export class Compass {
    * The worker's 15 s loop (the-brief-has-one-timer): the morning read once a workday after the sweep time, with the
    * sweep; then the daytime read every `cadence` (1, 2 or 4 h; Off: none) while an app client is open, on workdays
    * between 08:00 and 20:00 in the developer's zone. Both wait while the governor is tight. Nothing here has a timer.
+   * Returns the read it ran (its outcome, for the job register), null when none was due.
    */
-  async tick(): Promise<void> {
-    if (this.reading || this.d.tight?.()) return;
+  async tick(): Promise<CompassFile["lastRead"] | null> {
+    if (this.reading || this.d.tight?.()) return null;
     const settings = await this.settings();
-    if (!settings.sources.some(s => s.enabled && s.roles.some(r => ROLE_INFO[r].extracts))) return;
+    if (!settings.sources.some(s => s.enabled && s.roles.some(r => ROLE_INFO[r].extracts))) return null;
     const clock = await this.d.clock();
     const now = this.now();
     const z = zoned(now, clock.timeZone);
-    if (!isWorkday(now, clock)) return;
+    if (!isWorkday(now, clock)) return null;
     const file = await this.d.store.read();
     if (file.readDay !== z.day) {
       const [h, m] = (await this.d.sweepAt()).split(":").map(Number);
       if (z.hour * 60 + z.minute >= h * 60 + m) {
         await this.d.store.mutate(f => { f.readDay = z.day; });
-        await this.read("morning");
-        return;
+        return this.read("morning");
       }
     }
     const period = cadenceMs(settings.cadence);
-    if (!period || !this.d.appOpen?.() || z.hour < COMPASS.dayStartHour || z.hour >= COMPASS.dayEndHour) return;
+    if (!period || !this.d.appOpen?.() || z.hour < COMPASS.dayStartHour || z.hour >= COMPASS.dayEndHour) return null;
     const last = Math.max(Date.parse(file.dayReadAt ?? "") || 0, Date.parse(file.lastRead?.at ?? "") || 0);
-    if (now - last < period) return;
+    if (now - last < period) return null;
     await this.d.store.mutate(f => { f.dayReadAt = new Date(now).toISOString(); });
-    await this.read("day");
+    return this.read("day");
   }
 
   /**

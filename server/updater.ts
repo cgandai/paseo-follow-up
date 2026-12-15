@@ -54,6 +54,8 @@ export type UpdaterDeps = {
   setTimer?: (fn: () => void, ms: number) => unknown;
   clearTimer?: (handle: unknown) => void;
   log?: (message: string) => void;
+  /** Each check's outcome and the next scheduled one, for the job register (Follow-up activity's Update check row). */
+  onChecked?: (outcome: { ok: boolean; error: string | null; nextAt: number }) => void;
   /** The isolated update harness's short timings (FOLLOW_UP_UPDATES_FAST=1); production uses the policy's. */
   timing?: { quietMs: number; probationMs: number };
 };
@@ -131,6 +133,8 @@ export class Updater {
     if (mode === "off" && reason !== "manual") return;
     this.checking = true;
     try { await this.d.registry.check(reason); } finally { this.checking = false; }
+    const snap = await this.d.registry.snapshot();
+    this.d.onChecked?.({ ok: !snap.error, error: snap.error, nextAt: (snap.checkedAt ?? this.now()) + CHECK_INTERVAL_MS });
     await this.evaluate();
   }
 

@@ -1,5 +1,7 @@
 import { machineCostOf, ownWindow, usageStats, type MeterWindow } from "./shared/usage-stats";
 import { githubUsage, ingestCommands, withGithub } from "./server/github-usage";
+import { jobRuns } from "./server/job-runs";
+import { activityTone, followUpActivity, type JobId } from "./shared/activity-page";
 import { autoTurnsPerHour } from "./shared/send-decision";
 import { meters as usageMeters } from "./shared/usage";
 import { writeFileAtomic } from "./server/atomic-write";
@@ -35,7 +37,7 @@ import { ValueFeed, WorkspacesFeed } from "./server/feeds";
 import { ContextRequests, contextRecipient, questionRecipient } from "./server/context-requests";
 import { agentQuestionPrompt, noteQuestionNext, questionHistory, questionsByWorkspace, questionTask } from "./shared/your-questions";
 import { agentContextPrompt, contextFor, deckCards, needsSource, type ContextVia } from "./shared/catch-up";
-import { buildHome, lastWorkdayEnd, raisedLeads } from "./shared/home";
+import { buildHome, followUpLog, lastWorkdayEnd, raisedLeads } from "./shared/home";
 import { arrangeHome, parseHomeView } from "./shared/home-arrange";
 import { filterOf } from "./shared/filters";
 import { workspaceNow } from "./shared/now";
@@ -246,6 +248,8 @@ export default function contribute(server: PluginServerContext) {
   // Invariant 439: the GitHub request counts live beside the rest of the data; agents' gh commands come in from the
   // provider hook's file every 10 minutes (and on each read), so the file stays small.
   void githubUsage().attach(directory).catch(() => undefined);
+  // The job register (server/job-runs.ts): each loop reports to it where it already starts, finishes and fails.
+  void jobRuns().attach(directory).catch(() => undefined);
   const ghCommandsTimer = setInterval(() => void ingestCommands(join(directory, "hook-state"), githubUsage()).catch(() => 0), 10 * 60_000); ghCommandsTimer.unref?.();
   // Every RPC handler, also callable in-process: native agent tools run the same handlers the stdio bridge reaches.
   const handlers = new Map<string, { input: { parseAsync(value: unknown): Promise<unknown> }; run: (input: any, context: PluginHandlerContext) => unknown }>();
@@ -390,7 +394,8 @@ export default function contribute(server: PluginServerContext) {
       return a ? { status: a.status, archived: !!a.archivedAt, workspaceId: a.workspaceId ?? null } : null;
     },
   });
-  engine.scheduledTasks = scheduledTasks;
+  // The job register (Follow-up activity) times each pass of the scheduled tasks; the engine calls it after every tick.
+  engine.scheduledTasks = { evaluate: ids => jobRuns().track("scheduled-tasks", () => scheduledTasks.evaluate(ids), () => Date.now() + TICK_MS) };
   engine.wording = { reviewFix: repo => commandName(prWorkflow.reviewFix(repo)), reviewComments: repo => prWorkflow.reviewComments(repo) };
   actions.settleTasks = w => engine.settleTasks(w);
   const governor = new Governor();
@@ -411,7 +416,7 @@ export default function contribute(server: PluginServerContext) {
   const listCache = new ListCache();
   engine.paused = () => !governor.allowsBackground();
   // PR statistics (docs/pr-stats.md): every request through the stats gate, which reads and feeds the PR poller's budget.
-  const prStats = new PrStats({ directory, api: githubApi(), githubOff: () => github.off(), clientTimeZone: () => clientTimeZone, graphite: repo => prWorkflow.cachedWorkflow(repo) === "graphite",
+  const prStats = new PrStats({ directory, api: githubApi(), githubOff: () => github.off(), onRun: r => r.ok ? jobRuns().ok("pr-stats") : jobRuns().fail("pr-stats", r.error), clientTimeZone: () => clientTimeZone, graphite: repo => prWorkflow.cachedWorkflow(repo) === "graphite",
     gate: { budget: owner => github.budget(owner), noteRateLimit: (owner, rate) => github.noteRateLimit(owner, rate), noteLimited: (owner, at) => github.noteLimited(owner, at), allowsBackground: () => governor.allowsBackground() } });
   engine.autoSendsHeld = () => onboarding.holdsAutoSends();
   const archive = batchArchive(directory);
@@ -697,18 +702,18 @@ export default function contribute(server: PluginServerContext) {
     // The Overseer's digest backstop (it is built when its turn starts: agent.turn_started below) and its recreation if it was archived. Never blocks the inbox.
     if (overseer) { await overseer.backstopDigest().catch(() => undefined); if (api) await overseer.ensure(api as unknown as OverseerPaseo, { periodic: true }).catch(() => undefined); }
     // The ranker's scheduled run (window, cadence, cap and the governor are its own checks). Never awaited: it can take minutes.
-    if (ranker) void ranker.tick().catch(() => undefined);
+    if (ranker) void ranker.tick().then(r => { if (r) jobRuns().ok("ranker"); }, error => jobRuns().fail("ranker", error));
     // The Morning brief's sweep, once a workday at its time (the-brief-has-one-timer: this loop, no timer of its own).
     // Compass off (invariant 242): none of the three runs, so nothing is read and no model is called.
     // The morning round (a-morning-is-one-read): the sweep, the sources check, Compass's read and the daily message's
     // chat read start together, so the agent reader gathers them into one turn; the message is built once they're back.
     const round: Promise<unknown>[] = [];
     if (await gate("compass:read")) {
-      if (linearQueue) round.push(linearQueue.tick().catch(() => undefined));
+      if (linearQueue) round.push(linearQueue.tick().then(r => { if (r) jobRuns().ok("morning"); }, error => jobRuns().fail("morning", error)));
       // The brief's sources: the host is asked again once a workday after the sweep time (same loop, same rule).
       if (briefSources) round.push(briefSources.tick().catch(() => undefined));
       // Compass's morning read: once a workday after the sweep time (same loop, same rule). It brings this week's plan too.
-      if (compass) round.push(compass.tick().catch(() => undefined));
+      if (compass) round.push(compass.tick().then(r => { if (r) { if (r.ok) jobRuns().ok("compass"); else jobRuns().fail("compass", r.error ?? "A source didn't answer"); } }, error => jobRuns().fail("compass", error)));
     }
     // The day's message: once a workday after the same time, with or without sources (zero sources: no reads, no model).
     if (dailyMessages) void dailyMessages.tick(round).catch(() => undefined);
@@ -961,7 +966,8 @@ export default function contribute(server: PluginServerContext) {
   const loop = async () => {
     await ready;
     if (stopped || loadError) return;
-    await engine.tick({ background: true });
+    if (engine.paused()) jobRuns().hold("pr-check", "memory", Date.now() + TICK_MS);
+    await jobRuns().track("pr-check", () => engine.tick({ background: true }), () => Date.now() + TICK_MS).catch(() => undefined);
     feeds.workspaces();
     // Due PR-stats syncs ride this loop (no timer of their own) and are never awaited here.
     prStats.tick();
@@ -1645,7 +1651,8 @@ export default function contribute(server: PluginServerContext) {
   const PRS_WARM_MS = 10 * 60_000, PRS_WARM_DELAY_MS = 60_000;
   let prsWarmTimer: ReturnType<typeof setTimeout> | null = null;
   const warmPrs = async () => {
-    if (!stopped && !loadError && governor.allowsBackground() && await gate("prs:read")) await (await prInbox()).warm().catch(() => undefined);
+    if (!stopped && !loadError && governor.allowsBackground() && await gate("prs:read")) await jobRuns().track("open-prs", async () => (await prInbox()).warm(), () => Date.now() + PRS_WARM_MS).catch(() => undefined);
+    else if (!governor.allowsBackground()) jobRuns().hold("open-prs", "memory", Date.now() + PRS_WARM_MS);
     if (!stopped) prsWarmTimer = setTimeout(() => void warmPrs(), PRS_WARM_MS);
   };
   void ready.then(() => { if (!stopped) prsWarmTimer = setTimeout(() => void warmPrs(), PRS_WARM_DELAY_MS); }, () => undefined);
@@ -1992,6 +1999,7 @@ export default function contribute(server: PluginServerContext) {
     provenance: version => checkProvenance({ fetch: (url, init) => fetch(url, init), registry: registryUrl(), name: "paseo-follow-up", version }),
     busy: busyNow,
     installerAlive,
+    onChecked: r => r.ok ? jobRuns().ok("updates", r.nextAt) : jobRuns().fail("updates", r.error, r.nextAt),
     spawn: async job => {
       if (await installerAlive()) return false;
       // A registry install switches to npm (invariant 468): the installer needs the package and where its settings live.
@@ -2591,7 +2599,7 @@ export default function contribute(server: PluginServerContext) {
       const state = await store.snapshot();
       // Needs you only, and never dormant workspaces.
       const ids = [...new Set(rows.map(r => state.workspaces.find(w => w.enable_tracking && !w.archived && !w.dormant && w.mainAgentId === r.agentId)?.id).filter((x): x is string => !!x))];
-      await about.background(ids);
+      await jobRuns().track("summaries", () => about.background(ids), () => Date.now() + 10 * 60_000);
     } catch { /* background only; the section writes on open */ }
     if (!stopped) aboutTimer = setTimeout(() => void aboutLoop(), 10 * 60_000);
   };
@@ -2817,7 +2825,7 @@ export default function contribute(server: PluginServerContext) {
     const own = ownWindow(await windowRows(now), now, window, await machineWindowCost(window));
     return { ...meters_, own };
   };
-  handle(rpc.usageStatsRpc, async ({ period }) => {
+  const usageStatsFor = async (period: "window" | "today" | "week") => {
     const now = Date.now();
     const records = await readUsage(directory, now - 8 * 24 * HOUR_MS);
     // A fresh meter read: the page is a read the developer starts, and its share must match the meter they see now.
@@ -2829,11 +2837,46 @@ export default function contribute(server: PluginServerContext) {
     return usageStats(records, { period, now, window, machineWindowCostUsd: machine, autoTurnsPerHour: autoTurnsPerHour(follow.maxAutoSends),
       ctx: { overseerModel: roles.overseer.model, rankerCadence: roles.ranker.cadenceMinutes, summariesCap: roles.about.dailyCap, saved, compassCadence: cadence, on,
         enable_auto_sends_default: follow.enable_auto_sends_default, workspaces: Object.fromEntries(follow.workspaces.filter(w => w.enable_tracking).map(w => [w.id, { title: w.title, enable_auto_sends: w.enable_auto_sends }])) } });
+  };
+  handle(rpc.usageStatsRpc, async ({ period }) => usageStatsFor(period));
+  // Follow-up activity (shared/activity-page.ts, docs/usage.md#activity): the job register, the governor, the AI and
+  // GitHub models as they are, and the period's log. One read the developer starts: nothing new is fetched.
+  handle(rpc.pluginActivityRpc, async ({ period }) => {
+    await ingestCommands(join(directory, "hook-state"), githubUsage()).catch(() => 0);
+    const [ai, states, state] = await Promise.all([usageStatsFor(period), features.states(), store.snapshot()]);
+    const now = Date.now();
+    const from = Date.parse(ai.from);
+    const tracked = state.workspaces.filter(w => w.enable_tracking && !w.archived);
+    const r = governor.current();
+    return followUpActivity({ period, now, from, jobs: jobRuns().list(), on: Object.fromEntries(states.map(f => [f.id, f.on])), ai, github: githubUsage().view(),
+      machine: { rssMb: r.worker?.rssMb ?? null, cpuPct: governor.ownCpuPct(), paseoMemoryPct: r.memoryPct, hostCpuPct: r.cpuPct, level: r.level, spans: governor.heldSpans() },
+      log: followUpLog(tracked, from), workspaces: tracked.length });
   });
-  // Invariant 439: Follow-up's GitHub requests, the page's GitHub part and `github_usage`. Agents' gh commands are
+  // The page's Retry on a failing job: that job's own pass, started now. The reply comes once it has started, never
+  // after (an-ack-never-waits: the pass reads GitHub, Paseo or a model); the register records how it went and the page
+  // shows it. A job with no pass to run here says so.
+  const retryJob = async (job: JobId): Promise<{ ok: boolean; message: string }> => {
+    const done = (p: Promise<unknown>) => { p.catch(error => console.warn(`[follow-up] retry ${job}: ${error instanceof Error ? error.message : String(error)}`)); return { ok: true, message: "Started. Follow-up activity shows how it went." }; };
+    if (job === "pr-check") return done(jobRuns().track("pr-check", () => engine.nudge(), () => Date.now() + TICK_MS));
+    if (job === "summaries") return done(jobRuns().track("summaries", async () => about.background(((await store.snapshot()).workspaces.filter(w => w.enable_tracking && !w.archived).map(w => w.id)))));
+    if (job === "ranker" && ranker) return done(jobRuns().track("ranker", () => ranker!.run({ trigger: "manual" })));
+    if (job === "open-prs") return done(jobRuns().track("open-prs", async () => (await prInbox()).warm()));
+    if (job === "updates") return done(updater.check("manual"));
+    if (job === "compass" && compass) return done(compass.read("manual").then(r => { if (r?.ok === false) { jobRuns().fail("compass", r.error ?? "A source didn't answer"); throw new Error(r.error ?? "A source didn't answer."); } jobRuns().ok("compass"); }));
+    if (job === "scheduled-tasks") return done(jobRuns().track("scheduled-tasks", () => scheduledTasks.evaluate()));
+    return { ok: false, message: "This one runs on its own pass; it can't be started from here." };
+  };
+  handle(rpc.retryJobRpc, async ({ job }) => retryJob(job));
+  // Invariant 439: Follow-up's GitHub requests, the Activity page's GitHub part and `activity`'s cost.github. Agents' gh commands are
   // counted by the provider hook into hook-state; a read takes them in first.
   handle(rpc.githubUsageRpc, async () => { await ingestCommands(join(directory, "hook-state"), githubUsage()).catch(() => 0); return githubUsage().view(); });
-  handle(rpc.usageRpc, async () => ({ ...(governor.allowsExtras() ? await withOwn(await usage.read()) : NO_USAGE), resources: governor.current() }));
+  // Home's Activity dot: from the register, the switches and the holds the worker already keeps (no read of its own).
+  const activityDot = async () => {
+    const on = Object.fromEntries((await features.states().catch(() => [])).map(f => [f.id, f.on]));
+    const gh = githubUsage().view();
+    return activityTone(jobRuns().list(), on, governor.level() !== "ok" || gh.accounts.some(a => a.buckets.some(b => !!b.hold)));
+  };
+  handle(rpc.usageRpc, async () => ({ ...(governor.allowsExtras() ? await withOwn(await usage.read()) : NO_USAGE), resources: governor.current(), activity: await activityDot() }));
   handle(rpc.agentActRpc, async ({ agentId, tool, args }, { paseo }) => {
     await requireReady(); seen(paseo);
     if (!(AGENT_TOOLS as readonly string[]).includes(tool)) throw new Error(`Unknown Follow-up tool ${tool}.`);
@@ -2904,7 +2947,7 @@ export default function contribute(server: PluginServerContext) {
       const [items, rank, overseerView] = await Promise.all([shownPriorities(), ranker!.status(), overseerStatus()]);
       // The worker's live resources change every tick: the client reads those once when Home opens (follow.usage).
       const meters = governor.allowsExtras() ? await withOwn(await usage.read()) : NO_USAGE;
-      return { priorities: items, rank, overseer: overseerView, usage: { available: meters.available, source: meters.source, accounts: meters.accounts, ...(meters.own ? { own: meters.own } : {}) }, usageLive: !!usageWatch, context: await contextRequests.list(), prStats: await prStats.anyOn(), dispatches: await homeDispatches(), queue: await nobodyOnIt(), alerts: await homeAlerts(), compass: await compassLines(), day: await daySignalNow(),
+      return { priorities: items, rank, overseer: overseerView, usage: { available: meters.available, source: meters.source, accounts: meters.accounts, ...(meters.own ? { own: meters.own } : {}), activity: await activityDot() }, usageLive: !!usageWatch, context: await contextRequests.list(), prStats: await prStats.anyOn(), dispatches: await homeDispatches(), queue: await nobodyOnIt(), alerts: await homeAlerts(), compass: await compassLines(), day: await daySignalNow(),
         // The installed version: a reconnected or reloaded app learns of an update from the first value (invariant 198).
         version: await selfInstall().then(s => s.version, () => undefined) };
     },
@@ -3163,7 +3206,9 @@ export default function contribute(server: PluginServerContext) {
   };
   const withWait = (handler: SessionOpen): SessionOpen => async (input, context) => {
     const background = await isBackground(input.request.agentId, context.paseo);
-    const opened = await wait.open((await handler(input, context)) ?? input.request, { background });
+    const request = (await handler(input, context)) ?? input.request;
+    // The job register's Wait jobs row: each session Wait sets up, and why one failed.
+    const opened = await wait.open(request, { background }).then(r => { jobRuns().ok("waits"); return r; }, error => { jobRuns().fail("waits", error); throw error; });
     return withSystemPrompt(opened, promptDeps, { background });
   };
   /** When each agent's current turn started, for the usage record's Follow-up-started turns (removed at its end). */
@@ -3347,7 +3392,7 @@ export default function contribute(server: PluginServerContext) {
     // One deadline for every wait (worker-stop-never-waits-on-a-stuck-pass, server/teardown.ts): start-up and the work
     // in flight may be stuck on a daemon or CLI that never answers. Work that ends inside the deadline is saved; what
     // outlives it can't write, because the store closes before the lock is released.
-    await stopWorker({ files: [contextRequests, checkWatches, reviewerStore, agentSettings, prWorkflow, queue, prStats, alerts, prInboxFile, githubUsage()], ready, hooks: hooksStarted ? () => agentHooks.stop() : undefined, actions, closeConnections, engine, store, inbox: inbox.store, unlock: async () => store.releaseLock() });
+    await stopWorker({ files: [contextRequests, checkWatches, reviewerStore, agentSettings, prWorkflow, queue, prStats, alerts, prInboxFile, githubUsage(), jobRuns()], ready, hooks: hooksStarted ? () => agentHooks.stop() : undefined, actions, closeConnections, engine, store, inbox: inbox.store, unlock: async () => store.releaseLock() });
   })();
   return stop;
 }

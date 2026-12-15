@@ -1,7 +1,7 @@
 import { countedAlerts, isInvite } from "../shared/source-setup";
 import { useFeatureOn } from "./features";
 import { useText } from "./i18n";
-import { UsagePage } from "./usage-stats";
+import { ActivityPage } from "./activity";
 import { MOVE_TEST_IDS } from "./move-testids";
 import { allQuestions } from "../shared/outside-run";
 import { useKept } from "./kept";
@@ -120,8 +120,10 @@ export type HomeDeps = {
   openCatchUp?(): void;
   /** The PR stats page (`?view=stats`, docs/pr-stats.md#the-page); a phone's person opens as its own screen. */
   openStats?(params?: StatsParams): void;
-  /** Follow-up's usage page (`?view=usage`, docs/usage.md). */
+  /** Follow-up's usage page (`?view=usage`, docs/usage.md): now the Activity page at AI. */
   openUsage?(period?: string): void;
+  /** Follow-up activity (`?view=activity`, client/activity.tsx), at a section when given. */
+  openActivity?(section?: string): void;
   /** The Pull requests page (screen `prs`, docs/prs.md#the-pull-requests-page). */
   openPrs?(params?: Record<string, string>): void;
   openHome(): void;
@@ -390,8 +392,12 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
       deps={{ onHome: deps.openHome, openSettings: () => deps.openSettings("reviewers"), openStats: p => deps.openStats?.(p) }} />
     {updateSheets}
   </View>;
-  if (params.view === "usage") return <View style={{ flex: 1 }}>
-    <UsagePage key={params.n ?? "usage"} theme={theme} compact={compact} period={params.period} deps={{ onHome: deps.openHome, openAgents: () => deps.openSettings("agents") }} />
+  // Follow-up activity (client/activity.tsx). The old usage page (`view=usage`) and Done while you were away
+  // (`view=log`) open it at What it cost and What it did.
+  if (params.view === "activity" || params.view === "usage" || params.view === "log") return <View style={{ flex: 1 }}>
+    <ActivityPage key={params.n ?? "activity"} theme={theme} compact={compact} period={params.period ?? (params.view === "log" ? "today" : undefined)}
+      section={params.section ?? (params.view === "usage" ? "ai" : params.view === "log" ? "did" : undefined)}
+      deps={{ onHome: deps.openHome, openSettings: deps.openSettings, log: (since, small) => useActivityLog(deps.sources, since, theme, small, key => { setSelected(key); deps.openHome(); }, deps.openHome) }} />
     {updateSheets}
   </View>;
   if (params.view === "queue") return <View style={{ flex: 1 }}>
@@ -399,7 +405,6 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
     {newHost}
     {updateSheets}
   </View>;
-  if (params.view === "log") return <LogView theme={theme} compact={compact} sources={deps.sources} onHome={deps.openHome} onOpen={key => { setSelected(key); deps.openHome(); }} />;
 
   // The Overseer panel (invariant 338, one-overseer-panel): the Overseer row selected, and nothing selected (today's
   // message with What's moving and the conversation replace the old brief pane).
@@ -429,6 +434,9 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   // S: Home's keys (desktop web), from the one list (shared/home-keys.ts).
   // The merged list's foot lines (a host down, a host on an older Follow-up), as under the sidebar view's list.
   const hostFoot = deps.hostLines?.length ? <FleetFoot lines={deps.hostLines} theme={theme} touch={compact} inset={compact ? undefined : 16} /> : null;
+  // Follow-up activity's permanent way in (client/activity.tsx): the dot is amber while something is held, red while
+  // something fails, from the usage read Home already makes (no read of its own).
+  const activityButton = deps.openActivity ? <ActivityButton theme={theme} compact={compact} sources={deps.sources} onPress={() => deps.openActivity!()} /> : null;
   const list = <HomeList model={model} theme={theme} dense={compact} touch={compact} selectedKey={shownKey} onSelect={onSelect}
     keys={{ mode: "select", onOpen: openKey, onKeys: () => setKeysOpen(v => !v), scope: homeRef, claimBody: true,
       onExtra: e => { if (homeKey(e, false, !!openPrs) !== "prs" || e.repeat) return false; openPrs!(); return true; } }}
@@ -436,7 +444,7 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
     // Phones: the host header already says Follow-up, so no "Home" title row; search, sort and settings share one row and
     // the meters move to the end of the list.
     footer={omnibox.results ? undefined : compact
-      ? <View style={{ paddingTop: 16, paddingBottom: 96, gap: 12 }}>{hostFoot}{!nothing && <UsageMeters theme={theme} sources={deps.sources} dense hold={!!model.hold} onUsage={deps.openUsage} />}
+      ? <View style={{ paddingTop: 16, paddingBottom: 96, gap: 12 }}>{hostFoot}{!nothing && <UsageMeters theme={theme} sources={deps.sources} dense hold={!!model.hold} onUsage={deps.openUsage} onMachine={deps.openActivity ? () => deps.openActivity!("machine") : undefined} />}
         {/* Phones: the version is a muted caption at the end of the list, never in the strip (Q51: it hid chips). */}
         <View style={{ flexDirection: "row", paddingHorizontal: 6 }}><VersionMark theme={theme} touch openSettings={deps.openSettings} /></View></View>
       : hostFoot ?? undefined}
@@ -448,7 +456,7 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
     suggested={alerts.some(isInvite) ? <AlertRows theme={theme} compact={compact} alerts={alerts.filter(isInvite)} titleOf={titleOf} onDismissed={deps.sources.extras.refreshQueue} /> : undefined}
     afterNeeds={compact && model.needs > 0 && setupRow ? <><SetupOffer theme={theme} compact view={props.onboarding} /><FinishSetupLine theme={theme} compact /></> : undefined}
     emptyAction={dispatchOn ? <Button theme={theme} compact={compact} kind="primary" icon={NEW_ICON} title={NEW_NAME} onPress={() => openNew()} /> : undefined}
-    top={<ListTop theme={theme} dense={compact} title={compact ? undefined : <ListHeader theme={theme} compact={compact} onSettings={deps.openSettings} onKeys={() => setKeysOpen(v => !v)} onStats={openStats} onPrs={openPrs} onNew={dispatchOn ? () => openNew() : undefined} newLabel={newLabel} newBadge={newBadge} />}>
+    top={<ListTop theme={theme} dense={compact} title={compact ? undefined : <ListHeader theme={theme} compact={compact} onSettings={deps.openSettings} onKeys={() => setKeysOpen(v => !v)} onStats={openStats} onPrs={openPrs} onNew={dispatchOn ? () => openNew() : undefined} newLabel={newLabel} newBadge={newBadge} activity={activityButton} />}>
       {/* zIndex: on web every View is its own stacking context, so the sort menu only paints and hit-tests above the
           strip and meters below if this row sits above them. */}
       <View style={{ zIndex: 2, flexDirection: "row", alignItems: "center", gap: compact ? 2 : 6, paddingLeft: compact ? 16 : 16, paddingRight: compact ? 6 : 16 }}>
@@ -457,6 +465,7 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
         {!(compact && nothing) && <DisplayMenu theme={theme} mode={model.sort} onSort={deps.sources.extras.setSort} view={view} onView={deps.sources.extras.setView} projects={arranged.projects} labels={arranged.labels} hosts={arranged.hosts} rankedAt={model.rankedAt} touch={compact} rank={rank} onRerank={deps.sources.extras.rankNow} active={within} onActive={setActive} />}
         {compact && openPrs && <IconButton theme={theme} compact icon="GitPullRequest" label="Pull requests" onPress={openPrs} />}
         {compact && openStats && <IconButton theme={theme} compact icon="ChartNoAxesColumn" label="PR stats" onPress={openStats} />}
+        {compact && activityButton}
         {compact && <IconButton theme={theme} compact icon="Settings" label="Follow-up settings" onPress={deps.openSettings} />}
       </View>
       {(homeViewFiltered(view) || within !== "any") && !omnibox.results && <View style={{ paddingHorizontal: 16 }}><FilterLine theme={theme} view={view} onView={deps.sources.extras.setView} touch={compact} active={within} inactive={arranged.inactive} onActive={setActive} outside={arranged.outsideFilter} peek={peek} onPeek={setPeek} /></View>}
@@ -468,7 +477,7 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
       <View style={{ paddingHorizontal: 16 }}><LayoutNotice theme={theme} query={omnibox.layoutHint} dense={compact} /></View>
       {!omnibox.results && dispatchRows}
       {!compact && !omnibox.results && <StatusStrip theme={theme} model={model} counts={stripCounts} filter={filter} onFilter={setFilter} touch={compact} dense={compact} />}
-      {!compact && !omnibox.results && <UsageMeters theme={theme} sources={deps.sources} dense={compact} hold={!!model.hold} onUsage={deps.openUsage} />}
+      {!compact && !omnibox.results && <UsageMeters theme={theme} sources={deps.sources} dense={compact} hold={!!model.hold} onUsage={deps.openUsage} onMachine={deps.openActivity ? () => deps.openActivity!("machine") : undefined} />}
       {!compact && !omnibox.results && <><SetupOffer theme={theme} compact={compact} view={props.onboarding} /><FinishSetupLine theme={theme} compact={compact} /></>}
     </ListTop>}
     // Phones: only the search row stays pinned; the status chips and the setup offer scroll away with the list, so a
@@ -522,7 +531,7 @@ function HomeSplit({ theme, main, detail }: { theme: Theme; main: ReactNode; det
 const HOME_DETAIL_MIN_PX = 360;
 const HOME_LIST_MIN_PX = 480;
 
-function ListHeader({ theme, compact, onSettings, onKeys, onStats, onPrs, onNew, newLabel, newBadge }: { theme: Theme; compact: boolean; onSettings: () => void; onKeys?: () => void; onStats?: () => void; onPrs?: () => void; onNew?: () => void; newLabel?: string | null; newBadge?: ReactElement | null }) {
+function ListHeader({ theme, compact, onSettings, onKeys, onStats, onPrs, onNew, newLabel, newBadge, activity }: { theme: Theme; compact: boolean; onSettings: () => void; onKeys?: () => void; onStats?: () => void; onPrs?: () => void; onNew?: () => void; activity?: ReactNode; newLabel?: string | null; newBadge?: ReactElement | null }) {
   const c = theme.colors;
   return <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16 }}>
     {/* Home first, the version second: a muted caption on the title's line, never a control beside the cog. */}
@@ -538,9 +547,32 @@ function ListHeader({ theme, compact, onSettings, onKeys, onStats, onPrs, onNew,
     {/* The Pull requests page while it is on (its header switch holds PR stats), else PR stats itself. */}
     {onPrs && <IconButton theme={theme} compact={compact} icon="GitPullRequest" label="Pull requests" tooltip onPress={onPrs} />}
     {onStats && <IconButton theme={theme} compact={compact} icon="ChartNoAxesColumn" label="PR stats" tooltip onPress={onStats} />}
+    {activity}
     <IconButton theme={theme} compact={compact} icon="Settings" label="Follow-up settings" onPress={onSettings} />
   </View>;
 }
+
+/** Home header's Activity button, with its dot. */
+function ActivityButton({ theme, compact, sources, onPress }: { theme: Theme; compact: boolean; sources: HomeSources; onPress: () => void }) {
+  const tone = useSyncExternalStore(sources.extras.subscribe, () => sources.extras.usage().activity ?? "ok", () => "ok");
+  const c = theme.colors; const t = text(c, compact);
+  const dot = tone === "failing" ? c.statusDanger : tone === "hold" ? c.statusWarning : null;
+  // Q275=A: the word beside the icon. A phone's search row is full at 390 (search, New, Display, PRs, stats, settings),
+  // so there the word goes below ACTIVITY_LABEL_MIN and the icon stays, with its dot and the same accessible name.
+  const width = useWindowDimensions().width;
+  const labeled = !compact || width >= ACTIVITY_LABEL_MIN;
+  const label = dot ? `Follow-up activity: ${tone === "failing" ? "something is failing" : "something is held"}` : "Follow-up activity";
+  return <Pressable testID="follow-up-activity-button" accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
+    style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({ flexDirection: "row", alignItems: "center", gap: 6, height: compact ? 44 : 28, paddingHorizontal: labeled ? 8 : 0, width: labeled ? undefined : 44, justifyContent: "center", borderRadius: 6, backgroundColor: pressed ? c.surface2 : hovered ? c.surface1 : "transparent" })}>
+    <View>
+      <Icon name="Activity" size={compact ? 18 : 15} color={c.foregroundMuted} />
+      {dot && <View testID={`follow-up-activity-dot-${tone}`} pointerEvents="none" style={{ position: "absolute", top: -3, right: -4, width: 8, height: 8, borderRadius: 4, backgroundColor: dot, borderWidth: 1.5, borderColor: c.surface0 }} />}
+    </View>
+    {labeled && <Text style={[t.small, { color: c.foregroundMuted, fontWeight: "500" }]}>Activity</Text>}
+  </Pressable>;
+}
+/** A phone this wide fits the word beside the icon in Home's search row. */
+const ACTIVITY_LABEL_MIN = 480;
 
 // ---------- detail pane ----------
 
@@ -845,32 +877,27 @@ function LogRow({ l, c, onOpen }: { l: LogLine; c: Colors; onOpen?: () => void }
   </Pressable>;
 }
 
-/** "Done while you were away": only what Follow-up did on its own. What it left for the developer is on Home. */
-function LogView({ theme, compact, sources, onHome, onOpen }: { theme: Theme; compact: boolean; sources: HomeSources; onHome: () => void; onOpen: (key: string) => void }) {
-  const c = theme.colors; const t = text(c);
+/**
+ * What it did's rows on the Activity page (was "Done while you were away"): only what Follow-up did on its own, since
+ * the period's start, scoped to Home's filters, paged; the line about what it left for the developer goes first.
+ * A hook the page calls once per render (client/activity.tsx `deps.log`).
+ */
+function useActivityLog(sources: HomeSources, since: number, theme: Theme, compact: boolean, onOpen: (key: string) => void, onHome: () => void): { rows: ReactNode; count: number } {
+  const c = theme.colors; const t = text(c, compact);
   const version = useSyncExternalStore(sources.live.subscribe, sources.live.version, sources.live.version);
-  const [days, setDays] = useState(0);
-  const since = useMemo(() => days ? Date.now() - days * 86_400_000 : lastWorkdayEnd(Date.now()), [days]);
   // Scoped to the filters like the rest of Home (Project: app doesn't list web's repairs).
   const model = useHomeModel(sources);
   const { view, facts } = useArranged(sources, model);
   const lines = useMemo(() => followUpLog(filteredWorkspaces(sources.live.all(), view, facts), since), [version, since, sources.live, view, facts]);
   const needs = useHomeCounts(sources, model).needs;
-  // A week of a busy host is hundreds of lines: pages (client/paged-list.tsx), a new window starts at page 1.
-  const page = usePagedList({ items: lines, resetKey: String(days), theme, compact, noun: "lines" });
-  return <ScrollView style={{ flex: 1, backgroundColor: c.surface0 }} contentContainerStyle={{ padding: compact ? 16 : 28, gap: 12, maxWidth: 820, width: "100%", alignSelf: "center" }}>
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-      <Button theme={theme} compact={compact} kind="ghost" icon="House" title="Home" onPress={onHome} />
-    </View>
-    <Text accessibilityRole="header" style={[t.title, { fontSize: 20, lineHeight: 26 }]}>Done while you were away</Text>
-    <Text style={t.meta}>What Follow-up did on its own {days ? `in the last ${days} days` : `since ${sinceLabel(Date.now())}`}: messages it sent and how they went. It never merges, messages people, starts or archives workspaces.</Text>
-    <Pressable accessibilityRole="button" onPress={onHome} style={{ flexDirection: "row", alignItems: "center", gap: 8, padding: 10, borderRadius: 8, backgroundColor: c.surface1 }}>
-      <Icon name="Inbox" size={14} color={needs ? c.statusWarning : c.foregroundMuted} />
-      <Text style={[t.body, { flex: 1 }]}>{needs ? `${needs} thing${needs === 1 ? "" : "s"} it left for you are on Home.` : "Nothing is waiting for you on Home."}</Text>
-      <Icon name="ChevronRight" size={14} color={c.foregroundMuted} />
-    </Pressable>
-    {lines.length ? page.shown.map(l => <LogRow key={l.key} l={l} c={c} onOpen={() => onOpen(`agent:${l.agentId}`)} />) : <Text style={t.meta}>Nothing in this window.</Text>}
+  // A week of a busy host is hundreds of lines: pages (client/paged-list.tsx), a new period starts at page 1.
+  const page = usePagedList({ items: lines, resetKey: String(since), theme, compact, noun: "lines" });
+  return { count: lines.length, rows: <View style={{ gap: 6 }}>
+    {needs > 0 && <Pressable accessibilityRole="link" onPress={onHome} style={{ flexDirection: "row", alignItems: "center", gap: 8, padding: 10, borderRadius: 8, backgroundColor: c.surface1 }}>
+      <Icon name="Inbox" size={14} color={c.statusWarning} />
+      <Text style={[t.body, { flex: 1 }]}>{`${needs} thing${needs === 1 ? "" : "s"} it left for you ${needs === 1 ? "is" : "are"} on Home →`}</Text>
+    </Pressable>}
+    {page.shown.map(l => <LogRow key={l.key} l={l} c={c} onOpen={() => onOpen(`agent:${l.agentId}`)} />)}
     {page.footer}
-    {!days && <Button theme={theme} compact={compact} kind="ghost" title="Show the last 7 days" onPress={() => setDays(7)} />}
-  </ScrollView>;
+  </View> };
 }

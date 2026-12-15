@@ -584,7 +584,8 @@ export const BADGE_TUCK = 4;
 const toneColor = (m: Pick<Meter, "tone">, c: Colors) => m.tone === "danger" ? c.statusDanger : m.tone === "warning" ? c.statusWarning : c.foregroundMuted;
 
 /** "Claude 5h 62% · 7d 41% · resets 14:10". Tap for each account. Nothing when Smart Session isn't there. */
-export function UsageMeters({ theme, sources, dense, hold = false, onUsage }: { theme: Theme; sources: HomeSources; dense: boolean; /** Opens Follow-up's usage page (docs/usage.md). */ onUsage?: () => void;
+export function UsageMeters({ theme, sources, dense, hold = false, onUsage, onMachine }: { theme: Theme; sources: HomeSources; dense: boolean; /** Opens Follow-up's usage page (docs/usage.md). */ onUsage?: () => void;
+  /** Opens Follow-up activity at Machine: the memory meter is a link there. */ onMachine?: () => void;
   /** Home's hold line is on screen (HomeModel.hold): the memory meter doesn't repeat "· paused". */ hold?: boolean }) {
   const c = theme.colors;
   const usage = useSyncExternalStore(sources.extras.subscribe, sources.extras.usage, sources.extras.usage);
@@ -597,7 +598,7 @@ export function UsageMeters({ theme, sources, dense, hold = false, onUsage }: { 
   const detail = list.find(m => m.family === open);
   return <View style={{ paddingHorizontal: dense ? 8 : 16, gap: 4 }}>
     <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 12, rowGap: 2 }}>
-      {vm && <VmMeter r={vm} c={c} now={Math.max(now, Date.now())} holdShown={hold} />}
+      {vm && <VmMeter r={vm} c={c} now={Math.max(now, Date.now())} holdShown={hold} onPress={onMachine} />}
       {list.map(m => <Pressable key={m.family} accessibilityRole="button" accessibilityLabel={`${meterText(m, now)}. ${m.accounts.length > 1 ? `${m.accounts.length} accounts; ` : ""}show detail`}
         aria-expanded={open === m.family} onPress={() => setOpen(o => o === m.family ? null : m.family)}
         style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 22 }}>
@@ -633,16 +634,17 @@ function OwnUsage({ theme, words, onUsage }: { theme: Theme; words: { text: stri
  * "Paseo memory 72% · CPU 40%", the resource governor's view. Text stays muted like the provider meters; the bar
  * and the "· paused" suffix take amber or red when Follow-up has held back its own work. Old readings dim.
  */
-function VmMeter({ r, c, now, holdShown }: { r: Resources; c: Colors; now: number; holdShown: boolean }) {
+function VmMeter({ r, c, now, holdShown, onPress }: { r: Resources; c: Colors; now: number; holdShown: boolean; onPress?: () => void }) {
   const m = resourceMeter(r, now, undefined, { holdShown });
   if (!m) return null;
   const color = toneColor(m, c);
-  return <View accessibilityRole="text" accessibilityLabel={m.label} style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 22, opacity: m.stale ? 0.6 : 1 }}>
+  return <Pressable accessibilityRole={onPress ? "link" : "text"} accessibilityLabel={onPress ? `${m.label}. Open Follow-up activity` : m.label} disabled={!onPress} onPress={onPress}
+    style={(st: { pressed: boolean; hovered?: boolean }) => ({ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 22, opacity: m.stale ? 0.6 : st.hovered ? 0.8 : 1 })}>
     <Bar pct={m.pct} color={color} c={c} />
-    <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: 11, fontVariant: ["tabular-nums"] }}>
+    <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: 11, fontVariant: ["tabular-nums"], ...(onPress ? { textDecorationLine: "underline", textDecorationColor: withAlpha(c.foreground, 0.25) } : {}) } as never}>
       {m.text}{m.suffix ? <Text style={{ color: m.tone === "ok" ? c.foregroundMuted : color, fontWeight: "500" }}>{` ${m.suffix}`}</Text> : null}
     </Text>
-  </View>;
+  </Pressable>;
 }
 function Bar({ pct, color, c }: { pct: number; color: string; c: Colors }) {
   return <View style={{ width: 28, height: 4, borderRadius: 2, backgroundColor: c.border, overflow: "hidden" }}>

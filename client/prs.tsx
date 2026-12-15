@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ActivityLink } from "./activity-link";
 import { Platform, View, type LayoutChangeEvent } from "react-native";
 import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
@@ -506,7 +507,13 @@ function PageHeader({ ctx, view, meta, warn, repo, onRepo, deps, statsRepos, sel
   const picker = view === "stats"
     ? statsRepos && statsRepos.choices.length > 0 && <RepoMenu theme={theme} compact={compact} icon="BookMarked" value={statsRepos.shown} choices={statsRepos.choices} onPick={r => { if (r) onRepo(r); }} />
     : repos.length > 1 && <RepoMenu theme={theme} compact={compact} value={repo} all="All repositories" choices={repos.map(value => ({ value }))} onPick={onRepo} />;
-  const metaText = <Text numberOfLines={1} style={[t.meta, { flexShrink: 1 }, warn ? { color: warnInk(c) } : null]}>{meta}</Text>;
+  // A GitHub limit or a failed read: "See GitHub use →" opens Follow-up activity's GitHub section (what spent it, since when).
+  // On a phone the link takes its own line under the notice, so the notice and the repository menu keep their words.
+  const useLink = warn && !/^GitLab\b/.test(meta) && <ActivityLink theme={ctx.theme} touch={ctx.compact} title="See GitHub use →" section="github" testID="follow-up-prs-github-use" />;
+  const metaText = <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1, minWidth: 0 }}>
+    <Text numberOfLines={1} style={[t.meta, { flexShrink: 1 }, warn ? { color: warnInk(c) } : null]}>{meta}</Text>
+    {!compact && useLink}
+  </View>;
   const sw = <ViewSwitch theme={theme} compact={compact} view={view} onView={deps.onView} />;
   if (compact) return <View style={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: 6, gap: 8 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
@@ -516,6 +523,7 @@ function PageHeader({ ctx, view, meta, warn, repo, onRepo, deps, statsRepos, sel
       <IconButton theme={theme} compact icon="Settings" label={`${noun} settings`} onPress={() => deps.openSettings?.()} />
     </View>
     {view === "list" ? (picker ? <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>{picker}{metaText}</View> : metaText) : picker || null}
+    {view === "list" && useLink}
   </View>;
   return <View style={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: 10, gap: 8 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>

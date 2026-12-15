@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ActivityLink, canOpenActivity } from "./activity-link";
 import { useKept } from "./kept";
 import { openLinkQuietly } from "./open-link";
 import { View } from "react-native";
@@ -54,19 +55,23 @@ export function UpdateNotice({ theme, compact, openSettings }: { theme: Theme; c
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <Text style={t.label}>{title}</Text>
         <Text style={t.meta}>{confirm ? "Some agents are mid-turn. Open agent chats lose Follow-up's tools until you reopen them; their work and history are kept." : detail}</Text>
+        {/* Details → : the Update check job on Follow-up activity, with why the install failed and when it tries again. */}
+        {rolled && <ActivityLink theme={theme} touch={compact} title="Details →" section="jobs" testID="follow-up-update-details" />}
       </View>
       <Pressable accessibilityRole="button" accessibilityLabel={rolled ? "Dismiss" : "Not now"} hitSlop={8} onPress={() => run.mutate(() => dismiss({ id: n.id }))}
         style={state => ({ width: compact ? 44 : 32, height: compact ? 44 : 32, marginTop: compact ? -12 : -6, marginRight: compact ? -12 : -8, alignItems: "center", justifyContent: "center", borderRadius: 6, backgroundColor: state.pressed ? c.surface2 : "transparent" })}>
         <Icon name="X" size={14} color={c.foregroundMuted} />
       </Pressable>
     </View>
-    <View style={{ flexDirection: "row", gap: 8, paddingLeft: 25 }}>
+    {/* A rolled-back notice has one way on: Details → above (Activity's Update check row), or, where Activity can't
+        open, this button to Settings' update history. Never both. */}
+    {(!rolled || !canOpenActivity()) && <View style={{ flexDirection: "row", gap: 8, paddingLeft: 25 }}>
       {rolled ? <Button title="Details" theme={theme} compact={compact} onPress={() => openSettings("general")} />
         : confirm ? <>
           <Button title="Install now" theme={theme} compact={compact} loading={run.isPending} onPress={() => run.mutate(() => install({ version: n.version, anyway: true }))} />
           <Button title="Cancel" kind="ghost" theme={theme} compact={compact} onPress={() => setConfirm(false)} />
         </> : <Button title="Install" theme={theme} compact={compact} loading={run.isPending} onPress={() => run.mutate(async () => { const v = await install({ version: n.version }); if (v.phase.kind === "waiting" && v.phase.busy) setConfirm(true); return v; })} />}
-    </View>
+    </View>}
   </View>;
 }
 

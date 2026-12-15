@@ -115,6 +115,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Self-update (check, install, watchdog, rollback), 2.0's move from 1.x | `server/plugin-move.ts`, `server/data-move.ts`, `shared/plugin-move.ts`, `shared/legacy.ts`, `server/updater.ts`, `server/update-registry.ts`, `server/update-provenance.ts`, `server/update-watchdog.mjs`, `server/updates.ts`, `shared/updates.ts`, `shared/update-policy.ts`, `client/updates.tsx` | [updates](docs/updates.md) |
 | Resource governor, never waking agents, worker memory, usage meters; the usage record and Follow-up's own model budget (invariant 203) | `server/governor.ts`, `server/memory.ts`, `server/agent-load.ts`, `server/usage.ts`, `shared/agent-load.ts`, `shared/resources.ts`, `shared/usage.ts`, `shared/usage-record.ts`, `server/usage-record.ts`, `server/turn-usage.ts` | [resources](docs/resources.md) |
 | Follow-up's usage page: its own model use by feature, the one cheaper setting per heavy line, Home's meter link, `usage_stats` | `shared/usage-stats.ts`, `client/usage-stats.tsx` | [usage](docs/usage.md) |
+| Follow-up activity: the page that absorbs the usage page and the log (headline, Right now, jobs, what it did, what it cost), the job register, Home's Activity button and the links into it, `activity` and `retry_job` | `shared/activity-page.ts`, `server/job-runs.ts`, `client/activity.tsx`, `client/activity-link.tsx` | [usage](docs/usage.md#activity) |
 | The workspace view (Home's pane, side panel, tab), its agent card and section hints; the reply box's `/` list; the new view (index and reader, beta) | `client/view-r.tsx`, `client/view-r-header.tsx`, `shared/view-r.ts`, `shared/overview-board.ts`, `shared/overview-waits.ts`, `client/send-hold.ts`, `shared/question-layout.ts`, `client/option-list.tsx`, `shared/option-rows.ts`, `client/panel.tsx`, `client/card-boundary.tsx`, `client/agent-card.tsx`, `client/agent-live.tsx`, `client/reply-box.tsx`, `client/hint.tsx`, `client/tab-showing.ts`, `shared/tab-showing.ts`, `shared/workspace-layout.ts`, `client/large.tsx`, `client/slash-commands.tsx`, `client/float-over.ts`, `shared/agent-commands.ts`, `server/agent-commands.ts` | [client](docs/client.md#the-workspace-view) |
 | The Chat section's body (steady height, read-back, Show more) and the reply box's draft (shared with the agent's composer) and growing height | `shared/turn-clamp.ts`, `client/composers.ts`, `shared/composer-text.ts`, `client/draft-text.ts`, `client/reply-draft.ts`, `shared/reply-draft.ts`, `client/grow.ts`, `shared/grow.ts` | [client](docs/client.md#chat-section), [client](docs/client.md#the-reply-draft) |
 | UI | `index.client.tsx`, `client/`, `client/fleet.ts` (one list over every host, invariant 356), `client/fleet-view.tsx` (the gate every list and count reads through, invariant 401), `shared/own-version.ts` (this copy's version, for the handoff), `client/question-title.tsx`, `shared/question-title.ts`, `client/kept.ts`, `client/last-known.ts`, `shared/last-known.ts`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/one-shot.ts`, `shared/one-shot.ts` (one-shot route requests, invariant 452), `client/dialog-frame.tsx`, `shared/dialog-fit.ts`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `client/display-split.tsx`, `shared/split.ts`, `client/layout-notice.tsx`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/anywhere-actions.ts`, `client/key-badge.tsx`, `client/search-focus.ts`, `shared/search-focus.ts`, `client/layout-capture.ts`, `shared/send-shortcut.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts`, `shared/markdown.ts`, `client/text-image.tsx`, `client/full-window.tsx`, `client/layer.tsx`, `shared/line-hover.ts`, `client/line-hover.tsx`, `client/hover-within.ts`, `shared/hover-within.ts`, `client/current-row.tsx`, `shared/current-row.ts` | [client](docs/client.md), [images in agent text](docs/client.md#images-in-agent-text) |
@@ -5182,8 +5183,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (`withGithub`, `GITHUB_PATHS` in `shared/github-usage.ts`: PR checks, deploy check, the Pull requests page, PR
    statistics, Compass, ...), its bucket (REST core, GraphQL, search), the account, its cost (GraphQL's `rateLimit.cost`)
    and its outcome (ok, failed, not modified, held), per minute for 24 hours (`github-usage.json`). A path past
-   `WARN_SHARE` (20 %) of its bucket's hourly limit is a warning, read by `follow.github-usage` and `github_usage`
-   (the usage page). Every request carries a priority: a client RPC is a click, an agent tool's call is the agent's,
+   `WARN_SHARE` (20 %) of its bucket's hourly limit is a warning, read by `follow.github-usage` and the `activity` tool's `cost.github`
+   (the Activity page's GitHub section). Every request carries a priority: a client RPC is a click, an agent tool's call is the agent's,
    anything else is background; with under 20 % of a bucket left background requests are held, under 100 everything but
    clicks, and a held request is never sent (`held: true`, which the poller doesn't take for its own budget spent). A
    repeated REST read sends the ETag it got (`if-none-match`), and GitHub's 304 is free: the kept body answers it.
@@ -5192,6 +5193,25 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    retry loop like 438's fails there. 2026-12-13: Follow-up couldn't say which of its reads spent the budget, and its
    background reads spent the last of it before the developer's click. Guarded by `tests/github-guardrails.test.ts` and
    `tests/github-poll-cost.test.ts` ([docs/prs.md](docs/prs.md#github-usage)).
+440. **Follow-up says what it does on its own, in one place** (`every-background-job-reports-its-outcome`,
+   `one-tool-reads-the-activity-page`, `a-failure-links-to-its-story`). Every background job Follow-up runs (`JOB_IDS`
+   in `shared/activity-page.ts`: PR checks, summaries, AI priority, Compass, the morning round, open pull requests,
+   PR statistics, the update check, scheduled task messages, Wait jobs) reports each run to one register
+   (`JobRuns`, `server/job-runs.ts`, `job-runs.json`): ok, failed with a one-line reason (no URL, no stack), or held
+   (by memory, a GitHub limit, a switch), with when it runs next. A loop that can't say its outcome returns it (Compass's
+   `tick` returns the read it ran; the updater's `onChecked`; PR statistics' `onRun`). Follow-up activity
+   (`client/activity.tsx`, `followUpActivity`) is one scroll built from the register, the governor, the AI usage model
+   and the GitHub view of invariant 439. Its headline ranks problems by impact (a pause of all background work, then a
+   GitHub limit used up, then one job failing) and Right now lists them in that order. Agents read the whole page with one
+   tool, `activity` (`cost.github` is `follow.github-usage`'s view unchanged), which replaced `github_usage`. A failure
+   shown elsewhere links to its story there: Home's hold line "Why →", the Pull requests page's limit or failed-read line
+   "See GitHub use →", a failed source in Settings → Sources "History →" and a rolled-back install's "Details →"
+   (`ActivityLink`, `client/activity-link.tsx`). Home's header button says "Activity" with its icon and a dot, red while
+   a job that is on fails and amber while something is held (`activityTone`, from the read Home already makes).
+   2026-12-13: the developer couldn't tell what Follow-up was doing on its own or why it had stopped: the log, the usage
+   page and the GitHub counts were three places, and no job said when it last ran. Guarded by
+   `tests/activity-page.test.ts`, `tests/activity-links.test.ts` (each link, under the phone's rules), `tests/updater.test.ts`
+   and `tests/compass-read.test.ts` ([docs/usage.md](docs/usage.md)).
 441. **A read fits its tool's schema** (`a-read-fits-its-tools-schema`). Every outside read (a recipe's read, Ask's
    calls, setup's test read) goes through `shapeArgs` (`shared/tool-args.ts`) inside `SourceDirectory`, on either host:
    only the inputs the tool's schema lists, each converted to the type it asks for where that is plain (text to a list
