@@ -1,1 +1,1 @@
-- Drafts now show only in the Pull requests page's Drafts section, never in Returned to you or another section, and every draft PR wears GitHub's draft icon and a muted "Draft" in rows, headers, hover previews and PR chips.
+- Drafts show only in the Pull requests page's Drafts section and wear GitHub's draft icon and a muted "Draft" everywhere; hovering a row's status icon now says what it is, like "Checks: 11 passed".

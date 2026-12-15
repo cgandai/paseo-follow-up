@@ -108,3 +108,24 @@ test("a-draft-reads-at-a-glance: every PR row, header, preview and chip draws th
   assert.match(home, /s\.pr\.draft \? "GitPullRequestDraft"/);
   assert.match(home, /ch\.pr\.draft \? "GitPullRequestDraft"/);
 });
+
+test("a-status-icon-says-what-it-is: each status icon names itself and its state, with the PR's counts", async () => {
+  const { statusGlyphs } = await import("../shared/pr-inbox");
+  const { statusTip } = await import("../shared/pr-status-tip");
+  const tips = (o: Partial<InboxPr>) => { const p = pr({ number: 7, ...o }); return statusGlyphs(p, ME).map(g => statusTip(g, p, ME)); };
+  const ok = { state: "passed" as const, passed: 11, failed: 0, running: 0, failedNames: [] };
+  assert.deepEqual(tips({ checks: ok, decision: "required", mergeable: "conflicts" }), ["Checks: 11 passed", "Review: none yet, nobody asked", "Can't merge: conflicts with main"]);
+  assert.deepEqual(tips({ checks: { state: "failed", passed: 4, failed: 2, running: 0, failedNames: ["unit", "lint"] }, decision: "approved", reviewers: [{ login: "kai-dev", state: "approved" }, { login: "rin-q", name: "Rin Quill", state: "approved" }], mergeable: "clean" }),
+    ["Checks: 2 failed (unit, lint), 4 passed", "Review: approved by you, Rin", "Merge: can merge into main"]);
+  assert.deepEqual(tips({ checks: { state: "running", passed: 3, failed: 0, running: 2, failedNames: [] }, decision: "changes", reviewers: [{ login: "dana-l", name: "Dana Lee", state: "changes" }], mergeable: "behind" }),
+    ["Checks: 2 running, 3 passed", "Review: changes requested by Dana", "Can't merge yet: behind main, update the branch"]);
+  assert.deepEqual(tips({ checks: { state: "none", passed: 0, failed: 0, running: 0, failedNames: [] }, decision: "none", mergeable: "blocked", blockedBy: "Required checks or rules" }),
+    ["Checks: none on this pull request", "Review: not required here", "Can't merge yet: Required checks or rules"]);
+  assert.equal(tips({ draft: true })[2], "Can't merge: still a draft");
+  assert.equal(tips({ inQueue: true })[2], "Merge: in the merge queue");
+  assert.equal(tips({ autoMerge: true, mergeable: "blocked" })[2], "Merge: merges by itself when ready (auto-merge on)");
+  assert.equal(tips({ decision: "required", reviewers: [{ login: "dana-l", name: "Dana Lee", state: "waiting" }] })[1], "Review: waiting on Dana");
+  const src = await (await import("node:fs/promises")).readFile("client/prs.tsx", "utf8");
+  assert.match(src, /setAttribute\?\.\("title", tip\)/, "React Native Web drops title on a View: the tip is set on the DOM node");
+  assert.match(src, /accessibilityLabel=\{tip\}/);
+});

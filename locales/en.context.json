@@ -165,6 +165,94 @@
       "text": "Draft",
       "context": "Muted label beside the draft pull request icon, wherever a draft PR shows: its row on the Pull requests page, its page's header, the hover preview of a PR link, and the PR chip on a workspace row. GitHub's own word for a PR not ready for review."
     },
+    "prs.tipChecksPassed": {
+      "text": "Checks: {{passed}} passed",
+      "context": "Tooltip and screen-reader label on a status icon in a pull request's row on the Pull requests page (the Status column: checks, review, merge). Names the icon, then its state. Here: checks icon, every check passed; {{passed}} is how many."
+    },
+    "prs.tipChecksFailed": {
+      "text": "Checks: {{failed}} failed, {{passed}} passed",
+      "context": "Tooltip and screen-reader label on a status icon in a pull request's row on the Pull requests page (the Status column: checks, review, merge). Names the icon, then its state. Here: checks icon, some failed; counts of each."
+    },
+    "prs.tipChecksFailedNames": {
+      "text": "Checks: {{failed}} failed ({{names}}), {{passed}} passed",
+      "context": "Tooltip and screen-reader label on a status icon in a pull request's row on the Pull requests page (the Status column: checks, review, merge). Names the icon, then its state. Here: checks icon, some failed; {{names}} lists up to three failed check names."
+    },
+    "prs.tipChecksRunning": {
+      "text": "Checks: {{running}} running, {{passed}} passed",
+      "context": "Tooltip and screen-reader label on a status icon in a pull request's row on the Pull requests page (the Status column: checks, review, merge). Names the icon, then its state. Here: checks icon, checks still running; counts of each."
+    },
+    "prs.tipChecksNone": {
+      "text": "Checks: none on this pull request",
+      "context": "Tooltip and screen-reader label on a status icon in a pull request's row on the Pull requests page (the Status column: checks, review, merge). Names the icon, then its state. Here: checks icon, the PR has no checks."
+    },
+    "prs.tipReviewApproved": {
+      "text": "Review: approved",
+      "context": "Tooltip and screen-reader label on a status icon in a pull request's row on the Pull requests page (the Status column: checks, review, merge). Names the icon, then its state. Here: review icon, approved, no approver named."
+    },
+    "prs.tipReviewApprovedBy": {
+      "text": "Review: approved by {{who}}",
+      "context": "Tooltip and screen-reader label on a status icon in a pull request's row on the Pull requests page (the Status column: checks, review, merge). Names the icon, then its state. Here: review icon; {{who}} is one or more first names, or the translated 'you'."
+    },
+    "prs.tipReviewChanges": {
+      "text": "Review: changes requested",
+      "context": "Tooltip and screen-reader label on a status icon in a pull request's row on the Pull requests page (the Status column: checks, review, merge). Names the icon, then its state. Here: review icon, changes requested, no reviewer named."
+    },
+    "prs.tipReviewChangesBy": {
+      "text": "Review: changes requested by {{who}}",
+      "context": "Tooltip and screen-reader label on a status icon in a pull request's row on the Pull requests page (the Status column: checks, review, merge). Names the icon, then its state. Here: review icon; {{who}} as above."
+    },
+    "prs.tipReviewWaiting": {
+      "text": "Review: waiting on {{who}}",
+      "context": "Tooltip and screen-reader label on a status icon in a pull request's row on the Pull requests page (the Status column: checks, review, merge). Names the icon, then its state. Here: review icon, review required and these reviewers are asked; {{who}} as above."
+    },
+    "prs.tipReviewNoneYet": {
+      "text": "Review: none yet, nobody asked",
+      "context": "Tooltip and screen-reader label on a status icon in a pull request's row on the Pull requests page (the Status column: checks, review, merge). Names the icon, then its state. Here: review icon, review required but nobody is asked."
+    },
+    "prs.tipReviewNotNeeded": {
+      "text": "Review: not required here",
+      "context": "Tooltip and screen-reader label on a status icon in a pull request's row on the Pull requests page (the Status column: checks, review, merge). Names the icon, then its state. Here: review icon, the repository needs no review."
+    },
+    "prs.tipMergeClean": {
+      "text": "Merge: can merge into {{base}}",
+      "context": "Tooltip and screen-reader label on a status icon in a pull request's row on the Pull requests page (the Status column: checks, review, merge). Names the icon, then its state. Here: merge icon, nothing blocks the merge; {{base}} is the base branch."
+    },
+    "prs.tipMergeConflicts": {
+      "text": "Can't merge: conflicts with {{base}}",
+      "context": "Tooltip and screen-reader label on a status icon in a pull request's row on the Pull requests page (the Status column: checks, review, merge). Names the icon, then its state. Here: merge icon, the branch conflicts with its base branch {{base}}."
+    },
+    "prs.tipMergeBehind": {
+      "text": "Can't merge yet: behind {{base}}, update the branch",
+      "context": "Tooltip and screen-reader label on a status icon in a pull request's row on the Pull requests page (the Status column: checks, review, merge). Names the icon, then its state. Here: merge icon, the branch is behind its base branch {{base}}."
+    },
+    "prs.tipMergeBlocked": {
+      "text": "Can't merge yet: {{why}}",
+      "context": "Tooltip and screen-reader label on a status icon in a pull request's row on the Pull requests page (the Status column: checks, review, merge). Names the icon, then its state. Here: merge icon, GitHub blocks the merge; {{why}} is GitHub's reason."
+    },
+    "prs.tipMergeBlockedPlain": {
+      "text": "Can't merge yet: blocked",
+      "context": "Tooltip and screen-reader label on a status icon in a pull request's row on the Pull requests page (the Status column: checks, review, merge). Names the icon, then its state. Here: merge icon, blocked with no reason given."
+    },
+    "prs.tipMergeDraft": {
+      "text": "Can't merge: still a draft",
+      "context": "Tooltip and screen-reader label on a status icon in a pull request's row on the Pull requests page (the Status column: checks, review, merge). Names the icon, then its state. Here: merge icon on a draft pull request, which can't merge until marked ready."
+    },
+    "prs.tipMergeQueued": {
+      "text": "Merge: in the merge queue",
+      "context": "Tooltip and screen-reader label on a status icon in a pull request's row on the Pull requests page (the Status column: checks, review, merge). Names the icon, then its state. Here: merge icon, the PR waits in GitHub's merge queue."
+    },
+    "prs.tipMergeAuto": {
+      "text": "Merge: merges by itself when ready (auto-merge on)",
+      "context": "Tooltip and screen-reader label on a status icon in a pull request's row on the Pull requests page (the Status column: checks, review, merge). Names the icon, then its state. Here: merge icon, auto-merge is on."
+    },
+    "prs.tipMerged": {
+      "text": "Merged",
+      "context": "Tooltip and screen-reader label on a status icon in a pull request's row on the Pull requests page (the Status column: checks, review, merge). Names the icon, then its state. Here: review or merge icon on a merged pull request."
+    },
+    "prs.tipYou": {
+      "text": "you",
+      "context": "Stands for the developer in a list of reviewers in a status icon's tooltip (\"Review: approved by you and Dana\")."
+    },
     "settings.questions.agentsAskDecisionsTheyCanTMake": {
       "text": "Agents ask decisions they can't make themselves in Follow-up, with lettered options and a recommendation. The mode tells the agent what to do until you answer, and applies to questions asked from now on. Big questions, ones that would reach outside this computer or that most of the work depends on, always wait.",
       "context": "Settings → Agents → With your agents. Help popover paragraph explaining the question modes and when an agent must wait for an answer."

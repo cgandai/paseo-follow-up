@@ -14825,6 +14825,28 @@ async function prsDraftsShots({ shoot, call }) {
       await facts(page, `prd-hover-${size}-${theme}`);
     }, { noWide: true });
   }
+  // a-status-icon-says-what-it-is: each status icon's title, read from the DOM and drawn as the browser draws a tooltip
+  // (headless Chromium draws no native tooltip), under three icons of three rows.
+  const TIPS = [["Lazy-load the chart bundle", 0], ["Retry failed webhook deliveries with backoff", 1], ["Move the audit log writes off the request path", 2]];
+  for (const theme of ["light", "dark"]) await shoot(`prd-tips-1440-${theme}`, { width: 1440, height: 900 }, theme, async page => {
+    await list(page, { width: 1440, height: 900 });
+    const drawn = await page.evaluate(tips => {
+      const out = [];
+      for (const [title, i] of tips) {
+        const row = [...document.querySelectorAll('[role="button"][aria-label]')].find(el => el.getBoundingClientRect().width > 0 && el.getAttribute("aria-label").includes(title));
+        const icon = row && [...row.querySelectorAll("[title]")].filter(el => el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().width <= 24)[i];
+        if (!icon) { out.push({ title, i, tip: null }); continue; }
+        const r = icon.getBoundingClientRect(); const tip = icon.getAttribute("title");
+        const box = document.createElement("div");
+        box.textContent = tip;
+        Object.assign(box.style, { position: "fixed", left: `${Math.min(r.left, window.innerWidth - 360)}px`, top: `${r.bottom + 6}px`, zIndex: "99999", font: "12px system-ui, sans-serif", padding: "3px 7px", background: "#fffff6", color: "#111", border: "1px solid #767676", boxShadow: "1px 2px 4px rgba(0,0,0,.25)", whiteSpace: "nowrap", pointerEvents: "none" });
+        document.body.appendChild(box);
+        out.push({ title, i, tip });
+      }
+      return out;
+    }, TIPS);
+    results.push({ shot: `prd-tips-1440-${theme}`, drawn, ok: drawn.every(d => !!d.tip) });
+  }, { noWide: true });
   PRS_FIXTURE.drafts = false;
   console.log("prs-drafts", JSON.stringify(results));
 }
