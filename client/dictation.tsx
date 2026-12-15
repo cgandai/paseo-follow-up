@@ -4,12 +4,12 @@ import { Platform, StyleSheet, View, type ViewStyle } from "react-native";
 import * as pluginClient from "@getpaseo/plugin/client";
 import { useRpc } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
-import { useQuery } from "@tanstack/react-query";
 import { Text } from "./text";
 import { Button, IconButton, text, type Theme } from "./kit";
 import { PressScale, Spinner } from "./motion";
 import { withAlpha } from "./theme";
 import { pushToast } from "./toast-store";
+import { useText, textNow } from "./i18n";
 import { EngineSession, hasWebMic, openWebMic, type EngineView, type OpenMic } from "./dictation-engine";
 import { dictationCheckRpc, dictationRpc } from "../shared/contracts";
 import { engineBar, hostDictationHook, insertDictated, micView, type UseHostDictation } from "../shared/dictation";
@@ -26,20 +26,38 @@ export const engineMic: { available(): boolean; open?: OpenMic; answered: boolea
 /** One dictation at a time for the whole app (one mic); the box that starts it owns it. */
 export const engineSession = new EngineSession({
   openMic: (onAudio, onLevel) => (engineMic.open ?? openWebMic)(onAudio, onLevel),
-  orphaned: () => pushToast("info", "Your dictation finished after its box closed. It's saved in Settings → Dictation."),
+  orphaned: () => pushToast("info", textNow()("app.dictation.orphaned")),
 });
 /** Does this box get a mic now, from either source? For key handlers and key sheets (Catch up's V). */
 export const dictationOn = (): boolean => !!hostDictation() || (engineMic.answered && engineMic.available());
 
-/** Whether the engine answers on this host: asked once a minute at most, only where the app can record. */
+/**
+ * Whether the engine answers on this host: asked once a minute at most, only where the app can record. A module-level
+ * answer (no QueryClient needed), shared by every box on screen.
+ */
+const check = { state: null as "ok" | "absent" | "unknown" | null, at: 0, asking: false, listeners: new Set<() => void>() };
+const CHECK_MS = 60_000;
+function askEngine(ask: (input: Record<string, never>) => Promise<{ state: "ok" | "absent" | "unknown" }>) {
+  if (check.asking || (check.state !== null && Date.now() - check.at < CHECK_MS)) return;
+  check.asking = true;
+  void ask({}).then(r => r.state, () => "unknown" as const).then(state => {
+    check.asking = false; check.at = Date.now();
+    const changed = state !== check.state;
+    check.state = state;
+    if (changed) for (const l of check.listeners) l();
+  });
+}
 function useEngine(): boolean {
-  const check = useRpc(dictationCheckRpc);
+  const ask = useRpc(dictationCheckRpc);
   const can = engineMic.available();
-  const q = useQuery({ queryKey: ["follow-up", "dictation-check"], queryFn: () => check({}), enabled: can, staleTime: 60_000, retry: false, refetchOnWindowFocus: false });
-  const ok = can && q.data?.state === "ok";
+  const state = useSyncExternalStore(l => { check.listeners.add(l); return () => { check.listeners.delete(l); }; }, () => check.state, () => check.state);
+  useEffect(() => { if (can) askEngine(ask as never); }, [can, ask]);
+  const ok = can && state === "ok";
   engineMic.answered = ok;
   return ok;
 }
+/** Tests: forget the last answer. */
+export function forgetEngineCheck() { check.state = null; check.at = 0; check.asking = false; }
 
 /** The caret of a field, for inserting dictated words where the developer was writing. */
 export function useCaret() {
@@ -109,6 +127,7 @@ function MicButton({ theme, compact, label, state, disabled, onPress, small = fa
  */
 /** The engine's state for one box: whether it has a mic, what the mic says, and the bar while it owns the recording. */
 function useEngineBox(onText: (text: string) => void, keyHint: boolean, compact: boolean) {
+  const tr = useText();
   const me = useId();
   const session = engineSession;
   const api = useRpc(dictationRpc);
@@ -127,10 +146,10 @@ function useEngineBox(onText: (text: string) => void, keyHint: boolean, compact:
     doc.addEventListener("keydown", onKey, true);
     return () => doc.removeEventListener("keydown", onKey, true);
   }, [live]);
-  const k = keyHint && !compact ? " (V)" : "";
+  const k = keyHint && !compact;
   const elsewhere = session.busy && !mine;
   const state: "idle" | "live" | "busy" | "off" = live ? "live" : mine && view.phase === "transcribing" ? "busy" : elsewhere ? "off" : "idle";
-  const label = live ? `Done: stop and put the text in${k}` : state === "busy" ? "Transcribing what you said" : elsewhere ? "Dictating in another box" : `Dictate${k}`;
+  const label = live ? tr(k ? "app.dictation.doneLabelKey" : "app.dictation.doneLabel") : state === "busy" ? tr("app.dictation.transcribingWhatYouSaid") : elsewhere ? tr("app.dictation.elsewhere") : tr(k ? "app.dictation.dictateKey" : "app.dictation.dictate");
   const press = () => {
     if (live) { void session.stop(); return; }
     if (session.busy) return;
@@ -191,25 +210,26 @@ const BAR_WORDS_MIN = 170;
 /** The line under the field while the engine has the box's recording. */
 function EngineBar({ view, theme, compact, session }: { view: EngineView; theme: Theme; compact: boolean; session: EngineSession }) {
   const c = theme.colors; const t = text(c, compact);
-  const bar = engineBar(view);
+  const tr = useText();
+  const bar = engineBar(view, tr);
   const tone = bar.tone === "live" ? c.statusDanger : bar.tone === "warning" ? c.statusWarning : bar.tone === "danger" ? c.statusDanger : null;
   // A narrow box (the side panel, a phone) wraps the actions under the words, never squeezes the words to nothing:
   // the words ask for BAR_WORDS_MIN before the actions may share their line.
   return <View accessibilityLiveRegion="polite" style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8, rowGap: 2, minHeight: compact ? 44 : 32, paddingLeft: 8, paddingRight: 2, paddingVertical: 2, borderRadius: 8,
     backgroundColor: tone ? withAlpha(tone, 0.08) : c.surface1, borderWidth: 1, borderColor: tone ? withAlpha(tone, 0.28) : c.border }}>
     {bar.tone === "live" ? <RecordingDot theme={theme} level={view.level} />
-      : bar.tone === "muted" ? <Spinner color={c.foregroundMuted} size={12} label="Transcribing" />
+      : bar.tone === "muted" ? <Spinner color={c.foregroundMuted} size={12} label={tr("app.dictation.transcribing")} />
       : <Icon name={bar.tone === "warning" ? "TriangleAlert" : "MicOff"} size={14} color={tone ?? c.foregroundMuted} />}
     {bar.clock && <Text style={[t.meta, { color: c.foreground, fontVariant: ["tabular-nums"] }]}>{bar.clock}</Text>}
     <Text numberOfLines={compact || bar.tone !== "live" ? 2 : 1} style={[t.meta, { flexGrow: 1, flexShrink: 1, flexBasis: BAR_WORDS_MIN, minWidth: 0, color: bar.tone === "live" ? c.foregroundMuted : c.foreground }]}>{bar.words}</Text>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 2, marginLeft: "auto" }}>
-      {bar.actions.includes("cancel") && <IconButton icon="X" label="Cancel dictation (Esc)" onPress={() => void session.cancel()} theme={theme} compact={compact} tooltip />}
-      {bar.actions.includes("done") && <Button title="Done" icon="Check" kind="primary" compact={compact} onPress={() => void session.stop()} theme={theme} accessibilityLabel="Done: stop and put the text in" />}
-      {bar.actions.includes("retry") && <Button title="Retry" icon="RotateCw" compact={compact} onPress={() => void session.retry()} theme={theme} accessibilityLabel="Retry transcribing your saved recording" />}
+      {bar.actions.includes("cancel") && <IconButton icon="X" label={tr("app.dictation.cancel")} onPress={() => void session.cancel()} theme={theme} compact={compact} tooltip />}
+      {bar.actions.includes("done") && <Button title={tr("app.dictation.done")} icon="Check" kind="primary" compact={compact} onPress={() => void session.stop()} theme={theme} accessibilityLabel={tr("app.dictation.doneLabel")} />}
+      {bar.actions.includes("retry") && <Button title={tr("app.dictation.retry")} icon="RotateCw" compact={compact} onPress={() => void session.retry()} theme={theme} accessibilityLabel={tr("app.dictation.retryLabel")} />}
       {bar.actions.includes("download") && (compact
-        ? <IconButton icon="Download" label="Download the recording (.wav)" onPress={() => void session.download()} theme={theme} compact />
-        : <Button title="Download" icon="Download" kind="ghost" onPress={() => void session.download()} theme={theme} accessibilityLabel="Download the recording (.wav)" />)}
-      {bar.actions.includes("dismiss") && <IconButton icon="X" label={view.phase === "failed" ? "Close (the recording stays in Settings → Dictation)" : "Close"} onPress={() => session.dismiss()} theme={theme} compact={compact} tooltip />}
+        ? <IconButton icon="Download" label={tr("app.dictation.downloadLabel")} onPress={() => void session.download()} theme={theme} compact />
+        : <Button title={tr("app.dictation.download")} icon="Download" kind="ghost" onPress={() => void session.download()} theme={theme} accessibilityLabel={tr("app.dictation.downloadLabel")} />)}
+      {bar.actions.includes("dismiss") && <IconButton icon="X" label={tr(view.phase === "failed" ? "app.dictation.closeFailed" : "app.dictation.close")} onPress={() => session.dismiss()} theme={theme} compact={compact} tooltip />}
     </View>
   </View>;
 }

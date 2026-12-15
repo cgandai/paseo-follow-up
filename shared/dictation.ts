@@ -1,3 +1,4 @@
+import { english, type Tr } from "./i18n";
 /**
  * Dictation in an answer field (dictated-text-lands-in-the-field): the host's usePaseoDictation (Paseo's
  * plugin API, when the host has it) turns speech into text, and the text goes into the same field the keyboard
@@ -104,17 +105,17 @@ export function engineRecording(raw: unknown): EngineRecording | null {
 
 /** What the engine bar under a box says and offers, from the session's view (pure, so it's tested without a host). */
 export type EngineBarView = { tone: "live" | "muted" | "warning" | "danger"; clock: string | null; words: string; actions: ("cancel" | "done" | "retry" | "download" | "dismiss")[] };
-export function engineBar(v: { phase: string; text: string; seconds: number; pending: number; saved: boolean; message: string | null }): EngineBarView {
+export function engineBar(v: { phase: string; text: string; seconds: number; pending: number; saved: boolean; message: string | null }, t: Tr = english): EngineBarView {
   if (v.phase === "starting" || v.phase === "recording") {
-    const words = v.message ?? (v.text ? tail(v.text) : v.phase === "starting" ? "Starting the mic…" : "Listening…");
+    const words = v.message ?? (v.text ? tail(v.text) : v.phase === "starting" ? t("app.dictation.startingMic") : t("app.dictation.listening"));
     return { tone: "live", clock: clock(v.seconds), words, actions: ["cancel", "done"] };
   }
   if (v.phase === "transcribing") {
-    const left = v.pending > 1 ? ` · ${v.pending} parts left` : "";
-    return { tone: "muted", clock: null, words: v.saved ? `Still transcribing, your recording is saved${left}` : "Saving your recording…", actions: [] };
+    const words = !v.saved ? t("app.dictation.saving") : v.pending > 1 ? t("app.dictation.stillTranscribingParts", { parts: v.pending }) : t("app.dictation.stillTranscribing");
+    return { tone: "muted", clock: null, words, actions: [] };
   }
-  if (v.phase === "failed") return { tone: "warning", clock: null, words: "Couldn't transcribe. Your recording is saved.", actions: ["retry", "download", "dismiss"] };
-  return { tone: "danger", clock: null, words: v.message ?? "Dictation didn't start.", actions: ["dismiss"] };
+  if (v.phase === "failed") return { tone: "warning", clock: null, words: t("app.dictation.failed"), actions: ["retry", "download", "dismiss"] };
+  return { tone: "danger", clock: null, words: v.message ?? t("app.dictation.didntStart"), actions: ["dismiss"] };
 }
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 /** The end of the live text, so the newest words show in one line. */

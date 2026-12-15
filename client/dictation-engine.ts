@@ -7,6 +7,7 @@
 import { Platform } from "react-native";
 import { ChunkCutter, base64ToBytes, bytesToBase64, floatToPcm16, resampleTo16k } from "../shared/dictation-audio";
 import type { EngineRecording } from "../shared/dictation";
+import { textNow } from "./i18n";
 
 // The tsconfig has no DOM lib: the few browser APIs used here are typed at the call.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -274,7 +275,7 @@ export class EngineSession {
       if (r.recording) this.apply(r.recording);
       if (this.busy) this.startPolling(id);
     } catch (error) {
-      this.set({ phase: "failed", message: `${error instanceof Error ? error.message : String(error)} Your recording is saved.` });
+      this.set({ phase: "failed", message: textNow()("app.dictation.errorSaved", { error: error instanceof Error ? error.message : String(error) }) });
     }
   }
 
@@ -334,7 +335,7 @@ export class EngineSession {
     if (r.state === "cancelled") return;
     if (r.state === "failed" && this.finished) {
       this.stopPolling();
-      this.set({ phase: "failed", text: r.text, message: r.error ?? "The engine couldn't transcribe it." });
+      this.set({ phase: "failed", text: r.text, message: r.error ?? textNow()("app.dictation.engineFailed") });
       return;
     }
     if (r.state === "done" && this.finished && this.view.phase === "transcribing") {
