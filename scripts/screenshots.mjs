@@ -8652,8 +8652,8 @@ async function dictationBoxesShots({ shoot, call, seeded, home }) {
     await call("follow.overseer-start", {});
     await run("assistant-box", sized(async (page, size) => {
       await openHome(page); if (size.width !== 1440) await page.setViewportSize(size);
-      if (size.width < 768) await vis(page.getByRole("button", { name: /^(Assistant|Overseer)/ })).click();
-      return vis(page.getByLabel(/^Reply to (the )?(Assistant|Overseer)/));
+      if (size.width < 768) await vis(page.getByRole("button", { name: /^Assistant/ })).click();
+      return vis(page.getByLabel(/^Reply to (the )?Assistant/));
     }));
     await run("home-ask", sized(async (page, size) => {
       await openHome(page); if (size.width !== 1440) await page.setViewportSize(size);
