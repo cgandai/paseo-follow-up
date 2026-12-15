@@ -24,10 +24,14 @@ your attention instead. The work comes to you, in one place, ranked.
 paseo plugin install npm:paseo-follow-up
 ```
 
+Installing from Paseo's plugin list (`paseo plugin install tomgrin10/follow-up`, or Install on its page) works the same
+way: both get automatic updates, the Beta channel and rollback. The first update Follow-up installs on a plugin-list copy
+switches it to npm, keeping its settings and data, so later versions don't wait for the list's review.
+
 You need Paseo 0.15 or later and Node 22+ on the machine Paseo runs on; a signed-in GitHub CLI (`gh`) there is optional and turns on PR tracking, and a signed-in GitLab CLI (`glab`) does the same for [GitLab merge requests](#gitlab-merge-requests). It works with any agent Paseo runs. Then open
 Follow-up in Paseo's sidebar. A short setup says what Follow-up adds to your agents, chats and pull requests, checks
-GitHub, GitLab and your agents, then asks what it may do on its own, each choice with what it costs. Skip it and the
-defaults apply. Uninstalling removes its hooks; its data folder (`plugin-data/follow-up` in Paseo's home) stays
+GitHub, GitLab and your agents, asks what it may do on its own (each choice with what it costs), lets you pick its rows
+in Paseo's sidebar, and offers to set up Send to Paseo right there. Skip it and the defaults apply. Uninstalling removes its hooks; its data folder (`plugin-data/follow-up` in Paseo's home) stays
 until you delete it.
 
 ## What it does
@@ -202,9 +206,9 @@ loads until a GitLab project or merge request shows up.
 Add the [Send to Paseo](https://chromewebstore.google.com/detail/send-to-paseo/blflbbgkckbabbkoigpocilbkkmfijfg)
 Chrome extension and a pull request on GitHub or Graphite shows the workspace that owns it and what it needs, like
 "Needs you · Merge ready". **Open** jumps to its agent in Paseo, or send that agent an instruction from the same popup.
-Follow-up can also switch Graphite's **Merge when ready** through it, after you confirm in Chrome. Setup's done page points to
-Settings → Chats & display, which sets it up: one click installs the plugin, then add the extension and pair it, and each step
-says whether it's done. This optional setup installs and starts the `send-to-paseo` package from npm, only after you
+Follow-up can also switch Graphite's **Merge when ready** through it, after you confirm in Chrome. Setup has a page for it,
+and Settings → Chats & display has the same: one click installs the plugin, then add the extension and pair it, and each
+step says whether it's done and what's next. This optional setup installs and starts the `send-to-paseo` package from npm, only after you
 click Install or approve an agent's request.
 
 <picture>

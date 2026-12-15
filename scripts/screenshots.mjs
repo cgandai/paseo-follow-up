@@ -24,7 +24,7 @@
 // Paseo CLI 0.15 or later on PATH (some groups need 0.16 or 0.17; harness-slot selects the CLI).
 import { execFile, execFileSync } from "node:child_process";
 import { promisify } from "node:util";
-import { openSync, existsSync } from "node:fs";
+import { openSync, existsSync, readFileSync as readFileNow } from "node:fs";
 import * as fs from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import { createHash } from "node:crypto";
@@ -53,7 +53,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["overview-v4", "question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "not-needed", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "gitlab", "restart", "view-r", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "approvals", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "sidebar-overlap", "read-pill", "chip-clip", "pointer-ask", "split-scroll", "subagents-idle", "prs", "prs-keys", "prs-gitlab", "day-message", "overseer-panel", "overseer-panel-rows", "overseer-setup", "usage-stats", "prs-menu", "prs-markdown", "prs-undo", "prs-reviewers", "prs-sections", "header-button", "prs-facts", "prs-instant", "pr-sheet-detail", "important", "sidebar-locate", "group-alike", "sidebar-rows", "sidebar-rows-empty", "show-wide", "prs-send-fix", "prs-review", "pr-stats-header", "prs-links", "sidebar-mark", "prs-design", "prs-files-tree", "prs-limit"];
+const REVIEW_SHOTS = ["overview-v4", "question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "not-needed", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "gitlab", "restart", "view-r", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "approvals", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "sidebar-overlap", "read-pill", "chip-clip", "pointer-ask", "split-scroll", "subagents-idle", "prs", "prs-keys", "prs-gitlab", "day-message", "overseer-panel", "overseer-panel-rows", "overseer-setup", "usage-stats", "prs-menu", "prs-markdown", "prs-images", "prs-undo", "prs-reviewers", "prs-sections", "header-button", "prs-facts", "prs-instant", "pr-sheet-detail", "important", "sidebar-locate", "group-alike", "sidebar-rows", "sidebar-rows-empty", "show-wide", "prs-send-fix", "prs-review", "pr-stats-header", "prs-links", "sidebar-mark", "prs-design", "prs-files-tree", "prs-limit", "prs-pane-list", "prs-polish", "pane-width", "restack-waiting", "pr-hover", "report-local"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -154,7 +154,7 @@ const needs016 = [
   "working-filter", "phone-sidebar", "sidebar-overlap", "subagents-idle", "config-options", "needs-you-rows", "updates", "tasks-waiting", "question-number", "question-layout", "phone-answer",
   "sidebar-search", "sidebar-filter-key", "question-hover", "attention", "approvals", "done-check", "stale-rows", "activity-filter", "sidebar-locate", "sidebar-rows", "sidebar-rows-empty", "sidebar-mark"
 ];
-const needs017 = ["badges", "spinner-phase", "one-row", "read-pill"];
+const needs017 = ["badges", "spinner-phase", "one-row", "read-pill", "restack-waiting"];
 const minimumMinor = only.some(n => needs017.includes(n)) ? 17
   : only.some(n => needs016.includes(n)) || argv.includes("--sidebar-review") ? 16 : 15;
 if (!paseoAtLeast(paseoVersion, 0, minimumMinor)) fail(`${only.join(", ")} needs the Paseo CLI 0.${minimumMinor}.0 or later on PATH (found ${paseoVersion ?? "none"}); run through harness-slot with a compatible HARNESS_PASEO`);
@@ -182,7 +182,7 @@ globalThis.Date = ShiftedDate;
 // signed host answers from FOLLOW_SHOTS_IMAGES (an invented chart, writePrImages), and a file it lacks goes on to fetch.
 const imageDir = process.env.FOLLOW_SHOTS_IMAGES;
 if (imageDir) { const realFetch = globalThis.fetch; globalThis.fetch = async (input, init) => {
-  try { const u = new URL(String(input && input.url || input)); if (u.hostname === "private-user-images.githubusercontent.com") {
+  try { const u = new URL(String(input && input.url || input)); if (u.hostname === "private-user-images.githubusercontent.com" || u.hostname === "camo.githubusercontent.com") {
     const bytes = fs.readFileSync(require("node:path").join(imageDir, u.pathname.split("/").pop()));
     return new Response(bytes, { status: 200, headers: { "content-type": "image/png" } }); } } catch {}
   return realFetch(input, init); }; }
@@ -315,6 +315,15 @@ function pulls() {
     // one-row only (one-row-per-workspace): a conflict whose repair Auto-send queues behind the main agent's turn.
     ...(only.includes("one-row") ? {
       612: { title: "ACME-602: Sample kite telemetry at the edge", state: "OPEN", author: "dana", conflict: true, reviewers: ["ravi"], checks: [ok("test"), ok("lint")] },
+    } : {}),
+    // restack-waiting only (invariant 463, a-held-send-says-since-when): acme/app's Search filters stack (#41 merges once
+    // Auto-send's baseline has read it, so #42's restack is new) and two PRs that conflict once their baselines read them.
+    ...(only.includes("restack-waiting") ? {
+      41: { repo: "acme/app", title: "Search filters: index the filter fields", state: "OPEN", author: "dana", approved: true, reviewed: ["ravi"], checks: [ok("test"), ok("lint")] },
+      42: { repo: "acme/app", title: "Search filters: filter API", base: "branch-41", state: "OPEN", author: "dana", reviewers: ["ravi"], checks: [ok("test"), ok("lint")] },
+      43: { repo: "acme/app", title: "Search filters: filter chips in the results", base: "branch-42", state: "OPEN", author: "dana", reviewers: ["ravi"], checks: [ok("test"), ok("lint")] },
+      44: { repo: "acme/app", title: "Invoice PDFs in the customer's language", state: "OPEN", author: "dana", reviewers: ["ravi"], checks: [ok("test"), ok("lint")] },
+      45: { repo: "acme/app", title: "Gift cards at checkout", state: "OPEN", author: "dana", reviewers: ["ravi"], checks: [ok("test"), ok("lint")] },
     } : {}),
     // read-pill only (invariant 34): the pinned update's merged PR.
     ...(only.includes("read-pill") ? {
@@ -878,6 +887,16 @@ const RUNNING_NEEDS_STATES = [
  * its PR's conflict behind that turn: before the fix Pinned showed it twice (a Sending row and a Needs-you row). A
  * second, plain workspace is pinned too, so Pinned has a neighbour.
  */
+/**
+ * report-local only (invariants 470 and 471, docs/report-issue.md#reports-to-a-workspace): the workspace Follow-up's
+ * reports go to (idle, so a report's task waits for Send with Auto-send off) and the agent that reports. Invented names.
+ */
+const RL_STATES = [
+  { key: "rl-dest", project: "app", title: "acme-follow-up-fixes", minute: 150, prompt: "Fix the Follow-up bugs that get reported here.", flag: false,
+    steps: [rpc("follow.enroll", { goal: "Fix reported Follow-up bugs" }), msg("Ready. Reported bugs will show up as tasks here.")] },
+  { key: "rl-reporter", project: "web", title: "acme-gust-alerts", minute: 156, prompt: "ACME-618: alert when gusts pass the safe limit.", flag: false,
+    steps: [rpc("follow.enroll", { goal: "ACME-618 Gust alerts" }), bash("pnpm test alerts", "pass 9"), msg("Gust alerts work; thresholds are per kite size.")] },
+];
 const ONE_ROW_STATES = [
   { key: "or-kite", project: "app", title: "acme-kite-telemetry", minute: 150, prompt: "ACME-602: sample kite telemetry at the edge before upload.", waitFor: "running", flag: false,
     steps: [rpc("follow.enroll", { goal: "ACME-602 Edge sampling for kite telemetry" }), rpc("follow.register-pr", { repo: "example/app", number: 612, stack: "Kite telemetry" }),
@@ -885,6 +904,25 @@ const ONE_ROW_STATES = [
       think("Q1 decides the rate; the buffer works either way."), bash("pnpm test telemetry/buffer", "pass 23"), { hold: true }] },
   { key: "or-plain", project: "web", title: "acme-wind-alerts", minute: 156, prompt: "ACME-608: alert when gusts pass the safe limit.", waitFor: "running", flag: false,
     steps: [rpc("follow.enroll", { goal: "ACME-608 Gust alerts" }), think("Thresholds per kite size."), bash("pnpm test alerts", "pass 9"), { hold: true }] },
+];
+
+/**
+ * restack-waiting only (invariant 463, a-held-send-says-since-when): every name and number invented (acme/app #41-#45).
+ * acme-search-filters' main agent works (its turn held open) when #41 merges, so #42's restack waits for that turn
+ * (the muted Waiting badge). With Repairs at once at 1, acme-invoices' conflict fix goes out and its agent keeps working
+ * on it, so acme-gift-cards' conflict fix waits for a free turn (the amber badge).
+ */
+const RESTACK_WAIT_STATES = [
+  { key: "rw-stack", project: "app", title: "acme-search-filters", minute: 150, prompt: "ACME-701: filter search results by brand, price and rating.", waitFor: "running", flag: false,
+    steps: [rpc("follow.enroll", { goal: "ACME-701 Search filters" }),
+      rpc("follow.register-pr", { repo: "acme/app", number: 41, stack: "Search filters" }),
+      rpc("follow.register-pr", { repo: "acme/app", number: 42, stack: "Search filters", parentNumber: 41 }),
+      rpc("follow.register-pr", { repo: "acme/app", number: 43, stack: "Search filters", parentNumber: 42 }),
+      think("Chips next: one per active filter, tap to clear."), bash("pnpm test search/chips", "pass 14"), { hold: true }] },
+  { key: "rw-holder", project: "app", title: "acme-invoices", minute: 152, prompt: "ACME-705: send invoice PDFs in the customer's language.", flag: false,
+    steps: [rpc("follow.enroll", { goal: "ACME-705 Localized invoice PDFs" }), rpc("follow.register-pr", { repo: "acme/app", number: 44, stack: "Invoice PDFs" }), msg("Opened acme/app#44.")] },
+  { key: "rw-conflict", project: "app", title: "acme-gift-cards", minute: 154, prompt: "ACME-709: accept gift cards at checkout.", flag: false,
+    steps: [rpc("follow.enroll", { goal: "ACME-709 Gift cards at checkout" }), rpc("follow.register-pr", { repo: "acme/app", number: 45, stack: "Gift cards" }), msg("Opened acme/app#45.")] },
 ];
 
 /**
@@ -2371,6 +2409,19 @@ const REVIEW_MODE_STATES = [
       msg("Opened example/app#246; checks are running.")] },
 ];
 
+/** pr-hover only (invariants 461, 462): a question naming one PR the Pull requests page lists (#2210) and one it doesn't (#2299). */
+const PH_STATES = [
+  { key: "ph-import", title: "CSV import cleanup", minute: 181, prompt: "Clean up the CSV import paths before the webhook work lands.", flag: false,
+    steps: [rpc("follow.enroll", { goal: "One CSV import path" }),
+      rpc("follow.ask-question", { title: "Wait for the webhook retries?", question: "https://github.com/example/app/pull/2210 changes the delivery queue this cleanup touches, and https://github.com/example/app/pull/2299 drops the old importer. Rebase on both, or go first?", options: [{ letter: "A", label: "Wait and rebase on both" }, { letter: "B", label: "Go first" }], recommend: "A" }),
+      msg("Two open PRs touch the same code; one question for you.")] },
+  // The workspace that owns #2210 waits on a question: the Pull requests pane names it beside Open workspace.
+  { key: "ph-retries", title: "Webhook retry window", minute: 182, prompt: "Retry failed webhook deliveries with backoff.", flag: false,
+    steps: [rpc("follow.enroll", { goal: "Webhook retries with backoff" }), rpc("follow.register-pr", { repo: "example/app", number: 2210, stack: "Webhook retries" }),
+      rpc("follow.ask-question", { title: "Retry for 24 or 72 hours?", question: "Failed deliveries retry with backoff. Stop after 24 hours, or keep going for 72?" }),
+      msg("Opened example/app#2210; one question on the retry window.")] },
+];
+
 /** own-repos only (own-repos-are-opt-in): a PR in a repository under the developer's GitHub login, beside an org's. */
 const OWN_REPOS_STATES = [
   { key: "or-notes", title: "Notes search", minute: 184, prompt: "Add full-text search to the notes app.", flag: false,
@@ -2588,14 +2639,15 @@ async function seed({ call, home }) {
     }
   }
   // review-mode: someone reviews example/app, so its PR without reviewers asks for them.
-  if (only.includes("review-mode") || only.includes("pr-link")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "ravi", name: "Ravi" }] });
+  if (only.includes("review-mode") || only.includes("pr-link") || only.includes("pr-hover")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "ravi", name: "Ravi" }] });
   // reviewers-click: Ravi and Mina review example/app, so each PR's row reads "Add reviewers to #N: Ravi and Mina".
   if (only.includes("group-alike")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "alice", name: "alice" }, { login: "bob", name: "bob" }] });
   if (only.includes("reviewers-click")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "ravi", name: "Ravi" }, { login: "mina", name: "Mina" }] });
-  const specs = [...(only.includes("sidebar-rows-empty") ? SR_EMPTY_STATES : []), ...WORKSPACES.filter(w => !only.includes("sidebar-rows-empty")).filter(w => !only.includes("pr-now") || ["audit", "billing"].includes(w.key)).filter(w => !(argv.includes("--rename-fixup-review") || only.includes("local-titles")) || ["audit", "billing"].includes(w.key)), ...(only.includes("needs-you-states") || only.includes("panel-folds") || only.includes("tasks-view") || only.includes("not-needed") || only.includes("own-answer") || only.includes("optimistic-answers") || (only.includes("keyboard-room") || only.includes("enter-send")) || only.includes("more-context") || only.includes("dismiss") || only.includes("instant-remove") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") || only.includes("tasks-waiting") || PASTE_LIKE(only) ? NEEDS_YOU_STATES : []), ...(only.includes("done-brief") ? DONE_BRIEF : []), ...(only.includes("replied-open") ? RO_STATES : []), ...(only.includes("closed-settled") ? CLOSED_SETTLED_STATES : []), ...(only.includes("pick-notes") || only.includes("optimistic-answers") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") ? PICK_NOTES : []), ...(only.includes("review-mode") || only.includes("pr-link") ? REVIEW_MODE_STATES : []), ...(only.includes("sending") ? SENDING_STATES : []), ...(only.includes("merge-click") || only.includes("dismiss") || only.includes("instant-remove") ? MERGE_CLICK_STATES : []), ...(only.includes("reviewers-click") ? REVIEWERS_CLICK_STATES : []), ...(only.includes("pr-scale") ? PR_SCALE_STATES : []), ...(only.includes("batch-churn") ? BATCH_CHURN_STATES : []), ...(only.includes("scheduled-tasks") ? SCHEDULED_STATES : []), ...(only.includes("paged-lists") ? PAGED_STATES : []), ...(only.includes("now-line") || only.includes("spinner-phase") ? NOW_LINE_STATES : []), ...(only.includes("peek") ? PEEK_STATES : []), ...(only.includes("steps-md") ? STEPS_MD_STATES : []), ...(only.includes("chat-images") ? CHAT_IMG_STATES : []), ...(only.includes("chat-section") ? RS_STATES : []), ...(only.includes("pr-now") ? PR_NOW_STATES : []), ...(only.includes("question-links") ? QL_STATES : []), ...(only.includes("chip-clip") ? CC_STATES : []), ...(only.includes("pointer-ask") ? PTR_STATES : []), ...(only.includes("split-scroll") ? SPLIT_STATES : []), ...(only.includes("progress") ? PROGRESS_STATES : []), ...(only.includes("question-block") ? QB_STATES : []), ...(only.includes("needs-you-chips") ? NYC_STATES : []), ...(only.includes("question-hover") ? [...NYC_STATES, ...QH_STATES] : []), ...(only.includes("cards") ? CARD_STATES : only.includes("instant-remove") || only.includes("feature-switches") ? CARD_STATES.slice(0, 1) : []), ...(only.includes("agent-card") ? AC_STATES : []), ...(only.includes("md-list") ? MD_LIST_STATES : []), ...(only.includes("who-merges") ? WHO_MERGES_STATES : []), ...(only.includes("prs-send-fix") ? SF_STATES : []), ...(only.includes("gitlab") || only.includes("prs-gitlab") ? GL_STATES : []), ...(only.includes("view-r") ? R_STATES : []), ...(only.includes("overview-v4") ? [...V4_STATES, R_STATES[0]] : []), ...(only.includes("view-r-resources") && !only.includes("view-r") ? [R_STATES[0]] : []), ...(only.includes("view-r-panel") ? RP_STATES : []), ...(only.includes("subagents-idle") ? SI_STATES : []), ...((only.includes("running-needs") || only.includes("working-filter")) ? RUNNING_NEEDS_STATES : []), ...(only.includes("one-row") ? ONE_ROW_STATES : []), ...(only.includes("read-pill") ? READ_PILL_STATES : []), ...(only.includes("needs-you-rows") ? [R_STATES[0], ...NEEDS_YOU_ROWS_STATES] : []), ...(only.includes("person-part") ? PERSON_PART_STATES : []), ...(only.includes("group-alike") ? GROUP_ALIKE_STATES : []), ...(only.includes("question-number") ? QN_STATES : []), ...(only.includes("question-layout") ? QL_LAYOUT_STATES : []), ...(only.includes("phone-answer") ? PA_STATES : []), ...(only.includes("task-ask") ? TASK_ASK_STATES : []), ...(only.includes("own-repos") ? [...REVIEW_MODE_STATES, ...OWN_REPOS_STATES] : []), ...(only.includes("attention") ? ATTENTION_STATES : []), ...(only.includes("approvals") ? APPROVAL_STATES : []), ...(only.includes("done-check") ? DONE_CHECK_STATES : []), ...(only.includes("stale-rows") ? STALE_ROWS_STATES : []), ...(argv.includes("--report-sheet-review") && !argv.includes("--report-sheet-before") ? REPORT_STATES : []), ...(only.includes("updates") ? [...UPDATES_STATES, ...UPDATES_SCENARIOS, ...UPDATES_VOLUME] : [])];
+  const specs = [...(only.includes("sidebar-rows-empty") ? SR_EMPTY_STATES : []), ...WORKSPACES.filter(w => !only.includes("sidebar-rows-empty")).filter(w => !only.includes("pr-now") || ["audit", "billing"].includes(w.key)).filter(w => !(argv.includes("--rename-fixup-review") || only.includes("local-titles")) || ["audit", "billing"].includes(w.key)), ...(only.includes("needs-you-states") || only.includes("panel-folds") || only.includes("tasks-view") || only.includes("not-needed") || only.includes("own-answer") || only.includes("optimistic-answers") || (only.includes("keyboard-room") || only.includes("enter-send")) || only.includes("more-context") || only.includes("dismiss") || only.includes("instant-remove") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") || only.includes("tasks-waiting") || PASTE_LIKE(only) ? NEEDS_YOU_STATES : []), ...(only.includes("done-brief") ? DONE_BRIEF : []), ...(only.includes("replied-open") ? RO_STATES : []), ...(only.includes("closed-settled") ? CLOSED_SETTLED_STATES : []), ...(only.includes("pick-notes") || only.includes("optimistic-answers") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") ? PICK_NOTES : []), ...(only.includes("review-mode") || only.includes("pr-link") || only.includes("pr-hover") ? REVIEW_MODE_STATES : []), ...(only.includes("pr-hover") ? PH_STATES : []), ...(only.includes("sending") ? SENDING_STATES : []), ...(only.includes("merge-click") || only.includes("dismiss") || only.includes("instant-remove") ? MERGE_CLICK_STATES : []), ...(only.includes("reviewers-click") ? REVIEWERS_CLICK_STATES : []), ...(only.includes("pr-scale") ? PR_SCALE_STATES : []), ...(only.includes("batch-churn") ? BATCH_CHURN_STATES : []), ...(only.includes("scheduled-tasks") ? SCHEDULED_STATES : []), ...(only.includes("paged-lists") ? PAGED_STATES : []), ...(only.includes("now-line") || only.includes("spinner-phase") ? NOW_LINE_STATES : []), ...(only.includes("peek") ? PEEK_STATES : []), ...(only.includes("steps-md") ? STEPS_MD_STATES : []), ...(only.includes("chat-images") ? CHAT_IMG_STATES : []), ...(only.includes("chat-section") ? RS_STATES : []), ...(only.includes("pr-now") ? PR_NOW_STATES : []), ...(only.includes("question-links") ? QL_STATES : []), ...(only.includes("chip-clip") ? CC_STATES : []), ...(only.includes("pointer-ask") ? PTR_STATES : []), ...(only.includes("split-scroll") ? SPLIT_STATES : []), ...(only.includes("progress") ? PROGRESS_STATES : []), ...(only.includes("question-block") ? QB_STATES : []), ...(only.includes("needs-you-chips") ? NYC_STATES : []), ...(only.includes("question-hover") ? [...NYC_STATES, ...QH_STATES] : []), ...(only.includes("cards") ? CARD_STATES : only.includes("instant-remove") || only.includes("feature-switches") ? CARD_STATES.slice(0, 1) : []), ...(only.includes("agent-card") ? AC_STATES : []), ...(only.includes("md-list") ? MD_LIST_STATES : []), ...(only.includes("who-merges") ? WHO_MERGES_STATES : []), ...(only.includes("prs-send-fix") ? SF_STATES : []), ...(only.includes("gitlab") || only.includes("prs-gitlab") ? GL_STATES : []), ...(only.includes("view-r") ? R_STATES : []), ...(only.includes("overview-v4") ? [...V4_STATES, R_STATES[0]] : []), ...(only.includes("view-r-resources") && !only.includes("view-r") ? [R_STATES[0]] : []), ...(only.includes("view-r-panel") ? RP_STATES : []), ...(only.includes("subagents-idle") ? SI_STATES : []), ...((only.includes("running-needs") || only.includes("working-filter")) ? RUNNING_NEEDS_STATES : []), ...(only.includes("one-row") ? ONE_ROW_STATES : []), ...(only.includes("report-local") ? RL_STATES : []), ...(only.includes("restack-waiting") ? RESTACK_WAIT_STATES : []), ...(only.includes("read-pill") ? READ_PILL_STATES : []), ...(only.includes("needs-you-rows") ? [R_STATES[0], ...NEEDS_YOU_ROWS_STATES] : []), ...(only.includes("person-part") ? PERSON_PART_STATES : []), ...(only.includes("group-alike") ? GROUP_ALIKE_STATES : []), ...(only.includes("question-number") ? QN_STATES : []), ...(only.includes("question-layout") ? QL_LAYOUT_STATES : []), ...(only.includes("phone-answer") ? PA_STATES : []), ...(only.includes("task-ask") ? TASK_ASK_STATES : []), ...(only.includes("own-repos") ? [...REVIEW_MODE_STATES, ...OWN_REPOS_STATES] : []), ...(only.includes("attention") ? ATTENTION_STATES : []), ...(only.includes("approvals") ? APPROVAL_STATES : []), ...(only.includes("done-check") ? DONE_CHECK_STATES : []), ...(only.includes("stale-rows") ? STALE_ROWS_STATES : []), ...(argv.includes("--report-sheet-review") && !argv.includes("--report-sheet-before") ? REPORT_STATES : []), ...(only.includes("updates") ? [...UPDATES_STATES, ...UPDATES_SCENARIOS, ...UPDATES_VOLUME] : [])];
   // running-needs draws its five rows alone.
   if ((only.includes("running-needs") || only.includes("working-filter"))) specs.splice(0, specs.length, ...specs.filter(w => RUNNING_NEEDS_STATES.includes(w)));
   if (only.includes("one-row")) specs.splice(0, specs.length, ...specs.filter(w => ONE_ROW_STATES.includes(w)));
+  if (only.includes("restack-waiting")) specs.splice(0, specs.length, ...specs.filter(w => RESTACK_WAIT_STATES.includes(w)));
   if (only.includes("read-pill")) specs.splice(0, specs.length, ...specs.filter(w => READ_PILL_STATES.includes(w)));
   // needs-you-rows too: its own workspaces only.
   // (and view-r's packed workspace, first: its minute is the earliest)
@@ -2603,6 +2655,7 @@ async function seed({ call, home }) {
   // attention too: its own workspaces only.
   if (only.includes("attention")) specs.splice(0, specs.length, ...specs.filter(w => ATTENTION_STATES.includes(w)));
   if (only.includes("approvals")) specs.splice(0, specs.length, ...specs.filter(w => APPROVAL_STATES.includes(w)));
+  if (only.includes("report-local")) specs.splice(0, specs.length, ...RL_STATES);
   // prs-gitlab only: a GitLab-only host (no gh), so only the GitLab workspaces; a GitHub PR would never read.
   if (only.includes("prs-gitlab") && PRS_GL === "only") specs.splice(0, specs.length, ...specs.filter(w => GL_STATES.includes(w)));
   // activity-filter: its own aged workspaces only, oldest first.
@@ -2618,7 +2671,7 @@ async function seed({ call, home }) {
   if ((only.includes("keyboard-room") || only.includes("enter-send"))) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing", "ny-lone"].includes(w.key)));
   if (only.includes("needs-you-chips")) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing"].includes(w.key) || NYC_STATES.includes(w)));
   if (only.includes("overseer-pane")) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing"].includes(w.key)));
-  if (only.includes("day-message") || only.includes("overseer-panel") || only.includes("overseer-panel-rows") || only.includes("overseer-setup")) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing", "email"].includes(w.key)));
+  if (only.includes("day-message") || only.includes("overseer-panel") || only.includes("overseer-panel-rows") || only.includes("overseer-setup") || only.includes("pane-width")) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing", "email"].includes(w.key)));
   // Geometry checks need one question, one repair and one permission row, not the full README inventory.
   // optimistic-answers needs one lone question and one chat card; the clock only moves forward (pn-one sits before the last needs-you states).
   if (only.includes("optimistic-answers")) specs.splice(0, specs.length, ...specs.filter(w => !NEEDS_YOU_STATES.includes(w) && !PICK_NOTES.includes(w) || ["ny-lone", "pn-one"].includes(w.key)));
@@ -3222,6 +3275,8 @@ async function openSettingsAt(page, category, vp = page.viewportSize()) {
 }
 /** The sidebar shot's window: every group of the fixture fits, down to Quiet, and the chat beside it lays out whole. */
 const SIDEBAR = { width: 960, height: 1060 };
+/** Setup's sizes (Tom's screens, up to 2560): a phone, the side panel's 860, 1440, 1920 and 2560. */
+const SETUP_SIZES = [["phone", PHONE], ["panel", { width: 860, height: 1000 }], ["1440", DESKTOP], ["1920", { width: 1920, height: 1080 }], ["2560", { width: 2560, height: 1440 }]];
 /**
  * The phone detail pane scrolls under a dock pinned to the bottom. Where the dock's top edge cuts a bordered block (an
  * option card, a button), the shot shows a sliver of it above the dock. Scroll the pane just enough that the cut block
@@ -4812,7 +4867,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
     if (name === "pr-sheet") await shoot("pr-sheet", DESKTOP, "dark", async page => {
       await openChat(page, "Billing retries", billing.prompt);
       await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
-      await page.getByRole("button", { name: /^Pull request 142: / }).first().click();
+      await page.getByRole("button", { name: /^Pull request #?142: / }).first().click();
       await page.getByText("Pull request #142").first().waitFor();
       await page.getByText(/check.*failed.*test/i).first().waitFor();
     });
@@ -4947,6 +5002,51 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
         await page.waitForFunction(() => [...document.images].every(i => i.complete), null, { timeout: 30000 });
       };
       await shoot("whats-new", DESKTOP, "dark", sheet(false), { seen: WHATS_NEW_FROM });
+      // Review evidence for "See all N changes" (rc.5): the newest version's curated notes end in the button (folded),
+      // and a press opens the full list in place, by area, one page at a time (opened). Panel width (860), phone, 1440.
+      if (argv.includes("--whats-new-full")) {
+        const seeAll = page => page.getByRole("button", { name: /^See all \d+ changes?$/ }).filter({ visible: true }).first();
+        const toEl = async (locator, offset) => locator.evaluate((el, off) => {
+          const scroller = el.closest("[data-follow-up-notes-scroll]");
+          if (!scroller) { el.scrollIntoView({ block: "center" }); return; }
+          scroller.scrollTop += el.getBoundingClientRect().top - scroller.getBoundingClientRect().top - off;
+        }, offset);
+        /** The phone's way in: Settings → General → Release notes, See all (as pendingAt, with no update out). */
+        const phoneNotes = async page => {
+          await page.setViewportSize(PHONE);
+          await page.goto(`${ORIGIN}/settings/hosts/${SERVER_ID}/plugins/follow-up/projects`);
+          const more = page.getByRole("button", { name: "See all" }).filter({ visible: true }).first();
+          const general = page.getByText("General", { exact: true }).filter({ visible: true }).last();
+          await more.or(general).first().waitFor({ state: "visible" });
+          if (!(await more.isVisible())) await general.click();
+          await more.click();
+          await header(WHATS_NEW_TO)(page).waitFor();
+          await page.waitForFunction(() => [...document.images].every(i => i.complete), null, { timeout: 30000 });
+        };
+        const full = (phone, open, size) => async page => {
+          await (phone ? phoneNotes(page) : sheet(false)(page));
+          // openHome lays Home out at the desktop size and What's new opens there; the panel's width and the phone's are set after
+          // (at 390 wide on Paseo 0.21 the sheet no longer opens by itself, as --whats-new-all's whats-new-phone shows).
+          if (size) { await page.setViewportSize(size); await page.waitForTimeout(500); }
+          const button = seeAll(page);
+          await button.waitFor({ state: "attached", timeout: 15000 });
+          // Folded: the button with the curated notes above it. Opened: the same spot, now the list's first rows.
+          await toEl(button, open ? 140 : 260);
+          if (open) {
+            await button.click();
+            await page.getByText(/^1–\d+ of \d+$/).first().waitFor({ state: "attached", timeout: 15000 });
+          }
+          await page.waitForTimeout(300);
+        };
+        const PANEL_W = { width: 860, height: 900 };
+        for (const [scheme, sfx] of [["dark", ""], ["light", "-light"]]) {
+          for (const [open, st] of [[false, "folded"], [true, "open"]]) {
+            await shoot(`whats-new-full-${st}-1440${sfx}`, DESKTOP, scheme, full(false, open), { seen: WHATS_NEW_FROM });
+            await shoot(`whats-new-full-${st}-panel${sfx}`, PANEL_W, scheme, full(false, open, PANEL_W), { seen: WHATS_NEW_FROM });
+            await shoot(`whats-new-full-${st}-phone${sfx}`, DESKTOP, scheme, full(true, open), { seen: WHATS_NEW_FROM });
+          }
+        }
+      }
       // Review evidence for the sheet itself (not README images): light and dark, desktop and the phone's bottom sheet;
       // the update case, an older version a scroll down, the end, and the Installed pill under an update that's out.
       if (argv.includes("--whats-new-all")) {
@@ -5091,8 +5191,11 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("prs-send-fix")) await prsSendFixShots({ shoot });
   if (only.includes("prs-reviewers")) await prsReviewersShots({ shoot, call });
   if (only.includes("prs-markdown")) await prsMarkdownShots({ shoot, call });
+  if (only.includes("prs-images")) await prsImagesShots({ shoot, call });
   if (only.includes("prs-links")) await prsLinksShots({ shoot, call });
   if (only.includes("prs-design")) await prsDesignShots({ shoot, call });
+  if (only.includes("prs-pane-list")) await prsPaneListShots({ shoot, call });
+  if (only.includes("prs-polish")) await prsPolishShots({ shoot, call });
   if (only.includes("prs-facts")) await prsFactsShots({ shoot, call });
   if (only.includes("prs-instant")) await prsInstantShots({ shoot, call, cli, out });
   if (only.includes("prs-review")) await prsReviewShots({ shoot, call });
@@ -5100,6 +5203,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("running-needs")) await runningNeedsShots({ shoot, call, seeded, home });
   if (only.includes("working-filter")) await workingFilterShots({ shoot, seeded });
   if (only.includes("one-row")) await oneRowShots({ shoot, call, seeded });
+  if (only.includes("restack-waiting")) await restackWaitingShots({ shoot, call, seeded, home });
   if (only.includes("read-pill")) await readPillShots({ shoot, call, seeded });
   if (only.includes("needs-you-rows")) await needsYouRowsShots({ shoot, call, seeded, home });
   if (only.includes("attention")) await attentionShots({ shoot, call, seeded });
@@ -5116,6 +5220,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("question-number")) await qnShots({ shoot, call, seeded, home, cli });
   if (only.includes("deploy-check")) await deployCheckShots({ shoot, call });
   if (only.includes("pr-link")) await prLinkShots({ shoot, billing });
+  if (only.includes("pr-hover")) await prHoverShots({ shoot, call, cli, out });
   if (only.includes("merge-click")) await mergeClickShots({ shoot, billing });
   if (only.includes("closed-settled")) await closedSettledShots({ shoot });
   if (only.includes("reviewers-click")) await reviewersClickShots({ shoot });
@@ -5435,6 +5540,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("feature-switches")) await featureSwitchShots({ shoot, call, seeded });
   if (only.includes("switches")) await switchesShots({ shoot, call, seeded, home });
   if (only.includes("config-options")) await configOptionShots({ shoot, call, seeded });
+  if (only.includes("report-local")) await reportLocalShots({ shoot, call, seeded, cli });
   if (only.includes("agent-card")) await agentCardShots({ shoot, call, seeded, restart: async () => {
     // A daemon restart closes every agent: each card then reads its agent asleep, from what was saved.
     daemon.kill("SIGTERM");
@@ -5483,6 +5589,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("overseer-pane")) await overseerPaneShots({ shoot, call, home });
   if (only.includes("day-message")) await dayMessageShots({ shoot, call, home });
   if (only.includes("overseer-panel") || only.includes("overseer-panel-rows")) await overseerPanelShots({ shoot, call, home, rowsOnly: !only.includes("overseer-panel") });
+  if (only.includes("pane-width")) await overseerPanelShots({ shoot, call, home, paneWidth: { out } });
   if (only.includes("overseer-setup")) await overseerSetupShots({ shoot, call, home });
   if (only.includes("search-wrap")) await searchWrapShots({ shoot, out });
   if (only.includes("strip-wrap")) await stripWrapShots({ shoot, out });
@@ -6461,7 +6568,7 @@ async function prStatsSettingsShots({ shoot, call, home }) {
 async function pagedListShots({ shoot }) {
   const spec = PAGED_STATES[0];
   const TALL = { width: DESKTOP.width, height: 1300 };
-  const activity = page => page.getByRole("button", { name: /^Show Show all \d+$/ }).filter({ visible: true }).first();
+  const activity = page => page.getByRole("button", { name: /^Show all \d+$/ }).filter({ visible: true }).first();
   const check = async (page, vp, label) => {
     const body = await page.evaluate(() => document.body.innerText);
     const bad = body.match(/Too big|expected array|Invalid input|Something went wrong/i);
@@ -7656,6 +7763,146 @@ async function prLinkShots({ shoot, billing }) {
     });
     await shoot(`pl-${r.key}-home-phone-${theme}`, PHONE, theme, async page => { await openHome(page); await page.setViewportSize(PHONE); await openHomeRow(page, r.title); await settle(page); });
   }
+}
+
+/**
+ * pr-hover (invariants 461, 462): a PR link's preview on hover (a Needs-you card's Open pull request, Home's row chip,
+ * a question's PR urls), its long description scrolled, text selected in it, flipped above a link near the bottom, the
+ * phone's long-press sheet; then a press opening the PR's page (listed and unlisted), timed from the click to the first
+ * paint and to the loaded description, cold and warm. Sizes: panel, phone, 1440, 1920, 2560; light and dark. Writes
+ * pr-hover.json (each shot's preview box, overflow, and the timings).
+ */
+async function prHoverShots({ shoot, call, out }) {
+  const results = [];
+  // The capture moves the pointer away and blurs focus before its picture; a preview needs both kept.
+  const shot = (n, vp, t, d) => shoot(n, vp, t, async page => { page.keepPointer = true; page.keepFocus = true; await d(page); }, { noWide: true });
+  const view = await call("follow.pr-inbox", { fresh: true, wait: true });
+  for (const p of view.prs ?? []) await call("follow.pr-seen", { key: `${p.repo}#${p.number}`, updatedAt: p.updatedAt });
+  const audit = REVIEW_MODE_STATES[0], imp = PH_STATES[0];
+  const visible = l => l.filter({ visible: true }).first();
+  const preview = page => visible(page.locator('[data-follow-pr-preview]'));
+  const facts = async (page, shot) => {
+    const box = await preview(page).boundingBox().catch(() => null);
+    const vw = page.viewportSize();
+    const r = await page.evaluate(() => ({ overflow: document.documentElement.scrollWidth > window.innerWidth, err: /Couldn't read|Something went wrong/.test(document.body.innerText) }));
+    const inside = !!box && box.x >= 0 && box.y >= 0 && box.x + box.width <= vw.width + 1 && box.y + box.height <= vw.height + 1;
+    results.push({ shot, box, inside, ...r, ok: !!box && inside && !r.overflow && !r.err });
+  };
+  // Off the link first, a beat for the pane to settle, then onto it (a second try if a re-render ate the first enter).
+  const hover = async (page, link) => { await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur()); for (let i = 0; i < 4; i++) { await page.mouse.move(2, 2); await page.waitForTimeout(700); if (!await link.scrollIntoViewIfNeeded().then(() => link.hover()).then(() => true, () => false)) continue; if (await preview(page).waitFor({ timeout: 4000 }).then(() => true, () => false)) break; } await preview(page).waitFor({ timeout: 2000 }); await page.getByText(/^(A short change|Moves the|Webhook deliveries)/).filter({ visible: true }).first().waitFor({ timeout: 30_000 }).catch(() => {}); await page.waitForTimeout(500); };
+  const cardLink = page => visible(page.getByRole("link", { name: "Open pull request #246" }));
+  const homeAudit = async (page, vp) => { await page.setViewportSize(vp); await openHome(page); const row = await homeRow(page, `${audit.title}. Add reviewers`); await row.getByText(audit.title, { exact: true }).first().click(); await cardLink(page).waitFor({ timeout: 60_000 }); };
+  const panelAudit = async (page, vp) => { await page.setViewportSize(vp); await openChat(page, audit.title, audit.prompt); await page.getByRole("button", { name: "Follow-up", exact: true }).last().click(); await cardLink(page).waitFor({ timeout: 60_000 }); };
+  const SIZES = [["1440", { width: 1440, height: 900 }], ["1920", { width: 1920, height: 1080 }], ["2560", { width: 2560, height: 1440 }]];
+  for (const theme of ["light", "dark"]) {
+    // Needs you card's link: Home's detail pane at each desktop size, the workspace panel, and the phone's sheet.
+    for (const [label, vp] of SIZES) await shot(`ph-card-${label}-${theme}`, vp, theme, async page => { await homeAudit(page, vp); await hover(page, cardLink(page)); await facts(page, `ph-card-${label}-${theme}`);
+      results.at(-1).align = await preview(page).evaluate(root => { const el = [...root.querySelectorAll("*")].find(n => n.childElementCount === 0 && /^3 passed$/.test(n.textContent ?? "")); const out = []; for (let n = el; n; n = n.parentElement) out.push(`${n.tagName}${n.getAttribute("role") ? `[${n.getAttribute("role")}]` : ""}:${getComputedStyle(n).textAlign}:${n.style.textAlign || "-"}`); return out.slice(0, 30); }).catch(e => String(e));
+      // A fact's value sits beside its label: the browser centres a <button>'s text outside the app root (pr-link.tsx resetButtons).
+      results.at(-1).ok &&= Array.isArray(results.at(-1).align) && /^SPAN:start/.test(results.at(-1).align[0] ?? ""); });
+    await shot(`ph-card-panel-${theme}`, { width: 1280, height: 900 }, theme, async page => { await panelAudit(page, { width: 1280, height: 900 }); await hover(page, cardLink(page)); await facts(page, `ph-card-panel-${theme}`); });
+    // Home's row: the PR chip on the list row.
+    await shot(`ph-row-1440-${theme}`, SIZES[0][1], theme, async page => {
+      await page.setViewportSize(SIZES[0][1]); await openHome(page);
+      // Webhook signing's review row carries its PR's link chip, "Open #170" (shared/row-chips.ts openpr).
+      const chip = visible(page.getByText("Open #170", { exact: true }));
+      await chip.waitFor({ timeout: 60_000 }); await hover(page, chip); await facts(page, `ph-row-1440-${theme}`);
+    });
+    // A question's PR url (listed #2210, long description): scrolled inside, then a line selected.
+    const qLink = (page, n) => visible(page.locator(`a[href="https://github.com/example/app/pull/${n}"]`));
+    const homeImport = async (page, vp) => { await page.setViewportSize(vp); await openHome(page); await openHomeRow(page, imp.title); await qLink(page, 2210).waitFor({ timeout: 60_000 }); };
+    await shot(`ph-scrolled-1440-${theme}`, SIZES[0][1], theme, async page => {
+      await homeImport(page, SIZES[0][1]); await hover(page, qLink(page, 2210));
+      const box = await preview(page).boundingBox(); await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.7); await page.mouse.wheel(0, 600); await page.waitForTimeout(600);
+      await facts(page, `ph-scrolled-1440-${theme}`);
+      results.at(-1).scrolled = await preview(page).evaluate(el => [...el.querySelectorAll("*")].some(n => n.scrollTop > 0));
+    });
+    await shot(`ph-selected-1440-${theme}`, SIZES[0][1], theme, async page => {
+      await homeImport(page, SIZES[0][1]); await hover(page, qLink(page, 2210));
+      const line = visible(preview(page).getByText(/^Webhook deliveries that fail/));
+      const b = await line.boundingBox(); await page.mouse.move(b.x + 2, b.y + b.height / 2); await page.mouse.down(); await page.mouse.move(b.x + Math.min(b.width, 360), b.y + b.height / 2, { steps: 8 }); await page.mouse.up(); await page.waitForTimeout(400);
+      await facts(page, `ph-selected-1440-${theme}`);
+      results.at(-1).selection = await page.evaluate(() => String(window.getSelection())); results.at(-1).ok &&= results.at(-1).selection.length > 10;
+    });
+    // Flipped: the link near the window's bottom edge, so the preview opens above it.
+    await shot(`ph-flipped-1440-${theme}`, { width: 1440, height: 640 }, theme, async page => {
+      await homeImport(page, { width: 1440, height: 640 });
+      const link = qLink(page, 2299);
+      // No scroll: at 640 high the question's second link sits ~170 px above the edge, less than the preview needs below.
+      await page.waitForTimeout(300); await hover(page, link); await page.waitForTimeout(700);
+      await facts(page, `ph-flipped-1440-${theme}`);
+      const lb = await link.boundingBox(), pb = await preview(page).boundingBox(); results.at(-1).above = !!pb && !!lb && pb.y + pb.height <= lb.y + 1;
+    });
+    // Phone: a long press opens the preview as a sheet.
+    await shoot(`ph-sheet-phone-${theme}`, PHONE, theme, async page => {
+      page.keepPointer = true; page.keepFocus = true;
+      await homeImport(page, PHONE); await page.waitForTimeout(600);
+      const link = qLink(page, 2299); await link.scrollIntoViewIfNeeded(); const b = await link.boundingBox();
+      // A held touch (the phone browser has no hover): touchstart, 800 ms, touchend.
+      const cdp = await page.context().newCDPSession(page);
+      const at = [{ x: Math.round(b.x + Math.min(40, b.width / 2)), y: Math.round(b.y + b.height / 2) }];
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at }); await page.waitForTimeout(800);
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await page.getByText("Drop the legacy CSV importer").filter({ visible: true }).first().waitFor({ timeout: 15_000 }); await page.waitForTimeout(1500);
+      results.push({ shot: `ph-sheet-phone-${theme}`, ok: await page.getByText("Pull request #2299", { exact: true }).filter({ visible: true }).count() > 0 });
+    }, { noWide: true, mobile: true });
+  }
+  // The PR's workspace waits on a question: the pane's line beside Open workspace, and a press opens it on Home.
+  const retries = PH_STATES[1];
+  const prsAt = key => `${ORIGIN.replace(/\/$/, "")}/h/${SERVER_ID}/plugin/follow-up/surface/prs?param.item=${encodeURIComponent(key)}&param.n=${Date.now()}`;
+  const waitingLine = page => visible(page.getByRole("link", { name: /^Waiting on you\. Question: Failed deliveries retry with backoff/ }));
+  const openWaiting = async (page, vp) => {
+    await page.setViewportSize(vp); await openHome(page); await homeRow(page, retries.title);
+    await page.goto(prsAt("example/app#2210")); await waitingLine(page).waitFor({ timeout: 60_000 }); await page.waitForTimeout(800);
+  };
+  for (const theme of ["light", "dark"]) for (const [label, vp] of [["1440", SIZES[0][1]], ["2560", SIZES[2][1]], ["phone", PHONE]]) {
+    await shot(`ph-waiting-${label}-${theme}`, vp, theme, async page => {
+      await openWaiting(page, vp);
+      const line = await waitingLine(page).boundingBox(), ws = await visible(page.getByRole("button", { name: "Open workspace" })).boundingBox().catch(() => null);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+      results.push({ shot: `ph-waiting-${label}-${theme}`, line, ws, ok: !!line && !overflow });
+    });
+  }
+  await shot("ph-waiting-opened-1440-light", SIZES[0][1], "light", async page => {
+    await openWaiting(page, SIZES[0][1]); await waitingLine(page).click();
+    const ok = await visible(page.getByText("Failed deliveries retry with backoff.", { exact: false })).waitFor({ timeout: 20_000 }).then(() => true, () => false);
+    await page.waitForTimeout(600);
+    results.push({ shot: "ph-waiting-opened-1440-light", ok });
+  });
+  // Click timings (invariant 462): a press on a question's PR url opens its page; first paint is the page's head
+  // (Back), loaded is the description. Cold: a fresh page and a PR whose detail nobody read yet; warm: the same press
+  // again after Back.
+  const timings = [];
+  const time = async (page, n, kind) => {
+    const t0 = Date.now();
+    await qLink(page, n).click();
+    const first = await visible(page.getByRole("button", { name: /^Back/ })).waitFor({ timeout: 20_000 }).then(() => Date.now() - t0, () => null);
+    const fallbackSeen = { v: false };
+    const loaded = await visible(page.getByText(/^(Moves the CSV importer|Webhook deliveries that fail)/)).waitFor({ timeout: 30_000 }).then(() => Date.now() - t0, () => null);
+    timings.push({ pr: n, kind, firstPaintMs: first, loadedMs: loaded, fallbackSeen: fallbackSeen.v });
+  };
+  const qLink = (page, n) => visible(page.locator(`a[href="https://github.com/example/app/pull/${n}"]`));
+  await shot("ph-click-page-1440-light", { width: 1440, height: 900 }, "light", async page => {
+    await page.setViewportSize({ width: 1440, height: 900 }); await openHome(page); await openHomeRow(page, imp.title); await qLink(page, 2299).waitFor({ timeout: 60_000 });
+    await time(page, 2299, "cold, unlisted");
+    await page.waitForTimeout(600);
+    await visible(page.getByRole("button", { name: /^Back/ })).click(); await qLink(page, 2299).waitFor({ timeout: 20_000 });
+    results.push({ shot: "ph-back", ok: await page.getByText(imp.title).filter({ visible: true }).count() > 0 });
+    await time(page, 2299, "warm, unlisted");
+    await page.waitForTimeout(600);
+    await visible(page.getByRole("button", { name: /^Back/ })).click(); await qLink(page, 2210).waitFor({ timeout: 20_000 });
+    await time(page, 2210, "cold, listed");
+    await visible(page.getByRole("button", { name: /^Back/ })).click(); await qLink(page, 2210).waitFor({ timeout: 20_000 });
+    await time(page, 2210, "warm, listed");
+    await page.waitForTimeout(800);
+  });
+  await shot("ph-click-page-phone-dark", PHONE, "dark", async page => {
+    await page.setViewportSize(PHONE); await openHome(page); await openHomeRow(page, imp.title); await qLink(page, 2299).waitFor({ timeout: 60_000 });
+    await qLink(page, 2299).click(); await visible(page.getByText(/^Moves the CSV importer/)).waitFor({ timeout: 30_000 }); await page.waitForTimeout(600);
+  });
+  await fs.writeFile(join(out, "pr-hover.json"), JSON.stringify({ results, timings }, null, 2));
+  const bad = results.filter(r => !r.ok);
+  if (bad.length) console.error(`pr-hover: ${JSON.stringify(bad)}`);
 }
 
 /**
@@ -9947,6 +10194,24 @@ async function sidebarMarkShots({ shoot: shootAny, call, seeded }) {
   // Paseo 0.21's phone drawer folds plugin rows under "Plugins": open it.
   const plugins = async page => { const p = page.getByText("Plugins", { exact: true }).filter({ visible: true }); if (await p.count() && !await page.getByText("Pull requests", { exact: true }).filter({ visible: true }).count()) { await p.first().click({ timeout: 5000, force: true }).catch(() => {}); await page.waitForTimeout(1200); } };
   const SIZES = [["1024", { width: 1024, height: 800 }], ["1440", { width: 1440, height: 900 }], ["2560", { width: 2560, height: 1440 }]];
+  // `--mark-tag notes`: the release notes' sidebar image (follow-up-notes-280-sidebar.png): Paseo's sidebar as a new
+  // install draws it (Paseo's own rows left on), all four of Follow-up's rows, light, 2x, cropped to the sidebar's top.
+  if (tag === "notes") {
+    const vp = SIZES[1][1];
+    await shootAny("sm-notes-sidebar-light", vp, "light", async page => {
+      await page.setViewportSize(vp); await openHome(page); await page.waitForTimeout(2500); await report(page, "notes-light");
+      return page.evaluate(() => {
+        const own = e => [...e.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join("").trim();
+        const find = t => [...document.querySelectorAll("div,span")].filter(e => own(e) === t && e.getBoundingClientRect().width > 0 && e.getBoundingClientRect().left < 400)[0];
+        // The sidebar's width: the widest ancestor of the Pull requests row still narrower than half the window.
+        let el = find("Pull requests"), width = 0;
+        while (el && el.getBoundingClientRect().width < innerWidth / 2) { width = Math.max(width, el.getBoundingClientRect().right); el = el.parentElement; }
+        const head = find("Workspaces").getBoundingClientRect();
+        return { x: 0, y: 0, width: Math.ceil(width), height: Math.ceil(head.bottom + 200) };
+      });
+    }, { ...init, scale: 2 });
+    return;
+  }
   for (const theme of ["light", "dark"]) {
     for (const [w, vp] of SIZES) await shoot(w, vp, theme, async page => { await page.setViewportSize(vp); await paseoRows(page); await openHome(page); await page.waitForTimeout(1500); await report(page, `${w}-${theme}`); });
     await shoot("catchup-1440", SIZES[1][1], theme, async page => { await page.setViewportSize(SIZES[1][1]); await paseoRows(page); await catchUp(page); await report(page, `catchup-1440-${theme}`); });
@@ -10666,6 +10931,169 @@ async function oneRowShots({ shoot: shootAny, call, seeded }) {
       await park(page, size); await rowsOf(page, "home", `or-home-1440-${theme}`);
     });
   }
+}
+
+/**
+ * A held send says since when (`--only restack-waiting`, invariant 463): #41 merges while acme-search-filters' main agent
+ * works, so #42's restack waits for that turn; acme-gift-cards' conflict fix waits for a free turn (Repairs at once at
+ * 1, held by acme-invoices' repair). The daemon's clock is put a few minutes before the browser's (BASE + VIEW), so both
+ * sends are past their settle minute on screen. Then: the workspace view's stack ladder ("Restack waiting since …") as
+ * a tab at 1440, the side panel and a phone; acme-gift-cards' conflict line the same way; and Paseo's own sidebar rows
+ * with the Waiting badge (muted and amber) at 1440 and on a phone; light and dark. Fails when a line or badge is missing.
+ * Needs Paseo 0.17.1+ for the row badge (HARNESS_PASEO=0.16 runs the ~/.local CLI).
+ */
+async function restackWaitingShots({ shoot: shootAny, call, seeded, home }) {
+  const shoot = (name, vp, theme, drive) => shootAny(name, vp, theme, drive, { init: () => { try { localStorage.setItem("@paseo:plugin-execution-approval-bypass", "true"); } catch { /* none */ } } });
+  const ws = key => seeded.workspaces.find(w => w.key === key);
+  const spec = key => RESTACK_WAIT_STATES.find(w => w.key === key);
+  const stack = ws("rw-stack"), holder = ws("rw-holder"), queued = ws("rw-conflict");
+  const record = async w => (await call("follow.list", {})).workspaces.find(x => x.id === w.workspaceId);
+  const fixture = join(home, "gh-fixture.json");
+  const patchPr = async (number, patch) => { const d = JSON.parse(await fs.readFile(fixture, "utf8")); d[number] = { ...d[number], ...patch }; await fs.writeFile(fixture, JSON.stringify(d)); };
+  const stepClock = async ms => { const c = JSON.parse(await fs.readFile(clockFile, "utf8")); await setDaemonClock(Math.round(c.fake + (Date.now() - c.real) * c.rate) + ms); };
+  // Invariant 203: what is there when Auto-send turns on waits for the developer's Send. So each change comes after the
+  // workspace's baseline has read its PR: a new condition Auto-send acts on.
+  const afterBaseline = async (w, number, patch) => {
+    let seen = null;
+    await until(() => `${w.key}'s Auto-send baseline to read #${number} (${JSON.stringify(seen)})`, async () => {
+      await call("follow.refresh", { workspaceId: w.workspaceId });
+      const full = (await call("follow.get", { workspaceId: w.workspaceId })).workspace;
+      seen = full?.autoSendsBaseline ?? null;
+      return !!full?.enable_auto_sends && Array.isArray(seen?.keys) && (seen.prs ?? []).some(k => k.endsWith(`#${number}`));
+    }, { tries: 240, every: 500 });
+    await patchPr(number, patch);
+    await call("follow.refresh", { workspaceId: w.workspaceId });
+  };
+  await setDaemonClock(BASE + VIEW - 12 * 60_000);
+  await call("follow.set-follow-settings", { maxAutoSends: 1 });
+  // acme-invoices' conflict fix goes out on its own and its agent keeps working on it: the one turn is taken.
+  const scriptsFile = join(home, "fixture-scripts.json");
+  const scripts = JSON.parse(await fs.readFile(scriptsFile, "utf8"));
+  scripts[`agent:${holder.agentId}`] = [think("Rebase on main, then keep the invoice template's language switch."), { hold: true }];
+  await fs.writeFile(scriptsFile, JSON.stringify(scripts));
+  await call("follow.inbox-act", { action: "sign_off", agentIds: [holder.agentId, queued.agentId] });
+  await call("follow.control", { workspaceId: holder.workspaceId, enable_auto_sends: true });
+  await afterBaseline(holder, 44, { conflict: true });
+  await until("acme-invoices' repair is queued", async () => { await call("follow.refresh", {}); return (await record(holder))?.batches.some(b => b.state === "pending"); }, { tries: 240, every: 500 });
+  await stepClock(60_000);
+  // Past its settle minute it joins the outbox (automatic), which waits for an idle agent on the crawling clock: step again.
+  await until("acme-invoices' repair is handed to the outbox", async () => { await call("follow.refresh", {}); return (await record(holder))?.batches.some(b => b.automatic); }, { tries: 240, every: 500 });
+  await stepClock(4 * 60_000);
+  let nudges = 0;
+  await until("acme-invoices' repair goes out", async () => { if (++nudges % 20 === 0 && nudges <= 80) await stepClock(30_000); await call("follow.refresh", {}); return (await record(holder))?.batches.some(b => b.state === "sent"); }, { tries: 240, every: 500 });
+  // acme-gift-cards' conflict waits for a free turn (amber).
+  await call("follow.control", { workspaceId: queued.workspaceId, enable_auto_sends: true });
+  await afterBaseline(queued, 45, { conflict: true });
+  await until("acme-gift-cards' conflict fix is queued", async () => { await call("follow.refresh", {}); return (await record(queued))?.batches.some(b => b.state === "pending"); }, { tries: 240, every: 500 });
+  await stepClock(70_000);
+  await until("acme-gift-cards waits for a free turn", async () => { await call("follow.refresh", {}); return (await record(queued))?.sendWait === "limit"; }, { tries: 240, every: 500 });
+  // #41 merges while acme-search-filters' main agent works: #42's restack waits for that turn (muted).
+  await call("follow.control", { workspaceId: stack.workspaceId, enable_auto_sends: true });
+  await afterBaseline(stack, 41, { state: "MERGED", mergedAt: new Date(BASE + VIEW - 6 * 60_000).toISOString() });
+  await until("acme-search-filters' restack queued behind its turn", async () => {
+    await call("follow.refresh", {});
+    const w = await record(stack);
+    return !!w?.batches.some(b => b.state === "pending" && b.tasks.some(t => t.kind === "restack"));
+  }, { tries: 240, every: 500 });
+  // Past the settle minute on the daemon too, so its own Sending answer says since when.
+  await stepClock(2 * 60_000);
+  for (const w of [stack, queued]) {
+    const r = await record(w); const b = r?.batches.find(x => x.state === "pending");
+    log(`restack-waiting: ${w.key} sendWait=${r?.sendWait} batch=${b?.id} created=${b?.createdAt} tasks=${b?.tasks.map(t => t.kind).join(",")}`);
+  }
+  await inboxTicks(null, 1);
+  for (const w of [stack, queued]) log(`restack-waiting: ${w.key} sending ${JSON.stringify((await call("follow.status", { workspaceId: w.workspaceId }).catch(e => ({ error: String(e?.message ?? e) })))?.sending ?? null)}`);
+
+  const PANEL = { width: 1440, height: 1000 };
+  const size = { ...DESKTOP, height: 1000 };
+  const park = async (page, vp) => { page.keepPointer = true; await page.mouse.move(Math.round(vp.width / 2), 6); await page.waitForTimeout(500); };
+  const index = page => page.locator('[data-testid="follow-up-index"]').filter({ visible: true }).first();
+  // What changed, per shot, in CSS pixels of the viewport: rw-boxes.json, for the red boxes on the review copies.
+  const boxes = {};
+  const mark = async (name, el) => { const b = await el.boundingBox().catch(() => null); if (b) (boxes[name] ??= []).push([b.x, b.y, b.width, b.height].map(Math.round)); };
+  const bring = async (page, words, name) => {
+    // In the reader only: the sidebar's Waiting badge says the same words.
+    const el = page.locator('[data-testid="follow-up-reader"]').filter({ visible: true }).first().getByText(words).filter({ visible: true }).first();
+    await el.waitFor({ timeout: 90_000 });
+    await el.evaluate(e => e.scrollIntoView({ block: "center" })).catch(() => {});
+    await page.waitForTimeout(400);
+    log(`restack-waiting: "${(await el.innerText()).replace(/\s+/g, " ").slice(0, 200)}"`);
+    await mark(name, el);
+  };
+  const noSideways = async (page, name) => { if (await page.evaluate(() => document.documentElement.scrollWidth) > page.viewportSize().width) throw new Error(`${name} scrolls sideways`); };
+  // The stack's (or PR's) ladder in the workspace view: its index entry opens it.
+  // The stack's entry ("Stack Search filters, …") or All pull requests sits in the index's Pull requests fold.
+  const openLadder = async (page, entry) => {
+    await index(page).waitFor({ timeout: 60_000 });
+    const btn = index(page).getByRole("button", { name: entry }).filter({ visible: true }).first();
+    if (!await btn.waitFor({ timeout: 5000 }).then(() => true, () => false)) {
+      const fold = index(page).getByRole("button", { name: /^Pull requests\b/i }).filter({ visible: true }).first();
+      if (await fold.count()) { await fold.click(); await page.waitForTimeout(800); }
+    }
+    if (await btn.waitFor({ timeout: 15_000 }).then(() => true, () => false)) await btn.click();
+    else {
+      const labels = await index(page).getByRole("button").evaluateAll(els => els.map(el => el.getAttribute("aria-label") ?? el.textContent ?? "").slice(0, 30)).catch(() => []);
+      throw new Error(`no index entry ${entry}; index: ${labels.join(" | ")}`);
+    }
+    await page.waitForTimeout(1200);
+  };
+  const views = [
+    ["stack", spec("rw-stack"), /^Stack Search filters,|^All pull requests, in the reader$/, /^Restack waiting since \d\d:\d\d/],
+    ["conflict", spec("rw-conflict"), /^All .*, in the reader$|^See all /, /^Conflict fix waiting since \d\d:\d\d/],
+  ];
+  await actPlanned(call, stack.agentId, "set_display", { values: { enable_workspace_view_beta: true } });
+  for (const theme of ["light", "dark"]) for (const [what, s, entry, words] of views) {
+    await shoot(`rw-${what}-tab-1440-${theme}`, size, theme, async page => {
+      await page.setViewportSize(size); await openChat(page, s.title, s.prompt);
+      await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+      await page.locator('[data-testid="follow-up-view-tab"]').filter({ visible: true }).first().waitFor({ timeout: 60_000 });
+      await openLadder(page, entry); await park(page, size); await bring(page, words, `rw-${what}-tab-1440-${theme}`); await noSideways(page, `rw-${what}-tab-1440-${theme}`);
+    });
+    await shoot(`rw-${what}-panel-${theme}`, PANEL, theme, async page => {
+      await page.setViewportSize(PANEL); await openChat(page, s.title, s.prompt);
+      await page.keyboard.press("Control+k"); await page.keyboard.type("Follow-up: open in the side panel");
+      await page.getByText("Follow-up: open in the side panel").first().waitFor(); await page.keyboard.press("Enter");
+      await page.locator('[data-testid="follow-up-view-panel"]').filter({ visible: true }).first().waitFor({ timeout: 60_000 });
+      await openLadder(page, entry); await park(page, PANEL); await bring(page, words, `rw-${what}-panel-${theme}`);
+    });
+    await shoot(`rw-${what}-phone-${theme}`, PHONE, theme, async page => {
+      await openHome(page); await page.setViewportSize(PHONE);
+      await (await homeRow(page, s.title, { timeout: 60_000 })).click();
+      await page.locator('[data-testid="follow-up-view-home"], [data-testid="follow-up-index"]').filter({ visible: true }).first().waitFor({ timeout: 60_000 });
+      await openLadder(page, entry); await bring(page, words, `rw-${what}-phone-${theme}`); await noSideways(page, `rw-${what}-phone-${theme}`);
+    });
+  }
+  // Paseo's own sidebar (its default view) with Follow-up's Waiting badge on both rows.
+  const badges = async (page, name) => {
+    const found = [];
+    for (const [title, words] of [[spec("rw-stack").title, /Restack waiting since \d\d:\d\d/], [spec("rw-conflict").title, /Conflict fix waiting since \d\d:\d\d/]]) {
+      const el = page.getByText(words).filter({ visible: true }).first();
+      await el.waitFor({ timeout: 60_000 }).catch(() => { throw new Error(`${name}: no Waiting badge on ${title}`); });
+      found.push(`${title}: ${await el.innerText()}`);
+      await mark(name, el);
+    }
+    log(`restack-waiting: ${name} badges ${found.join(" | ")}`);
+  };
+  for (const theme of ["light", "dark"]) {
+    await shoot(`rw-sidebar-1440-${theme}`, size, theme, async page => {
+      await page.setViewportSize(size); await openChat(page, spec("rw-holder").title, spec("rw-holder").prompt);
+      await badges(page, `rw-sidebar-1440-${theme}`); await park(page, size);
+    });
+    await shoot(`rw-sidebar-phone-${theme}`, PHONE, theme, async page => {
+      await openHome(page); await page.setViewportSize(PHONE);
+      // Paseo's phone header: press the top-left button (Back, then the menu glyph) until the drawer shows the rows.
+      // Home names the workspaces too; only the drawer's rows carry the badge.
+      const row = page.getByText(/^Restack waiting since \d\d:\d\d$/).filter({ visible: true }).first();
+      for (let i = 0; i < 3 && !await row.isVisible().catch(() => false); i++) {
+        const lead = await page.evaluate(() => [...document.querySelectorAll('[role="button"], button')].map(b => ({ b, r: b.getBoundingClientRect() })).filter(({ r }) => r.width && r.top < 100 && r.left < 120)
+          .map(({ r }) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 }))[0] ?? null);
+        if (!lead) break;
+        await page.mouse.click(lead.x, lead.y); await page.waitForTimeout(1200);
+      }
+      await badges(page, `rw-sidebar-phone-${theme}`);
+    });
+  }
+  await fs.writeFile(join(out, "rw-boxes.json"), JSON.stringify(boxes, null, 2));
 }
 
 /**
@@ -11474,6 +11902,205 @@ async function configOptionShots({ shoot, call, seeded }) {
     }
   }
   await set(ON);
+}
+/**
+ * Reports to a workspace (`--only report-local`, invariants 470 and 471, docs/report-issue.md#reports-to-a-workspace),
+ * light and dark. Settings → General → Developer on GitHub issues, on a workspace and on one no longer followed (1440
+ * and 390x844); a report the reporting agent's `report_issue` delivers (`follow.agent-act`, as the agent tool runs it)
+ * arriving as the destination's "Private bug report: …" task, with its message waiting for Send (Auto-send off), in the
+ * side panel beside the chat, on a phone and on Home at 1440; the agent's tool result in its chat and the delivered
+ * toast at 1440. Fails on sideways scroll.
+ */
+async function reportLocalShots({ shoot: shootAny, call, seeded, cli }) {
+  const shoot = (name, vp, theme, drive) => shootAny(name, vp, theme, drive, { init: () => { try { localStorage.setItem("@paseo:plugin-execution-approval-bypass", "true"); } catch { /* none */ } } });
+  const dest = seeded.workspaces.find(w => w.key === "rl-dest"); const destSpec = RL_STATES[0];
+  const reporter = seeded.workspaces.find(w => w.key === "rl-reporter"); const repSpec = RL_STATES[1];
+  const TITLE = "Snooze resets after a reload";
+  const TASK = `Private bug report: ${TITLE}`;
+  // The delivery's `where` is the workspace's bare title (the toast reads "Sent to acme-follow-up-fixes: …").
+  const WHERE = destSpec.title;
+  // Red boxes on the changed words (screenshot-highlight): each shot records where its words are drawn, in the PNG's
+  // pixels, in report-local-boxes.json; a box is the union of a group's text ranges, padded.
+  const boxesFile = join(out, "report-local-boxes.json");
+  const boxes = JSON.parse(await fs.readFile(boxesFile, "utf8").catch(() => "{}"));
+  const mark = async (name, page, groups) => {
+    const found = await page.evaluate(gs => {
+      const rectOf = needle => {
+        const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        const hits = [];
+        for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+          const i = n.textContent.indexOf(needle);
+          if (i < 0 || !n.parentElement?.getClientRects().length) continue;
+          const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + needle.length);
+          const b = r.getBoundingClientRect();
+          if (b.width && b.bottom > 0 && b.top < innerHeight && b.right > 0 && b.left < innerWidth) hits.push(b);
+        }
+        return hits.at(-1) ?? null;
+      };
+      return gs.map(g => {
+        const rs = g.map(rectOf).filter(Boolean);
+        if (!rs.length) return null;
+        const x = Math.min(...rs.map(r => r.left)), y = Math.min(...rs.map(r => r.top)), x2 = Math.max(...rs.map(r => r.right)), y2 = Math.max(...rs.map(r => r.bottom));
+        return { x, y, w: x2 - x, h: y2 - y };
+      });
+    }, groups);
+    const dpr = await page.evaluate(() => devicePixelRatio);
+    const pad = 6;
+    found.forEach((b, i) => { if (!b) log(`${name}: no "${groups[i].join(" + ")}" on screen`); });
+    boxes[widePass ? `${name}-w${widePass}` : name] = found.filter(Boolean).map(b => [b.x - pad, b.y - pad, b.w + 2 * pad, b.h + 2 * pad].map(v => Math.max(0, Math.round(v * dpr))).join(","));
+    await fs.writeFile(boxesFile, JSON.stringify(boxes, null, 2));
+  };
+  const vis = (page, text, exact = true) => page.getByText(text, { exact }).filter({ visible: true }).first();
+  // Names what runs past the window's right edge, so a failure says whose it is.
+  const noSideways = async (page, name) => {
+    const width = page.viewportSize().width;
+    if (await page.evaluate(() => document.documentElement.scrollWidth) <= width) return;
+    const past = await page.evaluate(w => [...document.querySelectorAll("body *")].map(el => ({ el, r: el.getBoundingClientRect() })).filter(({ r }) => r.right > w + 1 && r.width > 0)
+      .slice(-6).map(({ el, r }) => `${el.tagName.toLowerCase()}${el.getAttribute("data-testid") ? `[${el.getAttribute("data-testid")}]` : ""} right=${Math.round(r.right)} "${(el.textContent ?? "").trim().slice(0, 40)}"`), width);
+    throw new Error(`${name} scrolls sideways: ${past.join(" | ")}`);
+  };
+  const developer = async (page, size, hint) => {
+    await page.setViewportSize(size); await openSettingsAt(page, "general", size);
+    const label = vis(page, "Send Follow-up reports to");
+    await label.waitFor({ timeout: 60_000 });
+    await vis(page, hint, false).waitFor({ timeout: 30_000 });
+    await label.evaluate(el => el.scrollIntoView({ block: "center" }));
+    await page.waitForTimeout(600);
+  };
+  const settings = async (state, hint, marks = []) => {
+    for (const theme of ["light", "dark"]) for (const [device, size] of [["1440", DESKTOP], ["phone", PHONE]]) {
+      const name = `rl-settings-${state}-${device}-${theme}`;
+      await shoot(name, size, theme, async page => { await developer(page, size, hint); await noSideways(page, name); if (marks.length) await mark(name, page, marks); });
+    }
+  };
+  const SENDS = `sends it to ${destSpec.title} as a private task`;
+  const CHIP = "The report includes everything about this workspace, titles and text too.";
+  // 1. Settings → General → Developer: GitHub issues (the default), then the workspace (set as an agent would).
+  await settings("github", "Reports become public issues");
+  await actPlanned(call, reporter.agentId, "set_report_destination", { workspaceId: dest.workspaceId });
+  // Help's Report an issue hint says where reports go; the Developer card beside it names the workspace.
+  await settings("workspace", "Each report becomes a private task", [[SENDS], ["Send Follow-up reports to", "Each report becomes a private task", destSpec.title]]);
+
+  // 2. The reporting agent's report_issue, delivered: its turn calls the tool through follow.agent-act, then shows the
+  // reply in its chat as the provider would.
+  const REPORT = "Report the snooze bug you hit, please.";
+  const fields = { title: TITLE, what_happened: "A workspace snoozed until tomorrow showed in Needs you again after the app reloaded.",
+    steps: ["Snooze acme-gust-alerts until tomorrow", "Reload the app", "Open Home"], expected: "It stays snoozed until tomorrow.", actual: "It is back in Needs you at once.",
+    findings: "workspace_status still lists the snooze with its time, so the client drops it on load." };
+  const scriptsFile = join(home, "fixture-scripts.json");
+  const scripts = JSON.parse(await fs.readFile(scriptsFile, "utf8").catch(() => "{}"));
+  scripts[REPORT] = [rpc("follow.agent-act", { tool: "report_issue", args: { kind: "bug", fields } }),
+    { item: { type: "tool_call", callId: "rl-report-issue", name: "mcp__paseo__follow_report_issue", status: "completed", error: null,
+      detail: { type: "unknown", input: { kind: "bug", fields },
+        // As text, which {{rpc.id}} can fill inside (the label's quotes come escaped).
+        output: JSON.stringify({ delivered: true, destination: "local", where: WHERE, id: "{{rpc.id}}", title: TITLE, repeat: false, next: `Delivered to ${WHERE}. Tell the developer in one line.` }, null, 2) } } },
+    msg(`Reported it: "${TITLE}" is now a private task in ${destSpec.title}.`)];
+  await fs.writeFile(scriptsFile, JSON.stringify(scripts));
+  const reportFile = join(home, "rl-report.txt");
+  await fs.writeFile(reportFile, REPORT);
+  await cli("send", reporter.agentId, "--prompt-file", reportFile, "--no-wait");
+  await until("the report's task in acme-follow-up-fixes", async () => {
+    const w = (await call("follow.get", { workspaceId: dest.workspaceId })).workspace;
+    return !!w?.obligations?.some(o => o.title === TASK && o.report);
+  }, { tries: 240, every: 500 });
+  await inboxTicks(null, 1);
+
+  const panel = async (page, size) => {
+    await page.setViewportSize(DESKTOP); await openChat(page, destSpec.title, destSpec.prompt);
+    await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+    if (size !== DESKTOP) await page.setViewportSize(size);
+    await openTasks(page);
+  };
+  // The task sits in the Agent's tasks fold, closed by default: open it, then bring the task and Needs you into view.
+  const openTasks = async page => {
+    const fold = page.getByRole("button", { name: /^Agent's tasks/ }).filter({ visible: true }).last();
+    await fold.waitFor({ timeout: 60_000 });
+    const task = vis(page, TASK, false);
+    if (!await task.isVisible().catch(() => false)) await fold.click();
+    await task.waitFor({ timeout: 30_000 }); await task.evaluate(el => el.scrollIntoView({ block: "center" }));
+    await page.waitForTimeout(800);
+  };
+  for (const theme of ["light", "dark"]) {
+    await shoot(`rl-task-panel-${theme}`, DESKTOP, theme, async page => { await panel(page, DESKTOP); await noSideways(page, "rl-task-panel"); });
+    // Logged, not failed: after the resize from 1440 a textarea outside the frame (x 776, nothing of this feature) is
+    // still measured past the edge; the frame itself fits.
+    await shoot(`rl-task-phone-${theme}`, PHONE, theme, async page => { await panel(page, PHONE); await noSideways(page, "rl-task-phone").catch(e => log(String(e.message))); });
+    await shoot(`rl-task-home-1440-${theme}`, DESKTOP, theme, async page => {
+      await openHome(page); await openHomeRow(page, destSpec.title);
+      await openTasks(page); await noSideways(page, "rl-task-home");
+    });
+  }
+
+  // 3. The reporting agent's tool result in its chat, opened.
+  for (const theme of ["light", "dark"]) await shoot(`rl-tool-1440-${theme}`, DESKTOP, theme, async page => {
+    await openChat(page, repSpec.title, REPORT);
+    // Paseo groups the call ("Follow report issue"), then the call's own row opens its input and result.
+    const rows = page.getByText("Follow report issue", { exact: true }).filter({ visible: true });
+    await rows.last().waitFor({ timeout: 60_000 }); await rows.last().click();
+    await page.waitForTimeout(500);
+    if (await rows.count() > 1) { await rows.last().click(); await page.waitForTimeout(500); }
+    const result = page.getByText(/"delivered": true/).filter({ visible: true }).first();
+    await result.waitFor({ timeout: 30_000 }).then(() => result.evaluate(el => el.scrollIntoView({ block: "center" })), () => log("rl-tool: the result's words aren't drawn"));
+    await page.waitForTimeout(800); await noSideways(page, "rl-tool");
+    await mark(`rl-tool-1440-${theme}`, page, [[`"where": "${WHERE}"`], [`Delivered to ${WHERE}.`]]);
+  });
+  // The toast a report workspace's delivered outcome shows (reports.json, as report-toast seeds a filed one).
+  const delivered = async () => {
+    const iso = new Date(at(190)).toISOString();
+    await fs.writeFile(join(home, "plugin-data", "follow-up", "reports.json"), JSON.stringify({ reports: [{ id: `shots-rl-${Date.now()}`, kind: "bug", title: `Bug: ${TITLE}`,
+      workspaceId: "ws-shots-report", agentId: "agent-shots-report", subjectId: null, state: "delivered", url: null, where: WHERE,
+      issueTitle: TITLE, reason: null, startedAt: iso, endedAt: iso, archivedAt: iso, seenAt: null }] }, null, 2));
+  };
+  for (const theme of ["light", "dark"]) {
+    const name = `rl-toast-1440-${theme}`;
+    await shoot(`${name}-settled`, DESKTOP, theme, async page => {
+      await delivered(); await openHome(page);
+      await page.getByText(`Sent to ${WHERE}: ${TITLE}`).filter({ visible: true }).first().waitFor({ timeout: 60_000 });
+      await mark(name, page, [[`Sent to ${WHERE}:`]]);
+      // Its own name per wide pass, so the 2000-wide copy never overwrites the 1440 one.
+      await shootAny.now(widePass ? `${name}-w${widePass}` : name, page, theme);
+    });
+    await fs.rm(join(out, `follow-up-${name}-settled.png`), { force: true });
+  }
+
+  // The report sheet with a workspace set (from the reporting workspace's panel, More → Report an issue…): its place
+  // line while editing, then Started (each a real report workspace on the harness daemon, so after every other shot).
+  const sheet = async (page, size) => {
+    await page.setViewportSize(DESKTOP); await openChat(page, repSpec.title, REPORT);
+    await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+    await page.getByRole("button", { name: "More actions for this workspace" }).first().click();
+    await page.getByRole("menuitem", { name: "Report an issue…" }).filter({ visible: true }).first().click();
+    await page.getByLabel("Describe it").last().waitFor({ timeout: 30_000 });
+    if (size !== DESKTOP) await page.setViewportSize(size);
+    await page.getByText(`then ${SENDS}`, { exact: false }).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
+  };
+  const LINE = "The Read pill covers the time on a pinned row at 1024 wide.";
+  // On a phone the sheet is opened at 1440 and the window resized, which leaves the chat's own text box measured past
+  // the edge (as rl-task-phone): logged there, failed at 1440.
+  const sideways = (page, name, size) => size === PHONE ? noSideways(page, name).catch(e => log(String(e.message))) : noSideways(page, name);
+  for (const theme of ["light", "dark"]) for (const [device, size] of [["1440", DESKTOP], ["phone", PHONE]]) {
+    const edit = `rl-sheet-edit-${device}-${theme}`;
+    await shoot(edit, size, theme, async page => {
+      await sheet(page, size); await page.getByLabel("Describe it").last().fill(LINE); await page.waitForTimeout(500);
+      await sideways(page, edit, size); await mark(edit, page, [[`then ${SENDS}.`], [CHIP]]);
+      console.log(edit, "chip", JSON.stringify(await page.evaluate(t => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) { if (!n.textContent.includes(t) || !n.parentElement?.getClientRects().length) continue; const el = n.parentElement, r = document.createRange(); r.selectNodeContents(n); const lines = new Set([...r.getClientRects()].map(b => Math.round(b.top))).size; return { lines, clipped: el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight, text: n.textContent }; } return null; }, CHIP)));
+    });
+  }
+  for (const theme of ["light", "dark"]) for (const [device, size] of [["1440", DESKTOP], ["phone", PHONE]]) {
+    const started = `rl-sheet-started-${device}-${theme}`;
+    await shoot(started, size, theme, async page => {
+      await sheet(page, size); await page.getByLabel("Describe it").last().fill(LINE);
+      await page.getByRole("button", { name: /^Start report/ }).filter({ visible: true }).last().click();
+      const done = page.getByText(`then ${SENDS}. The workspace archives itself`, { exact: false }).or(page.getByText(/^Not sent:/)).filter({ visible: true }).first();
+      await done.waitFor({ timeout: 90_000 });
+      if (/^Not sent:/.test(await done.textContent())) throw new Error(`${started}: ${await done.textContent()}`);
+      await page.waitForTimeout(500); await sideways(page, started, size); await mark(started, page, [[`then ${SENDS}.`]]);
+    });
+  }
+
+  // 1b. The destination no longer followed: the setting says reports go to GitHub.
+  await call("follow.set-follow-settings", { workspace: { workspaceId: dest.workspaceId, follow: false } });
+  await settings("gone", "isn't followed any more");
 }
 /**
  * The reply box's `/` list (`--only slash-commands`, docs/client.md#slash-commands): Home's pane for a workspace, `/`
@@ -12804,6 +13431,28 @@ async function writePrImages(dir) {
   const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 6;
   await fs.mkdir(dir, { recursive: true });
   await fs.writeFile(join(dir, "5c1f0e2a-2205.png"), Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr), chunk("IDAT", zlib.deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]));
+  // prs-images (invariant 443): #2210's invented screenshots, an app's list before and after, a cropped empty state
+  // (a review's) and a phone-shaped one (a thread comment's), drawn as plain shapes.
+  const png = (file, w, h, draw) => {
+    const px = Buffer.alloc(w * h * 4);
+    const fill = (x0, y0, x1, y1, [r, g, b]) => { for (let y = Math.max(0, y0); y < Math.min(h, y1); y++) for (let x = Math.max(0, x0); x < Math.min(w, x1); x++) { const i = (y * w + x) * 4; px[i] = r; px[i + 1] = g; px[i + 2] = b; px[i + 3] = 255; } };
+    draw(fill);
+    const raw = Buffer.alloc((w * 4 + 1) * h);
+    for (let y = 0; y < h; y++) px.copy(raw, y * (w * 4 + 1) + 1, y * w * 4, (y + 1) * w * 4);
+    const hdr = Buffer.alloc(13); hdr.writeUInt32BE(w, 0); hdr.writeUInt32BE(h, 4); hdr[8] = 8; hdr[9] = 6;
+    return fs.writeFile(join(dir, file), Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", hdr), chunk("IDAT", zlib.deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]));
+  };
+  const app = (rows, accent, more) => fill => {
+    fill(0, 0, 1280, 720, [246, 247, 249]); fill(0, 0, 1280, 64, [255, 255, 255]); fill(0, 64, 1280, 66, [227, 229, 232]);
+    fill(32, 22, 52, 42, accent); fill(64, 26, 220, 38, [60, 66, 76]);
+    fill(40, 96, 1240, 680, [255, 255, 255]); fill(64, 124, 360, 144, [40, 44, 52]);
+    for (let i = 0; i < rows; i++) { const y = 180 + i * 44; fill(64, y, 1216, y + 1, [238, 240, 243]); fill(64, y + 14, 300, y + 28, [90, 96, 108]); fill(420, y + 14, 640, y + 28, [160, 166, 176]); fill(1060, y + 10, 1140, y + 32, i % 3 === 2 ? [251, 228, 228] : [227, 244, 234]); }
+    if (more) { fill(64, 636, 1216, 637, [238, 240, 243]); fill(560, 648, 720, 672, accent); }
+  };
+  await png("9001-7e3a1c20-4b6d-4f1e-9a2b-3c4d5e6f2210.png", 1280, 720, app(11, [180, 186, 196], false));
+  await png("after-2210", 1280, 720, app(6, [46, 140, 90], true));
+  await png("9002-8f4b2d31-5c7e-4a2f-8b3c-4d5e6f702210.png", 900, 500, fill => { fill(0, 0, 900, 500, [255, 255, 255]); fill(0, 0, 900, 56, [246, 247, 249]); fill(330, 170, 570, 330, [236, 238, 242]); fill(370, 360, 530, 380, [120, 126, 136]); fill(0, 470, 900, 500, [220, 60, 60]); });
+  await png("9003-9a5c3e42-6d8f-4b3a-9c4d-5e6f70812210.png", 600, 1000, fill => { fill(0, 0, 600, 1000, [246, 247, 249]); fill(0, 0, 600, 90, [255, 255, 255]); for (let i = 0; i < 8; i++) fill(24, 120 + i * 100, 576, 200 + i * 100, [255, 255, 255]); fill(24, 120, 576, 200, [253, 240, 220]); });
 }
 /** prs-markdown (invariant 374): #2205's description holds GitHub's extras, a table, a task list and a <details>. */
 const PRS_MARKDOWN_BODY = [
@@ -12838,17 +13487,64 @@ function prsFacts(number) {
     commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { totalCount: 3, nodes: [run("lint", "COMPLETED", "SUCCESS"), run("test", "COMPLETED", "FAILURE"), run("build", "IN_PROGRESS", null)] } } } }] },
   };
 }
+/**
+ * prs-images (invariant 443): #2210 on a private repository: its description's before/after screenshots under an
+ * appendix (an attachment GitHub signs, and a bucket's image GitHub draws through camo), a review with an image and a
+ * thread comment with one. Ids, hosts and words are invented.
+ */
+const PRS_IMAGES_ON = only.includes("prs-images");
+const IMG_IDS = { before: "7e3a1c20-4b6d-4f1e-9a2b-3c4d5e6f2210", review: "8f4b2d31-5c7e-4a2f-8b3c-4d5e6f702210", thread: "9a5c3e42-6d8f-4b3a-9c4d-5e6f70812210" };
+const IMG_SIGNED = (k, n) => `https://private-user-images.githubusercontent.com/1/${n}-${IMG_IDS[k]}.png?jwt=fixture-signed-${n}`;
+const IMG_BUCKET = "https://storage.acme-shots.test/pr-shots/after-2210.png?Expires=1900000000&Signature=fixture";
+const IMG_CAMO = "https://camo.githubusercontent.com/4f1d2e/after-2210";
+const PRS_IMAGES_BODY = [
+  "Webhook deliveries that fail now retry with backoff, and the delivery list loads a page of 50 at a time.", "",
+  "## Appendix: before and after", "", "### Before", "",
+  `<img width="1280" alt="Delivery list before: every row at once" src="https://github.com/user-attachments/assets/${IMG_IDS.before}">`, "",
+  "### After", "", `![Delivery list after: the first page of 50](${IMG_BUCKET})`, "",
+  "Ran the suite and replayed 40 failed deliveries from staging.",
+].join("\n");
+const PRS_IMAGES_HTML = `<p>Webhook deliveries…</p><h2>Appendix: before and after</h2><h3>Before</h3><p><a href="${IMG_SIGNED("before", 9001)}"><img width="1280" alt="Delivery list before: every row at once" src="${IMG_SIGNED("before", 9001)}"></a></p>`
+  + `<h3>After</h3><p><a href="${IMG_CAMO}"><img src="${IMG_CAMO}" alt="Delivery list after: the first page of 50" data-canonical-src="${IMG_BUCKET.replace(/&/g, "&amp;")}"></a></p><p>Ran the suite…</p>`;
+const prsImagesReview = () => ({ nodes: [{ id: "PRR_shots", body: `The empty state is cut off at the bottom:\n\n![Empty state, cropped at the bottom](https://github.com/user-attachments/assets/${IMG_IDS.review})`,
+  bodyHTML: `<p>The empty state is cut off at the bottom:</p><p><img src="${IMG_SIGNED("review", 9002)}" alt="Empty state, cropped at the bottom"></p>`, state: "COMMENTED", url: "https://github.com/example/app/pull/2210#pullrequestreview-91",
+  submittedAt: new Date(Date.now() - 40 * 60_000).toISOString(), author: { login: "rin-q", name: "Rin Quill" } }] });
+const prsImagesThreads = () => ({ totalCount: 1, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [{ id: "PRRT_shots", isResolved: false, isOutdated: false, path: "web/deliveries/list.tsx", line: 48, viewerCanReply: true, viewerCanResolve: true, viewerCanUnresolve: false,
+  comments: { totalCount: 1, nodes: [{ id: "PRRC_shots", body: `On a phone the first row sits under the header:\n\n![Delivery list on a phone](https://github.com/user-attachments/assets/${IMG_IDS.thread})`,
+    bodyHTML: `<p>On a phone the first row sits under the header:</p><p><img src="${IMG_SIGNED("thread", 9003)}" alt="Delivery list on a phone"></p>`, createdAt: new Date(Date.now() - 30 * 60_000).toISOString(), url: "https://github.com/example/app/pull/2210#discussion_r91", author: { login: "omar-s", name: "Omar Saleh" } }] } }] });
 /** prs only: the pane's description (server/pr-inbox.ts detail), with one image GitHub would sign. */
 function prsDetailReply(number) {
+  if (PRS_IMAGES_ON && number === 2210) {
+    const files = PRS_FILES.get(number) ?? [];
+    return { data: { repository: { pullRequest: { body: PRS_IMAGES_BODY, bodyHTML: PRS_IMAGES_HTML, headRefOid: `7d1e${number}a`, reviewThreads: prsImagesThreads(), submitted: prsImagesReview(), ...prsFacts(number),
+      files: { totalCount: files.length, pageInfo: { hasNextPage: false, endCursor: null }, nodes: files.map(([path, changeType, additions, deletions]) => ({ path, changeType, additions, deletions })) } } } } };
+  }
   const id = `5c1f0e2a-${number}`;
   const body = prsBody(number);
   const html = number === 2210 || number === 2205 ? `<p>…</p><img src="https://private-user-images.githubusercontent.com/1/${id}.png?jwt=fixture-signed" alt="${number === 2210 ? "Delivery log with retries" : "Plan queries per request, before and after"}">` : "<p>A short change.</p>";
   const files = PRS_FILES.get(number) ?? [];
-  return { data: { repository: { pullRequest: { body, bodyHTML: html, headRefOid: `7d1e${number}a`, viewerDidAuthor: number === 142 || undefined, reviewThreads: prsThreads(number), submitted: prsSubmitted(number), ...prsFacts(number),
+  return { data: { repository: { pullRequest: { ...prsRowFields(number), body, bodyHTML: html, headRefOid: `7d1e${number}a`, viewerDidAuthor: number === 142 || undefined, reviewThreads: prsThreads(number), submitted: prsSubmitted(number), ...prsFacts(number),
     files: { totalCount: files.length, pageInfo: { hasNextPage: false, endCursor: null }, nodes: files.map(([path, changeType, additions, deletions]) => ({ path, changeType, additions, deletions })) } } } } };
 }
+/**
+ * The list row a PR's detail read carries (invariant 462): the search's own node, its commits as `rowCommits`; a PR the
+ * page doesn't list (pr-hover's #246 and #2299) gets an invented one on the same shape.
+ */
+const PRS_UNLISTED = { 170: ["Sign outgoing webhook payloads", "kai-dev", "Kai Doe"], 246: ["Export the audit log as CSV", "kai-dev", "Kai Doe"], 2299: ["Drop the legacy CSV importer", "omar-s", "Omar Saleh"] };
+function prsRowFields(number) {
+  const known = PRS_KNOWN.get(`PR_example/app#${number}`);
+  const extra = PRS_UNLISTED[number];
+  const base = known ?? (extra && [...PRS_KNOWN.values()].find(n => n.state === "OPEN"));
+  if (!base) return {};
+  const node = known ? base : { ...base, number, id: `PR_example/app#${number}`, title: extra[0], url: `https://github.com/example/app/pull/${number}`, author: { login: extra[1], name: extra[2] },
+    headRefName: `${extra[1]}/change-${number}`, headRefOid: `7d1e${number}a`, reviewRequests: { nodes: [] }, latestReviews: { nodes: [] }, reviewDecision: "REVIEW_REQUIRED", mergeStateStatus: "BLOCKED", labels: { nodes: [] } };
+  return { ...node, rowCommits: node.commits };
+}
+const PRS_BODY_LONG = (number) => [`Moves the ${number === 246 ? "audit log export" : "CSV importer"} onto the shared job runner.`, "", "## What changes", "",
+  ...Array.from({ length: 14 }, (_, i) => `- Step ${i + 1}: a line that keeps the description long enough to scroll inside the preview.`), "", "## Testing", "", "Ran the suite twice on a copy of staging."].join("\n");
 function prsBody(number) {
   const id = `5c1f0e2a-${number}`;
+  if (PRS_UNLISTED[number] && only.includes("pr-hover")) return PRS_BODY_LONG(number);
   return number === 2205 ? PRS_MARKDOWN_BODY : number === 142 ? PR_SHEET_BODY : number === 2210
     ? `Webhook deliveries that fail now retry with backoff: 1 min, 5 min, then every 30 min for a day.\n\n## What changes\n\n- A failed delivery goes to the retry queue instead of the dead-letter table.\n- The delivery log shows each attempt and its status.\n- \`WEBHOOK_RETRY_MAX\` caps the attempts (default 12).\n\n![Delivery log with retries](https://github.com/user-attachments/assets/${id})\n\n## Testing\n\nRan the suite and replayed 40 failed deliveries from staging.`
     : `A short change. See the commits for details.`;
@@ -13196,11 +13892,13 @@ async function prsImagePng(page) {
 }
 /** prs-review: the sent reviews a PR's read carries (`submitted`): one from a teammate, then whatever Submit sent. */
 function prsSubmitted(number) {
-  const nodes = number === 2210 && only.includes("prs-review") ? [{ id: "PRR_rin", body: "Ran it against the sandbox; the backoff timings match the doc.", state: "COMMENTED", url: "https://github.com/example/app/pull/2210#pullrequestreview-90", submittedAt: new Date(Date.now() - 50 * 60_000).toISOString(), author: { login: "rin-q", name: "Rin Quill" } }] : [];
+  const nodes = (number === 2210 && only.includes("prs-review")) || (number === 2201 && (only.includes("prs-pane-list") || only.includes("prs-polish"))) ? [{ id: "PRR_rin", body: "Ran it against the sandbox; the backoff timings match the doc.", state: "COMMENTED", url: `https://github.com/example/app/pull/${number}#pullrequestreview-90`, submittedAt: new Date(Date.now() - 50 * 60_000).toISOString(), author: { login: "rin-q", name: "Rin Quill" } }] : [];
   for (const [i, r] of PRS_REVIEWS_SENT.entries()) if (String(r.pr) === `PR_${number}`) nodes.push({ id: `PRR_${i + 1}`, body: r.body, state: r.event === "COMMENT" ? "COMMENTED" : r.event === "APPROVE" ? "APPROVED" : "CHANGES_REQUESTED", url: `https://github.com/example/app/pull/${number}#pullrequestreview-${i + 1}`, submittedAt: new Date(Date.now() - 60_000).toISOString(), author: { login: "kai-dev", name: "Kai Doe" } });
   return { nodes };
 }
 function prsHandle({ path, body }) {
+  // prs-images: the fake signed and camo hosts serve writePrImages' files by their last path segment.
+  if (path.startsWith("_signed/") && PRS_IMAGES_ON) { try { return { status: 200, raw: readFileNow(join(root, "pr-images", path.split("/").pop())), type: "image/png" }; } catch { return { status: 404, body: { message: "Not Found" } }; } }
   if (path.startsWith("_signed/") && PRS_IMAGE_PNG) return { status: 200, raw: PRS_IMAGE_PNG, type: "image/png" };
   // A file's patch: the REST files page (invariant 331).
   const files = /^repos\/example\/app\/pulls\/(\d+)\/files\?/.exec(path ?? "");
@@ -13642,6 +14340,61 @@ async function prsKeysShots({ shoot, call }) {
  * writes prs-menu.json.
  */
 /**
+ * prs-images (invariant 443, every-pr-image-shows): #2210's pane on a private repository at 1440, 2560, 860 (a narrow
+ * pane) and 390, light and dark: the description's before/after screenshots under its appendix, then the Conversation
+ * (a review's image and a thread comment's). Checks every image draws from a data URL inside its column, at its own
+ * shape, and no sideways scroll; one shot opens an image in the viewer. Writes prs-images.json.
+ */
+async function prsImagesShots({ shoot, call }) {
+  const results = [];
+  const title = "Retry failed webhook deliveries with backoff";
+  const url = (params = {}) => `${ORIGIN.replace(/\/$/, "")}/h/${SERVER_ID}/plugin/follow-up/surface/prs?${new URLSearchParams({ ...Object.fromEntries(Object.entries(params).map(([k, v]) => [`param.${k}`, v])), "param.n": String(Date.now()) })}`;
+  const visible = l => l.filter({ visible: true }).first();
+  const view = await call("follow.pr-inbox", { fresh: true, wait: true });
+  for (const p of view.prs ?? []) await call("follow.pr-seen", { key: `${p.repo}#${p.number}`, updatedAt: p.updatedAt });
+  const open = async (page, vp, phone) => {
+    await page.setViewportSize(vp); await openHome(page);
+    if (phone) await page.goto(url({ item: "example/app#2210" }));
+    else { await page.goto(url()); await visible(page.getByRole("button", { name: new RegExp(title) })).click(); }
+    await visible(page.getByText("Appendix: before and after")).waitFor({ timeout: 60_000 });
+    await page.waitForFunction(() => [...document.querySelectorAll('[data-testid="follow-up-pr-pane"] img')].filter(i => i.src.startsWith("data:image/") && i.getBoundingClientRect().width > 0).length >= 4, null, { timeout: 15_000 }).catch(() => undefined);
+    await page.waitForTimeout(900);
+  };
+  const state = page => page.evaluate(() => {
+    const pane = [...document.querySelectorAll('[data-testid="follow-up-pr-pane"]')].find(el => el.getBoundingClientRect().width > 0) ?? document.body;
+    const imgs = [...pane.querySelectorAll("img")].filter(i => i.src.startsWith("data:image/") && i.getBoundingClientRect().width > 40);
+    const frames = imgs.map(i => { const f = i.parentElement.getBoundingClientRect(); const col = i.closest('[aria-label="Conversation"]') ?? pane; return { w: Math.round(f.width), h: Math.round(f.height), aspect: +(i.naturalWidth / i.naturalHeight).toFixed(2), shown: +(f.width / f.height).toFixed(2), inside: f.right <= col.getBoundingClientRect().right + 1 }; });
+    return { images: imgs.length, frames, chips: [...pane.querySelectorAll('[aria-label^="Open image"]')].length, overflow: document.documentElement.scrollWidth > window.innerWidth + 1 };
+  });
+  const sizes = [["1440", { width: 1440, height: 900 }], ["2560", { width: 2560, height: 1440 }], ["860", { width: 860, height: 1000 }], ["phone", PHONE]];
+  for (const theme of ["light", "dark"]) {
+    for (const [size, vp] of sizes) {
+      const phone = size === "phone";
+      for (const part of ["description", "conversation"]) {
+        await shoot(`prs-images-${part}-${size}-${theme}`, vp, theme, async page => {
+          await open(page, vp, phone);
+          const anchor = part === "description" ? page.getByText("Appendix: before and after") : page.getByText("The empty state is cut off at the bottom:");
+          await visible(anchor).evaluate(el => el.scrollIntoView({ block: "start" }));
+          await page.waitForTimeout(400);
+          const s = await state(page);
+          results.push({ shot: `prs-images-${part}-${size}-${theme}`, ...s, ok: s.images >= 4 && s.chips === 0 && !s.overflow && s.frames.every(f => f.inside && Math.abs(f.aspect - f.shown) < 0.05)
+            // A wide screenshot uses the reading column, not a thumbnail's width.
+            && (size === "1440" || size === "2560" ? s.frames[0].w >= 480 : s.frames[0].w >= 200) });
+        });
+      }
+    }
+    await shoot(`prs-images-viewer-1440-${theme}`, { width: 1440, height: 900 }, theme, async page => {
+      await open(page, { width: 1440, height: 900 }, false);
+      await visible(page.getByRole("button", { name: /View image: Delivery list after/ })).click();
+      await page.waitForTimeout(700);
+    });
+  }
+  await fs.writeFile(join(out, "prs-images.json"), JSON.stringify(results, null, 2));
+  const bad = results.filter(r => !r.ok);
+  if (bad.length) fail(`prs-images: ${JSON.stringify(bad)}`);
+}
+
+/**
  * prs-markdown (invariant 374, pr-bodies-read-githubs-markdown): #2205's pane, whose description holds a table, a task
  * list and a <details>, at 1440, 2560 and 390, light and dark, with the fold closed and then opened. Checks no raw marks
  * (pipes, delimiter rows, [x], tags), the read-only boxes, the fold's words only once opened, and no sideways scroll;
@@ -13710,6 +14463,78 @@ async function prsMarkdownShots({ shoot, call }) {
  * Following → Pull requests, Stats' on PR statistics, in view. Writes prs-design.json; `--prs-design-before` shoots
  * the same states and checks nothing (the base's renders).
  */
+/**
+ * prs-pane-list (invariants 444, 445): the All card opened with Show all keeps every row when a PR's pane opens (it
+ * folded back to five, and J stopped at the fold), and the pane's jump line counts what Conversation lists.
+ */
+async function prsPaneListShots({ shoot, call }) {
+  const results = [];
+  const url = (params = {}) => `${ORIGIN.replace(/\/$/, "")}/h/${SERVER_ID}/plugin/follow-up/surface/prs?${new URLSearchParams({ ...Object.fromEntries(Object.entries(params).map(([k, v]) => [`param.${k}`, v])), "param.n": String(Date.now()) })}`;
+  const visible = l => l.filter({ visible: true }).first();
+  const view = await call("follow.pr-inbox", { fresh: true, wait: true });
+  for (const p of view.prs ?? []) await call("follow.pr-seen", { key: `${p.repo}#${p.number}`, updatedAt: p.updatedAt });
+  const drawn = page => page.evaluate(() => [...document.querySelectorAll("[data-pr-key]")].filter(el => el.getBoundingClientRect().width > 0).length);
+  const jumps = page => page.evaluate(() => [...document.querySelectorAll('[aria-label="Jump to"] [role="link"]')].filter(el => el.getBoundingClientRect().width > 0).map(el => el.getAttribute("aria-label")));
+  const SIZES = [["1440", { width: 1440, height: 900 }], ["2560", { width: 2560, height: 1440 }], ["phone", PHONE]];
+  for (const theme of ["light", "dark"]) for (const [size, vp] of SIZES) {
+    const phone = size === "phone";
+    if (!phone) await shoot(`prs-pane-list-${size}-${theme}`, vp, theme, async page => {
+      await page.setViewportSize(vp); await openHome(page); await page.goto(url());
+      await visible(page.getByText("All", { exact: true })).waitFor({ timeout: 60_000 }); await page.waitForTimeout(800);
+      await visible(page.getByText("All", { exact: true })).click(); await page.waitForTimeout(800);
+      await visible(page.getByText(/^Show all \d+$/)).click(); await page.waitForTimeout(800);
+      const before = await drawn(page);
+      // Open the eighth row's pane, past the fold of five.
+      const row = page.locator("[data-pr-key]").filter({ visible: true }).nth(7);
+      await row.click({ position: { x: 260, y: 14 } }); await page.locator('[data-testid="follow-up-pr-pane"]').waitFor({ timeout: 30_000 }); await page.waitForTimeout(1500);
+      const after = await drawn(page);
+      await page.keyboard.press("j"); await page.waitForTimeout(800);
+      results.push({ shot: `prs-pane-list-${size}-${theme}`, before, after, ok: after === before });
+    });
+    await shoot(`prs-pane-jumps-${size}-${theme}`, vp, theme, async page => {
+      await page.setViewportSize(vp); await openHome(page); await page.goto(url({ item: "example/app#2201" }));
+      await page.locator('[aria-label="Jump to"]').filter({ visible: true }).first().waitFor({ timeout: 60_000 }); await page.waitForTimeout(1500);
+      const j = await jumps(page);
+      results.push({ shot: `prs-pane-jumps-${size}-${theme}`, jumps: j, ok: !j.some(l => /Conversation, 0$/.test(l ?? "")) });
+    });
+  }
+  console.log("prs-pane-list", JSON.stringify(results));
+}
+
+/**
+ * prs-polish (invariant 447): the pane's sections as tabs (at its top, then scrolled to Conversation with its tab picked,
+ * and a tab hovered), the page's List | Stats and the files' List | Tree, at 1440, 2560, a 860 panel and a phone.
+ */
+async function prsPolishShots({ shoot, call }) {
+  const url = (params = {}) => `${ORIGIN.replace(/\/$/, "")}/h/${SERVER_ID}/plugin/follow-up/surface/prs?${new URLSearchParams({ ...Object.fromEntries(Object.entries(params).map(([k, v]) => [`param.${k}`, v])), "param.n": String(Date.now()) })}`;
+  const view = await call("follow.pr-inbox", { fresh: true, wait: true });
+  for (const p of view.prs ?? []) await call("follow.pr-seen", { key: `${p.repo}#${p.number}`, updatedAt: p.updatedAt });
+  const results = [];
+  const SIZES = [["1440", { width: 1440, height: 900 }], ["2560", { width: 2560, height: 1440 }], ["860", { width: 860, height: 900 }], ["phone", PHONE]];
+  // Before invariant 447 the sections were links on a "Jump to" line; the same shots work on both.
+  const tabs = page => page.locator('[role="tab"], [aria-label="Jump to"] [role="link"]').filter({ hasText: /^(Description|Conversation|Files)/ }).filter({ visible: true });
+  const open = async (page, vp) => {
+    await page.setViewportSize(vp); await openHome(page); await page.goto(url({ item: "example/app#2201" }));
+    await tabs(page).first().waitFor({ timeout: 60_000 }); await page.waitForTimeout(1500);
+  };
+  for (const theme of ["light", "dark"]) for (const [size, vp] of SIZES) {
+    await shoot(`prs-polish-top-${size}-${theme}`, vp, theme, async page => { await open(page, vp); });
+    await shoot(`prs-polish-conversation-${size}-${theme}`, vp, theme, async page => {
+      await open(page, vp); await tabs(page).filter({ hasText: /^Conversation/ }).first().click(); await page.waitForTimeout(1800);
+      const picked = await page.locator('[role="tab"][aria-selected="true"]').filter({ hasText: /^(Description|Conversation|Files)/ }).filter({ visible: true }).allInnerTexts();
+      results.push({ shot: `prs-polish-conversation-${size}-${theme}`, picked, ok: picked.length === 1 && /^Conversation/.test(picked[0]) });
+    });
+    await shoot(`prs-polish-stack-${size}-${theme}`, vp, theme, async page => {
+      await page.setViewportSize(vp); await openHome(page); await page.goto(url({ item: "example/app#2221" }));
+      await page.locator('[aria-label="Stack"]').filter({ visible: true }).first().waitFor({ timeout: 60_000 }); await page.waitForTimeout(1500);
+    });
+    if (size !== "phone") await shoot(`prs-polish-hover-${size}-${theme}`, vp, theme, async page => {
+      await open(page, vp); await tabs(page).filter({ hasText: /^Files/ }).first().hover(); await page.waitForTimeout(500);
+    });
+  }
+  console.log("prs-polish", JSON.stringify(results));
+}
+
 async function prsDesignShots({ shoot, call }) {
   const before = argv.includes("--prs-design-before");
   const results = [];
@@ -14509,6 +15334,11 @@ async function prsUndoShots({ shoot, call }) {
   await fs.writeFile(join(out, "prs-undo.json"), JSON.stringify(results, null, 2));
   const bad = results.filter(r => !r.ok);
   if (bad.length) fail(`prs-undo: ${JSON.stringify(bad)}`);
+}
+/** pr-hover: #2210 as the fake gh reads it for the engine, so a workspace can own it (the pane's waiting line). */
+function prHoverPulls() {
+  const green = ["test", "lint"].map(name => ({ __typename: "CheckRun", name, status: "COMPLETED", conclusion: "SUCCESS" }));
+  return { 2210: { repo: "example/app", title: "Retry failed webhook deliveries with backoff", state: "OPEN", author: "dana-l", reviewers: ["ravi-k"], checks: green } };
 }
 /** prs-send-fix: #2201 as the fake gh reads it for the engine: changes requested, two open threads, green checks. */
 function prsSendFixPulls() {
@@ -16090,7 +16920,7 @@ async function dayMessageShots({ shoot, call, home }) {
  * the reply box pinned. Then the chat card opens it too. Checks: no workspace twice (What's moving leaves out the main
  * task's workspace and every Needs-you one), nothing scrolls sideways. Every string and number is invented.
  */
-async function overseerPanelShots({ shoot, call, home, rowsOnly = false }) {
+async function overseerPanelShots({ shoot, call, home, rowsOnly = false, paneWidth = null }) {
   const visible = l => l.filter({ visible: true }).first();
   const started = await call("follow.overseer-start", {});
   const scripts = JSON.parse(await fs.readFile(join(home, "fixture-scripts.json"), "utf8").catch(() => "{}"));
@@ -16146,6 +16976,7 @@ async function overseerPanelShots({ shoot, call, home, rowsOnly = false }) {
   // A row on the full-width page (`view=overseer`, the day's card) shows its row (invariant 387,
   // a-panel-row-tap-shows-its-row): a desktop click on a main task opens Home with that workspace in the detail pane.
   // 2026-12-10, live QA of 2.8.0-beta.0: the click only set a selection the page never draws, so nothing happened.
+  if (paneWidth) return paneWidthShots({ shoot, page: { check, visible, full }, out: paneWidth.out });
   const auditRow = page => visible(page.getByTestId("follow-up-overseer-panel").getByRole("button", { name: /Audit log export/ }));
   await shoot("overseer-panel-row-before-light", DESKTOP, "light", async page => { await fromCard(page); await check(page, "row-before"); await auditRow(page).hover(); await page.waitForTimeout(400); });
   await shoot("overseer-panel-row-opens-light", DESKTOP, "light", async page => {
@@ -16205,6 +17036,108 @@ async function overseerPanelShots({ shoot, call, home, rowsOnly = false }) {
 }
 
 /**
+ * pane-width (invariant 457, a-split-pane-fits-its-column): every pane in Home's split draws inside its column. At the
+ * side panel's 860 the split is narrower than both panes' minimums, so the detail pane gets ~230 px; nothing in it (the
+ * Overseer's header and Open full, its buttons, a selected workspace's detail) may reach past the pane's right edge, at
+ * 860 and 1440, light and dark, with nothing selected and with a workspace selected. Writes pane-width.json.
+ */
+async function paneWidthShots({ shoot, page: { check, visible }, out }) {
+  const ROW_BLEED = 8;
+  const report = [];
+  const sizes = [["860", { width: 860, height: 1000 }], ["1440", DESKTOP]];
+  // Every element in the pane whose drawn right edge (clipped by any clipping ancestor inside the pane) passes the
+  // pane's own right edge. A horizontal scroller's content is its own business; the scroller itself is checked.
+  // For each column of the split (the list, the pane): every element that reaches past the content box (inside the
+  // padding) of an ancestor in the column, up to the first ancestor that clips it (a clipped child is that ancestor's
+  // business, and the ancestor is checked itself). Absolutely placed views (the divider, menus) and a horizontal
+  // scroller's content are left out.
+  const overflow = page => page.evaluate(bleed => {
+    const split = [...document.querySelectorAll('[data-testid="follow-up-home-split"]')].find(e => e.offsetParent);
+    if (!split) return { missing: true, bad: [] };
+    const cols = [...split.children].filter(e => getComputedStyle(e).position !== "absolute");
+    const bad = [];
+    const widths = cols.map(col => Math.round(col.getBoundingClientRect().width));
+    cols.forEach((col, i) => {
+      const name = i === cols.length - 1 ? "pane" : "list";
+      for (const el of col.querySelectorAll("*")) {
+        const r = el.getBoundingClientRect();
+        if (!r.width || !r.height || getComputedStyle(el).position === "absolute" || getComputedStyle(el).position === "fixed") continue;
+        // A clipping ancestor cuts what shows (an ellipsis, a rail): only the part it lets through counts, and the
+        // ancestor itself is checked on its own turn. Rows bleed their hover fill up to ROW_BLEED into the padding.
+        let limit = Infinity, edge = r.right, skip = false;
+        for (let a = el.parentElement; a; a = a.parentElement) {
+          const cs = getComputedStyle(a);
+          if (cs.position === "absolute" || cs.position === "fixed") { skip = true; break; }
+          if (/auto|scroll/.test(cs.overflowX) && a.scrollWidth > a.clientWidth + 1) { skip = true; break; }
+          const ar = a.getBoundingClientRect();
+          if (cs.overflowX !== "visible" && a !== col) { edge = Math.min(edge, ar.right); break; }
+          limit = Math.min(limit, ar.right - parseFloat(cs.borderRightWidth) - parseFloat(cs.paddingRight));
+          if (a === col) break;
+        }
+        if (getComputedStyle(el).overflowX !== "visible") edge = Math.min(edge, r.right);
+        if (!skip && edge > limit + bleed + 1) bad.push({ col: name, text: (el.getAttribute("aria-label") || el.innerText || `${el.tagName} in ${el.closest("[aria-label]")?.getAttribute("aria-label") ?? "?"}`).replace(/\s+/g, " ").slice(0, 50), by: Math.round(edge - limit) });
+      }
+    });
+    // The outermost offenders only: a child repeats its parent's text and overflow.
+    const out = bad.filter((b, i) => !bad.slice(0, i).some(o => o.col === b.col && o.text.includes(b.text) && o.by >= b.by));
+    // a-button-never-cuts-a-word: a kit button's drawn label (not its off-screen forms) and a whole-or-none caption
+    // are never cut to an ellipsis in either column.
+    const cut = [];
+    cols.forEach((col, i) => {
+      const name = i === cols.length - 1 ? "pane" : "list";
+      for (const holder of col.querySelectorAll('[data-testid="kit-button-slot"], [data-testid="kit-whole-or-none"]')) {
+        if (!holder.getBoundingClientRect().width) continue;
+        for (const el of holder.querySelectorAll("*")) {
+          let hidden = false;
+          for (let a = el; a && a !== holder; a = a.parentElement) { const cs = getComputedStyle(a); if ((cs.position === "absolute" && holder.dataset.testid === "kit-button-slot") || cs.opacity === "0") { hidden = true; break; } }
+          if (hidden || !el.textContent.trim()) continue;
+          // The element that clips (an ellipsis or a line clamp), whether the words sit in it or in a span inside it.
+          const cs = getComputedStyle(el);
+          if (cs.overflowX === "visible" && cs.textOverflow !== "ellipsis") continue;
+          // scrollWidth is whole pixels, and a label a fraction too wide still draws its ellipsis: compare the words'
+          // own laid-out width (a Range over them) with the box too.
+          const range = document.createRange(); range.selectNodeContents(el);
+          const fraction = range.getBoundingClientRect().width - el.getBoundingClientRect().width;
+          if (fraction > 0.25 || el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1) cut.push({ col: name, text: `cut: ${el.textContent.trim().slice(0, 40)}`, by: Math.max(el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight) });
+        }
+      }
+    });
+    // What each kit button drew, for pane-width.json: its words and whether they fit.
+    const slots = [...split.querySelectorAll('[data-testid="kit-button-slot"]')].filter(h => h.getBoundingClientRect().width).map(h => {
+      const words = [...h.querySelectorAll("*")].filter(e => !e.children.length && e.textContent.trim() && !e.closest('[aria-hidden="true"]') && getComputedStyle(e).opacity !== "0").map(e => { const cs = getComputedStyle(e); return { text: e.textContent.trim().slice(0, 30), sw: e.scrollWidth, cw: e.clientWidth, sh: e.scrollHeight, ch: e.clientHeight, ox: cs.overflowX, to: cs.textOverflow, ws: cs.whiteSpace }; });
+      return { slot: Math.round(h.getBoundingClientRect().width), words };
+    });
+    return { list: widths[0], pane: widths[widths.length - 1], bad: [...out.slice(0, 16), ...cut], slots };
+  }, ROW_BLEED);
+  for (const [size, vp] of sizes) for (const theme of ["light", "dark"]) for (const what of ["assistant", "selected"]) {
+    await shoot(`pane-width-${what}-${size}-${theme}`, vp, theme, async page => {
+      // openHome sizes the window to its default; the shot's own size comes after it (as the phone shots do).
+      await openHome(page); await page.setViewportSize(vp); await check(page, `pane-width ${size}`);
+      if (what === "selected") {
+        // Home keeps its selection across a reload, and a click on the selected row opens its chat: click only when
+        // the pane doesn't already show it.
+        const shown = () => page.getByTestId("follow-up-home-split-side").getByText("Billing retries", { exact: true }).filter({ visible: true }).count();
+        await page.waitForTimeout(1500);
+        for (let i = 0; i < 3 && !await shown(); i++) {
+          await page.mouse.move(1, 1);
+          await visible(page.getByTestId("follow-up-home-split").getByRole("button", { name: /^Billing retries/ })).click({ position: { x: 40, y: 12 } });
+          await page.waitForTimeout(2000);
+        }
+        await visible(page.getByTestId("follow-up-home-split-side").getByText("Billing retries", { exact: true })).waitFor({ timeout: 30_000 });
+        await page.waitForTimeout(800);
+      }
+      await page.mouse.move(1, 1);
+      const o = await overflow(page);
+      report.push({ shot: `${what}-${size}-${theme}`, ...o });
+      log(`pane-width ${what} ${size} ${theme}: list ${o.list}px, pane ${o.pane}px, ${o.bad.length ? o.bad.map(b => `${b.col}: ${b.text} +${b.by}`).join(" · ") : "fits"}`);
+    });
+  }
+  await fs.writeFile(join(out, "pane-width.json"), JSON.stringify(report, null, 2));
+  const failed = report.filter(r => r.missing || r.bad.length);
+  if (failed.length) throw new Error(`pane-width: ${failed.length} shot(s) draw past the pane: ${failed.map(r => r.shot).join(", ")}`);
+}
+
+/**
  * overseer-setup (setup by conversation, docs/morning-brief.md#setup-by-conversation): the invite on Home, Settings →
  * Sources' Start setup, then the Overseer's setup turn drawn as cards in its panel (desktop wide and phone, light and
  * dark): what I found and the test reads, the connect card (Apply / Cancel), the sign-in cards (a CLI login's link and
@@ -16214,6 +17147,8 @@ async function overseerPanelShots({ shoot, call, home, rowsOnly = false }) {
 const INVITE_TITLE = "Connect Slack, Linear or your calendar to your day";
 /** shared/source-setup.ts INVITE_KEY (this script imports no TypeScript). */
 const INVITE_KEY = "sources-invite";
+/** A long, invented failure for the setup test card (one unbroken request id included, to check it breaks). */
+const SETUP_TEST_ERROR = "Couldn't read it: acme-chat refused the search: the workspace's search service is still indexing new channels, try again in a few minutes (request_id req_8f2c1a7e9b04d6f35e21c0a9b8d7e6f5a4c3b2a1f0e9d8c7)";
 async function overseerSetupShots({ shoot, call, home }) {
   const visible = l => l.filter({ visible: true }).first();
   const out = v => ({ type: "unknown", output: JSON.stringify(v) });
@@ -16227,6 +17162,9 @@ async function overseerSetupShots({ shoot, call, home }) {
       { server: "acme-wiki", label: "acme-wiki", kind: null, via: "Claude Code", state: "Connected", tone: "ok", tested: null },
     ], github: "Already on: merges and reviews asked of you" }),
     card(2, "source_test", { server: "acme-issues" }, { server: "acme-issues", label: "acme-issues", ok: true, count: 23, noun: "issues", line: "Read 23 issues" }),
+    // A test read that failed with a long reason (invariant 441's card half): the name keeps its width, the reason wraps
+    // under it, clamped, and the whole message is behind Details.
+    card(7, "source_test", { server: "acme-chat" }, { server: "acme-chat", label: "acme-chat", ok: false, line: SETUP_TEST_ERROR, detail: `Command failed: mcpproxy call tool-read --tool-name=acme-chat:search_messages_all --json_args={"keywords":["standup"],"filters":"in:#acme-team"} --reason=Follow-up: setup: one test read --log-level=error -o json\nError: ${SETUP_TEST_ERROR.slice("Couldn't read it: ".length)}` }),
     msg("Linear reads fine. Your calendar isn't set up for Claude Code here, so this adds it for your user:"),
     card(3, "source_connect", { name: "acme-cal", url: "https://cal.acme.example/mcp" }, { dryRun: true, planId: "plan-cal", tool: "source_connect", change: { name: "acme-cal", url: "https://cal.acme.example/mcp" },
       before: { command: "claude mcp add --transport http --scope user acme-cal https://cal.acme.example/mcp", scope: "your user settings, so every project can read it", name: "acme-cal" } }),
@@ -16341,6 +17279,31 @@ async function overseerSetupShots({ shoot, call, home }) {
         if (await scrollsSideways(page)) throw new Error("setup: the panel scrolls sideways");
       });
       await shoot(`overseer-setup-found-${device}-${theme}`, vp, theme, async page => { await open(page, device); await at(page, "What connecting gives you"); });
+      // The test cards: a pass keeps its short line beside the name; a long failure goes under it, clamped, with Details.
+      await shoot(`overseer-setup-test-${device}-${theme}`, vp, theme, async page => {
+        await open(page, device); await at(page, "Tested acme-chat with one read");
+        const p = panel(page);
+        const name = visible(p.getByText("acme-chat", { exact: true }));
+        const nameBox = await name.boundingBox();
+        if (!nameBox || nameBox.width < 50 || nameBox.height > 30) throw new Error(`test card: the name is squeezed (${nameBox ? `${Math.round(nameBox.width)}x${Math.round(nameBox.height)}` : "none"})`);
+        const reason = visible(p.getByText(SETUP_TEST_ERROR, { exact: true }));
+        const rb = await reason.boundingBox();
+        if (!rb || rb.y < nameBox.y + nameBox.height - 2) throw new Error("test card: the failure isn't under the name");
+        if (rb.height > 3 * 20) throw new Error(`test card: the failure runs past three lines (${Math.round(rb.height)} px)`);
+        await visible(p.getByRole("button", { name: "Details" })).waitFor();
+        await visible(p.getByRole("button", { name: "More" })).waitFor();
+        if (await p.getByText(/Command failed/).filter({ visible: true }).count()) throw new Error("test card: the command line shows before Details");
+        await visible(p.getByText("Read 23 issues", { exact: true })).waitFor();
+        if (await scrollsSideways(page)) throw new Error("test card: the panel scrolls sideways");
+      });
+      await shoot(`overseer-setup-test-details-${device}-${theme}`, vp, theme, async page => {
+        await open(page, device); await at(page, "Tested acme-chat with one read");
+        const p = panel(page);
+        await visible(p.getByRole("button", { name: "Details" })).click();
+        const cmd = visible(p.getByText(/^Command failed/));
+        await cmd.waitFor(); await cmd.scrollIntoViewIfNeeded(); await page.waitForTimeout(300);
+        if (await scrollsSideways(page)) throw new Error("test card: Details scrolls sideways");
+      });
       await shoot(`overseer-setup-connect-${device}-${theme}`, vp, theme, async page => {
         await open(page, device); await at(page, "Connect acme-cal");
         await visible(panel(page).getByRole("button", { name: "Apply" })).waitFor();
@@ -17076,9 +18039,9 @@ try {
   }
   await fs.writeFile(join(root, "clock.cjs"), CLOCK_PRELOAD);
   await writePrImages(join(root, "pr-images"));
-  await fs.writeFile(join(home, "gh-fixture.json"), JSON.stringify({ ...pulls(), ...(only.includes("pr-scale") ? prScalePulls() : {}), ...(only.includes("pr-stats-settings") ? { _statsSearch: 1840 } : {}), ...(only.includes("prs-undo") ? prsUndoPulls() : {}), ...(only.includes("prs-send-fix") ? prsSendFixPulls() : {}) }));
+  await fs.writeFile(join(home, "gh-fixture.json"), JSON.stringify({ ...pulls(), ...(only.includes("pr-scale") ? prScalePulls() : {}), ...(only.includes("pr-stats-settings") ? { _statsSearch: 1840 } : {}), ...(only.includes("prs-undo") ? prsUndoPulls() : {}), ...(only.includes("prs-send-fix") ? prsSendFixPulls() : {}), ...(only.includes("pr-hover") ? prHoverPulls() : {}) }));
   if (only.includes("pr-stats-settings")) await seedPrStatsSettings(join(home, "plugin-data", "follow-up"));
-  if (only.includes("pr-stats") || only.includes("pr-stats-header") || only.includes("prs") || only.includes("prs-keys") || only.includes("prs-menu") || only.includes("prs-sections") || only.includes("prs-undo") || only.includes("prs-send-fix") || only.includes("prs-markdown") || only.includes("prs-links") || only.includes("prs-design") || only.includes("prs-facts") || only.includes("prs-review")) await seedPrStats(join(home, "plugin-data", "follow-up"));
+  if (only.includes("pr-stats") || only.includes("pr-stats-header") || only.includes("prs") || only.includes("prs-keys") || only.includes("prs-menu") || only.includes("prs-sections") || only.includes("prs-undo") || only.includes("prs-send-fix") || only.includes("prs-markdown") || only.includes("prs-images") || only.includes("prs-links") || only.includes("prs-design") || only.includes("prs-pane-list") || only.includes("prs-polish") || only.includes("prs-facts") || only.includes("prs-review")) await seedPrStats(join(home, "plugin-data", "follow-up"));
   if (!variant || variant.gh) { await fs.writeFile(join(bin, "gh"), fakeGh(join(home, "gh-fixture.json"))); await fs.chmod(join(bin, "gh"), 0o700); }
   // Stand-ins Paseo finds on PATH (it only checks the binary resolves): never the host's real CLI, and they never run a model.
   for (const id of (variant?.providers ?? []).filter(p => p === "claude" || p === "codex")) { await fs.writeFile(join(bin, id), id === "codex" && variant.codexTrust ? codexHooksStandIn(variant.codexTrust) : `#!/bin/sh\ncase "$1" in --version|-v) echo "${id} 1.0.0 (stand-in)"; exit 0;; esac\nexec cat >/dev/null\n`); await fs.chmod(join(bin, id), 0o700); }
@@ -17092,11 +18055,11 @@ try {
     // The workspace PR sheet reads the PR's detail (invariant 377): pr-sheet and gallery get that read only, and any
     // set below that brings its own handle keeps it.
     ...(only.includes("pr-sheet") || only.includes("gallery") ? { handle: prsDetailOnly, handleGraphql: true } : {}),
-    ...(only.includes("own-repos") ? { owners: ["example", "acme", "dana-dev"], logins: ["dana-dev"] } : {}), ...(only.includes("pr-now") || only.includes("who-merges") || only.includes("view-r") || only.includes("view-r-panel") || only.includes("view-r-resources") || only.includes("needs-you-rows") || only.includes("updates") || only.includes("overview-v4") || only.includes("overseer-setup") ? { owners: ["example", "acme", ...(only.includes("view-r") ? ["octo"] : [])] } : {}), ...(variant?.gh ? { handle: ({ path }) => path === "user" ? { status: 200, body: { login: "alice-example" } } : null } : {}),
+    ...(only.includes("own-repos") ? { owners: ["example", "acme", "dana-dev"], logins: ["dana-dev"] } : {}), ...(only.includes("pr-now") || only.includes("who-merges") || only.includes("view-r") || only.includes("view-r-panel") || only.includes("view-r-resources") || only.includes("needs-you-rows") || only.includes("updates") || only.includes("overview-v4") || only.includes("overseer-setup") || only.includes("restack-waiting") ? { owners: ["example", "acme", ...(only.includes("view-r") ? ["octo"] : [])] } : {}), ...(variant?.gh ? { handle: ({ path }) => path === "user" ? { status: 200, body: { login: "alice-example" } } : null } : {}),
     // overseer-setup: the day's GitHub read (review-requested:@me, as the active account) answers, with nothing asked.
     ...(only.includes("overseer-setup") ? { active: "fixture-example", handle: ({ path }) => path.startsWith("search/issues") ? { status: 200, body: { total_count: 0, items: [] } } : path === "user" ? { status: 200, body: { login: "alice-example" } } : null } : {}),
     ...(only.includes("prs-instant") ? { handle: prsSlowHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}),
-    ...(only.includes("prs") || only.includes("pr-stats-header") || only.includes("prs-keys") || only.includes("prs-menu") || only.includes("prs-sections") || only.includes("prs-undo") || only.includes("prs-send-fix") || only.includes("prs-markdown") || only.includes("prs-links") || only.includes("prs-design") || only.includes("prs-facts") || only.includes("prs-review") || only.includes("prs-reviewers") || only.includes("prs-gitlab") || only.includes("pr-sheet-detail") || only.includes("prs-limit") || only.includes("prs-files-tree") ? { handle: prsHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}) });
+    ...(only.includes("prs") || only.includes("pr-stats-header") || only.includes("prs-keys") || only.includes("prs-menu") || only.includes("prs-sections") || only.includes("prs-undo") || only.includes("prs-send-fix") || only.includes("prs-markdown") || only.includes("prs-images") || only.includes("prs-links") || only.includes("prs-design") || only.includes("prs-pane-list") || only.includes("prs-polish") || only.includes("prs-facts") || only.includes("prs-review") || only.includes("prs-reviewers") || only.includes("prs-gitlab") || only.includes("pr-sheet-detail") || only.includes("prs-limit") || only.includes("prs-files-tree") || only.includes("pr-hover") ? { handle: prsHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}) });
   if (variant?.gh) await fs.writeFile(join(root, "gh-auth"), `#!/bin/sh\n[ "$1" = auth ] && [ "$2" = token ] && echo fixture-token-example && exit 0\nexit 1\n`);
   // No mcpproxy for a stranger: harnessEnv's stub, which exits like a missing tool. overseer-setup: a teammate's host,
   // where mcpproxy isn't installed at all (ENOENT, below), so the agent reader is the host and the invite shows.
@@ -17194,19 +18157,21 @@ try {
     // Under reduced motion (the context's) StepFade shows the page at once, so there is no fade to wait out.
     await page.getByText("Welcome to Follow-up").first().waitFor();
   });
-  // setup-popup (invariant 435): setup's popup on this fresh install, every page: Welcome, Connect, Choose (top and
-  // end), Close and Done (top and end), on a phone (390x844), a narrow window (the side panel's 960), 1440, 1920 and
-  // 2560, light and dark.
+  // setup-popup (invariants 435, 451): setup's popup on this fresh install, every page: Welcome, Connect, Choose (top and
+  // end), In your sidebar, Send to Paseo (not installed here; send-setup shoots its other states), Close and Done (top
+  // and end), on a phone (390x844), a narrow window (the side panel, 860), 1440, 1920 and 2560, light and dark.
   if (only.includes("setup-popup")) {
     // Closed before done: once setup is finished, Set up again closed half way goes back to finished (invariant 244).
-    const frames = [["welcome", null], ["connect", "connect"], ["choose", "choose"], ["choose-end", "choose"], ["closed", "connect"], ["done", "choose"], ["done-end", "choose"]];
-    const sizes = [["phone", PHONE], ["panel", SIDEBAR], ["1440", DESKTOP], ["1920", { width: 1920, height: 1080 }], ["2560", { width: 2560, height: 1440 }]];
+    const frames = [["welcome", null], ["connect", "connect"], ["choose", "choose"], ["choose-end", "choose"], ["sidebar", "sidebar"], ["send", "send"], ["closed", "connect"], ["done", "send"], ["done-end", "send"]];
+    const sizes = SETUP_SIZES;
     const pick = process.env.SETUP_POPUP_SIZES?.split(",");
     const only_frames = process.env.SETUP_POPUP_FRAMES?.split(",");
     for (const [frame, step] of frames.filter(([f]) => !only_frames || only_frames.includes(f))) for (const [device, vp] of sizes.filter(([d]) => !pick || pick.includes(d))) for (const theme of ["light", "dark"]) {
       await shoot(`setup-popup-${frame}-${device}-${theme}`, vp, theme, async page => {
         await call("follow.set-onboarding", { action: "restart" });
         if (step) await call("follow.set-onboarding", { action: "step", step });
+        // The context opens at the 1440 desktop: the panel and wide sizes take theirs before Home loads.
+        if (vp.width >= 768 && vp.width !== DESKTOP.width) await page.setViewportSize(vp);
         await openHome(page, { keepDialogs: true });
         if (vp.width < 768) await page.setViewportSize(vp);
         if (frame === "welcome") await page.getByText("Welcome to Follow-up").first().waitFor();
@@ -17216,20 +18181,22 @@ try {
         // Close: the popup goes away and Home keeps its one Finish setup line.
         if (frame === "closed") { await page.getByLabel("Set up Follow-up").filter({ visible: true }).first().getByRole("button", { name: "Close", exact: true }).click(); await page.getByRole("button", { name: "Finish setup" }).filter({ visible: true }).first().waitFor(); }
         if (frame.startsWith("done")) { await page.getByRole("button", { name: "Finish" }).filter({ visible: true }).click(); await page.getByText("You're set up").first().waitFor(); }
-        if (frame === "done-end") { await page.getByText("More you can turn on").filter({ visible: true }).last().waitFor(); await scrollStepToEnd(page, "Send to Paseo"); }
+        if (frame === "sidebar") { await page.getByLabel("Preview of the sidebar").filter({ visible: true }).first().waitFor(); await page.waitForTimeout(600); }
+        if (frame === "send") { await page.getByText("Not installed", { exact: false }).filter({ visible: true }).first().waitFor({ timeout: 30000 }); await page.waitForTimeout(1200); }
+        if (frame === "done-end") { await page.getByText("More you can turn on").filter({ visible: true }).last().waitFor(); await scrollStepToEnd(page, "Sources"); }
         await page.waitForTimeout(700);
       });
     }
     await call("follow.set-onboarding", { action: "restart" });
   }
-  // sidebar-setup (invariant 289, the-sidebar-step-shows-only-where-it-helps): the done page's "Follow-up as your sidebar".
+  // sidebar-setup (invariants 289, 451): setup's In your sidebar page with "Or make Follow-up the whole sidebar".
   // First its picture, Paseo's Settings → Sidebar with Follow-up picked, cropped to the Sidebar view section at 2x
   // (follow-up-sidebar-setup-<theme>.png, copied to docs/screenshots for the raw URL the step loads). Then the step
   // with Paseo's default sidebar, desktop and 390x844, light and dark (the picture served from the fresh crop), and a
   // check that the group is gone once Follow-up is the sidebar.
   if (only.includes("sidebar-setup")) {
     const { SIDEBAR_SETUP_IMAGE } = await tsImport("../shared/sidebar-setup.ts", import.meta.url);
-    const GROUP = "Follow-up as your sidebar";
+    const GROUP = "Or make Follow-up the whole sidebar";
     const pick = async page => {
       await page.goto(`${ORIGIN}/settings/sidebar`);
       await page.getByText("Default view", { exact: true }).first().click();
@@ -17253,12 +18220,11 @@ try {
     const serve = async page => { for (const theme of ["light", "dark"]) await page.route(SIDEBAR_SETUP_IMAGE[theme], route => route.fulfill({ path: join(out, `follow-up-sidebar-setup-${theme}.png`), contentType: "image/png" })); };
     const inSetup = async (page, vp) => {
       await call("follow.set-onboarding", { action: "restart" });
-      await call("follow.set-onboarding", { action: "step", step: "choose" });
+      await call("follow.set-onboarding", { action: "step", step: "sidebar" });
       await openHome(page, { keepDialogs: true });
       if (vp.width < 768) await page.setViewportSize(vp);
       await page.getByRole("progressbar").first().waitFor();
-      await page.getByRole("button", { name: "Finish" }).filter({ visible: true }).click();
-      await page.getByText("More you can turn on").filter({ visible: true }).first().waitFor();
+      await page.getByText("In your sidebar", { exact: true }).filter({ visible: true }).first().waitFor();
     };
     for (const [device, vp] of [["desktop", DESKTOP], ["phone", PHONE]]) for (const theme of ["light", "dark"]) {
       await shoot(`sidebar-setup-${device}-${theme}`, vp, theme, async page => {
@@ -17266,9 +18232,7 @@ try {
         await inSetup(page, vp);
         const group = page.getByText(GROUP, { exact: true }).filter({ visible: true }).first();
         await group.waitFor({ timeout: 30000 });
-        // The row opens the picture of where to pick it in Paseo.
-        await group.click();
-        await page.getByText("In Paseo, pick it in", { exact: false }).filter({ visible: true }).first().waitFor();
+        await page.getByText("Only Paseo can switch it", { exact: false }).filter({ visible: true }).first().waitFor();
         await page.waitForTimeout(800);
         await group.evaluate(el => el.scrollIntoView({ block: "center" }));
         await page.waitForTimeout(300);
@@ -17282,7 +18246,7 @@ try {
       await pick(page);
       await inSetup(page, DESKTOP);
       await page.getByTestId("plugin-sidebar-view").first().waitFor({ timeout: 60000 });
-      await page.getByText("More you can turn on", { exact: true }).filter({ visible: true }).first().waitFor({ timeout: 30000 });
+      await page.getByText("In your sidebar", { exact: true }).filter({ visible: true }).first().waitFor({ timeout: 30000 });
       if (await page.getByText(GROUP, { exact: true }).filter({ visible: true }).count()) throw new Error("sidebar-setup: the group shows while Follow-up is the sidebar");
       log("sidebar-setup: hidden while Follow-up is the sidebar");
     });
@@ -17297,15 +18261,14 @@ try {
     const words = { absent: "Not installed", unpaired: "Installed. Not paired with Chrome yet", working: "Working: paired with Chrome", off: "Installed, turned off in Paseo" };
     // The card re-renders while it polls: a locator found a moment ago can be detached, so retry the scroll.
     const settle = async (loc, fn) => { for (let i = 0; ; i++) { try { return await fn(loc()); } catch (e) { if (i >= 5 || !/not attached|detached/i.test(String(e))) throw e; await new Promise(r => setTimeout(r, 300)); } } };
-    // Setup's done page lists it under More you can turn on (invariant 260); its row opens the Settings section.
+    // Setup's own Send to Paseo page (invariant 451): the same card, set up in place.
     const inSetup = async (page, vp) => {
       await call("follow.set-onboarding", { action: "restart" });
-      await call("follow.set-onboarding", { action: "step", step: "choose" });
+      await call("follow.set-onboarding", { action: "step", step: "send" });
+      if (vp.width >= 768 && vp.width !== DESKTOP.width) await page.setViewportSize(vp);
       await openHome(page, { keepDialogs: true });
       if (vp.width < 768) await page.setViewportSize(vp);
       await page.getByRole("progressbar").first().waitFor();
-      await page.getByRole("button", { name: "Finish" }).filter({ visible: true }).click();
-      await settle(() => page.getByRole("button", { name: "Send to Paseo" }).filter({ visible: true }).first(), l => l.scrollIntoViewIfNeeded());
     };
     const inSettings = async (page, vp) => {
       // Open at desktop size, then narrow: the phone layout keeps the tab it opened on.
@@ -17315,30 +18278,26 @@ try {
     };
     const stage = async state => {
       await call("follow.send-to-paseo", { fresh: true });
-      for (const [device, vp] of [["desktop", DESKTOP], ["phone", PHONE]]) for (const theme of ["light", "dark"]) for (const [where, go] of [["settings", inSettings]]) {
+      const places = [...[["desktop", DESKTOP], ["phone", PHONE]].map(([d, vp]) => ["settings", inSettings, d, vp]), ...SETUP_SIZES.map(([d, vp]) => ["setup", inSetup, d, vp])];
+      for (const [where, go, device, vp] of places) for (const theme of ["light", "dark"]) {
         await shoot(`send-setup-${state}-${where}-${device}-${theme}`, vp, theme, async page => {
           await go(page, vp);
           await page.getByText(words[state], { exact: false }).filter({ visible: true }).first().waitFor({ timeout: 30000 });
           // The card's picture loads from GitHub: give it a moment, never fail the shot on it.
           await page.waitForTimeout(1500);
           // The status line in the middle of the frame: card above and the steps below it.
-          await settle(() => page.getByText(words[state], { exact: false }).filter({ visible: true }).first(), l => l.evaluate(el => el.scrollIntoView({ block: "center" })));
+          // In setup, scroll only the step's own scroller (scrollIntoView would move Paseo's phone sheet off the page).
+          await settle(() => page.getByText(words[state], { exact: false }).filter({ visible: true }).first(), l => where === "setup" ? l.evaluate(el => {
+            let box = el.parentElement;
+            while (box && !(box.scrollHeight > box.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+            if (box) box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 3;
+          }) : l.evaluate(el => el.scrollIntoView({ block: "center" })));
           await page.waitForTimeout(300);
         });
       }
     };
     await fs.writeFile(stubFile, JSON.stringify({ state: "running", paired: false }));
-    for (const [device, vp] of [["desktop", DESKTOP], ["phone", PHONE]]) for (const theme of ["light", "dark"]) await shoot(`send-setup-done-${device}-${theme}`, vp, theme, async page => {
-      await inSetup(page, vp);
-      await page.waitForTimeout(600);
-    });
-    // The done page's row leads to the card in Settings → Chats & display.
-    await shoot("send-setup-done-opens-settings-desktop-light", DESKTOP, "light", async page => {
-      await inSetup(page, DESKTOP);
-      await page.getByRole("button", { name: "Send to Paseo" }).filter({ visible: true }).first().click();
-      await settle(() => page.getByText("On pull requests", { exact: true }).filter({ visible: true }).first(), l => l.scrollIntoViewIfNeeded());
-      await page.waitForTimeout(800);
-    });
+    // Done names it only once it works (invariant 451): shot after the working stage below.
     await stage("absent");
     // The one-click Install, clicked: Paseo installs the stub and the card reads it back on its own.
     await shoot("send-setup-installed-settings-desktop-light", DESKTOP, "light", async page => {
@@ -17353,6 +18312,13 @@ try {
     await stage("unpaired");
     await fs.writeFile(stubFile, JSON.stringify({ state: "running", paired: true }));
     await stage("working");
+    for (const [device, vp] of SETUP_SIZES) for (const theme of ["light", "dark"]) await shoot(`send-setup-done-working-${device}-${theme}`, vp, theme, async page => {
+      await inSetup(page, vp);
+      await page.getByText(words.working, { exact: false }).filter({ visible: true }).first().waitFor({ timeout: 30000 });
+      await page.getByRole("button", { name: "Finish" }).filter({ visible: true }).click();
+      await page.getByText("You're set up").first().waitFor();
+      await page.waitForTimeout(700);
+    });
     await cli("plugin", "disable", "send-to-paseo");
     await stage("off");
     await call("follow.set-onboarding", { action: "restart" });

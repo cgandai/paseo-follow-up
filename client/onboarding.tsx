@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { onboardingKey } from "./install-scope";
 import { openLink } from "./open-link";
-import { Animated, Easing, Image, Platform, View, type ViewStyle, type ScrollView as NativeScrollView } from "react-native";
+import { Animated, Easing, Platform, View, type ViewStyle, type ScrollView as NativeScrollView } from "react-native";
 import { Pressable, Text } from "./text";
 import { useRpc, useSettings } from "@getpaseo/plugin/client";
 import { Icon, copyText, useToast } from "@getpaseo/plugin/client/ui";
@@ -13,16 +13,15 @@ import { SETTINGS_CATEGORIES } from "../shared/settings-nav";
 import { ROLE_COST } from "../shared/agent-settings";
 import { NEW_ICON, NEW_NAME } from "../shared/new-name";
 import { isMac, searchShortcutOf, shortcutLabel } from "../shared/search-key";
-import { ONBOARDING_STEPS, autoSendWrites, checksSummary, finishSavesUpdates, setupChecks, type Check, type Checks, type OnboardingStep, type OnboardingView } from "../shared/onboarding";
+import { ONBOARDING_STEPS, SEND_SKIP_LINE, autoSendWrites, checksSummary, finishSavesUpdates, setupChecks, type Check, type Checks, type OnboardingStep, type OnboardingView } from "../shared/onboarding";
 import { Button, IconButton, errorText, text, type Theme } from "./kit";
 import { useFeature } from "./features";
 import { Spinner, useReducedMotion } from "./motion";
-import { isLight, raised, runningColor, tint, withAlpha, type Colors } from "./theme";
+import { raised, runningColor, tint, withAlpha, type Colors } from "./theme";
 import { DoneBody, FooterLink, SETUP_TITLE, SetupShell, WelcomeBody, type DoneFact } from "./setup-dialog";
 import { closeSetup, setupSession, useSetupSession } from "./setup-ui";
-import { useSendToPaseo } from "./send-to-paseo";
-import { useSidebarViewActive, useSidebarViewOffered } from "./inbox";
-import { SIDEBAR_SETUP_IMAGE, SIDEBAR_SETUP_PLACE, sidebarSetupShown } from "../shared/sidebar-setup";
+import { SendToPaseoCard, useSendToPaseo } from "./send-to-paseo";
+import { SidebarSetup } from "./sidebar-rows";
 
 /**
  * Getting started: the steps that take a fresh install to a configured Follow-up. Shown in Home's place while the
@@ -52,11 +51,15 @@ export const TITLES: Record<OnboardingStep, string> = {
   intro: "Welcome",
   connect: "What Follow-up needs",
   choose: "What Follow-up may do on its own",
+  sidebar: "In your sidebar",
+  send: "Send to Paseo",
 };
 /** One line under each page's title: what the page is for. */
 const LEADS: Record<Exclude<OnboardingStep, "intro">, string> = {
   connect: "Follow-up uses what's already on the computer running Paseo. Nothing here installs anything for you.",
   choose: "Each choice saves at once, and each says what it costs. Settings has them all, with the rest.",
+  sidebar: "What Follow-up adds to Paseo's sidebar. Each switch saves at once; Settings → Chats & display has the same.",
+  send: "Optional: see Follow-up on your pull requests in Chrome.",
 };
 
 /**
@@ -121,7 +124,7 @@ export function Setup({ theme, compact, view, deps, open = true }: { theme: Them
     { icon: "GitPullRequest", tone: gh0?.state === "ok" ? "success" : "muted", line: gh0?.state === "ok" ? "GitHub connected: Follow-up follows your PRs" : "GitHub not signed in: pull requests aren't followed until you sign in" },
     ...mode ? [{ icon: "CircleArrowUp", line: mode === "auto" ? "Updates install on their own when no agent is busy" : mode === "notify" ? "Follow-up tells you when an update is out" : "Updates are off" }] : [],
     // Only when it works: a setup that skipped it says nothing about it (never a nag).
-    ...send.data?.state === "working" ? [{ icon: "Chrome", tone: "success" as const, line: "Send to Paseo paired: your PRs show their workspace in Chrome" }] : [],
+    ...send.data?.state === "working" ? [{ icon: "Globe", tone: "success" as const, line: "Send to Paseo paired: your PRs show their workspace in Chrome" }] : [],
   ];
   const whatsNewLink = deps.whatsNew && !firstInstall && <FooterLink theme={theme} compact={compact} icon="Gift" title={compact ? "What's new" : `What's new in ${deps.whatsNew.version}`} onPress={deps.whatsNew.open} />;
   if (ui.done) return <SetupShell theme={theme} compact={compact} open={open} page={{ kind: "cover" }} onClose={closeDone} scrollRef={scroll}
@@ -143,8 +146,10 @@ export function Setup({ theme, compact, view, deps, open = true }: { theme: Them
   </SetupShell>;
   return <SetupShell theme={theme} compact={compact} open={open} page={{ kind: "step", index: index - 1, count: steps.length - 1 }} onClose={closeUi} scrollRef={scroll}
     footer={<>
-      {skipLink}
+      {/* The last step's Finish already leaves; its one plain line says what skipping it means. */}
+      {step !== "send" && skipLink}
       <View style={{ flex: 1 }} />
+      {step === "send" && !compact && send.data?.state !== "working" && <Text style={[t.meta, { flexShrink: 1, textAlign: "right", marginRight: 4 }]}>{SEND_SKIP_LINE}</Text>}
       {compact ? <IconButton theme={theme} compact icon="ChevronLeft" label="Back" onPress={() => go(steps[index - 1])} />
         : <Button theme={theme} kind="ghost" icon="ChevronLeft" title="Back" onPress={() => go(steps[index - 1])} />}
       <Button theme={theme} compact={compact} grow={compact} kind="primary" icon={last ? "Check" : undefined}
@@ -157,7 +162,10 @@ export function Setup({ theme, compact, view, deps, open = true }: { theme: Them
         <Text style={[t.body, { color: c.foregroundMuted }]}>{LEADS[step as Exclude<OnboardingStep, "intro">]}</Text>
       </View>
       {step === "connect" ? <ChecksStep theme={theme} compact={compact} checks={checks} deps={deps} />
-        : <ChooseStep theme={theme} compact={compact} held={view.holdsAutoSends} install={view.install} updates={updates} />}
+        : step === "choose" ? <ChooseStep theme={theme} compact={compact} held={view.holdsAutoSends} install={view.install} updates={updates} />
+        : step === "sidebar" ? <SidebarSetup theme={theme} compact={compact} />
+        : <SendStep theme={theme} compact={compact} />}
+      {step === "send" && compact && send.data?.state !== "working" && <Text style={t.meta}>{SEND_SKIP_LINE}</Text>}
     </StepFade>
   </SetupShell>;
 }
@@ -376,6 +384,28 @@ function ChooseStep({ theme, compact, held, install, updates }: { theme: Theme; 
   </View>;
 }
 
+/**
+ * Send to Paseo's page (invariant 451): what it is, why you'd want it and what it installs, in plain words, then the
+ * real setup with Settings' own card (each state says what's next). Moving on without it installs nothing.
+ */
+function SendStep({ theme, compact }: { theme: Theme; compact: boolean }) {
+  const c = theme.colors; const t = text(c);
+  const lines = [
+    { icon: "GitPullRequest", line: "On a pull request's GitHub page in Chrome, it shows which workspace and agent own it, and what they need." },
+    { icon: "ArrowUpRight", line: "One button takes you back to that agent in Paseo, or sends it an instruction from the page." },
+    { icon: "Package", line: "It adds a small Paseo plugin and a Chrome extension you pair with this Paseo." },
+  ];
+  return <View style={{ gap: compact ? 14 : 16 }}>
+    <View style={{ gap: 8, paddingHorizontal: 2 }}>
+      {lines.map(r => <View key={r.icon} style={{ flexDirection: "row", gap: 10, alignItems: "flex-start" }}>
+        <View style={{ paddingTop: 2 }}><Icon name={r.icon} size={14} color={c.foregroundMuted} /></View>
+        <Text style={[t.body, { flex: 1, color: c.foreground }]}>{r.line}</Text>
+      </View>)}
+    </View>
+    <SendToPaseoCard theme={theme} compact={compact} pitch={false} />
+  </View>;
+}
+
 /** The done page's first things to try: Home, the pill and search. Words only: the footer's Go to Home is the action. */
 function TryNext({ theme, compact }: { theme: Theme; compact: boolean }) {
   const c = theme.colors; const t = text(c, compact);
@@ -399,20 +429,17 @@ function TryNext({ theme, compact }: { theme: Theme; compact: boolean }) {
 
 /**
  * More you can turn on (invariant 435): the optional features setup leaves out, one row each. A row opens its own spot in
- * Settings and leaves setup; Follow-up as the sidebar can't be switched by a plugin, so its row shows where in Paseo.
+ * Settings and leaves setup. The sidebar and Send to Paseo have their own pages now (invariant 451), so they aren't here.
  */
 /** The row's icon is its Settings category's, so the two never differ. */
 const categoryIcon = (id: string) => SETTINGS_CATEGORIES.find(c => c.id === id)?.icon ?? "Settings2";
 
 function MoreToTurnOn({ theme, compact, open }: { theme: Theme; compact: boolean; open: (category: string) => void }) {
   const c = theme.colors; const t = text(c, compact);
-  const sidebar = sidebarSetupShown({ offered: useSidebarViewOffered(), chosen: useSidebarViewActive() });
-  const [picture, setPicture] = useState(false);
   const rows: { icon: string; title: string; line: string; category: string }[] = [
     { icon: NEW_ICON, title: NEW_NAME, line: "Start an agent on an issue, a pull request or your own words. It costs only the turns of the agent it starts.", category: "new" },
     { icon: "Sparkles", title: "Assistant", line: "One agent you ask about all your workspaces. It starts only when you click Start on Home.", category: "agents" },
     { icon: categoryIcon("brief"), title: "Sources", line: "Connect Slack, Linear or your calendar so Follow-up can rank what matters. A few small model calls a day.", category: "brief" },
-    { icon: "Send", title: "Send to Paseo", line: "Shows each pull request's workspace on its GitHub page, in Chrome. Another plugin and a browser extension.", category: "display" },
   ];
   const row = (key: string, icon: string, title: string, line: string, onPress: () => void, first: boolean, hint: string) =>
     <Pressable key={key} accessibilityRole="button" accessibilityLabel={title} accessibilityHint={hint} onPress={onPress}
@@ -429,22 +456,7 @@ function MoreToTurnOn({ theme, compact, open }: { theme: Theme; compact: boolean
     <Text accessibilityRole="header" style={[t.label, { color: c.foreground, paddingHorizontal: 2 }]}>More you can turn on</Text>
     <Panel c={c}>
       {rows.map((r, i) => row(r.category + r.title, r.icon, r.title, r.line, () => open(r.category), i === 0, "Opens its place in Follow-up settings"))}
-      {sidebar && <View style={{ borderTopWidth: 1, borderTopColor: c.border }}>
-        {row("sidebar", "Sidebar", "Follow-up as your sidebar", "Needs you and your workspaces in place of Paseo's workspace list. You pick it in Paseo.", () => setPicture(p => !p), true, picture ? "Hides where to pick it" : "Shows where to pick it in Paseo")}
-        {picture && <View style={{ gap: 8, paddingHorizontal: compact ? 14 : 16, paddingBottom: 12 }}>
-          <SidebarPicture c={c} compact={compact} />
-          <Text style={t.meta}>In Paseo, pick it in <Text style={{ color: c.foreground }}>{SIDEBAR_SETUP_PLACE}</Text>.</Text>
-        </View>}
-      </View>}
     </Panel>
-  </View>;
-}
-
-/** The spot in Paseo's Settings where the sidebar view is picked, in the theme's own variant (shared/sidebar-setup.ts). */
-function SidebarPicture({ c, compact }: { c: Colors; compact: boolean }) {
-  const img = SIDEBAR_SETUP_IMAGE;
-  return <View style={{ borderRadius: 8, overflow: "hidden", borderWidth: 1, borderColor: c.border, backgroundColor: c.surface2, maxWidth: compact ? undefined : 420, width: "100%" }}>
-    <Image accessibilityLabel={img.alt} source={{ uri: isLight(c) ? img.light : img.dark }} resizeMode="contain" style={{ width: "100%", aspectRatio: img.width / img.height }} />
   </View>;
 }
 

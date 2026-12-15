@@ -209,6 +209,9 @@ export const prDetailSchema = z.object({
   mine: z.boolean().optional(),
   // Invariant 438: GitHub's limit stopped a fresh read, so this is the last one, until GitHub's reset (epoch ms).
   limitedUntil: z.number().optional(),
+  // Invariant 462 (`a-pr-link-opens-its-page`): the PR's title, state and list row ride the same request, so a PR the
+  // list doesn't show (opened from a link) draws the same pane. No row for a closed PR (the list has no such state).
+  title: z.string().optional(), state: z.enum(["OPEN", "MERGED", "CLOSED"]).optional(), pr: inboxPrSchema.optional(),
 });
 export type PrDetail = z.infer<typeof prDetailSchema>;
 /** The pane's line over a kept read while GitHub's limit holds (invariant 438). */
@@ -553,6 +556,19 @@ export function buildInbox({ prs, logins, now, seen = {}, repo = null, sections:
 }
 
 /**
+ * The row a PR opened from a link draws (invariant 462): the list's own row when the list would show it, else one with
+ * no section action (someone else's PR the developer isn't on, an older merged one), so the pane draws its facts the
+ * same way and offers nothing the server would refuse.
+ */
+export function linkedRow(p: InboxPr, logins: readonly string[], now: number): Row {
+  const key = prKey(p);
+  const built = buildInbox({ prs: [p], logins, now }).rows.get(key);
+  if (built) return built;
+  return { key, pr: p, section: p.state === "MERGED" ? "merging" : "waiting", mine: mineOf(p, logins), stack: null, parent: null, me: logins, preset: null,
+    word: { text: p.state === "MERGED" ? "Merged" : p.draft ? "Draft" : "Open", tone: "muted" }, primary: null, restful: true, unread: false };
+}
+
+/**
  * Rows in a sort. Updated and Waiting longest keep a stack whole and in order (base first), placed by its newest
  * (or oldest) PR; Title and Changes go flat. Merged rows sort by when they merged, newest first.
  */
@@ -678,6 +694,9 @@ export function checksGlyph(p: InboxPr): Glyph {
 export function mergeGlyph(p: InboxPr): Glyph {
   const what = "merge" as const;
   if (p.state === "MERGED") return { what, kind: "merged", tone: "merged", words: "Merged" };
+  // A draft never reads "Can merge" (invariant 446): GitHub's merge state for one can still be CLEAN or UNSTABLE, but
+  // it can't merge until it is marked ready. Conflicts still say so: the author has that work either way.
+  if (p.draft && p.mergeable !== "conflicts") return { what, kind: "blocked", tone: "muted", words: "Draft" };
   switch (p.mergeable) {
     case "clean": return { what, kind: "clean", tone: "approved", words: "Can merge" };
     case "conflicts": return { what, kind: "conflicts", tone: "danger", words: "Conflicts with the base branch" };

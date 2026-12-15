@@ -1,7 +1,7 @@
 import { realPrError } from "./pr-error";
 import { completionCheck, type Task, type Batch as StoredBatch } from "./model";
 import type { ListBatch as Batch, ListPr, ListWorkspace as Workspace } from "./list";
-import { finishedTask } from "./finished";
+import { finishedPr, finishedTask, prState } from "./finished";
 import { recoveryBatch } from "./follow-up";
 import { refOf } from "./forge";
 import { developersPr, reviewAsks } from "./pr-ownership";
@@ -66,6 +66,13 @@ export function backlogOnly(w: Pick<Workspace, "autoSendsBaseline">, b: Pick<Bat
 }
 /** Invariant 203: Auto-send's hourly pace is used; the developer's Send still goes now. */
 export const PACED_REASON = "waits: Auto-send started its repairs for this hour, so a backlog never spends your usage at once";
+/**
+ * a-merged-parent-restacks-at-once (invariant 463): a queued message with a restack (the PR's own parent merged) goes
+ * out once its settle minute passes and the main agent is free. Auto-send's hourly pace (invariant 203) and the turns
+ * at once (invariant 133) count it but never hold it: the developer's merge started it, like a click, and the rest of
+ * the stack can't merge until it's done. 2026-12-14 live: a restack waited 18 minutes for the hour's pace to free up.
+ */
+export const paceExempt = (b: Pick<Batch, "tasks">) => b.tasks.some(t => t.kind === "restack");
 /**
  * Turns Auto-send may start in a rolling hour, across every workspace: three per turn it may run at once
  * (invariant 133's `maxAutoSends`, default 2, so 6). A fresh install's backlog of repairs goes out over hours.
@@ -186,8 +193,8 @@ export function sendDecision(w: Workspace, now: number, o: { settleMs?: number; 
   if (b.refusal && now - Date.parse(b.refusal.at) < settleMs) return wait("follow-up", `didn't send: ${b.refusal.reason} · tries again shortly`, iso(Date.parse(b.refusal.at) + settleMs));
   const due = Date.parse(b.createdAt) + settleMs;
   if (now < due) return { send: false, waitingOn: null, reason: SETTLE_REASON, eta: iso(due), canSendNow };
-  if (w.sendWait === "limit" && !b.automatic) return wait("follow-up", LIMIT_REASON);
-  if (w.sendWait === "paced" && !b.automatic) return wait("follow-up", PACED_REASON);
+  if (w.sendWait === "limit" && !b.automatic && !paceExempt(b)) return wait("follow-up", LIMIT_REASON);
+  if (w.sendWait === "paced" && !b.automatic && !paceExempt(b)) return wait("follow-up", PACED_REASON);
   return { send: true, waitingOn: null, reason: "going out now", eta: iso(now), canSendNow };
 }
 
@@ -347,9 +354,9 @@ export function stillApplies(w: Pick<Workspace, "prs">, b: Pick<Batch, "tasks">,
 /** Why a stuck batch that stopped mattering settled, in the developer's words ("No longer needed: #1 merged."). */
 export function mootReason(w: Pick<Workspace, "prs">, b: Pick<Batch, "tasks">): string {
   const prs = [...new Set(b.tasks.map(t => t.target))].map(key => w.prs.find(p => p.key === key)).filter(p => !!p);
-  const ended = prs.filter(p => p.snapshot?.state === "MERGED" || p.snapshot?.state === "CLOSED");
+  const ended = prs.filter(finishedPr);
   if (prs.length && ended.length === prs.length && ended.length === new Set(b.tasks.map(t => t.target)).size)
-    return `No longer needed: ${ended.map(p => `${refOf(p.repo, p.number)} ${p.snapshot!.state === "MERGED" ? "merged" : "closed"}`).join(", ")}.`;
+    return `No longer needed: ${ended.map(p => `${refOf(p.repo, p.number)} ${prState(p) === "MERGED" ? "merged" : "closed"}`).join(", ")}.`;
   return "No longer needed: GitHub no longer shows what it asked for.";
 }
 
