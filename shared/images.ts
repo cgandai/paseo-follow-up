@@ -165,7 +165,8 @@ const SVG_ELEMENTS = new Set(["svg", "g", "defs", "title", "desc", "symbol", "us
 const INNER_REF = /^\s*(?:#[\w.:-]*|data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/=\s]*)\s*$/i;
 const TAG = /<(\/?)([A-Za-z][\w:.-]*)((?:\s+[^\s=>/"']+(?:\s*=\s*(?:"[^"]*"|'[^']*'))?)*)\s*(\/?)>/y;
 const ATTR = /([^\s=>/"']+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'))?/g;
-const decodeRefs = (v: string) => v.replace(/&#x([0-9a-f]+);?/gi, (_m, h: string) => String.fromCodePoint(parseInt(h, 16) || 32)).replace(/&#(\d+);?/g, (_m, d: string) => String.fromCodePoint(Number(d) || 32));
+// An XML character reference, `&#38;` or `&#x26;` (not a PR ref: shared/forge.ts reads those).
+const decodeRefs = (v: string) => v.replace(/&#(x?)([0-9a-f]+);?/gi, (_m, hex: string, n: string) => String.fromCodePoint((hex ? parseInt(n, 16) : Number(n)) || 32));
 /** Every `url(…)` in a value points inside the file, and nothing in it is a script URL or an import. */
 function innerOnly(value: string): boolean {
   const v = decodeRefs(value).replace(/\\/g, "");
@@ -183,7 +184,7 @@ export function safeSvg(text: string): boolean {
     if (s[i] !== "<") {
       const next = s.indexOf("<", i); const words = s.slice(i, next < 0 ? s.length : next);
       if (inStyle && !innerOnly(words)) return false;
-      if (/&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-f]+);)/i.test(words)) return false;
+      if (/&(?!(?:amp|lt|gt|quot|apos|#x?[0-9a-f]+);)/i.test(words)) return false;
       i = next < 0 ? s.length : next; continue;
     }
     if (s.startsWith("<!--", i)) { const end = s.indexOf("-->", i + 4); if (end < 0) return false; i = end + 3; continue; }
