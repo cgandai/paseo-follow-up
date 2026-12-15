@@ -140,6 +140,7 @@ export const RPC_TOOLS: readonly RpcTool[] = [
   { name: "rerank_priorities", rpc: "follow.rank-now", kind: "planned", before: { rpc: "follow.rank-status" }, input: z.strictObject({ force: z.boolean().optional(), ...confirm }) },
   { name: "usage", rpc: "follow.usage", kind: "read", input: none },
   { name: "overseer_status", rpc: "follow.overseer-status", kind: "read", input: none },
+  { name: "assistant_host", rpc: "follow.assistant-host", kind: "read", input: none },
   { name: "overseer_start", rpc: "follow.overseer-start", kind: "planned", before: { rpc: "follow.overseer-status" }, input: z.strictObject({ ...confirm }) },
   { name: "overseer_restart", rpc: "follow.overseer-restart", kind: "planned", before: { rpc: "follow.overseer-status" }, input: z.strictObject({ ...confirm }) },
   { name: "overseer_ask", rpc: "follow.overseer-ask", kind: "planned", input: z.strictObject({ text: z.string().trim().min(1).max(2000).optional(), images: imagePaths, ...confirm }) },
@@ -355,6 +356,13 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.rank-now": { tools: ["rerank_priorities"] },
   "follow.usage": { tools: ["usage"] },
   "follow.overseer-status": { tools: ["overseer_status"] },
+  // one-assistant-on-one-host (invariant 478): the app keeping its hosts in step. No person presses anything here.
+  "follow.fleet-facts": { exempt: "The app reads each host's facts to choose the Assistant's host; assistant_host tells an agent the choice." },
+  "follow.set-fleet": { exempt: "The app tells each host where the Assistant lives; it follows from which hosts have Follow-up, not from a click (there is no Move)." },
+  "follow.fleet-rows-out": { exempt: "The app reads a host's rows to carry them to the Assistant's host; an agent reads workstreams." },
+  "follow.fleet-rows": { exempt: "The app hands the other hosts' rows to the Assistant's host; the Assistant reads them with workstreams." },
+  "follow.fleet-deliver": { exempt: "Delivers a send the Assistant queued with send_to_agent for an agent on this host." },
+  "follow.fleet-outbox-ack": { exempt: "The app reports which queued sends it delivered; assistant_host lists what is still queued." },
   "follow.overseer-start": { tools: ["overseer_start"] },
   "follow.overseer-restart": { tools: ["overseer_restart"] },
   "follow.overseer-ask": { tools: ["overseer_ask"] },
@@ -435,7 +443,7 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
  * note says where an agent finds what the developer found.
  */
 export const VIEW_PARITY: Record<string, { tools: readonly string[]; note: string }> = {
-  "sidebar-view": { tools: ["use_sidebar_view"], note: "Use Follow-up's view (setup's In your sidebar and Settings → In the sidebar, Paseo 0.21+) calls Paseo's client.sidebarView.select on that device; Paseo keeps the choice per device, so there is no RPC. use_sidebar_view (planned, audited) writes Display sidebar_view_request and every open client switches once (invariant 475)." },
+  "sidebar-view": { tools: ["use_sidebar_view"], note: "Use Follow-up's view (setup's In your sidebar and Settings → In the sidebar, Paseo 0.21+) calls Paseo's client.sidebarView.select on that device; Paseo keeps the choice per device, so there is no RPC. use_sidebar_view (planned, audited) writes Display sidebar_view_request and every open client switches once (invariant 801)." },
   "catch-up": { tools: ["catch_up_deck", "answer_question", "dismiss_question", "dismiss_item", "brief_action", "inbox_act", "snooze", "ask_context"], note: "Catch up deals Needs you one card at a time; moving between cards (Skip, Back, the phone's drag) changes only the developer's view, so it has no server state and no tool. catch_up_deck reads the same deck, and every act on a card is a tool: answer_question, brief_action, inbox_act and snooze (Later), ask_context (More context). A permission is Paseo's own respond_to_permission." },
   "agent-peek": { tools: ["workspace_now"], note: "Resting on an agent's line shows a small live view of its chat; it changes nothing and has no server state. workspace_now gives the same line, Paseo's get_agent_activity the agent's recent activity, and Allow/Deny in it is Paseo's own respond_to_permission." },
   "section-search": { tools: ["workspace_status", "list_prs"], note: "The panel's Pull requests, Tasks and Activity search filters lists an agent already reads whole: workspace_status returns the workspace's PRs (title, branch, failed checks), tasks with their evidence, questions with their answers, and the sends, merges and PR actions the timeline is drawn from; list_prs returns every tracked PR with its checks." },

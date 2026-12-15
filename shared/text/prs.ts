@@ -1,7 +1,7 @@
 /** Pull requests: the list, a PR's detail, review, controls, reviewers, stacks, shipping, PR stats (client/pr*.tsx, reviewers*.tsx, stacks.tsx, shipping.tsx, merge-button.tsx). */
 import { texts } from "./define";
 
-export default texts({
+export default texts(() => ({
   prs: {
     stack: {
       merged: ["{{count}} merged",
@@ -48,4 +48,4 @@ export default texts({
         "Screen-reader label of that button. {{check}} is the check's name, {{pr}} the PR's reference, e.g. \"#12\"."],
     },
   },
-});
+}));

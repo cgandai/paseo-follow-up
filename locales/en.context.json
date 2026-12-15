@@ -993,6 +993,10 @@
       "text": "Couldn't read Follow-up: {{error}}",
       "context": "Error line in the pill's popover when Follow-up's data couldn't be read. {{error}} is the error's text."
     },
+    "home.assistant.onHost": {
+      "text": "on {{host}}",
+      "context": "The Assistant panel's header, beside the title \"Assistant\", with Follow-up on two hosts or more. {{host}} is the name of the host the one Assistant runs on (for example \"dev-box\"); the model it runs on follows after a dot."
+    },
     "home.quota.resets": {
       "text": "Waiting for provider quota · resets {{time}}",
       "context": "Home, a row under Waiting on others: the agent's last turn stopped at its provider's usage limit (Claude, Codex). {{time}} is when the limit resets, a clock time, with a weekday when it isn't today."
@@ -1168,6 +1172,18 @@
     "prs.checks.addToRepairsLabel": {
       "text": "Add {{check}} to the repairs for {{pr}}",
       "context": "Screen-reader label of that button. {{check}} is the check's name, {{pr}} the PR's reference, e.g. \"#12\"."
+    },
+    "settings.assistantHost.runsOn": {
+      "text": "The Assistant, today's message, Compass, AI priority and PR statistics run on {{host}}.",
+      "context": "Settings, the host line on top of every screen, with Follow-up on two hosts or more. {{host}} is the host the one Assistant and its once-a-day jobs run on."
+    },
+    "settings.assistantHost.stepped": {
+      "text": "{{stopped}}'s Assistant stopped; {{kept}}'s now covers every host.",
+      "context": "Settings' host line, shown for three days after two hosts each had an Assistant. {{stopped}} is the host whose Assistant stepped aside (its history is kept), {{kept}} the host whose Assistant now serves every host."
+    },
+    "settings.assistantHost.replaced": {
+      "text": "{{gone}} no longer has Follow-up; the Assistant and today's message now run on {{now}}.",
+      "context": "Settings' host line, shown for three days after the Assistant's host lost Follow-up. {{gone}} is that host, {{now}} the host the Assistant moved to."
     },
     "settings.questions.agentsAskDecisionsTheyCanTMake": {
       "text": "Agents ask decisions they can't make themselves in Follow-up, with lettered options and a recommendation. The mode tells the agent what to do until you answer, and applies to questions asked from now on. Big questions, ones that would reach outside this computer or that most of the work depends on, always wait.",

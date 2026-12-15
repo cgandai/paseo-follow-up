@@ -110,7 +110,7 @@ test("set_display: trust bypass and the other Display switches, planned, merged 
   assert.deepEqual(f.writes, [{ revision: "r1", values: { enable_trust_bypass: false, enable_inbox: true } }]);
 });
 
-test("use_sidebar_view: planned, audited, writes Display sidebar_view_request; set_display refuses that key (invariant 475)", async () => {
+test("use_sidebar_view: planned, audited, writes Display sidebar_view_request; set_display refuses that key (invariant 801)", async () => {
   const f = rpcFixture();
   await assert.rejects(f.agent.run("a", "set_display", { values: { sidebar_view_request: { at: new Date().toISOString(), by: "a" } } }), /use_sidebar_view/);
   const plan = await f.agent.run("orchestrator", "use_sidebar_view", {}) as { dryRun: boolean; planId: string; next: string };

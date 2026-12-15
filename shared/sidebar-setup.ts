@@ -1,7 +1,7 @@
 /**
  * Setup's "Use Follow-up as your sidebar" group (invariant 289, the-sidebar-step-shows-only-where-it-helps). Paseo keeps
  * the sidebar view choice in its own app storage. Paseo 0.21 gives plugins `client.sidebarView` (`isActive`, `select`,
- * `subscribe`), so the group is one click there (invariant 475, one-click-sidebar-where-paseo-allows-it). Older Paseo
+ * `subscribe`), so the group is one click there (invariant 801, one-click-sidebar-where-paseo-allows-it). Older Paseo
  * gives no way to set it or to open Settings → Sidebar, so the group names the place and shows a picture of it.
  */
 

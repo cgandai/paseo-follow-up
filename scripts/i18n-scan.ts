@@ -91,7 +91,7 @@ export const scanFile = (path: string): Hit[] => scanSource(path, readFileSync(p
 /** Texts the files had at `ref` and lost, that aren't an English string in EN (placeholders matched loosely). */
 export async function notVerbatim(ref: string, files: string[]): Promise<string[]> {
   const { execFileSync } = await import("node:child_process");
-  const { EN, flatKeys } = await import("../shared/i18n");
+  const { englishText, flatKeys } = await import("../shared/i18n"); const EN = englishText();
   const shape = (s: string) => s.replace(/{{[^}]*}}/g, "{}").trim();
   const english = new Set(flatKeys(EN).map(k => shape(k.split(".").reduce<unknown>((at, p) => (at as Record<string, unknown>)[p], EN) as string)));
   const missing: string[] = [];

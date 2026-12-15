@@ -193,6 +193,19 @@ One long-lived agent the developer talks to about all workspaces. It routes asks
 - **Overrides.** `FOLLOW_UP_OVERSEER_PROVIDER` overrides the model, for isolated test daemons only.
 - **UI.** Home's Assistant card (`client/home.tsx`) and the Command Center item "Ask the Assistant"
   (`follow.overseer-ask`).
+- **Several hosts, one Assistant** (invariant 478, `shared/assistant-host.ts`, `server/fleet.ts`,
+  `client/assistant-host.ts`). With Follow-up on two hosts or more there is one Assistant. The app chooses its host:
+  the newest choice stands while that host has Follow-up (asleep or not; nothing takes over on its own); two
+  Assistants meeting keep the one whose sources are set up, else the one started first; a fresh fleet takes the host
+  with most tracked workspaces. Every copy is told (`follow.set-fleet`); the others archive their own Assistant (its
+  `overseer.json` and daily messages stay) and skip the one-host jobs: the periodic recreation, the morning round
+  (Linear queue, sources, Compass), the daily message, the ranker, PR statistics and the Pull requests page's warm
+  read. The app routes those surfaces' RPCs to the Assistant's host from any route (`ONE_HOST_RPCS`,
+  `useRoutedRpc`), and carries the other hosts' rows to it while open, so `workstreams`, `route_candidates` and the
+  ranker see every host (rows name their `host`; another host's say `asOf`). `send_to_agent` to an agent on another
+  host is queued ("Queued for laptop") and goes onto that host's own message queue the next time the app sees both;
+  one older than a day is dropped and `assistant_host` lists it. The panel's header says "on dev-box"; Settings'
+  host line says what runs there. A worker never told (one host, an older app) runs everything, as before.
 
 ## Priority ranker (beta)
 

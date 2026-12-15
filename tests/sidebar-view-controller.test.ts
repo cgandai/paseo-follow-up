@@ -1,4 +1,4 @@
-// one-click-sidebar-where-paseo-allows-it (AGENTS.md invariant 475). Paseo 0.21's client.sidebarView answers whether
+// one-click-sidebar-where-paseo-allows-it (invariant 801). Paseo 0.21's client.sidebarView answers whether
 // Follow-up's view is the sidebar and lets setup switch it in one click; an agent's use_sidebar_view switches each open
 // client once. An older Paseo has no controller: the mount count and the picture stay, and requests are left alone.
 // Rendered under the strict native stand-in (tests/support/native), as tests/native-render.test.ts does.

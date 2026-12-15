@@ -74,7 +74,7 @@ export function UndoBar({ store, theme, touch }: { store: InboxStore; theme: The
 
 /**
  * Whether Follow-up's sidebar view is the sidebar: it lists the same agents, so the sidebar item's badge would repeat it.
- * Paseo 0.21+ says so itself (`client.sidebarView.isActive` + `subscribe`, invariant 475): the choice, even while the
+ * Paseo 0.21+ says so itself (`client.sidebarView.isActive` + `subscribe`, invariant 801): the choice, even while the
  * phone's drawer is closed. Older Paseo has no controller, so the view's mounts are counted as before. Both count:
  * a view another host's copy drew is still on screen.
  */
@@ -103,7 +103,7 @@ export function useSidebarViewOffered(): boolean { return sidebarViewOffered; }
 export function useSidebarViewActive(): boolean {
   return useSyncExternalStore(subscribeSidebarViews, () => controllerActive() || sidebarViews.mounted > 0, () => false);
 }
-/** True on a Paseo that lets Follow-up switch the sidebar to its view (setup's one click, invariant 475). */
+/** True on a Paseo that lets Follow-up switch the sidebar to its view (setup's one click, invariant 801). */
 export function useSidebarViewSelectable(): boolean {
   return useSyncExternalStore(subscribeSidebarViews, () => controller !== null, () => false);
 }

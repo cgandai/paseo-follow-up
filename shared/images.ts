@@ -150,3 +150,99 @@ export function attachmentImagePath(src: string): string | null {
   if (path.split(/[\\/]/).some(seg => seg === ".." || seg === ".")) return null;
   return ATTACHMENT_PATH.test(path) ? path : null;
 }
+
+// ---------- SVG images in a PR's words (invariant 490, `every-comment-image-renders`) ----------
+
+/**
+ * Review bots draw their badges as SVG (a shields-style "severity: high", a "Fix with …" button). Pasted images stay
+ * raster (IMAGE_TYPES); an SVG is drawn only in the PR pane, and only one `safeSvg` passes: an allowlist of drawing
+ * elements, no event attribute, no script, no foreign content, no DOCTYPE or entity, and every reference (`href`,
+ * `url(…)`, a style's `@import`) points inside the file or at an inline raster. Anything else isn't drawn; its alt shows.
+ */
+const SVG_ELEMENTS = new Set(["svg", "g", "defs", "title", "desc", "symbol", "use", "lineargradient", "radialgradient", "stop", "clippath", "mask", "pattern", "marker",
+  "rect", "circle", "ellipse", "line", "polyline", "polygon", "path", "text", "tspan", "textpath", "image", "style", "switch",
+  "filter", "fegaussianblur", "feoffset", "femerge", "femergenode", "feflood", "fecomposite", "fecolormatrix", "feblend", "fedropshadow", "femorphology", "fecomponenttransfer", "fefunca", "fefuncr", "fefuncg", "fefuncb"]);
+const INNER_REF = /^\s*(?:#[\w.:-]*|data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/=\s]*)\s*$/i;
+const TAG = /<(\/?)([A-Za-z][\w:.-]*)((?:\s+[^\s=>/"']+(?:\s*=\s*(?:"[^"]*"|'[^']*'))?)*)\s*(\/?)>/y;
+const ATTR = /([^\s=>/"']+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'))?/g;
+// An XML character reference, `&#38;` or `&#x26;` (not a PR ref: shared/forge.ts reads those).
+const decodeRefs = (v: string) => v.replace(/&#(x?)([0-9a-f]+);?/gi, (_m, hex: string, n: string) => String.fromCodePoint((hex ? parseInt(n, 16) : Number(n)) || 32));
+/** Every `url(…)` in a value points inside the file, and nothing in it is a script URL or an import. */
+function innerOnly(value: string): boolean {
+  const v = decodeRefs(value).replace(/\\/g, "");
+  if (/javascript:|vbscript:|@import|expression\s*\(|-moz-binding|behavior\s*:/i.test(v.replace(/\s+/g, ""))) return false;
+  for (const m of v.matchAll(/url\s*\(\s*(['"]?)([^'")]*)\1\s*\)/gi)) if (!INNER_REF.test(m[2]!)) return false;
+  return true;
+}
+/** Whether an SVG document is safe to draw: see above. */
+export function safeSvg(text: string): boolean {
+  if (text.length > MAX_IMAGE_BYTES || !/<svg\b/i.test(text)) return false;
+  let i = 0; let root = false; let inStyle = false;
+  const s = text.replace(/^\uFEFF/, "");
+  const head = /^\s*(?:<\?xml\b[^>]*\?>\s*)?/.exec(s)![0].length; i = head;
+  while (i < s.length) {
+    if (s[i] !== "<") {
+      const next = s.indexOf("<", i); const words = s.slice(i, next < 0 ? s.length : next);
+      if (inStyle && !innerOnly(words)) return false;
+      if (/&(?!(?:amp|lt|gt|quot|apos|#x?[0-9a-f]+);)/i.test(words)) return false;
+      i = next < 0 ? s.length : next; continue;
+    }
+    if (s.startsWith("<!--", i)) { const end = s.indexOf("-->", i + 4); if (end < 0) return false; i = end + 3; continue; }
+    TAG.lastIndex = i;
+    const m = TAG.exec(s);
+    if (!m) return false; // a DOCTYPE, CDATA, processing instruction or a broken tag
+    const name = m[2]!.toLowerCase().replace(/^svg:/, "");
+    if (!SVG_ELEMENTS.has(name)) return false;
+    if (!m[1]) {
+      if (name === "svg") root = true;
+      for (const a of m[3]!.matchAll(ATTR)) {
+        const key = a[1]!.toLowerCase(); const value = a[2] ?? a[3] ?? "";
+        if (key.startsWith("on")) return false;
+        if ((key === "href" || key.endsWith(":href") || key === "src") && !INNER_REF.test(decodeRefs(value))) return false;
+        if (!innerOnly(value)) return false;
+      }
+      if (name === "style") inStyle = !m[4];
+    } else if (name === "style") inStyle = false;
+    i = TAG.lastIndex;
+  }
+  return root;
+}
+/** Whether bytes start like an SVG document (after a BOM, an XML declaration or comments). */
+export function looksLikeSvg(bytes: Uint8Array): boolean {
+  const head = ascii(bytes.subarray(0, 1024)).replace(/^(?:\uFEFF|\xEF\xBB\xBF)/, "");
+  return /^\s*(?:<\?xml\b[^>]*\?>\s*)?(?:<!--[\s\S]*?-->\s*)*<svg\b/i.test(head);
+}
+/** An SVG's drawn size from its root's width and height (px or plain numbers), else its viewBox. */
+export function svgSize(text: string): { width: number; height: number } | null {
+  const root = /<svg\b([^>]*)>/i.exec(text)?.[1] ?? "";
+  const num = (name: string) => { const v = new RegExp(`\\b${name}\\s*=\\s*["']\\s*([\\d.]+)\\s*(px)?\\s*["']`, "i").exec(root); return v ? Number(v[1]) : NaN; };
+  const box = /\bviewBox\s*=\s*["']\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)\s*["']/i.exec(root);
+  let width = num("width"); let height = num("height");
+  if (box) { const bw = Number(box[1]); const bh = Number(box[2]);
+    if (!(width > 0) && height > 0 && bh > 0) width = height * bw / bh;
+    else if (!(height > 0) && width > 0 && bw > 0) height = width * bh / bw;
+    else if (!(width > 0) && !(height > 0)) { width = bw; height = bh; } }
+  return width > 0 && height > 0 ? { width: Math.round(width), height: Math.round(height) } : null;
+}
+
+/** Bytes as text, one char a byte: enough to read an SVG's markup, which is ASCII where it counts. */
+const ascii = (b: Uint8Array) => { let out = ""; for (let i = 0; i < b.length; i++) out += String.fromCharCode(b[i]!); return out; };
+const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+/** The first `max` bytes base64 stands for, without a platform decoder (the phone app has none it can count on). */
+export function base64Head(data: string, max: number): Uint8Array {
+  const out: number[] = []; let bits = 0; let acc = 0;
+  for (let i = 0; i < data.length && out.length < max; i++) {
+    const v = B64.indexOf(data[i]!); if (v < 0) continue;
+    acc = (acc << 6) | v; bits += 6;
+    if (bits >= 8) { bits -= 8; out.push((acc >> bits) & 0xff); }
+  }
+  return new Uint8Array(out);
+}
+/** A data URL image's size in pixels, from its header (raster) or its root (SVG): what decides a badge. */
+export function dataImageSize(dataUrl: string): { width: number; height: number } | null {
+  const m = /^data:(image\/[\w.+-]+);base64,/.exec(dataUrl);
+  if (!m) return null;
+  const data = dataUrl.slice(m[0].length);
+  if (m[1] === "image/svg+xml") return svgSize(ascii(base64Head(data, 4096)));
+  return imageSize(base64Head(data, 64 * 1024));
+}

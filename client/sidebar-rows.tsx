@@ -200,7 +200,7 @@ function SidebarPicture({ theme, compact }: { theme: Theme; compact: boolean }) 
  * What Follow-up adds to Paseo's sidebar, one component for Settings → Chats & display → In the sidebar and setup's In
  * your sidebar page (setup-does-it-in-place, invariant 451): the rows card, where Paseo reorders them, and, on a Paseo
  * with sidebar views while Follow-up isn't the sidebar yet (invariant 289), how to make it the whole sidebar: one click
- * on Paseo 0.21+ (`client.sidebarView.select`, invariant 475; agents: use_sidebar_view), else the place and its picture.
+ * on Paseo 0.21+ (`client.sidebarView.select`, invariant 801; agents: use_sidebar_view), else the place and its picture.
  */
 export function SidebarSetup({ theme, compact }: { theme: Theme; compact: boolean }) {
   const tr = useText();

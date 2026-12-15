@@ -16,7 +16,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { readFile, writeFile } from "node:fs/promises";
-import { CI_IDLE_P50_MB, CI_IDLE_UPPER_SD_MB, CI_IDLE_MIX_WINDOW_SD_MB, CI_IDLE_IMAGES, robustSdMb, upperSpreadMb, DRIFT_WINDOW, MIN_READINGS, idleDriftVerdicts, isProbeBranch, medianSpreadMb, peakDriftVerdict, median, runAttempts, scaleDiagReadings } from "./scale-budget.mjs";
+import { CI_IDLE_P50_MB, CI_IDLE_UPPER_SD_MB, CI_IDLE_MIX_WINDOW_SD_MB, CI_IDLE_IMAGES, robustSdMb, upperSpreadMb, DRIFT_WINDOW, MIN_READINGS, idleDriftVerdicts, medianSpreadMb, peakDriftVerdict, median, runAttempts, runCountsForReadings, scaleDiagReadings } from "./scale-budget.mjs";
 
 const exec = promisify(execFile);
 const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback; };
@@ -37,7 +37,7 @@ async function runs() {
   while (out.length < limit) {
     const query = `repos/${repo}/actions/workflows/ci.yml/runs?${branch === "all" ? "" : `branch=${encodeURIComponent(branch)}&`}per_page=100&page=${page}${branch === "main" ? "&event=push" : ""}${since ? `&created=${encodeURIComponent(`>=${since}`)}` : ""}`;
     const got = JSON.parse(await gh("api", query)).workflow_runs ?? [];
-    out.push(...got.filter(r => r.status === "completed" && !isProbeBranch(r.head_branch)));
+    out.push(...got.filter(runCountsForReadings));
     if (got.length < 100) break; page++;
   }
   return out.slice(0, limit);
