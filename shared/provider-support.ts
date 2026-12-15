@@ -82,9 +82,10 @@ export function blockedToolsInstruction(blocked: string[] | "all"): string | nul
 }
 /** The developer's line (Settings → Agents, and the agent_settings tool) for a provider whose sessions Paseo blocks Follow-up's tools in. */
 export function blockedToolsNote(label: string, blocked: string[] | "all"): string | null {
-  if (blocked === "all") return `Paseo's tool settings for ${label} turn plugin tools off, so ${label} agents get none of Follow-up's tools (needs_you, Wait and the action tools). Turn Paseo tools on for ${label} in Paseo's provider settings to use them there.`;
+  if (blocked === "all") return `Paseo's tool settings for ${label} turn plugin tools off, so agents on ${label} get none of Follow-up's tools (needs_you, Wait and the action tools). Turn Paseo tools on for ${label} in Paseo's provider settings to use them there.`;
   if (!blocked.length) return null;
-  return `Paseo's tool policy for ${label} blocks ${blocked.length === 1 ? "a Follow-up tool" : `${blocked.length} Follow-up tools`}: ${named(blocked)}. ${label} agents can't call ${blocked.length === 1 ? "it" : "them"}; allow ${blocked.length === 1 ? "it" : "them"} in Paseo's provider settings for ${label}.`;
+  const one = blocked.length === 1;
+  return `Paseo's tool policy for ${label} blocks ${one ? "a Follow-up tool" : `${blocked.length} Follow-up tools`}: ${named(blocked)}, so agents on ${label} can't call ${one ? "it" : "them"}. Allow ${one ? "it" : "them"} in Paseo's provider settings for ${label}.`;
 }
 
 type CustomProvider = { extends?: unknown; command?: unknown; env?: unknown };
