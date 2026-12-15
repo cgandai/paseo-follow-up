@@ -33,6 +33,8 @@ import { linePress, questionPeekId } from "../shared/peek";
 import { DEFAULT_HOME_VIEW, rowDetail, rowTitle, type ArrangedHome, type RowDetail, type HomeView } from "../shared/home-arrange";
 import type { PaseoWorkspaceLite } from "../shared/home";
 import { CurrentMark, CurrentWaypoint, useCurrentRow } from "./current-row";
+import { ProjectMark, sectionProject, type ProjectRef } from "./project-icon";
+import { notedHost } from "./last-known";
 import { currentIndex } from "../shared/current-row";
 
 /**
@@ -97,7 +99,7 @@ export type HomeListProps = {
   arranged?: ArrangedHome | null;
   /** Title and Show (shared/home-arrange.ts), and Paseo's facts for each workspace (branch, labels) the detail line reads. */
   view?: HomeView;
-  facts?: (workspaceId: string) => Pick<PaseoWorkspaceLite, "branch" | "labels" | "pinnedAt" | "background"> | undefined;
+  facts?: (workspaceId: string) => Pick<PaseoWorkspaceLite, "branch" | "labels" | "pinnedAt" | "background" | "projectId" | "hostId"> | undefined;
   /** Sending rows' Send now (only where the server would take it: Workstream.sendNow). Absent: the list offers none. */
   onSendNow?: (s: Workstream) => Promise<void>;
   /**
@@ -242,7 +244,8 @@ export function HomeList({ model, theme, dense = false, touch, selectedKey, onSe
         style={{ minHeight: touch ? 44 : 30, justifyContent: "center", paddingHorizontal: dense ? 30 : 42 }}>
         <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{item.project === UPDATES_MORE ? <>{item.left} more</> : <>Show {Math.min(QUIET_PAGE, item.left)} more of {item.left}</>}</Text>
       </Pressable>;
-      case "section": return <SectionHeader theme={theme} title={item.title} count={item.count} open={item.open} project={item.project} dense={dense} touch={touch} onPress={item.project ? () => toggle(item.key.slice(2)) : undefined} />;
+      case "section": return <SectionHeader theme={theme} title={item.title} count={item.count} open={item.open} project={item.project} dense={dense} touch={touch}
+        projectRef={item.project ? sectionProject(arranged?.sections.find(x => `h:${x.key}` === item.key)?.items ?? [], facts, notedHost()) : null} onPress={item.project ? () => toggle(item.key.slice(2)) : undefined} />;
       case "row": {
         const selected = selectedKey === item.key;
         const detail = rowDetail(item.s, view, facts, dense || touch);
@@ -699,15 +702,16 @@ function MetaLine({ d: given, chips, c, touch, dim }: { d: RowDetail | undefined
 }
 
 /** Pinned, or a project under Grouping › Project: Paseo's quiet section header. A project folds; Pinned doesn't. */
-function SectionHeader({ theme, title, count, open, project, dense, touch, onPress }: { theme: Theme; title: string; count: number | null; open: boolean; project: string | null; dense: boolean; touch: boolean; onPress?: () => void }) {
+function SectionHeader({ theme, title, count, open, project, projectRef, dense, touch, onPress }: { theme: Theme; title: string; count: number | null; open: boolean; project: string | null; projectRef?: ProjectRef | null; dense: boolean; touch: boolean; onPress?: () => void }) {
   const c = theme.colors;
   const initials = project ? project.split(/[/\s_-]+/).filter(Boolean).slice(0, 2).map(w => w[0]!.toUpperCase()).join("") : "";
   return <Pressable accessibilityRole={onPress ? "button" : "header"} disabled={!onPress} aria-expanded={onPress ? open : undefined} accessibilityState={onPress ? { expanded: open } : undefined}
     accessibilityLabel={`${title}${count !== null ? `, ${count}` : ""}${onPress ? `. ${open ? "Collapse" : "Expand"}` : ""}`} onPress={onPress}
     style={state => ({ flexDirection: "row", alignItems: "center", gap: 8, minHeight: touch ? 44 : 28, paddingHorizontal: touch ? 16 : dense ? 8 : 16, paddingTop: touch ? 8 : 6,
       backgroundColor: onPress && (state as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
-    {project ? <View style={{ minWidth: touch ? 20 : 18, height: touch ? 20 : 18, paddingHorizontal: 3, borderRadius: 4, alignItems: "center", justifyContent: "center", backgroundColor: c.surface2, borderWidth: 1, borderColor: c.border }}>
-      <Text style={{ color: c.foreground, fontSize: touch ? 10 : 9, fontWeight: "700" }}>{initials}</Text></View> : null}
+    {/* project-rows-wear-paseo-s-icon (invariant 480): Paseo's own icon for the project on 0.21+, else the initials box. */}
+    {project ? <ProjectMark project={projectRef ?? null} name={project} size={touch ? 20 : 18} fallback={<View style={{ minWidth: touch ? 20 : 18, height: touch ? 20 : 18, paddingHorizontal: 3, borderRadius: 4, alignItems: "center", justifyContent: "center", backgroundColor: c.surface2, borderWidth: 1, borderColor: c.border }}>
+      <Text style={{ color: c.foreground, fontSize: touch ? 10 : 9, fontWeight: "700" }}>{initials}</Text></View>} /> : null}
     {/* Home and the sidebar view speak in the group heads' small caps (a project keeps its name's case); phones in sentence case (one-group-head-case). */}
     <Text numberOfLines={1} style={!touch ? { flexShrink: 1, color: project ? c.foreground : c.foregroundMuted, fontSize: project ? 12 : 11, lineHeight: 14, fontWeight: "600", ...(project ? {} : { letterSpacing: 0.6, textTransform: "uppercase" as const }) }
       : { flexShrink: 1, color: project ? c.foreground : c.foregroundMuted, fontSize: touch ? 13 : 12, fontWeight: "500" }}>{title}</Text>
