@@ -12,6 +12,8 @@ import { useAssistantFleet, useAssistantHostLabel, useAssistantNotice, type Assi
 import { syncedLine } from "../shared/settings-sync";
 import { useSettingsSync, useSettingsSyncState, type SettingsSyncCopy } from "./settings-sync";
 import { SettingsMeetingCard } from "./settings-meeting";
+import { HostsCard, type CardHost } from "./hosts-card";
+import { assistantChoice } from "./assistant-host";
 
 /**
  * settings-name-their-host (AGENTS.md invariant 453). Each host runs its own copy of Follow-up, and each copy's
@@ -93,15 +95,29 @@ export function SettingsHostBar({ own, host, category, theme, compact }: { own: 
   const olderIds = new Set(sync.older.map(h => h.hostId));
   const links = synced ? line.others.filter(o => olderIds.has(o.serverId)) : line.others;
   const lines = meeting ? synced!.lines.filter(l => !l.startsWith("Settings are the same")) : synced ? synced.lines : null;
+  const linkRow = links.map(o => <Pressable key={o.serverId} testID={`follow-up-settings-host-${o.serverId}`} accessibilityRole="link" hitSlop={6} onPress={() => open(o.key)}
+    style={(s: { hovered?: boolean; pressed?: boolean; focused?: boolean }) => ({ alignSelf: "flex-start", minHeight: compact ? 44 : 28, justifyContent: "center", ...focusRing(s.focused, c) })}>
+    <Text style={[t.body, { color: c.accent, fontWeight: "500" }]}>{otherHostLink(o)} →</Text>
+  </Pressable>);
+  // the-hosts-card-updates-every-host-to-one-version (invariant 493): on General the Hosts card takes over this line
+  // and the Assistant's (every host Paseo knows, its Follow-up version, Update / Update all); other categories keep the line.
+  if (category === "general" && host) {
+    const placed = new Map(hosts.map(h => [h.host.serverId, h.key]));
+    const cardHosts: CardHost[] = all.map(h => { const key = placed.get(h.serverId); return { hostId: h.serverId, label: h.label.trim() || h.serverId, online: h.status === "online", rpc: key ? registry().copies.get(key)?.rpc ?? null : null }; });
+    const head = synced ?? { title: line.title, lines: [line.line] };
+    const shown = (meeting ? head.lines.filter(l => !l.startsWith("Settings are the same")) : head.lines).map(l => ({ text: l, same: l.startsWith("Settings are the same") }));
+    return <View style={{ gap: 10 }}>
+      <HostsCard hosts={cardHosts} ownId={host.id} assistantId={assistantLabel ? assistantChoice()?.hostId ?? null : null} title={head.title} lines={shown} notice={notice} theme={theme} compact={compact} />
+      {links.length > 0 && <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 12, paddingHorizontal: compact ? 0 : 5 }}>{linkRow}</View>}
+      <SettingsMeetingCard theme={theme} compact={compact} inset={false} />
+    </View>;
+  }
   return <View style={{ gap: 10 }}>
   <View testID="follow-up-settings-host" style={{ gap: 2, paddingHorizontal: compact ? 0 : 5, maxWidth: 680 }}>
     <Text accessibilityRole="header" style={t.label}>{synced ? synced.title : line.title}</Text>
     <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 12 }}>
       {lines ? lines.map((l, i) => <Text key={i} testID={l.startsWith("Settings are the same") ? "follow-up-settings-same" : undefined} style={[t.meta, { width: "100%" }]}>{l}</Text>) : <Text style={t.meta}>{line.line}</Text>}
-      {links.map(o => <Pressable key={o.serverId} testID={`follow-up-settings-host-${o.serverId}`} accessibilityRole="link" hitSlop={6} onPress={() => open(o.key)}
-        style={(s: { hovered?: boolean; pressed?: boolean; focused?: boolean }) => ({ alignSelf: "flex-start", minHeight: compact ? 44 : 28, justifyContent: "center", ...focusRing(s.focused, c) })}>
-        <Text style={[t.body, { color: c.accent, fontWeight: "500" }]}>{otherHostLink(o)} →</Text>
-      </Pressable>)}
+      {linkRow}
     </View>
     {assistantLabel && <Text testID="follow-up-settings-assistant" style={t.meta}>{assistantHereLine(assistantLabel)}</Text>}
     {notice && <Text testID="follow-up-settings-assistant-notice" style={[t.meta, { color: c.foreground }]}>{notice}</Text>}

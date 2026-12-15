@@ -77,6 +77,7 @@ import { sendingOf } from "./shared/sending";
 import { Github } from "./server/github";
 import { PrStats } from "./server/pr-stats";
 import { FleetStore } from "./server/fleet";
+import { HostsSeenStore } from "./server/hosts-seen";
 import { SettingsSync, agentsAdapter, dispatchAdapter, documentAdapter, followAdapter, mapStoreAdapter, updatesAdapter } from "./server/settings-sync";
 import { SCALE } from "./shared/scale";
 import { ASSISTANT_FLEET_CONTRACT, assistantHereLine } from "./shared/assistant-host";
@@ -2048,7 +2049,11 @@ export default function contribute(server: PluginServerContext) {
   });
   // A worker that couldn't start never moves: under probation it is rolled back, and a later good start moves.
   const evaluateMove = () => stopped || loadError ? Promise.resolve() : pluginMove.evaluate().catch(() => undefined);
-  const updatesView = async (): Promise<UpdatesView> => demoOverride(directory, "updates", updatesViewSchema, { ...await updater.view(), move: await pluginMove.view().catch(() => null) });
+  // the-hosts-card-updates-every-host-to-one-version (invariant 493): what the app last saw of every host, for
+  // updates_status's `hosts` and the card's "when last seen"; null with one host.
+  const hostsSeen = new HostsSeenStore(directory);
+  void hostsSeen.load();
+  const updatesView = async (): Promise<UpdatesView> => demoOverride(directory, "updates", updatesViewSchema, { ...await updater.view(), move: await pluginMove.view().catch(() => null), hosts: await hostsSeen.read().catch(() => null) });
   // The new worker reports in for the installer's probation once it is ready, with the reason if it couldn't start.
   void ready.then(async () => {
     const me = await selfInstall();
@@ -2065,6 +2070,7 @@ export default function contribute(server: PluginServerContext) {
     return updatesView();
   });
   handle(rpc.setUpdatesRpc, async ({ mode, channel, enable_whats_new }) => { await updater.setSettings({ mode, channel, enable_whats_new }); return updatesView(); });
+  handle(rpc.hostsSeenRpc, async input => { await hostsSeen.set(input); return { ok: true }; });
   handle(rpc.installUpdateRpc, async ({ version, anyway }) => { await updater.install(version, !!anyway); return updatesView(); });
   handle(rpc.retryMoveRpc, async () => { await pluginMove.retry(); return updatesView(); });
   handle(rpc.dismissUpdateNoticeRpc, async ({ id }) => { await updater.dismiss(id); return updatesView(); });

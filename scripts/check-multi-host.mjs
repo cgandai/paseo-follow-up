@@ -22,6 +22,11 @@
 //   with the Assistant panel ("on host-a"), Settings on B (what runs on host-a, the one-time line), and after the
 //   courier's minute what A holds from B (follow.assistant-host); then those two screens at 1440, 2560 and the phone,
 //   light and dark (8r-<screen>-<size>-<scheme>).
+// --hosts-card: the-hosts-card-updates-every-host-to-one-version (invariant 493). Host B's updates view is a demo
+//   (FOLLOW_UP_UPDATES_DEMO, updates-demo.json: it runs 2.8.0, an update is ready), so Settings → General on host A
+//   shows the Hosts card with B behind and Update; then B waiting for its agents; then B stopped (its version when last
+//   seen); then what updates_status tells an agent on A; then the card at 1440, 2560 and the phone, light and dark
+//   (10r-<size>-<scheme>). Nothing is installed.
 // Shots: <out>/<mode>-<step>.png at 1440x1000, light. Prints one JSON summary (also <out>/<mode>-summary.json): per
 // surface, which seeded workspace titles it lists, by host, and any error text or console errors seen.
 // It reports what the app shows; it asserts only that the harness itself came up.
@@ -142,7 +147,7 @@ try {
     // The page is served by A; B accepts it as a browser origin.
     await fs.writeFile(join(home, "config.json"), JSON.stringify(harnessConfig({ port, webUi: name === "a", providers: { [PROVIDER]: acme }, cors: pageOrigins(ports.a) })));
     // --assistant: the Assistant runs on the fictional ACP agent (FOLLOW_UP_OVERSEER_PROVIDER, harness only).
-    const env = harnessEnv(dir, { home, set: { PASEO_DAEMON_URL: url, PASEO_RELAY_ENABLED: "false", ...(name === "a" ? { PASEO_WEB_UI_ENABLED: "true" } : {}), ...(argv.includes("--assistant") ? { FOLLOW_UP_OVERSEER_PROVIDER: `${PROVIDER}/acme-1` } : {}) } });
+    const env = harnessEnv(dir, { home, set: { PASEO_DAEMON_URL: url, PASEO_RELAY_ENABLED: "false", ...(name === "a" ? { PASEO_WEB_UI_ENABLED: "true" } : {}), ...(argv.includes("--assistant") ? { FOLLOW_UP_OVERSEER_PROVIDER: `${PROVIDER}/acme-1` } : {}), ...(argv.includes("--hosts-card") && name === "b" ? { FOLLOW_UP_UPDATES_DEMO: "1" } : {}) } });
     const cli = async (...args) => JSON.parse((await exec("paseo", ["--home", home, "--json", ...args], { env, timeout: 600_000, maxBuffer: 8 << 20 })).stdout);
     const h = hosts[name] = { name, dir, home, port, url, env, cli, logFile: join(dir, "daemon.log"), followUp: withFollowUp.includes(name) };
     // --settings: the two hosts were set up differently before they met (invariant 481): each has its own default
@@ -398,6 +403,29 @@ try {
     }
     await page.setViewportSize(VIEWPORT); await page.emulateMedia({ colorScheme: "light" });
   };
+  // 10. the-hosts-card-updates-every-host-to-one-version (invariant 493): every host's version on Settings → General.
+  const bDemo = async view => fs.writeFile(join(hosts.b.home, "plugin-data", "follow-up", "updates-demo.json"), JSON.stringify(view));
+  const hostsCard = async () => {
+    const card = page.getByTestId("follow-up-hosts-card").filter({ visible: true }).first();
+    const shown = await card.isVisible().catch(() => false);
+    return { hostsCard: shown ? (await card.innerText()).replace(/\s+/g, " ").trim().slice(0, 600) : null, updateAll: await page.getByTestId("follow-up-hosts-update-all").filter({ visible: true }).count() };
+  };
+  const hostsCardSteps = async () => {
+    await bDemo({ version: "2.8.0", installKind: "npm", mode: "notify", phase: { kind: "available", version: "2.8.1", publishedAt: null } });
+    await step("10a-card-ready", "Settings → General on host A: the Hosts card, host-b behind with Update", async () => { const r = await goSettings(hosts.a.serverId, "projects"); await settle(3000); return { ...r, ...(await hostsCard()) }; });
+    for (const [size, viewport] of [["1440", { width: 1440, height: 1000 }], ["2560", { width: 2560, height: 1440 }], ["phone", { width: 390, height: 844 }]]) for (const scheme of ["light", "dark"]) {
+      await page.setViewportSize(viewport); await page.emulateMedia({ colorScheme: scheme });
+      await step(`10r-${size}-${scheme}`, `The Hosts card at ${size}, ${scheme}`, async () => { await goSettings(hosts.a.serverId, "projects"); await settle(2000); return hostsCard(); });
+    }
+    await page.setViewportSize(VIEWPORT); await page.emulateMedia({ colorScheme: "light" });
+    await bDemo({ version: "2.8.0", installKind: "npm", mode: "notify", phase: { kind: "waiting", version: "2.8.1", busy: "2 agents are mid-turn", idleAt: null, capAt: "+86400000", capped: false } });
+    await step("10b-card-waiting", "Host B waits for its agents: Update now", async () => { await goSettings(hosts.b.serverId, "projects"); await settle(3000); return hostsCard(); });
+    await step("10c-agent-view", "updates_status's hosts on host A (follow.updates)", async () => ({ hostsOnA: (await call(hosts.a, "follow.updates", {}).catch(e => ({ error: String(e.message) })))?.hosts ?? null }));
+    await stopDaemon(hosts.b);
+    await step("10d-card-b-offline", "Host B stopped: its version when last seen", async () => { await goSettings(hosts.a.serverId, "projects"); await settle(4000); return hostsCard(); });
+    for (const scheme of ["light", "dark"]) { await page.emulateMedia({ colorScheme: scheme }); await step(`10r-offline-${scheme}`, `B offline, ${scheme}`, async () => { await goSettings(hosts.a.serverId, "projects"); await settle(2000); return hostsCard(); }); }
+    await page.emulateMedia({ colorScheme: "light" });
+  };
   // 9. your-settings-are-the-same-on-every-host (invariant 481): the first-meeting card where the hosts already
   // differ (Settings and Home), what differs, the developer's pick carried to both hosts, then the one top line.
   const meeting = async () => {
@@ -442,7 +470,10 @@ try {
     await page.setViewportSize(VIEWPORT); await page.emulateMedia({ colorScheme: "light" });
   };
 
-  if (argv.includes("--assistant")) {
+  if (argv.includes("--hosts-card")) {
+    if (mode !== "both") throw new Error("--hosts-card needs --follow-up both");
+    await hostsCardSteps();
+  } else if (argv.includes("--assistant")) {
     if (mode !== "both") throw new Error("--assistant needs --follow-up both");
     await assistantSteps();
   } else if (argv.includes("--settings")) {

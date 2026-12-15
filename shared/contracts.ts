@@ -48,6 +48,7 @@ import { HOME_GROUPS } from "./home";
 import { reviewModeSchema } from "./pr-workflow";
 import { prWorkflowViewSchema, setPrWorkflowInputSchema } from "./workflows";
 import { setUpdatesInputSchema, updatesViewSchema } from "./updates";
+import { hostsSeenSchema } from "./hosts-seen";
 import { releaseNotesViewSchema } from "./changelog";
 import { SCALE } from "./scale";
 import { IMAGE_TYPES, imageSupportSchema, imageTargetSchema, imageUploadsSchema } from "./images";
@@ -561,6 +562,8 @@ export const updatesRpc = defineRpc({ name: "follow.updates", input: z.strictObj
 export const setUpdatesRpc = defineRpc({ name: "follow.set-updates", input: setUpdatesInputSchema, output: updatesViewSchema });
 /** Install now. Without `anyway` it still waits for a quiet moment; `anyway` installs even with agents mid-turn. */
 export const installUpdateRpc = defineRpc({ name: "follow.install-update", input: z.strictObject({ version: z.string().max(64), anyway: z.boolean().optional() }), output: updatesViewSchema });
+/** The Hosts card hands each host what it saw of every host (invariant 493): updates_status's `hosts`, "when last seen". */
+export const hostsSeenRpc = defineRpc({ name: "follow.hosts-seen", input: hostsSeenSchema, output: z.object({ ok: z.boolean() }) });
 /** Hides a Home update notice on every device (until the next version, for "available"). */
 /** The developer's IANA timezone, from their Follow-up client: an agent tool's "tonight"/"tomorrow" resolve in it. */
 /**

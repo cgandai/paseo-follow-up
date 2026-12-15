@@ -185,6 +185,142 @@
       "text": "Shows each setting and every host's value",
       "context": "Screen-reader hint for the See what differs button."
     },
+    "settings.hosts.title": {
+      "text": "Hosts",
+      "context": "Title of the card at the top of Settings → General when Follow-up runs on two hosts or more: one row per host Paseo knows, with its Follow-up version."
+    },
+    "settings.hosts.here": {
+      "text": "You're here",
+      "context": "Tag on the row of the host whose settings entry opened this page."
+    },
+    "settings.hosts.assistant": {
+      "text": "The Assistant runs here",
+      "context": "Tag on the row of the host the Assistant (Follow-up's own agent) lives on."
+    },
+    "settings.hosts.offline": {
+      "text": "Offline",
+      "context": "Tag on the row of a host Paseo can't reach now."
+    },
+    "settings.hosts.reading": {
+      "text": "Reading its version…",
+      "context": "A row's state while that host's Follow-up hasn't answered yet."
+    },
+    "settings.hosts.current": {
+      "text": "{{version}} · Up to date",
+      "context": "A row's state: the host runs the newest version. {{version}} is a version number like 2.9.0."
+    },
+    "settings.hosts.ready": {
+      "text": "{{version}} · {{target}} is ready",
+      "context": "A row's state: the host is behind. {{version}} is what it runs, {{target}} the version every host updates to."
+    },
+    "settings.hosts.newer": {
+      "text": "{{version}} · Newer than the rest",
+      "context": "A row's state when this host runs a newer version than the others' update target (it never goes down)."
+    },
+    "settings.hosts.waiting": {
+      "text": "{{version}} · Installs {{target}} when its agents are idle",
+      "context": "A row's state: the update is ready and waits for a quiet moment on that host."
+    },
+    "settings.hosts.waitingBusy": {
+      "text": "{{version}} · Installs {{target}} when its agents are idle ({{busy}})",
+      "context": "The same, with what it waits on. {{busy}} is the updater's own words, like \"2 agents are mid-turn\"."
+    },
+    "settings.hosts.installing": {
+      "text": "Installing {{target}}…",
+      "context": "A row's state while the host installs the update."
+    },
+    "settings.hosts.settling": {
+      "text": "{{version}} · Just updated from {{from}}",
+      "context": "A row's state right after an update, while the host watches that the new version starts."
+    },
+    "settings.hosts.rolledBack": {
+      "text": "{{version}} · {{target}} rolled back: {{reason}}",
+      "context": "A row's state after the new version failed to start and the host went back. {{reason}} is why, in the updater's words."
+    },
+    "settings.hosts.failed": {
+      "text": "{{version}} · Couldn't install {{target}}: {{reason}}",
+      "context": "A row's state after an install failed and nothing changed."
+    },
+    "settings.hosts.untrusted": {
+      "text": "{{version}} · {{target}} isn't verified, so it isn't installed",
+      "context": "A row's state when npm couldn't confirm where the new version was built."
+    },
+    "settings.hosts.pinned": {
+      "text": "{{version}} · Updates by hand: {{source}}",
+      "context": "A row's state for an install that can't update itself. {{source}} is where it came from, like \"a Git checkout\"."
+    },
+    "settings.hosts.lastSeen": {
+      "text": "{{version}} when last seen at {{time}}",
+      "context": "An offline host's state: the version it ran when the app last reached it. {{time}} is a clock time, or a date and time."
+    },
+    "settings.hosts.offlineLine": {
+      "text": "Not reached yet",
+      "context": "An offline host's state when the app never reached its Follow-up."
+    },
+    "settings.hosts.offlineAuto": {
+      "text": "Updates itself when it's back",
+      "context": "Added to an offline host's state when updates install automatically."
+    },
+    "settings.hosts.none": {
+      "text": "No Follow-up here",
+      "context": "A row's state for a host without Follow-up, or whose Follow-up didn't load in this app."
+    },
+    "settings.hosts.noneHint": {
+      "text": "Add it from Paseo's Settings → {{host}} → Plugins. If it's there already, approve it in this app.",
+      "context": "Under a host without Follow-up: how to add it. {{host}} is the host's name."
+    },
+    "settings.hosts.update": {
+      "text": "Update",
+      "context": "A row's button: installs the update on that host, waiting for its agents to be idle."
+    },
+    "settings.hosts.updateLabel": {
+      "text": "Update {{host}} to {{target}}",
+      "context": "Screen-reader label of a row's Update button."
+    },
+    "settings.hosts.anyway": {
+      "text": "Update now",
+      "context": "A row's button while the update waits for agents: installs now."
+    },
+    "settings.hosts.anywayHint": {
+      "text": "Agents mid-turn continue after Follow-up reloads.",
+      "context": "Screen-reader hint for Update now."
+    },
+    "settings.hosts.retry": {
+      "text": "Try again",
+      "context": "A row's button after a failed or rolled-back update."
+    },
+    "settings.hosts.updateAll": {
+      "text": "Update all to {{target}}",
+      "context": "The card's button when two hosts or more are behind: updates each to the same version."
+    },
+    "settings.hosts.updateAllHint": {
+      "text": "{{count}} hosts are behind. Each installs when its own agents are idle.",
+      "context": "Next to Update all. {{count}} is how many hosts are behind."
+    },
+    "settings.hosts.footer": {
+      "text": "Each host installs its own updates, when its agents are idle, and rolls back on its own if a version fails. How Follow-up updates (below) is the same on every host.",
+      "context": "The card's last line: how updates work across hosts."
+    },
+    "settings.hosts.sent": {
+      "text": "{{host}} installs {{target}} when its agents are idle.",
+      "context": "Toast after pressing Update on a row."
+    },
+    "settings.hosts.sentAll": {
+      "text": "{{count}} hosts install {{target}} when their agents are idle.",
+      "context": "Toast after Update all."
+    },
+    "settings.hosts.updatesOn": {
+      "text": "Updates on {{host}}",
+      "context": "Settings → General's Updates section title when Follow-up runs on two hosts or more: the status below is this host's."
+    },
+    "settings.hosts.howEvery": {
+      "text": "How every host updates",
+      "context": "The update-mode section's title with two hosts or more (the mode and channel are the same on every host)."
+    },
+    "settings.hosts.modeEvery": {
+      "text": "Keep every host up to date",
+      "context": "The update-mode row's label with two hosts or more."
+    },
     "settings.language.title": {
       "text": "Language",
       "context": "Settings section title (Settings → General)."

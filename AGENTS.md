@@ -111,6 +111,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Wait for background jobs | `server/wait.ts`, `server/host-features.ts`, `server/wait-jobs.ts`, `server/wait-runner.sh`, `shared/wait.ts` | [wait](docs/wait.md) |
 | Feature switches: one switch per big feature (the registry, the worker's gates, the screens' hooks and the header switch) | `shared/features.mjs`, `shared/features.d.mts`, `server/features.ts`, `client/features.tsx` | [settings](docs/settings.md#feature-switches) |
 | Your settings the same on every host (invariant 481: the scope table, the stamps, the app's catch-up, the first-meeting card) | `shared/settings-sync.ts`, `server/settings-sync.ts`, `client/settings-sync.ts`, `client/settings-meeting.tsx` | [settings](docs/settings.md#the-same-on-every-host) |
+| The Hosts card: every host's Follow-up version and update state, Update / Update all to one version (invariant 493) | `shared/hosts-card.ts`, `shared/hosts-seen.ts`, `server/hosts-seen.ts`, `client/hosts-card.tsx` | [updates](docs/updates.md#several-hosts) |
 | Onboarding, release notes and What's new, display settings, trust bypass | `server/onboarding.ts`, `shared/sidebar-setup.ts`, `shared/sidebar-hosts.ts`, `shared/settings-hosts.ts`, `client/settings-host.tsx`, `server/release-notes.ts`, `server/trust-bypass.ts`, `shared/onboarding.ts`, `shared/setup-popup.ts`, `shared/changelog.ts`, `shared/version.ts`, `shared/display.ts`, `client/display-store.ts`, `shared/header-press.ts`, `shared/settings-nav.ts`, `shared/settings-search.mjs`, `shared/settings-index.mjs` (generated), `client/settings-search.tsx`, `client/settings-reveal.ts` | [settings](docs/settings.md), [search](docs/settings.md#search) |
 | Translations: Follow-up's own Language setting, the one text layer (one file of text per area), the translators' export, the hardcoded-text guard | `shared/i18n.ts`, `shared/text/`, `client/i18n.tsx`, `scripts/i18n-export.ts`, `scripts/i18n-scan.ts`, `locales/` | [translations](docs/translations.md) |
 | Self-update (check, install, watchdog, rollback), 2.0's move from 1.x | `server/plugin-move.ts`, `server/data-move.ts`, `shared/plugin-move.ts`, `shared/legacy.ts`, `server/updater.ts`, `server/update-registry.ts`, `server/update-provenance.ts`, `server/update-watchdog.mjs`, `server/updates.ts`, `shared/updates.ts`, `shared/update-policy.ts`, `client/updates.tsx` | [updates](docs/updates.md) |
@@ -5519,6 +5520,21 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    2026-12-14, the developer: a teammate with Follow-up on a laptop and a VM had separate settings on each and asked
    for a sync option; Q287 = A, settings sync on their own. Guarded by
    `tests/your-settings-are-the-same-on-every-host.test.ts` and `scripts/check-multi-host.mjs --settings`.
+
+493. **The Hosts card updates every host to one version** (`the-hosts-card-updates-every-host-to-one-version`). With
+   Follow-up on two hosts or more, Settings → General starts with one Hosts card (it takes over the top line of
+   invariant 453/481 there and holds the Assistant's host, invariant 478): one row per host Paseo knows, in Paseo's
+   order, its Follow-up version and its own updater's state read from its own copy (`follow.updates`, never asking
+   npm), or No Follow-up here, or an offline host's version when last seen (`hostRow`, `shared/hosts-card.ts`). Each
+   host updates itself (its quiet moment, watchdog and rollback); the card's Update and Update all ask each host's own
+   copy (`follow.install-update`) for one version, the newest any host runs or has been offered, never a downgrade
+   (`targetVersion`), skipping hosts offline, installing or that can't update themselves; nothing is queued for an
+   offline host. The card hands every copy what it saw when it changed (`follow.hosts-seen`, `hosts-seen.json`), so
+   `updates_status` has `hosts`, and `install_update { host }` installs here only and refuses another host with how it
+   gets the update (U8: workers never reach each other). With one host nothing changes. 2026-12-14, the developer:
+   "a custom panel in the settings when there are multiple hosts, showing which one we are on, what version of
+   follow-up each of them has if installed at all (with option to update in them?)"; Q287 = A. Guarded by
+   `tests/the-hosts-card.test.ts` and `scripts/check-multi-host.mjs --hosts-card`.
 
 ## Bugs
 
