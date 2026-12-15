@@ -104,6 +104,8 @@ const WORDS: [string, TextKey][] = [
   ["Paseo's own dictation is using the microphone. Stop it, then try again.", "app.dictation.micPaseoBusy"],
   ["The microphone didn't start. Another app may be using it.", "app.dictation.micDidntStart"],
   ["This app doesn't give plugins the microphone yet.", "app.dictation.noPluginMic"],
+  ["This browser can't use the microphone here. Open Paseo over https, then try again.", "app.dictation.micNeedsHttps"],
+  ["The microphone didn't start. Try again, or check that no other app is using it.", "app.dictation.micDidntStartTry"],
 ];
 /** The text key for one of the recorder's English sentences, or null for words it passes through. */
 export const engineWordKey = (said: string): TextKey | null => WORDS.find(([english]) => english === said)?.[1] ?? null;

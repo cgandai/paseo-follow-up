@@ -1117,6 +1117,14 @@
       "text": "This app doesn't give plugins the microphone yet.",
       "context": "Dictation error on a Paseo app version that has no microphone for plugins."
     },
+    "app.dictation.micNeedsHttps": {
+      "text": "This browser can't use the microphone here. Open Paseo over https, then try again.",
+      "context": "Dictation error when the browser refuses the microphone because the page isn't https (phones do this); https stays as is."
+    },
+    "app.dictation.micDidntStartTry": {
+      "text": "The microphone didn't start. Try again, or check that no other app is using it.",
+      "context": "Dictation error when the microphone failed to open for a reason the browser didn't name."
+    },
     "app.dictation.orphaned": {
       "text": "Your dictation finished after its box closed. It's saved in Settings → Dictation.",
       "context": "Toast when dictated words arrive after the box they were for closed."

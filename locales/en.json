@@ -336,6 +336,8 @@
       "micPaseoBusy": "Paseo's own dictation is using the microphone. Stop it, then try again.",
       "micDidntStart": "The microphone didn't start. Another app may be using it.",
       "noPluginMic": "This app doesn't give plugins the microphone yet.",
+      "micNeedsHttps": "This browser can't use the microphone here. Open Paseo over https, then try again.",
+      "micDidntStartTry": "The microphone didn't start. Try again, or check that no other app is using it.",
       "orphaned": "Your dictation finished after its box closed. It's saved in Settings → Dictation."
     }
   },
