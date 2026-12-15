@@ -15,7 +15,8 @@
  * identifiers ("needs-you", "primary"), URLs and paths.
  */
 import ts from "typescript-5";
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 /** Props that never carry words a person reads. */
 const NOT_TEXT_PROPS = new Set(["testID", "nativeID", "key", "accessibilityRole", "pointerEvents", "name", "icon", "variant", "size", "tone", "kind",
@@ -103,10 +104,11 @@ export async function notVerbatim(ref: string, files: string[]): Promise<string[
   return missing;
 }
 
-if (import.meta.url === `file://${process.argv[1]}` && process.argv[2] === "--verbatim") {
+const isMain = (() => { try { return !!process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); } catch { return false; } })();
+if (isMain && process.argv[2] === "--verbatim") {
   void notVerbatim(process.argv[3], process.argv.slice(4)).then(missing =>
     console.log(missing.length ? `Not in EN word for word (check each by hand: a split sentence or plural is fine):\n${missing.join("\n")}` : "Every moved text is in EN word for word."));
-} else if (import.meta.url === `file://${process.argv[1]}`) {
+} else if (isMain) {
   const show = process.argv.includes("--show");
   let total = 0;
   for (const file of process.argv.slice(2).filter(a => a !== "--show")) {
