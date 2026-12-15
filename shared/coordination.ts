@@ -99,11 +99,18 @@ const handsTo = (w: Workspace, agentId: string) => w.obligations.some(o => hande
  */
 export function coordinatorsOf(workspaces: readonly Workspace[]): Map<string, Workspace[]> {
   const out = new Map<string, Workspace[]>();
-  const live = workspaces.filter(mainLive);
+  // One pass over the tasks, no allocation when nothing is handed off (the common case: every engine pass runs this).
+  let mains: Map<string, Workspace> | null = null;
   for (const w of workspaces) {
     if (!activeWorkspace(w)) continue;
-    const found = live.filter(c => c.id !== w.id && c.mainAgentId !== w.mainAgentId && handsTo(w, c.mainAgentId) && !handsTo(c, w.mainAgentId));
-    if (found.length) out.set(w.id, found);
+    for (const o of w.obligations) {
+      if (!handedOff(w, o)) continue;
+      mains ??= new Map(workspaces.filter(mainLive).map(c => [c.mainAgentId, c]));
+      const c = mains.get(o.workingAgentId);
+      if (!c || c.id === w.id || handsTo(c, w.mainAgentId)) continue;
+      const found = out.get(w.id) ?? [];
+      if (!found.includes(c)) { found.push(c); out.set(w.id, found); }
+    }
   }
   return out;
 }
