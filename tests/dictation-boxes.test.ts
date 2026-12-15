@@ -287,3 +287,20 @@ test("the bar keeps a borderless field's side padding, and spans a field that is
   assert.equal(barBox.props.style.marginHorizontal, 14, "it lines up with the words");
   await c.unmount();
 });
+
+// dictating-puts-the-keyboard-away (invariant 482): on a phone the mic puts the keyboard away; it took the room the
+// field and its bar need (Report an issue with the keyboard up, 2026-12-15).
+test("a phone's mic puts the keyboard away when dictation starts; a desktop's leaves focus alone", async () => {
+  const rn = await import("react-native" as string) as { Keyboard: { dismiss: () => void } };
+  const { DictatedField } = await import("../client/dictation");
+  let dismissed = 0; const orig = rn.Keyboard.dismiss; rn.Keyboard.dismiss = () => { dismissed++; };
+  try {
+    for (const compact of [false, true]) {
+      const c = await mount(createElement(DictatedField, { theme, compact, value: "", onChangeText: () => undefined, accessibilityLabel: "Describe it", multiline: true }));
+      await c.press(/^Dictate$/);
+      assert.equal(dismissed, compact ? 1 : 0, compact ? "phone: the keyboard goes" : "desktop: nothing");
+      await c.press(/^Done: stop and put the text in$/);
+      await c.unmount();
+    }
+  } finally { rn.Keyboard.dismiss = orig; }
+});

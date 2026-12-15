@@ -1,6 +1,6 @@
 import { forwardRef, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Field, type FieldProps, type FieldRef } from "./field";
-import { Platform, StyleSheet, View, type ViewStyle } from "react-native";
+import { Keyboard, Platform, StyleSheet, View, type ViewStyle } from "react-native";
 import * as pluginClient from "@getpaseo/plugin/client";
 import { useRpc } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
@@ -127,6 +127,18 @@ export function DictationField({ theme, compact, field, onText, disabled = false
     : wrap ? <View style={wrap}>{field(null, false)}</View> : <>{field(null, false)}</>;
 }
 
+/**
+ * A phone puts its keyboard away when dictation starts (`dictating-puts-the-keyboard-away`, invariant 482): speaking
+ * needs no keys, and a keyboard left up took the room the field and its bar need (Report an issue's sheet had ~115 px
+ * between its title and its dock, so the field scrolled out of sight above the bar). The caret is kept, so the words
+ * still land where it was.
+ */
+export function keyboardAway(compact: boolean): void {
+  if (!compact) return;
+  if (Platform.OS === "web") { (globalThis as { document?: { activeElement?: { blur?: () => void } | null } }).document?.activeElement?.blur?.(); return; }
+  Keyboard?.dismiss?.();
+}
+
 /** The mic's round button in the field's corner, shared by both sources. */
 function MicButton({ theme, compact, label, state, disabled, onPress, small = false }: { theme: Theme; compact: boolean; label: string; state: "idle" | "live" | "busy" | "off"; disabled: boolean; onPress: () => void;
   /** In a one-line bar or composer row: as tall as its neighbours. */ small?: boolean }) {
@@ -182,6 +194,7 @@ function useEngineBox(onText: (text: string) => void, keyHint: boolean, compact:
   const press = () => {
     if (live) { void session.stop(); return; }
     if (session.busy) return;
+    keyboardAway(compact);
     session.api = api as never;
     session.insert = said => latest.current(said);
     void session.start(me);
@@ -281,7 +294,7 @@ function Mic({ use, theme, compact, field, onText, disabled, keyHint, hideMic, w
   const press = () => {
     if (view.state === "unavailable") { setExplain(v => !v); return; }
     if (view.state === "listening") { void d.stop().catch(() => undefined); return; }
-    if (view.state === "idle") void d.start().catch(() => undefined);
+    if (view.state === "idle") { keyboardAway(compact); void d.start().catch(() => undefined); }
   };
   const live = view.state === "listening";
   // Red is recording (the dot, the Stop button) and failure; the listening words stay neutral.
