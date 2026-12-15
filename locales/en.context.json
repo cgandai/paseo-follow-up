@@ -1,6 +1,898 @@
 {
   "locale": "en",
   "strings": {
+    "app.index.followUp": {
+      "text": "Follow-up",
+      "context": "Product name on Follow-up's header button, Home screen, workspace tab and sidebar entry. Pressing these opens Follow-up."
+    },
+    "app.index.followUpSettings": {
+      "text": "Follow-up settings",
+      "context": "Title of the legacy Follow-up settings screen opened by saved links."
+    },
+    "app.index.followUpSidePanel": {
+      "text": "Follow-up side panel",
+      "context": "Title of the Follow-up panel docked beside a workspace's chat."
+    },
+    "app.index.followUpOpenForThisWorkspace": {
+      "text": "Follow-up: open for this workspace",
+      "context": "Command Center action that opens this workspace's Follow-up tab."
+    },
+    "app.index.followUpOpenInTheSidePanel": {
+      "text": "Follow-up: open in the side panel",
+      "context": "Command Center action that docks Follow-up beside the current workspace's chat."
+    },
+    "app.index.followUpOpenTheSpec": {
+      "text": "Follow-up: open the spec",
+      "context": "Command Center action that opens the workspace's spec link, or its Follow-up tab if none is linked."
+    },
+    "app.index.followUpRenameTitleWithAI": {
+      "text": "Follow-up: Rename title with AI",
+      "context": "Command Center action that opens the AI workspace title dialog."
+    },
+    "app.index.followUpHome": {
+      "text": "Follow-up: Home",
+      "context": "Command Center action that opens Home with all workspaces."
+    },
+    "app.index.followUpActivity": {
+      "text": "Follow-up: Activity",
+      "context": "Command Center action that opens Follow-up's Activity page."
+    },
+    "app.index.followUpSettings2": {
+      "text": "Follow-up: settings",
+      "context": "Command Center action that opens Follow-up settings. Preserve the lowercase settings in English."
+    },
+    "app.index.followUpSetUpAgain": {
+      "text": "Follow-up: Set up again",
+      "context": "Command Center action that starts Follow-up setup again on Home."
+    },
+    "app.index.followUpReportAnIssueBugIdea": {
+      "text": "Follow-up: Report an issue (bug, idea or feedback)",
+      "context": "Command Center action that opens the Report an issue sheet."
+    },
+    "app.index.reportAFollowUpBugIdeaOr": {
+      "text": "Report a Follow-up bug, idea or feedback; a report workspace files it on GitHub after you OK it",
+      "context": "Description of /report-issue in the chat slash-command picker; opens the report sheet with the typed words."
+    },
+    "app.index.whatHappened": {
+      "text": "what happened",
+      "context": "Argument hint after /report-issue in the chat slash-command picker; asks for the report description."
+    },
+    "app.index.askThisAgentFollowUpKeepsThe": {
+      "text": "Ask this agent; Follow-up keeps the answer",
+      "context": "Description of /ask in the chat slash-command picker; asks the current agent a question and saves its answer."
+    },
+    "app.index.yourQuestion": {
+      "text": "your question",
+      "context": "Argument hint after /ask in the chat slash-command picker; the question to send to the current agent."
+    },
+    "app.index.ask": {
+      "text": "Ask",
+      "context": "Action name used as the subject of a toast when the /ask command fails."
+    },
+    "app.index.couldnTAsk": {
+      "text": "Couldn't ask",
+      "context": "Error toast heading when /ask cannot send the question."
+    },
+    "app.index.askedTheAnswerLandsInFollowUp": {
+      "text": "Asked · the answer lands in Follow-up's Your questions",
+      "context": "Success toast after /ask; tells the developer where the answer will appear."
+    },
+    "app.index.writeTheQuestionAfterAsk": {
+      "text": "Write the question after /ask.",
+      "context": "Error shown when /ask is submitted without a question."
+    },
+    "app.index.openThisWorkspaceSPRsAndRemaining": {
+      "text": "Open this workspace's PRs and remaining work",
+      "context": "Description of /follow-up in the chat slash-command picker; opens the current workspace's Follow-up tab."
+    },
+    "app.index.followUpAskTheAssistant": {
+      "text": "Follow-up: Ask the Assistant",
+      "context": "Command Center action that opens the Assistant conversation on Home with its reply field focused."
+    },
+    "app.index.followUpSearch": {
+      "text": "Follow-up: Search ({{shortcut}})",
+      "context": "Command Center action that opens Home and focuses Search; the shortcut in parentheses is the current keyboard binding."
+    },
+    "app.index.followUpSearch2": {
+      "text": "Follow-up: Search",
+      "context": "Command Center action that opens Home and focuses Search when no shortcut is assigned."
+    },
+    "app.index.followUp2": {
+      "text": "Follow-up: {{action}}… ({{shortcut}})",
+      "context": "Command Center action for Dispatch, with its current keyboard shortcut in parentheses; starts work from an issue or words."
+    },
+    "app.index.followUp3": {
+      "text": "Follow-up: {{action}}…",
+      "context": "Command Center or global shortcut action for Dispatch; starts work from an issue or words."
+    },
+    "app.index.followUp4": {
+      "text": "Follow-up: {{requestType}}",
+      "context": "Command Center action that opens the pull-request or merge-request list, named for the current forge."
+    },
+    "app.index.followUpPRStats": {
+      "text": "Follow-up: PR stats",
+      "context": "Command Center action that opens PR statistics."
+    },
+    "app.index.followUpNeedsYou": {
+      "text": "Follow-up: Needs you",
+      "context": "Title of the Follow-up sidebar view registered with Paseo; choosing it replaces the workspace list."
+    },
+    "app.index.agentsThatNeedYouUntilYouSign": {
+      "text": "Agents that need you until you sign them off, then your workspaces.",
+      "context": "Description of Follow-up's sidebar view in Paseo's sidebar picker; explains what choosing it shows."
+    },
+    "app.header.toFix": {
+      "text": ", {{total}} to fix",
+      "context": "Suffix in the workspace's PR progress bar screen-reader label; reports the number of failed or conflicted segments. Keep the leading comma and space."
+    },
+    "app.header.open": {
+      "text": "Open {{requestType}} {{reference}}",
+      "context": "Screen-reader name of a single PR progress-bar mark; pressing opens that pull request or merge request."
+    },
+    "app.header.toOpen": {
+      "text": "{{total}} {{requestType}}, {{first}} to {{last}}: open {{reference}}",
+      "context": "Screen-reader name of a grouped PR progress-bar mark; names the range and the PR that pressing opens."
+    },
+    "app.header.followUpSettings": {
+      "text": "Follow-up settings",
+      "context": "Gear button in the workspace header; opens Follow-up settings."
+    },
+    "app.header.notCheckingGitHub": {
+      "text": "Not checking GitHub",
+      "context": "Status beside Refresh in the workspace header when GitHub polling is disabled."
+    },
+    "app.header.mayBeOutOfDate": {
+      "text": " · may be out of date",
+      "context": "Warning appended to the header's last-checked status when PR data is stale. Keep the leading space and middle dot."
+    },
+    "app.header.checked": {
+      "text": "Checked {{elapsed}}{{warning}}",
+      "context": "Workspace header status with the time since the last GitHub check and an optional stale warning."
+    },
+    "app.header.checksGitHubEvery15s": {
+      "text": "Checks GitHub every 15s",
+      "context": "Workspace header status before the first GitHub check has returned."
+    },
+    "app.header.checkGitHubAgain": {
+      "text": "Check GitHub again",
+      "context": "Refresh button's accessible name when polling is disabled; pressing checks GitHub again."
+    },
+    "app.header.refreshPRStatus": {
+      "text": "Refresh PR status",
+      "context": "Refresh button's accessible name in the workspace header; pressing refreshes PR status."
+    },
+    "app.header.autoSend": {
+      "text": "Auto-send",
+      "context": "Workspace header switch label; enables automatic repair messages to the main agent."
+    },
+    "app.header.autoSendRepairs": {
+      "text": "Auto-send repairs",
+      "context": "Screen-reader name of the workspace header's Auto-send switch."
+    },
+    "app.header.sendRepairsToTheMainAgentOn": {
+      "text": "Send repairs to the main agent on its own when the agent is idle. Off means each message waits for your click.",
+      "context": "Help on the workspace header Auto-send switch; explains when enabling it sends repairs."
+    },
+    "app.header.home": {
+      "text": "Home",
+      "context": "Phone workspace header button; returns to Follow-up Home."
+    },
+    "app.header.opensFollowUpHomeWithEveryWorkspace": {
+      "text": "Opens Follow-up Home with every workspace",
+      "context": "Screen-reader hint on the phone workspace header Home button."
+    },
+    "app.toasts.dismiss": {
+      "text": "Dismiss",
+      "context": "Screen-reader name of the X on an error toast; pressing removes the toast."
+    },
+    "app.toastStore.reportThis": {
+      "text": "Report this",
+      "context": "Button appended to an error toast; opens the report sheet with that error attached."
+    },
+    "app.toastStore.didnTWork": {
+      "text": "{{action}} didn't work",
+      "context": "Default error toast heading when an action fails; the action's name precedes the failure."
+    },
+    "app.toastStore.retry": {
+      "text": "Retry",
+      "context": "Error toast button; runs the failed action again."
+    },
+    "app.toastStore.open": {
+      "text": "Open",
+      "context": "Error toast button; returns to the card or dialog and restores the developer's input."
+    },
+    "app.toastStore.retryFromNeedsYou": {
+      "text": "Retry from Needs you.",
+      "context": "Fallback error toast instruction when no Follow-up toast host is mounted; the developer can retry from Needs you."
+    },
+    "app.toastStore.undo": {
+      "text": "Undo",
+      "context": "Button in the six-second pending-send toast; cancels the send before it starts."
+    },
+    "app.slashCommands.readingTheAgentSCommands": {
+      "text": "Reading the agent's commands",
+      "context": "Status in the reply box's slash-command popup while reading commands from the agent."
+    },
+    "app.slashCommands.couldnTReadTheAgentSCommands": {
+      "text": "Couldn't read the agent's commands",
+      "context": "Status in the reply box's slash-command popup after commands could not be read."
+    },
+    "app.slashCommands.commandsShowOnceThisAgentIsRunning": {
+      "text": "Commands show once this agent is running. Send it a message or open its chat.",
+      "context": "Empty slash-command popup for an agent that has not started; tells the developer how to start it."
+    },
+    "app.slashCommands.noSkillMatches": {
+      "text": "No skill matches /{{query}}",
+      "context": "Empty slash-command popup for a slash word inside a message; no skill matches the typed query after /."
+    },
+    "app.slashCommands.thisAgentHasNoSkillsToUse": {
+      "text": "This agent has no skills to use mid-message",
+      "context": "Empty slash-command popup inside a message when the agent has no skills."
+    },
+    "app.slashCommands.noCommandMatches": {
+      "text": "No command matches /{{query}}",
+      "context": "Empty slash-command popup at the beginning of a message; no command matches the query after /."
+    },
+    "app.slashCommands.thisAgentHasNoCommands": {
+      "text": "This agent has no commands",
+      "context": "Empty slash-command popup when the agent reports no commands."
+    },
+    "app.slashCommands.agentCommands": {
+      "text": "Agent commands",
+      "context": "Screen-reader name of the reply box's slash-command options list."
+    },
+    "app.slashCommands.skill": {
+      "text": "Skill",
+      "context": "Badge beside a skill in the slash-command popup, distinguishing it from a command."
+    },
+    "app.kit.opensItInPullRequestsHoverTo": {
+      "text": "Opens it in Pull requests; hover to preview",
+      "context": "Screen-reader hint on a PR link icon; pressing opens its page in Pull requests, hovering previews it."
+    },
+    "app.kit.opensInYourBrowser": {
+      "text": "Opens in your browser",
+      "context": "Screen-reader hint on a PR link icon when in-app PR navigation is unavailable; pressing opens the browser."
+    },
+    "app.kit.unknown": {
+      "text": "Unknown",
+      "context": "Value spoken for a shared switch whose current state has not been read."
+    },
+    "app.kit.on": {
+      "text": "On",
+      "context": "Value spoken for a shared switch that is enabled."
+    },
+    "app.kit.off": {
+      "text": "Off",
+      "context": "Value spoken for a shared switch that is disabled."
+    },
+    "app.kit.hide": {
+      "text": "Hide {{section}}",
+      "context": "Screen-reader name of a list fold row; pressing hides the items described by {{section}}."
+    },
+    "app.kit.show": {
+      "text": "Show {{section}}",
+      "context": "Screen-reader name of a list fold row; pressing shows the items described by {{section}}."
+    },
+    "app.kit.openPr": {
+      "text": "Open {{reference}}",
+      "context": "Hover tooltip on the PR link icon beside a row. Pressing it opens this PR; {{reference}} is its number such as #42."
+    },
+    "app.sidebarView.theNeedsYouInboxIsOffTurn": {
+      "text": "The Needs-you inbox is off. Turn it on in Follow-up's display settings.",
+      "context": "Empty state in the Follow-up sidebar when the Needs-you inbox is disabled; points to display settings."
+    },
+    "app.sidebarRows.followUpSettings": {
+      "text": "Follow-up settings",
+      "context": "Gear beside Follow-up in the sidebar and its Settings preview; opens Follow-up settings."
+    },
+    "app.sidebarRows.toCatchUpOn": {
+      "text": "{{count}} to catch up on",
+      "context": "Screen-reader name of the Catch up sidebar badge; gives the number of items awaiting the developer."
+    },
+    "app.sidebarRows.opensHomeNeedsYouFirstThenYour": {
+      "text": "Opens Home: Needs you first, then your workspaces. Its gear opens Settings.",
+      "context": "Help for the Follow-up sidebar-row switch in Settings; explains the row and its gear."
+    },
+    "app.sidebarRows.whatNeedsYouOneCardAtA": {
+      "text": "What needs you, one card at a time. The count moves here while it's on.",
+      "context": "Help for the Catch up sidebar-row switch in Settings; explains the card view and relocated badge."
+    },
+    "app.sidebarRows.startWorkFromAnIssueAPR": {
+      "text": "Start work from an issue, a PR or your own words.",
+      "context": "Help for the Dispatch sidebar-row switch in Settings; explains what the row opens."
+    },
+    "app.sidebarRows.isOffInSettings": {
+      "text": "Dispatch is off in Settings → Dispatch.",
+      "context": "Disabled hint for the Dispatch sidebar-row switch; points to where Dispatch can be enabled."
+    },
+    "app.sidebarRows.yourPullRequestsInOnePlaceWith": {
+      "text": "Your pull requests in one place, with how many wait for your review.",
+      "context": "Help for the Pull requests sidebar-row switch in Settings; explains its list and review count."
+    },
+    "app.sidebarRows.isOffInSettingsFollowing": {
+      "text": "Pull requests is off in Settings → Following → Pull requests.",
+      "context": "Disabled hint for the Pull requests sidebar-row switch; points to where Pull requests can be enabled."
+    },
+    "app.sidebarRows.previewOfTheSidebar": {
+      "text": "Preview of the sidebar",
+      "context": "Screen-reader name of the live sidebar preview in Settings and setup."
+    },
+    "app.sidebarRows.newWorkspace": {
+      "text": "New workspace",
+      "context": "Sample New workspace row in the Settings sidebar preview; illustrates Paseo's own row."
+    },
+    "app.sidebarRows.followUp": {
+      "text": "Follow-up",
+      "context": "Product name on the Follow-up row in the Settings sidebar preview and its visibility switch."
+    },
+    "app.sidebarRows.orMakeFollowUpTheWholeSidebar": {
+      "text": "Or make Follow-up the whole sidebar",
+      "context": "Heading below the sidebar visibility switches in Settings and setup; introduces Paseo's sidebar-view picker."
+    },
+    "app.sidebarRows.needsYouAndYourWorkspacesInPlace": {
+      "text": "Needs you and your workspaces in place of Paseo's workspace list. Only Paseo can switch it: in Paseo, pick ",
+      "context": "Instruction below the sidebar switches in Settings and setup; followed by Paseo's picker location in an emphasized span. Keep the trailing space."
+    },
+    "app.sidebarRows.paseoOrder": {
+      "text": "To reorder these rows, or hide one on this device only: Paseo Settings → Sidebar.",
+      "context": "Instruction below the sidebar rows card in Settings and setup. Paseo’s Sidebar settings reorder or hide a row on this device."
+    },
+    "app.sidebarRows.info": {
+      "text": "Follow-up's rows at the top of Paseo's sidebar, the same on every device. A row you switch off goes; what it opens stays on Home and in ⌘K.",
+      "context": "Information beside In the sidebar in Display settings; explains that hiding a sidebar row leaves its destination accessible on Home and in Command Center."
+    },
+    "app.live.needYou": {
+      "text": "{{count}} need you",
+      "context": "Screen-reader name of the workspace header warning dot; gives the number of active asks. English deliberately uses need even for 1."
+    },
+    "app.live.sidebarNeed_one": {
+      "text": "{{count}} needs you",
+      "context": "Screen-reader name of the Follow-up sidebar badge when exactly one agent needs the developer."
+    },
+    "app.live.sidebarNeed_other": {
+      "text": "{{count}} need you",
+      "context": "Screen-reader name of the Follow-up sidebar badge when zero or several agents need the developer."
+    },
+    "app.large.nothingToShowHere": {
+      "text": "Nothing to show here",
+      "context": "Empty heading when a workspace link opens without a workspace identifier."
+    },
+    "app.large.thisLinkNamesNoWorkspaceOpenOne": {
+      "text": "This link names no workspace. Open one from Home or the sidebar.",
+      "context": "Explanation below the empty workspace-link heading; tells the developer to choose a workspace from Home or the sidebar."
+    },
+    "app.fold.collapses": {
+      "text": "Collapses",
+      "context": "Screen-reader hint on an open section header; pressing folds its contents away."
+    },
+    "app.fold.expands": {
+      "text": "Expands",
+      "context": "Screen-reader hint on a closed section header; pressing reveals its contents."
+    },
+    "app.split.dragToResizeMoveItEnterOr": {
+      "text": "Drag to resize · ← → move it · Enter or double-click resets",
+      "context": "Hover tooltip on a pane divider; describes dragging, arrow-key resizing and resetting the divider."
+    },
+    "app.split.ofTheWidth": {
+      "text": "{{percent}}% of the width",
+      "context": "Screen-reader value of the pane divider; percentage of the total width assigned to this pane."
+    },
+    "app.split.reset": {
+      "text": "Reset",
+      "context": "Accessibility action on the pane divider; restores its default position."
+    },
+    "app.dialogFrame.close": {
+      "text": "Close",
+      "context": "Screen-reader name of the close button on a dialog frame; dismisses the dialog."
+    },
+    "app.layoutNotice.showingResultsFor": {
+      "text": "Showing results for “⁨{{query}}⁩”",
+      "context": "Notice below a search field when the query was interpreted in another keyboard layout; names the interpreted query without changing the field. Preserve the directional isolation marks around it."
+    },
+    "app.features.isOffTheseSettingsApplyWhenIt": {
+      "text": "{{feature}} is off. These settings apply when it's on.",
+      "context": "Screen-reader explanation on a feature's muted Settings body while the feature is disabled; edits take effect when enabled again."
+    },
+    "app.features.enabled": {
+      "text": "{{feature}} on",
+      "context": "Success toast after enabling a feature in Settings; {{feature}} is the switch’s label."
+    },
+    "app.features.disabled": {
+      "text": "{{feature}} off",
+      "context": "Success toast after disabling a feature in Settings; {{feature}} is the switch’s label."
+    },
+    "app.beforeAfter.showTheImagesBeforeOrAfter": {
+      "text": "Show the images before or after",
+      "context": "Screen-reader name of the Before/After radio group on paired card images; selects which version is shown."
+    },
+    "app.beforeAfter.before": {
+      "text": "Before",
+      "context": "Radio button above paired card images; shows the original images."
+    },
+    "app.beforeAfter.after": {
+      "text": "After",
+      "context": "Radio button above paired card images; shows the resulting images."
+    },
+    "app.anywhereActions.followUpSearch": {
+      "text": "Follow-up: Search",
+      "context": "Paseo global action listed in Settings → Shortcuts and Command Center; opens Home and focuses Search."
+    },
+    "app.optionList.recommended": {
+      "text": "Recommended",
+      "context": "Badge on a recommended answer in a question option list; identifies the suggested choice."
+    },
+    "app.optionList.recommendedSuffix": {
+      "text": ". Recommended",
+      "context": "Screen-reader suffix on a recommended answer option in the question list. Keep the leading period and space."
+    },
+    "app.sendControl.sendTo": {
+      "text": "Send {{work}} to {{agent}}",
+      "context": "Screen-reader name of the Send button for a repair batch waiting on the developer; names what will be sent and its recipient agent."
+    },
+    "app.panelMenu.moreActionsForThisWorkspace": {
+      "text": "More actions for this workspace",
+      "context": "Screen-reader name of the ellipsis button in the workspace header; opens its action menu."
+    },
+    "app.pagedList.showAll": {
+      "text": "Show all {{total}}",
+      "context": "Fold button under a preview list; opens the complete list with pagination and shows its total item number."
+    },
+    "app.pagedList.pageOf": {
+      "text": "{{range}}{{rowType}}, page {{page}} of {{pages}}",
+      "context": "Screen-reader description of the current list page; item range and optional row noun, followed by page number and total pages."
+    },
+    "app.pagedList.showLess": {
+      "text": "Show less",
+      "context": "Button below an expanded list; folds back to its preview rows."
+    },
+    "app.pagedList.previousPage": {
+      "text": "Previous page",
+      "context": "Left arrow under a paginated list; shows the previous page."
+    },
+    "app.pagedList.nextPage": {
+      "text": "Next page",
+      "context": "Right arrow under a paginated list; shows the next page."
+    },
+    "app.about.summary": {
+      "text": "Summary: {{summary}}",
+      "context": "Screen-reader label of the workspace summary line in the header; followed by the summary's sentence."
+    },
+    "app.about.couldnTLoadTheSummary": {
+      "text": "Couldn't load the summary: {{error}}",
+      "context": "Error line in the workspace Summary row when its saved summary cannot be read."
+    },
+    "app.about.couldnTWriteASummary": {
+      "text": "Couldn't write a summary",
+      "context": "Failure line in the workspace Summary row after the AI could not write a summary."
+    },
+    "app.about.writingASummary": {
+      "text": "Writing a summary…",
+      "context": "Pending line in the workspace Summary row while AI writes its first summary."
+    },
+    "app.about.noSummaryYet": {
+      "text": "No summary yet",
+      "context": "Empty line in the workspace Summary row before a summary has been written."
+    },
+    "app.about.summary2": {
+      "text": "Summary",
+      "context": "Heading of the workspace Summary row with its Write summary or Rewrite button."
+    },
+    "app.about.rewriting": {
+      "text": "Rewriting…",
+      "context": "Disabled Summary button while AI rewrites the workspace summary."
+    },
+    "app.about.tryAgain": {
+      "text": "Try again",
+      "context": "Summary button after writing failed; pressing retries the summary job."
+    },
+    "app.about.rewrite": {
+      "text": "Rewrite",
+      "context": "Summary button that asks AI to replace the current summary."
+    },
+    "app.about.writeSummary": {
+      "text": "Write summary",
+      "context": "Summary button that asks AI to write the first workspace summary."
+    },
+    "app.recoveryActions.runQueuedRecovery": {
+      "text": "Run queued recovery",
+      "context": "Primary button in the workspace Recovery block when a recovery batch is queued; sends that batch."
+    },
+    "app.recoveryActions.retryRecovery": {
+      "text": "Retry recovery",
+      "context": "Primary button in the workspace Recovery block after a blocked or uncertain attempt; retries recovery."
+    },
+    "app.recoveryActions.startingRecovery": {
+      "text": "Starting recovery…",
+      "context": "Disabled primary button in the workspace Recovery block while recovery is starting or being sent."
+    },
+    "app.recoveryActions.runRecovery": {
+      "text": "Run recovery",
+      "context": "Primary button in the workspace Recovery block; starts recovery for the workspace."
+    },
+    "app.alertRows.couldnTRun": {
+      "text": "Couldn't run {{actionLabel}}",
+      "context": "Error toast after an alert's suggested action fails; names the action that was attempted."
+    },
+    "app.alertRows.approve": {
+      "text": "Approve",
+      "context": "Button on a Needs-you approval alert; allows the requested installation or outside code to run."
+    },
+    "app.alertRows.decline": {
+      "text": "Decline",
+      "context": "Button on a Needs-you approval alert; rejects and removes the request."
+    },
+    "app.alertRows.couldnTApproveIt": {
+      "text": "Couldn't approve it",
+      "context": "Error toast when approving a Needs-you request fails."
+    },
+    "app.alertRows.couldnTDeclineIt": {
+      "text": "Couldn't decline it",
+      "context": "Error toast when declining a Needs-you request fails."
+    },
+    "app.alertRows.remove": {
+      "text": "Remove {{alert}}",
+      "context": "Screen-reader name of an alert's remove button; removes the named alert from Needs you."
+    },
+    "app.alertRows.needsYou": {
+      "text": "Needs you: {{alert}}",
+      "context": "Screen-reader name of a Needs-you alert row; announces its alert description."
+    },
+    "app.alertRows.openChat": {
+      "text": "Open chat",
+      "context": "Button on an alert with an agent; opens that agent’s chat."
+    },
+    "app.alertRows.items": {
+      "text": "items",
+      "context": "Row noun spoken by the pager under the Needs-you alerts list."
+    },
+    "app.moments.opensTheCardInFollowUp": {
+      "text": "Opens the card in Follow-up",
+      "context": "Screen-reader hint on a shown-card timeline item in an agent chat; opens the card in Follow-up."
+    },
+    "app.moments.opensTheQuestionInFollowUpTo": {
+      "text": "Opens the question in Follow-up to answer it",
+      "context": "Screen-reader hint on a question timeline item in an agent chat; opens the question for answering."
+    },
+    "app.moments.showsTheWholeAnswerHere": {
+      "text": "Shows the whole answer here",
+      "context": "Screen-reader hint on an answered-question timeline item in an agent chat; expands its full answer in place."
+    },
+    "app.moments.openYourQuestions": {
+      "text": "Opens Your questions in Follow-up",
+      "context": "Screen-reader hint on a chat question’s timeline card; pressing opens the saved questions page."
+    },
+    "app.reportIssue.bug": {
+      "text": "Bug",
+      "context": "First report-kind radio button in the Report an issue sheet; selects a bug report."
+    },
+    "app.reportIssue.whatWentWrongAndWhatDidYou": {
+      "text": "What went wrong, and what did you expect?",
+      "context": "Placeholder in the report description field when Bug is selected; asks for actual and expected behavior."
+    },
+    "app.reportIssue.idea": {
+      "text": "Idea",
+      "context": "Report-kind radio button in the Report an issue sheet; selects a feature idea."
+    },
+    "app.reportIssue.whatWouldYouLikeFollowUpTo": {
+      "text": "What would you like Follow-up to do?",
+      "context": "Placeholder in the report description field when Idea is selected; asks what to build."
+    },
+    "app.reportIssue.feedback": {
+      "text": "Feedback",
+      "context": "Report-kind radio button in the Report an issue sheet; selects general feedback."
+    },
+    "app.reportIssue.whatSWorkingWhatIsnT": {
+      "text": "What's working, what isn't?",
+      "context": "Placeholder in the report description field when Feedback is selected."
+    },
+    "app.reportIssue.kind": {
+      "text": "Kind",
+      "context": "Screen-reader name of the report-kind radio group in the Report an issue sheet."
+    },
+    "app.reportIssue.thisWorkspace": {
+      "text": "this workspace",
+      "context": "Fallback workspace name in the report sheet's About line when the actual workspace title is unavailable."
+    },
+    "app.reportIssue.anythingElseWhatWereYouDoingWhen": {
+      "text": "Anything else? What were you doing when it happened?",
+      "context": "Placeholder in the report description field when an error is attached; asks for additional context."
+    },
+    "app.reportIssue.close": {
+      "text": "Close",
+      "context": "Footer button after a report workspace starts; closes the Report an issue sheet."
+    },
+    "app.reportIssue.openTheChat": {
+      "text": "Open the chat",
+      "context": "Footer button after a report workspace starts; opens its agent chat and closes the sheet."
+    },
+    "app.reportIssue.started": {
+      "text": "Started {{workspace}}",
+      "context": "Success heading in the report sheet, with the new report workspace's title."
+    },
+    "app.reportIssue.cancel": {
+      "text": "Cancel",
+      "context": "Footer button while editing a report; closes the sheet without starting a report."
+    },
+    "app.reportIssue.openOnGitHub": {
+      "text": "Open on GitHub",
+      "context": "Report sheet fallback button or outcome-toast link; opens a prefilled GitHub issue for the developer to submit."
+    },
+    "app.reportIssue.startReport": {
+      "text": "Start report",
+      "context": "Primary report sheet footer button; starts a report workspace with the description and attachments."
+    },
+    "app.reportIssue.fromTheErrorYouSaw": {
+      "text": "From the error you saw",
+      "context": "Caption above an attached error in the report sheet; optionally followed by the time it happened."
+    },
+    "app.reportIssue.removeTheError": {
+      "text": "Remove the error",
+      "context": "Screen-reader name of the X beside an attached error; excludes that error from the report."
+    },
+    "app.reportIssue.about": {
+      "text": "About {{workspace}}",
+      "context": "Workspace attachment label in the report sheet, with the workspace title."
+    },
+    "app.reportIssue.donTInclude": {
+      "text": "Don't include {{aboutName}}",
+      "context": "Screen-reader name of the X beside the report's workspace attachment; excludes that workspace from the report."
+    },
+    "app.reportIssue.include": {
+      "text": "Include {{workspace}}",
+      "context": "Link in the report sheet to restore the removed workspace attachment; {{workspace}} is its title."
+    },
+    "app.reportIssue.describeIt": {
+      "text": "Describe it",
+      "context": "Screen-reader name of the report description text field."
+    },
+    "app.reportIssue.notSent": {
+      "text": "Not sent: {{error}}",
+      "context": "Error prefix in the report sheet after starting a report fails; followed by the failure reason."
+    },
+    "app.reportIssue.noProjectToOpenAReportWorkspace": {
+      "text": "No project to open a report workspace in here. Open on GitHub files it yourself; your text goes into the new issue.",
+      "context": "Report sheet explanation when no project can host a report workspace; points to the GitHub fallback."
+    },
+    "app.reportIssue.issueFiled": {
+      "text": "Issue filed: {{name}}",
+      "context": "Success toast after the report agent files a GitHub issue; names that issue."
+    },
+    "app.reportIssue.openIssue": {
+      "text": "Open issue",
+      "context": "Report outcome toast button; opens the newly filed GitHub issue."
+    },
+    "app.reportIssue.readyToFileOnGitHubNoGitHub": {
+      "text": "Ready to file on GitHub: {{name}}. No GitHub sign-in here, so it opens prefilled.",
+      "context": "Report outcome toast when the agent lacks GitHub sign-in; the link opens a prefilled issue."
+    },
+    "app.reportIssue.notFiled": {
+      "text": "Not filed: {{name}}",
+      "context": "Report outcome toast when filing was cancelled; names the report."
+    },
+    "app.reportIssue.couldnTFile": {
+      "text": "Couldn't file {{name}}{{reason}}",
+      "context": "Report outcome warning toast when filing failed; names the report and appends an optional reason."
+    },
+    "app.reportIssue.reportAnIssue": {
+      "text": "Report an issue",
+      "context": "Title of the modal containing the report-kind controls and description field."
+    },
+    "app.usageStats.home": {
+      "text": "Home",
+      "context": "Button at the top of the usage page; returns to Follow-up Home."
+    },
+    "app.usageStats.followUpSUsage": {
+      "text": "Follow-up's usage",
+      "context": "Page heading above the period selector and model usage figures."
+    },
+    "app.usageStats.settingsAgents": {
+      "text": "Settings → Agents",
+      "context": "Gear button on the usage page; opens Settings → Agents to choose models."
+    },
+    "app.usageStats.period": {
+      "text": "Period",
+      "context": "Screen-reader name of the usage page's time-period selector."
+    },
+    "app.usageStats.loadingUsage": {
+      "text": "Loading usage",
+      "context": "Screen-reader label of the spinner while model usage is being read."
+    },
+    "app.usageStats.couldnTReadFollowUpSUsage": {
+      "text": "Couldn't read Follow-up's usage: {{error}}",
+      "context": "Error on the usage page when reading usage statistics fails."
+    },
+    "app.usageStats.tryAgain": {
+      "text": "Try again",
+      "context": "Button on the usage page's load error; reads usage statistics again."
+    },
+    "app.usageStats.whereItWent": {
+      "text": "Where it went",
+      "context": "Heading above the breakdown of model usage by feature."
+    },
+    "app.usageStats.countsEveryModelCallFollowUpCauses": {
+      "text": "Counts every model call Follow-up causes: its own jobs, and the turns it starts in your agents (Auto-send repairs, the Assistant, recovery). Work you ask your agents for yourself isn't here. Agents read the same numbers with usage_stats.",
+      "context": "Footnote on the usage page explaining which model calls are counted and how agents read the figures."
+    },
+    "app.usageStats.lines": {
+      "text": "lines",
+      "context": "Row noun spoken by the pager below the feature usage breakdown."
+    },
+    "app.usageStats.foldTheSmallerLines": {
+      "text": "Fold the smaller lines",
+      "context": "Screen-reader name of the expanded smaller-feature group; pressing folds the smaller lines away."
+    },
+    "app.usageStats.smallerLinesTogether": {
+      "text": "{{total}} smaller lines, {{share}} together",
+      "context": "Screen-reader name of the folded smaller-feature group; gives its size and combined percentage of usage."
+    },
+    "app.usageStats.showFewer": {
+      "text": "Show fewer",
+      "context": "Button below expanded smaller feature lines; folds them away."
+    },
+    "app.usageStats.smallerTogether": {
+      "text": "{{total}} smaller: {{features}} · {{tokens}}, {{share}} together",
+      "context": "Folded summary of smaller usage features; lists their names, combined token use and percentage."
+    },
+    "app.usageStats.resets": {
+      "text": ", resets {{reset}}",
+      "context": "Suffix in a five-hour usage meter's screen-reader label, giving the time until reset. Keep the leading comma and space."
+    },
+    "app.usageStats.followUp": {
+      "text": "Follow-up {{share}}",
+      "context": "Legend below the five-hour limit bar; Follow-up's share of the account limit."
+    },
+    "app.usageStats.yourAgents": {
+      "text": "Your agents {{share}}",
+      "context": "Legend below the five-hour limit bar; the other agents' share of the account limit."
+    },
+    "app.usageStats.resets2": {
+      "text": " · resets {{reset}}",
+      "context": "Suffix in the visible five-hour usage meter caption giving its reset time. Keep the leading space and middle dot."
+    },
+    "app.usageStats.left": {
+      "text": "{{remainingPercent}}% left{{reset}}",
+      "context": "Caption below the five-hour limit bar; remaining percentage and optional reset time."
+    },
+    "app.usageStats.allYouAskedFor": {
+      "text": ", all you asked for",
+      "context": "Suffix on a feature's call count when every call was requested by the developer. Keep the leading comma and space."
+    },
+    "app.usageStats.youAskedFor": {
+      "text": ", {{asked}} you asked for",
+      "context": "Suffix on a feature's call count giving how many calls were requested by the developer. Keep the leading comma and space."
+    },
+    "app.usageStats.tokens": {
+      "text": "{{tokens}} tokens",
+      "context": "Token total spoken in a feature row's screen-reader description."
+    },
+    "app.usageStats.noTokenCount": {
+      "text": "no token count",
+      "context": "Screen-reader replacement for a feature's token total when none of its calls reported tokens."
+    },
+    "app.usageStats.and": {
+      "text": " and ",
+      "context": "Conjunction joining model names in the feature row's screen-reader description. Keep spaces on both sides."
+    },
+    "app.usageStats.on": {
+      "text": " on {{models}}",
+      "context": "Suffix in a feature's screen-reader description naming the models used. Keep the leading space."
+    },
+    "app.usageStats.ofFollowUpSUseCalls": {
+      "text": "{{feature}}: {{tokens}}, {{share}} of Follow-up's use, {{total}} calls{{models}}{{disabled}}",
+      "context": "Screen-reader description of a feature usage row: title, tokens, share, calls, optional models and disabled-state explanation."
+    },
+    "app.usageStats.newWorkspaces": {
+      "text": "New workspaces",
+      "context": "Usage page switch for Auto-send's default in newly tracked workspaces."
+    },
+    "app.usageStats.autoSendInNewlyTrackedWorkspaces": {
+      "text": "Auto-send in newly tracked workspaces",
+      "context": "Screen-reader name of the usage page switch for Auto-send's default in newly tracked workspaces."
+    },
+    "app.usageStats.on2": {
+      "text": "On",
+      "context": "Label on a usage feature or workspace switch that is enabled; pressing disables it."
+    },
+    "app.usageStats.off": {
+      "text": "Off",
+      "context": "Label on a usage feature or workspace switch that is disabled; pressing enables it."
+    },
+    "app.usageStats.undo": {
+      "text": "Undo",
+      "context": "Button in a usage-saving tip after applying a cheaper setting; restores the previous setting."
+    },
+    "app.usageStats.when": {
+      "text": "When",
+      "context": "Heading above the usage page's token timeline."
+    },
+    "app.usageStats.mostly": {
+      "text": " · mostly {{feature}}",
+      "context": "Suffix on a timeline bar's hover tooltip naming its largest usage feature. Keep the leading space and middle dot."
+    },
+    "app.usageStats.tokens2": {
+      "text": "{{time}} · {{tokens}} tokens{{feature}}",
+      "context": "Hover tooltip on a usage timeline bar; time label, token total and optional largest-feature suffix."
+    },
+    "app.usageStats.busiest": {
+      "text": "Busiest {{time}}",
+      "context": "Emphasized beginning of the busiest-period caption below the token timeline; gives the day or time range."
+    },
+    "app.usageStats.week": {
+      "text": "week",
+      "context": "Period noun in the busiest-period caption when showing weekly usage."
+    },
+    "app.usageStats.day": {
+      "text": "day",
+      "context": "Period noun in the busiest-period caption when showing today's usage."
+    },
+    "app.usageStats.window": {
+      "text": "window",
+      "context": "Period noun in the busiest-period caption when showing the five-hour window."
+    },
+    "app.usageStats.whatWillUseTokens": {
+      "text": "What will use tokens",
+      "context": "Heading in the unused-usage empty state; introduces features that will make model calls."
+    },
+    "app.usageStats.chooseModelsInSettingsAgents": {
+      "text": "Choose models in Settings → Agents",
+      "context": "Button in the usage empty state; opens Settings → Agents to choose models."
+    },
+    "app.usageStats.workspaces": {
+      "text": "workspaces",
+      "context": "Row noun spoken by the pager under Auto-send workspace usage."
+    },
+    "app.usageStats.tokens3": {
+      "text": "{{tokens}} tokens",
+      "context": "Token total beside a workspace in the Auto-send usage list."
+    },
+    "app.usageStats.notReported": {
+      "text": "not reported",
+      "context": "Replacement for tokens in the Auto-send workspace usage list when no call reported its token count."
+    },
+    "app.usageStats.autoSendIn": {
+      "text": "Auto-send in {{workspace}}",
+      "context": "Screen-reader name of an individual workspace's Auto-send switch on the usage page; pressing changes Auto-send in that workspace."
+    },
+    "app.usageStats.notTracked": {
+      "text": "not tracked",
+      "context": "Status in the Auto-send workspace usage list when the workspace is no longer tracked and has no switch."
+    },
+    "app.usageStats.limitLabel": {
+      "text": "5-hour limit: {{usedPercent}}% used, Follow-up {{share}}{{reset}}",
+      "context": "Screen-reader name of the split five-hour limit bar; gives total usage, Follow-up's share and optional reset time."
+    },
+    "app.usageStats.meterLabel": {
+      "text": "{{account}} 5-hour meter: {{usedPercent}}% used{{reset}}",
+      "context": "Screen-reader name of an unsplit five-hour account meter; account name, percentage used and optional reset time."
+    },
+    "app.usageStats.meterCaption": {
+      "text": "{{account}} 5-hour meter {{usedPercent}}%, all your agents together · {{remainingPercent}}% left{{reset}}",
+      "context": "Caption below an unsplit account meter; names the account, used and remaining percentages and optional reset time."
+    },
+    "app.usageStats.featureCalls_one": {
+      "text": "{{count}} call{{requested}}",
+      "context": "Model-call count in a feature usage row, followed by an optional explanation of calls the developer requested. {{count}} selects the singular or plural unit."
+    },
+    "app.usageStats.featureCalls_other": {
+      "text": "{{count}} calls{{requested}}",
+      "context": "Model-call count in a feature usage row, followed by an optional explanation of calls the developer requested. {{count}} selects the singular or plural unit."
+    },
+    "app.usageStats.tokensOfTheMostly_one": {
+      "text": ": {{tokens}} tokens, {{share}}% of the {{period}}. Mostly {{feature}}, {{count}} call.",
+      "context": "Continuation of the busiest-period caption; tokens, share of period, largest feature and calls. Keep the leading colon and space. {{count}} selects the singular or plural unit."
+    },
+    "app.usageStats.tokensOfTheMostly_other": {
+      "text": ": {{tokens}} tokens, {{share}}% of the {{period}}. Mostly {{feature}}, {{count}} calls.",
+      "context": "Continuation of the busiest-period caption; tokens, share of period, largest feature and calls. Keep the leading colon and space. {{count}} selects the singular or plural unit."
+    },
+    "app.usageStats.workspaceUsage_one": {
+      "text": "{{count}} repair · {{tokens}}",
+      "context": "Metadata below a workspace's Auto-send usage row; repair count followed by token total or reporting status. {{count}} selects the singular or plural unit."
+    },
+    "app.usageStats.workspaceUsage_other": {
+      "text": "{{count}} repairs · {{tokens}}",
+      "context": "Metadata below a workspace's Auto-send usage row; repair count followed by token total or reporting status. {{count}} selects the singular or plural unit."
+    },
     "app.pill.title": {
       "text": "Follow-up · {{label}}",
       "context": "Tooltip and accessible name of Follow-up's pill above an agent's message box. \"Follow-up\" is the product's name and stays as it is; {{label}} is what the pill says (e.g. \"Needs you\", \"Done\")."

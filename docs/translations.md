@@ -62,6 +62,11 @@ Converting an area:
    lines), and run `npm run i18n:export`.
 6. A shared/ module whose text the UI shows can opt into the guard by listing it in the baseline.
 
+The app area now includes surface registrations, workspace headers, sidebar controls, toasts, shared interface
+controls, Summary, recovery, Report an issue and usage. Registered command titles read `textNow()` when added;
+components read `useText()` before early returns. Toast Open, Undo and Report actions carry a stable kind so their
+behavior survives translated labels. The sidebar badge keeps its English agreement through `_one`/`_other` keys.
+
 ## For translators
 
 `npm run i18n:export` (`scripts/i18n-export.ts`) writes `locales/en.json` (English in the resource shape a translation
