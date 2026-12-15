@@ -71,8 +71,10 @@ export const LIVE_MALLOC_ENV = Object.freeze({ MALLOC_ARENA_MAX: "2", MALLOC_MMA
  *   tail can't loosen it.
  *   IDLE_SPREAD_SDS: how many of those the budget absorbs (3 × 3.6 = 10.8 MB). The idle budget used SPREAD_SDS (4)
  *   until idleDriftVerdict kept its median honest: its margin no longer has to absorb drift.
- * What it catches (stepFailRate over the fixture): +20 MB (scale-retain.cjs's synthetic regression) fails 77 % of runs,
- * +25 MB 91 %; the readings themselves never fail (the highest, 246, is 2.8 MB under).
+ * What it catches (stepFailRate over the fixture): +20 MB (scale-retain.cjs's synthetic regression) fails 70 % of runs,
+ * +25 MB 80 %, +30 MB 86 %; the readings themselves never fail (the highest, 254, is 0.1 MB under). 2026-12-15: 77 % and
+ * 91 % on the 12-10 fixture; the noisier runners cost that (tests/scale-budget.test.ts pins the lower rates, dated,
+ * until the follow-up to #800 makes the reading less noisy).
  * tests/scale-budget.test.ts checks these constants against the fixture.
  */
 export const CI_IDLE_P50_MB = 240;
