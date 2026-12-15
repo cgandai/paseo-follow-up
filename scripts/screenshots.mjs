@@ -6553,7 +6553,8 @@ async function loadingPrShots({ shoot }) {
       await page.setViewportSize(vp); await openSettingsAt(page, "reviewers", vp); await top(page, "PR statistics");
       await page.getByText("example/docs", { exact: true }).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
       await page.getByLabel("Another repository, owner/repo").filter({ visible: true }).first().fill("example/mobile");
-      await page.getByRole("button", { name: /^Add/ }).filter({ visible: true }).first().click();
+      // The reviewer lists above have their own Add; PR statistics' is the page's last.
+      await page.getByRole("button", { name: /^Add/ }).filter({ visible: true }).last().click();
       await page.getByText("Turn on PR stats for example/mobile?").filter({ visible: true }).first().waitFor();
       await page.waitForTimeout(HELD_MS);
     }, opts(/follow\.pr-stats-settings"[^]*"estimate":true/));
