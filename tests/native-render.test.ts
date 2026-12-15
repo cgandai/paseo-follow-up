@@ -391,7 +391,7 @@ test("today's message on a phone renders under the phone's rules: the full messa
     else assert.ok(!labels.some(l => l.startsWith("Action items")), "zero sources: no Action items");
   }
   // The zero footer's Connect button: there while neither the invite nor the header row shows (onSetup, no rowShown),
-  // gone while either does (the panel passes no onSetup under the invite; the header row has its own Connect, invariant 450).
+  // gone while either does (the panel passes no onSetup under the invite; the header row has its own Connect, invariant 472).
   for (const [state, onSetup, rowShown] of [["no invite", () => {}, false], ["invite showing", undefined, false], ["header row showing", () => {}, true]] as const) for (const compact of [true, false]) {
     const out = await render(createElement(DailyMessageView, { theme, compact, view: { message: zero, running: false, timeZone: "UTC", lastRegenAt: null }, regenerate: () => {}, navigation: null, onRow: () => {}, onSetup, rowShown }));
     const texts = out.r!.root.findAll(n => typeof n.type === "string" && typeof n.props.children === "string").map(n => n.props.children as string);
@@ -402,7 +402,7 @@ test("today's message on a phone renders under the phone's rules: the full messa
   assert.equal(card.error, null, `the chat card crashed on a phone: ${(card.error as Error)?.message}`);
 });
 
-test("the brief's sources and evidence render under the phone's rules: the header row, its detail, the from line and evidence links (invariant 450)", async () => {
+test("the brief's sources and evidence render under the phone's rules: the header row, its detail, the from line and evidence links (invariant 472)", async () => {
   const { SourceStrip, BuiltFrom, EvidenceLinks } = await import("../client/source-strip");
   const row = (id: string, label: string, patch: object = {}) => ({ id, face: { name: label, brand: null, icon: "MessageSquare" }, state: "ok" as const,
     row: { id, kind: "recipe", recipe: "chat", label, server: id.slice(4), via: "mcpproxy", adds: "Asks", cost: null, on: true, canToggle: true, health: "ok", detail: null, command: null, readAt: null, readTools: 1 }, ...patch }) as never;

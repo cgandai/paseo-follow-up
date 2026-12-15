@@ -217,7 +217,7 @@ conversation in a column on the right (`panelLayout`); narrower panes and phones
 reply box ("Ask, or give a task") is pinned under the scroll (`DockedPane`). With the Assistant off the panel is the
 message and What's moving only. Section headers are Home's small caps.
 
-**The sources row** (`SourceStrip`, `client/source-strip.tsx`; invariant 450,
+**The sources row** (`SourceStrip`, `client/source-strip.tsx`; invariant 472,
 `the-brief-shows-its-sources-and-evidence`): what the Assistant can read now. "The Assistant reads" (plain "Sources"
 while the Assistant is off), a chip per source (every one in Settings → Sources but Paseo, which is always there) with
 its mark and its live state, then "+ Connect"; under it one status line: "All 6 live", or what isn't ("Slack isn't

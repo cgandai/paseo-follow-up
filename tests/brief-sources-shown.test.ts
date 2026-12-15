@@ -1,4 +1,4 @@
-// Invariant 450 (`the-brief-shows-its-sources-and-evidence`): today's brief names the sources it was built from, each
+// Invariant 472 (`the-brief-shows-its-sources-and-evidence`): today's brief names the sources it was built from, each
 // in the state its read ended in; the Assistant's header row says which sources are live now, on one line; and every
 // item carries its evidence, opened in one click. Every string and number here is invented.
 import test from "node:test";

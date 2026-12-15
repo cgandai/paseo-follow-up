@@ -82,7 +82,7 @@ export function parseSlackSearch(text: string, self: string | null): RankMessage
   for (const m of body.matchAll(/(?:^|\n)\s*\d+\.\s+([\s\S]*?)(?=\n\s*\d+\.\s|\n*$)/g)) {
     const item = m[1].replace(/\\n/g, " ").replace(/\s+/g, " ").trim();
     const at = /(\d{4}-\d{2}-\d{2} \d{2}:\d{2}(?::\d{2})?(?: [A-Z]{2,4})?)\s*$/.exec(item);
-    // A result's permalink, when the search gives one: the ask's evidence link (invariant 450), never part of its text.
+    // A result's permalink, when the search gives one: the ask's evidence link (invariant 472), never part of its text.
     const link = /\s*(https:\/\/[^\s]+\/archives\/[^\s]+)\s*/.exec(at ? item.slice(0, at.index) : item);
     const rest = (at ? item.slice(0, at.index) : item).replace(link?.[0] ?? "\u0000", " ").trim();
     const head = /^(.*?),\s*([^:]{1,80}?)\s*-\s*([^:]{1,80}?):\s*([\s\S]*)$/.exec(rest);

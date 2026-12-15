@@ -1,4 +1,4 @@
-// How a source looks wherever Follow-up names one (invariant 450, the-brief-shows-its-sources-and-evidence): one face
+// How a source looks wherever Follow-up names one (invariant 472, the-brief-shows-its-sources-and-evidence): one face
 // (a known product's mark, or a generic icon by the source's shape) and one state vocabulary, for both questions the
 // developer asks: what today's brief was built from, and what the Assistant can read now. Pure.
 import { GITHUB_SOURCE, PASEO_SOURCE, type BriefSource, type RecipeId } from "./brief-sources";

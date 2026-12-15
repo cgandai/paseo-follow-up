@@ -50,6 +50,7 @@ import { activityPage, agentView, boundHistory } from "./shared/history";
 import * as rpc from "./shared/contracts";
 import { LogRing } from "./server/report-issue/diagnostics";
 import { followUpReporter } from "./server/report-issue-adapter";
+import { reportDestinationView, reportTarget } from "./server/report-local";
 import { githubApi } from "./server/github-api";
 import { githubSetup } from "./server/github-setup";
 import { GithubOffError, githubOffText } from "./shared/github-setup";
@@ -1984,7 +1985,9 @@ export default function contribute(server: PluginServerContext) {
     installerAlive,
     spawn: async job => {
       if (await installerAlive()) return false;
-      await startWatchdog({ ...job, pluginId: (await selfInstall()).id ?? PLUGIN_ID }, job.to);
+      // A registry install switches to npm (invariant 468): the installer needs the package and where its settings live.
+      const switching = job.registry !== undefined ? { packageName: "paseo-follow-up", settingsRoot: join(paseoHome, "plugin-settings") } : {};
+      await startWatchdog({ ...job, ...switching, pluginId: (await selfInstall()).id ?? PLUGIN_ID }, job.to);
       return true;
     },
     log: message => console.warn(message),
@@ -2392,7 +2395,7 @@ export default function contribute(server: PluginServerContext) {
     const failed: Record<string, string> = {};
     const reviews = await rankSources.github().then(r => { sources.push("GitHub"); return r; }, e => { if (!(e instanceof SourceOffError)) { errors.push(sourceErrorLine("GitHub", e)); failed[GITHUB_SOURCE] = errors[errors.length - 1]; } return []; });
     if (kept) sources.push("Calendar");
-    // Each source that is on and what its read did (invariant 450): Settings → Sources' own rows, which keep each read.
+    // Each source that is on and what its read did (invariant 472): Settings → Sources' own rows, which keep each read.
     const reads = briefSources ? briefReads((await briefSources.view({ check: false }).catch(() => null))?.sources ?? [], failed) : undefined;
     return { linear, merged, reviews, cleared: { line: signed.length ? `${signed.length} cleared on their own` : null, titles: signed.map(r => r.title).filter(Boolean).slice(0, 3) as string[] },
       needs: model.groups.find(g => g.id === "needs")?.items ?? [], others: model.groups.filter(g => g.id === "running" || g.id === "waiting").flatMap(g => g.items), nobody: queue?.needs ?? [], meetings: kept?.events ?? null, sources, readAt: sources.length ? new Date(now).toISOString() : null, errors, reads };
@@ -2653,12 +2656,17 @@ export default function contribute(server: PluginServerContext) {
   void ready.then(async () => { const doc = await displayBridge.read(); const next = followUpRowMigration(doc.values); if (next) await displayBridge.write(doc.revision, next); })
     .catch(e => console.warn(`[follow-up] display: couldn't move showSidebar yet (${e instanceof Error ? e.message : e}); readers take either name`));
   // Report an issue's workspaces (server/report-send.ts): one per report, archived once it's filed, cancelled or failed.
+  // Whether reports go to a workspace on this host now (invariant 470): kept current on every store change, so a
+  // report agent's prompt (built synchronously) says so.
+  let reportLocal = false;
+  void ready.then(async () => { reportLocal = !!reportTarget(await store.snapshot()); }).catch(() => undefined);
   const reportWorkspaces = new ReportWorkspaces({
     path: join(directory, "reports.json"),
     rows: () => gateway.directory.read().catch(() => null), multiplicity: hostMultiplicity,
     provider: async () => ({ provider: await providerModel(api as unknown as OverseerPaseo, (await agentSettings.role("overseer").catch(() => null))?.provider?.split("/")[0] ?? "claude") }),
     track: workspaceId => engine.activate(workspaceId),
     paseo: async () => api as never,
+    local: () => reportLocal,
   });
   void ready.then(() => reportWorkspaces.sweep()).catch(() => undefined);
   // A dismissed report question is Don't file it (invariant 263): checked on every store change, and once more when a
@@ -2670,9 +2678,11 @@ export default function contribute(server: PluginServerContext) {
     reportTimer = setTimeout(() => { reportTimer = null; void store.snapshot().then(state => reportQuestions(state.workspaces)).catch(() => undefined); }, ms);
   };
   const changedBeforeReports = store.onChanged;
-  store.onChanged = async state => { await changedBeforeReports(state); reportQuestions(state.workspaces); };
+  store.onChanged = async state => { await changedBeforeReports(state); reportQuestions(state.workspaces); reportLocal = !!reportTarget(state); };
   // Report an issue (server/report-issue/, adapter server/report-issue-adapter.ts): reads only while a report is prepared.
   const reportKit = followUpReporter({
+    // Reports to a workspace on this host (server/report-local.ts, invariants 470 and 471).
+    local: { dir: directory, snapshot: () => store.snapshot(), mutateWorkspace: (id, fn) => store.mutateWorkspace(id, fn), nudge: workspaceId => void engine.nudge(workspaceId) },
     session: { of: caller => reportWorkspaces.sessionOf(caller), end: (caller, outcome) => reportWorkspaces.end(caller, outcome) },
     github: githubApi(), updates: () => updatesView(), call: (method, input) => rpcBridge.call(method, input ?? {}), snapshot: () => store.snapshot(),
     resources: () => governor.current(), serverInfo: () => withDaemon(async client => (client as ServerInfoClient).getLastServerInfoMessage?.() as never), logs: logRing,
@@ -2756,7 +2766,19 @@ export default function contribute(server: PluginServerContext) {
   handle(rpc.reportSendRpc, async (input, { paseo }) => { seen(paseo); return reportWorkspaces.start({ kind: input.kind, text: input.text, error: input.error, fromWorkspaceId: input.fromWorkspaceId ?? input.workspaceId ?? null, subjectId: input.workspaceId ?? null }); });
   handle(rpc.reportOutcomesRpc, async ({ seen: shown }) => {
     if (shown?.length) await reportWorkspaces.seen(shown);
-    return { outcomes: (await reportWorkspaces.outcomes()).map(r => ({ id: r.id, kind: r.kind, title: r.title, state: r.state as "filed", url: r.url, issueTitle: r.issueTitle, reason: r.reason })), open: await reportWorkspaces.openCount() };
+    return { outcomes: (await reportWorkspaces.outcomes()).map(r => ({ id: r.id, kind: r.kind, title: r.title, state: r.state, url: r.url, issueTitle: r.issueTitle, reason: r.reason, where: r.where })), open: await reportWorkspaces.openCount() };
+  });
+  // Settings → General → Developer (invariant 470): where reports go. set_report_destination is the same handler, planned.
+  handle(rpc.reportDestinationRpc, async () => { await requireReady(); return reportDestinationView(await store.snapshot()); });
+  handle(rpc.setReportDestinationRpc, async ({ workspaceId }) => {
+    await requireReady();
+    await store.mutate(state => {
+      if (workspaceId === null) { delete state.reportWorkspaceId; return; }
+      const w = state.workspaces.find(x => x.id === workspaceId);
+      if (!w || !w.enable_tracking || w.archived) throw new Error("Pick a workspace Follow-up follows: reports become tasks there.");
+      state.reportWorkspaceId = workspaceId;
+    });
+    return reportDestinationView(await store.snapshot());
   });
   handle(rpc.reportLinkRpc, async ({ kind, text }) => ({ url: (await reportKit.manualLink(kind, text)).url }));
   // Provider limits are non-essential: at critical memory only the VM meter is served.

@@ -32,7 +32,7 @@ export type ActionItem = { id: string; kind: "chat" | "issue"; title: string;
   workspace: { key: string; title: string } | null;
   /** When the ask was sent (a chat ask's message time). */
   at?: string | null;
-  /** What it is based on, each opened in one click (invariant 450). Absent on messages saved before 2.8.1. */
+  /** What it is based on, each opened in one click (invariant 472). Absent on messages saved before 2.8.1. */
   evidence?: Evidence[] };
 export type DailyMessage = {
   /** The developer's day it is for (YYYY-MM-DD in their zone). */
@@ -56,7 +56,7 @@ export type DailyMessage = {
   trigger: "morning" | "developer" | "agent";
   /** A read that failed, in one line ("Slack: needs a sign-in"); the message is built from what came back. */
   errors: string[];
-  /** Each source that is on, in the state its read ended in, and when (invariant 450). Absent before 2.8.1. */
+  /** Each source that is on, in the state its read ended in, and when (invariant 472). Absent before 2.8.1. */
   reads?: BriefRead[];
 };
 

@@ -1,1 +1,0 @@
-- Pull requests: opening a PR keeps a section's Show all open, the pane's Conversation count includes reviews and resolved threads, and a draft no longer says Can merge.

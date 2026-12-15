@@ -141,7 +141,7 @@ export class DailyMessages {
       const ground = await this.d.ground(now);
       const message = buildDailyMessage({ ...ground, now, timeZone: clock.timeZone, trigger, asks, chatLabel: read?.label ?? null,
         sources: [...new Set([...ground.sources, ...(read ? [read.label] : [])])], readAt: read ? new Date(started).toISOString() : ground.readAt, errors: [...(ground.errors ?? []), ...errors],
-        // This build's chat failure wins over the chat source's older read (invariant 450).
+        // This build's chat failure wins over the chat source's older read (invariant 472).
         reads: ground.reads?.map(r => chatFailed && r.recipe === "chat" ? { ...r, state: "failed" as const, detail: chatFailed, at: new Date(started).toISOString() } : r) });
       await this.d.store.mutate(f => { f.message = message; });
       if (!before || before.day !== message.day) this.d.onNewDay?.(message);

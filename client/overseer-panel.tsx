@@ -133,7 +133,7 @@ export function OverseerPanel(props: OverseerPanelProps) {
 
   const live = useLiveSources(compassOn);
   const [selectedSource, setSelectedSource] = useState<string | null>(null);
-  // The header row (invariant 450): what the Assistant can read now, on one line; it carries the one Connect.
+  // The header row (invariant 472): what the Assistant can read now, on one line; it carries the one Connect.
   const rowShown = compassOn && live.loaded;
   const openFull = agentId && navigation ? () => navigation.openAgent({ agentId }) : null;
   const restartRow = agentId && restartWith ? <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: compact ? "nowrap" : "wrap" }}>
@@ -149,7 +149,7 @@ export function OverseerPanel(props: OverseerPanelProps) {
       <Text numberOfLines={1} style={[t.meta, { flex: 1, minWidth: 0 }]}>{agentModel ?? configured ?? ""}</Text>
       {openFull && (compact
         ? <IconButton theme={theme} compact icon="PanelRightOpen" label="Open full" onPress={openFull} />
-        : <Button theme={theme} icon="PanelRightOpen" title="Open full" accessibilityHint="Opens the Assistant's whole chat" onPress={openFull} />)}
+        : <Button theme={theme} icon="PanelRightOpen" iconAlign="end" title="Open full" accessibilityHint="Opens the Assistant's whole chat" onPress={openFull} />)}
     </View>
     {/* Settings → Agents changed: offered, never done mid-conversation on its own. */}
     {restartRow}

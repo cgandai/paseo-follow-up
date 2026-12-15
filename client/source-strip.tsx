@@ -1,4 +1,4 @@
-// Sources, one look everywhere (invariant 450, the-brief-shows-its-sources-and-evidence). A source is its mark (a known
+// Sources, one look everywhere (invariant 472, the-brief-shows-its-sources-and-evidence). A source is its mark (a known
 // product's, else a generic icon by its shape) plus one state: fine shows no colour, a sign-in is amber, a failure red,
 // off muted. The Assistant panel's header row says what the Assistant can read now, on one line (Q277); today's brief
 // names what it was built from with the same marks; tapping either opens one detail under the row with both answers

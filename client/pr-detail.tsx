@@ -5,7 +5,7 @@ import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { PRS_KEY } from "./prs-entry";
 import { Pressable, Text } from "./text";
-import { Button, errorText, IconButton, SubmitScope, Switch, text, focusRing, type Theme } from "./kit";
+import { Button, errorText, IconButton, Segmented, SubmitScope, type Segment, Switch, text, focusRing, type Theme } from "./kit";
 import { isLight, mergedColor, withAlpha, type Colors } from "./theme";
 import { usePagedList } from "./paged-list";
 import { ReviewerPicker } from "./reviewers";
@@ -18,10 +18,10 @@ import { Field } from "./field";
 import { useKept } from "./kept";
 import { useAvatar } from "./face";
 import {
-  ago, bodyMarkdown, conversation, conversationCount, REVIEW_STATE_WORDS, type SubmittedReview, initials, threadRefusal, threadWhere, fileName, patchLines, patchGutter, gutterDigits, hangingIndent, PATCH_LINES,
+  age, ago, bodyMarkdown, conversation, conversationCount, REVIEW_STATE_WORDS, type SubmittedReview, initials, threadRefusal, threadWhere, fileName, patchLines, patchGutter, gutterDigits, hangingIndent, PATCH_LINES,
   canAddReviewers, checksInOrder, checksUrl, checksWords, foldedFacts, issueRef, reviewerName, paneFacts,
   type BatchKind, type FoldedFact, type Outcome, type PrCheck, type PrIssue, type Row, type Tone,
-  type PrDetail, type PrFile, type PatchLine, type Reviewer, type ReviewThread, type ThreadAction,
+  type InboxPr, type PrDetail, type PrFile, type PatchLine, type Reviewer, type ReviewThread, type ThreadAction,
   issueStateWord, issueTone, limitLine, mergeWhenReadyShown, reviewerStateWord,
 } from "../shared/pr-inbox";
 import { fileTotals, type PrSubject } from "../shared/pr-subject";
@@ -206,32 +206,27 @@ export function Conversation({ ctx, s, detail, queryKey, shown = {} }: { ctx: De
 
 export type Measured = { measureInWindow(cb: (x: number, y: number, w: number, h: number) => void): void };
 export type Anchor = "description" | "conversation" | "files";
-export const ANCHOR_H = 40;
+export const ANCHOR_H = 49; // desktop; a phone line is taller and reports its own height (onHeight)
 /** Room a jump leaves between the held line and the section's heading, so the heading reads whole under it. */
 export const ANCHOR_GAP = 8;
 
-/** Description · Conversation 4 · Files 7, held at the pane's top while it scrolls; each jumps to its section. */
-export function AnchorLine({ ctx, detail, onJump, onHeight }: { ctx: DetailCtx; detail: PrDetail; onJump: (to: Anchor) => void; onHeight?: (h: number) => void }) {
+/**
+ * The pane's section tabs, held at its top while it scrolls (invariant 447): Description, Conversation and Files as one
+ * segmented control with each count in a badge; the section in view is the picked one, and pressing a tab scrolls to
+ * its section. 2026-12-14, Tom: "They just don't look like buttons / tabs" (plain dim words between dots).
+ */
+export function AnchorLine({ ctx, detail, active = "description", onJump, onHeight }: { ctx: DetailCtx; detail: PrDetail; active?: Anchor; onJump: (to: Anchor) => void; onHeight?: (h: number) => void }) {
   const { theme, compact } = ctx; const c = theme.colors;
   // Each count is what its section holds (invariant 444): Conversation's reviews and every thread, open or resolved,
   // with the ones not loaded yet, as its heading counts them; never "Conversation 0" over a section that lists a review.
   const talk = (detail.reviews?.length ?? 0) + Math.max(detail.threadsTotal, detail.threads.length);
-  const items: { to: Anchor; label: string; count?: number }[] = [
-    { to: "description", label: "Description" },
-    ...(detail.threads.length || detail.reviews?.length ? [{ to: "conversation" as const, label: "Conversation", count: talk }] : []),
-    ...(detail.files.length ? [{ to: "files" as const, label: "Files", count: detail.filesTotal || detail.files.length }] : []),
+  const items: Segment<Anchor>[] = [
+    { value: "description", label: "Description" },
+    ...(detail.threads.length || detail.reviews?.length ? [{ value: "conversation" as const, label: "Conversation", count: talk }] : []),
+    ...(detail.files.length ? [{ value: "files" as const, label: "Files", count: detail.filesTotal || detail.files.length }] : []),
   ];
-  return <View accessibilityRole="toolbar" accessibilityLabel="Jump to" onLayout={e => onHeight?.(e.nativeEvent.layout.height)} style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 2, minHeight: ANCHOR_H, paddingHorizontal: compact ? 12 : 16, backgroundColor: c.surface0, borderBottomWidth: 1, borderBottomColor: c.border }}>
-    {items.map((it, i) => <View key={it.to} style={{ flexDirection: "row", alignItems: "center" }}>
-      {i > 0 && <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>·</Text>}
-      <Pressable accessibilityRole="link" accessibilityLabel={it.count === undefined ? it.label : `${it.label}, ${it.count}`} onPress={() => onJump(it.to)}
-        style={state => ({ ...focusRing(focused(state), c, true), minHeight: compact ? 44 : 28, justifyContent: "center", paddingHorizontal: 6, borderRadius: 6, backgroundColor: hovered(state) ? c.surface1 : "transparent" })}>
-        <View style={{ flexDirection: "row", alignItems: "baseline", gap: 5 }}>
-          <Text style={{ color: c.foreground, fontSize: 13 }}>{it.label}</Text>
-          {it.count !== undefined && <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{String(it.count)}</Text>}
-        </View>
-      </Pressable>
-    </View>)}
+  return <View onLayout={e => onHeight?.(e.nativeEvent.layout.height)} style={{ minHeight: ANCHOR_H, justifyContent: "center", paddingHorizontal: compact ? 12 : 16, paddingVertical: 8, backgroundColor: c.surface0, borderBottomWidth: 1, borderBottomColor: c.border }}>
+    <Segmented theme={theme} compact={compact} value={items.some(i => i.value === active) ? active : "description"} options={items} onChange={onJump} label="Sections" fill={compact} testID="follow-up-pr-sections" />
   </View>;
 }
 
@@ -317,19 +312,8 @@ export function Files({ ctx, s, detail, queryKey }: { ctx: DetailCtx; s: PrSubje
 
 /** List | Tree: two choices, one picked (radio semantics); icons and words on desktop, icons on a phone. */
 function ViewSwitch({ theme, compact, value, onChange }: { theme: Theme; compact: boolean; value: FilesView; onChange: (v: FilesView) => void }) {
-  const c = theme.colors;
-  const options: { value: FilesView; icon: string; text: string }[] = [{ value: "list", icon: "List", text: "List" }, { value: "tree", icon: "ListTree", text: "Tree" }];
-  return <View testID="follow-up-pr-files-view" accessibilityRole="radiogroup" accessibilityLabel="Show files as" style={{ flexDirection: "row", padding: 2, gap: 2, borderRadius: 8, backgroundColor: c.surface2 }}>
-    {options.map(o => {
-      const on = o.value === value;
-      return <Pressable key={o.value} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={o.text} onPress={() => onChange(o.value)}
-        style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: 5, minHeight: compact ? 40 : 26, minWidth: compact ? 44 : undefined, justifyContent: "center", paddingHorizontal: compact ? 10 : 8, borderRadius: 6,
-          backgroundColor: on ? c.surface0 : hovered(state) ? withAlpha(c.foreground, 0.05) : "transparent", ...(on ? { shadowColor: "#000", shadowOpacity: 0.08, shadowRadius: 2, shadowOffset: { width: 0, height: 1 } } : {}) })}>
-        <Icon name={o.icon as never} size={compact ? 16 : 13} color={on ? c.foreground : c.foregroundMuted} />
-        {!compact && <Text numberOfLines={1} style={{ color: on ? c.foreground : c.foregroundMuted, fontSize: 12, lineHeight: 16, fontWeight: on ? "600" : "500" }}>{o.text}</Text>}
-      </Pressable>;
-    })}
-  </View>;
+  return <Segmented theme={theme} compact={compact} value={value} onChange={onChange} role="radiogroup" label="Show files as" testID="follow-up-pr-files-view"
+    options={[{ value: "list", label: "List", icon: "List", iconOnlyCompact: true }, { value: "tree", label: "Tree", icon: "ListTree", iconOnlyCompact: true }]} />;
 }
 
 /** Each depth's indent in the tree; a phone indents less, so deep paths keep room for their names. */
@@ -610,6 +594,8 @@ export type FactsCtx = DetailCtx & {
   picking: string | null; setPicking: (key: string | null) => void;
   pickReviewers: (key: string, reviewers: { login: string; name: string | null }[], remember: boolean) => void;
   refresh: () => void; refreshing: boolean;
+  /** The hover preview (invariant 461): the facts as words, without the switch, the picker or Refresh (those are the page's). */
+  readOnly?: boolean;
 };
 
 /**
@@ -644,6 +630,18 @@ export function SmallButton({ theme, compact, title, onPress, kind = "secondary"
   </Pressable>;
 }
 
+/**
+ * A PR's title and the line under it (author, branches, files and lines, age): the Pull requests pane's head and the
+ * hover preview's (invariant 461), one component. `p` absent (a closed PR, which has no list row): its title alone.
+ */
+export function PrHeadline({ theme, compact, p, title, now }: { theme: Theme; compact: boolean; p: InboxPr | null; title: string; now: number }) {
+  const c = theme.colors; const t = text(c, compact);
+  return <>
+    <Text selectable accessibilityRole="header" style={compact ? t.title : t.headline}>{p?.title ?? title}</Text>
+    {p && <Text selectable numberOfLines={2} style={t.meta}>{`${p.author.name} · ${p.headRef} → ${p.baseRef} · `}{p.files + p.additions + p.deletions > 0 && <>{`${p.files} files · `}<Text style={{ color: c.statusSuccess }}>{`+${p.additions}`}</Text>{" "}<Text style={{ color: c.statusDanger }}>{`−${p.deletions}`}</Text>{" · "}</>}{age(p, now)}</Text>}
+  </>;
+}
+
 /** The pane's facts (invariant 376). Status reads the row's three glyphs in the same words as their hover tips (paneFacts). */
 export function Facts({ ctx, row, state, compact, folded, detail }: { ctx: FactsCtx; row: Row; state: { text: string; tone: Tone }; compact: boolean; folded: boolean; detail: PrDetail | undefined }) {
   const { theme } = ctx; const c = theme.colors; const t = text(c, compact);
@@ -653,7 +651,7 @@ export function Facts({ ctx, row, state, compact, folded, detail }: { ctx: Facts
   // reviewers… from the row menu opens Reviewers, where the picker is.
   const [opened, setOpened] = useKept<string | null>(`prs:${row.key}:fact`, null);
   const showing = (id: string) => opened === id || (id === "reviewers" && ctx.picking === row.key);
-  const canAuto = mergeWhenReadyShown(row);
+  const canAuto = !ctx.readOnly && mergeWhenReadyShown(row);
   const statusLines = glyphs.length > 0 && <View style={{ gap: compact ? 4 : 2 }}>
     {glyphs.map(g => <View key={g.what} style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: compact ? 32 : 24 }}>
       <Icon name={GLYPH_ICON[g.kind] ?? "Minus"} size={13} color={g.kind === "none" ? c.foregroundMuted : toneInk(c, g.tone)} />
@@ -692,7 +690,7 @@ export function Facts({ ctx, row, state, compact, folded, detail }: { ctx: Facts
       {canAuto && <View style={{ alignSelf: "flex-start" }}><Switch theme={theme} label="Merge when ready" value={p.autoMerge} onChange={on => ctx.act(on ? "auto_merge" : "auto_merge_off", [row.key])} hint={`${changeNoun([p.repo]).site} merges it once checks and reviews pass.`} /></View>}
     </Block>
     {blocks.checks && <Block theme={theme} label="Checks">{blocks.checks}</Block>}
-    <Block theme={theme} label="Reviewers" action={<IconButton theme={theme} compact={compact} icon="RefreshCw" label={`Read ${changeNoun([p.repo]).site} again`} tooltip spinning={ctx.refreshing} disabled={ctx.refreshing} onPress={ctx.refresh} />}>{blocks.reviewers}</Block>
+    <Block theme={theme} label="Reviewers" action={ctx.readOnly ? undefined : <IconButton theme={theme} compact={compact} icon="RefreshCw" label={`Read ${changeNoun([p.repo]).site} again`} tooltip spinning={ctx.refreshing} disabled={ctx.refreshing} onPress={ctx.refresh} />}>{blocks.reviewers}</Block>
     <DetailFacts ctx={ctx} detail={detail} />
     {!!p.labels?.length && <Block theme={theme} label="Labels">
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>{p.labels.map(l => <View key={l} style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, borderWidth: 1, borderColor: c.border }}><Text style={{ color: c.foreground, fontSize: 12 }}>{l}</Text></View>)}</View>
@@ -762,8 +760,8 @@ function ReviewersFacts({ ctx, row, detail, compact, folded }: { ctx: FactsCtx; 
     {picking && <ReviewerPicker key={row.key} repo={p.repo} author={p.author.login} theme={theme} compact={compact} busy={ctx.outcomes[row.key]?.phase === "running"}
       onCancel={() => ctx.setPicking(null)} onRequest={(picked, remember) => ctx.pickReviewers(row.key, picked, remember)} />}
     {!picking && <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-      {canAddReviewers(row) && <SmallButton theme={theme} compact={compact} title="Add" icon="UserPlus" kind="secondary" disabled={ctx.outcomes[row.key]?.phase === "running"} onPress={() => ctx.setPicking(row.key)} />}
-      {folded && <SmallButton theme={theme} compact={compact} title="Refresh" icon="RefreshCw" kind="secondary" spinning={ctx.refreshing} disabled={ctx.refreshing} onPress={ctx.refresh} />}
+      {!ctx.readOnly && canAddReviewers(row) && <SmallButton theme={theme} compact={compact} title="Add" icon="UserPlus" kind="secondary" disabled={ctx.outcomes[row.key]?.phase === "running"} onPress={() => ctx.setPicking(row.key)} />}
+      {folded && !ctx.readOnly && <SmallButton theme={theme} compact={compact} title="Refresh" icon="RefreshCw" kind="secondary" spinning={ctx.refreshing} disabled={ctx.refreshing} onPress={ctx.refresh} />}
     </View>}
   </View>;
 }
