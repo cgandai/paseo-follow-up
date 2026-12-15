@@ -440,6 +440,9 @@ Agents call `rerun_checks` (tracked PRs) or `pr_batch` `rerun_checks` (the page)
   canceled jobs again. It is pinned to the head Follow-up showed: after a push, or when the head has no pipeline (or
   only an older commit's), nothing is retried and the result says why. Both calls count against the GitLab host's own
   pace; while the host is rate-limited, no call goes out.
+- **GitLab on the Pull requests page:** GitLab's list carries no pipeline, so a tracked merge request's row takes its
+  failed jobs from its workspace's last read of it, on the same head only (no extra call). An untracked one shows no
+  failed jobs there, so the page doesn't offer Rerun on it; its workspace sheet does once it's tracked.
 - **Double clicks:** a click in flight is shared, and a second one at the same head within two minutes answers from
   the first without asking GitHub again. After a rerun, the button reads "Checks rerunning" until the PR's head or its
   failing checks change; the next read shows the checks running.
