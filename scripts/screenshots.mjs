@@ -8532,7 +8532,8 @@ async function dictationBoxesShots({ shoot, call, seeded, home }) {
     }
     // The box and its bar in the middle of the frame, not on its edge.
     await bar(page).evaluate(el => el.scrollIntoView({ block: "center" }));
-    page.keepPointer = true; await page.mouse.move(1, 1);
+    // The shot keeps the box's focus as a person's tap leaves it (the shoot helper blurs by default).
+    page.keepPointer = true; page.keepFocus = true; await page.mouse.move(1, 1);
   };
   /** The boxes to mark: the mic and the bar (css px; scaled to the image's pixels by the device scale). */
   const mark = async (page, name, mic) => {
@@ -8771,13 +8772,21 @@ async function dictationBoxesShots({ shoot, call, seeded, home }) {
       await shoot(name, PHONE, theme, async page => {
         const safe = await safeArea(page);
         const f = await homeAsk(page, PHONE);
-        if (state === "focused") { await f.focus(); await page.waitForTimeout(400); }
-        page.keepPointer = true; await page.mouse.move(1, 1);
+        // Focused the way a finger does it: a tap on the field (focus() on a clipped input may not take).
+        if (state === "focused") { await f.click(); await page.waitForTimeout(400); }
+        page.keepPointer = true; page.keepFocus = true; await page.mouse.move(1, 1);
         const found = [];
         const b = await f.boundingBox(); const dpr = await page.evaluate(() => devicePixelRatio);
         if (!b || b.width < 80) found.push(`input is ${b ? Math.round(b.width) : 0} px wide`);
         const ph = await f.evaluate(el => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el, "::placeholder"); return el.placeholder && !el.value && r.width > 40 ? cs.color : null; });
         if (state === "idle" && !ph) found.push("placeholder not visible");
+        if (state === "focused") {
+          if (!await f.evaluate(el => el === document.activeElement)) found.push("the tap didn't focus the input");
+          if (!await page.locator("[data-dictate]").filter({ visible: true }).count()) found.push("no mic once focused");
+          const disp = page.getByRole("button", { name: /^Dispatch( \(.+\))?$/ }).filter({ visible: true });
+          if (await disp.count()) found.push("the icon buttons still show once focused");
+          if (b && b.width < 300) found.push(`focused input only ${Math.round(b.width)} px wide (doesn't take the row)`);
+        }
         const row = f.locator("xpath=ancestor::*[.//button or .//*[@role='button']][1]");
         for (const btn of await row.locator("[role=button], button").filter({ visible: true }).all()) {
           const r = await btn.boundingBox(); if (!r) continue;
