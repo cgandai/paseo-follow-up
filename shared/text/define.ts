@@ -8,8 +8,18 @@ export type TextDef = { readonly [key: string]: readonly [text: string, note: st
 /** An area's English, in the SDK's resource shape. */
 export type TextOf<D> = { readonly [K in keyof D]: D[K] extends readonly [string, string] ? string : TextOf<D[K]> };
 
-/** Declares an area's text; returns it unchanged, typed, so its keys type-check. */
-export function texts<const D extends TextDef>(def: D): D { return def; }
+/**
+ * Declares an area's text, typed so its keys type-check. The table is built on first use, never when the module loads
+ * (`text-tables-load-on-first-use`, invariant 2): the worker bundles these files through the few strings it can show,
+ * and 2026-12-15 evaluating every table at its start moved test:scale's judged peak ~10 MB (#798, #806).
+ */
+export function texts<const D extends TextDef>(def: () => D): () => D {
+  let built: D | undefined;
+  return () => built ??= (tablesBuilt++, def());
+}
+/** How many areas' tables have been built in this process (tests: importing a module that reads text builds none). */
+let tablesBuilt = 0;
+export const builtTables = (): number => tablesBuilt;
 
 /** The English of a definition, nested like it. */
 export function textOf<D extends TextDef>(def: D): TextOf<D> {
