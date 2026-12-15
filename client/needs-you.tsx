@@ -152,11 +152,7 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
           {actions.openAgent && <Button theme={theme} compact={compact} kind="ghost" icon="MessageSquare" title="Open agent" accessibilityLabel={`Open the agent's chat to check for your ${item.questionId} answer`} onPress={() => { const q = allQuestions(w).find(x => x.id === item.questionId); actions.openAgent!(q?.askedBy ?? w.mainAgentId); }} />}
         </>;
       case "finish": return <Button theme={theme} compact={compact} kind="primary" icon="Send" title="Ask to finish" accessibilityLabel={`Ask to finish: ${FINISH_ASK}`} accessibilityHint={item.blocker ?? undefined} loading={deliver.isPending} disabled={busy || !!item.blocker} onPress={() => deliver.mutate(item.batchId)} />;
-      // A repair for failing checks: Rerun failed checks beside Send (invariant 476), when one PR's checks fail.
-      case "send": { const failing = onlyFailingPr(w.prs); return <>
-          <SendButton w={w} item={item} theme={theme} compact={compact} busy={busy} after={() => { refresh(); actions.after?.(); }} />
-          {failing && <RerunChecksButton workspaceId={w.id} pr={failing} theme={theme} compact={compact} />}
-        </>; }
+      case "send": return <SendButton w={w} item={item} theme={theme} compact={compact} busy={busy} after={() => { refresh(); actions.after?.(); }} />;
       // One click merges what the button names (a-click-on-merge-merges); the sheet's confirm only when the scope can't be known.
       case "merge": return mergeControl(item.prKey, { theme, compact, fallback: actions.openPr ? () => actions.openPr!(item.prKey, "merge") : undefined }).button;
       // One click asks the people the row names (a-click-on-add-reviewers-asks); the sheet's picker only when nobody is set.
@@ -174,8 +170,11 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
       accessibilityLabel={item.title} loading={running} disabled={busy || running || !left.length} onPress={() => { for (const v of left) v.run(); actions.after?.(); }} />;
   };
   // A second, quieter action after the primary and its PR link, so the link never wraps onto a line of its own.
+  // A repair for failing checks: Rerun failed checks beside Send (invariant 476), when one PR's checks fail.
+  const failing = onlyFailingPr(w.prs);
   const secondary = (item: NeedItem) => item.kind === "person"
     ? <Button theme={theme} compact={compact} kind="ghost" icon="RotateCcw" title={compact ? "Hand back" : "Hand back to agent"} accessibilityLabel={`Hand it back to ${agentName(w)}: ${item.title}`} loading={retryTask.isPending} disabled={busy} onPress={() => retryTask.mutate(item.taskKey)} />
+    : item.kind === "send" && failing ? <RerunChecksButton workspaceId={w.id} pr={failing} theme={theme} compact={compact} />
     : null;
   return <LinkWorkspaceProvider workspaceId={w.id}><PrLinksProvider prs={prLinksByNumber(w.prs)}><View>
     <PagedRows items={items} theme={theme} compact={compact} noun="items" row={(item, index) => {
