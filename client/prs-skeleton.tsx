@@ -36,7 +36,7 @@ function RowSkeleton({ theme, compact, wide, first, widths }: { theme: Theme; co
   const c = theme.colors; const b = bar(theme);
   const disc = compact ? 24 : 22;
   return <View style={{ flexDirection: "row", alignItems: "center", gap: wide ? 8 : 10, paddingLeft: compact ? 12 : wide ? 12 : 10, paddingRight: compact ? 16 : 6, minHeight: compact ? 60 : wide ? 48 : 50, paddingVertical: compact ? 8 : 6,
-    borderTopWidth: first ? 0 : 1, borderTopColor: withAlpha(c.border, 0.7) }}>
+    borderTopWidth: first ? 0 : 1, borderTopColor: c.border }}>
     <View style={{ width: wide ? 46 : undefined, alignItems: "center" }}><Skeleton width={disc} height={disc} radius={disc / 2} color={b} /></View>
     <View style={{ flex: 1, minWidth: 0, gap: compact ? 6 : 5 }}>
       <Skeleton width={widths[0]} height={compact ? 11 : 10} color={b} />

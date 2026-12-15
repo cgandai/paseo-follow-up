@@ -115,4 +115,6 @@ test("skeletons wait before showing and breathe through the reduced-motion-aware
   assert.match(s, /export const SKELETON_DELAY_MS = LOADING_DELAY_MS;/);
   assert.match(s, /import \{ [^}]*\bSkeleton\b[^}]*\} from "\.\/motion"/);
   assert.doesNotMatch(s, /Animated\./, "no motion of its own: Skeleton holds still under reduced motion");
+  // Invariant 487: the skeleton's row divider is the real rows' (the host's border as is), never a heavier line.
+  assert.match(s, /borderTopColor: c\.border \}/); assert.doesNotMatch(s, /withAlpha\(c\.border/);
 });
