@@ -377,13 +377,14 @@ agent with `set_compass` `inputs.endpoint` (`set_brief_sources` `endpoint`): `{ 
 `morning-brief.json`'s `sources.endpoint`. `keyFile` is an absolute path to a regular file (no link) owned by the user
 Paseo runs as and readable by its owner only (mode 0600 or 0400) holding the key on one line; it is opened once without
 following a link (`O_NOFOLLOW`), checked and read through that one open file when a session opens, kept in the
-worker's memory only, and never stored elsewhere, logged or shown (an endpoint's error that echoes it has it replaced). `header` (default
+worker's memory only, and never stored elsewhere, logged or shown (an endpoint's error that echoes it has it replaced before the text is cut to one line). `header` (default
 `Authorization`, which sends `Bearer <key>`; any other header sends the key as it is, like mcpproxy's `X-API-Key`). An
 `http://` URL must be on this machine (127.0.0.1, localhost, ::1); another host needs `https://`. Saving checks the
 URL, the key file and the rest of the change first (a refused change keeps nothing), then asks the host again (after a
 check already running, which may have chosen the old host), so reads move to the endpoint (or off it) at once. The key
 goes only to that URL: a redirect is never followed (a 3xx is an error), and a session belongs to the one setting it
-was opened for, so a request after the setting changed never uses the old key.
+was opened for, so a request after the setting changed never uses the old key; a request waiting on a
+session another request is opening gives up at its own deadline.
 
 `SourceDirectory` asks the endpoint first on every discovery (`LIST_TIMEOUT_MS`, 10 s: one deadline for the whole
 listing, every page and session step; a listing past `MAX_LIST_PAGES`, 20, fails rather than reading as complete). A

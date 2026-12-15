@@ -22,9 +22,9 @@
    aggregating namings (`<server>__<tool>`, and `<server>_<tool>`
    with a hashed suffix for a normalized id: `listedReadTools`, `singleSplit`), with the same rules: read-only tools only (`readOnlyHint: false` and write shapes dropped),
    arguments shaped to the schema. Its key lives only in a 0600 regular file, opened once without following a link and
-   checked and read through that one open file, kept in memory, never in settings, logs, errors (an echo is replaced)
+   checked and read through that one open file, kept in memory, never in settings, logs, errors (an echo is replaced before any text is cut)
    or views; it goes only to the checked URL (a redirect is an error, never followed) and only on a session opened for
-   that same setting. A listing has one deadline and fails past its page bound; a reply is bounded in bytes while it
+   that same setting (a request waiting on another's opening keeps its own deadline). A listing has one deadline and fails past its page bound; a reply is bounded in bytes while it
    streams; grouping is linear in the tool count. When it fails, the usual order serves and source health says why in
    plain words (`hosts.endpointError`); a read the endpoint fails rediscovers and reads once more on the host chosen
    now, resolved and shaped against its listing. Source health names the serving host and counts reads per host

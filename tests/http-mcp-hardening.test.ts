@@ -218,3 +218,32 @@ test("setting the endpoint: the whole change is checked before anything is kept,
   await sources.settled();
   assert.deepEqual((await store.read()).sources.endpoint, ok);
 });
+
+test("a key that crosses the 200-character cut never leaks in part: the key is replaced before any error text is cut", async t => {
+  const long = `${"x".repeat(190)}${KEY} trailing`;
+  for (const where of ["initialize", "tools/list", "tools/call"]) {
+    const ep = await endpoint(t, (msg, res) => {
+      if (msg.method !== where) return plain(msg, res);
+      if (where === "tools/call") return json(res, msg.id, { content: [{ type: "text", text: long }], isError: true });
+      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ jsonrpc: "2.0", id: msg.id, error: { code: -32000, message: long } }));
+    });
+    const host = new HttpMcpHost(async () => ({ url: ep.url, keyFile: await keyFile(t), header: "X-API-Key" }));
+    const err = await (where === "tools/call" ? host.tools().then(() => host.call("endpoint", "list_events", {}, 5_000)) : host.tools()).then(() => null, e => e as Error);
+    assert.ok(err, `${where}: no error`);
+    // Any prefix of the key that survived a cut is a leak.
+    assert.ok(!err.message.includes(KEY.slice(0, 6)), `${where}: ${err.message.slice(180)}`);
+  }
+});
+
+test("a request waiting on a session another request is opening keeps its own deadline", async t => {
+  const ep = await endpoint(t, (msg, res) => msg.method === "initialize" ? void setTimeout(() => plain(msg, res), 2_000) : plain(msg, res));
+  // One setting for both requests, so the second waits on the first's opening.
+  const setting: McpEndpoint = { url: ep.url, keyFile: await keyFile(t), header: "X-API-Key" };
+  const host = new HttpMcpHost(async () => setting);
+  const long = host.tools(10_000);
+  await until(() => ep.requests.length > 0, "the slow opening started");
+  const started = Date.now();
+  await assert.rejects(host.tools(300), (e: Error) => e.name === "TimeoutError");
+  assert.ok(Date.now() - started < 1_000, `the short request waited ${Date.now() - started} ms on the long one's opening`);
+  assert.equal((await long).length, 1, "the long request still gets its session");
+});

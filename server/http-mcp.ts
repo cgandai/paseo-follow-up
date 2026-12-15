@@ -179,11 +179,14 @@ export function singleSplit(rows: readonly Record<string, unknown>[]): { row: Re
   });
 }
 
-/** A tool's reply as text: its text blocks; an error result throws its first line (mcpproxy's map[] wrapping undone). */
-export function callText(result: unknown): string {
+/**
+ * A tool's reply as text: its text blocks; an error result throws its first line (mcpproxy's map[] wrapping undone),
+ * the key replaced before the line is cut (`errorLine`).
+ */
+export function callText(result: unknown, key = ""): string {
   const r = (result ?? {}) as { content?: { type?: string; text?: string }[]; isError?: boolean; structuredContent?: unknown };
   const text = (r.content ?? []).map(b => b?.text ?? "").join("\n");
-  if (r.isError) throw new Error((text.split("\n").find(l => l.trim()) ?? "The tool returned an error.").slice(0, 200));
+  if (r.isError) throw new Error(errorLine(text.split("\n").find(l => l.trim()) ?? "The tool returned an error.", key));
   const wrapped = /^\[map\[text:([\s\S]*) type:text\]\]$/.exec(text.trim());
   if (wrapped) return wrapped[1];
   return text || (r.structuredContent !== undefined ? JSON.stringify(r.structuredContent) : "");
@@ -231,7 +234,7 @@ export class HttpMcpHost {
       const id = this.nextId++;
       const res = await this.post(c, key, null, { jsonrpc: "2.0", id, method: "initialize", params: { protocolVersion: PROTOCOL, capabilities: {}, clientInfo: { name: "paseo-follow-up", version: "1" } } }, deadline);
       const m = await readReply(res, id);
-      if (m.error) throw new Error(`The endpoint refused to start a session: ${oneLine(m.error.message)}`);
+      if (m.error) throw new Error(`The endpoint refused to start a session: ${errorLine(m.error.message, key)}`);
       const sessionId = res.headers.get("mcp-session-id");
       // The initialized notification: a 202 with no body; its failure doesn't stop a stateless endpoint.
       await this.post(c, key, sessionId, { jsonrpc: "2.0", method: "notifications/initialized" }, deadline).then(r => r.body?.cancel()).catch(() => undefined);
@@ -249,14 +252,14 @@ export class HttpMcpHost {
         .finally(() => { if (this.opening?.p === p) this.opening = null; });
       this.opening = { for: k, p };
     }
-    return this.opening.p;
+    return byDeadline(this.opening.p, deadline);
   }
 
   /**
    * One request on the session; a session the endpoint forgot (404) or a key that changed (401) opens a new one once.
    * `then` maps the result while the key is known, so no error out of here carries it.
    */
-  private async request<R>(method: string, params: object, deadline: number, then: (result: unknown) => R): Promise<R> {
+  private async request<R>(method: string, params: object, deadline: number, then: (result: unknown, key: string) => R): Promise<R> {
     const c = await this.endpoint();
     if (!c) throw new Error("No MCP endpoint is set.");
     for (let attempt = 0; ; attempt++) {
@@ -266,8 +269,8 @@ export class HttpMcpHost {
         const res = await this.post(c, s.key, s.id, { jsonrpc: "2.0", id, method, params }, deadline);
         if ((res.status === 404 || res.status === 401) && attempt === 0) { await res.body?.cancel(); if (this.session === s) this.session = null; continue; }
         const m = await readReply(res, id);
-        if (m.error) throw new RpcError(oneLine(m.error.message) || "The endpoint returned an error.");
-        return then(m.result);
+        if (m.error) throw new RpcError(errorLine(m.error.message, s.key) || "The endpoint returned an error.");
+        return then(m.result, s.key);
       } catch (e) { throw redact(e, s.key); }
     }
   }
@@ -294,7 +297,7 @@ export class HttpMcpHost {
     if (isWriteShaped(tool)) throw new Error(`${tool} changes things, so Follow-up never calls it.`);
     const wire = this.wire.get(`${server}:${tool}`);
     if (!wire) throw new Error(`${tool} isn't one of ${server}'s read tools.`);
-    try { return await this.request("tools/call", { name: wire, arguments: args }, Date.now() + timeoutMs, r => { try { return callText(r); } catch (e) { throw new ToolError((e as Error).message); } }); }
+    try { return await this.request("tools/call", { name: wire, arguments: args }, Date.now() + timeoutMs, (r, key) => { try { return callText(r, key); } catch (e) { throw new ToolError((e as Error).message); } }); }
     catch (e) { throw e instanceof RpcError || e instanceof ToolError ? e : new EndpointUnreachable(e); }
   }
 }
@@ -311,7 +314,25 @@ function redact(e: unknown, key: string): unknown {
   return e;
 }
 const sig = (c: McpEndpoint) => JSON.stringify([c.url, c.keyFile, c.header]);
-const oneLine = (s: unknown) => String(s ?? "").split("\n")[0].slice(0, 200);
+/**
+ * An endpoint's words as one error line: the key replaced FIRST, then cut to 200 characters, so a key that crosses
+ * the cut never leaves a part of itself behind. Every error text from an endpoint goes through here; `key` is required
+ * so no path can skip it.
+ */
+function errorLine(s: unknown, key: string): string {
+  const text = String(s ?? "");
+  return (key ? text.split(key).join("[key]") : text).split("\n")[0].slice(0, 200);
+}
+/**
+ * A shared opening, bounded by this caller's own deadline: a request waiting on a session another request is opening
+ * gives up at its deadline (TimeoutError), not the opener's; the opening itself goes on for the request that started it.
+ */
+function byDeadline<T>(p: Promise<T>, deadline: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(Object.assign(new Error("The operation was aborted due to timeout"), { name: "TimeoutError" })), Math.max(0, deadline - Date.now()));
+    p.then(v => { clearTimeout(timer); resolve(v); }, e => { clearTimeout(timer); reject(e); });
+  });
+}
 
 /**
  * The JSON-RPC answer to `id`: read in bounded byte chunks (the body is cancelled once it passes MAX_REPLY_BYTES, so
