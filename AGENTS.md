@@ -5701,6 +5701,15 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    changing it to the same stuff over and over": the repository was kept in memory only, and the periods and the sort
    reset on every open. Guarded by `tests/view-choices.test.ts`.
 
+502. **A harness check never takes its fixture version from a moving npm dist-tag** (`fixture-versions-pinned`). A
+   version a check installs, packs or compares against is a named constant (`LAST_1X` in `scripts/check-move.mjs`),
+   never what `npm view <pkg>@beta|@latest|@next` (or a bare `npm view <pkg> version`, or a packument's `dist-tags`)
+   says today: a tag moves on and the check then tests something else. 2026-12-15: `test:move` read its 1.x base from
+   `@beta`; once that was 2.9.0-beta.2, already under the new id, the check failed on main before reaching the move.
+   The same day `test:move:registry` failed because it read only the tools an agent lists, while since invariant 139
+   `retry_move` is reached through `find_action`/`run_action`; a check counts what an agent can use, listed or not.
+   Guarded by `tests/fixture-versions-pinned.test.ts` (a scan of `scripts/`).
+
 ## Bugs
 
 Every bug is fixed for its whole class:
