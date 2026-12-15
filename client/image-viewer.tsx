@@ -8,6 +8,7 @@ import { FILL, FullWindow } from "./full-window";
 import { KEY_BOX, boxAt, boxFromDrag, composerSpot, fitImage, nudgeBox, type FracBox, type ViewedImage } from "../shared/image-fit";
 import { boxKey } from "../shared/prs-keys";
 import { boxWhere } from "../shared/pr-review";
+import { STABLE_GUTTER } from "./scroll-gutter";
 export type { ViewedImage };
 
 /**
@@ -46,7 +47,7 @@ export function ImageViewer({ image, onClose, draw }: { image: ViewedImage; onCl
     {/* The backdrop closes on a click anywhere, the image included; it is not a second button for screen readers. */}
     <Pressable accessible={false} focusable={false} importantForAccessibility="no" onPress={onClose} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.9)" }} />
     {zoomable
-      ? <ScrollView style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} contentContainerStyle={{ flexGrow: 1, alignItems: "center", justifyContent: "center" }} maximumZoomScale={4} minimumZoomScale={1} centerContent showsHorizontalScrollIndicator={false} showsVerticalScrollIndicator={false}>
+      ? <ScrollView style={[STABLE_GUTTER, { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }]} contentContainerStyle={{ flexGrow: 1, alignItems: "center", justifyContent: "center" }} maximumZoomScale={4} minimumZoomScale={1} centerContent showsHorizontalScrollIndicator={false} showsVerticalScrollIndicator={false}>
         <Pressable accessible={false} onPress={onClose}>{picture}</Pressable>
       </ScrollView>
       : <View pointerEvents="none" style={{ marginTop: phone ? 36 : 0 }}>{picture}</View>}

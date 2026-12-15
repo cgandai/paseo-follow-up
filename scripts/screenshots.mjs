@@ -408,7 +408,7 @@ else if (process.argv[2] === "api" && process.argv.includes("POST") && /pulls\\/
   if (now[n]) { now[n].reviewers = process.argv.filter(a => a.startsWith("reviewers[]=")).map(a => a.slice(12)); require("fs").writeFileSync(${JSON.stringify(file)}, JSON.stringify(now)); }
   console.log("{}"); process.exit(0);
 }, 3500);
-// rerun-checks (invariant 476): a commit's check runs as GitHub's REST lists them, and a rerun marks its PR's failed
+// rerun-checks (invariant 834): a commit's check runs as GitHub's REST lists them, and a rerun marks its PR's failed
 // checks running again, as GitHub does once it queues them.
 else if (process.argv[2] === "api" && /\\/commits\\/[0-9a-f]+\\/check-runs/.test(process.argv[3] || "")) {
   const sha = /\\/commits\\/([0-9a-f]+)\\//.exec(process.argv[3])[1];
@@ -2469,7 +2469,7 @@ const SF_STATES = [
     steps: [rpc("follow.enroll", { goal: "APP-240 Audit log off the request path" }), rpc("follow.register-pr", { repo: "example/app", number: 2201, stack: "Audit log writes" }),
       msg("Opened example/app#2201.")] },
 ];
-/** rerun-checks (invariant 476): a tracked workspace owning #2301, whose required lint and optional docs-preview fail. */
+/** rerun-checks (invariant 834): a tracked workspace owning #2301, whose required lint and optional docs-preview fail. */
 const RC_STATES = [
   { key: "rc-exports", title: "CSV exports for invoices", minute: 184, prompt: "APP-251: add CSV exports to the invoices page.", flag: false,
     steps: [rpc("follow.enroll", { goal: "APP-251 CSV exports for invoices" }), rpc("follow.register-pr", { repo: "example/app", number: 2301, stack: "Invoice CSV export" }),
@@ -9711,6 +9711,67 @@ async function cardsShots({ shoot, call, seeded }) {
     const b = await card(page, "perf").boundingBox();
     return { x: b.x - 12, y: Math.max(0, b.y - 12), width: b.width + 24, height: Math.min(900 - Math.max(0, b.y - 12), b.height + 24) };
   }, { scale: 2 });
+  // `--only cards --shot card-scrollbar` (invariant 834, a-scrollbar-never-flips-a-layout): scrollbars that take space
+  // (a styled 15 px bar, as on Windows or macOS with a mouse), the new view's reader with a card of 8 images, at window
+  // heights stepped through the range where the card's grid sits at the reader's edge. At each height it counts how
+  // often the card's laid-out width changes in 700 ms with nothing touched; any height past 2 fails. Writes
+  // card-scrollbar.json, the worst height's card and 8 frames of it 60 ms apart (card-scrollbar-frame-N).
+  if (!argv.includes("--shot") || new RegExp(argv[argv.indexOf("--shot") + 1]).test("card-scrollbar")) {
+    const GRID8 = { id: "grid8", title: "Settings page, before and after", blocks: [
+      { type: "text", md: "Eight screenshots of the new settings page. The last two are the narrow window." },
+      { type: "media", layout: "grid", items: Array.from({ length: 8 }, (_, i) => ({ src: `ui/after-${i + 1}.png`, label: `Screen ${i + 1}` })) }] };
+    await call("follow.show", { agentId: checkout.agentId, ...GRID8 });
+    await actPlanned(call, checkout.agentId, "set_display", { values: { enable_workspace_view_beta: true } });
+    const BAR_CSS = "::-webkit-scrollbar{width:15px;height:15px;background:rgba(128,128,128,.12)} ::-webkit-scrollbar-thumb{background:rgba(128,128,128,.55);border-radius:7px}";
+    const bypass = { init: () => { try { localStorage.setItem("@paseo:plugin-execution-approval-bypass", "true"); } catch { /* none */ } } };
+    const WIDTH = Number(process.env.CARD_SCROLLBAR_WIDTH ?? 1320);
+    const sweep = []; let worst = null;
+    try {
+      await shoot("card-scrollbar", { width: WIDTH, height: 900 }, "dark", async page => {
+        await openChat(page, spec.title, spec.prompt);
+        await page.addStyleTag({ content: BAR_CSS });
+        await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+        const index = page.locator('[data-testid="follow-up-index"]').filter({ visible: true }).first();
+        await index.waitFor({ timeout: 60_000 });
+        // CARD_SCROLLBAR_VIEW=overview: the card on the overview board (its columns) instead of the reader.
+        if (process.env.CARD_SCROLLBAR_VIEW !== "overview") await index.getByRole("button", { name: /Settings page, before and after/ }).filter({ visible: true }).first().click({ timeout: 30_000 });
+        await card(page, "grid8").waitFor({ timeout: 60_000 }); await page.waitForTimeout(1500);
+        const flips = () => page.evaluate(() => new Promise(done => {
+          const el = [...document.querySelectorAll('[data-shown-card="grid8"]')].find(e => e.checkVisibility());
+          if (!el) return done(-1);
+          let n = 0; const mo = new MutationObserver(() => n++); mo.observe(el, { attributes: true, attributeFilter: ["data-laid-out"] });
+          setTimeout(() => { mo.disconnect(); done(n); }, 700);
+        }));
+        const from = Number(process.env.CARD_SCROLLBAR_FROM ?? 480), to = Number(process.env.CARD_SCROLLBAR_TO ?? 1300), step = Number(process.env.CARD_SCROLLBAR_STEP ?? 3);
+        for (let h = from; h <= to; h += step) {
+          await page.setViewportSize({ width: WIDTH, height: h }); await page.waitForTimeout(150);
+          const n = await flips();
+          // Where the card's scroll view stands: its bar's room, whether it overflows, the card's laid-out width.
+          const at = await page.evaluate(() => {
+            const el = [...document.querySelectorAll('[data-shown-card="grid8"]')].find(e => e.checkVisibility());
+            let sc = el?.parentElement; while (sc && !/auto|scroll/.test(getComputedStyle(sc).overflowY)) sc = sc.parentElement;
+            return sc ? { gutter: sc.offsetWidth - sc.clientWidth, overflows: sc.scrollHeight > sc.clientHeight, laidOut: Number(el.dataset.laidOut), card: Math.round(el.getBoundingClientRect().width) } : null;
+          });
+          sweep.push({ height: h, flips: n, ...at });
+          if (n > (worst?.flips ?? 0)) worst = { height: h, flips: n };
+        }
+        const at = Number(process.env.CARD_SCROLLBAR_AT ?? worst?.height ?? 900);
+        await page.setViewportSize({ width: WIDTH, height: at }); await page.waitForTimeout(400);
+        const box = await card(page, "grid8").boundingBox();
+        const clip = { x: Math.max(0, box.x - 8), y: Math.max(0, box.y - 8), width: Math.min(WIDTH - Math.max(0, box.x - 8), box.width + 40), height: Math.min(at - Math.max(0, box.y - 8), box.height + 16) };
+        for (let i = 0; i < 8; i++) { await fs.writeFile(join(out, `card-scrollbar-frame-${i + 1}.png`), await page.screenshot({ clip })); await page.waitForTimeout(60); }
+        await page.setViewportSize({ width: WIDTH, height: at });
+        return { x: 0, y: 0, width: WIDTH, height: at };
+      }, bypass);
+    } finally {
+      await actPlanned(call, checkout.agentId, "set_display", { values: { enable_workspace_view_beta: false } });
+      await call("follow.card-act", { workspaceId: (await call("follow.list", {})).workspaces.find(w => w.title === spec.title).id, id: "grid8", action: "remove" }).catch(() => undefined);
+    }
+    const bad = sweep.filter(s => s.flips > 2);
+    await fs.writeFile(join(out, "card-scrollbar.json"), JSON.stringify({ width: WIDTH, worst, flickering: bad, sweep }, null, 2));
+    log(`card-scrollbar: ${sweep.length} heights, worst ${JSON.stringify(worst)}, ${bad.length} flickering`);
+    if (bad.length && !process.env.CARD_SCROLLBAR_REPORT_ONLY) fail(`card-scrollbar: the card's width flips at ${bad.length} window heights (worst ${worst.flips} times in 700 ms at ${worst.height}px)`);
+  }
   const IDS = ["renders", "queue", "perf", "matrix", "migrate", "findings", "report", "limits", "notes"];
   const viewerResults = []; let reopenViewer = async () => {};
   /** The open viewer: topmost at its four corners and centre, covering the window, its Previous/Next at the bottom. */
@@ -13807,7 +13868,7 @@ function prsSearchReply(variables = {}) {
     node({ n: 2222, title: "Check roles in the admin routes", hours: 3, base: "kai/roles-2", head: "kai/roles-3", asked: [dana], checks: [check("test", "RUNNING"), check("lint")], add: 96, del: 40, files: 7 }),
     // No reviewers.
     node({ repo: "example/web", n: 330, title: "Empty state for the invoices list", hours: 9, add: 64, del: 5, files: 3 }),
-    // rerun-checks only (invariant 476): #2301, tracked, its required lint and optional docs-preview failing.
+    // rerun-checks only (invariant 834): #2301, tracked, its required lint and optional docs-preview failing.
     ...(only.includes("rerun-checks") ? [node({ n: 2301, title: "Add CSV exports to the invoices page", hours: 1.5, head: "kai/invoice-csv", asked: [dana], checks: [check("test"), check("lint", "FAILURE"), check("docs-preview", "FAILURE")], add: 182, del: 14, files: 6 })] : []),
     // prs-reviewers only: two more with nobody asked, one on a repository with no one to suggest.
     ...(PRS_FIXTURE.reviewers ? [
@@ -14410,7 +14471,7 @@ function prsHandle({ path, body }) {
  * because the host differs. The merge requests the developer ("kai.d") is on, every string invented.
  */
 const PRS_GL = arg("--prs-gitlab", "mixed");
-/** --gl-rerun (with --only prs-gitlab --prs-gitlab only): Rerun failed checks on a tracked GitLab MR, !57 (invariant 476). */
+/** --gl-rerun (with --only prs-gitlab --prs-gitlab only): Rerun failed checks on a tracked GitLab MR, !57 (invariant 834). */
 const GL_RERUN = argv.includes("--gl-rerun");
 // !61's description carries one of the project's uploads (invariant 411): the fake glab serves this PNG for it (written
 // on the first shot, from PRS_IMAGE_SVG), answers the boxed PNG's upload, and logs every body glab sends to GL_LOG.
@@ -14457,7 +14518,7 @@ function prsGlFixture() {
   };
 }
 /**
- * --gl-rerun: Rerun failed checks on a tracked GitLab MR (invariant 476). !57's unit job failed; the Pull requests page
+ * --gl-rerun: Rerun failed checks on a tracked GitLab MR (invariant 834). !57's unit job failed; the Pull requests page
  * takes its failed jobs from the workspace's read (GitLab's list carries no pipeline) and shows Rerun on its pane, and
  * the workspace sheet shows it beside the failed checks. 1440 light and phone dark. Records Rerun's box for the red box.
  */
@@ -15970,7 +16031,7 @@ function rerunChecksPulls() {
   return { 2301: { repo: "example/app", title: "Add CSV exports to the invoices page", state: "OPEN", author: "kai-dev", reviewers: ["dana-l"], checks: [run("test", "SUCCESS"), run("lint", "FAILURE"), run("docs-preview", "FAILURE")] } };
 }
 /**
- * rerun-checks (invariant 476, rerun-failed-checks-is-one-action; Q2 of the PR actions audit): #2301 is tracked, its
+ * rerun-checks (invariant 834, rerun-failed-checks-is-one-action; Q2 of the PR actions audit): #2301 is tracked, its
  * required lint and optional docs-preview fail. The Pull requests pane (Checks: docs-preview with Add to repairs, Rerun
  * failed checks) at 1440, 2560 and 390; Home with the workspace open (its Needs-you card and PR list) and the workspace
  * PR sheet (the red line with Rerun failed checks, the optional one with Add to repairs) at 1440, 2560 and 390, light and
@@ -15993,7 +16054,7 @@ async function rerunChecksShots({ shoot }) {
       if (await page.getByText("docs-preview").filter({ visible: true }).count()) break;
       await page.waitForTimeout(2000); await page.goto(url()); await visible(page.getByText(TITLE)).waitFor({ timeout: 60_000 });
     }
-    // Rerun failed checks sits beside the head's "2 checks failed" (invariant 476); the Checks fact opens to list each
+    // Rerun failed checks sits beside the head's "2 checks failed" (invariant 834); the Checks fact opens to list each
     // failing optional check with Add to repairs.
     if (!(await page.getByRole("button", { name: /^Add docs-preview to the repairs/ }).filter({ visible: true }).count())) { await visible(page.getByRole("button", { name: /^Checks: / })).click().catch(() => {}); await page.waitForTimeout(500); }
     await page.waitForTimeout(600);
@@ -18984,7 +19045,7 @@ try {
 
   const { chromium } = createRequire(join(process.env.PLAYWRIGHT_CORE, "package.json"))("playwright-core");
   // Headless Chromium hides scrollbars by default; the notes review shows them, as the notes' bar is part of the review.
-  browser = await launchBrowser(chromium, { executablePath: process.env.CHROMIUM, headless: true, ...(argv.includes("--notes-review") ? { ignoreDefaultArgs: ["--hide-scrollbars"] } : {}) });
+  browser = await launchBrowser(chromium, { executablePath: process.env.CHROMIUM, headless: true, ...(argv.includes("--notes-review") || argv.includes("--scrollbars") || only.includes("cards") && argv.includes("--shot") && /card-scrollbar/.test(argv[argv.indexOf("--shot") + 1]) ? { ignoreDefaultArgs: ["--hide-scrollbars"] } : {}) });
   // A font without a bold face drew every semibold regular on the phone (invariant 120): refuse to render on one.
   const fontProblem = await fontWeightProblem(browser);
   if (fontProblem) throw new Error(fontProblem);
