@@ -157,6 +157,10 @@ Today's page of the Assistant (`shared/daily-message.ts`, `server/daily-message.
 `daily-message.json`). One model for every surface that shows it (**`the-day-is-one-message`**, invariant 323): the
 Assistant row's line and dot, its chat card, the message in the Assistant panel (below) and `daily_message`.
 
+Rows lead with their source's mark in a quiet tile (a main task with its number), so the page's sources read at a
+glance; a raise tints the tile amber. From 980 px wide the message is two columns: what to do (Action items, Your main
+tasks) on the left, what happened (Since yesterday, The day) on the right.
+
 The order is what to do first, then what happened: Catch up, Action items, Your main tasks, Since yesterday, The day,
 on every surface. Section headers are Home's small caps (the kit's desktop `section`, Follow-up's one group-head
 style), the same on desktop and phones; Home's own headers keep theirs.
@@ -169,7 +173,9 @@ style), the same on desktop and phones; Home's own headers keep theirs.
 | Your main tasks | What Needs you doesn't list: issues nobody's on that aren't action items, reviews asked of the developer, then running or waiting workspaces in Home's order (AI priority when it's on); never a workspace with a Needs-you row, never one twice; at most 3, and no section when none is left | `mainTasks` |
 | Since yesterday | The Since block's lines (the queue's changes, what Compass heard), PRs merged since the last workday ended, rows cleared | the worker's models, no read of its own |
 | The day | The day line, when the morning read kept today's meetings | `dayLine` |
-| Footer | Regenerate · "Updated 09:02 · Linear, Slack, GitHub" (the chat card: "updated 09:02") · Connect more. No source on: no card; the footer's ghost "Connect Slack, Linear or your calendar" in place of Connect more, only while no invite row shows (the invite is then the one call to action); Catch up stays the panel's only filled button | `readWords` |
+| Date line | "Tue, Mar 3 · updated 09:02 · from [Linear] [GitHub] [Slack] [Google Calendar]": the marks of the sources today's brief read, each in the state its read ended in (a failed read is red, a sign-in amber); a mark opens that source's detail under the panel's header row. A message from before 2.8.1, with no reads, names its sources in words | `briefReads`, `BuiltFrom` |
+| Evidence | Under every item that names an outside thing: what it is based on, as links with the source's mark, the thing (ACME-431, example/api#219, "Dana in DM") and when ("3h ago", "yesterday 17:40"). One click opens it in its source; the row itself still opens in Follow-up (its workspace, Dispatch, the PR). An item with nothing to open carries none, never a dead link | `buildDailyMessage`, `EvidenceLinks` |
+| Footer | Regenerate · Your Linear queue. No source on: the footer's ghost "Connect a source", only while neither the invite row nor the panel's header row shows (each has its own; `connectInFooter`); Catch up stays the panel's only filled button | `readWords` |
 
 **When.** Once each workday after the sweep time, from the worker's one loop, after the round's reads are back; a
 tight governor makes it wait, still due. And on Regenerate (the footer's button or `regenerate_day`): at most once per
@@ -204,12 +210,24 @@ One component, `OverseerPanel` (`client/overseer-panel.tsx`, invariant 338 `one-
 | A phone's full screen | The Assistant row (Home's list or the sidebar view), the chat card; ← goes back |
 
 Top to bottom: the header (Assistant, its model, Restart when Settings → Agents changed it, Open full for the native
-chat), today's message (above), What's moving, the conversation (the Chat section's read, invariant 1: live while the
+chat, and the sources row below), today's message (above), What's moving, the conversation (the Chat section's read, invariant 1: live while the
 Assistant is loaded, its saved transcript otherwise, never loading it; its open decision card; Start the Assistant before
 the first start). A pane at least `PANEL_SIDE_MIN` (1100 px) wide puts the message and What's moving on the left and the
 conversation in a column on the right (`panelLayout`); narrower panes and phones stack them, message first, and the
 reply box ("Ask, or give a task") is pinned under the scroll (`DockedPane`). With the Assistant off the panel is the
 message and What's moving only. Section headers are Home's small caps.
+
+**The sources row** (`SourceStrip`, `client/source-strip.tsx`; invariant 472,
+`the-brief-shows-its-sources-and-evidence`): what the Assistant can read now. "The Assistant reads" (plain "Sources"
+while the Assistant is off), a chip per source (every one in Settings → Sources but Paseo, which is always there) with
+its mark and its live state, then "+ Connect"; under it one status line: "All 6 live", or what isn't ("Slack isn't
+answering · Google Calendar needs a sign-in"). Live is the server's own health from the same discovery as Settings →
+Sources (`BriefSource.live`, no new reads or polling), so a source off in the brief whose server is fine is still live.
+**The row is one line** (Q277): every chip with its name while they all fit, marks only when they don't (a side panel,
+phones), then as many marks as fit and "+N", which opens Settings → Sources (`stripFit`). Phones put the label on the status
+line. A chip opens that source's detail under the row, in place: today's brief (read at, or why it failed) and now
+(live, or what's wrong), what it adds, and its fix: Sign in with the Assistant
+(setup by conversation), Retry, Sources settings. No hover previews yet. Settings → Sources draws the same marks.
 
 A row that names a Home row (a main task, a Since-yesterday line, What's moving, an action item's workspace button)
 shows that row (invariant 387, `panelRowOpener`): in Home's detail pane beside the list, on a phone its own screen, and

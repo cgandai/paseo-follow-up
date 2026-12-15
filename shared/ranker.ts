@@ -22,7 +22,7 @@ export type SourceHealth = "ok" | "failed" | "off";
 export type RankWorkstream = { id: string; row?: string; title: string; branch: string | null; group: string; ask: string | null; prs: string[]; keys: string[]; dormant: boolean };
 /** `change`: what moved since the last workday's sweep ("raised Low → High", "new"), from the Morning brief's queue. */
 export type RankIssue = { key: string; title: string; priority: string | null; status: string | null; due: string | null; project: string | null; milestone: string | null; url: string | null; change?: string | null };
-export type RankMessage = { where: string; who: string | null; text: string; at: string | null };
+export type RankMessage = { where: string; who: string | null; text: string; at: string | null; url?: string | null };
 export type RankReview = { repo: string; number: number; title: string; url: string | null; author: string | null };
 export type RankPlanItem = { level: string; title: string; keys: string[] };
 export type RankPlanning = { title: string | null; url: string | null; items: RankPlanItem[] };

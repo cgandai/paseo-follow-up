@@ -92,7 +92,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Dispatch (New before 2.4): start work from an issue, PR, link or words | `shared/dispatch.ts`, `shared/issue-workspace.ts`, `shared/linear-issues.ts`, `shared/new-view.ts`, `server/dispatch.ts`, `server/linear-issues.ts`, `client/new.tsx`, `client/dispatch-toast.ts`, `client/action-row.tsx`, `client/new-entry.tsx`, `client/sidebar-rows.tsx`, `client/sidebar-mark.tsx`, `shared/sidebar-rows.ts`, `shared/new-name.ts`, `shared/new-settings.ts`, `client/new-settings.tsx`, `shared/workspace-name.ts` (how a workspace Follow-up opens is named, invariant 458) | [dispatch](docs/dispatch.md) |
 | Morning brief: the whole Linear queue (sweep, snapshot, changes since you last read it), the brief's Since block, the queue screen, raised issues in Needs you | `shared/linear-queue.ts`, `server/linear-queue.ts`, `shared/brief-since.ts`, `client/brief-since.tsx` | [morning-brief](docs/morning-brief.md) |
 | The day line: today's meetings on a line and the day's headline, which the daily message draws | `shared/daily-brief.ts` | [morning-brief](docs/morning-brief.md#the-day-line) |
-| The daily message: the Overseer's page for today (title by date and content, Since yesterday, main tasks, action items, the day), its build once a workday and on Regenerate, the Overseer row's line and dot, its chat card (`daily_message`, `regenerate_day`) | `shared/daily-message.ts`, `server/daily-message.ts`, `client/daily-message.tsx` | [morning-brief](docs/morning-brief.md#the-daily-message) |
+| The daily message: the Overseer's page for today (title by date and content, Since yesterday, main tasks, action items, the day), its build once a workday and on Regenerate, the Overseer row's line and dot, its chat card (`daily_message`, `regenerate_day`); its sources, the header row of what the Assistant reads now and every item's evidence (invariant 450) | `shared/daily-message.ts`, `server/daily-message.ts`, `client/daily-message.tsx`, `shared/source-display.ts`, `client/source-strip.tsx` | [morning-brief](docs/morning-brief.md#the-daily-message) |
 | The Overseer panel: one component for Home's detail pane, the sidebar's Overseer row (full width) and phones; today's message, What's moving, the conversation | `shared/overseer-panel.ts`, `client/overseer-panel.tsx` | [morning-brief](docs/morning-brief.md#the-overseer-panel) |
 | Settings → Sources (was Compass, before that Morning brief): this week's plan (from Compass, a link, off; the one-time import and the move into Compass), the queue's settings and the brief's When | `shared/morning-brief.ts`, `server/morning-brief.ts`, `client/morning-brief-settings.tsx` | [morning-brief](docs/morning-brief.md#settings) |
 | The brief's sources: recipes matched by tools, discovery, health, switches, Retry, Ask for unknown sources; the one read seam (mcpproxy's tool-read, or the agent reader: the developer's Claude Code and Codex servers read through guarded turns) | `shared/brief-sources.ts`, `server/brief-sources.ts`, `server/source-tools.ts`, `shared/tool-args.ts`, `shared/source-hosts.ts`, `server/source-hosts.ts`, `shared/ask.ts`, `server/ask.ts` | [morning-brief](docs/morning-brief.md#sources) |
@@ -5448,6 +5448,20 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    occurrence to that task: its file gets the new record and its note the count, and its revision stays, so its agent
    gets no second message. A done or waived task's bug reported again is a new task. Guarded by
    `tests/report-to-workspace.test.ts`.
+
+472. **The brief shows its sources and its evidence** (`the-brief-shows-its-sources-and-evidence`). Today's brief
+   names the sources it was built from as marks on its date line, each in the state its read ended in
+   (`DailyMessage.reads`, `briefReads` over Settings → Sources' own rows, this build's failures winning); the
+   Assistant panel's header row says which sources the Assistant can read now (`BriefSource.live`, the server's own
+   health from the same discovery, no new reads), on one line: names while they fit, marks only when they don't,
+   then "+N" (`stripFit`); and every item that names an outside thing carries its evidence (the issue, PR or message,
+   its source and when) as a link that opens it in one click, never a dead one (`buildDailyMessage`). One face per
+   source everywhere (`sourceFace`: a product's Simple Icons mark, else a generic icon by its shape) and one state
+   vocabulary (fine shows nothing, amber a sign-in, red a failure, muted off). Connect shows once: the header row's,
+   or the footer's only where that row isn't drawn (`connectInFooter`). 2026-12-14, the developer: "make sure I can
+   easily know what sources the daily brief is generated from, and also ... what sources are currently live for the
+   assistant itself", and "seeing the evidence of the stuff displayed in the morning brief, and having an easy way to
+   get to them was really nice too". Guarded by `tests/brief-sources-shown.test.ts` and `tests/native-render.test.ts`.
 
 ## Bugs
 
