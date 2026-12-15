@@ -1,3 +1,4 @@
+import { textNow } from "./i18n";
 import { presetCombo, type KeyPreset } from "../shared/search-key";
 
 /**
@@ -63,7 +64,7 @@ export function installAnywhereActions(host: ActionsHost, o: {
   /** New from anywhere exists only while Dispatch is on (invariant 242): `on` now, `follow` its changes. */
   new: { key: AnywhereKey; title: string; keywords?: string[]; run(): void; on(): boolean; follow(listener: (on: boolean) => void): () => void };
 }): () => void {
-  const stopSearch = registerAction(host, { id: SEARCH_ACTION, title: "Follow-up: Search", icon: "Search", item: "follow-up-search", keywords: SEARCH_KEYWORDS, key: o.search.key, run: o.search.run });
+  const stopSearch = registerAction(host, { id: SEARCH_ACTION, title: textNow()("app.anywhereActions.followUpSearch"), icon: "Search", item: "follow-up-search", keywords: SEARCH_KEYWORDS, key: o.search.key, run: o.search.run });
   let stopNew: (() => void) | null = null;
   const syncNew = (on: boolean) => {
     if (on && !stopNew) stopNew = registerAction(host, { id: NEW_ACTION, title: o.new.title, icon: "Plus", item: "follow-up-new", keywords: o.new.keywords ?? [], key: o.new.key, run: o.new.run });

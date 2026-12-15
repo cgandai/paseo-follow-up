@@ -1,3 +1,4 @@
+import { useText } from "./i18n";
 import { viaGraphite } from "../shared/pr-actions";
 import { finishedTask } from "../shared/finished";
 import { useKept } from "./kept";
@@ -277,6 +278,7 @@ function ShippedCard({ workspace: w, theme, compact, now }: { workspace: Workspa
 
 /** Quiet extras: the main agent, optional recovery and the Graphite merge-when-ready connection. */
 function WorkspaceCard({ workspace: w, theme, compact, openAgent, browserReady, openOverview, editSpec }: { workspace: Workspace; theme: Theme; compact: boolean; openAgent?: (id: string) => void; browserReady: boolean | null; openOverview: () => void; editSpec: () => void }) {
+  const tr = useText();
   const c = theme.colors; const t = text(c);
   const control = useRpc(controlRpc); const send = useRpc(sendRpc); const runRecovery = useRpc(recoverRpc); const cache = useQueryClient(); const toast = useToast();
   const invalidate = () => { void cache.invalidateQueries({ queryKey: workspaceKey(w.id) }); void cache.invalidateQueries({ queryKey: overviewKey }); };
@@ -285,7 +287,7 @@ function WorkspaceCard({ workspace: w, theme, compact, openAgent, browserReady, 
   const runQueued = useMutation({ mutationFn: (batchId: string) => send({ workspaceId: w.id, batchId }), onSuccess: invalidate, onError: fail });
   const retry = useMutation({ mutationFn: (batchId: string) => control({ workspaceId: w.id, retryBatchId: batchId }), onSuccess: invalidate, onError: fail });
   const last = w.batches.filter(b => recoveryBatch(b) && b.state !== "cancelled").at(-1);
-  const actions = recoveryActions(last, { archived: w.archived, starting: recovery.isPending });
+  const actions = recoveryActions(last, { archived: w.archived, starting: recovery.isPending }, tr);
   const recoveryState = last ? last.state === "sent" ? "Recovery is running" : last.state === "completed" ? "Last recovery finished" : last.state === "pending" ? "Recovery is ready to run" : last.state === "sending" ? "Starting recovery" : "Recovery needs a check" : null;
   const active = w.prs.some(p => !settledForDisplay(p));
   const openUrl = (url: string) => openLinkQuietly(url, { workspaceId: w.id });
