@@ -3,6 +3,7 @@ import type { PluginClientContext, PluginSidebarItemContribution, PluginSurfaceP
 import { useRpc, useSettings } from "@getpaseo/plugin/client";
 import { useQuery } from "@tanstack/react-query";
 import { displayFeed, inboxListRpc, trustBypassRpc } from "../shared/contracts";
+import { SettingsSkeleton } from "./settings-skeleton";
 import { openFeed } from "./feeds";
 import { SendToPaseoCard } from "./send-to-paseo";
 import { SettingsAction, SettingsCard, SettingsRow, SettingsSection, SettingsSelect, SettingsSwitch } from "@getpaseo/plugin/client/ui";
@@ -10,7 +11,7 @@ import { useKeyBadge } from "./key-badge";
 import { NEW_ACTION, SEARCH_ACTION } from "./anywhere-actions";
 import { isMac, searchShortcutHint, searchShortcutOf, searchShortcutOptions, type SearchShortcut , isDesktopApp, newShortcutHint, newShortcutOptions, newShortcutPreset, type NewShortcut} from "../shared/search-key";
 import { useEffect, type ReactElement, type ReactNode } from "react";
-import { ActivityIndicator, Platform, View } from "react-native";
+import { Platform, View } from "react-native";
 import { Text } from "./text";
 import { sharedRead } from "./shared-read";
 import { BRIEF_NUDGE_HINT, followUpRowOn, trustBypassEnabled, DEFAULT_OPEN_WORKSPACE_ON, headerButtonOpens, type HeaderButtonOpens, displayPreferences, displayRpc, trustCountText, type OpenWorkspaceOn } from "../shared/display";
@@ -121,7 +122,7 @@ export function DisplaySections({ theme, compact = false }: Pick<PluginSurfacePr
   // A key Paseo owns: its action has a binding, which a None pick doesn't register.
   const searchOwned = paseoKeys && settings.status === "ready" && searchShortcutOf(settings.values.search_shortcut) !== "none";
   const newOwned = !!newBadge && settings.status === "ready" && newShortcutPreset(settings.values.new_shortcut, isDesktopApp()) !== "none";
-  if (settings.status === "loading") return <ActivityIndicator accessibilityLabel={tr("settings.display.loadingDisplaySettings")} color={theme.colors.foregroundMuted} />;
+  if (settings.status === "loading") return <SettingsSkeleton rows={3} c={theme.colors} label={tr("settings.display.loadingDisplaySettings")} />;
   if (settings.status !== "ready") return (
     <View style={{ gap: 12 }}>
       <Text style={{ color: theme.colors.statusDanger }}>{settings.error}</Text>

@@ -308,8 +308,6 @@ export default texts(() => ({
         "Primary button in the workspace Recovery block when a recovery batch is queued; sends that batch."],
       retryRecovery: ["Retry recovery",
         "Primary button in the workspace Recovery block after a blocked or uncertain attempt; retries recovery."],
-      startingRecovery: ["Starting recovery…",
-        "Disabled primary button in the workspace Recovery block while recovery is starting or being sent."],
       runRecovery: ["Run recovery",
         "Primary button in the workspace Recovery block; starts recovery for the workspace."],
     },
