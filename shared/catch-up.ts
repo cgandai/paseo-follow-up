@@ -372,7 +372,6 @@ export type ContextTarget = typeof CONTEXT_TARGETS[number];
  * failed, withdrawn (the developer or an agent took the question back while it was asking).
  */
 export const CONTEXT_STATES = ["asking", "answered", "chat", "failed", "withdrawn"] as const;
-export type ContextState = typeof CONTEXT_STATES[number];
 
 /**
  * The suggestions, first one first. Tom, 2026-11-17: "most of the time, the question is just not understood and needs
@@ -439,7 +438,6 @@ export type ContextFile = z.infer<typeof contextFileSchema>;
 /** Questions are kept this long (Your questions' history), and at most this many per workspace (Q172 E=a). */
 export const CONTEXT_KEEP_MS = 30 * 24 * 3_600_000;
 export const CONTEXT_MAX = 200;
-export const contextSettled = (r: Pick<ContextRequest, "state">) => r.state !== "asking";
 
 /** The tool an asked agent replies with (native tools carry the follow_ prefix; the stdio bridge doesn't). */
 const REPLY_TOOL = "context_reply";

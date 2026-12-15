@@ -122,7 +122,6 @@ export const questionSchema = z.object({
   outside: z.object({ plugin: z.enum(["Progress"]), ownId: z.string(), answeredThere: z.object({ state: z.enum(["queued", "held", "sent"]) }).nullable(), comeback: z.boolean() }).optional(),
 });
 export type Question = z.infer<typeof questionSchema>;
-export type QuestionOption = z.infer<typeof questionOptionSchema>;
 export type Answer = z.infer<typeof answerSchema>;
 
 export const isOpen = (q: Pick<Question, "answer" | "closed">) => !q.answer && !q.closed;
@@ -648,7 +647,6 @@ export function answerHasActions(d: { state: string; nextAt?: string | null }): 
 export function answerStatus(q: Pick<Question, "answer">): AnswerStatus | null {
   const a = q.answer;
   if (!a) return null;
-  const mine = a.by === "developer";
   switch (a.delivery.state) {
     // Stored before 2.7 only, and dropped once by the repair (invariant 292): read as not sent.
     case "in-chat": case "copied": return { delivered: false, label: "Not sent" };
