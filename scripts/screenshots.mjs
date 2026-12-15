@@ -12041,6 +12041,20 @@ async function featureSwitchShots({ shoot, call, seeded }) {
       await vis(page, "Opening from the sidebar and Home").evaluate(el => el.scrollIntoView({ block: "start" }));
       await page.waitForTimeout(600); await noSideways(page, "fs-settings-display");
     });
+    // Settings → Agents → With your agents: the Coordination tips switch (the band note and quiet hand-offs).
+    await shoot(`fs-settings-coordination-${device}-${theme}`, size, theme, async page => {
+      await page.setViewportSize(size); await openSettingsAt(page, "agents", size);
+      const sw = vis(page, "Coordination tips");
+      await sw.waitFor({ timeout: 60_000 });
+      // The page still lays out after the label appears (a phone's tabs and search), so scroll until it holds on screen.
+      for (let i = 0; i < 5; i++) {
+        await sw.evaluate(el => el.scrollIntoView({ block: "center" })); await page.waitForTimeout(600);
+        if (await sw.evaluate(el => { const b = el.getBoundingClientRect(); return b.top > 0 && b.bottom < innerHeight; })) break;
+      }
+      await noSideways(page, "fs-settings-coordination");
+      const r = await sw.evaluate(el => { const b = el.closest("[role=switch]")?.parentElement?.getBoundingClientRect() ?? el.getBoundingClientRect(); return [b.x, b.y, b.width, b.height].map(Math.round); });
+      console.log(`fs-settings-coordination box ${device}-${theme} ${r.join(",")}`);
+    });
     await set({ enable_cards: false, enable_chat_questions: false });
     await shoot(`fs-cards-off-settings-${device}-${theme}`, size, theme, async page => {
       await page.setViewportSize(size); await openSettingsAt(page, "display", size);

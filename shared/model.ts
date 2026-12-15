@@ -188,6 +188,11 @@ export const obligationSchema = z.object({
    * Tasks saved before 2.7.0 have none; their card is asked at the time it is made.
    */
   blockedAt: z.string().optional(),
+  /**
+   * When an agent's update_obligation last wrote it (ISO), whatever changed (coordination: a handed-off task unchanged
+   * for COORDINATION.handoffQuietMinutes while its agent isn't running is a quiet hand-off). Absent before 2.9.
+   */
+  updatedAt: z.string().optional(),
   /** When it was done or waived (ISO). Finished tasks are pruned 30 days later (shared/task-due.ts pruneFinished). */
   finishedAt: z.string().optional(),
   /**
