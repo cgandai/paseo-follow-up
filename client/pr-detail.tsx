@@ -3,6 +3,8 @@ import { Image, Platform, View, type LayoutChangeEvent, type TextInput } from "r
 import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useText } from "./i18n";
+import { SkeletonText } from "./motion";
 import { PRS_KEY } from "./prs-entry";
 import { Pressable, Text } from "./text";
 import { Button, errorText, IconButton, Segmented, SubmitScope, type Segment, Switch, text, focusRing, type Theme } from "./kit";
@@ -39,6 +41,7 @@ import { QueryField } from "./home-chrome";
  */
 export type DetailCtx = { theme: Theme; compact: boolean; now: number; openLink: (url: string) => void };
 export type Description = { enabled: boolean; body: string | null; loading: boolean; error: unknown; detail: PrDetail | undefined; queryKey: readonly unknown[];
+  /** Reads it again (a failed read's Retry). */ retry?: () => void;
   /** Each loaded image's data URL by the source the body writes (the review's boxes and its read-back draw them). */ shown?: Record<string, string> };
 export type DetailAnchors = Record<Anchor, RefObject<View | null>>;
 
@@ -63,7 +66,7 @@ export function PrDetailBody({ ctx, s, description, facts, rail, anchors, edit, 
   /** Description's Edit (`editLink`): the developer's own open PR on its forge. */ edit?: { label: string; url: string } | null;
   /** The box's width before it lays out (the pane's split), so a wide pane doesn't draw folded first. */ initialWidth?: number;
   /** The facts column's width beside the reading: the pane's 280, the wide sheet's own (`prSheetFacts`). */ factsWidth?: number }) {
-  const { theme, compact } = ctx; const c = theme.colors; const t = text(c, compact);
+  const { theme, compact } = ctx; const c = theme.colors; const t = text(c, compact); const tr = useText();
   const [w, setW] = useState(initialWidth);
   const wide = !compact && w >= WIDE_DETAIL;
   const github = forgeOf(s.repo) === "github";
@@ -74,8 +77,11 @@ export function PrDetailBody({ ctx, s, description, facts, rail, anchors, edit, 
     {description.detail?.limitedUntil && description.detail.limitedUntil > ctx.now ? <Text testID="follow-up-pr-limit" style={[t.body, { color: c.foregroundMuted, maxWidth: READING_MAX }]}>{limitLine(description.detail.limitedUntil)}</Text> : null}
     <View ref={anchors?.description} collapsable={false} style={{ maxWidth: READING_MAX }}><Block theme={theme} label="Description" action={edit ? <IconButton theme={theme} compact={compact} icon="Pencil" label={edit.label} tooltip onPress={() => ctx.openLink(edit.url)} /> : undefined}>
       {description.body ? reviewable && description.detail ? <ReviewDescription ctx={ctx} s={s} body={description.body} raw={description.detail.body} shown={description.shown ?? {}} style={t.body} /> : <RichText markdown={c} style={t.body}>{bodyMarkdown(description.body)}</RichText>
-        : description.loading ? <Text style={[t.body, { color: c.foregroundMuted }]}>Reading the description…</Text>
-        : description.error ? <Text style={[t.body, { color: c.statusDanger }]}>{`Couldn't read the description: ${errorText(description.error)}`}</Text>
+        : description.loading ? <SkeletonText lines={4} lineHeight={compact ? 20 : 18} color={isLight(c) ? c.surface2 : withAlpha(c.foregroundMuted, 0.16)} widths={["94%", "86%", "90%", "58%"]} label="Reading the description" />
+        : description.error ? <View style={{ gap: 8, alignItems: "flex-start" }}>
+          <Text style={[t.body, { color: c.statusDanger }]}>{`Couldn't read the description: ${errorText(description.error)}`}</Text>
+          {description.retry && <SmallButton theme={theme} compact={compact} icon="RotateCw" title={tr("common.retry")} onPress={description.retry} />}
+        </View>
         : <Text style={[t.body, { color: c.foregroundMuted }]}>No description.</Text>}
     </Block></View>
     {/* Threads and files are GitHub's only for now: a merge request's detail has its description (absent, not empty). */}
@@ -106,8 +112,13 @@ export function PrDetailBody({ ctx, s, description, facts, rail, anchors, edit, 
  */
 export function useDescription(s: PrSubject, enabled = true): Description {
   const read = useRpc(prDetailRpc); const image = useRpc(prImageRpc);
+  const client = useQueryClient();
   const queryKey = ["follow-up", "pr-detail", s.key, s.headSha, s.updatedAt] as const;
-  const detail = useQuery({ queryKey, queryFn: () => read({ key: s.key, ...(s.headSha ? { head: s.headSha } : {}) }), staleTime: 5 * 60_000, enabled });
+  // Invariant 483: the PR's newest kept read under any head (the hover preview's, a link's, the list's older one)
+  // draws at once while this key's own read runs, so a press after a preview, or the list landing under a PR opened
+  // by its link, never shows a loading state for what is already known.
+  const detail = useQuery({ queryKey, queryFn: () => read({ key: s.key, ...(s.headSha ? { head: s.headSha } : {}) }), staleTime: 5 * 60_000, enabled,
+    placeholderData: () => keptDetail(client, s.key) });
   const images = useQuery({
     queryKey: ["follow-up", "pr-images", s.key, detail.data ? Object.values(detail.data.images).join("|") : ""],
     enabled: enabled && !!detail.data && Object.keys(detail.data.images).length > 0, staleTime: 30 * 60_000,
@@ -128,7 +139,17 @@ export function useDescription(s: PrSubject, enabled = true): Description {
   }, [detail.data, images.data]);
   // Off (invariant 328), a warm cache still draws nothing: what shows never depends on what was read before.
   if (!enabled) return { enabled, body: null, loading: false, error: null, detail: undefined, queryKey };
-  return { enabled, body, loading: detail.isPending, error: detail.error, detail: detail.data, queryKey, shown: images.data ?? {} };
+  return { enabled, body, loading: detail.isPending, error: detail.isPlaceholderData ? null : detail.error, detail: detail.data, queryKey, shown: images.data ?? {}, retry: () => void detail.refetch() };
+}
+
+/** The newest kept read of one PR, whatever head or update time it was keyed by (invariant 483). */
+export function keptDetail(client: ReturnType<typeof useQueryClient>, key: string): PrDetail | undefined {
+  let best: { at: number; data: PrDetail } | null = null;
+  for (const q of client.getQueryCache().findAll({ queryKey: ["follow-up", "pr-detail", key] })) {
+    const data = q.state.data as PrDetail | undefined;
+    if (data && (!best || q.state.dataUpdatedAt > best.at)) best = { at: q.state.dataUpdatedAt, data };
+  }
+  return best?.data;
 }
 
 /**

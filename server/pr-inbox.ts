@@ -808,7 +808,9 @@ export class PrInbox {
     const value: PrDetail = { key, body: String(pr.body ?? ""), images, ...threads, reviews, ...filesOf(pr.files), ...facts, linked: await this.linkedOf(key, branch, closing),
       ...(typeof pr.viewerDidAuthor === "boolean" ? { mine: pr.viewerDidAuthor } : {}),
       ...(typeof pr.title === "string" ? { title: pr.title } : {}), ...(state ? { state } : {}), ...(row ? { pr: row } : {}) };
-    this.details.set(key, { head: String(pr.headRefOid ?? ""), updatedAt: known?.updatedAt ?? 0, at: this.now(), value, branch, closing, pending: pendingOf(pr) });
+    // The row's own update time when the list doesn't hold it yet (a PR opened by its link before the list read), so
+    // the list's read of the same PR, landing after, reuses this one instead of asking GitHub again (invariant 483).
+    this.details.set(key, { head: String(pr.headRefOid ?? ""), updatedAt: known?.updatedAt ?? row?.updatedAt ?? 0, at: this.now(), value, branch, closing, pending: pendingOf(pr) });
     if (this.details.size > 50) this.details.delete(this.details.keys().next().value!);
     return value;
   }

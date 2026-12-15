@@ -4,6 +4,7 @@ import { Platform, View, type LayoutChangeEvent } from "react-native";
 import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useText } from "./i18n";
 import { markPrsShown, notePrsNoun, PRS_KEY } from "./prs-entry";
 import { useFeatureOn } from "./features";
 import { Pressable, Text } from "./text";
@@ -46,6 +47,7 @@ import { browserTarget, fallbackShown, FALLBACK_MS, PR_FROM_LINK, prLinkOf, type
 import { canGoBack, goBack } from "./pr-link";
 import type { Description } from "./pr-detail";
 import { ReviewButton, useQuoting } from "./pr-review";
+import { DescriptionSkeleton, ListSkeleton, PaneHeadSkeleton, PhoneListSkeleton } from "./prs-skeleton";
 import { startEvent, type ReviewEvent } from "../shared/pr-review";
 /** Kept here too for tests that import it from the page (tests/pr-copy-line.test.ts). */
 export { CodeText } from "./pr-detail";
@@ -368,29 +370,35 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
       </View> : <>{header}{body}</>}
     </View>;
   }
-  // A PR opened from a link that the list doesn't show (or hasn't read yet): its pane at once, full width, from what is
-  // known, then the pane itself once its read is in (invariant 462). One the list holds opens in the list's own pane.
-  const linked = on && view === "list" && params.from === PR_FROM_LINK && params.item && open === params.item && !inbox.rows.has(params.item) ? prLinkOf(prUrl(parsePrKey(params.item)?.repo ?? "", parsePrKey(params.item)?.number ?? 0)) : null;
-  if (linked) return <View style={{ flex: 1, backgroundColor: c.surface0 }} onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}>
-    <LinkedPane ctx={ctx} target={linked} via={params.via} logins={v?.logins ?? []} width={width || 720} phone={compact} onSwitch={k => { markSeen(k); setOpen(k); }} />
-    {rowMenu}
-    {toasts}
-  </View>;
+  // Invariant 483 (`prs-open-pr-first`): an open PR never waits on the list. One the list holds opens in the list's own
+  // pane; any other (a link's, a deep link's, one the list hasn't read yet) reads itself (LinkedPane) and draws beside
+  // the list, which fills in when its read lands (invariant 462's pane, now in the split on desktop).
+  const listLoading = !v || (v.at === null && v.reading);
+  const listError = query.error && !v ? <Text style={[text(c, compact).body, { color: c.statusDanger, padding: compact ? 16 : 20 }]}>{`Couldn't read your ${inbox.noun.many}: ${errorText(query.error)}`}</Text> : null;
+  const targetOf = (key: string) => { const k = parsePrKey(key); return k ? prLinkOf(prUrl(k.repo, k.number)) : null; };
   if (!on) return <View style={{ flex: 1, backgroundColor: c.surface0 }}>{header}<OffPage theme={theme} compact={compact} noun={inbox.noun} onSettings={deps.openSettings} /></View>;
-  if (v && !pageOffered(v)) return <View style={{ flex: 1, backgroundColor: c.surface0 }}>{header}<NothingToList theme={theme} compact={compact} noun={inbox.noun} /></View>;
-  if (!v || (v.at === null && v.reading)) return <View style={{ flex: 1, backgroundColor: c.surface0 }}>{header}
-    {query.error && !v ? <Text style={[text(c, compact).body, { color: c.statusDanger, padding: 20 }]}>{`Couldn't read your ${inbox.noun.many}: ${errorText(query.error)}`}</Text>
-      : <Text style={[text(c, compact).meta, { padding: 20 }]}>{`Reading your ${inbox.noun.many} from ${inbox.noun.site}…`}</Text>}
-  </View>;
 
   if (compact && params.item) {
     const row = inbox.rows.get(params.item);
+    const target = row ? null : targetOf(params.item);
     return <View style={{ flex: 1, backgroundColor: c.surface0 }}>
-      {row ? <PrPane ctx={ctx} row={row} width={390} phone onSwitch={k => deps.openPr?.(k)} /> : <Text style={[text(c, true).body, { padding: 16 }]}>{`This ${inbox.noun.short} isn't in your list any more.`}</Text>}
+      {row ? <PrPane ctx={ctx} row={row} width={390} phone onSwitch={k => deps.openPr?.(k)} />
+        : target ? <LinkedPane ctx={ctx} target={target} via={params.via} logins={v?.logins ?? []} width={390} phone onSwitch={k => deps.openPr?.(k)} />
+        : <Text style={[text(c, true).body, { padding: 16 }]}>{`This ${inbox.noun.short} isn't in your list any more.`}</Text>}
       {rowMenu}
       {toasts}
     </View>;
   }
+  const loadingLabel = `Reading your ${inbox.noun.many} from ${inbox.noun.site}`;
+  if (compact && listLoading) return <View style={{ flex: 1, backgroundColor: c.surface0 }}>{header}{listError ?? <PhoneListSkeleton theme={theme} label={loadingLabel} />}</View>;
+
+  const openTarget = !compact && open && !inbox.rows.has(open) ? targetOf(open) : null;
+  const openOnly = (open && !compact && (inbox.rows.has(open) || openTarget)) || null;
+  if (!openOnly && v && !pageOffered(v)) return <View style={{ flex: 1, backgroundColor: c.surface0 }}>{header}<NothingToList theme={theme} compact={compact} noun={inbox.noun} /></View>;
+  if (!openOnly && listLoading) return <View style={{ flex: 1, backgroundColor: c.surface0 }} onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}>
+    {listError ? <>{header}{listError}</> : <ListSkeleton theme={theme} header={header} column wide={width - COLUMN_W - 2 * LIST_PAD >= WIDE_LIST} label={loadingLabel} />}
+    {toasts}
+  </View>;
 
   const empty = inbox.rows.size === 0;
   const typed = search.trim();
@@ -421,12 +429,21 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
     {toasts}
   </View>;
 
-  const list = (narrowCounts: boolean) => <ListColumn ctx={ctx} header={header} bar={bar} empty={empty} counts={narrowCounts} sections={shownSections} focusLine={focusLine}
-    add={narrowCounts && !focus && !typed} search={searchLine} noMatch={noMatch} />;
+  const paneW = Math.round(width * prPaneFraction(width));
+  const list = (narrowCounts: boolean) => listLoading
+    ? listError ? <View style={{ flex: 1 }}>{header}{listError}</View> : <ListSkeleton theme={theme} header={header} column={false} wide={width - paneW - 2 * LIST_PAD >= WIDE_LIST} label={loadingLabel} />
+    : v && !pageOffered(v) ? <View style={{ flex: 1 }}>{header}<NothingToList theme={theme} compact={compact} noun={inbox.noun} /></View>
+    : <ListColumn ctx={ctx} header={header} bar={bar} empty={empty} counts={narrowCounts} sections={shownSections} focusLine={focusLine}
+      add={narrowCounts && !focus && !typed} search={searchLine} noMatch={noMatch} />;
+  const fromLink = (key: string) => params.from === PR_FROM_LINK && params.item === key;
+  const side = paneRow
+    ? <PrPane ctx={ctx} row={paneRow} width={paneW} onSwitch={k => { markSeen(k); setOpen(k); }} onClose={() => setOpen(null)}
+      back={fromLink(paneRow.key) && canGoBack()} forge={fromLink(paneRow.key) ? browserTarget(paneRow.pr, params.via === "graphite" ? "graphite" : params.via === "github" ? "github" : null) : undefined} />
+    : openTarget ? <LinkedPane ctx={ctx} target={openTarget} via={fromLink(openTarget.key) ? params.via : undefined} logins={v?.logins ?? []} width={paneW} phone={false} onSwitch={k => { markSeen(k); setOpen(k); }} onClose={() => setOpen(null)} />
+    : null;
   return <View ref={rootRef} style={{ flex: 1, backgroundColor: c.surface0 }} onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}>
-    {paneRow
-      ? <ResizableSplit theme={theme} main={list(true)} side={<PrPane ctx={ctx} row={paneRow} width={Math.round(width * prPaneFraction(width))} onSwitch={k => { markSeen(k); setOpen(k); }} onClose={() => setOpen(null)}
-        back={params.from === PR_FROM_LINK && params.item === paneRow.key && canGoBack()} forge={params.from === PR_FROM_LINK && params.item === paneRow.key ? browserTarget(paneRow.pr, params.via === "graphite" ? "graphite" : params.via === "github" ? "github" : null) : undefined} />}
+    {side
+      ? <ResizableSplit theme={theme} main={list(true)} side={side}
         fraction={undefined} defaultFraction={prPaneFraction} minSide={360} minMain={380} range={[0.3, 0.75]} onCommit={() => undefined} label={`Resize the ${inbox.noun.one} pane`} testID="follow-up-prs-split" />
       : <View style={{ flex: 1, flexDirection: "row" }}>
         {!empty && <SectionsColumn ctx={ctx} focus={focus} onFocus={setFocus} />}
@@ -1364,39 +1381,45 @@ function BackButton({ theme }: { theme: Theme }) {
  * a failed read. Once the read is in, the page's own pane (PrPane) with the list row the read carries (`linkedRow`);
  * a closed PR, which has no row, its title, state and detail.
  */
-function LinkedPane({ ctx, target, via, logins, width, phone, onSwitch }: { ctx: RowCtx; target: PrLinkTarget; via?: string; logins: readonly string[]; width: number; phone: boolean; onSwitch: (key: string) => void }) {
-  const { theme, now } = ctx; const c = theme.colors; const t = text(c, phone);
+function LinkedPane({ ctx, target, via, logins, width, phone, onSwitch, onClose }: { ctx: RowCtx; target: PrLinkTarget; via?: string; logins: readonly string[]; width: number; phone: boolean; onSwitch: (key: string) => void; onClose?: () => void }) {
+  const { theme, now } = ctx; const c = theme.colors; const t = text(c, phone); const tr = useText();
   const subject: PrSubject = { key: target.key, repo: target.repo, number: target.number, url: target.url, headSha: "", updatedAt: 0 };
   const description = useDescription(subject);
   const forge = browserTarget(target, via === "graphite" ? "graphite" : via === "github" ? "github" : null);
   const [waited, setWaited] = useState(false);
-  useEffect(() => { const id = setTimeout(() => setWaited(true), FALLBACK_MS); return () => clearTimeout(id); }, [target.key]);
+  useEffect(() => { setWaited(false); const id = setTimeout(() => setWaited(true), FALLBACK_MS); return () => clearTimeout(id); }, [target.key]);
   const d = description.detail;
   const back = !phone && canGoBack();
-  if (d?.pr) return <PrPane ctx={ctx} row={linkedRow(d.pr, logins, now)} width={width} phone={phone} onSwitch={onSwitch} read={description} forge={forge} back={back} />;
+  if (d?.pr) return <PrPane ctx={ctx} row={linkedRow(d.pr, logins, now)} width={width} phone={phone} onSwitch={onSwitch} onClose={onClose} read={description} forge={forge} back={back} />;
   const failed = !!description.error;
   const fallback = fallbackShown({ loaded: !!d, failed, waited: waited ? FALLBACK_MS : 0 });
-  const title = d?.title ?? `${changeNoun([target.repo]).One} ${refOf(target.repo, target.number)}`;
-  return <View testID="follow-up-pr-linked" style={{ flex: 1 }}>
+  const ref = refOf(target.repo, target.number);
+  const openForge = fallback ? <Button theme={theme} compact={phone} kind="secondary" icon="ExternalLink" title={`Open on ${forge.site}`} onPress={() => ctx.openLink(forge.url)} /> : null;
+  // The head as PrPane draws it, from the first frame: its line, the title (a skeleton until read), then the author line
+  // and the actions row in skeleton, whose place takes the forge button after FALLBACK_MS (invariant 483).
+  return <View testID="follow-up-pr-linked" style={{ flex: 1, minWidth: 0, backgroundColor: c.surface0 }}>
     <View style={{ gap: 8, paddingHorizontal: phone ? 16 : 20, paddingTop: phone ? 12 : 16, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: c.border }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
         {back && <BackButton theme={theme} />}
         <Icon name="GitPullRequest" size={13} color={c.foregroundMuted} />
-        <Text style={[t.meta, { flex: 1 }]}>{`${target.repo} ${refOf(target.repo, target.number)}`}</Text>
+        <Text style={[t.meta, { flex: 1 }]}>{`${target.repo} ${ref}`}</Text>
         <IconButton theme={theme} compact={phone} icon="ExternalLink" label={`Open on ${forge.site}`} tooltip onPress={() => ctx.openLink(forge.url)} />
+        {onClose && <IconButton theme={theme} icon="X" label="Close the pane (Esc)" tooltip onPress={onClose} />}
       </View>
-      <PrHeadline theme={theme} compact={phone} p={null} title={title} now={now} />
-      {d?.state === "CLOSED" && <Text style={[t.meta, { fontWeight: "600" }]}>Closed</Text>}
+      {d ? <>
+        <PrHeadline theme={theme} compact={phone} p={null} title={d.title ?? `${changeNoun([target.repo]).One} ${ref}`} now={now} />
+        {d.state === "CLOSED" && <Text style={[t.meta, { fontWeight: "600" }]}>Closed</Text>}
+      </> : <PaneHeadSkeleton theme={theme} compact={phone} title actions={!phone || fallback} action={openForge} />}
     </View>
     {d ? <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: phone ? 16 : 20, paddingTop: 14, paddingBottom: 48 }}>
       <PrDetailBody ctx={ctx} s={subject} description={description} initialWidth={width - (phone ? 32 : 40)} facts={() => null} />
     </ScrollView>
-      // The loading body: its line, then the row the fallback button takes, held from the first frame (nothing moves).
-      : <View style={{ paddingHorizontal: phone ? 16 : 20, paddingTop: 16, gap: 10 }}>
-        <Text style={[t.body, { color: failed ? c.statusDanger : c.foregroundMuted }]}>{failed ? `Couldn't read ${refOf(target.repo, target.number)}: ${errorText(description.error)}` : `Reading ${refOf(target.repo, target.number)} from ${changeNoun([target.repo]).site}…`}</Text>
-        <View style={{ minHeight: phone ? 44 : 32, alignItems: "flex-start", justifyContent: "center" }}>
-          {fallback && <Button theme={theme} compact={phone} kind="secondary" icon="ExternalLink" title={`Open on ${forge.site}`} onPress={() => ctx.openLink(forge.url)} />}
-        </View>
+      : failed ? <View testID="follow-up-pr-failed" style={{ paddingHorizontal: phone ? 16 : 20, paddingTop: 14, gap: 10, alignItems: "flex-start" }}>
+        <Text style={[t.body, { color: c.statusDanger }]}>{`Couldn't read ${ref}: ${errorText(description.error)}`}</Text>
+        {description.retry && <Button theme={theme} compact={phone} kind="secondary" icon="RotateCw" title={tr("common.retry")} onPress={description.retry} />}
+      </View>
+      : <View style={{ paddingHorizontal: phone ? 16 : 20, paddingTop: 14 }}>
+        <DescriptionSkeleton theme={theme} compact={phone} wide={!phone && width - 40 >= 680} label={`Reading ${ref} from ${changeNoun([target.repo]).site}`} />
       </View>}
   </View>;
 }

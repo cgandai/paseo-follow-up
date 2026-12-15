@@ -81,6 +81,10 @@
       "text": "Couldn't read Follow-up: {{error}}",
       "context": "Error line in the pill's popover when Follow-up's data couldn't be read. {{error}} is the error's text."
     },
+    "common.retry": {
+      "text": "Retry",
+      "context": "Button. Reads or sends again what just failed (a pull request that couldn't be read, its description)."
+    },
     "moves.signOff": {
       "text": "Read",
       "context": "Button. Marks the agent's update or flag read and clears it (the developer read it and has nothing to add). Shown on the composer pill, Home's pane and phone dock, Catch up and the row menu."
