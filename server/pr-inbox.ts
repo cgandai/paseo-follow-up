@@ -870,6 +870,9 @@ export class PrInbox {
     // Before the list's first read, the host's gh accounts stand in for its logins (local, no GitHub request).
     const logins = this.cache?.logins ?? await this.d.api.accounts().catch(() => [] as string[]);
     const row = state && state !== "CLOSED" && pr.repository?.nameWithOwner ? parsePrNode(rowNode(pr), logins, new Set(known?.requested ? [key] : [])) : null;
+    // Its tracked workspace too, as the list's rows have (a local lookup): the pane's Open workspace and the workspace's
+    // waiting line draw from the first frame instead of arriving with the list and moving the pane (invariant 483).
+    if (row) await this.owner(row);
     const value: PrDetail = { key, body: String(pr.body ?? ""), images, ...threads, reviews, ...filesOf(pr.files), ...facts, linked: await this.linkedOf(key, branch, closing),
       ...(typeof pr.viewerDidAuthor === "boolean" ? { mine: pr.viewerDidAuthor } : {}),
       ...(typeof pr.title === "string" ? { title: pr.title } : {}), ...(state ? { state } : {}), ...(row ? { pr: row, logins } : {}) };

@@ -5552,8 +5552,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    draws first: `useDescription` shows the PR's newest kept read under any head (`keptDetail`: the hover preview's, a
    link's, an older head's) while its own key reads, and the worker keeps a link's read under the row's own update time,
    so the list's pane reuses it with no second GitHub request. Before the list's first read, that read's row is built
-   with the host's gh accounts as its logins (`logins` on the read), so the pane's head is the list's and doesn't change
-   when the list lands. Loading shapes are the real ones' sizes (`client/prs-skeleton.tsx`:
+   with the host's gh accounts as its logins (`logins` on the read), and the read's row carries its tracked workspace (a
+   local lookup, as the list's rows), so the pane's head is the list's and doesn't change when the list lands. Loading shapes are the real ones' sizes (`client/prs-skeleton.tsx`:
    the sections column, cards and rows, the pane's head and description), shown only after `SKELETON_DELAY_MS` and
    breathing through `Skeleton` (still under reduced motion). A failed read says so with Retry, never an endless
    skeleton; the forge button takes the actions row's place after `FALLBACK_MS` or at once on a failure. 2026-12-15,

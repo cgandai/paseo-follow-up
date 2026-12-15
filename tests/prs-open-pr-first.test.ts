@@ -138,3 +138,15 @@ test("a first list read that fails is the page's error, whatever the worker stam
 });
 
 function linked(): PrDetail { return { pr: { key: KEY } } as unknown as PrDetail; }
+
+test("the link's read carries the PR's tracked workspace, so Open workspace and its line don't arrive with the list", async t => {
+  // 12-15 render: the pane head gained the workspace's Question line and Open workspace only when the list landed (48 px).
+  const dir = await tempDir(t, "prs-open-pr-first-");
+  const d = deps(dir, []);
+  d.workspaceOf = async key => key === KEY ? "ws-orchard" : null;
+  d.workspaceTitle = async () => "Prune the orchard";
+  const inbox = trackPersistence(dir, new PrInbox(d));
+  const linked = await inbox.detail(KEY);
+  assert.equal(linked.pr?.workspace, "ws-orchard");
+  assert.equal(linked.pr?.workspaceTitle, "Prune the orchard");
+});
