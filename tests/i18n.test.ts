@@ -140,3 +140,12 @@ test("the moves render in the chosen language, and Same as Paseo follows the app
     assert.match(await shown(), /ZZ sign off/, "the setting alone switches Follow-up");
   } finally { delete LOCALES.zz; client.translationHost.set(undefined); publishDisplay({} as never); }
 });
+
+test("app count labels preserve their distinct English agreement", () => {
+  assert.equal(english("app.live.sidebarNeed", { count: 1 }), "1 needs you");
+  assert.equal(english("app.live.sidebarNeed", { count: 2 }), "2 need you");
+  assert.equal(english("app.live.needYou", { count: 1 }), "1 need you");
+  assert.equal(english("app.usageStats.featureCalls", { count: 1, requested: "" }), "1 call");
+  assert.equal(english("app.usageStats.featureCalls", { count: 2, requested: ", all you asked for" }), "2 calls, all you asked for");
+  assert.equal(english("app.usageStats.workspaceUsage", { count: 1, tokens: "not reported" }), "1 repair · not reported");
+});

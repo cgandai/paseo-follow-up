@@ -25,7 +25,7 @@ test("the Summary keeps its internal ids: role about, its RPC and tool names", a
   const mcp = await readFile(resolve("server/mcp.mjs"), "utf8");
   assert.match(mcp, /\["workspace_about", "Read a workspace's Summary/);
   const about = await readFile(resolve("client/about.tsx"), "utf8");
-  assert.match(about, />Summary<\/Text>/);
+  assert.match(about, /tr\("app\.about\.summary2"\)/);
 });
 
 test("Set up Follow-up again says where setup stands and resumes one in progress", () => {

@@ -42,5 +42,5 @@ test("the Follow-up row draws the gear in its trailing slot, beside the count, a
 
 test("the In the sidebar picture shows the gear on Follow-up's row, as the sidebar draws it", async () => {
   const card = await read("client/sidebar-rows.tsx");
-  assert.match(card, /label="Follow-up" count=\{[^}]*\} gear \/>/);
+  assert.match(card, /label=\{tr\("app\.sidebarRows\.followUp"\)\} count=\{[^}]*\} gear \/>/);
 });
