@@ -119,7 +119,7 @@ provider id of its own.
   comes from Paseo's config (`isAcp`): a built-in ACP id, or any provider whose `extends` chain reaches one. On Paseo
   0.21+ the session says itself (`request.capabilities`, `openCapabilities`): `appendSystemPrompt` picks the system
   prompt or the tool, and a session with no plugin tools (or with the tool blocked) gets the text in its first
-  turn-end message; the config and the list are only the fallback for an older host (invariant 473). The result never
+  turn-end message; the config and the list are only the fallback for an older host (invariant 474). The result never
   carries `capabilities` (`withoutCapabilities`): Paseo fails the hook on a changed one.
 - **Tool policies** (Paseo 0.21+, `capabilities.tools` and `disabledTools`): Follow-up's own tools the developer's Paseo
   tool policy blocks on a session are named to the agent (`blockedToolsInstruction`, in its system prompt or the
