@@ -230,6 +230,8 @@ test("a phone's Home ask keeps room for its words: the mic and Add image come wi
   }
   const phone = await mount(createElement(Ask, { dense: true }));
   assert.equal(!!phone.labelled(/^Dictate$/), false, "idle on a phone: the field alone, so its words have the room");
+  const pill = phone.root().findAll(n => n.type === "View" && n.props.style?.flexDirection === "row" && n.props.style?.height === 44)[0];
+  assert.equal(pill?.props.style.minHeight, 44, "and it keeps its 44 px height with no controls in it (it fell to its text, 19 px)");
   assert.notEqual(wide.at(-1), true, "the row keeps its icon buttons");
   await act(() => { phone.field().props.onFocus?.(); }); await settle();
   assert.ok(phone.labelled(/^Dictate$/), "in use: the mic is there");
@@ -238,6 +240,9 @@ test("a phone's Home ask keeps room for its words: the mic and Add image come wi
   await act(() => { phone.field().props.onBlur?.(); }); await settle();
   assert.equal(wide.at(-1), true, "a recording keeps the row while the keyboard is down");
   assert.ok(phone.labelled(/^Done: stop and put the text in$/), "and its Done");
+  const bar = phone.root().findAll(n => n.props.accessibilityLiveRegion === "polite")[0];
+  const floats = (n: Node | null): boolean => { for (let p = n as (Node & { parent?: Node | null }) | null; p; p = p.parent ?? null) if (p.props?.style?.position === "absolute") return true; return false; };
+  assert.equal(floats(bar), false, "on a phone the bar is in the page's flow: it pushes the counts and Catch up down, never over them");
   await phone.press(/^Done: stop and put the text in$/);
   assert.equal(phone.field().props.value, "retry twice then email the customer");
   assert.equal(wide.at(-1), true, "words in the ask keep it wide");

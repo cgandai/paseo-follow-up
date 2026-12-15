@@ -33,6 +33,7 @@ import { SEARCH_ACTION } from "./anywhere-actions";
 import type { FilterStepOwner } from "../shared/search-focus";
 import { useLinkedIndex } from "./linked";
 import { Field } from "./field";
+import { STABLE_GUTTER } from "./scroll-gutter";
 
 /**
  * Home's chrome above the list (1.3.0-beta.2): the omnibox, the sort menu, the status strip and the provider
@@ -171,7 +172,10 @@ export function QueryField({ theme, value, onChange, placeholder, icon, dense, i
   const c = theme.colors;
   const [focused, setFocused] = useState(false);
   const short = dense && box !== undefined && box < 44;
-  const field = <View style={{ ...(short ? {} : { flex: 1 }), minWidth: 0, flexDirection: "row", alignItems: "center", gap: dense ? 8 : 6, height: short ? box : dense ? 44 : 32, paddingHorizontal: dense ? 12 : 8, borderRadius: dense ? 12 : 6,
+  const field = <View style={{ ...(short ? {} : { flex: 1 }), minWidth: 0, flexDirection: "row", alignItems: "center", gap: dense ? 8 : 6, height: short ? box : dense ? 44 : 32,
+    // Its height holds in a column too (Home's ask sits in ImageField's column, where `flex: 1` is a 0 basis): it drew
+    // as tall as its controls, and with none (a phone's idle ask) it fell to its text, 19 px.
+    minHeight: short ? box : dense ? 44 : 32, paddingHorizontal: dense ? 12 : 8, borderRadius: dense ? 12 : 6,
     borderWidth: 1, borderColor: focused ? withAlpha(c.foreground, 0.35) : c.border, backgroundColor: c.surface1 }}>
     <Icon name={icon as never} size={dense ? 16 : 13} color={c.foregroundMuted} />
     <Field ref={inputRef} onLayout={onLayout} value={value} onLayoutQuery={onLayoutQuery} onChangeText={onChange} placeholder={placeholder} placeholderTextColor={c.foregroundMuted}
@@ -244,7 +248,10 @@ export function SearchField({ theme, omnibox, dense, onEnter, anywhereKey, sideb
     trailing={tools ? <>{mic.button}<AttachImageButton model={omnibox.images} theme={theme} compact={dense} label="Add image for the Assistant" /></> : null} onFocusChange={setInputFocused}
     slashTitle={chipTitle}
     onSubmit={() => { const item = omnibox.enterItem(); if (item || !query.trim()) onEnter(item ?? null); }} onArrow={move} listKeys={!query.trim()} /></ImageField>
-    {mic.bar && <View style={{ position: "absolute", top: "100%", left: 0, right: 0, marginTop: 6, zIndex: 50 }}>{mic.bar}</View>}</View>;
+    {/* The bar: on a phone in the page's flow, so it pushes what's below down instead of drawing over it; on a desktop
+        it floats under the row on an opaque card (its tint is see-through), over the strip and meters. */}
+    {mic.bar && (dense ? <View style={{ marginTop: 6 }}>{mic.bar}</View>
+      : <View style={{ position: "absolute", top: "100%", left: 0, right: 0, marginTop: 6, zIndex: 50, borderRadius: 8, backgroundColor: theme.colors.surface0 }}>{mic.bar}</View>)}</View>;
   return <QueryField theme={theme} onLayoutQuery={omnibox.setPhysical} value={query} onChange={setQuery} placeholder={placeholder} icon="Search" dense={dense} inputRef={inputRef} onLayout={omnibox.onSearchLayout} slashHint={chip}
     slashTitle={chipTitle}
     onSubmit={() => { const item = omnibox.enterItem(); if (item || !query.trim()) onEnter(item ?? null); }} onArrow={move} listKeys={!query.trim()} />;
@@ -391,7 +398,7 @@ export function DisplayMenu({ theme, mode, onSort, view, onView, projects, label
   const shown = SHOW_ITEMS.filter(k => view.show[k]);
   const filterPage = (title: string, all: string, field: "projects" | "hosts" | "labels", choices: readonly string[]) => <>{back(title)}
     {item("all", all, () => { onView({ [field]: [] } as Partial<HomeView>); close(); }, { glyph: view[field].length ? null : "Check", selected: !view[field].length })}{sep("f1")}
-    <ScrollView style={{ maxHeight: touch ? 420 : 320 }}>
+    <ScrollView style={[STABLE_GUTTER, { maxHeight: touch ? 420 : 320 }]}>
       {choices.map(v => choose(`${field}:${v}`, view[field], v, v, () => onView({ [field]: toggleIn(view[field], v) } as Partial<HomeView>)))}
     </ScrollView></>;
   const head = (key: string, title: string, first = false) => <Text key={key} accessibilityRole="header" style={{ color: c.foregroundMuted, fontSize: 11, fontWeight: "500", paddingHorizontal: touch ? 12 : 10, paddingTop: first ? 4 : 10, paddingBottom: 2 }}>{title}</Text>;
