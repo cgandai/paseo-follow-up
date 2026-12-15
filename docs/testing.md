@@ -29,6 +29,10 @@ not a patch for one instance.
   agent waited for the next clock move, so every created and failure shot timed out (2026-12-01). Guarded by
   `tests/screenshots-real-clock.test.ts` (every `DISPATCH_WAIT` wait inside `realSpeed`; no "Started" wait the list's
   "Started from here" header satisfies).
+- **Client tests render through one setup.** A test that renders a component imports `create`, `act` (and, as it
+  needs them, `createElement`, `colors`, `theme`) from `tests/support/render.ts`, which registers the phone's native
+  rules (`tests/support/native`) before any client module loads and turns act's environment on. Import it before the
+  client modules the test loads with `await import(...)`.
 - **A test file exits when its tests end** (`a-test-file-exits-when-its-tests-end`). Every test builds its
   QueryClient with `testQueryClient()` (`tests/support/query-client.ts`), which forces `gcTime: Infinity` on every
   query and mutation, over a call's own option. A plain client's gc timer (`useWorkspace` sets 30 minutes) held a

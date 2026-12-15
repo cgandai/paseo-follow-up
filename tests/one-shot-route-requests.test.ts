@@ -8,13 +8,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { register } from "node:module";
 import { createElement as ce } from "react";
 import { ONE_SHOT_KEEP, ONE_SHOT_MS, oneShotActs, oneShotToken, remember, tokenTime } from "../shared/one-shot";
+import { act, create } from "./support/render";
 
-register("./support/native/hooks.mjs", import.meta.url);
-const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => { unmount(): void }; act: (f: () => Promise<void> | void) => Promise<void> };
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 // Two hosts' copies of Follow-up on one page: two module instances of the same file.
 const copyA = await import("../client/one-shot");
 const copyB = await import("../client/one-shot.ts?host=b" as string) as typeof copyA;

@@ -4,15 +4,13 @@
 // one-letter-per-line label. Every server, tool, id and word here is invented.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { register } from "node:module";
-import { createElement as ce } from "react";
 import { shapeArgs, ToolArgsError } from "../shared/tool-args";
 import { parseReadTools, type ReadTool } from "../shared/brief-sources";
 import { SourceDirectory, SourceReadError, readFailure, type Run } from "../server/source-tools";
 import { validateCall } from "../shared/ask";
 import { stateInline, testLine, VALUE_LINES } from "../shared/source-setup";
+import { act, colors, create, createElement } from "./support/render";
 
-const createElement = (type: unknown, props: unknown, ...kids: unknown[]) => ce(type as never, props as never, ...(kids as never[]));
 
 // The chat search as servers list it now (a list of words, operators in filters) and as they listed it before (text).
 const NEW_SHAPE = {
@@ -135,13 +133,9 @@ test("the card's line says the reason, never the command", () => {
 });
 
 // The card under the native stand-in: the name keeps its width, a long error goes under it, clamped, with Details.
-register("./support/native/hooks.mjs", import.meta.url);
 type Node = { type: unknown; props: Record<string, any>; children: unknown[] };
 type Rendered = { root: { findAll(f: (n: Node) => boolean): Node[] }; unmount(): void };
-const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => Rendered; act: (f: () => Promise<void> | void) => Promise<void> };
 const { SetupCardView } = await import("../client/source-setup");
-const colors = new Proxy({}, { get: () => "#888888" });
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const textOf = (n: Node): string => n.children.map(k => typeof k === "string" ? k : textOf(k as Node)).join("");
 const flat = (style: unknown): Record<string, unknown> => Array.isArray(style) ? Object.assign({}, ...style.map(flat)) : (style ?? {}) as Record<string, unknown>;
 

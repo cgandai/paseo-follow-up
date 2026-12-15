@@ -4,18 +4,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { register } from "node:module";
 import { createElement as ce } from "react";
+import { act, colors, create } from "./support/render";
 
-register("./support/native/hooks.mjs", import.meta.url);
 type Node = { children: (Node | string)[]; props: Record<string, unknown>; findAll(f: (n: Node) => boolean): Node[] };
 type Root = { root: Node; unmount(): void };
-const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => Root; act: (f: () => Promise<void> | void) => Promise<void> };
 const { FolderRow } = await import("../client/pr-detail");
 const { fileTree } = await import("../shared/file-tree");
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const colors = new Proxy({}, { get: () => "#888888" });
 const ctx = { theme: { colors }, compact: false, now: 0, openLink: () => {} };
 const textOf = (n: Node | string): string => typeof n === "string" ? n : n.children.map(textOf).join("");
 const file = (path: string, additions: number, deletions: number) => ({ path, change: "MODIFIED", additions, deletions });

@@ -7,10 +7,8 @@
 import { until } from "./support/until";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { register } from "node:module";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { createElement as ce } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { testQueryClient } from "./support/query-client";
 import { pr, snapshot, workspace, clock } from "./fixtures";
@@ -19,7 +17,7 @@ import { keepInPlace } from "../shared/keep-in-place";
 import { setReviewerConfig, emptyReviewerConfig, type ReviewerConfig } from "../shared/reviewers";
 import { INVARIANTS } from "../shared/status-invariants";
 import type { Pr } from "../shared/model";
-const createElement = (type: unknown, props: unknown, ...kids: unknown[]) => ce(type as never, props as never, ...(kids as never[]));
+import { act, create, createElement, theme } from "./support/render";
 
 const config: ReviewerConfig = { version: 1, repos: {}, defaults: [{ login: "ravi-k", name: "Ravi" }, { login: "mina-o", name: "Mina" }], migratedAt: null };
 const waiting = (n: number, patch: Partial<Pr> = {}) => pr({ key: `example/app#${n}`, number: n, parent: null,
@@ -79,14 +77,7 @@ test("every Add reviewers that names its people asks in one click; the sheet onl
   assert.doesNotMatch(button, /useMutation\(/, "no single mutation: each PR keeps its own pending state");
 });
 
-// --- The real list, five rows clicked one after another ---
-register("./support/native/hooks.mjs", import.meta.url);
-type Node = { type: unknown; props: Record<string, any> };
-const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => { root: { findAll(f: (n: Node) => boolean): Node[] }; update(el: unknown): void; unmount(): void }; act: (f: () => Promise<void> | void) => Promise<void> };
 const { rpcCalls, rpc } = await import("./support/native/plugin-client.mjs" as string) as { rpcCalls: { name: string; input: Record<string, unknown> }[]; rpc: { reply: (name: string, input: unknown) => unknown } };
-const colors = new Proxy({}, { get: () => "#888888" });
-const theme = new Proxy({ colors }, { get: (t, k) => (k in t ? t[k as keyof typeof t] : colors) }) as never;
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 // Five PRs asking the same people are one group row (alike-asks-are-one-row); its expand draws each member as its own
 // row (NeedsYouList over the members), and these are those rows, clicked one by one.
