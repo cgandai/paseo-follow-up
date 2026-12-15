@@ -201,26 +201,7 @@ function replyText(text: string): string {
   return text;
 }
 const ARTIFACT = /https:\/\/claude\.ai\/(?:code\/)?artifact\/[\w-]+(?:[?#][^\s)>\]|]*)?/;
-const WHEN = /(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})(?::\d{2})?/;
 
-/**
- * The newest message in a search reply (sorted newest first) that links a claude.ai artifact: the link (canonical),
- * when it was posted and in which channel, when the reply says. Null: none links one.
- */
-export function findArtifactLink(text: string): { url: string; postedAt: string | null; where: string | null } | null {
-  const body = replyText(text);
-  const entries = body.split(/\n(?=\s*(?:\d+\.|#{1,4}\s|[-*]\s))/);
-  for (const e of entries) {
-    const m = ARTIFACT.exec(e);
-    const url = m && canonicalArtifactUrl(m[0]);
-    if (!url) continue;
-    const w = WHEN.exec(e);
-    const at = w ? Date.parse(`${w[1]}T${w[2]}:00Z`) : NaN;
-    const where = /(?:^|\s)#([\w][\w.-]{0,79})/.exec(e)?.[1] ?? null;
-    return { url, postedAt: Number.isNaN(at) ? null : new Date(at).toISOString(), where };
-  }
-  return null;
-}
 
 /** People or channels from a chat search reply: id and name, at most 10. Ids look like U…/W… (people) and C…/G… (channels). */
 export function parseChatRefs(text: string, kind: "people" | "channels"): ChatRef[] {

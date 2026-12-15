@@ -91,7 +91,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Summary (internal id `about`), Rename title with AI | `server/about.ts`, `server/transcript.ts`, `shared/about.ts`, `server/rename.ts`, `shared/rename.ts` | [ai-roles](docs/ai-roles.md) |
 | Dispatch (New before 2.4): start work from an issue, PR, link or words | `shared/dispatch.ts`, `shared/issue-workspace.ts`, `shared/linear-issues.ts`, `shared/new-view.ts`, `server/dispatch.ts`, `server/linear-issues.ts`, `client/new.tsx`, `client/dispatch-toast.ts`, `client/action-row.tsx`, `client/new-entry.tsx`, `client/sidebar-rows.tsx`, `client/sidebar-mark.tsx`, `shared/sidebar-rows.ts`, `shared/new-name.ts`, `shared/new-settings.ts`, `client/new-settings.tsx`, `shared/workspace-name.ts` (how a workspace Follow-up opens is named, invariant 458) | [dispatch](docs/dispatch.md) |
 | Morning brief: the whole Linear queue (sweep, snapshot, changes since you last read it), the brief's Since block, the queue screen, raised issues in Needs you | `shared/linear-queue.ts`, `server/linear-queue.ts`, `shared/brief-since.ts`, `client/brief-since.tsx` | [morning-brief](docs/morning-brief.md) |
-| The day line: today's meetings on a line and the day's headline, which the daily message draws | `shared/daily-brief.ts` | [morning-brief](docs/morning-brief.md#the-day-line) |
+| The day line: today's meetings on a line, which the daily message draws | `shared/daily-brief.ts` | [morning-brief](docs/morning-brief.md#the-day-line) |
 | The daily message: the Overseer's page for today (title by date and content, Since yesterday, main tasks, action items, the day), its build once a workday and on Regenerate, the Overseer row's line and dot, its chat card (`daily_message`, `regenerate_day`); its sources, the header row of what the Assistant reads now and every item's evidence (invariant 450) | `shared/daily-message.ts`, `server/daily-message.ts`, `client/daily-message.tsx`, `shared/source-display.ts`, `client/source-strip.tsx` | [morning-brief](docs/morning-brief.md#the-daily-message) |
 | The Overseer panel: one component for Home's detail pane, the sidebar's Overseer row (full width) and phones; today's message, What's moving, the conversation | `shared/overseer-panel.ts`, `client/overseer-panel.tsx` | [morning-brief](docs/morning-brief.md#the-overseer-panel) |
 | Settings → Sources (was Compass, before that Morning brief): this week's plan (from Compass, a link, off; the one-time import and the move into Compass), the queue's settings and the brief's When | `shared/morning-brief.ts`, `server/morning-brief.ts`, `client/morning-brief-settings.tsx` | [morning-brief](docs/morning-brief.md#settings) |
@@ -2654,9 +2654,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
 197. **The brief is one model** (`the-brief-is-one-model`). Since 2.8.0 no screen draws the brief and nothing answers
    `follow.daily-brief`: the Overseer panel (invariant 338) and its daily message (invariant 323) replaced Home's brief
    pane, and `daily_brief` is an alias of `daily_message` (`follow.daily-message`). What stays is the day line
-   (`dayLine`, `dayHeadline`, `shared/daily-brief.ts`), which the message draws: pure, over the meetings the ranker's
-   morning read already fetched and kept in `ranker.json` (`calendar`, today's only), so it reads no calendar of its own
-   and has no timer (the-brief-has-one-timer). No calendar read today means no day line, never an empty one.
+   (`dayLine`, `shared/daily-brief.ts`), which the message draws with no headline of its own (the message's headline is
+   its one title, invariant 339): pure, over the meetings the ranker's morning read already fetched and kept in
+   `ranker.json` (`calendar`, today's only), so it reads no calendar of its own and has no timer (the-brief-has-one-timer). No calendar read today means no day line, never an empty one.
    2026-12-01, the developer: "Better daily brief, with what I need to do today ... more like the daily brief schedule
    I had, connected well to all the other related follow-up features". Guarded by `tests/daily-brief.test.ts`.
 
@@ -5561,6 +5561,14 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    the hook on a changed one. 2026-12-15 (the Paseo 0.21 review, items 3 and 8): the ACP list was a guess per id, and
    a provider's tool policy (#12531) could silently hide `needs_you` from an agent told to call it. Guarded by
    `tests/open-capabilities.test.ts` (each 0.21 path, and the older host's fallback).
+487. **An alpha over a host colour scales its opacity** (`dark-mode-dividers-use-the-host-border`). `withAlpha`
+   (`client/theme.ts`) multiplies a colour's own alpha (`alphaOf`: rgba/hsla's fourth value, `#rgba`, `#rrggbbaa`) and
+   never replaces it, so a divider drawn from the host's `border` keeps the host's weight. The Pull requests page's rows
+   draw their divider at `c.border` as is, like Paseo's own lists. Dividers and borders take the host token, never a
+   literal white line (the image lightboxes, on their own black scrim, are the exception). 2026-12-15, the developer:
+   the white divider lines between PRs in dark mode "are a little too prominent": Paseo 0.21 derives `border` as the
+   foreground at ~7% (`rgba(255, 255, 255, 0.07)`), and `withAlpha(c.border, 0.7)` drew it at 70% white (70% black in
+   light), on the PR rows and 14 other dividers. Guarded by `tests/translucent-border.test.ts`.
 488. **A stack folds its merged PRs** (`a-stack-folds-its-merged-prs`). A PR's Stack section on the Pull requests page
    (the pane, the side pane, phones) draws each run of at least `RAIL_FOLD_MIN` merged PRs as one quiet row where the
    run sits, "N merged" with the stacked glyph, between the open PRs and the trunk (`railItems`,
