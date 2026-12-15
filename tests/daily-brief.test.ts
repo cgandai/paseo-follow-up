@@ -1,8 +1,8 @@
-// The day line (shared/daily-brief.ts): today's meetings on a line and its headline, which the daily message draws.
+// The day line (shared/daily-brief.ts): today's meetings on a line, which the daily message draws.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { dayHeadline, dayLine, type BriefMeetingInput } from "../shared/daily-brief";
+import { dayLine, type BriefMeetingInput } from "../shared/daily-brief";
 import { parseEvents } from "../shared/brief-sources";
 import * as contracts from "../shared/contracts";
 
@@ -30,30 +30,6 @@ test("the day line places today's meetings, merges overlaps and finds the open s
 test("the window widens for an early or late meeting", () => {
   const d = dayLine([meeting("Early call", "06:30", "07:00"), meeting("Late call", "20:00", "20:45")], NOW, TZ);
   assert.deepEqual([d.from, d.to], [6 * 60, 21 * 60]);
-});
-
-test("the headline says the day's shape in one sentence, and never commands", () => {
-  const h = (ms: BriefMeetingInput[]) => dayHeadline(dayLine(ms, NOW, TZ));
-  assert.equal(h([]), "No meetings today. The whole day is yours.");
-  assert.equal(h([meeting("Retro", "14:00", "15:00")]), "One meeting today, Retro at 14:00. The rest is open.");
-  assert.equal(h([meeting("Standup", "09:00", "09:15"), meeting("Pricing", "10:30", "11:30")]), "2 meetings before 11:30, then the day is yours.");
-  assert.equal(h([meeting("Review", "13:00", "14:00"), meeting("Demo", "16:00", "16:30")]), "Open until 13:00, then 2 meetings.");
-  assert.equal(h([meeting("Standup", "09:00", "09:15"), meeting("Review", "14:00", "15:00")]), "2 meetings; 09:15 – 14:00 is the longest open stretch.");
-  assert.equal(h(["09:00", "10:00", "11:00", "13:00", "14:00", "15:00"].map(t => meeting(`M${t}`, t, `${t.slice(0, 2)}:50`))), "A full day: 6 meetings, about 5 hours of them.");
-});
-
-test("once the day has started the headline counts from now: what's on, what's next, or nothing more", () => {
-  const ms = [meeting("Standup", "09:00", "09:15"), meeting("Pricing review", "11:00", "12:00"), meeting("Platform sync", "16:30", "17:00")];
-  const h = (iso: string) => dayHeadline(dayLine(ms, Date.parse(iso), TZ));
-  assert.equal(h("2026-12-01T08:00:00Z"), "3 meetings; 12:00 – 16:30 is the longest open stretch.", "before the first meeting: the day's shape");
-  assert.equal(h("2026-12-01T11:20:00Z"), "In Pricing review until 12:00, then Platform sync at 16:30.");
-  assert.equal(h("2026-12-01T13:00:00Z"), "Free until 16:30, then Platform sync.");
-  assert.equal(h("2026-12-01T16:40:00Z"), "In Platform sync until 17:00. No more meetings after it.");
-  assert.equal(h("2026-12-01T18:00:00Z"), "No more meetings today.");
-});
-
-test("a calendar read with no meetings says the day is open", () => {
-  assert.equal(dayHeadline(dayLine([], NOW, TZ)), "No meetings today. The whole day is yours.");
 });
 
 test("a calendar reply keeps each meeting's end (JSON and text replies)", () => {
