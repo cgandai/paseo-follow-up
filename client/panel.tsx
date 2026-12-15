@@ -73,6 +73,7 @@ import { ToastHost, useQuestionOpener } from "./toasts";
 import { useShownCards } from "./shown-cards";
 import { useReportTabShowing, useTabShowing } from "./tab-showing";
 import { RaiseSlot } from "./float-over";
+import { STABLE_GUTTER } from "./scroll-gutter";
 
 export { overviewKey, workspaceKey };
 
@@ -186,7 +187,7 @@ function NothingYet({ theme, layout, loadError, openOverview, openSettings }: Pa
   ];
   return <View style={{ flex: 1, backgroundColor: c.surface0 }}>
     <PanelTop theme={theme} compact={compact} openOverview={openOverview} openSettings={openSettings} />
-    <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 24, gap: 16 }}>
+    <ScrollView style={STABLE_GUTTER} contentContainerStyle={{ padding: 16, paddingTop: 24, gap: 16 }}>
       <View style={{ gap: 6 }}>
         <Text accessibilityRole="header" style={tp.title}>Nothing to follow here yet</Text>
         <Text style={[tp.body, { color: c.foregroundMuted }]}>Once an agent opens a PR or records a task in this workspace, Follow-up tracks it here.</Text>
