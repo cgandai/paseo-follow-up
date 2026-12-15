@@ -214,7 +214,7 @@ export function runPrAction(item: Pick<RowMenuItem, "action" | "arg">, p: PrMenu
     case "pr_open_workspace": return runAction({ label: "Open workspace", run: async () => p.openWorkspace?.(), success: null });
     case "pr_auto_merge": return runAction({ label: item.arg === "auto_merge_off" ? "Turn off auto-merge" : "Auto-merge", run: async () => p.act(item.arg === "auto_merge_off" ? "auto_merge_off" : "auto_merge"), success: null });
     case "pr_draft": return runAction({ label: "Mark as draft", run: async () => p.act("draft"), success: null });
-    case "pr_rerun_checks": return runAction({ label: "Rerun failed checks", run: async () => p.act("rerun_checks"), success: null });
+    case "pr_rerun_checks": return runAction({ label: textNow()("prs.rerun.label"), run: async () => p.act("rerun_checks"), success: null });
     case "pr_pick_reviewers": return runAction({ label: "Pick reviewers", run: async () => p.pickReviewers(), success: null });
     default: return Promise.resolve(false);
   }

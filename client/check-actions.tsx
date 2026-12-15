@@ -6,9 +6,10 @@ import { useRpc } from "@getpaseo/plugin/client";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { Pr } from "../shared/model";
 import { controlRpc, rerunChecksRpc } from "../shared/contracts";
-import { RERUN_DONE, RERUN_LABEL, RERUN_RUNNING, rerunBlock } from "../shared/rerun-checks";
+import { rerunBlock } from "../shared/rerun-checks";
 import { refOf } from "../shared/forge";
 import { Button, errorText, text, type Theme } from "./kit";
+import { useText } from "./i18n";
 
 /** What the button reads of a tracked PR: the full workspace's PR or a list's (Needs you reads the list form). */
 export type RerunPr = Pick<Pr, "key" | "repo" | "number"> & { snapshot?: { head?: string; state?: string; failedChecks?: readonly string[]; otherFailedChecks?: readonly string[] } | null };
@@ -32,6 +33,7 @@ export function onlyFailingPr<P extends RerunPr>(prs: readonly P[] | undefined):
  * submitted it reads "Checks rerunning" until the PR's head or its failing checks change.
  */
 export function useRerun(workspaceId: string | null, pr: RerunPr | null): { label: string; icon: string; busy: boolean; done: boolean; run: () => void; a11y: string } | null {
+  const tr = useText();
   const rerun = useRpc(rerunChecksRpc); const toast = useToast(); const cache = useQueryClient();
   const failed = pr ? rerunFailed(pr) : [];
   const at = pr ? `${pr.key}@${pr.snapshot?.head ?? ""}:${failed.join(",")}` : "";
@@ -50,15 +52,15 @@ export function useRerun(workspaceId: string | null, pr: RerunPr | null): { labe
   const block = rerunBlock({ repo: pr.repo, state: pr.snapshot?.state ?? "UNKNOWN", failed: failed.length, head: pr.snapshot?.head ?? "" });
   if (block) return null;
   const done = doneAt === at;
-  return { label: run.isPending ? RERUN_RUNNING : done ? RERUN_DONE : RERUN_LABEL, icon: done ? "Check" : "RotateCcw", busy: run.isPending, done,
-    run: () => { if (!run.isPending && !done) run.mutate(); }, a11y: `${RERUN_LABEL} on ${refOf(pr.repo, pr.number)}` };
+  return { label: tr(run.isPending ? "prs.rerun.running" : done ? "prs.rerun.done" : "prs.rerun.label"), icon: done ? "Check" : "RotateCcw", busy: run.isPending, done,
+    run: () => { if (!run.isPending && !done) run.mutate(); }, a11y: tr("prs.rerun.onPr", { pr: refOf(pr.repo, pr.number) }) };
 }
 
 /** The hook as a kit button: the PR sheet and the reader draw it beside the failed checks. */
 export function RerunChecksButton({ workspaceId, pr, theme, compact }: { workspaceId: string; pr: RerunPr; theme: Theme; compact: boolean }) {
   const r = useRerun(workspaceId, pr);
   if (!r) return null;
-  if (r.done) return <Text style={[text(theme.colors, compact).small, { flexShrink: 0 }]}>{RERUN_DONE}</Text>;
+  if (r.done) return <Text style={[text(theme.colors, compact).small, { flexShrink: 0 }]}>{r.label}</Text>;
   return <Button theme={theme} compact={compact} kind="ghost" icon={r.icon} title={r.label} accessibilityLabel={r.a11y} loading={r.busy} onPress={r.run} />;
 }
 
@@ -67,9 +69,10 @@ export function RerunChecksButton({ workspaceId, pr, theme, compact }: { workspa
  * requests page's pane, which knows it from its row's `optionalChecks`. One button, one `follow.control` write.
  */
 export function AddCheckToRepairs({ workspaceId, prKey, prRef, check, added, theme, compact }: { workspaceId: string; prKey: string; prRef: string; check: string; added: boolean; theme: Theme; compact: boolean }) {
+  const tr = useText();
   const control = useRpc(controlRpc); const toast = useToast(); const cache = useQueryClient();
   const run = useMutation({ mutationFn: () => control({ workspaceId, repairCheck: { prKey, check } }),
     onSuccess: () => { toast.show(`${check} is in the next message to the main agent`, { variant: "success" }); void cache.invalidateQueries({ queryKey: ["follow-up"] }); }, onError: e => toast.error(errorText(e)) });
-  if (added || run.isSuccess) return <Text style={[text(theme.colors, compact).small, { flexShrink: 0 }]}>In repairs</Text>;
-  return <Button theme={theme} compact={compact} kind="ghost" icon="Wrench" title="Add to repairs" accessibilityLabel={`Add ${check} to the repairs for ${prRef}`} loading={run.isPending} onPress={() => run.mutate()} />;
+  if (added || run.isSuccess) return <Text style={[text(theme.colors, compact).small, { flexShrink: 0 }]}>{tr("prs.checks.inRepairs")}</Text>;
+  return <Button theme={theme} compact={compact} kind="ghost" icon="Wrench" title={tr("prs.checks.addToRepairs")} accessibilityLabel={tr("prs.checks.addToRepairsLabel", { check, pr: prRef })} loading={run.isPending} onPress={() => run.mutate()} />;
 }
