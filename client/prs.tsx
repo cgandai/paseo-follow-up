@@ -44,6 +44,7 @@ import { saveReviewersRpc } from "../shared/contracts";
 import type { RowMenuItem } from "../shared/row-menu";
 import type { Workstream } from "../shared/home";
 import { useKept } from "./kept";
+import { useViewChoice } from "./view-choice";
 import { ANCHOR_GAP, ANCHOR_H, AnchorLine, Disc, Facts, PrHeadline, GLYPH_ICON, MONO, PrDetailBody, PaneRerun, SmallButton, toneInk, warnInk, useDescription, type Anchor, type DetailAnchors, type Measured } from "./pr-detail";
 import { subjectOfInbox, type PrSubject } from "../shared/pr-subject";
 import { browserTarget, fallbackShown, FALLBACK_MS, PR_FROM_LINK, prLinkOf, type PrLinkTarget } from "../shared/pr-link";
@@ -130,9 +131,9 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
     const d = (globalThis as { document?: { addEventListener(t: string, f: (e: { key: string }) => void): void; removeEventListener(t: string, f: (e: { key: string }) => void): void } }).document;
     d?.addEventListener("keydown", onKey); return () => d?.removeEventListener("keydown", onKey);
   }, [view, deps]);
-  // One repository for List and Stats (invariant 428): kept across the views' screens, a link's own repo first.
-  const [repo, setRepo] = useKept<string | null>("prs:repo", params.repo ?? null);
-  useEffect(() => { if (params.repo) setRepo(params.repo); }, [params.repo]); // eslint-disable-line react-hooks/exhaustive-deps
+  // One repository for List and Stats (invariant 428), saved per developer (invariant 500): a link's own repo shows for
+  // its visit only, and a saved one with no open PRs any more reads as all repositories.
+  const [chosenRepo, setRepo] = useViewChoice<string | null>("prs_repo", null, params.repo, params.n);
   const [statsRepos, setStatsRepos] = useState<{ choices: RepoChoice[]; shown: string | null } | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [open, setOpen] = useState<string | null>(params.item ?? null);
@@ -159,6 +160,7 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   const range = useRef<{ anchor: string; base: string[] } | null>(null);
   const rootRef = useRef<View>(null);
   const v = query.data;
+  const repo = view === "list" && chosenRepo && v && !v.prs.some(p => p.repo === chosenRepo) ? null : chosenRepo;
   // "/" searches the page (invariant 379): every section keeps its matches, in place, and its count follows.
   const [search, setSearch] = useState(""); const [searching, setSearching] = useState(false);
   const searchRef = useRef<import("react-native").TextInput | null>(null);
