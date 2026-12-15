@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { tempDir, trackPersistence } from "./support/store-temp-dir";
+import { tempDir, trackPersistence, fileTempDir } from "./support/store-temp-dir";
 import { checkedApi } from "./support/checked-graphql";
 import { PrInbox, detailQuery, factsOf, OPEN_MS, type PrInboxDeps } from "../server/pr-inbox";
 import { PrActions } from "../server/pr-actions";
@@ -18,6 +18,8 @@ import {
 import { emptyLinkedFile, prIssueLinks, PR_ISSUES_MAX, type LinkedFile, type LinkedItem } from "../shared/linked";
 import { prBatchPlanRpc } from "../shared/contracts";
 import { RPC_TOOLS } from "../server/agent-parity";
+/** PrInbox saves under its data dir; never the working directory (invariant 498). */
+const DIR = fileTempDir("pr-facts-");
 
 // Invented data only: people, repositories, keys, numbers and titles are made up (invariant 376's checks).
 const NOW = Date.parse("2026-03-10T12:00:00Z");
@@ -66,7 +68,7 @@ const prNode = (o: Record<string, unknown> = {}) => ({
 
 function deps(o: { calls: string[]; node?: Record<string, unknown>; file?: LinkedFile; workspace?: string | null; extra?: Partial<PrInboxDeps> }): PrInboxDeps {
   return {
-    dir: "", now: () => NOW, on: () => true, workspaceOf: async () => o.workspace ?? null,
+    dir: DIR, now: () => NOW, on: () => true, workspaceOf: async () => o.workspace ?? null,
     api: { accounts: async () => ["kai-dev"] },
     act: async () => ({ state: "submitted", result: "ok" }),
     repoApi: checkedApi({ graphql: async (_repo: string, query: string) => { o.calls.push(query); return { data: { repository: { pullRequest: prNode(o.node) } } }; } }),
