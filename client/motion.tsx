@@ -132,9 +132,12 @@ export function AfterDelay({ children, ms = LOADING_DELAY_MS }: { children: Reac
   return <View style={{ opacity: shown ? 1 : 0 }}>{children}</View>;
 }
 
-/** The skeleton's bar colour on either theme: the raised surface in light, a faint ink in dark. */
+/**
+ * The skeleton's bar colour on either theme: a faint ink, so it reads on any surface it sits on (in light, the raised
+ * surface vanished inside a settings card, whose fill is that surface; 2026-12-15 renders).
+ */
 export function skeletonColor(c: Colors): string {
-  return isLight(c) ? c.surface2 : withAlpha(c.foregroundMuted, 0.16);
+  return withAlpha(c.foregroundMuted, isLight(c) ? 0.14 : 0.16);
 }
 
 /** A soft breathing placeholder bar for loading states. Static under reduced motion. */
