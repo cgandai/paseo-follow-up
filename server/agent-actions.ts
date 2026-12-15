@@ -213,7 +213,7 @@ export type AgentActionDeps = {
     prepare(workspaceId: string, key: string, kind: "merge" | "enable_mwr" | "disable_mwr"): Promise<ActionPlan>;
     confirm(planId: string, scope: "target" | "downstack"): Promise<Result>;
     requestReviewers(workspaceId: string, key: string, logins?: string[]): Promise<Result>;
-    /** Rerun failed checks (invariant 473): the target from the stored snapshot, and the one run. */
+    /** Rerun failed checks (invariant 476): the target from the stored snapshot, and the one run. */
     rerunTarget?(workspaceId: string, key: string): Promise<RerunTarget>;
     rerunChecks?(t: RerunTarget): Promise<Result>;
   };
@@ -620,7 +620,7 @@ export class AgentActions {
   }
 
   /**
-   * Rerun failed checks (invariant 473): the dry run names each PR and what it would rerun, or why not (`rerunBlock`,
+   * Rerun failed checks (invariant 476): the dry run names each PR and what it would rerun, or why not (`rerunBlock`,
    * the rule every surface offers the button by); the confirm runs `PrActions.rerunChecks`, the path the buttons take.
    */
   private async planRerun(caller: string, args: { prs?: string[] }) {

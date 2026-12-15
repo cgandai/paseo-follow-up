@@ -16,7 +16,7 @@ import { errorText, plainError } from "../shared/errors";
 import { forgeOf, repoOfKey, refOf, sameRepo } from "../shared/forge";
 import { RERUN_HOLD_MS, rerunBlock, rerunResultText, type RerunSubject } from "../shared/rerun-checks";
 
-/** One PR to rerun the failed checks of (invariant 473): what `rerunBlock` reads, plus its key, number and failing names. */
+/** One PR to rerun the failed checks of (invariant 476): what `rerunBlock` reads, plus its key, number and failing names. */
 export type RerunTarget = RerunSubject & { key: string; number: number; failedNames: string[] };
 
 function active(w: Workspace) {
@@ -39,7 +39,7 @@ export class PrActions {
   private reads = new Map<string, Promise<BrowserPr[]>>();
   private running = new Set<Promise<unknown>>();
   private reviewerRequests = new Map<string, Promise<{ state: "submitted" | "failed" | "uncertain"; result: string }>>();
-  /** Reruns in flight and the last submitted one per PR head (invariant 473): a second click shares or answers from it. */
+  /** Reruns in flight and the last submitted one per PR head (invariant 476): a second click shares or answers from it. */
   private reruns = new Map<string, Promise<{ state: "submitted" | "failed" | "uncertain"; result: string }>>();
   private rerunAt = new Map<string, { at: number; result: string }>();
   /** The repository's saved merge method (Settings), used when GitHub still allows it. */
@@ -204,7 +204,7 @@ export class PrActions {
     return { state, result, ...(state === "submitted" ? { asked: reviewers.map(r => r.login) } : {}) };
   }
   /**
-   * Rerun failed checks (invariant 473, `rerun-failed-checks-is-one-action`): the one server path every surface and
+   * Rerun failed checks (invariant 476, `rerun-failed-checks-is-one-action`): the one server path every surface and
    * agent tool reaches (the PR sheet, Needs you's card and the `rerun_checks` tool through `follow.rerun-checks`, the
    * Pull requests page and `pr_batch` through `PrInbox.act`). The rule (`rerunBlock`) is asked again here, a second
    * click at the same head inside `RERUN_HOLD_MS` answers from the first (no second request to GitHub), and two clicks

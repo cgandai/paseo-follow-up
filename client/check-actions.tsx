@@ -13,7 +13,7 @@ import { Button, errorText, text, type Theme } from "./kit";
 /** What the button reads of a tracked PR: the full workspace's PR or a list's (Needs you reads the list form). */
 export type RerunPr = Pick<Pr, "key" | "repo" | "number"> & { snapshot?: { head?: string; state?: string; failedChecks?: readonly string[]; otherFailedChecks?: readonly string[] } | null };
 
-/** A tracked PR's failing checks as Rerun failed checks reads them (invariant 473): required and optional alike. */
+/** A tracked PR's failing checks as Rerun failed checks reads them (invariant 476): required and optional alike. */
 export function rerunFailed(pr: Pick<RerunPr, "snapshot">): string[] {
   return [...pr.snapshot?.failedChecks ?? [], ...pr.snapshot?.otherFailedChecks ?? []];
 }
@@ -25,7 +25,7 @@ export function onlyFailingPr<P extends RerunPr>(prs: readonly P[] | undefined):
 }
 
 /**
- * Rerun failed checks on a tracked PR (invariant 473, `rerun-failed-checks-is-one-action`): the one client hook every
+ * Rerun failed checks on a tracked PR (invariant 476, `rerun-failed-checks-is-one-action`): the one client hook every
  * workspace surface draws (the PR sheet and the reader on Home and in the panel, Needs you's card), sending
  * `follow.rerun-checks`, the same `PrActions.rerunChecks` the Pull requests page and the agent tools reach. Null when
  * the action can't run here (`rerunBlock`), so no surface offers a click the server would refuse (invariant 8). Once

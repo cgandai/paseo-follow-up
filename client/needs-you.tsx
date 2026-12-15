@@ -152,7 +152,7 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
           {actions.openAgent && <Button theme={theme} compact={compact} kind="ghost" icon="MessageSquare" title="Open agent" accessibilityLabel={`Open the agent's chat to check for your ${item.questionId} answer`} onPress={() => { const q = allQuestions(w).find(x => x.id === item.questionId); actions.openAgent!(q?.askedBy ?? w.mainAgentId); }} />}
         </>;
       case "finish": return <Button theme={theme} compact={compact} kind="primary" icon="Send" title="Ask to finish" accessibilityLabel={`Ask to finish: ${FINISH_ASK}`} accessibilityHint={item.blocker ?? undefined} loading={deliver.isPending} disabled={busy || !!item.blocker} onPress={() => deliver.mutate(item.batchId)} />;
-      // A repair for failing checks: Rerun failed checks beside Send (invariant 473), when one PR's checks fail.
+      // A repair for failing checks: Rerun failed checks beside Send (invariant 476), when one PR's checks fail.
       case "send": { const failing = onlyFailingPr(w.prs); return <>
           <SendButton w={w} item={item} theme={theme} compact={compact} busy={busy} after={() => { refresh(); actions.after?.(); }} />
           {failing && <RerunChecksButton workspaceId={w.id} pr={failing} theme={theme} compact={compact} />}

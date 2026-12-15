@@ -11,7 +11,7 @@ import { refuseWhy, BATCH_ACTIONS, FORGE_ACTIONS, batchOf, buildInbox, type Inbo
 import { prRowMenu } from "../shared/pr-menu";
 import { pr, snapshot, workspace } from "./fixtures";
 
-// Invariant 473 (`rerun-failed-checks-is-one-action`): one rule, one server path, every surface and agent tool on it.
+// Invariant 476 (`rerun-failed-checks-is-one-action`): one rule, one server path, every surface and agent tool on it.
 // Every repository, login and check name here is invented.
 
 const HEAD = "0123456789abcdef0123456789abcdef01234567";

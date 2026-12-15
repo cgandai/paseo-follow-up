@@ -312,7 +312,7 @@ export class Github {
     return this.write(["api", "--method", "DELETE", `repos/${pr.repo}/pulls/${pr.number}/requested_reviewers`, ...users.flatMap(login => ["-f", `reviewers[]=${login}`]), ...teams.flatMap(slug => ["-f", `team_reviewers[]=${slug}`])], pr.repo, "GitHub did not confirm removing the review request. Check state before trying again.");
   }
   /**
-   * Rerun failed checks on one commit (invariant 473): one read of the commit's latest check runs, then GitHub Actions'
+   * Rerun failed checks on one commit (invariant 476): one read of the commit's latest check runs, then GitHub Actions'
    * rerun-failed-jobs once per failed workflow run and a check-suite rerequest once per other app's failed suite. A
    * commit status (the old statuses API) has no rerun on GitHub, so its names come back for the caller to say so. Every
    * request is counted under PR actions at the caller's priority (invariant 439): a click stays a click.

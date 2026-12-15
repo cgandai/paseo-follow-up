@@ -47,7 +47,7 @@ export function prRowMenu({ row, workspace, dispatch }: PrMenuInput): RowMenuIte
   ];
   if (workspace) items.push({ key: "workspace", action: "pr_open_workspace", label: "Open workspace", icon: "PanelRightOpen", arg: p.workspace });
   else if (dispatch) items.push({ key: "send", action: "pr_send_agent", label: "Send to an agent", icon: "Bot", hint: sendWords(row), arg: sendWords(row) });
-  // Rerun failed checks (invariant 473): anyone's PR with failed checks, given write access; the rule pr_batch refuses by.
+  // Rerun failed checks (invariant 476): anyone's PR with failed checks, given write access; the rule pr_batch refuses by.
   if (refuseWhy("rerun_checks", row) === null) items.push({ key: "rerun", action: "pr_rerun_checks", label: RERUN_LABEL, icon: "RotateCcw" });
   if (!row.mine || p.state !== "OPEN") return items;
   const s = row.section;

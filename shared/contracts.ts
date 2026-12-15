@@ -144,7 +144,7 @@ export const confirmPrActionRpc = defineRpc({ name: "follow.confirm-pr-action", 
 export const checkPrActionRpc = defineRpc({ name: "follow.check-pr-action", input: z.object({ workspaceId: idSchema, actionId: idSchema }), output: actionResultSchema });
 /** `reviewers` picks who to ask for this PR only (the picker); `remember` also saves them as the repository's list. */
 /**
- * Rerun failed checks (invariant 473): a tracked PR's failed checks run again on GitHub, the same `PrActions.rerunChecks`
+ * Rerun failed checks (invariant 476): a tracked PR's failed checks run again on GitHub, the same `PrActions.rerunChecks`
  * the Pull requests page's `rerun_checks` reaches. The PR sheet, Needs you's card and the `rerun_checks` tool call it.
  */
 export const rerunChecksRpc = defineRpc({ name: "follow.rerun-checks", input: z.object({ workspaceId: idSchema, prKey: idSchema }), output: actionResultSchema });

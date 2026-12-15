@@ -1,7 +1,7 @@
 import { forgeOf, refOf } from "./forge";
 
 /**
- * Rerun failed checks (invariant 473, `rerun-failed-checks-is-one-action`): one action, built once, that every surface
+ * Rerun failed checks (invariant 476, `rerun-failed-checks-is-one-action`): one action, built once, that every surface
  * draws (the Pull requests page's row, pane and batch bar, the workspace PR sheet on Home and in the panel, the
  * Needs-you card about failed checks) and agents call (`rerun_checks`, `pr_batch` `rerun_checks`). This file holds its
  * words and the one rule for when it is offered; the run itself is `PrActions.rerunChecks` (server/pr-actions.ts),

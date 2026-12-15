@@ -49,17 +49,18 @@ function WorkspacePrFacts({ workspace: w, pr, intent, theme, compact, browserRea
       {pr.error && !s?.complete && <Fact theme={theme} icon="TriangleAlert" color={c.statusWarning}>{pr.error}</Fact>}
       {parent && <Fact theme={theme} icon="CornerLeftDown">Stacked on {refOf(parent.repo, parent.number)} · {parent.snapshot?.title ?? parent.stack}</Fact>}
       {s?.conflict && <Fact theme={theme} icon="TriangleAlert" color={c.statusDanger}>Conflicts with its base branch</Fact>}
-      {/* Rerun failed checks (invariant 473) sits beside the red line it reruns: the required one, else the optional ones below. */}
-      {!!s?.failedChecks.length && <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-        <View style={{ flex: 1, minWidth: 180 }}><Fact theme={theme} icon="CircleX" color={c.statusDanger}>Required checks failed: {s.failedChecks.join(", ")}</Fact></View>
-        <RerunChecksButton workspaceId={w.id} pr={pr} theme={theme} compact={compact} />
+      {/* Rerun failed checks (invariant 476) sits beside the red line it reruns: the required one, else under the optional
+          ones, its icon on the facts' icon column (a ghost button's own padding pulled back). */}
+      {!!s?.failedChecks.length && <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <View style={{ flex: 1, minWidth: 0 }}><Fact theme={theme} icon="CircleX" color={c.statusDanger}>Required checks failed: {s.failedChecks.join(", ")}</Fact></View>
+        <View style={{ flexShrink: 0 }}><RerunChecksButton workspaceId={w.id} pr={pr} theme={theme} compact={compact} /></View>
       </View>}
       {/* Each failing optional check with Add to repairs (invariant 222): a required one is repaired already. */}
       {s?.state === "OPEN" && (s.otherFailedChecks ?? []).map(check => <View key={check} style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
         <View style={{ flex: 1, minWidth: 180 }}><Fact theme={theme} icon="CircleX" color={c.statusWarning}>Optional check failed (not required to merge): {check}</Fact></View>
         <AddToRepairs workspace={w} pr={pr} check={check} theme={theme} compact={compact} />
       </View>)}
-      {s?.state === "OPEN" && !s.failedChecks.length && !!s.otherFailedChecks?.length && <View style={{ alignSelf: "flex-start" }}><RerunChecksButton workspaceId={w.id} pr={pr} theme={theme} compact={compact} /></View>}
+      {s?.state === "OPEN" && !s.failedChecks.length && !!s.otherFailedChecks?.length && <View style={{ alignSelf: "flex-start", marginLeft: compact ? -14 : -11 }}><RerunChecksButton workspaceId={w.id} pr={pr} theme={theme} compact={compact} /></View>}
       {s?.state === "OPEN" && checksState(s) === "running" && <Fact theme={theme} icon="LoaderCircle">Required checks are still running</Fact>}
       {s?.state === "OPEN" && checksState(s) === "not-started" && <Fact theme={theme} icon="CircleDashed">Required checks haven't started on this PR</Fact>}
       {!!s?.threads.length && <Fact theme={theme} icon="MessageSquare" color={c.statusWarning}>{s.threads.length} unresolved review thread{s.threads.length === 1 ? "" : "s"}</Fact>}

@@ -426,7 +426,7 @@ the cold start's spawns and compares).
 
 ### Rerun failed checks
 
-One action, built once (invariant 473): the PR sheet and reader (Home's pane, the side panel), Needs you's card about a
+One action, built once (invariant 476): the PR sheet and reader (Home's pane, the side panel), Needs you's card about a
 tracked PR with failing checks, and the Pull requests page (pane, row menu, batch bar) all offer **Rerun failed
 checks**, by one rule (`rerunBlock`, `shared/rerun-checks.ts`) and through one server path (`PrActions.rerunChecks`).
 Agents call `rerun_checks` (tracked PRs) or `pr_batch` `rerun_checks` (the page), each a dry run, then a confirm.
