@@ -183,19 +183,24 @@ function RecordingDot({ theme, level }: { theme: Theme; level: number }) {
   </View>;
 }
 
+/** The room the bar's words keep on the actions' line; below it the actions wrap to a line of their own. */
+const BAR_WORDS_MIN = 170;
+
 /** The line under the field while the engine has the box's recording. */
 function EngineBar({ view, theme, compact, session }: { view: EngineView; theme: Theme; compact: boolean; session: EngineSession }) {
   const c = theme.colors; const t = text(c, compact);
   const bar = engineBar(view);
   const tone = bar.tone === "live" ? c.statusDanger : bar.tone === "warning" ? c.statusWarning : bar.tone === "danger" ? c.statusDanger : null;
-  return <View accessibilityLiveRegion="polite" style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: compact ? 44 : 32, paddingLeft: 8, paddingRight: 2, borderRadius: 8,
+  // A narrow box (the side panel, a phone) wraps the actions under the words, never squeezes the words to nothing:
+  // the words ask for BAR_WORDS_MIN before the actions may share their line.
+  return <View accessibilityLiveRegion="polite" style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8, rowGap: 2, minHeight: compact ? 44 : 32, paddingLeft: 8, paddingRight: 2, paddingVertical: 2, borderRadius: 8,
     backgroundColor: tone ? withAlpha(tone, 0.08) : c.surface1, borderWidth: 1, borderColor: tone ? withAlpha(tone, 0.28) : c.border }}>
     {bar.tone === "live" ? <RecordingDot theme={theme} level={view.level} />
       : bar.tone === "muted" ? <Spinner color={c.foregroundMuted} size={12} label="Transcribing" />
       : <Icon name={bar.tone === "warning" ? "TriangleAlert" : "MicOff"} size={14} color={tone ?? c.foregroundMuted} />}
     {bar.clock && <Text style={[t.meta, { color: c.foreground, fontVariant: ["tabular-nums"] }]}>{bar.clock}</Text>}
-    <Text numberOfLines={compact ? 2 : 1} style={[t.meta, { flex: 1, minWidth: 0, color: bar.tone === "live" ? c.foregroundMuted : c.foreground }]}>{bar.words}</Text>
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
+    <Text numberOfLines={compact || bar.tone !== "live" ? 2 : 1} style={[t.meta, { flexGrow: 1, flexShrink: 1, flexBasis: BAR_WORDS_MIN, minWidth: 0, color: bar.tone === "live" ? c.foregroundMuted : c.foreground }]}>{bar.words}</Text>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 2, marginLeft: "auto" }}>
       {bar.actions.includes("cancel") && <IconButton icon="X" label="Cancel dictation (Esc)" onPress={() => void session.cancel()} theme={theme} compact={compact} tooltip />}
       {bar.actions.includes("done") && <Button title="Done" icon="Check" kind="primary" compact={compact} onPress={() => void session.stop()} theme={theme} accessibilityLabel="Done: stop and put the text in" />}
       {bar.actions.includes("retry") && <Button title="Retry" icon="RotateCw" compact={compact} onPress={() => void session.retry()} theme={theme} accessibilityLabel="Retry transcribing your saved recording" />}
