@@ -1,6 +1,86 @@
 {
   "locale": "en",
   "strings": {
+    "app.pill.title": {
+      "text": "Follow-up · {{label}}",
+      "context": "Tooltip and accessible name of Follow-up's pill above an agent's message box. \"Follow-up\" is the product's name and stays as it is; {{label}} is what the pill says (e.g. \"Needs you\", \"Done\")."
+    },
+    "app.pill.done": {
+      "text": "Done",
+      "context": "Status word in the pill's tooltip right after the developer pressed Done on an ask (with Undo beside it)."
+    },
+    "app.pill.inWorkspace": {
+      "text": "In this workspace · {{todos}}",
+      "context": "Section header in the pill's popover over the workspace's own to-dos. {{todos}} is a count like \"3 to-dos\"."
+    },
+    "app.pill.also": {
+      "text": "Also: {{items}}",
+      "context": "Line under a question in the pill's popover listing the workspace's other to-dos. {{items}} is their titles joined by \" · \"."
+    },
+    "app.pill.doneUndo": {
+      "text": "Done. The agent hears it in a few seconds.",
+      "context": "Status in the pill's popover during the few seconds after Done, while Undo can still take it back."
+    },
+    "app.pill.readUndo": {
+      "text": "Marked read. It leaves the list in a few seconds.",
+      "context": "Status in the pill's popover during the few seconds after Read, while Undo can still take it back."
+    },
+    "app.pill.undo": {
+      "text": "Undo",
+      "context": "Button in the pill's popover that takes back the Done or Read just pressed."
+    },
+    "app.pill.undoDoneHint": {
+      "text": "Keeps the ask open; nothing is sent",
+      "context": "Screen-reader hint on Undo after Done: what pressing it does."
+    },
+    "app.pill.undoReadHint": {
+      "text": "Puts this agent back in Needs you",
+      "context": "Screen-reader hint on Undo after Read: what pressing it does."
+    },
+    "app.pill.readMute": {
+      "text": "Read & mute this turn",
+      "context": "Footer link in the pill's popover: marks the agent read and doesn't flag it again until its current turn ends."
+    },
+    "app.pill.muteFinishes": {
+      "text": "Don't flag finishes",
+      "context": "Footer link in the pill's popover: stop flagging this agent each time it finishes a turn."
+    },
+    "app.pill.unmuteFinishes": {
+      "text": "Flag finishes again",
+      "context": "Footer link in the pill's popover: flag this agent again each time it finishes a turn."
+    },
+    "app.pill.finishesHint": {
+      "text": "Permission prompts and errors still flag this agent",
+      "context": "Hint on the finish-flag link: what still flags the agent while finishes don't."
+    },
+    "app.pill.open": {
+      "text": "Open Follow-up",
+      "context": "Footer link in the pill's popover that opens Follow-up's side panel for this workspace."
+    },
+    "app.pill.mainAgent": {
+      "text": "Main agent",
+      "context": "Phone: the line at the top of the pill's popover when this is the workspace's main agent (the one Follow-up sends fixes to)."
+    },
+    "app.pill.thisAgent": {
+      "text": "This agent",
+      "context": "Phone: the line at the top of the pill's popover for any other agent."
+    },
+    "app.pill.countInWorkspace": {
+      "text": " · {{todos}} in this workspace",
+      "context": "Phone: follows \"Main agent\" or \"This agent\" at the top of the pill's popover. {{todos}} is a count like \"3 to-dos\". Keep the leading \" · \"."
+    },
+    "app.pill.countInWorkspaceDesktop": {
+      "text": "· {{todos}} in this workspace",
+      "context": "Desktop: follows the ask's label at the top of the pill's popover. {{todos}} is a count like \"3 to-dos\". Keep the leading \"· \"."
+    },
+    "app.pill.nothing": {
+      "text": "Nothing needs you here right now.",
+      "context": "The pill's popover when no agent in this workspace needs the developer."
+    },
+    "app.pill.readFailed": {
+      "text": "Couldn't read Follow-up: {{error}}",
+      "context": "Error line in the pill's popover when Follow-up's data couldn't be read. {{error}} is the error's text."
+    },
     "moves.signOff": {
       "text": "Read",
       "context": "Button. Marks the agent's update or flag read and clears it (the developer read it and has nothing to add). Shown on the composer pill, Home's pane and phone dock, Catch up and the row menu."
