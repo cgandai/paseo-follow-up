@@ -38,6 +38,14 @@ import { ownAsked, type LastAsked } from "../shared/reviewer-preset";
  */
 
 type Node = Record<string, any>;
+/**
+ * The page's Rerun failed checks target for one row (invariant 476): its failed checks and the required ones cancelled
+ * with nothing newer (invariant 855), counted as `refuseWhy` offers the action and `rerunTarget` builds it for a workspace.
+ */
+export function pageRerunTarget(key: string, head: string, p: InboxPr) {
+  const cancelled = p.checks.cancelledNames ?? [];
+  return { key, repo: p.repo, number: p.number, head, state: p.state, failed: p.checks.failed + cancelled.length, failedNames: [...p.checks.failedNames, ...cancelled], canWrite: p.canMerge };
+}
 /** A tracked PR's checks from its workspace's stored read: failed ones, and required ones cancelled with nothing newer (invariant 855). */
 export type TrackedChecks = { head: string; failed: string[]; cancelled?: string[] };
 export type AccountApi = { accounts(): Promise<string[]>; graphqlAs?(account: string | null, query: string, variables: Record<string, unknown>): Promise<Node> };
@@ -776,7 +784,7 @@ export class PrInbox {
         // One PR at a time, at the head the row showed: the rule and the GitHub calls are PrActions.rerunChecks's.
         const p = inbox.rows.get(run.key)!.pr;
         this.outcomes.set(run.key, { action, state: "running", result: "", at: this.now() });
-        const out = await (this.d.rerunChecks ? this.d.rerunChecks({ key: run.key, repo: p.repo, number: p.number, head: run.head, state: p.state, failed: p.checks.failed, failedNames: p.checks.failedNames, canWrite: p.canMerge }) : Promise.reject(new Error("Rerunning checks isn't available here.")))
+        const out = await (this.d.rerunChecks ? this.d.rerunChecks(pageRerunTarget(run.key, run.head, p)) : Promise.reject(new Error("Rerunning checks isn't available here.")))
           .catch((e: unknown) => ({ state: "failed" as const, result: e instanceof Error ? e.message : String(e) }));
         this.outcomes.set(run.key, { action, state: out.state, result: out.result, at: this.now() });
         results.push({ key: run.key, state: out.state, result: out.result });

@@ -2,7 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { checkVerdict } from "../shared/latest-checks";
 import { RERUN_CONCLUSIONS } from "../shared/rerun-checks";
-import { PrInbox } from "../server/pr-inbox";
+import { PrInbox, pageRerunTarget } from "../server/pr-inbox";
+import { checksGlyph } from "../shared/pr-inbox";
+import { rerunBlock } from "../shared/rerun-checks";
 import { parsePr } from "../server/github";
 import { factsOf, parsePrNode } from "../server/pr-inbox";
 import { checksOf } from "../server/gitlab";
@@ -134,4 +136,14 @@ test("the page keeps a workspace's cancellation only while this read's newest ru
   assert.deepEqual((await inbox.withTrackedChecks(still, "ws-2", "acme/app#62")).checks.cancelledNames, ["build"]);
   const rerun = parsePrNode(prNode([old("build", 7501), { name: "build", status: "COMPLETED", conclusion: "SUCCESS", databaseId: 7590, startedAt: "2026-04-07T08:10:00Z" }]), ["alice"], new Set())!;
   assert.equal((await inbox.withTrackedChecks(rerun, "ws-2", "acme/app#62")).checks.cancelledNames, undefined, "a rerun that passed since wins over the workspace's older read");
+});
+
+test("the page's Rerun sends the cancelled checks it offered, and its indicators say cancelled", () => {
+  const pr = parsePrNode(prNode(cancelledOnly), ["alice"], new Set())!;
+  const tracked = { ...pr, canMerge: true, checks: { ...pr.checks, cancelledNames: ["build"] } };
+  const target = pageRerunTarget("acme/app#62", HEAD, tracked);
+  assert.deepEqual([target.failed, target.failedNames], [1, ["build"]]);
+  assert.equal(rerunBlock(target), null, "the executor accepts what the row offered");
+  assert.deepEqual([checksGlyph(tracked).kind, checksGlyph(tracked).words], ["cancelled", "Check cancelled: build"]);
+  assert.equal(checksGlyph(pr).kind, "none", "untracked: the search alone names no required check");
 });

@@ -236,12 +236,12 @@ export function prChipSpoken(pr: PrChip): string {
   const said = pr.draft ? `${name}, draft` : name;
   return pr.checks ? `${said}, ${pr.checks.spoken ?? pr.checks.text}` : said;
 }
-/** How bad an open PR's checks are, worst first: failing, open threads, unknown, running, draft, clear. */
+/** How bad an open PR's checks are, worst first: failing, open threads or a cancelled required check (invariant 855), unknown, running, draft, clear. */
 function chipRank(s: Pr["snapshot"]): number {
   // A failed check read before a partial read is still a failure: the chip counts it as the live line does.
   if (s?.failedChecks?.length) return 0;
   if (!s?.complete) return 2;
-  return threadsToCount(s).length ? 1 : s.checksPending ? 3 : s.draft ? 4 : 5;
+  return threadsToCount(s).length || s.cancelledChecks?.length ? 1 : s.checksPending ? 3 : s.draft ? 4 : 5;
 }
 /** A PR summary as a row draws it: "#2143 +5", the count apart from the number (the label keeps "#2143+5"). */
 export const prLabelText = (label: string): string => label.replace(/\+(\d)/, " +$1");

@@ -456,6 +456,7 @@ export function wordOf(p: InboxPr, section: SectionId, parent: InboxPr | null, n
   if (section === "drafts") return { text: "", tone: "muted" };
   if (p.mergeable === "conflicts") return { text: "Conflicts", tone: "danger" };
   if (p.checks.state === "failed") return { text: `Checks failed${p.checks.failedNames[0] ? `: ${p.checks.failedNames[0]}` : ""}`, tone: "danger" };
+  if (p.checks.state !== "running" && p.checks.cancelledNames?.length) return { text: `Check cancelled: ${p.checks.cancelledNames[0]}`, tone: "warning" };
   if (parent) return { text: `Waits on ${refOf(parent.repo, parent.number)}`, tone: "muted" };
   if (p.decision === "approved" && p.checks.state === "running") return { text: "Approved · checks running", tone: "approved" };
   if (p.checks.state === "running") return { text: "Checks running", tone: "muted" };
@@ -710,13 +711,13 @@ export function reviewGlyph(p: InboxPr, me: readonly string[] = []): Glyph {
 }
 export function checksGlyph(p: InboxPr): Glyph {
   const c = p.checks; const what = "checks" as const;
-  switch (c.state) {
-    case "passed": return { what, kind: "passed", tone: "approved", words: "Checks passed" };
-    case "failed": return { what, kind: "failed", tone: "danger", words: `Checks failed${c.failedNames.length ? `: ${c.failedNames.slice(0, 3).join(", ")}` : ""}` };
-    case "running": return { what, kind: "running", tone: "muted", words: "Checks running" };
-    // GitLab's list says nothing of pipelines: unknown, never "No checks" (a blank slot; the pane leaves it out).
-    default: return forgeOf(p.repo) === "gitlab" ? { what, kind: "none", tone: "muted", words: "", unknown: true } : { what, kind: "none", tone: "muted", words: "No checks" };
-  }
+  if (c.state === "failed") return { what, kind: "failed", tone: "danger", words: `Checks failed${c.failedNames.length ? `: ${c.failedNames.slice(0, 3).join(", ")}` : ""}` };
+  if (c.state === "running") return { what, kind: "running", tone: "muted", words: "Checks running" };
+  // A required check cancelled with nothing newer (invariant 855): not failed, said in place of passed or none.
+  if (c.cancelledNames?.length) return { what, kind: "cancelled", tone: "warning", words: `Check${c.cancelledNames.length === 1 ? "" : "s"} cancelled: ${c.cancelledNames.slice(0, 3).join(", ")}` };
+  if (c.state === "passed") return { what, kind: "passed", tone: "approved", words: "Checks passed" };
+  // GitLab's list says nothing of pipelines: unknown, never "No checks" (a blank slot; the pane leaves it out).
+  return forgeOf(p.repo) === "gitlab" ? { what, kind: "none", tone: "muted", words: "", unknown: true } : { what, kind: "none", tone: "muted", words: "No checks" };
 }
 export function mergeGlyph(p: InboxPr): Glyph {
   const what = "merge" as const;
