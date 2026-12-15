@@ -175,3 +175,14 @@ test("the bar's words: live, saving, slow, failed", () => {
   assert.equal(engineBar({ phase: "transcribing", text: "", seconds: 0, pending: 1, saved: false, message: null }).words, "Saving your recording…");
   assert.deepEqual(engineBar({ phase: "failed", text: "", seconds: 0, pending: 0, saved: true, message: "x" }).actions, ["retry", "download", "dismiss"]);
 });
+
+test("a dictated field's place goes on its column, so a field beside Send can't be pushed wide by the bar's words", async () => {
+  const { splitPlace } = await import("../client/dictation");
+  const { wrap, own } = splitPlace({ flex: 1, minHeight: 44, paddingHorizontal: 10, borderWidth: 1 });
+  assert.deepEqual(wrap, { flex: 1, minWidth: 0 });
+  assert.deepEqual(own, { minHeight: 44, paddingHorizontal: 10, borderWidth: 1 });
+  // A field with nothing about its place keeps its style as it was, and its column none.
+  const plain = { minHeight: 44 };
+  assert.deepEqual(splitPlace(plain), { own: plain });
+  assert.deepEqual(splitPlace([{ width: "100%" }, { marginTop: 4, padding: 8 }]).wrap, { width: "100%", marginTop: 4 });
+});

@@ -1,9 +1,10 @@
 import { forwardRef, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Field, type FieldProps, type FieldRef } from "./field";
-import { Platform, View } from "react-native";
+import { Platform, StyleSheet, View, type ViewStyle } from "react-native";
 import * as pluginClient from "@getpaseo/plugin/client";
 import { useRpc } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
+import { useQuery } from "@tanstack/react-query";
 import { Text } from "./text";
 import { Button, IconButton, text, type Theme } from "./kit";
 import { PressScale, Spinner } from "./motion";
@@ -30,33 +31,15 @@ export const engineSession = new EngineSession({
 /** Does this box get a mic now, from either source? For key handlers and key sheets (Catch up's V). */
 export const dictationOn = (): boolean => !!hostDictation() || (engineMic.answered && engineMic.available());
 
-/**
- * Whether the engine answers on this host: asked once a minute at most, only where the app can record. A module-level
- * answer (no QueryClient needed), shared by every box on screen.
- */
-const check = { state: null as "ok" | "absent" | "unknown" | null, at: 0, asking: false, listeners: new Set<() => void>() };
-const CHECK_MS = 60_000;
-function askEngine(ask: (input: Record<string, never>) => Promise<{ state: "ok" | "absent" | "unknown" }>) {
-  if (check.asking || (check.state !== null && Date.now() - check.at < CHECK_MS)) return;
-  check.asking = true;
-  void ask({}).then(r => r.state, () => "unknown" as const).then(state => {
-    check.asking = false; check.at = Date.now();
-    const changed = state !== check.state;
-    check.state = state;
-    if (changed) for (const l of check.listeners) l();
-  });
-}
+/** Whether the engine answers on this host: asked once a minute at most, only where the app can record. */
 function useEngine(): boolean {
-  const ask = useRpc(dictationCheckRpc);
+  const check = useRpc(dictationCheckRpc);
   const can = engineMic.available();
-  const state = useSyncExternalStore(l => { check.listeners.add(l); return () => { check.listeners.delete(l); }; }, () => check.state, () => check.state);
-  useEffect(() => { if (can) askEngine(ask as never); }, [can, ask]);
-  const ok = can && state === "ok";
+  const q = useQuery({ queryKey: ["follow-up", "dictation-check"], queryFn: () => check({}), enabled: can, staleTime: 60_000, retry: false, refetchOnWindowFocus: false });
+  const ok = can && q.data?.state === "ok";
   engineMic.answered = ok;
   return ok;
 }
-/** Tests: forget the last answer. */
-export function forgetEngineCheck() { check.state = null; check.at = 0; check.asking = false; }
 
 /** The caret of a field, for inserting dictated words where the developer was writing. */
 export function useCaret() {
@@ -83,16 +66,18 @@ export type FieldPad = { paddingRight: number; minHeight?: number } | null;
  * room to leave for the mic, or null on a Paseo without usePaseoDictation, which renders the field alone, unchanged.
  * One component, so any answer field (Catch up today; Home and the panel later) takes the same mic.
  */
-export function DictationField({ theme, compact, field, onText, disabled = false, keyHint = false, hideMic = false }: {
+export function DictationField({ theme, compact, field, onText, disabled = false, keyHint = false, hideMic = false, wrap }: {
   theme: Theme; compact: boolean; field: (pad: FieldPad) => ReactNode; onText: (text: string) => void; disabled?: boolean;
+  /** The field's place in its parent (flex, width, margins), worn by the column that holds the field, its mic and its bar. */ wrap?: ViewStyle;
   /** Desktop Catch up: the button and its line name the key (V). */ keyHint?: boolean;
   /** No mic for now (a pick's note while it's one quiet line), drawn in the same tree so the field keeps its caret. */ hideMic?: boolean;
 }) {
   const engine = useEngine();
   const use = hostDictation();
   // The local engine first: one model on the host, every recording saved before it's transcribed (invariant 482).
-  if (engine) return <EngineMic theme={theme} compact={compact} field={field} onText={onText} disabled={disabled} keyHint={keyHint} hideMic={hideMic} />;
-  return use ? <Mic use={use} theme={theme} compact={compact} field={field} onText={onText} disabled={disabled} keyHint={keyHint} hideMic={hideMic} /> : <>{field(null)}</>;
+  if (engine) return <EngineMic theme={theme} compact={compact} field={field} onText={onText} disabled={disabled} keyHint={keyHint} hideMic={hideMic} wrap={wrap} />;
+  return use ? <Mic use={use} theme={theme} compact={compact} field={field} onText={onText} disabled={disabled} keyHint={keyHint} hideMic={hideMic} wrap={wrap} />
+    : wrap ? <View style={wrap}>{field(null)}</View> : <>{field(null)}</>;
 }
 
 /** The mic's round button in the field's corner, shared by both sources. */
@@ -162,13 +147,13 @@ function useEngineBox(onText: (text: string) => void, keyHint: boolean, compact:
  * and Done to stop and put the text in. Slow is "Still transcribing, your recording is saved"; a failure keeps the
  * recording with Retry and Download. Leaving the box mid-recording stops it, never drops it.
  */
-function EngineMic({ theme, compact, field, onText, disabled, keyHint, hideMic }: {
-  theme: Theme; compact: boolean; field: (pad: FieldPad) => ReactNode; onText: (text: string) => void; disabled: boolean; keyHint: boolean; hideMic: boolean;
+function EngineMic({ theme, compact, field, onText, disabled, keyHint, hideMic, wrap }: {
+  theme: Theme; compact: boolean; field: (pad: FieldPad) => ReactNode; onText: (text: string) => void; disabled: boolean; keyHint: boolean; hideMic: boolean; wrap?: ViewStyle;
 }) {
   const box = useEngineBox(onText, keyHint, compact);
   const size = compact ? MIC.phone : MIC.desktop;
   const show = !hideMic || box.mine;
-  return <View style={{ gap: 6 }}>
+  return <View style={[{ gap: 6 }, wrap]}>
     <View style={{ position: "relative" }}>
       {field(show ? { paddingRight: size + 12, ...(compact ? { minHeight: size + 12 } : {}) } : null)}
       {show && <View style={{ position: "absolute", right: 6, bottom: 6 }}><MicButton theme={theme} compact={compact} label={box.label} state={box.state} disabled={disabled || box.state === "busy" || box.state === "off"} onPress={box.press} /></View>}
@@ -200,19 +185,24 @@ function RecordingDot({ theme, level }: { theme: Theme; level: number }) {
   </View>;
 }
 
+/** The room the bar's words keep on the actions' line; below it the actions wrap to a line of their own. */
+const BAR_WORDS_MIN = 170;
+
 /** The line under the field while the engine has the box's recording. */
 function EngineBar({ view, theme, compact, session }: { view: EngineView; theme: Theme; compact: boolean; session: EngineSession }) {
   const c = theme.colors; const t = text(c, compact);
   const bar = engineBar(view);
   const tone = bar.tone === "live" ? c.statusDanger : bar.tone === "warning" ? c.statusWarning : bar.tone === "danger" ? c.statusDanger : null;
-  return <View accessibilityLiveRegion="polite" style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: compact ? 44 : 32, paddingLeft: 8, paddingRight: 2, borderRadius: 8,
+  // A narrow box (the side panel, a phone) wraps the actions under the words, never squeezes the words to nothing:
+  // the words ask for BAR_WORDS_MIN before the actions may share their line.
+  return <View accessibilityLiveRegion="polite" style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8, rowGap: 2, minHeight: compact ? 44 : 32, paddingLeft: 8, paddingRight: 2, paddingVertical: 2, borderRadius: 8,
     backgroundColor: tone ? withAlpha(tone, 0.08) : c.surface1, borderWidth: 1, borderColor: tone ? withAlpha(tone, 0.28) : c.border }}>
     {bar.tone === "live" ? <RecordingDot theme={theme} level={view.level} />
       : bar.tone === "muted" ? <Spinner color={c.foregroundMuted} size={12} label="Transcribing" />
       : <Icon name={bar.tone === "warning" ? "TriangleAlert" : "MicOff"} size={14} color={tone ?? c.foregroundMuted} />}
     {bar.clock && <Text style={[t.meta, { color: c.foreground, fontVariant: ["tabular-nums"] }]}>{bar.clock}</Text>}
-    <Text numberOfLines={compact ? 2 : 1} style={[t.meta, { flex: 1, minWidth: 0, color: bar.tone === "live" ? c.foregroundMuted : c.foreground }]}>{bar.words}</Text>
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
+    <Text numberOfLines={compact || bar.tone !== "live" ? 2 : 1} style={[t.meta, { flexGrow: 1, flexShrink: 1, flexBasis: BAR_WORDS_MIN, minWidth: 0, color: bar.tone === "live" ? c.foregroundMuted : c.foreground }]}>{bar.words}</Text>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 2, marginLeft: "auto" }}>
       {bar.actions.includes("cancel") && <IconButton icon="X" label="Cancel dictation (Esc)" onPress={() => void session.cancel()} theme={theme} compact={compact} tooltip />}
       {bar.actions.includes("done") && <Button title="Done" icon="Check" kind="primary" compact={compact} onPress={() => void session.stop()} theme={theme} accessibilityLabel="Done: stop and put the text in" />}
       {bar.actions.includes("retry") && <Button title="Retry" icon="RotateCw" compact={compact} onPress={() => void session.retry()} theme={theme} accessibilityLabel="Retry transcribing your saved recording" />}
@@ -224,8 +214,8 @@ function EngineBar({ view, theme, compact, session }: { view: EngineView; theme:
   </View>;
 }
 
-function Mic({ use, theme, compact, field, onText, disabled, keyHint, hideMic }: {
-  use: UseHostDictation; theme: Theme; compact: boolean; field: (pad: FieldPad) => ReactNode; onText: (text: string) => void; disabled: boolean; keyHint: boolean; hideMic: boolean;
+function Mic({ use, theme, compact, field, onText, disabled, keyHint, hideMic, wrap }: {
+  use: UseHostDictation; theme: Theme; compact: boolean; field: (pad: FieldPad) => ReactNode; onText: (text: string) => void; disabled: boolean; keyHint: boolean; hideMic: boolean; wrap?: ViewStyle;
 }) {
   const c = theme.colors; const t = text(c, compact);
   const latest = useRef(onText); latest.current = onText;
@@ -260,7 +250,7 @@ function Mic({ use, theme, compact, field, onText, disabled, keyHint, hideMic }:
         : <Icon name={view.icon} size={compact ? 18 : 16} color={view.state === "unavailable" ? c.foregroundMuted : c.foreground} />}
     </PressScale>
   </View>;
-  return <View style={{ gap: 6 }}>
+  return <View style={[{ gap: 6 }, wrap]}>
     <View style={{ position: "relative" }}>
       {field(hideMic ? null : { paddingRight: size + 12, ...(compact ? { minHeight: size + 12 } : {}) })}
       {!hideMic && button}
@@ -274,6 +264,25 @@ function Mic({ use, theme, compact, field, onText, disabled, keyHint, hideMic }:
   </View>;
 }
 
+/** A field's place in its parent: the keys that size or place it there rather than draw it. */
+const PLACE_KEYS = ["flex", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "width", "minWidth", "maxWidth",
+  "margin", "marginTop", "marginBottom", "marginLeft", "marginRight", "marginHorizontal", "marginVertical", "marginStart", "marginEnd"] as const;
+
+/**
+ * A dictated field is a column (the field, its mic, its bar), so its place in the parent goes on that column: a field
+ * styled `flex: 1` beside a Send button would otherwise leave the column sized by the bar's words, and on a phone the
+ * words pushed the mic, Done and Send past the screen's edge (Catch up's note, 2026-12-15). A column that grows in a
+ * row may also shrink below its words (`minWidth: 0`), so they wrap.
+ */
+export function splitPlace(style: unknown): { wrap?: ViewStyle; own: unknown } {
+  const flat = (StyleSheet.flatten(style as never) ?? {}) as Record<string, unknown>;
+  const wrap: Record<string, unknown> = {}, own: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(flat)) ((PLACE_KEYS as readonly string[]).includes(k) ? wrap : own)[k] = v;
+  if (!Object.keys(wrap).length) return { own: style };
+  if (("flex" in wrap || "flexGrow" in wrap || "flexShrink" in wrap) && !("minWidth" in wrap)) wrap.minWidth = 0;
+  return { wrap: wrap as ViewStyle, own };
+}
+
 /**
  * A `Field` with the mic (invariant 482): every box whose words reach an agent or a person is one of these, or draws
  * `DictationField` itself when it has controls of its own in the corner. The dictated words go in at the caret within
@@ -282,9 +291,10 @@ function Mic({ use, theme, compact, field, onText, disabled, keyHint, hideMic }:
 export const DictatedField = forwardRef<FieldRef, FieldProps & { theme: Theme; compact: boolean; dictate?: boolean }>(function DictatedField({ theme, compact, dictate = true, ...props }, ref) {
   const caret = useCaret();
   const latest = useRef(props); latest.current = props;
-  const field = (pad: FieldPad) => <Field {...props} ref={ref} style={[props.style, pad]}
+  const { wrap, own } = splitPlace(props.style);
+  const field = (pad: FieldPad, style: unknown = own) => <Field {...props} ref={ref} style={[style as FieldProps["style"], pad]}
     onSelectionChange={e => { caret.onSelectionChange(e); props.onSelectionChange?.(e); }} />;
-  if (!dictate) return field(null);
-  return <DictationField theme={theme} compact={compact} field={field} disabled={props.editable === false}
+  if (!dictate) return field(null, props.style);
+  return <DictationField theme={theme} compact={compact} field={field} disabled={props.editable === false} wrap={wrap}
     onText={said => latest.current.onChangeText?.(caret.insert(latest.current.value ?? "", said, latest.current.maxLength))} />;
 });
