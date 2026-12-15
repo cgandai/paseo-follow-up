@@ -108,6 +108,10 @@ test("the page draws the open PR before its list: the pane never waits on the li
   const meta = s.slice(s.indexOf("function metaLine"), s.indexOf("type RowCtx"));
   assert.doesNotMatch(meta, /Not read yet|Reads your open/);
   assert.match(s, /meta === null\s*\? <View [^>]*><AfterDelay><Skeleton /);
+  // A failed first read with nothing ever read is the error with Retry, never the empty "nothing needs you" page.
+  assert.match(page, /const neverRead = !!v && v\.at === null && !v\.reading && !!v\.error;/);
+  assert.match(page, /const listLoading = [^;]*\|\| neverRead;/);
+  assert.match(page, /\|\| neverRead \? <View [\s\S]*?title=\{tr\("common\.retry"\)\} onPress=\{refresh\}/);
 });
 
 test("skeletons wait before showing and breathe through the reduced-motion-aware Skeleton", () => {

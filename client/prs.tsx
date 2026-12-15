@@ -385,8 +385,13 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   // Invariant 483 (`prs-open-pr-first`): an open PR never waits on the list. One the list holds opens in the list's own
   // pane; any other (a link's, a deep link's, one the list hasn't read yet) reads itself (LinkedPane) and draws beside
   // the list, which fills in when its read lands (invariant 462's pane, now in the split on desktop).
-  const listLoading = !v || (v.at === null && v.reading);
-  const listError = query.error && !v ? <Text style={[text(c, compact).body, { color: c.statusDanger, padding: compact ? 16 : 20 }]}>{`Couldn't read your ${inbox.noun.many}: ${errorText(query.error)}`}</Text> : null;
+  // A first read that failed with nothing ever read is an error with Retry, never "nothing needs you" (no read, no claim).
+  const neverRead = !!v && v.at === null && !v.reading && !!v.error;
+  const listLoading = !v || (v.at === null && v.reading) || neverRead;
+  const listError = (query.error && !v) || neverRead ? <View style={{ padding: compact ? 16 : 20, gap: 12, alignItems: "flex-start" }}>
+    <Text style={[text(c, compact).body, { color: c.statusDanger }]}>{`Couldn't read your ${inbox.noun.many}: ${neverRead ? v!.error : errorText(query.error)}`}</Text>
+    <Button theme={theme} compact={compact} kind="secondary" icon="RotateCw" title={tr("common.retry")} onPress={refresh} loading={refreshing} />
+  </View> : null;
   const targetOf = (key: string) => { const k = parsePrKey(key); return k ? prLinkOf(prUrl(k.repo, k.number)) : null; };
   if (!on) return <View style={{ flex: 1, backgroundColor: c.surface0 }}>{header}<OffPage theme={theme} compact={compact} noun={inbox.noun} onSettings={deps.openSettings} /></View>;
 
