@@ -14,6 +14,7 @@ import { allAssigned, alreadyAsked, askedFor, noteAsked, noReviewers, reviewerLa
 import { chooseMethod, GithubWriteError, ReviewRequestError } from "./github";
 import { errorText, plainError } from "../shared/errors";
 import { forgeOf, repoOfKey, refOf, sameRepo } from "../shared/forge";
+import { cacheAge } from "../shared/cache-age";
 import { RERUN_HOLD_MS, rerunBlock, rerunResultText, type RerunSubject } from "../shared/rerun-checks";
 
 /** One PR to rerun the failed checks of (invariant 476): what `rerunBlock` reads, plus its key, number and failing names. */
@@ -215,10 +216,10 @@ export class PrActions {
     const pending = this.reruns.get(at);
     if (pending) return pending;
     const held = this.rerunAt.get(at);
-    if (held && this.now() - held.at < RERUN_HOLD_MS) return Promise.resolve({ state: "submitted", result: held.result });
+    if (held && cacheAge(this.now(), held.at) < RERUN_HOLD_MS) return Promise.resolve({ state: "submitted", result: held.result });
     const work = this.executeRerun(t).then(out => {
       // Only the holds still inside their window are kept, so the map stays as small as the last two minutes' clicks.
-      for (const [k, v] of this.rerunAt) if (this.now() - v.at >= RERUN_HOLD_MS) this.rerunAt.delete(k);
+      for (const [k, v] of this.rerunAt) if (cacheAge(this.now(), v.at) >= RERUN_HOLD_MS) this.rerunAt.delete(k);
       if (out.state === "submitted") this.rerunAt.set(at, { at: this.now(), result: out.result });
       return out;
     });

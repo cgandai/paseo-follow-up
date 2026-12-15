@@ -10,6 +10,7 @@ import { RERUN_HOLD_MS, rerunBlock, rerunResultText } from "../shared/rerun-chec
 import { refuseWhy, BATCH_ACTIONS, FORGE_ACTIONS, batchOf, buildInbox, type InboxPr } from "../shared/pr-inbox";
 import { prRowMenu } from "../shared/pr-menu";
 import { pr, snapshot, workspace } from "./fixtures";
+import { checkedApi } from "./support/checked-graphql";
 
 // Invariant 476 (`rerun-failed-checks-is-one-action`): one rule, one server path, every surface and agent tool on it.
 // Every repository, login and check name here is invented.
@@ -43,7 +44,7 @@ function fakeGithub(runs: unknown[], fail: Record<string, string> = {}) {
     if (refused) throw Object.assign(new Error("gh failed"), { stderr: refused[1] });
     return "";
   };
-  const api = { graphql: async () => ({}), rest: async (_repo: string, path: string) => { reads.push({ path, ctx: githubContext() }); return { check_runs: runs }; } };
+  const api = checkedApi({ graphql: async () => ({}), rest: async (_repo: string, path: string) => { reads.push({ path, ctx: githubContext() }); return { check_runs: runs }; } });
   return { gh: new Github(run, undefined, undefined, api as never), writes, reads };
 }
 const actions = (id: number, name: string, conclusion = "failure") => ({ name, status: "completed", conclusion, app: { slug: "github-actions" }, details_url: `https://github.com/acme/app/actions/runs/${id}/job/${id * 10}`, check_suite: { id: id + 1000 } });
@@ -84,16 +85,20 @@ async function prActions(t: test.TestContext) {
   await store.mutate(s => s.workspaces.push(workspace({ id: "ws-rerun", prs: [failing, green] })));
   const calls: { head: string; names: readonly string[] }[] = [];
   let now = 1_000_000;
-  const github = { observe: async () => new Map(), rerunFailed: async (_p: unknown, head: string, names: readonly string[] = []) => { calls.push({ head, names }); await new Promise(r => setTimeout(r, 5)); return { reran: [...names], external: [], statuses: [], refused: [] }; } };
+  // The first run waits on the test's release, so two clicks are both in flight before it answers (no fixed wait).
+  let release!: () => void; const gate = new Promise<void>(r => { release = r; });
+  const github = { observe: async () => new Map(), rerunFailed: async (_p: unknown, head: string, names: readonly string[] = []) => { calls.push({ head, names }); await gate; return { reran: [...names], external: [], statuses: [], refused: [] }; } };
   const a = new PrActions(store, github as never, { invalidate() {}, merge: async () => undefined } as never, new BrowserBridge(), () => now);
-  return { a, calls, tick: (ms: number) => { now += ms; } };
+  return { a, calls, release, tick: (ms: number) => { now += ms; } };
 }
 
 test("PrActions.rerunChecks: the tracked PR's required and optional failures; two clicks share a run; a click inside the hold answers from the first", async t => {
-  const { a, calls, tick } = await prActions(t);
+  const { a, calls, release, tick } = await prActions(t);
   const target = await a.rerunTarget("ws-rerun", "acme/app#12");
   assert.deepEqual(target.failedNames, ["lint", "docs-preview"]);
-  const [one, two] = await Promise.all([a.rerunChecks(target), a.rerunChecks(target)]);
+  const both = Promise.all([a.rerunChecks(target), a.rerunChecks(target)]);
+  release();
+  const [one, two] = await both;
   assert.equal(one.state, "submitted"); assert.deepEqual(one, two);
   assert.equal(calls.length, 1, "two clicks in flight share one run");
   tick(RERUN_HOLD_MS - 1);
