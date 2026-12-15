@@ -59,7 +59,7 @@
      minute; the bare plugin process is ~120 MB. Headroom (~15 % peak, ~20 % idle) covers live's extras the seed lacks
      (archived agents, real transcripts, AI jobs) and CI noise. The old 240 MB budget was checked on an empty-workspace
      seed and only after start-up, so a 450 MB live worker passed it.
-   - `test:scale:live` (PR CI, its own `scale-live` job beside `verify`): the same budgets on the **live-sized** seed
+   - `test:scale:live` (PR CI, the `scale-live` check of `.github/workflows/scale-live.yml` beside `verify`, on a PR once it is ready for review, `scale-live-waits-for-ready`): the same budgets on the **live-sized** seed
       (`--live-sized`: plus one 153-PR workspace and a live-shaped 120 KB inbox) after a 180 s **busy window** (awake
       agents end 20 turns a minute
      with live-sized timelines), plus **busy-window growth** under `BUSY_GROWTH_BUDGET_MB` (`scripts/scale-budget.mjs`).
