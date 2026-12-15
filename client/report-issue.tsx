@@ -111,7 +111,8 @@ export function ReportSheet({ request, theme, layout, openAgent, onClose }: { re
   };
   const openGithub = async () => { try { const { url } = await link({ kind, text: [words, error ? `Error: ${error}` : ""].filter(Boolean).join("\n\n") }); await openLink(url); onClose(); } catch (e) { setPhase({ kind: "failed", message: errorText(e) }); } };
   const pad = 16;
-  const body = { padding: pad, gap: 12, height: SHEET_BODY(compact) } as const;
+  // Steady at SHEET_BODY; it grows (and the sheet scrolls) only when its content needs more, as while dictating.
+  const body = { padding: pad, gap: 12, minHeight: SHEET_BODY(compact) } as const;
 
   if (phase.kind === "sent") return <SheetFrame compact={compact} footer={<Footer compact={compact} theme={theme}>
       <Button title={tr("app.reportIssue.close")} kind="ghost" theme={theme} compact={compact} grow={compact} onPress={onClose} />

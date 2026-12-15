@@ -83,6 +83,22 @@ export type FieldPad = { paddingRight: number; minHeight?: number } | null;
  * bar spilled over the next line, which then took Done's clicks (Report an issue on a phone, 2026-12-15).
  */
 const FILL = { flexGrow: 1, flexShrink: 1, flexBasis: "auto" } as const;
+/**
+ * A growing field's column never gets less than its content: the field's minHeight (from `splitPlace`) plus the bar
+ * under it, measured. Without it `flex: 1` (basis 0, and react-native-web's minHeight 0) let a short parent squeeze
+ * the field to a sliver under the bar (Report an issue on a phone, keyboard up), and an auto-height parent never grew
+ * for the bar. Heights only, so the column still shrinks sideways beside Send.
+ */
+function useColumnMin(wrap?: ViewStyle) {
+  const [bar, setBar] = useState(0);
+  const fieldMin = typeof wrap?.minHeight === "number" ? wrap.minHeight : 0;
+  return {
+    column: grows(wrap) ? { minHeight: fieldMin + (bar ? bar + 6 : 0) } : null,
+    field: grows(wrap) && fieldMin ? { ...FILL, minHeight: fieldMin } : grows(wrap) ? FILL : null,
+    onBarLayout: (e: { nativeEvent: { layout: { height: number } } }) => { const h = Math.ceil(e.nativeEvent.layout.height); setBar(b => b === h ? b : h); },
+    barGone: () => { if (bar) setBar(0); },
+  };
+}
 const grows = (wrap?: ViewStyle) => !!wrap && ("flex" in wrap || "flexGrow" in wrap);
 
 /**
@@ -180,12 +196,15 @@ function EngineMic({ theme, compact, field, onText, disabled, keyHint, hideMic, 
   const box = useEngineBox(onText, keyHint, compact);
   const size = compact ? MIC.phone : MIC.desktop;
   const show = !hideMic || box.mine;
-  return <View style={[{ gap: 6 }, wrap]}>
-    <View style={[{ position: "relative" }, grows(wrap) ? FILL : null]}>
+  const min = useColumnMin(wrap);
+  const barUp = box.mine && box.view.phase !== "idle";
+  useEffect(() => { if (!barUp) min.barGone(); });
+  return <View style={[{ gap: 6 }, wrap, min.column]}>
+    <View style={[{ position: "relative" }, min.field]}>
       {field(show ? { paddingRight: size + 12, ...(compact ? { minHeight: size + 12 } : {}) } : null)}
       {show && <View style={{ position: "absolute", right: 6, bottom: 6 }}><MicButton theme={theme} compact={compact} label={box.label} state={box.state} disabled={disabled || box.state === "busy" || box.state === "off"} onPress={box.press} /></View>}
     </View>
-    {box.mine && box.view.phase !== "idle" && <EngineBar view={box.view} theme={theme} compact={compact} session={box.session} />}
+    {barUp && <View onLayout={min.onBarLayout} style={{ flexShrink: 0 }}><EngineBar view={box.view} theme={theme} compact={compact} session={box.session} /></View>}
   </View>;
 }
 
@@ -278,12 +297,14 @@ function Mic({ use, theme, compact, field, onText, disabled, keyHint, hideMic, w
         : <Icon name={view.icon} size={compact ? 18 : 16} color={view.state === "unavailable" ? c.foregroundMuted : c.foreground} />}
     </PressScale>
   </View>;
-  return <View style={[{ gap: 6 }, wrap]}>
-    <View style={[{ position: "relative" }, grows(wrap) ? FILL : null]}>
+  const min = useColumnMin(wrap);
+  useEffect(() => { if (!view.line) min.barGone(); });
+  return <View style={[{ gap: 6 }, wrap, min.column]}>
+    <View style={[{ position: "relative" }, min.field]}>
       {field(hideMic ? null : { paddingRight: size + 12, ...(compact ? { minHeight: size + 12 } : {}) })}
       {!hideMic && button}
     </View>
-    {view.line && <View accessibilityLiveRegion="polite" style={{ flexShrink: 0, flexDirection: "row", alignItems: "center", gap: 6, minHeight: 18 }}>
+    {view.line && <View onLayout={min.onBarLayout} accessibilityLiveRegion="polite" style={{ flexShrink: 0, flexDirection: "row", alignItems: "center", gap: 6, minHeight: 18 }}>
       {live ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.statusDanger, opacity: 0.75 + 0.25 * Math.min(1, Math.max(0, d.volume) * 3) }} />
         : view.state === "transcribing" ? null
         : <Icon name={view.state === "unavailable" ? "MicOff" : "CircleAlert"} size={12} color={lineColor} />}
@@ -308,8 +329,13 @@ export function splitPlace(style: unknown): { wrap?: ViewStyle; own: unknown } {
   for (const [k, v] of Object.entries(flat)) ((PLACE_KEYS as readonly string[]).includes(k) ? wrap : own)[k] = v;
   if (!Object.keys(wrap).length) return { own: style };
   if (("flex" in wrap || "flexGrow" in wrap || "flexShrink" in wrap) && !("minWidth" in wrap)) wrap.minWidth = 0;
-  // The field fills its growing column, and is the part that gives up height when the column gets less (FILL).
-  if (grows(wrap as ViewStyle)) Object.assign(own, FILL);
+  // The field fills its growing column, and is the part that gives up height to the bar inside it (FILL), never below
+  // its own minHeight, which its column keeps (`fieldMin`); the column adds the bar's measured height to it
+  // (`useColumnMin`). Only heights: a field beside Send still shrinks sideways.
+  if (grows(wrap as ViewStyle)) {
+    Object.assign(own, FILL);
+    if (typeof own.minHeight === "number") wrap.minHeight = own.minHeight;
+  }
   return { wrap: wrap as ViewStyle, own };
 }
 
