@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useRoutedRpc } from "./fleet";
 import { useKept } from "./kept";
 import { PagedRows } from "./paged-list";
 import { ActivityIndicator, Platform, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
 import * as PluginClient from "@getpaseo/plugin/client";
-import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, Modal, ScrollView } from "@getpaseo/plugin/client/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { prStatsFeed, prStatsRpc } from "../shared/contracts";
@@ -49,7 +49,7 @@ export type StatsRepoLink = { repo: string | null; onRepo: (repo: string) => voi
 
 export function StatsPage({ theme, compact, params, deps, embedded = false, link }: { theme: Theme; compact: boolean; params: StatsParams; deps: StatsDeps; embedded?: boolean; link?: StatsRepoLink }) {
   const c = theme.colors; const t = text(c, compact); const sp = space(compact);
-  const read = useRpc(prStatsRpc); const cache = useQueryClient();
+  const read = useRoutedRpc(prStatsRpc); const cache = useQueryClient();
   const [ownRepo, setOwnRepo] = useState<string | null>(params.repo ?? null);
   // The page's repository, when it's one Stats reads (a list filter on a repository without stats reads the default).
   const known = useRef<readonly string[] | null>(null);
@@ -328,7 +328,7 @@ const tooFew = (n: number) => n ? `- (${n} so far; it needs 3)` : "- (none yet)"
 
 function PersonLoader({ theme, compact, repo, period, login }: { theme: Theme; compact: boolean; repo: string; period: Period; login: string }) {
   const c = theme.colors; const t = text(c, compact);
-  const read = useRpc(prStatsRpc);
+  const read = useRoutedRpc(prStatsRpc);
   const query = useQuery({ queryKey: prStatsKey(repo, period, login), queryFn: () => read({ repo, period, person: login }), staleTime: 60_000 });
   if (query.error) return <Text accessibilityRole="alert" style={[t.body, { color: c.statusDanger }]}>{errorText(query.error)}</Text>;
   if (!query.data) return <ActivityIndicator accessibilityLabel={`Loading ${login}'s PRs`} color={c.foregroundMuted} style={{ alignSelf: "flex-start" }} />;

@@ -9,7 +9,10 @@
 import { isInvite } from "../shared/source-setup";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { View, type LayoutChangeEvent } from "react-native";
-import { useRpc, type PluginScreenProps } from "@getpaseo/plugin/client";
+import type { PluginScreenProps } from "@getpaseo/plugin/client";
+import { useRoutedRpc } from "./fleet";
+import { useAssistantHostLabel } from "./assistant-host";
+import { assistantMeta } from "../shared/assistant-host";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
 import { inboxBriefRpc, linearQueueRpc } from "../shared/contracts";
@@ -64,6 +67,7 @@ export function OverseerPanel(props: OverseerPanelProps) {
   const { theme, compact, o, model, catchUp = null, onRow, focus = 0, pending = null, agentId, agentModel, restartWith, configured, deps, navigation, onBack, opened = true } = props;
   const c = theme.colors; const t = text(c, compact);
   const toast = useToast();
+  const hostLabel = useAssistantHostLabel();
   const { inbox, extras } = deps.sources;
   const [width, setWidth] = useState(0);
   const onLayout = useCallback((e: LayoutChangeEvent) => setWidth(Math.round(e.nativeEvent.layout.width)), []);
@@ -78,7 +82,7 @@ export function OverseerPanel(props: OverseerPanelProps) {
   // Showing a message that read Linear is the developer's read of the queue (a-change-is-against-what-you-last-saw):
   // one `open` per mount, as the brief pane's Since block did, so the next message's Since counts from here.
   const compassOn = useFeatureOn("compass");
-  const readQueue = useRpc(linearQueueRpc);
+  const readQueue = useRoutedRpc(linearQueueRpc);
   const queueOpened = useRef(false);
   const readLinear = !!view?.message?.sources.includes("Linear");
   useEffect(() => { if (!compassOn || !readLinear || queueOpened.current) return; queueOpened.current = true; void readQueue({ open: true }).catch(() => undefined); }, [compassOn, readLinear, readQueue]);
@@ -92,7 +96,7 @@ export function OverseerPanel(props: OverseerPanelProps) {
   const echo = pending && !(turn.turn && echoed(turn.turn, pending)) ? pending : null;
   const shown = turn.turn && echo ? { rows: [...turn.turn.rows, { kind: "you" as const, text: echo }], empty: false } : turn.turn ?? (echo ? { rows: [{ kind: "you" as const, text: echo }], empty: false } : null);
   const saved = turnSource(turn);
-  const readBrief = useRpc(inboxBriefRpc);
+  const readBrief = useRoutedRpc(inboxBriefRpc);
   const brief = useQuery({ queryKey: ["follow-up", "overseer-brief", agentId, row?.seq ?? 0], queryFn: () => readBrief({ agentId: agentId! }), enabled: !!agentId && !!row?.brief });
   const b = liveBrief(brief.data?.brief);
   const [starting, setStarting] = useState(false);
@@ -146,7 +150,8 @@ export function OverseerPanel(props: OverseerPanelProps) {
       {onBack && <IconButton theme={theme} compact={compact} icon="ChevronLeft" label="Back to Home" onPress={onBack} />}
       <Icon name="MessagesSquare" size={16} color={c.foreground} />
       <Text accessibilityRole="header" style={[t.title, { fontSize: compact ? 17 : 16 }]}>Assistant</Text>
-      <Text numberOfLines={1} style={[t.meta, { flex: 1, minWidth: 0 }]}>{agentModel ?? configured ?? ""}</Text>
+      {/* one-assistant-on-one-host (invariant 455): with two hosts or more, the host it lives on ("on dev-box"). */}
+      <Text testID="follow-up-assistant-host" numberOfLines={1} style={[t.meta, { flex: 1, minWidth: 0 }]}>{assistantMeta(hostLabel, agentModel ?? configured ?? null)}</Text>
       {openFull && (compact
         ? <IconButton theme={theme} compact icon="PanelRightOpen" label="Open full" onPress={openFull} />
         : <Button theme={theme} icon="PanelRightOpen" iconAlign="end" title="Open full" accessibilityHint="Opens the Assistant's whole chat" onPress={openFull} />)}

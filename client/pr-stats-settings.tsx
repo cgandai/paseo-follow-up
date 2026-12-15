@@ -1,8 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { useRoutedRpc } from "./fleet";
 import { PagedRows } from "./paged-list";
 import { ActivityIndicator, View } from "react-native";
 import { Text } from "./text";
-import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, Modal, SettingsAction, SettingsCard, SettingsSection, SettingsSelect, SettingsSwitch, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { prStatsSettingsRpc, setPrStatsRpc } from "../shared/contracts";
@@ -29,7 +29,7 @@ export function setOpenStats(open: () => void): void { openStatsPage = open; }
 
 export function PrStatsSettings({ theme, compact, onPage = false }: { theme: Theme; compact: boolean; /** Drawn on the page itself (no "Open PR stats"). */ onPage?: boolean }) {
   const c = theme.colors; const t = text(c, compact);
-  const read = useRpc(prStatsSettingsRpc); const write = useRpc(setPrStatsRpc); const cache = useQueryClient(); const toast = useToast();
+  const read = useRoutedRpc(prStatsSettingsRpc); const write = useRoutedRpc(setPrStatsRpc); const cache = useQueryClient(); const toast = useToast();
   const query = useQuery({ queryKey: prStatsSettingsKey, queryFn: () => read({}), staleTime: 30_000, refetchInterval: 60_000 });
   const change = useMutation({
     mutationFn: (input: SetPrStatsInput & { toast?: string }) => { const { toast: _, ...rest } = input; return write(rest); },
@@ -205,7 +205,7 @@ function clockTime(ms: number): string {
 }
 export function OptInSheet({ repo, theme, compact, onClose, onTurnOn }: { repo: string; theme: Theme; compact: boolean; onClose: () => void; onTurnOn: () => void }) {
   const c = theme.colors; const t = text(c, compact);
-  const read = useRpc(prStatsSettingsRpc);
+  const read = useRoutedRpc(prStatsSettingsRpc);
   // A count held by the gate is never cached: reopening counts again, and one held behind another read retries by itself.
   const query = useQuery({ queryKey: [...prStatsSettingsKey, "estimate", repo], queryFn: () => read({ repo, estimate: true }), retry: false,
     staleTime: q => q.state.data?.estimate?.wait ? 0 : 5 * 60_000, refetchInterval: q => q.state.data?.estimate?.wait?.reason === "busy" ? 5000 : false });
