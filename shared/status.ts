@@ -3,7 +3,7 @@ import type { ListBatch as Batch, ListWorkspace as Workspace } from "./list";
 import { completionCheck, CANCEL_CAUSES } from "./model";
 import { recoveryBatch } from "./follow-up";
 import { SETTLE_MS, sendDecision } from "./send-decision";
-import { numberOfKey, prRef } from "./forge";
+import { prRef } from "./forge";
 
 /**
  * The one status model for Follow-up's own work on a workspace. Home's bucket, the panel's agent card, the header's
@@ -136,7 +136,6 @@ export function stuckLine(b: Batch): string {
 export const unconfirmedRefs = (keys: readonly string[]) => keys.map(k => `${prRef(k)}`).join(", ");
 /** The note a Done with an unconfirmed deploy carries, on the chat card and the Shipped card alike. */
 export const unconfirmedNote = (keys: readonly string[]) => `Deploy not confirmed by Follow-up for ${unconfirmedRefs(keys)}. The summary above is the agent's evidence.`;
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 export type BatchView = {
   batch: Batch;

@@ -1,5 +1,5 @@
 import { type DueEntry, type NudgeReceipt } from "../shared/task-due";
-import { dueHeader, nudgeReason, stopReason, turnEndPrefix } from "../shared/agent-text.mjs";
+import { stopReason, turnEndPrefix } from "../shared/agent-text.mjs";
 import { bookkeepingTurn, turnCalls, turnEndDecision, turnEndMessage, type TurnPrint } from "../shared/turn-checks.mjs";
 import type { RunEntry } from "./scopes";
 import { providerCaps } from "../shared/provider-support";
@@ -26,8 +26,6 @@ import { compactionOnly } from "./inbox-classifier";
  */
 
 export const STOP_REASON = stopReason;
-export const NUDGE_REASON = nudgeReason;
-export const DUE_HEADER = dueHeader;
 /** The first line of every turn-end message: how the agent, the inbox and the tests tell it apart. */
 export const TURN_END_PREFIX = turnEndPrefix;
 

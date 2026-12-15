@@ -3,21 +3,15 @@
 // row's `me`), never from a new read. Renders the real Conversation under the strict native stand-in.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { register } from "node:module";
-import { createElement as ce } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { testQueryClient } from "./support/query-client";
 import { subjectOfInbox, type PrSubject } from "../shared/pr-subject";
 import type { InboxPr, PrDetail } from "../shared/pr-inbox";
-const createElement = (type: unknown, props: unknown, ...kids: unknown[]) => ce(type as never, props as never, ...(kids as never[]));
+import { act, colors, create, createElement } from "./support/render";
 
-register("./support/native/hooks.mjs", import.meta.url);
 type Node = { type: unknown; props: Record<string, any>; children: unknown[] };
 type Rendered = { root: Node & { findAll(f: (n: Node) => boolean): Node[] }; unmount(): void };
-const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => Rendered; act: (f: () => Promise<void> | void) => Promise<void> };
 const { Conversation } = await import("../client/pr-detail");
-const colors = new Proxy({}, { get: () => "#888888" });
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 // Invented: a fictional repository, people and words.
 const AT = Date.parse("2026-01-01T09:00:00Z");
