@@ -613,8 +613,6 @@ export function nothingNeededLine(ask: string): string {
 
 // ---------- one source of truth: the card follows its questions (1.4.0-beta.25) ----------
 
-/** Outcomes only the developer produces: a reply, an option pick, sign-off. Anything else never closes a card. */
-export const developerClosed = (b: Pick<Brief, "state" | "outcome">) => b.state === "signed" || b.state === "answered" && /^You (replied|picked)\b/.test(b.outcome ?? "");
 /**
  * Whether an agent's current brief (the newest) must be shown open: it links questions that are still open on the
  * server, and nothing the developer did on the card closed it. Before 1.4.0-beta.25 a turn started by another agent (or

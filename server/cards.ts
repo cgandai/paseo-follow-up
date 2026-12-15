@@ -3,7 +3,7 @@ import { lstat, mkdir, open, readdir, realpath, rm, stat, writeFile } from "node
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { sniffImageType } from "../shared/images";
 import {
-  CARD_LIMITS, MEDIA_EXTENSIONS, cardAsInput, cardsFileSchema, changedRows, capRefusal, emptyCardsFile, isVideo, mediaPaths, recommendColumn, recommendRow, showInputSchema, workspaceCardsSchema,
+  CARD_LIMITS, MEDIA_EXTENSIONS, cardAsInput, cardsFileSchema, changedRows, capRefusal, emptyCardsFile, isVideo, recommendColumn, recommendRow, showInputSchema, workspaceCardsSchema,
   type Block, type BlockInput, type Card, type CardsFile, type MediaRef, type MediaSource, type MediaType, type ShowInput, type WorkspaceCards,
 } from "../shared/cards";
 import { JsonFileStore } from "./json-file-store";

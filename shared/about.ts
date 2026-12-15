@@ -11,8 +11,6 @@ import { prKeyOf, prOfUrl, prUrl } from "./forge";
  */
 
 export const LINK_KINDS = ["linear", "pr", "slack", "artifact", "doc", "link"] as const;
-export type LinkKind = typeof LINK_KINDS[number];
-export const SOURCE_LABEL: Record<LinkKind, string> = { linear: "Linear", pr: "GitHub", slack: "Slack", artifact: "Claude", doc: "Doc", link: "Link" };
 
 export const aboutLinkSchema = z.object({
   kind: z.enum(LINK_KINDS),

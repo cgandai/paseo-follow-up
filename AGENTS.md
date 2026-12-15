@@ -118,7 +118,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Follow-up activity: the page that absorbs the usage page and the log (headline, Right now, jobs, what it did, what it cost), the job register, Home's Activity button and the links into it, `activity` and `retry_job` | `shared/activity-page.ts`, `server/job-runs.ts`, `client/activity.tsx`, `client/activity-link.tsx` | [usage](docs/usage.md#activity) |
 | The workspace view (Home's pane, side panel, tab), its agent card and section hints; the reply box's `/` list; the new view (index and reader, beta) | `client/view-r.tsx`, `client/view-r-header.tsx`, `shared/view-r.ts`, `shared/overview-board.ts`, `shared/overview-waits.ts`, `client/send-hold.ts`, `shared/question-layout.ts`, `client/option-list.tsx`, `shared/option-rows.ts`, `client/panel.tsx`, `client/card-boundary.tsx`, `client/agent-card.tsx`, `client/agent-live.tsx`, `client/reply-box.tsx`, `client/hint.tsx`, `client/tab-showing.ts`, `shared/tab-showing.ts`, `shared/workspace-layout.ts`, `client/large.tsx`, `client/slash-commands.tsx`, `client/float-over.ts`, `shared/agent-commands.ts`, `server/agent-commands.ts` | [client](docs/client.md#the-workspace-view) |
 | The Chat section's body (steady height, read-back, Show more) and the reply box's draft (shared with the agent's composer) and growing height | `shared/turn-clamp.ts`, `client/composers.ts`, `shared/composer-text.ts`, `client/draft-text.ts`, `client/reply-draft.ts`, `shared/reply-draft.ts`, `client/grow.ts`, `shared/grow.ts` | [client](docs/client.md#chat-section), [client](docs/client.md#the-reply-draft) |
-| UI | `index.client.tsx`, `client/`, `client/fleet.ts` (one list over every host, invariant 356), `client/fleet-view.tsx` (the gate every list and count reads through, invariant 401), `shared/own-version.ts` (this copy's version, for the handoff), `client/question-title.tsx`, `shared/question-title.ts`, `client/kept.ts`, `client/last-known.ts`, `shared/last-known.ts`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/one-shot.ts`, `shared/one-shot.ts` (one-shot route requests, invariant 452), `client/dialog-frame.tsx`, `shared/dialog-fit.ts`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `client/display-split.tsx`, `shared/split.ts`, `client/layout-notice.tsx`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/anywhere-actions.ts`, `client/key-badge.tsx`, `client/search-focus.ts`, `shared/search-focus.ts`, `client/layout-capture.ts`, `shared/send-shortcut.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts`, `shared/markdown.ts`, `client/text-image.tsx`, `client/full-window.tsx`, `client/layer.tsx`, `shared/line-hover.ts`, `client/line-hover.tsx`, `client/hover-within.ts`, `shared/hover-within.ts`, `client/current-row.tsx`, `shared/current-row.ts` | [client](docs/client.md), [images in agent text](docs/client.md#images-in-agent-text) |
+| UI | `index.client.tsx`, `client/`, `client/fleet.ts` (one list over every host, invariant 356), `client/fleet-view.tsx` (the gate every list and count reads through, invariant 401), `shared/own-version.ts` (this copy's version, for the handoff), `client/question-title.tsx`, `shared/question-title.ts`, `client/kept.ts`, `client/last-known.ts`, `shared/last-known.ts`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/one-shot.ts`, `shared/one-shot.ts` (one-shot route requests, invariant 452), `client/dialog-frame.tsx`, `shared/dialog-fit.ts`, `client/field.tsx`, `client/type-scale.tsx` (Paseo's Interface size, invariant 479), `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `client/display-split.tsx`, `shared/split.ts`, `client/layout-notice.tsx`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/anywhere-actions.ts`, `client/key-badge.tsx`, `client/search-focus.ts`, `shared/search-focus.ts`, `client/layout-capture.ts`, `shared/send-shortcut.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts`, `shared/markdown.ts`, `client/text-image.tsx`, `client/full-window.tsx`, `client/layer.tsx`, `shared/line-hover.ts`, `client/line-hover.tsx`, `client/hover-within.ts`, `shared/hover-within.ts`, `client/current-row.tsx`, `shared/current-row.ts`, `client/project-icon.tsx` (Paseo's project icon, invariant 480) | [client](docs/client.md), [images in agent text](docs/client.md#images-in-agent-text) |
 | Chat card for agents and workspaces an agent creates | `shared/created.ts`, `server/created-items.ts`, `client/created.tsx` | [client](docs/client.md#created-agent-and-workspace-cards) |
 | Chat cards for Follow-up's moments (a card shown, a question asked, a question asked in chat) and the frame every chat card shares | `shared/moments.ts`, `client/moments.tsx`, `client/timeline-card.tsx`, `client/view-at.ts` | [client](docs/client.md#follow-up-s-moments-in-the-chat) |
 | Pasted images in every field whose words reach an agent (caps, the store, who takes them, the one component) | `shared/images.ts`, `server/image-store.ts`, `server/image-support.ts`, `client/image-attach.tsx`, `client/unsent-images.ts` | [client](docs/client.md#pasted-images), [rpcs-and-tools](docs/rpcs-and-tools.md#pasted-images) |
@@ -5496,11 +5496,43 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    request. Its GitHub calls (`Github.rerunFailed`) are one read of the head's latest check runs, then GitHub Actions'
    rerun-failed-jobs once per failed workflow run and a check-suite rerequest once per other app's failed suite; a commit
    status has no rerun on GitHub, so the result names it ("rerun it where it runs"). Every request is counted under PR
-   actions at its caller's priority (invariant 439: a click is a click, an agent's call the agent's). GitLab is refused
-   with why until Follow-up retries pipelines. 2026-12-15 (the PR actions audit, Q3): rerunning a failed check meant
+   actions at its caller's priority (invariant 439: a click is a click, an agent's call the agent's). On GitLab it is
+   the head pipeline's retry (`Gitlab.retryPipeline`, `server/gitlab.ts`): one read of the MR, then `POST
+   …/pipelines/:id/retry` through glab, pinned to the head the developer saw (a push since, or no pipeline on the head,
+   retries nothing) and counted against the host's own pace, with no call during its pause. 2026-12-15 (the PR actions audit, Q3): rerunning a failed check meant
    leaving Follow-up for GitHub from every surface. Q2 of the same audit: the page's pane offers Add to repairs beside a
    tracked PR's failing optional check (`optionalChecks` on the row, invariant 222), the same button as the sheet's
-   (`AddCheckToRepairs`). Guarded by `tests/rerun-checks.test.ts`.
+   (`AddCheckToRepairs`). 2026-12-15, the follow-up to #803: GitLab merge requests retry their head pipeline. Guarded
+   by `tests/rerun-checks.test.ts` and `tests/gitlab-writes.test.ts`.
+
+479. **Text follows Paseo's sizes** (`text-follows-paseo-sizes`). Follow-up's written font sizes follow Paseo's
+   Settings → Appearance → Interface size through one type scale (`client/type-scale.tsx`): the ratio is Paseo 0.21's
+   `theme.fontSize.base` over the platform's default (14 on web and desktop, 15 in the phone app, Paseo's
+   `initialUiBaseFontSize`), and each size and numeric line height is multiplied by it and rounded as Paseo rounds its
+   ramp (on web a 12 here is Paseo's `sm` at every size). At the default size, and on hosts older than 0.21 that send no
+   `fontSize`, the ratio is exactly 1 and every style reaches React Native as written, the same object: no visual
+   change and no extra work. Sizes stay plain numbers in the code; the ratio is applied in one place per kind of
+   drawing: Follow-up's `Text` (`client/text.tsx`, which every surface uses, `tests/selectable-text.test.ts`), its `Field`
+   (`client/field.tsx`, which every text field uses, before the placeholder fit measures) and `useScaledSize` for text
+   drawn outside React Native (the line hover's card on `document.body`, `client/line-hover.tsx`). It reaches them from
+   each surface's own `theme`: `contribute()` wraps the host once (`withTypeScale`), so every `add*` contribution with a
+   `Component` (screens, panels, the sidebar view and rows, row badges, timeline renderers, settings screens) is drawn
+   inside `TypeScaleRoot`, and a missing `add*` on an older host stays missing. What is sized to text follows it too: a
+   box one line high (`scaleSize`), and the row's width estimates (`lineWidth`, `rowReserve`, `titleRoom` and the rest
+   in `shared/home.ts` take the ratio; 1 leaves each exactly as it was), or larger text is cut beside blank room. Interface size only: Content and Code
+   sizes aren't mapped. 2026-12-15 (the Paseo 0.21 review, item 4): about 600 hardcoded sizes ignored the setting.
+   Guarded by `tests/type-scale.test.ts` (both host paths through the real wrapper, Text and Field) and
+   `scripts/screenshots.mjs --ui-size <px>` (renders at a chosen Interface size).
+
+480. **Project rows wear Paseo's icon** (`project-rows-wear-paseo-s-icon`). Where Follow-up names a project with a mark
+   (Home's and the sidebar view's project section heads under Grouping › Project), it draws Paseo 0.21's
+   `<ProjectIcon>` (`@getpaseo/plugin/client/ui`), the same icon Paseo's own sidebar shows for that project, from
+   Paseo's icon cache (`ProjectMark`, `client/project-icon.tsx`). The project is the first row of the section whose
+   Paseo workspace names its `projectId` (`sectionProject`), on that row's host (a row from another host in the merged
+   list carries `hostId`, `client/fleet.ts`) or this client's own (`notedHost`). The import is a namespace read
+   (`hostProjectIcon`), never a named import, so on Paseo older than 0.21 (no `ProjectIcon`), and while no project or
+   host is known, the head keeps Follow-up's initials box, unchanged. 2026-12-15 (the Paseo 0.21 review, item 4).
+   Guarded by `tests/project-icon.test.ts` (both host paths and the lookup).
 
 484. **Paseo says what a session takes** (`paseo-says-what-a-session-takes`). On Paseo 0.21+ each session's own
    `agent.open.before` capabilities (`openCapabilities`, `shared/provider-support.ts`) decide how Follow-up's

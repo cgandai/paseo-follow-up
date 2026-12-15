@@ -12,7 +12,6 @@ import { numberOfKey, parsePrRef as forgePrRef, repoOfKey, fullRefOf } from "./f
 
 /** How long a watch lasts when the agent doesn't say (like Wait's job limit). */
 export const WATCH_DEFAULT_MS = 3 * 60 * 60_000;
-export const WATCH_MAX_MS = 12 * 60 * 60_000;
 /**
  * "All passed" needs the head to have been quiet this long, or checks seen running on it: right after a push GitHub
  * can list a head with no check suites yet, which reads as "nothing running" for a few seconds.
@@ -45,7 +44,6 @@ export const checkWatchSchema = z.object({
 });
 export type CheckWatch = z.infer<typeof checkWatchSchema>;
 export const checkWatchFileSchema = z.object({ version: z.literal(1), watches: z.array(checkWatchSchema).default([]) });
-export type CheckWatchFile = z.infer<typeof checkWatchFileSchema>;
 
 export type WatchedPr = {
   key: string; repo: string; number: number; error: string | null;

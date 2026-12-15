@@ -32,7 +32,6 @@ const workflowSettings = {
 export const workflowSchema = z.object({ id: z.string().regex(WORKFLOW_ID), name: z.string().trim().min(1).max(40), ...workflowSettings });
 export type Workflow = z.infer<typeof workflowSchema>;
 export type WorkflowSettings = Omit<Workflow, "id" | "name">;
-export const WORKFLOW_FIELDS = ["ship", "mergeMethod", "review", "reviewComments", "reviewFix"] as const satisfies readonly (keyof WorkflowSettings)[];
 /** Which workflow new repositories get: those under the developer's GitHub logins (`own`), and every other. */
 export const workflowRuleSchema = z.object({ own: z.string(), other: z.string() });
 export type WorkflowRule = z.infer<typeof workflowRuleSchema>;

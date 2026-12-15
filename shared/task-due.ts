@@ -22,10 +22,6 @@ export const RECHECK_DAYS = 3;
 export const PRUNE_FINISHED_DAYS = 30;
 /** The agent hears about one due fact at most this many times; then the task is stale. */
 export const NUDGE_CAP = 2;
-/** At most this many due tasks per turn end, oldest first. */
-export const NUDGES_PER_TURN = 3;
-/** And at most once a day per task. */
-export const NUDGE_GAP_MS = DAY;
 
 export type TaskDue = {
   /** What makes it due, stable while that fact holds: a new key starts the nudge count again. */

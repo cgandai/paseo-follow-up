@@ -2,7 +2,7 @@ import { testStore, tempDir } from "./support/store-temp-dir";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Store } from "../server/store";
-import { Github } from "../server/github";
+import { Github, GithubWriteError } from "../server/github";
 import { PrActions } from "../server/pr-actions";
 import { BrowserBridge } from "../server/browser-bridge";
 import { githubContext, withGithub } from "../server/github-usage";
@@ -25,7 +25,7 @@ test("rerunBlock: open GitHub PRs with failed checks and write access only", () 
   assert.match(rerunBlock({ ...ok, state: "MERGED" })!, /not open/);
   assert.match(rerunBlock({ ...ok, head: "" })!, /aren't read yet/);
   assert.match(rerunBlock({ ...ok, canWrite: false })!, /write access/);
-  assert.match(rerunBlock({ ...ok, repo: "gitlab.example.com/acme/app" })!, /GitLab/);
+  assert.equal(rerunBlock({ ...ok, repo: "gitlab.example.com/acme/app" }), null, "GitLab retries its head pipeline");
 });
 
 test("rerunResultText says what ran, what was asked and what can't be rerun", () => {
@@ -65,7 +65,7 @@ test("Github.rerunFailed: one read, one rerun per failed workflow run, one rereq
   assert.deepEqual(out, { reran: ["lint", "test", "build"], external: ["acme-ci"], statuses: ["deploy/preview"], refused: [] });
 });
 
-test("Github.rerunFailed: a refusal names its checks; all refused throws a plain refusal; GitLab and an unread head never reach GitHub", async () => {
+test("Github.rerunFailed: a refusal names its checks; all refused throws a plain refusal; GitLab goes to GitLab; an unread head reaches neither", async () => {
   const some = fakeGithub([actions(1, "lint"), external(77, "acme-ci")], { "repos/acme/app/check-suites/77/rerequest": "HTTP 403: Resource not accessible by integration" });
   const out = await some.gh.rerunFailed({ repo: "acme/app", number: 12 }, HEAD);
   assert.deepEqual(out.reran, ["lint"]);
@@ -73,9 +73,14 @@ test("Github.rerunFailed: a refusal names its checks; all refused throws a plain
   const all = fakeGithub([actions(1, "lint")], { "repos/acme/app/actions/runs/1/rerun-failed-jobs": "HTTP 403: Must have admin rights" });
   await assert.rejects(all.gh.rerunFailed({ repo: "acme/app", number: 12 }, HEAD), /GitHub refused the rerun: lint/);
   const none = fakeGithub([actions(1, "lint")]);
-  await assert.rejects(none.gh.rerunFailed({ repo: "gitlab.example.com/acme/app", number: 3 }, HEAD), /GitLab/);
+  const handed: string[] = [];
+  none.gh.gitlabWriter = async () => ({ retryPipeline: async (p: { number: number }, head: string, names: readonly string[] = []) => { handed.push(`${p.number} ${head} ${names.join(",")}`); return { reran: [...names], external: [], statuses: [], refused: [] }; } }) as never;
+  assert.deepEqual(await none.gh.rerunFailed({ repo: "gitlab.example.com/acme/app", number: 3 }, HEAD, ["unit"]), { reran: ["unit"], external: [], statuses: [], refused: [] });
+  assert.deepEqual(handed, [`3 ${HEAD} unit`], "a GitLab MR goes to GitLab's pipeline retry");
   await assert.rejects(none.gh.rerunFailed({ repo: "acme/app", number: 12 }, "not-a-sha"), /isn't read yet/);
-  assert.equal(none.reads.length + none.writes.length, 0);
+  await assert.rejects(none.gh.rerunFailed({ repo: "gitlab.example.com/acme/app", number: 3 }, "not-a-sha"), /isn't read yet/);
+  assert.equal(none.reads.length + none.writes.length, 0, "nothing reached GitHub");
+  assert.equal(handed.length, 1, "an unread head reaches GitLab neither");
 });
 
 async function prActions(t: test.TestContext) {
@@ -110,6 +115,29 @@ test("PrActions.rerunChecks: the tracked PR's required and optional failures; tw
   assert.equal(calls.length, 2, "refused by the rule before GitHub");
 });
 
+test("PrActions.rerunChecks on a tracked GitLab MR: the same rule and path, GitLab's words", async t => {
+  const store = testStore(Store, await tempDir(t, "follow-rerun-lab-"));
+  const REPO = "gitlab.example.com/acme/app";
+  const lab = pr({ key: `${REPO}#18`, repo: REPO, number: 18, snapshot: snapshot({ head: HEAD, prWorkflow: "gitlab", failedChecks: ["unit"], otherFailedChecks: ["flaky-e2e"] }) });
+  await store.mutate(s => s.workspaces.push(workspace({ id: "ws-lab", prs: [lab] })));
+  const calls: string[] = [];
+  let refuse = false;
+  const github = { observe: async () => new Map(), rerunFailed: async (p: { repo: string; number: number }, head: string, names: readonly string[] = []) => {
+    calls.push(`${p.repo}#${p.number} ${head} ${names.join(",")}`);
+    if (refuse) throw new GithubWriteError("GitLab refused it: 403 Forbidden", false);
+    return { reran: [...names], external: [], statuses: [], refused: [] };
+  } };
+  const a = new PrActions(store, github as never, { invalidate() {}, merge: async () => undefined } as never, new BrowserBridge(), () => 1_000_000);
+  const target = await a.rerunTarget("ws-lab", `${REPO}#18`);
+  const out = await a.rerunChecks(target);
+  assert.deepEqual(out, { state: "submitted", result: "Rerunning unit and flaky-e2e on !18." });
+  assert.deepEqual(calls, [`${REPO}#18 ${HEAD} unit,flaky-e2e`]);
+  refuse = true;
+  const other = await a.rerunTarget("ws-lab", `${REPO}#18`);
+  const refused = await new PrActions(store, github as never, { invalidate() {}, merge: async () => undefined } as never, new BrowserBridge(), () => 1_000_000).rerunChecks(other);
+  assert.deepEqual(refused, { state: "failed", result: "GitLab refused it: 403 Forbidden" });
+});
+
 const inboxPr = (over: Partial<InboxPr> = {}): InboxPr => ({
   repo: "acme/app", number: 21, title: "Add invoices", url: "https://github.com/acme/app/pull/21", author: { login: "alice", name: "Alice" }, state: "OPEN", draft: false,
   baseRef: "main", headRef: "invoices", headSha: HEAD, pushedAt: 1, updatedAt: 1, additions: 1, deletions: 1, files: 1, threads: { resolved: 0, total: 0, fromOthers: false },
@@ -117,9 +145,9 @@ const inboxPr = (over: Partial<InboxPr> = {}): InboxPr => ({
   checks: { state: "failed", passed: 3, failed: 1, running: 0, failedNames: ["lint"] }, mergeable: "blocked", canMerge: true, autoMerge: false, inQueue: false, ...over,
 });
 
-test("The Pull requests page offers Rerun failed checks by the same rule: row menu, batch bar, pr_batch; never on GitLab or without write access", () => {
+test("The Pull requests page offers Rerun failed checks by the same rule: row menu, batch bar, pr_batch; on GitLab too; never without write access", () => {
   assert.ok(BATCH_ACTIONS.includes("rerun_checks"));
-  assert.ok(!FORGE_ACTIONS.gitlab.includes("rerun_checks"));
+  assert.ok(FORGE_ACTIONS.gitlab.includes("rerun_checks"), "GitLab retries the head pipeline");
   const inbox = buildInbox({ prs: [inboxPr(), inboxPr({ number: 22, author: { login: "dana", name: "Dana" }, requested: "you", canMerge: false }), inboxPr({ number: 23, checks: { state: "passed", passed: 4, failed: 0, running: 0, failedNames: [] } })], logins: ["alice"], now: 10 });
   const row = (n: number) => inbox.rows.get(`acme/app#${n}`)!;
   assert.equal(refuseWhy("rerun_checks", row(21)), null);

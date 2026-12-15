@@ -1,4 +1,4 @@
-import { GUARDED_PHRASE, guardedProvider } from "./provider-support";
+import { guardedProvider } from "./provider-support";
 import { z } from "zod";
 import { waitStatusSchema } from "./wait";
 import { NEW_NAME, NEW_WORK } from "./new-name";
@@ -31,9 +31,6 @@ export const isJobRole = (role: AgentRole) => role === "about" || role === "rank
  * On any other a job that reads words someone else wrote doesn't run (a-job-that-reads-outside-content-can-only-read).
  */
 export { guardedProvider };
-/** The one line a refused job leaves (Settings → Agents, the source, the job's error). */
-export const unguardedJobWhy = (providerLabel: string, what: string) =>
-  `${what} doesn't run on ${providerLabel}: it reads words other people wrote, and ${providerLabel} can't promise Follow-up a job with no tools. Pick ${GUARDED_PHRASE} in Settings → Agents.`;
 /**
  * A job whose whole work reads words other people wrote (AI priority), so it runs only on a guarded provider: it's never
  * recommended on any other, and with no guarded provider available its row says so and shows it off.
@@ -160,11 +157,7 @@ export function resolveRole(file: AgentSettingsFile | null | undefined, role: Ag
   return out;
 }
 
-export const resolveAll = (file: AgentSettingsFile | null | undefined): Record<AgentRole, RoleConfig> =>
-  Object.fromEntries(AGENT_ROLES.map(r => [r, resolveRole(file, r)])) as Record<AgentRole, RoleConfig>;
 
-/** The "provider/model" string Paseo's agent create takes; null model: let the caller pick the provider's default. */
-export const providerModelId = (c: Pick<RoleConfig, "provider" | "model">) => c.model ? `${c.provider}/${c.model}` : null;
 
 const PROVIDER_NAMES: Record<string, string> = { claude: "Claude", codex: "Codex", opencode: "OpenCode", copilot: "Copilot" };
 const titleWord = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
