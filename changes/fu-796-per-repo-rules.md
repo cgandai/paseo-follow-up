@@ -1,0 +1,1 @@
+- A workspace with PRs in several repositories keeps each repository's own rules: the agent is told which ones it merges itself, and which workflow and review command each one uses.

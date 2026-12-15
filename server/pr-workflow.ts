@@ -200,19 +200,27 @@ export class PrWorkflowStore {
     await this.machineState(false);
     for (const repo of new Set([...repos].map(repoKey))) await this.detect(repo).catch(() => undefined);
   }
-  /**
-   * `repos`: every repository the workspace touches (its PRs and its checkout). The agent is told it merges its own PRs
-   * (`noReview`) only when all of them are No review: one team repository among them keeps the team wording, since the
-   * hook text is per workspace, not per PR.
-   */
   /** The mode an agent is told for `repo`: "gitlab" for a GitLab project, else the repository's workflow. */
   agentMode(repo: string | null): AgentMode { return repo && forgeOf(repo) === "gitlab" ? "gitlab" : this.cachedWorkflow(repo); }
+  /**
+   * The workspace's agent text rules. `repo`: the workspace's main repository, `repos`: every repository it touches (its
+   * open PRs and its checkout). Each repository keeps its own rule (#796, invariant 492): a rule that differs across them
+   * is named per repository (`noReviewRepos`, `elsewhere`), never decided by one of them, so registering a PR in one
+   * repository never rewrites another's. One rule across them all: the same object as before, byte for byte.
+   */
   agentWorkflow(repo: string | null, repos: Iterable<string> = repo ? [repo] : []): AgentWorkflow {
-    const all = [...repos];
+    const all = [...new Set([...repos].map(repoKey))].sort();
     const comments = workspaceReviewComments((all.length ? all : [repo]).map(r => reviewCommentsFor(this.current(), r)));
+    const fixOf = (r: string | null) => commandName(reviewFixFor(this.current(), r));
     // "reply" is today's text, so it isn't written: scopes.json and the hook stay byte-for-byte what they were.
-    const workflow: AgentWorkflow = { mode: this.agentMode(repo), reviewFix: commandName(reviewFixFor(this.current(), repo)), ...(comments !== "reply" ? { reviewComments: comments } : {}) };
-    return all.length && all.every(r => repoReview(r) === "none") ? { ...workflow, noReview: true } : workflow;
+    const workflow: AgentWorkflow = { mode: this.agentMode(repo), reviewFix: fixOf(repo), ...(comments !== "reply" ? { reviewComments: comments } : {}) };
+    const main = repo ? repoKey(repo) : null;
+    const elsewhere = all.filter(r => r !== main).map(r => ({ repo: r, mode: this.agentMode(r), reviewFix: fixOf(r) })).filter(e => e.mode !== workflow.mode || e.reviewFix !== workflow.reviewFix);
+    if (elsewhere.length) workflow.elsewhere = elsewhere;
+    const none = all.filter(r => repoReview(r) === "none");
+    if (none.length && none.length === all.length) workflow.noReview = true;
+    else if (none.length) workflow.noReviewRepos = none;
+    return workflow;
   }
   reviewFix(repo: string | null): ReviewFix { return reviewFixFor(this.current(), repo); }
   reviewComments(repo: string | null): ReviewComments { return reviewCommentsFor(this.current(), repo); }

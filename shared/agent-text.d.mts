@@ -1,5 +1,5 @@
 // Types for shared/agent-text.mjs (plain JS: scripts/build.mjs inlines it into the agent hook and the stdio bridge).
-export type Workflow = { mode?: string; reviewFix?: string | null; noReview?: boolean; reviewComments?: "reply" | "fix" | "off" } | null | undefined;
+export type Workflow = { mode?: string; reviewFix?: string | null; noReview?: boolean; noReviewRepos?: string[]; elsewhere?: { repo: string; mode: string; reviewFix: string | null }[]; reviewComments?: "reply" | "fix" | "off" } | null | undefined;
 export const TOOL_NAMES: string[];
 export function named(text: string, isNative: boolean): string;
 export const detachedNotice: string;
@@ -18,11 +18,13 @@ export const FIX_ONLY_LINE_GITLAB: string;
 export function batchParagraph(workflow: Workflow): string;
 export const NO_REVIEW_MERGE: string;
 export function mergeLine(workflow: Workflow): string;
+export function elsewhereLine(workflow: Workflow): string;
 export const checksLine: string;
 export const pollNudge: string;
 export const checksLineGitlab: string;
 export const pollNudgeGitlab: string;
 export function checksLineFor(workflow: Workflow): string;
+export const checksLineBoth: string;
 export const linkInstruction: string;
 export const triggerNote: string;
 export const communicationNote: string;

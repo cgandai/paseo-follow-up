@@ -229,5 +229,15 @@ export const reviewFixLabel = (fix: ReviewFix) => fix.kind === "builtin" ? "Buil
 /** What an agent's instructions depend on: the workspace's workflow and its review-fix command (null: built-in). */
 /** What an agent is told it ships with: the repository's workflow, or "gitlab" for a GitLab project (agent-facing only; glab, never gh). */
 export type AgentMode = PrWorkflow | "gitlab";
-export type AgentWorkflow = { mode: AgentMode; reviewFix: string | null; noReview?: boolean; /** Absent: "reply". */ reviewComments?: ReviewComments };
+/**
+ * `noReview`: every repository the workspace touches is No review. `noReviewRepos`: only some are (#796, invariant 492):
+ * the agent text names them, so each repository keeps its own merge rule. `elsewhere`: the workspace's other
+ * repositories whose workflow or review command differs from `mode`/`reviewFix`, named with their own. Both absent when
+ * one rule covers every repository, so scopes.json and the hook text stay what they were.
+ */
+export type AgentWorkflow = {
+  mode: AgentMode; reviewFix: string | null; noReview?: boolean; noReviewRepos?: string[];
+  elsewhere?: { repo: string; mode: AgentMode; reviewFix: string | null }[];
+  /** Absent: "reply". */ reviewComments?: ReviewComments;
+};
 
