@@ -1,4 +1,33 @@
 {
+  "app": {
+    "pill": {
+      "title": "Follow-up · {{label}}",
+      "done": "Done",
+      "inWorkspace": "In this workspace · {{todos}}",
+      "also": "Also: {{items}}",
+      "doneUndo": "Done. The agent hears it in a few seconds.",
+      "readUndo": "Marked read. It leaves the list in a few seconds.",
+      "undo": "Undo",
+      "undoDoneHint": "Keeps the ask open; nothing is sent",
+      "undoReadHint": "Puts this agent back in Needs you",
+      "readMute": "Read & mute this turn",
+      "muteFinishes": "Don't flag finishes",
+      "unmuteFinishes": "Flag finishes again",
+      "finishesHint": "Permission prompts and errors still flag this agent",
+      "open": "Open Follow-up",
+      "mainAgent": "Main agent",
+      "thisAgent": "This agent",
+      "countInWorkspace": " · {{todos}} in this workspace",
+      "countInWorkspaceDesktop": "· {{todos}} in this workspace",
+      "nothing": "Nothing needs you here right now.",
+      "readFailed": "Couldn't read Follow-up: {{error}}"
+    }
+  },
+  "cards": {},
+  "common": {},
+  "compass": {},
+  "dispatch": {},
+  "home": {},
   "moves": {
     "signOff": "Read",
     "signOffHint": "Marks it read and clears this agent from the list",
@@ -25,6 +54,9 @@
     "signOff": "Follow-up: Read",
     "laterTomorrow": "Follow-up: Later (tomorrow 09:00)"
   },
+  "needsYou": {},
+  "onboarding": {},
+  "prs": {},
   "settings": {
     "language": {
       "title": "Language",
@@ -33,5 +65,6 @@
       "sameAsPaseo": "Same as Paseo",
       "sameAsPaseoNow": "Same as Paseo ({{language}})"
     }
-  }
+  },
+  "workspace": {}
 }
