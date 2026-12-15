@@ -26,7 +26,7 @@ test("sidebar setup: SidebarSetup (setup's In your sidebar page and Settings) re
   const rows = read("client/sidebar-rows.tsx");
   const shared = rows.slice(rows.indexOf("export function SidebarSetup("));
   assert.match(shared, /sidebarSetupShown\(\{ offered: useSidebarViewOffered\(\), chosen: useSidebarViewActive\(\) \}\)/);
-  assert.match(shared, /Or make Follow-up the whole sidebar/);
+  assert.match(shared, /t\("onboarding\.sidebarSetup\.heading"\)/);
   assert.match(shared, /<SidebarPicture /, "shows where to pick it in Paseo");
   // Offered is set where the view registers, so a Paseo without addSidebarView never shows the group.
   assert.match(read("index.client.tsx"), /if \(views\) \{ markSidebarViewOffered\(\);/);

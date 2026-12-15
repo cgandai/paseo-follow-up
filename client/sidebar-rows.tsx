@@ -13,6 +13,7 @@ import { featureOnNow } from "./features";
 import { useHomeCounts, type HomeSources } from "./home-data";
 import { selectSidebarView, useSidebarViewActive, useSidebarViewOffered, useSidebarViewSelectable } from "./inbox";
 import { Button } from "./kit";
+import { useText } from "./i18n";
 import { isLight } from "./theme";
 import { SIDEBAR_SETUP_IMAGE, SIDEBAR_SETUP_PLACE, sidebarSetupShown, sidebarSetupWay } from "../shared/sidebar-setup";
 import { useReducedMotion } from "./motion";
@@ -198,6 +199,7 @@ export function SidebarSetup({ theme, compact }: { theme: Theme; compact: boolea
   const c = theme.colors;
   const view = sidebarSetupShown({ offered: useSidebarViewOffered(), chosen: useSidebarViewActive() });
   const way = sidebarSetupWay(useSidebarViewSelectable());
+  const t = useText();
   const [switching, setSwitching] = useState(false);
   const [failed, setFailed] = useState(false);
   // After the click the group goes (Follow-up is the sidebar); a phone's sidebar is a closed drawer, so say it happened.
@@ -214,18 +216,18 @@ export function SidebarSetup({ theme, compact }: { theme: Theme; compact: boolea
     <Text style={[meta, { paddingHorizontal: 4 }]}>{SIDEBAR_ROWS_PASEO}</Text>
     {!view && done && <View accessibilityLiveRegion="polite" style={{ flexDirection: "row", gap: 8, alignItems: "flex-start", marginTop: 6, paddingHorizontal: 4 }}>
       <Icon name="CircleCheck" size={15} color={c.statusSuccess} />
-      <Text style={[meta, { flex: 1 }]}><Text style={{ color: c.foreground }}>Follow-up is your sidebar now.</Text> Switch back any time in Paseo's Settings → Sidebar.</Text>
+      <Text style={[meta, { flex: 1 }]}><Text style={{ color: c.foreground }}>{t("onboarding.sidebarSetup.done")}</Text> {t("onboarding.sidebarSetup.switchBack")}</Text>
     </View>}
     {view && <View style={{ gap: 8, marginTop: 6, paddingHorizontal: 4 }}>
-      <Text accessibilityRole="header" style={{ color: c.foreground, fontSize: 13, lineHeight: 18, fontWeight: "600" }}>Or make Follow-up the whole sidebar</Text>
+      <Text accessibilityRole="header" style={{ color: c.foreground, fontSize: 13, lineHeight: 18, fontWeight: "600" }}>{t("onboarding.sidebarSetup.heading")}</Text>
       {way === "button" ? <>
-        <Text style={meta}>Needs you and your workspaces in place of Paseo's workspace list. Switch back any time in Paseo's Settings → Sidebar.</Text>
+        <Text style={meta}>{t("onboarding.sidebarSetup.what")} {t("onboarding.sidebarSetup.switchBack")}</Text>
         <View style={{ alignItems: compact ? "stretch" : "flex-start", marginTop: 2 }}>
-          <Button theme={theme} compact={compact} kind="secondary" icon="PanelLeft" title="Use Follow-up's view" loading={switching} testID="sidebar-setup-use-view" onPress={() => { void use(); }} />
+          <Button theme={theme} compact={compact} kind="secondary" icon="PanelLeft" title={t("onboarding.sidebarSetup.use")} loading={switching} testID="sidebar-setup-use-view" onPress={() => { void use(); }} />
         </View>
-        {failed && <Text accessibilityLiveRegion="polite" style={meta}>Paseo didn't switch. Pick it yourself: {place}.</Text>}
+        {failed && <Text accessibilityLiveRegion="polite" style={meta}>{t("onboarding.sidebarSetup.failed")} {place}.</Text>}
       </> : <>
-        <Text style={meta}>Needs you and your workspaces in place of Paseo's workspace list. Only Paseo can switch it: in Paseo, pick {place}.</Text>
+        <Text style={meta}>{t("onboarding.sidebarSetup.what")} {t("onboarding.sidebarSetup.onlyPaseo")} {place}.</Text>
         <SidebarPicture theme={theme} compact={compact} />
       </>}
     </View>}
