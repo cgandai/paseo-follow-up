@@ -8555,7 +8555,8 @@ async function dictationBoxesShots({ shoot, call, seeded, home }) {
     for (const l of presses) {
       const b = await l.boundingBox().catch(() => null); if (!b) continue;
       const what = (await l.getAttribute("aria-label").catch(() => null)) ?? (await l.innerText().catch(() => "")).trim() ?? "?";
-      if (Math.min(b.width, b.height) < 44) found.push(`target ${JSON.stringify(what)} is ${Math.round(b.width)}x${Math.round(b.height)} (< 44)`);
+      // The field's mic is drawn at 36 with hitSlop 4 all round: its touch target is the drawn box + 8.
+      if (Math.min(b.width, b.height) + (l === mic ? 8 : 0) < 44) found.push(`target ${JSON.stringify(what)} is ${Math.round(b.width)}x${Math.round(b.height)} (< 44)`);
       // Nothing drawn over it: a trial click runs Playwright's hit test without pressing.
       if (l !== mic && !await l.click({ trial: true, timeout: 3000 }).then(() => true, () => false)) found.push(`target ${JSON.stringify(what)} can't be clicked (something covers it)`);
     }
@@ -8563,6 +8564,8 @@ async function dictationBoxesShots({ shoot, call, seeded, home }) {
       const top = DB_SAFE.top, bottom = height - DB_SAFE.bottom;
       const under = await page.evaluate(([top, bottom]) => [...document.querySelectorAll('[role=button], button, input, textarea, [role=textbox], a[href], [role=radio], [role=tab]')]
         .map(el => ({ el, b: el.getBoundingClientRect() })).filter(({ el, b }) => b.width && b.height && getComputedStyle(el).visibility !== "hidden" && b.bottom > 0 && b.top < innerHeight && (b.top < top || b.bottom > bottom))
+        // Only what the finger reaches: an element behind a sheet's backdrop (or anything else on top) isn't pressable there.
+        .filter(({ el, b }) => { const x = Math.min(Math.max(b.left + b.width / 2, 0), innerWidth - 1), y = b.top < top ? Math.max(b.top, 0) + 1 : Math.min(b.bottom, innerHeight) - 1; const hit = document.elementFromPoint(x, y); return !!hit && (el === hit || el.contains(hit)); })
         .map(({ el, b }) => `${(el.getAttribute("aria-label") || el.textContent || el.tagName).trim().slice(0, 40)} @${Math.round(b.top)}-${Math.round(b.bottom)}`), [top, bottom]);
       for (const u of under) found.push(`under the safe area: ${u}`);
     } else found.push("safe areas not emulated");
