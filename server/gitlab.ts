@@ -1,3 +1,4 @@
+import { latestChecks } from "../shared/latest-checks";
 import { execFile } from "node:child_process";
 import { tmpdir } from "node:os";
 import type { Pr, Snapshot } from "../shared/model";
@@ -253,7 +254,8 @@ export function checksOf(mr: Node, jobs: Node[]): Pick<Snapshot, "failedChecks" 
   if (checksHead && checksHead !== mr.sha) return { failedChecks: [], otherFailedChecks: [], checksPending: true, checksRunning: true, checksSeen: 0, checksHead };
   const failedChecks: string[] = []; const otherFailedChecks: string[] = [];
   let checksPending = false, checksRunning = false, checksSeen = 0;
-  for (const job of jobs) {
+  // A retried job lists beside its retry when GitLab sends both: only the newest of each name counts (invariant 497).
+  for (const job of latestChecks<Node>(jobs)) {
     const name = String(job.name ?? job.id);
     if (NOT_RUN.has(job.status)) continue;
     checksSeen++;

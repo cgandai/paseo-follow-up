@@ -977,6 +977,30 @@
       "text": "Retry",
       "context": "Button. Reads or sends again what just failed (a pull request that couldn't be read, its description)."
     },
+    "home.quota.resets": {
+      "text": "Waiting for provider quota · resets {{time}}",
+      "context": "Home, a row under Waiting on others: the agent's last turn stopped at its provider's usage limit (Claude, Codex). {{time}} is when the limit resets, a clock time, with a weekday when it isn't today."
+    },
+    "home.quota.unknown": {
+      "text": "Waiting for provider quota · reset time unknown",
+      "context": "Home, a row under Waiting on others: the agent's last turn stopped at its provider's usage limit, and Follow-up can't tell when the limit resets."
+    },
+    "home.quota.reset": {
+      "text": "Provider quota reset at {{time}} · send a message to continue",
+      "context": "Home, a row under Waiting on others: the usage limit that stopped the agent has reset ({{time}}, a clock time); the agent continues once the developer sends it a message."
+    },
+    "home.quota.hint": {
+      "text": "Smart Session's Pause at the limit pauses agents before the window runs out and continues them after the reset.",
+      "context": "Home, a quiet line under a provider-quota row when Smart Session's Session Guard isn't protecting that agent. 'Smart Session' is another plugin's name and 'Pause at the limit' its setting's name: keep both as they are."
+    },
+    "home.quota.hintSettings": {
+      "text": "Settings → Plugins → Smart Session → Session Guard",
+      "context": "Home, after the Smart Session line: where its setting is in Paseo's Settings, as Paseo names each step. Smart Session is installed but not protecting this agent."
+    },
+    "home.quota.hintReadme": {
+      "text": "About Smart Session",
+      "context": "Home, a link after the Smart Session line when that plugin isn't installed: opens its page on GitHub."
+    },
     "moves.signOff": {
       "text": "Read",
       "context": "Button. Marks the agent's update or flag read and clears it (the developer read it and has nothing to add). Shown on the composer pill, Home's pane and phone dock, Catch up and the row menu."
@@ -1056,6 +1080,22 @@
     "commands.laterTomorrow": {
       "text": "Follow-up: Later (tomorrow 09:00)",
       "context": "Command palette (⌘K) item that puts the current agent off until tomorrow 09:00."
+    },
+    "prs.stack.merged": {
+      "text": "{{count}} merged",
+      "context": "Pull requests page, a PR's Stack section: the one row that stands for a run of merged PRs in the stack, folded. Pressing it shows them. {{count}} is how many (always 2 or more)."
+    },
+    "prs.stack.hideMerged": {
+      "text": "Hide {{count}} merged",
+      "context": "Pull requests page, a PR's Stack section: the same row once the merged PRs are shown; pressing it folds them back into one row. {{count}} is how many."
+    },
+    "prs.stack.mergedLabel": {
+      "text": "{{count}} merged pull requests, folded. Show them",
+      "context": "Screen-reader name of the folded merged row in a PR's Stack section. {{count}} is how many merged PRs it stands for."
+    },
+    "prs.stack.hideMergedLabel": {
+      "text": "Fold the {{count}} merged pull requests",
+      "context": "Screen-reader name of the merged row in a PR's Stack section while the merged PRs are shown. {{count}} is how many."
     },
     "prs.steady.movedHint": {
       "text": "The list just changed under the pointer. Nothing was done: click again.",

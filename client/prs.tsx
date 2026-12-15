@@ -44,6 +44,7 @@ import { saveReviewersRpc } from "../shared/contracts";
 import type { RowMenuItem } from "../shared/row-menu";
 import type { Workstream } from "../shared/home";
 import { useKept } from "./kept";
+import { useViewChoice } from "./view-choice";
 import { ANCHOR_GAP, ANCHOR_H, AnchorLine, Disc, Facts, PrHeadline, GLYPH_ICON, MONO, PrDetailBody, PaneRerun, SmallButton, toneInk, warnInk, useDescription, type Anchor, type DetailAnchors, type Measured } from "./pr-detail";
 import { subjectOfInbox, type PrSubject } from "../shared/pr-subject";
 import { browserTarget, fallbackShown, FALLBACK_MS, PR_FROM_LINK, prLinkOf, type PrLinkTarget } from "../shared/pr-link";
@@ -56,7 +57,7 @@ import { startEvent, type ReviewEvent } from "../shared/pr-review";
 /** Kept here too for tests that import it from the page (tests/pr-copy-line.test.ts). */
 export { CodeText } from "./pr-detail";
 import {
-  ago, age, batchOf, forgeActs, buildInbox, inboxInputOf, drawnSections, searchInbox, sectionAsks, countLine, mergeState, narrowWord, outcomeButton, outcomeWord, pageColumns, pageOffered, prKey, PREVIEW, railPill, refusedLine,
+  ago, age, batchOf, forgeActs, buildInbox, inboxInputOf, drawnSections, searchInbox, sectionAsks, countLine, mergeState, narrowWord, outcomeButton, outcomeWord, pageColumns, pageOffered, prKey, PREVIEW, railItems, railPill, refusedLine,
   editLink,
   rowLabel, CUSTOM_MAX, SORTS, statusGlyphs, threadsTone, threadsWords, type Action, type BatchKind, type Column, type Glyph, type Inbox, type InboxPr,
   type Outcome, type PageNoun, type PrInboxView, type PrSections, type Row, type Section, type SectionPref, type Tone,
@@ -132,9 +133,9 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
     const d = (globalThis as { document?: { addEventListener(t: string, f: (e: { key: string }) => void): void; removeEventListener(t: string, f: (e: { key: string }) => void): void } }).document;
     d?.addEventListener("keydown", onKey); return () => d?.removeEventListener("keydown", onKey);
   }, [view, deps]);
-  // One repository for List and Stats (invariant 428): kept across the views' screens, a link's own repo first.
-  const [repo, setRepo] = useKept<string | null>("prs:repo", params.repo ?? null);
-  useEffect(() => { if (params.repo) setRepo(params.repo); }, [params.repo]); // eslint-disable-line react-hooks/exhaustive-deps
+  // One repository for List and Stats (invariant 428), saved per developer (invariant 500): a link's own repo shows for
+  // its visit only, and a saved one with no open PRs any more reads as all repositories.
+  const [chosenRepo, setRepo] = useViewChoice<string | null>("prs_repo", null, params.repo, params.n);
   const [statsRepos, setStatsRepos] = useState<{ choices: RepoChoice[]; shown: string | null } | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [open, setOpen] = useState<string | null>(params.item ?? null);
@@ -161,6 +162,7 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   const range = useRef<{ anchor: string; base: string[] } | null>(null);
   const rootRef = useRef<View>(null);
   const v = query.data;
+  const repo = view === "list" && chosenRepo && v && !v.prs.some(p => p.repo === chosenRepo) ? null : chosenRepo;
   // "/" searches the page (invariant 379): every section keeps its matches, in place, and its count follows.
   const [search, setSearch] = useState(""); const [searching, setSearching] = useState(false);
   const searchRef = useRef<import("react-native").TextInput | null>(null);
@@ -974,7 +976,7 @@ function WideRow({ ctx, row, first, grid, section }: { ctx: RowCtx; row: Row; fi
   return <View ref={trigger.ref} collapsable={false} {...hw.props}><Pressable {...rowKeys(row, section)} accessibilityRole="button" accessibilityLabel={rowLabel(row, now)} aria-selected={open === row.key} onPress={e => shiftPress(e) && ctx.extendTo ? ctx.extendTo(row.key) : ctx.openRow(row.key)}
     onLongPress={trigger.onLongPress} delayLongPress={trigger.onLongPress ? 450 : undefined}
     style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: CELL_GAP, paddingLeft: ROW_PAD_L, paddingRight: ROW_PAD_R, minHeight: 48, paddingVertical: 6,
-      borderTopWidth: first ? 0 : 1, borderTopColor: withAlpha(c.border, 0.7), backgroundColor: on ? withAlpha(c.accent, isLight(c) ? 0.07 : 0.12) : open === row.key ? c.surface2 : hw.shown ? c.surface1 : "transparent" })}>
+      borderTopWidth: first ? 0 : 1, borderTopColor: c.border, backgroundColor: on ? withAlpha(c.accent, isLight(c) ? 0.07 : 0.12) : open === row.key ? c.surface2 : hw.shown ? c.surface1 : "transparent" })}>
     {state => <>
       <CursorMark ctx={ctx} row={row} />
       <View style={{ width: LEAD_W }}><Lead ctx={{ ...ctx, selecting: ctx.selecting || hw.shown }} row={row} size={22} /></View>
@@ -1038,7 +1040,7 @@ function NarrowRow({ ctx, row, first, section }: { ctx: RowCtx; row: Row; first:
   return <View ref={trigger.ref} collapsable={false} {...hw.props}><Pressable {...rowKeys(row, section)} accessibilityRole="button" accessibilityLabel={rowLabel(row, ctx.now)} aria-selected={open === row.key} onPress={e => shiftPress(e) && ctx.extendTo ? ctx.extendTo(row.key) : ctx.openRow(row.key)}
     onLongPress={trigger.onLongPress} delayLongPress={trigger.onLongPress ? 450 : undefined}
     style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: compact ? 12 : 10, paddingRight: compact ? 16 : 4, minHeight: compact ? 60 : 50, paddingVertical: compact ? 8 : 6,
-      borderTopWidth: first ? 0 : 1, borderTopColor: withAlpha(c.border, 0.7), backgroundColor: on ? withAlpha(c.accent, isLight(c) ? 0.07 : 0.12) : open === row.key ? c.surface2 : hw.shown ? c.surface1 : "transparent" })}>
+      borderTopWidth: first ? 0 : 1, borderTopColor: c.border, backgroundColor: on ? withAlpha(c.accent, isLight(c) ? 0.07 : 0.12) : open === row.key ? c.surface2 : hw.shown ? c.surface1 : "transparent" })}>
     {state => <>
       <CursorMark ctx={ctx} row={row} />
       <Lead ctx={{ ...ctx, selecting: ctx.selecting || (!compact && hw.shown) }} row={row} size={compact ? 24 : 22} />
@@ -1363,8 +1365,10 @@ function WaitingLine({ theme, compact, waiting }: { theme: Theme; compact: boole
 const RAIL_STACK_BELOW = 560;
 
 function StackRail({ ctx, row, prs, compact, onSwitch }: { ctx: RowCtx; row: Row; prs: InboxPr[]; compact: boolean; onSwitch: (key: string) => void }) {
-  const { theme, now, inbox } = ctx; const c = theme.colors;
-  const top = [...prs].reverse(); // head at the top, base at the bottom by the trunk
+  const { theme, now, inbox } = ctx; const c = theme.colors; const tr = useText();
+  // Head at the top, base at the bottom by the trunk; a run of merged PRs is one row until opened (invariant 488).
+  const [showMerged, setShowMerged] = useState(false);
+  const items = railItems(prs, row.key, showMerged);
   const open = prs.filter(p => p.state === "OPEN");
   const merged = prs.filter(p => p.state === "MERGED").length;
   // Merging the highest PR whose row offers Merge merges the ones under it first (batchPlan); its Merge N is the run
@@ -1383,7 +1387,21 @@ function StackRail({ ctx, row, prs, compact, onSwitch }: { ctx: RowCtx; row: Row
       {highest && <SmallButton theme={theme} compact={compact} title={count === open.length ? `Merge stack · ${count}` : `Merge ${count} of ${open.length}`} icon="GitMerge" kind="secondary" onPress={() => ctx.act("merge", [highest])} />}
       <IconButton theme={theme} compact={compact} icon="Copy" label="Copy stack" tooltip onPress={() => void runAction({ label: "Copy stack", run: () => copyText(stackLines(prs)), success: "Stack copied", failure: "Couldn't copy the stack" })} />
     </View>
-    {top.map((p, i) => {
+    {items.map((item, i) => {
+      if (item.kind === "merged") return <Pressable key="merged" accessibilityRole="button" accessibilityState={{ expanded: item.expanded }}
+        accessibilityLabel={tr(item.expanded ? "prs.stack.hideMergedLabel" : "prs.stack.mergedLabel", { count: item.count })} onPress={() => setShowMerged(v => !v)}
+        style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "stretch", gap: 8, marginHorizontal: 6, paddingHorizontal: 6, minHeight: compact ? 44 : 30, borderRadius: 6, backgroundColor: hovered(state) ? c.surface1 : "transparent" })}>
+        <View style={{ width: 14, alignItems: "center" }}>
+          <View style={{ width: 2, flex: 1, backgroundColor: i === 0 ? "transparent" : c.border }} />
+          <Icon name="Layers" size={12} color={toneInk(c, "merged")} />
+          <View style={{ width: 2, flex: 1, backgroundColor: c.border }} />
+        </View>
+        <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 4 }}>
+          <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: compact ? 14 : 13 }}>{tr(item.expanded ? "prs.stack.hideMerged" : "prs.stack.merged", { count: item.count })}</Text>
+          <Icon name={item.expanded ? "ChevronUp" : "ChevronDown"} size={12} color={c.foregroundMuted} />
+        </View>
+      </Pressable>;
+      const p = item.pr;
       const key = prKey(p); const cur = key === row.key;
       const idx = prs.indexOf(p); const parent = idx > 0 ? prs[idx - 1]! : null;
       const pill = railPill(p, parent);

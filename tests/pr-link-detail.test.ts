@@ -4,9 +4,11 @@
 // request already reads).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { tempDir, trackPersistence } from "./support/store-temp-dir";
+import { tempDir, trackPersistence, fileTempDir } from "./support/store-temp-dir";
 import { checkedApi } from "./support/checked-graphql";
 import { PrInbox, detailQuery, rowNode, type PrInboxDeps } from "../server/pr-inbox";
+/** PrInbox saves under its data dir; never the working directory (invariant 498). */
+const DIR = fileTempDir("pr-link-detail-");
 
 // Invented: a fictional repository, people and words.
 const NOW = Date.parse("2026-05-11T09:00:00Z");
@@ -36,7 +38,7 @@ function pr(state: string) {
 
 function deps(state: string, calls: string[]): PrInboxDeps {
   return {
-    dir: "", now: () => NOW, on: () => true, workspaceOf: async () => null,
+    dir: DIR, now: () => NOW, on: () => true, workspaceOf: async () => null,
     api: { accounts: async () => ["mira-dev"] },
     act: async () => ({ state: "submitted", result: "ok" }),
     repoApi: checkedApi({ graphql: async (_repo: string, query: string) => { calls.push(query); return { data: { repository: { pullRequest: pr(state) } } }; } }),

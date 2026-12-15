@@ -450,17 +450,6 @@ export type BriefEvent =
   /** Every PR the agent's open Review or Action links has ended (askExpired): that ask closes. */
   | { type: "ask_ended"; briefId: string };
 
-/** A bare letter, or an option's label, as the developer's message counts as picking it (§2 Keyboard). */
-export function matchOption(b: Pick<Brief, "decisions">, text: string | null): { decision: BriefDecision; letter: string } | null {
-  const t = (text ?? "").trim().replace(/[.!]$/, "");
-  if (!t) return null;
-  for (const d of b.decisions) {
-    if (d.chosen) continue;
-    const o = d.options.find(o => o.letter === t.toUpperCase() && t.length === 1 || o.label.toLowerCase() === t.toLowerCase());
-    if (o) return { decision: d, letter: o.letter };
-  }
-  return null;
-}
 
 /**
  * One lifecycle step. Returns the brief to store and every version to (re-)append, oldest first.

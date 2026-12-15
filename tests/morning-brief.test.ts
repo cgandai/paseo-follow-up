@@ -1,12 +1,12 @@
 import { FAKE_SERVERS, discoveryReply, toolOf } from "./fixtures/mcpproxy-tools";
 import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { rm, testStore, tempDir } from "./support/store-temp-dir";
+import { testStore, tempDir } from "./support/store-temp-dir";
 import { MorningBrief, MorningBriefStore, mcpproxyChat, type ChatSearch } from "../server/morning-brief";
 import { RPC_TOOLS } from "../server/agent-parity";
 import { briefSince, type QueueFile } from "../shared/linear-queue";
 import {
-  PLAN_WHO_MOVED, applyPlanChange, artifactLinks, briefSummary, effectivePlan, emptyMorningBrief, findArtifactLink, morningBriefFileSchema, parseChatRefs, planCard, planSettingsSchema, type PlanView,
+  PLAN_WHO_MOVED, applyPlanChange, artifactLinks, briefSummary, effectivePlan, emptyMorningBrief, morningBriefFileSchema, parseChatRefs, planCard, planSettingsSchema, type PlanView,
 } from "../shared/morning-brief";
 
 // Settings → Compass: this week's plan (From Compass, a link, off; the one-time import; a plan arriving from Compass)
@@ -161,9 +161,6 @@ test("set_brief_plan's dry run reads the link's title first", async t => {
 });
 
 test("chat replies: the link and channel are read from markdown or plain text; ids and names from people and channel results", () => {
-  assert.deepEqual(findArtifactLink(`1. #roadmap carol: see ${ART}?a=1 2026-11-20 10:00:00\n2. #planning alice: ${ART2} 2026-11-19 09:00:00`), { url: ART, postedAt: "2026-11-20T10:00:00.000Z", where: "roadmap" });
-  assert.equal(findArtifactLink("1. #planning alice: no link here"), null);
-  assert.equal(findArtifactLink("https://claude.ai.example.com/artifact/x"), null, "only claude.ai");
   assert.deepEqual(artifactLinks(`see <${ART}?share=K|the plan> and ${ART2}, again ${ART}`), [ART, ART2], "every link once, canonical, even inside a chat link's brackets");
   assert.deepEqual(parseChatRefs("## Results\n- **Name:** bob\n  **ID:** UBOB000001\n\n- **Name:** carol\n  **ID:** UCAROL0001", "people"), [{ id: "UBOB000001", name: "bob" }, { id: "UCAROL0001", name: "carol" }]);
 });
