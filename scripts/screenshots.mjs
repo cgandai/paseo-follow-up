@@ -19175,7 +19175,8 @@ try {
       await page.getByText("Follow-up: Needs you", { exact: true }).first().waitFor();
       await page.waitForTimeout(400);
     };
-    for (const theme of ["light", "dark"]) await shoot(`sidebar-setup-picture-${theme}`, DESKTOP, theme, async page => {
+    // The picture is for Paseo before 0.21 only (0.21 gets the one click): shot from an older host.
+    if (!paseoAtLeast(paseoVersion, 0, 21)) for (const theme of ["light", "dark"]) await shoot(`sidebar-setup-picture-${theme}`, DESKTOP, theme, async page => {
       await pick(page);
       // The section's heading and its card, whole: the card is the first bordered box around the "View" row.
       const head = await page.getByText("Sidebar view", { exact: true }).first().boundingBox();
@@ -19188,22 +19189,28 @@ try {
       await page.screenshot({ clip, path: join(out, `follow-up-sidebar-setup-${theme}.png`) });
       log(`sidebar-setup: picture ${theme} ${clip.width * 2}x${clip.height * 2} (constant ${SIDEBAR_SETUP_IMAGE.width}x${SIDEBAR_SETUP_IMAGE.height})`);
     }, { scale: 2 });
-    const serve = async page => { for (const theme of ["light", "dark"]) await page.route(SIDEBAR_SETUP_IMAGE[theme], route => route.fulfill({ path: join(out, `follow-up-sidebar-setup-${theme}.png`), contentType: "image/png" })); };
+    const serve = async page => { if (paseoAtLeast(paseoVersion, 0, 21)) return; for (const theme of ["light", "dark"]) await page.route(SIDEBAR_SETUP_IMAGE[theme], route => route.fulfill({ path: join(out, `follow-up-sidebar-setup-${theme}.png`), contentType: "image/png" })); };
     const inSetup = async (page, vp) => {
       await call("follow.set-onboarding", { action: "restart" });
       await call("follow.set-onboarding", { action: "step", step: "sidebar" });
       await openHome(page, { keepDialogs: true });
-      if (vp.width < 768) await page.setViewportSize(vp);
+      if (vp.width !== DESKTOP.width) await page.setViewportSize(vp);
       await page.getByRole("progressbar").first().waitFor();
       await page.getByText("In your sidebar", { exact: true }).filter({ visible: true }).first().waitFor();
     };
-    for (const [device, vp] of [["desktop", DESKTOP], ["phone", PHONE]]) for (const theme of ["light", "dark"]) {
+    // Paseo 0.21+ (client.sidebarView, invariant 801): one click, Use Follow-up's view, in place of the picture.
+    const oneClick = paseoAtLeast(paseoVersion, 0, 21);
+    for (const [device, vp] of [["desktop", DESKTOP], ["2560", { width: 2560, height: 1440 }], ["phone", PHONE]]) for (const theme of ["light", "dark"]) {
+      if (device === "2560" && !oneClick) continue;
       await shoot(`sidebar-setup-${device}-${theme}`, vp, theme, async page => {
         await serve(page);
         await inSetup(page, vp);
         const group = page.getByText(GROUP, { exact: true }).filter({ visible: true }).first();
         await group.waitFor({ timeout: 30000 });
-        await page.getByText("Only Paseo can switch it", { exact: false }).filter({ visible: true }).first().waitFor();
+        if (oneClick) {
+          await page.getByTestId("sidebar-setup-use-view").filter({ visible: true }).first().waitFor();
+          if (await page.getByText("Only Paseo can switch it", { exact: false }).filter({ visible: true }).count()) throw new Error("sidebar-setup: the picture's words beside the one click");
+        } else await page.getByText("Only Paseo can switch it", { exact: false }).filter({ visible: true }).first().waitFor();
         await page.waitForTimeout(800);
         await group.evaluate(el => el.scrollIntoView({ block: "center" }));
         await page.waitForTimeout(300);
@@ -19211,15 +19218,17 @@ try {
         if (overflow > 0) throw new Error(`sidebar-setup: ${device} ${theme} scrolls sideways by ${overflow}px`);
       });
     }
-    // Follow-up as the sidebar: the group is gone.
+    // Follow-up as the sidebar: the group is gone. On 0.21+ the one click does it; before, Paseo's own picker.
     await shoot("sidebar-setup-chosen-desktop-light", DESKTOP, "light", async page => {
       await serve(page);
-      await pick(page);
+      if (!oneClick) await pick(page);
       await inSetup(page, DESKTOP);
+      if (oneClick) await page.getByTestId("sidebar-setup-use-view").filter({ visible: true }).first().click();
       await page.getByTestId("plugin-sidebar-view").first().waitFor({ timeout: 60000 });
       await page.getByText("In your sidebar", { exact: true }).filter({ visible: true }).first().waitFor({ timeout: 30000 });
+      await page.getByText(GROUP, { exact: true }).filter({ visible: true }).first().waitFor({ state: "hidden", timeout: 10000 }).catch(() => {});
       if (await page.getByText(GROUP, { exact: true }).filter({ visible: true }).count()) throw new Error("sidebar-setup: the group shows while Follow-up is the sidebar");
-      log("sidebar-setup: hidden while Follow-up is the sidebar");
+      log(`sidebar-setup: hidden while Follow-up is the sidebar${oneClick ? " (after Use Follow-up's view)" : ""}`);
     });
     await call("follow.set-onboarding", { action: "restart" });
   }

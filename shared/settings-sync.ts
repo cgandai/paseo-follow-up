@@ -46,6 +46,8 @@ export const SETTING_SCOPE = {
     enable_compass: "yours", enable_prs: "yours", enable_prs_sidebar_row: "yours", prs_files_view: "yours", open_workspace_on: "yours",
     header_button_opens: "yours", enable_dock_beside_chat: "yours", enable_cards: "yours", enable_chat_questions: "yours",
     enable_summaries: "yours", enable_chat_cards: "yours", enable_workspace_view_beta: "yours", language: "yours",
+    // An agent's use_sidebar_view (invariant 801): a one-time request each open client acts on, not a preference.
+    sidebar_view_request: "record",
   },
   /** Paseo host settings document `questions` (shared/questions.ts). */
   questions: { mode: "yours" },
