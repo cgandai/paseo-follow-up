@@ -70,6 +70,7 @@ const COPY_ON_ACCESS: Record<string, Collected> = {
 const EXEMPT: Record<string, string> = {
   "server/github-usage.ts": "GitHub request counts (invariant 439): rows appended per minute, pruned to 24 h, saved whole at most once a minute by a debounced timer; no mutation copies a collection",
   "server/job-runs.ts": "the job register (invariant 440): one small record per background job (about ten), saved whole at most once a minute by a debounced timer, like github-usage.json; no mutation copies a collection",
+  "server/session-capabilities.ts": "what the last session on each provider said it takes (invariant 484): one small record per provider (a handful), written only when a provider's answer changes (an unchanged answer writes nothing), one write at a time; no mutation copies a collection",
   "server/report-local.ts": "a report delivered to a workspace (invariant 470): one Markdown file per task, written once and appended per occurrence; no collection in memory to copy",
   "server/report-issue/session.ts": "the kit's default reports file store (vendored from paseo-plugin-kit), which Follow-up never builds: server/report-send.ts passes its own JsonFileStore for reports.json",
   "server/replied-open.ts": "the turn-end note (invariant 280): a few ids for one agent, written only when the developer's free text leaves a linked question open, deleted once none is",

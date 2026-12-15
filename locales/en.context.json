@@ -253,6 +253,38 @@
       "text": "you",
       "context": "Stands for the developer in a list of reviewers in a status icon's tooltip (\"Review: approved by you and Dana\")."
     },
+    "prs.rerun.label": {
+      "text": "Rerun failed checks",
+      "context": "Button and menu item: run a PR's failed CI checks again."
+    },
+    "prs.rerun.running": {
+      "text": "Rerunning…",
+      "context": "The same button while the request is going out."
+    },
+    "prs.rerun.done": {
+      "text": "Checks rerunning",
+      "context": "Shown in place of the button once the checks were asked to run again."
+    },
+    "prs.rerun.onPr": {
+      "text": "Rerun failed checks on {{pr}}",
+      "context": "Screen-reader label of the button. {{pr}} is the PR's reference, e.g. \"#12\"."
+    },
+    "prs.checks.optionalTag": {
+      "text": " · optional",
+      "context": "After a failing check's name in a PR's Checks list: the check isn't required to merge. Keep the leading space and dot."
+    },
+    "prs.checks.inRepairs": {
+      "text": "In repairs",
+      "context": "Shown in place of the Add to repairs button once the failing check is in the next message to the main agent."
+    },
+    "prs.checks.addToRepairs": {
+      "text": "Add to repairs",
+      "context": "Button beside a failing optional check: adds it to the repairs the main agent is asked to make."
+    },
+    "prs.checks.addToRepairsLabel": {
+      "text": "Add {{check}} to the repairs for {{pr}}",
+      "context": "Screen-reader label of that button. {{check}} is the check's name, {{pr}} the PR's reference, e.g. \"#12\"."
+    },
     "settings.questions.agentsAskDecisionsTheyCanTMake": {
       "text": "Agents ask decisions they can't make themselves in Follow-up, with lettered options and a recommendation. The mode tells the agent what to do until you answer, and applies to questions asked from now on. Big questions, ones that would reach outside this computer or that most of the work depends on, always wait.",
       "context": "Settings → Agents → With your agents. Help popover paragraph explaining the question modes and when an agent must wait for an answer."
@@ -1592,6 +1624,18 @@
     "settings.language.sameAsPaseoNow": {
       "text": "Same as Paseo ({{language}})",
       "context": "The same choice when the app's language is known. {{language}} is that language in its own name, e.g. \"Français\"."
+    },
+    "settings.toolPolicy.all": {
+      "text": "Paseo's tool settings for {{provider}} turn plugin tools off, so agents on {{provider}} get none of Follow-up's tools (needs_you, Wait and the action tools). Turn Paseo tools on for {{provider}} in Paseo's provider settings to use them there.",
+      "context": "Settings → Agents note under the helper rows when Paseo gives a provider's agents no plugin tools. {{provider}} is a provider's name (\"Codex\"); needs_you and Wait are names, keep them."
+    },
+    "settings.toolPolicy.one": {
+      "text": "Paseo's tool policy for {{provider}} blocks a Follow-up tool: {{tools}}, so agents on {{provider}} can't call it. Allow it in Paseo's provider settings for {{provider}}.",
+      "context": "Settings → Agents note when the developer's Paseo tool policy blocks one of Follow-up's tools for a provider. {{tools}} is the tool's name (follow_needs_you), keep it as is."
+    },
+    "settings.toolPolicy.many": {
+      "text": "Paseo's tool policy for {{provider}} blocks {{count}} Follow-up tools: {{tools}}, so agents on {{provider}} can't call them. Allow them in Paseo's provider settings for {{provider}}.",
+      "context": "The same note for several tools. {{tools}} is a comma-separated list of tool names, keep them as is."
     }
   }
 }

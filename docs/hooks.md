@@ -116,7 +116,15 @@ provider id of its own.
   hook alone adds on Claude. Paseo passes it to OpenCode, Pi and plugin providers. ACP agents don't take a plugin's
   system prompt yet, so the same text is a tool, `follow_session_instructions` (`instructionsTool`), whose description
   tells the agent to read it first and after compaction; no `FOLLOW_UP_SYSTEM_PROMPT` claim. Which providers are ACP
-  comes from Paseo's config (`isAcp`): a built-in ACP id, or any provider whose `extends` chain reaches one.
+  comes from Paseo's config (`isAcp`): a built-in ACP id, or any provider whose `extends` chain reaches one. On Paseo
+  0.21+ the session says itself (`request.capabilities`, `openCapabilities`): `appendSystemPrompt` picks the system
+  prompt or the tool, and a session with no plugin tools (or with the tool blocked) gets the text in its first
+  turn-end message; the config and the list are only the fallback for an older host (invariant 484). The result never
+  carries `capabilities` (`withoutCapabilities`): Paseo fails the hook on a changed one.
+- **Tool policies** (Paseo 0.21+, `capabilities.tools` and `disabledTools`): Follow-up's own tools the developer's Paseo
+  tool policy blocks on a session are named to the agent (`blockedToolsInstruction`, in its system prompt or the
+  instructions tool) and to the developer in Settings → Agents' notes and `agent_settings`' `notes`
+  (`blockedToolsNote`, from the last session on each provider, `server/session-capabilities.ts`).
 - **A custom provider** (`agents.providers.<id>` with `extends`) gets what the built-in provider its chain reaches gets
   (`baseProvider`, invariant 396): one extending `claude` has the hook and the Stop hook's turn-end checks, never a
   second chat message, and runs read-only jobs with its own command and env. One whose env sets another
