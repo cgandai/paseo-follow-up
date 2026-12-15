@@ -352,10 +352,11 @@ the time zone (blank: automatic) and the workdays (the zone's usual week until c
 
 Every source the brief reads is found by the tools its server offers, never by a server's name
 (`nothing-built-in-about-a-workplace`; `shared/brief-sources.ts`, `server/source-tools.ts`, `server/brief-sources.ts`).
-The servers come from one of two hosts behind `SourceDirectory` (`sources-need-no-proxy`, invariant 321):
+The servers come from one of three hosts behind `SourceDirectory` (`sources-need-no-proxy`, invariant 321):
 
 | Host | When | Servers and health | Tools | Reads |
 | --- | --- | --- | --- | --- |
+| MCP endpoint (`server/http-mcp.ts`, `shared/http-mcp.ts`) | the developer set one ([below](#the-mcp-endpoint)); tried first, and when it fails the rows below serve, its error on the health line | the servers its listing names (`<server>__<tool>` on an aggregating endpoint, else one source, `endpoint`), each connected | `tools/list` (every page), `readOnlyHint: false` and write shapes dropped | `tools/call` in the worker, no process per read |
 | mcpproxy | it is on PATH (it wins; installed but down is its error) | `mcpproxy upstream list -o json` | `mcpproxy tools list --risk read -o json` | `mcpproxy call tool-read` |
 | Agent reader (`server/source-hosts.ts`, `shared/source-hosts.ts`) | no mcpproxy | `claude mcp list` (the claude.ai connectors included) and `codex mcp list --json`, with the CLI's health; a Codex-only server is listed, not read | one guarded fast-model turn per new server (`source-list`): ToolSearch loads its tools by exact name and the reply describes them; only names ToolSearch itself returned are kept, write shapes dropped; kept in `source-tools.json` | one guarded turn per round (`source-read`): reads asked within `ROUND_GATHER_MS` (300 ms) of each other gather into one turn (`a-morning-is-one-read`, invariant 324), each call's result the event stream's `tool_use_result` for that planned call with its exact arguments, never the model's words; a background read of the same call reuses it for 3 h |
 
@@ -368,6 +369,30 @@ turned on, and the morning's background check lists only those. Viewing never sp
 CLIs' lists, so a server no turn has looked at shows as found, with the CLI's health and a switch; turning it on lists
 it, and Check sources again lists the rest. Measured 2026-12-08 (Claude Code 2.1, Haiku): a listing turn of two servers (39 tools) ~40 s and ~2 cents; `claude
 mcp list` ~8 s for 23 servers.
+
+### The MCP endpoint
+
+One Streamable HTTP MCP endpoint the developer sets in Settings → Sources → Connections (the MCP endpoint fold), or an
+agent with `set_compass` `inputs.endpoint` (`set_brief_sources` `endpoint`): `{ url, keyFile, header }`, kept as
+`morning-brief.json`'s `sources.endpoint`. `keyFile` is an absolute path to a regular file (no link) owned by the user
+Paseo runs as and readable by its owner only (mode 0600 or 0400) holding the key on one line; it is read when a session
+opens, kept in the worker's memory only, and never stored elsewhere, logged or shown. `header` (default
+`Authorization`, which sends `Bearer <key>`; any other header sends the key as it is, like mcpproxy's `X-API-Key`). An
+`http://` URL must be on this machine (127.0.0.1, localhost, ::1); another host needs `https://`. Saving checks the
+URL and the key file first, then asks the host again, so reads move to the endpoint (or off it) at once.
+
+`SourceDirectory` asks the endpoint first on every discovery (`LIST_TIMEOUT_MS`, 10 s). When it fails (nothing
+listening, a timeout, a refused key), the usual order runs (mcpproxy, then the agent reader) and source health says
+why: `hosts.endpointError`, "Couldn't read through the MCP endpoint, so sources are read the usual way: <reason>."
+(`endpointError`), never the key or any data. A read whose endpoint went away since the discovery
+(`EndpointUnreachable`: not a tool's own error) records the same line, asks the host again and reads once on whichever
+host now serves. One session serves every request; a session the endpoint forgot (404) or a key that changed (401)
+opens a new one once. Not set: today's order, unchanged.
+
+Source health shows which host served: each row's `via` (`http`, `mcpproxy`, `claude`, `codex`), and the view's
+`hosts` (`brief_sources`): `served`, `reads` per host since the worker started (counts only), the endpoint setting and
+its last error. The Connections fold says "Reads go through the endpoint · N reads since Follow-up started", or the
+error.
 
 **Discovery:** the host's tool list (every read-only tool: its server, name, description and input schema) and its
 server list (each server's own state). The tool list is read the first time any reader

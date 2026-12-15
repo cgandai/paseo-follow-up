@@ -6,6 +6,7 @@ import { isWriteShaped } from "../shared/source-hosts";
 import { shapeArgs, ToolArgsError } from "../shared/tool-args";
 import type { UsageTrigger } from "../shared/usage-record";
 import type { AgentReader, ListScope } from "./source-hosts";
+import { EndpointUnreachable, type HttpMcpHost } from "./http-mcp";
 
 /**
  * Which server holds which source, found by the tools it exposes (shared/brief-sources.ts's recipes), never by its
@@ -14,11 +15,14 @@ import type { AgentReader, ListScope } from "./source-hosts";
  * this for its tool and reads through it, only with a read tool, never one whose name has a write shape
  * (sources-are-read-only).
  *
- * Two hosts behind one seam (sources-need-no-proxy): **mcpproxy** when it is installed (it wins: `mcpproxy call
- * tool-read` with a tool it lists as read-only), else the **agent reader** (server/source-hosts.ts: the servers the
- * developer's own Claude Code and Codex list, read through one guarded turn per call). Which one serves is decided by
- * each discovery: mcpproxy missing from PATH (ENOENT) hands it to the agent reader; mcpproxy installed but down is
- * mcpproxy's error, as before, so nothing is read twice.
+ * Three hosts behind one seam (sources-need-no-proxy): the **MCP endpoint** when the developer set one (server/http-mcp.ts:
+ * a Streamable HTTP MCP endpoint read in the worker; it is tried first, and when it fails the order below runs, its
+ * error kept for the health line), then **mcpproxy** when it is installed (`mcpproxy call tool-read` with a tool it
+ * lists as read-only), else the **agent reader** (server/source-hosts.ts: the servers the developer's own Claude Code
+ * and Codex list, read through one guarded turn per call). Which one serves is decided by each discovery: mcpproxy
+ * missing from PATH (ENOENT) hands it to the agent reader; mcpproxy installed but down is mcpproxy's error, as before,
+ * so nothing is read twice. Reads go to the host that served the discovery, and each host's reads are counted
+ * (`hostStats`), so source health can show which one served them.
  *
  * Discovery is one `mcpproxy tools list --risk read` call (or the agent reader's lists), made the first time a reader needs a tool and again when
  * asked (Settings → Morning brief opening, Check sources again, the morning run): never on its own timer. It heals
@@ -48,7 +52,10 @@ export class NoSourceError extends Error {
 }
 
 /** The host that served a discovery. */
-export type HostKind = "mcpproxy" | "agent";
+export type HostKind = "http" | "mcpproxy" | "agent";
+export const HOST_KINDS: readonly HostKind[] = ["http", "mcpproxy", "agent"];
+/** Which host served the last discovery, the reads each host served since the worker started (counts, no data), and the endpoint's last error. */
+export type HostStats = { served: HostKind | null; reads: Record<HostKind, number>; endpointError: string | null };
 const missingCommand = (e: unknown) => (e as { code?: unknown })?.code === "ENOENT";
 
 export type Discovery = { at: number; tools: ReadTool[]; matched: Matched[]; host: HostKind };
@@ -69,10 +76,17 @@ export class SourceDirectory {
   /** Discovery calls made, for tests and the scale check. */
   discoveries = 0;
   private agent: AgentReader | null = null;
+  private http: HttpMcpHost | null = null;
+  private reads: Record<HostKind, number> = { http: 0, mcpproxy: 0, agent: 0 };
+  private endpointError: string | null = null;
   constructor(private run: Run = liveRun, private now: () => number = Date.now) {}
 
   /** The agent reader that serves a host without mcpproxy (the worker sets it once; tests may leave it unset). */
   useAgent(reader: AgentReader | null): void { this.agent = reader; }
+  /** The MCP endpoint host (the worker sets it once; it serves only while an endpoint is set). */
+  useHttp(host: HttpMcpHost | null): void { this.http = host; }
+  /** Which host served, and each host's read count: source health's "read through" line. */
+  hostStats(): HostStats { return { served: this.host(), reads: { ...this.reads }, endpointError: this.endpointError }; }
   /** What served the last discovery (null before the first). */
   host(): HostKind | null { return this.found?.host ?? null; }
 
@@ -96,13 +110,19 @@ export class SourceDirectory {
     return this.pending ??= (async () => {
       this.discoveries++;
       try {
-        let tools: ReadTool[]; let host: HostKind = "mcpproxy";
-        try { tools = parseReadTools(await this.run("mcpproxy", ["tools", "list", "--risk", "read", "-o", "json", "--log-level=error"], 30_000)); }
+        let tools: ReadTool[] | null = null; let host: HostKind = "mcpproxy";
+        // The MCP endpoint, when one is set, is asked first; when it fails, today's order runs and its error is kept.
+        if (this.http && await this.http.endpoint()) {
+          try { tools = await this.http.tools(); host = "http"; this.endpointError = null; }
+          catch (e) { this.endpointError = endpointError(e); }
+        } else this.endpointError = null;
+        if (!tools) try { tools = parseReadTools(await this.run("mcpproxy", ["tools", "list", "--risk", "read", "-o", "json", "--log-level=error"], 30_000)); }
         catch (e) {
           if (!this.agent || !missingCommand(e)) throw e;
           host = "agent";
           tools = await this.agent.tools({ fresh: !!fresh, list });
         }
+        if (!tools) throw new Error("No host listed any tools.");
         this.found = { at: this.now(), tools, matched: matchServers(tools), host };
         this.failed = null;
         return this.found;
@@ -115,6 +135,11 @@ export class SourceDirectory {
 
   /** Each server's own state, for the Sources card's health: `mcpproxy upstream list`, else the agent CLIs' lists. */
   async upstreams(fresh = false): Promise<Upstream[]> {
+    // The MCP endpoint's servers are the ones its listing named, each connected (the endpoint answered for them).
+    if (this.http && await this.http.endpoint()) {
+      const d = this.found?.host === "http" && !fresh ? this.found : await this.discover().catch(() => null);
+      if (d?.host === "http") return endpointUpstreams(d.tools);
+    }
     try { return parseUpstreams(await this.run("mcpproxy", ["upstream", "list", "-o", "json", "--log-level=error"], 30_000)).map(u => ({ ...u, host: "mcpproxy" as const })); }
     catch (e) { if (!this.agent || !missingCommand(e)) throw e; return this.agent.upstreams(fresh); }
   }
@@ -158,11 +183,28 @@ export class SourceDirectory {
     const at = tool.indexOf(":");
     // A name with a write shape is refused on every host, even when a recipe names it (sources-are-read-only).
     if (isWriteShaped(tool.slice(at + 1))) throw new Error(`${tool.slice(at + 1)} changes things, so Follow-up never calls it.`);
-    if (this.found?.host === "agent" && this.agent) return this.agent.read(tool.slice(0, at), tool.slice(at + 1), json, opts);
+    if (this.found?.host === "http" && this.http) {
+      let text: string;
+      try { text = await this.http.call(tool.slice(0, at), tool.slice(at + 1), json, opts.timeoutMs); }
+      catch (e) {
+        if (!(e instanceof EndpointUnreachable)) throw httpFailure(e, opts.timeoutMs);
+        // The endpoint went away since discovery: say so, ask again (the usual hosts serve if it's still down), and
+        // read there once.
+        this.endpointError = endpointError(e.reason);
+        const d = await this.discover("always").catch(() => null);
+        if (d && d.host !== "http") return this.read(tool, json, opts);
+        throw httpFailure(e.reason, opts.timeoutMs);
+      }
+      this.reads.http++;
+      return text;
+    }
+    if (this.found?.host === "agent" && this.agent) { const text = await this.agent.read(tool.slice(0, at), tool.slice(at + 1), json, opts); this.reads.agent++; return text; }
     let stdout: string;
     try { stdout = await this.run("mcpproxy", ["call", "tool-read", `--tool-name=${tool}`, `--json_args=${JSON.stringify(json)}`, `--reason=Follow-up: ${opts.reason}`, "--log-level=error", "-o", "json"], opts.timeoutMs); }
     catch (e) { throw readFailure(e, opts.timeoutMs); }
-    return mcpproxyText(stdout);
+    const text = mcpproxyText(stdout);
+    this.reads.mcpproxy++;
+    return text;
   }
 
   /**
@@ -203,6 +245,36 @@ export function readFailure(e: unknown, timeoutMs: number): Error {
   const stderr = typeof err.stderr === "string" ? firstLine(err.stderr) : "";
   const reason = (stderr || firstLine(message) || "The read failed.").replace(/^(error|Error):\s*/, "");
   return new SourceReadError(reason.slice(0, 200), detail);
+}
+
+/** One line for an error; a refused or unreachable endpoint says so instead of fetch's "fetch failed". */
+const oneLine = (e: unknown) => {
+  const code = (e as { cause?: { code?: unknown } })?.cause?.code;
+  if (code === "ECONNREFUSED" || code === "ENOTFOUND" || code === "EHOSTUNREACH" || code === "ECONNRESET") return `Nothing answered at the endpoint (${code}).`;
+  return String((e as Error)?.message ?? e).split("\n")[0].replace(/\s+/g, " ").slice(0, 200);
+};
+
+/** Source health's line for an endpoint that couldn't serve: plain words and the reason (never the key or any data). */
+export function endpointError(e: unknown): string {
+  const name = (e as { name?: string })?.name;
+  const reason = name === "TimeoutError" || name === "AbortError" ? "it didn't answer in time" : oneLine(e).replace(/\.$/, "");
+  return `Couldn't read through the MCP endpoint, so sources are read the usual way: ${reason}.`;
+}
+
+/** The MCP endpoint's servers as the Sources card's health reads them: named by its listing, connected. */
+export function endpointUpstreams(tools: readonly ReadTool[]): Upstream[] {
+  const counts = new Map<string, number>();
+  for (const t of tools) counts.set(t.server, (counts.get(t.server) ?? 0) + 1);
+  return [...counts].map(([name, n]) => ({ name, host: "http" as const, enabled: true, connected: true, authenticated: true, oauth: false, quarantined: false, action: null, summary: null, tools: n, listed: true }));
+}
+
+/** Why an endpoint read failed, in plain words (a timeout as the CLI host words it). */
+export function httpFailure(e: unknown, timeoutMs: number): Error {
+  if (e instanceof ToolArgsError || e instanceof SourceReadError) return e;
+  const err = e as { name?: string; message?: string };
+  if (err?.name === "TimeoutError" || err?.name === "AbortError") return new SourceReadError(`It didn't answer within ${Math.round(timeoutMs / 1000)} s.`, null);
+  const message = oneLine(e) || "The read failed.";
+  return new SourceReadError(message, message);
 }
 
 /** One directory per `run` (the live one is shared by every reader in the worker, so discovery happens once). */

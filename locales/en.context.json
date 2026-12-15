@@ -973,6 +973,50 @@
       "text": "Couldn't read Follow-up: {{error}}",
       "context": "Error line in the pill's popover when Follow-up's data couldn't be read. {{error}} is the error's text."
     },
+    "compass.endpoint.title": {
+      "text": "MCP endpoint",
+      "context": "Fold title in Settings → Sources → Connections for one MCP server address Follow-up reads its sources from first. Keep MCP as is."
+    },
+    "compass.endpoint.off": {
+      "text": "Not set. Sources are read through your MCP servers as usual.",
+      "context": "Line under the MCP endpoint fold when no endpoint is set."
+    },
+    "compass.endpoint.readsThrough_one": {
+      "text": "Reads go through the endpoint · {{count}} read since Follow-up started",
+      "context": "Line when the MCP endpoint served the sources; count is how many reads went through it."
+    },
+    "compass.endpoint.readsThrough_other": {
+      "text": "Reads go through the endpoint · {{count}} reads since Follow-up started",
+      "context": "Plural of the line when the MCP endpoint served the sources."
+    },
+    "compass.endpoint.url": {
+      "text": "Endpoint URL",
+      "context": "Label of the field for the MCP endpoint's address, like http://127.0.0.1:8080/mcp."
+    },
+    "compass.endpoint.keyFile": {
+      "text": "Key file",
+      "context": "Label of the field for the path of a file that holds the endpoint's key. The key itself is never typed here."
+    },
+    "compass.endpoint.keyFileHint": {
+      "text": "A file only you can read (chmod 600) holding the key. Follow-up reads it when it connects and never stores or shows the key.",
+      "context": "Hint under the Key file field."
+    },
+    "compass.endpoint.header": {
+      "text": "Key header",
+      "context": "Label of the field for the HTTP header the key is sent in, like Authorization or X-API-Key."
+    },
+    "compass.endpoint.headerHint": {
+      "text": "Authorization sends Bearer and the key; any other header sends the key as it is.",
+      "context": "Hint under the Key header field."
+    },
+    "compass.endpoint.save": {
+      "text": "Save and check",
+      "context": "Button that saves the MCP endpoint and asks it for its tools at once."
+    },
+    "compass.endpoint.stop": {
+      "text": "Stop using it",
+      "context": "Button that removes the MCP endpoint setting; sources are then read the usual way."
+    },
     "home.assistant.onHost": {
       "text": "on {{host}}",
       "context": "The Assistant panel's header, beside the title \"Assistant\", with Follow-up on two hosts or more. {{host}} is the name of the host the one Assistant runs on (for example \"dev-box\"); the model it runs on follows after a dot."

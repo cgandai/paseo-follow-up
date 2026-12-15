@@ -13443,6 +13443,18 @@ async function morningBriefShots({ shoot, call, home }) {
   await seedRead(A1, "Week of Mar 2", 18);
   await setSources({ compass: true, linear: true, mail: true, upstreams: { calendar: { connected: false, authenticated: false, oauth: {} } } });
   await states("sources-failing", async page => { await sourcesReady(page); await page.getByText("mcpproxy couldn't run the chat search.").first().waitFor(); await inputs(page); }, { top: true });
+  // The MCP endpoint fold, open, with an endpoint that doesn't answer: its plain-words error over the fields (the
+  // usual host still serves the rows). The key file is a throwaway 0600 file holding an invented key.
+  const endpointKey = join(home, "endpoint-key");
+  await fs.writeFile(endpointKey, "acme-shots-key\n", { mode: 0o600 });
+  await call("follow.set-brief-sources", { endpoint: { url: "http://127.0.0.1:9/mcp", keyFile: endpointKey, header: "X-API-Key" } });
+  await states("sources-endpoint", async page => {
+    await sourcesReady(page);
+    await page.getByText(/Couldn.t read through the MCP endpoint/).first().waitFor({ timeout: 30_000 });
+    await page.getByText("MCP endpoint", { exact: true }).first().click();
+    await page.getByText("Key header", { exact: true }).first().evaluate(e => e.scrollIntoView({ block: "center" }));
+  }, { top: true });
+  await call("follow.set-brief-sources", { endpoint: null });
   // A source in error links to its history on Follow-up activity (History →).
   for (const [theme, vp] of [["light", DESKTOP], ["dark", PHONE]]) {
     const key = `act-link-source-history-${vp.width < 768 ? "phone" : "desktop"}-${theme}`;

@@ -6,6 +6,8 @@ import { clockFor, isWorkday, zoned } from "../shared/linear-queue";
 import type { MorningBriefStore } from "./morning-brief";
 import { LIST_RANK, type SourceDirectory } from "./source-tools";
 import type { ListScope } from "./source-hosts";
+import { readKeyFile } from "./http-mcp";
+import { mcpEndpointProblem, type McpEndpoint } from "../shared/http-mcp";
 
 /** The ranker's sources as the Sources card names them. */
 const RANK_TO_RECIPE = { slack: "chat", calendar: "calendar", mail: "mail" } as const;
@@ -118,7 +120,9 @@ export class BriefSources {
     if (opts.check || (!this.upstreamList && !this.lastError)) void this.check();
     const sources = await this.rows();
     const file = await this.d.store.read();
-    return { sources, host: this.d.tools.host(), checkedAt: file.sources.checkedAt, error: this.lastError, line: sourcesLine(sources), checking: !!this.checking, retrying: [...this.retrying], previewing: [...this.previewing] };
+    const stats = this.d.tools.hostStats();
+    const hosts = { served: stats.served, reads: stats.reads, endpoint: file.sources.endpoint ?? null, endpointError: file.sources.endpoint ? stats.endpointError : null };
+    return { sources, host: this.d.tools.host(), hosts, checkedAt: file.sources.checkedAt, error: this.lastError, line: sourcesLine(sources), checking: !!this.checking, retrying: [...this.retrying], previewing: [...this.previewing] };
   }
 
   /** Whether a recipe's source is on, and which of its servers the brief may read (the ranker's and the finder's gate). */
@@ -137,6 +141,7 @@ export class BriefSources {
   /** Turn sources on or off, Retry one, or check again. Unknown ids, Paseo and sources with no recipe are refused. */
   /** Turn sources on or off (at once), Retry one or check again (after the reply: the view says they're running). */
   async set(change: SourcesChange): Promise<SourcesView> {
+    if (change.endpoint !== undefined) await this.setEndpoint(change.endpoint);
     const rows = await this.rows();
     const next = applySourcesChange((await this.d.store.read()).sources.on, rows, change, this.now());
     if (!next.ok) throw new Error(next.error);
@@ -156,6 +161,20 @@ export class BriefSources {
     }
     this.d.onChange?.();
     return this.view();
+  }
+
+  /**
+   * The MCP endpoint: checked before it is kept (a URL Follow-up may send a key to, a key file only its owner can read;
+   * the key is read to check it and not kept), then the host is asked again so reads move to it, or off it, at once.
+   */
+  private async setEndpoint(endpoint: McpEndpoint | null): Promise<void> {
+    if (endpoint) {
+      const problem = mcpEndpointProblem(endpoint);
+      if (problem) throw new Error(problem);
+      await readKeyFile(endpoint.keyFile);
+    }
+    await this.d.store.mutate(f => { f.sources.endpoint = endpoint; });
+    void this.check();
   }
 
   /** Settle: a running check and Retries (tests and the agent tool's caller that wants the outcome). */
