@@ -38,7 +38,7 @@ import { Modal } from "@getpaseo/plugin/client/ui";
 import { DialogFrame } from "./dialog-frame";
 import { dismissToast, pushToast, runAction, updateToast } from "./toast-store";
 import { ToastHost } from "./toasts";
-import { UNDO_MS, UNDO_WAIT_MS, batchResults, undoFlow, type BatchResult } from "../shared/pr-undo";
+import { UNDO_MS, UNDO_WAIT_MS, batchResults, queuedOutcomes, undoFlow, type BatchResult } from "../shared/pr-undo";
 import { openNew } from "./new";
 import { reviewerSettingsKey } from "./reviewers";
 import { setReviewerConfig } from "../shared/reviewers";
@@ -222,6 +222,10 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
       // Queued: the reply came before GitHub's answers. The rows keep "running" until the outcomes settle the batch.
       if (r.batch && r.results.some(x => x.state === "running")) {
         queued.current.set(r.batch, { keys: r.results.map(x => x.key), done: results => { undo?.settle(results); clear(); } });
+        // The reply's "running" goes into the page's read at once: a read started before the batch, or a local edit
+        // of the read (markSeen, sections), would otherwise lack it and settle the batch as unconfirmed.
+        await cache.cancelQueries({ queryKey: PRS_KEY });
+        cache.setQueryData<PrInboxView>(PRS_KEY, old => old && { ...old, outcomes: { ...old.outcomes, ...queuedOutcomes(r.batch!, action, r.results) } });
         await cache.invalidateQueries({ queryKey: PRS_KEY });
         return;
       }

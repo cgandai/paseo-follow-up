@@ -565,7 +565,9 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   (`batch`), the writes run after the reply, one batch after another (`PrInbox.batches`), and each outcome keeps whom an
   add asked (`reviewers`). The page reads again every 1.5 s while any outcome runs (`prsRefetchMs`) and settles the batch,
   its rows and its Undo toast, from those outcomes (`batchResults`, `shared/pr-undo.ts`), never from a reply that waited
-  on GitHub. An agent's `pr_batch` passes no `ack` and still waits for the answers. 2026-12-15: under load, Add reviewers to
+  on GitHub. The reply's `running` goes into the page's read at once (`queuedOutcomes`), a running outcome doesn't expire,
+  and the worker's stop closes the queue (`PrInbox.close`): PRs that didn't start read failed (`STOPPED_BEFORE`). An
+  agent's `pr_batch` passes no `ack` and still waits for the answers. 2026-12-15: under load, Add reviewers to
   all 8 at ~3.5 s per PR ran past the plugin RPC timeout, and every row read "Not requested: Plugin RPC timed out" while
   the worker asked them all.
 - **Undo** (invariant 372; `shared/pr-undo.ts`): after Auto-merge, Turn off auto-merge, Ready for review, Mark as draft,

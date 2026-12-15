@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { emptyReviewerConfig, reviewerConfig, setReviewerConfig } from "../shared/reviewers";
 import { tempDir, trackPersistence } from "./support/store-temp-dir";
 import { checkedApi } from "./support/checked-graphql";
-import { batchResults, undoToast } from "../shared/pr-undo";
-import { PrInbox, type PrInboxDeps } from "../server/pr-inbox";
+import { batchResults, queuedOutcomes, undoToast } from "../shared/pr-undo";
+import { PrInbox, STOPPED_BEFORE, type PrInboxDeps } from "../server/pr-inbox";
 import { NOW } from "./support/inbox-pr";
 import { until } from "./support/until";
 
@@ -98,4 +98,50 @@ test("a-page-batch-replies-once-queued: every client call of follow.pr-batch ask
     }
   }
   assert.ok(calls > 0, "found the page's batch call");
+});
+
+const withReviewers = (t: { after(f: () => void): void }) => {
+  const before = reviewerConfig(); t.after(() => setReviewerConfig(before));
+  setReviewerConfig({ ...emptyReviewerConfig(), repos: { "example/app": [{ login: "rin-q", name: null }] } });
+};
+
+test("a-page-batch-replies-once-queued: the worker's stop never drops a queued batch silently; what didn't start reads failed", async t => {
+  const dir = await tempDir(t, "pr-batch-ack-");
+  withReviewers(t);
+  let open!: () => void; const gate = new Promise<void>(res => { open = res; });
+  const acts: unknown[][] = [];
+  const inbox = trackPersistence(dir, new PrInbox(deps(dir, gate, acts)));
+  const reply = await inbox.batch("add_reviewers", KEYS, undefined, { ack: true });
+  await until(() => acts.length === 1, "the first write to start");
+  // The stop comes while the first PR's write is held; that write finishes, the other two never start.
+  const closing = inbox.close(10_000);
+  open();
+  await closing;
+  const r = batchResults((await inbox.read({})).outcomes, reply.batch!, KEYS)!;
+  assert.deepEqual(r.map(x => x.state), ["submitted", "failed", "failed"]);
+  assert.equal(r[1]!.result, STOPPED_BEFORE);
+  assert.equal(acts.length, 1, "nothing was sent after the stop");
+});
+
+test("a-page-batch-replies-once-queued: a queued batch's running outcome outlives the 10-minute expiry", async t => {
+  const dir = await tempDir(t, "pr-batch-ack-");
+  withReviewers(t);
+  let clock = NOW;
+  const inbox = trackPersistence(dir, new PrInbox({ ...deps(dir, new Promise<void>(() => undefined), []), now: () => clock }));
+  const reply = await inbox.batch("add_reviewers", KEYS, undefined, { ack: true });
+  clock += 11 * 60_000;
+  const outcomes = (await inbox.read({})).outcomes;
+  for (const k of KEYS) assert.equal(outcomes[k]?.batch, reply.batch, `${k} still reads its batch`);
+  assert.equal(batchResults(outcomes, reply.batch!, KEYS), null, "still running, not unconfirmed");
+});
+
+test("a-page-batch-replies-once-queued: the reply's running outcomes go into the page's read at once", async () => {
+  assert.deepEqual(queuedOutcomes("b1", "add_reviewers", [{ key: "example/app#1", state: "running" }, { key: "example/app#2", state: "failed" }], 5),
+    { "example/app#1": { batch: "b1", action: "add_reviewers", state: "running", result: "", at: 5 } });
+  // A local edit of the read (markSeen, sections) keeps them, so it can't settle the batch as unconfirmed.
+  assert.equal(batchResults({ ...queuedOutcomes("b1", "add_reviewers", [{ key: "example/app#1", state: "running" }], 5) }, "b1", ["example/app#1"]), null);
+  const page = await readFile("client/prs.tsx", "utf8");
+  assert.match(page, /cache\.cancelQueries\(\{ queryKey: PRS_KEY \}\);\s*cache\.setQueryData<PrInboxView>\(PRS_KEY, old => old && \{ \.\.\.old, outcomes: \{ \.\.\.old\.outcomes, \.\.\.queuedOutcomes\(/);
+  const server = await readFile("index.server.ts", "utf8");
+  assert.match(server, /stopWorker\(\{ prs: prInboxKept \?\? undefined,/, "the worker's stop closes the page's queue");
 });

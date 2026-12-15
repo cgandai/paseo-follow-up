@@ -139,3 +139,11 @@ export function undoFlow(action: BatchKind, keys: readonly string[], fx: UndoEff
     },
   };
 }
+
+/**
+ * The outcomes a queued reply stands for, to put into the page's read at once (a-page-batch-replies-once-queued): each
+ * PR still running carries the batch's id, so a read without them never settles the batch as unconfirmed.
+ */
+export function queuedOutcomes(batch: string, action: string, results: readonly { key: string; state: string }[], at = Date.now()): Record<string, { batch: string; action: string; state: "running"; result: string; at: number }> {
+  return Object.fromEntries(results.filter(r => r.state === "running").map(r => [r.key, { batch, action, state: "running" as const, result: "", at }]));
+}

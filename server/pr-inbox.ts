@@ -271,6 +271,8 @@ type Cache = {
   githubFailure?: unknown;
 };
 type Outcome = PrInboxView["outcomes"][string];
+/** A queued PR the worker's stop reached before its write started (PrInbox.close). */
+export const STOPPED_BEFORE = "Follow-up stopped before this ran, so nothing was sent. Try again.";
 
 export type PrInboxDeps = {
   dir: string;
@@ -702,7 +704,8 @@ export class PrInbox {
     return { reviewers: reviewerConfig(), lastAsked };
   }
   private viewSync(c: Cache | null, seen: Record<string, number>, sections: PrSections): PrInboxView {
-    for (const [k, o] of this.outcomes) if (cacheAge(this.now(), o.at) > 10 * 60_000) this.outcomes.delete(k);
+    // A queued batch's "running" stays until it settles, however long the queue (a-page-batch-replies-once-queued).
+    for (const [k, o] of this.outcomes) if (o.state !== "running" && cacheAge(this.now(), o.at) > 10 * 60_000) this.outcomes.delete(k);
     for (const [k, w] of this.writes) if (cacheAge(this.now(), w.at) > WRITE_KEEP_MS) this.writes.delete(k);
     // A merge the forge never confirmed is settled by the read: the PR merged means it went through, never "failed".
     for (const [k, o] of this.outcomes) if (o.action === "merge" && o.state === "uncertain" && c?.prs.some(p => prKey(p) === k && p.state === "MERGED")) this.outcomes.set(k, { ...o, state: "submitted", result: "" });
@@ -791,6 +794,15 @@ export class PrInbox {
     // Send fix sends each workspace's queued message once, however many of its PRs were picked.
     const sentFix = new Map<string, { state: "submitted" | "failed" | "uncertain"; result: string }>();
     for (const run of targets) {
+      // The worker is stopping (close): what hasn't started says so instead of vanishing with the process. Nothing
+      // was sent for these; the page reads failed with the reason, and the Undo offers nothing for them.
+      if (this.closing) {
+        for (const r of plan.runs) if (this.outcomes.get(r.key)?.batch === batch && this.outcomes.get(r.key)?.state === "running" && !results.some(x => x.key === r.key)) {
+          this.outcomes.set(r.key, { batch, action, state: "failed", result: STOPPED_BEFORE, at: this.now() });
+          results.push({ key: r.key, state: "failed", result: STOPPED_BEFORE });
+        }
+        break;
+      }
       if (action === "send_fix") {
         const workspace = await this.d.workspaceOf(run.key).catch(() => null);
         this.outcomes.set(run.key, { batch, action, state: "running", result: "", at: this.now() });
@@ -1114,7 +1126,12 @@ export class PrInbox {
     return { dataUrl };
   }
   async flush() { await this.persisting; await Promise.all([this.seenStore?.flush(), this.sectionsStore?.flush(), this.savedStore?.flush()]); }
-  async close() { await Promise.race([this.batches, new Promise(res => setTimeout(res, 500).unref?.())]); await this.flush().catch(() => undefined); }
+  /**
+   * Stops taking queued work: the batch running finishes the PR it is on, the rest read failed (STOPPED_BEFORE). Waits
+   * up to `ms` for that (the worker's stop bounds it by its own deadline, server/teardown.ts), then saves.
+   */
+  async close(ms = 500) { this.closing = true; await Promise.race([this.batches, new Promise(res => setTimeout(res, ms).unref?.())]); await this.flush().catch(() => undefined); }
+  private closing = false;
 }
 
 
