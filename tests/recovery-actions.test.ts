@@ -42,7 +42,12 @@ test("recovery-offers-one-primary-action: the action per state", () => {
 
 test("recovery-offers-one-primary-action: the panel renders only what recoveryActions returns", async () => {
   const panel = await readFile(join(import.meta.dirname, "../client/panel.tsx"), "utf8");
-  assert.match(panel, /recoveryActions\(last, \{ archived: w\.archived, starting: recovery\.isPending \}\)/);
+  assert.match(panel, /recoveryActions\(last, \{ archived: w\.archived, starting: recovery\.isPending \}, tr\)/);
   assert.doesNotMatch(panel, /title="(Run recovery|Retry recovery|Run queued recovery)"/, "no Recovery button with its own title beside the one primary");
   assert.doesNotMatch(panel, /"Run recovery"|"Retry recovery"/, "the titles live in client/recovery-actions.ts");
+});
+
+test("recovery uses the supplied translator without changing the offered action", () => {
+  const result = recoveryActions({ state: "blocked", recipientAgentId: "agent-1" }, { archived: false, starting: false }, key => `[${key}]`);
+  assert.deepEqual(result, { primary: { kind: "retry", title: "[app.recoveryActions.retryRecovery]", disabled: false }, openAgent: true });
 });
