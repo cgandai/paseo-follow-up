@@ -17,6 +17,7 @@ import { releaseNotesKey, updatesKey, useInstalledVersion } from "./install-scop
 import { useReducedMotion } from "./motion";
 import { NOTES_SCROLL_ATTR, notesScrollbarCss } from "../shared/notes-scrollbar";
 import { ImageViewer, ImageViewerContext, refocus, useImageViewer, type ViewedImage } from "./image-viewer";
+import { STABLE_GUTTER } from "./scroll-gutter";
 
 /**
  * Release notes on the client: What's new, one scroll of every stable version's notes, shown after an update and from
@@ -221,7 +222,7 @@ function NotesScroll({ theme, style, contentContainerStyle, children }: { theme:
     if (tag.textContent !== css) tag.textContent = css;
     if (!tag.isConnected) doc.head.appendChild(tag);
   }, [css]);
-  return <ScrollView ref={ref} style={style} contentContainerStyle={contentContainerStyle} showsVerticalScrollIndicator persistentScrollbar>{children}</ScrollView>;
+  return <ScrollView ref={ref} style={[STABLE_GUTTER, style]} contentContainerStyle={contentContainerStyle} showsVerticalScrollIndicator persistentScrollbar>{children}</ScrollView>;
 }
 
 /**

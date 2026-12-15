@@ -10,7 +10,7 @@ import { highlightRuns, type Range } from "../shared/search";
 import { withAlpha, type Colors } from "./theme";
 import { notice } from "./toast-store";
 import { FILE_LINK, hasImage, imageAt, looksLikeMarkdown, ownImage, parseMarkdown, tableFits, taskGlyph, type MdAlign, type MdBlock, type MdSpan } from "../shared/markdown";
-import { ImageChip, TextImage } from "./text-image";
+import { ImageChip, InlinePicture, isBadge, PrImagesContext, prPicture, TextImage } from "./text-image";
 
 /** A search hit's words: the hit colour, semibold, on a light warning tint (Home's rows, the sidebar filter, section search). */
 export const hitStyle = (c: Colors): TextStyle => ({ color: c.foreground, fontWeight: "600", backgroundColor: withAlpha(c.statusWarning, 0.22), borderRadius: 2 });
@@ -228,6 +228,15 @@ function Spans({ spans, colors: c, linkColor, prs, open, style, plain, mark }: {
   const around = words.fontSize;
   const codeSize = typeof around === "number" ? Math.max(11, Math.round(around * 0.9)) : 12;
   const glyph = <Icon name="Image" size={Math.max(11, (typeof words.fontSize === "number" ? words.fontSize : 13) - 1)} color={linkColor ?? c?.foreground ?? "#888888"} />;
+  // In the PR pane (invariant 490) an image inside a link draws inline from what the daemon read, and one it couldn't
+  // read is its alt text: never the image glyph, which reads there as a broken image.
+  const paneImages = useContext(PrImagesContext);
+  const line = typeof words.lineHeight === "number" ? words.lineHeight : undefined;
+  const linked = (x: MdSpan, said: string): ReactNode => {
+    if (!paneImages) return <>{glyph}{said ? "" : ` ${x.text}`}</>;
+    const pic = prPicture(paneImages, x.image!);
+    return pic ? <InlinePicture picture={pic} alt={x.text} lineHeight={pic.badge ? line : undefined} /> : said ? null : x.text;
+  };
   const lookOf = (s: MdSpan): TextStyle => ({
     // A one-line row's code keeps regular weight: semibold on a tint reads as a search hit there (hitStyle).
     ...(s.bold && !(plain && s.code) ? { fontWeight: "600" } : null),
@@ -245,7 +254,7 @@ function Spans({ spans, colors: c, linkColor, prs, open, style, plain, mark }: {
     if (group.some(x => x.image)) {
       const said = group.filter(x => !x.image).map(x => x.text).join("").replace(/\s+/g, " ").trim();
       drawn.push(<LinkRun key={i} url={s.url!} label={`Open ${said || group.find(x => x.image)!.text}`} linkColor={linkColor} open={open}>
-        {group.map((x, j) => x.image ? <Fragment key={j}>{glyph}{said ? "" : ` ${x.text}`}</Fragment> : <Text key={j} style={lookOf(x)}>{x.text}</Text>)}
+        {group.map((x, j) => x.image ? <Fragment key={j}>{linked(x, said)}</Fragment> : <Text key={j} style={lookOf(x)}>{x.text}</Text>)}
       </LinkRun>);
       i = k; continue;
     }
@@ -261,6 +270,7 @@ function Spans({ spans, colors: c, linkColor, prs, open, style, plain, mark }: {
       const said = spans.filter(x => x.url === s.url && !x.image).map(x => x.text).join("").trim();
       return <Text key={i} style={words}>{said ? "" : s.text}</Text>;
     }
+    if (s.image && !plain && isBadge(paneImages, s.image)) return <InlinePicture key={i} picture={prPicture(paneImages, s.image)!} alt={s.text} lineHeight={line} />;
     if (s.image) return <ImageChip key={i} alt={s.text} src={s.image} colors={c} linkColor={linkColor} open={plain ? undefined : open} style={words} />;
     const look = lookOf(s);
     const shown = mark ? mark(s.text, i) : s.text;
@@ -275,15 +285,22 @@ function Spans({ spans, colors: c, linkColor, prs, open, style, plain, mark }: {
   }
 }
 
+/** An image drawn on a line of its own (`ownImage`), less the pane's badges, which stay among their words (invariant 490). */
+function usePaneOwnImage(): (s: MdSpan) => boolean {
+  const shown = useContext(PrImagesContext);
+  return s => ownImage(s) && !isBadge(shown, s.image);
+}
+
 /**
  * Spans with a thumbnail among them (`thumbs`): the words before and after each image as their own <Text>, the image
  * on its own line between them. Without one, null: the caller keeps its one <Text>.
  */
 function SpanBlock({ spans, textStyle, numberOfLines, ...p }: { spans: MdSpan[]; textStyle: StyleProp<TextStyle>; numberOfLines?: number } & MdProps) {
-  if (!p.thumbs || !spans.some(ownImage)) return null;
+  const own = usePaneOwnImage();
+  if (!p.thumbs || !spans.some(own)) return null;
   const groups: (MdSpan[] | MdSpan)[] = [];
   for (const s of spans) {
-    if (ownImage(s)) groups.push(s);
+    if (own(s)) groups.push(s);
     else { const last = groups[groups.length - 1]; if (Array.isArray(last)) last.push(s); else groups.push([s]); }
   }
   return <View style={{ gap: 6, minWidth: 0, flex: 1, alignSelf: "stretch" }}>{groups.map((g, i) => Array.isArray(g)
@@ -345,8 +362,9 @@ function flatSpans(blocks: MdBlock[], sep: string): MdSpan[] {
 
 function MarkdownText({ source, numberOfLines, ...p }: { source: string; numberOfLines?: number } & MdProps) {
   const blocks = parseMarkdown(source);
+  const own = usePaneOwnImage();
   // One paragraph stays one <Text>, so it sits inline like plain RichText and clamps exactly.
-  if (blocks.length === 1 && blocks[0]!.kind === "paragraph" && !(p.thumbs && blocks[0]!.spans.some(ownImage))) {
+  if (blocks.length === 1 && blocks[0]!.kind === "paragraph" && !(p.thumbs && blocks[0]!.spans.some(own))) {
     return <Text style={[p.style, wrap]} numberOfLines={numberOfLines} selectable={p.selectable}><Spans spans={blocks[0]!.spans} {...p} /></Text>;
   }
   // Several blocks: the caller's layout goes on this box once, and only its text style reaches the blocks inside.

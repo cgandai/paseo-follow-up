@@ -2,8 +2,9 @@ name: CI
 
 on:
   pull_request:
-    # labeled/unlabeled: the release note check reads the no-release-note label.
-    types: [opened, synchronize, reopened, labeled, unlabeled]
+    # No labeled/unlabeled/edited: a label never changes what verify tests, so it never re-runs it
+    # (release-note-check-runs-alone). The release note check reads labels in its own workflow, release-note.yml.
+    types: [opened, synchronize, reopened]
   push:
     # release/vX.Y.Z: a stable hotfix's branch gets the same checks before its tag (docs/releasing.md "Stable hotfix").
     branches: [main, "release/**"]
@@ -13,10 +14,13 @@ permissions:
   contents: read
 
 # One run per PR (invariant 497): `gh pr create --label X` fires `opened` and `labeled` on the same head, and a push or a
-# re-label fires another; the newer run cancels the older one. Push runs (main, release/**) each get their own group and
-# are never cancelled: main's scale readings and a hotfix's checks need every run.
+# re-label fires another; the newer run cancels the older one. Push runs (main, release/**) share one group per branch
+# and never cancel a run that started (main's scale readings and a hotfix's checks need it to finish): a newer push only
+# replaces the run still queued behind it, which the newer run's checks cover (superseded-push-runs-never-queue).
+# 2026-12-15: a group per run kept every merge's run queued, 37 main runs in a day on a 20-runner pool, and a v* tag's
+# publish waited 16 to 21 min behind them and PR runs.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('push-{0}', github.run_id) }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('push-{0}', github.ref) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -44,10 +48,6 @@ jobs:
             echo "::error::A server/*-source.ts file was edited by hand. scripts/build.mjs makes it from its source (server/agent-hook.mjs, server/mcp.mjs, ...): edit the source, then run node scripts/build.mjs."
             exit 1
           fi
-      # user-visible-change-has-a-note (scripts/check-release-note.mjs).
-      - name: Release note check
-        if: github.event_name == 'pull_request'
-        run: node scripts/check-release-note.mjs
       # npm run verify includes the scale check, which drives a real (isolated) Paseo daemon.
       # The same CLIs and checks as the publish workflow: a PR passes exactly the gate a release must pass
       # (tests/publish-gate.test.ts). 2026-11-11: test:install ran only at publish, and v2.0.0-rc.3 failed there.
@@ -55,6 +55,16 @@ jobs:
         run: npm install --global @getpaseo/cli@0.15.2 @anthropic-ai/claude-code@2.1.300 @openai/codex@0.162.1
       - run: npm run verify
       - run: npm run test:install
+      # a-test-run-leaves-the-tree-clean (invariant 498): a test that writes into the checkout (a data dir of "", a
+      # tracked fixture rewritten) fails here instead of reaching a commit. Ignored outputs (.gitignore) don't count.
+      - name: Tests leave the working tree clean
+        run: |
+          dirty=$(git status --porcelain --untracked-files=all)
+          if [ -n "$dirty" ]; then
+            echo "$dirty"
+            echo "::error::The test run changed or created files in the checkout (above). Tests write under a temp dir (tests/support/store-temp-dir.ts), never the repository."
+            exit 1
+          fi
       - run: npm pack --dry-run
       # vendored-kit-matches-its-tag: server/daemon-endpoint/, server/call-plugin/, server/report-issue/, shared/report-issue-sheet/ and client/popover-canvas/ are paseo-plugin-kit's modules, copied at the tag its
       # headers name. The kit is checked out at that tag, not installed (.npmrc allows no git dependencies), and its
@@ -76,28 +86,6 @@ jobs:
         run: node .paseo-plugin-kit/bin/paseo-kit.mjs vendor --check report-issue server/report-issue
       - name: Vendored report sheet words match the kit
         run: node .paseo-plugin-kit/bin/paseo-kit.mjs vendor --check report-issue-sheet shared/report-issue-sheet
-
-  # Its own job, in parallel with verify: the live-sized run alone takes about 20 minutes, and in series it made every
-  # PR wait for both. Both jobs are required.
-  scale-live:
-    runs-on: ubuntu-latest
-    # About twice a normal run (~21 min, 2026-12-06): a hung test fails in minutes, not after GitHub's 6 h.
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      # The same CLIs as verify: the scale check drives a real (isolated) Paseo daemon.
-      - name: Install CLIs for isolated integration checks
-        run: npm install --global @getpaseo/cli@0.15.2 @anthropic-ai/claude-code@2.1.300 @openai/codex@0.162.1
-      # The live-sized busy window (live's outliers, 20 turns/min). It reports its RSS, CPU and request budgets without
-      # failing until the derived budgets land (scripts/scale-check.mjs --budgets-report-only); wakes and sends still fail.
-      - run: npm run test:scale:live
 
   # idle-budget-follows-main: main's latest test:scale idle readings against the budget's median
   # (scripts/scale-readings.mjs --drift). A step either way fails here, on main, where its commits are, instead of

@@ -70,6 +70,11 @@ export const snapshotSchema = z.object({
     /** Who started the thread (login), `own`: the developer did, `answered`: its newest comment is the developer's (invariant 382). */
     by: z.string().optional(), own: z.boolean().optional(), answered: z.boolean().optional() })),
   failedChecks: z.array(z.string()), otherFailedChecks: z.array(z.string()).optional(), checksPending: z.boolean(),
+  /**
+   * Required checks whose newest run was cancelled, with no newer run of them (invariant 855): a timeout-minutes limit or
+   * a hand-cancel. Never failed and never awaited: its own final state, which Rerun failed checks offers to run again.
+   */
+  cancelledChecks: z.array(z.string()).optional(),
   /** Any check still running, required or not (a non-required one can still fail). Drives polling cadence (shared/poll.ts). */
   checksRunning: z.boolean().optional(),
   /**
@@ -332,7 +337,7 @@ export const workspaceSchema = z.object({
   /** Live state of the agents this workspace's working tasks name, refreshed with runtimeBusy from Paseo's agent list
    * (metadata only). Every surface that says a task's agent is working reads this, never the stored status alone. */
   taskAgents: z.record(z.string(), z.object({ title: z.string().nullable(), state: z.enum(["working", "idle", "closed", "archived"]) })).optional(),
-  interruption: z.object({ turnId: z.string().nullable(), at: z.string(), kind: z.enum(["canceled", "failed"]), /** Why a canceled turn stopped (shared/status.ts cancelCause); only "stop" holds. */ cause: z.enum(CANCEL_CAUSES).optional(), guardPauseId: z.string().optional(), /** The agent whose turn stopped (since 1.4.0-beta.16). */ agentId: idSchema.optional() }).optional(),
+  interruption: z.object({ turnId: z.string().nullable(), at: z.string(), kind: z.enum(["canceled", "failed"]), /** Why a canceled turn stopped (shared/status.ts cancelCause); only "stop" holds. */ cause: z.enum(CANCEL_CAUSES).optional(), guardPauseId: z.string().optional(), /** The agent whose turn stopped (since 1.4.0-beta.16). */ agentId: idSchema.optional(), /** Invariant 494: its provider's usage limit stopped it; the hold waits with the quota row, never a Needs-you item. */ quota: z.boolean().optional() }).optional(),
   // Added with questions; older saved states parse with none.
   questions: z.array(questionSchema).default([]),
   /**
@@ -480,7 +485,7 @@ export function completionGate(w: ListWorkspace, now = Date.now()): CompletionGa
   if (open.some(b => b.state === "pending")) add("developer", "Send or dismiss the queued repairs");
   if (w.prActions.some(a => ["sending", "uncertain"].includes(a.state))) add("developer", "Check the outstanding PR action");
   for (const q of (w.questions ?? []).filter(questionOpen)) add("developer", `Answer or withdraw ${q.id} (${q.title})`);
-  if (w.hold) add("developer", w.hold);
+  if (w.hold) add(quotaHold(w) ? "wait" : "developer", w.hold);
   if (w.runtimeBusy) add("wait", "Wait for active agent work to finish");
   if (w.backgroundBusy) add("wait", "Wait for background agents and jobs to finish");
   if (w.runtimeReason) add("wait", w.runtimeReason);
@@ -493,6 +498,15 @@ export function completionBlockers(w: ListWorkspace, now = Date.now()): string[]
 export function revokesDone(w: ListWorkspace, now = Date.now()): boolean {
   return completionGate(w, now).blockers.some(b => b.owner !== "wait" || b.contrary);
 }
+/** Follow-up's automatic hold after the main agent's failed turn (shared/status.ts interruptionHold). */
+export const FAILED_TURN_HOLD = "The main agent's turn failed. Check it before resuming follow-up.";
+/**
+ * Invariant 494 (a-quota-stop-waits): Follow-up's automatic hold from a turn the provider's usage limit stopped. It still
+ * holds auto-sends, but it waits with the agent's quota row (Waiting on others), never a Needs-you item or count; the
+ * developer's message or the agent's next turn lifts it as any automatic hold.
+ */
+export const quotaHold = (w: { hold?: string | null; interruption?: { kind: string; quota?: boolean } }): boolean =>
+  w.hold === FAILED_TURN_HOLD && w.interruption?.kind === "failed" && !!w.interruption.quota;
 export type Status = "active" | "handling" | "waiting" | "needs-you" | "done";
 /** The first working task whose recorded agent is running right now (invariant `a-task-only-says-working-when-its-agent-is`). */
 export function liveWorkingTask<W extends ListWorkspace>(w: W): W["obligations"][number] | undefined {
@@ -500,7 +514,7 @@ export function liveWorkingTask<W extends ListWorkspace>(w: W): W["obligations"]
 }
 export function summary(w: ListWorkspace, now = Date.now()): { status: Status; label: string; reason: string } {
   const obligations = followUpObligations(w);
-  if (w.hold) return { status: "needs-you", label: "Needs you", reason: w.hold };
+  if (w.hold) return quotaHold(w) ? { status: "waiting", label: "Waiting", reason: w.hold } : { status: "needs-you", label: "Needs you", reason: w.hold };
   const blocked = w.batches.find(b => !recoveryBatch(b) && ["blocked", "uncertain"].includes(b.state) && !b.movedOn && !(w.completion && completionCheck(b)));
   if (blocked) return { status: "needs-you", label: "Needs you", reason: blocked.result || "Follow-up needs a decision" };
   const question = (w.questions ?? []).find(questionOpen);

@@ -1,4 +1,5 @@
 import { useFeatureOn } from "./features";
+import { useRoutedRpc } from "./fleet";
 import { useState } from "react";
 import { openLinkQuietly } from "./open-link";
 import { View } from "react-native";
@@ -7,6 +8,7 @@ import { Icon, copyText, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pressable, Text } from "./text";
 import { Button, IconButton, SubmitScope, errorText, text, type Theme } from "./kit";
+import { AfterDelay, SkeletonRows, skeletonColor } from "./motion";
 import { RichText } from "./rich-text";
 import { useChatComposer } from "./put-in-chat";
 import { putInChat } from "../shared/put-in-chat";
@@ -44,7 +46,7 @@ function dateChoices(now = new Date()): { label: string; day: string | null }[] 
  */
 export function WhyItMatters({ workspace, theme, compact, openAgent }: { workspace: { id: string; title: string }; theme: Theme; compact: boolean; openAgent?: (agentId: string) => void }) {
   const c = theme.colors; const t = text(c, compact);
-  const read = useRpc(compassRpc);
+  const read = useRoutedRpc(compassRpc);
   // Compass off (invariant 242): nothing is asked for and nothing is drawn.
   const on = useFeatureOn("compass");
   const query = useQuery({ queryKey: [...compassKey, workspace.id], queryFn: async () => await read({ workspace: workspace.id }) as View_, staleTime: 60_000, enabled: on });
@@ -79,7 +81,7 @@ export function WhyItMatters({ workspace, theme, compact, openAgent }: { workspa
 function NoteCard({ note: n, view: v, workspace, theme, compact, openAgent }: { note: CompassNote; view: View_; workspace: { id: string; title: string }; theme: Theme; compact: boolean; openAgent?: (agentId: string) => void }) {
   const c = theme.colors; const t = text(c, compact);
   const toast = useToast(); const cache = useQueryClient();
-  const act = useRpc(compassNoteRpc);
+  const act = useRoutedRpc(compassNoteRpc);
   const [open, setOpen] = useState<"menu" | "edit" | "move" | "unpin" | null>(null);
   const [full, setFull] = useState(false);
   const composer = useChatComposer(v.overseer ?? null);
@@ -188,7 +190,7 @@ function MovePicker({ current, busy, onPick, onCancel, theme, compact }: { curre
         style={{ flex: 1, minWidth: 0, minHeight: compact ? 44 : 32, paddingHorizontal: 10, borderRadius: 6, borderWidth: 1, borderColor: c.border, color: c.foreground, fontSize: 13, backgroundColor: c.surface0 }} />
       <Button title="Cancel" kind="ghost" theme={theme} compact={compact} onPress={onCancel} />
     </View>
-    {all.isPending && <Text style={t.meta}>Loading workspaces…</Text>}
+    {all.isPending && <AfterDelay><SkeletonRows rows={3} rowHeight={compact ? 44 : 32} inset={10} color={skeletonColor(c)} label="Loading workspaces" /></AfterDelay>}
     {all.error && <Text style={[t.meta, { color: c.statusWarning }]}>{`Couldn't list workspaces: ${errorText(all.error)}`}</Text>}
     {found.map(w => <Pressable key={w.id} accessibilityRole="button" disabled={busy} onPress={() => onPick(w.id)}
       style={state => ({ minHeight: compact ? 44 : 32, paddingHorizontal: 10, justifyContent: "center", borderRadius: 6, backgroundColor: (state as { hovered?: boolean }).hovered ? c.surface2 : "transparent" })}>

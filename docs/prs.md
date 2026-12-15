@@ -503,6 +503,14 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   (`stackedWord`): "Ready · after #2220" in green only when it is approved, else "Needs review · after #2220" or
   "Checks failed · after #2220". A narrow row (pane open, phone) leaves out muted words that repeat its section, but
   keeps one that names the PR below it (`narrowWord`), so a stacked row in Ready to merge still says it needs review.
+  An open draft sits in Drafts only, before every other rule (`placed`, invariant 485), so a draft with changes asked,
+  open threads or auto-merge, a colleague's draft the developer reviewed, or a draft stacked on a ready base never
+  shows in another section; a stack whose base is a draft sits in Drafts whole. Ready for review is the author's, so a
+  colleague's draft has no primary. A draft wears GitHub's draft glyph and a muted "Draft" wherever a PR shows: its
+  row's second line, the pane's header, a PR link's hover preview and the PR chip on a workspace row (`prGlyph`,
+  `DraftMark`).
+  Each status icon (checks, review, merge) says what it is on hover, in its accessibility label and on a phone tap:
+  its name, its state and the PR's counts (`statusTip`, invariant 485).
 - **Rows.** The title takes the free width up to `TITLE_MAX` and the page leaves out every column no row of a visible section fills
   (`pageColumns`: one template for the whole page, so each column sits at the same x in every section; a section with nothing in a column leaves it blank).
   One column header heads the page, held under the page header while the cards scroll, never one per card. A list
@@ -579,7 +587,9 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   the description, the sent reviews and the thread comments loads through `follow.pr-image` as a data URL and is drawn
   fitted to the column (invariant 443, `server/pr-images.ts`): GitHub's signed attachments, its camo proxy for any other
   host, other https hosts a read paired (public addresses only) and GitLab uploads (invariant 411); at most 5 MB, image
-  bytes, `IMAGES_MAX` a PR. One that can't be read is a link chip (invariant 185). Files come in a later release.
+  bytes, `IMAGES_MAX` a PR. Review bots' badges draw too (invariant 490): a safe SVG (`safeSvg`) loads like any image,
+  a small image sits inline at the text's height inside its link, and an `<a>` around an image keeps its link. One that
+  can't be read is its alt text as a link, never an image glyph. Files come in a later release.
 - **Facts** (invariant 376): beside the description on a wide pane (720 px and over), a 280 px column: Status (the
   merge words and Merge when ready, on the developer's own PR, or someone else's only while it is on so it can be
   turned off: `mergeWhenReadyShown`), Checks (a pass/fail/running bar, the failed by name, View all: up to 100 checks in
@@ -661,7 +671,7 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   number with Open full page and the forge's icon, title and line, state, then `PrDetailBody` with the page's facts,
   read-only. It reads only once open, through the pane's read (`useDescription`), so it shares the pane's cache: a PR
   previewed and then opened draws its detail at once. A plain press (feature on) opens the PR here; a PR the list holds
-  opens in the list's pane, any other full width (`LinkedPane`), drawn at once from its key with Open on GitHub (or
+  opens in the list's pane, any other in the same pane reading itself (`LinkedPane`, invariant 807), drawn at once from its key with Open on GitHub (or
   Graphite, when the pressed link was Graphite's, invariant 23's rule) in its head, then the pane itself once the read
   is in. The description's one request also carries the PR's title, state and list row (`ROW_FIELDS`, `rowNode`,
   `PrDetail.pr`), still 1 point. The loading body's reserved row shows the forge button after 3 s, or at once on a
@@ -807,6 +817,21 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   saved list is shown only for the accounts and custom filters it was read with. Every account is searched at once.
   The sidebar row's count reads the worker's copy (`follow.pr-inbox-badge`). Off, nothing is read or saved. Under
   GitHub's reserve it waits and says until when.
+- **The open PR first** (invariant 807, `prs-open-pr-first`): opening a PR never waits on the list. Its pane reads
+  the PR itself (`follow.pr-detail`) and draws at once; on desktop the list's side of the split shows its skeleton and
+  fills in when the list lands, and a PR the list doesn't hold stays in the split's pane (`LinkedPane`) instead of
+  taking the whole width. The phone's PR screen does the same. A PR already read anywhere (the hover preview, a link,
+  an older head) draws from that read while its own runs (`keptDetail`), and the worker keeps a link's read under the
+  row's update time, so the list's pane reuses it without a GitHub request. Skeletons (`client/prs-skeleton.tsx`) are
+  the real shapes' sizes (sections column, cards and rows, the pane's head, the description and facts), wait
+  `SKELETON_DELAY_MS` (250 ms) before showing so a fast read never flashes, breathe through `Skeleton` and hold still
+  under reduced motion. A failed read shows its error with Retry; the forge button takes the head's actions row after
+  `FALLBACK_MS` (3 s) or at once on a failure.
+  Nothing on the page loads as static text (invariant 819, Tom 12-15: "I don't want to see static text"): the
+  hover preview's unread title, a patch, the reviewer picker's suggestions and PR stats load as skeletons from the
+  shared set in `client/motion.tsx` (`AfterDelay`, `Skeleton`, `SkeletonText`, `skeletonColor`); Show more, Reply,
+  the review box's buttons, Add reviewers and Merge keep their names and spin (`loading`); a row's action in flight
+  turns a `Spinner` beside its word.
 - **Ids first, then the PRs** (invariant 400): each account's read is an ids-only search, then the PRs' fields by id in
   chunks of 20 (`nodes(ids:)`, in parallel, each retried once), so no request runs into GitHub's 10 s timeout. A chunk
   that fails keeps its PRs' rows from the last read and the error line says so; under the reserve no chunk is read and

@@ -4,9 +4,11 @@
 // request already reads).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { tempDir, trackPersistence } from "./support/store-temp-dir";
+import { tempDir, trackPersistence, fileTempDir } from "./support/store-temp-dir";
 import { checkedApi } from "./support/checked-graphql";
 import { PrInbox, detailQuery, rowNode, type PrInboxDeps } from "../server/pr-inbox";
+/** PrInbox saves under its data dir; never the working directory (invariant 498). */
+const DIR = fileTempDir("pr-link-detail-");
 
 // Invented: a fictional repository, people and words.
 const NOW = Date.parse("2026-05-11T09:00:00Z");
@@ -36,7 +38,7 @@ function pr(state: string) {
 
 function deps(state: string, calls: string[]): PrInboxDeps {
   return {
-    dir: "", now: () => NOW, on: () => true, workspaceOf: async () => null,
+    dir: DIR, now: () => NOW, on: () => true, workspaceOf: async () => null,
     api: { accounts: async () => ["mira-dev"] },
     act: async () => ({ state: "submitted", result: "ok" }),
     repoApi: checkedApi({ graphql: async (_repo: string, query: string) => { calls.push(query); return { data: { repository: { pullRequest: pr(state) } } }; } }),
@@ -57,7 +59,9 @@ test("the description's one request carries the PR's title, state and list row",
   assert.equal(d.state, "OPEN");
   assert.ok(d.pr, "a list row for a PR the list never read");
   assert.equal(d.pr.number, 418); assert.equal(d.pr.checks.state, "running"); assert.equal(d.pr.checks.passed, 1);
-  assert.deepEqual(d.pr.threads, { resolved: 1, total: 2, fromOthers: true }, "thread facts from the threads the request reads");
+  // The host's account (mira-dev) wrote the open thread's last comment, so it isn't waiting on others (invariant 807:
+  // before the list's first read, the row is built with the gh accounts, as the list will build it).
+  assert.deepEqual(d.pr.threads, { resolved: 1, total: 2, fromOthers: false }, "thread facts from the threads the request reads");
   assert.equal(d.pr.reviewers[0]?.login, "oskar-rev"); assert.deepEqual(d.pr.labels, ["garden"]);
 });
 

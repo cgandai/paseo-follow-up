@@ -98,6 +98,11 @@
       "followUp": "Follow-up",
       "orMakeFollowUpTheWholeSidebar": "Or make Follow-up the whole sidebar",
       "needsYouAndYourWorkspacesInPlace": "Needs you and your workspaces in place of Paseo's workspace list. Only Paseo can switch it: in Paseo, pick ",
+      "needsYouAndYourWorkspaces": "Needs you and your workspaces in place of Paseo's workspace list.",
+      "switchBackAnyTime": "Switch back any time in Paseo's Settings → Sidebar.",
+      "useFollowUpsView": "Use Follow-up's view",
+      "paseoDidntSwitch": "Paseo didn't switch. Pick it yourself: ",
+      "followUpIsYourSidebarNow": "Follow-up is your sidebar now.",
       "paseoOrder": "To reorder these rows, or hide one on this device only: Paseo Settings → Sidebar.",
       "info": "Follow-up's rows at the top of Paseo's sidebar, the same on every device. A row you switch off goes; what it opens stays on Home and in ⌘K."
     },
@@ -170,7 +175,6 @@
     "recoveryActions": {
       "runQueuedRecovery": "Run queued recovery",
       "retryRecovery": "Retry recovery",
-      "startingRecovery": "Starting recovery…",
       "runRecovery": "Run recovery"
     },
     "alertRows": {
@@ -310,10 +314,28 @@
       "undo": "Undo"
     }
   },
-  "common": {},
+  "common": {
+    "retry": "Retry"
+  },
   "compass": {},
-  "dispatch": {},
-  "home": {},
+  "dispatch": {
+    "actions": {
+      "readingThePlan": "Reading the plan"
+    }
+  },
+  "home": {
+    "assistant": {
+      "onHost": "on {{host}}"
+    },
+    "quota": {
+      "resets": "Waiting for provider quota · resets {{time}}",
+      "unknown": "Waiting for provider quota · reset time unknown",
+      "reset": "Provider quota reset at {{time}} · send a message to continue",
+      "hint": "Smart Session's Pause at the limit pauses agents before the window runs out and continues them after the reset.",
+      "hintSettings": "Settings → Plugins → Smart Session → Session Guard",
+      "hintReadme": "About Smart Session"
+    }
+  },
   "moves": {
     "signOff": "Read",
     "signOffHint": "Marks it read and clears this agent from the list",
@@ -343,6 +365,29 @@
   "needsYou": {},
   "onboarding": {},
   "prs": {
+    "draftMark": "Draft",
+    "tipChecksPassed": "Checks: {{passed}} passed",
+    "tipChecksFailed": "Checks: {{failed}} failed, {{passed}} passed",
+    "tipChecksFailedNames": "Checks: {{failed}} failed ({{names}}), {{passed}} passed",
+    "tipChecksRunning": "Checks: {{running}} running, {{passed}} passed",
+    "tipChecksNone": "Checks: none on this pull request",
+    "tipReviewApproved": "Review: approved",
+    "tipReviewApprovedBy": "Review: approved by {{who}}",
+    "tipReviewChanges": "Review: changes requested",
+    "tipReviewChangesBy": "Review: changes requested by {{who}}",
+    "tipReviewWaiting": "Review: waiting on {{who}}",
+    "tipReviewNoneYet": "Review: none yet, nobody asked",
+    "tipReviewNotNeeded": "Review: not required here",
+    "tipMergeClean": "Merge: can merge into {{base}}",
+    "tipMergeConflicts": "Can't merge: conflicts with {{base}}",
+    "tipMergeBehind": "Can't merge yet: behind {{base}}, update the branch",
+    "tipMergeBlocked": "Can't merge yet: {{why}}",
+    "tipMergeBlockedPlain": "Can't merge yet: blocked",
+    "tipMergeDraft": "Can't merge: still a draft",
+    "tipMergeQueued": "Merge: in the merge queue",
+    "tipMergeAuto": "Merge: merges by itself when ready (auto-merge on)",
+    "tipMerged": "Merged",
+    "tipYou": "you",
     "stack": {
       "merged": "{{count}} merged",
       "hideMerged": "Hide {{count}} merged",
@@ -371,6 +416,11 @@
     }
   },
   "settings": {
+    "assistantHost": {
+      "runsOn": "The Assistant, today's message, Compass, AI priority and PR statistics run on {{host}}.",
+      "stepped": "{{stopped}}'s Assistant stopped; {{kept}}'s now covers every host.",
+      "replaced": "{{gone}} no longer has Follow-up; the Assistant and today's message now run on {{now}}."
+    },
     "questions": {
       "agentsAskDecisionsTheyCanTMake": "Agents ask decisions they can't make themselves in Follow-up, with lettered options and a recommendation. The mode tells the agent what to do until you answer, and applies to questions asked from now on. Big questions, ones that would reach outside this computer or that most of the work depends on, always wait.",
       "withYourAgents": "With your agents",

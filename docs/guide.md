@@ -100,6 +100,14 @@ you elsewhere, and **Clear**; tap the count to see everything on that screen unt
 on the host, so your phone follows them. Paseo's own sidebar and its notifications aren't Follow-up's and still show
 everything.
 
+### One Assistant across hosts
+
+With Follow-up on two hosts or more there is one Assistant, on one host; its header says which ("on dev-box"), and
+Settings' host line says what runs there. Only that host writes today's message and runs Compass, AI priority and PR
+statistics, so nothing runs twice. The Assistant still sees every host's workspaces, and a message it sends to an agent
+on another host goes out the next time the app sees that host (or is dropped after a day). If two hosts each already
+had an Assistant, the one with your sources set up stays and the other stops; its history is kept.
+
 ### Answer a question
 
 When an agent needs a decision, it asks in a card with lettered options, its recommendation and room for your own

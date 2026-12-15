@@ -1,7 +1,7 @@
 {
   "name": "paseo-follow-up",
   "private": false,
-  "version": "2.9.0-beta.2",
+  "version": "2.9.0-beta.4",
   "description": "Every agent, one inbox. Follows every workspace your coding agents work in until it's done: one list of what needs you.",
   "type": "module",
   "files": [
@@ -70,7 +70,7 @@
     "tsx": "^4.20.0",
     "typescript": "^7.0.2",
     "typescript-5": "npm:typescript@^5.9.3",
-    "zod": "4.4.3"
+    "zod": "4.6.6"
   },
   "allowScripts": {
     "esbuild": false,
@@ -105,6 +105,11 @@
       ".": "^8.0.0",
       "minimatch": "^11.0.10"
     },
-    "chromium-edge-launcher": "^2.0.1"
+    "chromium-edge-launcher": "^2.0.1",
+    "ws@8.20.0": "8.23.0",
+    "i18next": "26.3.4",
+    "ws@6": "6.2.7",
+    "ws@7": "7.5.14",
+    "zod": "4.6.6"
   }
 }

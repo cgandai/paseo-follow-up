@@ -1,7 +1,7 @@
 /** Cards and chat rows: card blocks, the card viewer, questions, created agent and workspace cards (client/card-*.tsx, questions.tsx, chat.tsx, created.tsx, timeline-card.tsx). */
 import { texts } from "./define";
 
-export default texts({
+export default texts(() => ({
   cards: {
     prs: {
       openAll: ["Open all in Pull requests",
@@ -18,4 +18,4 @@ export default texts({
         "A card of pull requests in an agent's chat: the toast's button that takes back the reviewers just requested."],
     },
   },
-});
+}));

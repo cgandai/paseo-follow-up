@@ -5,7 +5,7 @@ import { githubOffLine } from "./github-setup";
 import { batchView, doneCheckLine, FINISH_LINE, perSnapshot, stuckLine, unconfirmedRefs } from "./status";
 import { deliveryStatus } from "./queue";
 import { sentence } from "./errors";
-import { completionCheck, liveWorkingTask, statusKnown, summary, type Task, type Status } from "./model";
+import { completionCheck, liveWorkingTask, quotaHold, statusKnown, summary, type Task, type Status } from "./model";
 import { finishedPr, prState } from "./finished";
 import type { ListBatch as Batch, ListPr as Pr, ListWorkspace as Workspace } from "./list";
 import { BASELINE_REASON, backlogOnly, MAIN_CLOSED_FINISH, MAIN_CLOSED_SEND, STALE_REASON, MAIN_WAIT, NO_PROGRESS_CAP, QUIET_WAIT, holdsQueue, mainWait, personPart, repairable, reviewAsks, stuckBatch } from "./send-decision";
@@ -436,7 +436,7 @@ function computeAllNeeds(w: Workspace, now: number): NeedItem[] {
   // Another plugin's urgent item comes next: the machine or a guard needs a person before work can move.
   const alerts = liveAlerts(w, now);
   for (const a of alerts.filter(a => a.severity === "critical")) items.push(alertItem(a));
-  if (w.hold) items.push({ kind: "hold", key: "hold", title: "Follow-up is paused", detail: w.hold });
+  if (w.hold && !quotaHold(w)) items.push({ kind: "hold", key: "hold", title: "Follow-up is paused", detail: w.hold });
   // A batch whose review changed, went away or was sent again (Batch.movedOn) isn't stuck: it never shows as failing.
   for (const b of w.batches.filter(b => !recoveryBatch(b) && stuckBatch(b) && !(w.completion && completionCheck(b)))) {
     items.push({ kind: "retry", key: `retry:${b.id}`, batchId: b.id, exhausted: b.attempts >= 3,
@@ -542,6 +542,7 @@ function holdReason(p: Pr): string {
   if (s.failedChecks?.length) return "checks failed";
   if (checksState(s) === "running") return "checks running";
   if (checksState(s) === "not-started") return "checks not started";
+  if (checksState(s) === "cancelled") return "a check cancelled";
   if (s.draft) return "a draft";
   if (s.threads?.length) return "open threads";
   if (s.reviewDecision !== "APPROVED") return "not approved yet";

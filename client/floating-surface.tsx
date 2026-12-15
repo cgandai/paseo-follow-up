@@ -3,6 +3,7 @@ import { ScrollView, Platform, View, useWindowDimensions, type ViewStyle } from 
 import { Pressable } from "./text";
 import { Layer } from "./layer";
 import { floatingPlacement, intersectFloatBox, type FloatBox, type FloatSide } from "../shared/floating";
+import { STABLE_GUTTER } from "./scroll-gutter";
 
 type Node = { getBoundingClientRect?(): { left: number; top: number; width: number; height: number }; measureInWindow?(f: (x: number, y: number, width: number, height: number) => void): void };
 type Events = { addEventListener(t: string, f: () => void, capture?: boolean): void; removeEventListener(t: string, f: () => void, capture?: boolean): void };
@@ -65,7 +66,7 @@ export function FloatingSurface({ children, anchor, side = "below", width = 256,
     onLayout={e => { const next = e.nativeEvent.layout; setSize(old => old?.width === next.width && old.height === next.height ? old : { width: next.width, height: next.height }); onSize?.(next); }}
     // The caller's own maxHeight (a peek's cap) still holds: the placement's is only the viewport's.
     style={[style, { position: "absolute", ...at, ...(typeof style?.maxHeight === "number" ? { maxHeight: Math.min(style.maxHeight, at.maxHeight) } : {}), left: at.left - (modal ? 0 : box?.x ?? 0), top: at.top - (modal ? 0 : box?.y ?? 0), zIndex: 1000, opacity: size && target ? 1 : 0, overflow: "hidden" }]}>
-    <ScrollView style={{ flexShrink: 1, minHeight: 0 }} contentContainerStyle={{ gap: style?.gap }} keyboardShouldPersistTaps="handled">{children}</ScrollView>
+    <ScrollView style={[STABLE_GUTTER, { flexShrink: 1, minHeight: 0 }]} contentContainerStyle={{ gap: style?.gap }} keyboardShouldPersistTaps="handled">{children}</ScrollView>
   </View>;
   return <>
     <View ref={probe} nativeID={owner} collapsable={false} pointerEvents="none" style={{ position: "absolute", inset: 0 }} />

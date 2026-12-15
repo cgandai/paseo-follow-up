@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useText } from "./i18n";
 import { useLineHover } from "./line-hover";
 import { NEW_NAME } from "../shared/new-name";
 import { Platform, View, type FlatList as NativeFlatList } from "react-native";
@@ -10,6 +11,7 @@ import {type Badge, type HomeGroupId, type HomeModel, type Workstream, blocksOn,
 import { ASK_KEY, excerpt, FIELD_LABEL, type OmniboxItem, type Range, type RowHit, type SearchHit, sameHit } from "../shared/search";
 import { AskRow } from "./home-chrome";
 import { PriorityLine } from "./priority-line";
+import { QuotaHintLine } from "./quota-hint";
 import { age, wakeLabel, wakeShort } from "../shared/inbox";
 import { headlineColor, mergedColor, readable, runningColor, tint, toneColor, withAlpha, type Colors } from "./theme";
 import { useMinute } from "./home-data";
@@ -373,21 +375,30 @@ export function BadgeView({ b, c }: { b: Badge; c: Colors }) {
   </View>;
 }
 
+/** The PR chip's draft mark: beside the draft glyph, a muted "Draft" (invariant 485). */
+function DraftWord({ c, size, lineHeight }: { c: Colors; size: number; lineHeight?: number }) {
+  const t = useText();
+  return <Text numberOfLines={1} style={{ flexShrink: 0, color: c.foregroundMuted, fontSize: size, ...(lineHeight ? { lineHeight } : {}) }}>{t("prs.draftMark")}</Text>;
+}
+
 export function PrChipView({ s, c }: { s: Workstream; c: Colors }) {
   if (!s.pr) return null;
   const checks = s.pr.checks;
   return <View testID="follow-up-row-chip" role="img" aria-label={prChipSpoken(s.pr)} style={{ flexShrink: 0, flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6, height: 20, borderRadius: 4, borderWidth: 1, borderColor: c.border }}>
-    <Icon name="GitPullRequest" size={11} color={toneColor(c, s.pr.tone)} />
+    <Icon name={s.pr.draft ? "GitPullRequestDraft" : "GitPullRequest"} size={11} color={toneColor(c, s.pr.tone)} />
     <Text numberOfLines={1} style={{ flexShrink: 0, color: c.foreground, fontSize: 11, lineHeight: 14, fontVariant: ["tabular-nums"] }}>{prLabelText(s.pr.label)}</Text>
+    {s.pr.draft && <DraftWord c={c} size={11} lineHeight={14} />}
     {checks && <Text numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: checks.tone === "muted" ? c.foregroundMuted : badgeColor({ text: "", tone: checks.tone }, c), fontSize: 11, lineHeight: 14 }}>{checks.text}</Text>}
   </View>;
 }
 
 /** Phones: the PR summary as plain text ("#1402 +1 · 1 thread") inside a meta line, no bordered chip. */
 export function PrSummaryText({ s, c, lead = "" }: { s: Workstream; c: Colors; lead?: string }) {
+  const t = useText();
   if (!s.pr) return null;
   const checks = s.pr.checks;
   return <Text>{lead}<Text style={{ color: c.foreground }}>{prLabelText(s.pr.label)}</Text>
+    {s.pr.draft && <Text style={{ color: c.foregroundMuted }}>{` ${t("prs.draftMark")}`}</Text>}
     {checks && <Text style={{ color: checks.tone === "muted" ? c.foregroundMuted : badgeColor({ text: "", tone: checks.tone }, c) }}>{` ${checks.text}`}</Text>}</Text>;
 }
 
@@ -599,6 +610,7 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
         {s.word && leads(s.group) ? <Text style={{ color, fontWeight: "600" }}>{s.word}</Text> : null}{s.word && leads(s.group) && s.line ? " · " : ""}{line}
       </Text></Marked>}
       {!!why && <PriorityLine reason={why.reason} source={why.source} c={c} size={12} lines={2} />}
+      {!why && s.quotaHint && <QuotaHintLine hint={s.quotaHint} c={c} size={12} lines={3} />}
       {/* a-phone-row-says-what-the-desktop-row-says (invariant 342): the rail's own chips, badges and the PR, as text. A
           compact sidebar row (dense and touch) keeps the PR alone, like the sidebar's rows everywhere. */}
       {(() => { const meta = metaChips(rail, dense ? "dense" : "touch"); return (detail?.meta || meta.length > 0) && <MetaLine d={detail} chips={meta} c={c} touch dim={older} />; })()}
@@ -616,9 +628,10 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
       </Text></Marked>}
       {/* Three lines at most, like Paseo's rows plus Follow-up's line: the reason line stays on Home and in the workspace view. */}
       {!detail && !!why && <PriorityLine reason={why.reason} source={why.source} c={c} size={11} lines={2} />}
+      {!detail && !why && s.quotaHint && <QuotaHintLine hint={s.quotaHint} c={c} size={11} lines={2} />}
       {detail?.meta && <MetaLine d={detail} chips={metaChips(rail, "dense")} c={c} touch={false} dim={older} />}
       {chips && <ChipLine s={s} theme={theme} layout="dense" onChip={onChip!} anchor={anchor} top={4} above={18 + (via || s.word || s.line || s.lead ? 17 : 0)} hover={!touch} />}
-    </View> : <View style={{ flex: 1, minWidth: 0, gap: 1, paddingVertical: why || detail?.meta ? 4 : 0, ...(chips ? { paddingTop: 6, paddingBottom: 5 } : {}) }}><View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+    </View> : <View style={{ flex: 1, minWidth: 0, gap: 1, paddingVertical: why || detail?.meta || s.quotaHint ? 4 : 0, ...(chips ? { paddingTop: 6, paddingBottom: 5 } : {}) }}><View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
       {/* The title keeps its width (up to 55 %) and the chips yield; beside Send now, which can't, it shrinks. It also
           gives way last, once the line is at its floor and the rail is down to "+N", so nothing runs onto the time. Its
           title never flex-shrinks (beside Send now it does): its max-width is the room the rest of the row leaves
@@ -649,6 +662,7 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
       {readChip && <ReadPill c={c} label={`Mark read: ${titleText}`} onPress={() => onChip!(s, readChip)} />}
     </View>{detail?.meta && <View style={{ paddingRight: 40 }}><MetaLine d={detail} chips={[]} c={c} touch={false} dim={older} /></View>}
       {!!why && <View style={{ paddingRight: 40 }}><PriorityLine reason={why.reason} source={why.source} c={c} /></View>}
+      {!why && s.quotaHint && <View style={{ paddingRight: 40 }}><QuotaHintLine hint={s.quotaHint} c={c} lines={2} /></View>}
       {chips && !readChip && <ChipLine s={s} theme={theme} layout="wide" onChip={onChip!} anchor={anchor} top={4} above={16 + (detail?.meta ? 17 : 0)} hover={!touch} />}</View>}
     {!touch && !dense && showTime && <RowTime s={s} c={c} size={12} top={chips ? 7 : 0} />}
   </Pressable>;
@@ -698,8 +712,9 @@ function MetaLine({ d: given, chips, c, touch, dim }: { d: RowDetail | undefined
     if (ch.kind === "badge") { parts.push(<Text key={`c:${ch.badge.text}`} numberOfLines={1} style={{ flexShrink: 0, color: readable(badgeColor(ch.badge, c), c), fontSize: size, fontWeight: "500" }}>{ch.badge.text}</Text>); continue; }
     const checks = ch.pr.checks;
     parts.push(<View key="r" style={{ flexDirection: "row", alignItems: "center", gap: 3, flexShrink: 0 }}>
-      <Icon name="GitPullRequest" size={glyph} color={toneColor(c, ch.pr.tone)} />
+      <Icon name={ch.pr.draft ? "GitPullRequestDraft" : "GitPullRequest"} size={glyph} color={toneColor(c, ch.pr.tone)} />
       <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: size, fontVariant: ["tabular-nums"] }}>{prLabelText(ch.pr.label)}</Text>
+      {ch.pr.draft && <DraftWord c={c} size={size} />}
       {checks && <Text numberOfLines={1} style={{ color: checks.tone === "muted" ? c.foregroundMuted : badgeColor({ text: "", tone: checks.tone }, c), fontSize: size }}>{checks.text}</Text>}
     </View>);
   }
