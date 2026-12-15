@@ -25,11 +25,14 @@ way. `scripts/screenshots.mjs --only i18n` renders the row by handing the page a
 - Text lives in one file per area, `shared/text/<area>.ts` (Home, Needs you, the workspace view, Pull requests,
   Settings, cards, Dispatch, Compass, onboarding, the rest of the app, and `common` for words with one meaning
   everywhere). Each key is `[English, note]`: the note tells a translator where the text shows and what it does.
-  `shared/i18n.ts` registers every area in `AREAS` and splits them into `EN` and `CONTEXT`; an area's top-level keys
-  are its namespaces (`home.*`), and two areas never share one.
-- `EN` is the source. Keys name a meaning, not a word: `moves.later` is the move, `moves.laterStatus` the status the
-  pill shows after it, so a language can word them apart. Every key has a note in `CONTEXT` (where it shows, what it
-  does); the test fails on a key without one.
+  An area is declared `texts(() => ({ ... }))`: the table is built on first use, never when a module loads, because
+  the worker imports `shared/i18n.ts` for a few strings and must not evaluate the UI's text at start
+  (`text-tables-load-on-first-use`, invariant 2). `shared/i18n.ts` registers every area in `AREAS` and splits them
+  into `englishText()` and `textNotes()`; an area's top-level keys are its namespaces (`home.*`), and two areas never
+  share one.
+- `englishText()` is the source. Keys name a meaning, not a word: `moves.later` is the move, `moves.laterStatus` the
+  status the pill shows after it, so a language can word them apart. Every key has a note in `textNotes()` (where it
+  shows, what it does); the test fails on a key without one.
 - `LOCALES` holds every shipped language in the SDK's `defineTranslations` resource shape (nested strings, `{{name}}`
   placeholders, `_one`/`_other` plurals); `tests/i18n.test.ts` loads them through the SDK to keep them compatible.
 - `translator(locale)` looks a key up in `pt-BR`, then `pt`, then English, key by key, and never shows a raw key.
