@@ -1,4 +1,5 @@
 import { checksState } from "../shared/pr-status";
+import { prGlyph } from "../shared/pr-glyph";
 import { openLinkQuietly } from "./open-link";
 import { View, useWindowDimensions } from "react-native";
 import { Text } from "./text";
@@ -127,7 +128,7 @@ export function PrSheet({ workspace: w, prKey, intent, theme, compact, browserRe
   const pr = w.prs.find(p => p.key === prKey) ?? null;
   const tone = pr ? prTone(pr) : "unknown";
   const title = pr ? `${changeNoun([pr.repo]).One} ${refOf(pr.repo, pr.number)}` : "Pull request";
-  const icon = <Icon name={tone === "merged" ? "GitMerge" : "GitPullRequest"} size={18} color={toneColor(c, tone)} />;
+  const icon = <Icon name={prGlyph(pr?.snapshot)} size={18} color={toneColor(c, tone)} />;
   // A large screen draws the sheet wider than the host's dialog, so its facts stand beside the reading (prSheetWidth).
   const win = useWindowDimensions();
   const wide = compact ? null : prSheetWidth(win.width);

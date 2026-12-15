@@ -98,6 +98,11 @@
       "followUp": "Follow-up",
       "orMakeFollowUpTheWholeSidebar": "Or make Follow-up the whole sidebar",
       "needsYouAndYourWorkspacesInPlace": "Needs you and your workspaces in place of Paseo's workspace list. Only Paseo can switch it: in Paseo, pick ",
+      "needsYouAndYourWorkspaces": "Needs you and your workspaces in place of Paseo's workspace list.",
+      "switchBackAnyTime": "Switch back any time in Paseo's Settings → Sidebar.",
+      "useFollowUpsView": "Use Follow-up's view",
+      "paseoDidntSwitch": "Paseo didn't switch. Pick it yourself: ",
+      "followUpIsYourSidebarNow": "Follow-up is your sidebar now.",
       "paseoOrder": "To reorder these rows, or hide one on this device only: Paseo Settings → Sidebar.",
       "info": "Follow-up's rows at the top of Paseo's sidebar, the same on every device. A row you switch off goes; what it opens stays on Home and in ⌘K."
     },
@@ -301,7 +306,9 @@
     }
   },
   "cards": {},
-  "common": {},
+  "common": {
+    "retry": "Retry"
+  },
   "compass": {
     "endpoint": {
       "title": "MCP endpoint",
@@ -360,6 +367,29 @@
   "needsYou": {},
   "onboarding": {},
   "prs": {
+    "draftMark": "Draft",
+    "tipChecksPassed": "Checks: {{passed}} passed",
+    "tipChecksFailed": "Checks: {{failed}} failed, {{passed}} passed",
+    "tipChecksFailedNames": "Checks: {{failed}} failed ({{names}}), {{passed}} passed",
+    "tipChecksRunning": "Checks: {{running}} running, {{passed}} passed",
+    "tipChecksNone": "Checks: none on this pull request",
+    "tipReviewApproved": "Review: approved",
+    "tipReviewApprovedBy": "Review: approved by {{who}}",
+    "tipReviewChanges": "Review: changes requested",
+    "tipReviewChangesBy": "Review: changes requested by {{who}}",
+    "tipReviewWaiting": "Review: waiting on {{who}}",
+    "tipReviewNoneYet": "Review: none yet, nobody asked",
+    "tipReviewNotNeeded": "Review: not required here",
+    "tipMergeClean": "Merge: can merge into {{base}}",
+    "tipMergeConflicts": "Can't merge: conflicts with {{base}}",
+    "tipMergeBehind": "Can't merge yet: behind {{base}}, update the branch",
+    "tipMergeBlocked": "Can't merge yet: {{why}}",
+    "tipMergeBlockedPlain": "Can't merge yet: blocked",
+    "tipMergeDraft": "Can't merge: still a draft",
+    "tipMergeQueued": "Merge: in the merge queue",
+    "tipMergeAuto": "Merge: merges by itself when ready (auto-merge on)",
+    "tipMerged": "Merged",
+    "tipYou": "you",
     "stack": {
       "merged": "{{count}} merged",
       "hideMerged": "Hide {{count}} merged",
