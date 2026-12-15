@@ -25,7 +25,19 @@ export const LIVE_MALLOC_ENV = Object.freeze({ MALLOC_ARENA_MAX: "2", MALLOC_MMA
 
 /**
  * test:scale's idle budget (realistic seed), derived from CI's own distribution: test:scale runs on CI's runner, so its
- * budget comes from what that runner reads, not from harness terms. 2026-12-10 evening (idle-is-judged-per-runner-image):
+ * budget comes from what that runner reads, not from harness terms. 2026-12-15: 141 readings of main and PRs, every
+ * attempt, probe/* excluded, 2026-12-13 00:00 to 2026-12-15 06:37 UTC (tests/fixtures/ci-idle-rss.txt): median 240,
+ * spread above it 4.7, budget 254.1.
+ *   Why re-derived: from 2026-12-13 main read 240 on its usual image against 236.5, and PRs that changed nothing failed
+ *   the gate by chance (#790 249, #768 250; both passed on a re-run). Not the code: paired probes (12 test:scale jobs
+ *   per tree, started together) read 77f1da75's tree (main before #756, the only merge across the step) 240, the
+ *   middle of #756 239.5 and #756's merge 238. The heap was the same on every tree (191 MB) and so were the idle
+ *   requests and state writes; only CI's runners read higher. An earlier, unpaired round had shown a 5.5 MB gap
+ *   between the same two trees: one round's noise, which is why only probes started together count. The pool also
+ *   drew no v24.23.0 runner in these two days (0 of 141; it read ~7 MB under), but it has before and can again, so
+ *   CI_IDLE_IMAGE_GAP_MB keeps the 12-10 gap (7) rather than the window's 1: a window drawn from that image still
+ *   mustn't trip the pooled limit on its own.
+ * Before: 2026-12-10 evening (idle-is-judged-per-runner-image):
  * 102 readings of main and PRs, every attempt, probe/* excluded, 2026-12-10 08:33 to 18:45 UTC (tests/fixtures/
  * ci-idle-rss.txt, each with its runner image): median 235, spread above it 4.6, budget 248.8 (unchanged). Main alone had
  * 29 since the step, under MIN_READINGS, and the probes below show the tree doesn't move these readings, so PR runs count.
@@ -59,12 +71,14 @@ export const LIVE_MALLOC_ENV = Object.freeze({ MALLOC_ARENA_MAX: "2", MALLOC_MMA
  *   tail can't loosen it.
  *   IDLE_SPREAD_SDS: how many of those the budget absorbs (3 × 3.6 = 10.8 MB). The idle budget used SPREAD_SDS (4)
  *   until idleDriftVerdict kept its median honest: its margin no longer has to absorb drift.
- * What it catches (stepFailRate over the fixture): +20 MB (scale-retain.cjs's synthetic regression) fails 77 % of runs,
- * +25 MB 91 %; the readings themselves never fail (the highest, 246, is 2.8 MB under).
+ * What it catches (stepFailRate over the fixture): +20 MB (scale-retain.cjs's synthetic regression) fails 70 % of runs,
+ * +25 MB 80 %, +30 MB 86 %; the readings themselves never fail (the highest, 254, is 0.1 MB under). 2026-12-15: 77 % and
+ * 91 % on the 12-10 fixture; the noisier runners cost that (tests/scale-budget.test.ts pins the lower rates, dated,
+ * until the follow-up to #800 makes the reading less noisy).
  * tests/scale-budget.test.ts checks these constants against the fixture.
  */
-export const CI_IDLE_P50_MB = 235;
-export const CI_IDLE_UPPER_SD_MB = 4.6;
+export const CI_IDLE_P50_MB = 240;
+export const CI_IDLE_UPPER_SD_MB = 4.7;
 export const SPREAD_SDS = 4;
 export const IDLE_SPREAD_SDS = 3;
 /** The fewest CI readings a budget is derived from: a standard deviation from a couple of dozen understates the tail. */
@@ -97,7 +111,7 @@ export const DRIFT_WINDOW = 15;
  * own entry, still does. Steps on a known image are its own verdict's, at its tighter limit.
  */
 export const CI_IDLE_IMAGE_GAP_MB = 7;
-export const CI_IDLE_MIX_WINDOW_SD_MB = 2.1;
+export const CI_IDLE_MIX_WINDOW_SD_MB = 2.5;
 export const DRIFT_LIMIT_MB = Math.round((CI_IDLE_IMAGE_GAP_MB + CI_IDLE_MIX_WINDOW_SD_MB) * 10) / 10;
 /**
  * Runner images with at least MIN_READINGS readings in the fixture (its second column), each with its own idle median
@@ -106,7 +120,7 @@ export const DRIFT_LIMIT_MB = Math.round((CI_IDLE_IMAGE_GAP_MB + CI_IDLE_MIX_WIN
  * v24.22.3 on 7.0.0-1018-aws) read 228 and have no entry: they count in the pooled window only.
  */
 export const CI_IDLE_IMAGES = Object.freeze({
-  "v24.22.3 7.0.0-1020-azure": Object.freeze({ p50Mb: 236.5, robustSdMb: 3.7 }),
+  "v24.22.3 7.0.0-1020-azure": Object.freeze({ p50Mb: 239.5, robustSdMb: 6.7 }),
 });
 export function idleDriftVerdict(readingsMb, { p50Mb = CI_IDLE_P50_MB, window = DRIFT_WINDOW, limitMb = DRIFT_LIMIT_MB } = {}) {
   const last = readingsMb.slice(-window);
