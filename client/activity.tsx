@@ -1,4 +1,5 @@
 import { monoFamily } from "./rich-text";
+import { useViewChoice } from "./view-choice";
 import { useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, Platform, View, type LayoutChangeEvent } from "react-native";
 import { useRpc } from "@getpaseo/plugin/client";
@@ -34,7 +35,8 @@ const keyOf = (p: UsagePeriod) => ["follow-up", "plugin-activity", p];
 export function ActivityPage({ theme, compact, period: initial, section, deps }: { theme: Theme; compact: boolean; period?: string; section?: string; deps: ActivityDeps }) {
   const c = theme.colors; const t = text(c, compact); const sp = space(compact);
   const read = useRpc(pluginActivityRpc);
-  const [period, setPeriod] = useState<UsagePeriod>(PERIODS.includes(initial as UsagePeriod) ? initial as UsagePeriod : "window");
+  // Saved per developer (invariant 500); a link's own period applies to its visit only.
+  const [period, setPeriod] = useViewChoice<UsagePeriod>("usage_period", "window", initial);
   const query = useQuery({ queryKey: keyOf(period), queryFn: () => read({ period }), placeholderData: prev => prev, staleTime: 20_000, refetchInterval: 30_000 });
   const [width, setWidth] = useState(0);
   const anchors = useRef<Partial<Record<Section, unknown>>>({});

@@ -44,6 +44,7 @@ import { saveReviewersRpc } from "../shared/contracts";
 import type { RowMenuItem } from "../shared/row-menu";
 import type { Workstream } from "../shared/home";
 import { useKept } from "./kept";
+import { useViewChoice } from "./view-choice";
 import { ANCHOR_GAP, ANCHOR_H, AnchorLine, Disc, Facts, PrHeadline, GLYPH_ICON, MONO, PrDetailBody, PaneRerun, SmallButton, toneInk, warnInk, useDescription, type Anchor, type DetailAnchors, type Measured } from "./pr-detail";
 import { subjectOfInbox, type PrSubject } from "../shared/pr-subject";
 import { browserTarget, fallbackShown, FALLBACK_MS, PR_FROM_LINK, prLinkOf, type PrLinkTarget } from "../shared/pr-link";
@@ -131,9 +132,9 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
     const d = (globalThis as { document?: { addEventListener(t: string, f: (e: { key: string }) => void): void; removeEventListener(t: string, f: (e: { key: string }) => void): void } }).document;
     d?.addEventListener("keydown", onKey); return () => d?.removeEventListener("keydown", onKey);
   }, [view, deps]);
-  // One repository for List and Stats (invariant 428): kept across the views' screens, a link's own repo first.
-  const [repo, setRepo] = useKept<string | null>("prs:repo", params.repo ?? null);
-  useEffect(() => { if (params.repo) setRepo(params.repo); }, [params.repo]); // eslint-disable-line react-hooks/exhaustive-deps
+  // One repository for List and Stats (invariant 428), saved per developer (invariant 500): a link's own repo shows for
+  // its visit only, and a saved one with no open PRs any more reads as all repositories.
+  const [chosenRepo, setRepo] = useViewChoice<string | null>("prs_repo", null, params.repo, params.n);
   const [statsRepos, setStatsRepos] = useState<{ choices: RepoChoice[]; shown: string | null } | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [open, setOpen] = useState<string | null>(params.item ?? null);
@@ -160,6 +161,7 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   const range = useRef<{ anchor: string; base: string[] } | null>(null);
   const rootRef = useRef<View>(null);
   const v = query.data;
+  const repo = view === "list" && chosenRepo && v && !v.prs.some(p => p.repo === chosenRepo) ? null : chosenRepo;
   // "/" searches the page (invariant 379): every section keeps its matches, in place, and its count follows.
   const [search, setSearch] = useState(""); const [searching, setSearching] = useState(false);
   const searchRef = useRef<import("react-native").TextInput | null>(null);
@@ -955,7 +957,7 @@ function WideRow({ ctx, row, first, grid, section }: { ctx: RowCtx; row: Row; fi
   return <View ref={trigger.ref} collapsable={false} {...hw.props}><Pressable {...rowKeys(row, section)} accessibilityRole="button" accessibilityLabel={rowLabel(row, now)} aria-selected={open === row.key} onPress={e => shiftPress(e) && ctx.extendTo ? ctx.extendTo(row.key) : ctx.openRow(row.key)}
     onLongPress={trigger.onLongPress} delayLongPress={trigger.onLongPress ? 450 : undefined}
     style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: CELL_GAP, paddingLeft: ROW_PAD_L, paddingRight: ROW_PAD_R, minHeight: 48, paddingVertical: 6,
-      borderTopWidth: first ? 0 : 1, borderTopColor: withAlpha(c.border, 0.7), backgroundColor: on ? withAlpha(c.accent, isLight(c) ? 0.07 : 0.12) : open === row.key ? c.surface2 : hw.shown ? c.surface1 : "transparent" })}>
+      borderTopWidth: first ? 0 : 1, borderTopColor: c.border, backgroundColor: on ? withAlpha(c.accent, isLight(c) ? 0.07 : 0.12) : open === row.key ? c.surface2 : hw.shown ? c.surface1 : "transparent" })}>
     {state => <>
       <CursorMark ctx={ctx} row={row} />
       <View style={{ width: LEAD_W }}><Lead ctx={{ ...ctx, selecting: ctx.selecting || hw.shown }} row={row} size={22} /></View>
@@ -1017,7 +1019,7 @@ function NarrowRow({ ctx, row, first, section }: { ctx: RowCtx; row: Row; first:
   return <View ref={trigger.ref} collapsable={false} {...hw.props}><Pressable {...rowKeys(row, section)} accessibilityRole="button" accessibilityLabel={rowLabel(row, ctx.now)} aria-selected={open === row.key} onPress={e => shiftPress(e) && ctx.extendTo ? ctx.extendTo(row.key) : ctx.openRow(row.key)}
     onLongPress={trigger.onLongPress} delayLongPress={trigger.onLongPress ? 450 : undefined}
     style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: compact ? 12 : 10, paddingRight: compact ? 16 : 4, minHeight: compact ? 60 : 50, paddingVertical: compact ? 8 : 6,
-      borderTopWidth: first ? 0 : 1, borderTopColor: withAlpha(c.border, 0.7), backgroundColor: on ? withAlpha(c.accent, isLight(c) ? 0.07 : 0.12) : open === row.key ? c.surface2 : hw.shown ? c.surface1 : "transparent" })}>
+      borderTopWidth: first ? 0 : 1, borderTopColor: c.border, backgroundColor: on ? withAlpha(c.accent, isLight(c) ? 0.07 : 0.12) : open === row.key ? c.surface2 : hw.shown ? c.surface1 : "transparent" })}>
     {state => <>
       <CursorMark ctx={ctx} row={row} />
       <Lead ctx={{ ...ctx, selecting: ctx.selecting || (!compact && hw.shown) }} row={row} size={compact ? 24 : 22} />
