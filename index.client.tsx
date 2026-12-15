@@ -51,7 +51,7 @@ import { LargeRedirect, LARGE_SCREEN } from "./client/large";
 import { bindDismissInbox } from "./client/dismiss";
 import { createInboxStore } from "./client/inbox-store";
 import { keepLastKnown, noteLastKnownHost, notedHost, startLastKnownClient } from "./client/last-known";
-import { contributeInboxCommands, markSidebarViewOffered } from "./client/inbox";
+import { contributeInboxCommands, installSidebarViewChoice, markSidebarViewOffered } from "./client/inbox";
 import { setAppLocaleSource } from "./client/i18n";
 import type { BriefDeps } from "./client/brief";
 import { inboxSidebarView, registerSidebarSection, sidebarViewHost } from "./client/sidebar-view";
@@ -367,6 +367,8 @@ export default function contribute(host: PluginClientContext) {
   if (views) { markSidebarViewOffered();
     const sidebar = inboxSidebarView(sources, openOverseer, openPanel, dockSide, searchKey);
     removers.push(views.addSidebarView({ id: "needs-you", title: textNow()("app.index.followUpNeedsYou"), description: textNow()("app.index.agentsThatNeedYouUntilYouSign"), Component: sidebar }));
+    // Paseo 0.21+: whether it's the sidebar, setup's one click and an agent's use_sidebar_view (invariant 801).
+    removers.push(installSidebarViewChoice(client));
     // Paseo mounts one copy's view; every copy (one per host) offers its rows to its one list (one-list-covers-every-host).
     // Its fleet entry (one-list-covers-every-host): its stores and its own host's actions, so the mounted view's one list
     // acts on this host's rows through this copy.
