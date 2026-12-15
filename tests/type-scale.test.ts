@@ -110,3 +110,25 @@ test("every registration goes through the scaled client", async () => {
   // The raw host goes only to the wrapper and to the inbox store, which registers nothing.
   assert.deepEqual([...entry.matchAll(/(\w+)\(host[,)]/g)].map(m => m[1]).sort(), ["createInboxStore", "withTypeScale"]);
 });
+
+test("a row's width estimates follow the scale, and are unchanged at the default", async () => {
+  const h = await import("../shared/home.ts");
+  const r = { title: "Billing retries", word: "Decision", line: "Fail with card_declined retry", mark: "2 running", rail: true, sendNow: false, read: true, holds: 12 };
+  // At 1 every estimate is exactly the old one (an omitted ratio).
+  assert.equal(h.lineBasis(r.line, 1), h.lineBasis(r.line));
+  assert.equal(h.lineWidth(r.line, 1), h.lineWidth(r.line));
+  assert.equal(h.lineFloor(r.line, 1), h.lineFloor(r.line));
+  assert.equal(h.titleFloor(r.title, 1), h.titleFloor(r.title));
+  assert.equal(h.rowReserve(r, 1), h.rowReserve(r));
+  assert.equal(h.titleRoom(r, 1), h.titleRoom(r));
+  assert.equal(h.titleMaxCss(r.title, 300, 1), h.titleMaxCss(r.title, 300));
+  assert.equal(h.lineFloorCss(r.line, 300, 1), h.lineFloorCss(r.line, 300));
+  assert.equal(h.lineWidth(r.line), Math.ceil((r.line.length + 1) * 5.6));
+  // Larger text needs proportionally more room: a line is never cut beside blank space it could have used.
+  const k = 18 / 14;
+  assert.equal(h.lineWidth(r.line, k), Math.ceil((r.line.length + 1) * 5.6 * k));
+  assert.ok(h.lineBasis(r.line, k) > h.lineBasis(r.line));
+  assert.equal(h.lineFloor("x".repeat(200), k), Math.round(160 * k));
+  assert.ok(h.rowReserve(r, k) > h.rowReserve(r));
+  assert.ok(h.titleRoom(r, k) > h.titleRoom(r));
+});
