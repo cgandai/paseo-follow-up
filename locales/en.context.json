@@ -521,10 +521,6 @@
       "text": "Retry recovery",
       "context": "Primary button in the workspace Recovery block after a blocked or uncertain attempt; retries recovery."
     },
-    "app.recoveryActions.startingRecovery": {
-      "text": "Starting recovery…",
-      "context": "Disabled primary button in the workspace Recovery block while recovery is starting or being sent."
-    },
     "app.recoveryActions.runRecovery": {
       "text": "Run recovery",
       "context": "Primary button in the workspace Recovery block; starts recovery for the workspace."
@@ -1040,6 +1036,10 @@
     "compass.endpoint.stop": {
       "text": "Stop using it",
       "context": "Button that removes the MCP endpoint setting; sources are then read the usual way."
+    },
+    "dispatch.actions.readingThePlan": {
+      "text": "Reading the plan",
+      "context": "Dispatch, the action row. Screen-reader label on the button-shaped placeholders while the plan for the picked work is still being read; the buttons replace them."
     },
     "home.assistant.onHost": {
       "text": "on {{host}}",

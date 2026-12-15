@@ -167,3 +167,15 @@ export function SkeletonText({ lines, lineHeight, color, widths = ["92%", "64%"]
     </View>)}
   </View>;
 }
+
+/**
+ * Rows still being read: `rows` bars, each in a row as tall as the real one (`rowHeight`, its padding inside), so the
+ * list that replaces them starts where they did. `label` is what a screen reader hears instead.
+ */
+export function SkeletonRows({ rows, rowHeight, color, widths = ["58%", "74%", "46%"], barHeight = 10, inset = 0, label }: { rows: number; rowHeight: number; color: string; widths?: `${number}%`[]; barHeight?: number; inset?: number; label: string }) {
+  return <View accessible accessibilityLabel={label}>
+    {Array.from({ length: rows }, (_, i) => <View key={i} style={{ height: rowHeight, justifyContent: "center", paddingHorizontal: inset }}>
+      <Skeleton width={widths[i % widths.length]} height={barHeight} color={color} />
+    </View>)}
+  </View>;
+}

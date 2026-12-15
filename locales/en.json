@@ -175,7 +175,6 @@
     "recoveryActions": {
       "runQueuedRecovery": "Run queued recovery",
       "retryRecovery": "Retry recovery",
-      "startingRecovery": "Starting recovery…",
       "runRecovery": "Run recovery"
     },
     "alertRows": {
@@ -324,7 +323,11 @@
       "stop": "Stop using it"
     }
   },
-  "dispatch": {},
+  "dispatch": {
+    "actions": {
+      "readingThePlan": "Reading the plan"
+    }
+  },
   "home": {
     "assistant": {
       "onHost": "on {{host}}"
