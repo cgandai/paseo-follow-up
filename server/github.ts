@@ -13,7 +13,7 @@ import { githubUsage, withGithub } from "./github-usage";
 import { githubSetup, type GithubSetup } from "./github-setup";
 import { githubOffText, type GithubOff } from "../shared/github-setup";
 import { splitReviewers, TEAM_SLUG, USER_LOGIN } from "../shared/reviewers";
-import { forgeOf } from "../shared/forge";
+import { forgeOf, repoOfKey } from "../shared/forge";
 import { RERUN_CONCLUSIONS } from "../shared/rerun-checks";
 import { queueEventsOf, resolveQueue, type MergeQueueSetting } from "../shared/merge-queue";
 import type { Gitlab } from "./gitlab";
@@ -440,6 +440,11 @@ export class Github {
   /** Each PR's fingerprint from its last full read, and when that read was (change-first reads, shared/poll.ts). */
   private fingerprints = new Map<string, Fingerprint>();
   private fullAt = new Map<string, number>();
+  /** A setting a read applies changed (a repository's merge queue, invariant 491): its PRs' next read is a full one. */
+  fullReadNext(repo: string): void {
+    const want = repo.trim().toLowerCase();
+    for (const key of [...this.fullAt.keys()]) if (repoOfKey(key).toLowerCase() === want) this.fullAt.delete(key);
+  }
   private noteBudget(owner: string, rate: Node | undefined): void {
     if (!rate || typeof rate.remaining !== "number") return;
     this.budgets.set(owner, { remaining: rate.remaining, resetAt: Date.parse(rate.resetAt) || this.now() + 3_600_000, ...(typeof rate.limit === "number" ? { limit: rate.limit } : {}) });

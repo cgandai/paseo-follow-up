@@ -4,7 +4,7 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { testStore, rm } from "./support/store-temp-dir";
-import { GRAPHITE_DEFAULT_LABEL, NO_QUEUE, graphiteLabelOf, ordinal, queueButton, queueEventsOf, queueLineShown, queueSettingsLine, queueState, queueWords, resolveQueue, REMOVED_SHOWN_MS, type RepoQueue } from "../shared/merge-queue";
+import { GRAPHITE_DEFAULT_LABEL, NO_QUEUE, graphiteLabelOf, ordinal, requeue, queueButton, queueEventsOf, queueLineShown, queueSettingsLine, queueState, queueWords, resolveQueue, REMOVED_SHOWN_MS, type RepoQueue } from "../shared/merge-queue";
 import { buildInbox, narrowWord, refuseWhy, type InboxPr } from "../shared/pr-inbox";
 import { prRowMenu } from "../shared/pr-menu";
 import { applyChange, emptyPrWorkflowConfig } from "../shared/workflows";
@@ -291,4 +291,47 @@ test("491: on GitHub's queue a stacked row's button names the base PR it adds; G
   };
   assert.equal(stack(GH), "Add #4241 to merge queue");
   assert.equal(stack(GT), "Add 3 to merge queue");
+});
+
+// GitHub's queue takes a stack's base only, so an unconfirmed stack merge is confirmed by its base queued.
+async function stackFixture(queue: RepoQueue, queuedNumbers: number[]) {
+  const root = await mkdtemp(join(tmpdir(), "follow-merge-queue-")); const store = testStore(Store, root);
+  const repoMerge = { methods: ["squash"] as ("squash" | "merge" | "rebase")[], preferred: "squash" as const, autoMerge: true, mergeQueue: queue.kind === "github" };
+  const numbers = [4251, 4252, 4253];
+  const prs = numbers.map((n, i) => pr({ key: `example/app#${n}`, number: n, parent: i ? `example/app#${numbers[i - 1]}` : null,
+    snapshot: snapshot({ prWorkflow: "graphite", state: "OPEN", complete: true, mergeStateStatus: "CLEAN", reviewDecision: "APPROVED", repoMerge, queue, head: `h${n}`, headBranch: `feat-${n}`, base: i ? `feat-${numbers[i - 1]}` : "main",
+      inMergeQueue: queue.kind === "github" && queuedNumbers.includes(n), labels: queue.kind === "graphite" && queuedNumbers.includes(n) ? [queue.label!] : [] }) }));
+  await store.mutate(s => s.workspaces.push(workspace({ prs, prActions: [{ id: "stack", kind: "merge", prs: prs.map(p => p.key), heads: Object.fromEntries(prs.map(p => [p.key, p.snapshot!.head])), createdAt: new Date(Date.now() - 60_000).toISOString(), state: "uncertain", result: "GitHub did not confirm." }] })));
+  const github = { observe: async (asked: Pr[]) => new Map(asked.map(x => [x.key, { snapshot: prs.find(p => p.key === x.key)!.snapshot, error: null }])) };
+  const actions = new PrActions(store, github as never, { invalidate() {}, merge: async () => undefined }, new BrowserBridge());
+  return { actions, store, close: async () => { await actions.close(); await rm(root, { recursive: true, force: true }); } };
+}
+
+test("491: a stack added to GitHub's queue is confirmed by its base queued, and reads as queued", async () => {
+  const f = await stackFixture(GH, [4251]); try {
+    const out = await f.actions.check("workspace", "stack");
+    assert.equal(out.state, "submitted", out.result);
+    assert.equal(out.merge, "queued");
+    const saved = (await f.store.snapshot()).workspaces[0].prActions[0];
+    assert.equal(saved.merge, "queued");
+  } finally { await f.close(); }
+});
+
+test("491: Graphite's label queue still needs every PR of the stack labelled to confirm", async () => {
+  const label: RepoQueue = { kind: "graphite", label: "merge-queue", from: "setting" };
+  const f = await stackFixture(label, [4251]); try {
+    assert.equal((await f.actions.check("workspace", "stack")).state, "uncertain");
+  } finally { await f.close(); }
+  const g = await stackFixture(label, [4251, 4252, 4253]); try {
+    assert.equal((await g.actions.check("workspace", "stack")).state, "submitted");
+  } finally { await g.close(); }
+});
+
+test("491: a changed setting re-resolves stored snapshots from what their read found, with no extra tick", () => {
+  const github = { queue: GH, repoMerge: { mergeQueue: true }, prWorkflow: "graphite" };
+  assert.deepEqual(requeue(github, { kind: "none" }), GH, "No queue can't turn off GitHub's");
+  assert.deepEqual(requeue({ queue: GT, prWorkflow: "graphite" }, { kind: "none" }), { kind: "none", label: null, from: "setting" });
+  assert.deepEqual(requeue({ queue: GT, prWorkflow: "graphite" }, null), GT, "the guessed label comes back when the override is cleared");
+  assert.deepEqual(requeue({ queue: { kind: "graphite", label: "ship-it", from: "setting" }, prWorkflow: "graphite" }, null), NO_QUEUE, "an override's label isn't detection");
+  assert.deepEqual(requeue({ queue: NO_QUEUE, prWorkflow: "github" }, { kind: "graphite", label: "ship-it" }), { kind: "graphite", label: "ship-it", from: "setting" });
 });

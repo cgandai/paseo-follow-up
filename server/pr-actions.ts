@@ -567,7 +567,11 @@ export class PrActions {
     if (open.some(p => action.heads[p.key] !== p.snapshot!.head)) return { state: "uncertain" as const, result: `A PR revision changed. Check its ${github ? forge : "Graphite"} state before starting another action.` };
     // In the repository's merge queue, whichever queue and whichever workflow (invariant 491), is the merge going ahead.
     const queued = (p: Pr) => !!p.snapshot!.inMergeQueue || inQueue(prQueueState(p, this.now()));
-    if (action.kind === "merge") confirmed ||= open.length > 0 && !(prs as Pr[]).some(p => p.snapshot!.state === "CLOSED") && open.every(queued);
+    // GitHub's queue takes a stack's base only (githubExecute stops after it; the rest follow once it lands), so there the
+    // first open PR in stack order queued is the whole merge going ahead; Graphite's label queues every PR of the stack.
+    const githubQueue = prQueue((prs as Pr[]).at(-1)!.snapshot).kind === "github";
+    const inQueueNow = action.kind === "merge" && !confirmed && open.length > 0 && !(prs as Pr[]).some(p => p.snapshot!.state === "CLOSED") && (githubQueue ? queued(open[0]) : open.every(queued));
+    confirmed ||= inQueueNow;
     if (github) {
       const closed = (prs as Pr[]).some(p => p.snapshot!.state === "CLOSED");
       if (action.kind === "merge") {
@@ -588,8 +592,10 @@ export class PrActions {
     }
     const state = confirmed ? "submitted" as const : inactive && this.now() - Date.parse(action.createdAt) >= 30_000 ? "failed" as const : "uncertain" as const;
     const result = state === "submitted" ? `Current ${github ? forge : "Graphite/PR"} state confirms the requested action.` : state === "failed" ? "Current state shows the action is not active. A new explicit click is required to try again." : "The result is still uncertain. Check state again; no request was resent.";
-    await this.store.mutate(s => { const a = findWorkspace(s, w.id).prActions.find(a => a.id === actionId)!; a.state = state; a.result = result; });
-    return { state, result };
+    // Confirmed by the queue, it reads as one: "Added to merge queue", never "Merged" (the inbox's `queued` likewise).
+    const merge = state === "submitted" && action.kind === "merge" ? (inQueueNow ? "queued" as const : open.length ? undefined : "merged" as const) : undefined;
+    await this.store.mutate(s => { const a = findWorkspace(s, w.id).prActions.find(a => a.id === actionId)!; a.state = state; a.result = result; if (merge) a.merge = merge; });
+    return { state, result, ...(merge ? { merge } : {}) };
   }
 }
 

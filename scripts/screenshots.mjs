@@ -13817,6 +13817,11 @@ function prsSearchReply(variables = {}) {
       // prs-queue: third in GitHub's merge queue.
       ...(PRS_FIXTURE.queue ? { auto: false, entry: { position: 3, state: "QUEUED" }, events: [["AddedToMergeQueueEvent", 1]] } : {}) }),
   ];
+  // A ready two-PR stack on example/web, whose GitHub queue takes the base first: its top row reads "Add #336 to merge
+  // queue" (invariant 491).
+  if (PRS_FIXTURE.queue) open.push(
+    node({ repo: "example/web", n: 336, title: "Split the invoice totals helper", hours: 5, head: "kai/web-totals-1", decision: "APPROVED", merge: "CLEAN", reviews: [[omar, "APPROVED", 4]], add: 58, del: 21, files: 3 }),
+    node({ repo: "example/web", n: 337, title: "Round invoice totals per line", hours: 4, base: "kai/web-totals-1", head: "kai/web-totals-2", decision: "APPROVED", merge: "CLEAN", reviews: [[omar, "APPROVED", 3]], add: 24, del: 6, files: 2 }));
   if (PRS_FIXTURE.stackMerged) open.push(node({ n: 2235, title: "Show seat usage on the billing page", hours: 2, base: "kai/seats-4", head: "kai/seats-5", asked: [dana], add: 72, del: 14, files: 4 }));
   const seats = PRS_FIXTURE.stackMerged ? [
     ["Add a seats table", 30], ["Count seats per workspace", 26], ["Bill seats on the monthly invoice", 20], ["Email owners when seats run out", 9],
@@ -15894,6 +15899,14 @@ async function prsQueueShots({ shoot: shootAny, call }) {
   for (const theme of ["light", "dark"]) for (const [size, vp] of [["1440", DESKTOP], ["390", PHONE]]) {
     const phone = size === "390";
     await shoot(`prs-q-list-${size}-${theme}`, vp, theme, async page => { await open(page, vp); await note(page, `prs-q-list-${size}-${theme}`); });
+    await shoot(`prs-q-stack-${size}-${theme}`, vp, theme, async page => {
+      await open(page, vp);
+      const button = visible(page.getByText("Add #336 to merge queue", { exact: true }));
+      await button.waitFor({ timeout: 30_000 });
+      await button.evaluate(el => el.scrollIntoView({ block: "center" }));
+      await page.waitForTimeout(500);
+      results.push({ shot: `prs-q-stack-${size}-${theme}`, button: await button.innerText() });
+    });
     await shoot(`prs-q-list-merging-${size}-${theme}`, vp, theme, async page => {
       await open(page, vp);
       // The list draws the rows near the screen: jump with the section's link (phones: scroll to the section).

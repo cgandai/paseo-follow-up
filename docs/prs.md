@@ -459,8 +459,9 @@ every snapshot and Pull requests page row as `queue` {kind `none` | `github` | `
   workflow and says "Added to merge queue". GitHub's queue takes a stack's base first, so its button names that PR.
 - **No queue can't turn off GitHub's.** GitHub enforces its own queue (`gh pr merge` enqueues), so a saved No queue on
   such a repository resolves to GitHub's (`resolveQueue`), and a queued merge is never recorded as merged.
-- **A changed setting reads at once.** Saving a repository's override reads its workspaces' PRs fresh, so rows and
-  buttons follow it; the page resolves every row and pane by the setting at read time (`withQueues`).
+- **A changed setting shows at once.** Saving a repository's override re-resolves its PRs' stored snapshots from what
+  their last read found (`requeue`) and makes their next read a full one (`Github.fullReadNext`), with no extra tick;
+  the page resolves every row and pane by the setting at read time (`withQueues`).
 - **Settings.** A repository's Merge queue line (what was found and from where, and the override) shows only where a
   queue was found or the developer set one (`RepoRow`, `client/shipping.tsx`). Elsewhere the repository's workflow
   menu ends with "Set merge queue…", which opens the line, so many repositories without a queue stay one row each.

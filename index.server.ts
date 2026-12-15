@@ -1,5 +1,5 @@
 import { machineCostOf, ownWindow, usageStats, type MeterWindow } from "./shared/usage-stats";
-import { NO_QUEUE, resolveQueue, type RepoQueue } from "./shared/merge-queue";
+import { NO_QUEUE, requeue, resolveQueue, type RepoQueue } from "./shared/merge-queue";
 import { githubUsage, ingestCommands, withGithub } from "./server/github-usage";
 import { jobRuns } from "./server/job-runs";
 import { activityTone, followUpActivity, type JobId } from "./shared/activity-page";
@@ -1597,13 +1597,20 @@ export default function contribute(server: PluginServerContext) {
     await prWorkflow.mutate(config => applyChange(config, input, reviewRules().logins));
     // A changed workflow changes readiness and merge: check the PRs again now rather than on the next poll.
     void engine.nudge();
-    // A changed merge queue setting is applied by a full read (invariant 491): the workspaces with an open PR in that
-    // repository read it fresh, one after another, so their rows and Merge buttons follow it now, not when a probe
-    // next lets a full read through. A click in Settings; nothing else asks.
+    // A changed merge queue setting (invariant 491) shows at once: the stored snapshots of that repository's PRs take the
+    // queue the rule now gives from what their last read found, and those PRs' next read is a full one (a probe can't
+    // apply a setting). No extra tick: only the timer and Refresh tick (a-turn-end-never-reads-other-workspaces-prs).
     if (input.mergeQueue !== undefined && input.repo) {
       const key = repoKey(input.repo);
-      const ids = (await store.snapshot()).workspaces.filter(w => w.prs.some(p => repoKey(p.repo) === key && p.snapshot?.state === "OPEN")).map(w => w.id);
-      void ids.reduce((done, workspaceId) => done.then(() => engine.tick({ workspaceId })).catch(() => undefined), Promise.resolve()).then(() => feeds.readsNow(), () => undefined);
+      const setting = prWorkflow.queueSetting(input.repo);
+      github.fullReadNext(key);
+      await store.mutate(state => {
+        for (const w of state.workspaces) for (const p of w.prs) {
+          const snap = p.snapshot; if (!snap || repoKey(p.repo) !== key) continue;
+          const queue = requeue(snap, setting);
+          if (JSON.stringify(queue) !== JSON.stringify(snap.queue)) p.snapshot = { ...snap, queue };
+        }
+      });
     }
     return prWorkflowView();
   });

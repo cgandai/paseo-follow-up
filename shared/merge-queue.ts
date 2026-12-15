@@ -69,6 +69,17 @@ export function resolveQueue(o: { setting?: MergeQueueSetting | null; githubQueu
   return label ? { kind: "graphite", label, from: "label" } : NO_QUEUE;
 }
 
+/**
+ * A stored snapshot's queue under a changed setting, from what its last read found (invariant 491): GitHub's queue
+ * (its merge settings, or a read that found it) and a Graphite label the read guessed. A label guessed before an
+ * override was saved isn't kept, so clearing that override waits for the next full read to guess it again.
+ */
+export function requeue(s: { queue?: RepoQueue | null; repoMerge?: { mergeQueue?: boolean } | null; prWorkflow?: string | null }, setting: MergeQueueSetting | null): RepoQueue {
+  const githubQueue = !!s.repoMerge?.mergeQueue || s.queue?.kind === "github" && s.queue.from === "github";
+  const label = s.queue?.from === "label" ? s.queue.label : null;
+  return resolveQueue({ setting, githubQueue, labels: label ? [{ name: label, description: "Graphite merge queue" }] : null, graphite: s.prWorkflow === "graphite" });
+}
+
 /** GitHub's merge queue entry for a PR (`PullRequest.mergeQueueEntry`). */
 export const queueEntrySchema = z.object({ position: z.number().int().nonnegative(), state: z.string() });
 /** The PR's latest queue and label events (newest last): how a removal and its reason are known. */
