@@ -1,4 +1,4 @@
-// Invariant 499, a-scrollbar-never-flips-a-layout. 2026-12-15, a teammate's screen recording (2.8.1-beta.0, the new
+// Invariant 834, a-scrollbar-never-flips-a-layout. 2026-12-15, a teammate's screen recording (2.8.1-beta.0, the new
 // workspace view): a card with 8 before/after screenshots switched its thumbnail grid between 2 columns and 1 column
 // several times a second, untouched, with a vertical scrollbar in the 1-column frames only. Their scrollbars take
 // space. The loop: the card's width comes from a ResizeObserver; laid out at the wide width the grid overflows the

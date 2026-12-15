@@ -1,5 +1,5 @@
 /**
- * A measured width that can't ping-pong (a-scrollbar-never-flips-a-layout, invariant 499). A layout that picks its
+ * A measured width that can't ping-pong (a-scrollbar-never-flips-a-layout, invariant 834). A layout that picks its
  * shape by its own width (a card's image grid, the reader's card-and-context row, the overview's columns) can feed back
  * through a scrollbar it doesn't own: the wider shape overflows, a bar appears and narrows it, the narrower shape fits,
  * the bar goes and widens it, and so on several times a second. A width that comes straight back (within `FLIP.ms`)

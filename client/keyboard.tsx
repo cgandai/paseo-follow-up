@@ -140,7 +140,7 @@ export function KeyboardRoom({ compact, style, theme, children }: { compact: boo
 /**
  * The SDK's ScrollView, telling the fields inside it how to scroll them into view. `revealRoom`: what stays clear
  * under a focused field (a docked pane keeps room for its Send). Use it for every scroll view that holds a Field.
- * A vertical one keeps its scrollbar's room (STABLE_GUTTER, invariant 499).
+ * A vertical one keeps its scrollbar's room (STABLE_GUTTER, invariant 834).
  */
 export const ScrollView = forwardRef<NativeScrollView, ScrollViewProps & { revealRoom?: number }>(function ScrollView({ revealRoom = 0, onScroll, onLayout, onContentSizeChange, scrollEventThrottle, style, ...props }, ref) {
   const own = useRef<NativeScrollView | null>(null);

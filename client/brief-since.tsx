@@ -1,4 +1,5 @@
 import { useFeatureOn } from "./features";
+import { useRoutedRpc } from "./fleet";
 import { queueMoved } from "../shared/linear-queue";
 import { RichText } from "./rich-text";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -53,7 +54,7 @@ const hhmm = (iso: string, timeZone: string) => new Date(iso).toLocaleTimeString
 
 /** One read of the queue view; `open` marks the developer's read (only the brief pane passes it, once per mount). */
 function useQueueView(input: { open?: boolean; filter?: Filter }) {
-  const read = useRpc(linearQueueRpc);
+  const read = useRoutedRpc(linearQueueRpc);
   const [view, setView] = useState<QueueViewData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const opened = useRef(false);
@@ -234,7 +235,7 @@ export function QueueScreen({ theme, compact, onHome, navigation }: { theme: The
   const c = theme.colors; const t = text(c, compact);
   const [filter, setFilter] = useState<Filter>("all");
   const { view, error, reload } = useQueueView({ filter });
-  const sweep = useRpc(sweepQueueRpc);
+  const sweep = useRoutedRpc(sweepQueueRpc);
   const toast = useToast();
   const [sweeping, setSweeping] = useState(false);
   // Sweep now replies at once (`wait: false`): the screen reads the view every 3 s while the sweep runs (up to 2 min),

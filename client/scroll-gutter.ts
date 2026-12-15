@@ -1,7 +1,7 @@
 import { Platform } from "react-native";
 
 /**
- * A scroll view's room for its scrollbar, always kept (a-scrollbar-never-flips-a-layout, invariant 499). Where
+ * A scroll view's room for its scrollbar, always kept (a-scrollbar-never-flips-a-layout, invariant 834). Where
  * scrollbars take space (Windows, Linux, macOS with a mouse or "always show scrollbars"), a bar that comes and goes
  * narrows and widens everything inside; a layout that picks its shape by width (a card's image grid, the overview's
  * columns) then flips the content's height, the bar flips back, and the view flickers several times a second. With

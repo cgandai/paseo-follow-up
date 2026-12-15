@@ -55,7 +55,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["overview-v4", "question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "not-needed", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "gitlab", "restart", "view-r", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "approvals", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "sidebar-overlap", "read-pill", "chip-clip", "pointer-ask", "split-scroll", "subagents-idle", "prs", "prs-keys", "prs-gitlab", "day-message", "overseer-panel", "overseer-panel-rows", "overseer-setup", "usage-stats", "prs-menu", "prs-markdown", "prs-images", "prs-undo", "prs-reviewers", "prs-sections", "header-button", "prs-facts", "prs-instant", "pr-sheet-detail", "important", "sidebar-locate", "group-alike", "sidebar-rows", "sidebar-rows-empty", "show-wide", "prs-send-fix", "prs-review", "pr-stats-header", "prs-links", "sidebar-mark", "prs-design", "prs-files-tree", "prs-limit", "prs-pane-list", "prs-polish", "pane-width", "restack-waiting", "pr-hover", "report-local", "brief-design", "activity", "tool-policy", "rerun-checks", "prs-stack-merged", "prs-dark", "quota-wait"];
+const REVIEW_SHOTS = ["overview-v4", "question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "not-needed", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "gitlab", "restart", "view-r", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "approvals", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "sidebar-overlap", "read-pill", "chip-clip", "pointer-ask", "split-scroll", "subagents-idle", "prs", "prs-keys", "prs-gitlab", "day-message", "overseer-panel", "overseer-panel-rows", "overseer-setup", "usage-stats", "prs-menu", "prs-markdown", "prs-images", "comment-images", "prs-undo", "prs-reviewers", "prs-sections", "header-button", "prs-facts", "prs-instant", "pr-sheet-detail", "important", "sidebar-locate", "group-alike", "sidebar-rows", "sidebar-rows-empty", "show-wide", "prs-send-fix", "prs-review", "pr-stats-header", "prs-links", "sidebar-mark", "prs-design", "prs-files-tree", "prs-limit", "prs-pane-list", "prs-polish", "pane-width", "restack-waiting", "pr-hover", "report-local", "brief-design", "activity", "tool-policy", "rerun-checks", "prs-stack-merged", "prs-dark", "quota-wait"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -408,7 +408,7 @@ else if (process.argv[2] === "api" && process.argv.includes("POST") && /pulls\\/
   if (now[n]) { now[n].reviewers = process.argv.filter(a => a.startsWith("reviewers[]=")).map(a => a.slice(12)); require("fs").writeFileSync(${JSON.stringify(file)}, JSON.stringify(now)); }
   console.log("{}"); process.exit(0);
 }, 3500);
-// rerun-checks (invariant 499): a commit's check runs as GitHub's REST lists them, and a rerun marks its PR's failed
+// rerun-checks (invariant 834): a commit's check runs as GitHub's REST lists them, and a rerun marks its PR's failed
 // checks running again, as GitHub does once it queues them.
 else if (process.argv[2] === "api" && /\\/commits\\/[0-9a-f]+\\/check-runs/.test(process.argv[3] || "")) {
   const sha = /\\/commits\\/([0-9a-f]+)\\//.exec(process.argv[3])[1];
@@ -2469,7 +2469,7 @@ const SF_STATES = [
     steps: [rpc("follow.enroll", { goal: "APP-240 Audit log off the request path" }), rpc("follow.register-pr", { repo: "example/app", number: 2201, stack: "Audit log writes" }),
       msg("Opened example/app#2201.")] },
 ];
-/** rerun-checks (invariant 499): a tracked workspace owning #2301, whose required lint and optional docs-preview fail. */
+/** rerun-checks (invariant 834): a tracked workspace owning #2301, whose required lint and optional docs-preview fail. */
 const RC_STATES = [
   { key: "rc-exports", title: "CSV exports for invoices", minute: 184, prompt: "APP-251: add CSV exports to the invoices page.", flag: false,
     steps: [rpc("follow.enroll", { goal: "APP-251 CSV exports for invoices" }), rpc("follow.register-pr", { repo: "example/app", number: 2301, stack: "Invoice CSV export" }),
@@ -3307,7 +3307,7 @@ const { SETTINGS_CATEGORIES } = await tsImport("../shared/settings-nav.ts", impo
 const { NEW_NAME } = await tsImport("../shared/new-name.ts", import.meta.url);
 // The dock's move names (Read, Read & next, Later) from the one text layer, so a rename can't leave a drive waiting on a
 // button that's gone (2026-12-06 "Read replaces Sign off": every phone decision-card shot timed out on "Sign off").
-const MOVES = (await tsImport("../shared/i18n.ts", import.meta.url)).EN.moves;
+const MOVES = (await tsImport("../shared/i18n.ts", import.meta.url)).englishText().moves;
 const SETTINGS_SCREENS = Object.fromEntries(SETTINGS_CATEGORIES.map(c => [c.id, c.id === "general" ? "projects" : c.id]));
 const SETTINGS_TITLES = Object.fromEntries(SETTINGS_CATEGORIES.map(c => [c.id, c.title]));
 /** Settings → Follow-up → a category, on either host: 0.16+ opens its screen; 0.15 picks Follow-up's own tab (phone: its row). */
@@ -5262,6 +5262,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("prs-reviewers")) await prsReviewersShots({ shoot, call });
   if (only.includes("prs-markdown")) await prsMarkdownShots({ shoot, call });
   if (only.includes("prs-images")) await prsImagesShots({ shoot, call });
+  if (only.includes("comment-images")) await commentImagesShots({ shoot, call });
   if (only.includes("prs-links")) await prsLinksShots({ shoot, call });
   if (only.includes("prs-design")) await prsDesignShots({ shoot, call });
   if (only.includes("prs-pane-list")) await prsPaneListShots({ shoot, call });
@@ -8140,6 +8141,28 @@ async function prHoverShots({ shoot, call, out }) {
       await facts(page, `ph-selected-1440-${theme}`);
       results.at(-1).selection = await page.evaluate(() => String(window.getSelection())); results.at(-1).ok &&= results.at(-1).selection.length > 10;
     });
+    // Beside (previewPlace): a link in the chat's Follow-up card opens to the side of the chat column when the whole
+    // preview fits there, never over the text being read; a narrow window keeps it below.
+    const side = async (page, link, shot) => {
+      const lb = await link.boundingBox(), pb = await preview(page).boundingBox();
+      results.at(-1).side = !pb || !lb ? null : pb.x >= lb.x + lb.width ? "right" : pb.x + pb.width <= lb.x ? "left" : pb.y >= lb.y + lb.height ? "below" : "above";
+      results.at(-1).shotSide = shot;
+    };
+    const chatLink = page => page.locator('a[href="https://github.com/example/app/pull/246"], [role="link"][aria-label="Open pull request #246"]').filter({ visible: true });
+    for (const [label, vp] of [SIZES[0], SIZES[2]]) await shot(`ph-side-chat-${label}-${theme}`, vp, theme, async page => {
+      await panelAudit(page, vp);
+      // The chat column's link: the leftmost visible one (the panel's sits at the right edge).
+      const links = await chatLink(page).all(); let best = null, bx = Infinity;
+      for (const l of links) { const b = await l.boundingBox(); if (b && b.x < bx) { bx = b.x; best = l; } }
+      await hover(page, best ?? cardLink(page)); await facts(page, `ph-side-chat-${label}-${theme}`); await side(page, best ?? cardLink(page), "chat");
+    });
+    // Below still wins: at 1024 wide the chat column's link has under a preview's width on either side, and the tall window leaves room under it.
+    await shot(`ph-side-narrow-${theme}`, { width: 1024, height: 1400 }, theme, async page => {
+      await panelAudit(page, { width: 1024, height: 1400 });
+      const links = await chatLink(page).all(); let best = null, bx = Infinity;
+      for (const l of links) { const b = await l.boundingBox(); if (b && b.x < bx) { bx = b.x; best = l; } }
+      await hover(page, best ?? cardLink(page)); await facts(page, `ph-side-narrow-${theme}`); await side(page, best ?? cardLink(page), "narrow");
+    });
     // Flipped: the link near the window's bottom edge, so the preview opens above it.
     await shot(`ph-flipped-1440-${theme}`, { width: 1440, height: 640 }, theme, async page => {
       await homeImport(page, { width: 1440, height: 640 });
@@ -9688,7 +9711,7 @@ async function cardsShots({ shoot, call, seeded }) {
     const b = await card(page, "perf").boundingBox();
     return { x: b.x - 12, y: Math.max(0, b.y - 12), width: b.width + 24, height: Math.min(900 - Math.max(0, b.y - 12), b.height + 24) };
   }, { scale: 2 });
-  // `--only cards --shot card-scrollbar` (invariant 499, a-scrollbar-never-flips-a-layout): scrollbars that take space
+  // `--only cards --shot card-scrollbar` (invariant 834, a-scrollbar-never-flips-a-layout): scrollbars that take space
   // (a styled 15 px bar, as on Windows or macOS with a mouse), the new view's reader with a card of 8 images, at window
   // heights stepped through the range where the card's grid sits at the reader's edge. At each height it counts how
   // often the card's laid-out width changes in 700 ms with nothing touched; any height past 2 fails. Writes
@@ -13831,7 +13854,7 @@ function prsSearchReply(variables = {}) {
     node({ n: 2222, title: "Check roles in the admin routes", hours: 3, base: "kai/roles-2", head: "kai/roles-3", asked: [dana], checks: [check("test", "RUNNING"), check("lint")], add: 96, del: 40, files: 7 }),
     // No reviewers.
     node({ repo: "example/web", n: 330, title: "Empty state for the invoices list", hours: 9, add: 64, del: 5, files: 3 }),
-    // rerun-checks only (invariant 499): #2301, tracked, its required lint and optional docs-preview failing.
+    // rerun-checks only (invariant 834): #2301, tracked, its required lint and optional docs-preview failing.
     ...(only.includes("rerun-checks") ? [node({ n: 2301, title: "Add CSV exports to the invoices page", hours: 1.5, head: "kai/invoice-csv", asked: [dana], checks: [check("test"), check("lint", "FAILURE"), check("docs-preview", "FAILURE")], add: 182, del: 14, files: 6 })] : []),
     // prs-reviewers only: two more with nobody asked, one on a repository with no one to suggest.
     ...(PRS_FIXTURE.reviewers ? [
@@ -13906,6 +13929,10 @@ async function writePrImages(dir) {
     for (let i = 0; i < rows; i++) { const y = 180 + i * 44; fill(64, y, 1216, y + 1, [238, 240, 243]); fill(64, y + 14, 300, y + 28, [90, 96, 108]); fill(420, y + 14, 640, y + 28, [160, 166, 176]); fill(1060, y + 10, 1140, y + 32, i % 3 === 2 ? [251, 228, 228] : [227, 244, 234]); }
     if (more) { fill(64, 636, 1216, 637, [238, 240, 243]); fill(560, 648, 720, 672, accent); }
   };
+  // comment-images (invariant 490): a review bot's invented buttons and badge, as its own hosts serve them.
+  await fs.writeFile(join(dir, "fix-with-acme.svg"), COMMENT_BUTTON_SVG("Fix with Acme", "#24292f"));
+  await fs.writeFile(join(dir, "severity-high.svg"), COMMENT_BADGE_SVG);
+  await png("open-in-acme.png", 236, 64, fill => { fill(0, 0, 236, 64, [52, 92, 196]); fill(4, 4, 232, 60, [62, 108, 222]); fill(24, 20, 48, 44, [255, 255, 255]); for (let i = 0; i < 5; i++) fill(64 + i * 30, 26, 64 + i * 30 + 22, 38, [232, 238, 252]); });
   await png("9001-7e3a1c20-4b6d-4f1e-9a2b-3c4d5e6f2210.png", 1280, 720, app(11, [180, 186, 196], false));
   await png("after-2210", 1280, 720, app(6, [46, 140, 90], true));
   await png("9002-8f4b2d31-5c7e-4a2f-8b3c-4d5e6f702210.png", 900, 500, fill => { fill(0, 0, 900, 500, [255, 255, 255]); fill(0, 0, 900, 56, [246, 247, 249]); fill(330, 170, 570, 330, [236, 238, 242]); fill(370, 360, 530, 380, [120, 126, 136]); fill(0, 470, 900, 500, [220, 60, 60]); });
@@ -13969,8 +13996,36 @@ const prsImagesReview = () => ({ nodes: [{ id: "PRR_shots", body: `The empty sta
 const prsImagesThreads = () => ({ totalCount: 1, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [{ id: "PRRT_shots", isResolved: false, isOutdated: false, path: "web/deliveries/list.tsx", line: 48, viewerCanReply: true, viewerCanResolve: true, viewerCanUnresolve: false,
   comments: { totalCount: 1, nodes: [{ id: "PRRC_shots", body: `On a phone the first row sits under the header:\n\n![Delivery list on a phone](https://github.com/user-attachments/assets/${IMG_IDS.thread})`,
     bodyHTML: `<p>On a phone the first row sits under the header:</p><p><img src="${IMG_SIGNED("thread", 9003)}" alt="Delivery list on a phone"></p>`, createdAt: new Date(Date.now() - 30 * 60_000).toISOString(), url: "https://github.com/example/app/pull/2210#discussion_r91", author: { login: "omar-s", name: "Omar Saleh" } }] } }] });
+/**
+ * comment-images (invariant 490, every-comment-image-renders): #2210's Conversation as a review bot writes it: a
+ * summary whose buttons are images inside links (an SVG and a PNG, `<a><picture><img>`), and an inline comment that
+ * opens with an SVG severity badge. GitHub draws each through camo; the fake hosts serve them. Hosts and words invented.
+ */
+const COMMENT_IMAGES_ON = only.includes("comment-images");
+const COMMENT_BADGE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="20" role="img" aria-label="severity: high"><title>severity: high</title><linearGradient id="s" x2="0" y2="100%"><stop offset="0" stop-color="#bbb" stop-opacity=".1"/><stop offset="1" stop-opacity=".1"/></linearGradient><clipPath id="r"><rect width="96" height="20" rx="3" fill="#fff"/></clipPath><g clip-path="url(#r)"><rect width="55" height="20" fill="#555"/><rect x="55" width="41" height="20" fill="#d73a4a"/><rect width="96" height="20" fill="url(#s)"/></g><g fill="#fff" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="11"><text x="27.5" y="14">severity</text><text x="75.5" y="14">high</text></g></svg>`;
+const COMMENT_BUTTON_SVG = (label, fill) => `<svg xmlns="http://www.w3.org/2000/svg" width="236" height="64" viewBox="0 0 118 32"><rect width="118" height="32" rx="6" fill="${fill}"/><rect x="10" y="9" width="14" height="14" rx="3" fill="#fff" fill-opacity=".85"/><text x="31" y="20.5" fill="#fff" font-family="DejaVu Sans,Verdana,sans-serif" font-size="11" font-weight="600">${label}</text></svg>`;
+const COMMENT_FIX = "https://assets.acme-bot.test/buttons/fix-with-acme.svg";
+const COMMENT_OPEN = "https://assets.acme-bot.test/buttons/open-in-acme.png";
+const COMMENT_BADGE = "https://badges.acme-shields.test/badge/severity-high.svg?style=flat&label=severity";
+const COMMENT_CAMO = file => `https://camo.githubusercontent.com/c0ffee/${file}`;
+const commentImagesReview = () => ({ nodes: [{ id: "PRR_bot", body: [
+  "### Acme Review found 1 potential issue", "", "<!-- acme-review:run=7 -->",
+  "Retries on a declined card never back off, so a burst of declines hammers the payment provider.", "",
+  `<a href="https://review.acme-bot.test/fix?pr=2210&amp;run=7"><picture><source media="(prefers-color-scheme: dark)" srcset="https://assets.acme-bot.test/buttons/fix-with-acme-dark.svg"><img alt="Fix with Acme" src="${COMMENT_FIX}"></picture></a> <a href="https://review.acme-bot.test/open?pr=2210"><img alt="Open in Acme" src="${COMMENT_OPEN}"></a>`,
+].join("\n"),
+  bodyHTML: `<h3>Acme Review found 1 potential issue</h3><p>Retries on a declined card never back off, so a burst of declines hammers the payment provider.</p><p><a href="https://review.acme-bot.test/fix?pr=2210&amp;run=7" rel="nofollow"><picture><source media="(prefers-color-scheme: dark)" srcset="${COMMENT_CAMO("fix-with-acme-dark.svg")}"><img alt="Fix with Acme" src="${COMMENT_CAMO("fix-with-acme.svg")}" data-canonical-src="${COMMENT_FIX}"></picture></a> <a href="https://review.acme-bot.test/open?pr=2210" rel="nofollow"><img alt="Open in Acme" src="${COMMENT_CAMO("open-in-acme.png")}" data-canonical-src="${COMMENT_OPEN}"></a></p>`,
+  state: "COMMENTED", url: "https://github.com/example/app/pull/2210#pullrequestreview-93", submittedAt: new Date(Date.now() - 40 * 60_000).toISOString(), author: { login: "acme-review" } }] });
+const commentImagesThreads = () => ({ totalCount: 1, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [{ id: "PRRT_bot", isResolved: false, isOutdated: false, path: "server/deliveries/retry.ts", line: 31, viewerCanReply: true, viewerCanResolve: true, viewerCanUnresolve: false,
+  comments: { totalCount: 1, nodes: [{ id: "PRRC_bot", body: `![High severity](${COMMENT_BADGE}) **Retries never back off**\n\nA declined card is retried at once, every time. Wait \`2 ** attempt\` seconds between tries.`,
+    bodyHTML: `<p><a target="_blank" rel="noopener noreferrer nofollow" href="${COMMENT_CAMO("severity-high.svg")}"><img src="${COMMENT_CAMO("severity-high.svg")}" alt="High severity" data-canonical-src="${COMMENT_BADGE.replace(/&/g, "&amp;")}"></a> <strong>Retries never back off</strong></p><p>A declined card…</p>`,
+    createdAt: new Date(Date.now() - 38 * 60_000).toISOString(), url: "https://github.com/example/app/pull/2210#discussion_r93", author: { login: "acme-review" } }] } }] });
 /** prs only: the pane's description (server/pr-inbox.ts detail), with one image GitHub would sign. */
 function prsDetailReply(number) {
+  if (COMMENT_IMAGES_ON && number === 2210) {
+    const files = PRS_FILES.get(number) ?? [];
+    return { data: { repository: { pullRequest: { body: "Webhook deliveries that fail now retry with backoff.", bodyHTML: "<p>Webhook deliveries that fail now retry with backoff.</p>", headRefOid: `7d1e${number}a`, reviewThreads: commentImagesThreads(), submitted: commentImagesReview(), ...prsFacts(number),
+      files: { totalCount: files.length, pageInfo: { hasNextPage: false, endCursor: null }, nodes: files.map(([path, changeType, additions, deletions]) => ({ path, changeType, additions, deletions })) } } } } };
+  }
   if (PRS_IMAGES_ON && number === 2210) {
     const files = PRS_FILES.get(number) ?? [];
     return { data: { repository: { pullRequest: { body: PRS_IMAGES_BODY, bodyHTML: PRS_IMAGES_HTML, headRefOid: `7d1e${number}a`, reviewThreads: prsImagesThreads(), submitted: prsImagesReview(), ...prsFacts(number),
@@ -14364,6 +14419,7 @@ function prsSubmitted(number) {
 }
 function prsHandle({ path, body }) {
   // prs-images: the fake signed and camo hosts serve writePrImages' files by their last path segment.
+  if (path.startsWith("_signed/") && COMMENT_IMAGES_ON) { try { const file = path.split("/").pop(); return { status: 200, raw: readFileNow(join(root, "pr-images", file)), type: file.endsWith(".svg") ? "image/svg+xml" : "image/png" }; } catch { return { status: 404, body: { message: "Not Found" } }; } }
   if (path.startsWith("_signed/") && PRS_IMAGES_ON) { try { return { status: 200, raw: readFileNow(join(root, "pr-images", path.split("/").pop())), type: "image/png" }; } catch { return { status: 404, body: { message: "Not Found" } }; } }
   if (path.startsWith("_signed/") && PRS_IMAGE_PNG) return { status: 200, raw: PRS_IMAGE_PNG, type: "image/png" };
   // A file's patch: the REST files page (invariant 331).
@@ -14401,7 +14457,7 @@ function prsHandle({ path, body }) {
  * because the host differs. The merge requests the developer ("kai.d") is on, every string invented.
  */
 const PRS_GL = arg("--prs-gitlab", "mixed");
-/** --gl-rerun (with --only prs-gitlab --prs-gitlab only): Rerun failed checks on a tracked GitLab MR, !57 (invariant 499). */
+/** --gl-rerun (with --only prs-gitlab --prs-gitlab only): Rerun failed checks on a tracked GitLab MR, !57 (invariant 834). */
 const GL_RERUN = argv.includes("--gl-rerun");
 // !61's description carries one of the project's uploads (invariant 411): the fake glab serves this PNG for it (written
 // on the first shot, from PRS_IMAGE_SVG), answers the boxed PNG's upload, and logs every body glab sends to GL_LOG.
@@ -14448,7 +14504,7 @@ function prsGlFixture() {
   };
 }
 /**
- * --gl-rerun: Rerun failed checks on a tracked GitLab MR (invariant 499). !57's unit job failed; the Pull requests page
+ * --gl-rerun: Rerun failed checks on a tracked GitLab MR (invariant 834). !57's unit job failed; the Pull requests page
  * takes its failed jobs from the workspace's read (GitLab's list carries no pipeline) and shows Rerun on its pane, and
  * the workspace sheet shows it beside the failed checks. 1440 light and phone dark. Records Rerun's box for the red box.
  */
@@ -14906,6 +14962,44 @@ async function prsImagesShots({ shoot, call }) {
   await fs.writeFile(join(out, "prs-images.json"), JSON.stringify(results, null, 2));
   const bad = results.filter(r => !r.ok);
   if (bad.length) fail(`prs-images: ${JSON.stringify(bad)}`);
+}
+
+/**
+ * comment-images (invariant 490, every-comment-image-renders): #2210's Conversation, a review bot's summary with its
+ * linked buttons and an inline comment with a severity badge, at 1440 and 390, light and dark. Checks every image
+ * draws from a data URL, a badge at the text's height and a button at half its pixels (up to 32 px), no image glyph and no sideways scroll. Writes comment-images.json.
+ */
+async function commentImagesShots({ shoot, call }) {
+  const results = [];
+  const title = "Retry failed webhook deliveries with backoff";
+  const url = (params = {}) => `${ORIGIN.replace(/\/$/, "")}/h/${SERVER_ID}/plugin/follow-up/surface/prs?${new URLSearchParams({ ...Object.fromEntries(Object.entries(params).map(([k, v]) => [`param.${k}`, v])), "param.n": String(Date.now()) })}`;
+  const visible = l => l.filter({ visible: true }).first();
+  const view = await call("follow.pr-inbox", { fresh: true, wait: true });
+  for (const p of view.prs ?? []) await call("follow.pr-seen", { key: `${p.repo}#${p.number}`, updatedAt: p.updatedAt });
+  for (const theme of ["light", "dark"]) for (const [size, vp] of [["1440", { width: 1440, height: 900 }], ["phone", PHONE]]) {
+    await shoot(`comment-images-${size}-${theme}`, vp, theme, async page => {
+      await page.setViewportSize(vp); await openHome(page);
+      if (size === "phone") await page.goto(url({ item: "example/app#2210" }));
+      else { await page.goto(url()); await visible(page.getByRole("button", { name: new RegExp(title) })).click(); }
+      const anchor = visible(page.getByText("Acme Review found 1 potential issue"));
+      await anchor.waitFor({ timeout: 60_000 });
+      await page.waitForFunction(() => [...document.querySelectorAll('[data-testid="follow-up-pr-pane"] img')].filter(i => i.src.startsWith("data:image/")).length >= 3, null, { timeout: 15_000 }).catch(() => undefined);
+      await anchor.evaluate(el => el.scrollIntoView({ block: "start" }));
+      await page.evaluate(() => { const s = document.scrollingElement; if (s) s.scrollBy(0, -60); });
+      await page.waitForTimeout(700);
+      const s = await page.evaluate(() => {
+        const pane = [...document.querySelectorAll('[data-testid="follow-up-pr-pane"]')].find(el => el.getBoundingClientRect().width > 0) ?? document.body;
+        const talk = pane.querySelector('[aria-label="Conversation"]') ?? pane;
+        const imgs = [...talk.querySelectorAll("img")].filter(i => i.src.startsWith("data:image/") && i.getBoundingClientRect().width > 0);
+        return { images: imgs.map(i => ({ type: i.src.slice(5, i.src.indexOf(";")), h: Math.round(i.getBoundingClientRect().height), w: Math.round(i.getBoundingClientRect().width) })),
+          linked: imgs.filter(i => i.closest("a[href]")).length, overflow: document.documentElement.scrollWidth > window.innerWidth + 1 };
+      });
+      results.push({ shot: `comment-images-${size}-${theme}`, ...s, ok: s.images.length >= 3 && s.images.every(i => i.h <= 32) && s.images.some(i => i.type === "image/svg+xml" && i.h <= 24) && s.images.filter(i => i.w > 60 && i.h >= 28).length >= 2 && s.linked >= 2 && !s.overflow });
+    });
+  }
+  await fs.writeFile(join(out, "comment-images.json"), JSON.stringify(results, null, 2));
+  const bad = results.filter(r => !r.ok);
+  if (bad.length) fail(`comment-images: ${JSON.stringify(bad)}`);
 }
 
 /**
@@ -15923,7 +16017,7 @@ function rerunChecksPulls() {
   return { 2301: { repo: "example/app", title: "Add CSV exports to the invoices page", state: "OPEN", author: "kai-dev", reviewers: ["dana-l"], checks: [run("test", "SUCCESS"), run("lint", "FAILURE"), run("docs-preview", "FAILURE")] } };
 }
 /**
- * rerun-checks (invariant 499, rerun-failed-checks-is-one-action; Q2 of the PR actions audit): #2301 is tracked, its
+ * rerun-checks (invariant 834, rerun-failed-checks-is-one-action; Q2 of the PR actions audit): #2301 is tracked, its
  * required lint and optional docs-preview fail. The Pull requests pane (Checks: docs-preview with Add to repairs, Rerun
  * failed checks) at 1440, 2560 and 390; Home with the workspace open (its Needs-you card and PR list) and the workspace
  * PR sheet (the red line with Rerun failed checks, the optional one with Add to repairs) at 1440, 2560 and 390, light and
@@ -15946,7 +16040,7 @@ async function rerunChecksShots({ shoot }) {
       if (await page.getByText("docs-preview").filter({ visible: true }).count()) break;
       await page.waitForTimeout(2000); await page.goto(url()); await visible(page.getByText(TITLE)).waitFor({ timeout: 60_000 });
     }
-    // Rerun failed checks sits beside the head's "2 checks failed" (invariant 499); the Checks fact opens to list each
+    // Rerun failed checks sits beside the head's "2 checks failed" (invariant 834); the Checks fact opens to list each
     // failing optional check with Add to repairs.
     if (!(await page.getByRole("button", { name: /^Add docs-preview to the repairs/ }).filter({ visible: true }).count())) { await visible(page.getByRole("button", { name: /^Checks: / })).click().catch(() => {}); await page.waitForTimeout(500); }
     await page.waitForTimeout(600);
@@ -18833,7 +18927,7 @@ try {
   await writePrImages(join(root, "pr-images"));
   await fs.writeFile(join(home, "gh-fixture.json"), JSON.stringify({ ...pulls(), ...(only.includes("pr-scale") ? prScalePulls() : {}), ...(only.includes("pr-stats-settings") ? { _statsSearch: 1840 } : {}), ...(only.includes("prs-undo") ? prsUndoPulls() : {}), ...(only.includes("prs-send-fix") ? prsSendFixPulls() : {}), ...(only.includes("rerun-checks") ? rerunChecksPulls() : {}), ...(only.includes("pr-hover") ? prHoverPulls() : {}) }));
   if (only.includes("pr-stats-settings")) await seedPrStatsSettings(join(home, "plugin-data", "follow-up"));
-  if (only.includes("pr-stats") || only.includes("pr-stats-header") || only.includes("prs") || only.includes("prs-keys") || only.includes("prs-menu") || only.includes("prs-sections") || only.includes("prs-undo") || only.includes("prs-send-fix") || only.includes("prs-markdown") || only.includes("prs-images") || only.includes("prs-links") || only.includes("prs-design") || only.includes("prs-pane-list") || only.includes("prs-polish") || only.includes("prs-dark") || only.includes("prs-facts") || only.includes("prs-review")) await seedPrStats(join(home, "plugin-data", "follow-up"));
+  if (only.includes("pr-stats") || only.includes("pr-stats-header") || only.includes("prs") || only.includes("prs-keys") || only.includes("prs-menu") || only.includes("prs-sections") || only.includes("prs-undo") || only.includes("prs-send-fix") || only.includes("prs-markdown") || only.includes("prs-images") || only.includes("comment-images") || only.includes("prs-links") || only.includes("prs-design") || only.includes("prs-pane-list") || only.includes("prs-polish") || only.includes("prs-dark") || only.includes("prs-facts") || only.includes("prs-review")) await seedPrStats(join(home, "plugin-data", "follow-up"));
   if (!variant || variant.gh) { await fs.writeFile(join(bin, "gh"), fakeGh(join(home, "gh-fixture.json"))); await fs.chmod(join(bin, "gh"), 0o700); }
   // Stand-ins Paseo finds on PATH (it only checks the binary resolves): never the host's real CLI, and they never run a model.
   for (const id of (variant?.providers ?? []).filter(p => p === "claude" || p === "codex")) { await fs.writeFile(join(bin, id), id === "codex" && variant.codexTrust ? codexHooksStandIn(variant.codexTrust) : `#!/bin/sh\ncase "$1" in --version|-v) echo "${id} 1.0.0 (stand-in)"; exit 0;; esac\nexec cat >/dev/null\n`); await fs.chmod(join(bin, id), 0o700); }
@@ -18851,7 +18945,7 @@ try {
     // overseer-setup: the day's GitHub read (review-requested:@me, as the active account) answers, with nothing asked.
     ...(only.includes("overseer-setup") ? { active: "fixture-example", handle: ({ path }) => path.startsWith("search/issues") ? { status: 200, body: { total_count: 0, items: [] } } : path === "user" ? { status: 200, body: { login: "alice-example" } } : null } : {}),
     ...(only.includes("prs-instant") ? { handle: prsSlowHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}),
-    ...(only.includes("prs") || only.includes("pr-stats-header") || only.includes("prs-keys") || only.includes("prs-menu") || only.includes("prs-sections") || only.includes("prs-undo") || only.includes("prs-send-fix") || only.includes("rerun-checks") || only.includes("prs-markdown") || only.includes("prs-images") || only.includes("prs-links") || only.includes("prs-design") || only.includes("prs-pane-list") || only.includes("prs-polish") || only.includes("prs-dark") || only.includes("prs-facts") || only.includes("prs-review") || only.includes("prs-reviewers") || only.includes("prs-gitlab") || only.includes("pr-sheet-detail") || only.includes("prs-limit") || only.includes("prs-files-tree") || only.includes("pr-hover") || only.includes("prs-stack-merged") ? { handle: prsHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}) });
+    ...(only.includes("prs") || only.includes("pr-stats-header") || only.includes("prs-keys") || only.includes("prs-menu") || only.includes("prs-sections") || only.includes("prs-undo") || only.includes("prs-send-fix") || only.includes("rerun-checks") || only.includes("prs-markdown") || only.includes("prs-images") || only.includes("comment-images") || only.includes("prs-links") || only.includes("prs-design") || only.includes("prs-pane-list") || only.includes("prs-polish") || only.includes("prs-dark") || only.includes("prs-facts") || only.includes("prs-review") || only.includes("prs-reviewers") || only.includes("prs-gitlab") || only.includes("pr-sheet-detail") || only.includes("prs-limit") || only.includes("prs-files-tree") || only.includes("pr-hover") || only.includes("prs-stack-merged") ? { handle: prsHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}) });
   if (variant?.gh) await fs.writeFile(join(root, "gh-auth"), `#!/bin/sh\n[ "$1" = auth ] && [ "$2" = token ] && echo fixture-token-example && exit 0\nexit 1\n`);
   // No mcpproxy for a stranger: harnessEnv's stub, which exits like a missing tool. overseer-setup: a teammate's host,
   // where mcpproxy isn't installed at all (ENOENT, below), so the agent reader is the host and the invite shows.

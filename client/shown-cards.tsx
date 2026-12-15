@@ -46,7 +46,7 @@ export function ShownCard({ card, workspace: w, theme, compact, now, place = "vi
   openQuestion?: (id: string) => void;
 }) {
   const c = theme.colors; const t = text(c, compact);
-  // The card's width, never ping-ponging through a scrollbar (invariant 499): its image grid and tables pick their shape by it.
+  // The card's width, never ping-ponging through a scrollbar (invariant 834): its image grid and tables pick their shape by it.
   const [width, setWidth] = useSteadyWidth(0);
   // What the blocks get: the card's inside, its 1 px borders off (laid out at the outer width, a two-up grid wrapped).
   const inside = width ? width - 2 : 0;
@@ -214,7 +214,7 @@ type Observer = new (f: () => void) => { observe(n: unknown): void; disconnect()
 /**
  * The card's width on the web, read from its element and kept by a ResizeObserver. onLayout alone left a card in the
  * side panel at the fallback width (the harness: blocks laid out 82 px wider than the card); native keeps onLayout.
- * `set` is useSteadyWidth's: a width a scrollbar flips back and forth settles on the narrower one (invariant 499).
+ * `set` is useSteadyWidth's: a width a scrollbar flips back and forth settles on the narrower one (invariant 834).
  */
 function useCardWidth(ref: { current: unknown }, set: (w: number) => void) {
   useEffect(() => {

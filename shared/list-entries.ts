@@ -85,10 +85,31 @@ export type ListEntriesInput = {
 export function listEntries(input: ListEntriesInput): Entry[] {
   const out = drawEntries(input);
   const { current, model, results, hits, filter } = input;
-  if (!current || results || hits || filter) return out;
+  if (!current || results || hits || filter) return quotaHintOnce(out);
   const s = model.byKey.get(current);
-  if (!s || out.some(e => e.type === "row" && e.key === current)) return out;
-  return placeFiltered(out, s, model, input.arranged ?? null);
+  if (!s || out.some(e => e.type === "row" && e.key === current)) return quotaHintOnce(out);
+  return quotaHintOnce(placeFiltered(out, s, model, input.arranged ?? null));
+}
+
+/**
+ * Invariant 494: the Smart Session line says the same thing on every quota-waiting row, so a group draws it once, on
+ * its first quota row of each kind (readme or settings); the rest of that group's quota rows go without it. A header,
+ * section or label starts a new group. A search's results are one group.
+ */
+export function quotaHintOnce(entries: Entry[]): Entry[] {
+  let seen = new Set<string>();
+  let changed = false;
+  const out = entries.map(e => {
+    if (e.type === "header" || e.type === "section" || e.type === "label") { seen = new Set(); return e; }
+    if (e.type !== "row" && e.type !== "result") return e;
+    const hint = e.s.quotaHint;
+    if (!hint) return e;
+    if (!seen.has(hint)) { seen.add(hint); return e; }
+    changed = true;
+    const { quotaHint: _, ...rest } = e.s;
+    return { ...e, s: { ...rest, sig: `${e.s.sig}\u0001once` } };
+  });
+  return changed ? out : entries;
 }
 
 /**

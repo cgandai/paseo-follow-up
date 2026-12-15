@@ -762,7 +762,7 @@ function Reader(props: ReaderProps) {
   const [replying, setReplying] = useState(false);
   const [waive, setWaive] = useState<string | null>(null);
   // The reader's content width, measured: whether a card's reply box fits beside it (invariant 301).
-  // Steady (invariant 499): the card-and-context row comes and goes by this width, inside the reader's scroll view.
+  // Steady (invariant 834): the card-and-context row comes and goes by this width, inside the reader's scroll view.
   const [readerW, setReaderW] = useSteadyWidth(0);
   // The Overview's goal (two lines until Read all) and its grouped rows, opened in place.
   const [goalOpen, setGoalOpen] = useState(false);
@@ -1423,7 +1423,7 @@ type BoardProps = ReaderProps & {
 function Board(p: BoardProps) {
   const { workspace: w, theme, compact, now, place, index, rows, cards, res, onPick, fix, hold } = p;
   const c = theme.colors;
-  // Steady (invariant 499): the board's columns come from this width, inside the reader's scroll view.
+  // Steady (invariant 834): the board's columns come from this width, inside the reader's scroll view.
   const [bw, setBw] = useSteadyWidth(0);
   const beside = place === "panel";
   const asks = readerAsks(index.rows);
