@@ -334,6 +334,12 @@
   "needsYou": {},
   "onboarding": {},
   "prs": {
+    "stack": {
+      "merged": "{{count}} merged",
+      "hideMerged": "Hide {{count}} merged",
+      "mergedLabel": "{{count}} merged pull requests, folded. Show them",
+      "hideMergedLabel": "Fold the {{count}} merged pull requests"
+    },
     "steady": {
       "movedHint": "The list just changed under the pointer. Nothing was done: click again.",
       "oneUpdate": "1 update",
