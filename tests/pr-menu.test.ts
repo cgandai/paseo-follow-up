@@ -8,26 +8,12 @@ import { featuresOff } from "../shared/agent-text.mjs";
 import { ROW_ACTIONS } from "../shared/row-menu";
 import { AGENT_TOOLS, PLANNED_TOOLS, TOOL_INPUT } from "../server/agent-actions";
 import { RPC_TOOLS } from "../server/agent-parity";
+import { NOW, pr } from "./support/inbox-pr";
 
 // Invented data only: people, repositories, numbers and titles are made up.
-const NOW = Date.parse("2026-03-10T12:00:00Z");
-const H = 3_600_000;
 const ME = ["kai-dev"];
 const someone = { login: "rin-q", name: "Rin Quill" };
 
-function pr(o: Partial<InboxPr> & { number: number }): InboxPr {
-  const repo = o.repo ?? "example/app";
-  return {
-    repo, title: `Change ${o.number}`, url: `https://github.com/${repo}/pull/${o.number}`,
-    author: { login: "kai-dev", name: "Kai Doe" }, state: "OPEN", draft: false,
-    baseRef: "main", headRef: `branch-${o.number}`, headSha: `sha${o.number}`,
-    pushedAt: NOW - 5 * H, updatedAt: NOW - 3 * H, additions: 10, deletions: 2, files: 1,
-    threads: { resolved: 0, total: 0, fromOthers: false }, reviewers: [], requested: null, yourReview: null,
-    decision: "required", checks: { state: "passed", passed: 3, failed: 0, running: 0, failedNames: [] },
-    mergeable: "clean", canMerge: true, autoMerge: false, inQueue: false,
-    ...o,
-  };
-}
 const rowOf = (p: InboxPr, logins = ME): Row => { const r = buildInbox({ prs: [p], logins, now: NOW }).rows.get(`${p.repo}#${p.number}`); assert.ok(r, `#${p.number} has a row`); return r!; };
 const input = (row: Row, o: Partial<PrMenuInput> = {}): PrMenuInput => ({ row, workspace: false, dispatch: true, ...o });
 const actions = (i: PrMenuInput) => prRowMenu(i).map(x => x.action);

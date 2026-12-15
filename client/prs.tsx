@@ -54,7 +54,7 @@ import { startEvent, type ReviewEvent } from "../shared/pr-review";
 /** Kept here too for tests that import it from the page (tests/pr-copy-line.test.ts). */
 export { CodeText } from "./pr-detail";
 import {
-  ago, age, batchOf, forgeActs, buildInbox, inboxInputOf, drawnSections, searchInbox, sectionAsks, countLine, mergeState, narrowWord, outcomeButton, outcomeWord, pageColumns, pageOffered, prKey, PREVIEW, railPill, refusedLine,
+  ago, age, batchOf, forgeActs, buildInbox, inboxInputOf, drawnSections, searchInbox, sectionAsks, countLine, mergeState, narrowWord, outcomeButton, outcomeWord, pageColumns, pageOffered, prKey, PREVIEW, railItems, railPill, refusedLine,
   editLink,
   rowLabel, CUSTOM_MAX, SORTS, statusGlyphs, threadsTone, threadsWords, type Action, type BatchKind, type Column, type Glyph, type Inbox, type InboxPr,
   type Outcome, type PageNoun, type PrInboxView, type PrSections, type Row, type Section, type SectionPref, type Tone,
@@ -960,7 +960,7 @@ function WideRow({ ctx, row, first, grid, section }: { ctx: RowCtx; row: Row; fi
       <View style={{ width: LEAD_W }}><Lead ctx={{ ...ctx, selecting: ctx.selecting || hw.shown }} row={row} size={22} /></View>
       <View style={{ flex: 1, minWidth: 0, maxWidth: grid.titleMax, gap: 1 }}>
         <Text numberOfLines={1} style={{ color: merged ? c.foregroundMuted : c.foreground, fontSize: 13, lineHeight: 18, fontWeight: row.unread ? "600" : "500" }}>{p.title}</Text>
-        <View style={{ flexDirection: "row", alignItems: "center", minWidth: 0, height: 16 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", minWidth: 0, minHeight: 16 }}>
           {!!word.text && <Text numberOfLines={1} style={{ flexShrink: 0, color: toneInk(c, word.tone), fontSize: 12, lineHeight: 16, fontWeight: o && !failed ? "600" : "400" }}>{word.text}</Text>}
           {row.stack && <MetaPart theme={theme} lead={!!word.text}><Icon name="Layers" size={12} color={c.foregroundMuted} /><Text style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 16, fontVariant: ["tabular-nums"] }}>{`${row.stack.at}/${row.stack.of}`}</Text></MetaPart>}
           {p.threads.total > 0 && <MetaPart theme={theme} lead={!!word.text || !!row.stack} label={threadsWords(p)}><Icon name="MessageSquare" size={12} color={toneInk(c, threadsTone(p))} /><Text style={{ color: toneInk(c, threadsTone(p)), fontSize: 12, lineHeight: 16, fontVariant: ["tabular-nums"] }}>{threadsShort(p)}</Text></MetaPart>}
@@ -1341,8 +1341,10 @@ function WaitingLine({ theme, compact, waiting }: { theme: Theme; compact: boole
 const RAIL_STACK_BELOW = 560;
 
 function StackRail({ ctx, row, prs, compact, onSwitch }: { ctx: RowCtx; row: Row; prs: InboxPr[]; compact: boolean; onSwitch: (key: string) => void }) {
-  const { theme, now, inbox } = ctx; const c = theme.colors;
-  const top = [...prs].reverse(); // head at the top, base at the bottom by the trunk
+  const { theme, now, inbox } = ctx; const c = theme.colors; const tr = useText();
+  // Head at the top, base at the bottom by the trunk; a run of merged PRs is one row until opened (invariant 488).
+  const [showMerged, setShowMerged] = useState(false);
+  const items = railItems(prs, row.key, showMerged);
   const open = prs.filter(p => p.state === "OPEN");
   const merged = prs.filter(p => p.state === "MERGED").length;
   // Merging the highest PR whose row offers Merge merges the ones under it first (batchPlan); its Merge N is the run
@@ -1361,7 +1363,21 @@ function StackRail({ ctx, row, prs, compact, onSwitch }: { ctx: RowCtx; row: Row
       {highest && <SmallButton theme={theme} compact={compact} title={count === open.length ? `Merge stack · ${count}` : `Merge ${count} of ${open.length}`} icon="GitMerge" kind="secondary" onPress={() => ctx.act("merge", [highest])} />}
       <IconButton theme={theme} compact={compact} icon="Copy" label="Copy stack" tooltip onPress={() => void runAction({ label: "Copy stack", run: () => copyText(stackLines(prs)), success: "Stack copied", failure: "Couldn't copy the stack" })} />
     </View>
-    {top.map((p, i) => {
+    {items.map((item, i) => {
+      if (item.kind === "merged") return <Pressable key="merged" accessibilityRole="button" accessibilityState={{ expanded: item.expanded }}
+        accessibilityLabel={tr(item.expanded ? "prs.stack.hideMergedLabel" : "prs.stack.mergedLabel", { count: item.count })} onPress={() => setShowMerged(v => !v)}
+        style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "stretch", gap: 8, marginHorizontal: 6, paddingHorizontal: 6, minHeight: compact ? 44 : 30, borderRadius: 6, backgroundColor: hovered(state) ? c.surface1 : "transparent" })}>
+        <View style={{ width: 14, alignItems: "center" }}>
+          <View style={{ width: 2, flex: 1, backgroundColor: i === 0 ? "transparent" : c.border }} />
+          <Icon name="Layers" size={12} color={toneInk(c, "merged")} />
+          <View style={{ width: 2, flex: 1, backgroundColor: c.border }} />
+        </View>
+        <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 4 }}>
+          <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: compact ? 14 : 13 }}>{tr(item.expanded ? "prs.stack.hideMerged" : "prs.stack.merged", { count: item.count })}</Text>
+          <Icon name={item.expanded ? "ChevronUp" : "ChevronDown"} size={12} color={c.foregroundMuted} />
+        </View>
+      </Pressable>;
+      const p = item.pr;
       const key = prKey(p); const cur = key === row.key;
       const idx = prs.indexOf(p); const parent = idx > 0 ? prs[idx - 1]! : null;
       const pill = railPill(p, parent);

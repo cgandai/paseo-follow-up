@@ -116,7 +116,7 @@ the developer's; it never clears a Needs-you flag and never passes the Assistant
 | `merge`, `enable_merge_when_ready`, `disable_merge_when_ready` | `follow.prepare-pr-action`, `follow.confirm-pr-action` | planned |
 | `send_repairs` | `follow.send` | write |
 | `add_repair` | `follow.control` (`repairCheck`) | write. Add to repairs beside a failing optional check in the new view's PR reader and the Pull requests pane (invariant 222). |
-| `rerun_checks` | `follow.rerun-checks` | planned. Rerun failed checks on tracked PRs by key, the PR sheet's and Needs you's button (invariant 476); `pr_batch` `rerun_checks` is the Pull requests page's. |
+| `rerun_checks` | `follow.rerun-checks` | planned. Rerun failed checks on tracked PRs by key (a GitLab MR retries its head pipeline), the PR sheet's and Needs you's button (invariant 476); `pr_batch` `rerun_checks` is the Pull requests page's. |
 | `set_auto_send`, `clear_hold`, `retry_batch` | `follow.control` | write. `set_auto_send` with `task` is the task sheet's Auto-send switch (`taskAuto`); `retry_batch` with `task` is a capped task's Retry (`retryTask`). |
 | `snooze_workspace` | `follow.control` (`snooze`) | planned; Later and Bring back now on a workspace-only Needs-you row |
 | `make_main_agent` | `follow.control` (`mainAgentId`) | planned; claim rules in `checkMainClaim` |

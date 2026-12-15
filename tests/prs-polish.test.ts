@@ -4,8 +4,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { register } from "node:module";
 import { createElement as ce } from "react";
+import { act, create } from "./support/render";
 
 const root = join(import.meta.dirname, "..");
 const src = (f: string) => readFile(join(root, f), "utf8");
@@ -19,12 +19,9 @@ test("one-segmented-control: List | Stats, the sections and List | Tree all draw
   for (const [name, s] of [["prs", prs], ["pr-detail", detail]] as const) assert.doesNotMatch(s, /accessibilityRole="(tab|radio)"/, `${name} draws no segment of its own`);
 });
 
-register("./support/native/hooks.mjs", import.meta.url);
 type Node = { type: unknown; props: Record<string, any>; children: unknown[] };
 type Rendered = { root: Node & { findAll(f: (n: Node) => boolean): Node[] }; unmount(): void };
-const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => Rendered; act: (f: () => Promise<void> | void) => Promise<void> };
 const colors = new Proxy({}, { get: () => "#888888" }) as never;
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 test("one-segmented-control: a phone segment is 44 px, the picked one is selected, a radio group checks", async () => {
   const { Segmented } = await import("../client/kit");

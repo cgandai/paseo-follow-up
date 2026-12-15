@@ -94,7 +94,7 @@ export function createFleetSources(lead: FleetCopy, given: readonly FleetCopy[],
     const label = labels.has(hostId) ? labelOf.get(hostId) : undefined;
     // Every row names its host for Display's Host filter (invariant 414); only the others show it (invariant 364).
     const name = labelOf.get(hostId);
-    const out: HostedLite = { ...w, ...(label ? { host: label } : {}), ...(name ? { hostName: name } : {}) };
+    const out: HostedLite = { ...w, hostId, ...(label ? { host: label } : {}), ...(name ? { hostName: name } : {}) };
     return online(hostId) ? out : { ...out, offline: true };
   };
 

@@ -38,7 +38,6 @@ export const SEND_TO_PASEO_PITCH = "On any pull request in Chrome, see which wor
  * - `checking`: no answer yet (a read still running past the reply deadline, or a turn-on just asked for).
  */
 export const SEND_STATES = ["absent", "installing", "off", "unpaired", "working", "unknown", "checking"] as const;
-export type SendState = typeof SEND_STATES[number];
 
 export const sendToPaseoViewSchema = z.object({
   state: z.enum(SEND_STATES),

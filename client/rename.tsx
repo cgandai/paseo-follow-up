@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { View, type TextInput as NativeTextInput } from "react-native";
 import { Pressable, Text } from "./text";
 import { useRpc } from "@getpaseo/plugin/client";
@@ -27,8 +27,6 @@ const slot = createHostSlot<RenameRequest>();
 /** Opens the dialog on the host on screen (Home, the panel, the sidebar view, Settings; new-opens-where-you-are). */
 export function openRename(request: RenameRequest): void { slot.open(request, { navigate: null }); }
 const close = () => slot.close();
-/** Test seam. */
-export const renameRequestNow = () => slot.now();
 
 export function RenameHost({ theme, compact }: { theme: Theme; compact: boolean }) {
   const { request, probe } = slot.useHost();
