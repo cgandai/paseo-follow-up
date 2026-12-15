@@ -5,8 +5,8 @@
 // Invariant 340 setup-changes-config-only-after-confirm: Apply is the developer's click on the exact command shown.
 // Invariant 341 sign-in-callback-is-local-and-single-use: the pasted address goes to the server, which checks it.
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { useRoutedRpc } from "./fleet";
 import { Platform, View, type TextStyle } from "react-native";
-import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, copyText, useToast } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
 import { regenerateDayRpc, setCompassRpc, sourceConnectRpc, sourceSetupStartRpc, sourceSetupStateRpc, sourceSignInRpc } from "../shared/contracts";
@@ -32,7 +32,7 @@ export type SetupStateView = { startedAt: string | null; finishedAt: string | nu
 
 /** Setup's own state: whether it is running (the panel's layout), each server's tested line, what Apply added. */
 export function useSetupState(enabled = true): SetupStateView | null {
-  const read = useRpc(sourceSetupStateRpc);
+  const read = useRoutedRpc(sourceSetupStateRpc);
   const q = useQuery({ queryKey: stateKey, queryFn: () => read({}), enabled, staleTime: 15_000 });
   const refetch = q.refetch;
   useEffect(() => { if (!enabled) return; const f = () => void refetch(); moved.add(f); return () => { moved.delete(f); }; }, [enabled, refetch]);
@@ -44,7 +44,7 @@ export function useSetupState(enabled = true): SetupStateView | null {
  * click is the consent), asks it to set up the developer's sources, then opens its panel.
  */
 export function useStartSetup(open: () => void = openOverseerPanel): { start: () => Promise<void>; starting: boolean } {
-  const call = useRpc(sourceSetupStartRpc);
+  const call = useRoutedRpc(sourceSetupStartRpc);
   const toast = useToast();
   const [starting, setStarting] = useState(false);
   const start = async () => {
@@ -159,7 +159,7 @@ function ConnectCard({ card, c, compact }: { card: Extract<SetupCard, { kind: "c
   const t = text(c, compact);
   const ctx = useContext(Ctx);
   const state = useSetupState(!!ctx);
-  const apply = useRpc(sourceConnectRpc);
+  const apply = useRoutedRpc(sourceConnectRpc);
   const toast = useToast();
   const [busy, setBusy] = useState<"apply" | "cancel" | null>(null);
   const [cancelled, setCancelled] = useState(false);
@@ -193,7 +193,7 @@ function ConnectCard({ card, c, compact }: { card: Extract<SetupCard, { kind: "c
 function SignInCard({ card, c, compact }: { card: Extract<SetupCard, { kind: "sign-in" }>; c: Colors; compact: boolean }) {
   const t = text(c, compact);
   const ctx = useContext(Ctx);
-  const finish = useRpc(sourceSignInRpc);
+  const finish = useRoutedRpc(sourceSignInRpc);
   const toast = useToast();
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
@@ -249,9 +249,9 @@ function ReadyCard({ card, c, compact }: { card: Extract<SetupCard, { kind: "rea
   const t = text(c, compact);
   const ctx = useContext(Ctx);
   const state = useSetupState(!!ctx);
-  const setOn = useRpc(setCompassRpc);
-  const regenerate = useRpc(regenerateDayRpc);
-  const finish = useRpc(sourceSetupStateRpc);
+  const setOn = useRoutedRpc(setCompassRpc);
+  const regenerate = useRoutedRpc(regenerateDayRpc);
+  const finish = useRoutedRpc(sourceSetupStateRpc);
   const toast = useToast();
   const [on, setOnState] = useState<Record<string, boolean>>(() => Object.fromEntries(card.rows.map(r => [r.id, r.on])));
   const [busy, setBusy] = useState(false);

@@ -1077,7 +1077,12 @@ export function bodyMarkdown(body: string): string {
     .replace(/<img\b[^>]*>/gi, tag => {
       const src = /\bsrc\s*=\s*["']([^"']+)["']/i.exec(tag)?.[1];
       const alt = /\balt\s*=\s*["']([^"']*)["']/i.exec(tag)?.[1] ?? "Image";
-      return src ? `![${alt.replace(/[[\]]/g, "")}](${src})` : "";
+      return src ? `![${alt.replace(/[[\]]/g, "")}](${src.replace(/&amp;/g, "&")})` : "";
+    })
+    // A link around an image (a review bot's "Fix with …" button, invariant 490) stays its link: `[![alt](src)](href)`.
+    .replace(/<a\b[^>]*?\bhref\s*=\s*["'](https?:\/\/[^"']+)["'][^>]*>((?:(?!<\/?a\b)[\s\S])*?)<\/a>/gi, (whole, href: string, inner: string) => {
+      const words = inner.replace(/<\/?(?:picture|source|span|b|strong|i|em|sub|sup|kbd|code)\b[^>]*>/gi, "").trim();
+      return /!\[[^\]]*\]\([^)]*\)/.test(words) && !/[\n[\]]/.test(words.replace(/!\[[^\]]*\]\([^)]*\)/g, "")) ? `[${words}](${href.replace(/&amp;/g, "&").replace(/[()\s]/g, c => encodeURIComponent(c))})` : whole;
     })
     .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<\/?(?:p|div|span|sub|sup|picture|source|kbd|b|strong|i|em|code|a|h[1-6]|ul|ol|li|table|thead|tbody|tr|td|th)\b[^>]*>/gi, "")
