@@ -25,6 +25,7 @@ import { ReleaseNotesSheet, VersionNotes, releaseNotesKey, updatesKey } from "./
 import { useInstalledVersion } from "./install-scope";
 import { useSettingsSyncState } from "./settings-sync";
 import { useText } from "./i18n";
+import { seenFleetLine } from "../shared/hosts-card";
 
 export { updatesKey };
 
@@ -214,11 +215,12 @@ const stamp = (at: number) => { const d = new Date(at); return `${d.toLocaleDate
  */
 export function UpdatesSections({ theme, compact, hostLabel }: { theme: Theme; compact: boolean; hostLabel?: string }) {
   const c = theme.colors; const t = text(c);
+  const query = useUpdates("settings");
   // the-hosts-card-updates-every-host-to-one-version (invariant 493): with two hosts or more the Hosts card above
   // lists every host; the status here is this host's, and the mode and channel are the same on every host (481).
+  // With the other host offline its copy leaves the page; what this host last saw still says there are several.
   const fleet = useSettingsSyncState(); const tr = useText();
-  const multi = !!hostLabel && fleet.synced.length + fleet.older.length >= 2;
-  const query = useUpdates("settings");
+  const multi = !!hostLabel && (fleet.synced.length + fleet.older.length >= 2 || !!seenFleetLine(query.data?.hosts ?? null));
   const write = useRpc(setUpdatesRpc); const cache = useQueryClient(); const toast = useToast();
   // What's new: every version in one scroll, opened at the newest, from the status card or Release notes.
   const [sheet, setSheet] = useKept("updates:whats-new", false);
