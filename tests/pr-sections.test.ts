@@ -3,29 +3,14 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { tempDir, trackPersistence } from "./support/store-temp-dir";
 import { checkedApi } from "./support/checked-graphql";
-import { buildInbox, CUSTOM_MAX, EMPTY_SECTIONS, inboxForAgent, type InboxPr, type PrInboxView, type PrSections } from "../shared/pr-inbox";
+import { buildInbox, CUSTOM_MAX, EMPTY_SECTIONS, inboxForAgent, type PrInboxView, type PrSections } from "../shared/pr-inbox";
 import { applySectionOp, checkSection, checkSections, sectionId, sectionMenu, SECTION_MENU_ACTIONS } from "../shared/pr-sections";
 import { ROW_ACTIONS } from "../shared/row-menu";
 import { PrInbox, type PrInboxDeps } from "../server/pr-inbox";
+import { NOW, pr } from "./support/inbox-pr";
 
 // Invariant 375 (prs-sections-on-the-page). Invented data only: people, repositories, numbers and titles are made up.
-const NOW = Date.parse("2026-03-10T12:00:00Z");
-const H = 3_600_000;
 const ME = ["kai-dev"];
-
-function pr(o: Partial<InboxPr> & { number: number }): InboxPr {
-  const repo = o.repo ?? "example/app";
-  return {
-    repo, title: `Change ${o.number}`, url: `https://github.com/${repo}/pull/${o.number}`,
-    author: { login: "kai-dev", name: "Kai Doe" }, state: "OPEN", draft: false,
-    baseRef: "main", headRef: `branch-${o.number}`, headSha: `sha${o.number}`,
-    pushedAt: NOW - 5 * H, updatedAt: NOW - 3 * H, additions: 10, deletions: 2, files: 1,
-    threads: { resolved: 0, total: 0, fromOthers: false }, reviewers: [], requested: null, yourReview: null,
-    decision: "required", checks: { state: "passed", passed: 3, failed: 0, running: 0, failedNames: [] },
-    mergeable: "clean", canMerge: true, autoMerge: false, inQueue: false,
-    ...o,
-  };
-}
 
 const two: PrSections = { custom: [{ id: "billing", name: "Billing", filter: "label:billing" }, { id: "release", name: "Release", filter: "base:release" }], prefs: {} };
 
