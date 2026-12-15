@@ -73,7 +73,8 @@ export function replyMessage(contentType: string, body: string, id: number): { r
 type Listed = { tool: ReadTool; wire: string };
 
 /**
- * `tools/list` → read tools, through both aggregating namings:
+ * `tools/list` → read tools. Each tool's `_meta` (`paseo-mcp-proxy/server`, `paseo-mcp-proxy/tool`) names its
+ * server and upstream name exactly when the endpoint gives it; without it, through both aggregating namings:
  * - `<server>__<tool>` (mcpproxy's `/mcp/all`): split at the first `__`; the endpoint's own unprefixed tools are
  *   skipped beside them.
  * - `<server>_<tool>` (one underscore, lowercased; a name that isn't `^[a-z][a-z0-9_]{0,63}$`, like a hyphenated
@@ -84,7 +85,10 @@ export function listedReadTools(tools: readonly unknown[]): Listed[] {
   const rows = tools.filter((t): t is Record<string, unknown> => !!t && typeof t === "object" && typeof (t as { name?: unknown }).name === "string");
   const aggregating = rows.some(t => /^[^_].*?__./.test(t.name as string));
   const named: { row: Record<string, unknown>; server: string; name: string }[] = [];
-  if (aggregating) {
+  // The endpoint says each tool's server and upstream name in `_meta`: exact, so it wins; its own tools (no `_meta`) are skipped.
+  if (rows.some(t => metaOf(t))) {
+    for (const t of rows) { const m = metaOf(t); if (m) named.push({ row: t, ...m }); }
+  } else if (aggregating) {
     for (const t of rows) {
       const wire = (t.name as string).trim(); const at = wire.indexOf("__");
       if (at > 0 && at < wire.length - 2) named.push({ row: t, server: wire.slice(0, at), name: wire.slice(at + 2) });
@@ -99,6 +103,15 @@ export function listedReadTools(tools: readonly unknown[]): Listed[] {
     if (tool) { seen.add(`${server}:${name}`); out.push({ tool, wire: (row.name as string).trim() }); }
   }
   return out;
+}
+
+/** The `_meta` keys an endpoint names a tool's server and upstream tool by (the MCP Proxy plugin's endpoint). */
+export const META_SERVER = "paseo-mcp-proxy/server", META_TOOL = "paseo-mcp-proxy/tool";
+function metaOf(t: Record<string, unknown>): { server: string; name: string } | null {
+  const m = t._meta as Record<string, unknown> | undefined;
+  const server = typeof m?.[META_SERVER] === "string" ? (m[META_SERVER] as string).trim() : "";
+  const name = typeof m?.[META_TOOL] === "string" ? (m[META_TOOL] as string).trim() : "";
+  return server && name && server.length <= 200 && name.length <= 200 ? { server, name } : null;
 }
 
 const HASHED = /_[0-9a-f]{1,8}$/;

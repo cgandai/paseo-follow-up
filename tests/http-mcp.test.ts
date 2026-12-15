@@ -5,7 +5,7 @@ import { chmod, symlink, writeFile } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { tempDir, testStore } from "./support/store-temp-dir";
-import { callText, HttpMcpHost, listedReadTools, PLAIN_SERVER, readKeyFile, replyMessage } from "../server/http-mcp";
+import { callText, HttpMcpHost, listedReadTools, META_SERVER, META_TOOL, PLAIN_SERVER, readKeyFile, replyMessage } from "../server/http-mcp";
 import { SourceDirectory, type Run } from "../server/source-tools";
 import { BriefSources } from "../server/brief-sources";
 import { MorningBriefStore } from "../server/morning-brief";
@@ -138,7 +138,7 @@ const CHAT_TOOLS = [
   { name: "search_channels", annotations: { readOnlyHint: true }, inputSchema: { type: "object", properties: { query: { type: "string" } } } },
   { name: "read_thread", annotations: { readOnlyHint: true }, inputSchema: { type: "object", properties: { channel_id: { type: "string" }, ts: { type: "string" } } } },
 ];
-const named = (server: string, tools: typeof TRACKER_TOOLS, name: (s: string, t: string) => string) => tools.map(t => ({ ...t, name: name(server, t.name) }));
+const named = (server: string, tools: readonly { name: string }[], name: (s: string, t: string) => string) => tools.map(t => ({ ...t, name: name(server, t.name) }));
 const recipesOf = (listed: ReturnType<typeof listedReadTools>) => matchServers(listed.map(l => l.tool)).filter(m => m.recipe).map(m => [m.server, m.recipe]);
 
 test("the tracker and chat recipes see through mcpproxy's <server>__<tool> naming (invented servers)", () => {
@@ -165,6 +165,18 @@ test("the tracker and chat recipes see through the plugin endpoint's <server>_<t
   assert.ok(![...plain, ...hashed].some(l => l.tool.name === "save_issue"));
   // A plain server (no prefix at all) is still one source, its names as they are.
   assert.deepEqual(recipesOf(listedReadTools(TRACKER_TOOLS)), [[PLAIN_SERVER, "linear"]]);
+});
+
+test("an endpoint that names each tool's server in _meta is grouped by it, exactly, before any naming rule (invented servers)", () => {
+  const meta = (server: string, tools: readonly { name: string }[]) => tools.map(t => ({ ...t, name: pluginToolName(server, t.name), _meta: { [META_SERVER]: server, [META_TOOL]: t.name } }));
+  const listed = listedReadTools([...meta("acme-tracker", TRACKER_TOOLS), ...meta("acme-chat", CHAT_TOOLS),
+    { name: "mcp_search", annotations: { readOnlyHint: true }, inputSchema: { type: "object", properties: { query: { type: "string" } } } },
+    { name: "mcp_call", inputSchema: { type: "object", properties: {} } }]);
+  assert.deepEqual(recipesOf(listed), [["acme-tracker", "linear"], ["acme-chat", "chat"]]);
+  assert.ok(!listed.some(l => /^mcp_(search|call)$/.test(l.tool.name)), "the endpoint's own tools are skipped");
+  const issue = listed.find(l => l.tool.server === "acme-tracker" && l.tool.name === "list_issues")!;
+  assert.equal(issue.wire, pluginToolName("acme-tracker", "list_issues"));
+  assert.ok(!listed.some(l => l.tool.name === "save_issue"));
 });
 
 test("configured, the endpoint serves discovery, health and reads in process, before mcpproxy; reads are counted per host", async t => {
