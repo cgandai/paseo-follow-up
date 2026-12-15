@@ -728,7 +728,7 @@ Paseo's phone app has no web storage; there they live in Follow-up's device sett
 `client/last-known-device.ts`'s `useKeptDevice`, mounted by the sidebar view and every surface that mounts `ViewSync`,
 loads it into an in-memory copy and saves it on each keep. Until it has loaded, `recallLastKnown(name, schema, late)`
 returns nothing and calls `late` once it arrives, unless the store's own data came first (the store cancels), and a
-keep never saves over the document before it was read. Keys carry their version (`follow-up:last-known:v2:`); 2.9's
+keep never saves over the document before it was read. A value past 16 000 chars of JSON is kept deflated and base64-encoded (fflate, bundled at pack time): the tracked list at a busy developer's scale is 2.3 MB of JSON and is kept in about 240 KB, so it fits the caps instead of keeping nothing. Keys carry their version (`follow-up:last-known:v2:`); 2.9's
 sessionStorage keys are removed on start. Records older than three days are not drawn.
 `tests/last-known.test.ts` restarts the real stores against a fake host; `scripts/screenshots.mjs --only restart` measures each
 surface's blank frames after a plugin reload and, on 0.19.0 to 0.20.2, a popstate restart; on 0.20.3 and later it checks

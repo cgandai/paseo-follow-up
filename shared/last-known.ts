@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import { deflateSync, inflateSync, strFromU8, strToU8 } from "fflate";
 
 /**
  * a-client-restart-never-blanks-follow-up (invariant 213). Paseo can stop and start a plugin's client at any time: a
@@ -37,14 +38,25 @@ export const LAST_KNOWN_MAX_TOTAL_CHARS = 900_000;
  */
 export const LAST_KNOWN_MAX_AGE_MS = 3 * 24 * 3600_000;
 
-/** `host`: the Paseo host (serverId) whose client kept it, when that client knew it. */
-type Record = { format: number; at: number; value: unknown; host?: string };
+/**
+ * `host`: the Paseo host (serverId) whose client kept it, when that client knew it. `z`: the value's JSON, deflated and
+ * base64-encoded, in place of `value` once it is past `COMPRESS_FROM` chars. The tracked list at a busy developer's
+ * scale is megabytes of JSON (2.3 MB for 171 workspaces, the 2026-12-15 measurement) and compresses about 13x; kept
+ * raw it is over every cap and nothing draws.
+ */
+type Record = { format: number; at: number; value?: unknown; z?: string; host?: string };
+const COMPRESS_FROM = 16_000;
 
-/** The stored text for `value`, or null when there is nothing to keep or it is too large to keep. */
+/** The stored text for `value`, or null when there is nothing to keep or it is too large to keep, even compressed. */
 export function encodeLastKnown(value: unknown, now: number, maxChars = LAST_KNOWN_MAX_CHARS, host: string | null = null): string | null {
   if (value === null || value === undefined) return null;
   let text: string;
-  try { text = JSON.stringify({ format: LAST_KNOWN_FORMAT, at: now, value, ...(host ? { host } : {}) } satisfies Record); } catch { return null; }
+  try {
+    const json = JSON.stringify(value);
+    if (json === undefined) return null;
+    const body = json.length >= COMPRESS_FROM ? { z: toBase64(deflateSync(strToU8(json), { level: 6 })) } : { value };
+    text = JSON.stringify({ format: LAST_KNOWN_FORMAT, at: now, ...body, ...(host ? { host } : {}) } satisfies Record);
+  } catch { return null; }
   return text.length <= maxChars ? text : null;
 }
 
@@ -60,7 +72,9 @@ export function decodeLastKnown<S extends z.ZodTypeAny>(text: string | null, sch
   try { record = JSON.parse(text) as Partial<Record>; } catch { return null; }
   if (!record || record.format !== LAST_KNOWN_FORMAT || typeof record.at !== "number" || now - record.at > maxAgeMs || record.at - now > 60_000) return null;
   if (host && typeof record.host === "string" && record.host !== host) return null;
-  const parsed = schema.safeParse(record.value);
+  let value: unknown = record.value;
+  if (typeof record.z === "string") { try { value = JSON.parse(strFromU8(inflateSync(fromBase64(record.z)))); } catch { return null; } }
+  const parsed = schema.safeParse(value);
   return parsed.success ? parsed.data : null;
 }
 
@@ -84,4 +98,30 @@ export function routeHost(pathname: string | null | undefined): string | null {
  */
 export function lastKnownAllowed(aliveClients: number): boolean {
   return aliveClients <= 1;
+}
+
+// Base64 by hand: Hermes (the phone app) has no reliable btoa/atob, and the phone's storage keeps text, not bytes.
+const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+const B64_INDEX = (() => { const t = new Int16Array(128).fill(-1); for (let i = 0; i < 64; i++) t[B64.charCodeAt(i)] = i; return t; })();
+export function toBase64(bytes: Uint8Array): string {
+  const parts: string[] = []; let chunk = "";
+  for (let i = 0; i < bytes.length; i += 3) {
+    const n = (bytes[i]! << 16) | ((bytes[i + 1] ?? 0) << 8) | (bytes[i + 2] ?? 0);
+    chunk += B64[(n >> 18) & 63]! + B64[(n >> 12) & 63]! + (i + 1 < bytes.length ? B64[(n >> 6) & 63]! : "=") + (i + 2 < bytes.length ? B64[n & 63]! : "=");
+    if (chunk.length >= 8192) { parts.push(chunk); chunk = ""; }
+  }
+  parts.push(chunk);
+  return parts.join("");
+}
+export function fromBase64(text: string): Uint8Array {
+  const clean = text.replace(/=+$/, "");
+  const out = new Uint8Array(Math.floor(clean.length * 3 / 4));
+  let o = 0;
+  for (let i = 0; i < clean.length; i += 4) {
+    const a = B64_INDEX[clean.charCodeAt(i)]!, b = B64_INDEX[clean.charCodeAt(i + 1)]!, c = i + 2 < clean.length ? B64_INDEX[clean.charCodeAt(i + 2)]! : 0, d = i + 3 < clean.length ? B64_INDEX[clean.charCodeAt(i + 3)]! : 0;
+    if (a < 0 || b < 0 || c < 0 || d < 0) throw new Error("not base64");
+    const n = (a << 18) | (b << 12) | (c << 6) | d;
+    out[o++] = (n >> 16) & 255; if (i + 2 < clean.length) out[o++] = (n >> 8) & 255; if (i + 3 < clean.length) out[o++] = n & 255;
+  }
+  return out.subarray(0, o);
 }

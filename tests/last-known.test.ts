@@ -4,7 +4,7 @@ import { z } from "zod";
 import { bundleStores, fakeHost, settle } from "./client-stores";
 import { listEntry } from "../shared/list";
 import { workspace as fixture } from "./fixtures";
-import { decodeLastKnown, encodeLastKnown, lastKnownAllowed, LAST_KNOWN_FORMAT, LAST_KNOWN_MAX_AGE_MS, LAST_KNOWN_MAX_CHARS, LAST_KNOWN_PREFIX, routeHost } from "../shared/last-known";
+import { decodeLastKnown, encodeLastKnown, fromBase64, toBase64, lastKnownAllowed, LAST_KNOWN_FORMAT, LAST_KNOWN_MAX_AGE_MS, LAST_KNOWN_MAX_CHARS, LAST_KNOWN_PREFIX, routeHost } from "../shared/last-known";
 
 /**
  * a-client-restart-never-blanks-follow-up (invariant 213). Paseo stops and starts a plugin's client on a plugin reload
@@ -260,4 +260,18 @@ test("records are versioned, capped, and one host's at a time; the 2.9 session r
     const left = Object.keys(Object.fromEntries(Array.from({ length: g.localStorage.length }, (_, i) => [g.localStorage!.key(i)!, 1])));
     assert.ok(left.length > 0 && left.every(k => !g.localStorage!.getItem(k)!.includes("srv_harbor")), "no record of the last host is left");
   } finally { mock.timers.reset(); g.sessionStorage = before.session; g.localStorage = before.local; g.location = before.location; }
+});
+
+test("a list at a busy developer's scale is kept compressed: megabytes of JSON fit the cap and read back the same", () => {
+  // 171 workspaces of repetitive JSON, about the measured 2.3 MB.
+  const big = Array.from({ length: 171 }, (_, i) => ({ id: `w${i}`, title: `Lantern repair ${i}`, batches: Array.from({ length: 4 }, (_, b) => ({ id: `b-${i}-${b}`, tasks: Array.from({ length: 6 }, (_, t) => ({ key: `checks:acme/app#${50000 + t}`, title: "Migration cache rollout invalidation retry dashboard backoff.", fingerprint: "0123456789abcdef" })) })) }));
+  const raw = JSON.stringify(big).length;
+  assert.ok(raw > LAST_KNOWN_MAX_CHARS, `raw ${raw} is over the per-store cap`);
+  const text = encodeLastKnown(big, NOW, LAST_KNOWN_MAX_CHARS, "srv_harbor")!;
+  assert.ok(text && text.length < LAST_KNOWN_MAX_CHARS / 2, `kept compressed: ${text?.length} chars`);
+  assert.ok(!text.includes("Lantern repair"), "the value is not stored raw");
+  assert.deepEqual(decodeLastKnown(text, z.array(z.any()), NOW + 1_000, LAST_KNOWN_MAX_AGE_MS, "srv_harbor"), big);
+  assert.equal(decodeLastKnown(text.replace(/"z":"[A-Za-z0-9+/]{8}/, '"z":"!!!!!!!!'), z.array(z.any()), NOW), null, "a damaged record draws nothing");
+  for (const n of [0, 1, 2, 3, 4, 5, 255, 1000]) { const bytes = Uint8Array.from({ length: n }, (_, i) => (i * 37 + n) & 255); assert.deepEqual([...fromBase64(toBase64(bytes))], [...bytes], `base64 round trip ${n}`); }
+  assert.equal(toBase64(new TextEncoder().encode("Lantern")), Buffer.from("Lantern").toString("base64"));
 });
