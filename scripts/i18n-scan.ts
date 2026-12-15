@@ -21,9 +21,9 @@ import { readFileSync } from "node:fs";
 const NOT_TEXT_PROPS = new Set(["testID", "nativeID", "key", "accessibilityRole", "pointerEvents", "name", "icon", "variant", "size", "tone", "kind",
   "id", "role", "href", "url", "color", "mode", "type", "side", "align", "keyboardType", "autoCapitalize", "returnKeyType", "textContentType",
   "autoComplete", "resizeMode", "importantForAccessibility", "accessibilityLiveRegion", "ellipsizeMode", "dataSet", "className", "target", "rel",
-  "fontFamily", "place", "slot", "surface", "placement", "direction", "justify", "shape", "inputMode", "enterKeyHint", "focusKey", "scope", "section", "anchor"]);
+  "fontFamily", "place", "slot", "surface", "placement", "direction", "justify", "shape", "inputMode", "enterKeyHint", "focusKey", "scope", "section", "anchor", "keywords", "also"]);
 /** Props and properties whose string value is words a person reads, whatever it looks like. */
-const TEXT_PROPS = /^(label|title|hint|text|placeholder|accessibilityLabel|accessibilityHint|subtitle|message|description|caption|heading|tooltip|emptyText|help|confirmLabel|cancelLabel|actionLabel|aria-label|alt)$/;
+const TEXT_PROPS = /^(label|title|hint|text|placeholder|accessibilityLabel|accessibilityHint|subtitle|message|description|caption|heading|tooltip|emptyText|help|confirmLabel|cancelLabel|actionLabel|aria-label|alt|success|failure|line|argumentHint)$/;
 const ICONISH = /icon/i;
 
 /** A string that reads as words: has a letter, and a space, a capital start or closing punctuation; not a URL, path, colour or icon name. */
@@ -74,7 +74,8 @@ export function scanSource(path: string, code: string): Hit[] {
       const owner = ownerName(n);
       if (owner && (NOT_TEXT_PROPS.has(owner) || ICONISH.test(owner))) { ts.forEachChild(n, visit); return; }
       const named = owner !== undefined && TEXT_PROPS.test(owner);
-      if (named || (insideJsx(n) && looksLikeText(text.replace(/{}/g, " x ")))) hit(n, text);
+      const sentence = ts.isPropertyAssignment(p) && /^[A-Z][a-z']*[,.]? [a-z]/.test(text);
+      if (named || sentence || (insideJsx(n) && looksLikeText(text.replace(/{}/g, " x ")))) hit(n, text);
       ts.forEachChild(n, visit);
       return;
     }
@@ -103,8 +104,8 @@ export async function notVerbatim(ref: string, files: string[]): Promise<string[
 }
 
 if (import.meta.url === `file://${process.argv[1]}` && process.argv[2] === "--verbatim") {
-  const missing = await notVerbatim(process.argv[3], process.argv.slice(4));
-  console.log(missing.length ? `Not in EN word for word (check each by hand: a split sentence or plural is fine):\n${missing.join("\n")}` : "Every moved text is in EN word for word.");
+  void notVerbatim(process.argv[3], process.argv.slice(4)).then(missing =>
+    console.log(missing.length ? `Not in EN word for word (check each by hand: a split sentence or plural is fine):\n${missing.join("\n")}` : "Every moved text is in EN word for word."));
 } else if (import.meta.url === `file://${process.argv[1]}`) {
   const show = process.argv.includes("--show");
   let total = 0;

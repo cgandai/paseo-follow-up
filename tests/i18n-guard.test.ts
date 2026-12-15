@@ -11,11 +11,14 @@ import { scanFile, scanSource } from "../scripts/i18n-scan";
 const root = new URL("../", import.meta.url);
 const baseline = JSON.parse(readFileSync(new URL("tests/i18n-baseline.json", root), "utf8")) as Record<string, number>;
 
+/** Client files that hold no UI text: maps of why a component may scroll or sit in a pane, for reviewers. */
+const NOT_UI = new Set(["client/scroll-allowlist.ts", "client/pane-allowlist.ts"]);
+
 /** client/**.ts(x) and index.client.tsx, plus any shared/ module a conversion listed in the baseline. */
 function scanned(): string[] {
   const walk = (dir: string): string[] => readdirSync(new URL(dir, root), { withFileTypes: true }).flatMap(e =>
     e.isDirectory() ? walk(`${dir}${e.name}/`) : /\.tsx?$/.test(e.name) && !/\.d\.ts$/.test(e.name) ? [`${dir}${e.name}`] : []);
-  return [...new Set([...walk("client/"), "index.client.tsx", ...Object.keys(baseline)])].sort();
+  return [...new Set([...walk("client/"), "index.client.tsx", ...Object.keys(baseline)])].filter(f => !NOT_UI.has(f)).sort();
 }
 
 test("no client file has more hardcoded UI text than its baseline (new files: none)", () => {
