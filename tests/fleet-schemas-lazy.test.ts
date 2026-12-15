@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
-// fleet-schemas-build-on-first-use (invariant in invariants/, shared/lazy-schema.ts). 2026-12-15: #802 (one Assistant
+// fleet-schemas-build-on-first-use (invariant 870, shared/lazy-schema.ts). 2026-12-15: #802 (one Assistant
 // across hosts) added the fleet's zod objects to modules the worker imports at start, and they were built inside
 // test:scale's cold-start peak on every setup, one host or not. They now wait for the first call that parses one.
 
