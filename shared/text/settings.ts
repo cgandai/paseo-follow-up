@@ -1,7 +1,7 @@
 /** Follow-up's Settings screens (client/settings*.tsx, display.tsx and the screens Settings opens). */
 import { texts } from "./define";
 
-export default texts({
+export default texts(() => ({
   settings: {
     questions: {
       "agentsAskDecisionsTheyCanTMake": ["Agents ask decisions they can't make themselves in Follow-up, with lettered options and a recommendation. The mode tells the agent what to do until you answer, and applies to questions asked from now on. Big questions, ones that would reach outside this computer or that most of the work depends on, always wait.",
@@ -721,4 +721,4 @@ export default texts({
         "The same note for several tools. {{tools}} is a comma-separated list of tool names, keep them as is."],
     },
   },
-});
+}));
