@@ -1,3 +1,4 @@
+import { useText } from "./i18n";
 import { countedAlerts, isInvite } from "../shared/source-setup";
 import * as sdk from "@getpaseo/plugin/client";
 import type { PluginClientContext, PluginHostProps } from "@getpaseo/plugin/client";
@@ -81,6 +82,7 @@ export function inboxSidebarView(own: HomeSources, openOverseer: () => void, own
    * (one-list-covers-every-host). `hostId` keeps the refs to one host (a #627 section an older copy still mounts).
    */
   function NeedsYouBody({ view, hostId, src, foot }: { view: SidebarViewProps; hostId: string | null; src?: { sources: HomeSources; openView(id: string): void; dockSide(id: string): void }; foot?: ReactNode }) {
+  const tr = useText();
     const sources = src?.sources ?? own, openView = src?.openView ?? ownView, dockSide = src?.dockSide ?? ownDock;
     const refs = sdk as unknown as RefSdk;
     useSidebarViewMounted();
@@ -160,7 +162,7 @@ export function inboxSidebarView(own: HomeSources, openOverseer: () => void, own
     const onChip = useRowChipActions(sources.inbox, useCallback((s: ChipRow) => onSelect(s.key), [onSelect]));
     // Read opens the question card as a sheet here: the sidebar is too narrow for a peek beside the row, and a row's own click opens its chat.
     const peekQuestion = useMemo(() => livePeekQuestion(sources.live), []);
-    if (!sources.inbox.enabled()) return <View style={{ padding: 12 }}><Text style={{ color: c.foregroundMuted, fontSize: 12 }}>The Needs-you inbox is off. Turn it on in Follow-up's display settings.</Text></View>;
+    if (!sources.inbox.enabled()) return <View style={{ padding: 12 }}><Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{tr("app.sidebarView.theNeedsYouInboxIsOffTurn")}</Text></View>;
     return <FrameGuard>
       <PeekHost where="panel" theme={view.theme} compact lines={false} questions={peekQuestion}>
       <HomeList model={model} onChip={onChip} results={filter.results} activeResult={filter.active} onResult={item => onSelect(item.key)} overseerInResults overseerActive={filter.overseerActive}

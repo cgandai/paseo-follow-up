@@ -173,7 +173,6 @@ export const compassSetSchema = compassChangeSchema.extend({
   inputs: sourcesChangeSchema.optional(),
   queue: queueChangeSchema.pick({ states: true, chatHours: true, calendarDays: true }).optional(),
 });
-export type CompassSet = z.infer<typeof compassSetSchema>;
 
 /** The plan settings after a change, or why the change is refused. A pasted link must be a claude.ai artifact. */
 export function applyPlanChange(p: PlanSettings, c: PlanChange, now: number): { ok: true; plan: PlanSettings } | { ok: false; error: string } {

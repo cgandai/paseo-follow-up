@@ -6,20 +6,14 @@
 // lists exactly those rows.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { register } from "node:module";
 import { createElement } from "react";
 import { arrangeHome, arrangedCounts, DEFAULT_HOME_VIEW, type HomeView } from "../shared/home-arrange";
 import { listEntries } from "../shared/list-entries";
 import { GROUP_TITLE, HOME_GROUPS, type HomeGroupId, type HomeModel, type PaseoWorkspaceLite, type Workstream } from "../shared/home";
+import { act, colors, create } from "./support/render";
 
-register("./support/native/hooks.mjs", import.meta.url);
 type Node = { type: unknown; props: Record<string, unknown> };
-const { create, act } = await import("react-test-renderer" as string) as {
-  create: (el: unknown) => { root: { findAll(f: (n: Node) => boolean): Node[] }; update(el: unknown): void };
-  act: (f: () => Promise<void> | void) => Promise<void>;
-};
 const { StatusBadges } = await import("../client/home-chrome");
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const row = (id: string, group: Workstream["group"], project: string, extra: Partial<Workstream> = {}): Workstream =>
   ({ key: `ws:${id}`, agentId: null, workspaceId: id, title: `T ${id}`, agent: null, project, group, tier: null, icon: "Circle", tone: "muted", line: "", word: null, badges: [], pr: null, at: null, readyToArchive: false, sig: id, ...extra }) as Workstream;
@@ -90,7 +84,6 @@ test("status badges: a filtered group that empties says so instead of a blank li
 
 // ---------- the component ----------
 
-const colors = new Proxy({}, { get: () => "#888888" });
 const theme = { colors } as never;
 const counts = (patch: Partial<Record<HomeGroupId, number>>) => ({ ...Object.fromEntries(HOME_GROUPS.map(g => [g, 0])), archivable: 0, ...patch }) as never;
 // The outermost element per badge (Follow-up's Pressable wraps the host one, which carries the same props).

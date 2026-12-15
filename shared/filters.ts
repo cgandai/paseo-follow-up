@@ -1,4 +1,4 @@
-import { groupLines, type HomeGroup, type HomeModel, type Workstream } from "./home";
+import { groupLines, type HomeGroup, type HomeModel } from "./home";
 
 /**
  * Display's filters (docs/needs-you.md#filters): Project, Host (two hosts or more) and Labels, each named on the list's
@@ -88,5 +88,3 @@ export function filteredWorkspaces<W extends { id: string }>(workspaces: readonl
   return filterOn(view) ? workspaces.filter(w => filterKeeps(view, facts(w.id))) : [...workspaces];
 }
 
-/** Needs-you rows outside the filters, counted the way Home counts Needs you (a backlog folds to one line). */
-export const outsideLines = (hidden: readonly Pick<Workstream, "backlog">[]): number => groupLines(hidden);

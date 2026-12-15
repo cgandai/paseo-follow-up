@@ -248,7 +248,7 @@ test("P2-9: one gear per workspace view; the header's settings move into its Mor
 
 test("P2-4: the per-workspace switch is called Auto-send at every width", async () => {
   const header = await readFile("client/header.tsx", "utf8");
-  assert.ok(/<Switch [^>]*label="Auto-send"/.test(header), "the header's switch says Auto-send");
+  assert.ok(/<Switch [^>]*label=\{tr\("app\.header\.autoSend"\)\}/.test(header), "the header's switch says Auto-send");
   assert.ok(!/label=\{[^}]*"Auto"[^}]*\}/.test(header), "never a shortened \"Auto\"");
   for (const f of ["client/settings.tsx", "client/onboarding.tsx"]) assert.ok(!(await readFile(f, "utf8")).includes("Send repairs automatically"), `${f}: one name, Auto-send`);
 });

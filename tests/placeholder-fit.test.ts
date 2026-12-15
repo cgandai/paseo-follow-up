@@ -7,21 +7,14 @@
 // cut with "…". These render the real Field and QueryField under the strict Android stand-in.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { register } from "node:module";
 import { createElement } from "react";
 import { estimateTextWidth, fitPlaceholder, drawnFontSize, textRoom } from "../shared/placeholder-fit";
+import { act, colors, create } from "./support/render";
 
-register("./support/native/hooks.mjs", import.meta.url);
-const { create, act } = await import("react-test-renderer" as string) as {
-  create: (el: unknown) => { root: { findAll(f: (n: { type: unknown; props: Record<string, unknown> }) => boolean): { props: Record<string, unknown> }[] } };
-  act: (f: () => Promise<void> | void) => Promise<void>;
-};
 const { Field } = await import("../client/field");
 const { QueryField } = await import("../client/home-chrome");
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const setFontScale = (s: number) => { (globalThis as { __nativeFontScale?: number }).__nativeFontScale = s; };
 
-const colors = new Proxy({}, { get: () => "#888888" });
 const theme = { colors } as never;
 /** Android's own pad where a style sets none (client/field.tsx). */
 const ANDROID_PAD = 12;

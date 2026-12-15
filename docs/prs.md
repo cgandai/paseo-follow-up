@@ -435,6 +435,14 @@ Agents call `rerun_checks` (tracked PRs) or `pr_batch` `rerun_checks` (the page)
   `actions/runs/{id}/rerun-failed-jobs` once per failed GitHub Actions run (only its failed jobs run again) and
   `check-suites/{id}/rerequest` once per other app's failed suite. A failed commit status can't be rerun from GitHub's
   API; the result names it. All of it is counted under "Merges, reviews and other actions" at the caller's priority.
+- **What it sends GitLab** (`Gitlab.retryPipeline`): one read of the merge request, then GitLab's retry of its head
+  pipeline (`POST projects/:id/pipelines/:pipeline_id/retry`, through glab), which runs that pipeline's failed and
+  canceled jobs again. It is pinned to the head Follow-up showed: after a push, or when the head has no pipeline (or
+  only an older commit's), nothing is retried and the result says why. Both calls count against the GitLab host's own
+  pace; while the host is rate-limited, no call goes out.
+- **GitLab on the Pull requests page:** GitLab's list carries no pipeline, so a tracked merge request's row takes its
+  failed jobs from its workspace's last read of it, on the same head only (no extra call). An untracked one shows no
+  failed jobs there, so the page doesn't offer Rerun on it; its workspace sheet does once it's tracked.
 - **Double clicks:** a click in flight is shared, and a second one at the same head within two minutes answers from
   the first without asking GitHub again. After a rerun, the button reads "Checks rerunning" until the PR's head or its
   failing checks change; the next read shows the checks running.
@@ -442,7 +450,7 @@ Agents call `rerun_checks` (tracked PRs) or `pr_batch` `rerun_checks` (the page)
   1 repair", a brief like "1 repair ready") offers it beside Send only while exactly one open PR in the workspace has
   failing checks (`onlyFailingPr`, `client/check-actions.tsx`), so it never guesses between two.
 - **Not offered:** a closed PR, one whose checks pass, a head Follow-up hasn't read, a repository the developer can't
-  write to (the page knows from its read), and GitLab merge requests (pipelines aren't retried yet).
+  write to (the page knows from its read).
 - **Add to repairs on the page:** the pane lists a tracked PR's failing optional checks (not required to merge) with
   Add to repairs beside each, the same `follow.control` write as the workspace sheet (invariant 222).
 
@@ -923,8 +931,6 @@ task waits with "Deploy check not set up for owner/repo" without firing, errorin
   `BROWSER_BATCH` (50) PRs, a bound the extension enforces too. `BrowserBridge.request` splits a longer list into
   consecutive commands and merges the results; a write that stops after changing earlier batches reads `uncertain`.
   PR numbers in a result say the first few and "+N more" (`prRefs`), so a result never outgrows its 2000-char text.
-- **Checks:** `scripts/check-browser-controls.mjs` with `scripts/browser-control-fixture.mjs` and
-  `scripts/browser-control-preload.cjs`.
 
 ### Setting it up
 

@@ -7,11 +7,9 @@
 // stand-in.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { register } from "node:module";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createElement as ce } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { testQueryClient } from "./support/query-client";
 import { Engine, type Gateway, type Runtime } from "../server/engine";
@@ -27,7 +25,7 @@ import type { Batch, Workspace } from "../shared/model";
 import { clock, pr, snapshot, workspace } from "./fixtures";
 import { testQueue } from "./support/queue";
 import { testStore, rm } from "./support/store-temp-dir";
-const createElement = (type: unknown, props: unknown, ...kids: unknown[]) => ce(type as never, props as never, ...(kids as never[]));
+import { act, create, createElement, theme } from "./support/render";
 
 const iso = (t = clock) => new Date(t).toISOString();
 const batch = (patch: Partial<Batch> = {}): Batch => ({ id: "b1", tasks: [{ key: "conflict:example/app#1", kind: "conflict", target: "example/app#1", title: "Resolve merge conflicts on example/app#1", fingerprint: "f1" }], state: "pending", createdAt: iso(clock - 60_000), sentAt: null, settledAt: null, messageId: "m", attempts: 1, result: "", recipientAgentId: null, contextPath: null, activityAt: null, acknowledgmentError: null, recoveryHandoffs: [], ...patch });
@@ -172,15 +170,8 @@ test("dismiss_item: planned, maps to follow.dismiss, never your own brief", () =
   assert.equal(tool.guard!({ agentId: "helper" }, "me"), null);
 });
 
-// The real row, under the phone's rules (invariant 51): every kind has the x, and it sends only the dismiss.
-register("./support/native/hooks.mjs", import.meta.url);
-type Node = { type: unknown; props: Record<string, any> };
-const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => { root: { findAll(f: (n: Node) => boolean): Node[] }; unmount(): void }; act: (f: () => Promise<void> | void) => Promise<void> };
 const { NeedsYouList } = await import("../client/needs-you");
 const { rpcCalls } = await import("./support/native/plugin-client.mjs" as string) as { rpcCalls: { name: string; input: Record<string, unknown> }[] };
-const colors = new Proxy({}, { get: () => "#888888" });
-const theme = new Proxy({ colors }, { get: (t, k) => (k in t ? t[k as keyof typeof t] : colors) }) as never;
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 test("the row: every kind draws the x top right, and it sends only follow.dismiss, then moves on", async () => {
   for (const k of KINDS.filter(k => !k.setup)) {
