@@ -24,7 +24,7 @@ import {
   ambiguousNote,
 } from "../shared/new-view";
 import { followDispatch, isFollowed } from "./dispatch-toast";
-import { errorText, useNow } from "./kit";
+import { bottomInset, errorText, useNow } from "./kit";
 import { ActionRow, Choices, focusRing } from "./action-row";
 import { Spinner } from "./motion";
 import { pushToast } from "./toast-store";
@@ -621,7 +621,7 @@ export function NewDialog({ request, theme, layout, navigation, onClose, openSet
       </View>
       {onPreview ? <ScrollView ref={pane as never} style={{ flex: 1 }} contentContainerStyle={{ padding: 16, gap: 12 }} keyboardShouldPersistTaps="handled">{right}{errorLine}</ScrollView>
         : <SourcesPane onSetup={setupLinear} sources={shown} rows={rows} selected={selected} query={query} setQuery={setQuery} onRow={onRow} onRefresh={() => load(true)} c={c} compact error={listError} searching={searched && searched.query === query.trim() ? searched.query : null} chevrons empty={empty} img={img} picked={pickedRoute} />}
-      {(planNow || planError) && <View style={{ borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.surface1, padding: 16, paddingBottom: Platform.OS === "ios" ? 34 : 16, gap: 8 }}>
+      {(planNow || planError) && <View style={{ borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.surface1, padding: 16, ...bottomInset(true, 4), gap: 8 }}>
         <>
           {/* D-P2-1: "Pick a project first" never shows without a way to pick one. On the list screen the preview's
               project chips aren't on screen, so the dock asks itself: the question, then the same chips. */}

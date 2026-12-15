@@ -118,3 +118,18 @@ test("phones: Home's search results use the list row, the offer sits after Needs
   assert.match(home, /emptyAction=\{dispatchOn \? <Button [^>]*kind="primary"[^>]*title=\{NEW_NAME\}[^>]*onPress=\{\(\) => openNew\(\)\}/);
   assert.match(home, /\{!\(compact && nothing\) && <DisplayMenu/);
 });
+
+// a-footer-clears-the-home-bar: a sheet footer that touches a phone's bottom edge pads with bottomInset (env() on the
+// web, the home bar's height on iOS, the gesture bar's on Android), never its own numbers. Dispatch's footer padded
+// `Platform.OS === "ios" ? 34 : 16`, so on the web at phone width 'Plan as artifact' and More sat inside the 34 px
+// home-bar inset (2026-12-15, phone renders with safe areas emulated).
+test("phones: no footer hand-rolls the bottom inset; Dispatch's footer clears the home bar", async () => {
+  const { readdir } = await import("node:fs/promises");
+  const files = (await readdir("client", { recursive: true })).filter(f => /\.tsx?$/.test(String(f)) && String(f) !== "kit.tsx");
+  for (const f of files) {
+    const body = await source(`client/${f}`);
+    assert.doesNotMatch(body, /Platform\.OS === "ios" \? (34|24|2[0-9]|3[0-9]) : /, `client/${f} sets its own bottom inset; use bottomInset (client/kit.tsx)`);
+  }
+  const dispatch = await source("client/new.tsx");
+  assert.match(dispatch, /backgroundColor: c\.surface1, padding: 16, \.\.\.bottomInset\(true, 4\)/, "Dispatch's phone footer pads with bottomInset");
+});
