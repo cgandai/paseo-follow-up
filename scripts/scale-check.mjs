@@ -315,11 +315,13 @@ try {
         await sleep(2_000);
         const lists = count("fetch_workspaces_request");
         const running = (await agents().catch(() => [])).filter(a => ids.has(a.id) && a.status === "running").length;
-        polls.push({ atMs: Date.now() - from, running, reads: count("fetch_agent_timeline_request"), lists, relisted: lists > listedAtEnd });
+        // The worker writes heartbeat.json's `directory` when a re-read becomes owed or is done (the-idle-window-starts-with-a-clean-directory).
+        const pending = JSON.parse(await readFile(join(home, "plugin-data/follow-up/heartbeat.json"), "utf8").catch(() => "{}")).directory?.pending;
+        polls.push({ atMs: Date.now() - from, running, reads: count("fetch_agent_timeline_request"), lists, relisted: lists > listedAtEnd, clean: typeof pending === "boolean" ? !pending : undefined });
         const state = drainState(polls, plan);
-        if (state.settled || state.expired) { drain = { after: BUSY_MS > 0 ? "busy" : "send", settled: state.settled, seconds: Math.round(state.atMs / 1000), quietSeconds: plan.quietMs / 1000, boundSeconds: DRAIN_BOUND_MS / 1000 }; break; }
+        if (state.settled || state.expired) { drain = { after: BUSY_MS > 0 ? "busy" : "send", settled: state.settled, clean: polls.at(-1).clean ?? null, seconds: Math.round(state.atMs / 1000), quietSeconds: plan.quietMs / 1000, boundSeconds: DRAIN_BOUND_MS / 1000 }; break; }
       }
-      if (!drain.settled) over(`The ${drain.after === "busy" ? "busy window" : "send phase"} didn't drain within ${DRAIN_BOUND_MS / 1000} s (agents running, the worker still reading timelines or re-reading the directory${plan.awaitRelist ? ", or no directory re-read" : ""}); the idle window starts anyway`);
+      if (!drain.settled) over(`The ${drain.after === "busy" ? "busy window" : "send phase"} didn't drain within ${DRAIN_BOUND_MS / 1000} s (agents running, the worker still reading timelines or re-reading the directory${plan.awaitRelist ? ", or no directory re-read" : ""}, or the directory still owing a re-read); the idle window starts anyway`);
     }
     // --cycles <n>,<burstS>,<gapS> (memory-returns-after-a-burst): n bursts, each followed by a gap. A burst is live's
     // busy afternoon at once: awake agents end turns at twice the busy window's rate, an open app reads at 4 RPCs a

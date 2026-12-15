@@ -70,10 +70,10 @@ export function peakVerdict(peaksMb: readonly number[], budgetMb: number): { pea
 export const ENGINE_TICK_MS: number;
 export const DRAIN_QUIET_MS: number;
 export const DRAIN_BOUND_MS: number;
-export function drainState(polls: readonly { atMs: number; running: number; reads: number; lists?: number; relisted?: boolean }[], options?: { quietMs?: number; boundMs?: number; awaitRelist?: boolean }): { settled: boolean; expired: boolean; atMs?: number };
+export function drainState(polls: readonly { atMs: number; running: number; reads: number; lists?: number; relisted?: boolean; clean?: boolean }[], options?: { quietMs?: number; boundMs?: number; awaitRelist?: boolean; awaitClean?: boolean }): { settled: boolean; expired: boolean; atMs?: number };
 export const DIRTY_REFRESH_MS: number;
 export const SEND_DRAIN_QUIET_MS: number;
-export function drainPlan(phase: { busyMs: number }): { quietMs: number; awaitRelist: boolean };
+export function drainPlan(phase: { busyMs: number }): { quietMs: number; awaitRelist: boolean; awaitClean: boolean };
 export declare const PAGED_REPLY_BUDGET_BYTES: Readonly<Record<string, number>>;
 export type PagedReply = { method: string; label: string; bytes: number; rows?: number | null; total?: number | null; error?: string | null };
 export declare function pagedReplyVerdict(replies: PagedReply[], budgets?: Readonly<Record<string, number>>): { replies: PagedReply[]; over: string[] };
