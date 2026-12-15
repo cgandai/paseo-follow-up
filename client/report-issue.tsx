@@ -9,6 +9,7 @@ import { useRpc, type PluginHostProps } from "@getpaseo/plugin/client";
 import { Icon, Modal } from "@getpaseo/plugin/client/ui";
 import { reportDestinationRpc, reportLinkRpc, reportOutcomesRpc, reportPlaceRpc, reportSendRpc } from "../shared/contracts";
 import { SHEET_BODY, aboutLine, deliveredToast, placeLine, reportSubject, sentLine } from "../shared/report-send";
+import type { DockState } from "./dock";
 import { pushToast } from "./toast-store";
 import { errorText } from "../shared/errors";
 import { bottomInset, Button, SubmitScope, text } from "./kit";
@@ -129,8 +130,11 @@ export function ReportSheet({ request, theme, layout, openAgent, onClose }: { re
     </View>
   </SheetFrame>;
 
-  const footer = <Footer compact={compact} theme={theme}>
-    <Button title={tr("app.reportIssue.cancel")} kind="ghost" theme={theme} compact={compact} grow={compact} onPress={onClose} />
+  // While typing on a phone the dock is Start report alone (invariant 43): Cancel took a second full-width row, and with
+  // the keyboard up the sheet's scroll was ~165 px, too short to keep the field in view (2026-12-15 renders). The
+  // host's back and the sheet's own close still cancel.
+  const footer = (s: DockState) => <Footer compact={compact} theme={theme}>
+    {!(compact && s.yields) && <Button title={tr("app.reportIssue.cancel")} kind="ghost" theme={theme} compact={compact} grow={compact} onPress={onClose} />}
     {nowhere ? <Button title={tr("app.reportIssue.openOnGitHub")} icon="ExternalLink" kind="primary" theme={theme} compact={compact} grow={compact} disabled={empty} onPress={() => void openGithub()} />
       : <Button title={tr("app.reportIssue.startReport")} kind="primary" theme={theme} compact={compact} grow={compact} shortcut disabled={empty || !place} loading={phase.kind === "sending"} onPress={() => void submit()} />}
   </Footer>;
@@ -221,7 +225,7 @@ function showOutcome(o: Outcome) {
  * (P2-6: they sat below the fold, so a long Send to list hid Send) through DockedPane, with the bottom inset; on desktop
  * the body scrolls inside the window's height and the moves stay under it, so a short window never hides Send.
  */
-function SheetFrame({ compact, footer, submit, children }: { compact: boolean; footer: React.ReactNode; submit?: { enabled: boolean; onSubmit: () => void }; children: React.ReactNode }) {
+function SheetFrame({ compact, footer, submit, children }: { compact: boolean; footer: React.ReactNode | ((s: DockState) => React.ReactNode); submit?: { enabled: boolean; onSubmit: () => void }; children: React.ReactNode }) {
   const scope = submit ? (inner: React.ReactNode) => <SubmitScope enabled={submit.enabled} onSubmit={submit.onSubmit} style={compact ? { flex: 1 } : undefined}>{inner}</SubmitScope> : undefined;
   return <DialogFrame compact={compact} pinOnPhone footer={footer} scope={scope}>{children}</DialogFrame>;
 }

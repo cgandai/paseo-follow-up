@@ -8,6 +8,7 @@ import { useReducedMotion } from "./motion";
 import { Layer } from "./layer";
 import { DockedPane } from "./docked-pane";
 import { dialogBodyMax } from "../shared/dialog-fit";
+import type { DockState } from "./dock";
 import { STABLE_GUTTER } from "./scroll-gutter";
 
 /**
@@ -22,16 +23,19 @@ import { STABLE_GUTTER } from "./scroll-gutter";
  * row use Modal.Content directly: the host already bounds and scrolls a body.
  */
 export function DialogFrame({ compact, footer, pinOnPhone = false, edge, scope = n => n, contentContainerStyle, children }: {
-  compact: boolean; footer: ReactNode; pinOnPhone?: boolean; edge?: string; scope?: (inner: ReactNode) => ReactNode;
+  /** Its moves, or a function of the dock's state on a phone (`yields` while typing: drop what isn't the send, invariant 43). */
+  compact: boolean; footer: ReactNode | ((s: DockState) => ReactNode); pinOnPhone?: boolean; edge?: string; scope?: (inner: ReactNode) => ReactNode;
   contentContainerStyle?: StyleProp<ViewStyle>; children: ReactNode;
 }) {
+  const moves = (s: DockState) => typeof footer === "function" ? footer(s) : footer;
+  const still: DockState = { yields: false, typingInContent: false };
   const win = useWindowDimensions();
   const [footerHeight, setFooterHeight] = useState(0);
   const [box, setBox] = useState({ height: 0, content: 0 });
   if (compact && pinOnPhone) return <Modal.Content scrollable={false} contentContainerStyle={{ padding: 0, gap: 0 }} style={{ flex: 1 }}>
-    {scope(<DockedPane compact dock={() => footer} style={{ flex: 1 }} contentContainerStyle={contentContainerStyle}>{children}</DockedPane>)}
+    {scope(<DockedPane compact dock={moves} style={{ flex: 1 }} contentContainerStyle={contentContainerStyle}>{children}</DockedPane>)}
   </Modal.Content>;
-  if (compact) return <Modal.Content contentContainerStyle={{ padding: 0, gap: 0 }}>{scope(<><View style={contentContainerStyle}>{children}</View>{footer}</>)}</Modal.Content>;
+  if (compact) return <Modal.Content contentContainerStyle={{ padding: 0, gap: 0 }}>{scope(<><View style={contentContainerStyle}>{children}</View>{moves(still)}</>)}</Modal.Content>;
   const max = dialogBodyMax(win.height, footerHeight);
   const cut = box.content > box.height + 1;
   // The host's own (scrollable) body, never `scrollable={false}`: that one is a bounded body, and Paseo gives its card a
@@ -42,7 +46,7 @@ export function DialogFrame({ compact, footer, pinOnPhone = false, edge, scope =
       onLayout={e => { const height = e.nativeEvent.layout.height; setBox(b => b.height === height ? b : { ...b, height }); }}
       onContentSizeChange={(_, content) => setBox(b => b.content === content ? b : { ...b, content })}>{children}</ScrollView>
     <View testID="dialog-footer" style={edge ? { borderTopWidth: 1, borderTopColor: cut ? edge : "transparent", paddingTop: 12 } : null}
-      onLayout={e => { const h = Math.ceil(e.nativeEvent.layout.height); setFooterHeight(old => old === h ? old : h); }}>{footer}</View>
+      onLayout={e => { const h = Math.ceil(e.nativeEvent.layout.height); setFooterHeight(old => old === h ? old : h); }}>{moves(still)}</View>
   </>)}</Modal.Content>;
 }
 
