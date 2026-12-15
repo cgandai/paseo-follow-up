@@ -1659,7 +1659,7 @@ export default function contribute(server: PluginServerContext) {
       const p = (await store.snapshot()).workspaces.find(x => x.id === workspaceId)?.prs.find(x => x.key === key);
       const s = p?.snapshot;
       if (!s || s.state !== "OPEN" || !s.head) return null;
-      return { head: s.head, failed: [...s.failedChecks ?? [], ...s.otherFailedChecks ?? []].slice(0, 50) };
+      return { head: s.head, failed: [...s.failedChecks ?? [], ...s.otherFailedChecks ?? []].slice(0, 50), cancelled: (s.cancelledChecks ?? []).slice(0, 50) };
     },
     // Rerun failed checks (invariant 476): the page's row, pane, batch bar and pr_batch reach the same action.
     rerunChecks: t => actions.rerunChecks(t),

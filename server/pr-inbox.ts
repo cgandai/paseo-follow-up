@@ -1,4 +1,4 @@
-import { latestChecks } from "../shared/latest-checks";
+import { checkVerdict, latestChecks } from "../shared/latest-checks";
 import { readFile } from "node:fs/promises";
 import type { RerunTarget } from "./pr-actions";
 import { withGithub } from "./github-usage";
@@ -38,6 +38,16 @@ import { ownAsked, type LastAsked } from "../shared/reviewer-preset";
  */
 
 type Node = Record<string, any>;
+/**
+ * The page's Rerun failed checks target for one row (invariant 476): its failed checks and the required ones cancelled
+ * with nothing newer (invariant 855), counted as `refuseWhy` offers the action and `rerunTarget` builds it for a workspace.
+ */
+export function pageRerunTarget(key: string, head: string, p: InboxPr) {
+  const cancelled = p.checks.cancelledNames ?? [];
+  return { key, repo: p.repo, number: p.number, head, state: p.state, failed: p.checks.failed + cancelled.length, failedNames: [...p.checks.failedNames, ...cancelled], canWrite: p.canMerge };
+}
+/** A tracked PR's checks from its workspace's stored read: failed ones, and required ones cancelled with nothing newer (invariant 855). */
+export type TrackedChecks = { head: string; failed: string[]; cancelled?: string[] };
 export type AccountApi = { accounts(): Promise<string[]>; graphqlAs?(account: string | null, query: string, variables: Record<string, unknown>): Promise<Node> };
 /** `rest` reads a REST path (a patch page, invariant 331); the real one is server/github-api.ts's. */
 export type RepoApi = { graphql(repo: string, query: string, variables: Record<string, string>): Promise<Node>; rest?(repo: string, path: string): Promise<unknown> };
@@ -143,9 +153,9 @@ export function factsOf(pr: Node): Pick<PrDetail, "assignees" | "checks" | "chec
   const nodes = latestChecks<Node>(rollup?.nodes ?? []);
   const dropped = (rollup?.nodes?.length ?? 0) - nodes.length;
   const checks: PrCheck[] = nodes.map((c: Node) => {
-    const state = c.__typename === "StatusContext" ? c.state : c.status !== "COMPLETED" ? "PENDING" : c.conclusion;
-    const kind: PrCheck["state"] = state === "PENDING" || state === "EXPECTED" || state === "QUEUED" || state === "IN_PROGRESS" || state === "WAITING" || state === "REQUESTED" ? "running"
-      : FAILED.has(state) ? "failed" : state === "SKIPPED" || state === "NEUTRAL" ? "skipped" : "passed";
+    // A cancelled run shows with the skipped ones: never failed (invariant 855).
+    const verdict = checkVerdict(c);
+    const kind: PrCheck["state"] = verdict === "cancelled" ? "skipped" : verdict;
     const url = c.detailsUrl ?? c.targetUrl;
     return { name: String(c.name ?? c.context ?? "check"), state: kind, url: typeof url === "string" && /^https:\/\//.test(url) ? url : null };
   });
@@ -175,7 +185,6 @@ export function searchVariables(customs: readonly { filter: string }[], since: n
   };
 }
 
-const FAILED = new Set(["FAILURE", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE", "ERROR"]);
 const keyOf = (n: Node) => n?.repository?.nameWithOwner && n?.number ? prKeyOf(n.repository.nameWithOwner, n.number) : null;
 const ms = (s: unknown) => typeof s === "string" ? Date.parse(s) || 0 : 0;
 
@@ -185,11 +194,13 @@ export function parsePrNode(n: Node, logins: readonly string[], requested: Reado
   const me = (login: unknown) => typeof login === "string" && logins.some(l => l.toLowerCase() === login.toLowerCase());
   const commit = n.commits?.nodes?.[0]?.commit;
   const contexts: Node[] = latestChecks<Node>(commit?.statusCheckRollup?.contexts?.nodes ?? []);
-  let passed = 0, failed = 0, running = 0; const failedNames: string[] = [];
+  let passed = 0, failed = 0, running = 0; const failedNames: string[] = []; const cancelledRuns: string[] = [];
+  // One rule for every reader (`checkVerdict`, invariant 855): a cancelled run counts as nothing, never as failed.
   for (const c of contexts) {
-    const state = c.__typename === "StatusContext" ? c.state : c.status !== "COMPLETED" ? "PENDING" : c.conclusion;
-    if (state === "PENDING" || state === "EXPECTED" || state === "QUEUED" || state === "IN_PROGRESS") running++;
-    else if (FAILED.has(state)) { failed++; failedNames.push(c.name ?? c.context ?? "check"); }
+    const verdict = checkVerdict(c);
+    if (verdict === "running") running++;
+    else if (verdict === "failed") { failed++; failedNames.push(c.name ?? c.context ?? "check"); }
+    else if (verdict === "cancelled") cancelledRuns.push(c.name ?? c.context ?? "check");
     else passed++;
   }
   const author = n.author?.login ?? "ghost";
@@ -239,7 +250,7 @@ export function parsePrNode(n: Node, logins: readonly string[], requested: Reado
     reviewers, requested: mine ? null : ownRequest ? "you" : requested.has(key) ? team ?? "you" : null,
     yourReview: mine ? null : yourReview,
     decision, ...(answered ? { answered } : {}),
-    checks: { state: failed ? "failed" : running ? "running" : passed ? "passed" : "none", passed, failed, running, failedNames },
+    checks: { state: failed ? "failed" : running ? "running" : passed ? "passed" : "none", passed, failed, running, failedNames, ...(cancelledRuns.length ? { cancelledRuns: cancelledRuns.slice(0, 50) } : {}) },
     mergeable: n.mergeable === "CONFLICTING" || merge === "DIRTY" ? "conflicts" : merge === "BEHIND" ? "behind" : merge === "CLEAN" || merge === "HAS_HOOKS" || merge === "UNSTABLE" ? "clean" : "blocked",
     ...(blockedBy ? { blockedBy } : {}),
     canMerge: ["WRITE", "MAINTAIN", "ADMIN"].includes(n.repository.viewerPermission),
@@ -292,7 +303,7 @@ export type PrInboxDeps = {
    * optional). GitLab's list says nothing about pipelines, so a tracked GitLab MR's row takes its checks from here
    * (no extra call), and Rerun failed checks (invariant 476) can be offered on it.
    */
-  trackedChecks?: (workspace: string, key: string) => { head: string; failed: string[] } | null | Promise<{ head: string; failed: string[] } | null>;
+  trackedChecks?: (workspace: string, key: string) => TrackedChecks | null | Promise<TrackedChecks | null>;
   /** Rerun failed checks (invariant 476): `PrActions.rerunChecks`, the one path every surface reaches. */
   rerunChecks?: (t: RerunTarget) => Promise<{ state: "submitted" | "failed" | "uncertain"; result: string }>;
   /**
@@ -671,10 +682,17 @@ export class PrInbox {
    * list carries no pipeline, so without this the row never knows a job failed. A read on another head says nothing.
    */
   private async withTrackedChecks(p: InboxPr, workspace: string, key: string): Promise<InboxPr> {
-    if (!this.d.trackedChecks || forgeOf(p.repo) !== "gitlab" || p.checks.failed > 0) return p;
+    if (!this.d.trackedChecks || p.checks.failed > 0) return p;
+    const gitlab = forgeOf(p.repo) === "gitlab";
+    // The page's search knows no required checks: a cancelled one is named only from the workspace's read (invariant 855).
+    if (!gitlab && p.checks.state === "running") return p;
     const t = await Promise.resolve(this.d.trackedChecks(workspace, key)).catch(() => null);
-    if (!t?.failed.length || !t.head || t.head !== p.headSha) return p;
-    return { ...p, checks: { ...p.checks, state: "failed", failed: t.failed.length, failedNames: t.failed } };
+    if (!t?.head || t.head !== p.headSha) return p;
+    if (gitlab && t.failed.length) return { ...p, checks: { ...p.checks, state: "failed", failed: t.failed.length, failedNames: t.failed } };
+    // Only checks whose newest run in this read is still cancelled: a rerun that passed since the workspace's read wins.
+    // GitLab's list carries no pipeline, so its workspace's read is the only word, as for its failed jobs.
+    const cancelled = (t.cancelled ?? []).filter(name => gitlab || p.checks.cancelledRuns?.includes(name));
+    return cancelled.length ? { ...p, checks: { ...p.checks, cancelledNames: cancelled } } : p;
   }
   /** Whom Add reviewers asks (invariant 395): the saved lists and the newest record of a request per repository. */
   private async whom(): Promise<Pick<PrInboxView, "reviewers" | "lastAsked">> {
@@ -766,7 +784,7 @@ export class PrInbox {
         // One PR at a time, at the head the row showed: the rule and the GitHub calls are PrActions.rerunChecks's.
         const p = inbox.rows.get(run.key)!.pr;
         this.outcomes.set(run.key, { action, state: "running", result: "", at: this.now() });
-        const out = await (this.d.rerunChecks ? this.d.rerunChecks({ key: run.key, repo: p.repo, number: p.number, head: run.head, state: p.state, failed: p.checks.failed, failedNames: p.checks.failedNames, canWrite: p.canMerge }) : Promise.reject(new Error("Rerunning checks isn't available here.")))
+        const out = await (this.d.rerunChecks ? this.d.rerunChecks(pageRerunTarget(run.key, run.head, p)) : Promise.reject(new Error("Rerunning checks isn't available here.")))
           .catch((e: unknown) => ({ state: "failed" as const, result: e instanceof Error ? e.message : String(e) }));
         this.outcomes.set(run.key, { action, state: out.state, result: out.result, at: this.now() });
         results.push({ key: run.key, state: out.state, result: out.result });
