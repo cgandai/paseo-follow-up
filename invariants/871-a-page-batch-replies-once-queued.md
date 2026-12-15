@@ -19,4 +19,4 @@
    passes no `ack` and still gets the answers. 2026-12-15 (the Assistant cards renders, machine load ~30): Add reviewers
    to all 8 at ~3.5 s per PR ran past the plugin RPC timeout; every row read "Not requested: Plugin RPC timed out"
    while the worker asked them all. Guarded by `tests/pr-batch-ack.test.ts` (the reply before GitHub answers, the
-   outcomes and the Undo they give, an agent's wait, a later batch, the stop, the expiry, the seeded read, the skip, a held write past the stop, a restart, a stale read, the takeover, and every client call passing `ack`).
+   outcomes and the Undo they give, an agent's wait, a later batch, the stop, the expiry, the seeded read, the skip, a held write past the stop, a restart, a stale read, the takeover, an earlier batch's outcome in an older read, and every client call passing `ack`; `tests/pr-batch-ack-row.test.ts` draws the row after a held write and a restart: unconfirmed, with Check).

@@ -225,3 +225,20 @@ test("a-page-batch-replies-once-queued: the page keeps an unconfirmed PR on its 
   assert.match(page, /batchResults\(v\.outcomes, id, q\.keys, \{ queued: q\.boot, read: v\.boot, stale: /);
   assert.match(page, /const unsure = results\.filter\(x => x\.state === "uncertain" && x\.result\);\s*if \(unsure\.length\) setPending\(/);
 });
+
+test("a-page-batch-replies-once-queued: a read from before the ack holding an EARLIER batch's outcome waits; only a later batch is a takeover", async t => {
+  const dir = await tempDir(t, "pr-batch-ack-");
+  withReviewers(t);
+  const inbox = trackPersistence(dir, new PrInbox(deps(dir, Promise.resolve(), [])));
+  const b1 = await inbox.batch("add_reviewers", [KEYS[1]!], undefined, { ack: true });
+  await settle(inbox, b1.batch!, [KEYS[1]!]);
+  // A read that left before b2's ack and arrives after it, holding b1's (earlier) outcome on the PR b2 acts on.
+  const before = { [KEYS[0]!]: { batch: b1.batch!, state: "submitted", result: "" } };
+  const b2 = await inbox.batch("add_reviewers", [KEYS[0]!], undefined, { ack: true });
+  assert.ok(b2.batch && b2.refused.length === 0, "b2 queues");
+  assert.equal(batchResults(before, b2.batch, [KEYS[0]!], { queued: b2.boot, read: inbox.boot }), null, "b1's outcome never settles b2 (no lost Undo)");
+  assert.equal((await settle(inbox, b2.batch, [KEYS[0]!]))[0]!.state, "submitted");
+  const later = { [KEYS[0]!]: { batch: "b9-1", state: "submitted", result: "" } };
+  assert.deepEqual(batchResults(later, b2.batch, [KEYS[0]!], { queued: b2.boot, read: inbox.boot }), [{ key: KEYS[0]!, state: "uncertain", result: "" }], "a later batch still takes the PR over");
+  await inbox.close();
+});

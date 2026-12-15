@@ -103,7 +103,7 @@ const focused = (s: unknown) => (s as { focused?: boolean }).focused;
 /** How long a queued batch waits for an outcome that is missing from a same-boot read: past the server's 10-minute keep. */
 const QUEUED_KEEP_MS = 11 * 60_000;
 const OUTCOME_ACTION: Record<string, Action | undefined> = { approve: "approve", merge: "merge", add_reviewers: "add_reviewers", auto_merge: "auto_merge", ready: "ready", send_fix: "send_fix", rerun_checks: "rerun_checks" };
-function toOutcome(key: string, o: PrInboxView["outcomes"][string]): Outcome | null {
+export function toOutcome(key: string, o: PrInboxView["outcomes"][string]): Outcome | null {
   const action = OUTCOME_ACTION[o.action];
   if (!action) return null;
   if (o.state === "running") return { action, phase: "running" };
@@ -904,7 +904,7 @@ function runPrimary(ctx: RowCtx, row: Row, action: Action) {
 }
 
 /** The row's action cell: the section's primary, or what the click is doing or did. */
-function ActionCell({ ctx, row, show }: { ctx: RowCtx; row: Row; show: boolean }) {
+export function ActionCell({ ctx, row, show }: { ctx: RowCtx; row: Row; show: boolean }) {
   const { theme, compact, outcomes } = ctx; const c = theme.colors; const tr = useText();
   const o = outcomes[row.key];
   if (o) {
@@ -936,7 +936,7 @@ function rowWord(ctx: RowCtx, row: Row): { text: string; tone: Tone } {
 }
 
 /** A failed action's reason, on a full line of its own under the row's line 2 (never clipped at the line's end). */
-function FailLine({ ctx, row }: { ctx: RowCtx; row: Row }) {
+export function FailLine({ ctx, row }: { ctx: RowCtx; row: Row }) {
   const c = ctx.theme.colors; const tr = useText(); const o = ctx.outcomes[row.key]!;
   const verb = ({ merge: "Merge", approve: "Approve", auto_merge: "Auto-merge", add_reviewers: "Add reviewers", ready: "Ready for review", open: "Open" } as Record<Action, string>)[o.action];
   return <View accessibilityRole="alert" style={{ flexDirection: "row", alignItems: "flex-start", gap: 5 }}>
