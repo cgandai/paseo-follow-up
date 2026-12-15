@@ -4,24 +4,16 @@
 // lines said what failed and stopped there. Rendered under the phone's rules (tests/support/native, invariant 51).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { register } from "node:module";
 import { readFileSync } from "node:fs";
-import { createElement as ce } from "react";
 import { testQueryClient } from "./support/query-client";
-const createElement = (type: unknown, props: unknown, ...kids: unknown[]) => ce(type as never, props as never, ...(kids as never[]));
+import { act, create, createElement, theme } from "./support/render";
 
-register("./support/native/hooks.mjs", import.meta.url);
-type Node = { type: unknown; props: Record<string, unknown> };
-const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => { root: { findAll(f: (n: Node) => boolean): Node[] }; unmount(): void } ; act: (fn: () => Promise<void> | void) => Promise<void> };
 const { ActivityLink, setOpenActivity } = await import("../client/activity-link");
 const { UpdateNotice } = await import("../client/updates");
 const { updatesKey } = await import("../client/install-scope");
 const { QueryClientProvider } = await import("@tanstack/react-query");
 const { SECTIONS } = await import("../shared/activity-page");
 
-const colors = new Proxy({}, { get: () => "#888888" });
-const theme = new Proxy({ colors }, { get: (t, k) => (k in t ? t[k as keyof typeof t] : colors) }) as never;
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 async function render(el: unknown) {
   let r: ReturnType<typeof create> | undefined;

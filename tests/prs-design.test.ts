@@ -7,12 +7,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { register } from "node:module";
 import { createElement as ce } from "react";
 import { PAGE, foldHides } from "../shared/paged";
 import { parseMarkdown } from "../shared/markdown";
 import { PRS_SETTINGS } from "../shared/settings-nav";
 import { SETTINGS_INDEX } from "../shared/settings-index.mjs";
+import { act, create } from "./support/render";
 
 const root = join(import.meta.dirname, "..");
 
@@ -25,13 +25,10 @@ test("a-fold-hides-more-than-it-costs: a fold hides more than two rows, or none"
   assert.equal(foldHides(4, 2), false); assert.equal(foldHides(5, 2), true);
 });
 
-register("./support/native/hooks.mjs", import.meta.url);
 type Node = { type: unknown; props: Record<string, unknown>; children: (Node | string)[] };
 type Renderer = { root: { findAll(f: (n: Node) => boolean): Node[] }; toJSON(): unknown };
-const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => Renderer; act: (f: () => Promise<void>) => Promise<void> };
 const colors = new Proxy({}, { get: () => "#888888" }) as never;
 const theme = { colors, dark: true } as never;
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const textOf = (j: unknown): string => typeof j === "string" ? j : Array.isArray(j) ? j.map(textOf).join("") : j && typeof j === "object" ? ((j as { children?: unknown[] }).children ?? []).map(textOf).join("") : "";
 async function render(el: unknown) { let r: Renderer | undefined; await act(async () => { r = create(el); }); return r!; }
 

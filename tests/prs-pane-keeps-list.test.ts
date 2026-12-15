@@ -4,15 +4,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { register } from "node:module";
 import { createElement as ce } from "react";
+import { act, create } from "./support/render";
 
-register("./support/native/hooks.mjs", import.meta.url);
 type Renderer = { toJSON(): unknown; unmount(): void };
-const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => Renderer; act: (f: () => Promise<void>) => Promise<void> };
 const colors = new Proxy({}, { get: () => "#888888" }) as never;
 const theme = { colors, dark: true } as never;
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const textOf = (j: unknown): string => typeof j === "string" ? j : Array.isArray(j) ? j.map(textOf).join("") : j && typeof j === "object" ? ((j as { children?: unknown[] }).children ?? []).map(textOf).join("|") : "";
 
 test("a pager drawn again opens on the followed row's page, not the first", async () => {
