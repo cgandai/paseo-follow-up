@@ -3,7 +3,7 @@ import { z } from "zod";
 import { imageRefSchema, imageUploadsSchema, MAX_IMAGES } from "./images";
 import { classifyLink, linearKey, teamOf } from "./linked";
 import type { LinearIssue, LinearList } from "./linear-issues";
-import { forgeOf, githubRepoOf, parsePrKey, refOf, prRef, bareRef } from "./forge";
+import { forgeOf, githubRepoOf, parsePrKey, prRef, bareRef } from "./forge";
 
 /**
  * New (internally "dispatch"): start a workspace from a Linear issue, a link or a sentence (docs/dispatch.md).
@@ -37,8 +37,6 @@ export const LEARN_MIN = 2;
 export const LEARN_SHARE = 0.7;
 export const TITLE_MAX = 60;
 export const BRANCH_MAX = 50;
-/** An agent's plan from `dispatch`'s dry run is good for this long. */
-export const PLAN_TTL_MS = 10 * 60_000;
 /** The Linear list New shows; the reader itself isn't capped (shared/linear-issues.ts). */
 export const LIST_SHOWN = 25;
 
@@ -525,7 +523,6 @@ export const baseReason = (saved: boolean, detected: boolean) => saved ? "Saved 
 // ---------- records and the file ----------
 
 export const DISPATCH_STATES = ["queued", "creating", "starting", "created", "failed", "undone", "cancelled"] as const;
-export type DispatchState = typeof DISPATCH_STATES[number];
 /** One dispatch, from the click to the agent's first message (dispatch.json). Home's row and the dialog read it. */
 export const dispatchRecordSchema = z.object({
   id: z.string().min(1).max(80),
