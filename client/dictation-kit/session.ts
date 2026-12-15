@@ -75,7 +75,8 @@ export interface StopOptions {
 }
 
 export interface SessionApi {
-  start(input: { id: string }): Promise<RecordingSummary>;
+  /** `stampedAt`: this renderer's clock at start (orders several hosts' lines as one; client/across.ts). */
+  start(input: { id: string; stampedAt?: number; ageMs?: number }): Promise<RecordingSummary>;
   chunk(input: { id: string; seq: number; pcm: string }): Promise<{ seq: number }>;
   finish(input: { id: string; total: number; intent?: "send" | "edit"; target?: string }): Promise<RecordingSummary>;
   cancel(input: { id: string }): Promise<RecordingSummary>;
@@ -150,11 +151,15 @@ export class DictationSession {
   private finished = false;
   private generation = 0;
   private sender: StopOptions["send"] | null = null;
+  /** The recording whose text Send is delivering right now. */
+  private delivering: string | null = null;
   private silence = 0;
   private target: Target = null;
   private since = 0;
   private recovering = false;
   private local: LocalRecording[] = [];
+  /** Recordings this page sent for an earlier one (reload, crash): their text goes after the box's draft. */
+  private earlier = new Set<string>();
   private watchdog: ReturnType<typeof setInterval> | null = null;
 
   private readonly deps: SessionDeps;
@@ -200,7 +205,7 @@ export class DictationSession {
       if (!warm.ok && generation === this.generation && this.busy) this.set({ message: warm.problem });
     }).catch(() => undefined);
     try {
-      await this.deps.api.start({ id });
+      await this.deps.api.start({ id, stampedAt: Math.round((this.deps.now ?? Date.now)()) });
       let endedEarly: { problem: string | null } | null = null;
       let opened = false;
       const mic = await this.deps.openMic(
@@ -381,6 +386,12 @@ export class DictationSession {
   }
 
   /**
+   * True for a recording an earlier page left on this device. After a reload the cursor sits at the start of the
+   * restored draft, so its text belongs after the draft, never at the cursor.
+   */
+  fromEarlierPage(id: string): boolean { return this.earlier.has(id); }
+
+  /**
    * Sends parts left on this device by an earlier page (a reload, a crash, a dropped connection) to the host, in
    * order, until it has them all; then finishes it into the line as "edit" to the box it started from (its stored
    * target), so the line puts the text there when it's ready. Without a target it waits in Settings → Dictation.
@@ -402,6 +413,7 @@ export class DictationSession {
       this.set({});
       const backoff = this.deps.uploadBackoffMs ?? ((attempt: number) => Math.min(30_000, 500 * 2 ** attempt));
       for (const [id, list] of byId) {
+        this.earlier.add(id);
         list.sort((a, b) => a.seq - b.seq);
         for (let attempt = 0; ; attempt++) {
           try {
@@ -451,6 +463,8 @@ export class DictationSession {
   /** An event from the server's watch subscription (or a summary). */
   apply(event: DictationEventInfo): void {
     if (event.id !== this.view.id) return;
+    // The text is on its way to the agent: a second copy of the event (two watches) must not put it in the box too.
+    if (event.id === this.delivering) return;
     this.serverPending = event.pending;
     if (event.state === "cancelled") return;
     if (event.state === "failed" && this.finished) {
@@ -481,6 +495,15 @@ export class DictationSession {
 
   /** Send the text; if that fails it goes in the box instead, so it's never lost. */
   private async deliver(id: string, text: string, send: (text: string) => Promise<SendResult>): Promise<void> {
+    this.delivering = id;
+    try {
+      await this.deliverOnce(id, text, send);
+    } finally {
+      this.delivering = null;
+    }
+  }
+
+  private async deliverOnce(id: string, text: string, send: (text: string) => Promise<SendResult>): Promise<void> {
     try {
       const result = await send(text);
       if (!result.sent) {

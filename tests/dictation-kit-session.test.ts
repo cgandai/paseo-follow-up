@@ -79,8 +79,8 @@ describe("dictation session", () => {
 
 
   test("queue mode, a recording on this Mac: the session waits for its text and puts it in the box itself", async () => {
-    // Until the Mac copy's line is watched (rendezvous v2), its recordings take the direct path; a host one still
-    // goes to the line. Nothing is left stranded in Settings.
+    // The direct path, for a copy without a line (the bar queues every recording since rendezvous v2,
+    // tests/merged.test.ts). Nothing is left stranded in Settings.
     const onMac = new Set(["recMac0001"]);
     const h = harness({ queue: (id) => !onMac.has(id), ids: ["recMac0001", "recHost001"] });
     await h.session.start();
@@ -204,6 +204,24 @@ describe("dictation session", () => {
     assert.deepEqual(sent, ["ship it"]);
     assert.deepEqual(h.inserted, [], "nothing is left in the box");
     await until(() => h.calls.includes("inserted"));
+  });
+
+  test("Send: a second copy of the done event while the send is on its way never puts the text in the box", async () => {
+    // Two watches can deliver the same event (the mic button's and the bar's); the send takes a moment.
+    const h = harness();
+    const sent: string[] = [];
+    let release = () => {};
+    await h.session.start();
+    h.speak(2);
+    await h.session.stop({ send: (text) => new Promise((resolve) => { sent.push(text); release = () => resolve({ sent: true }); }) });
+    const done = { id: "rec123456", state: "done" as const, text: "ship it", pending: 0 };
+    h.session.apply(done);
+    h.session.apply(done);
+    release();
+    await until(() => h.session.state.phase === "idle");
+    h.session.apply(done);
+    assert.deepEqual(sent, ["ship it"], "sent once");
+    assert.deepEqual(h.inserted, [], "nothing lands in the box");
   });
 
   test("Send while parts are still transcribing: one click, it sends when the text is ready", async () => {
@@ -445,6 +463,16 @@ describe("dictation session", () => {
       assert.deepEqual(h.calls, ["start old1", "chunk old1 0", "chunk old1 1", `finish 2 edit ${target}`]);
       assert.deepEqual([...h.stored.keys()], ["other-host/0"], "another host's parts stay for that host");
       assert.deepEqual(h.session.state.local, []);
+      // Its text goes after what the box holds (the restored draft), not at the cursor (the start, after a reload).
+      assert.equal(h.session.fromEarlierPage("old1"), true);
+      assert.equal(h.session.fromEarlierPage("other-host"), false);
+    });
+
+    test("a recording made on this page is not from an earlier one", async () => {
+      const h = harness({ chunkFailures: 1000 });
+      await h.session.start();
+      assert.equal(h.session.fromEarlierPage("rec123456"), false);
+      await h.session.cancel();
     });
 
     test("while the host is unreachable they stay listed as on this device, and nothing is dropped", async () => {
