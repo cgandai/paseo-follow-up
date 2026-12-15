@@ -126,7 +126,7 @@ export function StatsPage({ theme, compact, params, deps, embedded = false, link
 
 /** No repository on: what the page is for, and the switches to turn one on (the opt-in sheet), nothing fake. */
 /**
- * PR stats loading (invariant 486): the leaderboard's own shape, the period switch, the range line, the team's facts
+ * PR stats loading (invariant 819): the leaderboard's own shape, the period switch, the range line, the team's facts
  * and the table's head and rows (avatar, name, bars), shown after the shared delay.
  */
 function StatsSkeleton({ theme, compact }: { theme: Theme; compact: boolean }) {

@@ -809,7 +809,7 @@ export class PrInbox {
    * head and per the list's update time, so a new comment reads again and an unchanged PR doesn't.
    */
   async detail(key: string, o: { head?: string } = {}): Promise<PrDetail> {
-    // Invariant 483: a read of this PR already at GitHub answers this one too (a link's read with no head, then the
+    // Invariant 807: a read of this PR already at GitHub answers this one too (a link's read with no head, then the
     // list's pane with the head, ~100 ms apart), unless it turns out to be another head's; never a second request.
     const joined = this.detailReads.get(key);
     if (joined) {
@@ -871,13 +871,13 @@ export class PrInbox {
     const logins = this.cache?.logins ?? await this.d.api.accounts().catch(() => [] as string[]);
     const row = state && state !== "CLOSED" && pr.repository?.nameWithOwner ? parsePrNode(rowNode(pr), logins, new Set(known?.requested ? [key] : [])) : null;
     // Its tracked workspace too, as the list's rows have (a local lookup): the pane's Open workspace and the workspace's
-    // waiting line draw from the first frame instead of arriving with the list and moving the pane (invariant 483).
+    // waiting line draw from the first frame instead of arriving with the list and moving the pane (invariant 807).
     if (row) await this.owner(row);
     const value: PrDetail = { key, body: String(pr.body ?? ""), images, ...threads, reviews, ...filesOf(pr.files), ...facts, linked: await this.linkedOf(key, branch, closing),
       ...(typeof pr.viewerDidAuthor === "boolean" ? { mine: pr.viewerDidAuthor } : {}),
       ...(typeof pr.title === "string" ? { title: pr.title } : {}), ...(state ? { state } : {}), ...(row ? { pr: row, logins } : {}) };
     // The row's own update time when the list doesn't hold it yet (a PR opened by its link before the list read), so
-    // the list's read of the same PR, landing after, reuses this one instead of asking GitHub again (invariant 483).
+    // the list's read of the same PR, landing after, reuses this one instead of asking GitHub again (invariant 807).
     this.details.set(key, { head: String(pr.headRefOid ?? ""), updatedAt: known?.updatedAt ?? row?.updatedAt ?? 0, at: this.now(), value, branch, closing, pending: pendingOf(pr) });
     if (this.details.size > 50) this.details.delete(this.details.keys().next().value!);
     return value;

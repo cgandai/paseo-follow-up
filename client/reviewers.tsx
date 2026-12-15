@@ -88,7 +88,7 @@ function AddReviewer({ repo, theme, compact, taken, onAdd }: { repo: string | nu
     </View>
     {!!q && !valid(q, repo) && <Text style={[t.small, { color: c.statusWarning }]}>{gitlab ? "Use a GitLab username like jane.doe." : "Use a GitHub login like octocat, or a team as org/team."}</Text>}
     {gitlab && focused && !q && <Text style={t.small}>Suggestions aren't on GitLab yet. Type a username.</Text>}
-    {/* Invariant 486: the suggestions' rows in skeleton while they're read, never a static line. */}
+    {/* Invariant 819: the suggestions' rows in skeleton while they're read, never a static line. */}
     {open && suggestions.isFetching && !suggestions.data && <AfterDelay><View accessible accessibilityLabel="Reading collaborators" style={{ borderRadius: 6, borderWidth: 1, borderColor: c.border, overflow: "hidden" }}>
       {(["38%", "52%", "30%"] as const).map((w, i) => <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: compact ? 44 : 30, paddingHorizontal: 10, borderTopWidth: i ? 1 : 0, borderTopColor: c.border }}>
         <Skeleton width={12} height={12} radius={6} color={skeletonColor(c)} /><Skeleton width={w} height={9} color={skeletonColor(c)} />

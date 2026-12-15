@@ -325,7 +325,7 @@ function PreviewBody({ theme, compact, target, onLeave }: { theme: Theme; compac
       {openPage && <View style={{ flexShrink: 0 }}><Button theme={theme} compact={compact} kind="ghost" icon="PanelRightOpen" title="Open full page" onPress={() => { onLeave(); noteLinkPush(); openPage?.(target); }} /></View>}
       <IconButton theme={theme} compact={compact} icon="ExternalLink" label={`Open on ${site.site}`} tooltip onPress={() => { onLeave(); openLink(site.url); }} />
     </View>
-    {/* Invariant 486: an unread title is its line in skeleton (the headline's height), never "Reading #N…". */}
+    {/* Invariant 819: an unread title is its line in skeleton (the headline's height), never "Reading #N…". */}
     {p || description.detail?.title || !description.loading ? <PrHeadline theme={theme} compact={compact} p={p} title={description.detail?.title ?? refOf(target.repo, target.number)} now={now} />
       : <View accessible accessibilityLabel={`Reading ${refOf(target.repo, target.number)}`} style={{ height: compact ? 23 : 29, justifyContent: "center" }}><AfterDelay><Skeleton width="62%" height={compact ? 14 : 16} color={skeletonColor(c)} /></AfterDelay></View>}
     {state && <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>

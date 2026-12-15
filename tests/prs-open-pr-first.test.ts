@@ -1,4 +1,4 @@
-// Invariant 483 (`prs-open-pr-first`): opening a PR on the Pull requests page draws that PR from its own read, never
+// Invariant 807 (`prs-open-pr-first`): opening a PR on the Pull requests page draws that PR from its own read, never
 // waiting on the list, and the list fills in beside it. What one surface already read (the hover preview, a link's
 // read) draws at once on the next, and the list landing after a link's read reuses it: no second GitHub request.
 import { test } from "node:test";

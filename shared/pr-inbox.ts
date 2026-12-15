@@ -9,6 +9,7 @@
  */
 import { RERUN_DONE, RERUN_RUNNING, RERUN_SHORT, rerunBlock } from "./rerun-checks";
 import { z } from "zod";
+import { realPrError } from "./pr-error";
 import { PAGE } from "./paged";
 import { changeNoun, forgeOf, prKeyOf, numberOfKey, type ChangeNoun, type Forge, refOf, prRef } from "./forge";
 import { waitingOnWords } from "./pr-ownership";
@@ -159,8 +160,9 @@ export const pageOffered = (v: Pick<PrInboxView, "listable"> | null | undefined)
 /**
  * The list's read failed and there is nothing to show: the page shows the error with Retry, never "nothing needs you"
  * (no read, no claim). The worker stamps `at` on a failed read too, so this reads the error and the rows, not `at`.
+ * A GitLab rate-limit pause isn't a failed read (`realPrError`, pause-gates-read-the-real-error).
  */
-export const readFailedEmpty = (v: Pick<PrInboxView, "error" | "prs"> | null | undefined) => !!v?.error && v.prs.length === 0;
+export const readFailedEmpty = (v: Pick<PrInboxView, "error" | "prs"> | null | undefined) => !!v && !!realPrError(v.error) && v.prs.length === 0;
 /** One comment on a review thread. `author` is the login, `name` the display name when GitHub gives one. */
 export const threadCommentSchema = z.object({ id: z.string(), author: z.string(), name: z.string().optional(), body: z.string(), at: z.number(), url: z.string() });
 /**
@@ -223,7 +225,7 @@ export const prDetailSchema = z.object({
   // Invariant 462 (`a-pr-link-opens-its-page`): the PR's title, state and list row ride the same request, so a PR the
   // list doesn't show (opened from a link) draws the same pane. No row for a closed PR (the list has no such state).
   title: z.string().optional(), state: z.enum(["OPEN", "MERGED", "CLOSED"]).optional(), pr: inboxPrSchema.optional(),
-  // Invariant 483: the logins that row was built with, so the pane drawn before the list (no list logins yet) builds
+  // Invariant 807: the logins that row was built with, so the pane drawn before the list (no list logins yet) builds
   // the row the list will (your review, your PR), and nothing in the pane's head changes when the list lands.
   logins: z.array(z.string()).optional(),
 });

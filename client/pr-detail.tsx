@@ -115,7 +115,7 @@ export function useDescription(s: PrSubject, enabled = true): Description {
   const read = useRpc(prDetailRpc); const image = useRpc(prImageRpc);
   const client = useQueryClient();
   const queryKey = ["follow-up", "pr-detail", s.key, s.headSha, s.updatedAt] as const;
-  // Invariant 483: the PR's newest kept read under any head (the hover preview's, a link's, the list's older one)
+  // Invariant 807: the PR's newest kept read under any head (the hover preview's, a link's, the list's older one)
   // draws at once while this key's own read runs, so a press after a preview, or the list landing under a PR opened
   // by its link, never shows a loading state for what is already known.
   const detail = useQuery({ queryKey, queryFn: () => read({ key: s.key, ...(s.headSha ? { head: s.headSha } : {}) }), staleTime: 5 * 60_000, enabled,
@@ -143,7 +143,7 @@ export function useDescription(s: PrSubject, enabled = true): Description {
   return { enabled, body, loading: detail.isPending, error: detail.isPlaceholderData ? null : detail.error, detail: detail.data, queryKey, shown: images.data ?? {}, retry: () => void detail.refetch() };
 }
 
-/** The newest kept read of one PR, whatever head or update time it was keyed by (invariant 483). */
+/** The newest kept read of one PR, whatever head or update time it was keyed by (invariant 807). */
 export function keptDetail(client: ReturnType<typeof useQueryClient>, key: string): PrDetail | undefined {
   let best: { at: number; data: PrDetail } | null = null;
   for (const q of client.getQueryCache().findAll({ queryKey: ["follow-up", "pr-detail", key] })) {
@@ -450,7 +450,7 @@ function Patch({ ctx, s, file: f }: { ctx: DetailCtx; s: PrSubject; file: PrFile
   const light = isLight(c);
   const palette = light ? SYNTAX.light : SYNTAX.dark;
   const pad = { paddingHorizontal: 10, paddingVertical: 8 };
-  // Invariant 486: the patch's lines in skeleton at its line height, never a static line.
+  // Invariant 819: the patch's lines in skeleton at its line height, never a static line.
   if (q.isPending) return <View style={pad}><AfterDelay><SkeletonText lines={6} lineHeight={18} color={skeletonColor(c)} widths={["72%", "58%", "84%", "40%", "66%", "52%"]} label="Reading the patch" /></AfterDelay></View>;
   if (q.error) return <Text style={[pad, { color: c.statusDanger, fontSize: 12.5 }]}>{`Couldn't read the patch: ${errorText(q.error)}`}</Text>;
   if (!q.data?.patch) return <Text style={[pad, { color: c.foregroundMuted, fontSize: 12.5 }]}>{q.data?.why ?? "No patch."}</Text>;

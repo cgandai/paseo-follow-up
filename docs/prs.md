@@ -663,7 +663,7 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   number with Open full page and the forge's icon, title and line, state, then `PrDetailBody` with the page's facts,
   read-only. It reads only once open, through the pane's read (`useDescription`), so it shares the pane's cache: a PR
   previewed and then opened draws its detail at once. A plain press (feature on) opens the PR here; a PR the list holds
-  opens in the list's pane, any other in the same pane reading itself (`LinkedPane`, invariant 483), drawn at once from its key with Open on GitHub (or
+  opens in the list's pane, any other in the same pane reading itself (`LinkedPane`, invariant 807), drawn at once from its key with Open on GitHub (or
   Graphite, when the pressed link was Graphite's, invariant 23's rule) in its head, then the pane itself once the read
   is in. The description's one request also carries the PR's title, state and list row (`ROW_FIELDS`, `rowNode`,
   `PrDetail.pr`), still 1 point. The loading body's reserved row shows the forge button after 3 s, or at once on a
@@ -809,7 +809,7 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   saved list is shown only for the accounts and custom filters it was read with. Every account is searched at once.
   The sidebar row's count reads the worker's copy (`follow.pr-inbox-badge`). Off, nothing is read or saved. Under
   GitHub's reserve it waits and says until when.
-- **The open PR first** (invariant 483, `prs-open-pr-first`): opening a PR never waits on the list. Its pane reads
+- **The open PR first** (invariant 807, `prs-open-pr-first`): opening a PR never waits on the list. Its pane reads
   the PR itself (`follow.pr-detail`) and draws at once; on desktop the list's side of the split shows its skeleton and
   fills in when the list lands, and a PR the list doesn't hold stays in the split's pane (`LinkedPane`) instead of
   taking the whole width. The phone's PR screen does the same. A PR already read anywhere (the hover preview, a link,
@@ -819,7 +819,7 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   `SKELETON_DELAY_MS` (250 ms) before showing so a fast read never flashes, breathe through `Skeleton` and hold still
   under reduced motion. A failed read shows its error with Retry; the forge button takes the head's actions row after
   `FALLBACK_MS` (3 s) or at once on a failure.
-  Nothing on the page loads as static text (invariant 486, Tom 12-15: "I don't want to see static text"): the
+  Nothing on the page loads as static text (invariant 819, Tom 12-15: "I don't want to see static text"): the
   hover preview's unread title, a patch, the reviewer picker's suggestions and PR stats load as skeletons from the
   shared set in `client/motion.tsx` (`AfterDelay`, `Skeleton`, `SkeletonText`, `skeletonColor`); Show more, Reply,
   the review box's buttons, Add reviewers and Merge keep their names and spin (`loading`); a row's action in flight

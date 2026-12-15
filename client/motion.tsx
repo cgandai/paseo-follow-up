@@ -108,7 +108,7 @@ export function inStep(el: WebAnimated | null): void {
 }
 
 /**
- * The shared loading set (invariant 486, `loading-is-never-static-text`): a loading state draws the content's shape in
+ * The shared loading set (invariant 819, `loading-is-never-static-text`): a loading state draws the content's shape in
  * `Skeleton`s (or `SkeletonText` for lines), held back by `AfterDelay` so a fast read never flashes it, and a small
  * inline wait is a `Spinner` (or a Button's own `loading`). Never a static "Loading…" line.
  */

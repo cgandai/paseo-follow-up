@@ -5,7 +5,7 @@ import { isLight, withAlpha } from "./theme";
 import type { Theme } from "./kit";
 
 /**
- * The Pull requests page's loading shapes (invariant 483, `prs-open-pr-first`): the list's sections column, its cards
+ * The Pull requests page's loading shapes (invariant 807, `prs-open-pr-first`): the list's sections column, its cards
  * and rows, and the pane's head and description, each the size of what replaces it, so nothing moves when the read
  * lands. They show only after SKELETON_DELAY_MS (a fast read never flashes them) and breathe through `Skeleton`, which
  * holds still under reduced motion.

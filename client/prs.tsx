@@ -382,7 +382,7 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
       </View> : <>{header}{body}</>}
     </View>;
   }
-  // Invariant 483 (`prs-open-pr-first`): an open PR never waits on the list. One the list holds opens in the list's own
+  // Invariant 807 (`prs-open-pr-first`): an open PR never waits on the list. One the list holds opens in the list's own
   // pane; any other (a link's, a deep link's, one the list hasn't read yet) reads itself (LinkedPane) and draws beside
   // the list, which fills in when its read lands (invariant 462's pane, now in the split on desktop).
   // A first read that failed with nothing ever read is an error with Retry, never "nothing needs you" (no read, no claim).
@@ -482,7 +482,7 @@ function metaLine(v: PrInboxView | undefined, now: number): string | null {
   if (v.waitUntil && v.waitUntil > now) return `GitHub limit low · updates again at ${new Date(v.waitUntil).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
   // A GitLab host's error already names its host (server/pr-inbox.ts); GitHub's is said here.
   if (v.error) return /^GitLab\b/.test(v.error) ? v.error : `Couldn't read GitHub: ${v.error}`;
-  // Invariant 486: no static loading words while the first read is out; the header draws a skeleton bar.
+  // Invariant 819: no static loading words while the first read is out; the header draws a skeleton bar.
   return v.at ? `Updated ${ago(Math.max(0, now - v.at))} ago` : null;
 }
 
@@ -989,7 +989,7 @@ function WideRow({ ctx, row, first, grid, section }: { ctx: RowCtx; row: Row; fi
       <View style={{ flex: 1, minWidth: 0, maxWidth: grid.titleMax, gap: 1 }}>
         <Text numberOfLines={1} style={{ color: merged ? c.foregroundMuted : c.foreground, fontSize: 13, lineHeight: 18, fontWeight: row.unread ? "600" : "500" }}>{p.title}</Text>
         <View style={{ flexDirection: "row", alignItems: "center", minWidth: 0, minHeight: 16 }}>
-          {/* Invariant 486: an action in flight turns beside its word, never a static "Approving…". */}
+          {/* Invariant 819: an action in flight turns beside its word, never a static "Approving…". */}
           {o?.phase === "running" && <View style={{ marginRight: 4 }}><Spinner color={toneInk(c, word.tone)} size={11} /></View>}
           {!!word.text && <Text numberOfLines={1} style={{ flexShrink: 0, color: toneInk(c, word.tone), fontSize: 12, lineHeight: 16, fontWeight: o && !failed ? "600" : "400" }}>{word.text}</Text>}
           {row.stack && <MetaPart theme={theme} lead={!!word.text}><Icon name="Layers" size={12} color={c.foregroundMuted} /><Text style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 16, fontVariant: ["tabular-nums"] }}>{`${row.stack.at}/${row.stack.of}`}</Text></MetaPart>}
@@ -1470,7 +1470,7 @@ function LinkedPane({ ctx, target, via, logins, width, phone, onSwitch, onClose 
   const ref = refOf(target.repo, target.number);
   const openForge = fallback ? <Button theme={theme} compact={phone} kind="secondary" icon="ExternalLink" title={`Open on ${forge.site}`} onPress={() => ctx.openLink(forge.url)} /> : null;
   // The head as PrPane draws it, from the first frame: its line, the title (a skeleton until read), then the author line
-  // and the actions row in skeleton, whose place takes the forge button after FALLBACK_MS (invariant 483).
+  // and the actions row in skeleton, whose place takes the forge button after FALLBACK_MS (invariant 807).
   return <View testID="follow-up-pr-linked" style={{ flex: 1, minWidth: 0, backgroundColor: c.surface0 }}>
     <View style={{ gap: 8, paddingHorizontal: phone ? 16 : 20, paddingTop: phone ? 12 : 16, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: c.border }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
