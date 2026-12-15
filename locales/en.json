@@ -340,6 +340,7 @@
       "updates": "{{count}} updates",
       "showUpdates": "Show {{updates}}",
       "check": "Check",
+      "checkAdvice": "Check the {{noun}} before trying again.",
       "notConfirmed": "{{verb}} not confirmed: {{reason}}"
     },
     "rerun": {

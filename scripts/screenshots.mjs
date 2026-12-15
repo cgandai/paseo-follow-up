@@ -14969,15 +14969,17 @@ async function prsDesignShots({ shoot, call }) {
  * the pointer parks on Ready to merge's first Merge, then the next search lands with the PRs re-sorted (#2207 approved
  * on top of Ready to merge, #2215 to the top of Needs your review). The fake's search waits on a gate the flow opens
  * once the pointer is parked, so every frame is timed from the read landing.
- * - hold (1440): a frame strip from load to 900 ms after the read lands; the row under the pointer stays #2205 and an
- *   "N updates" pill shows. `--prs-steady-before` (run on main's client) shoots the same strip and checks nothing: the
- *   row under the pointer becomes another PR.
+ * - hold (1440): a frame strip from load to 900 ms after the read lands; the row under the pointer stays #2205, the
+ *   pill reads "2 updates" (two PRs changed: #2207 and #2215), the sections column's count holds with the card, and the
+ *   pill covers none of the title, the tabs, the header's buttons or the column heads. `--prs-steady-before` (run on
+ *   main) shoots every state the same way and records its checks without failing on them, to compare with.
  * - leave / pill (1440): the pointer leaving the list, or the pill's press, draws the new order.
- * - refused (1440 after leave, 390 touch): a press on the row that moved within 500 ms shows the hint and sends no
+ * - refused (1440 after leave, 390 touch): a press on the row that moved within 500 ms shows the hint (covering no
+ *   title, tab or head) and sends no
  *   follow.pr-batch; the same press 600 ms later (the page's clock moved on) sends one. Batch frames are recorded and
  *   swallowed, so nothing merges.
  * - unconfirmed (1440, 390): a merge the forge never confirmed (an `uncertain` outcome put into the page's read):
- *   "Merge not confirmed: …" with Check, no Retry.
+ *   "Merge not confirmed: …" with Check, no Retry, drawn whole with its "check the PR" advice.
  * Every shot gets red boxes (screenshot-highlight) on a `-marked` copy. Writes prs-steady.json.
  */
 let PRS_STEADY = { resort: false, gate: null };
@@ -15039,6 +15041,23 @@ async function prsSteadyShots({ shoot, call }) {
   }, at ? { ...at, on: true } : { x: 0, y: 0, on: false });
   const rectOf = async (page, loc, pad = 4) => { const b = await loc.boundingBox().catch(() => null); if (!b) return null; const d = await page.evaluate(() => devicePixelRatio); return [b.x - pad, b.y - pad, b.width + 2 * pad, b.height + 2 * pad].map(n => Math.max(0, Math.round(n * d))); };
   const textBox = (page, re) => rectOf(page, visible(page.getByText(re)));
+  /**
+   * What a floating element (the pill, the hint) covers among the page title, the List/Stats tabs, the page header's
+   * buttons and the column heads: their names, empty when it covers none. Null: the element isn't drawn.
+   */
+  const covers = (page, testId) => page.evaluate(id => {
+    const el = [...document.querySelectorAll(`[data-testid="${id}"]`)].find(e => e.getBoundingClientRect().width > 0);
+    if (!el) return null;
+    const f = el.getBoundingClientRect();
+    const hit = r => r.width > 0 && r.left < f.right && f.left < r.right && r.top < f.bottom && f.top < r.bottom;
+    const named = [];
+    const leaf = re => [...document.querySelectorAll("*")].filter(e => e.childElementCount === 0 && re.test((e.textContent ?? "").trim()) && !el.contains(e));
+    for (const e of leaf(/^Pull requests$/)) if (hit(e.getBoundingClientRect())) named.push("title");
+    for (const e of document.querySelectorAll('[role="tab"]')) if (!el.contains(e) && hit(e.getBoundingClientRect())) named.push(`tab ${e.textContent.trim()}`);
+    for (const e of leaf(/^(TITLE|REVIEWERS|STATUS|CHANGES|UPDATED)$/i)) if (hit(e.getBoundingClientRect())) named.push(`head ${e.textContent.trim()}`);
+    for (const e of document.querySelectorAll('[aria-label="Pull requests settings"], [aria-label^="Repository"], [aria-label^="Search"], [aria-label^="Refresh"]')) if (!el.contains(e) && hit(e.getBoundingClientRect())) named.push(e.getAttribute("aria-label"));
+    return [...new Set(named)];
+  }, testId);
   const mark = async (file, boxes) => {
     if (!existsSync(file)) return null;
     // Boxes are clamped to the frame (the shot is the window; a row past it is cut at its edge).
@@ -15103,15 +15122,20 @@ async function prsSteadyShots({ shoot, call }) {
       await open(page, DESK);
       hold = await land(page, { strip: `${before ? "before" : "after"}-1440-${theme}` });
       hold.boxes.pill = hold.s.pill ? await rectOf(page, visible(page.getByTestId("follow-up-prs-updates"))) : null;
+      hold.covers = await covers(page, "follow-up-prs-updates");
+      // The sections column's Ready to merge count against the held card's (5 beside 4 was the bug).
+      const nav = visible(page.getByRole("button", { name: /^Ready to merge, \d+$/ }));
+      hold.navReady = Number(/\d+$/.exec(await nav.getAttribute("aria-label").catch(() => "") ?? "")?.[0] ?? NaN);
+      hold.cardReady = hold.s.order.filter(k => k.startsWith("ready|")).length;
+      hold.boxes.nav = await rectOf(page, nav, 2);
       hold.boxes.row = await rectOf(page, rowOf(page, hold.s.under ?? UNDER), 2);
     }, { noWide: true });
     const underAll = hold?.strip.slice(1).map(f => f.under) ?? [];
-    results.push({ shot: `prs-steady-hold-1440-${theme}`, landedMs: hold?.landed, under: underAll, pill: hold?.s.pill ?? null, orderBefore: hold?.s0.order, orderAfter: hold?.s.order,
-      ok: before ? true : !!hold?.landed && underAll.length === 4 && underAll.every(k => k === UNDER) && /^\d+ updates?$/.test(hold.s.pill ?? "") && hold.s.order.join() === hold.s0.order.join() });
-    await mark(shotFile(`prs-steady-hold-1440-${theme}`), [hold?.boxes.pill, hold?.boxes.merge]);
+    results.push({ shot: `prs-steady-hold-1440-${theme}`, landedMs: hold?.landed, under: underAll, pill: hold?.s.pill ?? null, covers: hold?.covers ?? null, navReady: hold?.navReady, cardReady: hold?.cardReady, orderBefore: hold?.s0.order, orderAfter: hold?.s.order,
+      ok: !!hold?.landed && underAll.length === 4 && underAll.every(k => k === UNDER) && /^\d+ updates?$/.test(hold.s.pill ?? "") && hold.s.order.join() === hold.s0.order.join() && Array.isArray(hold.covers) && !hold.covers.length && hold.pill === "2 updates" && hold.navReady === hold.cardReady });
+    await mark(shotFile(`prs-steady-hold-1440-${theme}`), [hold?.boxes.pill, hold?.boxes.merge, hold?.boxes.nav]);
     if (hold?.strip.length) await composeStrip(`prs-steady-strip-${before ? "before" : "after"}-1440-${theme}`, DESK, theme, hold.strip,
-      before ? "Before (main): the read lands and another PR slides under the parked pointer" : "After: the read lands, the rows hold under the pointer and a pill counts the changes");
-    if (before) continue;
+      `${before ? "main" : "this branch"}: the read lands while the pointer is parked on #2205's Merge; the rows hold and a pill counts what changed`);
     // 2a. The pointer leaving applies the new order; 3. a click right back on the row that moved is refused, 600 ms later it runs.
     const sent = [];
     await reset(); await arm();
@@ -15137,10 +15161,10 @@ async function prsSteadyShots({ shoot, call }) {
       await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2); await page.waitForTimeout(700);
       const s1 = await state(page, null); const n1 = sent.length;
       refused = { hint: s1.hint, batchesAfterFastPress: n1 - n0 };
-      refused.hintBox = await textBox(page, HINT); refused.mergeBox = await rectOf(page, m);
+      refused.hintBox = await textBox(page, HINT); refused.mergeBox = await rectOf(page, m); refused.covers = await covers(page, "follow-up-prs-moved-hint");
       page.keepPointer = true;
     }, { noWide: true, ws: route(sent, false) });
-    results.push({ shot: `prs-steady-refused-1440-${theme}`, ...refused, ok: !!refused && refused.hint && refused.batchesAfterFastPress === 0 });
+    results.push({ shot: `prs-steady-refused-1440-${theme}`, ...refused, ok: !!refused && refused.hint && refused.batchesAfterFastPress === 0 && Array.isArray(refused.covers) && !refused.covers.length });
     await mark(shotFile(`prs-steady-refused-1440-${theme}`), [refused?.hintBox, refused?.mergeBox]);
     // The same press after the move is 600 ms old runs (the page's clock moves on; the harness freezes it).
     await reset(); await arm();
@@ -15180,9 +15204,9 @@ async function prsSteadyShots({ shoot, call }) {
       const m = mergeOf(page, JUMPER); await m.waitFor({ timeout: 10_000 });
       const n0 = sent.length; await m.tap(); await page.waitForTimeout(700);
       touch = { moved: l.s.order.join() !== l.s0.order.join(), hint: (await state(page, null)).hint, batchesAfterFastTap: sent.length - n0 };
-      touch.hintBox = await textBox(page, HINT); touch.mergeBox = await rectOf(page, m);
+      touch.hintBox = await textBox(page, HINT); touch.mergeBox = await rectOf(page, m); touch.covers = await covers(page, "follow-up-prs-moved-hint");
     }, { mobile: true, ws: route(sent, false) });
-    results.push({ shot: `prs-steady-refused-390-${theme}`, ...touch, ok: !!touch && touch.moved && touch.hint && touch.batchesAfterFastTap === 0 });
+    results.push({ shot: `prs-steady-refused-390-${theme}`, ...touch, ok: !!touch && touch.moved && touch.hint && touch.batchesAfterFastTap === 0 && Array.isArray(touch.covers) && !touch.covers.length });
     await mark(shotFile(`prs-steady-refused-390-${theme}`), [touch?.hintBox, touch?.mergeBox]);
     // The same tap once the move is 600 ms old runs.
     await reset(); await arm();
@@ -15209,15 +15233,18 @@ async function prsSteadyShots({ shoot, call }) {
         const t = await row.innerText();
         u = { line: (/Merge not confirmed:[^\n]*/.exec(t) ?? [null])[0], check: await row.getByRole("button", { name: /^Check$/ }).filter({ visible: true }).count(), retry: await row.getByRole("button", { name: /^Retry$/ }).filter({ visible: true }).count() };
         u.box = await rectOf(page, row, 2);
+        // The whole line, its advice included: never clamped or cut.
+        u.whole = await row.evaluate(el => { const t = [...el.querySelectorAll("*")].find(e => e.childElementCount === 0 && /not confirmed:/.test(e.textContent ?? "")); return t ? { cut: t.scrollHeight > t.clientHeight + 1 || t.scrollWidth > t.clientWidth + 1, advice: /check the PR before trying again/i.test(t.textContent ?? "") } : null; });
       }, { noWide: true, ws: route([], true), ...(size === "390" ? { mobile: true } : {}) });
-      results.push({ shot: `prs-steady-unconfirmed-${size}-${theme}`, ...u, ok: !!u?.line && u.check >= 1 && u.retry === 0 });
+      results.push({ shot: `prs-steady-unconfirmed-${size}-${theme}`, ...u, ok: !!u?.line && u.check >= 1 && u.retry === 0 && !!u.whole && !u.whole.cut && u.whole.advice });
       await mark(shotFile(`prs-steady-unconfirmed-${size}-${theme}`), [u?.box]);
     }
   }
   PRS_STEADY.gate?.open(); PRS_STEADY = { resort: false, gate: null };
   await fs.writeFile(join(out, before ? "prs-steady-before.json" : "prs-steady.json"), JSON.stringify(results, null, 2));
   const bad = results.filter(r => !r.ok);
-  if (bad.length) fail(`prs-steady: ${JSON.stringify(bad)}`);
+  // `--prs-steady-before` shoots main to compare with: it records its checks and never fails on them.
+  if (bad.length && !before) fail(`prs-steady: ${JSON.stringify(bad)}`);
 }
 /**
  * prs-links (invariants 421, 422): the page's repository filter and a review bot's image links, at 1440, 2560 and the

@@ -1073,6 +1073,10 @@
       "text": "Check",
       "context": "Pull requests page. Row button after a merge the forge never confirmed (it may have gone through): opens the PR to look. Replaces Retry there."
     },
+    "prs.steady.checkAdvice": {
+      "text": "Check the {{noun}} before trying again.",
+      "context": "Pull requests page. Ends the line under a row whose merge the forge never confirmed (it may have gone through). {{noun}} is PR or MR."
+    },
     "prs.steady.notConfirmed": {
       "text": "{{verb}} not confirmed: {{reason}}",
       "context": "Pull requests page. Line under a row whose action the forge never confirmed. {{verb}} is the action (Merge), {{reason}} what the forge said."

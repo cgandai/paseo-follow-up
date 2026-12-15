@@ -14,6 +14,8 @@ export default texts({
         "Pull requests page. Screen-reader label of the updates pill. {{updates}} is the pill's words, such as \"3 updates\"."],
       "check": ["Check",
         "Pull requests page. Row button after a merge the forge never confirmed (it may have gone through): opens the PR to look. Replaces Retry there."],
+      "checkAdvice": ["Check the {{noun}} before trying again.",
+        "Pull requests page. Ends the line under a row whose merge the forge never confirmed (it may have gone through). {{noun}} is PR or MR."],
       "notConfirmed": ["{{verb}} not confirmed: {{reason}}",
         "Pull requests page. Line under a row whose action the forge never confirmed. {{verb}} is the action (Merge), {{reason}} what the forge said."],
     },
