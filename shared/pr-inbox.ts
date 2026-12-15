@@ -51,7 +51,9 @@ export const inboxPrSchema = z.object({
   answered: z.enum(["pushed", "re-requested", "replied"]).optional(),
   checks: z.object({ state: z.enum(["passed", "failed", "running", "none"]), passed: z.number(), failed: z.number(), running: z.number(), failedNames: z.array(z.string()),
     /** A tracked PR's required checks cancelled with nothing newer, from its workspace's read on this head (invariant 855): Rerun runs them. */
-    cancelledNames: z.array(z.string()).optional() }),
+    cancelledNames: z.array(z.string()).optional(),
+    /** Checks whose newest run in this read was cancelled, required or not: `cancelledNames` keeps only these. */
+    cancelledRuns: z.array(z.string()).optional() }),
   mergeable: z.enum(["clean", "conflicts", "behind", "blocked"]),
   /** GitHub's words for what blocks it, when it is blocked ("Needs 1 more approval"). */
   blockedBy: z.string().optional(),

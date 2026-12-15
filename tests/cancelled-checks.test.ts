@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { checkVerdict } from "../shared/latest-checks";
+import { RERUN_CONCLUSIONS } from "../shared/rerun-checks";
+import { PrInbox } from "../server/pr-inbox";
 import { parsePr } from "../server/github";
 import { factsOf, parsePrNode } from "../server/pr-inbox";
 import { checksOf } from "../server/gitlab";
@@ -107,4 +109,29 @@ test("GitLab: a canceled job is not a failed one; a required one is cancelled, a
   assert.deepEqual(out.otherFailedChecks, []);
   assert.deepEqual(out.cancelledChecks, ["build"]);
   assert.equal(out.checksPending, false);
+});
+
+test("a passing status context of the same name never hides a cancelled check run, in either order", () => {
+  const status = { __typename: "StatusContext", context: "build", state: "SUCCESS" };
+  const run = { __typename: "CheckRun", ...old("build", 7401) };
+  for (const nodes of [[status, run], [run, status]]) {
+    const node = prNode([]); (node.commits.nodes[0]!.commit.statusCheckRollup.contexts as { nodes: unknown[] }).nodes = nodes;
+    assert.deepEqual(parsePr(node, "main", "2026-04-07T08:01:00Z", ["build"]).cancelledChecks, ["build"]);
+  }
+});
+
+test("Rerun reruns every run checkVerdict calls cancelled, stale included", () => {
+  for (const conclusion of ["CANCELLED", "STALE"]) {
+    assert.equal(checkVerdict({ __typename: "CheckRun", name: "build", status: "COMPLETED", conclusion }), "cancelled");
+    assert.ok(RERUN_CONCLUSIONS.has(conclusion.toLowerCase()), conclusion);
+  }
+});
+
+test("the page keeps a workspace's cancellation only while this read's newest run is still cancelled", async () => {
+  const inbox = Object.create(PrInbox.prototype) as { d: unknown; withTrackedChecks: (p: unknown, w: string, k: string) => Promise<{ checks: { cancelledNames?: string[] } }> };
+  inbox.d = { trackedChecks: () => ({ head: HEAD, failed: [], cancelled: ["build"] }) };
+  const still = parsePrNode(prNode([old("build", 7501), { name: "lint", status: "COMPLETED", conclusion: "SUCCESS", databaseId: 7502 }]), ["alice"], new Set())!;
+  assert.deepEqual((await inbox.withTrackedChecks(still, "ws-2", "acme/app#62")).checks.cancelledNames, ["build"]);
+  const rerun = parsePrNode(prNode([old("build", 7501), { name: "build", status: "COMPLETED", conclusion: "SUCCESS", databaseId: 7590, startedAt: "2026-04-07T08:10:00Z" }]), ["alice"], new Set())!;
+  assert.equal((await inbox.withTrackedChecks(rerun, "ws-2", "acme/app#62")).checks.cancelledNames, undefined, "a rerun that passed since wins over the workspace's older read");
 });

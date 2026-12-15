@@ -186,13 +186,14 @@ export function parsePrNode(n: Node, logins: readonly string[], requested: Reado
   const me = (login: unknown) => typeof login === "string" && logins.some(l => l.toLowerCase() === login.toLowerCase());
   const commit = n.commits?.nodes?.[0]?.commit;
   const contexts: Node[] = latestChecks<Node>(commit?.statusCheckRollup?.contexts?.nodes ?? []);
-  let passed = 0, failed = 0, running = 0; const failedNames: string[] = [];
+  let passed = 0, failed = 0, running = 0; const failedNames: string[] = []; const cancelledRuns: string[] = [];
   // One rule for every reader (`checkVerdict`, invariant 855): a cancelled run counts as nothing, never as failed.
   for (const c of contexts) {
     const verdict = checkVerdict(c);
     if (verdict === "running") running++;
     else if (verdict === "failed") { failed++; failedNames.push(c.name ?? c.context ?? "check"); }
-    else if (verdict !== "cancelled") passed++;
+    else if (verdict === "cancelled") cancelledRuns.push(c.name ?? c.context ?? "check");
+    else passed++;
   }
   const author = n.author?.login ?? "ghost";
   const reviewers: Reviewer[] = [];
@@ -241,7 +242,7 @@ export function parsePrNode(n: Node, logins: readonly string[], requested: Reado
     reviewers, requested: mine ? null : ownRequest ? "you" : requested.has(key) ? team ?? "you" : null,
     yourReview: mine ? null : yourReview,
     decision, ...(answered ? { answered } : {}),
-    checks: { state: failed ? "failed" : running ? "running" : passed ? "passed" : "none", passed, failed, running, failedNames },
+    checks: { state: failed ? "failed" : running ? "running" : passed ? "passed" : "none", passed, failed, running, failedNames, ...(cancelledRuns.length ? { cancelledRuns: cancelledRuns.slice(0, 50) } : {}) },
     mergeable: n.mergeable === "CONFLICTING" || merge === "DIRTY" ? "conflicts" : merge === "BEHIND" ? "behind" : merge === "CLEAN" || merge === "HAS_HOOKS" || merge === "UNSTABLE" ? "clean" : "blocked",
     ...(blockedBy ? { blockedBy } : {}),
     canMerge: ["WRITE", "MAINTAIN", "ADMIN"].includes(n.repository.viewerPermission),
@@ -680,7 +681,10 @@ export class PrInbox {
     const t = await Promise.resolve(this.d.trackedChecks(workspace, key)).catch(() => null);
     if (!t?.head || t.head !== p.headSha) return p;
     if (gitlab && t.failed.length) return { ...p, checks: { ...p.checks, state: "failed", failed: t.failed.length, failedNames: t.failed } };
-    return t.cancelled?.length ? { ...p, checks: { ...p.checks, cancelledNames: t.cancelled } } : p;
+    // Only checks whose newest run in this read is still cancelled: a rerun that passed since the workspace's read wins.
+    // GitLab's list carries no pipeline, so its workspace's read is the only word, as for its failed jobs.
+    const cancelled = (t.cancelled ?? []).filter(name => gitlab || p.checks.cancelledRuns?.includes(name));
+    return cancelled.length ? { ...p, checks: { ...p.checks, cancelledNames: cancelled } } : p;
   }
   /** Whom Add reviewers asks (invariant 395): the saved lists and the newest record of a request per repository. */
   private async whom(): Promise<Pick<PrInboxView, "reviewers" | "lastAsked">> {

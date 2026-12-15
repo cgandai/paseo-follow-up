@@ -72,6 +72,8 @@ export function parsePr(pr: Node, trunk: string, observedAt: string, required: s
   // Each one is then judged by the one rule (`checkVerdict`, invariant 855): a cancelled run is never a failure.
   const checks = latestChecks<Node>(contexts?.nodes ?? []);
   const seen = new Set<string>();
+  // Cancellations dedupe on their own: a passing status context of the same name never hides a cancelled check run.
+  const cancelledSet = new Set<string>();
   const failedChecks: string[] = [];
   const otherFailedChecks: string[] = [];
   const cancelledChecks: string[] = [];
@@ -84,7 +86,7 @@ export function parsePr(pr: Node, trunk: string, observedAt: string, required: s
     // Cancelled with no newer run (latestChecks kept the newest): a required one is its own final state, any other is
     // left out. Skipped: reported, not counted as seen.
     if (verdict === "cancelled") {
-      if (requiredSet.has(name) && !seen.has(name)) { seen.add(name); cancelledChecks.push(name); checksSeen++; }
+      if (requiredSet.has(name) && !cancelledSet.has(name)) { seen.add(name); cancelledSet.add(name); cancelledChecks.push(name); checksSeen++; }
       continue;
     }
     if (verdict !== "skipped") checksSeen++;
