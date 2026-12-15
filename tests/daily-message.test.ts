@@ -138,7 +138,8 @@ test("Open a workspace is a quiet text button on the meta line; Catch up is the 
   assert.doesNotMatch(row, /hovered|onHoverIn|under &&/, "always shown, one layout");
   // No sources: a ghost button in the footer, no card and no filled Set up (the Needs-you invite is the one call to action).
   assert.deepEqual([...view.matchAll(/kind="primary"/g)], [], "no filled button in the message; Catch up is the panel's only one");
-  assert.match(view, /kind="ghost" icon="Plug" title=\{zero \? "Connect Slack, Linear or your calendar" : "Connect more"\}/);
+  // Connect lives in the panel's header row; the footer offers it only where that row isn't drawn (invariant 472).
+  assert.match(view, /\{zero && onSetup && connectInFooter\(\{ rowShown, connected: 0 \}\) && <Button theme=\{theme\} compact=\{compact\} kind="ghost" icon="Plug" title="Connect a source"/);
   assert.doesNotMatch(view, /to see asks and changes here/, "no zero-sources card");
 });
 

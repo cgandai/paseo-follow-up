@@ -53,7 +53,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["overview-v4", "question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "not-needed", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "gitlab", "restart", "view-r", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "approvals", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "sidebar-overlap", "read-pill", "chip-clip", "pointer-ask", "split-scroll", "subagents-idle", "prs", "prs-keys", "prs-gitlab", "day-message", "overseer-panel", "overseer-panel-rows", "overseer-setup", "usage-stats", "prs-menu", "prs-markdown", "prs-images", "prs-undo", "prs-reviewers", "prs-sections", "header-button", "prs-facts", "prs-instant", "pr-sheet-detail", "important", "sidebar-locate", "group-alike", "sidebar-rows", "sidebar-rows-empty", "show-wide", "prs-send-fix", "prs-review", "pr-stats-header", "prs-links", "sidebar-mark", "prs-design", "prs-files-tree", "prs-limit", "prs-pane-list", "prs-polish", "pane-width", "restack-waiting", "pr-hover", "report-local"];
+const REVIEW_SHOTS = ["overview-v4", "question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "not-needed", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "gitlab", "restart", "view-r", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "approvals", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "sidebar-overlap", "read-pill", "chip-clip", "pointer-ask", "split-scroll", "subagents-idle", "prs", "prs-keys", "prs-gitlab", "day-message", "overseer-panel", "overseer-panel-rows", "overseer-setup", "usage-stats", "prs-menu", "prs-markdown", "prs-images", "prs-undo", "prs-reviewers", "prs-sections", "header-button", "prs-facts", "prs-instant", "pr-sheet-detail", "important", "sidebar-locate", "group-alike", "sidebar-rows", "sidebar-rows-empty", "show-wide", "prs-send-fix", "prs-review", "pr-stats-header", "prs-links", "sidebar-mark", "prs-design", "prs-files-tree", "prs-limit", "prs-pane-list", "prs-polish", "pane-width", "restack-waiting", "pr-hover", "report-local", "brief-design"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -543,7 +543,9 @@ const qualified = flag("tool-name"); const tool = qualified.slice(qualified.inde
 const reply = (text, isError = false) => { console.log(JSON.stringify({ content: [{ type: "text", text }], isError })); process.exit(0); };
 let over = {}; try { over = JSON.parse(fs.readFileSync(path.join(path.dirname(${JSON.stringify(file)}), "sources-fixture.json"), "utf8")); } catch {}
 const t = (server_name, name, props, description = "") => ({ server_name, name, description, annotations: { readOnlyHint: true }, schema: { type: "object", properties: Object.fromEntries(props.map(p => [p, { type: "string" }])) } });
+const rename = n => (over.rename || {})[n] || n;
 if (process.argv[2] === "tools" && process.argv[3] === "list") {
+  if (over.none) { console.log("[]"); process.exit(0); }
   console.log(JSON.stringify([
     t("issues", "list_issues", ["assignee", "state", "orderBy", "limit", "fields", "cursor", "query"]), t("issues", "get_issue", ["id", "fields"]), t("issues", "get_user", ["query"]), t("issues", "list_teams", []),
     t("team-chat", "search_public_and_private", ["keywords", "filters", "natural_language_query", "sort", "sort_dir", "limit", "include_context", "response_format"], "Search messages. Current logged in user's user_id is UALICE0001."),
@@ -557,11 +559,12 @@ if (process.argv[2] === "tools" && process.argv[3] === "list") {
     ...(over.compass ? [t("team-chat", "read_channel", ["channel_id", "oldest", "limit", "cursor", "response_format"], "Reads a conversation's messages, newest first.")] : []),
     // Compass's doc places (--only compass-readers): a docs server found by its read and search tools.
     ...(over.docs ? [t("notes", "notes-fetch", ["id"], "Fetch a page or doc by its id."), t("notes", "notes-search", ["query"], "Search pages and docs in the workspace.")] : []),
-  ]));
+  ].map(x => ({ ...x, server_name: rename(x.server_name) }))));
   process.exit(0);
 }
 if (process.argv[2] === "upstream" && process.argv[3] === "list") {
-  const up = name => ({ name, enabled: true, connected: true, authenticated: true, oauth: null, quarantined: false, tool_count: 4, health: { level: "healthy", summary: "Connected", action: null }, ...(over.upstreams || {})[name] });
+  if (over.none) { console.log("[]"); process.exit(0); }
+  const up = raw => { const name = rename(raw); return { name, enabled: true, connected: true, authenticated: true, oauth: null, quarantined: false, tool_count: 4, health: { level: "healthy", summary: "Connected", action: null }, ...(over.upstreams || {})[name] }; };
   console.log(JSON.stringify(["issues", "team-chat", "calendar", "warehouse", "notes", ...(over.mail ? ["mailbox"] : []), ...(over.ask ? ["tracker"] : [])].map(up)));
   process.exit(0);
 }
@@ -2671,7 +2674,7 @@ async function seed({ call, home }) {
   if ((only.includes("keyboard-room") || only.includes("enter-send"))) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing", "ny-lone"].includes(w.key)));
   if (only.includes("needs-you-chips")) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing"].includes(w.key) || NYC_STATES.includes(w)));
   if (only.includes("overseer-pane")) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing"].includes(w.key)));
-  if (only.includes("day-message") || only.includes("overseer-panel") || only.includes("overseer-panel-rows") || only.includes("overseer-setup") || only.includes("pane-width")) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing", "email"].includes(w.key)));
+  if (only.includes("brief-design") || only.includes("day-message") || only.includes("overseer-panel") || only.includes("overseer-panel-rows") || only.includes("overseer-setup") || only.includes("pane-width")) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing", "email"].includes(w.key)));
   // Geometry checks need one question, one repair and one permission row, not the full README inventory.
   // optimistic-answers needs one lone question and one chat card; the clock only moves forward (pn-one sits before the last needs-you states).
   if (only.includes("optimistic-answers")) specs.splice(0, specs.length, ...specs.filter(w => !NEEDS_YOU_STATES.includes(w) && !PICK_NOTES.includes(w) || ["ny-lone", "pn-one"].includes(w.key)));
@@ -5588,6 +5591,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("enter-send")) await enterSendShots({ shoot, call, home, out });
   if (only.includes("overseer-pane")) await overseerPaneShots({ shoot, call, home });
   if (only.includes("day-message")) await dayMessageShots({ shoot, call, home });
+  if (only.includes("brief-design")) await briefDesignShots({ shoot, call, home });
   if (only.includes("overseer-panel") || only.includes("overseer-panel-rows")) await overseerPanelShots({ shoot, call, home, rowsOnly: !only.includes("overseer-panel") });
   if (only.includes("pane-width")) await overseerPanelShots({ shoot, call, home, paneWidth: { out } });
   if (only.includes("overseer-setup")) await overseerSetupShots({ shoot, call, home });
@@ -16841,6 +16845,127 @@ async function seedFullDay({ call, home, now }) {
 }
 
 /**
+ * Invariant 472 (`--only brief-design`): the Assistant panel with its one-line sources row and
+ * today's brief with its sources and evidence, in four states: healthy, one source failing, one needing a sign-in,
+ * nothing connected. The fake mcpproxy's servers are renamed to product names so known products show their marks; a
+ * fifth server (warehouse) has no recipe and shows a generic icon. Every string and number is invented.
+ */
+async function briefDesignShots({ shoot, call, home }) {
+  const visible = l => l.filter({ visible: true }).first();
+  const RENAME = { issues: "linear", "team-chat": "slack", calendar: "google-calendar", notes: "notion" };
+  const setSources = v => fs.writeFile(join(home, "sources-fixture.json"), JSON.stringify({ docs: true, rename: RENAME, ...v }));
+  await setSources({});
+  await call("follow.overseer-start", {});
+  const started = await call("follow.overseer-start", {});
+  const scripts = JSON.parse(await fs.readFile(join(home, "fixture-scripts.json"), "utf8").catch(() => "{}"));
+  scripts[`agent:${started.agentId}`] = [{ item: { type: "assistant_message", text: "Two workspaces wait on you. Billing retries needs your pick on the retry rule, and Onboarding email has a question about the copy." } }];
+  await fs.writeFile(join(home, "fixture-scripts.json"), JSON.stringify(scripts));
+  await call("follow.overseer-ask", { text: "What's blocked right now?" });
+  const r = await call("follow.regenerate-day", {});
+  if (!["started", "running"].includes(r.state)) throw new Error(`regenerate-day answered ${r.state}`);
+  let first = null;
+  await until("the day's first message", async () => { const d = await call("follow.daily-message", {}); first = d.message; return !d.running && !!first; }, { tries: 240, every: 250 });
+  await until("the fresh install's Sources default", async () => !!JSON.parse(await fs.readFile(join(home, "plugin-data", "follow-up", "source-setup.json"), "utf8").catch(() => "{}")).freshOffAt, { tries: 120, every: 250 });
+  await call("follow.set-feature", { id: "compass", on: true });
+  const now = Date.parse(first.createdAt) + 60_000;
+  const iso = ago => new Date(now - ago).toISOString();
+  const { buildDailyMessage, validAsks } = await tsImport("../shared/daily-message.ts", import.meta.url);
+  const list = await call("follow.list", {});
+  const ws = (list.workspaces ?? list).filter(w => w.id).slice(0, 3);
+  const working = w => w.title === "Audit log export";
+  // The worker builds reads from Settings → Sources' rows (briefReads); the harness's sources never read, so the scene
+  // writes each state's reads itself, by the live rows' ids. Evidence comes from buildDailyMessage, as in the worker.
+  const SRC = { linear: { id: "mcp:linear", label: "Linear", server: "linear", recipe: "linear" }, slack: { id: "mcp:slack", label: "Chat", server: "slack", recipe: "chat" },
+    github: { id: "gh", label: "GitHub", server: null, recipe: null }, calendar: { id: "mcp:google-calendar", label: "Calendar", server: "google-calendar", recipe: "calendar" } };
+  const build = (state) => {
+    const cand = (id, who, text, ago) => ({ id, where: "DM", who, text, at: iso(ago), url: `https://slack.example/archives/D0${id}` });
+    const cands = [cand("c1", "Dana", "can you take the retry bug before Thursday?", 50 * 60_000), cand("c2", "Omar", "need a yes on the onboarding copy today", 2.2 * 3600_000)];
+    const slackOk = state !== "failing" && state !== "zero";
+    const m = buildDailyMessage({
+      now, timeZone: "UTC", trigger: "morning",
+      linear: state === "zero" ? [] : [
+        { id: "ACME-412", icon: "ArrowUp", warn: false, head: "ACME-412 raised Low → Medium", sub: "Checkout times out on retry", meta: "by Priya", source: "ACME-412", workspace: null, url: "https://linear.example/ACME-412" },
+        { id: "ACME-388", icon: "UserPlus", warn: false, head: "ACME-388 assigned to you", sub: "Export CSV drops headers", meta: null, source: "ACME-388", workspace: null, url: "https://linear.example/ACME-388" },
+      ],
+      merged: [{ title: "Saved views", number: 205, repo: "example/app", url: "https://github.com/example/app/pull/205", at: iso(14 * 3600_000) }, { title: "Retry jitter", number: 211, repo: "example/app", url: "https://github.com/example/app/pull/211", at: iso(12 * 3600_000) }],
+      reviews: [{ title: "Webhook signing", number: 219, repo: "example/api", author: "Lee", url: "https://github.com/example/api/pull/219" }],
+      cleared: { line: "2 cleared on their own", titles: ["Invoice PDFs", "Push settings"] },
+      needs: ws.filter(w => !working(w)).map(w => ({ key: `ws:${w.id}`, agentId: w.mainAgentId ?? w.id, workspaceId: w.id, title: w.title, group: "needs", line: "Waiting on your answer to Q1", word: "Question", pr: null, project: null })),
+      others: ws.filter(working).map(w => ({ key: `ws:${w.id}`, agentId: w.mainAgentId ?? w.id, workspaceId: w.id, title: w.title, group: "running", line: "Fixing the flaky export test", word: null, pr: null, project: null })),
+      nobody: state === "zero" ? [] : [{ key: "ACME-431", title: "Webhook retries drop events", url: "https://linear.example/ACME-431", due: null, raisedTo: 1, at: iso(3 * 3600_000), reasons: [] }],
+      meetings: state === "zero" || state === "signin" ? null : [{ title: "Standup", start: new Date(now + 3600_000).toISOString(), end: new Date(now + 5400_000).toISOString(), url: null }, { title: "Design review", start: new Date(now + 5 * 3600_000).toISOString(), end: new Date(now + 6 * 3600_000).toISOString(), url: null }],
+      asks: state === "zero" ? null : slackOk ? validAsks(cands, { asks: [{ id: "c1", title: "Take the retry bug before Thursday", quote: "take the retry bug" }, { id: "c2", title: "Approve the onboarding copy", quote: "need a yes" }] }) : [],
+      chatLabel: slackOk ? "Slack" : null, sources: state === "zero" ? ["GitHub"] : ["Linear", "GitHub", ...(slackOk ? ["Slack"] : []), ...(state === "signin" ? [] : ["Calendar"])], readAt: state === "zero" ? null : iso(60_000),
+    });
+    const read = (src, st, detail) => ({ ...SRC[src], state: st, at: iso(60_000), detail });
+    m.reads = state === "zero" ? [read("github", "read", "1 review asked of you")] : [
+      read("linear", "read", "14 issues, 2 changed"),
+      read("github", "read", "1 review, 2 merged"),
+      state === "failing" ? read("slack", "failed", "didn't answer (HTTP 504)") : read("slack", "read", "31 messages, 2 asks"),
+      state === "signin" ? read("calendar", "sign-in", "needs a sign-in") : read("calendar", "read", "2 meetings"),
+    ];
+    if (state === "failing") m.errors = ["Slack didn't answer (HTTP 504)"];
+    return m;
+  };
+  const write = async m => {
+    const file = join(home, "plugin-data", "follow-up", "daily-message.json");
+    const saved = JSON.parse(await fs.readFile(file, "utf8"));
+    await fs.writeFile(file, JSON.stringify({ ...saved, message: m, seenAt: new Date(now).toISOString() }, null, 2));
+    await until("the seeded message", async () => (await call("follow.daily-message", {})).message?.headline === m.headline && JSON.stringify((await call("follow.daily-message", {})).message?.reads) === JSON.stringify(m.reads), { tries: 120, every: 250 });
+  };
+  const sidebarOn = async page => {
+    await page.goto(`${ORIGIN}/settings/sidebar`);
+    const option = page.getByText("Default view", { exact: true }).first();
+    if (!await option.waitFor({ timeout: 10_000 }).then(() => true, () => false)) return false;
+    await option.click(); await page.getByText("Follow-up: Needs you", { exact: true }).last().click(); return true;
+  };
+  // Desktop sizes: the full-width Assistant page (the sidebar's Assistant row). 860 and the phone: Home's row opens it.
+  const open = (m, extra, size = null) => async page => {
+    const vp = size ?? { ...DESKTOP };
+    if (vp.width >= 1900) {
+      // The full-width Assistant page (`view=overseer`): Open full, then the day's card in its chat.
+      await openHome(page); await page.setViewportSize(vp);
+      await visible(page.getByRole("button", { name: "Open full" })).click();
+      const card = visible(page.getByRole("link", { name: /Open today's message$/ }));
+      await card.waitFor({ timeout: 60_000 }); await card.click();
+    } else if (vp.width >= 1200) {
+      if (await sidebarOn(page)) { await openHome(page); await page.getByTestId("plugin-sidebar-view").getByRole("button", { name: /^Assistant\. / }).first().click(); }
+      else { await openHome(page); await visible(page.getByRole("button", { name: /^Assistant\. / })).click(); }
+    } else { await openHome(page); await page.setViewportSize(vp); await visible(page.getByRole("button", { name: /^Assistant\. / })).click(); }
+    await visible(page.getByText(m.headline, { exact: true })).waitFor({ timeout: 60_000 });
+    await visible(page.getByTestId("follow-up-source-row")).waitFor({ timeout: 60_000 });
+    await page.waitForTimeout(900);
+    await extra?.(page);
+    await page.waitForTimeout(300);
+    if (await scrollsSideways(page)) throw new Error("brief-design: the panel scrolls sideways");
+  };
+  const PANEL = { width: 860, height: 1000 };
+  const states = [
+    ["healthy", {}, null],
+    ["failing", { upstreams: { slack: { connected: false, health: { level: "unhealthy", summary: "connection refused", action: null } } } }, "Slack"],
+    ["signin", { upstreams: { "google-calendar": { connected: false, oauth: true, authenticated: false, health: { level: "unhealthy", summary: "Needs sign-in", action: "login" } } } }, "Google Calendar"],
+    ["zero", { none: true }, null],
+  ];
+  for (const [state, over, chip] of states) {
+    await setSources(over);
+    await call("follow.brief-sources", { check: true });
+    await until(`sources for ${state}`, async () => { const v = await call("follow.brief-sources", {}); return !v.checking; }, { tries: 120, every: 250 });
+    const m = build(state);
+    await write(m);
+    const tapChip = chip ? async page => { await visible(page.getByRole("button", { name: new RegExp(`^${chip}, `) })).click(); await visible(page.getByTestId("follow-up-source-detail")).waitFor({ timeout: 10_000 }); } : null;
+    for (const theme of ["light", "dark"]) {
+      await shoot(`brief-${state}-desktop-${theme}`, DESKTOP, theme, open(m));
+      await shoot(`brief-${state}-panel-${theme}`, PANEL, theme, open(m, null, PANEL));
+      await shoot(`brief-${state}-phone-${theme}`, PHONE, theme, open(m, null, PHONE));
+      if (tapChip) {
+        await shoot(`brief-${state}-detail-desktop-${theme}`, DESKTOP, theme, open(m, tapChip), { noWide: true });
+        await shoot(`brief-${state}-detail-phone-${theme}`, PHONE, theme, open(m, tapChip, PHONE));
+      }
+    }
+  }
+}
+
+/**
  * The daily message (`--only day-message`, invariants 323-325): zero sources first (Regenerate with nothing connected:
  * no reads, no model), then a full message written to daily-message.json (the worker re-reads a file it didn't write),
  * unseen, so the Overseer row wears its dot in the sidebar view and on Home; then Home's Overseer pane drawing it, and
@@ -18055,7 +18180,7 @@ try {
     // The workspace PR sheet reads the PR's detail (invariant 377): pr-sheet and gallery get that read only, and any
     // set below that brings its own handle keeps it.
     ...(only.includes("pr-sheet") || only.includes("gallery") ? { handle: prsDetailOnly, handleGraphql: true } : {}),
-    ...(only.includes("own-repos") ? { owners: ["example", "acme", "dana-dev"], logins: ["dana-dev"] } : {}), ...(only.includes("pr-now") || only.includes("who-merges") || only.includes("view-r") || only.includes("view-r-panel") || only.includes("view-r-resources") || only.includes("needs-you-rows") || only.includes("updates") || only.includes("overview-v4") || only.includes("overseer-setup") || only.includes("restack-waiting") ? { owners: ["example", "acme", ...(only.includes("view-r") ? ["octo"] : [])] } : {}), ...(variant?.gh ? { handle: ({ path }) => path === "user" ? { status: 200, body: { login: "alice-example" } } : null } : {}),
+    ...(only.includes("own-repos") ? { owners: ["example", "acme", "dana-dev"], logins: ["dana-dev"] } : {}), ...(only.includes("pr-now") || only.includes("who-merges") || only.includes("view-r") || only.includes("view-r-panel") || only.includes("view-r-resources") || only.includes("needs-you-rows") || only.includes("updates") || only.includes("overview-v4") || only.includes("overseer-setup") || only.includes("restack-waiting") ? { owners: ["example", "acme", ...(only.includes("view-r") ? ["octo"] : [])] } : {}), ...(only.includes("brief-design") ? { owners: ["example", "acme"], logins: ["fixture-alice"] } : {}), ...(variant?.gh ? { handle: ({ path }) => path === "user" ? { status: 200, body: { login: "alice-example" } } : null } : {}),
     // overseer-setup: the day's GitHub read (review-requested:@me, as the active account) answers, with nothing asked.
     ...(only.includes("overseer-setup") ? { active: "fixture-example", handle: ({ path }) => path.startsWith("search/issues") ? { status: 200, body: { total_count: 0, items: [] } } : path === "user" ? { status: 200, body: { login: "alice-example" } } : null } : {}),
     ...(only.includes("prs-instant") ? { handle: prsSlowHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}),
@@ -18091,7 +18216,7 @@ try {
   // view-r: the same file, off (no meter, nothing held) until the ov-held-* shots put the host's CPU under load.
   if (only.includes("view-r") && !process.env.FOLLOW_SHOTS_CGROUP) { process.env.FOLLOW_SHOTS_CGROUP = join(root, "cgroup.json"); await fs.writeFile(process.env.FOLLOW_SHOTS_CGROUP, JSON.stringify({ high: 1000, current: 220, on: false })); }
 
-  const env = harnessEnv(root, { home, strip: github.strip, set: { ...github.env, FOLLOW_UP_HOOKED_PROVIDERS: FIXTURE_PROVIDER, ...(process.env.FOLLOW_SHOTS_CGROUP ? { FOLLOW_SHOTS_CGROUP: process.env.FOLLOW_SHOTS_CGROUP } : {}), ...(argv.includes("--overseer-review") || PASTE_LIKE(only) || only.includes("overseer-pane") || only.includes("day-message") || only.includes("gallery") || only.includes("frames") ? { FOLLOW_UP_OVERSEER_PROVIDER: "followup-fixture/fixture" } : {}), ...(PASTE_LIKE(only) || only.includes("your-questions") ? { FOLLOW_UP_HARNESS_IMAGE_PROVIDERS: "followup-fixture" } : {}), ...(only.includes("whats-new") ? { FOLLOW_UP_UPDATES_DEMO: "1" } : {}), ...(only.includes("send-setup") || only.includes("approvals") ? { FOLLOW_UP_SEND_TO_PASEO_SOURCE: join(root, "send-to-paseo-stub") } : {}), ...(only.includes("gitlab") || only.includes("prs-gitlab") ? { FOLLOW_UP_GLAB_BIN: fileURLToPath(new URL("../tests/fixtures/fake-glab.mjs", import.meta.url)), FAKE_GLAB_FIXTURE: join(root, "glab-fixture.json"), ...(GL_LOG ? { FAKE_GLAB_LOG: GL_LOG } : {}) } : {}), FOLLOW_SHOTS_IMAGES: join(root, "pr-images"), PASEO_DAEMON_URL: url, PASEO_SERVER_ID: "srv_followupshots", FIXTURE_MODEL_LABEL: "Agent", PASEO_RELAY_ENABLED: "false", PASEO_WEB_UI_ENABLED: "true", PATH: `${bin}:${process.env.PATH}`, ...((variant && !variant.gh) || (only.includes("prs-gitlab") && PRS_GL === "only") ? { FOLLOW_UP_GH_BIN: join(root, "no-such-dir", "gh") } : {}), FOLLOW_SHOTS_CLOCK: clockFile, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require ${join(root, "clock.cjs")}`.trim(), TZ: "UTC" } });
+  const env = harnessEnv(root, { home, strip: github.strip, set: { ...github.env, FOLLOW_UP_HOOKED_PROVIDERS: FIXTURE_PROVIDER, ...(process.env.FOLLOW_SHOTS_CGROUP ? { FOLLOW_SHOTS_CGROUP: process.env.FOLLOW_SHOTS_CGROUP } : {}), ...(argv.includes("--overseer-review") || PASTE_LIKE(only) || only.includes("overseer-pane") || only.includes("day-message") || only.includes("brief-design") || only.includes("gallery") || only.includes("frames") ? { FOLLOW_UP_OVERSEER_PROVIDER: "followup-fixture/fixture" } : {}), ...(PASTE_LIKE(only) || only.includes("your-questions") ? { FOLLOW_UP_HARNESS_IMAGE_PROVIDERS: "followup-fixture" } : {}), ...(only.includes("whats-new") ? { FOLLOW_UP_UPDATES_DEMO: "1" } : {}), ...(only.includes("send-setup") || only.includes("approvals") ? { FOLLOW_UP_SEND_TO_PASEO_SOURCE: join(root, "send-to-paseo-stub") } : {}), ...(only.includes("gitlab") || only.includes("prs-gitlab") ? { FOLLOW_UP_GLAB_BIN: fileURLToPath(new URL("../tests/fixtures/fake-glab.mjs", import.meta.url)), FAKE_GLAB_FIXTURE: join(root, "glab-fixture.json"), ...(GL_LOG ? { FAKE_GLAB_LOG: GL_LOG } : {}) } : {}), FOLLOW_SHOTS_IMAGES: join(root, "pr-images"), PASEO_DAEMON_URL: url, PASEO_SERVER_ID: "srv_followupshots", FIXTURE_MODEL_LABEL: "Agent", PASEO_RELAY_ENABLED: "false", PASEO_WEB_UI_ENABLED: "true", PATH: `${bin}:${process.env.PATH}`, ...((variant && !variant.gh) || (only.includes("prs-gitlab") && PRS_GL === "only") ? { FOLLOW_UP_GH_BIN: join(root, "no-such-dir", "gh") } : {}), FOLLOW_SHOTS_CLOCK: clockFile, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require ${join(root, "clock.cjs")}`.trim(), TZ: "UTC" } });
   // No gh at all: harnessEnv stubs it with an exit-127 script, and a stranger's host has none.
   if (variant && !variant.gh) await fs.rm(join(root, ".harness-stubs", "gh"), { force: true });
   // overseer-setup: no mcpproxy anywhere on PATH (spawning it is ENOENT, as on a host that never installed it): the stub
