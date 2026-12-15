@@ -8103,9 +8103,12 @@ async function prHoverShots({ shoot, call, out }) {
       for (const l of links) { const b = await l.boundingBox(); if (b && b.x < bx) { bx = b.x; best = l; } }
       await hover(page, best ?? cardLink(page)); await facts(page, `ph-side-chat-${label}-${theme}`); await side(page, best ?? cardLink(page), "chat");
     });
-    // Below still wins: no room beside the card at 1024 wide, and a tall window leaves the whole preview room under it.
+    // Below still wins: at 1024 wide the chat column's link has under a preview's width on either side, and the tall window leaves room under it.
     await shot(`ph-side-narrow-${theme}`, { width: 1024, height: 1400 }, theme, async page => {
-      await homeAudit(page, { width: 1024, height: 1400 }); await hover(page, cardLink(page)); await facts(page, `ph-side-narrow-${theme}`); await side(page, cardLink(page), "narrow");
+      await panelAudit(page, { width: 1024, height: 1400 });
+      const links = await chatLink(page).all(); let best = null, bx = Infinity;
+      for (const l of links) { const b = await l.boundingBox(); if (b && b.x < bx) { bx = b.x; best = l; } }
+      await hover(page, best ?? cardLink(page)); await facts(page, `ph-side-narrow-${theme}`); await side(page, best ?? cardLink(page), "narrow");
     });
     // Flipped: the link near the window's bottom edge, so the preview opens above it.
     await shot(`ph-flipped-1440-${theme}`, { width: 1440, height: 640 }, theme, async page => {
