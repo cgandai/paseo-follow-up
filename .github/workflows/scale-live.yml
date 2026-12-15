@@ -8,8 +8,9 @@ name: Scale live
 # - ready_for_review starts only this: verify already ran on that head and doesn't run again (ci.yml has no
 #   ready_for_review), and this workflow's concurrency group can't cancel a verify still running on the same head.
 # - On a draft the job is skipped, and a skipped check counts as passing for a required check. So the skipped job's
-#   name is never the required one: on a draft it reports as "scale-live (not on drafts)", and its id isn't
-#   "scale-live" either, so nothing skipped ever reports under that name (tests/scale-live-ready.test.ts).
+#   name is never the required one: GitHub doesn't evaluate a skipped job's name, so on a draft the check reports under
+#   the expression's own text, and its id isn't "scale-live" either; a job that runs evaluates it to "scale-live".
+#   Nothing skipped ever reports under a required name (tests/scale-live-ready.test.ts; seen on #865).
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
