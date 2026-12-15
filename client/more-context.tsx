@@ -22,6 +22,7 @@ import { PRIMARY_FORM } from "./dock";
 import { AttachImageButton, ImageField, PICKER_ON, useImageAttachments } from "./image-attach";
 import type { ImageTarget, ImageUpload } from "../shared/images";
 import { Field } from "./field";
+import { DictationField, useCaret } from "./dictation";
 import { HintBubble, HintIcon, useHint } from "./hint";
 import { questionRefForAgent } from "../shared/question-title";
 
@@ -178,6 +179,7 @@ export function MorePanel({ theme, compact, onClose, onAsk, footnote = CATCH_UP_
   const img = useImageAttachments({ target });
   const where = target ? JSON.stringify(target) : "none";
   const [words, setWords] = useKept<string>(`more:${where}:${blank ? "open:" : ""}words`, blank ? "" : CONTEXT_ASKS[0].text);
+  const caret = useCaret();
   const [picked, setPicked] = useKept<string>(`more:${where}:${blank ? "open:" : ""}picked`, blank ? "" : CONTEXT_ASKS[0].id);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -206,10 +208,11 @@ export function MorePanel({ theme, compact, onClose, onAsk, footnote = CATCH_UP_
     </View>
     {/* The form below: Add image is an icon inside the field's corner, as on Your questions' ask and the reply boxes (attach="inline"). */}
     <View {...PRIMARY_FORM} style={{ gap: 10 }}>
-    <ImageField model={img} theme={theme} compact={compact} attach="inline"><View style={{ position: "relative" }}><Field accessibilityLabel="What do you want to know?" placeholder="What do you want to know?" placeholderTextColor={c.foregroundMuted} value={words} multiline
-      onChangeText={v => { setWords(v); setPicked(CONTEXT_ASKS.find(x => x.text === v)?.id ?? ""); }}
-      style={{ minHeight: compact ? 84 : 76, paddingHorizontal: 10, paddingVertical: 8, paddingRight: PICKER_ON ? (compact ? 54 : 40) : 10, borderRadius: 6, borderWidth: 1, borderColor: c.border, color: c.foreground, backgroundColor: c.surface0 }} />
-      {PICKER_ON && <View style={{ position: "absolute", right: 4, bottom: compact ? 0 : 4 }}><AttachImageButton model={img} theme={theme} compact={compact} /></View>}</View></ImageField>
+    <ImageField model={img} theme={theme} compact={compact} attach="inline"><DictationField theme={theme} compact={compact} onText={said => setWords(caret.insert(words, said, 2000))}
+      field={pad => <View style={{ position: "relative" }}><Field accessibilityLabel="What do you want to know?" placeholder="What do you want to know?" placeholderTextColor={c.foregroundMuted} value={words} multiline
+      onChangeText={v => { setWords(v); setPicked(CONTEXT_ASKS.find(x => x.text === v)?.id ?? ""); }} onSelectionChange={caret.onSelectionChange}
+      style={{ minHeight: compact ? 84 : 76, paddingHorizontal: 10, paddingVertical: 8, paddingRight: (pad?.paddingRight ?? 10) + (PICKER_ON ? (compact ? 44 : 30) : 0), borderRadius: 6, borderWidth: 1, borderColor: c.border, color: c.foreground, backgroundColor: c.surface0 }} />
+      {PICKER_ON && <View style={{ position: "absolute", right: pad ? pad.paddingRight - 4 : 4, bottom: compact ? 0 : 4 }}><AttachImageButton model={img} theme={theme} compact={compact} /></View>}</View>} /></ImageField>
     {!!error && <Text accessibilityRole="alert" style={[t.meta, { color: c.statusDanger }]}>{error}</Text>}
     <View {...({ dataSet: { askAgent: "1" } } as object)} style={{ flexDirection: "row" }}>
       <Button theme={theme} compact={compact} grow={compact} kind="primary" icon="MessageSquareText" title="Ask the agent" loading={busy} disabled={!words.trim() || busy || !!img.blocked}
