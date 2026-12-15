@@ -49,6 +49,7 @@ import { answerImagesKey, clearPendingAnswer, confirmPendingAnswer, failPendingA
 import { inFlight } from "../shared/optimistic-answers";
 import { CONTEXT_MAX, CONTEXT_MIN, MEASURE_PX, READER_TEXT_MAX, STACK_MAX, consequenceLines, estLines, footPin, questionLayout } from "../shared/question-layout";
 import { Field } from "./field";
+import { STABLE_GUTTER } from "./scroll-gutter";
 
 const who = (w: Pick<ListWorkspace, "mainAgentId">, agentId: string | null) => !agentId || agentId === w.mainAgentId ? "the main agent" : "a root session";
 
@@ -497,7 +498,7 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
     const showInput = open && !!draft.field;
     return <SubmitScope message compact={compact} enabled={submittable} onLetter={onLetter} onSubmit={() => doneOnly ? done() : open ? quick("send") : run.mutate("send")} style={{ gap: 10 }}>
       <View>
-        <ScrollView style={{ maxHeight: Math.max(96, bodyMaxHeight! - (showInput ? 62 : 0) - (open ? 40 * q.options.length : 0)), flexGrow: 0 }} contentContainerStyle={{ paddingRight: 2 }} scrollEventThrottle={32}
+        <ScrollView style={[STABLE_GUTTER, { maxHeight: Math.max(96, bodyMaxHeight! - (showInput ? 62 : 0) - (open ? 40 * q.options.length : 0)), flexGrow: 0 }]} contentContainerStyle={{ paddingRight: 2 }} scrollEventThrottle={32}
           onLayout={e => { const view = e.nativeEvent.layout.height; setScroll(s => ({ ...s, view })); }}
           onContentSizeChange={(_, content) => setScroll(s => ({ ...s, content }))}
           onScroll={e => { const offset = e.nativeEvent.contentOffset.y; setScroll(s => ({ ...s, offset })); }}>{body}</ScrollView>

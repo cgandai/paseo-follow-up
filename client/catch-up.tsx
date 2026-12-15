@@ -55,6 +55,7 @@ import { READ_WORD } from "../shared/read";
 import { questionsByWorkspace } from "../shared/your-questions";
 import { Field } from "./field";
 import { CardBoundary } from "./card-boundary";
+import { STABLE_GUTTER } from "./scroll-gutter";
 
 export { MorePanel, MoveResult, ContextAnswer };
 
@@ -340,7 +341,7 @@ export function CatchUp({ theme, compact, deps, navigation, onExit }: { theme: T
       sameWorkspace={session.order.filter(k => cardOf(k)?.s.key === card.s.key)}
       onDone={() => settle("done")} onSkip={skip} onBack={session.pos > 0 ? back : undefined} onLater={() => settle("later")} /></DismissReveal.Provider>;
 
-  const rail = <ScrollView {...({ dataSet: { catchUpRail: "1" } } as object)} contentContainerStyle={{ paddingVertical: 8 }}>
+  const rail = <ScrollView style={STABLE_GUTTER} {...({ dataSet: { catchUpRail: "1" } } as object)} contentContainerStyle={{ paddingVertical: 8 }}>
     {railPage.shown.map((k, at) => {
       const i = (railPage.info?.from ?? 0) + at;
       const x = cardOf(k); if (!x) return null;
@@ -596,7 +597,7 @@ export function Finished({ theme, compact, stats, empty, onHome, onSkipped, filt
   const icon = caughtUp ? "Check" : stats.waiting ? "Hourglass" : "CornerUpRight";
   const tone = caughtUp ? c.statusSuccess : stats.waiting ? c.statusWarning : c.foregroundMuted;
   const line = [stats.done && `${stats.done} done`, stats.skipped && `${stats.skipped} skipped`, stats.later && `${stats.later} for later`, stats.gone && `${stats.gone} handled elsewhere`].filter(Boolean).join(" · ");
-  return <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: "center", alignItems: "center", padding: 24, gap: 14 }}>
+  return <ScrollView style={STABLE_GUTTER} contentContainerStyle={{ flexGrow: 1, justifyContent: "center", alignItems: "center", padding: 24, gap: 14 }}>
     <View style={{ width: 56, height: 56, borderRadius: 28, alignItems: "center", justifyContent: "center", backgroundColor: tint(tone, c) }}>
       <Icon name={icon} size={28} color={tone} />
     </View>
