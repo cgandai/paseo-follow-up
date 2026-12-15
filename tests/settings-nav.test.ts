@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import {
-  SETTINGS_CATEGORIES, followingSummary, hasSavedCategory, isException, projectsOpenByDefault, reposSummary, workspacesOpenByDefault, projectsSummary, readCategory, readOpen, repoSummary, reviewersConfigured, reviewersSummary,
+  SETTINGS_CATEGORIES, followingSummary, hasSavedCategory, isException, projectsOpenByDefault, reposSummary, workspacesOpenByDefault, projectsSummary, readCategory, readOpen, repoSummary, reviewersConfigured, 
   workspaceRows, workspaceState, workspacesSummary, writeCategory, writeOpen, type KeyValue, type WorkspaceSetting,
 } from "../shared/settings-nav";
 
@@ -43,12 +43,9 @@ test("category and open state persist per device; unknown or missing values fall
 test("Reviewers summary: collapsed by default once anything is set, with a one-line summary", () => {
   const uri = { login: "uri-h", name: "Omar" }, yuval = { login: "yuval-g", name: "Lena" }, team = { login: "acme/backend", name: null };
   const empty = { defaults: [], repos: {} };
-  assert.equal(reviewersConfigured(empty), false); assert.equal(reviewersSummary(empty), "No lists yet; Add reviewers opens a picker");
+  assert.equal(reviewersConfigured(empty), false);
   const set = { defaults: [uri, yuval], repos: { "acme/app": [uri], "acme/api": [team], "acme/web": [yuval], "acme/old": [] } };
   assert.equal(reviewersConfigured(set), true);
-  assert.equal(reviewersSummary(set), "3 own lists · default: Omar, Lena");
-  assert.equal(reviewersSummary({ defaults: [], repos: { "a/b": [uri] } }), "1 own list");
-  assert.equal(reviewersSummary({ defaults: [uri, yuval, team, { login: "dana", name: null }], repos: {} }), "default: Omar, Lena, acme/backend +1");
   assert.equal(repoSummary([team, uri], [yuval]), "acme/backend, Omar");
   assert.equal(repoSummary([], [uri, yuval, team]), "Uses the default (Omar, Lena +1)");
   assert.equal(repoSummary([], []), "Nobody; opens the picker");

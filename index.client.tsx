@@ -17,6 +17,7 @@ import { bindOpenPrPage } from "./client/pr-link";
 import { linkParams } from "./shared/pr-link";
 import { contributePrsRow, prsEntryShown, prsNoun, PRS_SCREEN, subscribePrsNoun, subscribePrsOffered } from "./client/prs-entry";
 import { PrsPage } from "./client/prs";
+import { useViewChoice } from "./client/view-choice";
 import { openSettingAt } from "./client/settings-reveal";
 import { openFold } from "./client/fold";
 import { PRS_SETTINGS } from "./shared/settings-nav";
@@ -220,10 +221,12 @@ export default function contribute(host: PluginClientContext) {
     const home = useHomeModel(sources);
     const params = (props.params ?? {}) as Record<string, string | undefined>;
     const compact = props.layout.compact;
-    const stats = params.view === "stats" ? (link: StatsRepoLink) => <StatsPage key={params.n ?? "stats"} embedded link={link} theme={props.theme} compact={compact} params={{ repo: params.repo, period: params.period, person: params.person, sort: params.sort }}
-      deps={{ onHome: () => openPrs(), openSettings: () => openSettingAt(PRS_SETTINGS.stats, openSettings, openFold), openStats }} /> : undefined;
-    return <PrsPage theme={props.theme} compact={compact} params={{ item: params.item, view: params.view, repo: params.repo, from: params.from, n: params.n, via: params.via }} stats={stats}
-      deps={{ openPr: key => openPrs({ item: key }), openSettings: () => openSettingAt(params.view === "stats" ? PRS_SETTINGS.stats : PRS_SETTINGS.list, openSettings, openFold), onView: v => v === "stats" ? openStats() : openPrs(), openWorkspace: openPanel,
+    // The tab it opens on (invariant 500): a link's own view (a PR link is the list) for its visit, else the saved one.
+    const [view, setView] = useViewChoice<"list" | "stats">("prs_view", "list", params.view ?? (params.item ? "list" : null), params.n);
+    const stats = view === "stats" ? (link: StatsRepoLink) => <StatsPage key={params.n ?? "stats"} embedded link={link} theme={props.theme} compact={compact} params={{ repo: params.repo, period: params.period, person: params.person, sort: params.sort }}
+      deps={{ onHome: () => openPrs({ view: "list" }), openSettings: () => openSettingAt(PRS_SETTINGS.stats, openSettings, openFold), openStats }} /> : undefined;
+    return <PrsPage theme={props.theme} compact={compact} params={{ item: params.item, view, repo: params.repo, from: params.from, n: params.n, via: params.via }} stats={stats}
+      deps={{ openPr: key => openPrs({ item: key }), openSettings: () => openSettingAt(view === "stats" ? PRS_SETTINGS.stats : PRS_SETTINGS.list, openSettings, openFold), onView: v => { setView(v); if (v === "stats") openStats(); else openPrs({ view: "list" }); }, openWorkspace: openPanel,
         waitingFor: id => { const w = waitingFor(home, id); return w ? { word: w.word, line: w.line, open: () => openItem(w.key) } : null; } }} />;
   };
   const Prs = (props: PluginScreenProps) => <KeyboardRoom compact={props.layout.compact} theme={props.theme}><PrsScreen {...props} />{reportHost(props)}</KeyboardRoom>;

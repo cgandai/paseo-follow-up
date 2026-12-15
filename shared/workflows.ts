@@ -379,14 +379,6 @@ export function reposShippingSummary(rows: readonly RepoWorkflowView[]): string 
   const gh = rows.filter(r => r.effective === "github" && forgeOf(r.repo) !== "gitlab").length, gt = rows.length - gh - lab, picked = rows.filter(r => r.workflowFrom === "repo").length;
   return [gh ? `${gh} GitHub` : "", gt ? `${gt} Graphite` : "", lab ? `${lab} GitLab` : "", picked ? `${picked} picked here` : ""].filter(Boolean).join(" · ") || "None yet";
 }
-/** Settings' line for the default shipping tool: "Auto · GitHub in 5 repositories, Graphite in 3". */
-export function shippingSummary(view: Pick<PrWorkflowView, "default" | "repos">): string {
-  const counts = (["github", "graphite"] as const).map(w => [w, view.repos.filter(r => r.effective === w).length] as const).filter(([, n]) => n > 0);
-  const lead = PR_WORKFLOW_LABELS[view.default].label;
-  if (!counts.length) return lead;
-  if (counts.length === 1) return `${lead} · ${workflowName(counts[0][0])} everywhere`;
-  return `${lead} · ${counts.map(([w, n]) => `${workflowName(w)} in ${n}`).join(", ")}`;
-}
 /**
  * What setup's per-repository select writes: the shipping tool for that repository. "Auto" while the default is Auto
  * means the rule's (null), so going Graphite → Auto doesn't leave the repository on a workflow of its own.

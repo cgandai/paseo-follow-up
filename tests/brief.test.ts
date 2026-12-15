@@ -5,10 +5,10 @@ import { attachSent, quiesce } from "./support/queue";
 const sentOf = async (inbox: Inbox, dir: string) => { const sent = await attachSent(inbox, dir); return { get length() { return sent.length; }, map: <T>(f: (m: { text: string; messageId: string }) => T) => sent.map((text, i) => f({ text, messageId: sent.ids[i]! })), at: (i: number) => ({ text: sent[i]!, messageId: sent.ids[i]! }) }; };
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtemp, mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { briefQuestionsEvent, briefStep, collapsedLine, nothingNeededLine, extrasFit, isTight, FALLBACK_ASK, matchOption, pickBrief, prState, validateNeedsYou, type Brief, type BriefContent, type NeedsYouCall, type NeedsYouRecord, type PrState } from "../shared/brief";
+import { briefQuestionsEvent, briefStep, collapsedLine, nothingNeededLine, extrasFit, isTight, FALLBACK_ASK, pickBrief, prState, validateNeedsYou, type Brief, type BriefContent, type NeedsYouCall, type NeedsYouRecord, type PrState } from "../shared/brief";
 import type { Question } from "../shared/questions";
 import { classify, type Sources } from "../server/inbox-classifier";
 import { briefShare, finishIsQuiet, Inbox, type AgentInfo, type Directory, type GuardPause } from "../server/inbox";
@@ -153,9 +153,7 @@ test("§6 the developer's message from anywhere leaves the card open, a bare let
   const b = open();
   assert.equal(briefStep(b, { type: "message", text: "c" }, at(1)).brief, b);
   assert.equal(briefStep(b, { type: "message", text: "One global bucket." }, at(1)).brief, b);
-  assert.equal(matchOption(b, "c")?.letter, "C", "matchOption still reads a letter (for callers that need it)");
   assert.equal(briefStep(b, { type: "message", text: "Let's talk about this first" }, at(1)).brief, b);
-  assert.equal(matchOption(b, "Absolutely"), null);
 });
 test("§6 Read (sign off) collapses to 'Read'; undo reopens it", () => {
   const signed = briefStep(open(), { type: "sign_off" }, at(1)).brief!;
