@@ -1,3 +1,1 @@
-- With Follow-up on two hosts or more, Settings → General starts with a Hosts card: every host Paseo knows, which one you're on, where the Assistant runs, and each host's Follow-up version and what its update is doing (ready, waiting for its agents to be idle, rolled back), or that it has no Follow-up yet.
-- Update on a host's row updates that host, and Update all brings every host that's behind to the same version. Each host still installs when its own agents are idle and rolls back on its own if a version fails.
-- An offline host shows the version it ran when the app last saw it. Agents see every host's version too, and can update the host they run on.
+- With Follow-up on two hosts or more, Settings → General starts with a Hosts card: each host's Follow-up version and what its update is doing. Update or Update all brings every host to the same version.
