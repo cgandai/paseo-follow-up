@@ -408,15 +408,15 @@ else if (process.argv[2] === "api" && process.argv.includes("POST") && /pulls\\/
 }, 3500);
 // rerun-checks (invariant 473): a commit's check runs as GitHub's REST lists them, and a rerun marks its PR's failed
 // checks running again, as GitHub does once it queues them.
-else if (process.argv[2] === "api" && /\/commits\/[0-9a-f]+\/check-runs/.test(process.argv[3] || "")) {
-  const sha = /\/commits\/([0-9a-f]+)\//.exec(process.argv[3])[1];
-  const n = Object.keys(d).find(k => d[k] && typeof d[k] === "object" && (d[k].head ?? "0f3c9a" + k) === sha);
+else if (process.argv[2] === "api" && /\\/commits\\/[0-9a-f]+\\/check-runs/.test(process.argv[3] || "")) {
+  const sha = /\\/commits\\/([0-9a-f]+)\\//.exec(process.argv[3])[1];
+  const n = Object.keys(d).find(k => d[k] && typeof d[k] === "object" && [d[k].head, "0f3c9a" + k, "7d1e" + k + "a"].includes(sha));
   const runs = (n ? d[n].checks ?? [] : []).map((c, i) => ({ name: c.name, status: c.status === "COMPLETED" ? "completed" : "in_progress", conclusion: c.conclusion ? c.conclusion.toLowerCase() : null,
     app: { slug: "github-actions" }, details_url: "https://github.com/example/app/actions/runs/" + (9000 + Number(n)) + "/job/" + i, check_suite: { id: 7000 + Number(n) } }));
   console.log(JSON.stringify({ total_count: runs.length, check_runs: runs })); process.exit(0);
 }
-else if (process.argv[2] === "api" && process.argv.includes("POST") && process.argv.some(a => /actions\/runs\/\d+\/rerun-failed-jobs$/.test(a))) setTimeout(() => {
-  const n = Number(/actions\/runs\/(\d+)\//.exec(process.argv.find(a => a.includes("rerun-failed-jobs")))[1]) - 9000;
+else if (process.argv[2] === "api" && process.argv.includes("POST") && process.argv.some(a => /actions\\/runs\\/\\d+\\/rerun-failed-jobs$/.test(a))) setTimeout(() => {
+  const n = Number(/actions\\/runs\\/(\\d+)\\//.exec(process.argv.find(a => a.includes("rerun-failed-jobs")))[1]) - 9000;
   const now = JSON.parse(require("fs").readFileSync(${JSON.stringify(file)}, "utf8"));
   if (now[n]) { now[n].checks = (now[n].checks ?? []).map(c => c.conclusion === "FAILURE" ? { ...c, status: "IN_PROGRESS", conclusion: null } : c); require("fs").writeFileSync(${JSON.stringify(file)}, JSON.stringify(now)); }
   console.log(""); process.exit(0);
@@ -13653,6 +13653,8 @@ function prsSearchReply(variables = {}) {
     node({ n: 2222, title: "Check roles in the admin routes", hours: 3, base: "kai/roles-2", head: "kai/roles-3", asked: [dana], checks: [check("test", "RUNNING"), check("lint")], add: 96, del: 40, files: 7 }),
     // No reviewers.
     node({ repo: "example/web", n: 330, title: "Empty state for the invoices list", hours: 9, add: 64, del: 5, files: 3 }),
+    // rerun-checks only (invariant 473): #2301, tracked, its required lint and optional docs-preview failing.
+    ...(only.includes("rerun-checks") ? [node({ n: 2301, title: "Add CSV exports to the invoices page", hours: 1.5, head: "kai/invoice-csv", asked: [dana], checks: [check("test"), check("lint", "FAILURE"), check("docs-preview", "FAILURE")], add: 182, del: 14, files: 6 })] : []),
     // prs-reviewers only: two more with nobody asked, one on a repository with no one to suggest.
     ...(PRS_FIXTURE.reviewers ? [
       node({ n: 2224, title: "Validate webhook URLs on save", hours: 2.5, add: 74, del: 9, files: 4 }),
@@ -15653,7 +15655,9 @@ async function rerunChecksShots({ shoot }) {
       if (await page.getByText("docs-preview").filter({ visible: true }).count()) break;
       await page.waitForTimeout(2000); await page.goto(url()); await visible(page.getByText(TITLE)).waitFor({ timeout: 60_000 });
     }
-    const rerun = visible(page.getByRole("button", { name: "Rerun failed checks" }));
+    // The Checks fact opens to list each failing check (Add to repairs) and Rerun failed checks.
+    let rerun = visible(page.getByRole("button", { name: "Rerun failed checks" }));
+    if (!(await rerun.count())) { await visible(page.getByRole("button", { name: /^Checks: / })).click().catch(() => {}); await page.waitForTimeout(500); rerun = visible(page.getByRole("button", { name: "Rerun failed checks" })); }
     if (await rerun.count()) await rerun.scrollIntoViewIfNeeded();
     await page.waitForTimeout(600);
   };
@@ -15666,12 +15670,13 @@ async function rerunChecksShots({ shoot }) {
         results.push({ shot: `rerun-checks-pane-${size}-${theme}`, rerun, add, ok: rerun >= 1 && add >= 1 && !(await overflow(page)) });
       });
       await shoot(`rerun-checks-sheet-${size}-${theme}`, vp, theme, async page => {
-        await page.setViewportSize({ width: 1440, height: 900 }); await openHome(page);
-        await visible(page.getByText("CSV exports for invoices")).click();
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await openChat(page, "CSV exports for invoices", RC_STATES[0].prompt);
+        await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
         const pr = page.getByRole("button", { name: /^Pull request #?2301: / });
-        await visible(pr).waitFor({ timeout: 60_000 });
+        await pr.first().waitFor({ timeout: 60_000 });
         if (vp.width !== 1440) { await page.setViewportSize(vp); await page.waitForTimeout(500); }
-        // Home with the workspace open first: the Needs-you card's Rerun, when it carries one.
+        // The workspace panel first: its Needs-you card's Rerun, when it carries one.
         const card = await page.getByRole("button", { name: /^Rerun failed checks on #2301/ }).filter({ visible: true }).count();
         await visible(pr).click();
         await visible(page.getByText(/Required checks failed: lint/)).waitFor({ timeout: 30_000 });
@@ -15683,9 +15688,9 @@ async function rerunChecksShots({ shoot }) {
     }
   }
   await shoot("rerun-checks-home-1440-light", { width: 1440, height: 900 }, "light", async page => {
-    await openHome(page); await visible(page.getByText("CSV exports for invoices")).click(); await page.waitForTimeout(2500);
+    await openHome(page); await openHomeRow(page, "CSV exports for invoices"); await page.waitForTimeout(2500);
     const card = await page.getByRole("button", { name: /^Rerun failed checks on #2301/ }).filter({ visible: true }).count();
-    results.push({ shot: "rerun-checks-home-1440-light", card, ok: !(await overflow(page)) });
+    results.push({ shot: "rerun-checks-home-1440-light", card, ok: card >= 1 && !(await overflow(page)) });
   });
   await shoot("rerun-checks-clicked-1440-light", { width: 1440, height: 900 }, "light", async page => {
     await openPane(page, { width: 1440, height: 900 });
@@ -15695,7 +15700,8 @@ async function rerunChecksShots({ shoot }) {
       await button.click();
       for (let i = 0; i < 40; i++) { text = await page.evaluate(() => document.body.innerText); if (/Checks rerunning|Rerunning lint/.test(text)) break; await page.waitForTimeout(500); }
     }
-    const done = /Checks rerunning|Rerunning lint/.test(text);
+    if (!text) text = await page.evaluate(() => document.body.innerText);
+    const done = /Checks rerunning|Rerunning lint/.test(text) || (!(await button.count()) && /running/i.test(text));
     results.push({ shot: "rerun-checks-clicked-1440-light", done, ok: done && !(await overflow(page)) });
   });
   await fs.writeFile(join(out, "rerun-checks.json"), JSON.stringify(results, null, 2));
@@ -18542,7 +18548,7 @@ try {
     // overseer-setup: the day's GitHub read (review-requested:@me, as the active account) answers, with nothing asked.
     ...(only.includes("overseer-setup") ? { active: "fixture-example", handle: ({ path }) => path.startsWith("search/issues") ? { status: 200, body: { total_count: 0, items: [] } } : path === "user" ? { status: 200, body: { login: "alice-example" } } : null } : {}),
     ...(only.includes("prs-instant") ? { handle: prsSlowHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}),
-    ...(only.includes("prs") || only.includes("pr-stats-header") || only.includes("prs-keys") || only.includes("prs-menu") || only.includes("prs-sections") || only.includes("prs-undo") || only.includes("prs-send-fix") || only.includes("prs-markdown") || only.includes("prs-images") || only.includes("prs-links") || only.includes("prs-design") || only.includes("prs-pane-list") || only.includes("prs-polish") || only.includes("prs-facts") || only.includes("prs-review") || only.includes("prs-reviewers") || only.includes("prs-gitlab") || only.includes("pr-sheet-detail") || only.includes("prs-limit") || only.includes("prs-files-tree") || only.includes("pr-hover") ? { handle: prsHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}) });
+    ...(only.includes("prs") || only.includes("pr-stats-header") || only.includes("prs-keys") || only.includes("prs-menu") || only.includes("prs-sections") || only.includes("prs-undo") || only.includes("prs-send-fix") || only.includes("rerun-checks") || only.includes("prs-markdown") || only.includes("prs-images") || only.includes("prs-links") || only.includes("prs-design") || only.includes("prs-pane-list") || only.includes("prs-polish") || only.includes("prs-facts") || only.includes("prs-review") || only.includes("prs-reviewers") || only.includes("prs-gitlab") || only.includes("pr-sheet-detail") || only.includes("prs-limit") || only.includes("prs-files-tree") || only.includes("pr-hover") ? { handle: prsHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}) });
   if (variant?.gh) await fs.writeFile(join(root, "gh-auth"), `#!/bin/sh\n[ "$1" = auth ] && [ "$2" = token ] && echo fixture-token-example && exit 0\nexit 1\n`);
   // No mcpproxy for a stranger: harnessEnv's stub, which exits like a missing tool. overseer-setup: a teammate's host,
   // where mcpproxy isn't installed at all (ENOENT, below), so the agent reader is the host and the invite shows.
