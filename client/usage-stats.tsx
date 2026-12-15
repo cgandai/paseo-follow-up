@@ -15,6 +15,7 @@ import { Hover, Segmented } from "./pr-stats";
 import { PagedRows } from "./paged-list";
 import { Pressable, Text } from "./text";
 import { withAlpha } from "./theme";
+import { STABLE_GUTTER } from "./scroll-gutter";
 
 /**
  * Follow-up's own model use (docs/usage.md), Home's view `usage`. One number first (its part
@@ -52,7 +53,7 @@ export function UsagePage({ theme, compact, period: initial, deps }: { theme: Th
     </View>
     : s ? <Body theme={theme} compact={compact} s={s} deps={deps} /> : null;
   return <View style={{ flex: 1, backgroundColor: c.surface0 }}>
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: compact ? sp.gutter : 28, paddingBottom: 48, gap: compact ? 20 : 22, maxWidth: 860, width: "100%", alignSelf: "center" }}>
+    <ScrollView style={[STABLE_GUTTER, { flex: 1 }]} contentContainerStyle={{ padding: compact ? sp.gutter : 28, paddingBottom: 48, gap: compact ? 20 : 22, maxWidth: 860, width: "100%", alignSelf: "center" }}>
       {header}
       {body}
     </ScrollView>
