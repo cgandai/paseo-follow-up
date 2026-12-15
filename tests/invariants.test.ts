@@ -3,8 +3,8 @@
 // touched AGENTS.md's one numbered list and kept re-conflicting each other.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
+import { fileTempDir } from "./support/store-temp-dir";
 import { join } from "node:path";
 import { FILE_NAME, parseItems, problems, readInvariants, renderIndex, rescued, slugOf, writeItems } from "../scripts/invariants.mjs";
 
@@ -31,14 +31,14 @@ test("invariants: the index is in number order, one line each, and isn't committ
   assert.equal(numbers.length, items.length);
   assert.deepEqual(numbers, [...numbers].sort((a, b) => a - b));
   // By number, whatever the file names' width, and a PR's second and later invariants right after its first.
-  const dir = mkdtempSync(join(tmpdir(), "invariants-"));
-  try {
+  const dir = fileTempDir("invariants-");
+  {
     for (const n of ["1000", "99", "852.10", "100", "852.2", "852"]) writeFileSync(join(dir, `${n}-x${n.replace(".", "-")}.md`), `${n}. **Rule ${n}.** Text.\n`);
     const read = readInvariants(dir);
     assert.deepEqual(read.map(i => i.id), ["99", "100", "852", "852.2", "852.10", "1000"]);
     assert.deepEqual(problems(read), []);
     assert.match(renderIndex(read), /^- \*\*852\.2\*\* \[Rule 852\.2\]\(852\.2-x852-2\.md\)$/m);
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+  }
   assert.match(readFileSync(new URL("../.gitignore", import.meta.url), "utf8"), /^\/invariants\/INDEX\.md$/m);
 });
 
@@ -66,11 +66,11 @@ test("invariants: --rescue moves only what a branch added or changed in the old 
   const mine = "## Invariants\n\nIntro.\n\n1. **One.** (`one`) Text.\n2. **Two.** Text\n   changed.\n501. **New rule.** (`new-rule`) Text.\n\n## Bugs\n";
   const items = rescued(mine, base);
   assert.deepEqual(items.map(i => [i.id, i.slug]), [["2", "two"], ["501", "new-rule"]]);
-  const dir = mkdtempSync(join(tmpdir(), "invariants-"));
-  try {
+  const dir = fileTempDir("invariants-");
+  {
     writeFileSync(join(dir, "002-old-slug.md"), "2. **Two.** Text\n   more.\n");
     assert.deepEqual(writeItems(items, dir), ["002-two.md", "501-new-rule.md"]);
     assert.deepEqual(readInvariants(dir).map(i => i.file), ["002-two.md", "501-new-rule.md"], "the old file of a renamed one is gone");
     assert.equal(readFileSync(join(dir, "002-two.md"), "utf8"), "2. **Two.** Text\n   changed.\n");
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+  }
 });

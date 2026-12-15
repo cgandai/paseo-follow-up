@@ -10,7 +10,7 @@
 //                                          changed into its own file (see AGENTS.md, "Invariants")
 //   node scripts/invariants.mjs --split <file>   the one-time move: every invariant in <file> becomes a file
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -121,7 +121,7 @@ export function rescued(mine, base) {
   return parseItems(mine).filter(i => before.get(i.id) !== i.body);
 }
 
-const isMain = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
+const isMain = process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.argv[1]);
 if (isMain) {
   const [flag, arg] = process.argv.slice(2);
   if (flag === "--check") {
