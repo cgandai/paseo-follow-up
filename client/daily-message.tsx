@@ -3,6 +3,7 @@
 // chat once a day. The model is shared/daily-message.ts (invariant 323, the-day-is-one-message): this draws the file
 // the worker wrote, the same one `daily_message` returns.
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useRoutedRpc } from "./fleet";
 import { View } from "react-native";
 import { useRpc, type PluginClientContext, type PluginTimelineItemProps } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
@@ -39,7 +40,7 @@ export const RUNNING_POLL_MS = 3000;
  * while a build runs. Never a timer otherwise.
  */
 export function useDailyMessage(revision: string): { view: DayView | null; error: string | null; regenerate: () => Promise<void>; seen: () => void } {
-  const read = useRpc(dailyMessageRpc), regen = useRpc(regenerateDayRpc), markSeen = useRpc(dailyMessageSeenRpc);
+  const read = useRoutedRpc(dailyMessageRpc), regen = useRoutedRpc(regenerateDayRpc), markSeen = useRoutedRpc(dailyMessageSeenRpc);
   const [view, setView] = useState<DayView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(async () => {

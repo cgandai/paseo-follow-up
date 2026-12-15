@@ -3,7 +3,7 @@ import { AfterDelay, Skeleton, skeletonColor } from "./motion";
 import type { Colors } from "./theme";
 
 /**
- * A stats page still being read (Activity, Usage; invariant 486): a section heading, a row of figure tiles, a chart
+ * A stats page still being read (Activity, Usage; invariant 819): a section heading, a row of figure tiles, a chart
  * band and a few rows, the shapes its Body draws, so the page fills in where they stood. Held back by AfterDelay.
  */
 export function StatsSkeleton({ c, compact, label, tiles = 3, rows = 4 }: { c: Colors; compact: boolean; label: string; tiles?: number; rows?: number }) {

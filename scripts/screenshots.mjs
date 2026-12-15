@@ -6512,7 +6512,7 @@ async function usageStatsShots({ shoot: shootAny, home, call, seeded }) {
   });
 }
 /**
- * loading (invariant 486, `loading-is-never-static-text`): each surface's loading state held on screen, by withholding
+ * loading (invariant 819, `loading-is-never-static-text`): each surface's loading state held on screen, by withholding
  * the read it waits on (the page's `plugin.rpc.invoke` frames for those RPCs never reach the daemon), past AfterDelay.
  * Settings (General, Following, Pull requests, Agents, Sources) and Activity at 1440 and 390, light and dark; plus a
  * frame strip of Activity's skeleton breathing (motion on), in loading-strip/. Run it on main too for the before shots.

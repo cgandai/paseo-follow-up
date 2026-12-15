@@ -58,7 +58,7 @@ const who = (w: Pick<ListWorkspace, "mainAgentId">, agentId: string | null) => !
  */
 export function meanwhile(w: ListWorkspace, q: ListQuestion, pending: PendingAnswer | null | undefined): { icon: string; color: (c: Colors) => string; text: string } {
   if (pending?.error) return { icon: "CircleAlert", color: c => c.statusDanger, text: `Your answer wasn't sent: ${sentence(pending.error)} Open it to retry; your words are kept.` };
-  // On its way: "LoaderCircle" draws as the shared Spinner (invariant 486), never a still icon beside "Sending…".
+  // On its way: "LoaderCircle" draws as the shared Spinner (invariant 819), never a still icon beside "Sending…".
   if (pending) return { icon: "LoaderCircle", color: c => c.foregroundMuted, text: "Sending your answer…" };
   if (q.taskId && q.need === "action") return { icon: "Clock", color: c => c.foregroundMuted, text: "A task waits on this. The agent works on the rest meanwhile." };
   if (q.taskId && !q.options.length) return { icon: "Clock", color: c => c.foregroundMuted, text: "A task is blocked on this. The agent works on the rest." };

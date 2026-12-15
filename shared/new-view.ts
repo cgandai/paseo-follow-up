@@ -180,7 +180,7 @@ export type Bar =
  * The bar for a plan. Its order never changes (the first action is always ⌘↵, the green one; the second ⌥↵; the rest
  * under More, the third with ⌥⇧↵); an ambiguous project or any blocker disables every action and says why in one line.
  */
-/** The bar's reason while the plan is still read: ActionRow draws its buttons' shapes instead (invariant 486). */
+/** The bar's reason while the plan is still read: ActionRow draws its buttons' shapes instead (invariant 819). */
 export const PLAN_READING = "Reading…";
 
 export function actionBar(plan: Pick<DispatchPlan, "actions" | "where" | "blockers" | "existing"> | null): Bar {

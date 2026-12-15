@@ -4,8 +4,8 @@
 // names what it was built from with the same marks; tapping either opens one detail under the row with both answers
 // and the way to fix it. Every brief item's evidence is a link that opens in one click.
 import { useState, type ReactNode } from "react";
+import { useRoutedRpc } from "./fleet";
 import { View } from "react-native";
-import { useRpc } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
 import { briefSourcesRpc } from "../shared/contracts";
@@ -38,7 +38,7 @@ export function SourceMark({ theme, face, state = "ok", size = 14, color }: { th
 
 /** What the Assistant can read now: Settings → Sources' own rows (the same RPC), every source but Paseo itself. */
 export function useLiveSources(enabled = true): { rows: LiveSource[]; loaded: boolean } {
-  const read = useRpc(briefSourcesRpc);
+  const read = useRoutedRpc(briefSourcesRpc);
   const q = useQuery({ queryKey: ["follow-up", "brief-sources"], enabled, refetchInterval: 15_000, queryFn: async () => await read({}) as SourcesView });
   const rows = (q.data?.sources ?? []).filter(r => r.id !== PASEO_SOURCE).map(r => ({ id: r.id, face: sourceFace(r), state: liveState(r), row: r }));
   return { rows, loaded: !!q.data };

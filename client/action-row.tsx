@@ -91,7 +91,7 @@ export function ActionRow({ bar, c, compact, onAction, onOpen, more: moreProp, s
       </View>}
     </View>;
   }
-  // The plan is still being read: the buttons' shapes where they'll stand, never "Reading…" (invariant 486).
+  // The plan is still being read: the buttons' shapes where they'll stand, never "Reading…" (invariant 819).
   if (bar.disabled === PLAN_READING) return <AfterDelay><View accessible accessibilityLabel={tr("dispatch.actions.readingThePlan")} style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
     <Skeleton width={compact ? "100%" : 148} height={compact ? 44 : 32} radius={6} color={skeletonColor(c)} />
     <Skeleton width={compact ? 132 : 116} height={compact ? 44 : 32} radius={6} color={skeletonColor(c)} />

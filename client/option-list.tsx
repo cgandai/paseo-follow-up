@@ -45,7 +45,7 @@ export function OptionRow({ c, letter, own = false, label, consequence, conseque
   /** A past answer: not a target, so no 44 px floor. */ still?: boolean;
   /** Not the one picked on a past card: muted through colour, still readable. */ muted?: boolean;
   /** A short word after the label: Sending…, Your answer. */ tag?: string;
-  /** The tag is a wait in flight (Sending…): the shared Spinner leads it (invariant 486). */ tagBusy?: boolean;
+  /** The tag is a wait in flight (Sending…): the shared Spinner leads it (invariant 819). */ tagBusy?: boolean;
   /** Picked: a check in place of the letter. */ check?: boolean;
   below?: ReactNode; aside?: ReactNode; trailing?: ReactNode; dim?: boolean;
   /** Opens inside the row while it is picked: the note on a letter, the answer on Something else. */ children?: ReactNode;

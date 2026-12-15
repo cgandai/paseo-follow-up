@@ -42,7 +42,7 @@ export function SendToPaseoStatus({ theme, view, busy }: { theme: Theme; view: S
   const color = line?.tone === "success" ? c.statusSuccess : line?.tone === "warning" ? c.statusWarning : c.foregroundMuted;
   return <View accessibilityLiveRegion="polite" style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
     {spinning ? <Spinner color={c.foregroundMuted} size={14} /> : <Icon name={line?.tone === "success" ? "CircleCheck" : line?.tone === "warning" ? "CircleAlert" : "CircleDashed"} size={14} color={color} />}
-    {/* Not read yet: the line's shape beside the spinner, never "Checking…" (invariant 486). */}
+    {/* Not read yet: the line's shape beside the spinner, never "Checking…" (invariant 819). */}
     {line ? <Text style={[t.meta, { flex: 1, color: line.tone === "success" ? c.foreground : t.meta.color }]}>{line.text}</Text> : <View style={{ flex: 1 }}><SkeletonText lines={1} lineHeight={t.meta.lineHeight} color={skeletonColor(c)} widths={["40%"]} label="Checking what is installed" /></View>}
   </View>;
 }

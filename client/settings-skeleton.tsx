@@ -4,7 +4,7 @@ import { AfterDelay, Skeleton, skeletonColor } from "./motion";
 import type { Colors } from "./theme";
 
 /**
- * A settings card still being read (invariant 486, `loading-is-never-static-text`): the card itself with `rows` rows
+ * A settings card still being read (invariant 819, `loading-is-never-static-text`): the card itself with `rows` rows
  * shaped like a setting (a label, a hint line and the control on the right), each as tall as Paseo's setting row, so
  * the real card replaces it without anything moving. Held back by AfterDelay, so a fast read never flashes it.
  */

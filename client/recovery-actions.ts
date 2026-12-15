@@ -18,6 +18,6 @@ export function recoveryActions(last: Pick<Batch, "state" | "recipientAgentId"> 
   if (last?.state === "pending") return { primary: { kind: "run-queued", title: tr("app.recoveryActions.runQueuedRecovery"), disabled: false }, openAgent };
   if (last && (last.state === "blocked" || last.state === "uncertain")) return { primary: { kind: "retry", title: tr("app.recoveryActions.retryRecovery"), disabled: false }, openAgent };
   const busy = starting || last?.state === "sending";
-  // Starting: the title stays and the button spins (invariant 486), never "Starting recovery…" as its words.
+  // Starting: the title stays and the button spins (invariant 819), never "Starting recovery…" as its words.
   return { primary: { kind: "run", title: tr("app.recoveryActions.runRecovery"), disabled: busy || archived || last?.state === "sent", loading: busy }, openAgent };
 }

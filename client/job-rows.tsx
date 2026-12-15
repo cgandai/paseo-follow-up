@@ -105,7 +105,7 @@ export function JobRows({ theme, compact, order, extra, preselect = false, brief
   return <View>
     <View style={{ flexDirection: compact ? "column" : "row", alignItems: compact ? "flex-start" : "center", gap: compact ? 8 : 12, paddingHorizontal: compact ? 14 : 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: c.border }}>
       <View style={{ flex: compact ? undefined : 1, flexDirection: "row", alignItems: "center", gap: 8 }}>
-        {/* Still reading the catalog: the line's shape, never the words "Reading…" (invariant 486); a reader hears them. */}
+        {/* Still reading the catalog: the line's shape, never the words "Reading…" (invariant 819); a reader hears them. */}
         {loadingHeader(header) ? <View style={{ flex: 1 }}><AfterDelay><SkeletonText lines={1} lineHeight={t.meta.lineHeight} color={skeletonColor(c)} widths={["38%"]} label={header.text} /></AfterDelay></View>
           : <Text accessibilityRole={header.tone === "warning" ? "alert" : undefined} style={[t.meta, header.tone === "warning" ? { color: c.statusWarning } : null]}>{header.text}</Text>}
       </View>

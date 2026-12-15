@@ -125,7 +125,7 @@ export function isReset(r: RoleView, catalog: Catalog | null | undefined): boole
 
 const stillLoading = (catalog: Catalog | null | undefined) => !!catalog?.providers.some(providerSettling);
 
-/** What a reader hears while the provider catalog is read; on screen it's a skeleton (invariant 486). */
+/** What a reader hears while the provider catalog is read; on screen it's a skeleton (invariant 819). */
 export const READING_PROVIDERS = "Reading your providers…";
 /** The header while the catalog is still being read (drawn as its shape, not its words). */
 export const loadingHeader = (h: JobsHeader): boolean => h.text === READING_PROVIDERS;

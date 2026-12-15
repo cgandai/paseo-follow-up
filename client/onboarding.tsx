@@ -217,7 +217,7 @@ function ChecksStep({ theme, compact, checks, deps }: { theme: Theme; compact: b
   const summary = rows ? checksSummary(rows) : null;
   return <View style={{ gap: 10 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-      {/* First read: the line's shape; a re-check keeps the last line while Check again spins (invariant 486). */}
+      {/* First read: the line's shape; a re-check keeps the last line while Check again spins (invariant 819). */}
       {summary ? <Text style={[t.meta, { flex: 1 }]}>{summary.line}</Text> : <View style={{ flex: 1 }}>{busy && <AfterDelay><SkeletonText lines={1} lineHeight={t.meta.lineHeight} color={skeletonColor(c)} widths={["42%"]} label="Checking your setup" /></AfterDelay>}</View>}
       <Button theme={theme} compact={compact} kind="secondary" icon="RefreshCw" title="Check again" loading={again.isPending} disabled={busy} onPress={() => again.mutate()} />
     </View>
