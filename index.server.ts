@@ -1733,7 +1733,7 @@ export default function contribute(server: PluginServerContext) {
   handle(rpc.prSectionsRpc, async () => (await prInbox()).sections());
   handle(rpc.setPrSectionsRpc, async input => (await prInbox()).setSections(input));
   handle(rpc.prBatchPlanRpc, async ({ action, keys, reviewers }) => { await requireReady(); return (await prInbox()).plan(action, keys, reviewers); });
-  handle(rpc.prBatchRpc, async ({ action, keys, reviewers }) => { await requireReady(); return (await prInbox()).batch(action, keys, reviewers); });
+  handle(rpc.prBatchRpc, async ({ action, keys, reviewers, ack }) => { await requireReady(); return (await prInbox()).batch(action, keys, reviewers, { ack }); });
   handle(rpc.reviewerSettingsRpc, async () => { await requireReady(); return reviewerSettings(); });
   handle(rpc.saveReviewersRpc, async ({ repo, reviewers }) => { await requireReady(); await reviewerStore.save(repo, reviewers); return reviewerSettings(); });
   handle(rpc.reviewerSuggestionsRpc, async ({ repo }) => { const off = githubOffNow(); if (off) return { suggestions: [], error: `${githubOffText(off, "Suggesting reviewers")} Until then, type a login or org/team.` }; await requireReady(); return reviewerSuggestions.suggest(repo); });

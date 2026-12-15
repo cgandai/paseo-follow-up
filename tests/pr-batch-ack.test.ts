@@ -1,0 +1,102 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFile, readdir } from "node:fs/promises";
+import { join } from "node:path";
+import { emptyReviewerConfig, reviewerConfig, setReviewerConfig } from "../shared/reviewers";
+import { tempDir, trackPersistence } from "./support/store-temp-dir";
+import { checkedApi } from "./support/checked-graphql";
+import { batchResults, undoToast } from "../shared/pr-undo";
+import { PrInbox, type PrInboxDeps } from "../server/pr-inbox";
+import { NOW } from "./support/inbox-pr";
+
+// a-page-batch-replies-once-queued: the page's batch replies before GitHub has answered any write, and the rows and
+// the Undo toast follow the server's outcomes. 2026-12-15: under load, "Add reviewers to all 8" at ~3.5 s per PR ran
+// past the plugin RPC timeout; every row read "Not requested: Plugin RPC timed out" while the server asked them all.
+
+const node = (n: number) => ({
+  number: n, title: `Cache the price list ${n}`, url: `https://github.com/example/app/pull/${n}`, state: "OPEN", isDraft: false,
+  updatedAt: "2026-03-10T09:00:00Z", additions: 8, deletions: 1, changedFiles: 2, baseRefName: "main", headRefName: `feat/cache-${n}`, headRefOid: `def${n}`,
+  author: { login: "kai-dev", name: "Kai Doe" }, repository: { nameWithOwner: "example/app", viewerPermission: "WRITE" },
+  reviewDecision: "REVIEW_REQUIRED", mergeStateStatus: "BLOCKED", mergeable: "MERGEABLE", isInMergeQueue: false, autoMergeRequest: null,
+  commits: { nodes: [] }, reviewRequests: { nodes: [] }, latestReviews: { nodes: [] }, reviewThreads: { totalCount: 0, nodes: [] }, labels: { nodes: [] },
+});
+const NUMBERS = [4130, 4131, 4132];
+const KEYS = NUMBERS.map(n => `example/app#${n}`);
+
+function deps(dir: string, gate: Promise<void>, acts: unknown[][]): PrInboxDeps {
+  return {
+    dir, now: () => NOW, on: () => true, workspaceOf: async () => null,
+    repoApi: checkedApi({ graphql: async () => { throw new Error("no GitHub read expected"); } }),
+    api: checkedApi({ accounts: async () => ["kai-dev"], graphqlAs: async () => ({ data: { viewer: { login: "kai-dev" }, rateLimit: { remaining: 4990, limit: 5000, cost: 1, resetAt: "2026-03-10T13:00:00Z" }, open: { nodes: NUMBERS.map(node) }, merged: { nodes: [] }, requested: { nodes: [] } } }) }),
+    // GitHub's write answers only when the test opens the gate.
+    act: async (...args) => { acts.push(args); await gate; return { state: "submitted", result: "", asked: ["rin-q"] }; },
+  };
+}
+
+const settle = async (inbox: PrInbox, id: string, keys: string[]) => {
+  for (let i = 0; i < 200; i++) {
+    const r = batchResults((await inbox.read({})).outcomes, id, keys);
+    if (r) return r;
+    await new Promise(res => setTimeout(res, 5));
+  }
+  throw new Error("the batch never settled");
+};
+
+test("a-page-batch-replies-once-queued: Add reviewers to all replies before GitHub answers; outcomes carry the batch and whom it asked", async t => {
+  const dir = await tempDir(t, "pr-batch-ack-");
+  const before = reviewerConfig(); t.after(() => setReviewerConfig(before));
+  setReviewerConfig({ ...emptyReviewerConfig(), repos: { "example/app": [{ login: "rin-q", name: null }] } });
+  let open!: () => void; const gate = new Promise<void>(res => { open = res; });
+  const acts: unknown[][] = [];
+  const inbox = trackPersistence(dir, new PrInbox(deps(dir, gate, acts)));
+  const reply = await Promise.race([
+    inbox.batch("add_reviewers", KEYS, undefined, { ack: true }),
+    new Promise<null>(res => setTimeout(() => res(null), 2000)),
+  ]);
+  assert.ok(reply, "the reply never waits on GitHub's writes");
+  assert.ok(reply.batch, "the reply names its batch");
+  assert.deepEqual(reply.results.map(r => [r.key, r.state]), KEYS.map(k => [k, "running"]));
+  const running = (await inbox.read({})).outcomes;
+  for (const k of KEYS) assert.equal(running[k]?.state, "running");
+  assert.equal(batchResults(running, reply.batch, KEYS), null, "not settled while a write runs");
+  open();
+  const results = await settle(inbox, reply.batch, KEYS);
+  assert.deepEqual(results.map(r => [r.key, r.state, r.reviewers]), KEYS.map(k => [k, "submitted", ["rin-q"]]));
+  // The Undo the page offers reads the same answer the waiting reply gave.
+  const toast = undoToast("add_reviewers", results)!;
+  assert.deepEqual(toast.runs.map(r => [r.action, r.keys, r.reviewers]), [["remove_reviewers", KEYS, ["rin-q"]]]);
+  assert.equal(acts.length, KEYS.length);
+  await inbox.close();
+});
+
+test("a-page-batch-replies-once-queued: an agent's pr_batch still waits for the answers (no ack)", async t => {
+  const dir = await tempDir(t, "pr-batch-ack-");
+  const before = reviewerConfig(); t.after(() => setReviewerConfig(before));
+  setReviewerConfig({ ...emptyReviewerConfig(), repos: { "example/app": [{ login: "rin-q", name: null }] } });
+  const inbox = trackPersistence(dir, new PrInbox(deps(dir, Promise.resolve(), [])));
+  const r = await inbox.batch("add_reviewers", KEYS);
+  assert.deepEqual(r.results.map(x => x.state), KEYS.map(() => "submitted"));
+  await inbox.close();
+});
+
+test("a-page-batch-replies-once-queued: a later batch on the same PR settles the earlier one", () => {
+  const o = { "example/app#1": { action: "add_reviewers", state: "running" as const, result: "", at: 1, batch: "b2" } };
+  assert.deepEqual(batchResults(o, "b1", ["example/app#1"]), [{ key: "example/app#1", state: "uncertain", result: "" }]);
+  assert.equal(batchResults(o, "b2", ["example/app#1"]), null);
+});
+
+test("a-page-batch-replies-once-queued: every client call of follow.pr-batch asks for the ack", async () => {
+  const files = (await readdir("client")).filter(f => f.endsWith(".tsx") || f.endsWith(".ts"));
+  let calls = 0;
+  for (const f of files) {
+    const src = await readFile(join("client", f), "utf8");
+    if (!src.includes("prBatchRpc")) continue;
+    for (const name of src.matchAll(/const (\w+) = useRpc\(prBatchRpc\)/g)) {
+      for (const call of src.matchAll(new RegExp(`\\b${name[1]}\\(\\{([^\\n]*)`, "g"))) {
+        calls++;
+        assert.match(call[1]!, /\back: true\b/, `${f}: ${name[1]}({...}) must pass ack: true`);
+      }
+    }
+  }
+  assert.ok(calls > 0, "found the page's batch call");
+});

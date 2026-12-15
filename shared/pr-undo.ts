@@ -49,6 +49,22 @@ const undoable = (action: BatchKind, key: string) => action !== "approve" || for
  * take back), or null when the action has no Undo or nothing changed. Add reviewers' Undo takes back exactly who each
  * PR was asked, one call per distinct list.
  */
+/**
+ * A page batch's answer, read from follow.pr-inbox's outcomes (a-page-batch-replies-once-queued): null while any of its
+ * PRs still runs, else one result per key, the shape the waiting reply gave. A PR a later batch took over counts as
+ * uncertain: this batch's own outcome is gone, so its Undo offers nothing for it.
+ */
+export function batchResults(outcomes: Readonly<Record<string, { state: string; result: string; batch?: string; reviewers?: string[] }>>, batch: string, keys: readonly string[]): BatchResult[] | null {
+  const out: BatchResult[] = [];
+  for (const key of keys) {
+    const o = outcomes[key];
+    if (!o || o.batch !== batch) { out.push({ key, state: "uncertain", result: "" }); continue; }
+    if (o.state === "running") return null;
+    out.push({ key, state: o.state, result: o.result, ...(o.reviewers?.length ? { reviewers: o.reviewers } : {}) });
+  }
+  return out;
+}
+
 export function undoToast(action: BatchKind, results: readonly BatchResult[]): UndoToast | null {
   const inverse = UNDO_OF[action]; const words = WORDS[action];
   if (!inverse || !words) return null;

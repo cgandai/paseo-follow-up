@@ -1,0 +1,1 @@
+- Fixed Add reviewers on many pull requests at once reading "Not requested: timed out" on a slow machine while the reviewers were in fact asked: the page now shows each PR as it really finishes, and Undo still takes back exactly who was asked.
