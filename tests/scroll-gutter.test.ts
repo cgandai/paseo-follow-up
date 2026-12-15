@@ -114,7 +114,9 @@ test("a-scrollbar-never-flips-a-layout: every vertical ScrollView in client/ kee
   }
   assert.deepEqual(bad, [], `vertical ScrollViews without STABLE_GUTTER (use ./keyboard's ScrollView or add it to the style): ${bad.join(", ")}`);
   const keyboard = await readFile(join(root, "client", "keyboard.tsx"), "utf8");
-  assert.match(keyboard, /<HostScrollView[^>]*style=\{props\.horizontal \? style : \[STABLE_GUTTER, style\]\}/, "./keyboard's ScrollView adds the gutter to a vertical scroll view");
+  assert.match(keyboard, /const shown = sideways \? style : \[STABLE_GUTTER, style\];/, "./keyboard's ScrollView adds the gutter to a vertical scroll view");
+  assert.match(keyboard, /const sideways = props\.horizontal === true;/, "only a caller's sideways flag skips it");
+  assert.match(keyboard, /<HostScrollView[^>]*style=\{shown\}/, "and the host scroll view draws with it");
   const gutter = await readFile(join(root, "client", "scroll-gutter.ts"), "utf8");
   assert.match(gutter, /scrollbarGutter: "stable"/);
 });

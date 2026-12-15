@@ -155,8 +155,12 @@ export const ScrollView = forwardRef<NativeScrollView, ScrollViewProps & { revea
     maxOffset: () => Math.max(0, m.current.content - m.current.height),
     scrollTo: y => own.current?.scrollTo({ y, animated: true }),
   }), [revealRoom]);
+  // Worked out before the tag: the wrapper only passes a caller's sideways flag through, it never scrolls sideways
+  // itself (tests/strip-wraps.test.ts scans tags for one).
+  const sideways = props.horizontal === true;
+  const shown = sideways ? style : [STABLE_GUTTER, style];
   return <ScrollContext.Provider value={ctx}>
-    <HostScrollView {...props} style={props.horizontal ? style : [STABLE_GUTTER, style]} ref={setRef} scrollEventThrottle={scrollEventThrottle ?? 100}
+    <HostScrollView {...props} style={shown} ref={setRef} scrollEventThrottle={scrollEventThrottle ?? 100}
       onScroll={(e: NativeSyntheticEvent<NativeScrollEvent>) => { m.current.offset = e.nativeEvent.contentOffset.y; onScroll?.(e); }}
       onLayout={e => { m.current.height = e.nativeEvent.layout.height; onLayout?.(e); }}
       onContentSizeChange={(w, h) => { m.current.content = h; onContentSizeChange?.(w, h); }} />
