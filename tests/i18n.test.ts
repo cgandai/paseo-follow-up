@@ -152,3 +152,12 @@ test("settings plural base keys are typed and keep English singular and plural f
   assert.equal(english("settings.stats.people", { count: 1 }), "1 person");
   assert.equal(english("settings.stats.people", { count: 2 }), "2 people");
 });
+
+test("app count labels preserve their distinct English agreement", () => {
+  assert.equal(english("app.live.sidebarNeed", { count: 1 }), "1 needs you");
+  assert.equal(english("app.live.sidebarNeed", { count: 2 }), "2 need you");
+  assert.equal(english("app.live.needYou", { count: 1 }), "1 need you");
+  assert.equal(english("app.usageStats.featureCalls", { count: 1, requested: "" }), "1 call");
+  assert.equal(english("app.usageStats.featureCalls", { count: 2, requested: ", all you asked for" }), "2 calls, all you asked for");
+  assert.equal(english("app.usageStats.workspaceUsage", { count: 1, tokens: "not reported" }), "1 repair · not reported");
+});
