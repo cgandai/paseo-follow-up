@@ -1,0 +1,70 @@
+import { readFileSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
+import { blockedTools, isAcp, openCapabilities, type OpenCapabilities } from "../shared/provider-support";
+
+/**
+ * What the last session on each provider said it takes (Paseo 0.21+ `agent.open.before` capabilities,
+ * paseo-says-what-a-session-takes), for Settings → Agents and the agent_settings tool: whether the provider applies a
+ * plugin's system prompt (else Follow-up's instructions come from a tool), and which of Follow-up's tools Paseo's tool
+ * policy blocks there. Kept in `provider-capabilities.json` so a worker restart still knows; a provider no session has
+ * opened on since (or any provider on an older host) falls back to Paseo's config and ACP_PROVIDERS.
+ */
+export type SeenCapabilities = { appendSystemPrompt: boolean; blockedTools: string[] | "all"; at: number };
+
+export class SessionCapabilities {
+  private seen: Record<string, SeenCapabilities> = {};
+  constructor(private file: string | null, private now: () => number = Date.now) {
+    if (!file) return;
+    try {
+      const raw = JSON.parse(readFileSync(file, "utf8")) as { providers?: Record<string, SeenCapabilities> };
+      for (const [id, v] of Object.entries(raw.providers ?? {})) {
+        if (v && typeof v.appendSystemPrompt === "boolean" && (v.blockedTools === "all" || Array.isArray(v.blockedTools))) this.seen[id] = v;
+      }
+    } catch { /* none yet */ }
+  }
+
+  /**
+   * One session opened: what Paseo said, against the tools Follow-up attached to it (`ours`). A session Follow-up gave
+   * no tools says nothing about blocked tools, so the provider's earlier answer for those stays.
+   */
+  record(provider: string, request: { capabilities?: unknown }, ours: readonly string[]): void {
+    const caps = openCapabilities(request);
+    if (!caps) return;
+    const before = this.seen[provider];
+    const blocked = ours.length ? blockedTools(caps, ours) : before?.blockedTools ?? [];
+    const next: SeenCapabilities = { appendSystemPrompt: caps.appendSystemPrompt, blockedTools: blocked, at: this.now() };
+    if (before && before.appendSystemPrompt === next.appendSystemPrompt && JSON.stringify(before.blockedTools) === JSON.stringify(next.blockedTools)) return;
+    this.seen = { ...this.seen, [provider]: next };
+    // One write at a time, each the latest value: overlapping writes to one file could land out of order.
+    const file = this.file;
+    if (file) this.writing = this.writing.then(() => writeFile(file, JSON.stringify({ providers: this.seen }), { mode: 0o600 })).catch(() => undefined);
+  }
+  private writing: Promise<void> = Promise.resolve();
+  /** Waits for the last write (tests, before removing the directory). */
+  flush(): Promise<void> { return this.writing; }
+
+  get(provider: string): SeenCapabilities | null { return this.seen[provider] ?? null; }
+
+  /**
+   * A catalog row's `acp` (instructions through a tool) and `blockedTools`: what its last session said, else the config
+   * lookup (isAcp) and nothing blocked.
+   */
+  row(provider: string, config: Parameters<typeof isAcp>[1]): { acp: boolean; blockedTools?: string[] | "all" } {
+    const s = this.get(provider);
+    if (!s) return { acp: isAcp(provider, config) };
+    const blocked = s.blockedTools === "all" || s.blockedTools.length ? s.blockedTools : undefined;
+    return { acp: !s.appendSystemPrompt, ...(blocked ? { blockedTools: blocked } : {}) };
+  }
+}
+
+/**
+ * A session-open result without `capabilities`. Paseo 0.21's are read-only: a result carrying them changed fails the
+ * hook, so none leaves with them at all (left out, they stay as they were; an older host never sends them).
+ */
+export function withoutCapabilities<R extends { capabilities?: unknown }>(result: R): R {
+  if (!("capabilities" in result)) return result;
+  const { capabilities: _kept, ...rest } = result;
+  return rest as R;
+}
+
+export type { OpenCapabilities };
