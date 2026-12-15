@@ -30,6 +30,7 @@ import { SEARCH_ACTION } from "./anywhere-actions";
 import type { FilterStepOwner } from "../shared/search-focus";
 import { useLinkedIndex } from "./linked";
 import { Field } from "./field";
+import { STABLE_GUTTER } from "./scroll-gutter";
 
 /**
  * Home's chrome above the list (1.3.0-beta.2): the omnibox, the sort menu, the status strip and the provider
@@ -371,7 +372,7 @@ export function DisplayMenu({ theme, mode, onSort, view, onView, projects, label
   const shown = SHOW_ITEMS.filter(k => view.show[k]);
   const filterPage = (title: string, all: string, field: "projects" | "hosts" | "labels", choices: readonly string[]) => <>{back(title)}
     {item("all", all, () => { onView({ [field]: [] } as Partial<HomeView>); close(); }, { glyph: view[field].length ? null : "Check", selected: !view[field].length })}{sep("f1")}
-    <ScrollView style={{ maxHeight: touch ? 420 : 320 }}>
+    <ScrollView style={[STABLE_GUTTER, { maxHeight: touch ? 420 : 320 }]}>
       {choices.map(v => choose(`${field}:${v}`, view[field], v, v, () => onView({ [field]: toggleIn(view[field], v) } as Partial<HomeView>)))}
     </ScrollView></>;
   const head = (key: string, title: string, first = false) => <Text key={key} accessibilityRole="header" style={{ color: c.foregroundMuted, fontSize: 11, fontWeight: "500", paddingHorizontal: touch ? 12 : 10, paddingTop: first ? 4 : 10, paddingBottom: 2 }}>{title}</Text>;
