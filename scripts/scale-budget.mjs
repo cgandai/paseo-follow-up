@@ -380,8 +380,13 @@ export const SCALE_PROBE_BASE = "v2.9.0-beta.0";
 export const PROBE_PAIRS = 4;
 /** At least this many complete pairs (both trees read on the runner) decide; fewer is inconclusive. */
 export const PROBE_MIN_PAIRS = 3;
-/** How long a release waits for a probe it started (two test:scale runs per job, ~45-60 min) before falling back. */
-export const PROBE_WAIT_MIN = 90;
+/**
+ * How long a release waits for the probe (scale-probe.mjs --release-check --wait-min, default this) before refusing.
+ * A release runs under a 5300 s timeout, so it can't wait out a whole probe (two test:scale runs per job, ~45-60 min).
+ * On a timeout the probe keeps running and the release refuses naming SKIP_DRIFT_OK; rerunning the release reuses that
+ * same probe (found by its title) and reads it once it finishes, instead of starting another.
+ */
+export const PROBE_WAIT_MIN = 45;
 /**
  * One probe job's log as its pair: the scale-diag readings after each `PROBE-TREE base|head` marker. A tree whose run
  * printed no line (it failed before judging) is missing, and the job is no pair.

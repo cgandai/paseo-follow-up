@@ -5,7 +5,7 @@
 //
 //   node scripts/scale-probe.mjs --release-check
 //     what a release runs. main's newest finished scale-drift green: exit 0. Red: reuse the probe for
-//     (SCALE_PROBE_BASE, main's head) or start one, wait up to PROBE_WAIT_MIN, and judge it. Cleared: exit 0 (the red
+//     (SCALE_PROBE_BASE, main's head) or start one, wait up to --wait-min (default PROBE_WAIT_MIN, 45), and judge it. Cleared: exit 0 (the red
 //     was cross-runner level). Confirmed, inconclusive, or no probe in time: exit 3, with the reason.
 //   node scripts/scale-probe.mjs --start [--base <ref>] [--head <sha>]    start one (head defaults to main's head)
 //   node scripts/scale-probe.mjs --verdict --run <id>                     judge a finished one (exit 0 cleared, 1 confirmed, 2 otherwise)
@@ -103,7 +103,7 @@ if (has("start")) {
       if (!run) probe = { state: "unavailable", why: "the probe's run never showed after starting it" };
       else {
         const { run: done, timedOut } = await waitFor(run);
-        if (timedOut) probe = { state: "unavailable", why: `the probe didn't finish within ${WAIT_MS / 60_000} min (${done.html_url}; rerun to read it when it does)` };
+        if (timedOut) probe = { state: "unavailable", why: `the probe didn't finish within ${WAIT_MS / 60_000} min (${done.html_url}; it keeps running, and rerunning the release reuses it)` };
         else { probe = probeVerdict(await pairsOf(done.id)); report(probe); }
       }
     } catch (e) {

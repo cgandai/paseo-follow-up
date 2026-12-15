@@ -109,15 +109,15 @@ test("release drift check: green releases; red is suspect; the probe clears nois
 });
 
 /** A fake gh for --release-check: answers the calls scale-probe.mjs makes, from a scenario, and records a started probe. */
-async function fakeGh(dir: string, logs: string[]) {
+async function fakeGh(dir: string, logs: string[], status = "completed") {
   const state = join(dir, "started");
   const path = join(dir, "gh");
   await writeFile(join(dir, "logs.json"), JSON.stringify(logs));
   await writeFile(path, `#!/usr/bin/env node
 const fs = require("fs"); const a = process.argv.slice(2); const out = x => process.stdout.write(typeof x === "string" ? x : JSON.stringify(x));
 const started = fs.existsSync(${JSON.stringify(state)}); const logs = JSON.parse(fs.readFileSync(${JSON.stringify(join(dir, "logs.json"))}, "utf8"));
-const run = { id: 77, status: "completed", conclusion: "success", display_title: "scale probe ${b.SCALE_PROBE_BASE} vs c0ffee0000000000000000000000000000000001", html_url: "https://github.com/acme/app/actions/runs/77" };
-if (a[0] === "workflow" && a[1] === "run") { fs.writeFileSync(${JSON.stringify(state)}, a.join(" ")); process.exit(0); }
+const run = { id: 77, status: ${JSON.stringify(status)}, conclusion: ${status === "completed" ? "\"success\"" : "null"}, display_title: "scale probe ${b.SCALE_PROBE_BASE} vs c0ffee0000000000000000000000000000000001", html_url: "https://github.com/acme/app/actions/runs/77" };
+if (a[0] === "workflow" && a[1] === "run") { fs.appendFileSync(${JSON.stringify(state)}, a.join(" ") + "\\n"); process.exit(0); }
 const p = a[a.length - 1];
 if (/commits\\?sha=main/.test(p)) out([{ sha: "c0ffee0000000000000000000000000000000001" }]);
 else if (/check-runs\\?check_name=scale-drift/.test(p)) out({ check_runs: [{ status: "completed", conclusion: "failure" }] });
@@ -141,6 +141,21 @@ test("scale-probe --release-check: a noise-only red starts the probe, which clea
     assert.match(r.stdout, line);
     assert.match(await readFile(gh.state, "utf8"), new RegExp(`workflow run scale-probe.yml .*base=${b.SCALE_PROBE_BASE.replace(/\./g, "\\.")} -f head=c0ffee0{33}1`), "it started the probe for the budget's tree against main's head");
   }
+});
+
+test("scale-probe --release-check: a probe still running at --wait-min refuses naming SKIP_DRIFT_OK; a rerun reuses that probe", async () => {
+  assert.equal(b.PROBE_WAIT_MIN, 45, "a release runs under a 5300 s timeout, so it waits 45 min at most");
+  const dir = await mkdtemp(join(tmpdir(), "scale-probe-wait-"));
+  const gh = await fakeGh(dir, [...noiseOnly], "in_progress");
+  const release = () => spawnSync(process.execPath, ["scripts/scale-probe.mjs", "--release-check", "--wait-min", "0.002"], { encoding: "utf8", timeout: 30_000, env: { ...process.env, GH_TOKEN: "", GITHUB_REPOSITORY: "acme/app", SCALE_PROBE_GH: gh.path, SCALE_PROBE_POLL_MS: "10" } });
+  const first = release();
+  assert.equal(first.status, 3, first.stdout + first.stderr);
+  assert.match(first.stdout, /started the probe .*waiting up to 0\.002 min/);
+  assert.match(first.stdout, /didn't finish within .*it keeps running, and rerunning the release reuses it.*SKIP_DRIFT_OK/s);
+  const second = release();
+  assert.equal(second.status, 3, second.stdout + second.stderr);
+  assert.match(second.stdout, /reusing the probe https:\/\/github\.com\/acme\/app\/actions\/runs\/77/);
+  assert.equal((await readFile(gh.state, "utf8")).trim().split("\n").length, 1, "the rerun started no second probe");
 });
 
 test("scale-probe.yml: started by hand or by a release only, read-only, pinned, four runners at most, time-bounded", async () => {
