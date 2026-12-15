@@ -5496,11 +5496,14 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    request. Its GitHub calls (`Github.rerunFailed`) are one read of the head's latest check runs, then GitHub Actions'
    rerun-failed-jobs once per failed workflow run and a check-suite rerequest once per other app's failed suite; a commit
    status has no rerun on GitHub, so the result names it ("rerun it where it runs"). Every request is counted under PR
-   actions at its caller's priority (invariant 439: a click is a click, an agent's call the agent's). GitLab is refused
-   with why until Follow-up retries pipelines. 2026-12-15 (the PR actions audit, Q3): rerunning a failed check meant
+   actions at its caller's priority (invariant 439: a click is a click, an agent's call the agent's). On GitLab it is
+   the head pipeline's retry (`Gitlab.retryPipeline`, `server/gitlab.ts`): one read of the MR, then `POST
+   …/pipelines/:id/retry` through glab, pinned to the head the developer saw (a push since, or no pipeline on the head,
+   retries nothing) and counted against the host's own pace, with no call during its pause. 2026-12-15 (the PR actions audit, Q3): rerunning a failed check meant
    leaving Follow-up for GitHub from every surface. Q2 of the same audit: the page's pane offers Add to repairs beside a
    tracked PR's failing optional check (`optionalChecks` on the row, invariant 222), the same button as the sheet's
-   (`AddCheckToRepairs`). Guarded by `tests/rerun-checks.test.ts`.
+   (`AddCheckToRepairs`). 2026-12-15, the follow-up to #803: GitLab merge requests retry their head pipeline. Guarded
+   by `tests/rerun-checks.test.ts` and `tests/gitlab-writes.test.ts`.
 
 480. **Project rows wear Paseo's icon** (`project-rows-wear-paseo-s-icon`). Where Follow-up names a project with a mark
    (Home's and the sidebar view's project section heads under Grouping › Project), it draws Paseo 0.21's
