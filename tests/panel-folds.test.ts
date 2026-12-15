@@ -53,7 +53,7 @@ test("panel-sections-fold: every Card in the client is a folded section or an er
     const src = await source(`client/${file}`);
     for (const m of src.matchAll(/<Card\s[^]*?>/g)) {
       const title = /title=(?:"([^"]*)"|\{)/.exec(m[0])?.[1];
-      if (title && notSections.has(title)) continue;
+      if ((title && notSections.has(title)) || /title=\{tr\("app\.large\.nothingToShowHere"\)\}/.test(m[0])) continue;
       assert.match(m[0], /\bfold=\{/, `client/${file}: a new panel card folds (Card's fold prop), ${m[0].slice(0, 120)}`);
     }
   }

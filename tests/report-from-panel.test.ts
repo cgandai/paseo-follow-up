@@ -213,8 +213,9 @@ test("P3-14: one name, Report an issue, wherever the sheet is opened from", asyn
   const sources = await Promise.all(["client/settings.tsx", "client/row-actions.ts", "shared/row-menu.ts", "index.client.tsx", "client/report-issue.tsx"].map(f => readFile(f, "utf8")));
   for (const s of sources) assert.doesNotMatch(s, /"[^"]*Report a bug[^"]*"/, "no label says Report a bug");
   assert.match(sources[0], /<SettingsAction label=\{tr\("settings\.help\.reportAnIssue"\)\}/);
-  assert.match(sources[3], /title: "Follow-up: Report an issue/);
-  assert.match(sources[4], /<Modal title="Report an issue"/);
+  assert.match(sources[3], /title: textNow\(\)\("app\.index\.followUpReportAnIssueBugIdea"\)/);
+  assert.match(sources[4], /<Modal title=\{tr\("app\.reportIssue\.reportAnIssue"\)\}/);
+
 });
 
 test("P2-6: on a phone the sheet's moves are pinned under the scroll, above the bottom inset", async () => {
