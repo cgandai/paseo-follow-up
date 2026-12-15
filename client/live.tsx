@@ -1,3 +1,4 @@
+import { useText } from "./i18n";
 import { useSyncExternalStore } from "react";
 import { WithFleet } from "./fleet-view";
 import { ChatAnswersSeen } from "./chat-seen";
@@ -193,12 +194,13 @@ export function useLive<T>(store: LiveStore, select: () => T): T {
 /** The header button's icon: Follow-up's mark. While the workspace needs you, its end dot turns into the warning dot. */
 export function headerIcon(store: LiveStore) {
   return function HeaderIcon(props: PluginButtonIconProps) {
+    const tr = useText();
     const need = useLive(store, () => { const w = store.get(props.workspaceId); return w ? activeNeeds(w).length : 0; });
     return <View style={{ width: props.size, height: props.size }}>
       <Icon icon={FOLLOW_UP_ICON} size={props.size} color={props.color} />
       {/* On screen whenever this workspace's chats are: a chat answer that lands in view counts as read (client/chat-seen.tsx). */}
       <ChatAnswersSeen workspaceId={props.workspaceId} />
-      {need > 0 && <View testID="follow-up-need-dot" accessibilityLabel={`${need} need you`} style={{ position: "absolute", ...needDotBox(props.size), width: NEED_DOT, height: NEED_DOT, borderRadius: NEED_DOT / 2, backgroundColor: props.theme.colors.statusWarning }} />}
+      {need > 0 && <View testID="follow-up-need-dot" accessibilityLabel={tr("app.live.needYou", { count: need })} style={{ position: "absolute", ...needDotBox(props.size), width: NEED_DOT, height: NEED_DOT, borderRadius: NEED_DOT / 2, backgroundColor: props.theme.colors.statusWarning }} />}
     </View>;
   };
 }
@@ -216,6 +218,7 @@ export function sidebarItem(sources: HomeSources, screenId: string, links: { ope
     return <WithFleet own={sources} openView={noOpen} dockSide={noOpen}>{f => <FollowSidebarRow {...props} counted={f.sources} />}</WithFleet>;
   };
   function FollowSidebarRow({ currentScreen, openScreen, theme, layout, counted }: PluginSidebarItemProps & { counted: HomeSources }) {
+    const tr = useText();
     // The same count as Home's status strip, group header and brief line (useHomeCounts, invariant 249).
     const count = useHomeCounts(counted).needs;
     const inSidebarView = useSidebarViewActive();
@@ -225,7 +228,7 @@ export function sidebarItem(sources: HomeSources, screenId: string, links: { ope
     // What's new and setup's popup mount here too (the sidebar is always there), so they show even if you live in agent chats.
     return <><ViewSync /><WhatsNewGate surface="sidebar" theme={theme} compact={layout.compact} /><SetupGate surface="sidebar" theme={theme} compact={layout.compact} deps={{ openSettings: links.openSettings, openHome: () => openScreen({ screenId }) }} /><ToastHost theme={theme} compact={layout.compact} /><SidebarRow icon={FOLLOW_UP_ICON} active={followUpRowActive(currentScreen, screenId, catchUpRowOn(display))} onPress={() => openScreen({ screenId, params: { section: "needs" } })}
       trailing={<View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-        {shown && <CountBadge theme={theme} count={count} label={`${count} need${count === 1 ? "s" : ""} you`} />}
+        {shown && <CountBadge theme={theme} count={count} label={tr("app.live.sidebarNeed", { count })} />}
         {links.openSettings && <SidebarGear theme={theme} compact={layout.compact} onPress={() => links.openSettings?.()} />}
       </View>} /></>;
   }

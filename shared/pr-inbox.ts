@@ -248,7 +248,8 @@ export const threadPlanSchema = z.object({
 export type ThreadPlan = z.infer<typeof threadPlanSchema>;
 
 /** What an action on a row is doing or did (drawn on the row; rows keep their place: keepInPlace). */
-export type Outcome = { action: Action; phase: "running" | "done" | "failed"; reason?: string };
+/** `unconfirmed`: a failed phase whose write may have gone through (the forge never answered): no Retry, a Check instead. */
+export type Outcome = { action: Action; phase: "running" | "done" | "failed"; reason?: string; unconfirmed?: boolean };
 
 /** The row's and the pane's button once review comments are written (invariant 385): "Submit review · 2". */
 export const submitLabel = (n: number) => `Submit review · ${n}`;
@@ -274,7 +275,7 @@ export const LISTED_FORGES: readonly Forge[] = ["github", "gitlab"];
  */
 export const FORGE_ACTIONS: Record<Forge, readonly BatchKind[]> = {
   github: BATCH_ACTIONS.filter(a => a !== "unapprove"),
-  gitlab: ["merge", "approve", "unapprove", "auto_merge", "auto_merge_off", "add_reviewers", "remove_reviewers", "send_fix"],
+  gitlab: ["merge", "approve", "unapprove", "auto_merge", "auto_merge_off", "add_reviewers", "remove_reviewers", "send_fix", "rerun_checks"],
 };
 /** Whether the page can take this action on a change in `repo`. */
 export const forgeActs = (repo: string, action: BatchKind) => FORGE_ACTIONS[forgeOf(repo)].includes(action);
