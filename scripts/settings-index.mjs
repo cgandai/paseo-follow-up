@@ -13,7 +13,7 @@ import { featureById } from "../shared/features.mjs";
  * and the folds that must open to show it.
  *
  * Labels are read when they are static: a string, a template of constants, a constant (also a property of a constant
- * object or an `as const` table) or a `t("key")` lookup into `EN` (shared/i18n.ts). A row whose label is data (a
+ * object or an `as const` table) or a `t("key")`/`tr("key")` lookup into `EN` (shared/i18n.ts). A row whose label is data (a
  * project's name, a team key) is a value, not a setting: it is skipped, and so are load errors and Retry rows.
  * Anything else the walk can't read lands in `unread`, and tests/settings-search.test.ts fails until it is read or
  * listed in UNREAD_OK with the reason.
@@ -48,7 +48,7 @@ export const UNREAD_OK = {
   "client/pr-stats-settings.tsx:row.repo": "a repository's PR statistics switch; PR statistics is the setting",
   "client/settings.tsx:project.name": "a project's switch; Projects is the setting",
   "client/reviewers.tsx:repo": "a repository's reviewer list; Repositories is the setting",
-  "client/new-settings.tsx:`${rule.team} issues`": "a team's rule; the rules section is the setting",
+  'client/new-settings.tsx:tr("settings.routing.issues", { team: rule.team })': "a team's rule; the rules section is the setting",
   "client/new-settings.tsx:`${l.team} → ${l.project}`": "a learned team, shown under the rules",
   "client/new-settings.tsx:name": "a project's base branch; the bases section is the setting",
   // Only shown once another plugin's run file was seen; Progress is the one Follow-up reads (docs/outside-runs.md).
@@ -102,7 +102,7 @@ export function buildSettingsIndex(root = ROOT) {
     while (node && (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression?.(node) || ts.isTypeAssertionExpression?.(node))) node = node.expression;
     return node;
   };
-  /** UI text (shared/text/<area>.ts, each key `[English, note]`), for `t("a.b")`: the English of a key. */
+  /** UI text (shared/text/<area>.ts, each key `[English, note]`): t/tr lookups and exported English helpers. */
   let areas;
   const enText = key => {
     if (areas === undefined) {
@@ -169,9 +169,20 @@ export function buildSettingsIndex(root = ROOT) {
       }
       return [...new Set(out)];
     }
-    if (ts.isCallExpression(expr) && ts.isIdentifier(expr.expression) && (expr.expression.text === "t" || expr.expression.text === "tr") && expr.arguments[0] && ts.isStringLiteralLike(expr.arguments[0])) {
+    if (ts.isCallExpression(expr) && ts.isIdentifier(expr.expression) && (expr.expression.text === "t" || expr.expression.text === "tr" || expr.expression.text === "english") && expr.arguments[0] && ts.isStringLiteralLike(expr.arguments[0])) {
       const v = enText(expr.arguments[0].text);
-      return v ? [v] : null;
+      if (v == null) return null;
+      // The same static values as a literal template: each placeholder must resolve to exactly one string.
+      // Data labels remain unread, rather than becoming searchable text containing raw {{placeholders}}.
+      const vars = strip(expr.arguments[1]);
+      let unresolved = false;
+      const filled = v.replace(/{{([^}]+)}}/g, (_, name) => {
+        const prop = vars && ts.isObjectLiteralExpression(vars) ? propOf({ file, node: vars, env }, name) : null;
+        const values = prop ? strings(file, prop, env, depth + 1) : null;
+        if (!values || values.length !== 1) { unresolved = true; return ""; }
+        return values[0];
+      });
+      return unresolved ? null : [filled];
     }
     return null;
   };
