@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { lazySchema } from "./lazy-schema";
 import { NEW_NAME, NEW_OF } from "./new-name";
 import { english, englishText, type TextKey, type Tr } from "./i18n";
 
@@ -108,19 +109,19 @@ export function hashValue(value: unknown): string {
 }
 
 /** When and where a field last changed. `at` 0: saved before stamps existed (or never changed since). */
-export const stampSchema = z.object({ h: z.string().max(40), at: z.number(), host: z.string().max(200).nullable() });
+export const stampSchema = lazySchema(() => z.object({ h: z.string().max(40), at: z.number(), host: z.string().max(200).nullable() }));
 export type Stamp = z.infer<typeof stampSchema>;
 
 /** One field as a copy reports it: its value (null: unset), its stamp, and whether it holds the default. */
-export const syncFieldSchema = z.object({ value: z.unknown(), at: z.number(), host: z.string().max(200).nullable(), unset: z.boolean().optional() });
+export const syncFieldSchema = lazySchema(() => z.object({ value: z.unknown(), at: z.number(), host: z.string().max(200).nullable(), unset: z.boolean().optional() }));
 export type SyncField = z.infer<typeof syncFieldSchema>;
 
 /** A field as the app writes it: the value with the stamp it carries from where it changed. */
-export const syncWriteSchema = z.object({ value: z.unknown(), at: z.number(), host: z.string().max(200).nullable() });
+export const syncWriteSchema = lazySchema(() => z.object({ value: z.unknown(), at: z.number(), host: z.string().max(200).nullable() }));
 export type SyncWrite = z.infer<typeof syncWriteSchema>;
 
 /** What the app reads from each copy (`follow.settings-sync`, also pushed by `follow.settings-feed`). */
-export const syncViewSchema = z.object({
+export const syncViewSchema = lazySchema(() => z.object({
   contract: z.number().int(),
   fields: z.record(z.string(), syncFieldSchema),
   /** The families this copy can take; a key outside them is never written there (an older Follow-up). */
@@ -129,7 +130,7 @@ export const syncViewSchema = z.object({
   tracked: z.number().int(),
   /** An agent's `use_host_settings` waiting for the app: use this host's settings everywhere. */
   choice: z.object({ hostId: z.string(), at: z.number(), by: z.string().max(200) }).nullable(),
-});
+}));
 export type SyncView = z.infer<typeof syncViewSchema>;
 
 export type SyncCopy = { hostId: string; label: string; view: SyncView };

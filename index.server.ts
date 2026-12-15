@@ -2868,7 +2868,9 @@ export default function contribute(server: PluginServerContext) {
     await settingsSync.choose(pick.id, actorOf(context).kind === "agent" ? `agent:${(actorOf(context) as { agentId?: string }).agentId ?? ""}` : "developer");
     return settingsHostsView();
   });
-  void ready.then(() => settingsSync.observe()).catch(() => undefined);
+  // No observation at start-up: it reads every settings store (and Paseo's projects), and a cold start's peak is the
+  // worker's tightest budget. The app's first read or write observes first (view, apply), an RPC that may change a
+  // setting observes 500 ms later, and with two hosts the minute's beat does (settings-sync-stays-off-start-up).
   // Report an issue's workspaces (server/report-send.ts): one per report, archived once it's filed, cancelled or failed.
   // Whether reports go to a workspace on this host now (invariant 470): kept current on every store change, so a
   // report agent's prompt (built synchronously) says so.
