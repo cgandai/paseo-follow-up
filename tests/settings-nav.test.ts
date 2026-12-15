@@ -11,15 +11,15 @@ const store = (): KeyValue & { data: Map<string, string> } => { const data = new
 test("categories: seven, General first, in order (Reviewers is Pull requests since 2.9, same id); every setting the old page had is still rendered (moved, not dropped)", async () => {
   assert.deepEqual(SETTINGS_CATEGORIES.map(c => c.id), ["general", "following", "reviewers", "agents", "new", "display", "brief"]);
   const source = (await Promise.all(["client/settings.tsx", "client/display.tsx", "client/reviewers.tsx", "client/agents.tsx", "client/job-rows.tsx"].map(f => readFile(f, "utf8")))).join("\n");
-  for (const label of ["Follow every workspace", "Send fixes to agents on their own", "Pause auto-send after", "Repairs at once", "Follow this workspace", "While a question is open", "In the sidebar", "Workspace header button", "Pill above the message box",
-    "Flag agents that need you", "Flag merged and closed PRs", "Ask agents to say what they need", "DEFAULT_LIST", "Add reviewer", "Approve prompts for agents in Bypass or Full access"]) assert.ok(source.includes(label), label);
+  for (const label of ["settings.following.followEveryWorkspace", "settings.following.sendFixesToAgentsOnTheirOwn", "settings.following.pauseAutoSendAfter", "settings.following.repairsAtOnce", "settings.workspaces.followThisWorkspace", "settings.questions.whileAQuestionIsOpen", "settings.display.inTheSidebar", "settings.display.workspaceHeaderButton", "settings.display.pillAboveTheMessageBox",
+    "settings.display.flagAgentsThatNeedYou", "settings.display.flagMergedAndClosedPRs", "settings.agents.askAgentsToSayWhatTheyNeed", "DEFAULT_LIST", "Add reviewer", "settings.agents.approvePromptsForAgentsInBypassOr"]) assert.ok(source.includes(label), label);
   // 2.9: what Follow-up does with agents sits together in Agents → With your agents, and Following keeps only following.
-  assert.ok(/title="With your agents"[\s\S]*<AgentDisplaySwitches theme=\{theme\} \/>[\s\S]*<WaitSettings theme=\{theme\} \/>/.test(source), "the nudge, approving prompts and Wait sit in With your agents");
+  assert.ok(/title=\{tr\("settings\.questions\.withYourAgents"\)\}[\s\S]*<AgentDisplaySwitches theme=\{theme\} \/>[\s\S]*<WaitSettings theme=\{theme\} \/>/.test(source), "the nudge, approving prompts and Wait sit in With your agents");
   assert.ok(/<WorkspacesFold[\s\S]*<AdvancedSection[\s\S]*\n  <\/>;/.test(source), "Q177: Advanced is Following's last section, no tab of its own");
   // Pull requests (the reviewers id): the PR page, shipping, reviewer lists and stats, none of them in Following any more.
   const following = source.slice(source.indexOf("function FollowingCategory"), source.indexOf("function AlsoForFollowed"));
   for (const part of ["<ShippingSettings", "<PrsSettings", "<PrStatsSettings", "PermissionsSection"]) assert.ok(!following.includes(part), `${part} left Following`);
-  assert.ok(/function PullRequestsCategory[\s\S]*<PrsSettings[\s\S]*<ShippingSettings[\s\S]*title="Reviewer lists"[\s\S]*<PrStatsSettings/.test(source), "Pull requests holds them, in that order");
+  assert.ok(/function PullRequestsCategory[\s\S]*<PrsSettings[\s\S]*<ShippingSettings[\s\S]*title=\{tr\("settings\.reviewers\.reviewerLists"\)\}[\s\S]*<PrStatsSettings/.test(source), "Pull requests holds them, in that order");
   // The Overseer's and AI priority's switches sit in their job rows, as feature switches (invariant 242).
   assert.ok(/overseer: "overseer", ranker: "ranker"/.test(source), "the Assistant and AI priority switches sit in their job rows");
   // Same RPCs as before: UI only.
