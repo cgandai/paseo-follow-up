@@ -1260,7 +1260,7 @@ export class Inbox {
   private hints = new Map<string, { at: number; hint: QuotaHint }>();
   private async quotaHintFor(agentId: string): Promise<QuotaHint> {
     const hit = this.hints.get(agentId);
-    if (hit && this.now() - hit.at < 60_000) return hit.hint;
+    if (hit && cacheAge(this.now(), hit.at) < 60_000) return hit.hint;
     let hint: QuotaHint = "none";
     try { hint = await this.o.quotaHint?.(agentId) ?? "none"; } catch { hint = "none"; }
     this.hints.set(agentId, { at: this.now(), hint });
