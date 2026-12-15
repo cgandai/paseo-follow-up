@@ -1,7 +1,7 @@
 // Invariant 874 (`the-waiting-line-holds-its-place`): when the workspace tracking a PR waits on the developer, the PR
 // pane's head holds the waiting line's place from the first frame. Home knows it before the PR's own read, so the
 // head skeleton draws the slot with the real row's flex and nothing moves when the PR's text lands. 12-15: with no
-// slot, that line wrapped into the head as the PR's text landed and moved the pane by 0.145 (CLS).
+// slot, that line could wrap into the head as the PR's text lands (asked for with the 0.145 shift, invariant 874.2).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -40,4 +40,19 @@ test("the linked pane asks Home before the read and the page wires it", () => {
   assert.match(prs, /<PaneHeadSkeleton [^>]*waiting=\{!phone && !!ctx\.waitingForPr\?\.\(target\.key\)\}/);
   const index = readFileSync(new URL("../index.client.tsx", import.meta.url), "utf8");
   assert.match(index, /waitingForPr: key => waitingForPr\(home, key\)/);
+});
+
+// Invariant 874.2 (`a-split-draws-its-share-from-the-first-frame`): the side pane of a ResizableSplit is its share of
+// the split from the first frame, before the split's onLayout. 12-15: it drew 0 px wide until measured, then jumped to
+// 560 px at 1440 and pushed the list and the pane's head over: the PR page's deep link shifted 0.145 cold, 0.70 warm.
+test("a split's side pane draws at its share before the split has measured itself", async () => {
+  const { ResizableSplit } = await import("../client/split");
+  const { prPaneFraction } = await import("../shared/split");
+  for (const [defaultFraction, want] of [[prPaneFraction, "50%"], [0.42, "42%"]] as const) {
+    let r!: ReturnType<typeof create>;
+    await act(() => { r = create(createElement(ResizableSplit, { theme, main: null, side: null, fraction: undefined, defaultFraction, minSide: 360, minMain: 380, range: [0.3, 0.75], onCommit: () => undefined, label: "pane", testID: "split" } as never)); });
+    const side = r.root.findAll((n: TestNode) => n.props?.testID === "split-side" && typeof n.type === "string");
+    assert.equal(side.length, 1);
+    assert.equal(flat(side[0]!.props.style).width, want, "no 0 px first frame that jumps once measured");
+  }
 });

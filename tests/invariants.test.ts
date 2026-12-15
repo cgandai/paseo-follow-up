@@ -27,9 +27,10 @@ test("invariants: AGENTS.md holds no numbered invariant again", () => {
 
 test("invariants: the index is in number order, one line each, and isn't committed", () => {
   const items = readInvariants();
-  const numbers = [...renderIndex(items).matchAll(/^- \*\*(\d+)\*\* \[/gm)].map(m => Number(m[1]));
+  // A PR's second invariant (`874.2`) is a line of the index too, ordered by its parts (852 < 852.2 < 852.10 < 853).
+  const numbers = [...renderIndex(items).matchAll(/^- \*\*(\d+(?:\.\d+)?)\*\* \[/gm)].map(m => m[1]!.split(".").map(Number));
   assert.equal(numbers.length, items.length);
-  assert.deepEqual(numbers, [...numbers].sort((a, b) => a - b));
+  assert.deepEqual(numbers, [...numbers].sort((a, b) => (a[0]! - b[0]!) || ((a[1] ?? 1) - (b[1] ?? 1))));
   // By number, whatever the file names' width, and a PR's second and later invariants right after its first.
   const dir = fileTempDir("invariants-");
   {
