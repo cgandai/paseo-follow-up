@@ -5,9 +5,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { register } from "node:module";
-import { QueryClient } from "@tanstack/react-query";
 import { tempDir, trackPersistence } from "./support/store-temp-dir";
 import { checkedApi } from "./support/checked-graphql";
+import { testQueryClient } from "./support/query-client";
+import { until } from "./support/until";
 import { PrInbox, type PrInboxDeps } from "../server/pr-inbox";
 import type { PrDetail } from "../shared/pr-inbox";
 
@@ -62,10 +63,11 @@ test("a link's read and the list's pane read overlapping make one GitHub request
   const gate = new Promise<void>(r => { release = r; });
   const d = deps(dir, calls);
   const graphql = d.repoApi.graphql;
-  d.repoApi = { ...d.repoApi, graphql: async (...args: Parameters<typeof graphql>) => { await gate; return graphql(...args); } } as typeof d.repoApi;
+  let entered = 0;
+  d.repoApi = checkedApi({ ...d.repoApi, graphql: async (...args: Parameters<typeof graphql>) => { entered++; await gate; return graphql(...args); } }) as typeof d.repoApi;
   const inbox = trackPersistence(dir, new PrInbox(d));
   const linked = inbox.detail(KEY);            // the link's pane: no head yet
-  await new Promise(r => setTimeout(r, 5));
+  await until(() => entered === 1, "the link's read in flight");
   const listed = inbox.detail(KEY, { head: "beef" }); // the list landed: its pane reads with the head
   release();
   const [a, b] = await Promise.all([linked, listed]);
@@ -78,7 +80,7 @@ test("a link's read and the list's pane read overlapping make one GitHub request
 
 test("the newest kept read of a PR under any key is what the next surface draws first", async () => {
   const { keptDetail } = await import("../client/pr-detail");
-  const client = new QueryClient();
+  const client = testQueryClient();
   const d = (body: string) => ({ key: KEY, body } as unknown as PrDetail);
   assert.equal(keptDetail(client as never, KEY), undefined, "nothing kept, nothing drawn");
   client.setQueryData(["follow-up", "pr-detail", KEY, "", 0], d("from the link"), { updatedAt: 1000 });
