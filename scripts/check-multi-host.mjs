@@ -14,6 +14,9 @@
 // --settings: only step 7 (settings-name-their-host, invariant 453): Follow-up's settings on each host's route, the
 //   "Settings for host-a" line and its link to the other host's settings (both, landing on the same tab), none with one
 //   host; then shots of that screen at 390x844, 1024x768, 1440, 1920 and 2560, light and dark (7r-<size>-<scheme>).
+//   With both hosts, step 9 too (your-settings-are-the-same-on-every-host, invariant 481): each host starts with its
+//   own default reviewers, so the first-meeting card shows on Settings and Home; See what differs; then Use host-b's,
+//   read back from both hosts' reviewers.json, and the one top line (9r-<meeting|home|same>-<size>-<scheme>).
 // --assistant: one-assistant-on-one-host (invariant 478). Both hosts start an Assistant before the page opens (A's
 //   first, so A's is the one that stays); the app chooses A, tells both, and B's steps aside. Then: Home on B's route
 //   with the Assistant panel ("on host-a"), Settings on B (what runs on host-a, the one-time line), and after the
@@ -142,6 +145,12 @@ try {
     const env = harnessEnv(dir, { home, set: { PASEO_DAEMON_URL: url, PASEO_RELAY_ENABLED: "false", ...(name === "a" ? { PASEO_WEB_UI_ENABLED: "true" } : {}), ...(argv.includes("--assistant") ? { FOLLOW_UP_OVERSEER_PROVIDER: `${PROVIDER}/acme-1` } : {}) } });
     const cli = async (...args) => JSON.parse((await exec("paseo", ["--home", home, "--json", ...args], { env, timeout: 600_000, maxBuffer: 8 << 20 })).stdout);
     const h = hosts[name] = { name, dir, home, port, url, env, cli, logFile: join(dir, "daemon.log"), followUp: withFollowUp.includes(name) };
+    // --settings: the two hosts were set up differently before they met (invariant 481): each has its own default
+    // reviewers on disk before its worker first starts, so neither value carries a stamp and the app asks once.
+    if (argv.includes("--settings") && withFollowUp.length === 2) {
+      const data = join(home, "plugin-data", "follow-up"); await fs.mkdir(data, { recursive: true });
+      await fs.writeFile(join(data, "reviewers.json"), JSON.stringify({ version: 1, repos: {}, defaults: [{ login: name === "a" ? "alice" : "bob", name: null }] }));
+    }
     await startDaemon(h);
     if (h.followUp) await cli("plugin", "install", plugin);
     await connect(h);
@@ -385,12 +394,50 @@ try {
     }
     await page.setViewportSize(VIEWPORT); await page.emulateMedia({ colorScheme: "light" });
   };
+  // 9. your-settings-are-the-same-on-every-host (invariant 481): the first-meeting card where the hosts already
+  // differ (Settings and Home), what differs, the developer's pick carried to both hosts, then the one top line.
+  const meeting = async () => {
+    const card = page.getByTestId("follow-up-settings-meeting").filter({ visible: true }).first();
+    const shown = await card.isVisible().catch(() => false);
+    return { meetingCard: shown ? (await card.innerText()).replace(/\s+/g, " ").trim().slice(0, 400) : null };
+  };
+  const sameLine = async () => ({ sameLine: await page.getByTestId("follow-up-settings-same").filter({ visible: true }).first().innerText({ timeout: 3000 }).catch(() => null) });
+  const reviewersOn = async () => Object.fromEntries(await Promise.all(Object.values(hosts).map(async h => [h.name, (await readJson(h, "reviewers.json"))?.defaults?.map(r => r.login) ?? null])));
+  const sameSettingsSteps = async () => {
+    const SIZES = [["1440", { width: 1440, height: 1000 }], ["2560", { width: 2560, height: 1440 }], ["phone", { width: 390, height: 844 }]];
+    await step("9a-meeting-settings", "Settings on host A: the hosts differ, so the one-time card asks which to keep", async () => { const r = await goSettings(hosts.a.serverId, "projects"); await settle(4000); return { ...r, ...(await meeting()), reviewers: await reviewersOn() }; });
+    await step("9b-meeting-home", "Home on host A: the same card", async () => { await goHome(hosts.a.serverId); return meeting(); });
+    await step("9c-meeting-details", "See what differs, opened", async () => {
+      await goSettings(hosts.a.serverId, "projects"); await settle(3000);
+      await page.getByTestId("follow-up-settings-meeting-details").filter({ visible: true }).first().click({ timeout: 10_000 }); await settle(800);
+      return { list: await page.getByTestId("follow-up-settings-meeting-list").filter({ visible: true }).first().innerText({ timeout: 3000 }).catch(() => null) };
+    });
+    for (const [size, viewport] of SIZES) for (const scheme of ["light", "dark"]) {
+      await page.setViewportSize(viewport); await page.emulateMedia({ colorScheme: scheme });
+      await step(`9r-meeting-${size}-${scheme}`, `The card on Settings at ${size}, ${scheme}`, async () => { await goSettings(hosts.a.serverId, "projects"); return meeting(); });
+      await step(`9r-home-${size}-${scheme}`, `The card on Home at ${size}, ${scheme}`, async () => { await goHome(hosts.a.serverId); return meeting(); });
+    }
+    await page.setViewportSize(VIEWPORT); await page.emulateMedia({ colorScheme: "light" });
+    await step("9d-use-host-b", "Use host-b's: both hosts take B's reviewers and the card leaves", async () => {
+      await goSettings(hosts.a.serverId, "projects"); await settle(3000);
+      await page.getByTestId(`follow-up-settings-use-${hosts.b.serverId}`).filter({ visible: true }).first().click({ timeout: 10_000 });
+      let reviewers = null;
+      for (let i = 0; i < 20; i++) { await settle(1500); reviewers = await reviewersOn(); if (reviewers.a?.[0] === "bob" && reviewers.b?.[0] === "bob") break; }
+      return { reviewers, ...(await meeting()), ...(await sameLine()) };
+    });
+    for (const [size, viewport] of SIZES) for (const scheme of ["light", "dark"]) {
+      await page.setViewportSize(viewport); await page.emulateMedia({ colorScheme: scheme });
+      await step(`9r-same-${size}-${scheme}`, `Settings once both hosts match, at ${size}, ${scheme}`, async () => { const r = await goSettings(hosts.b.serverId, "projects"); return { ...r, ...(await sameLine()), ...(await meeting()) }; });
+    }
+    await page.setViewportSize(VIEWPORT); await page.emulateMedia({ colorScheme: "light" });
+  };
 
   if (argv.includes("--assistant")) {
     if (mode !== "both") throw new Error("--assistant needs --follow-up both");
     await assistantSteps();
   } else if (argv.includes("--settings")) {
     await settingsSteps();
+    if (mode === "both") await sameSettingsSteps();
   } else if (REPRO === "dispatch") {
     const dialog = () => page.getByRole("dialog", { name: "Dispatch" }).filter({ visible: true });
     const dispatchOpen = async (ms = 4000) => dialog().first().waitFor({ timeout: ms }).then(() => true, () => false);

@@ -46,7 +46,8 @@ host, and every list, count and Catch up shows only its work, with one quiet lin
 Mark a workspace important and its rows lead Needs you. Running Paseo on more than one machine? Home, Catch up, the
 sidebar and every count are one list across your hosts, and each row acts on its own host. There's one Assistant,
 on one host (its header says which), and that host alone writes today's message and runs Compass, AI priority and
-PR statistics, while the Assistant still sees and reaches the work on every host.
+PR statistics, while the Assistant still sees and reaches the work on every host. Your settings are the same on every host too: change one anywhere and the others follow, with
+one card to pick from if two hosts were set up differently before.
 
 <img alt="Follow-up as Paseo's sidebar: status counts under the filter, the Assistant and two pinned workspaces on top, then Needs you" src="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-notes-260-sidebar.png" width="321">
 
