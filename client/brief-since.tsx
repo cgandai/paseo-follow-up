@@ -22,6 +22,7 @@ import { Button, text, type Theme } from "./kit";
 import { openNew } from "./new";
 import { withAlpha, type Colors } from "./theme";
 import { NEW_NAME } from "../shared/new-name";
+import { STABLE_GUTTER } from "./scroll-gutter";
 
 /**
  * The Morning brief's Linear queue on screen (docs/morning-brief.md#in-the-brief): the "Since" block in the brief pane,
@@ -252,7 +253,7 @@ export function QueueScreen({ theme, compact, onHome, navigation }: { theme: The
   const tz = view?.status.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const changes = new Map((view?.changes ?? []).map(ch => [ch.key, ch]));
   const swept = view?.status.sweptAt ? `Swept ${hhmm(view.status.sweptAt, tz)}${view.status.complete === false ? " · partial" : ""}` : "Not swept yet";
-  return <ScrollView style={{ flex: 1, backgroundColor: c.surface0 }} contentContainerStyle={{ padding: compact ? 16 : 28, gap: 12, maxWidth: 880, width: "100%", alignSelf: "center" }}>
+  return <ScrollView style={[STABLE_GUTTER, { flex: 1, backgroundColor: c.surface0 }]} contentContainerStyle={{ padding: compact ? 16 : 28, gap: 12, maxWidth: 880, width: "100%", alignSelf: "center" }}>
     <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
       {!compact && <Button theme={theme} compact={compact} kind="ghost" icon="ArrowLeft" title="Brief" onPress={onHome} />}
       <Text accessibilityRole="header" style={[t.title, { fontSize: 20, lineHeight: 26, flex: 1 }]}>Your Linear queue</Text>

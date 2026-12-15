@@ -79,6 +79,7 @@ import type { ContextRequest } from "../shared/catch-up";
 import { answerLine, askingNow, questionLine, unreadAnswer } from "../shared/your-questions";
 import { HEADLINE_ICON, HEADLINE_WORD } from "../shared/headline";
 import { CardBoundary, orLogged } from "./card-boundary";
+import { useSteadyWidth } from "./steady-width";
 import { CONTEXT_MAX, CONTEXT_MIN, MEASURE_PX, QUESTION_ROW_MAX, READER_CARD_MAX, READER_TEXT_MAX, WIDE_FORM_MAX } from "../shared/question-layout";
 import { changeNoun, prRef, refOf } from "../shared/forge";
 /** A reader page's title line: a question's title spans its text and answers columns, never the context column. */
@@ -761,7 +762,8 @@ function Reader(props: ReaderProps) {
   const [replying, setReplying] = useState(false);
   const [waive, setWaive] = useState<string | null>(null);
   // The reader's content width, measured: whether a card's reply box fits beside it (invariant 301).
-  const [readerW, setReaderW] = useState(0);
+  // Steady (invariant 499): the card-and-context row comes and goes by this width, inside the reader's scroll view.
+  const [readerW, setReaderW] = useSteadyWidth(0);
   // The Overview's goal (two lines until Read all) and its grouped rows, opened in place.
   const [goalOpen, setGoalOpen] = useState(false);
   // A queued fix and why it waits (invariant 295): Home's Sending answer, the governor's hold included.
@@ -979,7 +981,7 @@ function Reader(props: ReaderProps) {
           up's card (dismissing-anything-in-needs-you-sends-the-agent-nothing). */}
       {/* Wide screens (invariant 301): a question takes its columns (shared/question-layout.ts), a card reads up to
           READER_CARD_MAX, and running text keeps READER_TEXT_MAX. */}
-      <DismissReveal.Provider value="always"><View onLayout={e => { const next = Math.round(e.nativeEvent.layout.width); if (Math.abs(next - readerW) > 1) setReaderW(next); }} style={{ width: "100%", maxWidth: open.kind === "overview" ? undefined : open.kind === "card" ? READER_CARD_MAX + 28 + CONTEXT_MAX : wide && open.kind === "need" && open.item.kind === "question" ? QUESTION_ROW_MAX : READER_TEXT_MAX }}>{body}</View></DismissReveal.Provider>
+      <DismissReveal.Provider value="always"><View onLayout={e => setReaderW(e.nativeEvent.layout.width)} style={{ width: "100%", maxWidth: open.kind === "overview" ? undefined : open.kind === "card" ? READER_CARD_MAX + 28 + CONTEXT_MAX : wide && open.kind === "need" && open.item.kind === "question" ? QUESTION_ROW_MAX : READER_TEXT_MAX }}>{body}</View></DismissReveal.Provider>
     </ScrollView>
   </View>;
 }
@@ -1421,7 +1423,8 @@ type BoardProps = ReaderProps & {
 function Board(p: BoardProps) {
   const { workspace: w, theme, compact, now, place, index, rows, cards, res, onPick, fix, hold } = p;
   const c = theme.colors;
-  const [bw, setBw] = useState(0);
+  // Steady (invariant 499): the board's columns come from this width, inside the reader's scroll view.
+  const [bw, setBw] = useSteadyWidth(0);
   const beside = place === "panel";
   const asks = readerAsks(index.rows);
   // No chat in the side panel (invariant 348): the agent's own chat is open beside it, so the board never draws one.
@@ -1473,7 +1476,7 @@ function Board(p: BoardProps) {
   const [col0 = []] = layout.columns;
   const big: BoardTile[] = col0.filter(k => k === "needs" || k === "agent");
   const many = layout.columns.length > 1;
-  return <View testID="follow-up-overview" onLayout={e => { const next = Math.round(e.nativeEvent.layout.width); if (Math.abs(next - bw) > 1) setBw(next); }} style={{ gap, opacity: bw ? 1 : 0 }}>
+  return <View testID="follow-up-overview" onLayout={e => setBw(e.nativeEvent.layout.width)} style={{ gap, opacity: bw ? 1 : 0 }}>
     <BoardBand {...p} asks={asks.length} />
     {layout.paired ? <>
         {big.map(draw)}

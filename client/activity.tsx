@@ -15,6 +15,7 @@ import { Spinner } from "./motion";
 import { Pressable, Text } from "./text";
 import { withAlpha } from "./theme";
 import { AiUsage, amber } from "./usage-stats";
+import { STABLE_GUTTER } from "./scroll-gutter";
 
 /**
  * Follow-up activity (docs/usage.md#activity), Home's view `activity`: what Follow-up is doing behind the scenes. One
@@ -68,7 +69,7 @@ export function ActivityPage({ theme, compact, period: initial, section, deps }:
     </View>
     : p ? <Body theme={theme} compact={compact} p={p} cols={cols} width={width} deps={deps} jump={jump} anchor={anchor} /> : null;
   return <View style={{ flex: 1, backgroundColor: c.surface0 }} onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}>
-    <ScrollView ref={scroll as never} style={{ flex: 1 }} contentContainerStyle={{ padding: compact ? sp.gutter : 28, paddingBottom: 56, gap: compact ? 18 : 22, width: "100%" }}>
+    <ScrollView ref={scroll as never} style={[STABLE_GUTTER, { flex: 1 }]} contentContainerStyle={{ padding: compact ? sp.gutter : 28, paddingBottom: 56, gap: compact ? 18 : 22, width: "100%" }}>
       <View testID="follow-up-activity" style={{ gap: compact ? 18 : 22 }}>
         {header}
         {body}

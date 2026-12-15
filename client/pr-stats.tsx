@@ -17,6 +17,7 @@ import { RepoMenu, type RepoChoice } from "./repo-menu";
 import { Pressable, Text } from "./text";
 import { withAlpha } from "./theme";
 import { Disc } from "./pr-detail";
+import { STABLE_GUTTER } from "./scroll-gutter";
 
 /**
  * The PR stats page (Home's view `stats`, docs/pr-stats.md#the-page): the leaderboard. One row per person with
@@ -113,7 +114,7 @@ export function StatsPage({ theme, compact, params, deps, embedded = false, link
   })();
 
   return <View style={{ flex: 1, backgroundColor: c.surface0 }}>
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: compact ? sp.gutter : 28, ...(embedded ? { paddingTop: compact ? 0 : 4 } : {}), ...(link && !compact ? { paddingHorizontal: 20, alignSelf: "flex-start" } : { alignSelf: "center" }), paddingBottom: 48, gap: 14, maxWidth: 1120, width: "100%" }}>
+    <ScrollView style={[STABLE_GUTTER, { flex: 1 }]} contentContainerStyle={{ padding: compact ? sp.gutter : 28, ...(embedded ? { paddingTop: compact ? 0 : 4 } : {}), ...(link && !compact ? { paddingHorizontal: 20, alignSelf: "flex-start" } : { alignSelf: "center" }), paddingBottom: 48, gap: 14, maxWidth: 1120, width: "100%" }}>
       {header}
       {body}
     </ScrollView>

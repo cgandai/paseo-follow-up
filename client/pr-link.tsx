@@ -37,6 +37,7 @@ import { changeNoun, refOf } from "../shared/forge";
  */
 
 import { bindPrLinkSeam, usePreviewTheme, type PrLinkProps } from "./pr-link-seam";
+import { STABLE_GUTTER } from "./scroll-gutter";
 export { PrLinkTheme } from "./pr-link-seam";
 export type { PrLinkProps };
 
@@ -257,7 +258,7 @@ function PreviewPopover({ theme, target, link, font, popRef, keepFocus, onClose,
       style={{ position: "absolute", left: place.left, ...(place.above ? { bottom: place.bottom } : { top: place.top }), width: place.width, maxHeight: place.maxHeight,
         backgroundColor: isLight(c) ? c.surface0 : c.surface1, borderRadius: 10, overflow: "hidden", ...raised(c),
         ...(Platform.OS === "web" ? { boxShadow: `${(raised(c) as { boxShadow?: string }).boxShadow ?? "none"}, 0px 12px 32px rgba(0, 0, 0, ${isLight(c) ? 0.14 : 0.45})` } as object : {}) }}>
-      <ScrollView style={{ flexShrink: 1, minHeight: 0, ...(Platform.OS === "web" ? { overscrollBehavior: "contain" } as object : {}) }} contentContainerStyle={{ padding: 16, gap: 12 }}>
+      <ScrollView style={[STABLE_GUTTER, { flexShrink: 1, minHeight: 0, ...(Platform.OS === "web" ? { overscrollBehavior: "contain" } as object : {}) }]} contentContainerStyle={{ padding: 16, gap: 12 }}>
         <PreviewBody theme={theme} compact={false} target={target} onLeave={onClose} />
       </ScrollView>
     </View>
