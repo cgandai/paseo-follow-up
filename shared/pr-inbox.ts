@@ -50,7 +50,11 @@ export const inboxPrSchema = z.object({
    * past the reviewed commit, asked the reviewer again, or replied on each of their threads. It then waits on them.
    */
   answered: z.enum(["pushed", "re-requested", "replied"]).optional(),
-  checks: z.object({ state: z.enum(["passed", "failed", "running", "none"]), passed: z.number(), failed: z.number(), running: z.number(), failedNames: z.array(z.string()) }),
+  checks: z.object({ state: z.enum(["passed", "failed", "running", "none"]), passed: z.number(), failed: z.number(), running: z.number(), failedNames: z.array(z.string()),
+    /** A tracked PR's required checks cancelled with nothing newer, from its workspace's read on this head (invariant 855): Rerun runs them. */
+    cancelledNames: z.array(z.string()).optional(),
+    /** Checks whose newest run in this read was cancelled, required or not: `cancelledNames` keeps only these. */
+    cancelledRuns: z.array(z.string()).optional() }),
   mergeable: z.enum(["clean", "conflicts", "behind", "blocked"]),
   /** GitHub's words for what blocks it, when it is blocked ("Needs 1 more approval"). */
   blockedBy: z.string().optional(),
@@ -462,6 +466,7 @@ export function wordOf(p: InboxPr, section: SectionId, parent: InboxPr | null, n
   if (section === "drafts") return { text: "", tone: "muted" };
   if (p.mergeable === "conflicts") return { text: "Conflicts", tone: "danger" };
   if (p.checks.state === "failed") return { text: `Checks failed${p.checks.failedNames[0] ? `: ${p.checks.failedNames[0]}` : ""}`, tone: "danger" };
+  if (p.checks.state !== "running" && p.checks.cancelledNames?.length) return { text: `Check cancelled: ${p.checks.cancelledNames[0]}`, tone: "warning" };
   if (parent) return { text: `Waits on ${refOf(parent.repo, parent.number)}`, tone: "muted" };
   if (p.decision === "approved" && p.checks.state === "running") return { text: "Approved · checks running", tone: "approved" };
   if (p.checks.state === "running") return { text: "Checks running", tone: "muted" };
@@ -716,13 +721,13 @@ export function reviewGlyph(p: InboxPr, me: readonly string[] = []): Glyph {
 }
 export function checksGlyph(p: InboxPr): Glyph {
   const c = p.checks; const what = "checks" as const;
-  switch (c.state) {
-    case "passed": return { what, kind: "passed", tone: "approved", words: "Checks passed" };
-    case "failed": return { what, kind: "failed", tone: "danger", words: `Checks failed${c.failedNames.length ? `: ${c.failedNames.slice(0, 3).join(", ")}` : ""}` };
-    case "running": return { what, kind: "running", tone: "muted", words: "Checks running" };
-    // GitLab's list says nothing of pipelines: unknown, never "No checks" (a blank slot; the pane leaves it out).
-    default: return forgeOf(p.repo) === "gitlab" ? { what, kind: "none", tone: "muted", words: "", unknown: true } : { what, kind: "none", tone: "muted", words: "No checks" };
-  }
+  if (c.state === "failed") return { what, kind: "failed", tone: "danger", words: `Checks failed${c.failedNames.length ? `: ${c.failedNames.slice(0, 3).join(", ")}` : ""}` };
+  if (c.state === "running") return { what, kind: "running", tone: "muted", words: "Checks running" };
+  // A required check cancelled with nothing newer (invariant 855): not failed, said in place of passed or none.
+  if (c.cancelledNames?.length) return { what, kind: "cancelled", tone: "warning", words: `Check${c.cancelledNames.length === 1 ? "" : "s"} cancelled: ${c.cancelledNames.slice(0, 3).join(", ")}` };
+  if (c.state === "passed") return { what, kind: "passed", tone: "approved", words: "Checks passed" };
+  // GitLab's list says nothing of pipelines: unknown, never "No checks" (a blank slot; the pane leaves it out).
+  return forgeOf(p.repo) === "gitlab" ? { what, kind: "none", tone: "muted", words: "", unknown: true } : { what, kind: "none", tone: "muted", words: "No checks" };
 }
 export function mergeGlyph(p: InboxPr): Glyph {
   const what = "merge" as const;
@@ -866,7 +871,7 @@ export function refuseWhy(action: BatchKind, r: Row, picked?: readonly string[])
       return p.repair ? null : "no fix queued";
     case "rerun_checks":
       // One rule for every surface (invariant 476): anyone's PR, given write access to its repository.
-      return rerunBlock({ repo: p.repo, state: p.state, failed: p.checks.failed, head: p.headSha, canWrite: p.canMerge });
+      return rerunBlock({ repo: p.repo, state: p.state, failed: p.checks.failed + (p.checks.cancelledNames?.length ?? 0), head: p.headSha, canWrite: p.canMerge });
     case "remove_reviewers":
       if (!r.mine) return theirs;
       return p.reviewers.some(x => x.state === "waiting") ? null : "no review requests";
@@ -945,6 +950,7 @@ export function mergeState(r: Row): { text: string; tone: Tone } {
   if (p.draft) return { text: "Draft", tone: "muted" };
   if (p.mergeable === "conflicts") return { text: "Conflicts with the base branch", tone: "danger" };
   if (p.checks.state === "failed") return { text: `${p.checks.failed} check${p.checks.failed === 1 ? "" : "s"} failed`, tone: "danger" };
+  if (p.checks.state !== "running" && p.checks.cancelledNames?.length) return { text: `${p.checks.cancelledNames.length} check${p.checks.cancelledNames.length === 1 ? "" : "s"} cancelled`, tone: "warning" };
   if (p.decision === "changes") return p.answered ? { text: waitingOnWords(reviewerOf(p, "changes") ?? ""), tone: "muted" } : { text: reviewWords(p, r.me), tone: "warning" };
   if (!p.canMerge) return { text: "Waits on its maintainers", tone: "muted" };
   if (reviewBlocks(p)) return { text: reviewWords(p, r.me), tone: "muted" };

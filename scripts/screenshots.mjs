@@ -55,7 +55,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["overview-v4", "question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "not-needed", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "gitlab", "restart", "view-r", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "approvals", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "sidebar-overlap", "read-pill", "chip-clip", "pointer-ask", "split-scroll", "subagents-idle", "prs", "prs-keys", "prs-gitlab", "day-message", "overseer-panel", "overseer-panel-rows", "overseer-setup", "usage-stats", "prs-menu", "prs-markdown", "prs-images", "comment-images", "prs-undo", "prs-reviewers", "prs-sections", "header-button", "prs-facts", "prs-instant", "pr-sheet-detail", "important", "sidebar-locate", "group-alike", "sidebar-rows", "sidebar-rows-empty", "show-wide", "prs-send-fix", "prs-review", "pr-stats-header", "prs-links", "sidebar-mark", "prs-design", "prs-files-tree", "prs-limit", "prs-pane-list", "prs-polish", "pane-width", "restack-waiting", "pr-hover", "report-local", "brief-design", "activity", "tool-policy", "rerun-checks", "prs-stack-merged", "prs-dark", "quota-wait", "prs-drafts", "loading", "loading-pr"];
+const REVIEW_SHOTS = ["overview-v4", "question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "not-needed", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "gitlab", "restart", "view-r", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "approvals", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "sidebar-overlap", "read-pill", "chip-clip", "pointer-ask", "split-scroll", "subagents-idle", "prs", "prs-keys", "prs-gitlab", "day-message", "overseer-panel", "overseer-panel-rows", "overseer-setup", "usage-stats", "prs-menu", "prs-markdown", "prs-images", "comment-images", "prs-undo", "prs-reviewers", "prs-sections", "header-button", "prs-facts", "prs-instant", "pr-sheet-detail", "important", "sidebar-locate", "group-alike", "sidebar-rows", "sidebar-rows-empty", "show-wide", "prs-send-fix", "prs-review", "pr-stats-header", "prs-links", "sidebar-mark", "prs-design", "prs-files-tree", "prs-limit", "prs-pane-list", "prs-polish", "pane-width", "restack-waiting", "pr-hover", "report-local", "brief-design", "activity", "tool-policy", "rerun-checks", "prs-stack-merged", "prs-dark", "quota-wait", "prs-drafts", "dictation-boxes", "loading", "loading-pr"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -3061,7 +3061,8 @@ function makeShooter({ browser, port, out, scheme: forced, optimiser, results, c
     if (crash) throw new Error(`the harness daemon crashed during ${name}: ${crash}`);
   };
   // --shot <regex>: render only the matching shots of the chosen set (a quick re-render of a few).
-  const shotFilter = argv.includes("--shot") ? new RegExp(argv[argv.indexOf("--shot") + 1]) : null;
+  // dictation-boxes rides on another set's seed (`--only dictation-boxes,<set>`): only its own db- shots render.
+  const shotFilter = argv.includes("--shot") ? new RegExp(argv[argv.indexOf("--shot") + 1]) : only.includes("dictation-boxes") ? /^db-/ : null;
   const one = async (name, viewport, theme, drive, options) => { if (shotFilter && !shotFilter.test(name)) return; const { png, colorScheme } = await capture(name, viewport, theme, drive, options); await save(name, png, colorScheme); };
   // Wide screens (invariant 301): every desktop shot (one as wide as DESKTOP) is shot again at each WIDE size, named
   // `<shot>-w<width>`, with DESKTOP itself widened for the drive, so drives that size to DESKTOP follow. `--wide-themes
@@ -3483,6 +3484,8 @@ async function putInChatShots({ shoot, seeded, call, billing }) {
 }
 
 async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
+  // dictation-boxes rides on another set's seed and renders only its own shots, so the set's own shots never run.
+  if (only.includes("dictation-boxes")) { await dictationBoxesShots({ shoot, call, seeded, home }); return; }
   if (only.includes("layout-search")) {
     for (const theme of ["light", "dark"]) for (const [device, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
       await shoot(`layout-search-${device}-${theme}`, viewport, theme, async page => {
@@ -8516,6 +8519,356 @@ async function dictationShots({ shoot }) {
 }
 
 /**
+ * dictation-boxes (invariant 473, dictation-boxes-use-the-local-engine): every box whose words reach an agent or a
+ * person, dictating through a fake paseo-dictation engine (`fakeDictationEngine`: socket version 2, live text from
+ * `get`, `finish` failing for the failed shots) with Chromium's fake mic. Each box recording (the live bar with its
+ * clock and words) and failed (Retry, Download), phone 390x844, 1440, 1920 and 2560 (and the side panel where the box
+ * lives there), light and dark. A box rides on the set that seeds its surface: run `--only dictation-boxes,<set>` (the
+ * sets below; only the db- shots render). Writes dictation-boxes.json (each shot's boxes to mark, in image pixels).
+ */
+const DB_SAID = "Retry twice, then email the customer about the new card";
+const DB_ENGINE = { mode: "live", calls: [] };
+const DB_FAIL = "The speech model stopped partway through.";
+async function fakeDictationEngine(paseoHome) {
+  const { createServer } = await import("node:net");
+  const dir = join(paseoHome, "dictation"), path = join(dir, "engine.sock");
+  await fs.mkdir(dir, { recursive: true }); await fs.rm(path, { force: true });
+  const recordings = new Map();
+  // A 0.1 s silent 16 kHz WAV, for Download.
+  const wav = () => { const n = 1600, b = Buffer.alloc(44 + n * 2); b.write("RIFF", 0); b.writeUInt32LE(36 + n * 2, 4); b.write("WAVEfmt ", 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(16000, 24); b.writeUInt32LE(32000, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write("data", 36); b.writeUInt32LE(n * 2, 40); return b.toString("base64"); };
+  const view = r => ({ id: r.id, state: r.state, text: r.state === "recording" || r.state === "done" ? DB_SAID : r.text, pending: 0, ...(r.error ? { error: r.error } : {}) });
+  const answer = req => {
+    DB_ENGINE.calls.push(req.op);
+    const r = recordings.get(req.recording);
+    switch (req.op) {
+      case "hello": return { version: 2 };
+      case "warm": return { problem: null };
+      case "start": { const rec = { id: req.recording, state: "recording", text: "" }; recordings.set(rec.id, rec); return view(rec); }
+      case "chunk": return { seq: req.seq };
+      case "finish": case "retry":
+        if (!r) throw new Error("No such recording.");
+        Object.assign(r, DB_ENGINE.mode === "failed" ? { state: "failed", text: "", error: DB_FAIL } : { state: "done", error: undefined });
+        return view(r);
+      case "get": case "inserted": return r ? view(r) : null;
+      case "cancel": if (r) r.state = "cancelled"; return r ? view(r) : null;
+      case "wav": return { wav: wav() };
+      default: throw new Error(`Unknown op ${req.op}.`);
+    }
+  };
+  const server = createServer(socket => {
+    let buf = "";
+    socket.on("data", data => {
+      buf += data;
+      for (let i; (i = buf.indexOf("\n")) >= 0;) {
+        const line = buf.slice(0, i); buf = buf.slice(i + 1);
+        let req; try { req = JSON.parse(line); } catch { continue; }
+        try { socket.write(`${JSON.stringify({ id: req.id, ok: true, result: answer(req) })}\n`); }
+        catch (error) { socket.write(`${JSON.stringify({ id: req.id, ok: false, error: error.message })}\n`); }
+      }
+    });
+    socket.on("error", () => {});
+  });
+  await new Promise((resolve, reject) => { server.once("error", reject); server.listen(path, resolve); });
+  server.unref();
+  log(`dictation-boxes: fake dictation engine on ${path}`);
+}
+
+const DB_SIZES = [["phone", PHONE], ["1440", { width: 1440, height: 900 }], ["1920", { width: 1920, height: 1080 }], ["2560", { width: 2560, height: 1440 }]];
+async function dictationBoxesShots({ shoot, call, seeded, home }) {
+  const marks = {};
+  const vis = l => l.filter({ visible: true }).first();
+  /** The mic of the box holding `field`: the nearest [data-dictate] around it. */
+  /** The box's mic: the visible mic nearest to its field (each box has its own; a page can draw several). */
+  const micOf = async (page, field) => {
+    await field.waitFor({ timeout: 30_000 }); await field.evaluate(el => el.scrollIntoView({ block: "center" }));
+    // A pick's note shows its mic once it has the caret (a quiet line until then).
+    await field.focus(); await page.waitForTimeout(300);
+    const f = await field.boundingBox();
+    const mics = page.locator("[data-dictate] [role=button]").filter({ visible: true });
+    let best = 0, bestD = Infinity;
+    for (let i = 0, n = await mics.count(); i < n; i++) {
+      const b = await mics.nth(i).boundingBox(); if (!b || !f) continue;
+      const dx = Math.max(f.x - (b.x + b.width), 0, b.x - (f.x + f.width)), dy = Math.max(f.y - (b.y + b.height), 0, b.y - (f.y + f.height));
+      if (dx + dy < bestD) { bestD = dx + dy; best = i; }
+    }
+    if (bestD > 80) throw new Error(`no mic beside the box (nearest ${Math.round(bestD)} px away)`);
+    return mics.nth(best);
+  };
+  const bar = page => page.locator('[aria-live="polite"]').filter({ hasText: /Retry twice|Couldn't transcribe/ }).filter({ visible: true }).last();
+  /** Start the mic, wait for the live words and two seconds on the clock; for failed, press Done and wait for Retry. */
+  const record = async (page, mic, state) => {
+    DB_ENGINE.mode = state;
+    await mic.scrollIntoViewIfNeeded();
+    await mic.click();
+    await bar(page).getByText(DB_SAID).waitFor({ timeout: 30_000 });
+    await bar(page).getByText(/^0:0[2-9]$/).waitFor({ timeout: 30_000 });
+    if (state === "failed") {
+      await bar(page).getByRole("button", { name: "Done: stop and put the text in" }).click();
+      await bar(page).getByText("Couldn't transcribe. Your recording is saved.").waitFor({ timeout: 30_000 });
+    }
+    // The box and its bar in the middle of the frame, not on its edge.
+    await bar(page).evaluate(el => el.scrollIntoView({ block: "center" }));
+    page.keepPointer = true; await page.mouse.move(1, 1);
+  };
+  /** The boxes to mark: the mic and the bar (css px; scaled to the image's pixels by the device scale). */
+  const mark = async (page, name, mic) => {
+    const dpr = await page.evaluate(() => devicePixelRatio);
+    const boxes = [];
+    for (const l of [mic, bar(page)]) { const b = await l.boundingBox().catch(() => null); if (b) boxes.push([b.x, b.y, b.width, b.height].map(v => Math.round(v * dpr))); }
+    marks[name] = boxes;
+  };
+  const run = async (key, surfaces) => {
+    for (const s of surfaces) for (const state of ["live", "failed"]) for (const theme of ["light", "dark"]) {
+      const name = `db-${key}-${state === "live" ? "recording" : "failed"}-${s.tag}-${theme}`;
+      await shoot(name, s.size, theme, async page => {
+        const field = await s.open(page);
+        const mic = await micOf(page, field);
+        await record(page, mic, state);
+        await mark(page, `follow-up-${name}`, mic);
+      }, { noWide: true, scale: s.size.width >= 1920 ? 1 : 2 });
+    }
+  };
+  // --db-probe <dir>: for fixing a drive. Each <name>.mjs dropped in <dir> (default export: async ({ page, ...helpers }) =>
+  // a field locator or nothing) runs as a shot named db-probe-<name>; <name>.out says ok or why not. Runs until killed.
+  if (argv.includes("--db-probe")) {
+    const dir = resolve(arg("--db-probe"));
+    const helpers = { vis, micOf, record, mark, openChat, openHome, openHomeRow, openCatchUp, openSettingsAt, QB_STATES, NEEDS_YOU_STATES, RO_STATES, WORKSPACES, pick, DB_ENGINE, ORIGIN, SERVER_ID, call };
+    log(`dictation-boxes: probing ${dir}`);
+    for (;;) {
+      for (const f of (await fs.readdir(dir)).filter(f => f.endsWith(".mjs"))) {
+        const name = f.slice(0, -4), src = join(dir, f), done = join(dir, `${name}.out`);
+        const code = await fs.readFile(src, "utf8"); await fs.rename(src, `${src}.ran`);
+        const mod = await import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
+        let result = "ok";
+        try {
+          await shoot(`db-probe-${name}`, mod.size ?? { width: 1440, height: 900 }, mod.theme ?? "light", async page => {
+            try {
+              const field = await mod.default({ page, ...helpers });
+              if (field && mod.state) { const mic = await micOf(page, field); await record(page, mic, mod.state); }
+            } catch (error) { result = `drive: ${error.message}`; throw error; }
+          }, { noWide: true });
+          if (failures.at(-1) === `db-probe-${name}` && result === "ok") result = "FAILED (see the log and the -failed.png)";
+        } catch (error) { result = `error: ${error.message}`; }
+        await fs.writeFile(done, result);
+      }
+      await new Promise(r => setTimeout(r, 1000));
+    }
+  }
+  /** Every size: phone, 1440, 1920, 2560, from one opener that takes the size. */
+  const sized = (open, extra = []) => [...DB_SIZES.map(([tag, size]) => ({ tag, size, open: page => open(page, size) })), ...extra];
+
+  // ---- question-block's seed: a question with options (Something else, a pick's note), the reply box. ----
+  if (only.includes("question-block")) {
+    const long = QB_STATES[0];
+    const view = (page, place) => vis(page.locator(`[data-testid="follow-up-view-${place}"]`));
+    const tab = async (page, size) => {
+      await page.setViewportSize({ width: Math.max(1440, size.width), height: size.width < 768 ? 900 : size.height }); await openChat(page, long.title, long.prompt);
+      await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+      const v = view(page, "tab"); await v.waitFor({ timeout: 60_000 });
+      await vis(v.getByRole("radiogroup", { name: /Options for Q1/ })).waitFor({ timeout: 60_000 });
+      if (size.width < 768) await page.setViewportSize(size);
+      return view(page, "tab");
+    };
+    const panel = async page => {
+      await page.setViewportSize({ width: 1440, height: 1100 }); await openChat(page, long.title, long.prompt);
+      await page.keyboard.press("Control+k"); await page.keyboard.type("Follow-up: open in the side panel");
+      await page.getByText("Follow-up: open in the side panel").first().waitFor(); await page.keyboard.press("Enter");
+      const v = view(page, "panel"); await v.waitFor({ timeout: 60_000 }); await vis(v.getByRole("radiogroup", { name: /Options for Q1/ })).waitFor({ timeout: 60_000 });
+      return v;
+    };
+    const other = async v => { await vis(v.getByRole("radio", { name: /^Something else/ })).click(); return vis(v.getByLabel(/^Your answer to Q1/)); };
+    const note = async v => {
+      await vis(v.getByRole("radio", { name: /^B\. Retry with backoff/ })).click();
+      const add = v.getByRole("button", { name: /^Add a note for the agent about Q1/ }).filter({ visible: true });
+      if (await add.count()) await add.first().click();
+      return vis(v.getByPlaceholder(/^Add a note/));
+    };
+    const PANEL = { tag: "panel", size: { width: 1440, height: 1100 } };
+    await run("question-answer", sized(async (page, size) => other(await tab(page, size)), [{ ...PANEL, open: async page => other(await panel(page)) }]));
+    await run("question-note", sized(async (page, size) => note(await tab(page, size)), [{ ...PANEL, open: async page => note(await panel(page)) }]));
+    // The side panel starts with the Chat section folded; the reply box is in it.
+    const reply = async v => {
+      const fold = v.getByRole("button", { name: "Chat", exact: true }).filter({ visible: true });
+      if (await fold.count() && await fold.first().getAttribute("aria-expanded") === "false") await fold.first().click();
+      return vis(v.getByLabel(/^Reply to /));
+    };
+    await run("reply-box", sized(async (page, size) => await reply(await tab(page, size)), [{ ...PANEL, open: async page => await reply(await panel(page)) }]));
+  }
+
+  // ---- more-context's seed (Needs you's states): Catch up's note. ----
+  if (only.includes("more-context")) {
+    await run("catch-up-note", sized(async (page, size) => {
+      await openHome(page); if (size.width !== 1440) await page.setViewportSize(size);
+      await openCatchUp(page);
+      return vis(page.getByLabel("Tell the agent something"));
+    }));
+  }
+
+  // ---- more-context's seed: More context's ask, on a question card (the panel, Home's pane). ----
+  if (only.includes("more-context")) {
+    const lone = pick("ny-lone");
+    const ask = async page => { await vis(page.getByRole("button", { name: "More context on Q1" })).click(); return vis(page.getByLabel("What do you want to know?")); };
+    // Home on a phone doesn't open the sheet in this harness (moreContextShots), so the phone frame is the panel narrowed.
+    const home = async (page, size) => {
+      if (size.width < 768) { await openChat(page, lone.title, lone.prompt); await page.getByRole("button", { name: "Follow-up", exact: true }).last().click(); await page.setViewportSize(size); await vis(page.getByText("Missing keys")).waitFor(); return ask(page); }
+      await openHome(page); if (size.width !== 1440) await page.setViewportSize(size); await openHomeRow(page, lone.title); await vis(page.getByText("Missing keys")).waitFor(); return ask(page);
+    };
+    await run("more-context", sized(home, [{ tag: "panel", size: { width: 1440, height: 1000 }, open: async page => {
+      await page.setViewportSize({ width: 1440, height: 1000 }); await openChat(page, lone.title, lone.prompt);
+      await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+      const v = vis(page.locator('[data-testid="follow-up-view-tab"]')); await v.waitFor({ timeout: 60_000 });
+      await vis(v.getByRole("button", { name: "More context on Q1" })).click();
+      const f = vis(v.getByLabel("What do you want to know?")); await f.waitFor({ timeout: 30_000 }); return f;
+    } }]));
+  }
+
+  // ---- not-needed's seed: a task's "not needed" reason, from the panel's Agent's tasks. ----
+  if (only.includes("not-needed")) {
+    const spec = NEEDS_YOU_STATES.find(w => w.key === "ny-tasks");
+    const TASK = "Watch the next nightly usage roll-up";
+    await run("task-reason", sized(async (page, size) => {
+      await page.setViewportSize({ width: Math.max(1440, size.width), height: Math.max(1300, size.height) });
+      await openChat(page, spec.title, spec.prompt);
+      await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+      const fold = page.getByRole("button", { name: /^Agent's tasks, / }).filter({ visible: true }).last();
+      await fold.waitFor({ timeout: 60_000 });
+      if (size.width < 768 || size.height < 1300) await page.setViewportSize(size);
+      if ((await fold.getAttribute("aria-expanded")) !== "true") await fold.click();
+      const row = vis(page.getByRole("button", { name: new RegExp(`^Task: ${TASK}`) })); await row.waitFor({ timeout: 30_000 }); await row.click();
+      const link = vis(page.getByText("Not needed…")); await link.scrollIntoViewIfNeeded(); await link.click();
+      return page.getByLabel(`Why ${TASK} isn't needed`).filter({ visible: true }).last();
+    }));
+  }
+
+  // ---- pick-notes' seed: the brief card in the chat (Something else's answer, a pick's note, Reply). ----
+  if (only.includes("pick-notes")) {
+    const s = pick("pn-one");
+    const card = async (page, size) => {
+      await page.setViewportSize({ width: Math.max(1440, size.width), height: Math.max(1100, size.height) }); await openChat(page, s.title, s.prompt);
+      if (size.width < 768 || size.height < 1100) await page.setViewportSize(size);
+      await vis(page.getByText("Which encoding should the export use?")).waitFor();
+    };
+    await run("brief-answer", sized(async (page, size) => { await card(page, size); await vis(page.getByRole("radio", { name: /^Something else/ })).click(); return vis(page.getByLabel(/^Your answer.*required$/)); }));
+    await run("brief-note", sized(async (page, size) => {
+      await card(page, size); await vis(page.getByRole("radio", { name: /^A\. UTF-8/ })).click();
+      const add = page.getByRole("button", { name: /^Add (a )?note/ }).filter({ visible: true }); if (await add.count()) await add.first().click();
+      return vis(page.getByLabel(/^Note for the agent/));
+    }));
+  }
+
+  // ---- replied-open's seed: the Action card's own Reply in the chat (invariant 280). ----
+  if (only.includes("replied-open")) {
+    const ra = RO_STATES[2];
+    await run("brief-reply", sized(async (page, size) => {
+      await page.setViewportSize({ width: Math.max(1440, size.width), height: Math.max(1100, size.height) });
+      await openChat(page, ra.title, ra.prompt); await vis(page.getByText("Fixing the footer typo", { exact: false })).waitFor();
+      if (size.width < 768 || size.height < 1100) await page.setViewportSize(size);
+      await vis(page.getByText("Paste the new staging signing key", { exact: false })).evaluate(el => el.scrollIntoView({ block: "center" }));
+      await vis(page.getByRole("button", { name: "Reply to this card" })).click();
+      return vis(page.getByLabel("Your reply to this card"));
+    }));
+  }
+
+  // ---- overseer-panel's seed: the Assistant's box (Home's pane with nothing selected) and Home's Ask. ----
+  if (only.includes("overseer-panel")) {
+    await call("follow.overseer-start", {});
+    await run("assistant-box", sized(async (page, size) => {
+      await openHome(page); if (size.width !== 1440) await page.setViewportSize(size);
+      if (size.width < 768) await vis(page.getByRole("button", { name: /^Assistant/ })).click();
+      return vis(page.getByLabel(/^Reply to (the )?Assistant/));
+    }));
+    await run("home-ask", sized(async (page, size) => {
+      await openHome(page); if (size.width !== 1440) await page.setViewportSize(size);
+      const f = vis(page.getByPlaceholder(/ask the Assistant|Search or ask/i)); await f.waitFor({ timeout: 30_000 });
+      return f;
+    }));
+  }
+
+  // ---- new's seed: Dispatch's field and its note. ----
+  if (only.includes("new")) {
+    const dialog = page => vis(page.locator('[role="dialog"][aria-label="Dispatch"]'));
+    const open = async (page, size) => {
+      await openHome(page); if (size.width < 768) await page.setViewportSize(size); else if (size.width !== 1440) await page.setViewportSize(size);
+      await vis(page.getByRole("button", { name: /^Dispatch( \(.+\))?$/ })).click(); await dialog(page).waitFor();
+      return vis(dialog(page).getByRole("textbox", { name: "Task" }));
+    };
+    await run("dispatch", sized(open));
+    await run("dispatch-note", sized(async (page, size) => {
+      const f = await open(page, size); await f.fill("Add a retry limit to card checkout"); await page.waitForTimeout(300);
+      if (size.width < 768) await vis(dialog(page).getByRole("button", { name: /^Start from your words/ })).click();
+      // The "Which project?" chips: the chip's text is the project's name (its accessible name says more).
+      const app = dialog(page).getByText("app", { exact: true }).filter({ visible: true });
+      if (await app.count()) await app.first().click();
+      await vis(dialog(page).getByRole("button", { name: "Add a note for the agent" })).click();
+      return vis(dialog(page).getByLabel("Note for the agent"));
+    }));
+  }
+
+  // ---- prs-review's seed: a comment on #2210's description. ----
+  if (only.includes("prs-review")) {
+    const url = (params = {}) => `${ORIGIN.replace(/\/$/, "")}/h/${SERVER_ID}/plugin/follow-up/surface/prs?${new URLSearchParams({ ...Object.fromEntries(Object.entries(params).map(([k, v]) => [`param.${k}`, v])), "param.n": String(Date.now()) })}`;
+    await run("pr-comment", sized(async (page, size) => {
+      const phone = size.width < 768;
+      await page.setViewportSize(size); await openHome(page);
+      if (phone) await page.goto(url({ item: "example/app#2210" }));
+      else { await page.goto(url()); await vis(page.getByRole("button", { name: /Retry failed webhook deliveries with backoff/ })).click(); }
+      const para = vis(page.getByText(/Ran the suite and replayed/)); await para.waitFor({ timeout: 60_000 }); await para.scrollIntoViewIfNeeded();
+      if (phone) {
+        const b = await para.boundingBox(); await page.mouse.move(b.x + 20, b.y + 8); await page.mouse.down(); await page.waitForTimeout(700); await page.mouse.up(); await page.waitForTimeout(300);
+        await vis(page.getByRole("button", { name: "Comment on this" })).click();
+      } else {
+        await para.evaluate(el => { const n = [...el.childNodes].find(x => x.nodeType === 3) ?? el.firstChild; const r = document.createRange(); r.setStart(n, 0); r.setEnd(n, Math.min(24, n.textContent.length)); const s = getSelection(); s.removeAllRanges(); s.addRange(r); document.dispatchEvent(new Event("selectionchange")); });
+        await page.waitForTimeout(400); await vis(page.getByRole("button", { name: /^Comment(?![… ])/ })).click();
+      }
+      return vis(page.getByRole("textbox", { name: "Your comment" }));
+    }));
+  }
+
+  // ---- prs' seed: a reply on #2201's review thread. ----
+  if (only.includes("prs")) {
+    const url = (params = {}) => `${ORIGIN.replace(/\/$/, "")}/h/${SERVER_ID}/plugin/follow-up/surface/prs?${new URLSearchParams({ ...Object.fromEntries(Object.entries(params).map(([k, v]) => [`param.${k}`, v])), "param.n": String(Date.now()) })}`;
+    await run("pr-thread-reply", sized(async (page, size) => {
+      const phone = size.width < 768;
+      await openHome(page); await page.setViewportSize(size);
+      if (phone) { await page.goto(url({ item: "example/app#2201" })); await vis(page.getByText("A short change. See the commits for details.")).waitFor({ timeout: 60_000 }); }
+      else { await page.goto(url()); await vis(page.getByRole("button", { name: /Move the audit log writes off the request path/ })).click(); }
+      const convo = vis(page.getByTestId("follow-up-pr-conversation")); await convo.waitFor({ timeout: 60_000 });
+      await vis(page.getByRole("button", { name: "Reply", exact: true })).click();
+      return vis(page.getByLabel(/^Reply on /));
+    }));
+  }
+
+  // ---- the default seed, with question-block (Billing retries): Report an issue from the panel's ⋯. ----
+  if (only.includes("question-block")) {
+    const billing = WORKSPACES.find(w => w.key === "billing");
+    await run("report-issue", sized(async (page, size) => {
+      await openChat(page, "Billing retries", billing.prompt);
+      await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+      await page.getByRole("button", { name: "More actions for this workspace" }).first().click();
+      await vis(page.getByRole("menuitem", { name: "Report an issue…" })).click();
+      await page.getByText("About Billing retries", { exact: true }).last().waitFor();
+      if (size.width !== 1440) await page.setViewportSize(size);
+      return page.getByLabel("Describe it").filter({ visible: true }).last();
+    }));
+  }
+
+  // ---- compass-readers' seed: Compass's reading notes (Settings → Compass). ----
+  if (only.includes("compass-readers")) {
+    await run("compass-notes", sized(async (page, size) => {
+      await page.setViewportSize(size); await openSettingsAt(page, "brief", size);
+      const f = page.getByLabel("How to read your sources").filter({ visible: true }).last(); await f.waitFor({ timeout: 30_000 });
+      await f.evaluate(e => e.scrollIntoView({ block: "center" }));
+      return f;
+    }));
+  }
+
+  // One file across the seed runs: each run adds its shots' marks.
+  const file = join(out, "dictation-boxes.json");
+  const before = existsSync(file) ? JSON.parse(await fs.readFile(file, "utf8")) : {};
+  await fs.writeFile(file, JSON.stringify({ ...before, ...marks }, null, 1));
+}
+
+/**
  * catch-up (docs/design/catch-up.md, docs/needs-you.md#catch-up): Catch up driven the way the developer drives it.
  * Home's "Catch up · N" opens it; Skip walks the deck to a card; More context asks the card's agent for real
  * (follow.context-ask through the screen), and the answer comes back through follow.context-reply as that agent, so the
@@ -12066,6 +12419,20 @@ async function featureSwitchShots({ shoot, call, seeded }) {
       await vis(page, "Show Follow-up beside the chat").waitFor({ timeout: 60_000 });
       await vis(page, "Opening from the sidebar and Home").evaluate(el => el.scrollIntoView({ block: "start" }));
       await page.waitForTimeout(600); await noSideways(page, "fs-settings-display");
+    });
+    // Settings → Agents → With your agents: the Coordination tips switch (the band note and quiet hand-offs).
+    await shoot(`fs-settings-coordination-${device}-${theme}`, size, theme, async page => {
+      await page.setViewportSize(size); await openSettingsAt(page, "agents", size);
+      const sw = vis(page, "Coordination tips");
+      await sw.waitFor({ timeout: 60_000 });
+      // The page still lays out after the label appears (a phone's tabs and search), so scroll until it holds on screen.
+      for (let i = 0; i < 5; i++) {
+        await sw.evaluate(el => el.scrollIntoView({ block: "center" })); await page.waitForTimeout(600);
+        if (await sw.evaluate(el => { const b = el.getBoundingClientRect(); return b.top > 0 && b.bottom < innerHeight; })) break;
+      }
+      await noSideways(page, "fs-settings-coordination");
+      const r = await sw.evaluate(el => { const b = el.closest("[role=switch]")?.parentElement?.getBoundingClientRect() ?? el.getBoundingClientRect(); return [b.x, b.y, b.width, b.height].map(Math.round); });
+      console.log(`fs-settings-coordination box ${device}-${theme} ${r.join(",")}`);
     });
     await set({ enable_cards: false, enable_chat_questions: false });
     await shoot(`fs-cards-off-settings-${device}-${theme}`, size, theme, async page => {
@@ -19187,7 +19554,9 @@ try {
 
   const { chromium } = createRequire(join(process.env.PLAYWRIGHT_CORE, "package.json"))("playwright-core");
   // Headless Chromium hides scrollbars by default; the notes review shows them, as the notes' bar is part of the review.
-  browser = await launchBrowser(chromium, { executablePath: process.env.CHROMIUM, headless: true, ...(argv.includes("--notes-review") || argv.includes("--scrollbars") || only.includes("cards") && argv.includes("--shot") && /card-scrollbar/.test(argv[argv.indexOf("--shot") + 1]) ? { ignoreDefaultArgs: ["--hide-scrollbars"] } : {}) });
+  // dictation-boxes: a fake paseo-dictation engine on its socket, and a fake mic (Chromium's beep, no permission prompt).
+  if (only.includes("dictation-boxes")) await fakeDictationEngine(home);
+  browser = await launchBrowser(chromium, { executablePath: process.env.CHROMIUM, headless: true, ...(argv.includes("--notes-review") || argv.includes("--scrollbars") || only.includes("cards") && argv.includes("--shot") && /card-scrollbar/.test(argv[argv.indexOf("--shot") + 1]) ? { ignoreDefaultArgs: ["--hide-scrollbars"] } : {}), ...(only.includes("dictation-boxes") ? { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] } : {}) });
   // A font without a bold face drew every semibold regular on the phone (invariant 120): refuse to render on one.
   const fontProblem = await fontWeightProblem(browser);
   if (fontProblem) throw new Error(fontProblem);
