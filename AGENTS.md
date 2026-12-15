@@ -5499,6 +5499,20 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    the hook on a changed one. 2026-12-15 (the Paseo 0.21 review, items 3 and 8): the ACP list was a guess per id, and
    a provider's tool policy (#12531) could silently hide `needs_you` from an agent told to call it. Guarded by
    `tests/open-capabilities.test.ts` (each 0.21 path, and the older host's fallback).
+490. **Every comment image renders** (`every-comment-image-renders`). Every image in a PR's words (invariant 443),
+   review bots' badges included, is drawn in the pane: PNG, JPEG, GIF, WebP and SVG, from GitHub's signed hosts, its
+   camo proxy, another https host a read paired, or GitLab. An SVG is drawn only when `safeSvg` (`shared/images.ts`)
+   passes it: drawing elements only, no event attribute, script, foreign content, DOCTYPE or entity, and every
+   reference inside the file or an inline raster; it travels as a data URL like any other image and no token reaches
+   the client. A badge (at most `BADGE_MAX_H` pixels tall, read from the bytes by `dataImageSize`) sits inline at the
+   text's height (`InlinePicture`, `client/text-image.tsx`), inside its link when it has one; a bigger image keeps
+   invariant 443's fitting. An HTML `<a>` around an image stays its link (`bodyMarkdown`: `[![alt](src)](href)`), and
+   pairing skips images inside HTML comments and reads an `<img>`'s `&amp;` as GitHub's canonical address. An image the
+   daemon can't read is its alt text, a link to where it lives or the link it sat in, never an image glyph, which reads
+   in the pane as a broken image; outside the pane agent text keeps its chip (invariant 185). 2026-12-15, the
+   developer: "also images in comments are still not loading": a bot's summary drew its linked "Fix with …" button as
+   an image glyph and its alt (the `<a>` was dropped), and an inline comment's severity badge, an SVG, was refused as
+   "not an image". Guarded by `tests/comment-images.test.ts`.
 
 ## Bugs
 

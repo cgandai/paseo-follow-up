@@ -7,7 +7,7 @@ import { inkOn, isLight, withAlpha, type Colors } from "./theme";
 import { ImageCommentsContext, ImageViewer, refocus, useImageViewer, type ViewedImage } from "./image-viewer";
 import { coverRect } from "../shared/image-fit";
 import { attachmentImageRpc } from "../shared/contracts";
-import { attachmentImagePath } from "../shared/images";
+import { attachmentImagePath, dataImageSize } from "../shared/images";
 
 /**
  * An image in agent text (`an-image-in-text-is-never-its-link`, docs/client.md#images-in-agent-text): the
@@ -32,6 +32,41 @@ import { attachmentImagePath } from "../shared/images";
  * column at its own shape instead of a small thumbnail. An image it couldn't read stays the link chip.
  */
 export const PrImagesContext = createContext<Record<string, string> | null>(null);
+
+/**
+ * Invariant 490 (`every-comment-image-renders`): a small image in the pane (a review bot's severity badge, a "Fix
+ * with …" button) is a badge, drawn inline at the text's height inside its link, never on a line of its own. Small is
+ * at most BADGE_MAX_H pixels tall, read from the bytes the daemon sent (`dataImageSize`), so it never waits on a decode.
+ */
+export const BADGE_MAX_H = 48;
+/** A badge is drawn at most this tall, the body text's line. */
+export const BADGE_H = 20;
+export type PrPicture = { data: string; width: number; height: number; badge: boolean };
+/** What the pane holds for an image source as written (or the data URL the description already carries), or null. */
+export function prPicture(shown: Record<string, string> | null, src: string): PrPicture | null {
+  if (!shown) return null;
+  const s = src.trim();
+  const data = s.startsWith("data:image/") ? s : shown[s];
+  if (!data || !DATA_IMAGE.test(data)) return null;
+  const size = dataImageSize(data);
+  return size ? { data, ...size, badge: size.height <= BADGE_MAX_H } : { data, width: 0, height: 0, badge: false };
+}
+/** Whether a source draws as a badge in the pane (inline), so a paragraph keeps it among its words. */
+export const isBadge = (shown: Record<string, string> | null, src: string | undefined) => !!src && !!prPicture(shown, src)?.badge;
+
+/**
+ * A badge inline in its text: at most BADGE_H (or the line) tall at its own shape, never past its own pixels. It is
+ * part of whatever holds it (a link opens the link; its alt names it for a reader). One that doesn't draw (the phone
+ * app has no SVG decoder) becomes its alt text in place.
+ */
+export function InlinePicture({ picture, alt, lineHeight }: { picture: PrPicture; alt: string; lineHeight?: number }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return <>{alt}</>;
+  const height = Math.max(1, Math.min(picture.height || BADGE_H, BADGE_H, lineHeight ?? BADGE_H));
+  const width = picture.width && picture.height ? Math.round(height * picture.width / picture.height) : height * 4;
+  return <Image source={{ uri: picture.data }} accessibilityLabel={alt} accessibilityIgnoresInvertColors onError={() => setFailed(true)} resizeMode="contain"
+    style={{ width, height, ...(Platform.OS === "web" ? { display: "inline-flex", verticalAlign: "middle", marginVertical: -2 } as object : null) }} />;
+}
 /** A fitted image is at most this tall; its width follows its shape, within the column and its own pixels. */
 export const FIT_MAX_H = 480;
 /** A fitted image's size: within the column, its own width and FIT_MAX_H, at its own shape. */
@@ -41,7 +76,7 @@ export function fitSize(column: number, natural: { width: number; height: number
   return { width, height: Math.max(1, Math.round(width / aspect)) };
 }
 
-const DATA_IMAGE = /^data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
+const DATA_IMAGE = /^data:image\/(?:png|jpeg|gif|webp|svg\+xml);base64,[A-Za-z0-9+/]+={0,2}$/;
 export type ImageSource = { kind: "attachment" | "data" | "remote" | "other"; src: string };
 export function imageSource(src: string): ImageSource {
   const s = src.trim();
@@ -95,6 +130,9 @@ export function ImageChip({ alt, src, colors: c, linkColor, open, style }: { alt
   const label = chipLabel(alt);
   const source = imageSource(src);
   const remote = source.kind === "remote" && !!open;
+  // In the PR pane an image the daemon couldn't read is its alt text, a link to where it lives (invariant 490): no
+  // image glyph, which reads as a broken image there.
+  const pane = useContext(PrImagesContext) !== null;
   const ink = remote ? (linkColor ?? c?.foreground) : c?.foregroundMuted;
   const glyph = (name: string) => <Icon name={name} size={12} color={ink ?? "#888888"} />;
   // Light themes: an 8% tint keeps the muted words at AA (a 14% one measured 4.0:1); dark keeps 14%.
@@ -104,7 +142,7 @@ export function ImageChip({ alt, src, colors: c, linkColor, open, style }: { alt
     return <Text accessibilityRole="link" accessibilityLabel={`Open image: ${label}`} accessibilityHint="Opens in your browser"
       {...(Platform.OS === "web" ? { href: source.src, hrefAttrs: { target: "_blank", rel: "noopener noreferrer" }, title: "Open the image in your browser" } : {})}
       onPress={(e: { preventDefault?: () => void; stopPropagation?: () => void }) => { e?.preventDefault?.(); e?.stopPropagation?.(); open!(source.src); }}
-      style={look}>{glyph("Image")}{` ${label} `}{glyph("ExternalLink")}</Text>;
+      style={look}>{pane ? null : glyph("Image")}{pane ? `${label} ` : ` ${label} `}{glyph("ExternalLink")}</Text>;
   }
   const reason = chipReason(source);
   return <Text accessibilityLabel={`${label === "Image" ? "Image" : `Image: ${label}`}. ${reason}`} {...(Platform.OS === "web" ? { title: reason } : {})} style={look}>{glyph("Image")}{` ${label}`}</Text>;
