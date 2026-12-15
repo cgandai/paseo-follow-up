@@ -652,7 +652,7 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
       {readChip && <ReadPill c={c} label={`Mark read: ${titleText}`} onPress={() => onChip!(s, readChip)} />}
     </View>{detail?.meta && <View style={{ paddingRight: 40 }}><MetaLine d={detail} chips={[]} c={c} touch={false} dim={older} /></View>}
       {!!why && <View style={{ paddingRight: 40 }}><PriorityLine reason={why.reason} source={why.source} c={c} /></View>}
-      {!why && s.quotaHint && <View style={{ paddingRight: 40 }}><QuotaHintLine hint={s.quotaHint} c={c} lines={1} /></View>}
+      {!why && s.quotaHint && <View style={{ paddingRight: 40 }}><QuotaHintLine hint={s.quotaHint} c={c} lines={2} /></View>}
       {chips && !readChip && <ChipLine s={s} theme={theme} layout="wide" onChip={onChip!} anchor={anchor} top={4} above={16 + (detail?.meta ? 17 : 0)} hover={!touch} />}</View>}
     {!touch && !dense && showTime && <RowTime s={s} c={c} size={12} top={chips ? 7 : 0} />}
   </Pressable>;

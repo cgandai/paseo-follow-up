@@ -11542,7 +11542,9 @@ async function quotaWaitShots({ shoot: shootAny, call, home }) {
   for (const [name, vp, theme] of [["qw-home-1440-light", { ...DESKTOP, height: 1000 }, "light"], ["qw-home-1440-dark", { ...DESKTOP, height: 1000 }, "dark"], ["qw-home-2560-light", { width: 2560, height: 1300 }, "light"], ["qw-phone-390-dark", PHONE, "dark"], ["qw-phone-390-light", PHONE, "light"]]) {
     await shoot(name, vp, theme, async page => {
       await openHome(page); await page.setViewportSize(vp);
-      await (await homeRow(page, "acme-loyalty")).waitFor(); await (await homeRow(page, "acme-wishlist")).waitFor();
+      await (await homeRow(page, "acme-loyalty")).waitFor(); const last = await homeRow(page, "acme-wishlist"); await last.waitFor();
+      // The rows sit under Waiting on others, below the fold: bring both into view.
+      await last.evaluate(el => el.scrollIntoView({ block: "center" })); await page.waitForTimeout(400);
       if (vp.width > 500) await park(page, vp); else await page.waitForTimeout(600);
       await check(page, name);
     });
