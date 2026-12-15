@@ -17,6 +17,6 @@
    that grows (`flex: 1`) is the part that gives up height, the bar never shrinks, so the bar can't spill over the next
    line and lose Done's taps (Report an issue on a phone). The field never goes below its own minHeight and its column
    never below the field plus the measured bar (`useColumnMin`, heights only), so a parent too short for both grows
-   and scrolls instead of drawing the field under the bar (Report an issue's body is a `minHeight`, steady until then). 2026-12-15, the developer (Q281 = A, Q280: "Always local"): Follow-up's
+   and scrolls instead of drawing the field under the bar (Report an issue's body is a `minHeight`, steady until then). A box's words always keep their room (`ask-keeps-room-for-its-words`): on a phone Home's ask sits beside five icon buttons, so it is the field alone until it's in use (focus anywhere in it, words, images or its recording), and then it takes the row with its mic and Add image (`SearchField` `onWide`). 2026-12-15, the developer (Q281 = A, Q280: "Always local"): Follow-up's
    text boxes dictate through the dictation plugin's engine. Guarded by `tests/dictation-engine.test.ts` and
    `tests/dictation-boxes.test.ts`.
