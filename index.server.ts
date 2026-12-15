@@ -16,6 +16,7 @@ import { AgentApprovals } from "./server/approvals";
 import { rpcBridge as makeRpcBridge } from "./server/rpc-bridge";
 import { realpathNearest } from "./server/write-through";
 import { pluginCaller } from "./server/call-plugin/index";
+import { EngineLink, engineSocketPath, relayDictation } from "./server/dictation-engine";
 import { parseAlertId } from "./shared/alerts";
 import { WriteHealth } from "./server/write-behind";
 import { actorBy, actorOf, type Actor } from "./shared/actor";
@@ -1108,6 +1109,11 @@ export default function contribute(server: PluginServerContext) {
   handle(rpc.agentCommandsRpc, ({ agentId, fresh }) => agentCommands.answer(agentId, { fresh }));
   // Other plugins' asks (docs/needs-you.md#other-plugins): another plugin's server replaces its set; the row's button and
   // alert_action run its action; agents read every live item.
+  // Dictation in Follow-up's boxes through the paseo-dictation plugin's local engine (invariant 482): the app records,
+  // the worker relays each part to that plugin's socket. No mic unless the check says "ok".
+  const engineLink = new EngineLink(engineSocketPath(paseoHome));
+  handle(rpc.dictationCheckRpc, ({}) => engineLink.check());
+  handle(rpc.dictationRpc, input => relayDictation(engineLink, input));
   handle(rpc.attentionSetRpc, async input => { await requireReady(); return alerts.set(input); });
   handle(rpc.alertsRpc, async () => { await requireReady(); return alerts.list(); });
   handle(rpc.alertActRpc, async ({ id }) => {
@@ -3509,6 +3515,7 @@ export default function contribute(server: PluginServerContext) {
     // One deadline for every wait (worker-stop-never-waits-on-a-stuck-pass, server/teardown.ts): start-up and the work
     // in flight may be stuck on a daemon or CLI that never answers. Work that ends inside the deadline is saved; what
     // outlives it can't write, because the store closes before the lock is released.
+    engineLink.close();
     await stopWorker({ prs: prInboxKept ?? undefined, files: [contextRequests, checkWatches, reviewerStore, agentSettings, prWorkflow, queue, prStats, alerts, prInboxFile, githubUsage(), jobRuns()], ready, hooks: hooksStarted ? () => agentHooks.stop() : undefined, actions, closeConnections, engine, store, inbox: inbox.store, unlock: async () => store.releaseLock() });
   })();
   return stop;

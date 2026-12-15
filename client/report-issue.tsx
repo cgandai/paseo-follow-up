@@ -17,6 +17,7 @@ import { Spinner } from "./motion";
 import { tint, type Theme } from "./theme";
 import { createHostSlot } from "./host-slot";
 import { Field } from "./field";
+import { DictatedField } from "./dictation";
 
 /**
  * Report an issue: the small sheet behind Settings → General → Report an issue, ⌘K, /report-issue, the row menu and
@@ -110,7 +111,8 @@ export function ReportSheet({ request, theme, layout, openAgent, onClose }: { re
   };
   const openGithub = async () => { try { const { url } = await link({ kind, text: [words, error ? `Error: ${error}` : ""].filter(Boolean).join("\n\n") }); await openLink(url); onClose(); } catch (e) { setPhase({ kind: "failed", message: errorText(e) }); } };
   const pad = 16;
-  const body = { padding: pad, gap: 12, height: SHEET_BODY(compact) } as const;
+  // Steady at SHEET_BODY; it grows (and the sheet scrolls) only when its content needs more, as while dictating.
+  const body = { padding: pad, gap: 12, minHeight: SHEET_BODY(compact) } as const;
 
   if (phase.kind === "sent") return <SheetFrame compact={compact} footer={<Footer compact={compact} theme={theme}>
       <Button title={tr("app.reportIssue.close")} kind="ghost" theme={theme} compact={compact} grow={compact} onPress={onClose} />
@@ -155,7 +157,7 @@ export function ReportSheet({ request, theme, layout, openAgent, onClose }: { re
         style={{ flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", minHeight: compact ? 44 : 0 }}>
         <Icon name="Plus" size={14} color={c.foregroundMuted} /><Text style={t.meta}>{tr("app.reportIssue.include", { workspace: aboutName })}</Text>
       </Pressable> : null}
-      <Field value={words} onChangeText={setWords} multiline autoFocus={!compact} placeholder={placeholder} placeholderTextColor={c.foregroundMuted} accessibilityLabel={tr("app.reportIssue.describeIt")}
+      <DictatedField theme={theme} compact={compact} value={words} onChangeText={setWords} multiline autoFocus={!compact} placeholder={placeholder} placeholderTextColor={c.foregroundMuted} accessibilityLabel={tr("app.reportIssue.describeIt")}
         style={{ flex: 1, minHeight: 72, borderWidth: 1, borderColor: c.border, borderRadius: 8, backgroundColor: c.surface0, paddingHorizontal: 12, paddingVertical: 10, color: c.foreground, fontSize: compact ? 14 : 13, lineHeight: compact ? 20 : 18, textAlignVertical: "top" }} />
       {phase.kind === "failed" ? <Text accessibilityRole="alert" numberOfLines={3} style={{ color: c.statusDanger, fontSize: 12, lineHeight: 17 }}>{tr("app.reportIssue.notSent", { error: phase.message })}</Text>
         : <View style={{ flexDirection: "row", gap: 8 }}>

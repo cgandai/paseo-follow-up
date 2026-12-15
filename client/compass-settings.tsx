@@ -18,6 +18,7 @@ import {
 import { type PlanView } from "../shared/morning-brief";
 import { NEW_NAME, NEW_OF } from "../shared/new-name";
 import { Field } from "./field";
+import { DictatedField } from "./dictation";
 
 export const compassKey = ["follow-up", "compass"];
 
@@ -357,7 +358,7 @@ function SourceEditor({ view, source, first, busy, onSave, onCancel, onRemove, t
     </View>
     {!ruled && <View style={{ gap: 6 }}>
       <Text style={[t.meta, { color: c.foreground, fontWeight: "600" }]}>How to read this</Text>
-      <Field accessibilityLabel="How to read this source" multiline value={notes} onChangeText={v => setNotes(v.slice(0, COMPASS.sourceInstructions))} placeholder={kind === "doc" ? "Lines under 'This week' are the plan. A line starting with ! is urgent." : "P0 means today, P1 this week. Ignore hiring talk."}
+      <DictatedField theme={theme} compact={compact} accessibilityLabel="How to read this source" multiline value={notes} onChangeText={v => setNotes(v.slice(0, COMPASS.sourceInstructions))} placeholder={kind === "doc" ? "Lines under 'This week' are the plan. A line starting with ! is urgent." : "P0 means today, P1 this week. Ignore hiring talk."}
         placeholderTextColor={c.foregroundMuted} style={{ minHeight: 64, padding: 10, borderRadius: 6, borderWidth: 1, borderColor: c.border, color: c.foreground, fontSize: 13, backgroundColor: c.surface0, textAlignVertical: "top" }} />
       <Text style={t.meta}>{`Your words for the model that reads it. They change how it is read, never what is read. ${notes.length}/${COMPASS.sourceInstructions}`}</Text>
     </View>}
@@ -429,7 +430,7 @@ function ReadingNotes({ value, busy, onSave, theme, compact }: { value: string; 
   useEffect(() => setDraft(value), [value]);
   const dirty = draft.trim() !== value.trim();
   return <SubmitScope enabled={dirty && !busy} onSubmit={() => onSave(draft)} style={{ gap: 6 }}>
-    <Field accessibilityLabel="How to read your sources" multiline value={draft} onChangeText={v => setDraft(v.slice(0, COMPASS.instructions))} placeholder="P0 means today. 'The renewal' is the acme renewal. Customer asks wait for the plan unless they name a date."
+    <DictatedField theme={theme} compact={compact} accessibilityLabel="How to read your sources" multiline value={draft} onChangeText={v => setDraft(v.slice(0, COMPASS.instructions))} placeholder="P0 means today. 'The renewal' is the acme renewal. Customer asks wait for the plan unless they name a date."
       placeholderTextColor={c.foregroundMuted} style={{ minHeight: 72, padding: 10, borderRadius: 6, borderWidth: 1, borderColor: c.border, color: c.foreground, fontSize: 13, backgroundColor: c.surface0, textAlignVertical: "top" }} />
     <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
       <Text style={[t.meta, { flex: 1, minWidth: 180 }]}>{`For every source. ${draft.length}/${COMPASS.instructions}`}</Text>

@@ -2,6 +2,9 @@ import { ownWindowWords } from "../shared/usage-stats";
 import { FloatingSurface } from "./floating-surface";
 import { useKept } from "./kept";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactElement, type ReactNode } from "react";
+import { useHoverWithin } from "./hover-within";
+import { useComposerDictation } from "./dictation";
+import { insertDictated } from "../shared/dictation";
 import { Platform, View, type TextInput } from "react-native";
 import { AttachImageButton, ImageField, useImageAttachments, type ImageAttachments } from "./image-attach";
 import { OVERSEER_ASK_KEY } from "./unsent-images";
@@ -169,7 +172,10 @@ export function QueryField({ theme, value, onChange, placeholder, icon, dense, i
   const c = theme.colors;
   const [focused, setFocused] = useState(false);
   const short = dense && box !== undefined && box < 44;
-  const field = <View style={{ ...(short ? {} : { flex: 1 }), minWidth: 0, flexDirection: "row", alignItems: "center", gap: dense ? 8 : 6, height: short ? box : dense ? 44 : 32, paddingHorizontal: dense ? 12 : 8, borderRadius: dense ? 12 : 6,
+  const field = <View style={{ ...(short ? {} : { flex: 1 }), minWidth: 0, flexDirection: "row", alignItems: "center", gap: dense ? 8 : 6, height: short ? box : dense ? 44 : 32,
+    // Its height holds in a column too (Home's ask sits in ImageField's column, where `flex: 1` is a 0 basis): it drew
+    // as tall as its controls, and with none (a phone's idle ask) it fell to its text, 19 px.
+    minHeight: short ? box : dense ? 44 : 32, paddingHorizontal: dense ? 12 : 8, borderRadius: dense ? 12 : 6,
     borderWidth: 1, borderColor: focused ? withAlpha(c.foreground, 0.35) : c.border, backgroundColor: c.surface1 }}>
     <Icon name={icon as never} size={dense ? 16 : 13} color={c.foregroundMuted} />
     <Field ref={inputRef} onLayout={onLayout} value={value} onLayoutQuery={onLayoutQuery} onChangeText={onChange} placeholder={placeholder} placeholderTextColor={c.foregroundMuted}
@@ -212,9 +218,11 @@ export const searchPlaceholder = (askOn: boolean, dense: boolean): readonly stri
  * focuses it on Home either way (useSlashToFocus).
  */
 /** `onEnter`: the active result, or null when the query is empty (Home then opens its selection). */
-export function SearchField({ theme, omnibox, dense, onEnter, anywhereKey, sidebarView = false }: { theme: Theme; omnibox: Omnibox; dense: boolean; onEnter: (item: OmniboxItem | null) => void; anywhereKey?: string | null;
+export function SearchField({ theme, omnibox, dense, onEnter, anywhereKey, sidebarView = false, onWide }: { theme: Theme; omnibox: Omnibox; dense: boolean; onEnter: (item: OmniboxItem | null) => void; anywhereKey?: string | null;
   /** Follow-up's sidebar view is showing, so the key's first press goes to its filter (the chip's title says both). */
-  sidebarView?: boolean }) {
+  sidebarView?: boolean;
+  /** Phones: the ask is in use and takes the whole row (Home hides the row's icon buttons meanwhile). */
+  onWide?: (wide: boolean) => void }) {
   const { query, setQuery, move, inputRef, askOn } = omnibox;
   const placeholder = searchPlaceholder(askOn, dense);
   // Paseo 0.20: Paseo's badge for the key, which follows a change in Settings → Shortcuts.
@@ -222,10 +230,28 @@ export function SearchField({ theme, omnibox, dense, onEnter, anywhereKey, sideb
   const chip = badge ?? (anywhereKey || "/");
   const chipTitle = badge ? homeSearchChipTitle(ANY_KEY, sidebarView) : anywhereKey ? homeSearchChipTitle(anywhereKey, sidebarView) : "/ focuses the search";
   // The bar stays one line: a paste or drop lands here, and Home draws the thumbnails on their own line under it.
-  if (askOn) return <ImageField model={omnibox.images} theme={theme} compact={dense} row={false} attach="inline" style={{ flex: 1, minWidth: 0 }}><QueryField theme={theme} onLayoutQuery={omnibox.setPhysical} value={query} onChange={setQuery} placeholder={placeholder} icon="Search" dense={dense} inputRef={inputRef} onLayout={omnibox.onSearchLayout} slashHint={chip}
-    trailing={<AttachImageButton model={omnibox.images} theme={theme} compact={dense} label="Add image for the Assistant" />}
+  // Asking the Assistant takes the mic (invariant 482): the words go at the end of the ask; the bar floats under the bar.
+  const queryNow = useRef(query); queryNow.current = query;
+  const mic = useComposerDictation({ theme, compact: dense, onText: said => setQuery(insertDictated(queryNow.current, said, null, 2000).words) });
+  // A phone's row is the field beside five icon buttons, which leave it room for its words and the search icon only:
+  // the mic and Add image there took the words' last 44 px and the field drew no input at all (2026-12-15, Home at
+  // 390). So on a phone the ask is the field alone until it's in use (focus anywhere in it, words, images, or its
+  // recording), and then it takes the whole row with its mic and Add image (`ask-keeps-room-for-its-words`).
+  const [inputFocused, setInputFocused] = useState(false);
+  const within = useHoverWithin(dense);
+  const wide = dense && askOn && (inputFocused || within.focused || !!query || !!omnibox.images.images.length || !!mic.bar);
+  const latestWide = useRef(onWide); latestWide.current = onWide;
+  useEffect(() => { latestWide.current?.(wide); }, [wide]);
+  useEffect(() => () => latestWide.current?.(false), []);
+  const tools = !dense || wide;
+  if (askOn) return <View style={{ flex: 1, minWidth: 0 }} {...within.props}><ImageField model={omnibox.images} theme={theme} compact={dense} row={false} attach="inline" style={{ flex: 1, minWidth: 0 }}><QueryField theme={theme} onLayoutQuery={omnibox.setPhysical} value={query} onChange={setQuery} placeholder={placeholder} icon="Search" dense={dense} inputRef={inputRef} onLayout={omnibox.onSearchLayout} slashHint={chip}
+    trailing={tools ? <>{mic.button}<AttachImageButton model={omnibox.images} theme={theme} compact={dense} label="Add image for the Assistant" /></> : null} onFocusChange={setInputFocused}
     slashTitle={chipTitle}
-    onSubmit={() => { const item = omnibox.enterItem(); if (item || !query.trim()) onEnter(item ?? null); }} onArrow={move} listKeys={!query.trim()} /></ImageField>;
+    onSubmit={() => { const item = omnibox.enterItem(); if (item || !query.trim()) onEnter(item ?? null); }} onArrow={move} listKeys={!query.trim()} /></ImageField>
+    {/* The bar: on a phone in the page's flow, so it pushes what's below down instead of drawing over it; on a desktop
+        it floats under the row on an opaque card (its tint is see-through), over the strip and meters. */}
+    {mic.bar && (dense ? <View style={{ marginTop: 6 }}>{mic.bar}</View>
+      : <View style={{ position: "absolute", top: "100%", left: 0, right: 0, marginTop: 6, zIndex: 50, borderRadius: 8, backgroundColor: theme.colors.surface0 }}>{mic.bar}</View>)}</View>;
   return <QueryField theme={theme} onLayoutQuery={omnibox.setPhysical} value={query} onChange={setQuery} placeholder={placeholder} icon="Search" dense={dense} inputRef={inputRef} onLayout={omnibox.onSearchLayout} slashHint={chip}
     slashTitle={chipTitle}
     onSubmit={() => { const item = omnibox.enterItem(); if (item || !query.trim()) onEnter(item ?? null); }} onArrow={move} listKeys={!query.trim()} />;
