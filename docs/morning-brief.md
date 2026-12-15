@@ -295,12 +295,9 @@ holds it. Existing installs keep their switch.
 
 Since 2.8.0 no screen draws the daily brief and `follow.daily-brief` is gone: the Assistant panel replaced Home's brief
 pane, and `daily_brief` is an alias of `daily_message`. What stays is the day line (`shared/daily-brief.ts`, invariant
-197, `the-brief-is-one-model`), which the daily message draws (`DayLineView`, `client/daily-message.tsx`):
+197, `the-brief-is-one-model`), which the daily message draws (`DayLineView`, `client/daily-message.tsx`). It has no
+headline of its own: the message's headline is its one title (invariant 339, `the-panel-says-each-thing-once`).
 
-- **One headline** about the day (`dayHeadline`). Before the first meeting it says the day's shape ("2 meetings before
-  11:30, then the day is yours.", "A full day: 6 meetings, about 5 hours of them."); once the day has started it counts
-  from now ("In Pricing review until 12:00, then Platform sync at 16:30.", "Free until 16:30, then Platform sync.", "No
-  more meetings today."). It observes and never commands.
 - **The line** (`dayLine`): today's meetings from 08:00 to 19:00 in the brief's zone (wider when a meeting falls
   outside) as solid marks in muted ink, the longest open stretch still ahead as a quiet fill, and now as a thin ink
   rule. No status colour (DESIGN.md: green and amber mean done and needs you). A meeting with no end reads as half an
