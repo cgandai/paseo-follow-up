@@ -5466,7 +5466,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    assistant itself", and "seeing the evidence of the stuff displayed in the morning brief, and having an easy way to
    get to them was really nice too". Guarded by `tests/brief-sources-shown.test.ts` and `tests/native-render.test.ts`.
 
-473. **A subscription ends once** (`a-subscription-ends-once`). Every server feed (the workspaces, Needs you, Home,
+477. **A subscription ends once** (`a-subscription-ends-once`). Every server feed (the workspaces, Needs you, Home,
    Display and PR stats feeds) is served through one helper, `subscription` in `server/subscription.ts`: a synchronous
    handler that returns its cleanup, which Paseo 0.21 calls when the subscriber leaves (getpaseo/paseo#12585), and
    that also runs on the context's `signal` abort, which is all an older host does (it ignores the return value). The

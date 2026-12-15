@@ -4,7 +4,7 @@ import { subscription } from "../server/subscription";
 import { ValueFeed } from "../server/feeds";
 
 /**
- * a-subscription-ends-once (invariant 473): every feed handler returns its cleanup (Paseo 0.21, getpaseo/paseo#12585)
+ * a-subscription-ends-once (invariant 477): every feed handler returns its cleanup (Paseo 0.21, getpaseo/paseo#12585)
  * and also ends on `signal`'s abort, which is all a host before 0.21 does. Either way it ends exactly once.
  */
 const context = () => { const c = new AbortController(); return { c, ctx: { push: async () => {}, signal: c.signal } }; };

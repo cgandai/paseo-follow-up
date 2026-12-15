@@ -2992,7 +2992,7 @@ export default function contribute(server: PluginServerContext) {
   let displayOff: (() => void) | null = null;
   try { if (typeof (displaySettings as { subscribe?: unknown }).subscribe === "function") displayOff = displaySettings.subscribe(() => void displayFeed.changed()); } catch { /* 0.15: polled */ }
   // Straight to the host, never into `handlers` (see handle above). Every feed goes through `subscription`
-  // (server/subscription.ts, invariant 473): a synchronous handler that returns its cleanup, also run on abort for hosts
+  // (server/subscription.ts, invariant 477): a synchronous handler that returns its cleanup, also run on abort for hosts
   // before 0.21, which ignore the return value.
   const serve = <I extends ZodType, E extends ZodType>(contract: PluginSubscriptionContract<I, E>, run: (input: zOutput<I>, push: (event: unknown) => Promise<void>) => Cleanup) => {
     const handler = subscription(run);
