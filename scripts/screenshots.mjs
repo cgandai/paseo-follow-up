@@ -8470,6 +8470,10 @@ async function fakeDictationEngine(paseoHome) {
   log(`dictation-boxes: fake dictation engine on ${path}`);
 }
 
+/** iPhone-like notch and home bar insets, css px. */
+const DB_SAFE = { top: 47, bottom: 34, left: 0, right: 0 };
+/** The phone with the on-screen keyboard up: the box opens at the phone's size, then the visible height drops to this. */
+const DB_KEYBOARD = { tag: "phone-kbd", size: PHONE, keyboard: { width: 390, height: 500 } };
 const DB_SIZES = [["phone", PHONE], ["1440", { width: 1440, height: 900 }], ["1920", { width: 1920, height: 1080 }], ["2560", { width: 2560, height: 1440 }]];
 async function dictationBoxesShots({ shoot, call, seeded, home }) {
   const marks = {};
@@ -8514,14 +8518,47 @@ async function dictationBoxesShots({ shoot, call, seeded, home }) {
     for (const l of [mic, bar(page)]) { const b = await l.boundingBox().catch(() => null); if (b) boxes.push([b.x, b.y, b.width, b.height].map(v => Math.round(v * dpr))); }
     marks[name] = boxes;
   };
+  /**
+   * Phone checks (a phone in the hand): the notch and home-bar insets emulated (DB_SAFE), then nothing to press may
+   * sit under them, and the mic and the bar's buttons are at least 44 px. Problems go in dictation-boxes-checks.json.
+   */
+  const safeArea = async page => {
+    try { const cdp = await page.context().newCDPSession(page); await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: DB_SAFE }); return true; }
+    catch (error) { log(`dictation-boxes: no safe-area emulation (${error.message})`); return false; }
+  };
+  const phoneChecks = async (page, mic, safe) => {
+    const { height } = page.viewportSize(); const found = [];
+    const presses = [mic, ...await bar(page).locator('[role=button], button').filter({ visible: true }).all()];
+    for (const l of presses) {
+      const b = await l.boundingBox().catch(() => null); if (!b) continue;
+      const what = (await l.getAttribute("aria-label").catch(() => null)) ?? (await l.innerText().catch(() => "")).trim() ?? "?";
+      if (Math.min(b.width, b.height) < 44) found.push(`target ${JSON.stringify(what)} is ${Math.round(b.width)}x${Math.round(b.height)} (< 44)`);
+      // Nothing drawn over it: a trial click runs Playwright's hit test without pressing.
+      if (l !== mic && !await l.click({ trial: true, timeout: 3000 }).then(() => true, () => false)) found.push(`target ${JSON.stringify(what)} can't be clicked (something covers it)`);
+    }
+    if (safe) {
+      const top = DB_SAFE.top, bottom = height - DB_SAFE.bottom;
+      const under = await page.evaluate(([top, bottom]) => [...document.querySelectorAll('[role=button], button, input, textarea, [role=textbox], a[href], [role=radio], [role=tab]')]
+        .map(el => ({ el, b: el.getBoundingClientRect() })).filter(({ el, b }) => b.width && b.height && getComputedStyle(el).visibility !== "hidden" && b.bottom > 0 && b.top < innerHeight && (b.top < top || b.bottom > bottom))
+        .map(({ el, b }) => `${(el.getAttribute("aria-label") || el.textContent || el.tagName).trim().slice(0, 40)} @${Math.round(b.top)}-${Math.round(b.bottom)}`), [top, bottom]);
+      for (const u of under) found.push(`under the safe area: ${u}`);
+    } else found.push("safe areas not emulated");
+    return found;
+  };
+  const checks = {};
   const run = async (key, surfaces) => {
     for (const s of surfaces) for (const state of ["live", "failed"]) for (const theme of ["light", "dark"]) {
       const name = `db-${key}-${state === "live" ? "recording" : "failed"}-${s.tag}-${theme}`;
+      const phone = s.size.width < 768;
       await shoot(name, s.size, theme, async page => {
+        const safe = phone && await safeArea(page);
         const field = await s.open(page);
         const mic = await micOf(page, field);
+        // The on-screen keyboard is up while the box has the caret: the visible height shrinks to the keyboard's top.
+        if (s.keyboard) { await page.setViewportSize(s.keyboard); await field.focus().catch(() => undefined); await page.waitForTimeout(300); }
         await record(page, mic, state);
         await mark(page, `follow-up-${name}`, mic);
+        if (phone) checks[`follow-up-${name}`] = await phoneChecks(page, mic, safe);
       }, { noWide: true, scale: s.size.width >= 1920 ? 1 : 2 });
     }
   };
@@ -8585,11 +8622,12 @@ async function dictationBoxesShots({ shoot, call, seeded, home }) {
     await run("question-note", sized(async (page, size) => note(await tab(page, size)), [{ ...PANEL, open: async page => note(await panel(page)) }]));
     // The side panel starts with the Chat section folded; the reply box is in it.
     const reply = async v => {
-      const fold = v.getByRole("button", { name: "Chat", exact: true }).filter({ visible: true });
+      const fold = v.getByRole("button", { name: /^Chat(, .*)?$/ }).filter({ visible: true });
       if (await fold.count() && await fold.first().getAttribute("aria-expanded") === "false") await fold.first().click();
       return vis(v.getByLabel(/^Reply to /));
     };
-    await run("reply-box", sized(async (page, size) => await reply(await tab(page, size)), [{ ...PANEL, open: async page => await reply(await panel(page)) }]));
+    await run("reply-box", sized(async (page, size) => await reply(await tab(page, size)), [{ ...PANEL, open: async page => await reply(await panel(page)) },
+      { ...DB_KEYBOARD, open: async page => await reply(await tab(page, PHONE)) }]));
   }
 
   // ---- more-context's seed (Needs you's states): Catch up's note. ----
@@ -8689,7 +8727,7 @@ async function dictationBoxesShots({ shoot, call, seeded, home }) {
       await vis(page.getByRole("button", { name: /^Dispatch( \(.+\))?$/ })).click(); await dialog(page).waitFor();
       return vis(dialog(page).getByRole("textbox", { name: "Task" }));
     };
-    await run("dispatch", sized(open));
+    await run("dispatch", sized(open, [{ ...DB_KEYBOARD, open: page => open(page, PHONE) }]));
     await run("dispatch-note", sized(async (page, size) => {
       const f = await open(page, size); await f.fill("Add a retry limit to card checkout"); await page.waitForTimeout(300);
       if (size.width < 768) await vis(dialog(page).getByRole("button", { name: /^Start from your words/ })).click();
@@ -8738,7 +8776,7 @@ async function dictationBoxesShots({ shoot, call, seeded, home }) {
   // ---- the default seed, with question-block (Billing retries): Report an issue from the panel's ⋯. ----
   if (only.includes("question-block")) {
     const billing = WORKSPACES.find(w => w.key === "billing");
-    await run("report-issue", sized(async (page, size) => {
+    const reportBox = async (page, size) => {
       await openChat(page, "Billing retries", billing.prompt);
       await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
       await page.getByRole("button", { name: "More actions for this workspace" }).first().click();
@@ -8746,7 +8784,8 @@ async function dictationBoxesShots({ shoot, call, seeded, home }) {
       await page.getByText("About Billing retries", { exact: true }).last().waitFor();
       if (size.width !== 1440) await page.setViewportSize(size);
       return page.getByLabel("Describe it").filter({ visible: true }).last();
-    }));
+    };
+    await run("report-issue", sized(reportBox, [{ ...DB_KEYBOARD, open: page => reportBox(page, PHONE) }]));
   }
 
   // ---- compass-readers' seed: Compass's reading notes (Settings → Compass). ----
@@ -8763,6 +8802,9 @@ async function dictationBoxesShots({ shoot, call, seeded, home }) {
   const file = join(out, "dictation-boxes.json");
   const before = existsSync(file) ? JSON.parse(await fs.readFile(file, "utf8")) : {};
   await fs.writeFile(file, JSON.stringify({ ...before, ...marks }, null, 1));
+  const checkFile = join(out, "dictation-boxes-checks.json");
+  const had = existsSync(checkFile) ? JSON.parse(await fs.readFile(checkFile, "utf8")) : {};
+  await fs.writeFile(checkFile, JSON.stringify({ ...had, ...checks }, null, 1));
 }
 
 /**
