@@ -53,7 +53,7 @@ test("a call runs the RPC handler with the daemon's agent id, re-checks the role
   });
   for (const tool of tools) assert.match(tool.name, new RegExp(`^${PREFIX}[a-z_]+$`));
   const status = tools.find(t => t.name === "follow_workspace_status")!;
-  const context = { agent: { id: "agent-1", workspaceId: "wks_1", parentAgentId: null, provider: "claude", cwd: "/w", title: null, ...withMetadata }, paseo: {} as never, signal: new AbortController().signal };
+  const context = { agent: { id: "agent-1", workspaceId: "wks_1", parentAgentId: null, provider: "claude", cwd: "/w", title: null, background: false, ...withMetadata }, paseo: {} as never, notifications: {} as never, signal: new AbortController().signal };
   const result = await status.execute({ agentId: "spoofed" } as never, context);
   assert.equal(result.isError, true, "unknown arguments are rejected, so an agentId can't be smuggled in");
   const ok = await status.execute({}, context);
