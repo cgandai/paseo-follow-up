@@ -620,6 +620,17 @@ export const toneInk = (c: Colors, t: Tone) => t === "danger" ? c.statusDanger :
 /** Amber text on a light page needs a darker ink to read (DESIGN.md's readable rule). */
 export const warnInk = (c: Colors) => isLight(c) ? "#a15c00" : c.statusWarning;
 
+/**
+ * Rerun failed checks on the Pull requests page (invariant 476): one click beside the pane head's "N checks failed",
+ * the page's own pr_batch action and the same server path as every surface's. Null when the rule refuses it.
+ */
+export function PaneRerun({ theme, compact, row, outcome, act }: { theme: Theme; compact: boolean; row: Row; outcome: { action: string; phase: string } | undefined; act: (action: "rerun_checks", keys: string[]) => void }) {
+  if (refuseWhy("rerun_checks", row) !== null) return null;
+  const mine = outcome?.action === "rerun_checks" ? outcome.phase : null;
+  return <SmallButton theme={theme} compact={compact} title={mine === "running" ? RERUN_RUNNING : mine === "done" ? RERUN_DONE : RERUN_LABEL}
+    icon={mine === "done" ? "Check" : "RotateCcw"} spinning={mine === "running"} disabled={mine === "running" || mine === "done"} onPress={() => act("rerun_checks", [row.key])} />;
+}
+
 export function SmallButton({ theme, compact, title, onPress, kind = "secondary", icon, spinning, disabled }: { theme: Theme; compact: boolean; title: string; onPress: () => void; kind?: "primary" | "secondary"; icon?: string; spinning?: boolean; disabled?: boolean }) {
   const c = theme.colors;
   const primary = kind === "primary";
@@ -731,13 +742,6 @@ function ChecksFacts({ ctx, row, detail, compact }: { ctx: FactsCtx; row: Row; d
       <Text style={[t.meta, { flex: 1, minWidth: 140, color: c.foreground }]}>{check}<Text style={{ color: c.foregroundMuted }}> · optional</Text></Text>
       <AddCheckToRepairs workspaceId={p.workspace!} prKey={row.key} prRef={refOf(p.repo, p.number)} check={check} added={p.optionalChecks!.added.includes(check)} theme={theme} compact={compact} />
     </View>)}
-    {/* Rerun failed checks (invariant 473): the page's own pr_batch action, the same server path as every surface's. */}
-    {!ctx.readOnly && refuseWhy("rerun_checks", row) === null && <View style={{ alignSelf: "flex-start" }}>
-      <SmallButton theme={theme} compact={compact} title={ctx.outcomes[row.key]?.action === "rerun_checks" ? ctx.outcomes[row.key]!.phase === "running" ? RERUN_RUNNING : ctx.outcomes[row.key]!.phase === "done" ? RERUN_DONE : RERUN_LABEL : RERUN_LABEL}
-        icon={ctx.outcomes[row.key]?.action === "rerun_checks" && ctx.outcomes[row.key]!.phase === "done" ? "Check" : "RotateCcw"}
-        spinning={ctx.outcomes[row.key]?.action === "rerun_checks" && ctx.outcomes[row.key]!.phase === "running"}
-        disabled={ctx.outcomes[row.key]?.action === "rerun_checks" && ctx.outcomes[row.key]!.phase !== "failed"} onPress={() => ctx.act("rerun_checks", [row.key])} />
-    </View>}
     {all && listed && <View accessibilityLabel="Every check" style={{ gap: 2 }}>
       {paged.shown.map((k, i) => <Pressable key={`${k.name}-${(paged.info?.from ?? 0) + i}`} accessibilityRole={k.url ? "link" : undefined} disabled={!k.url} onPress={() => k.url && ctx.openLink(k.url)}
         accessibilityLabel={`${k.name}, ${k.state}`}

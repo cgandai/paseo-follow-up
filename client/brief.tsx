@@ -453,7 +453,7 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
   const detail = useWorkspace(undefined, row.workspaceId ?? "", { enabled: !!sheet });
   useDetailGate(detail.failure, !!sheet, () => setSheet(null));
   const browser = useQuery({ queryKey: browserKey, queryFn: () => browserRead({}), enabled: !!sheet, staleTime: 0, refetchOnMount: "always" });
-  // Rerun failed checks (invariant 473): a card about a tracked PR whose checks fail offers it beside its moves, read
+  // Rerun failed checks (invariant 476): a card about a tracked PR whose checks fail offers it beside its moves, read
   // from the PR's live state, so it leaves the card the moment the checks pass (nothing is stored on the brief).
   // A card that names no PR ("1 repair ready") speaks for the workspace's only open PR with failing checks, if one.
   const rerunKey = b.factsPr ?? b.moves.find(m => m.prKey)?.prKey ?? null;

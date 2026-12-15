@@ -1511,7 +1511,7 @@ export default function contribute(server: PluginServerContext) {
     if (reviewers && remember) await reviewerStore.save(repoOfKey(prKey), reviewers);
     const result = await actions.requestReviewers(workspaceId, prKey, reviewers?.map(r => r.login)); void engine.nudge(workspaceId); return result;
   });
-  // Rerun failed checks (invariant 473): the one server path, from the tracked PR's stored snapshot.
+  // Rerun failed checks (invariant 476): the one server path, from the tracked PR's stored snapshot.
   handle(rpc.rerunChecksRpc, async ({ workspaceId, prKey }) => {
     await githubFirst("Rerunning checks", repoOfKey(prKey)); await requireReady();
     const result = await actions.rerunChecks(await actions.rerunTarget(workspaceId, prKey));
@@ -1634,7 +1634,7 @@ export default function contribute(server: PluginServerContext) {
       const failed = p?.snapshot?.state === "OPEN" ? (p.snapshot.otherFailedChecks ?? []).slice(0, 50) : [];
       return failed.length ? { failed, added: (p!.repairChecks ?? []).filter(c => failed.includes(c)) } : null;
     },
-    // Rerun failed checks (invariant 473): the page's row, pane, batch bar and pr_batch reach the same action.
+    // Rerun failed checks (invariant 476): the page's row, pane, batch bar and pr_batch reach the same action.
     rerunChecks: t => actions.rerunChecks(t),
     sendFix: async workspaceId => {
       await requireReady();

@@ -838,7 +838,7 @@ export function refuseWhy(action: BatchKind, r: Row, picked?: readonly string[])
       if (!p.workspace) return "not in a workspace";
       return p.repair ? null : "no fix queued";
     case "rerun_checks":
-      // One rule for every surface (invariant 473): anyone's PR, given write access to its repository.
+      // One rule for every surface (invariant 476): anyone's PR, given write access to its repository.
       return rerunBlock({ repo: p.repo, state: p.state, failed: p.checks.failed, head: p.headSha, canWrite: p.canMerge });
     case "remove_reviewers":
       if (!r.mine) return theirs;

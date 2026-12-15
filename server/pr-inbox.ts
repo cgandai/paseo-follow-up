@@ -283,7 +283,7 @@ export type PrInboxDeps = {
    * which of them the developer already added, read from the stored workspace at every view.
    */
   optionalChecks?: (workspace: string, key: string) => { failed: string[]; added: string[] } | null | Promise<{ failed: string[]; added: string[] } | null>;
-  /** Rerun failed checks (invariant 473): `PrActions.rerunChecks`, the one path every surface reaches. */
+  /** Rerun failed checks (invariant 476): `PrActions.rerunChecks`, the one path every surface reaches. */
   rerunChecks?: (t: RerunTarget) => Promise<{ state: "submitted" | "failed" | "uncertain"; result: string }>;
   /**
    * What agents do with a repository's review comments (Settings → Pull requests → Shipping PRs, invariant 245): an
