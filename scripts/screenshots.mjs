@@ -18605,7 +18605,7 @@ try {
       await call("follow.set-onboarding", { action: "restart" });
       await call("follow.set-onboarding", { action: "step", step: "sidebar" });
       await openHome(page, { keepDialogs: true });
-      if (vp.width < 768) await page.setViewportSize(vp);
+      if (vp.width !== DESKTOP.width) await page.setViewportSize(vp);
       await page.getByRole("progressbar").first().waitFor();
       await page.getByText("In your sidebar", { exact: true }).filter({ visible: true }).first().waitFor();
     };
