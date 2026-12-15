@@ -16,7 +16,11 @@ import { fileURLToPath } from "node:url";
 
 export const DIR = fileURLToPath(new URL("../invariants/", import.meta.url));
 export const INDEX = "INDEX.md";
-export const FILE_NAME = /^(\d+)-([a-z0-9]+(?:-[a-z0-9]+)*)\.md$/;
+// `<number>-<slug>.md`; a PR's second and later invariants are `<PR>.2-<slug>.md`, `<PR>.3-...`.
+export const FILE_NAME = /^(\d+(?:\.(?:[2-9]|[1-9]\d+))?)-([a-z0-9]+(?:-[a-z0-9]+)*)\.md$/;
+const LEAD = /^(\d+(?:\.\d+)?)\. \*\*/;
+/** Sorts "99" < "100" < "852" < "852.2" < "852.10" < "1000". */
+export const byId = (a, b) => { const [x, y] = [a, b].map(i => String(i.id).split(".").map(Number)); return x[0] - y[0] || (x[1] ?? 1) - (y[1] ?? 1); };
 
 /** The numbered items of a markdown list such as AGENTS.md's old "## Invariants" section: each runs to the next item. */
 export function parseItems(markdown) {
@@ -30,7 +34,7 @@ export function parseItems(markdown) {
   const items = [];
   let current = null;
   for (const line of text.split("\n")) {
-    const m = /^(\d+)\. /.exec(line);
+    const m = /^(\d+)\. /.exec(line) ?? /^(\d+\.\d+)\. \*\*/.exec(line);
     if (m) {
       current = { number: Number(m[1]), lines: [line] };
       items.push(current);
@@ -39,23 +43,23 @@ export function parseItems(markdown) {
   }
   return items.map(({ number, lines }) => {
     const body = lines.join("\n").replace(/\s+$/, "") + "\n";
-    return { number, title: titleOf(body), slug: slugOf(body), body };
+    return { id: String(number), number, title: titleOf(body), slug: slugOf(body), body };
   });
 }
 
 export function titleOf(body) {
-  const m = /^\d+\. \*\*(.+?)\*\*/.exec(body);
-  return m ? m[1].replace(/[.:]$/, "") : body.split("\n")[0].replace(/^\d+\. /, "").slice(0, 80);
+  const m = /^\d+(?:\.\d+)?\. \*\*(.+?)\*\*/.exec(body);
+  return m ? m[1].replace(/[.:]$/, "") : body.split("\n")[0].replace(/^\d+(?:\.\d+)?\. /, "").slice(0, 80);
 }
 
 /** The invariant's own slug when it names one (`(\`a-slug\`)` after the title), else one made from the title. */
 export function slugOf(body) {
-  const named = /^\d+\. \*\*.+?\*\*\s*\(`([a-z0-9]+(?:-[a-z0-9]+)*)`/.exec(body);
+  const named = /^\d+(?:\.\d+)?\. \*\*.+?\*\*\s*\(`([a-z0-9]+(?:-[a-z0-9]+)*)`/.exec(body);
   if (named) return named[1];
   return titleOf(body).toLowerCase().replace(/`/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").split("-").slice(0, 8).join("-") || "invariant";
 }
 
-export const fileName = item => `${String(item.number).padStart(3, "0")}-${item.slug}.md`;
+export const fileName = item => `${String(item.id ?? item.number).padStart(3, "0")}-${item.slug}.md`;
 
 /** Every invariant file, sorted by number. */
 export function readInvariants(dir = DIR) {
@@ -63,8 +67,9 @@ export function readInvariants(dir = DIR) {
   return readdirSync(dir).filter(f => f !== INDEX && f !== "README.md" && f.endsWith(".md")).map(file => {
     const body = readFileSync(join(dir, file), "utf8");
     const m = FILE_NAME.exec(file);
-    return { file, number: m ? Number(m[1]) : NaN, slug: m?.[2] ?? "", title: titleOf(body), body };
-  }).sort((a, b) => a.number - b.number || a.file.localeCompare(b.file));
+    const id = m ? String(Number(m[1].split(".")[0])) + (m[1].includes(".") ? "." + m[1].split(".")[1] : "") : "";
+    return { file, id, number: m ? Number(m[1]) : NaN, slug: m?.[2] ?? "", title: titleOf(body), body };
+  }).sort((a, b) => byId(a, b) || a.file.localeCompare(b.file));
 }
 
 /** What's wrong with the folder: misnamed files, a body whose number isn't its file's, a number used twice. */
@@ -72,18 +77,19 @@ export function problems(items = readInvariants()) {
   const out = [];
   const seen = new Map();
   for (const it of items) {
-    if (!FILE_NAME.test(it.file)) { out.push(`${it.file}: name it <number>-<slug>.md (lowercase, dashes)`); continue; }
-    const lead = /^(\d+)\. \*\*/.exec(it.body);
-    if (!lead) out.push(`${it.file}: start with "${it.number}. **Title.**"`);
-    else if (Number(lead[1]) !== it.number) out.push(`${it.file}: the text says ${lead[1]}, the file name ${it.number}`);
-    if (seen.has(it.number)) out.push(`${it.file}: number ${it.number} is taken by ${seen.get(it.number)}; use your PR's number`);
-    else seen.set(it.number, it.file);
+    if (!FILE_NAME.test(it.file)) { out.push(`${it.file}: name it <number>-<slug>.md, or <PR>.2-<slug>.md for a PR's second (lowercase, dashes)`); continue; }
+    const lead = LEAD.exec(it.body);
+    if (!lead) out.push(`${it.file}: start with "${it.id}. **Title.**"`);
+    else if (lead[1] !== it.id) out.push(`${it.file}: the text says ${lead[1]}, the file name ${it.id}`);
+    if (seen.has(it.id)) out.push(`${it.file}: number ${it.id} is taken by ${seen.get(it.id)}; use your PR's number (then <PR>.2, <PR>.3)`);
+    else seen.set(it.id, it.file);
   }
   return out;
 }
 
 export function renderIndex(items = readInvariants()) {
-  const rows = items.map(it => `${it.number}. [${it.title}](${it.file})`);
+  // A bullet per invariant, not an ordered list: Markdown renumbers one from its first item, and the numbers have gaps.
+  const rows = items.map(it => `- **${it.id}** [${it.title}](${it.file})`);
   return `<!-- Generated by scripts/invariants.mjs from the files in this folder; not committed. -->\n# Invariants\n\n${rows.join("\n")}\n`;
 }
 
@@ -99,7 +105,7 @@ export function writeItems(items, dir = DIR) {
   const existing = readInvariants(dir);
   const written = [];
   for (const item of items) {
-    for (const old of existing.filter(e => e.number === item.number && e.file !== fileName(item))) rmSync(join(dir, old.file));
+    for (const old of existing.filter(e => e.id === String(item.id ?? item.number) && e.file !== fileName(item))) rmSync(join(dir, old.file));
     writeFileSync(join(dir, fileName(item)), item.body);
     written.push(fileName(item));
   }
@@ -111,8 +117,8 @@ const show = (rev, path) => { try { return git("show", `${rev}:${path}`); } catc
 
 /** The invariants the branch added or changed in the old AGENTS.md list since it left main. */
 export function rescued(mine, base) {
-  const before = new Map(parseItems(base).map(i => [i.number, i.body]));
-  return parseItems(mine).filter(i => before.get(i.number) !== i.body);
+  const before = new Map(parseItems(base).map(i => [i.id, i.body]));
+  return parseItems(mine).filter(i => before.get(i.id) !== i.body);
 }
 
 const isMain = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];

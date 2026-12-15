@@ -140,10 +140,13 @@ generated (`node scripts/invariants.mjs`, also run by `npm install`) and not com
 invariant your change goes near before you start, and refer to an invariant by its number or slug as before
 ("invariant 122", `setup-does-it-in-place`).
 
+To find the invariants for your area, grep them: `grep -ril "<area word>" invariants/` (this works in any checkout,
+even before `npm install` has written the index).
+
 - **Adding one:** its number is your PR's number (open the draft PR first, then name the file). GitHub never hands out
-  a number twice, so nobody else can claim it. A second new invariant in the same PR takes the number of an issue you
-  open for it. The file starts `<number>. **Title.** (\`slug\`)` with the slug of its file name, then the rule, the
-  date and words that asked for it, and the tests that guard it, as the others do.
+  a number twice, so nobody else can claim it. A second and third new invariant in the same PR are `<PR>.2` and
+  `<PR>.3` (`852.2-another-rule.md`). The file starts ``<number>. **Title.** (`slug`)`` with the slug of its file
+  name, then the rule, the date and words that asked for it, and the tests that guard it, as the others do.
 - **Changing one:** edit its file. Retiring one deletes its file; its number is never reused.
 - **Checks:** `tests/invariants.test.ts` fails on a misnamed file, a body whose number isn't its file's, a number used
   twice, or a numbered invariant written back into this file (`node scripts/invariants.mjs --check` runs the same).
