@@ -67,6 +67,7 @@ const EXEMPT: [string, RegExp, string][] = [
   ["prs.tsx", /\bg\.words\b/, "a PR status glyph's words, Follow-up's own (shared/pr-inbox.ts statusGlyphs: \"Checks failed: lint\")"],
   ["pr-detail.tsx", /\bg\.words\b/, "a PR status glyph's words, Follow-up's own (shared/pr-inbox.ts statusGlyphs: \"Checks failed: lint\", the pane's Status fact)"],
   ["activity.tsx", /\bb\.hold\.words\b/, "a GitHub hold's reason, Follow-up's own (shared/github-usage.ts: \"GitHub's limit is used up\")"],
+  ["new.tsx", /^\{o\.label\}$/, "a Dispatch Host chip's name, the host's label from Paseo's registry (invariant 505), never agent text"],
   ["kit.tsx", /^\{o\.label\}$/, "a Segmented option's label, Follow-up's own copy (Description, Conversation, List, Stats)"],
   ["view-r.tsx", /\bd\.words\b/, "a dock tile's state, Follow-up's own counts (sectionSummary: \"1 to fix\", \"in review\")"],
 ];
