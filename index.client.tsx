@@ -232,11 +232,22 @@ export default function contribute(host: PluginClientContext) {
   const phoneWidth = () => Dimensions.get("window").width < 768;
   // Its real chat; on a desktop with the panel beside. A phone opens the chat full screen, the panel one tap away on
   // the header's Follow-up button (above).
+  // The chat opens first, in the main pane; the panel goes beside it in the background once the chat's tab is there
+  // (opened first, the side pane took focus and the chat landed in it). A phone keeps the chat alone.
   const openAssistantChat = (): boolean => {
     const status = sources.extras.overseer();
-    if (!status?.agentId || !status.workspaceId || !openAssistantPanel(status.workspaceId, true)) return false;
-    if (!phoneWidth() && !openAssistantPanel(status.workspaceId)) return false;
+    const workspaceId = status?.workspaceId;
+    if (!status?.agentId || !workspaceId || !openAssistantPanel(workspaceId, true)) return false;
     client.openScreen({ screenId: OVERVIEW, params: { next: newOneShot(), open: status.agentId } });
+    if (!phoneWidth()) {
+      const layout = layoutOf(workspaceId) as unknown as { get(): { tabs: readonly { panelId: string }[] }; subscribe?(f: () => void): () => void };
+      const chatThere = () => layout.get().tabs.some(t => !t.panelId.endsWith(ASSISTANT_PANEL) && !t.panelId.includes("launcher"));
+      let done = false;
+      const place = () => { if (done) return; done = true; off?.(); clearTimeout(timer); try { (layoutOf(workspaceId) as unknown as { open(t: { panelId: string }, o: object): unknown }).open({ panelId: ASSISTANT_PANEL }, { placement: { type: "beside" }, intent: "background" }); } catch { /* not known yet */ } };
+      const off = layout.subscribe?.(() => { if (chatThere()) place(); });
+      const timer = setTimeout(place, 4000);
+      if (chatThere()) place();
+    }
     return true;
   };
   const openOverseer = () => {

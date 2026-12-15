@@ -102,7 +102,8 @@ test("the sidebar's Assistant row and the chat card open the real chat with the 
   assert.match(open, /if \(openAssistantChat\(\)\) return;/, "the real chat with the panel beside where Paseo can");
   assert.match(open, /params: \{ view: "overseer"/, "else the panel alone, full width");
   assert.match(client, /layout\.open\(\{ panelId: ASSISTANT_PANEL \}, \{ placement: \{ type: phoneWidth\(\) \? "explorer" : "beside" \} \}\)/);
-  assert.match(client, /if \(!phoneWidth\(\) && !openAssistantPanel\(status\.workspaceId\)\) return false;/, "a phone opens the chat full screen");
+  assert.match(client, /if \(!phoneWidth\(\)\) \{/, "a phone opens the chat full screen");
+  assert.match(client, /\{ placement: \{ type: "beside" \}, intent: "background" \}/, "the panel goes beside the chat without taking focus");
   const side = await src("client/assistant-side.tsx");
   assert.match(side, /<OverseerPanel\b[^>]*chat=\{false\}/, "beside the chat: no second conversation");
   assert.match(client, /contributeDayCard\(client, \{ openOverseer \}\)/);
