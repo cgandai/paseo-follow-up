@@ -441,7 +441,7 @@ waiting one, and a waiting one says what moves it ("Check alert emails in stagin
     said when the set of green or failing PRs changed (receipt `hook-state/rollup-<agent>.json`), never for running
     alone. Merges stay with the main agent. These are facts: Coordination tips off changes none of it.
     Providers without the hook don't hear the roll-up yet.
-  Guarded by `tests/coordination.test.ts` and `tests/pr-routing.test.ts`.
+  Guarded by `tests/coordination.test.ts` and `tests/pr-routing.test.ts` (invariant 876).
 - **Writing tasks.** `update_obligation` writes tasks (`server/obligations.ts`). `afterPrs` uses `owner/repo#number`
   keys. `title` is for a new task; an update by id keeps the stored title unless it passes a new one (invariant 256,
   `title-kept-by-id`). A refusal ends with one valid call, unless it already names the tasks by id (`tasksListed`).
