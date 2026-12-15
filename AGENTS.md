@@ -3864,7 +3864,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    each host's client bundle on its own, so with two hosts on one page every Follow-up module runs twice, each copy with
    its own memory, over one localStorage, sessionStorage and per-plugin device document. A module that keeps something
    there writes only the entries it changed (a key per entry: pending answers `follow-up:pending-answer:<workspace>/<question>`,
-   answer drafts, reply drafts; or one value per key), never its whole in-memory map to one fixed key, and never brings
+   answer drafts, reply drafts, applied sidebar requests `follow-up:sidebar-view-applied:<at>`; or one value per key), never its whole in-memory map to one fixed key, and never brings
    back an entry the storage no longer holds (the other copy settled it). The device document `follow-up-view` saves
    only the keys a write changed, on top of the latest saved document, and reloads and tries again when a save is
    refused (`documentSync`, `client/view-store.ts`). 2026-12-08 (the multi-host audit): both hosts' copies wrote their
@@ -5469,7 +5469,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    view there (`sidebarSetupWay`: `select`, a plain message naming the place if Paseo refuses); an older Paseo keeps the
    place and its picture. Agents: `use_sidebar_view` (planned, audited) writes Display `sidebar_view_request`, set_display
    refuses that key, and each open client with a controller switches once per request while it is under
-   `SIDEBAR_REQUEST_FRESH_MS` old (`sidebarRequestDue`; the applied stamp per device), so a device opened later or a
+   `SIDEBAR_REQUEST_FRESH_MS` old (`sidebarRequestDue`; a key per applied request, invariant 314, since each host's copy applies its own host's requests), so a device opened later or a
    client restarting on a recalled document never switches on an old ask. Every `client.sidebarView` call is guarded
    (no controller: nothing adopted, requests ignored). 2026-12-15, Paseo 0.21 review item 1. Guarded by
    `tests/sidebar-setup.test.ts` (both hosts) and `tests/agent-parity.test.ts`.

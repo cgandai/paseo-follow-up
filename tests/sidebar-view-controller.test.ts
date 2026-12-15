@@ -104,6 +104,25 @@ test("Paseo 0.21: isActive + subscribe decide, Use Follow-up's view selects, a f
   assert.equal(inbox.sidebarViewController({} as never), null);
 });
 
+test("two hosts' requests over one localStorage: each applies, one key per request, old keys pruned (invariant 314)", async () => {
+  const data = new Map<string, string>([["follow-up:sidebar-view-applied:2020-01-01T00:00:00.000Z", "1"]]);
+  (globalThis as { localStorage?: unknown }).localStorage = {
+    getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => { data.set(k, String(v)); }, removeItem: (k: string) => { data.delete(k); },
+    key: (i: number) => [...data.keys()][i] ?? null, get length() { return data.size; },
+  };
+  try {
+    const fake = fakeController();
+    const off = inbox.installSidebarViewChoice({ sidebarView: fake.api } as never);
+    const newer = new Date(Date.now() - 1_000).toISOString(), older = new Date(Date.now() - 60_000).toISOString();
+    // Host B's newer request lands first; host A's older one (still fresh) must still switch.
+    await act(async () => { publishDisplayDoc({ status: "ready", values: { sidebar_view_request: { at: newer, by: "b" } } }); await Promise.resolve(); });
+    await act(async () => { fake.set("default"); publishDisplayDoc({ status: "ready", values: { sidebar_view_request: { at: older, by: "a" } } }); await Promise.resolve(); });
+    assert.equal(fake.selects.length, 2, "each host's request applies");
+    assert.deepEqual([...data.keys()].sort(), [`follow-up:sidebar-view-applied:${newer}`, `follow-up:sidebar-view-applied:${older}`].sort(), "a key per request; the stale one is gone");
+    off(); forgetDisplayDoc();
+  } finally { delete (globalThis as { localStorage?: unknown }).localStorage; }
+});
+
 test("Paseo 0.21 refusing the switch: the group says so and names the place", async () => {
   const fake = fakeController({ fail: true });
   const off = inbox.installSidebarViewChoice({ sidebarView: fake.api } as never);

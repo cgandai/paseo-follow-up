@@ -11,7 +11,7 @@ import { raised } from "./theme";
 import type { InboxStore } from "./inbox-store";
 import { textNow } from "./i18n";
 import { followDisplayDoc, subscribeDisplay } from "./display-store";
-import { SIDEBAR_VIEW_ID, sidebarRequestDue } from "../shared/sidebar-setup";
+import { SIDEBAR_REQUEST_FRESH_MS, SIDEBAR_VIEW_ID, sidebarRequestDue } from "../shared/sidebar-setup";
 import type { Tr } from "../shared/i18n";
 
 
@@ -113,10 +113,32 @@ export async function selectSidebarView(): Promise<boolean> {
   try { await controller.select(SIDEBAR_VIEW_ID); return true; } catch { return false; }
 }
 
-const REQUEST_KEY = "follow-up:sidebar-view-request-applied";
-let appliedInMemory: string | null = null;
-const appliedRequest = (): string | null => { try { return (globalThis as { localStorage?: Storage }).localStorage?.getItem(REQUEST_KEY) ?? appliedInMemory; } catch { return appliedInMemory; } };
-const markApplied = (at: string) => { appliedInMemory = at; try { (globalThis as { localStorage?: Storage }).localStorage?.setItem(REQUEST_KEY, at); } catch { /* memory only */ } };
+/**
+ * Which agent requests this device applied: one key per request (`follow-up:sidebar-view-applied:<at>`), never one
+ * fixed key (shared-browser-storage-is-written-per-entry, invariant 314): each host's copy applies its own host's
+ * requests over one localStorage. Keys past the fresh window are dropped when a request is applied.
+ */
+const APPLIED_PREFIX = "follow-up:sidebar-view-applied:";
+const appliedInMemory = new Set<string>();
+const local = (): Storage | undefined => { try { return (globalThis as { localStorage?: Storage }).localStorage; } catch { return undefined; } };
+const appliedRequest = (at: string): string | null => {
+  if (appliedInMemory.has(at)) return at;
+  try { return local()?.getItem(APPLIED_PREFIX + at) != null ? at : null; } catch { return null; }
+};
+const markApplied = (at: string, now: number) => {
+  appliedInMemory.add(at);
+  const store = local();
+  if (!store) return;
+  try {
+    const stale: string[] = [];
+    for (let i = 0; i < store.length; i++) {
+      const key = store.key(i);
+      if (key?.startsWith(APPLIED_PREFIX) && !(now - Date.parse(key.slice(APPLIED_PREFIX.length)) <= 2 * SIDEBAR_REQUEST_FRESH_MS)) stale.push(key);
+    }
+    for (const key of stale) store.removeItem(key);
+    store.setItem(APPLIED_PREFIX + at, "1");
+  } catch { /* memory only */ }
+};
 
 /**
  * Adopts the host's controller (call once Follow-up registered its view) and applies an agent's `use_sidebar_view`
@@ -133,8 +155,10 @@ export function installSidebarViewChoice(client: PluginClientContext): () => voi
   const offDoc = followDisplayDoc(doc => {
     if (doc.status !== "ready") return;
     const request = (doc.values as { sidebar_view_request?: unknown } | undefined)?.sidebar_view_request;
-    if (!sidebarRequestDue(request, appliedRequest(), Date.now())) return;
-    markApplied(request.at);
+    const now = Date.now();
+    const at = (request as { at?: unknown } | undefined)?.at;
+    if (!sidebarRequestDue(request, typeof at === "string" ? appliedRequest(at) : null, now)) return;
+    markApplied(request.at, now);
     void selectSidebarView();
   });
   return () => {
