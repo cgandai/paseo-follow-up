@@ -106,6 +106,7 @@ export function LanguageSection({ theme }: Pick<PluginSurfaceProps, "theme">) {
 
 /** The Chats & display tab: In your chats, Where it shows, Opening and Keyboard (what each switch touches). */
 export function DisplaySections({ theme, compact = false }: Pick<PluginSurfaceProps, "theme"> & { compact?: boolean }) {
+  const t = useText();
   const settings = useSettings(displayPreferences);
   const list = useRpc(inboxListRpc);
   const share = useQuery({ queryKey: ["follow-up", "brief-share"], queryFn: () => list({}), refetchInterval: 60_000 });
