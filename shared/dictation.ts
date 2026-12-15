@@ -101,3 +101,21 @@ export function engineRecording(raw: unknown): EngineRecording | null {
   return { id: r.id, state: r.state as EngineRecordingState, text: typeof r.text === "string" ? r.text : "", pending,
     ...(typeof r.error === "string" && r.error ? { error: r.error } : {}) };
 }
+
+/** What the engine bar under a box says and offers, from the session's view (pure, so it's tested without a host). */
+export type EngineBarView = { tone: "live" | "muted" | "warning" | "danger"; clock: string | null; words: string; actions: ("cancel" | "done" | "retry" | "download" | "dismiss")[] };
+export function engineBar(v: { phase: string; text: string; seconds: number; pending: number; saved: boolean; message: string | null }): EngineBarView {
+  if (v.phase === "starting" || v.phase === "recording") {
+    const words = v.message ?? (v.text ? tail(v.text) : v.phase === "starting" ? "Starting the mic…" : "Listening…");
+    return { tone: "live", clock: clock(v.seconds), words, actions: ["cancel", "done"] };
+  }
+  if (v.phase === "transcribing") {
+    const left = v.pending > 1 ? ` · ${v.pending} parts left` : "";
+    return { tone: "muted", clock: null, words: v.saved ? `Still transcribing, your recording is saved${left}` : "Saving your recording…", actions: [] };
+  }
+  if (v.phase === "failed") return { tone: "warning", clock: null, words: "Couldn't transcribe. Your recording is saved.", actions: ["retry", "download", "dismiss"] };
+  return { tone: "danger", clock: null, words: v.message ?? "Dictation didn't start.", actions: ["dismiss"] };
+}
+const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+/** The end of the live text, so the newest words show in one line. */
+const tail = (s: string, max = 80) => { const t = s.replace(/\s+/g, " ").trim(); return t.length <= max ? t : `…${t.slice(t.length - max + 1).replace(/^\S*\s/, "")}`; };

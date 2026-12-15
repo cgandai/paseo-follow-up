@@ -47,7 +47,7 @@ import { questionRefForAgent, questionSpoken } from "../shared/question-title";
 import { DisplaySplit } from "./display-split";
 import { PermissionBlock, useAgentLive } from "./agent-live";
 import { DockedPane } from "./docked-pane";
-import { hostDictation } from "./dictation";
+import { dictationOn } from "./dictation";
 import { ownsKey, surfaceVisible } from "../shared/list-keys";
 import { useReducedMotion } from "./motion";
 import { PRIMARY_FORM } from "./dock";
@@ -218,7 +218,7 @@ export function CatchUp({ theme, compact, deps, navigation, onExit }: { theme: T
         // V: the card's mic (DictationField). No field open yet: Something else opens one first. Focus stays on the
         // mic, so V again stops it (in the field, V would be a letter).
         case "dictate": {
-          if (!hostDictation()) return;
+          if (!dictationOn()) return;
           const mic = () => inCard('[data-dictate] [role="button"]') ?? inCard('[data-dictate][role="button"]');
           const hit = (m: El | null) => { m?.click?.(); m?.focus?.(); };
           if (mic()) { hit(mic()); break; }
@@ -630,7 +630,7 @@ export function KeysSheet({ theme, onClose, label = "Catch up keys", sections: g
     win.addEventListener?.("keydown", key);
     return () => win.removeEventListener?.("keydown", key);
   }, [onClose]);
-  const dictation = !!hostDictation();
+  const dictation = dictationOn();
   const sections = given ?? catchUpSections(dictation);
   const c = theme.colors; const t = text(c, false);
   const row = (k: KeySection["keys"][number], i: number) => <View key={`${k.key}-${i}`} style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>

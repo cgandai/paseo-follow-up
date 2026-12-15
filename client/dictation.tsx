@@ -1,15 +1,44 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Platform, View } from "react-native";
 import * as pluginClient from "@getpaseo/plugin/client";
+import { useRpc } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
+import { useQuery } from "@tanstack/react-query";
 import { Text } from "./text";
-import { text, type Theme } from "./kit";
+import { Button, IconButton, text, type Theme } from "./kit";
 import { PressScale, Spinner } from "./motion";
 import { withAlpha } from "./theme";
-import { hostDictationHook, insertDictated, micView, type UseHostDictation } from "../shared/dictation";
+import { pushToast } from "./toast-store";
+import { EngineSession, hasWebMic, openWebMic, type EngineView, type OpenMic } from "./dictation-engine";
+import { dictationCheckRpc, dictationRpc } from "../shared/contracts";
+import { engineBar, hostDictationHook, insertDictated, micView, type UseHostDictation } from "../shared/dictation";
 
 /** Paseo's dictation hook when this host has one (read per render, so a test host can add or remove it). */
 export const hostDictation = (): UseHostDictation | null => hostDictationHook(pluginClient);
+
+/**
+ * The paseo-dictation engine (invariant 473): `available` is whether this app can record at all (the web mic; phones
+ * have none for plugins yet), `open` replaces the mic in tests. `answered` is the last check's answer, so a key handler
+ * (Catch up's V) knows without a hook.
+ */
+export const engineMic: { available(): boolean; open?: OpenMic; answered: boolean } = { available: hasWebMic, answered: false };
+/** One dictation at a time for the whole app (one mic); the box that starts it owns it. */
+export const engineSession = new EngineSession({
+  openMic: (onAudio, onLevel) => (engineMic.open ?? openWebMic)(onAudio, onLevel),
+  orphaned: () => pushToast("info", "Your dictation finished after its box closed. It's saved in Settings → Dictation."),
+});
+/** Does this box get a mic now, from either source? For key handlers and key sheets (Catch up's V). */
+export const dictationOn = (): boolean => !!hostDictation() || (engineMic.answered && engineMic.available());
+
+/** Whether the engine answers on this host: asked once a minute at most, only where the app can record. */
+function useEngine(): boolean {
+  const check = useRpc(dictationCheckRpc);
+  const can = engineMic.available();
+  const q = useQuery({ queryKey: ["follow-up", "dictation-check"], queryFn: () => check({}), enabled: can, staleTime: 60_000, retry: false, refetchOnWindowFocus: false });
+  const ok = can && q.data?.state === "ok";
+  engineMic.answered = ok;
+  return ok;
+}
 
 /** The caret of a field, for inserting dictated words where the developer was writing. */
 export function useCaret() {
@@ -40,8 +69,112 @@ export function DictationField({ theme, compact, field, onText, disabled = false
   theme: Theme; compact: boolean; field: (pad: FieldPad) => ReactNode; onText: (text: string) => void; disabled?: boolean;
   /** Desktop Catch up: the button and its line name the key (V). */ keyHint?: boolean;
 }) {
+  const engine = useEngine();
   const use = hostDictation();
+  // The local engine first: one model on the host, every recording saved before it's transcribed (invariant 473).
+  if (engine) return <EngineMic theme={theme} compact={compact} field={field} onText={onText} disabled={disabled} keyHint={keyHint} />;
   return use ? <Mic use={use} theme={theme} compact={compact} field={field} onText={onText} disabled={disabled} keyHint={keyHint} /> : <>{field(null)}</>;
+}
+
+/** The mic's round button in the field's corner, shared by both sources. */
+function MicButton({ theme, compact, label, state, disabled, onPress }: { theme: Theme; compact: boolean; label: string; state: "idle" | "live" | "busy" | "off"; disabled: boolean; onPress: () => void }) {
+  const c = theme.colors;
+  const size = compact ? MIC.phone : MIC.desktop;
+  const tip = useRef<View | null>(null);
+  useEffect(() => { if (Platform.OS === "web" && !compact) (tip.current as unknown as { setAttribute?: (k: string, v: string) => void } | null)?.setAttribute?.("title", label); }, [label, compact]);
+  const live = state === "live";
+  return <View ref={tip} {...({ dataSet: { dictate: "1" } } as object)} style={{ position: "absolute", right: 6, bottom: 6 }}>
+    <PressScale accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled, busy: state === "busy" }} disabled={disabled} onPress={onPress}
+      hitSlop={compact ? (44 - size) / 2 : 4}
+      style={({ pressed, hovered }) => ({ width: size, height: size, borderRadius: size / 2, alignItems: "center", justifyContent: "center",
+        backgroundColor: live ? (pressed ? withAlpha(c.statusDanger, 0.85) : c.statusDanger) : pressed || hovered ? c.surface2 : "transparent",
+        opacity: disabled && state !== "busy" ? 0.45 : 1 })}>
+      {state === "busy" ? <Spinner color={c.foregroundMuted} size={14} label={label} />
+        : live ? <View style={{ width: compact ? 12 : 10, height: compact ? 12 : 10, borderRadius: 2, backgroundColor: "#ffffff" }} />
+        : <Icon name="Mic" size={compact ? 18 : 16} color={state === "off" ? c.foregroundMuted : c.foreground} />}
+    </PressScale>
+  </View>;
+}
+
+/**
+ * The paseo-dictation engine in a box (invariant 473): the plugin's composer mic, in Follow-up's field. The mic in the
+ * corner starts; while recording a bar under the field shows the time and the words so far, with × (Esc) to cancel
+ * and Done to stop and put the text in. Slow is "Still transcribing, your recording is saved"; a failure keeps the
+ * recording with Retry and Download. Leaving the box mid-recording stops it, never drops it.
+ */
+function EngineMic({ theme, compact, field, onText, disabled, keyHint }: {
+  theme: Theme; compact: boolean; field: (pad: FieldPad) => ReactNode; onText: (text: string) => void; disabled: boolean; keyHint: boolean;
+}) {
+  const me = useId();
+  const session = engineSession;
+  const api = useRpc(dictationRpc);
+  const view: EngineView = useSyncExternalStore(session.subscribe, () => session.state, () => session.state);
+  const mine = view.owner === me;
+  const latest = useRef(onText); latest.current = onText;
+  if (mine) { session.api = api as never; session.insert = said => latest.current(said); }
+  useEffect(() => () => session.release(me), [me]);
+  const live = mine && (view.phase === "recording" || view.phase === "starting");
+  // Esc cancels while recording, before the card or dialog around the box sees it.
+  useEffect(() => {
+    type Key = { key: string; isComposing?: boolean; preventDefault(): void; stopPropagation(): void };
+    const doc = (globalThis as { document?: { addEventListener(t: string, f: (e: Key) => void, o: boolean): void; removeEventListener(t: string, f: (e: Key) => void, o: boolean): void } }).document;
+    if (!live || Platform.OS !== "web" || !doc) return;
+    const onKey = (e: Key) => { if (e.key === "Escape" && !e.isComposing) { e.preventDefault(); e.stopPropagation(); void session.cancel(); } };
+    doc.addEventListener("keydown", onKey, true);
+    return () => doc.removeEventListener("keydown", onKey, true);
+  }, [live]);
+  const k = keyHint && !compact ? " (V)" : "";
+  const elsewhere = session.busy && !mine;
+  const state = live ? "live" : mine && view.phase === "transcribing" ? "busy" : elsewhere ? "off" : "idle";
+  const label = live ? `Done: stop and put the text in${k}` : state === "busy" ? "Transcribing what you said" : elsewhere ? "Dictating in another box" : `Dictate${k}`;
+  const press = () => {
+    if (live) { void session.stop(); return; }
+    if (session.busy) return;
+    session.api = api as never;
+    session.insert = said => latest.current(said);
+    void session.start(me);
+  };
+  const size = compact ? MIC.phone : MIC.desktop;
+  return <View style={{ gap: 6 }}>
+    <View style={{ position: "relative" }}>
+      {field({ paddingRight: size + 12, ...(compact ? { minHeight: size + 12 } : {}) })}
+      <MicButton theme={theme} compact={compact} label={label} state={state} disabled={disabled || state === "busy" || state === "off"} onPress={press} />
+    </View>
+    {mine && view.phase !== "idle" && <EngineBar view={view} theme={theme} compact={compact} session={session} />}
+  </View>;
+}
+
+function RecordingDot({ theme, level }: { theme: Theme; level: number }) {
+  const danger = theme.colors.statusDanger;
+  const ring = 8 + Math.round(Math.min(1, level * 3) * 8);
+  return <View style={{ width: 18, height: 18, alignItems: "center", justifyContent: "center" }}>
+    <View style={{ position: "absolute", width: ring, height: ring, borderRadius: ring, backgroundColor: withAlpha(danger, 0.22) }} />
+    <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: danger }} />
+  </View>;
+}
+
+/** The line under the field while the engine has the box's recording. */
+function EngineBar({ view, theme, compact, session }: { view: EngineView; theme: Theme; compact: boolean; session: EngineSession }) {
+  const c = theme.colors; const t = text(c, compact);
+  const bar = engineBar(view);
+  const tone = bar.tone === "live" ? c.statusDanger : bar.tone === "warning" ? c.statusWarning : bar.tone === "danger" ? c.statusDanger : null;
+  return <View accessibilityLiveRegion="polite" style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: compact ? 44 : 32, paddingLeft: 8, paddingRight: 2, borderRadius: 8,
+    backgroundColor: tone ? withAlpha(tone, 0.08) : c.surface1, borderWidth: 1, borderColor: tone ? withAlpha(tone, 0.28) : c.border }}>
+    {bar.tone === "live" ? <RecordingDot theme={theme} level={view.level} />
+      : bar.tone === "muted" ? <Spinner color={c.foregroundMuted} size={12} label="Transcribing" />
+      : <Icon name={bar.tone === "warning" ? "TriangleAlert" : "MicOff"} size={14} color={tone ?? c.foregroundMuted} />}
+    {bar.clock && <Text style={[t.meta, { color: c.foreground, fontVariant: ["tabular-nums"] }]}>{bar.clock}</Text>}
+    <Text numberOfLines={compact ? 2 : 1} style={[t.meta, { flex: 1, minWidth: 0, color: bar.tone === "live" ? c.foregroundMuted : c.foreground }]}>{bar.words}</Text>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
+      {bar.actions.includes("cancel") && <IconButton icon="X" label="Cancel dictation (Esc)" onPress={() => void session.cancel()} theme={theme} compact={compact} tooltip />}
+      {bar.actions.includes("done") && <Button title="Done" icon="Check" kind="primary" compact={compact} onPress={() => void session.stop()} theme={theme} accessibilityLabel="Done: stop and put the text in" />}
+      {bar.actions.includes("retry") && <Button title="Retry" icon="RotateCw" compact={compact} onPress={() => void session.retry()} theme={theme} accessibilityLabel="Retry transcribing your saved recording" />}
+      {bar.actions.includes("download") && (compact
+        ? <IconButton icon="Download" label="Download the recording (.wav)" onPress={() => void session.download()} theme={theme} compact />
+        : <Button title="Download" icon="Download" kind="ghost" onPress={() => void session.download()} theme={theme} accessibilityLabel="Download the recording (.wav)" />)}
+      {bar.actions.includes("dismiss") && <IconButton icon="X" label={view.phase === "failed" ? "Close (the recording stays in Settings → Dictation)" : "Close"} onPress={() => session.dismiss()} theme={theme} compact={compact} tooltip />}
+    </View>
+  </View>;
 }
 
 function Mic({ use, theme, compact, field, onText, disabled, keyHint }: {
