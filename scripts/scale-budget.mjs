@@ -492,15 +492,19 @@ export const DRAIN_BOUND_MS = 120_000;
 /**
  * Where the drain stands, from polls since the phase before the idle window ended (`atMs`, `running` agents, `reads`:
  * the worker's cumulative timeline reads, `lists`: its cumulative directory re-reads, `relisted`: it has listed
- * workspaces since the phase ended): settled once nothing runs and neither `reads` nor `lists` has moved for `quietMs`
- * (and, with `awaitRelist`, the directory has re-read); expired past the bound.
+ * workspaces since the phase ended, `clean`: the worker's heartbeat says its directory owes no re-read, unknown when the
+ * heartbeat doesn't say): settled once nothing runs and neither `reads` nor `lists` has moved for `quietMs` (and, with
+ * `awaitRelist`, the directory has re-read; with `awaitClean`, it owes none); expired past the bound.
+ * The-idle-window-starts-with-a-clean-directory: a dirty re-read the governor deferred (paused ticks) is the send
+ * phase's work, not idle polling, so it lands before the window; a periodic read (the backstop, the plugin list) is
+ * owed by no one and still counts inside it.
  */
-export function drainState(polls, { quietMs = DRAIN_QUIET_MS, boundMs = DRAIN_BOUND_MS, awaitRelist = true } = {}) {
+export function drainState(polls, { quietMs = DRAIN_QUIET_MS, boundMs = DRAIN_BOUND_MS, awaitRelist = true, awaitClean = true } = {}) {
   let since = 0;
   for (let i = 0; i < polls.length; i++) {
     const p = polls[i];
     if (p.running > 0 || (i > 0 && (p.reads !== polls[i - 1].reads || p.lists !== polls[i - 1].lists))) since = p.atMs;
-    if (p.running === 0 && (!awaitRelist || p.relisted !== false) && p.atMs - since >= quietMs) return { settled: true, expired: false, atMs: p.atMs };
+    if (p.running === 0 && (!awaitRelist || p.relisted !== false) && (!awaitClean || p.clean !== false) && p.atMs - since >= quietMs) return { settled: true, expired: false, atMs: p.atMs };
     if (p.atMs > boundMs) return { settled: false, expired: true, atMs: p.atMs };
   }
   return { settled: false, expired: false };
@@ -516,7 +520,7 @@ export const DIRTY_REFRESH_MS = 60_000;
  */
 export const SEND_DRAIN_QUIET_MS = DIRTY_REFRESH_MS + ENGINE_TICK_MS + 5_000;
 /** The drain before the idle window: after a busy window, its known re-read plus a tick of quiet; after the send phase alone, a re-read's whole wait. */
-export const drainPlan = ({ busyMs }) => busyMs > 0 ? { quietMs: DRAIN_QUIET_MS, awaitRelist: true } : { quietMs: SEND_DRAIN_QUIET_MS, awaitRelist: false };
+export const drainPlan = ({ busyMs }) => busyMs > 0 ? { quietMs: DRAIN_QUIET_MS, awaitRelist: true, awaitClean: true } : { quietMs: SEND_DRAIN_QUIET_MS, awaitRelist: false, awaitClean: true };
 
 /**
  * Every list pages (invariant pr-scale-lists-batch-not-throw): on the live-sized seed's big workspace (BIG_QUESTIONS
