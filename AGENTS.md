@@ -5609,10 +5609,13 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `checksOf`) keeps one entry per check first, the newest by id, then start time (a queued run beats a finished
    one), then list order (`latestChecks`, `shared/latest-checks.ts`); a commit status and a check run never replace
    each other. The probe's check counts still include old runs: they only decide whether to read in full. Follow-up's
-   own CI cancels a PR's older run (`concurrency` in `.github/workflows/ci.yml`, pull requests only; push runs on
-   main and `release/**` are never cancelled). 2026-12-15: six PRs opened with a label each had a failed release-note
-   check from the unlabeled run, and `wait_for_checks` reported "1 check failed: verify" while the real run was still
-   queued. Guarded by `tests/superseded-runs.test.ts`.
+   own CI cancels a PR's older run (`concurrency` in `.github/workflows/ci.yml`); push runs on main and `release/**`
+   share one group per branch, so a started run always finishes and a newer push replaces only the run still queued
+   (`superseded-push-runs-never-queue`), and `--drift` never counts such a cancelled run (`runCountsForReadings`).
+   2026-12-15: six PRs opened with a label each had a failed release-note check from the unlabeled run, and
+   `wait_for_checks` reported "1 check failed: verify" while the real run was still queued. The same day a group per
+   push run kept 37 main runs queued on a 20-runner pool, and a v* tag's publish waited up to 21 min behind them.
+   Guarded by `tests/superseded-runs.test.ts` and `tests/scale-budget.test.ts`.
 498. **A test run leaves the tree clean** (`a-test-run-leaves-the-tree-clean`). Tests write only under temp dirs
    (`tempDir`, or `fileTempDir` for a whole file's sync fixtures, `tests/support/store-temp-dir.ts`), never the
    checkout. A class that saves files refuses a data dir that isn't absolute where it is made (`PrInbox`: "" joins to
