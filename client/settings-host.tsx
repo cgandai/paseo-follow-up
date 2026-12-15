@@ -1,3 +1,4 @@
+import { useText } from "./i18n";
 import * as sdk from "@getpaseo/plugin/client";
 import { useCallback, useEffect, useReducer, useSyncExternalStore } from "react";
 import { View } from "react-native";
@@ -6,6 +7,8 @@ import { focusRing, text, type Theme } from "./kit";
 import { followUpHosts, otherHostLink, settingsHostLine } from "../shared/settings-hosts";
 import type { SidebarHost } from "../shared/sidebar-hosts";
 import type { SettingsCategory } from "../shared/settings-nav";
+import { assistantHereLine } from "../shared/assistant-host";
+import { useAssistantFleet, useAssistantHostLabel, useAssistantNotice, type AssistantCopy } from "./assistant-host";
 
 /**
  * settings-name-their-host (AGENTS.md invariant 453). Each host runs its own copy of Follow-up, and each copy's
@@ -21,6 +24,8 @@ export type SettingsCopy = {
   knownHost(): string | null;
   /** Opens this copy's settings (its own host's) on `category`. */
   open(category?: SettingsCategory): void;
+  /** This copy's own client, bound to its host (one-assistant-on-one-host: the app tells each copy where the Assistant is). */
+  rpc?: AssistantCopy["rpc"];
 };
 type Registry = { copies: Map<string, SettingsCopy>; listeners: Set<() => void>; version: number; next: number };
 const registry = (): Registry =>
@@ -59,6 +64,14 @@ export function useFollowUpHosts(own: { key: string; hostId: string }) {
 export function SettingsHostBar({ own, host, category, theme, compact }: { own: string; host: { id: string; label: string } | undefined; category: SettingsCategory | null; theme: Theme; compact: boolean }) {
   const hosts = useFollowUpHosts({ key: own, hostId: host?.id ?? "" });
   const line = host ? settingsHostLine({ serverId: host.id, label: host.label }, hosts) : null;
+  // one-assistant-on-one-host (invariant 478): Settings knows the fleet too, so it keeps the choice current and says
+  // where the Assistant and its jobs run (their settings save there, from any host's screen).
+  const all = (sdk as unknown as RefSdk).useHosts?.() ?? NO_HOSTS;
+  const copies: AssistantCopy[] = hosts.flatMap(h => { const rpc = registry().copies.get(h.key)?.rpc; return rpc ? [{ hostId: h.host.serverId, label: h.host.label.trim() || h.host.serverId, online: h.host.status === "online", key: h.key, rpc }] : []; });
+  useAssistantFleet(all, copies);
+  const assistantLabel = useAssistantHostLabel();
+  const tr = useText();
+  const notice = useAssistantNotice();
   if (!line) return null;
   const c = theme.colors; const t = text(c, compact);
   const open = (key: string) => registry().copies.get(key)?.open(category ?? undefined);
@@ -71,5 +84,7 @@ export function SettingsHostBar({ own, host, category, theme, compact }: { own: 
         <Text style={[t.body, { color: c.accent, fontWeight: "500" }]}>{otherHostLink(o)} →</Text>
       </Pressable>)}
     </View>
+    {assistantLabel && <Text testID="follow-up-settings-assistant" style={t.meta}>{assistantHereLine(assistantLabel, tr)}</Text>}
+    {notice && <Text testID="follow-up-settings-assistant-notice" style={[t.meta, { color: c.foreground }]}>{notice}</Text>}
   </View>;
 }
