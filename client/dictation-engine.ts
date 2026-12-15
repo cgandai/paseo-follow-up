@@ -12,7 +12,7 @@ import { DictationSession, MIC_TAKEN, MIC_WENT_QUIET, type Mic, type SessionDeps
 import type { RecordingSummary } from "./dictation-kit/contracts";
 import { MIC_BACKGROUND } from "./dictation-kit/host-mic";
 import { canRecord, detectHostRecorder, openMic } from "./dictation-kit/capture";
-import { hasWebMic, mirror as webMirror, whenOnline, whenPageHides } from "./dictation-kit/web";
+import { canSaveFiles, hasWebMic, mirror as webMirror, whenOnline, whenPageHides } from "./dictation-kit/web";
 import type { EngineRecording } from "../shared/dictation";
 import type { TextKey } from "../shared/i18n";
 import { textNow } from "./i18n";
@@ -25,7 +25,7 @@ const g = globalThis as Any;
 export type { Mic };
 export type OpenMic = (onAudio: (samples: Float32Array, rate: number) => void, onLevel: (level: number) => void, onEnded: (problem: string | null) => void) => Promise<Mic>;
 export type Mirror = SessionDeps["mirror"];
-export { canRecord, detectHostRecorder, hasWebMic, openMic };
+export { canRecord, canSaveFiles, detectHostRecorder, hasWebMic, openMic };
 
 export function downloadWav(base64: string, name: string): boolean {
   if (Platform.OS !== "web" || !g.document) return false;

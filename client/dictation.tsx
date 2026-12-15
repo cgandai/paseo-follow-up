@@ -10,7 +10,7 @@ import { PressScale, Spinner } from "./motion";
 import { withAlpha } from "./theme";
 import { pushToast } from "./toast-store";
 import { useText, textNow } from "./i18n";
-import { EngineSession, canRecord, openMic, type EngineView, type OpenMic } from "./dictation-engine";
+import { EngineSession, canRecord, canSaveFiles, openMic, type EngineView, type OpenMic } from "./dictation-engine";
 import { dictationCheckRpc, dictationRpc } from "../shared/contracts";
 import { engineBar, hostDictationHook, insertDictated, micView, type UseHostDictation } from "../shared/dictation";
 
@@ -19,10 +19,11 @@ export const hostDictation = (): UseHostDictation | null => hostDictationHook(pl
 
 /**
  * The paseo-dictation engine (invariant 482): `available` is whether this app can record at all (the web mic, or the
- * phone app's own recorder when Paseo offers it to plugins), `open` replaces the mic in tests. `answered` is the last check's answer, so a key handler
+ * phone app's own recorder when Paseo offers it to plugins), `open` replaces the mic in tests. `canSave`: Paseo's phone app can't save a file
+ * from a plugin, so Download isn't offered there (Retry and Settings → Dictation keep the recording). `answered` is the last check's answer, so a key handler
  * (Catch up's V) knows without a hook.
  */
-export const engineMic: { available(): boolean; open?: OpenMic; answered: boolean } = { available: canRecord, answered: false };
+export const engineMic: { available(): boolean; open?: OpenMic; answered: boolean; canSave(): boolean } = { available: canRecord, answered: false, canSave: canSaveFiles };
 /** One dictation at a time for the whole app (one mic); the box that starts it owns it. */
 export const engineSession = new EngineSession({
   openMic: (onAudio, onLevel, onEnded) => (engineMic.open ?? openMic)(onAudio, onLevel, onEnded),
@@ -255,7 +256,7 @@ function EngineBar({ view, theme, compact, session }: { view: EngineView; theme:
       {bar.actions.includes("cancel") && <IconButton icon="X" label={tr("app.dictation.cancel")} onPress={() => void session.cancel()} theme={theme} compact={compact} tooltip />}
       {bar.actions.includes("done") && <Button title={tr("app.dictation.done")} icon="Check" kind="primary" compact={compact} onPress={() => void session.stop()} theme={theme} accessibilityLabel={tr("app.dictation.doneLabel")} />}
       {bar.actions.includes("retry") && <Button title={tr("app.dictation.retry")} icon="RotateCw" compact={compact} onPress={() => void session.retry()} theme={theme} accessibilityLabel={tr("app.dictation.retryLabel")} />}
-      {bar.actions.includes("download") && (compact
+      {bar.actions.includes("download") && engineMic.canSave() && (compact
         ? <IconButton icon="Download" label={tr("app.dictation.downloadLabel")} onPress={() => void session.download()} theme={theme} compact />
         : <Button title={tr("app.dictation.download")} icon="Download" kind="ghost" onPress={() => void session.download()} theme={theme} accessibilityLabel={tr("app.dictation.downloadLabel")} />)}
       {bar.actions.includes("dismiss") && <IconButton icon="X" label={tr(view.phase === "failed" ? "app.dictation.closeFailed" : "app.dictation.close")} onPress={() => session.dismiss()} theme={theme} compact={compact} tooltip />}

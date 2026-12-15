@@ -54,6 +54,7 @@ beforeEach(() => {
     retry: id => ({ id, state: "done", text: "retry once a day", pending: 0 }),
   };
   engineMic.available = () => true;
+  engineMic.canSave = () => true;
   engineMic.open = async onAudio => { feed = onAudio; return { stop: () => { micStopped++; } }; };
   rpc.reply = (name, input) => {
     if (name === "follow.dictation-check") return { state: engine.check, version: engine.check === "ok" ? 2 : null };
@@ -297,4 +298,16 @@ test("parts a reload left on this device go to the host once a box can reach it;
   assert.equal(stored.length, 0, "dropped from this device once the host has them");
   assert.deepEqual(toasts, ["the old note"]);
   assert.equal(sent.includes("inserted"), false, "its box is gone, so it stays in the dictation plugin's Settings");
+});
+
+test("Paseo's phone app can't save a file from a plugin: a failed bar offers Retry, never a Download that does nothing", async () => {
+  engineMic.canSave = () => false;
+  engine.finish = id => ({ id, state: "failed", text: "", pending: 0, error: "The engine stopped five times." });
+  const c = await card();
+  await c.press(/^Dictate$/);
+  await c.press(/^Done: stop and put the text in$/);
+  assert.ok(c.texts().includes("Couldn't transcribe. Your recording is saved."));
+  assert.equal(!!c.labelled(/^Download the recording/), false, "no Download on the phone app");
+  assert.ok(c.labelled(/^Retry transcribing/), "Retry stays");
+  await c.unmount();
 });

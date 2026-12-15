@@ -4,7 +4,7 @@ A copy of the recorder from the paseo-dictation plugin (`client/session.ts`, `cl
 `client/errors.ts`, `client/capture.ts` and `shared/audio.ts`), taken from its branch `fix/offline-never-loses`
 (the mic can end on its own, a dropped connection never loses a recording, the phone app's own recorder).
 
-**Synced from paseo-dictation `aa77495`.** To sync again, diff that plugin from this commit to its new head and
+**Synced from paseo-dictation `3f06a07`.** To sync again, diff that plugin from this commit to its new head and
 copy the changed files (and their tests, `tests/dictation-kit-*.test.ts` here), then update this line. A new
 sentence the recorder can show needs a text key in `engineWords` (`client/dictation-engine.ts`); the i18n guard
 checks that.
