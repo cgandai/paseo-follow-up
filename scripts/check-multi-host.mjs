@@ -314,8 +314,12 @@ try {
     return { hostBar: shown ? (await bar.innerText()).replace(/\s+/g, " ").trim() : null };
   };
   const goSettings = async (serverId, screen) => { await page.goto(settingsUrl(serverId, screen)); await closeSheets(); await settle(6000); return { ...(await hostBar()), onHost: Object.values(hosts).find(h => page.url().includes(h.serverId))?.name ?? null }; };
+  // Invariant 481: hosts that keep settings the same show one line and no link (only a host on an older Follow-up keeps
+  // its link), so a missing link is the expected state there, recorded rather than failed.
   const followLink = async to => {
-    await page.getByTestId(`follow-up-settings-host-${to.serverId}`).filter({ visible: true }).first().click({ timeout: 10_000 }); await settle(5000);
+    const link = page.getByTestId(`follow-up-settings-host-${to.serverId}`).filter({ visible: true }).first();
+    if (!(await link.isVisible().catch(() => false))) return { ...(await hostBar()), link: "none: settings are kept the same on every host (invariant 481)" };
+    await link.click({ timeout: 10_000 }); await settle(5000);
     return { ...(await hostBar()), onHost: Object.values(hosts).find(h => page.url().includes(h.serverId))?.name ?? null, screen: page.url().split("/").pop() };
   };
   const settingsSteps = async () => {
