@@ -205,7 +205,7 @@ const rateLimited = (error: unknown) => statusOf(error) === 429;
 const RUNNING_JOB = new Set(["created", "pending", "running", "preparing", "waiting_for_resource", "waiting_for_callback", "scheduled", "canceling"]);
 /** Jobs that never ran and won't on their own: they count as nothing reported, like a skipped GitHub check. */
 const NOT_RUN = new Set(["skipped", "manual"]);
-/** A canceled job is never a failure (invariant INVNUM, `checkVerdict` in shared/latest-checks.ts): it counts as nothing reported. */
+/** A canceled job is never a failure (invariant 855, `checkVerdict` in shared/latest-checks.ts): it counts as nothing reported. */
 const FAILED_JOB = new Set(["failed"]);
 const CANCELED_JOB = new Set(["canceled"]);
 const RUNNING_PIPELINE = new Set(["created", "pending", "running", "preparing", "waiting_for_resource", "scheduled", "canceling"]);

@@ -6,7 +6,7 @@ import { factsOf, parsePrNode } from "../server/pr-inbox";
 import { checksOf } from "../server/gitlab";
 import { watchVerdict, type CheckWatch, type WatchedPr } from "../shared/check-watch";
 
-// Invariant INVNUM (`a-cancelled-check-never-failed`): a cancelled run is not a failure. A PR opened with a label gets two
+// Invariant 855 (`a-cancelled-check-never-failed`): a cancelled run is not a failure. A PR opened with a label gets two
 // workflow runs on one head; the newer one cancels the older (CI's `concurrency`), whose jobs all end CANCELLED,
 // including a job only the older event runs. Before the newer run's jobs exist, every check reads CANCELLED, and the
 // checks notice said "3 checks failed: build, smoke, nightly" while build and smoke were about to queue again.

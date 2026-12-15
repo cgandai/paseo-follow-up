@@ -143,7 +143,7 @@ export function factsOf(pr: Node): Pick<PrDetail, "assignees" | "checks" | "chec
   const nodes = latestChecks<Node>(rollup?.nodes ?? []);
   const dropped = (rollup?.nodes?.length ?? 0) - nodes.length;
   const checks: PrCheck[] = nodes.map((c: Node) => {
-    // A cancelled run shows with the skipped ones: never failed (invariant INVNUM).
+    // A cancelled run shows with the skipped ones: never failed (invariant 855).
     const verdict = checkVerdict(c);
     const kind: PrCheck["state"] = verdict === "cancelled" ? "skipped" : verdict;
     const url = c.detailsUrl ?? c.targetUrl;
@@ -185,7 +185,7 @@ export function parsePrNode(n: Node, logins: readonly string[], requested: Reado
   const commit = n.commits?.nodes?.[0]?.commit;
   const contexts: Node[] = latestChecks<Node>(commit?.statusCheckRollup?.contexts?.nodes ?? []);
   let passed = 0, failed = 0, running = 0; const failedNames: string[] = [];
-  // One rule for every reader (`checkVerdict`, invariant INVNUM): a cancelled run counts as nothing, never as failed.
+  // One rule for every reader (`checkVerdict`, invariant 855): a cancelled run counts as nothing, never as failed.
   for (const c of contexts) {
     const verdict = checkVerdict(c);
     if (verdict === "running") running++;

@@ -57,7 +57,7 @@ export function latestChecks<T extends CheckLike>(checks: readonly T[]): T[] {
 }
 
 /**
- * What one check's newest run says, the one rule every reader of a head's checks uses (invariant INVNUM,
+ * What one check's newest run says, the one rule every reader of a head's checks uses (invariant 855,
  * `a-cancelled-check-never-failed`): the checks notice and `wait_for_checks` (`parsePr`), rows and chips, the Pull
  * requests page's rows and facts, and GitLab's `checksOf`.
  *

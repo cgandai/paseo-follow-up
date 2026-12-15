@@ -69,7 +69,7 @@ export function parsePr(pr: Node, trunk: string, observedAt: string, required: s
   const contexts = foreign ? undefined : pr.commits.nodes[0]?.commit.statusCheckRollup?.contexts;
   const requiredSet = new Set(required);
   // Only the newest run of each check decides it (invariant 497): a stale or superseded run on the same head is dropped.
-  // Each one is then judged by the one rule (`checkVerdict`, invariant INVNUM): a cancelled run is never a failure.
+  // Each one is then judged by the one rule (`checkVerdict`, invariant 855): a cancelled run is never a failure.
   const checks = latestChecks<Node>(contexts?.nodes ?? []);
   const seen = new Set<string>();
   const failedChecks: string[] = [];
