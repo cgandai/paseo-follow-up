@@ -68,6 +68,9 @@ export const LIST_RANK: Record<ListScope, number> = { none: 0, wanted: 1, all: 2
 /** A discovery that failed (mcpproxy down): its error is the answer for this long. */
 export const FAILED_DISCOVERY_MS = 60_000;
 
+/** Names a read's tool and shapes its arguments against the current listing (null: no allowed server has it now). */
+type Resolve = () => Promise<{ tool: string; json: Record<string, unknown> } | null>;
+
 export class SourceDirectory {
   private found: Discovery | null = null;
   private pending: Promise<Discovery> | null = null;
@@ -98,8 +101,10 @@ export class SourceDirectory {
    * viewing (Settings opening: viewing never spends), "wanted" (only servers turned on) for everything else
    * (nothing-runs-unset).
    */
-  discover(fresh: boolean | "always" = false, opts: { list?: ListScope } = {}): Promise<Discovery> {
+  discover(fresh: boolean | "always" = false, opts: { list?: ListScope; renew?: boolean } = {}): Promise<Discovery> {
     if (this.found && !fresh) return Promise.resolve(this.found);
+    // `renew` (the endpoint setting changed): a discovery already running may use the old one, so a new one runs after it.
+    if (opts.renew && this.pending) return this.pending.catch(() => undefined).then(() => this.discover(fresh, { ...opts, renew: false }));
     if (fresh !== "always" && this.failed && cacheAge(this.now(), this.failed.at) < FAILED_DISCOVERY_MS) {
       return this.found ? Promise.resolve(this.found) : Promise.reject(this.failed.error);
     }
@@ -174,12 +179,22 @@ export class SourceDirectory {
 
   /** One read of `server`'s tool by name, through `tool-read`, only if it's in the read list, its arguments shaped to its schema (invariant 441). */
   async callTool(server: string, tool: string, args: Record<string, unknown>, opts: { reason: string; timeoutMs: number; trigger?: UsageTrigger }): Promise<string> {
-    const t = (await this.serverTools(server)).find(x => x.name === tool);
-    if (!t) throw new Error(`${tool} isn't one of ${server}'s read tools.`);
-    return this.read(`${server}:${tool}`, shapeArgs(t, args), opts);
+    const resolve: Resolve = async () => {
+      const t = (await this.serverTools(server)).find(x => x.name === tool);
+      return t ? { tool: `${server}:${tool}`, json: shapeArgs(t, args) } : null;
+    };
+    const first = await resolve();
+    if (!first) throw new Error(`${tool} isn't one of ${server}'s read tools.`);
+    return this.read(first.tool, first.json, opts, resolve);
   }
 
-  private async read(tool: string, json: Record<string, unknown>, opts: { reason: string; timeoutMs: number; fresh?: boolean; trigger?: UsageTrigger }): Promise<string> {
+  /**
+   * One read on the host discovery chose. `resolve` names the tool and shapes the caller's own arguments against the
+   * current listing: when the endpoint fails mid-read, discovery runs again and the read is resolved, shaped and made
+   * once more on whichever host it chose (the endpoint again, or the usual host), so every read fits its tool's schema
+   * on either host (invariant 441).
+   */
+  private async read(tool: string, json: Record<string, unknown>, opts: { reason: string; timeoutMs: number; fresh?: boolean; trigger?: UsageTrigger }, resolve?: Resolve, retried = false): Promise<string> {
     const at = tool.indexOf(":");
     // A name with a write shape is refused on every host, even when a recipe names it (sources-are-read-only).
     if (isWriteShaped(tool.slice(at + 1))) throw new Error(`${tool.slice(at + 1)} changes things, so Follow-up never calls it.`);
@@ -188,12 +203,14 @@ export class SourceDirectory {
       try { text = await this.http.call(tool.slice(0, at), tool.slice(at + 1), json, opts.timeoutMs); }
       catch (e) {
         if (!(e instanceof EndpointUnreachable)) throw httpFailure(e, opts.timeoutMs);
-        // The endpoint went away since discovery: say so, ask again (the usual hosts serve if it's still down), and
-        // read there once.
+        // The endpoint failed since discovery: say so, ask again (the usual hosts serve if it's still down), and read
+        // once more on the host chosen now, resolved against its listing. A retry that fails keeps its reason in health.
         this.endpointError = endpointError(e.reason);
+        if (retried) throw httpFailure(e.reason, opts.timeoutMs);
         const d = await this.discover("always").catch(() => null);
-        if (d && d.host !== "http") return this.read(tool, json, opts);
-        throw httpFailure(e.reason, opts.timeoutMs);
+        const next = d ? (resolve ? await resolve() : { tool, json }) : null;
+        if (!next) throw httpFailure(e.reason, opts.timeoutMs);
+        return this.read(next.tool, next.json, opts, resolve, true);
       }
       this.reads.http++;
       return text;
@@ -212,13 +229,17 @@ export class SourceDirectory {
    * NoSourceError when no (allowed) server has it.
    */
   async call(id: RecipeId, role: string, args: Record<string, unknown>, opts: { reason: string; timeoutMs: number; allowed?: (server: string) => boolean; fit?: boolean; fresh?: boolean; trigger?: UsageTrigger }): Promise<string> {
-    const tool = await this.tool(id, role, opts.allowed);
-    if (!tool) throw new NoSourceError(id, role);
     // Every recipe read is shaped to the tool's own schema and checked before it runs (invariant 441). A tool discovery
     // didn't list (none in practice) keeps the old rule: nothing unless the caller names its inputs.
-    const schema = await this.schema(tool);
-    const json = schema ? shapeArgs(schema, args, { fit: opts.fit }) : opts.fit === false ? args : fitArgs([], args);
-    return this.read(tool, json, opts);
+    const resolve: Resolve = async () => {
+      const tool = await this.tool(id, role, opts.allowed);
+      if (!tool) return null;
+      const schema = await this.schema(tool);
+      return { tool, json: schema ? shapeArgs(schema, args, { fit: opts.fit }) : opts.fit === false ? args : fitArgs([], args) };
+    };
+    const first = await resolve();
+    if (!first) throw new NoSourceError(id, role);
+    return this.read(first.tool, first.json, opts, resolve);
   }
 }
 

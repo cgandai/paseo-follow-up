@@ -1,4 +1,4 @@
-import { lstat, readFile } from "node:fs/promises";
+import { constants, open, type FileHandle } from "node:fs/promises";
 import { matchRecipe, parseReadTools, type ReadTool } from "../shared/brief-sources";
 import { isWriteShaped } from "../shared/source-hosts";
 import { mcpEndpointProblem, type McpEndpoint } from "../shared/http-mcp";
@@ -14,11 +14,16 @@ import { mcpEndpointProblem, type McpEndpoint } from "../shared/http-mcp";
  * called (SourceDirectory.read refuses it first, and so does `call`).
  *
  * The key: a file path in settings, never the key. The file must be a regular file (no link) that only its owner can
- * read or write (mode 0600 or 0400); it is read when a session opens and kept only in this object's memory. No log,
- * error or settings view carries it.
+ * read or write (mode 0600 or 0400); it is opened once without following a link, checked and read through that one
+ * open file, when a session opens, and kept only in this object's memory. No log, error or settings view carries it
+ * (an endpoint's own error that echoes it has it replaced).
+ *
+ * A key goes only to the URL that was checked: a redirect is never followed (a 3xx is an error), and a session (its
+ * key) belongs to the one endpoint configuration it was opened for. One deadline bounds a whole listing or read, and
+ * a reply is bounded in bytes while it streams; an SSE answer settles as soon as it arrives.
  */
 
-export type HttpFetch = (url: string, init: { method: string; headers: Record<string, string>; body: string; signal: AbortSignal }) => Promise<Response>;
+export type HttpFetch = (url: string, init: { method: string; headers: Record<string, string>; body: string; signal: AbortSignal; redirect: "manual" }) => Promise<Response>;
 
 /** The source name of a plain (non-aggregating) endpoint's tools. */
 export const PLAIN_SERVER = "endpoint";
@@ -37,30 +42,44 @@ export class EndpointUnreachable extends Error {
 
 export class KeyFileError extends Error { constructor(message: string) { super(message); this.name = "KeyFileError"; } }
 
-/** The key, read from its file after checking the file is a regular file only its owner can read. */
+/**
+ * The key, read from its file: opened once without following a link (O_NOFOLLOW; O_NONBLOCK so a FIFO can't hang
+ * it), then checked and read through that same open file, so nothing swapped in after the check is ever read.
+ */
 export async function readKeyFile(path: string): Promise<string> {
-  let st;
-  try { st = await lstat(path); } catch (e) { throw new KeyFileError((e as { code?: string }).code === "ENOENT" ? "The key file doesn't exist." : "The key file can't be read."); }
-  if (!st.isFile()) throw new KeyFileError("The key file must be a regular file, not a link or a folder.");
-  if ((st.mode & 0o077) !== 0) throw new KeyFileError("The key file must be readable by its owner only (chmod 600).");
-  if (typeof process.getuid === "function" && st.uid !== process.getuid()) throw new KeyFileError("The key file must belong to the user Paseo runs as.");
-  if (st.size > 16 * 1024) throw new KeyFileError("The key file is too big to hold a key.");
+  let fh: FileHandle;
+  try { fh = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK); }
+  catch (e) {
+    const code = (e as { code?: string }).code;
+    throw new KeyFileError(code === "ENOENT" ? "The key file doesn't exist." : code === "ELOOP" ? "The key file must be a regular file, not a link or a folder." : "The key file can't be read.");
+  }
   let key: string;
-  try { key = (await readFile(path, "utf8")).trim(); } catch { throw new KeyFileError("The key file can't be read."); }
+  try {
+    const st = await fh.stat();
+    if (!st.isFile()) throw new KeyFileError("The key file must be a regular file, not a link or a folder.");
+    if ((st.mode & 0o077) !== 0) throw new KeyFileError("The key file must be readable by its owner only (chmod 600).");
+    if (typeof process.getuid === "function" && st.uid !== process.getuid()) throw new KeyFileError("The key file must belong to the user Paseo runs as.");
+    if (st.size > 16 * 1024) throw new KeyFileError("The key file is too big to hold a key.");
+    try { key = (await fh.readFile("utf8")).trim(); } catch { throw new KeyFileError("The key file can't be read."); }
+  } finally { await fh.close().catch(() => undefined); }
   if (!key) throw new KeyFileError("The key file is empty.");
   if (/[\r\n\0]/.test(key)) throw new KeyFileError("The key file must hold one line.");
   return key;
 }
 
 /** One JSON-RPC message out of a Streamable HTTP reply: plain JSON, or the SSE stream's message with this id. */
-export function replyMessage(contentType: string, body: string, id: number): { result?: unknown; error?: { message?: string } } {
-  const pick = (m: unknown) => (m && typeof m === "object" && (m as { id?: unknown }).id === id ? m as { result?: unknown; error?: { message?: string } } : null);
+type Reply = { result?: unknown; error?: { message?: string } };
+const pickReply = (m: unknown, id: number) => (m && typeof m === "object" && (m as { id?: unknown }).id === id ? m as Reply : null);
+/** One SSE event's JSON-RPC answer with this id, or null. */
+function sseEvent(event: string, id: number): Reply | null {
+  const data = event.split(/\r?\n/).filter(l => l.startsWith("data:")).map(l => l.slice(5).replace(/^ /, "")).join("\n");
+  if (!data) return null;
+  try { return pickReply(JSON.parse(data), id); } catch { return null; }
+}
+export function replyMessage(contentType: string, body: string, id: number): Reply {
+  const pick = (m: unknown) => pickReply(m, id);
   if (/text\/event-stream/i.test(contentType)) {
-    for (const event of body.split(/\r?\n\r?\n/)) {
-      const data = event.split(/\r?\n/).filter(l => l.startsWith("data:")).map(l => l.slice(5).replace(/^ /, "")).join("\n");
-      if (!data) continue;
-      try { const m = pick(JSON.parse(data)); if (m) return m; } catch { /* not JSON: skip */ }
-    }
+    for (const event of body.split(/\r?\n\r?\n/)) { const m = sseEvent(event, id); if (m) return m; }
     throw new Error("The endpoint's reply had no answer to the request.");
   }
   const parsed = JSON.parse(body) as unknown;
@@ -127,14 +146,21 @@ const PREFIX_SEGMENTS = 4;
  */
 export function singleSplit(rows: readonly Record<string, unknown>[]): { row: Record<string, unknown>; server: string; name: string }[] {
   const names = rows.map(r => (r.name as string).trim());
-  const candidates = new Set<string>();
-  for (const n of names) { const seg = n.split("_"); for (let k = 1; k < Math.min(seg.length, PREFIX_SEGMENTS + 1); k++) candidates.add(seg.slice(0, k).join("_")); }
+  // Each prefix's tools, gathered in the one pass over the names (linear: no rescan of every name per prefix).
+  const members = new Map<string, number[]>();
+  names.forEach((n, i) => {
+    const seg = n.split("_");
+    for (let k = 1; k < Math.min(seg.length, PREFIX_SEGMENTS + 1); k++) {
+      const prefix = seg.slice(0, k).join("_");
+      let idx = members.get(prefix); if (!idx) members.set(prefix, idx = []);
+      if (n.length > prefix.length + 1) idx.push(i);
+    }
+  });
   const remainders = (prefix: string, idx: number[]) => {
     const rest = idx.map(i => names[i].slice(prefix.length + 1));
     return rest.length && rest.every(r => HASHED.test(r) && r.replace(HASHED, "")) ? rest.map(r => r.replace(HASHED, "")) : rest;
   };
-  const fit = [...candidates].map(prefix => {
-    const idx = names.flatMap((n, i) => n.startsWith(`${prefix}_`) && n.length > prefix.length + 1 ? [i] : []);
+  const fit = [...members].map(([prefix, idx]) => {
     const rest = remainders(prefix, idx);
     const tools: ReadTool[] = idx.map((i, j) => ({ ...(parseReadTools(JSON.stringify([{ ...rows[i], server_name: prefix, name: rest[j] }]))[0] ?? { server: prefix, name: rest[j], description: "", props: [], required: [] }) }));
     return { prefix, idx, rest, recipe: matchRecipe(tools) };
@@ -163,9 +189,12 @@ export function callText(result: unknown): string {
   return text || (r.structuredContent !== undefined ? JSON.stringify(r.structuredContent) : "");
 }
 
+type Session = { id: string | null; key: string; for: string };
+
 export class HttpMcpHost {
-  private session: { id: string | null; key: string; for: string } | null = null;
-  private opening: Promise<void> | null = null;
+  private session: Session | null = null;
+  /** A session being opened, and the configuration it is for: a request for another configuration never waits on it. */
+  private opening: { for: string; p: Promise<Session> } | null = null;
   private nextId = 1;
   private wire = new Map<string, string>();
   /** Requests sent, for tests. */
@@ -185,45 +214,72 @@ export class HttpMcpHost {
     return h;
   }
 
-  private async post(c: McpEndpoint, key: string, sessionId: string | null, message: object, timeoutMs: number): Promise<Response> {
+  /** One POST carrying the key: only to the checked URL (a redirect is an error, never followed), within the deadline. */
+  private async post(c: McpEndpoint, key: string, sessionId: string | null, message: object, deadline: number): Promise<Response> {
     this.requests++;
-    return this.fetcher(c.url, { method: "POST", headers: this.headers(c, key, sessionId), body: JSON.stringify(message), signal: timeoutSignal(timeoutMs) });
+    const res = await this.fetcher(c.url, { method: "POST", headers: this.headers(c, key, sessionId), body: JSON.stringify(message), signal: deadlineSignal(deadline), redirect: "manual" });
+    if ((res.status >= 300 && res.status < 400) || res.type === "opaqueredirect") {
+      await res.body?.cancel().catch(() => undefined);
+      throw new Error(`The endpoint answered with a redirect (HTTP ${res.status || "3xx"}); Follow-up never sends the key to another address. Set the URL it redirects to.`);
+    }
+    return res;
   }
 
-  private async open(c: McpEndpoint, timeoutMs: number): Promise<void> {
+  private async open(c: McpEndpoint, deadline: number): Promise<Session> {
     const key = await readKeyFile(c.keyFile);
-    const id = this.nextId++;
-    const res = await this.post(c, key, null, { jsonrpc: "2.0", id, method: "initialize", params: { protocolVersion: PROTOCOL, capabilities: {}, clientInfo: { name: "paseo-follow-up", version: "1" } } }, timeoutMs);
-    const m = replyMessage(res.headers.get("content-type") ?? "", await body(res), id);
-    if (m.error) throw new Error(`The endpoint refused to start a session: ${oneLine(m.error.message)}`);
-    const sessionId = res.headers.get("mcp-session-id");
-    this.session = { id: sessionId, key, for: sig(c) };
-    // The initialized notification: a 202 with no body; its failure doesn't stop a stateless endpoint.
-    await this.post(c, key, sessionId, { jsonrpc: "2.0", method: "notifications/initialized" }, timeoutMs).then(r => r.body?.cancel()).catch(() => undefined);
+    try {
+      const id = this.nextId++;
+      const res = await this.post(c, key, null, { jsonrpc: "2.0", id, method: "initialize", params: { protocolVersion: PROTOCOL, capabilities: {}, clientInfo: { name: "paseo-follow-up", version: "1" } } }, deadline);
+      const m = await readReply(res, id);
+      if (m.error) throw new Error(`The endpoint refused to start a session: ${oneLine(m.error.message)}`);
+      const sessionId = res.headers.get("mcp-session-id");
+      // The initialized notification: a 202 with no body; its failure doesn't stop a stateless endpoint.
+      await this.post(c, key, sessionId, { jsonrpc: "2.0", method: "notifications/initialized" }, deadline).then(r => r.body?.cancel()).catch(() => undefined);
+      return { id: sessionId, key, for: sig(c) };
+    } catch (e) { throw redact(e, key); }
   }
 
-  /** One request on the session; a session the endpoint forgot (404) or a key that changed (401) opens a new one once. */
-  private async request(method: string, params: object, timeoutMs: number): Promise<unknown> {
+  /** The session for this configuration: the open one, the one being opened for it, or a new one (never another configuration's). */
+  private sessionFor(c: McpEndpoint, deadline: number): Promise<Session> {
+    const k = sig(c);
+    if (this.session?.for === k) return Promise.resolve(this.session);
+    if (this.opening?.for !== k) {
+      const p: Promise<Session> = this.open(c, deadline)
+        .then(s => { if (this.opening?.p === p) this.session = s; return s; })
+        .finally(() => { if (this.opening?.p === p) this.opening = null; });
+      this.opening = { for: k, p };
+    }
+    return this.opening.p;
+  }
+
+  /**
+   * One request on the session; a session the endpoint forgot (404) or a key that changed (401) opens a new one once.
+   * `then` maps the result while the key is known, so no error out of here carries it.
+   */
+  private async request<R>(method: string, params: object, deadline: number, then: (result: unknown) => R): Promise<R> {
     const c = await this.endpoint();
     if (!c) throw new Error("No MCP endpoint is set.");
     for (let attempt = 0; ; attempt++) {
-      if (!this.session || this.session.for !== sig(c)) await (this.opening ??= this.open(c, timeoutMs).finally(() => { this.opening = null; }));
-      const s = this.session!;
-      const id = this.nextId++;
-      const res = await this.post(c, s.key, s.id, { jsonrpc: "2.0", id, method, params }, timeoutMs);
-      if ((res.status === 404 || res.status === 401) && attempt === 0) { await res.body?.cancel(); this.session = null; continue; }
-      const m = replyMessage(res.headers.get("content-type") ?? "", await body(res), id);
-      if (m.error) throw new RpcError(oneLine(m.error.message) || "The endpoint returned an error.");
-      return m.result;
+      const s = await this.sessionFor(c, deadline);
+      try {
+        const id = this.nextId++;
+        const res = await this.post(c, s.key, s.id, { jsonrpc: "2.0", id, method, params }, deadline);
+        if ((res.status === 404 || res.status === 401) && attempt === 0) { await res.body?.cancel(); if (this.session === s) this.session = null; continue; }
+        const m = await readReply(res, id);
+        if (m.error) throw new RpcError(oneLine(m.error.message) || "The endpoint returned an error.");
+        return then(m.result);
+      } catch (e) { throw redact(e, s.key); }
     }
   }
 
-  /** Every read tool the endpoint lists (following `nextCursor`). */
+  /** Every read tool the endpoint lists (following `nextCursor`), within one deadline; a listing longer than MAX_LIST_PAGES fails. */
   async tools(timeoutMs = this.listTimeoutMs): Promise<ReadTool[]> {
+    const deadline = Date.now() + timeoutMs;
     const all: unknown[] = [];
     let cursor: string | undefined;
-    for (let page = 0; page < MAX_LIST_PAGES; page++) {
-      const r = await this.request("tools/list", cursor ? { cursor } : {}, timeoutMs) as { tools?: unknown[]; nextCursor?: unknown };
+    for (let page = 0; ; page++) {
+      if (page === MAX_LIST_PAGES) throw new Error(`The endpoint's tool list runs past ${MAX_LIST_PAGES} pages, so Follow-up can't read all of it.`);
+      const r = await this.request("tools/list", cursor ? { cursor } : {}, deadline, x => x) as { tools?: unknown[]; nextCursor?: unknown };
       all.push(...(r?.tools ?? []));
       cursor = typeof r?.nextCursor === "string" && r.nextCursor ? r.nextCursor : undefined;
       if (!cursor) break;
@@ -238,25 +294,57 @@ export class HttpMcpHost {
     if (isWriteShaped(tool)) throw new Error(`${tool} changes things, so Follow-up never calls it.`);
     const wire = this.wire.get(`${server}:${tool}`);
     if (!wire) throw new Error(`${tool} isn't one of ${server}'s read tools.`);
-    let result: unknown;
-    try { result = await this.request("tools/call", { name: wire, arguments: args }, timeoutMs); }
-    catch (e) { throw e instanceof RpcError ? e : new EndpointUnreachable(e); }
-    return callText(result);
+    try { return await this.request("tools/call", { name: wire, arguments: args }, Date.now() + timeoutMs, r => { try { return callText(r); } catch (e) { throw new ToolError((e as Error).message); } }); }
+    catch (e) { throw e instanceof RpcError || e instanceof ToolError ? e : new EndpointUnreachable(e); }
   }
 }
 
-/** AbortSignal.timeout (Node 17.3+; the project's lib types predate it). */
-const timeoutSignal = (ms: number): AbortSignal => (AbortSignal as unknown as { timeout(ms: number): AbortSignal }).timeout(ms);
+/** AbortSignal.timeout (Node 17.3+; the project's lib types predate it) for what is left before `deadline`. */
+const deadlineSignal = (deadline: number): AbortSignal => (AbortSignal as unknown as { timeout(ms: number): AbortSignal }).timeout(Math.max(1, deadline - Date.now()));
 /** The endpoint answered, with a JSON-RPC error: its own words, not a reason to fall back. */
 class RpcError extends Error {}
+/** The tool answered with an error result: its own words, not a reason to fall back. */
+class ToolError extends Error {}
+/** The error with the key replaced, wherever an endpoint's words echoed it. */
+function redact(e: unknown, key: string): unknown {
+  if (key && e instanceof Error && e.message.includes(key)) e.message = e.message.split(key).join("[key]");
+  return e;
+}
 const sig = (c: McpEndpoint) => JSON.stringify([c.url, c.keyFile, c.header]);
 const oneLine = (s: unknown) => String(s ?? "").split("\n")[0].slice(0, 200);
 
-async function body(res: Response): Promise<string> {
-  if (!res.ok) { await res.body?.cancel(); throw new Error(res.status === 401 || res.status === 403 ? `The endpoint refused the key (HTTP ${res.status}).` : `The endpoint answered HTTP ${res.status}.`); }
-  const len = Number(res.headers.get("content-length") ?? 0);
-  if (len > MAX_REPLY_BYTES) { await res.body?.cancel(); throw new Error("The endpoint's reply is too big."); }
-  const text = await res.text();
-  if (text.length > MAX_REPLY_BYTES) throw new Error("The endpoint's reply is too big.");
-  return text;
+/**
+ * The JSON-RPC answer to `id`: read in bounded byte chunks (the body is cancelled once it passes MAX_REPLY_BYTES, so
+ * a chunked reply with no length is never buffered whole); an SSE stream settles as soon as its answer arrives, even
+ * while the endpoint keeps the stream open.
+ */
+async function readReply(res: Response, id: number): Promise<Reply> {
+  if (!res.ok) { await res.body?.cancel().catch(() => undefined); throw new Error(res.status === 401 || res.status === 403 ? `The endpoint refused the key (HTTP ${res.status}).` : `The endpoint answered HTTP ${res.status}.`); }
+  const contentType = res.headers.get("content-type") ?? "";
+  if (Number(res.headers.get("content-length") ?? 0) > MAX_REPLY_BYTES) { await res.body?.cancel().catch(() => undefined); throw new Error("The endpoint's reply is too big."); }
+  const sse = /text\/event-stream/i.test(contentType);
+  const reader = res.body?.getReader();
+  let text = "";
+  if (reader) {
+    const decoder = new TextDecoder();
+    let bytes = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        bytes += value.byteLength;
+        if (bytes > MAX_REPLY_BYTES) throw new Error("The endpoint's reply is too big.");
+        text += decoder.decode(value, { stream: true });
+        if (sse) {
+          for (let end = /\r?\n\r?\n/.exec(text); end; end = /\r?\n\r?\n/.exec(text)) {
+            const m = sseEvent(text.slice(0, end.index), id);
+            text = text.slice(end.index + end[0].length);
+            if (m) return m;
+          }
+        }
+      }
+      text += decoder.decode();
+    } finally { await reader.cancel().catch(() => undefined); }
+  }
+  return replyMessage(contentType, text, id);
 }

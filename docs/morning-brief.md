@@ -375,18 +375,26 @@ mcp list` ~8 s for 23 servers.
 One Streamable HTTP MCP endpoint the developer sets in Settings → Sources → Connections (the MCP endpoint fold), or an
 agent with `set_compass` `inputs.endpoint` (`set_brief_sources` `endpoint`): `{ url, keyFile, header }`, kept as
 `morning-brief.json`'s `sources.endpoint`. `keyFile` is an absolute path to a regular file (no link) owned by the user
-Paseo runs as and readable by its owner only (mode 0600 or 0400) holding the key on one line; it is read when a session
-opens, kept in the worker's memory only, and never stored elsewhere, logged or shown. `header` (default
+Paseo runs as and readable by its owner only (mode 0600 or 0400) holding the key on one line; it is opened once without
+following a link (`O_NOFOLLOW`), checked and read through that one open file when a session opens, kept in the
+worker's memory only, and never stored elsewhere, logged or shown (an endpoint's error that echoes it has it replaced). `header` (default
 `Authorization`, which sends `Bearer <key>`; any other header sends the key as it is, like mcpproxy's `X-API-Key`). An
 `http://` URL must be on this machine (127.0.0.1, localhost, ::1); another host needs `https://`. Saving checks the
-URL and the key file first, then asks the host again, so reads move to the endpoint (or off it) at once.
+URL, the key file and the rest of the change first (a refused change keeps nothing), then asks the host again (after a
+check already running, which may have chosen the old host), so reads move to the endpoint (or off it) at once. The key
+goes only to that URL: a redirect is never followed (a 3xx is an error), and a session belongs to the one setting it
+was opened for, so a request after the setting changed never uses the old key.
 
-`SourceDirectory` asks the endpoint first on every discovery (`LIST_TIMEOUT_MS`, 10 s). When it fails (nothing
+`SourceDirectory` asks the endpoint first on every discovery (`LIST_TIMEOUT_MS`, 10 s: one deadline for the whole
+listing, every page and session step; a listing past `MAX_LIST_PAGES`, 20, fails rather than reading as complete). A
+reply is bounded while it streams (`MAX_REPLY_BYTES`, 8 MB, counted in bytes; the body is cancelled once past it), and
+an SSE answer settles as soon as it arrives, even on a stream the endpoint keeps open. When it fails (nothing
 listening, a timeout, a refused key), the usual order runs (mcpproxy, then the agent reader) and source health says
 why: `hosts.endpointError`, "Couldn't read through the MCP endpoint, so sources are read the usual way: <reason>."
 (`endpointError`), never the key or any data. A read whose endpoint went away since the discovery
-(`EndpointUnreachable`: not a tool's own error) records the same line, asks the host again and reads once on whichever
-host now serves. One session serves every request; a session the endpoint forgot (404) or a key that changed (401)
+(`EndpointUnreachable`: not a tool's own error) records the same line, asks the host again and reads once more on whichever
+host discovery chose (the endpoint again after a passing failure, or the usual host), the tool resolved and the
+caller's arguments shaped against that host's listing; a retry that fails keeps its reason in source health. One session serves every request; a session the endpoint forgot (404) or a key that changed (401)
 opens a new one once. Not set: today's order, unchanged.
 
 Source health shows which host served: each row's `via` (`http`, `mcpproxy`, `claude`, `codex`), and the view's

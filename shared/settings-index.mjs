@@ -125,4 +125,8 @@ export const SETTINGS_INDEX = [
   {"id":"brief.when.issues-nobody-s-on","kind":"select","category":"brief","section":"When","label":"Issues nobody's on","hint":"Notes still reorder AI priority; none suggests an issue.","options":[],"folds":[]},
   {"id":"brief.when.changes-since","kind":"select","category":"brief","section":"When","label":"Changes since","hint":"What moved since you last read the brief; before your first read, since the last workday's sweep.","options":["Your last read","Your last workday"],"folds":[]},
   {"id":"brief.connections","kind":"section","category":"brief","section":null,"label":"Connections","hint":"What your MCP servers (Claude Code's and claude.ai's connectors) and GitHub let Follow-up read. Each source is found by the tools it offers, never by its name, and only its read-only tools are ever called.","options":[],"folds":[]},
+  {"id":"brief.connections.mcp-endpoint","kind":"section","category":"brief","section":"Connections","label":"MCP endpoint","hint":null,"options":[],"folds":[]},
+  {"id":"brief.mcp-endpoint.endpoint-url","kind":"row","category":"brief","section":"MCP endpoint","label":"Endpoint URL","hint":null,"options":[],"folds":["brief.endpoint"]},
+  {"id":"brief.mcp-endpoint.key-file","kind":"row","category":"brief","section":"MCP endpoint","label":"Key file","hint":"A file only you can read (chmod 600) holding the key. Follow-up reads it when it connects and never stores or shows the key.","options":[],"folds":["brief.endpoint"]},
+  {"id":"brief.mcp-endpoint.key-header","kind":"row","category":"brief","section":"MCP endpoint","label":"Key header","hint":"Authorization sends Bearer and the key; any other header sends the key as it is.","options":[],"folds":["brief.endpoint"]},
 ];
