@@ -12044,7 +12044,7 @@ async function switchesMeasure({ call, home, data, record, writeDispatch, setFea
   await fs.writeFile(join(out, "switches-measure.json"), JSON.stringify(results, null, 2));
 }
 /**
- * A Paseo tool policy that blocks Follow-up's tools (`--only tool-policy`, invariant 474): what the last session on the
+ * A Paseo tool policy that blocks Follow-up's tools (`--only tool-policy`, invariant 484): what the last session on the
  * fixture provider said (two Follow-up tools in its `disabledTools`) is seeded in provider-capabilities.json, the
  * worker reloads to read it, and Settings → Agents shows the note under the rows. Desktop 1440 and 390, light and dark;
  * writes tool-policy-boxes.json (the note's box per shot) for the red boxes.
