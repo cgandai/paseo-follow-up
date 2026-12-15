@@ -50,7 +50,7 @@ test("the app tile is the same mark", async () => {
 test("Follow-up's own surfaces use the mark, never GitPullRequest", async () => {
   const entry = await readFile("index.client.tsx", "utf8");
   const settings = await readFile("client/settings-screens.ts", "utf8");
-  assert.match(settings, /addSettingsScreen\(\{ id: SETTINGS_SCREEN, title: "Follow-up", icon: FOLLOW_UP_ICON/, "the one-screen Settings (Paseo 0.15)");
+  assert.match(settings, /addSettingsScreen\(\{ id: SETTINGS_SCREEN, title: tr\("settings\.navigation\.followUp"\), icon: FOLLOW_UP_ICON/, "the one-screen Settings (Paseo 0.15)");
   for (const call of [/addWorkspacePanel\(\{ id: PANEL[^\n]*/, /addCommandCenterItem\(\{ id: "open-follow-up",[^\n]*/]) {
     const line = entry.match(call)?.[0];
     assert.ok(line, String(call));

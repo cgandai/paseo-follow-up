@@ -68,7 +68,7 @@ test("332: one Display field per row, on by default, so set_display reaches each
 
 test("332: the three switches sit in one card, In the sidebar, and nowhere else in Chats & display", async () => {
   const display = await read("client/display.tsx");
-  assert.match(display, /<SettingsSection title="In the sidebar"[^>]*>\s*<SidebarSetup /, "the shared SidebarSetup (invariant 451), which holds SidebarRowsCard");
+  assert.match(display, /<SettingsSection title=\{tr\("settings\.display\.inTheSidebar"\)\}[^>]*>\s*<SidebarSetup /, "the shared SidebarSetup (invariant 451), which holds SidebarRowsCard");
   assert.ok(!/label="Sidebar item"/.test(display), "the old lone switch is gone from Where it shows");
   const card = await read("client/sidebar-rows.tsx");
   for (const f of ["enable_follow_up_sidebar_row", "enable_catch_up_sidebar_row", "enable_new_sidebar_row"]) assert.match(card, new RegExp(`save\\("${f}"`), `${f} has its switch in the card`);
