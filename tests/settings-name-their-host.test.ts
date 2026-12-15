@@ -6,20 +6,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { register } from "node:module";
 import { createElement as ce } from "react";
 import { followUpHosts, otherHostLink, settingsHostLine } from "../shared/settings-hosts";
+import { act, create, theme } from "./support/render";
 
-register("./support/native/hooks.mjs", import.meta.url);
 type Node = { type: unknown; props: Record<string, unknown>; children?: (Node | string)[] };
 type Root = { root: { findAll(f: (n: Node) => boolean): Node[] }; unmount(): void };
-const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => Root; act: (f: () => void | Promise<void>) => Promise<void> };
 const native = await import("./support/native/plugin-client.mjs" as string) as { refHost: { set(next: unknown): void } };
 const { SettingsHostBar, registerSettingsCopy } = await import("../client/settings-host");
 
-const colors = new Proxy({}, { get: () => "#888888" });
-const theme = new Proxy({ colors }, { get: (t, k) => (k in t ? t[k as keyof typeof t] : colors) }) as never;
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const hosts = [
   { serverId: "srv-dev", label: "dev-box", status: "online" },

@@ -2,16 +2,13 @@
 // from the line's real leading whitespace, so a copy gives its own tabs and spaces, never no-break spaces.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { register } from "node:module";
 import { createElement as ce } from "react";
+import { act, create } from "./support/render";
 
-register("./support/native/hooks.mjs", import.meta.url);
 type Node = { type: unknown; props: Record<string, any>; children: (Node | string)[]; parent: Node | null };
 type Root = { root: { findAll(f: (n: Node) => boolean): Node[] }; unmount(): void };
-const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => Root; act: (f: () => Promise<void> | void) => Promise<void> };
 const { Platform } = await import("./support/native/react-native.mjs" as string) as { Platform: { OS: string } };
 const { CodeText } = await import("../client/prs");
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 async function render(t: { after(f: () => void): void }, os: string, text: string, cap = 40) {
   const saved = Platform.OS; Platform.OS = os; t.after(() => { Platform.OS = saved; });
