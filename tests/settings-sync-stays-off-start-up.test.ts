@@ -34,3 +34,30 @@ test("settings-sync-stays-off-start-up: the worker never observes at start", asy
   for (const line of calls) assert.match(line, /setTimeout|setInterval/, `only a timer observes, never start-up: ${line.trim().slice(0, 140)}`);
   assert.match(calls.find(l => /setInterval/.test(l)) ?? "", /fleet\.multiHost\(\)/, "the minute's beat runs only with two hosts");
 });
+
+test("settings-sync-stays-off-start-up: a change made while the worker was down is stamped on the first read or sync and never loses to an older value", async t => {
+  const dir = await tempDir(t, "settings-sync-down-");
+  let clock = 1_000;
+  const store: Record<string, unknown> = { "display.home_sort": "priority" };
+  const adapter = { store: "display", families: ["display"], read: async () => ({ ...store }), write: async (w: Record<string, unknown>) => { Object.assign(store, w); return []; } } as unknown as SyncAdapter;
+  const start = () => new SettingsSync({ directory: dir, adapters: [adapter], here: () => "dev-box", tracked: async () => 0, now: () => clock });
+  // A first run: the baseline, then a change at 2_000 the worker saw.
+  const first = start();
+  await first.observe(); clock = 2_000; store["display.home_sort"] = "recent"; await first.observe(); await first.flush();
+  // The worker is down: a hand edit (or an older Follow-up) changes the field. Then a new worker starts and observes nothing.
+  clock = 5_000; store["display.home_sort"] = "name";
+  const second = start();
+  // The app syncs first, carrying laptop's value from 3_000: newer than the last stamp here, older than the edit.
+  clock = 6_000;
+  const written = await second.apply({ "display.home_sort": { value: "manual", at: 3_000, host: "laptop" } });
+  assert.deepEqual(written, [], "the edit made while the worker was down is stamped first, so the older value loses");
+  assert.equal(store["display.home_sort"], "name");
+  const field = (await second.view()).fields["display.home_sort"]!;
+  assert.deepEqual({ value: field.value, at: field.at, host: field.host }, { value: "name", at: 6_000, host: "dev-box" }, "stamped when first seen, from this host");
+  // Reading first stamps it the same way.
+  clock = 7_000; store["display.home_sort"] = "oldest"; await second.flush();
+  const third = start(); clock = 8_000;
+  const seen = (await third.view()).fields["display.home_sort"]!;
+  assert.deepEqual({ value: seen.value, at: seen.at, host: seen.host }, { value: "oldest", at: 8_000, host: "dev-box" });
+  await third.flush();
+});
