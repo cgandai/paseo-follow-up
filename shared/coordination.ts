@@ -1,6 +1,6 @@
 import { finishedTask } from "./finished";
 import type { Obligation, Workspace } from "./model";
-import { BAND_NOTES, handoffLine, ownerLine } from "./agent-text.mjs";
+import { BAND_NOTES, handoffLine, ownerLine, rollupLine } from "./agent-text.mjs";
 
 /**
  * Coordination (docs/coordination.md): sizing advice for a main agent's open tasks, and quiet hand-offs. Pure; the
@@ -75,4 +75,80 @@ export function quietHandoffs(w: Workspace): Array<{ id: string; key: string; re
     out.push({ id: o.id, key: `handoff:${o.workingAgentId}:${o.updatedAt}`, revision: o.revision, dueAt, line: handoffLine(o.id.slice(0, 8), shortTitle(o.title), live.title ?? "its agent", live.state, minutes) });
   }
   return out;
+}
+
+/**
+ * Why the engine's read found a workspace's main agent unavailable (server/daemon.ts observe): archived, gone, or moved.
+ * A coordinator in that state can't take its PRs' repairs, so they stay with the main agent.
+ */
+export const MAIN_UNAVAILABLE = "Main agent is unavailable or moved to another workspace";
+
+/** Where a routed PR's checks and repairs go: the coordinator that owns it, in its own workspace (Workspace.prRoutes). */
+export type PrRoute = { agentId: string; workspaceId: string; title: string | null };
+
+const activeWorkspace = (w: Workspace) => w.enable_tracking && !w.archived && !w.dormant;
+/** A main agent that can take messages: its workspace is followed and awake, and the last read found it neither gone nor moved. */
+const mainLive = (w: Workspace) => activeWorkspace(w) && w.goneAgent?.agentId !== w.mainAgentId && w.runtimeReason !== MAIN_UNAVAILABLE;
+const handsTo = (w: Workspace, agentId: string) => w.obligations.some(o => handedOff(w, o) && o.workingAgentId === agentId);
+
+/**
+ * Each workspace's coordinators (pr-events-go-to-the-pr-owner): the live main agents of other active workspaces that
+ * own one of its open handed-off tasks (`workingAgentId`), where the hand-off runs one way (two workspaces that hand
+ * tasks to each other have no coordinator between them).
+ */
+export function coordinatorsOf(workspaces: readonly Workspace[]): Map<string, Workspace[]> {
+  const out = new Map<string, Workspace[]>();
+  const live = workspaces.filter(mainLive);
+  for (const w of workspaces) {
+    if (!activeWorkspace(w)) continue;
+    const found = live.filter(c => c.id !== w.id && c.mainAgentId !== w.mainAgentId && handsTo(w, c.mainAgentId) && !handsTo(c, w.mainAgentId));
+    if (found.length) out.set(w.id, found);
+  }
+  return out;
+}
+
+const samePr = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+const openPr = (p: Workspace["prs"][number]) => p.snapshot?.state !== "MERGED" && p.snapshot?.state !== "CLOSED" && p.recordedState !== "MERGED" && p.recordedState !== "CLOSED";
+
+/**
+ * pr-events-go-to-the-pr-owner: a workspace's open PRs that exactly one of its coordinators also registered, by PR key.
+ * That coordinator's own workspace already repairs them, so this one sends none and wait_for_checks answers its owner.
+ * A PR two coordinators registered is ambiguous and stays (prOwner's rule: never route by recency).
+ */
+export function prRoutes(workspaces: readonly Workspace[]): Map<string, Record<string, PrRoute>> {
+  const out = new Map<string, Record<string, PrRoute>>();
+  for (const [id, coordinators] of coordinatorsOf(workspaces)) {
+    const w = workspaces.find(x => x.id === id)!;
+    const routes: Record<string, PrRoute> = {};
+    for (const p of w.prs) {
+      if (!openPr(p)) continue;
+      const owners = coordinators.filter(c => c.prs.some(q => samePr(q.key, p.key)));
+      if (owners.length === 1) routes[p.key] = { agentId: owners[0].mainAgentId, workspaceId: owners[0].id, title: owners[0].mainAgentTitle ?? owners[0].title ?? null };
+    }
+    if (Object.keys(routes).length) out.set(id, routes);
+  }
+  return out;
+}
+
+export type Rollup = { line: string; key: string };
+/**
+ * The main agent's one roll-up line (pr-events-go-to-the-pr-owner): its coordinators' open PRs, green, failing (with
+ * whom) and running, said at its turn end when the green or failing set changed. Null when none is green or failing.
+ */
+export function rollupOf(coordinators: readonly Workspace[]): Rollup | null {
+  const seen = new Set<string>();
+  const green: string[] = [], failing: { ref: string; who: string }[] = [];
+  let running = 0;
+  for (const c of coordinators) for (const p of c.prs) {
+    const s = p.snapshot;
+    if (!openPr(p) || !s?.complete || seen.has(p.key.toLowerCase())) continue;
+    seen.add(p.key.toLowerCase());
+    const ref = `${p.repo}#${p.number}`;
+    if (s.conflict || s.failedChecks.length) failing.push({ ref, who: c.mainAgentTitle ?? c.title });
+    else if (s.checksPending) running++;
+    else green.push(ref);
+  }
+  if (!green.length && !failing.length) return null;
+  const who = [...new Set(failing.map(f => f.who))].join(", ");
+  return { line: rollupLine(green, failing.length, who, running), key: JSON.stringify([green.sort(), failing.map(f => f.ref).sort()]) };
 }

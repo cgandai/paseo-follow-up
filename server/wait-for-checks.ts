@@ -84,7 +84,22 @@ export async function waitForChecksAnswer(input: Input, deps: Deps): Promise<Ans
     }
     notFollowed.push(ref);
   }
-  const unique = [...new Set(keys)];
+  // pr-events-go-to-the-pr-owner: a PR a coordinator owns is watched for that coordinator, in its own workspace.
+  const all = [...new Set(keys)];
+  const routes = w.prRoutes ?? {};
+  const routed = all.filter(key => routes[key]);
+  const unique = all.filter(key => !routes[key]);
+  const handed: string[] = [];
+  for (const key of routed) {
+    const r = routes[key];
+    const url = state.workspaces.find(x => x.id === r.workspaceId)?.prs.find(p => p.key.toLowerCase() === key.toLowerCase())?.snapshot?.url ?? "";
+    // Its owner's limit or a lost write costs only the owner's message: the main agent still gets the roll-up.
+    const watch = await deps.watches.add({ agentId: r.agentId, workspaceId: r.workspaceId, prKey: key, url, ms: (input.minutes ?? WATCH_DEFAULT_MS / 60_000) * 60_000 }).catch(() => null);
+    if (watch) await deps.watches.answered(watch.id, false).catch(() => undefined);
+    handed.push(`${key} (${r.title ?? "its coordinator"})`);
+  }
+  const handedLine = handed.length ? `With their coordinators: ${handed.join(", ")}. Their check results go there; you get a roll-up at your turn end.` : null;
+  if (!unique.length && handedLine) return { text: handedLine, waiting: [], done: [], notFollowed };
   if (!unique.length) {
     const advice = notFollowed.length ? ` ${unseenAdvice(await deps.hostVersion())}` : "";
     return { text: (refs.length ? `Follow-up doesn't follow ${notFollowed.join(", ")}.${reasons.length ? " " + reasons.join(" ") : ""}` : "This workspace has no open PRs Follow-up follows. Register yours with register_pr, then call again.") + advice, waiting: [], done: [], notFollowed };
@@ -108,6 +123,7 @@ export async function waitForChecksAnswer(input: Input, deps: Deps): Promise<Ans
   }
   const lines = [
     ...done.map(d => d.text),
+    handedLine,
     waiting.length ? `Waiting on ${waiting.join(", ")}. End your turn now: Follow-up sends you one message when the checks on the current head finish (or it merges, closes or conflicts), from the reads it already makes. Don't poll GitHub meanwhile.` : null,
     notFollowed.length ? `Not followed by Follow-up: ${notFollowed.join(", ")}.${reasons.length ? " " + reasons.join(" ") : ""} ${unseenAdvice(await deps.hostVersion())}` : null,
   ].filter(Boolean);
