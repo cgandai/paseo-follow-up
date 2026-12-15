@@ -5653,7 +5653,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (`quotaHold`). A permission, a question or a sign-in or billing ask in the same workspace still shows in Needs you;
    a generic rate limit, an empty credit balance or spent extra usage stays an ordinary error. The failed turn stays
    one click away, its recovery unchanged. While Session Guard doesn't protect that agent a quiet line points to Smart
-   Session's Pause at the limit. 2026-12-15 (issue #743): several workspaces hitting one allowance filled Needs you
+   Session's Pause at the limit, once per group: on the group's first quota row of each kind (`quotaHintOnce`,
+   `shared/list-entries.ts`), so two stopped rows never repeat the same two lines. 2026-12-15 (issue #743): several workspaces hitting one allowance filled Needs you
    and Catch up with error cards nobody could act on before the reset. Guarded by `tests/quota-stop.test.ts`
    ([docs/needs-you.md](docs/needs-you.md#home)).
 
