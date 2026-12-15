@@ -376,18 +376,20 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
   const input = draft.field && (() => {
     // A pick's optional note is one quiet line (its placeholder, no box) until it has words, an image or the caret, so a
     // pick adds no height for a note nobody writes.
-    const quiet = draft.field === "note" && !words && !noteFocus && !noteWithin.focused && !img.images.length && dictate !== "key";
+    // A box with a recording (live, transcribing, failed) is open whatever else (a-dictating-box-stays-open): its bar
+    // sits under the field's full height, never under one quiet line beside the next option.
+    const quietNow = draft.field === "note" && !words && !noteFocus && !noteWithin.focused && !img.images.length && dictate !== "key";
     // Add image sits inside the field, left of the mic when there is one (as the reply boxes draw theirs).
-    const field = (pad: FieldPad) => <View style={{ position: "relative" }}><Field key={draft.field} accessibilityLabel={draft.label} placeholder={draft.placeholder} placeholderTextColor={c.foregroundMuted}
+    const field = (pad: FieldPad, dictating = false) => { const quiet = quietNow && !dictating; return <View style={{ position: "relative" }}><Field key={draft.field} accessibilityLabel={draft.label} placeholder={draft.placeholder} placeholderTextColor={c.foregroundMuted}
       multiline value={words} editable={!run.isPending} onChangeText={setWords} onSelectionChange={caret.onSelectionChange} maxLength={2000} autoFocus={!free && other}
       onFocus={() => setNoteFocus(true)} onBlur={() => setNoteFocus(false)} numberOfLines={quiet ? 1 : undefined}
       style={[inputStyle(c, compact, draft.field === "note" ? 1 : dense ? 2 : 3), { paddingRight: PICKER_ON ? 34 : 10 }, pad, pad && PICKER_ON ? { paddingRight: pad.paddingRight + 28 } : null, quiet ? QUIET_NOTE : null]} />
       {!quiet && <View style={{ position: "absolute", right: pad ? pad.paddingRight - 4 : 4, bottom: 4 }}><AttachImageButton model={img} theme={theme} compact={compact} /></View>}
-    </View>;
+    </View>; };
     // Dictated words land in this same field's words (what-you-typed-is-what-gets-sent), at the caret, never sent.
     return <ImageField model={img} theme={theme} compact={compact} attach="inline">
       <View {...noteWithin.props}>
-        {dictate ? <DictationField key={draft.field} theme={theme} compact={compact} keyHint={dictate === "key"} hideMic={quiet} field={field} disabled={run.isPending}
+        {dictate ? <DictationField key={draft.field} theme={theme} compact={compact} keyHint={dictate === "key"} hideMic={quietNow} field={field} disabled={run.isPending}
           onText={said => setWords(prev => caret.insert(prev, said, 2000))} /> : field(null)}
       </View>
     </ImageField>;
