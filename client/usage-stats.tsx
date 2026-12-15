@@ -1,6 +1,7 @@
 import { useText } from "./i18n";
 import { useViewChoice } from "./view-choice";
 import { useState } from "react";
+import { useRoutedRpc } from "./fleet";
 import { ActivityIndicator, View } from "react-native";
 import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
@@ -229,7 +230,7 @@ function FeatureSwitch({ theme, compact, f, period }: { theme: Theme; compact: b
 function TipBlock({ theme, compact, f, period }: { theme: Theme; compact: boolean; f: FeatureLine; period: UsagePeriod }) {
   const tr = useText();
   const c = theme.colors; const t = text(c, compact);
-  const write = useRpc(setAgentSettingRpc); const follow = useRpc(setFollowSettingsRpc); const compass = useRpc(setCompassRpc); const cache = useQueryClient(); const toast = useToast();
+  const write = useRpc(setAgentSettingRpc); const follow = useRpc(setFollowSettingsRpc); const compass = useRoutedRpc(setCompassRpc); const cache = useQueryClient(); const toast = useToast();
   const [applied, setApplied] = useState<TipAction | null>(null);
   const [busy, setBusy] = useState(false);
   const tip = f.tip!;

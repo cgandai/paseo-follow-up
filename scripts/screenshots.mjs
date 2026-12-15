@@ -3150,7 +3150,7 @@ const { SETTINGS_CATEGORIES } = await tsImport("../shared/settings-nav.ts", impo
 const { NEW_NAME } = await tsImport("../shared/new-name.ts", import.meta.url);
 // The dock's move names (Read, Read & next, Later) from the one text layer, so a rename can't leave a drive waiting on a
 // button that's gone (2026-12-06 "Read replaces Sign off": every phone decision-card shot timed out on "Sign off").
-const MOVES = (await tsImport("../shared/i18n.ts", import.meta.url)).EN.moves;
+const MOVES = (await tsImport("../shared/i18n.ts", import.meta.url)).englishText().moves;
 const SETTINGS_SCREENS = Object.fromEntries(SETTINGS_CATEGORIES.map(c => [c.id, c.id === "general" ? "projects" : c.id]));
 const SETTINGS_TITLES = Object.fromEntries(SETTINGS_CATEGORIES.map(c => [c.id, c.title]));
 /** Settings → Follow-up → a category, on either host: 0.16+ opens its screen; 0.15 picks Follow-up's own tab (phone: its row). */
@@ -6508,6 +6508,10 @@ async function writePrImages(dir) {
     for (let i = 0; i < rows; i++) { const y = 180 + i * 44; fill(64, y, 1216, y + 1, [238, 240, 243]); fill(64, y + 14, 300, y + 28, [90, 96, 108]); fill(420, y + 14, 640, y + 28, [160, 166, 176]); fill(1060, y + 10, 1140, y + 32, i % 3 === 2 ? [251, 228, 228] : [227, 244, 234]); }
     if (more) { fill(64, 636, 1216, 637, [238, 240, 243]); fill(560, 648, 720, 672, accent); }
   };
+  // comment-images (invariant 490): a review bot's invented buttons and badge, as its own hosts serve them.
+  await fs.writeFile(join(dir, "fix-with-acme.svg"), COMMENT_BUTTON_SVG("Fix with Acme", "#24292f"));
+  await fs.writeFile(join(dir, "severity-high.svg"), COMMENT_BADGE_SVG);
+  await png("open-in-acme.png", 236, 64, fill => { fill(0, 0, 236, 64, [52, 92, 196]); fill(4, 4, 232, 60, [62, 108, 222]); fill(24, 20, 48, 44, [255, 255, 255]); for (let i = 0; i < 5; i++) fill(64 + i * 30, 26, 64 + i * 30 + 22, 38, [232, 238, 252]); });
   await png("9001-7e3a1c20-4b6d-4f1e-9a2b-3c4d5e6f2210.png", 1280, 720, app(11, [180, 186, 196], false));
   await png("after-2210", 1280, 720, app(6, [46, 140, 90], true));
   await png("9002-8f4b2d31-5c7e-4a2f-8b3c-4d5e6f702210.png", 900, 500, fill => { fill(0, 0, 900, 500, [255, 255, 255]); fill(0, 0, 900, 56, [246, 247, 249]); fill(330, 170, 570, 330, [236, 238, 242]); fill(370, 360, 530, 380, [120, 126, 136]); fill(0, 470, 900, 500, [220, 60, 60]); });
@@ -6571,8 +6575,36 @@ const prsImagesReview = () => ({ nodes: [{ id: "PRR_shots", body: `The empty sta
 const prsImagesThreads = () => ({ totalCount: 1, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [{ id: "PRRT_shots", isResolved: false, isOutdated: false, path: "web/deliveries/list.tsx", line: 48, viewerCanReply: true, viewerCanResolve: true, viewerCanUnresolve: false,
   comments: { totalCount: 1, nodes: [{ id: "PRRC_shots", body: `On a phone the first row sits under the header:\n\n![Delivery list on a phone](https://github.com/user-attachments/assets/${IMG_IDS.thread})`,
     bodyHTML: `<p>On a phone the first row sits under the header:</p><p><img src="${IMG_SIGNED("thread", 9003)}" alt="Delivery list on a phone"></p>`, createdAt: new Date(Date.now() - 30 * 60_000).toISOString(), url: "https://github.com/example/app/pull/2210#discussion_r91", author: { login: "omar-s", name: "Omar Saleh" } }] } }] });
+/**
+ * comment-images (invariant 490, every-comment-image-renders): #2210's Conversation as a review bot writes it: a
+ * summary whose buttons are images inside links (an SVG and a PNG, `<a><picture><img>`), and an inline comment that
+ * opens with an SVG severity badge. GitHub draws each through camo; the fake hosts serve them. Hosts and words invented.
+ */
+const COMMENT_IMAGES_ON = only.includes("comment-images");
+const COMMENT_BADGE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="20" role="img" aria-label="severity: high"><title>severity: high</title><linearGradient id="s" x2="0" y2="100%"><stop offset="0" stop-color="#bbb" stop-opacity=".1"/><stop offset="1" stop-opacity=".1"/></linearGradient><clipPath id="r"><rect width="96" height="20" rx="3" fill="#fff"/></clipPath><g clip-path="url(#r)"><rect width="55" height="20" fill="#555"/><rect x="55" width="41" height="20" fill="#d73a4a"/><rect width="96" height="20" fill="url(#s)"/></g><g fill="#fff" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="11"><text x="27.5" y="14">severity</text><text x="75.5" y="14">high</text></g></svg>`;
+const COMMENT_BUTTON_SVG = (label, fill) => `<svg xmlns="http://www.w3.org/2000/svg" width="236" height="64" viewBox="0 0 118 32"><rect width="118" height="32" rx="6" fill="${fill}"/><rect x="10" y="9" width="14" height="14" rx="3" fill="#fff" fill-opacity=".85"/><text x="31" y="20.5" fill="#fff" font-family="DejaVu Sans,Verdana,sans-serif" font-size="11" font-weight="600">${label}</text></svg>`;
+const COMMENT_FIX = "https://assets.acme-bot.test/buttons/fix-with-acme.svg";
+const COMMENT_OPEN = "https://assets.acme-bot.test/buttons/open-in-acme.png";
+const COMMENT_BADGE = "https://badges.acme-shields.test/badge/severity-high.svg?style=flat&label=severity";
+const COMMENT_CAMO = file => `https://camo.githubusercontent.com/c0ffee/${file}`;
+const commentImagesReview = () => ({ nodes: [{ id: "PRR_bot", body: [
+  "### Acme Review found 1 potential issue", "", "<!-- acme-review:run=7 -->",
+  "Retries on a declined card never back off, so a burst of declines hammers the payment provider.", "",
+  `<a href="https://review.acme-bot.test/fix?pr=2210&amp;run=7"><picture><source media="(prefers-color-scheme: dark)" srcset="https://assets.acme-bot.test/buttons/fix-with-acme-dark.svg"><img alt="Fix with Acme" src="${COMMENT_FIX}"></picture></a> <a href="https://review.acme-bot.test/open?pr=2210"><img alt="Open in Acme" src="${COMMENT_OPEN}"></a>`,
+].join("\n"),
+  bodyHTML: `<h3>Acme Review found 1 potential issue</h3><p>Retries on a declined card never back off, so a burst of declines hammers the payment provider.</p><p><a href="https://review.acme-bot.test/fix?pr=2210&amp;run=7" rel="nofollow"><picture><source media="(prefers-color-scheme: dark)" srcset="${COMMENT_CAMO("fix-with-acme-dark.svg")}"><img alt="Fix with Acme" src="${COMMENT_CAMO("fix-with-acme.svg")}" data-canonical-src="${COMMENT_FIX}"></picture></a> <a href="https://review.acme-bot.test/open?pr=2210" rel="nofollow"><img alt="Open in Acme" src="${COMMENT_CAMO("open-in-acme.png")}" data-canonical-src="${COMMENT_OPEN}"></a></p>`,
+  state: "COMMENTED", url: "https://github.com/example/app/pull/2210#pullrequestreview-93", submittedAt: new Date(Date.now() - 40 * 60_000).toISOString(), author: { login: "acme-review" } }] });
+const commentImagesThreads = () => ({ totalCount: 1, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [{ id: "PRRT_bot", isResolved: false, isOutdated: false, path: "server/deliveries/retry.ts", line: 31, viewerCanReply: true, viewerCanResolve: true, viewerCanUnresolve: false,
+  comments: { totalCount: 1, nodes: [{ id: "PRRC_bot", body: `![High severity](${COMMENT_BADGE}) **Retries never back off**\n\nA declined card is retried at once, every time. Wait \`2 ** attempt\` seconds between tries.`,
+    bodyHTML: `<p><a target="_blank" rel="noopener noreferrer nofollow" href="${COMMENT_CAMO("severity-high.svg")}"><img src="${COMMENT_CAMO("severity-high.svg")}" alt="High severity" data-canonical-src="${COMMENT_BADGE.replace(/&/g, "&amp;")}"></a> <strong>Retries never back off</strong></p><p>A declined card…</p>`,
+    createdAt: new Date(Date.now() - 38 * 60_000).toISOString(), url: "https://github.com/example/app/pull/2210#discussion_r93", author: { login: "acme-review" } }] } }] });
 /** prs only: the pane's description (server/pr-inbox.ts detail), with one image GitHub would sign. */
 function prsDetailReply(number) {
+  if (COMMENT_IMAGES_ON && number === 2210) {
+    const files = PRS_FILES.get(number) ?? [];
+    return { data: { repository: { pullRequest: { body: "Webhook deliveries that fail now retry with backoff.", bodyHTML: "<p>Webhook deliveries that fail now retry with backoff.</p>", headRefOid: `7d1e${number}a`, reviewThreads: commentImagesThreads(), submitted: commentImagesReview(), ...prsFacts(number),
+      files: { totalCount: files.length, pageInfo: { hasNextPage: false, endCursor: null }, nodes: files.map(([path, changeType, additions, deletions]) => ({ path, changeType, additions, deletions })) } } } } };
+  }
   if (PRS_IMAGES_ON && number === 2210) {
     const files = PRS_FILES.get(number) ?? [];
     return { data: { repository: { pullRequest: { body: PRS_IMAGES_BODY, bodyHTML: PRS_IMAGES_HTML, headRefOid: `7d1e${number}a`, reviewThreads: prsImagesThreads(), submitted: prsImagesReview(), ...prsFacts(number),
@@ -6756,6 +6788,7 @@ function prsSubmitted(number) {
 }
 function prsHandle({ path, body }) {
   // prs-images: the fake signed and camo hosts serve writePrImages' files by their last path segment.
+  if (path.startsWith("_signed/") && COMMENT_IMAGES_ON) { try { const file = path.split("/").pop(); return { status: 200, raw: readFileNow(join(root, "pr-images", file)), type: file.endsWith(".svg") ? "image/svg+xml" : "image/png" }; } catch { return { status: 404, body: { message: "Not Found" } }; } }
   if (path.startsWith("_signed/") && PRS_IMAGES_ON) { try { return { status: 200, raw: readFileNow(join(root, "pr-images", path.split("/").pop())), type: "image/png" }; } catch { return { status: 404, body: { message: "Not Found" } }; } }
   if (path.startsWith("_signed/") && PRS_IMAGE_PNG) return { status: 200, raw: PRS_IMAGE_PNG, type: "image/png" };
   // A file's patch: the REST files page (invariant 331).

@@ -1,4 +1,5 @@
 import { useFeatureOn } from "./features";
+import { useRoutedRpc } from "./fleet";
 import { useState } from "react";
 import { openLinkQuietly } from "./open-link";
 import { View } from "react-native";
@@ -44,7 +45,7 @@ function dateChoices(now = new Date()): { label: string; day: string | null }[] 
  */
 export function WhyItMatters({ workspace, theme, compact, openAgent }: { workspace: { id: string; title: string }; theme: Theme; compact: boolean; openAgent?: (agentId: string) => void }) {
   const c = theme.colors; const t = text(c, compact);
-  const read = useRpc(compassRpc);
+  const read = useRoutedRpc(compassRpc);
   // Compass off (invariant 242): nothing is asked for and nothing is drawn.
   const on = useFeatureOn("compass");
   const query = useQuery({ queryKey: [...compassKey, workspace.id], queryFn: async () => await read({ workspace: workspace.id }) as View_, staleTime: 60_000, enabled: on });
@@ -79,7 +80,7 @@ export function WhyItMatters({ workspace, theme, compact, openAgent }: { workspa
 function NoteCard({ note: n, view: v, workspace, theme, compact, openAgent }: { note: CompassNote; view: View_; workspace: { id: string; title: string }; theme: Theme; compact: boolean; openAgent?: (agentId: string) => void }) {
   const c = theme.colors; const t = text(c, compact);
   const toast = useToast(); const cache = useQueryClient();
-  const act = useRpc(compassNoteRpc);
+  const act = useRoutedRpc(compassNoteRpc);
   const [open, setOpen] = useState<"menu" | "edit" | "move" | "unpin" | null>(null);
   const [full, setFull] = useState(false);
   const composer = useChatComposer(v.overseer ?? null);

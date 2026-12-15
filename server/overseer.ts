@@ -30,6 +30,7 @@ export type OverseerPaseo = {
   workspaces: {
     create(options: Record<string, unknown>): Promise<{ id: string; agents: { create(options: Record<string, unknown>): Promise<{ id: string }> } }>;
     ref(id: string): { refresh(): Promise<{ archivedAt?: string | null; archivingAt?: string | null } | null> };
+    archive?(id: string): Promise<unknown>;
   };
   agents: {
     ref(id: string): {
@@ -103,6 +104,17 @@ export type OverseerDeps = {
   titles?: { get(workspaceId: string): Promise<{ title: string | null; name: string } | null>; set(workspaceId: string, title: string | null): Promise<void> };
   /** Paseo's update_agent (name only), for the agent an older version titled "Overseer". Absent: the agent keeps it. */
   renameAgent?: (agentId: string, name: string) => Promise<void>;
+  /**
+   * one-assistant-on-one-host (invariant 478, server/fleet.ts): with two hosts or more, the label of the host the
+   * Assistant lives on when that isn't this one (null here or with one host), the other hosts' rows the app carried
+   * here, and the queue for a send to an agent on another host. Absent (tests, one host): this host's alone.
+   */
+  fleet?: {
+    elsewhere(): string | null;
+    merged(rows: readonly WorkstreamRow[]): WorkstreamRow[];
+    hostOfAgent(agentId: string): { hostId: string; label: string; at: number; rows?: readonly { agentId: string | null; ask: string | null }[] } | null;
+    queue(host: { hostId: string; label: string }, agentId: string, text: string, by?: "developer"): Promise<{ id: string }>;
+  };
 };
 
 /**
@@ -164,6 +176,8 @@ export class Overseer {
     if (this.starting) return this.starting;
     this.starting = (async () => {
       if (!await this.d.enabled()) throw new Error("The Assistant is off. Turn it on in Follow-up settings.");
+      const away = this.d.fleet?.elsewhere();
+      if (away) throw new Error(`The Assistant runs on ${away}. Open it there.`);
       const current = await this.state();
       if (current.agentId && !handoff && await this.alive(paseo, current)) return current;
       const home = join(this.d.directory, "overseer-home");
@@ -198,6 +212,8 @@ export class Overseer {
     const ask = text.trim();
     if (!ask) throw new Error("Type what you want the Assistant to do.");
     if (!await this.d.enabled()) throw new Error("The Assistant is off. Turn it on in Follow-up settings.");
+    const away = this.d.fleet?.elsewhere();
+    if (away) throw new Error(`The Assistant runs on ${away}. Ask it there.`);
     let s = await this.state();
     if (!s.agentId) s = await this.start(paseo);
     else if (!await this.alive(paseo, s)) { await this.ensure(paseo); s = await this.state(); }
@@ -251,13 +267,25 @@ export class Overseer {
     return true;
   }
 
+  /**
+   * one-assistant-on-one-host (invariant 478): the app chose another host's Assistant, so this one steps aside. It
+   * archives only the Overseer's own workspace, the one this class created; `overseer.json` and the daily messages
+   * stay, so the Assistant comes back with its last steps if this host is chosen again. `ensure` stays "off" while
+   * the fleet says it lives elsewhere, so the archive event recreates nothing.
+   */
+  async stepAside(paseo: OverseerPaseo): Promise<boolean> {
+    const s = await this.state();
+    if (!s.workspaceId || !paseo.workspaces.archive) return false;
+    return paseo.workspaces.archive(s.workspaceId).then(() => true, () => false);
+  }
+
   /** Recreate the Overseer when its agent or workspace was archived. Never on a plain close: Paseo reopens it on send. */
   async ensure(paseo: OverseerPaseo, { periodic = false } = {}): Promise<"absent" | "alive" | "recreated" | "off" | "later"> {
     // The archive events recreate it at once; the periodic check is only a backstop, every 10 minutes.
     if (periodic) { if (this.now() - this.checkedAt < ENSURE_EVERY_MS) return "later"; this.checkedAt = this.now(); }
     const s = await this.state();
     if (!s.agentId) return "absent";
-    if (!await this.d.enabled()) return "off";
+    if (!await this.d.enabled() || this.d.fleet?.elsewhere()) return "off";
     if (await this.alive(paseo, s)) { await this.nameWorkspace(s.workspaceId, paseo, s.agentId); return "alive"; }
     const read = await this.steps(paseo, s.agentId, 12).catch(() => null);
     await this.start(paseo, handoffSummary(read?.steps ?? []));
@@ -300,7 +328,14 @@ export class Overseer {
     return steps ? { steps, source: "transcript" } : null;
   }
 
+  /** This host's rows and, with two hosts or more, every other host's the app carried here, each naming its host. */
   async workstreams(fresh = false): Promise<WorkstreamRow[]> {
+    const own = await this.ownWorkstreams(fresh);
+    return this.d.fleet ? this.d.fleet.merged(own) : own;
+  }
+
+  /** This host's rows only (what the app carries to the Assistant's host, `follow.fleet-rows-out`). */
+  async ownWorkstreams(fresh = false): Promise<WorkstreamRow[]> {
     const [state, inbox, paseo, priorities, me, windowMs] = await Promise.all([this.d.store.snapshot(), this.d.inbox.list(), this.d.workspaces(fresh), this.d.priorities.read(), this.state(), this.d.windowMs?.()]);
     const autoSendsHeld = !!await this.d.tight?.();
     return workstreams({ rows: inbox.rows, tracked: state.workspaces.filter(w => w.enable_tracking), paseo, priorities, now: this.now(), windowMs, autoSendsHeld, exclude: { agentId: me.agentId, workspaceId: me.workspaceId } });
@@ -367,6 +402,8 @@ export class Overseer {
 
   private async agentDigest(paseo: OverseerPaseo, agentId: string, n: number) {
     const agent = (await paseo.agents.ref(agentId).refresh().catch(() => null))?.agent;
+    const away = agent ? null : this.d.fleet?.hostOfAgent(agentId);
+    if (away) throw new Error(`${agentId} is on ${away.label}; its steps can't be read from here. Its workstreams row (as of ${new Date(away.at).toISOString()}) is what's known; send_to_agent still reaches it.`);
     if (!agent) throw new Error(`No agent ${agentId}. Use an agentId from workstreams.`);
     const [read, inbox, state, brief, lites] = await Promise.all([this.steps(paseo, agentId, n, agent).catch(() => null), this.d.inbox.list(), this.d.store.snapshot(), this.d.inbox.brief(agentId).catch(() => null), this.d.workspaces().catch(() => [])]);
     const row = inbox.rows.find(r => r.agentId === agentId);
@@ -395,6 +432,14 @@ export class Overseer {
   private async send(paseo: OverseerPaseo, s: OverseerState, args: { agentId: string; text: string; reply_to_ask?: boolean }) {
     if (args.agentId === s.agentId) throw new Error("That's you. Pick the agent that owns the work.");
     const agent = (await paseo.agents.ref(args.agentId).refresh().catch(() => null))?.agent;
+    // An agent on another host (the app's rows say so): queued, delivered through that host's copy the next time the
+    // app sees both (one-assistant-on-one-host). Its Needs-you row there clears when the developer's words arrive.
+    const away = agent ? null : this.d.fleet?.hostOfAgent(args.agentId);
+    if (away) {
+      const sender = forwardedSender({ replyToAsk: !!args.reply_to_ask, targetFlagged: !!away.rows?.find(r => r.agentId === args.agentId)?.ask });
+      await this.d.fleet!.queue(away, args.agentId, forwardText(args.text), sender === "developer" ? "developer" : undefined);
+      return { sent: false, queued: true, agentId: args.agentId, host: away.label, next: `Tell the developer in one line: "Queued for ${away.label}; it goes out the next time the app sees ${away.label}."` };
+    }
     if (!agent || agent.archivedAt) throw new Error(`Agent ${args.agentId} is gone or archived. Read workstreams again.`);
     const row = (await this.d.inbox.list()).rows.find(r => r.agentId === args.agentId);
     const sender = forwardedSender({ replyToAsk: !!args.reply_to_ask, targetFlagged: !!row?.needs && !row.snooze });
