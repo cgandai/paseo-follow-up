@@ -178,7 +178,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
      readings at the new level, with the probe that shows the old code moved too.
      **Seed dates are ages** (`seed-dates-are-ages`): every date the harness seeds (merged PRs, review comments, due
      dates) is an age from the run's start, never a fixed day, or the measured cold start moves with the calendar.
-     **`REALISTIC_IDLE_BUDGET_MB` idle RSS** (248.8: CI's median 238 plus `IDLE_SPREAD_SDS` (3) times the readings' spread above it, `scripts/scale-budget.mjs`, checked against `tests/fixtures/ci-idle-rss.txt`).
+     **`REALISTIC_IDLE_BUDGET_MB` idle RSS** (254.3: CI's in-phase median 242 plus `IDLE_SPREAD_SDS` (3) times the readings' spread above it, `scripts/scale-budget.mjs`, checked against `tests/fixtures/ci-idle-rss.txt`).
      **The idle budget measures the side it guards** (`idle-budget-measures-the-side-it-guards`): the gate fails only
      high readings, and a settle in or just before the window only pulls one down (40-60 MB), so the budget's spread is
      the readings' RMS distance above their median (`upperSpreadMb`), never the plain SD, and the drift limit's is
@@ -191,7 +191,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
      its re-run's 236) and the derived spread never saw its own tail. **The idle reading names its settles**
      (`idle-reading-names-its-settles`): the worker's HeapSettler drops RSS ~40 MB when it runs (harness: 233 → 193 MB
      inside a 240 s window), so `scale-diag` carries `idleSettles` (seconds from the window's start, and the drop) and a
-     low reading can be told from a settled one.
+     low reading can be told from a settled one (`idleInPhase`); invariant 474 keeps settles out of the window.
      **The idle budget follows main** (`idle-budget-follows-main`): CI's `scale-drift` job (every push to main,
      `scripts/scale-readings.mjs --drift`) fails when the median of main's latest `DRIFT_WINDOW` (15) idle readings
      moves past its limit either way, judged per runner image (invariant 404, `idleDriftVerdicts`): each known image
@@ -4841,11 +4841,11 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    next to each reading. An image with at least `MIN_READINGS` readings in the fixture has its own entry in
    `CI_IDLE_IMAGES` and is judged against its own median at `imageDriftLimitMb` (3 standard errors of its 15-reading
    median). Every image together is judged in the pooled window against `CI_IDLE_P50_MB` at `DRIFT_LIMIT_MB`, the
-   two-image gap plus the mix's window spread (7 + 2.1 = 9.1 MB). An image with fewer readings has no verdict of its
+   two-image gap plus the mix's window spread (9.5 + 1.2 = 10.7 MB). An image with fewer readings has no verdict of its
    own and counts only in the pooled window, and the log says so: a new image rolling out starts quiet instead of red,
-   and gets its entry at the next re-derivation. The per-run idle budget stays one number for every image (248.8 MB):
-   +25 MB fails 89 % of runs on the known image and 88 % on the others, +20 only 42 % on the lower images; smaller steps
-   are the drift check's. Guarded by `tests/scale-budget.test.ts` (no fixture window fires any verdict; a window wholly
+   and gets its entry at the next re-derivation. The per-run idle budget stays one number for every image (254.3 MB,
+   in-phase readings only, invariant 474): +20 MB fails 97 % of runs, +25 and +30 every run on the known image;
+   smaller steps are the drift check's. Guarded by `tests/scale-budget.test.ts` (no fixture window fires any verdict; a window wholly
    on either image group or on a new image stays quiet; +6 MB on the known image and ±12 MB on every image fire; the
    job log names each reading's image and the image that moved).
 
@@ -5471,6 +5471,18 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    stays at none, no file gains any, and the count only goes down. 2026-12-15, the developer: step 3 of issue #461,
    every UI string behind a key and the English file posted for translators. Guarded by `tests/i18n-guard.test.ts`
    and `tests/i18n.test.ts` ([docs/translations.md](docs/translations.md#converting-text-and-the-guard)).
+
+474. **The idle reading waits out a settle** (`idle-reading-waits-out-a-settle`). A HeapSettler settle drops RSS
+   37-67 MB and RSS climbs back over ~150 s, so a window a settle cuts into or follows closely reads low and noisy
+   (2026-12-15, 147 CI readings: settle inside the window median 221 SD 10.8; last settle 0-150 s before 236 SD 7.2;
+   over 150 s before or none 240 SD 5-6.6). `scale-check`'s plain idle phase (no `--mix`, no `--burst`) restarts its
+   window `SETTLE_CLEAR_MS` (150 s) after the last settle it sees (heartbeat settle times, or an RSS drop of
+   `SETTLE_DROP_MB` under the recent max, `settleDrops`), at most `IDLE_EXTRA_WINDOWS` (2) times
+   (`phasedWindowStart`), judges only the window's samples, and `scale-diag` says whether the window was clean
+   (`idleInPhase`, `idleWindows`, `idleWaitS`). `scale-readings` derives the budget from in-phase readings only
+   (`scaleDiagReadings` `inPhase`; readings without the field count), idle drift too; the peak's drift reads every reading. Out-of-
+   phase noise had forced the sensitivity pins down to 70 % and ±7 MB (#800); in-phase readings restore 75 % at +20,
+   85 % / 90 % per image at +25 / +30 and ±6 MB drift steps. Guarded by `tests/scale-budget.test.ts`.
 
 478. **One Assistant, on one host** (`one-assistant-on-one-host`). With Follow-up on two hosts or more there is one
    Assistant, and its host alone runs the jobs that exist once for the developer: the Assistant (its periodic
