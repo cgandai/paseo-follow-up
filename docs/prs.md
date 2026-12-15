@@ -832,6 +832,9 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   shared set in `client/motion.tsx` (`AfterDelay`, `Skeleton`, `SkeletonText`, `skeletonColor`); Show more, Reply,
   the review box's buttons, Add reviewers and Merge keep their names and spin (`loading`); a row's action in flight
   turns a `Spinner` beside its word.
+- **The waiting line holds its place** (invariant 874, `the-waiting-line-holds-its-place`): when the PR's workspace
+  waits on the developer, Home says so before the PR's read (`waitingForPr`), and the head skeleton holds the waiting
+  line and Open workspace's slot, so the pane doesn't move when the PR's text lands.
 - **Ids first, then the PRs** (invariant 400): each account's read is an ids-only search, then the PRs' fields by id in
   chunks of 20 (`nodes(ids:)`, in parallel, each retried once), so no request runs into GitHub's 10 s timeout. A chunk
   that fails keeps its PRs' rows from the last read and the error line says so; under the reserve no chunk is read and

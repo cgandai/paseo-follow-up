@@ -896,7 +896,7 @@ export function waitingFor(model: Pick<HomeModel, "groups">, workspaceId: string
 /**
  * Whether the Needs-you item of the workspace that tracks this PR (`repo#n`) waits on the developer: the PR pane's
  * waiting line, known from Home before the PR's own read, so the pane's head holds its place at first paint
- * (invariant 870, `the-waiting-line-holds-its-place`).
+ * (invariant 874, `the-waiting-line-holds-its-place`).
  */
 export function waitingForPr(model: Pick<HomeModel, "groups">, key: string): boolean {
   return !!model.groups.find(g => g.id === "needs")?.items.some(x => !!x.workspaceId && !!x.pr?.url && prLinkOf(x.pr.url)?.key === key);

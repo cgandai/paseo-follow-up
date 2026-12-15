@@ -107,7 +107,7 @@ export function PaneHeadSkeleton({ theme, compact, title, actions, action, waiti
   /**
    * The PR's workspace waits on the developer (Home knows before the read): the actions row holds the waiting line and
    * Open workspace with the real row's flex (ActionsRow: grow, a 260 px basis, wrapping), so a narrow pane takes the
-   * same second line at first paint and nothing moves when the PR's text lands (invariant 870).
+   * same second line at first paint and nothing moves when the PR's text lands (invariant 874).
    */ waiting?: boolean }) {
   const b = bar(theme);
   const shown = useShownAfter();

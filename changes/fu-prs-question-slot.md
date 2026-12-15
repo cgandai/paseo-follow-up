@@ -1,0 +1,1 @@
+- The Pull requests page no longer jumps when you open a PR whose workspace is waiting on you: the waiting line has its place from the first frame.

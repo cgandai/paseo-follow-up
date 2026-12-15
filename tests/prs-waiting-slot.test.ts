@@ -1,4 +1,4 @@
-// Invariant 870 (`the-waiting-line-holds-its-place`): when the workspace tracking a PR waits on the developer, the PR
+// Invariant 874 (`the-waiting-line-holds-its-place`): when the workspace tracking a PR waits on the developer, the PR
 // pane's head holds the waiting line's place from the first frame. Home knows it before the PR's own read, so the
 // head skeleton draws the slot with the real row's flex and nothing moves when the PR's text lands. 12-15: with no
 // slot, that line wrapped into the head as the PR's text landed and moved the pane by 0.145 (CLS).

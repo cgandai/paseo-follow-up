@@ -83,7 +83,7 @@ export type PrsDeps = {
   openWorkspace?: (workspaceId: string) => void;
   /** The owning workspace's waiting Needs-you item (Home's word and line), opening it on Home: the pane's line beside Open workspace. */
   waitingFor?: (workspaceId: string) => Waiting | null;
-  /** Whether a workspace tracking this PR waits on the developer (Home's Needs you), before the PR is read (invariant 870). */
+  /** Whether a workspace tracking this PR waits on the developer (Home's Needs you), before the PR is read (invariant 874). */
   waitingForPr?: (key: string) => boolean;
 };
 
