@@ -485,6 +485,30 @@ test("read-stamps-never-count: on a host without plugin subscriptions the list p
  * so a re-run that passed hid the attempt that failed (#492: 248 failed, its re-run read 236). Every attempt counts,
  * and probe/* branches (deliberate regressions) never do.
  */
+/**
+ * superseded-push-runs-never-queue (2026-12-15): ci.yml's push group was one per run, so every merge to main queued its
+ * own run (37 in a day on a 20-runner pool) and a v* tag's publish waited behind them. Push runs share a group per
+ * branch and never cancel a started run (main's readings need it to finish); a newer push replaces only the queued one,
+ * and --drift skips those cancelled runs so they don't take its run window.
+ */
+test("scale budget: main's push runs replace only a queued run, and --drift skips cancelled runs", async () => {
+  const ci = await readFile(".github/workflows/ci.yml", "utf8");
+  const group = ci.match(/^concurrency:\n\s+group: (.+)\n\s+cancel-in-progress: (.+)$/m);
+  assert.ok(group, "ci.yml has a workflow-level concurrency group");
+  assert.match(group[1], /format\('push-\{0\}', github\.ref\)/, "push runs share one group per branch");
+  assert.doesNotMatch(group[1], /run_id/, "not one group per run");
+  assert.equal(group[2].trim(), "${{ github.event_name == 'pull_request' }}", "only PR runs cancel a run in progress");
+  const b = await import("../scripts/scale-budget.mjs");
+  const run = { status: "completed", conclusion: "success", head_branch: "main" };
+  assert.equal(b.runCountsForReadings(run), true);
+  assert.equal(b.runCountsForReadings({ ...run, conclusion: "failure" }), true, "a failed run's readings still count");
+  assert.equal(b.runCountsForReadings({ ...run, conclusion: "cancelled" }), false, "a superseded run carries no readings");
+  assert.equal(b.runCountsForReadings({ ...run, status: "in_progress", conclusion: null }), false);
+  assert.equal(b.runCountsForReadings({ ...run, head_branch: "probe/idle-1" }), false);
+  const src = await readFile("scripts/scale-readings.mjs", "utf8");
+  assert.match(src, /got\.filter\(runCountsForReadings\)/, "scale-readings picks runs with runCountsForReadings");
+});
+
 test("scale budget: CI readings count every attempt of a run, never probe branches", async () => {
   const b = await import("../scripts/scale-budget.mjs");
   assert.deepEqual(b.runAttempts({ run_attempt: 3 }), [1, 2, 3], "a re-run's earlier attempts are read too");
