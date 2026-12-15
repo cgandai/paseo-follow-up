@@ -1,3 +1,4 @@
+import { PrHover, pressLink } from "./pr-link";
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useChatCardsOn } from "./display-store";
 import { useKept } from "./kept";
@@ -253,11 +254,12 @@ export function BriefBody({ b, c, compact, tight, embedded, height, mode, picks,
         <Icon name={f.icon} size={12} color={col} />
         <Text style={{ color: f.tone === "muted" || isLight(c) ? c.foreground : col, fontSize: 12, lineHeight: 16, fontWeight: "500" }}>{f.label}</Text>
       </View>; })}
-      {b.links.map((l, i) => <Pressable key={`l${i}`} accessibilityRole={l.url ? "link" : "text"} disabled={!l.url} onPress={() => l.url && openLinkQuietly(l.url, { workspaceId: b.workspaceId })} hitSlop={compact ? 10 : 4}
+      {/* A link to a PR previews it on hover and opens its page (invariants 461, 462). */}
+      {b.links.map((l, i) => <PrHover key={`l${i}`} url={l.url} browser={() => l.url && openLinkQuietly(l.url, { workspaceId: b.workspaceId })}><Pressable accessibilityRole={l.url ? "link" : "text"} disabled={!l.url} onPress={e => l.url && pressLink(l.url, () => openLinkQuietly(l.url!, { workspaceId: b.workspaceId }), e)} hitSlop={compact ? 10 : 4}
         style={{ flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 8, minHeight: 24, borderRadius: 6, backgroundColor: c.surface2 }}>
         <Icon name={l.url ? "ExternalLink" : l.pr ? "GitPullRequest" : "File"} size={12} color={c.foregroundMuted} />
         <Text selectable={!l.url} numberOfLines={1} style={{ color: c.foreground, fontSize: 12, lineHeight: 16, fontWeight: "500", maxWidth: 260 }}>{l.label}</Text>
-      </Pressable>)}
+      </Pressable></PrHover>)}
     </View>}
   </>;
 }
@@ -529,7 +531,7 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
     const one = oneClick(m);
     if (one) one.run();
     else if ((m.kind === "merge" || m.kind === "add_reviewers") && m.prKey) { if (workspace?.prs.some(p => p.key === m.prKey)) setSheet({ key: m.prKey, intent: m.kind === "merge" ? "merge" : "reviewers" }); else if (b.workspaceId) deps.openPanel(b.workspaceId); }
-    else if (m.kind === "open_pr" && m.url) openLinkQuietly(m.url, { workspaceId: b.workspaceId });
+    else if (m.kind === "open_pr" && m.url) pressLink(m.url, () => openLinkQuietly(m.url!, { workspaceId: b.workspaceId }));
     else if (m.kind === "sign_off_next") { deps.signOff(agentId); deps.openNext(agentId); }
     else if (m.kind === "retry") void run("retry", answerId => act({ agentId, briefId: b.id, move: "retry", answerId }), "Retry didn't start");
     else if (m.kind === "done") markDone();

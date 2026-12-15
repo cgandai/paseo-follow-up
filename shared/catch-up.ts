@@ -336,6 +336,8 @@ export const MODE = {
    * The morning brief's button: no number. The brief's own list counts workspaces ("Needs you today · 5") and the deck
    * counts asks, so a count on the button beside it read as a mismatch ("Catch up · 6 asks"); it says what it does.
    */
+  /** The short form a narrow column draws (a-button-never-cuts-a-word): the count, never a cut sentence. */
+  buttonShort: (n: number) => `Catch up · ${n}`,
   buttonPlain: "Catch up",
   /**
    * Today's message's button: the deck is one card per Needs-you row, so it counts rows, never asks ("Catch up · 2

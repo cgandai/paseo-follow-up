@@ -1,4 +1,4 @@
-// Vendored from paseo-plugin-kit v0.5.0-beta.1 (report-issue/session.ts). Do not edit; change the kit and run `paseo-kit vendor report-issue <dir>`.
+// Vendored from paseo-plugin-kit v0.5.0-beta.2 (report-issue/session.ts). Do not edit; change the kit and run `paseo-kit vendor report-issue <dir>`.
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -36,11 +36,13 @@ export type ReportPaseo = { workspaces: {
 /** A question in a report workspace, as the plugin keeps it: who asked, whether it's open, and how it closed. */
 export type ReportQuestion = { askedBy: string | null; open: boolean; dismissed: boolean; closedAt: string | null };
 
-const STATES = ["open", "filed", "link", "cancelled", "failed"] as const;
+const STATES = ["open", "filed", "link", "delivered", "cancelled", "failed"] as const;
 export const reportRecordSchema = z.object({
   id: z.string(), kind: z.enum(["bug", "feature", "feedback"]), title: z.string(), workspaceId: z.string(), agentId: z.string(),
   subjectId: z.string().nullable(), state: z.enum(STATES), url: z.string().nullable().default(null), issueTitle: z.string().nullable().default(null),
-  reason: z.string().nullable().default(null), startedAt: z.string(), endedAt: z.string().nullable().default(null),
+  reason: z.string().nullable().default(null),
+  /** A delivered report: the local destination, in the plugin's words. */
+  where: z.string().nullable().default(null), startedAt: z.string(), endedAt: z.string().nullable().default(null),
   archivedAt: z.string().nullable().default(null), seenAt: z.string().nullable().default(null),
 });
 export type ReportRecord = z.infer<typeof reportRecordSchema>;
@@ -95,7 +97,7 @@ export const agentTitleFor = (name: string, kind: ReportKind) => kind === "bug" 
  */
 export function reportPrompt(
   o: { name: string; toolName: string; askTool?: string; subject?: { param: string; noun: string } },
-  kind: ReportKind, text: string, error?: string | null, subjectId?: string | null, s: { session?: boolean } = {},
+  kind: ReportKind, text: string, error?: string | null, subjectId?: string | null, s: { session?: boolean; local?: boolean } = {},
 ): string {
   const what = kind === "bug" ? "a bug" : kind === "feature" ? "a feature request" : "feedback";
   const about = subjectId && o.subject ? o.subject : null;
@@ -104,9 +106,13 @@ export function reportPrompt(
     ...(error ? [``, `The error I saw: ${error.trim()}`] : []),
     ``,
     ...(about ? [`It's about the ${o.name} ${about.noun} ${subjectId}. Pass ${about.param}="${subjectId}" on every ${o.toolName} call: the first reply gives you ${o.name}'s view of it to diagnose with. That view stays local; the public issue gets only its structural rows.`, ``] : []),
-    `Use the ${o.toolName} tool (call it with kind="${kind}"${about ? `, ${about.param}="${subjectId}"` : ""} and a one-line summary first; it returns the steps). ${s.session
-      ? `${o.name} opened this workspace for this one report and I'm not watching this chat: ask me anything with ${o.askTool}, show me the exact issue the same way, and file it only after my yes. When it's filed or I say no, stop; ${o.name} archives this workspace.`
-      : "Ask me for anything it needs, and show me the exact issue before filing it."}`,
+    `Use the ${o.toolName} tool (call it with kind="${kind}"${about ? `, ${about.param}="${subjectId}"` : ""} and a one-line summary first; it returns the steps). ${s.local
+      ? (s.session
+        ? `${o.name} opened this workspace for this one report and I'm not watching this chat: ask me anything with ${o.askTool}. It goes to my own workspace on this machine, not GitHub, so no confirm is needed. Once it's delivered, stop; ${o.name} archives this workspace.`
+        : "It goes to my own workspace on this machine, not GitHub. Ask me for anything it needs.")
+      : s.session
+        ? `${o.name} opened this workspace for this one report and I'm not watching this chat: ask me anything with ${o.askTool}, show me the exact issue the same way, and file it only after my yes. When it's filed or I say no, stop; ${o.name} archives this workspace.`
+        : "Ask me for anything it needs, and show me the exact issue before filing it."}`,
   ];
   return lines.join("\n");
 }
@@ -178,7 +184,7 @@ export class ReportSessions<Q = ReportQuestion> {
     const at = new Date(this.now()).toISOString();
     await this.store.mutate(f => {
       f.reports = [...f.reports.filter(r => this.now() - Date.parse(r.startedAt) < KEEP_MS).slice(-(KEEP - 1)),
-        { id, kind, title, workspaceId: workspace.id, agentId: agent.id, subjectId: subjectId ?? null, state: "open", url: null, issueTitle: null, reason: null, startedAt: at, endedAt: null, archivedAt: null, seenAt: null }];
+        { id, kind, title, workspaceId: workspace.id, agentId: agent.id, subjectId: subjectId ?? null, state: "open", url: null, issueTitle: null, reason: null, where: null, startedAt: at, endedAt: null, archivedAt: null, seenAt: null }];
     });
     return { reportId: id, agentId: agent.id, workspaceId: workspace.id, title };
   }
@@ -198,6 +204,7 @@ export class ReportSessions<Q = ReportQuestion> {
       if (!r) return;
       r.state = outcome.state; r.endedAt = at;
       if ("url" in outcome) { r.url = outcome.url; r.issueTitle = outcome.title || null; }
+      if (outcome.state === "delivered") { r.where = outcome.where; r.issueTitle = outcome.title || null; }
       if (outcome.state === "failed") r.reason = outcome.reason;
     });
   }

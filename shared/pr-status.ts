@@ -1,5 +1,6 @@
 import type { ListPr as Pr } from "./list";
 import { deployed } from "./follow-up";
+import { recordedSettled } from "./finished";
 import { refOf, fullRefOf } from "./forge";
 import { waitingOnWords, waitsOnReviewer } from "./pr-ownership";
 
@@ -25,6 +26,8 @@ export const CHECKS_NOT_STARTED = "Checks not started";
  */
 export function prPresentation(pr: Pr): { label: string; tone: "merged" | "approved" | "warning" | "neutral" } {
   const s = pr.snapshot;
+  // Without a complete read, the state the agent recorded (a host Follow-up can't read; prState, invariant 442).
+  if (recordedSettled(pr)) return pr.recordedState === "MERGED" ? { label: "Merged", tone: "merged" } : { label: "Closed", tone: "neutral" };
   if (!s?.complete) return { label: "Status unavailable", tone: "neutral" };
   if (s.state === "MERGED") return { label: "Merged", tone: "merged" };
   if (s.state === "CLOSED") return { label: "Closed", tone: "neutral" };

@@ -98,7 +98,17 @@ export function countRead(recipe: RecipeId | null, text: string): { count: numbe
   return { count: biggestList(text), noun };
 }
 
-export type TestOutcome = { ok: true; count: number | null; noun: string } | { ok: false; signIn?: boolean; error?: string };
+/**
+ * How a setup row lays out its value (invariant 441's card half): a short state ("Connected", "Read 23 messages") sits
+ * on the right; a longer one (an error) goes under the name, full width, so the name never gives up its width to it.
+ * A value is clamped to `VALUE_LINES` lines with More once it runs past `VALUE_MORE_FROM` characters.
+ */
+export const STATE_INLINE_MAX = 28;
+export const VALUE_LINES = 3;
+export const VALUE_MORE_FROM = 140;
+export const stateInline = (state: string) => state.length <= STATE_INLINE_MAX;
+
+export type TestOutcome = { ok: true; count: number | null; noun: string } | { ok: false; signIn?: boolean; error?: string; detail?: string | null };
 /** "Read 23 issues", "Read it", "Sign in first", "Couldn't read it: …". */
 export function testLine(o: TestOutcome): string {
   if (o.ok) return o.count === null ? "Read it" : `Read ${o.count} ${o.count === 1 ? o.noun.replace(/s$/, "") : o.noun}`;
@@ -219,14 +229,14 @@ export const INVITE_DETAIL = "Asks to you, raised issues and your meetings, in t
 
 const foundSchema = z.object({ server: z.string(), label: z.string(), kind: z.string().nullable().optional(), via: z.string(), state: z.string(), tone: z.enum(["ok", "warn", "off"]), on: z.boolean().optional(), tested: z.string().nullable().optional() });
 const scanOut = z.object({ explain: z.array(z.object({ kind: z.string(), gives: z.string() })).optional(), found: z.array(foundSchema), github: z.string().nullable().optional() });
-const testOut = z.object({ server: z.string(), label: z.string(), ok: z.boolean(), line: z.string(), count: z.number().nullable().optional(), noun: z.string().optional() });
+const testOut = z.object({ server: z.string(), label: z.string(), ok: z.boolean(), line: z.string(), count: z.number().nullable().optional(), noun: z.string().optional(), detail: z.string().nullable().optional() });
 const connectDry = z.object({ dryRun: z.literal(true), planId: z.string(), change: z.record(z.string(), z.unknown()), before: z.object({ command: z.string(), scope: z.string(), name: z.string() }).nullable().optional() });
 const connectDone = z.object({ applied: z.literal(true), name: z.string(), command: z.string(), at: z.string(), line: z.string().nullable().optional() });
 const signInOut = z.object({ server: z.string(), label: z.string(), url: z.string(), paste: z.boolean(), connector: z.boolean(), done: z.boolean().optional(), line: z.string().nullable().optional() });
 
 export type SetupCard =
   | { kind: "found"; explain: { kind: string; gives: string }[] | null; found: z.infer<typeof foundSchema>[]; github: string | null }
-  | { kind: "test"; server: string; label: string; ok: boolean; line: string }
+  | { kind: "test"; server: string; label: string; ok: boolean; line: string; detail: string | null }
   | { kind: "connect"; planId: string; change: Record<string, unknown>; command: string; scope: string; name: string }
   | { kind: "applied"; name: string; command: string; at: string; line: string | null }
   | { kind: "sign-in"; server: string; label: string; url: string; paste: boolean; connector: boolean; done: boolean; line: string | null }
@@ -243,7 +253,7 @@ export function setupCard(tool: string, call: { status?: string; input?: unknown
   const r = toolResult(call.output);
   const v = r.object ?? r.value;
   if (tool === "sources_scan") { const p = scanOut.safeParse(v); return p.success ? { kind: "found", explain: p.data.explain ?? null, found: p.data.found, github: p.data.github ?? null } : null; }
-  if (tool === "source_test") { const p = testOut.safeParse(v); return p.success ? { kind: "test", server: p.data.server, label: p.data.label, ok: p.data.ok, line: p.data.line } : null; }
+  if (tool === "source_test") { const p = testOut.safeParse(v); return p.success ? { kind: "test", server: p.data.server, label: p.data.label, ok: p.data.ok, line: p.data.line, detail: p.data.detail ?? null } : null; }
   if (tool === "source_connect") {
     const d = connectDry.safeParse(v);
     if (d.success && d.data.before) return { kind: "connect", planId: d.data.planId, change: d.data.change, ...d.data.before };

@@ -1,5 +1,5 @@
 import { realPrError } from "./pr-error";
-import { finishedPr, finishedTask } from "./finished";
+import { finishedPr, finishedTask, recordedSettled } from "./finished";
 import { sendItems } from "./send-words";
 import { GITHUB_OFF } from "./github-setup";
 import { z } from "zod";
@@ -109,6 +109,9 @@ export const prObjectSchema = z.object({
   discoveredFromSubmission: z.boolean().optional(),
   /** The agent merges this PR itself (register_pr agentMerges): Follow-up never asks the developer to review or merge it. */
   agentMerges: z.boolean().optional(),
+  /** The state the agent recorded (register_pr `state`): read only while no complete read of the PR exists, as on a host
+   * Follow-up can't read (`prState`, invariant 442). OPEN is an explicit "still open". */
+  recordedState: z.enum(["OPEN", "MERGED", "CLOSED"]).optional(),
   /** Optional checks the developer added to repairs (Add to repairs, `add_repair`; invariant 222): while one fails, the PR's checks repair names it. */
   repairChecks: z.array(z.string().min(1).max(200)).max(50).optional(),
   deploymentAnchor: z.object({ mergeCommit: z.string(), at: z.string() }).optional(),
@@ -119,7 +122,18 @@ export const prObjectSchema = z.object({
  * dropped wherever the state is parsed (load included): existing installs heal without a Refresh.
  * Invariant a-github-limit-never-blanks-a-known-pr.
  */
-export const prSchema = prObjectSchema.transform(pr => pr.error && pr.snapshot?.complete && pr.snapshot.state === "MERGED" ? { ...pr, error: null } : pr);
+export const prSchema = prObjectSchema.transform(pr => liftedState(pr.error && pr.snapshot?.complete && pr.snapshot.state === "MERGED" ? { ...pr, error: null } : pr));
+/**
+ * Before register_pr took a `state`, an agent could only say a PR on an unreadable host was settled in its disposition
+ * text ("merged into main", "closed: superseded"). Such a PR is lifted once, where the state is parsed, into the
+ * recorded state when nothing was recorded and no complete read exists; new records use `state` (invariant 442).
+ */
+export const LEGACY_SETTLED = /^\s*(merged|closed)\b/i;
+function liftedState<P extends { disposition: string | null; snapshot: { complete: boolean } | null; recordedState?: "OPEN" | "MERGED" | "CLOSED" }>(pr: P): P {
+  if (pr.recordedState || pr.snapshot?.complete) return pr;
+  const m = LEGACY_SETTLED.exec(pr.disposition ?? "");
+  return m ? { ...pr, recordedState: m[1]!.toUpperCase() as "MERGED" | "CLOSED" } : pr;
+}
 /** A PR's status is known when its last read was complete. A later failed read (`error`) never blanks it; it only makes it older. */
 export const statusKnown = <P extends { snapshot: { complete: boolean } | null }>(pr: P): pr is P & { snapshot: NonNullable<P["snapshot"]> } => !!pr.snapshot?.complete;
 export const obligationSchema = z.object({
@@ -141,6 +155,11 @@ export const obligationSchema = z.object({
   need: z.enum(["decision", "action"]).optional(),
   /** Background the task carries for whoever works it: Make a task from Your questions puts the question and its answer here. */
   note: z.string().max(2000).optional(),
+  /**
+   * A plugin report delivered to this workspace (Settings → General → Developer, invariants 470 and 471): the same
+   * bug's fingerprint (kind and title), the local file holding every occurrence's full record, and how many came in.
+   */
+  report: z.object({ fingerprint: z.string().max(64), file: z.string().max(4096), occurrences: z.number().int().positive(), lastAt: z.string() }).optional(),
   enable_follow_up: z.boolean().default(false), revision: z.number().int().nonnegative(),
   dependencyStage: z.enum(["merged", "deployed"]).optional(), category: z.enum(["follow_up", "pr_lifecycle"]).optional(),
   previousTitles: z.array(z.string()).optional(),
@@ -399,6 +418,11 @@ export const stateSchema = z.object({
   maxAutoSends: z.number().int().min(1).max(10).optional(),
   /** Workspaces whose auto-send the active-scope migration turned off; it turns back on when they become active. */
   autoSendsParked: z.array(idSchema).optional(),
+  /**
+   * Settings → General → Developer: the workspace on this host Follow-up's reports go to instead of GitHub issues
+   * (invariant 470). Absent: GitHub. A workspace no longer followed, or archived, reads as GitHub.
+   */
+  reportWorkspaceId: idSchema.optional(),
 });
 export type Snapshot = z.infer<typeof snapshotSchema>;
 export type Deployment = z.infer<typeof deploymentSchema>;
@@ -413,7 +437,7 @@ export type State = z.infer<typeof stateSchema>;
  * A PR nothing waits on any more: merged or closed (`closed-prs-are-settled`). A disposition on a closed PR is optional
  * context the agent may give; nothing waits for it. The same fact as history's `finishedPr`, one definition.
  */
-export function settled(pr: Pick<ListPr, "snapshot">): boolean {
+export function settled(pr: Pick<ListPr, "snapshot" | "recordedState">): boolean {
   return finishedPr(pr);
 }
 /**
@@ -437,6 +461,8 @@ export function completionGate(w: ListWorkspace, now = Date.now()): CompletionGa
   for (const pr of w.prs) {
     const ref = fullRefOf(pr.repo, pr.number);
     // Merged or closed is permanent: a later observation failure can't undo it.
+    // Settled on the agent's word where no read can say (invariant 442): nothing to refresh, no deploy to check.
+    if (recordedSettled(pr)) continue;
     if (pr.snapshot?.complete && settled(pr)) {
       const deploy = deployState(pr, now);
       if (deploy === "not-deployed") add("wait", `Wait for ${ref} to reach ${pr.snapshot.deployment?.environment || "production"}`, true);
@@ -487,7 +513,7 @@ export function summary(w: ListWorkspace, now = Date.now()): { status: Status; l
   if (batch) return { status: batch.state === "pending" ? "active" : "handling", label: batch.state === "pending" ? w.enable_auto_sends ? "Auto queued" : "Ready to send" : "Agent handling", reason: `${sendItems(batch.tasks)} ${batch.state === "pending" ? "queued" : batch.recipientAgentId && batch.recipientAgentId !== w.mainAgentId ? "sent to the recovery agent" : "sent to the main agent"}` };
   const live = liveWorkingTask(w);
   if (w.runtimeBusy || live) return { status: "handling", label: "Agent handling", reason: live?.title ?? (w.mainBusy === null ? "Agents in this workspace are working" : "The main agent is working") };
-  if (w.prs.some(pr => !statusKnown(pr))) return { status: "waiting", label: "Waiting", reason: "PR status unavailable; refresh will retry" };
+  if (w.prs.some(pr => !statusKnown(pr) && !recordedSettled(pr))) return { status: "waiting", label: "Waiting", reason: "PR status unavailable; refresh will retry" };
   const pending = obligations.find(o => !finishedTask(o));
   if (pending) return { status: pending.status === "waiting" ? "waiting" : "active", label: pending.status === "waiting" ? "Waiting" : "Active", reason: pending.title };
   if (w.prs.some(pr => !settled(pr))) return { status: "waiting", label: "Waiting", reason: "Waiting for PR review, checks, or merge" };

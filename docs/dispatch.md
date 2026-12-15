@@ -19,6 +19,7 @@ to do. Phase 1 shipped in three PRs: the core and the agent tools, the dialog an
 | `shared/new-name.ts` | What the developer sees Dispatch called (`NEW_NAME`, `NEW_OF`, `NEW_WORK`) and the row switch's copy (`NEW_ROW`). See [The name](#the-name). |
 | `shared/new-settings.ts` | Settings → Dispatch as pure data: each action row (its ⌘↵/⌥↵/⌥⇧↵ key, PRs only, Edited, Added by an agent, Reset and Delete), the learned teams offered as rules, the category's line. |
 | `client/new-settings.tsx` | Settings → Dispatch (`NewWorkCategory`): Actions, Where work goes, Bases. |
+| `shared/workspace-name.ts` | How a workspace Follow-up opens for the developer's work is named (`workspaceName`, `paseoNamesFrom`; invariant 458). |
 | `server/dispatch.ts` | `DispatchStore` (`dispatch.json`) and `DispatchService`: sources, preview, dispatch, the background create, retries, cancel, Undo, and the action and settings edits. Every outside effect is an injected dependency, so tests run it on a fake Paseo. |
 
 ## Actions
@@ -98,6 +99,13 @@ follows the record:
 - **queued** again while Paseo can't be reached, retried after 15 s, 1 min, then every 5 min. Undo on a queued
   dispatch cancels it.
 
+The workspace's name (invariant 458, `shared/workspace-name.ts`): a dispatch from the developer's words passes those
+words as `firstAgentContext` and no title, so Paseo names it with AI exactly as its own New workspace button does (the
+first line of the words until the name arrives). The record keeps the words in `nameFrom` until then. A title the
+developer typed in the dialog, and the title of an issue, PR or link (its key first), are kept as they are: Follow-up
+finds an issue's workspace by the key in its title, and the issue's title is already its name. The Assistant's
+start_workspace follows the same rule when it starts work without New's dispatch.
+
 A worker that restarts while a dispatch is creating or starting marks it failed and says to check Paseo's sidebar. It
 never creates again blind, which could make a second workspace.
 
@@ -130,7 +138,10 @@ Chrome keeps Ctrl/Cmd+Shift+N for a new incognito window and never hands it to a
 screen (a chat in front, or only a Home Paseo keeps mounted behind) the request waits and Home opens with
 `?new=<nonce>`, whose host shows it (`enterNew`, `index.client.tsx`). Which Home shows it is the host slot's rule
 (`client/host-slot.tsx`, invariant 96 `new-opens-where-you-are`): the one showing it keeps it, else the newest host on
-screen, never a hidden one; Report an issue and Rename title with AI use the same slot.
+screen, never a hidden one; Report an issue and Rename title with AI use the same slot. The `new` token acts once per page (invariant 452,
+`client/one-shot.ts`): Paseo mounting Home again with the same route (its host picker, a host reconnecting, a plugin
+reload) never opens Dispatch again, and a request no screen shows within `NEVER_SHOWN_MS` (15 s) is dropped rather than
+opening on a Home mounted later.
 
 - **Quick:** picking an action closes Dispatch at once, and the next Dispatch opens empty: once an action is
   accepted the task field forgets its words (`a-clear-before-close-is-kept`). Closing without starting anything keeps
