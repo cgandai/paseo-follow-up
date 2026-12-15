@@ -1,7 +1,7 @@
 [
   {
     "shot": "prs-steady-hold-1440-light",
-    "landedMs": 1412,
+    "landedMs": 1365,
     "under": [
       "example/app#2205",
       "example/app#2205",
@@ -44,6 +44,20 @@
       "author|example/app#2198",
       "drafts|example/app#2212"
     ],
+    "ok": true
+  },
+  {
+    "shot": "prs-steady-end-1440-light",
+    "pill": "2 updates",
+    "held": true,
+    "covers": [],
+    "ok": true
+  },
+  {
+    "shot": "prs-steady-short-1440-light",
+    "pill": "2 updates",
+    "held": true,
+    "covers": [],
     "ok": true
   },
   {
@@ -96,7 +110,7 @@
     "batchesAfterFastPress": 0,
     "hintBox": [
       1001,
-      1044,
+      1049,
       475,
       55
     ],
@@ -113,7 +127,7 @@
     "shot": "prs-steady-late-1440-light",
     "hint": false,
     "batches": 1,
-    "frame": "{\"type\":\"session\",\"message\":{\"type\":\"plugin.rpc.invoke.request\",\"requestId\":\"faa2662d-e425-40be-a457-75c09e48d5ed\",\"pluginId\":\"follow-up\",\"method\":\"follow.pr-batch\",\"input\":{\"action\":\"merge\",\"keys\":[\"example/app#2207\"]}}}",
+    "frame": "{\"type\":\"session\",\"message\":{\"type\":\"plugin.rpc.invoke.request\",\"requestId\":\"144910dc-8276-4b05-8cc5-fe60505c9033\",\"pluginId\":\"follow-up\",\"method\":\"follow.pr-batch\",\"input\":{\"action\":\"merge\",\"keys\":[\"example/app#2207\"]}}}",
     "rowBox": [
       674,
       625,
@@ -143,7 +157,7 @@
     "batchesAfterFastTap": 0,
     "hintBox": [
       86,
-      1542,
+      1566,
       652,
       88
     ],
@@ -160,7 +174,7 @@
     "shot": "prs-steady-late-390-light",
     "hint": false,
     "batches": 1,
-    "frame": "{\"type\":\"session\",\"message\":{\"type\":\"plugin.rpc.invoke.request\",\"requestId\":\"9a2a5bc2-7e19-44a3-b796-9e6161728d35\",\"pluginId\":\"follow-up\",\"method\":\"follow.pr-batch\",\"input\":{\"action\":\"merge\",\"keys\":[\"example/app#2207\"]}}}",
+    "frame": "{\"type\":\"session\",\"message\":{\"type\":\"plugin.rpc.invoke.request\",\"requestId\":\"6011444a-3f65-4a39-b946-ea0bb9bab616\",\"pluginId\":\"follow-up\",\"method\":\"follow.pr-batch\",\"input\":{\"action\":\"merge\",\"keys\":[\"example/app#2207\"]}}}",
     "rowBox": [
       0,
       1246,
@@ -205,7 +219,7 @@
   },
   {
     "shot": "prs-steady-hold-1440-dark",
-    "landedMs": 741,
+    "landedMs": 1394,
     "under": [
       "example/app#2205",
       "example/app#2205",
@@ -248,6 +262,20 @@
       "author|example/app#2198",
       "drafts|example/app#2212"
     ],
+    "ok": true
+  },
+  {
+    "shot": "prs-steady-end-1440-dark",
+    "pill": "2 updates",
+    "held": true,
+    "covers": [],
+    "ok": true
+  },
+  {
+    "shot": "prs-steady-short-1440-dark",
+    "pill": "2 updates",
+    "held": true,
+    "covers": [],
     "ok": true
   },
   {
@@ -300,7 +328,7 @@
     "batchesAfterFastPress": 0,
     "hintBox": [
       1001,
-      1044,
+      1049,
       475,
       55
     ],
@@ -311,22 +339,20 @@
       45
     ],
     "covers": [],
-    "ok": true,
-    "rerun": "the first run timed out reading the fake GitHub (harness load); shot again alone"
+    "ok": true
   },
   {
     "shot": "prs-steady-late-1440-dark",
     "hint": false,
     "batches": 1,
-    "frame": "{\"type\":\"session\",\"message\":{\"type\":\"plugin.rpc.invoke.request\",\"requestId\":\"b4680de4-fbd0-4657-aa06-e167f8a54047\",\"pluginId\":\"follow-up\",\"method\":\"follow.pr-batch\",\"input\":{\"action\":\"merge\",\"keys\":[\"example/app#2207\"]}}}",
+    "frame": "{\"type\":\"session\",\"message\":{\"type\":\"plugin.rpc.invoke.request\",\"requestId\":\"bb75f078-6fd8-46f3-bc82-2f3af6abaa38\",\"pluginId\":\"follow-up\",\"method\":\"follow.pr-batch\",\"input\":{\"action\":\"merge\",\"keys\":[\"example/app#2207\"]}}}",
     "rowBox": [
       674,
       625,
       1103,
       65
     ],
-    "ok": true,
-    "rerun": "the first run timed out reading the fake GitHub (harness load); shot again alone"
+    "ok": true
   },
   {
     "shot": "prs-steady-pill-1440-dark",
@@ -349,7 +375,7 @@
     "batchesAfterFastTap": 0,
     "hintBox": [
       86,
-      1542,
+      1566,
       652,
       88
     ],
@@ -360,14 +386,13 @@
       104
     ],
     "covers": [],
-    "ok": true,
-    "rerun": "the first run timed out reading the fake GitHub (harness load); shot again alone"
+    "ok": true
   },
   {
     "shot": "prs-steady-late-390-dark",
     "hint": false,
     "batches": 1,
-    "frame": "{\"type\":\"session\",\"message\":{\"type\":\"plugin.rpc.invoke.request\",\"requestId\":\"74c0b737-1b99-4faa-b373-986937718561\",\"pluginId\":\"follow-up\",\"method\":\"follow.pr-batch\",\"input\":{\"action\":\"merge\",\"keys\":[\"example/app#2207\"]}}}",
+    "frame": "{\"type\":\"session\",\"message\":{\"type\":\"plugin.rpc.invoke.request\",\"requestId\":\"a0defbd6-91af-4498-b909-5a95cf7e452e\",\"pluginId\":\"follow-up\",\"method\":\"follow.pr-batch\",\"input\":{\"action\":\"merge\",\"keys\":[\"example/app#2207\"]}}}",
     "rowBox": [
       0,
       1246,

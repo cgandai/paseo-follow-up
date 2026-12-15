@@ -15147,11 +15147,12 @@ async function prsSteadyShots({ shoot, call }) {
     for (const e of leaf(/^(TITLE|REVIEWERS|STATUS|CHANGES|UPDATED)$/i)) if (hit(e.getBoundingClientRect())) named.push(`head ${e.textContent.trim()}`);
     for (const e of document.querySelectorAll('[aria-label="Pull requests settings"], [aria-label^="Repository"], [aria-label^="Search"], [aria-label^="Refresh"]')) if (!el.contains(e) && hit(e.getBoundingClientRect())) named.push(e.getAttribute("aria-label"));
     // A row's content, where it is visible (inside its scroll area's window): a word, an icon or a button under it.
-    const shown = (e, r) => { for (let p = e.parentElement; p; p = p.parentElement) { const st = getComputedStyle(p); if (/(auto|scroll|hidden)/.test(st.overflowY)) { const b = p.getBoundingClientRect(); if (r.bottom <= b.top || r.top >= b.bottom) return false; } } return true; };
+    // The part of `r` its scroll areas show (a row half scrolled out is clipped at the area's edge, not drawn past it).
+    const clip = (e, r) => { let x = { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width }; for (let p = e.parentElement; p; p = p.parentElement) { if (!/(auto|scroll|hidden)/.test(getComputedStyle(p).overflowY)) continue; const b = p.getBoundingClientRect(); x = { left: Math.max(x.left, b.left), right: Math.min(x.right, b.right), top: Math.max(x.top, b.top), bottom: Math.min(x.bottom, b.bottom) }; x.width = x.right > x.left && x.bottom > x.top ? x.right - x.left : 0; } return x; };
     for (const row of document.querySelectorAll("[data-pr-key]")) for (const e of row.querySelectorAll("svg, [role=button], img, *")) {
       if (e.childElementCount !== 0 && e.tagName !== "svg" && e.getAttribute("role") !== "button") continue;
       if (e.childElementCount === 0 && !(e.textContent ?? "").trim() && e.tagName !== "svg" && e.tagName !== "IMG") continue;
-      const r = e.getBoundingClientRect(); if (hit(r) && shown(e, r)) { named.push(`row content ${row.getAttribute("data-pr-key")}`); break; }
+      if (hit(clip(e, e.getBoundingClientRect()))) { named.push(`row content ${row.getAttribute("data-pr-key")}`); break; }
     }
     return [...new Set(named)];
   }, testId);
