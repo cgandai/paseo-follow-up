@@ -30,8 +30,20 @@ export const usageHostsSchema = z.array(usageHostInputSchema).max(USAGE_HOSTS_MA
 export const usageSeenSchema = z.object({ period: usageStatsSchema.shape.period, at: z.string(), hosts: usageHostsSchema });
 export type UsageSeen = z.infer<typeof usageSeenSchema>;
 
-/** A host's numbers, with where they came from. */
-export type HostUsage = { hostId: string; label: string; here: boolean; stats: UsageStats | null; reason: UsageHost["reason"]; seenAt: string | null };
+/**
+ * A host's numbers, with where they came from. `readAt`: for a host not counted because its numbers are too old, when
+ * the app last read it (absent: never read since this host started).
+ */
+export type HostUsage = { hostId: string; label: string; here: boolean; stats: UsageStats | null; reason: UsageHost["reason"]; seenAt: string | null; readAt?: string | null };
+
+/** Why a host isn't counted, in plain words for an agent's read (the page says it through the text layer). */
+export function hostNote(p: Pick<HostUsage, "label" | "reason" | "readAt">): string {
+  const why = p.reason === "offline" ? "it was offline in Paseo when the app last read every host"
+    : p.reason === "unseen" ? (p.readAt ? `not read in the last ${USAGE_SEEN_MS / 60_000} min (the app last read it at ${p.readAt}); opening Follow-up activity in the app reads it again`
+      : "the app hasn't read it since this host started; opening Follow-up activity in the app reads it")
+    : "the app couldn't read its Follow-up";
+  return `${p.label} isn't counted: ${why}.`;
+}
 
 const sum = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
 const sumCost = (xs: readonly (number | null)[]) => { const c = xs.filter((v): v is number => v !== null); return c.length ? sum(c) : null; };
@@ -65,7 +77,8 @@ export function mergeUsageStats(parts: readonly HostUsage[]): UsageStats {
     recordedSince: mergeRecordedSince(all),
     ...mergeAverage(own, all),
     hosts: parts.map(p => ({ hostId: p.hostId, label: p.label, here: p.here, counted: !!p.stats, reason: p.stats ? null : p.reason ?? "unread",
-      tokens: p.stats?.tokens ?? 0, calls: p.stats?.calls ?? 0, costUsd: p.stats?.costUsd ?? null, seenAt: p.stats ? p.seenAt : null })),
+      tokens: p.stats?.tokens ?? 0, calls: p.stats?.calls ?? 0, costUsd: p.stats?.costUsd ?? null, seenAt: p.stats ? p.seenAt : null,
+      note: p.stats ? null : hostNote({ label: p.label, reason: p.reason ?? "unread", readAt: p.readAt ?? null }) })),
   };
 }
 
@@ -162,12 +175,20 @@ function mergeAverage(own: UsageStats, all: readonly UsageStats[]): Pick<UsageSt
   return { vsAverage: average > 0 ? sum(used.map(s => s.tokens)) / average : null, averageDay: average };
 }
 
-/** The other hosts an agent's read can count: the app's last hand-over for the period, while it's fresh. */
-export function seenParts(seen: UsageSeen | null, period: UsageStats["period"], now: number): { here: { hostId: string; label: string } | null; others: HostUsage[] } {
-  if (!seen || seen.period !== period) return { here: null, others: [] };
-  const fresh = now - Date.parse(seen.at) <= USAGE_SEEN_MS;
-  const here = seen.hosts.find(h => h.here) ?? null;
-  return { here: here ? { hostId: here.hostId, label: here.label } : null,
-    others: seen.hosts.filter(h => !h.here).map(h => ({ hostId: h.hostId, label: h.label, here: false, stats: fresh ? h.stats : null,
-      reason: fresh ? h.reason : "unseen" as const, seenAt: fresh && h.stats ? seen.at : null })) };
+/**
+ * The other hosts an agent's read can count: the app's last hand-over for the period, while it's fresh. `fleet`: every
+ * host with Follow-up as the app last told this one (shared/hosts-seen.ts); one the hand-over doesn't carry is named as
+ * never read, so a read never leaves a host out silently.
+ */
+export function seenParts(seen: UsageSeen | null, period: UsageStats["period"], now: number,
+  fleet: readonly { hostId: string; label: string; here: boolean }[] = []): { here: { hostId: string; label: string } | null; others: HostUsage[] } {
+  const handed = seen && seen.period === period ? seen : null;
+  const fresh = !!handed && now - Date.parse(handed.at) <= USAGE_SEEN_MS;
+  const hereEntry = handed?.hosts.find(h => h.here) ?? fleet.find(h => h.here) ?? null;
+  const others: HostUsage[] = (handed?.hosts ?? []).filter(h => !h.here).map(h => ({ hostId: h.hostId, label: h.label, here: false,
+    stats: fresh ? h.stats : null, reason: fresh ? h.reason : "unseen" as const, seenAt: fresh && h.stats ? handed!.at : null,
+    readAt: fresh ? null : handed!.at }));
+  for (const h of fleet) if (!h.here && h.hostId !== hereEntry?.hostId && !others.some(o => o.hostId === h.hostId))
+    others.push({ hostId: h.hostId, label: h.label, here: false, stats: null, reason: "unseen", seenAt: null, readAt: null });
+  return { here: hereEntry ? { hostId: hereEntry.hostId, label: hereEntry.label } : null, others };
 }

@@ -108,6 +108,30 @@ test("508: an agent's read sums what the app handed over while fresh, then names
   assert.deepEqual(merged.hosts?.map(h => [h.label, h.counted, h.reason]), [["dev-box", true, null], ["laptop", false, "unseen"]]);
 });
 
+test("508: an agent's read says in plain words which hosts aren't counted and why", () => {
+  const lap = stats(devRecords, "today", DEV_WS);
+  const seen: UsageSeen = { period: "today", at: new Date(NOW).toISOString(), hosts: [
+    { hostId: "h-a", label: "host-a", here: true, reason: null, stats: null },
+    { hostId: "h-b", label: "host-b", here: false, reason: null, stats: lap },
+    { hostId: "h-c", label: "host-c", here: false, reason: "offline", stats: null },
+  ] };
+  const fleet = [{ hostId: "h-a", label: "host-a", here: true }, { hostId: "h-b", label: "host-b", here: false },
+    { hostId: "h-c", label: "host-c", here: false }, { hostId: "h-d", label: "host-d", here: false }];
+  const own = part("h-a", "host-a", true, stats(devRecords, "today", DEV_WS));
+  const notes = (now: number, s: UsageSeen | null) =>
+    mergeUsageStats([own, ...seenParts(s, "today", now, fleet).others]).hosts?.map(h => [h.label, h.note ?? null]);
+  assert.deepEqual(notes(NOW + 60_000, seen), [
+    ["host-a", null], ["host-b", null],
+    ["host-c", "host-c isn't counted: it was offline in Paseo when the app last read every host."],
+    ["host-d", "host-d isn't counted: the app hasn't read it since this host started; opening Follow-up activity in the app reads it."],
+  ]);
+  assert.deepEqual(notes(NOW + USAGE_SEEN_MS + 1, seen)?.[1], ["host-b",
+    `host-b isn't counted: not read in the last 30 min (the app last read it at ${seen.at}); opening Follow-up activity in the app reads it again.`]);
+  assert.deepEqual(notes(NOW, null)?.map(n => n[0]), ["host-a", "host-b", "host-c", "host-d"], "with no hand-over, every host the app knows is named");
+  assert.equal(mergeUsageStats([own, { ...part("h-b", "host-b", false, null), reason: "unread" }]).hosts?.[1]?.note,
+    "host-b isn't counted: the app couldn't read its Follow-up.");
+});
+
 test("508: workers never call each other: the page reads each host's own copy and hands the numbers over", () => {
   const page = readFileSync(new URL("../client/activity.tsx", import.meta.url), "utf8");
   assert.match(page, /usageStatsRpc, \{ period, scope: "host" \}/, "each host's own use is read through its own copy");

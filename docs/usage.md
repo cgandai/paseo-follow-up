@@ -149,7 +149,8 @@ provider login), and its budget guards stay its own (invariant 203); only the pa
 - Agents: the page also hands every other copy what it read (`follow.usage-seen`, kept in memory, sent when it changed
   and at least every 10 minutes while open). `usage_stats` and `activity` on any host sum the other hosts as last
   handed over for 30 minutes (`USAGE_SEEN_MS`), and `hosts` says, per host, whether it was counted and when it was
-  seen. Workers never call each other. With one host nothing changes.
+  seen; a host not counted carries `note`, why in plain words (offline, not read in the last 30 minutes, or never read
+  since this host started: every host with Follow-up the app last named is listed). Workers never call each other. With one host nothing changes.
 
 ## GitHub
 

@@ -3044,7 +3044,8 @@ export default function contribute(server: PluginServerContext) {
       keepSeen({ period, at: new Date().toISOString(), hosts: [...hosts] });
       return mergeUsageStats(hosts.map(h => ({ ...h, stats: h.here ? own : h.stats, reason: h.here ? null : h.reason, seenAt: null })));
     }
-    const seen = seenParts(usageSeen.get(period) ?? null, period, Date.now());
+    const fleet = (await hostsSeen.read().catch(() => null))?.hosts.filter(h => h.followUp).map(h => ({ hostId: h.id, label: h.label, here: h.here })) ?? [];
+    const seen = seenParts(usageSeen.get(period) ?? null, period, Date.now(), fleet);
     if (!seen.others.length) return own;
     return mergeUsageStats([{ hostId: seen.here?.hostId ?? "", label: seen.here?.label ?? "", here: true, stats: own, reason: null, seenAt: null }, ...seen.others]);
   };

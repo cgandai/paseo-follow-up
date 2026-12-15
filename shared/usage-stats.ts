@@ -127,6 +127,8 @@ export const usageHostSchema = z.object({
   hostId: z.string(), label: z.string(), here: z.boolean(),
   counted: z.boolean(), reason: z.enum(["offline", "unread", "unseen"]).nullable(),
   tokens: z.number(), calls: z.number(), costUsd: z.number().nullable(), seenAt: z.string().nullable(),
+  /** For an agent: why this host isn't counted, in plain words ("laptop isn't counted: not read in the last 30 min…"). */
+  note: z.string().nullable().optional(),
 });
 export type UsageHost = z.infer<typeof usageHostSchema>;
 export type Bucket = { from: string; tokens: number; top: Feature | null };
