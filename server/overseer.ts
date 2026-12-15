@@ -30,6 +30,7 @@ export type OverseerPaseo = {
   workspaces: {
     create(options: Record<string, unknown>): Promise<{ id: string; agents: { create(options: Record<string, unknown>): Promise<{ id: string }> } }>;
     ref(id: string): { refresh(): Promise<{ archivedAt?: string | null; archivingAt?: string | null } | null> };
+    archive?(id: string): Promise<unknown>;
   };
   agents: {
     ref(id: string): {
@@ -264,6 +265,18 @@ export class Overseer {
       if (w === null || w?.archivedAt || w?.archivingAt) return false;
     }
     return true;
+  }
+
+  /**
+   * one-assistant-on-one-host (invariant 478): the app chose another host's Assistant, so this one steps aside. It
+   * archives only the Overseer's own workspace, the one this class created; `overseer.json` and the daily messages
+   * stay, so the Assistant comes back with its last steps if this host is chosen again. `ensure` stays "off" while
+   * the fleet says it lives elsewhere, so the archive event recreates nothing.
+   */
+  async stepAside(paseo: OverseerPaseo): Promise<boolean> {
+    const s = await this.state();
+    if (!s.workspaceId || !paseo.workspaces.archive) return false;
+    return paseo.workspaces.archive(s.workspaceId).then(() => true, () => false);
   }
 
   /** Recreate the Overseer when its agent or workspace was archived. Never on a plain close: Paseo reopens it on send. */

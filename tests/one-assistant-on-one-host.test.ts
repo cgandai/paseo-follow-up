@@ -9,7 +9,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir, trackPersistence } from "./support/store-temp-dir";
 import {
-  ASSISTANT_FLEET_CONTRACT, assistantMeta, chooseAssistantHost, needsTelling, ONE_HOST_RPCS, OUTBOX_MAX_AGE_MS, runsOneHostJobs, splitOutbox, withHostRows,
+  ASSISTANT_FLEET_CONTRACT, assistantMeta, chooseAssistantHost, needsTelling, ONE_HOST_RPCS, OUTBOX_MAX, OUTBOX_MAX_AGE_MS, runsOneHostJobs, splitOutbox, withHostRows,
   type FleetFacts, type FleetRecord, type HostCandidate,
 } from "../shared/assistant-host";
 import type { WorkstreamRow } from "../shared/overseer";
@@ -121,6 +121,28 @@ test("a send queued for another host goes out through the app; one older than a 
   assert.deepEqual(await store.due(), [], "stale: never goes out");
   assert.equal(store.expired()[0].text, "Rebase it");
   assert.deepEqual(splitOutbox([{ id: "x", hostId: "h", hostLabel: "laptop", agentId: "a", text: "t", at: NOW }], NOW + 1000).due.length, 1);
+});
+
+test("the outbox holds at most OUTBOX_MAX sends and refuses the next with a reason; unchanged rows aren't rewritten", async t => {
+  let now = NOW;
+  const dir = await tempDir(t, "fleet-caps-");
+  const store = trackPersistence(dir, new FleetStore({ directory: dir, now: () => now }));
+  await store.set(record("srv-dev", "srv-dev"));
+  for (let i = 0; i < OUTBOX_MAX; i++) await store.queue({ hostId: "srv-lap", label: "laptop" }, "agent-l1", `Send ${i}`);
+  await assert.rejects(store.queue({ hostId: "srv-lap", label: "laptop" }, "agent-l1", "One more"), /open laptop so they go/);
+  assert.equal(store.outbox().length, OUTBOX_MAX, "nothing queued is dropped to make room");
+  const rows = [{ hostId: "srv-lap", label: "laptop", at: now, rows: [ws("l1")] }];
+  await store.setRows(rows);
+  await store.flush();
+  const file = join(dir, "fleet-rows.json");
+  const first = readFileSync(file, "utf8");
+  now += 60_000;
+  await store.setRows([{ ...rows[0], at: now }]);
+  await store.flush();
+  assert.equal(readFileSync(file, "utf8"), first, "the same rows a minute later: no write");
+  await store.setRows([{ ...rows[0], at: now, rows: [ws("l1"), ws("l2")] }]);
+  await store.flush();
+  assert.notEqual(readFileSync(file, "utf8"), first, "changed rows are written");
 });
 
 test("the Assistant: workstreams name every host, a send to another host's agent is queued, and it never starts where it doesn't live", async t => {
@@ -245,4 +267,10 @@ test("the worker gates every one-host job on oneHost()", () => {
   for (const job of [/if \(overseer && oneHost\(\)\) \{ await overseer\.backstopDigest/, /if \(ranker && oneHost\(\)\) void ranker\.tick/, /if \(oneHost\(\) && await gate\("compass:read"\)\) \{\n\s+if \(linearQueue\)/, /if \(dailyMessages && oneHost\(\)\) void dailyMessages\.tick/, /if \(oneHost\(\)\) prStats\.tick\(\)/, /if \(!oneHost\(\)\) \{[^}]*\}\n\s+else if \([^\n]*gate\("prs:read"\)/]) {
     assert.match(src, job);
   }
+});
+
+test("an agent's turn is read from the host that owns it, live handle included (the Assistant from another host's route)", () => {
+  const src = readFileSync(join(import.meta.dirname, "..", "client", "turn-view.tsx"), "utf8");
+  assert.match(src, /const paseo = \(agentId \? ownerPaseoForAgent\(agentId\) : null\) \?\? mounted;/, "useTurn's live handle is the owner's");
+  assert.match(src, /import \{[^}]*useRoutedRpc as useRpc[^}]*\} from "\.\/fleet";/, "and its saved read is routed");
 });

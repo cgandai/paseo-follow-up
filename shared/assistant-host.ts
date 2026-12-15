@@ -1,3 +1,4 @@
+import { cacheAge } from "./cache-age";
 import { z } from "zod";
 import type { WorkstreamRow } from "./overseer";
 
@@ -14,13 +15,18 @@ import type { WorkstreamRow } from "./overseer";
 /** The fleet contract a worker answers with; a copy without it (older Follow-up) is never asked to step aside. */
 export const ASSISTANT_FLEET_CONTRACT = 1;
 
+/** Hosts one fleet names: Paseo's host list is a handful (a laptop, a VM, a desktop); the app sends at most this many. */
+export const FLEET_HOSTS_MAX = 32;
+/** Sends the Assistant keeps queued for other hosts; one more is refused with a reason, never dropped (edge 34 expires them after a day). */
+export const OUTBOX_MAX = 200;
+
 /** What the app reads from each copy before choosing (`follow.fleet-facts`). */
 export const fleetRecordSchema = z.object({
   assistantHost: z.string().min(1).max(200),
   assistantLabel: z.string().max(200),
   /** The host this copy is on, as the app placed it (Paseo's server id). */
   here: z.string().min(1).max(200),
-  hosts: z.array(z.object({ id: z.string().min(1).max(200), label: z.string().max(200) })).max(32),
+  hosts: z.array(z.object({ id: z.string().min(1).max(200), label: z.string().max(200) })).max(FLEET_HOSTS_MAX),
   /** When the app made this choice (ms). The newest choice any copy holds is the fleet's. */
   at: z.number(),
 });
@@ -109,7 +115,7 @@ export function needsTelling(facts: FleetFacts | null, choice: { hostId: string;
   const f = facts?.fleet;
   if (!facts || facts.contract < ASSISTANT_FLEET_CONTRACT) return false;
   if (!f) return true;
-  return f.assistantHost !== choice.hostId || now - f.at > 24 * 3600_000 || f.hosts.map(h => `${h.id}:${h.label}`).join("|") !== choice.hosts.map(h => `${h.id}:${h.label}`).join("|");
+  return f.assistantHost !== choice.hostId || cacheAge(now, f.at) > 24 * 3600_000 || f.hosts.map(h => `${h.id}:${h.label}`).join("|") !== choice.hosts.map(h => `${h.id}:${h.label}`).join("|");
 }
 
 /** Whether this worker runs the one-host jobs: never told (one host, an older app), or told it is the Assistant's. */
