@@ -398,36 +398,59 @@ export function busyVerdict(samplesMb, budgetMb) {
  * baseline is the worker's settled RSS before the first burst (the last settle `after` its heartbeat reports, the
  * HeapSettler's own floor), and the gap is read at its lower quartile (`floorMb`), the level it settles to: about a
  * third of a gap is the minute before the settle, so its median moved with when the settle landed. 74 CI runs of
- * scale-live (2026-11-23 to 27, tests/fixtures/ci-burst-return.txt, every runner CPU): the last gap's median read
+ * scale-live (2026-11-23 to 27, every runner CPU): the last gap's median read
  * 219-271 MB on the same server code and failed a client-only PR at 270 against the old absolute 260; the floor over
  * the baseline read 26-58 MB (mean 37.7, sd 5.9). Harness 2026-11-16: 2.1.0-beta.2 without the settler held its gaps
- * at 320-369 MB over a ~190 MB settled floor, +130 or more. BURST_RETURN_GROWTH_MB sits between them: 17 MB over the
- * worst CI run (~3 sd) and 55 under the bug. Without a baseline (no settle reported before the bursts) the floor is
- * judged against BURST_RETURN_BUDGET_MB, the old level, now read at the floor (CI's floors: 214-257).
+ * at 320-369 MB over a ~190 MB settled floor, +130 or more. 2026-12-15 the after side became the settler's own floor
+ * too (below). Without a baseline (no settle reported before the bursts) the floor is judged against
+ * BURST_RETURN_BUDGET_MB, the old level, now read at the floor (CI's floors: 214-257).
  */
-export const BURST_RETURN_GROWTH_MB = 75;
 export const BURST_RETURN_BUDGET_MB = 260;
+/**
+ * The settler's floor after the bursts is judged against its floor before them (`burst-return-is-settle-to-settle`):
+ * the lowest `after` of the settles from the last gap on (`burstSettleMb`) over the baseline settle's `after`, the same
+ * measure on both sides. The gap's lower quartile (`floorMb`, still reported) is a sawtooth sample: after the gap's
+ * settle the worker's quiet periodic work regrows RSS 60-90 MB within ~2 minutes until the next settle, so the quartile
+ * moved with when the settle landed, against a baseline that is a post-compaction minimum. 2026-12-15: main read 31-79
+ * MB floor over baseline (45 runs, 11-28 to 12-15) and #827 (docs and scripts only) failed at 81 against 75; the two
+ * worst main runs read 8 and 22 MB settle to settle. Derived from CI_BURST_SETTLE (tests/fixtures/ci-burst-settle.txt,
+ * main's scale-live runs 2026-11-28 to 12-15): its median plus BURST_SETTLE_SDS standard deviations, rounded up.
+ * --leak-mb-per-min and memory kept after the bursts still fail; a last gap with no settle fails (the settler not
+ * running in a quiet gap is the 2.1.0-beta.2 bug).
+ */
+export const CI_BURST_SETTLE_P50_MB = 13;
+export const CI_BURST_SETTLE_SD_MB = 4.43;
+export const BURST_SETTLE_SDS = 4;
+export const BURST_RETURN_GROWTH_MB = Math.ceil(CI_BURST_SETTLE_P50_MB + BURST_SETTLE_SDS * CI_BURST_SETTLE_SD_MB);
 const quantile = (xs, p) => { const a = [...xs].sort((x, y) => x - y); return a.length ? a[Math.floor(p * (a.length - 1))] : 0; };
 /** The pre-burst baseline: the last settle before the first burst (`s` < 0, seconds from the first burst). */
 export function burstBaselineMb(settles) {
   const before = (settles ?? []).filter(x => x.s < 0 && Number.isFinite(x.after)).sort((a, b) => a.s - b.s);
   return before.length ? before[before.length - 1].after : null;
 }
+/** The settler's floor after the bursts: the lowest `after` of the settles from the last gap's start on (`s`, seconds from the first burst), or null with none. */
+export function burstSettleMb(settles, lastGapS) {
+  const after = (settles ?? []).filter(x => x.s >= lastGapS && Number.isFinite(x.after)).map(x => x.after);
+  return after.length ? Math.min(...after) : null;
+}
 /**
- * The burst-return verdict: each gap's median (reported) and the last gap's floor (its lower quartile), judged as growth
- * over `baselineMb` when there is one, else against the absolute `budgetMb`. `opts` may be a number (the old absolute
- * budget, kept for --burst-return-budget).
+ * The burst-return verdict: each gap's median and the last gap's floor (its lower quartile) are reported. With a
+ * baseline it judges `settleMb` (the settler's floor after the last burst, burstSettleMb) over it against
+ * `growthBudgetMb`, and a last gap with no settle fails (`noSettle`); without one, the floor against the absolute
+ * `budgetMb`. `opts` may be a number (the old absolute budget, kept for --burst-return-budget).
  */
 export function burstReturnVerdict(gapsMb, opts = {}) {
-  const { baselineMb = null, growthBudgetMb = BURST_RETURN_GROWTH_MB, budgetMb = BURST_RETURN_BUDGET_MB } = typeof opts === "number" ? { budgetMb: opts } : opts;
+  const { baselineMb = null, settleMb = null, growthBudgetMb = BURST_RETURN_GROWTH_MB, budgetMb = BURST_RETURN_BUDGET_MB } = typeof opts === "number" ? { budgetMb: opts } : opts;
   const medians = gapsMb.map(g => Math.round(median(g)));
   const last = gapsMb.length ? gapsMb[gapsMb.length - 1] : [];
   const lastMb = medians.length ? medians[medians.length - 1] : 0;
   const floorMb = Math.round(quantile(last, 0.25));
-  const returnMb = baselineMb === null ? null : floorMb - baselineMb;
-  const judged = last.length > 0 && (returnMb !== null ? !!growthBudgetMb : !!budgetMb);
-  const over = judged && (returnMb !== null ? returnMb > growthBudgetMb : floorMb > budgetMb);
-  return { gapMediansMb: medians, lastMb, floorMb, baselineMb, returnMb, growthBudgetMb, budgetMb, over };
+  const relative = baselineMb !== null;
+  const returnMb = relative && settleMb !== null ? Math.round(settleMb - baselineMb) : null;
+  const noSettle = relative && last.length > 0 && settleMb === null;
+  const judged = last.length > 0 && (relative ? !!growthBudgetMb : !!budgetMb);
+  const over = judged && (relative ? noSettle || returnMb > growthBudgetMb : floorMb > budgetMb);
+  return { gapMediansMb: medians, lastMb, floorMb, baselineMb, settleMb, returnMb, noSettle, growthBudgetMb, budgetMb, over };
 }
 
 /** The idle verdict: the window's median against the budget. The peak is reported, never judged. */
