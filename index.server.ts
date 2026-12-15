@@ -1,4 +1,5 @@
 import { machineCostOf, ownWindow, usageStats, type MeterWindow } from "./shared/usage-stats";
+import { NO_QUEUE, resolveQueue, type RepoQueue } from "./shared/merge-queue";
 import { githubUsage, ingestCommands, withGithub } from "./server/github-usage";
 import { jobRuns } from "./server/job-runs";
 import { activityTone, followUpActivity, type JobId } from "./shared/activity-page";
@@ -353,6 +354,8 @@ export default function contribute(server: PluginServerContext) {
   const graphite = new Graphite();
   const github = new Github(undefined, graphite, new Deployments(undefined, undefined, undefined, undefined, repo => prWorkflow.current().repos[repoKey(repo)]?.deploy));
   github.workflow = repo => prWorkflow.workflow(repo);
+  // The developer's merge queue setting per repository (invariant 491); Settings and set_pr_workflow write it.
+  github.queueSetting = repo => prWorkflow.queueSetting(repo);
   workspaceRepos = gateway.workspaceRepos;
   prWorkflow.paths = async () => {
     const paths = new Map<string, string[]>();
@@ -1558,7 +1561,18 @@ export default function contribute(server: PluginServerContext) {
     }
     return newest;
   };
-  const prWorkflowView = async (fresh = false) => { const [merges, access] = await Promise.all([repoMerges(), repoAccess()]); return prWorkflow.view(await prWorkflowRepos(), fresh, repo => merges.get(repo)?.value ?? null, repo => access.get(repo)?.canMerge ?? null); };
+  // The merge queue each repository resolved to on its newest read (invariant 491): a tracked PR's, else the page's.
+  const repoQueues = async () => {
+    const newest = new Map<string, { at: string; value: RepoQueue }>();
+    for (const w of (await store.snapshot()).workspaces) for (const p of w.prs) {
+      const s = p.snapshot; if (!s?.queue) continue;
+      const key = repoKey(p.repo); const seen = newest.get(key);
+      if (!seen || s.observedAt > seen.at) newest.set(key, { at: s.observedAt, value: s.queue });
+    }
+    for (const p of prInboxKept?.lastPrs() ?? []) if (p.queue && !newest.has(repoKey(p.repo))) newest.set(repoKey(p.repo), { at: "", value: p.queue });
+    return newest;
+  };
+  const prWorkflowView = async (fresh = false) => { const [merges, access, queues] = await Promise.all([repoMerges(), repoAccess(), repoQueues()]); return prWorkflow.view(await prWorkflowRepos(), fresh, repo => merges.get(repo)?.value ?? null, repo => access.get(repo)?.canMerge ?? null, repo => queues.get(repo)?.value ?? null); };
   handle(rpc.prWorkflowRpc, async ({ refresh }) => {
     await requireReady();
     const view = await prWorkflowView(!!refresh);
@@ -1649,6 +1663,14 @@ export default function contribute(server: PluginServerContext) {
     },
     // Rerun failed checks (invariant 476): the page's row, pane, batch bar and pr_batch reach the same action.
     rerunChecks: t => actions.rerunChecks(t),
+    // The page's merge queue per repository (invariant 491): the developer's setting, else what the read found, a
+    // Graphite label only where the repository ships through Graphite.
+    queueFor: async (repo, found) => {
+      const setting = prWorkflow.queueSetting(repo);
+      if (setting) return resolveQueue({ setting, graphite: false });
+      if (found.kind !== "graphite") return found;
+      return await prWorkflow.workflow(repo).catch(() => "github") === "graphite" ? found : NO_QUEUE;
+    },
     sendFix: async workspaceId => {
       await requireReady();
       const w = findWorkspace(await store.snapshot(), workspaceId);
@@ -1666,7 +1688,8 @@ export default function contribute(server: PluginServerContext) {
       if (workspace && (action === "merge" || action === "auto_merge" || action === "auto_merge_off")) {
         const plan = await actions.prepare(workspace, target.key, action === "merge" ? "merge" : action === "auto_merge" ? "enable_mwr" : "disable_mwr");
         const blocked = [...plan.blockers, ...plan.prs.flatMap(p => p.blockers.map(b => `${refOf(p.repo, p.number)}: ${b}`))];
-        if (blocked.length) return { state: "failed" as const, result: blocked[0]! };
+        // Refused only because an earlier request is still unconfirmed: said as that (Check, never a blind Retry).
+        if (blocked.length) return { state: plan.pending ? "uncertain" as const : "failed" as const, result: blocked[0]! };
         return actions.confirm(plan.id, action === "merge" && plan.prs.length > 1 ? "downstack" : "target");
       }
       if (workspace && action === "add_reviewers") return actions.requestReviewers(workspace, target.key, reviewers);

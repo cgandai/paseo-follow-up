@@ -207,6 +207,9 @@ test("pr-scale: prRefs and browserBatches", () => {
  * until someone decides which it is (invariant pr-scale-lists-batch-not-throw).
  */
 const FIXED_CAPS: Record<string, string> = {
+  "shared/model.ts:labels:100": "one PR's labels (GitHub's read asks for its first 30): a PR's own list, it doesn't grow with a workspace",
+  "shared/model.ts:queueEvents:10": "one PR's latest merge queue and label events (queueEventsOf keeps the last 10)",
+  "shared/pr-inbox.ts:queueEvents:10": "one PR's latest merge queue and label events (queueEventsOf keeps the last 10)",
   "shared/contracts.ts:keys:AVATARS_PER_READ": "faces one follow.avatars read asks for (invariant 393); the client batches past it (AvatarLoader), so a big page sends several reads",
   "shared/source-setup.ts:args:20": "a server's command-line arguments in setup's connect plan (one `claude mcp add`), never grows with a workspace",
   "shared/contracts.ts:seen:50": "report outcomes the sheet just toasted; reports.json keeps at most 50 reports, never grows with a workspace",

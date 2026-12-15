@@ -20,6 +20,9 @@ import { Disclosure } from "./settings-shell";
 import { reviewerSettingsKey } from "./reviewers";
 import { overviewKey } from "./keys";
 import { Field } from "./field";
+import { useText } from "./i18n";
+import { forgeOf } from "../shared/forge";
+import { GRAPHITE_DEFAULT_LABEL, queueSettingsLine, type MergeQueueSetting } from "../shared/merge-queue";
 
 export const shippingKey = ["follow-up", "pr-workflow"];
 type Write = z.input<typeof setPrWorkflowInputSchema>;
@@ -90,6 +93,7 @@ export function ShippingSettings({ theme, compact }: { theme: Theme; compact: bo
           <SettingsSelect<string> label={row.repo} hint={repoHint(row)} value={row.workflowFrom === "repo" ? row.workflow : RULE} disabled={busy}
             options={[{ value: RULE, label: `By the rule · ${nameOf(data, row.workflowFrom === "own" ? data.rule.own : row.workflowFrom === "other" ? data.rule.other : ruleFor(data, row))}` }, ...data.workflows.map(w => ({ value: w.id, label: w.name }))]}
             onValueChange={id => change.mutate({ repo: row.repo, workflow: id === RULE ? null : id, toast: `${row.repo}: ${id === RULE ? "back to the rule" : nameOf(data, id)}` })} />
+          {forgeOf(row.repo) === "github" && <QueueSelect row={row} theme={theme} compact={compact} busy={busy} onSave={(mergeQueue, label) => change.mutate({ repo: row.repo, mergeQueue, toast: `${row.repo}: ${label}` })} />}
         </View>} />
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12, borderTopWidth: 1, borderTopColor: c.border, paddingHorizontal: compact ? 16 : 14, paddingVertical: 8 }}>
           <Text style={[t.meta, { flex: 1 }]}>{`${checked ? `Checked ${checked}` : "Not checked yet"} · looks at what's installed and how each repository is set up.`}</Text>
@@ -202,6 +206,42 @@ function ReviewFixSelect({ label, value, inherited, theme, compact, busy, onSave
       </View>
     </SubmitScope>}
     {editing && draft !== "" && !valid && <Text style={[t.meta, { color: c.statusDanger, paddingHorizontal: compact ? 16 : 14, paddingBottom: 10 }]}>Use a name like /fix-pr: letters, digits, dashes, dots or colons.</Text>}
+  </View>;
+}
+
+/**
+ * A repository's merge queue (invariant 491): what Follow-up detected and how ("Graphite, label merge-queue · found its
+ * label on GitHub"), and the developer's override when detection is wrong. Graphite's choice takes the label its queue
+ * watches (Graphite → Settings → Merge queue → Merge queue label).
+ */
+function QueueSelect({ row, theme, compact, busy, onSave }: { row: RepoWorkflowView; theme: Theme; compact: boolean; busy: boolean; onSave: (setting: MergeQueueSetting | null, label: string) => void }) {
+  const c = theme.colors; const t = text(c, compact); const tr = useText();
+  const setting = row.queueSetting;
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(setting?.kind === "graphite" ? setting.label : row.queue?.label ?? GRAPHITE_DEFAULT_LABEL);
+  const valid = /^\S(.{0,48}\S)?$/.test(draft.trim());
+  const line = row.queue ? queueSettingsLine(row.queue, tr) : null;
+  const hint = line ? `${line.text} · ${line.from}` : tr("prs.queue.settings.fromNone");
+  const shown = editing ? "graphite" : setting ? setting.kind : "auto";
+  const save = () => { onSave({ kind: "graphite", label: draft.trim() }, tr("prs.queue.settings.graphite", { label: draft.trim() })); setEditing(false); };
+  return <View style={{ paddingLeft: REPO_INSET }}>
+    <SettingsSelect<"auto" | "none" | "github" | "graphite"> label={tr("prs.queue.settings.title")} hint={hint} value={shown} disabled={busy}
+      options={[{ value: "auto" as const, label: tr("prs.queue.settings.auto") }, { value: "none" as const, label: tr("prs.queue.settings.pickNone") }, { value: "github" as const, label: tr("prs.queue.settings.pickGithub") },
+        { value: "graphite" as const, label: setting?.kind === "graphite" ? `${tr("prs.queue.settings.pickGraphite")} · ${setting.label}` : tr("prs.queue.settings.pickGraphite") }]}
+      onValueChange={next => {
+        if (next === "graphite") { setEditing(true); return; }
+        setEditing(false);
+        onSave(next === "auto" ? null : { kind: next }, next === "auto" ? tr("prs.queue.settings.auto") : next === "none" ? tr("prs.queue.settings.none") : tr("prs.queue.settings.github"));
+      }} />
+    {editing && <SubmitScope enabled={valid && !busy} onSubmit={save} style={compact ? { gap: 8, paddingHorizontal: 16, paddingBottom: 12 } : { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingBottom: 12 }}>
+      <Field accessibilityLabel={tr("prs.queue.settings.label")} value={draft} onChangeText={setDraft} placeholder={tr("prs.queue.settings.labelHint")} placeholderTextColor={c.foregroundMuted} autoCapitalize="none" autoCorrect={false} autoFocus maxLength={50}
+        style={{ flex: 1, minWidth: 0, minHeight: compact ? 44 : 32, paddingHorizontal: 10, borderRadius: 6, borderWidth: 1, borderColor: draft && !valid ? c.statusDanger : c.border, color: c.foreground, fontSize: compact ? 15 : 13, backgroundColor: c.surface0, ...(compact ? { flex: undefined } : {}) }} />
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        <Button shortcut theme={theme} compact={compact} grow={compact} kind="primary" title={tr("prs.queue.settings.save")} disabled={!valid || busy} onPress={save} />
+        <Button theme={theme} compact={compact} grow={compact} kind={compact ? "secondary" : "ghost"} title={tr("prs.queue.settings.cancel")} onPress={() => setEditing(false)} />
+      </View>
+    </SubmitScope>}
+    {editing && <Text style={[t.meta, { paddingHorizontal: compact ? 16 : 14, paddingBottom: 10 }]}>{tr("prs.queue.settings.labelHint")}</Text>}
   </View>;
 }
 

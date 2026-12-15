@@ -2,6 +2,7 @@ import type { ListPr as Pr } from "./list";
 import { deployed } from "./follow-up";
 import { recordedSettled } from "./finished";
 import { refOf, fullRefOf } from "./forge";
+import { inQueue, prQueueState, queueWords } from "./merge-queue";
 import { waitingOnWords, waitsOnReviewer } from "./pr-ownership";
 
 /**
@@ -52,7 +53,7 @@ export function prReference(pr: Pick<Pr, "repo" | "number">, workspaceRepo: stri
 }
 
 export const MERGE_QUEUED_STATUSES = ["QUEUED_TO_MERGE", "WAITING_TO_MERGE", "REBASING", "HANDED_OFF_TO_EXTERNAL_MERGE_QUEUE"];
-export const mergeQueued = (pr: Pr): boolean => pr.snapshot?.prWorkflow === "github" ? !!pr.snapshot.inMergeQueue : MERGE_QUEUED_STATUSES.includes(pr.snapshot?.graphiteMergeStatus ?? "");
+export const mergeQueued = (pr: Pr): boolean => inQueue(prQueueState(pr)) || (pr.snapshot?.prWorkflow === "github" ? !!pr.snapshot.inMergeQueue : MERGE_QUEUED_STATUSES.includes(pr.snapshot?.graphiteMergeStatus ?? ""));
 
 export const PR_CHECKING_WORD = "Checking";
 
@@ -65,5 +66,8 @@ export function compactPrStatus(pr: Pr): ReturnType<typeof prPresentation> {
 /** The exact status the PR list row draws, including its queue override. */
 export function prRowStatus(pr: Pr): ReturnType<typeof prPresentation> {
   const status = compactPrStatus(pr);
+  // Its place in the repository's merge queue, or why the queue let it go (invariant 491); else Graphite's own word.
+  const queue = prQueueState(pr);
+  if (queue) { const w = queueWords(queue); return { label: w.text, tone: w.tone === "danger" ? "warning" : status.tone }; }
   return mergeQueued(pr) ? { ...status, label: "Queued to merge" } : status;
 }

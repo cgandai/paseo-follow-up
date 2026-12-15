@@ -3,11 +3,15 @@ import { z } from "zod";
 import { idSchema, textSchema } from "./model";
 import type { ListPr as Pr, ListSnapshot as Snapshot, ListWorkspace as Workspace } from "./list";
 import { findPr, forgeOf, githubRepoSchema, prRef, sameRepo } from "./forge";
+import { inQueue, prQueueState, repoQueueSchema } from "./merge-queue";
+export { prQueue, prQueueState } from "./merge-queue";
 
 export const prActionKind = z.enum(["merge", "enable_mwr", "disable_mwr"]);
 export const actionPrSchema = z.object({ key: idSchema, repo: z.string(), number: z.number(), title: z.string(), head: z.string(), parent: idSchema.nullable(), base: z.string(), trunk: z.string(), blockers: z.array(z.string()) });
 /** `via` and `method` (GitHub mode; GitLab passes a method only when the repository has one saved): who merges, and with which merge method, so the confirmation can say so. */
-export const actionPlanSchema = z.object({ id: idSchema, workspaceId: idSchema, target: idSchema, kind: prActionKind, expiresAt: z.string(), prs: z.array(actionPrSchema), blockers: z.array(z.string()), via: z.enum(["graphite", "github", "gitlab"]).optional(), method: z.enum(["squash", "merge", "rebase"]).optional(), mergeQueue: z.boolean().optional() });
+export const actionPlanSchema = z.object({ id: idSchema, workspaceId: idSchema, target: idSchema, kind: prActionKind, expiresAt: z.string(), prs: z.array(actionPrSchema), blockers: z.array(z.string()), via: z.enum(["graphite", "github", "gitlab"]).optional(), method: z.enum(["squash", "merge", "rebase"]).optional(), mergeQueue: z.boolean().optional(),
+  /** The merge queue the merge goes through (invariant 491), and `pending`: refused only because an earlier request is still unconfirmed. */
+  queue: repoQueueSchema.optional(), pending: z.boolean().optional() });
 export type ActionPlan = z.infer<typeof actionPlanSchema>;
 export type PrActionKind = z.infer<typeof prActionKind>;
 
@@ -199,6 +203,7 @@ export function mergeBlockers(pr: Pr): string[] {
   if (s.conflict) blockers.push("Merge conflicts");
   if (s.failedChecks?.length) blockers.push("Failed required checks");
   if (s.checksPending) blockers.push(checksState(s) === "not-started" ? "Required checks yet to start" : "Pending required checks");
+  if (!github && inQueue(prQueueState(pr))) blockers.push("Already in the merge queue");
   if (github) { if (s.inMergeQueue) blockers.push("Already in the merge queue"); const g = githubBlocker(s); if (g) blockers.push(g); }
   else if (!graphiteReady(s.graphiteMergeStatus)) blockers.push(graphiteBlocker(s.graphiteMergeStatus));
   return blockers;

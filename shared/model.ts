@@ -10,6 +10,7 @@ import { OBSERVATION_FRESH_MS } from "./poll";
 import { followUpObligations, deployState, recoveryBatch } from "./follow-up";
 import { communicationSchema, replyRecorded } from "./communication";
 import { taskTriggerSchema } from "./task-trigger";
+import { queueEntrySchema, queueEventSchema, repoQueueSchema } from "./merge-queue";
 import { blockedOnDeveloper, isOpen as questionOpen, questionSchema, waitsOnDeveloper } from "./questions";
 /** The most conditions an Auto-send baseline keeps (invariant 203); past it, the rest count as new. */
 export const AUTO_BASELINE_MAX = 2000;
@@ -95,6 +96,15 @@ export const snapshotSchema = z.object({
   /** GitHub's own merge verdict (CLEAN, BLOCKED, BEHIND, DIRTY, UNSTABLE, HAS_HOOKS, DRAFT, UNKNOWN). */
   mergeStateStatus: z.string().optional(),
   inMergeQueue: z.boolean().optional(),
+  /**
+   * The merge queue the PR's repository uses and where the PR stands in it (invariant 491, shared/merge-queue.ts), read
+   * with the PR (no extra request): the resolved queue (the developer's setting, GitHub's queue, or Graphite's label
+   * found on GitHub), GitHub's queue entry, the PR's labels and its latest queue and label events.
+   */
+  queue: repoQueueSchema.optional(),
+  queueEntry: queueEntrySchema.nullable().optional(),
+  labels: z.array(z.string().max(100)).max(100).optional(),
+  queueEvents: z.array(queueEventSchema).max(10).optional(),
   /** What the repository allows, read with the PR (no extra request): merge methods, auto-merge and a merge queue. */
   repoMerge: z.object({ methods: z.array(z.enum(["squash", "merge", "rebase"])), preferred: z.enum(["squash", "merge", "rebase"]).nullable(), autoMerge: z.boolean(), mergeQueue: z.boolean() }).optional(),
   /** The developer's GitHub permission in the PR's repository is below WRITE (`viewerPermission`, read with the PR): only the

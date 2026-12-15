@@ -1,4 +1,5 @@
 import { access, constants, readFile, stat } from "node:fs/promises";
+import { resolveQueue, type MergeQueueSetting, type RepoQueue } from "../shared/merge-queue";
 import { delimiter, isAbsolute, join, resolve } from "node:path";
 import { homedir } from "node:os";
 import { graphiteAuthToken } from "./graphite";
@@ -217,7 +218,9 @@ export class PrWorkflowStore {
   reviewFix(repo: string | null): ReviewFix { return reviewFixFor(this.current(), repo); }
   reviewComments(repo: string | null): ReviewComments { return reviewCommentsFor(this.current(), repo); }
 
-  async view(repos: Iterable<string>, fresh = false, github: (repo: string) => RepoWorkflowView["github"] = () => null, canMerge: (repo: string) => boolean | null = () => null): Promise<PrWorkflowView> {
+  /** The developer's merge queue setting for a repository (invariant 491); null: detect. */
+  queueSetting(repo: string): MergeQueueSetting | null { return this.current().repos[repoKey(repo)]?.mergeQueue ?? null; }
+  async view(repos: Iterable<string>, fresh = false, github: (repo: string) => RepoWorkflowView["github"] = () => null, canMerge: (repo: string) => boolean | null = () => null, queue: (repo: string) => RepoQueue | null = () => null): Promise<PrWorkflowView> {
     const config = await this.read();
     void this.refreshLogins();
     const machine = await this.machineState(fresh);
@@ -229,6 +232,7 @@ export class PrWorkflowStore {
         repo, workflow: workflow.id, workflowFrom: from, setting: workflow.ship, inherits: from !== "repo", detected: d.workflow, effective: resolveWorkflow(workflow.ship, d.workflow),
         reason: d.reason, path: d.path, mergeMethod: workflow.mergeMethod, reviewFix: workflow.reviewFix, reviewComments: workflow.reviewComments, review: workflow.review,
         deploy: config.repos[repo]?.deploy ?? null, github: github(repo), canMerge: canMerge(repo),
+        queueSetting: config.repos[repo]?.mergeQueue ?? null, queue: config.repos[repo]?.mergeQueue ? resolveQueue({ setting: config.repos[repo]!.mergeQueue, graphite: false }) : queue(repo),
       });
     }
     // A workflow's count: the known repositories on it, picked or by the rule.

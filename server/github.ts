@@ -15,6 +15,7 @@ import { githubOffText, type GithubOff } from "../shared/github-setup";
 import { splitReviewers, TEAM_SLUG, USER_LOGIN } from "../shared/reviewers";
 import { forgeOf } from "../shared/forge";
 import { RERUN_CONCLUSIONS } from "../shared/rerun-checks";
+import { queueEventsOf, resolveQueue, type MergeQueueSetting } from "../shared/merge-queue";
 import type { Gitlab } from "./gitlab";
 const exec = promisify(execFile);
 type Node = Record<string, any>;
@@ -111,6 +112,7 @@ export function parsePr(pr: Node, trunk: string, observedAt: string, required: s
     complete: !threads.pageInfo.hasNextPage && !contexts?.pageInfo.hasNextPage && (pr.state !== "OPEN" || pr.mergeable !== "UNKNOWN"), observedAt,
     ...(typeof pr.mergeStateStatus === "string" ? { mergeStateStatus: pr.mergeStateStatus } : {}),
     ...(typeof pr.isInMergeQueue === "boolean" ? { inMergeQueue: pr.isInMergeQueue } : {}),
+    ...queueFactsOf(pr),
   };
 }
 
@@ -120,7 +122,7 @@ const COUNTS = "checkRunCountsByState{state count} statusContextCountsByState{st
  * A probe's fields (shared/poll.ts, change-first reads): everything the full read decides on that GitHub can report
  * without per-check or per-comment nodes. ~3 requests per PR, so ~1 point per 33 PRs; the full read is ~107 per PR.
  */
-const PROBE = `updatedAt state headRefOid baseRefName isDraft mergeable mergeStateStatus reviewDecision isInMergeQueue autoMergeRequest{enabledAt}
+const PROBE = `updatedAt state headRefOid baseRefName isDraft mergeable mergeStateStatus reviewDecision isInMergeQueue mergeQueueEntry{position} autoMergeRequest{enabledAt}
 reviewThreads(first:100){pageInfo{hasNextPage} nodes{id isResolved}}
 commits(last:1){nodes{commit{oid statusCheckRollup{contexts(first:1){${COUNTS}}}}}}`;
 /** PRs per probe query (one account, any number of its repositories): ~300 requests, about 3 points. */
@@ -146,15 +148,32 @@ export function fingerprint(pr: Node): Fingerprint | null {
   // even when its counts read the same.
   const checksHead = pr.commits?.nodes?.[0]?.commit?.oid ?? null;
   return {
-    core: JSON.stringify([pr.updatedAt, pr.state, pr.headRefOid, ...(checksHead ? [checksHead] : []), pr.baseRefName, !!pr.isDraft, pr.mergeable ?? null, pr.mergeStateStatus ?? null, pr.reviewDecision ?? null, pr.isInMergeQueue ?? null, !!pr.autoMergeRequest, unresolved]),
+    core: JSON.stringify([pr.updatedAt, pr.state, pr.headRefOid, ...(checksHead ? [checksHead] : []), pr.baseRefName, !!pr.isDraft, pr.mergeable ?? null, pr.mergeStateStatus ?? null, pr.reviewDecision ?? null, pr.isInMergeQueue ?? null, ...(pr.mergeQueueEntry ? [pr.mergeQueueEntry.position ?? null] : []), !!pr.autoMergeRequest, unresolved]),
     checks: JSON.stringify(counts), running: sum(RUNNING_STATES), failed: sum(FAILED_STATES),
   };
 }
 
+/**
+ * Where a PR stands in its repository's merge queue (invariant 491): GitHub's entry, its labels (Graphite's queue
+ * label) and its latest queue and label events (how a removal and its reason are known). A few nodes per PR.
+ */
+export const QUEUE_FIELDS = `mergeQueueEntry{position state} labels(first:30){nodes{name}}
+queueEvents:timelineItems(last:6,itemTypes:[ADDED_TO_MERGE_QUEUE_EVENT,REMOVED_FROM_MERGE_QUEUE_EVENT,LABELED_EVENT,UNLABELED_EVENT]){nodes{__typename ...on AddedToMergeQueueEvent{createdAt} ...on RemovedFromMergeQueueEvent{createdAt reason} ...on LabeledEvent{createdAt label{name} actor{__typename}} ...on UnlabeledEvent{createdAt label{name} actor{__typename}}}}`;
+/** The repository's labels that may be Graphite's queue label (`graphiteLabelOf`), read with its PRs. */
+export const QUEUE_LABELS = `queueLabels:labels(first:10,query:"queue"){nodes{name description}}`;
+/** The queue facts of one PR as GitHub returned them (`QUEUE_FIELDS`). */
+export function queueFactsOf(pr: Node): Pick<Snapshot, "queueEntry" | "labels" | "queueEvents"> {
+  const out: Pick<Snapshot, "queueEntry" | "labels" | "queueEvents"> = {};
+  if (pr.mergeQueueEntry !== undefined) out.queueEntry = pr.mergeQueueEntry && typeof pr.mergeQueueEntry.position === "number" ? { position: pr.mergeQueueEntry.position, state: String(pr.mergeQueueEntry.state ?? "") } : null;
+  if (Array.isArray(pr.labels?.nodes)) out.labels = pr.labels.nodes.map((l: Node) => String(l?.name ?? "")).filter(Boolean).slice(0, 100);
+  if (Array.isArray(pr.queueEvents?.nodes)) out.queueEvents = queueEventsOf(pr.queueEvents.nodes);
+  return out;
+}
 /** Ruleset rules for a ref (GraphQL `Ref.rules`), the same set REST `rules/branches/<branch>` returns. */
 const RULES = "rules(first:100){pageInfo{hasNextPage} nodes{type repositoryRuleset{enforcement} parameters{...on RequiredStatusChecksParameters{requiredStatusChecks{context}}}}}";
 const fields = `number title url state updatedAt viewerDidAuthor headRefOid headRefName baseRefName isDraft mergeable mergeStateStatus reviewDecision mergedAt closedAt mergeCommit{oid} isInMergeQueue autoMergeRequest{enabledAt}
 author{login}
+${QUEUE_FIELDS}
 reviewRequests(first:100){pageInfo{hasNextPage} nodes{requestedReviewer{__typename ...on User{login} ...on Team{slug}}}}
 latestReviews(first:100){pageInfo{hasNextPage} nodes{state submittedAt commit{oid} author{__typename login}}}
 baseRef{branchProtectionRule{requiredStatusCheckContexts} ${RULES} associatedPullRequests(first:100,states:[OPEN]){nodes{number headRefName state headRepository{nameWithOwner}}}}
@@ -228,6 +247,8 @@ export class Github {
   private api: GithubApi;
   /** Each repository's PR workflow; Graphite is asked only about PRs in Graphite repositories. Absent: all Graphite, as before. */
   workflow: ((repo: string) => Promise<PrWorkflow>) | null = null;
+  /** The developer's merge queue setting per repository (invariant 491); null: detect. */
+  queueSetting: ((repo: string) => MergeQueueSetting | null) | null = null;
   private run: (args: string[], repo: string) => Promise<string>;
   /**
    * `run` is the gh CLI, kept for writes. Reads go through `api`: in-process HTTPS by default, or `run` itself when
@@ -291,6 +312,42 @@ export class Github {
   async autoMerge(pr: Pick<Pr, "repo" | "number">, o: { enable: true; method: Method | null; head: string; mergeQueue?: boolean } | { enable: false }): Promise<void | { merged: true }> {
     if (forgeOf(pr.repo) === "gitlab") return (await this.gitlabWriter()).autoMerge(pr, o);
     return this.write(autoMergeArgs(pr.number, o.enable ? { ...o, method: o.method ?? "squash" } : o), pr.repo, "GitHub did not confirm the auto-merge change. Check state before trying again.");
+  }
+  /**
+   * Graphite's queue (invariant 491): its documented way in is the repository's queue label. Adding it to the top
+   * PR queues the PR (Graphite labels the PRs below it too, and turns on merge when ready while it can't merge yet);
+   * taking it off removes the PR from the queue.
+   */
+  async queueLabel(pr: Pick<Pr, "repo" | "number">, label: string, add: boolean): Promise<void> {
+    if (forgeOf(pr.repo) !== "github") throw new Error("Merge queues are on GitHub repositories only.");
+    const args = add ? ["api", "--method", "POST", `repos/${pr.repo}/issues/${pr.number}/labels`, "-f", `labels[]=${label}`]
+      : ["api", "--method", "DELETE", `repos/${pr.repo}/issues/${pr.number}/labels/${encodeURIComponent(label)}`];
+    return this.write(args, pr.repo, add ? "GitHub did not confirm the merge queue label. Check the PR before trying again." : "GitHub did not confirm removing the merge queue label. Check the PR before trying again.");
+  }
+  /**
+   * GitHub's merge queue: add a PR pinned to the head the developer saw (`expectedHeadOid`); `jump` puts it at the front
+   * (GitHub allows that to admins). `gh pr merge` can't jump, so this is the GraphQL mutation.
+   */
+  async enqueue(pr: Pick<Pr, "repo" | "number">, o: { head: string; jump: boolean }): Promise<void> {
+    const [owner, name] = pr.repo.split("/");
+    const id = await this.prNodeId(pr, owner, name);
+    // The head and the flag go into the query text (only String and ID variables reach GitHub typed); the head is a hex oid.
+    if (!/^[0-9a-f]{7,64}$/i.test(o.head)) throw new GithubWriteError("This PR's head commit couldn't be read. Refresh and try again.", false);
+    return this.write(["api", "graphql", "-f", `query=mutation($id:ID!){enqueuePullRequest(input:{pullRequestId:$id,expectedHeadOid:"${o.head}",jump:${o.jump ? "true" : "false"}}){mergeQueueEntry{position}}}`, "-f", `id=${id}`], pr.repo, "GitHub did not confirm adding the PR to the merge queue. Check the PR before trying again.");
+  }
+  /** Take a PR out of GitHub's merge queue. */
+  async dequeue(pr: Pick<Pr, "repo" | "number">): Promise<void> {
+    const [owner, name] = pr.repo.split("/");
+    const id = await this.prNodeId(pr, owner, name);
+    return this.write(["api", "graphql", "-f", "query=mutation($id:ID!){dequeuePullRequest(input:{id:$id}){clientMutationId}}", "-f", `id=${id}`], pr.repo, "GitHub did not confirm removing the PR from the merge queue. Check the PR before trying again.");
+  }
+  private async prNodeId(pr: Pick<Pr, "repo" | "number">, owner: string, name: string): Promise<string> {
+    let out: string;
+    try { out = await this.run(["api", "graphql", "-f", `query=query($owner:String!,$name:String!){repository(owner:$owner,name:$name){pullRequest(number:${Math.trunc(Number(pr.number))}){id}}}`, "-f", `owner=${owner}`, "-f", `name=${name}`, "--jq", ".data.repository.pullRequest.id"], pr.repo); }
+    catch (error) { throw writeError(error, "GitHub didn't answer. Nothing was sent; try again."); }
+    const id = out.trim();
+    if (!id) throw new GithubWriteError("GitHub couldn't find this PR. Refresh and try again.", false);
+    return id;
   }
   /** Approve a PR, pinned to the head the developer saw (`commit_id`): a push since is never approved (the Pull requests page). */
   async approve(pr: Pick<Pr, "repo" | "number">, head: string): Promise<void> {
@@ -514,7 +571,7 @@ export class Github {
         // A probe (or an earlier chunk) that hit the limit stops the rest of this tick's reads on that account.
         if (budgetTier(this.budgets.get(owner), this.now()) === "critical") { for (const p of group) result.set(p.key, this.standIn(p, owner)); continue; }
         const [, name] = repo.split("/");
-        const query = `query($owner:String!,$name:String!){rateLimit{cost remaining resetAt limit} repository(owner:$owner,name:$name){defaultBranchRef{name branchProtectionRule{requiredStatusCheckContexts} ${RULES}} squashMergeAllowed mergeCommitAllowed rebaseMergeAllowed autoMergeAllowed viewerDefaultMergeMethod viewerPermission mergeQueue{id} ${group.map((p, i) => `p${i}:pullRequest(number:${p.number}){${fields}}`).join(" ")}}}`;
+        const query = `query($owner:String!,$name:String!){rateLimit{cost remaining resetAt limit} repository(owner:$owner,name:$name){defaultBranchRef{name branchProtectionRule{requiredStatusCheckContexts} ${RULES}} squashMergeAllowed mergeCommitAllowed rebaseMergeAllowed autoMergeAllowed viewerDefaultMergeMethod viewerPermission mergeQueue{id} ${QUEUE_LABELS} ${group.map((p, i) => `p${i}:pullRequest(number:${p.number}){${fields}}`).join(" ")}}}`;
         try {
           this.stats.graphql++;
           const askedAt = new Date(this.now()).toISOString(); // asked, not answered (checks-belong-to-the-current-head)
@@ -567,6 +624,8 @@ export class Github {
               snapshot.prWorkflow = "github"; snapshot.repoMerge = repoMerge(repository);
               if (open) snapshot.mergeWhenReady = data.autoMergeRequest ? "on" : "off";
             } else if (this.workflow) snapshot.prWorkflow = "graphite";
+            // The merge queue the repository uses (invariant 491): the developer's setting, GitHub's queue, or Graphite's label.
+            snapshot.queue = resolveQueue({ setting: this.queueSetting?.(repo) ?? null, githubQueue: !!repository.mergeQueue?.id, labels: repository.queueLabels?.nodes ?? null, graphite: snapshot.prWorkflow === "graphite" });
             return [p, { snapshot, error: null }] as const;
           }));
           for (const [p, value] of observed) result.set(p.key, value);

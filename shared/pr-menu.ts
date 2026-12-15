@@ -1,5 +1,7 @@
 import { changeNoun, refOf } from "./forge";
 import { RERUN_LABEL } from "./rerun-checks";
+import { english } from "./i18n";
+import { graphiteUrl } from "./forge";
 import { changesAsk, forgeActs, refuseWhy, type InboxPr, type Row } from "./pr-inbox";
 import type { RowMenuItem } from "./row-menu";
 
@@ -11,7 +13,7 @@ import type { RowMenuItem } from "./row-menu";
  * forge can't take (FORGE_ACTIONS) or a surface can't serve (Dispatch off) is left out, never shown dead. Each item's
  * ROW_ACTIONS entry names the agent tool that does the same (agent parity).
  */
-export const PR_MENU_ACTIONS = ["pr_open", "pr_copy_link", "pr_send_agent", "pr_open_workspace", "pr_auto_merge", "pr_draft", "pr_pick_reviewers", "pr_rerun_checks"] as const;
+export const PR_MENU_ACTIONS = ["pr_open", "pr_copy_link", "pr_send_agent", "pr_open_workspace", "pr_auto_merge", "pr_draft", "pr_pick_reviewers", "pr_rerun_checks", "pr_dequeue", "pr_fast_track", "pr_fast_track_graphite"] as const;
 
 export type PrMenuInput = {
   row: Row;
@@ -60,6 +62,11 @@ export function prRowMenu({ row, workspace, dispatch }: PrMenuInput): RowMenuIte
   if (autoOff) items.push({ key: "auto", action: "pr_auto_merge", label: "Turn off auto-merge", icon: "CircleOff", arg: "auto_merge_off" });
   else if (autoOn) items.push({ key: "auto", action: "pr_auto_merge", label: "Auto-merge", icon: "GitMerge", arg: "auto_merge", hint: "Once checks and reviews pass" });
   if (s === "waiting" && !p.draft && forgeActs(p.repo, "draft")) items.push({ key: "draft", action: "pr_draft", label: "Mark as draft", icon: "FilePen" });
+  // The merge queue (invariant 491): Remove on a queued PR; Fast-track on one ready to merge (GitHub's jump, or, where
+  // Graphite runs the queue, its own queue dialog on Graphite, the only place it offers one).
+  if (refuseWhy("dequeue", row) === null) items.push({ key: "dequeue", action: "pr_dequeue", label: english("prs.queue.remove"), icon: "ListX" });
+  if (refuseWhy("fast_track", row) === null) items.push({ key: "fast", action: "pr_fast_track", label: english("prs.queue.fastTrack"), icon: "Zap", hint: english("prs.queue.fastTrackHint") });
+  else if (p.queue?.kind === "graphite" && s === "ready" && !row.parent) items.push({ key: "fast", action: "pr_fast_track_graphite", label: english("prs.queue.fastTrackGraphite"), icon: "Zap", hint: english("prs.queue.fastTrackGraphiteHint"), arg: graphiteUrl(p.repo, p.number) });
   return items;
 }
 

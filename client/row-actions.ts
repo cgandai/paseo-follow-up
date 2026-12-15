@@ -198,7 +198,7 @@ export function runResourceAction(item: Pick<RowMenuItem, "action">, r: Resource
 /** What a Pull requests row's menu acts on (client/prs.tsx): the page's own handlers, each its button's path. */
 export type PrMenuTarget = {
   url: string; title: string; openLink: (url: string) => void; openWorkspace?: () => void;
-  /** follow.pr-batch, the path the row's buttons and pr_batch run. */ act: (action: "auto_merge" | "auto_merge_off" | "draft" | "rerun_checks") => void;
+  /** follow.pr-batch, the path the row's buttons and pr_batch run. */ act: (action: "auto_merge" | "auto_merge_off" | "draft" | "rerun_checks" | "dequeue" | "fast_track") => void;
   /** Opens the pane on the PR with the reviewer picker showing. */ pickReviewers: () => void;
 };
 
@@ -216,6 +216,9 @@ export function runPrAction(item: Pick<RowMenuItem, "action" | "arg">, p: PrMenu
     case "pr_draft": return runAction({ label: "Mark as draft", run: async () => p.act("draft"), success: null });
     case "pr_rerun_checks": return runAction({ label: textNow()("prs.rerun.label"), run: async () => p.act("rerun_checks"), success: null });
     case "pr_pick_reviewers": return runAction({ label: "Pick reviewers", run: async () => p.pickReviewers(), success: null });
+    case "pr_dequeue": return runAction({ label: textNow()("prs.queue.remove"), run: async () => p.act("dequeue"), success: null });
+    case "pr_fast_track": return runAction({ label: textNow()("prs.queue.fastTrack"), run: async () => p.act("fast_track"), success: null });
+    case "pr_fast_track_graphite": return runAction({ label: textNow()("prs.queue.fastTrackGraphite"), run: async () => p.openLink(item.arg ?? p.url), success: null });
     default: return Promise.resolve(false);
   }
 }

@@ -357,6 +357,56 @@
       "check": "Check",
       "notConfirmed": "{{verb}} not confirmed: {{reason}}"
     },
+    "queue": {
+      "add": "Add to merge queue",
+      "addCount": "Add {{count}} to merge queue",
+      "addPr": "Add {{pr}} to merge queue",
+      "adding": "Queueing…",
+      "added": "Added to merge queue",
+      "queued": "Queued",
+      "queuedAt": "Queued, {{position}}",
+      "merging": "Merging",
+      "removed": "Removed from queue",
+      "removedBecause": "Removed from queue: {{reason}}",
+      "reason": {
+        "checks": "the queue's checks failed",
+        "conflicts": "merge conflicts",
+        "required": "required checks failed",
+        "changes": "changes requested"
+      },
+      "ordinal": {
+        "one": "{{n}}st",
+        "two": "{{n}}nd",
+        "few": "{{n}}rd",
+        "other": "{{n}}th"
+      },
+      "remove": "Remove from merge queue",
+      "removeDone": "Removed from merge queue",
+      "fastTrack": "Fast-track",
+      "fastTrackHint": "Jumps to the front of the queue",
+      "fastTrackGraphite": "Fast-track on Graphite",
+      "fastTrackGraphiteHint": "Graphite's queue dialog has it",
+      "settings": {
+        "title": "Merge queue",
+        "graphite": "Graphite, label {{label}}",
+        "github": "GitHub merge queue",
+        "none": "None",
+        "fromSetting": "set by you",
+        "fromGithub": "GitHub reports it",
+        "fromLabel": "found its label on GitHub",
+        "fromNone": "nothing found",
+        "auto": "Detect",
+        "pickNone": "No queue",
+        "pickGithub": "GitHub",
+        "pickGraphite": "Graphite",
+        "label": "Label",
+        "labelHint": "The label set in Graphite's queue settings",
+        "save": "Save",
+        "cancel": "Cancel"
+      },
+      "pending": "{{site}} hasn't confirmed the {{verb}} sent {{ago}} ago. Check the PR: Follow-up settles it once a read shows it queued or merged.",
+      "already": "Already in the merge queue"
+    },
     "rerun": {
       "label": "Rerun failed checks",
       "running": "Rerunning…",

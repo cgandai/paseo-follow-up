@@ -15,6 +15,7 @@ import { waitingOnWords } from "./pr-ownership";
 import { reviewerConfig, reviewerConfigSchema, type ReviewerConfig } from "./reviewers";
 import { NO_PRESET, lastAskedSchema, presetWords, reviewerPreset, type LastAsked, type ReviewerPreset } from "./reviewer-preset";
 import { filterItems } from "./search";
+import { inQueue, queueButton, queueEntrySchema, queueEventSchema, queueState, queueWords, repoQueueSchema, type QueueState } from "./merge-queue";
 
 /** The page's name before any read, and in Settings (the feature's own name; the settings index reads static labels). */
 export const PRS_NAME = "Pull requests";
@@ -78,6 +79,13 @@ export const inboxPrSchema = z.object({
   optionalChecks: z.object({ failed: z.array(z.string().max(200)), added: z.array(z.string().max(200)) }).optional(),
   labels: z.array(z.string()).optional(),
   assignees: z.array(z.string()).optional(),
+  /**
+   * The merge queue its repository uses (invariant 491, shared/merge-queue.ts) as the worker resolved it, GitHub's
+   * queue entry for it, and its latest queue and label events. Absent (an older read): no queue known.
+   */
+  queue: repoQueueSchema.optional(),
+  queueEntry: queueEntrySchema.optional(),
+  queueEvents: z.array(queueEventSchema).max(10).optional(),
 });
 export type InboxPr = z.infer<typeof inboxPrSchema>;
 
@@ -103,14 +111,14 @@ export const RECENT_MS = 24 * 3600_000;
 /** At most this many custom sections: each is one more alias in the same search request. */
 export const CUSTOM_MAX = 6;
 
-export type Action = "approve" | "open" | "merge" | "add_reviewers" | "auto_merge" | "ready" | "send_fix" | "rerun_checks";
+export type Action = "approve" | "open" | "merge" | "add_reviewers" | "auto_merge" | "ready" | "send_fix" | "rerun_checks" | "dequeue" | "fast_track";
 /**
  * pr_batch's actions; `draft`, `auto_merge_off` and `remove_reviewers` are also the Undo of Ready for review, Auto-merge
  * and Add reviewers, and `unapprove` (GitLab only, invariant 409) the Undo of Approve on GitLab (shared/pr-undo.ts).
  */
 /** PRs one pr_batch call takes: a screen of selected rows, never every PR the developer is on (the bar sends what is selected). */
 export const BATCH_KEYS_MAX = 100;
-export const BATCH_ACTIONS = ["merge", "approve", "auto_merge", "ready", "add_reviewers", "draft", "auto_merge_off", "remove_reviewers", "send_fix", "unapprove", "rerun_checks"] as const;
+export const BATCH_ACTIONS = ["merge", "approve", "auto_merge", "ready", "add_reviewers", "draft", "auto_merge_off", "remove_reviewers", "send_fix", "unapprove", "rerun_checks", "dequeue", "fast_track"] as const;
 export type BatchKind = typeof BATCH_ACTIONS[number];
 export type Tone = "danger" | "warning" | "approved" | "merged" | "muted";
 export const SORT_KEYS = ["updated", "waiting", "title", "changes"] as const;
@@ -136,7 +144,7 @@ export const prInboxViewSchema = z.object({
   /** GitHub's limit is low: the page updates again at this time (ms). */
   waitUntil: z.number().nullable(),
   /** Outcomes of actions run from the page in the last 10 minutes, by PR key. */
-  outcomes: z.record(z.string(), z.object({ action: z.string(), state: z.enum(["running", "submitted", "failed", "uncertain"]), result: z.string(), at: z.number() })),
+  outcomes: z.record(z.string(), z.object({ action: z.string(), state: z.enum(["running", "submitted", "failed", "uncertain"]), result: z.string(), at: z.number(), queued: z.boolean().optional() })),
   /** A search is running: the page reads again shortly instead of waiting for it (the reply never waits on GitHub). */
   reading: z.boolean().optional(),
   /**
@@ -249,7 +257,7 @@ export type ThreadPlan = z.infer<typeof threadPlanSchema>;
 
 /** What an action on a row is doing or did (drawn on the row; rows keep their place: keepInPlace). */
 /** `unconfirmed`: a failed phase whose write may have gone through (the forge never answered): no Retry, a Check instead. */
-export type Outcome = { action: Action; phase: "running" | "done" | "failed"; reason?: string; unconfirmed?: boolean };
+export type Outcome = { action: Action; phase: "running" | "done" | "failed"; reason?: string; unconfirmed?: boolean; queued?: boolean };
 
 /** The row's and the pane's button once review comments are written (invariant 385): "Submit review · 2". */
 export const submitLabel = (n: number) => `Submit review · ${n}`;
@@ -277,6 +285,10 @@ export const FORGE_ACTIONS: Record<Forge, readonly BatchKind[]> = {
   github: BATCH_ACTIONS.filter(a => a !== "unapprove"),
   gitlab: ["merge", "approve", "unapprove", "auto_merge", "auto_merge_off", "add_reviewers", "remove_reviewers", "send_fix", "rerun_checks"],
 };
+/** Where a row's PR stands in its repository's merge queue (invariant 491), from the page's read. */
+export function inboxQueueState(p: InboxPr, now: number): QueueState | null {
+  return queueState({ open: p.state === "OPEN", inMergeQueue: p.inQueue, entry: p.queueEntry, labels: p.labels, events: p.queueEvents }, p.queue, now);
+}
 /** Whether the page can take this action on a change in `repo`. */
 export const forgeActs = (repo: string, action: BatchKind) => FORGE_ACTIONS[forgeOf(repo)].includes(action);
 /**
@@ -359,7 +371,7 @@ export function sectionOf(p: InboxPr, logins: readonly string[], now: number): S
     return null;
   }
   if (changesAsk(p) || p.threads.fromOthers && p.threads.total > p.threads.resolved) return "returned";
-  if (p.inQueue || p.autoMerge) return "merging";
+  if (p.inQueue || p.autoMerge || inQueue(inboxQueueState(p, now))) return "merging";
   if (p.draft) return "drafts";
   if (p.mergeable === "clean" && p.canMerge && (p.decision === "approved" || p.decision === "none") && p.checks.state !== "failed" && p.checks.state !== "running") return "ready";
   if (!p.reviewers.length && p.decision === "required") return "noreviewers";
@@ -371,7 +383,8 @@ export type Row = {
   stack: { at: number; of: number; id: string } | null;
   /** The open PR right under it in its stack, when there is one. */
   parent: InboxPr | null;
-  word: { text: string; tone: Tone };
+  /** `queue`: a merge queue word (invariant 491), which says more than its section, so narrow rows keep it. */
+  word: { text: string; tone: Tone; queue?: true };
   primary: { action: Action; label: string } | null;
   /** The primary shows at rest (else on hover). Send fix always does: it is the one thing to do there (invariant 397). */
   restful: boolean;
@@ -416,9 +429,12 @@ function stackedWord(p: InboxPr, parent: InboxPr): { text: string; tone: Tone } 
 }
 
 /** The row's word, in its tone; empty when the section's name already says it (red to fix, amber needs you, green approved, purple merged). */
-export function wordOf(p: InboxPr, section: SectionId, parent: InboxPr | null, now: number, logins: readonly string[] = []): { text: string; tone: Tone } {
+export function wordOf(p: InboxPr, section: SectionId, parent: InboxPr | null, now: number, logins: readonly string[] = []): Row["word"] {
   if (p.state === "MERGED") return { text: `Merged ${ago(now - (p.mergedAt ?? now))} ago`, tone: "merged" };
-  if (section === "merging") return { text: p.inQueue ? "In merge queue" : "Auto-merge on", tone: "muted" };
+  const queue = inboxQueueState(p, now);
+  if (section === "merging") return queue && inQueue(queue) ? { ...queueWords(queue), queue: true } : { text: p.inQueue ? "In merge queue" : "Auto-merge on", tone: "muted" };
+  // Let go by its queue (invariant 491): said in red until it's queued again or the removal is old.
+  if (queue?.state === "removed" && (section === "ready" || section === "waiting")) return queueWords(queue);
   if (section === "review") return p.checks.state === "failed" ? { text: "Checks failed", tone: "danger" } : { text: p.requested && p.requested !== "you" ? `via ${p.requested}` : "", tone: "warning" };
   if (section === "returned") {
     const open = p.threads.total - p.threads.resolved;
@@ -481,7 +497,8 @@ function primaryOf(section: SectionId, p: InboxPr, n: number, asks = true): { ac
   switch (section) {
     case "review": return { action: "approve", label: "Approve" };
     case "returned": return p.workspace && p.repair ? SEND_FIX : { action: "open", label: "Open" };
-    case "ready": return n === 0 ? null : { action: "merge", label: n > 1 ? `Merge ${n}` : "Merge" };
+    // A queued repository's Merge adds to its queue and says so (invariant 491), the scope still in the label.
+    case "ready": return n === 0 ? null : { action: "merge", label: p.queue && p.queue.kind !== "none" ? queueButton(n) : n > 1 ? `Merge ${n}` : "Merge" };
     // Nobody to suggest: the same button opens the picker (invariant 395), never a click that fails.
     case "noreviewers": return canAsk(p) ? { action: "add_reviewers", label: asks ? "Add reviewers" : "Pick reviewers…" } : null;
     case "waiting": return p.workspace && p.repair && p.checks.state === "failed" ? SEND_FIX : p.draft ? null : { action: "auto_merge", label: p.autoMerge ? "Auto-merge on" : "Auto-merge" };
@@ -759,21 +776,24 @@ export function rowLabel(r: Row, now: number): string {
 
 // ---------- outcomes ----------
 
-const RUNNING: Record<Action, string> = { approve: "Approving…", open: "Opening…", merge: "Merging…", add_reviewers: "Adding…", auto_merge: "Turning on…", ready: "Marking ready…", send_fix: "Sending…", rerun_checks: RERUN_RUNNING };
+const RUNNING: Record<Action, string> = { approve: "Approving…", open: "Opening…", merge: "Merging…", add_reviewers: "Adding…", auto_merge: "Turning on…", ready: "Marking ready…", send_fix: "Sending…", rerun_checks: RERUN_RUNNING, dequeue: "Removing…", fast_track: "Queueing…" };
 const DONE: Record<Action, { text: string; tone: Tone }> = {
   approve: { text: "Approved", tone: "approved" }, open: { text: "Opened", tone: "muted" }, merge: { text: "Merged", tone: "merged" },
   add_reviewers: { text: "Reviewers asked", tone: "muted" }, auto_merge: { text: "Auto-merge on", tone: "muted" }, ready: { text: "Ready for review", tone: "muted" },
   send_fix: { text: "Fix sent to its agent", tone: "muted" },
   rerun_checks: { text: RERUN_DONE, tone: "muted" },
+  dequeue: { text: "Removed from merge queue", tone: "muted" }, fast_track: { text: "Added to merge queue", tone: "muted" },
 };
 /** The row's word while an action runs or after it ran: it replaces the section's word in place. */
 export function outcomeWord(o: Outcome): { text: string; tone: Tone; running: boolean } {
   if (o.phase === "running") return { text: RUNNING[o.action], tone: "muted", running: true };
   if (o.phase === "failed") return { text: o.reason ?? "Failed", tone: "danger", running: false };
+  // A merge that went into the repository's merge queue says so, never "Merged" (invariant 491).
+  if (o.action === "merge" && o.queued) return { text: "Added to merge queue", tone: "muted", running: false };
   return { ...DONE[o.action], running: false };
 }
 /** What the row's own action is called on its button (the section's primary words). */
-const ACTION_LABEL: Record<Action, string> = { approve: "Approve", open: "Open", merge: "Merge", add_reviewers: "Add reviewers", auto_merge: "Auto-merge", ready: "Ready for review", send_fix: "Send fix", rerun_checks: RERUN_SHORT };
+const ACTION_LABEL: Record<Action, string> = { approve: "Approve", open: "Open", merge: "Merge", add_reviewers: "Add reviewers", auto_merge: "Auto-merge", ready: "Ready for review", send_fix: "Send fix", rerun_checks: RERUN_SHORT, dequeue: "Remove from merge queue", fast_track: "Fast-track" };
 /**
  * The row's action cell while an action runs or after it ran. The row's word already says what is happening
  * (`outcomeWord`), so the cell never says it again: running, the button keeps its own name and spins; done, the cell
@@ -797,7 +817,7 @@ export const NOBODY_TO_ASK = "nobody to suggest: pick reviewers";
 const bareLogin = (login: string) => login.replace(/^@/, "").toLowerCase();
 /** What a refusal says Follow-up can't do on a forge yet (`FORGE_ACTIONS`), as "…where Follow-up can't <verb> yet". */
 const UNBUILT_VERB: Record<BatchKind, string> = { merge: "merge", approve: "approve", auto_merge: "turn on auto-merge", auto_merge_off: "turn off auto-merge",
-  ready: "mark it ready", draft: "mark it as a draft", add_reviewers: "ask reviewers", remove_reviewers: "take back a review request", send_fix: "send a fix", unapprove: "take an approval back", rerun_checks: "rerun checks" };
+  ready: "mark it ready", draft: "mark it as a draft", add_reviewers: "ask reviewers", remove_reviewers: "take back a review request", send_fix: "send a fix", unapprove: "take an approval back", rerun_checks: "rerun checks", dequeue: "remove it from a merge queue", fast_track: "fast-track it" };
 export function refuseWhy(action: BatchKind, r: Row, picked?: readonly string[]): string | null {
   const p = r.pr;
   if (p.state !== "OPEN") return "already merged";
@@ -844,6 +864,17 @@ export function refuseWhy(action: BatchKind, r: Row, picked?: readonly string[])
     case "remove_reviewers":
       if (!r.mine) return theirs;
       return p.reviewers.some(x => x.state === "waiting") ? null : "no review requests";
+    case "dequeue":
+      // Remove from merge queue (invariant 491): the developer's own PR, in its repository's queue now.
+      if (!r.mine) return theirs;
+      return inQueue(inboxQueueState(p, Date.now())) ? null : "not in the merge queue";
+    case "fast_track":
+      // GitHub's queue only: Graphite fast-tracks from its own queue dialog (the menu opens it there instead).
+      if (!r.mine) return theirs;
+      if (p.queue?.kind === "graphite") return "Graphite fast-tracks from its queue dialog";
+      if (p.queue?.kind !== "github") return "no merge queue";
+      if (r.parent) return "waits on the PRs below it";
+      return r.section === "ready" ? null : inQueue(inboxQueueState(p, Date.now())) ? "already in the merge queue" : "not ready";
     case "unapprove":
       // Approve's Undo on GitLab (invariant 409): only the developer's own approval, which the page's write shows at once.
       if (r.mine) return `your own ${abbrOf(p.repo)}`;
@@ -909,9 +940,12 @@ export const PREVIEW = PAGE.preview;
 // ---------- the pane ----------
 
 /** The merge state's word in the pane head: what blocks it, in plain words. */
-export function mergeState(r: Row): { text: string; tone: Tone } {
+export function mergeState(r: Row, now = Date.now()): { text: string; tone: Tone } {
   const p = r.pr;
   if (p.state === "MERGED") return { text: "Merged", tone: "merged" };
+  // Its place in the merge queue, or why the queue let it go (invariant 491): the pane head and the hover preview.
+  const queue = inboxQueueState(p, now);
+  if (queue) return queueWords(queue);
   // Merge N's scope takes the PRs below it, so a ready row's word says what its button does, not that it's blocked.
   if (r.parent && r.section === "ready" && r.primary?.action === "merge") return { text: `Merges ${refOf(r.parent.repo, r.parent.number)} first`, tone: "approved" };
   // Its own blocker first (a review it still needs), then the PR below it.
@@ -937,7 +971,7 @@ export function mergeState(r: Row): { text: string; tone: Tone } {
 export function narrowWord(row: Pick<Row, "word" | "parent">, running: boolean): Row["word"] | null {
   const w = row.word;
   if (!w.text) return null;
-  if (running || w.tone !== "muted") return w;
+  if (running || w.tone !== "muted" || w.queue) return w;
   return row.parent && w.text.includes(refOf(row.parent.repo, row.parent.number)) ? w : null;
 }
 

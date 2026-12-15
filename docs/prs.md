@@ -423,6 +423,36 @@ the cold start's spawns and compares).
   (`a-merge-outcome-reads-the-same-everywhere`, `tests/pr-workflow.test.ts`).
 - **Agents** use `merge`, `enable_merge_when_ready` and `disable_merge_when_ready`, which plan and then confirm.
 - **Interrupted sends.** A reload mid-send marks the action `uncertain`.
+- **An earlier action still unconfirmed** is re-checked against a fresh read before a new plan (`prepare`): one the
+  read shows queued or merged settles and the click goes through; one still in doubt refuses with which and since when
+  ("GitHub hasn't confirmed the merge sent 2m ago…", `prs.queue.pending`), as `pending` / `uncertain`, so the row shows
+  Check, never a Retry that could only fail the same way.
+
+### Merge queues
+
+Invariant 491 (`shared/merge-queue.ts`). A repository's queue is resolved once per read (`resolveQueue`) and carried on
+every snapshot and Pull requests page row as `queue` {kind `none` | `github` | `graphite`, label, from}:
+
+| Source | How it's read | Reliability |
+| --- | --- | --- |
+| The developer's override | `pr-workflow.json` `repos[key].mergeQueue`, Settings → Shipping PRs → Repositories, `set_pr_workflow` `mergeQueue` | decides |
+| GitHub's merge queue | `repository.mergeQueue { id }` in the PR read (no extra request) | reliable |
+| Graphite's queue | a label among `repository.labels(query: "queue")` that Graphite's description names, else one named like `merge-queue`; only for a repository that ships through Graphite | heuristic: Graphite has no public API for its queue settings |
+| Nothing found | today's Merge | fallback |
+
+- **Joining.** Graphite: the queue label on the stack's top PR (`Github.queueLabel`, `POST …/issues/N/labels`;
+  Graphite labels the PRs below it, queues them as one, and turns on merge when ready for a PR not ready yet). GitHub:
+  `gh pr merge` without a method (the queue) for the workspace's Merge, `enqueuePullRequest` for Fast-track
+  (`jump: true`, one PR, GitHub decides who may). The merge's outcome is `merge: "queued"`: "Added to merge queue".
+- **Where a PR stands** (`queueState`), from the fields the PR read already asks for: GitHub's `mergeQueueEntry
+  { position state }` ("Queued, 3rd"; `LOCKED` or first and running: "Merging"), the PR's labels for Graphite
+  ("Queued"; `REBASING` in Graphite's mergeability: "Merging"), and the latest `AddedToMergeQueueEvent`,
+  `RemovedFromMergeQueueEvent { reason }`, and queue-label `LabeledEvent` / `UnlabeledEvent` (a Bot taking Graphite's
+  label off is a removal). A removal shows for `REMOVED_SHOWN_MS` (3 days) as "Removed from queue: <reason>".
+  The row status, the pane head, the hover preview and Needs you cards all read it (`queueWords`).
+- **Leaving.** Remove from merge queue (`pr_dequeue`, `pr_batch` `dequeue`): Graphite's label taken off, or GitHub's
+  `dequeuePullRequest`. Fast-track (`pr_fast_track`, `pr_batch` `fast_track`) on GitHub; on Graphite the menu item opens
+  the PR on Graphite (`pr_fast_track_graphite`), whose queue dialog is the only place it fast-tracks.
 
 ### Rerun failed checks
 

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { repoKey } from "./reviewers";
+import { mergeQueueSettingSchema, repoQueueSchema } from "./merge-queue";
 import { forgeOf, repoSchema } from "./forge";
 import {
   BUILTIN_REVIEW_FIX, commandName, deployConfigSchema, isOwnRepo, MERGE_METHOD_SHORT, mergeMethodSchema, PR_WORKFLOW_LABELS, prWorkflowSchema,
@@ -39,6 +40,8 @@ export const repoEntrySchema = z.object({
   /** Picked for this repository; absent: the rule's. */
   workflow: z.string().optional(),
   deploy: deployConfigSchema.optional(),
+  /** The merge queue the developer set for it (invariant 491); absent: detected. Per repository, like the deploy check. */
+  mergeQueue: mergeQueueSettingSchema.optional(),
 });
 /** `plugin-data/follow-up/pr-workflow.json`, version 2. Version 1 (fields per repository) is moved on read (`parseConfig`). */
 export const prWorkflowConfigSchema = z.object({
@@ -150,7 +153,7 @@ export function normalise(config: PrWorkflowConfig): PrWorkflowConfig {
   if (!ids.has(config.rule.other)) config.rule.other = first;
   for (const [key, entry] of Object.entries(config.repos)) {
     if (entry.workflow && !ids.has(entry.workflow)) delete entry.workflow;
-    if (!entry.workflow && !entry.deploy) delete config.repos[key];
+    if (!entry.workflow && !entry.deploy && !entry.mergeQueue) delete config.repos[key];
   }
   return config;
 }
@@ -281,6 +284,12 @@ export const repoWorkflowViewSchema = z.object({
   /** Whether the developer's GitHub access can merge here (WRITE or above), from the newest PR Follow-up read in this
    * repository; false: its maintainers merge (`whoMerges`), so nothing here asks for a merge or reviewers. Null until read. */
   canMerge: z.boolean().nullable().default(null),
+  /**
+   * The merge queue Merge goes through (invariant 491): as resolved from the newest PR Follow-up read here (null until
+   * one is read), and the developer's own setting (null: detect).
+   */
+  queue: repoQueueSchema.nullable().default(null),
+  queueSetting: mergeQueueSettingSchema.nullable().default(null),
 });
 export type RepoWorkflowView = z.infer<typeof repoWorkflowViewSchema>;
 export const prWorkflowViewSchema = z.object({
@@ -330,13 +339,15 @@ export const setPrWorkflowInputSchema = z.strictObject({
   default: prWorkflowSettingSchema.optional(),
   /** The repository's deploy check; null removes it. */
   deploy: deployConfigSchema.nullable().optional(),
+  /** The repository's merge queue (invariant 491): none, github, or graphite with its label; null: detect again. */
+  mergeQueue: mergeQueueSettingSchema.nullable().optional(),
 });
 export type SetPrWorkflowInput = z.infer<typeof setPrWorkflowInputSchema>;
 
 /** Applies one set_pr_workflow (or a Settings control) to the config. */
 export function applyChange(config: PrWorkflowConfig, input: SetPrWorkflowInput, logins?: readonly string[]): void {
   const { repo } = input;
-  const perRepo = input.setting !== undefined || input.mergeMethod !== undefined || input.review !== undefined || input.deploy !== undefined || input.workflow !== undefined;
+  const perRepo = input.setting !== undefined || input.mergeMethod !== undefined || input.review !== undefined || input.deploy !== undefined || input.workflow !== undefined || input.mergeQueue !== undefined;
   if (perRepo && !repo) throw new Error("Name the repository (owner/name) to change.");
   if (input.define) defineWorkflow(config, input.define);
   if (input.edit) { const { workflow, ...patch } = input.edit; editWorkflow(config, workflow, patch); }
@@ -352,6 +363,7 @@ export function applyChange(config: PrWorkflowConfig, input: SetPrWorkflowInput,
   const fields = defined({ ship: input.setting, mergeMethod: input.mergeMethod, review: input.review, reviewComments: input.reviewComments, reviewFix: input.reviewFix });
   if (Object.keys(fields).length) changeRepo(config, repo, fields, logins);
   if (input.deploy !== undefined) { const entry = config.repos[repoKey(repo)] ??= {}; if (input.deploy === null) delete entry.deploy; else entry.deploy = input.deploy; normalise(config); }
+  if (input.mergeQueue !== undefined) { const entry = config.repos[repoKey(repo)] ??= {}; if (input.mergeQueue === null) delete entry.mergeQueue; else entry.mergeQueue = input.mergeQueue; normalise(config); }
 }
 
 // ---- Summary lines.
