@@ -1,6 +1,6 @@
 import { english, type Tr } from "../shared/i18n";
 import { useText } from "./i18n";
-import { useFeatureOn } from "./features";
+import { FeatureSwitch, useFeatureOn } from "./features";
 import { useEffect, useState } from "react";
 import { usePagedList } from "./paged-list";
 import { PAGE } from "../shared/paged";
@@ -72,6 +72,7 @@ function QuestionSettings({ theme }: Pick<PluginSurfaceProps, "theme">) {
     {settings.status === "ready" && settings.saveError && <Text accessibilityRole="alert" style={{ color: c.statusDanger }}>{settings.saveError}</Text>}
     <AgentDisplaySwitches theme={theme} />
     <WaitSettings theme={theme} />
+    <FeatureSwitch id="coordination" />
   </SettingsSection>;
 }
 

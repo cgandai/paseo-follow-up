@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import type { State, Workspace } from "../shared/model";
 import type { AgentMode, AgentWorkflow } from "../shared/pr-workflow";
 import { dueByAgent, type DueEntry } from "../shared/task-due";
+import { ownedByAgent, type OwnedTask } from "../shared/coordination";
 import { askAgent, runOpen } from "../shared/outside-run";
 
 export type Role = "main" | "contributor" | "recovery";
@@ -59,6 +60,27 @@ export function scopes(state: State, workflow?: (w: Workspace) => AgentWorkflow,
   }
   return agents;
 }
+/**
+ * `owners` (coordination, docs/coordination.md): every agent that owns a task in a workspace it doesn't work in as main
+ * or contributor (a coordinator in its own workspace, or an untracked agent the main agent started), with those tasks
+ * (`tasks`, for the hook's owner line) and their due entries (`due`). Contributors of the task's own workspace keep
+ * theirs in `agents` as before; the main agent never owns its own workspace's tasks here.
+ */
+export type OwnerEntry = { due: DueEntry[]; tasks: OwnedTask[] };
+export function ownerScopes(state: State, agents: Record<string, Entry>, now = Date.now()): Record<string, OwnerEntry> {
+  const out: Record<string, OwnerEntry> = {};
+  const live = state.workspaces.filter(w => w.enable_tracking && !w.archived);
+  const here = (id: string, w: Workspace) => agents[id]?.workspaceId === w.id && agents[id]?.role !== "recovery";
+  for (const w of live) {
+    for (const [id, due] of Object.entries(dueByAgent(w, now))) {
+      if (id === w.mainAgentId || here(id, w)) continue;
+      (out[id] ??= { due: [], tasks: [] }).due.push(...due);
+    }
+  }
+  for (const [id, tasks] of Object.entries(ownedByAgent(live))) (out[id] ??= { due: [], tasks: [] }).tasks.push(...tasks);
+  for (const e of Object.values(out)) e.due = e.due.sort((x, y) => x.dueAt.localeCompare(y.dueAt)).slice(0, 5);
+  return out;
+}
 /** One word for the action tools' descriptions: every known repository's workflow, or "mixed". */
 export function workflowSummary(modes: Iterable<AgentMode>): AgentMode | "mixed" | null {
   const set = new Set(modes);
@@ -68,7 +90,10 @@ export function workflowSummary(modes: Iterable<AgentMode>): AgentMode | "mixed"
 export function scopeWriter(directory: string, workflow?: { agent(w: Workspace): AgentWorkflow; summary(state: State): AgentMode | "mixed" | null; runFile?(w: Workspace): string | null }) {
   let last: string | null = null;
   return async (state: State): Promise<void> => {
-    const text = JSON.stringify(workflow ? { version: 1, agents: scopes(state, w => workflow.agent(w), Date.now(), workflow.runFile ? w => workflow.runFile!(w) : undefined), workflows: workflow.summary(state) } : { version: 1, agents: scopes(state) });
+    const now = Date.now();
+    const agents = workflow ? scopes(state, w => workflow.agent(w), now, workflow.runFile ? w => workflow.runFile!(w) : undefined) : scopes(state);
+    const owners = ownerScopes(state, agents, now);
+    const text = JSON.stringify({ version: 1, agents, ...(workflow ? { workflows: workflow.summary(state) } : {}), ...(Object.keys(owners).length ? { owners } : {}) });
     if (text === last) return;
     if (last === null && await readFile(join(directory, "scopes.json"), "utf8").catch(() => null) === text) { last = text; return; }
     const temporary = join(directory, `scopes.${randomUUID()}.tmp`);
