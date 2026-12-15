@@ -51,8 +51,11 @@ test("phones: the composer dock clears the bottom inset and keeps its hint off t
 
 test("the pill's title names the kind of ask, so the phone sheet doesn't repeat the ask under it", async () => {
   const pill = await source("client/pill.tsx");
-  assert.match(pill, /`Follow-up · \$\{state\.headline\.label\}/);
-  assert.doesNotMatch(pill, /`Follow-up: \$\{state\.headline\.line\}/);
+  // The title is app.pill.title ("Follow-up · {{label}}"), filled with the headline's label, never its line.
+  assert.match(pill, /tr\("app\.pill\.title", \{ label: [^}]*: state\.headline\.label \}\)/);
+  assert.doesNotMatch(pill, /app\.pill\.title[^\n]*state\.headline\.line/);
+  const { english } = await import("../shared/i18n");
+  assert.equal(english("app.pill.title", { label: "Needs you" }), "Follow-up · Needs you");
 });
 
 test("a Needs-you row doesn't repeat its question as its detail", async () => {
