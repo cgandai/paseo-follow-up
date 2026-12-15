@@ -6,19 +6,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { register } from "node:module";
-import { createElement as ce, useEffect } from "react";
+import { useEffect } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { testQueryClient } from "./support/query-client";
 import { questionSchema, OTHER, type Question } from "../shared/questions";
 import { briefSchema } from "../shared/brief";
 import { clock, workspace } from "./fixtures";
-const createElement = (type: unknown, props: unknown, ...kids: unknown[]) => ce(type as never, props as never, ...(kids as never[]));
+import { act, colors, create, createElement, theme } from "./support/render";
 
-register("./support/native/hooks.mjs", import.meta.url);
 type Node = { type: unknown; props: Record<string, any> };
 type Rendered = { root: { findAll(f: (n: Node) => boolean): Node[] }; unmount(): void };
-const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => Rendered; act: (f: () => Promise<void> | void) => Promise<void> };
 const { QuestionBody } = await import("../client/questions");
 const { ReplyBox } = await import("../client/reply-box") as { ReplyBox?: unknown };
 const { BriefBody } = await import("../client/brief") as { BriefBody?: unknown };
@@ -27,9 +24,6 @@ const { unsentImages } = await import("../client/unsent-images");
 const pending = await import("../client/pending-answers") as typeof import("../client/pending-answers") & { restore?: (p: Record<string, unknown>, now: number) => Record<string, { error?: string; images?: number }> };
 const { rpcCalls, rpc } = await import("./support/native/plugin-client.mjs" as string) as { rpcCalls: { name: string; input: Record<string, unknown> }[]; rpc: { reply: (name: string, input: unknown) => unknown } };
 
-const colors = new Proxy({}, { get: () => "#888888" });
-const theme = new Proxy({ colors }, { get: (t, k) => (k in t ? t[k as keyof typeof t] : colors) }) as never;
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 // A 1×1 PNG: a real image by its first bytes.
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";

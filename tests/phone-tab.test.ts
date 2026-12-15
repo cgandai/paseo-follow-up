@@ -6,14 +6,10 @@
 // open, and a card whose data its renderer can't draw.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { register } from "node:module";
-import { createElement as ce } from "react";
 import { testQueryClient } from "./support/query-client";
-const createElement = (type: unknown, props: unknown, ...kids: unknown[]) => ce(type as never, props as never, ...(kids as never[]));
+import { act, create, createElement, theme } from "./support/render";
 
-register("./support/native/hooks.mjs", import.meta.url);
 type Node = { type: unknown; props: Record<string, unknown>; children?: unknown[] };
-const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => { root: { findAll(f: (n: Node) => boolean): Node[] }; unmount(): void }; act: (f: () => Promise<void>) => Promise<void> };
 const native = await import("./support/native/plugin-client.mjs" as string) as { rpc: { reply: (name: string, input: unknown) => unknown }; tabState: { override: unknown }; paseoHost: { set(api: unknown): void } };
 // Paseo's agents API as the agent card reads it: an idle, unloaded main agent (the card reads its saved turn).
 const handle = { status: "idle", current: () => null, refresh: async () => null, timeline: { refetch: async () => ({ entries: [] }) } };
@@ -26,9 +22,6 @@ const { cardSummary, cardContents } = await import("../shared/cards");
 const { closedHistory } = await import("./support/big-history");
 const { pr, snapshot } = await import("./fixtures");
 
-const colors = new Proxy({}, { get: () => "#888888" });
-const theme = new Proxy({ colors }, { get: (t, k) => (k in t ? t[k as keyof typeof t] : colors) }) as never;
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const at = "2026-01-01T12:00:00Z";
 const card = (id: string, blocks: unknown[]) => { const base = { id, title: `Acme ${id}`, blocks, by: "main-agent", byTitle: null, createdAt: at, updatedAt: at, changed: {}, keep: false };

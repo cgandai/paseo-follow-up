@@ -1,3 +1,4 @@
+import { latestChecks } from "../shared/latest-checks";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import type { Graphite } from "./graphite";
@@ -68,7 +69,8 @@ export function parsePr(pr: Node, trunk: string, observedAt: string, required: s
   const contexts = foreign ? undefined : pr.commits.nodes[0]?.commit.statusCheckRollup?.contexts;
   const failed = new Set(["FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE"]);
   const requiredSet = new Set(required);
-  const checks = contexts?.nodes ?? [];
+  // Only the newest run of each check decides it (invariant 497): a stale or superseded run on the same head is dropped.
+  const checks = latestChecks<Node>(contexts?.nodes ?? []);
   const seen = new Set<string>();
   const failedChecks: string[] = [];
   const otherFailedChecks: string[] = [];
@@ -158,7 +160,7 @@ latestReviews(first:100){pageInfo{hasNextPage} nodes{state submittedAt commit{oi
 baseRef{branchProtectionRule{requiredStatusCheckContexts} ${RULES} associatedPullRequests(first:100,states:[OPEN]){nodes{number headRefName state headRepository{nameWithOwner}}}}
 reviewThreads(first:100){pageInfo{hasNextPage} nodes{id isResolved first:comments(first:1){nodes{author{login} viewerDidAuthor}} comments(last:1){nodes{updatedAt viewerDidAuthor}}}}
 commits(last:1){nodes{commit{oid statusCheckRollup{contexts(first:100){${COUNTS} pageInfo{hasNextPage} nodes{
-...on CheckRun{name status conclusion} ...on StatusContext{context state}
+...on CheckRun{name status conclusion databaseId startedAt} ...on StatusContext{context state}
 }}}}}}`;
 
 /**
@@ -277,7 +279,7 @@ export class Github {
    * The GitLab module for a write on a GitLab merge request (`glab api …/merge`, `glab mr update`), loaded on demand like its reader
    * (invariant 335): every write funnels through here, so pr-actions never imports GitLab code. Tests replace it.
    */
-  gitlabWriter: () => Promise<Pick<Gitlab, "merge" | "autoMerge" | "retarget" | "requestReviewers" | "removeReviewers" | "approve" | "unapprove" | "readNow" | "bytesNow" | "writeOn">> = () => this.gitlabLoad ??= import("./gitlab").then(m => new m.Gitlab(undefined, this.now, this.budgets));
+  gitlabWriter: () => Promise<Pick<Gitlab, "merge" | "autoMerge" | "retarget" | "requestReviewers" | "removeReviewers" | "approve" | "unapprove" | "retryPipeline" | "readNow" | "bytesNow" | "writeOn">> = () => this.gitlabLoad ??= import("./gitlab").then(m => new m.Gitlab(undefined, this.now, this.budgets));
   /**
    * Merge one PR in a plain-GitHub repository, or a GitLab merge request. `method` null: GitHub's squash default; on
    * GitLab, no strategy flag, so the project's own squash setting applies.
@@ -315,14 +317,18 @@ export class Github {
    * Rerun failed checks on one commit (invariant 476): one read of the commit's latest check runs, then GitHub Actions'
    * rerun-failed-jobs once per failed workflow run and a check-suite rerequest once per other app's failed suite. A
    * commit status (the old statuses API) has no rerun on GitHub, so its names come back for the caller to say so. Every
-   * request is counted under PR actions at the caller's priority (invariant 439): a click stays a click.
+   * request is counted under PR actions at the caller's priority (invariant 439): a click stays a click. On GitLab it is
+   * the head pipeline's retry instead (Gitlab.retryPipeline), counted against the host's own pace.
    */
   async rerunFailed(pr: Pick<Pr, "repo" | "number">, head: string, failedNames: readonly string[] = []): Promise<{ reran: string[]; external: string[]; statuses: string[]; refused: string[] }> {
-    if (forgeOf(pr.repo) === "gitlab") throw new Error("Follow-up can't rerun GitLab pipelines yet.");
     if (!/^[0-9a-f]{7,64}$/i.test(head)) throw new Error("This PR's latest commit isn't read yet. Refresh first.");
-    type Run = { name?: string; status?: string; conclusion?: string | null; details_url?: string | null; app?: { slug?: string } | null; check_suite?: { id?: number } | null };
+    // GitLab: one read of the MR, then its head pipeline's retry (Gitlab.retryPipeline), through glab.
+    if (forgeOf(pr.repo) === "gitlab") return (await this.gitlabWriter()).retryPipeline(pr, head, failedNames);
+    if (!/^[0-9a-f]{7,64}$/i.test(head)) throw new Error("This PR's latest commit isn't read yet. Refresh first.");
+    type Run = { id?: number; started_at?: string | null; name?: string; status?: string; conclusion?: string | null; details_url?: string | null; app?: { slug?: string } | null; check_suite?: { id?: number } | null };
     const read = await withGithub({ path: "pr-actions" }, () => this.api.rest(pr.repo, `repos/${pr.repo}/commits/${head}/check-runs?filter=latest&per_page=100`)) as { check_runs?: Run[] };
-    const failed = (read.check_runs ?? []).filter(r => r.status === "completed" && RERUN_CONCLUSIONS.has(r.conclusion ?? ""));
+    // filter=latest is per check suite; a superseded workflow run's failure never reruns (invariant 497).
+    const failed = latestChecks(read.check_runs ?? []).filter(r => r.status === "completed" && RERUN_CONCLUSIONS.has(r.conclusion ?? ""));
     const runs = new Map<string, string[]>(); const suites = new Map<number, string[]>();
     for (const r of failed) {
       const name = r.name ?? "check";

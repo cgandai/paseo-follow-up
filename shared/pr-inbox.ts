@@ -248,7 +248,8 @@ export const threadPlanSchema = z.object({
 export type ThreadPlan = z.infer<typeof threadPlanSchema>;
 
 /** What an action on a row is doing or did (drawn on the row; rows keep their place: keepInPlace). */
-export type Outcome = { action: Action; phase: "running" | "done" | "failed"; reason?: string };
+/** `unconfirmed`: a failed phase whose write may have gone through (the forge never answered): no Retry, a Check instead. */
+export type Outcome = { action: Action; phase: "running" | "done" | "failed"; reason?: string; unconfirmed?: boolean };
 
 /** The row's and the pane's button once review comments are written (invariant 385): "Submit review · 2". */
 export const submitLabel = (n: number) => `Submit review · ${n}`;
@@ -274,7 +275,7 @@ export const LISTED_FORGES: readonly Forge[] = ["github", "gitlab"];
  */
 export const FORGE_ACTIONS: Record<Forge, readonly BatchKind[]> = {
   github: BATCH_ACTIONS.filter(a => a !== "unapprove"),
-  gitlab: ["merge", "approve", "unapprove", "auto_merge", "auto_merge_off", "add_reviewers", "remove_reviewers", "send_fix"],
+  gitlab: ["merge", "approve", "unapprove", "auto_merge", "auto_merge_off", "add_reviewers", "remove_reviewers", "send_fix", "rerun_checks"],
 };
 /** Whether the page can take this action on a change in `repo`. */
 export const forgeActs = (repo: string, action: BatchKind) => FORGE_ACTIONS[forgeOf(repo)].includes(action);
@@ -954,6 +955,31 @@ export function narrowWord(row: Pick<Row, "word" | "parent">, running: boolean):
   if (!w.text) return null;
   if (running || w.tone !== "muted") return w;
   return row.parent && w.text.includes(refOf(row.parent.repo, row.parent.number)) ? w : null;
+}
+
+/** A stack rail's rows, head first: a PR, or one row standing for a run of merged PRs (invariant 488). */
+export type RailItem = { kind: "pr"; pr: InboxPr } | { kind: "merged"; count: number; expanded: boolean };
+
+/** Merged PRs fold from this many in a row; one alone keeps its own row, as tall as the fold would be. */
+export const RAIL_FOLD_MIN = 2;
+
+/**
+ * The rail's rows (invariant 488, `a-stack-folds-its-merged-prs`), head at the top: each run of at least
+ * `RAIL_FOLD_MIN` merged PRs is one "N merged" row where the run sits, open PRs and the trunk as they are. The PR on
+ * screen is never folded away: it splits its run. `expanded` draws every PR, with the run's row on top to fold it again.
+ */
+export function railItems(prs: readonly InboxPr[], current: string, expanded: boolean): RailItem[] {
+  const out: RailItem[] = []; const top = [...prs].reverse();
+  for (let i = 0; i < top.length;) {
+    const run: InboxPr[] = [];
+    while (i + run.length < top.length && top[i + run.length]!.state === "MERGED" && prKey(top[i + run.length]!) !== current) run.push(top[i + run.length]!);
+    if (run.length >= RAIL_FOLD_MIN) {
+      out.push({ kind: "merged", count: run.length, expanded });
+      if (expanded) for (const pr of run) out.push({ kind: "pr", pr });
+      i += run.length;
+    } else { out.push({ kind: "pr", pr: top[i]! }); i++; }
+  }
+  return out;
 }
 
 export function railPill(p: InboxPr, parent: InboxPr | null): { text: string; tone: Tone } {

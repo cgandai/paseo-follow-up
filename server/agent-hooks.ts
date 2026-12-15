@@ -1,6 +1,6 @@
 import { writeFileAtomic } from "./atomic-write";
 import { HOOK_MARKER, LEGACY_HOOK_MARKER, withRuntimePrelude } from "../shared/legacy";
-import { mkdir, readFile, writeFile, rename, rm } from "node:fs/promises";
+import { readFile, writeFile, rm } from "node:fs/promises";
 import { join, relative, isAbsolute } from "node:path";
 import { homedir, tmpdir } from "node:os";
 import { hookSource } from "./hook-source";

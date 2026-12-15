@@ -1,3 +1,4 @@
+import { latestChecks } from "../shared/latest-checks";
 import { readFile } from "node:fs/promises";
 import type { RerunTarget } from "./pr-actions";
 import { withGithub } from "./github-usage";
@@ -7,7 +8,7 @@ import { cacheAge } from "../shared/cache-age";
 import { isGithubOff } from "../shared/github-setup";
 import { MAX_IMAGE_BYTES } from "../shared/images";
 import { GITHUB_IMAGE_HOSTS, PrImages, SIGNED_FRESH_MS, SIGNED_HOSTS, fetchPublicImage, imageDataUrl, pairImages } from "./pr-images";
-import { changeNoun, gitlabUpload, gitlabUploadOfUrl, isGithubRepo, parsePrKey, prKeyOf, refOf, prRef } from "../shared/forge";
+import { changeNoun, forgeOf, gitlabUpload, gitlabUploadOfUrl, isGithubRepo, parsePrKey, prKeyOf, refOf, prRef } from "../shared/forge";
 import type { Pr } from "../shared/model";
 import { checkSections, filtersChanged } from "../shared/pr-sections";
 import {
@@ -68,7 +69,7 @@ const PR_FIELDS = `
   repository { nameWithOwner viewerPermission }
   reviewDecision mergeStateStatus mergeable isInMergeQueue autoMergeRequest { enabledAt }
   commits(last: 1) { nodes { commit { committedDate statusCheckRollup { contexts(first: 50) { nodes {
-    __typename ... on CheckRun { name status conclusion } ... on StatusContext { context state } } } } } } }
+    __typename ... on CheckRun { name status conclusion databaseId startedAt } ... on StatusContext { context state } } } } } } }
   reviewRequests(first: 20) { nodes { requestedReviewer { __typename ... on User { login name } ... on Team { combinedSlug } ... on Bot { login } } } }
   latestReviews(first: 20) { nodes { state submittedAt commit { oid } author { __typename login ... on User { name } } } }
   reviewThreads(first: 50) { totalCount nodes { isResolved first: comments(first: 1) { nodes { author { login } } } comments(last: 1) { nodes { author { login } } } } }
@@ -128,7 +129,7 @@ export const CHECKS_PAGE = 100;
 const FACT_FIELDS = `assignees(first: 10) { nodes { login name } }
   closingIssuesReferences(first: ${PR_ISSUES_MAX}) { nodes { number title url state repository { nameWithOwner } } }
   commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: ${CHECKS_PAGE}) { totalCount nodes {
-    __typename ... on CheckRun { name status conclusion detailsUrl } ... on StatusContext { context state targetUrl } } } } } } }`;
+    __typename ... on CheckRun { name status conclusion detailsUrl databaseId startedAt } ... on StatusContext { context state targetUrl } } } } } } }`;
 
 /** The facts the pane's read carries (invariant 376), in the shapes PrDetail keeps. */
 export function factsOf(pr: Node): Pick<PrDetail, "assignees" | "checks" | "checksTotal"> & { closing: PrIssueLink[] } {
@@ -138,14 +139,17 @@ export function factsOf(pr: Node): Pick<PrDetail, "assignees" | "checks" | "chec
     status: i.state === "CLOSED" ? "Closed" : "Open", tone: i.state === "CLOSED" ? "done" as const : "active" as const,
   }));
   const rollup = pr.commits?.nodes?.[0]?.commit?.statusCheckRollup?.contexts;
-  const checks: PrCheck[] = (rollup?.nodes ?? []).map((c: Node) => {
+  // The newest run of each check only (invariant 497); the total drops the superseded runs too.
+  const nodes = latestChecks<Node>(rollup?.nodes ?? []);
+  const dropped = (rollup?.nodes?.length ?? 0) - nodes.length;
+  const checks: PrCheck[] = nodes.map((c: Node) => {
     const state = c.__typename === "StatusContext" ? c.state : c.status !== "COMPLETED" ? "PENDING" : c.conclusion;
     const kind: PrCheck["state"] = state === "PENDING" || state === "EXPECTED" || state === "QUEUED" || state === "IN_PROGRESS" || state === "WAITING" || state === "REQUESTED" ? "running"
       : FAILED.has(state) ? "failed" : state === "SKIPPED" || state === "NEUTRAL" ? "skipped" : "passed";
     const url = c.detailsUrl ?? c.targetUrl;
     return { name: String(c.name ?? c.context ?? "check"), state: kind, url: typeof url === "string" && /^https:\/\//.test(url) ? url : null };
   });
-  return { assignees, closing, checks, checksTotal: Number(rollup?.totalCount) || checks.length };
+  return { assignees, closing, checks, checksTotal: Math.max(checks.length, (Number(rollup?.totalCount) || 0) - dropped) };
 }
 
 /** The search: open PRs and merged ones since `since` (ids only, invariant 400), the review-requested keys and each custom section's keys. */
@@ -180,7 +184,7 @@ export function parsePrNode(n: Node, logins: readonly string[], requested: Reado
   const key = keyOf(n); if (!key) return null;
   const me = (login: unknown) => typeof login === "string" && logins.some(l => l.toLowerCase() === login.toLowerCase());
   const commit = n.commits?.nodes?.[0]?.commit;
-  const contexts: Node[] = commit?.statusCheckRollup?.contexts?.nodes ?? [];
+  const contexts: Node[] = latestChecks<Node>(commit?.statusCheckRollup?.contexts?.nodes ?? []);
   let passed = 0, failed = 0, running = 0; const failedNames: string[] = [];
   for (const c of contexts) {
     const state = c.__typename === "StatusContext" ? c.state : c.status !== "COMPLETED" ? "PENDING" : c.conclusion;
@@ -283,6 +287,12 @@ export type PrInboxDeps = {
    * which of them the developer already added, read from the stored workspace at every view.
    */
   optionalChecks?: (workspace: string, key: string) => { failed: string[]; added: string[] } | null | Promise<{ failed: string[]; added: string[] } | null>;
+  /**
+   * A tracked PR's failed checks from the workspace's stored read (its head and the failed names, required and
+   * optional). GitLab's list says nothing about pipelines, so a tracked GitLab MR's row takes its checks from here
+   * (no extra call), and Rerun failed checks (invariant 476) can be offered on it.
+   */
+  trackedChecks?: (workspace: string, key: string) => { head: string; failed: string[] } | null | Promise<{ head: string; failed: string[] } | null>;
   /** Rerun failed checks (invariant 476): `PrActions.rerunChecks`, the one path every surface reaches. */
   rerunChecks?: (t: RerunTarget) => Promise<{ state: "submitted" | "failed" | "uncertain"; result: string }>;
   /**
@@ -638,17 +648,29 @@ export class PrInbox {
   }
   /** Each tracked PR's queued repair, read now (a send or a new repair moves it between reads of GitHub). */
   private async withRepairs(prs: InboxPr[]): Promise<InboxPr[]> {
-    if (!this.d.repairOf && !this.d.optionalChecks) return prs;
+    if (!this.d.repairOf && !this.d.optionalChecks && !this.d.trackedChecks) return prs;
     return Promise.all(prs.map(async p => {
-      if (!p.workspace) return p;
+      const workspace = p.workspace;
+      if (!workspace) return p;
       const key = prKeyOf(p.repo, p.number);
-      const repair = this.d.repairOf ? await Promise.resolve(this.d.repairOf(p.workspace, key)).catch(() => null) : null;
+      p = await this.withTrackedChecks(p, workspace, key);
+      const repair = this.d.repairOf ? await Promise.resolve(this.d.repairOf(workspace, key)).catch(() => null) : null;
       // Add to repairs from the pane (invariant 222): its failing optional checks, from the workspace's stored read.
-      const optional = this.d.optionalChecks ? await Promise.resolve(this.d.optionalChecks(p.workspace, key)).catch(() => null) : null;
+      const optional = this.d.optionalChecks ? await Promise.resolve(this.d.optionalChecks(workspace, key)).catch(() => null) : null;
       if (!repair && !p.repair && !optional?.failed.length && !p.optionalChecks) return p;
       const { repair: _old, optionalChecks: _was, ...rest } = p;
       return { ...rest, ...repair ? { repair } : {}, ...optional?.failed.length ? { optionalChecks: optional } : {} };
     }));
+  }
+  /**
+   * A tracked GitLab MR's row with the failed jobs its workspace last read on the same head (`trackedChecks`): GitLab's
+   * list carries no pipeline, so without this the row never knows a job failed. A read on another head says nothing.
+   */
+  private async withTrackedChecks(p: InboxPr, workspace: string, key: string): Promise<InboxPr> {
+    if (!this.d.trackedChecks || forgeOf(p.repo) !== "gitlab" || p.checks.failed > 0) return p;
+    const t = await Promise.resolve(this.d.trackedChecks(workspace, key)).catch(() => null);
+    if (!t?.failed.length || !t.head || t.head !== p.headSha) return p;
+    return { ...p, checks: { ...p.checks, state: "failed", failed: t.failed.length, failedNames: t.failed } };
   }
   /** Whom Add reviewers asks (invariant 395): the saved lists and the newest record of a request per repository. */
   private async whom(): Promise<Pick<PrInboxView, "reviewers" | "lastAsked">> {
@@ -660,6 +682,8 @@ export class PrInbox {
   private viewSync(c: Cache | null, seen: Record<string, number>, sections: PrSections): PrInboxView {
     for (const [k, o] of this.outcomes) if (cacheAge(this.now(), o.at) > 10 * 60_000) this.outcomes.delete(k);
     for (const [k, w] of this.writes) if (cacheAge(this.now(), w.at) > WRITE_KEEP_MS) this.writes.delete(k);
+    // A merge the forge never confirmed is settled by the read: the PR merged means it went through, never "failed".
+    for (const [k, o] of this.outcomes) if (o.action === "merge" && o.state === "uncertain" && c?.prs.some(p => prKey(p) === k && p.state === "MERGED")) this.outcomes.set(k, { ...o, state: "submitted", result: "" });
     return { prs: c?.prs ?? [], logins: c?.logins ?? [], seen, sections, customKeys: c?.customKeys ?? {}, customErrors: c?.customErrors ?? {}, at: c?.at ?? null, error: c?.error ?? null, waitUntil: c?.waitUntil ?? null, outcomes: Object.fromEntries(this.outcomes), reading: !!this.inflight };
   }
 

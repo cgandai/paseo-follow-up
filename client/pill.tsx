@@ -1,7 +1,7 @@
 import { MOVE_TEST_IDS } from "./move-testids";
 import { allQuestions, ownerPillShows, withoutOwnerItems } from "../shared/outside-run";
 import { useKept } from "./kept";
-import { createElement, Fragment, useState, useSyncExternalStore, type ComponentType } from "react";
+import { createElement, Fragment, useSyncExternalStore, type ComponentType } from "react";
 import { browserKey } from "./keys";
 import { openRowCopy, useDetailGate, useWorkspace } from "./workspace-data";
 import { View } from "react-native";

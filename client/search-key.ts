@@ -63,7 +63,6 @@ export function installSearchShortcut(client: PluginClientContext, key: SearchKe
   const doc = win.document;
   if (Platform.OS !== "web" || !doc) return () => undefined;
   const mac = isMac();
-  let live = true;
   // The Display store's copy (client/display.tsx: the feed, or its poll on 0.15), never a read of its own
   // (one-read-per-key-at-mount): the values it already has, then every change.
   // Dispatch off (invariant 242): its key is None, so the press reaches Paseo and ⌘K names no key.
@@ -84,7 +83,7 @@ export function installSearchShortcut(client: PluginClientContext, key: SearchKe
     requestSearch(open.focus, () => client.openScreen({ screenId: open.screenId }), step.carry);
   };
   doc.addEventListener("keydown", onKey, true);
-  return () => { live = false; offDisplay(); doc.removeEventListener("keydown", onKey, true); };
+  return () => { offDisplay(); doc.removeEventListener("keydown", onKey, true); };
 }
 
 /**

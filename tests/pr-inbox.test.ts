@@ -4,24 +4,10 @@ import {
   LISTED_FORGES, SECTION_IDS, SECTION_NAV, batchOf, bodyMarkdown, inboxForAgent, pageNoun, refuseWhy, batchPlan, buildInbox, checksGlyph, COLUMNS, columnsFor, countLine, pageColumns, mergeGlyph, mergeState, paneFacts, reviewersBesideWords, reviewGlyph, rowLabel, sectionOf,
   type InboxPr, type SectionId,
 } from "../shared/pr-inbox";
+import { H, NOW, pr } from "./support/inbox-pr";
 
 // Invented data only: people, repositories, numbers and titles are made up.
-const NOW = Date.parse("2026-03-10T12:00:00Z");
-const H = 3_600_000;
 const ME = ["kai-dev"];
-
-function pr(o: Partial<InboxPr> & { number: number }): InboxPr {
-  return {
-    repo: "example/app", title: `Change ${o.number}`, url: `https://github.com/example/app/pull/${o.number}`,
-    author: { login: "kai-dev", name: "Kai Doe" }, state: "OPEN", draft: false,
-    baseRef: "main", headRef: `branch-${o.number}`, headSha: `sha${o.number}`,
-    pushedAt: NOW - 5 * H, updatedAt: NOW - 3 * H, additions: 10, deletions: 2, files: 1,
-    threads: { resolved: 0, total: 0, fromOthers: false }, reviewers: [], requested: null, yourReview: null,
-    decision: "required", checks: { state: "passed", passed: 3, failed: 0, running: 0, failedNames: [] },
-    mergeable: "clean", canMerge: true, autoMerge: false, inQueue: false,
-    ...o,
-  };
-}
 
 const someone = { login: "rin-q", name: "Rin Quill" };
 const grid: InboxPr[] = [];
