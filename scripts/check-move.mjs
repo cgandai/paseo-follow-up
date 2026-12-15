@@ -129,7 +129,7 @@ async function mcp(server, session, body) {
 }
 /** The follow_* tools a new agent in `workspace` can use over Paseo's MCP (listed or through run_action), and its own
  * workspace_status answer. */
-async function agentTools(workspace, title, { optional = false } = {}) {
+async function agentTools(workspace, title, { optional = false, main = false } = {}) {
   const agent = await workspace.agents.create({ config: { provider: "followup-fixture/fixture", model: "fixture", modeId: "default" }, title });
   const config = await until(`launch config of ${title}`, async () => JSON.parse(await readFile(join(home, `fixture-agent-config-${agent.id}.json`), "utf8")), 30_000);
   const server = Object.values(config.mcpServers ?? {}).find(s => s?.type === "http");
@@ -137,7 +137,23 @@ async function agentTools(workspace, title, { optional = false } = {}) {
   const session = {};
   await mcp(server, session, { id: 1, method: "initialize", params: { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "follow-move-check", version: "1" } } });
   await mcp(server, session, { method: "notifications/initialized" });
-  const listed = (await mcp(server, session, { id: 2, method: "tools/list" })).tools.map(t => t.name).filter(n => n.startsWith("follow_"));
+  let listed = (await mcp(server, session, { id: 2, method: "tools/list" })).tools.map(t => t.name).filter(n => n.startsWith("follow_"));
+  // `main`: the probe takes the main agent's seat, as a developer would ask (make_main_agent, requested=developer), so
+  // it counts the main agent's tools. Another root agent of a tracked workspace is a contributor, which by design
+  // (invariant 4) reaches only make_main_agent and report_issue; 1.x listed every tool to every agent.
+  if (main && listed.includes("follow_make_main_agent")) {
+    const claim = async args => {
+      const reply = await mcp(server, session, { id: 5, method: "tools/call", params: { name: "follow_make_main_agent", arguments: args } });
+      assert.ok(!reply.isError, `${title}: make_main_agent: ${reply.content?.[0]?.text}`);
+      return reply.content?.[0]?.text ?? "";
+    };
+    const plan = await until(`${title}: the main agent's seat`, async () => claim({ agentId: agent.id, reason: "check-move reads the main agent's tools", requested: "developer" }).catch(() => null), 60_000);
+    // The reply may be compacted text (planId=…) or JSON ("planId":"…"); the agent's id is a UUID too, so match by name.
+    const planId = /planId["']?\s*[:=]\s*["']?([0-9a-f-]{36})/.exec(plan)?.[1];
+    assert.ok(planId, `${title}: make_main_agent's dry run has a plan: ${plan}`);
+    await claim({ agentId: agent.id, reason: "check-move reads the main agent's tools", requested: "developer", confirm: true, planId });
+    listed = (await mcp(server, session, { id: 6, method: "tools/list" })).tools.map(t => t.name).filter(n => n.startsWith("follow_"));
+  }
   // Since each agent lists only its role's tools (invariant 139), the other actions are reached through find_action and
   // run_action: what an agent can use is its list plus find_action's catalog, so count both.
   let actions = [];
@@ -147,6 +163,7 @@ async function agentTools(workspace, title, { optional = false } = {}) {
     actions = JSON.parse(found.content[0].text).actions.map(a => `follow_${a.name}`);
   }
   const names = [...new Set([...listed, ...actions])].sort();
+  say(`${title}: lists ${listed.length} follow_* tools (${listed.join(" ")}), ${actions.length} more through find_action`);
   // The worker writes the new agent's scope (scopes.json) just after it starts: ask until it answers.
   // 1.0.1 (the registry's pin) predates Follow-up's tools in Paseo's MCP: `optional` reports what is there.
   const status = await until(`${title}: follow_workspace_status`, async () => {
@@ -339,7 +356,7 @@ try {
     assert.equal(rolled?.phase, "rolled-back");
     step("forced probation failure rolled the move back", { reason: rolled.reason, plugins: await rows() });
     // The same 2.0 build under the old id: what the move itself must keep, name for name.
-    toolsOldId = await agentTools(spaces[0], "Tools under 2.0, old id");
+    toolsOldId = await agentTools(spaces[0], "Tools under 2.0, old id", { main: true });
     const back = await shotPluginSettings("settings-rolled-back", { id: OLD, variants: false });
     if (browser) assert.match(back.line ?? "", /^Couldn't move to Follow-up's new plugin id, so it went back to the old one\./, "Settings → General says the move rolled back");
 
@@ -360,7 +377,7 @@ try {
   }
 
   // 5. Agents: the same follow_* names (2.0 adds follow_retry_move), answered under the new id.
-  const toolsAfter = await agentTools(spaces[0], "Tools under 2.0");
+  const toolsAfter = await agentTools(spaces[0], "Tools under 2.0", { main: true });
   assert.equal(toolsAfter.workspaceId, spaces[0].id);
   const missing = toolsBefore.names.filter(n => !toolsAfter.names.includes(n));
   const added = toolsAfter.names.filter(n => !toolsBefore.names.includes(n));
