@@ -1,5 +1,9 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ActivityLink } from "./activity-link";
+import { DraftMark } from "./draft-mark";
+import { statusTip } from "../shared/pr-status-tip";
+import { useText } from "./i18n";
+import { isOpenDraft, prGlyph } from "../shared/pr-glyph";
 import { Platform, View, type LayoutChangeEvent } from "react-native";
 import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
@@ -20,7 +24,6 @@ import { useOpenLink } from "./open-link";
 import { PagedRows } from "./paged-list";
 import { useHoverWithin } from "./hover-within";
 import { useMoveGuard, useSteadySections } from "./steady-rows";
-import { useText } from "./i18n";
 import type { Placed } from "../shared/steady-rows";
 import { PAGE } from "../shared/paged";
 import { changeNoun, forgeOf, parsePrKey, refOf, prRef, prUrl } from "../shared/forge";
@@ -812,14 +815,21 @@ function Lead({ ctx, row, size }: { ctx: RowCtx; row: Row; size: number }) {
 }
 
 
-/** One status glyph: its words are its hover tip (web `title`) and its accessibility label, the same words as the pane's. */
-function GlyphIcon({ theme, g, size = 14 }: { theme: Theme; g: Glyph; size?: number }) {
-  const c = theme.colors;
+/**
+ * One status glyph (a-status-icon-says-what-it-is): its tip (`statusTip`: the icon's name, its state and the PR's counts)
+ * is its hover title, its accessibility label and, on touch, a tap's toast. React Native Web drops `title` on a View,
+ * so the title is set on the DOM node (as IconButton's tooltip does); before, the hover said nothing.
+ */
+function GlyphIcon({ theme, g, p, me, touch = false, size = 14 }: { theme: Theme; g: Glyph; p: InboxPr; me?: readonly string[]; touch?: boolean; size?: number }) {
+  const c = theme.colors; const t = useText();
+  const tip = statusTip(g, p, me ?? [], t);
+  const node = useRef<View>(null);
+  useEffect(() => { if (Platform.OS === "web" && tip) (node.current as unknown as { setAttribute?: (k: string, v: string) => void } | null)?.setAttribute?.("title", tip); }, [tip]);
   // A slot the forge didn't fill holds its place in the column and draws nothing, like any unknown on the page.
   if (g.unknown) return <View style={{ width: 20 }} />;
-  return <View accessible accessibilityLabel={g.words} {...(Platform.OS === "web" ? { title: g.words } as object : {})} style={{ width: 20, alignItems: "center" }}>
-    <Icon name={GLYPH_ICON[g.kind] ?? "Minus"} size={size} color={g.kind === "none" ? withAlpha(c.foregroundMuted, 0.5) : toneInk(c, g.tone)} />
-  </View>;
+  const icon = <Icon name={GLYPH_ICON[g.kind] ?? "Minus"} size={size} color={g.kind === "none" ? withAlpha(c.foregroundMuted, 0.5) : toneInk(c, g.tone)} />;
+  if (touch) return <Pressable accessibilityRole="button" accessibilityLabel={tip} hitSlop={8} onPress={() => pushToast("info", tip)} style={{ width: 20, alignItems: "center" }}>{icon}</Pressable>;
+  return <View ref={node} accessible accessibilityLabel={tip} style={{ width: 20, alignItems: "center" }}>{icon}</View>;
 }
 
 const PRIMARY_ICON: Partial<Record<Action, string>> = { merge: "GitMerge", approve: "Check", add_reviewers: "UserPlus", open: "ExternalLink", send_fix: "Send" };
@@ -924,6 +934,7 @@ function WideRow({ ctx, row, first, grid, section }: { ctx: RowCtx; row: Row; fi
   const o = ctx.outcomes[row.key];
   const failed = o?.phase === "failed";
   const merged = p.state === "MERGED" || o?.action === "merge" && o.phase === "done";
+  const draft = isOpenDraft(p);
   const revs = p.reviewers.slice(0, 3);
   // The hover action floats over the row's end: the cells under it (Changes, Updated) step aside while it shows, so
   // nothing reads half covered. Their words stay in the row's label and the pane.
@@ -944,7 +955,7 @@ function WideRow({ ctx, row, first, grid, section }: { ctx: RowCtx; row: Row; fi
         {p.reviewers.length > 3 && <Text style={{ color: c.foregroundMuted, fontSize: 11 }}>{`+${p.reviewers.length - 3}`}</Text>}
       </View>;
       case "status": return <View key={k} style={{ width: COL.status, flexDirection: "row", justifyContent: "center", gap: 3 }}>
-        {statusGlyphs(p, row.me).map(g => <GlyphIcon key={g.what} theme={theme} g={g} />)}
+        {statusGlyphs(p, row.me).map(g => <GlyphIcon key={g.what} theme={theme} g={g} p={p} me={row.me} />)}
       </View>;
       case "changes": return <Text key={k} style={{ width: COL.changes, textAlign: "right", fontSize: 12, fontVariant: ["tabular-nums"], opacity: covers ? 0 : 1 }}>
         {p.additions + p.deletions > 0 && <><Text style={{ color: c.statusSuccess }}>{`+${p.additions}`}</Text><Text style={{ color: c.foregroundMuted }}>{" "}</Text><Text style={{ color: c.statusDanger }}>{`−${p.deletions}`}</Text></>}
@@ -964,10 +975,11 @@ function WideRow({ ctx, row, first, grid, section }: { ctx: RowCtx; row: Row; fi
       <View style={{ flex: 1, minWidth: 0, maxWidth: grid.titleMax, gap: 1 }}>
         <Text numberOfLines={1} style={{ color: merged ? c.foregroundMuted : c.foreground, fontSize: 13, lineHeight: 18, fontWeight: row.unread ? "600" : "500" }}>{p.title}</Text>
         <View style={{ flexDirection: "row", alignItems: "center", minWidth: 0, minHeight: 16 }}>
-          {!!word.text && <Text numberOfLines={1} style={{ flexShrink: 0, color: toneInk(c, word.tone), fontSize: 12, lineHeight: 16, fontWeight: o && !failed ? "600" : "400" }}>{word.text}</Text>}
-          {row.stack && <MetaPart theme={theme} lead={!!word.text}><Icon name="Layers" size={12} color={c.foregroundMuted} /><Text style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 16, fontVariant: ["tabular-nums"] }}>{`${row.stack.at}/${row.stack.of}`}</Text></MetaPart>}
-          {p.threads.total > 0 && <MetaPart theme={theme} lead={!!word.text || !!row.stack} label={threadsWords(p)}><Icon name="MessageSquare" size={12} color={toneInk(c, threadsTone(p))} /><Text style={{ color: toneInk(c, threadsTone(p)), fontSize: 12, lineHeight: 16, fontVariant: ["tabular-nums"] }}>{threadsShort(p)}</Text></MetaPart>}
-          {(!!word.text || !!row.stack || p.threads.total > 0) && <MetaDot theme={theme} />}
+          {draft && <DraftMark muted={c.foregroundMuted} lineHeight={16} />}
+          {!!word.text && <MetaPart theme={theme} lead={draft}><Text numberOfLines={1} style={{ flexShrink: 0, color: toneInk(c, word.tone), fontSize: 12, lineHeight: 16, fontWeight: o && !failed ? "600" : "400" }}>{word.text}</Text></MetaPart>}
+          {row.stack && <MetaPart theme={theme} lead={draft || !!word.text}><Icon name="Layers" size={12} color={c.foregroundMuted} /><Text style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 16, fontVariant: ["tabular-nums"] }}>{`${row.stack.at}/${row.stack.of}`}</Text></MetaPart>}
+          {p.threads.total > 0 && <MetaPart theme={theme} lead={draft || !!word.text || !!row.stack} label={threadsWords(p)}><Icon name="MessageSquare" size={12} color={toneInk(c, threadsTone(p))} /><Text style={{ color: toneInk(c, threadsTone(p)), fontSize: 12, lineHeight: 16, fontVariant: ["tabular-nums"] }}>{threadsShort(p)}</Text></MetaPart>}
+          {(draft || !!word.text || !!row.stack || p.threads.total > 0) && <MetaDot theme={theme} />}
           <Text numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: c.foregroundMuted, fontSize: 12, lineHeight: 16 }}>{rowSubLine(row, inbox.oneRepo || grid.repo, inbox.matchedBy?.get(row.key))}</Text>
         </View>
         {failed && <FailLine ctx={ctx} row={row} />}
@@ -994,12 +1006,13 @@ function MetaLine({ ctx, row }: { ctx: RowCtx; row: Row }) {
   const o = ctx.outcomes[row.key];
   const num = { fontSize: fs, lineHeight: lh, fontVariant: ["tabular-nums"] as ("tabular-nums")[] };
   const parts: ReactNode[] = [
+    isOpenDraft(p) && <DraftMark muted={c.foregroundMuted} size={ic} fontSize={fs} lineHeight={lh} />,
     <Text style={[num, { color: c.foregroundMuted }]}>{compactRef(p, ctx.inbox.oneRepo)}</Text>,
     !!ctx.inbox.matchedBy?.get(row.key) && <Text numberOfLines={1} style={{ maxWidth: compact ? 190 : 180, color: c.foregroundMuted, fontSize: fs, lineHeight: lh }}>{ctx.inbox.matchedBy.get(row.key)}</Text>,
     !!word.text && (o || narrowWord(row, false)) && <Text numberOfLines={1} style={{ maxWidth: compact ? 240 : 180, color: toneInk(c, word.tone), fontSize: fs, lineHeight: lh, fontWeight: o ? "600" : "400" }}>{word.text}</Text>,
     row.stack && <><Icon name="Layers" size={ic} color={c.foregroundMuted} /><Text style={[num, { color: c.foregroundMuted }]}>{`${row.stack.at}/${row.stack.of}`}</Text></>,
     p.threads.total > 0 && <><Icon name="MessageSquare" size={ic} color={toneInk(c, threadsTone(p))} /><Text style={[num, { color: toneInk(c, threadsTone(p)) }]}>{threadsShort(p)}</Text></>,
-    <View style={{ flexDirection: "row", marginHorizontal: -4 }}>{statusGlyphs(p, row.me).filter(g => !g.unknown).map(g => <GlyphIcon key={g.what} theme={theme} g={g} size={ic} />)}</View>,
+    <View style={{ flexDirection: "row", marginHorizontal: -4 }}>{statusGlyphs(p, row.me).filter(g => !g.unknown).map(g => <GlyphIcon key={g.what} theme={theme} g={g} p={p} me={row.me} touch={compact} size={ic} />)}</View>,
     <Text style={[num, { color: c.foregroundMuted }]}>{age(p, now)}</Text>,
     p.additions + p.deletions > 0 && <Text style={num}><Text style={{ color: c.statusSuccess }}>{`+${p.additions}`}</Text> <Text style={{ color: c.statusDanger }}>{`−${p.deletions}`}</Text></Text>,
   ].filter(Boolean);
@@ -1220,8 +1233,10 @@ function PrPane({ ctx, row, width, phone = false, onSwitch, onClose, read, forge
   const head = <View style={{ gap: 8, paddingHorizontal: compact ? 16 : 20, paddingTop: compact ? 12 : 16, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: c.border }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
       {back && <BackButton theme={theme} />}
-      <Icon name="GitPullRequest" size={13} color={c.foregroundMuted} />
-      <Text style={[t.meta, { flex: 1 }]}>{`${p.repo} ${refOf(p.repo, p.number)}`}</Text>
+      <Icon name={prGlyph(p)} size={13} color={c.foregroundMuted} />
+      <Text style={[t.meta, { flexShrink: 1 }]}>{`${p.repo} ${refOf(p.repo, p.number)}`}</Text>
+      {isOpenDraft(p) && <DraftMark muted={c.foregroundMuted} fontSize={t.meta.fontSize} />}
+      <View style={{ flex: 1 }} />
       <IconButton theme={theme} compact={compact} icon="ExternalLink" label={`Open on ${forge?.site ?? changeNoun([p.repo]).site}`} tooltip onPress={() => ctx.openLink(forge?.url ?? p.url)} />
       {onClose && <IconButton theme={theme} icon="X" label="Close the pane (Esc)" tooltip onPress={onClose} />}
     </View>
@@ -1271,7 +1286,7 @@ function paneButtons(ctx: RowCtx, row: Row): PaneButton[] {
     // Someone else than whom the row names: the picker, one click away beside it.
     if (row.preset) add("add_reviewers", { title: "Pick others…", run: () => ctx.setPicking(row.key) });
   }
-  if (row.section === "drafts") add("ready", { title: "Ready for review", primary: true, run: () => ctx.act("ready", [row.key]) });
+  if (row.section === "drafts" && row.mine) add("ready", { title: "Ready for review", primary: true, run: () => ctx.act("ready", [row.key]) });
   // Its workspace has the fix queued (invariant 397): send it to the main agent from here, beside Open workspace.
   if (refuseWhy("send_fix", row) === null) add("send_fix", { title: "Send fix to its agent", icon: "Send", primary: !b.some(x => x.primary), run: () => ctx.act("send_fix", [row.key]) });
   return b;
@@ -1445,8 +1460,9 @@ function LinkedPane({ ctx, target, via, logins, width, phone, onSwitch }: { ctx:
     <View style={{ gap: 8, paddingHorizontal: phone ? 16 : 20, paddingTop: phone ? 12 : 16, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: c.border }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
         {back && <BackButton theme={theme} />}
-        <Icon name="GitPullRequest" size={13} color={c.foregroundMuted} />
-        <Text style={[t.meta, { flex: 1 }]}>{`${target.repo} ${refOf(target.repo, target.number)}`}</Text>
+        <Icon name={prGlyph(d)} size={13} color={c.foregroundMuted} />
+        <Text style={[t.meta, { flexShrink: 1 }]}>{`${target.repo} ${refOf(target.repo, target.number)}`}</Text>
+        <View style={{ flex: 1 }} />
         <IconButton theme={theme} compact={phone} icon="ExternalLink" label={`Open on ${forge.site}`} tooltip onPress={() => ctx.openLink(forge.url)} />
       </View>
       <PrHeadline theme={theme} compact={phone} p={null} title={title} now={now} />

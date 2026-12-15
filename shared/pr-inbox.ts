@@ -350,7 +350,23 @@ export function needsYourReview(p: InboxPr, logins: readonly string[]): boolean 
   return !reviewMet(p, logins);
 }
 
+/**
+ * Where a listed PR sits (invariant 485, `a-draft-sits-only-in-drafts`): an open draft goes to Drafts before any
+ * other rule, so no section that reads something else first (changes asked, open threads, auto-merge, a review the
+ * developer left, the stack it sits in) can list one. Every section assignment passes through here: `sectionOf`, a
+ * stacked PR following its base in `buildInbox`, and the row a link opens (`linkedRow`). 2026-12-15, the developer:
+ * Returned to you listed drafts that looked exactly like ready PRs.
+ */
+export function placed(p: Pick<InboxPr, "state" | "draft">, section: SectionId | null): SectionId | null {
+  return section !== null && p.state === "OPEN" && p.draft ? "drafts" : section;
+}
+
 export function sectionOf(p: InboxPr, logins: readonly string[], now: number): SectionId | null {
+  return placed(p, needOf(p, logins, now));
+}
+
+/** What a PR needs, before the draft rule: callers read `sectionOf`. */
+function needOf(p: InboxPr, logins: readonly string[], now: number): SectionId | null {
   if (p.state === "MERGED") return p.mergedAt && now - p.mergedAt <= RECENT_MS && mineOf(p, logins) ? "merging" : null;
   if (!mineOf(p, logins)) {
     if (needsYourReview(p, logins)) return "review";
@@ -360,7 +376,6 @@ export function sectionOf(p: InboxPr, logins: readonly string[], now: number): S
   }
   if (changesAsk(p) || p.threads.fromOthers && p.threads.total > p.threads.resolved) return "returned";
   if (p.inQueue || p.autoMerge) return "merging";
-  if (p.draft) return "drafts";
   if (p.mergeable === "clean" && p.canMerge && (p.decision === "approved" || p.decision === "none") && p.checks.state !== "failed" && p.checks.state !== "running") return "ready";
   if (!p.reviewers.length && p.decision === "required") return "noreviewers";
   return "waiting";
@@ -524,7 +539,7 @@ export function buildInbox({ prs, logins, now, seen = {}, repo = null, sections:
     // colleague's PR stacked on theirs keeps its own section) or it is itself returned with changes.
     const own = sectionOf(p, logins, now);
     const lowestSection = lowest && lowest !== p ? sectionOf(lowest, logins, now) : null;
-    const section = p.state === "OPEN" && lowestSection && mineOf(lowest!, logins) === mineOf(p, logins) && own !== null && own !== "returned" && lowestSection !== "returned" ? lowestSection : own;
+    const section = placed(p, p.state === "OPEN" && lowestSection && mineOf(lowest!, logins) === mineOf(p, logins) && own !== null && own !== "returned" && lowestSection !== "returned" ? lowestSection : own);
     if (!section) continue;
     const open = s.prs.filter(x => x.state === "OPEN");
     const i = open.indexOf(p);
@@ -536,7 +551,8 @@ export function buildInbox({ prs, logins, now, seen = {}, repo = null, sections:
     const preset = mineOf(p, logins) && p.state === "OPEN" && !p.draft && !p.reviewers.length && canAsk(p) ? reviewerPreset({ pr: p, prs, logins, config: reviewers, lastAsked }) : null;
     const word = section === "noreviewers" && !parent ? { text: !canAsk(p) ? ONLY_MAINTAINERS_ASK : preset ? presetWords(preset) : NO_PRESET, tone: "muted" as const } : wordOf(p, section, parent, now, logins);
     const reviewing = p.state === "OPEN" ? reviews[key] ?? 0 : 0;
-    const first = primaryOf(section, p, n, !!preset);
+    // Ready for review is the author's: someone else's draft in Drafts has no primary.
+    const first = section === "drafts" && !mineOf(p, logins) ? null : primaryOf(section, p, n, !!preset);
     // Written comments go with the review (invariant 385): the row's Approve reads Submit review · N.
     const primary = first?.action === "approve" && reviewing ? { action: "approve" as const, label: submitLabel(reviewing) } : first;
     rows.set(key, {
@@ -571,7 +587,7 @@ export function linkedRow(p: InboxPr, logins: readonly string[], now: number): R
   const key = prKey(p);
   const built = buildInbox({ prs: [p], logins, now }).rows.get(key);
   if (built) return built;
-  return { key, pr: p, section: p.state === "MERGED" ? "merging" : "waiting", mine: mineOf(p, logins), stack: null, parent: null, me: logins, preset: null,
+  return { key, pr: p, section: placed(p, p.state === "MERGED" ? "merging" : "waiting")!, mine: mineOf(p, logins), stack: null, parent: null, me: logins, preset: null,
     word: { text: p.state === "MERGED" ? "Merged" : p.draft ? "Draft" : "Open", tone: "muted" }, primary: null, restful: true, unread: false };
 }
 

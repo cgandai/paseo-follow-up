@@ -503,6 +503,14 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   (`stackedWord`): "Ready · after #2220" in green only when it is approved, else "Needs review · after #2220" or
   "Checks failed · after #2220". A narrow row (pane open, phone) leaves out muted words that repeat its section, but
   keeps one that names the PR below it (`narrowWord`), so a stacked row in Ready to merge still says it needs review.
+  An open draft sits in Drafts only, before every other rule (`placed`, invariant 485), so a draft with changes asked,
+  open threads or auto-merge, a colleague's draft the developer reviewed, or a draft stacked on a ready base never
+  shows in another section; a stack whose base is a draft sits in Drafts whole. Ready for review is the author's, so a
+  colleague's draft has no primary. A draft wears GitHub's draft glyph and a muted "Draft" wherever a PR shows: its
+  row's second line, the pane's header, a PR link's hover preview and the PR chip on a workspace row (`prGlyph`,
+  `DraftMark`).
+  Each status icon (checks, review, merge) says what it is on hover, in its accessibility label and on a phone tap:
+  its name, its state and the PR's counts (`statusTip`, invariant 485).
 - **Rows.** The title takes the free width up to `TITLE_MAX` and the page leaves out every column no row of a visible section fills
   (`pageColumns`: one template for the whole page, so each column sits at the same x in every section; a section with nothing in a column leaves it blank).
   One column header heads the page, held under the page header while the cards scroll, never one per card. A list
