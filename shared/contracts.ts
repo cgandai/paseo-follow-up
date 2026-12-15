@@ -4,9 +4,9 @@ import { githubUsageSchema } from "./github-usage";
 import { approvalActInput, approvalActOutput } from "./approvals";
 import { FEATURE_CATEGORIES, FEATURE_IDS, type FeatureCategory, type FeatureId } from "./features.mjs";
 import { workspaceBundleSchema } from "./workspace-transfer";
+import { lazySchema } from "./lazy-schema";
 import { FLEET_HOSTS_MAX, fleetFactsSchema, fleetRecordSchema, OUTBOX_MAX, outboxItemSchema } from "./assistant-host";
 import { SYNC_DIFFER_MAX, SYNC_HOSTS_MAX, syncViewSchema, syncWriteSchema } from "./settings-sync";
-import { lazySchema } from "./lazy-schema";
 import { queueViewSchema } from "./queue";
 import { QUESTION_REF } from "./outside-run";
 import type { Turn } from "./turn";
@@ -370,16 +370,16 @@ export const overseerStartRpc = defineRpc({ name: "follow.overseer-start", input
 export const overseerAskRpc = defineRpc({ name: "follow.overseer-ask", input: z.strictObject({ text: z.string().trim().min(1).max(2000), images: imageUploadsSchema.optional() }), output: overseerStatusSchema });
 // one-assistant-on-one-host (invariant 478, shared/assistant-host.ts): the app reads every copy's facts, chooses the
 // Assistant's host, tells every copy, and carries the other hosts' rows (and the Assistant's queued sends) between them.
-export const fleetFactsRpc = defineRpc({ name: "follow.fleet-facts", input: z.object({}), output: fleetFactsSchema });
-export const setFleetRpc = defineRpc({ name: "follow.set-fleet", input: fleetRecordSchema, output: z.object({ runsHere: z.boolean(), retired: z.boolean() }) });
-const courierRowSchema = z.object({ workspaceId: z.string().min(1).max(200) }).passthrough();
-export const fleetRowsOutRpc = defineRpc({ name: "follow.fleet-rows-out", input: z.object({}), output: z.object({ rows: z.array(courierRowSchema).max(SCALE.workspaces) }) });
-export const fleetRowsRpc = defineRpc({ name: "follow.fleet-rows", input: z.object({ hosts: z.array(z.object({ hostId: z.string().min(1).max(200), label: z.string().max(200), at: z.number(), rows: z.array(courierRowSchema).max(SCALE.workspaces) })).max(FLEET_HOSTS_MAX) }),
-  output: z.object({ outbox: z.array(outboxItemSchema) }) });
+export const fleetFactsRpc = defineRpc({ name: "follow.fleet-facts", input: lazySchema(() => z.object({})), output: fleetFactsSchema });
+export const setFleetRpc = defineRpc({ name: "follow.set-fleet", input: fleetRecordSchema, output: lazySchema(() => z.object({ runsHere: z.boolean(), retired: z.boolean() })) });
+const courierRowSchema = lazySchema(() => z.object({ workspaceId: z.string().min(1).max(200) }).passthrough());
+export const fleetRowsOutRpc = defineRpc({ name: "follow.fleet-rows-out", input: lazySchema(() => z.object({})), output: lazySchema(() => z.object({ rows: z.array(courierRowSchema).max(SCALE.workspaces) })) });
+export const fleetRowsRpc = defineRpc({ name: "follow.fleet-rows", input: lazySchema(() => z.object({ hosts: z.array(z.object({ hostId: z.string().min(1).max(200), label: z.string().max(200), at: z.number(), rows: z.array(courierRowSchema).max(SCALE.workspaces) })).max(FLEET_HOSTS_MAX) })),
+  output: lazySchema(() => z.object({ outbox: z.array(outboxItemSchema) })) });
 /** The owning host's side of a queued send: put on its own message queue (invariant 36), like the Assistant's forwards. */
-export const fleetDeliverRpc = defineRpc({ name: "follow.fleet-deliver", input: z.object({ id: z.string().min(1).max(100), agentId: idSchema, text: z.string().min(1).max(20_000), by: z.enum(["developer"]).optional() }), output: z.object({ queued: z.boolean() }) });
-export const fleetOutboxAckRpc = defineRpc({ name: "follow.fleet-outbox-ack", input: z.object({ delivered: z.array(z.string()).max(OUTBOX_MAX), failed: z.array(z.object({ id: z.string(), error: z.string().max(500) })).max(OUTBOX_MAX).optional() }), output: z.object({ ok: z.boolean() }) });
-export const assistantHostViewSchema = z.object({
+export const fleetDeliverRpc = defineRpc({ name: "follow.fleet-deliver", input: lazySchema(() => z.object({ id: z.string().min(1).max(100), agentId: idSchema, text: z.string().min(1).max(20_000), by: z.enum(["developer"]).optional() })), output: lazySchema(() => z.object({ queued: z.boolean() })) });
+export const fleetOutboxAckRpc = defineRpc({ name: "follow.fleet-outbox-ack", input: lazySchema(() => z.object({ delivered: z.array(z.string()).max(OUTBOX_MAX), failed: z.array(z.object({ id: z.string(), error: z.string().max(500) })).max(OUTBOX_MAX).optional() })), output: lazySchema(() => z.object({ ok: z.boolean() })) });
+export const assistantHostViewSchema = lazySchema(() => z.object({
   /** False with one host (or an app that never told this copy): everything runs here, as before. */
   multiHost: z.boolean(),
   host: z.object({ id: z.string(), label: z.string() }).nullable(),
@@ -396,8 +396,8 @@ export const assistantHostViewSchema = z.object({
   expired: z.array(z.object({ host: z.string(), agentId: z.string(), text: z.string(), at: z.string() })),
   /** What runs there, in one line ("The Assistant, today's message, ... run on dev-box."), or null with one host. */
   line: z.string().nullable(),
-});
-export const assistantHostRpc = defineRpc({ name: "follow.assistant-host", input: z.object({}), output: assistantHostViewSchema });
+}));
+export const assistantHostRpc = defineRpc({ name: "follow.assistant-host", input: lazySchema(() => z.object({})), output: assistantHostViewSchema });
 // your-settings-are-the-same-on-every-host (invariant 481, shared/settings-sync.ts): the app reads each copy's synced
 // fields with their stamps, writes each field's newest value to the copies that differ, and hands each copy what it saw
 // (the hosts, what still differs) for settings_hosts. use_host_settings is the first-meeting card's choice.
@@ -406,8 +406,8 @@ const syncSummaryInput = lazySchema(() => z.object({
   hosts: z.array(z.object({ id: z.string().max(200), label: z.string().max(200), online: z.boolean(), synced: z.boolean(), here: z.boolean() })).max(SYNC_HOSTS_MAX),
   differ: z.array(z.object({ key: z.string().max(300), setting: z.string().max(300), values: z.array(z.object({ host: z.string().max(200), hostId: z.string().max(200), value: z.string().max(200) })).max(SYNC_HOSTS_MAX) })).max(SYNC_DIFFER_MAX),
 }));
-export const settingsSyncRpc = defineRpc({ name: "follow.settings-sync", input: z.object({}), output: syncViewSchema });
-export const settingsSyncApplyRpc = defineRpc({ name: "follow.settings-sync-apply", input: lazySchema(() => z.object({ fields: z.record(z.string().max(300), syncWriteSchema), summary: syncSummaryInput.optional(), doneChoice: z.number().optional() })), output: z.object({ written: z.array(z.string()) }) });
+export const settingsSyncRpc = defineRpc({ name: "follow.settings-sync", input: lazySchema(() => z.object({})), output: syncViewSchema });
+export const settingsSyncApplyRpc = defineRpc({ name: "follow.settings-sync-apply", input: lazySchema(() => z.object({ fields: z.record(z.string().max(300), syncWriteSchema), summary: syncSummaryInput.optional(), doneChoice: z.number().optional() })), output: lazySchema(() => z.object({ written: z.array(z.string()) })) });
 export const settingsHostsViewSchema = lazySchema(() => z.object({
   /** False with one host (or before the app has seen two): settings are this host's alone. */
   multiHost: z.boolean(),
@@ -420,8 +420,8 @@ export const settingsHostsViewSchema = lazySchema(() => z.object({
   asOf: z.string().nullable(),
   line: z.string(),
 }));
-export const settingsHostsRpc = defineRpc({ name: "follow.settings-hosts", input: z.object({}), output: settingsHostsViewSchema });
-export const settingsUseHostRpc = defineRpc({ name: "follow.settings-use-host", input: z.strictObject({ host: z.string().trim().min(1).max(200) }), output: settingsHostsViewSchema });
+export const settingsHostsRpc = defineRpc({ name: "follow.settings-hosts", input: lazySchema(() => z.object({})), output: settingsHostsViewSchema });
+export const settingsUseHostRpc = defineRpc({ name: "follow.settings-use-host", input: lazySchema(() => z.strictObject({ host: z.string().trim().min(1).max(200) })), output: settingsHostsViewSchema });
 
 /** Whether a field's recipient takes pasted images (server/image-support.ts), asked once per target when the first image is added. */
 /**

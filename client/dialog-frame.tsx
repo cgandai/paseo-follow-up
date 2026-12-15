@@ -8,6 +8,7 @@ import { useReducedMotion } from "./motion";
 import { Layer } from "./layer";
 import { DockedPane } from "./docked-pane";
 import { dialogBodyMax } from "../shared/dialog-fit";
+import { STABLE_GUTTER } from "./scroll-gutter";
 
 /**
  * The body of every Follow-up dialog and sheet that ends in a row of actions (`a-focused-field-and-its-send-stay-in-view`,
@@ -37,7 +38,7 @@ export function DialogFrame({ compact, footer, pinOnPhone = false, edge, scope =
   // fixed height, so a short dialog stood at 85 % of the window with empty space under its actions (the dialog-fit
   // renders, 2026-11-29). Body and footer fit inside the card by `dialogBodyMax`, so the host's scroll never moves.
   return <Modal.Content contentContainerStyle={{ padding: 0, gap: 0 }}>{scope(<>
-    <ScrollView testID="dialog-body" style={{ maxHeight: max, flexGrow: 0 }} contentContainerStyle={contentContainerStyle}
+    <ScrollView testID="dialog-body" style={[STABLE_GUTTER, { maxHeight: max, flexGrow: 0 }]} contentContainerStyle={contentContainerStyle}
       onLayout={e => { const height = e.nativeEvent.layout.height; setBox(b => b.height === height ? b : { ...b, height }); }}
       onContentSizeChange={(_, content) => setBox(b => b.content === content ? b : { ...b, content })}>{children}</ScrollView>
     <View testID="dialog-footer" style={edge ? { borderTopWidth: 1, borderTopColor: cut ? edge : "transparent", paddingTop: 12 } : null}
@@ -72,7 +73,7 @@ export function WideDialog({ theme, title, icon, open, onClose, width, footer, c
             {state => <Icon name="X" size={16} color={state.pressed ? c.foreground : c.foregroundMuted} />}
           </Pressable>
         </View>
-        <ScrollView testID="dialog-body" style={{ flexShrink: 1, minHeight: 0 }} contentContainerStyle={contentContainerStyle}>{children}</ScrollView>
+        <ScrollView testID="dialog-body" style={[STABLE_GUTTER, { flexShrink: 1, minHeight: 0 }]} contentContainerStyle={contentContainerStyle}>{children}</ScrollView>
         <View testID="dialog-footer">{footer}</View>
       </View>
     </View>
