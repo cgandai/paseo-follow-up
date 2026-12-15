@@ -64,6 +64,11 @@ function WorkspacePrFacts({ workspace: w, pr, intent, theme, compact, browserRea
       {s?.state === "OPEN" && !s.failedChecks.length && !!s.otherFailedChecks?.length && <View style={{ alignSelf: "flex-start", marginLeft: compact ? -14 : -11 }}><RerunChecksButton workspaceId={w.id} pr={pr} theme={theme} compact={compact} /></View>}
       {s?.state === "OPEN" && checksState(s) === "running" && <Fact theme={theme} icon="LoaderCircle">Required checks are still running</Fact>}
       {s?.state === "OPEN" && checksState(s) === "not-started" && <Fact theme={theme} icon="CircleDashed">Required checks haven't started on this PR</Fact>}
+      {/* A required check cancelled with nothing newer (invariant 855): not failed, Rerun beside it. */}
+      {s?.state === "OPEN" && !s.failedChecks.length && !s.otherFailedChecks?.length && !!s.cancelledChecks?.length && <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <View style={{ flex: 1, minWidth: 0 }}><Fact theme={theme} icon="CircleSlash" color={c.statusWarning}>Required check{s.cancelledChecks.length === 1 ? "" : "s"} cancelled: {s.cancelledChecks.join(", ")}</Fact></View>
+        <View style={{ flexShrink: 0 }}><RerunChecksButton workspaceId={w.id} pr={pr} theme={theme} compact={compact} /></View>
+      </View>}
       {!!s?.threads.length && <Fact theme={theme} icon="MessageSquare" color={c.statusWarning}>{s.threads.length} unresolved review thread{s.threads.length === 1 ? "" : "s"}</Fact>}
       {s?.reviewDecision === "CHANGES_REQUESTED" && <Fact theme={theme} icon="MessageSquareWarning" color={c.statusWarning}>Changes requested</Fact>}
       {reviewers.length > 0 && <View accessibilityLabel={`Reviewers: ${reviewers.map(r => `${r.name} ${r.state}`).join(", ")}`} style={{ flexDirection: "row", gap: 9 }}>

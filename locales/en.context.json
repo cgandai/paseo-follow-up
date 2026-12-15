@@ -521,10 +521,6 @@
       "text": "Retry recovery",
       "context": "Primary button in the workspace Recovery block after a blocked or uncertain attempt; retries recovery."
     },
-    "app.recoveryActions.startingRecovery": {
-      "text": "Starting recovery…",
-      "context": "Disabled primary button in the workspace Recovery block while recovery is starting or being sent."
-    },
     "app.recoveryActions.runRecovery": {
       "text": "Run recovery",
       "context": "Primary button in the workspace Recovery block; starts recovery for the workspace."
@@ -993,9 +989,113 @@
       "text": "Couldn't read Follow-up: {{error}}",
       "context": "Error line in the pill's popover when Follow-up's data couldn't be read. {{error}} is the error's text."
     },
+    "app.dictation.dictate": {
+      "text": "Dictate",
+      "context": "Screen-reader label and tooltip on the mic button in a text box: starts dictating into that box."
+    },
+    "app.dictation.dictateKey": {
+      "text": "Dictate (V)",
+      "context": "The mic button's label where the V key also starts dictating (Catch up)."
+    },
+    "app.dictation.done": {
+      "text": "Done",
+      "context": "Button in the dictation bar under a box: stops recording and puts the transcribed words in the box."
+    },
+    "app.dictation.doneLabel": {
+      "text": "Done: stop and put the text in",
+      "context": "Screen-reader label on the mic button and on Done while recording."
+    },
+    "app.dictation.doneLabelKey": {
+      "text": "Done: stop and put the text in (V)",
+      "context": "Screen-reader label on the mic button while recording, where V also stops it (Catch up)."
+    },
+    "app.dictation.transcribingWhatYouSaid": {
+      "text": "Transcribing what you said",
+      "context": "Screen-reader label on the mic button while the recording is being turned into text."
+    },
+    "app.dictation.elsewhere": {
+      "text": "Dictating in another box",
+      "context": "Label on a mic button that can't start because another box is recording; one recording at a time."
+    },
+    "app.dictation.transcribing": {
+      "text": "Transcribing",
+      "context": "Screen-reader label on the spinner in the dictation bar while the words are being transcribed."
+    },
+    "app.dictation.cancel": {
+      "text": "Cancel dictation (Esc)",
+      "context": "Tooltip on × in the dictation bar while recording: drops the recording. Esc does the same."
+    },
+    "app.dictation.retry": {
+      "text": "Retry",
+      "context": "Button in the dictation bar after transcribing failed: transcribes the saved recording again."
+    },
+    "app.dictation.retryLabel": {
+      "text": "Retry transcribing your saved recording",
+      "context": "Screen-reader label on Retry in the dictation bar."
+    },
+    "app.dictation.download": {
+      "text": "Download",
+      "context": "Button in the dictation bar after transcribing failed: saves the recording as a .wav file."
+    },
+    "app.dictation.downloadLabel": {
+      "text": "Download the recording (.wav)",
+      "context": "Screen-reader label and tooltip on Download in the dictation bar."
+    },
+    "app.dictation.close": {
+      "text": "Close",
+      "context": "Tooltip on × that closes the dictation bar."
+    },
+    "app.dictation.closeFailed": {
+      "text": "Close (the recording stays in Settings → Dictation)",
+      "context": "Tooltip on × that closes the dictation bar after a failure: the recording is kept in the dictation plugin's Settings."
+    },
+    "app.dictation.startingMic": {
+      "text": "Starting the mic…",
+      "context": "Dictation bar while the microphone is opening."
+    },
+    "app.dictation.listening": {
+      "text": "Listening…",
+      "context": "Dictation bar while recording, before any words are transcribed."
+    },
+    "app.dictation.stillTranscribing": {
+      "text": "Still transcribing, your recording is saved",
+      "context": "Dictation bar after Done while the words are still being transcribed; the audio is already saved."
+    },
+    "app.dictation.stillTranscribingParts": {
+      "text": "Still transcribing, your recording is saved · {{parts}} parts left",
+      "context": "Same as above with how many parts of the recording are left. {{parts}} is 2 or more."
+    },
+    "app.dictation.saving": {
+      "text": "Saving your recording…",
+      "context": "Dictation bar after Done while the last audio is still being saved."
+    },
+    "app.dictation.failed": {
+      "text": "Couldn't transcribe. Your recording is saved.",
+      "context": "Dictation bar when transcribing failed; Retry and Download follow."
+    },
+    "app.dictation.didntStart": {
+      "text": "Dictation didn't start.",
+      "context": "Dictation bar when recording couldn't begin and no reason is known."
+    },
+    "app.dictation.engineFailed": {
+      "text": "The engine couldn't transcribe it.",
+      "context": "Dictation bar's reason when the dictation plugin's engine failed without saying why."
+    },
+    "app.dictation.errorSaved": {
+      "text": "{{error}} Your recording is saved.",
+      "context": "Dictation bar when finishing failed. {{error}} is the error's text."
+    },
+    "app.dictation.orphaned": {
+      "text": "Your dictation finished after its box closed. It's saved in Settings → Dictation.",
+      "context": "Toast when dictated words arrive after the box they were for closed."
+    },
     "common.retry": {
       "text": "Retry",
       "context": "Button. Reads or sends again what just failed (a pull request that couldn't be read, its description)."
+    },
+    "dispatch.actions.readingThePlan": {
+      "text": "Reading the plan",
+      "context": "Dispatch, the action row. Screen-reader label on the button-shaped placeholders while the plan for the picked work is still being read; the buttons replace them."
     },
     "home.assistant.onHost": {
       "text": "on {{host}}",
