@@ -91,7 +91,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Summary (internal id `about`), Rename title with AI | `server/about.ts`, `server/transcript.ts`, `shared/about.ts`, `server/rename.ts`, `shared/rename.ts` | [ai-roles](docs/ai-roles.md) |
 | Dispatch (New before 2.4): start work from an issue, PR, link or words | `shared/dispatch.ts`, `shared/issue-workspace.ts`, `shared/linear-issues.ts`, `shared/new-view.ts`, `server/dispatch.ts`, `server/linear-issues.ts`, `client/new.tsx`, `client/dispatch-toast.ts`, `client/action-row.tsx`, `client/new-entry.tsx`, `client/sidebar-rows.tsx`, `client/sidebar-mark.tsx`, `shared/sidebar-rows.ts`, `shared/new-name.ts`, `shared/new-settings.ts`, `client/new-settings.tsx`, `shared/workspace-name.ts` (how a workspace Follow-up opens is named, invariant 458) | [dispatch](docs/dispatch.md) |
 | Morning brief: the whole Linear queue (sweep, snapshot, changes since you last read it), the brief's Since block, the queue screen, raised issues in Needs you | `shared/linear-queue.ts`, `server/linear-queue.ts`, `shared/brief-since.ts`, `client/brief-since.tsx` | [morning-brief](docs/morning-brief.md) |
-| The day line: today's meetings on a line and the day's headline, which the daily message draws | `shared/daily-brief.ts` | [morning-brief](docs/morning-brief.md#the-day-line) |
+| The day line: today's meetings on a line, which the daily message draws | `shared/daily-brief.ts` | [morning-brief](docs/morning-brief.md#the-day-line) |
 | The daily message: the Overseer's page for today (title by date and content, Since yesterday, main tasks, action items, the day), its build once a workday and on Regenerate, the Overseer row's line and dot, its chat card (`daily_message`, `regenerate_day`); its sources, the header row of what the Assistant reads now and every item's evidence (invariant 450) | `shared/daily-message.ts`, `server/daily-message.ts`, `client/daily-message.tsx`, `shared/source-display.ts`, `client/source-strip.tsx` | [morning-brief](docs/morning-brief.md#the-daily-message) |
 | The Overseer panel: one component for Home's detail pane, the sidebar's Overseer row (full width) and phones; today's message, What's moving, the conversation | `shared/overseer-panel.ts`, `client/overseer-panel.tsx` | [morning-brief](docs/morning-brief.md#the-overseer-panel) |
 | Settings → Sources (was Compass, before that Morning brief): this week's plan (from Compass, a link, off; the one-time import and the move into Compass), the queue's settings and the brief's When | `shared/morning-brief.ts`, `server/morning-brief.ts`, `client/morning-brief-settings.tsx` | [morning-brief](docs/morning-brief.md#settings) |
@@ -107,7 +107,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Outside runs: another plugin's run (Progress first) read-only, its asks and stuck items, answers to it, the run line and bookkeeping turns; the pill rule, the notice and Settings words | `shared/outside-run.ts`, `shared/progress-run.mjs`, `server/outside-runs/index.ts`, `server/outside-runs/progress.ts`, `server/outside-runs/turn-print.ts`, `server/outside-answers.ts`, `scripts/scale-progress.mjs` | [outside-runs](docs/outside-runs.md), [progress](docs/progress.md) (the developer's page) |
 | Agent tools and agent parity; agent requests to install or start outside code (Approve/Decline in Needs you) | `server/mcp.mjs`, `server/rpc-bridge.ts`, `server/approvals.ts`, `shared/approvals.ts`, `server/native-tools.ts`, `server/session-mcp.ts`, `server/agent-mcp.ts`, `server/mcp-registrations.ts`, `server/scopes.ts`, `server/agent-actions.ts`, `server/agent-parity.ts`, `shared/plan-change.ts`, `shared/actor.ts`, `shared/chat.ts` | [rpcs-and-tools](docs/rpcs-and-tools.md) |
 | Provider hooks, static text in the system prompt, what each provider gets, turn-end checks without a hook, another plugin's ask; what Follow-up says to agents and the one turn-end decision; whether Codex runs the hooks | `server/agent-hooks.ts`, `server/codex-hooks.ts`, `server/agent-hook.mjs`, `server/session-prompt.ts`, `shared/provider-support.ts`, `server/session-capabilities.ts`, `server/turn-end.ts`, `shared/ask-shape.ts`, `shared/agent-text.mjs`, `shared/turn-checks.mjs`, `scripts/inline.mjs` | [hooks](docs/hooks.md) |
-| Wait for checks (one message when a PR's checks finish; the polling nudge) | `shared/check-watch.ts`, `server/check-watches.ts`, `server/wait-for-checks.ts` | [wait-for-checks](docs/wait-for-checks.md) |
+| Wait for checks (one message when a PR's checks finish; the polling nudge); only the newest run of each check counts (invariant 497) | `shared/check-watch.ts`, `server/check-watches.ts`, `server/wait-for-checks.ts`, `shared/latest-checks.ts` | [wait-for-checks](docs/wait-for-checks.md) |
 | Wait for background jobs | `server/wait.ts`, `server/host-features.ts`, `server/wait-jobs.ts`, `server/wait-runner.sh`, `shared/wait.ts` | [wait](docs/wait.md) |
 | Feature switches: one switch per big feature (the registry, the worker's gates, the screens' hooks and the header switch) | `shared/features.mjs`, `shared/features.d.mts`, `server/features.ts`, `client/features.tsx` | [settings](docs/settings.md#feature-switches) |
 | Onboarding, release notes and What's new, display settings, trust bypass | `server/onboarding.ts`, `shared/sidebar-setup.ts`, `shared/sidebar-hosts.ts`, `shared/settings-hosts.ts`, `client/settings-host.tsx`, `server/release-notes.ts`, `server/trust-bypass.ts`, `shared/onboarding.ts`, `shared/setup-popup.ts`, `shared/changelog.ts`, `shared/version.ts`, `shared/display.ts`, `client/display-store.ts`, `shared/header-press.ts`, `shared/settings-nav.ts`, `shared/settings-search.mjs`, `shared/settings-index.mjs` (generated), `client/settings-search.tsx`, `client/settings-reveal.ts` | [settings](docs/settings.md), [search](docs/settings.md#search) |
@@ -118,7 +118,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Follow-up activity: the page that absorbs the usage page and the log (headline, Right now, jobs, what it did, what it cost), the job register, Home's Activity button and the links into it, `activity` and `retry_job` | `shared/activity-page.ts`, `server/job-runs.ts`, `client/activity.tsx`, `client/activity-link.tsx` | [usage](docs/usage.md#activity) |
 | The workspace view (Home's pane, side panel, tab), its agent card and section hints; the reply box's `/` list; the new view (index and reader, beta) | `client/view-r.tsx`, `client/view-r-header.tsx`, `shared/view-r.ts`, `shared/overview-board.ts`, `shared/overview-waits.ts`, `client/send-hold.ts`, `shared/question-layout.ts`, `client/option-list.tsx`, `shared/option-rows.ts`, `client/panel.tsx`, `client/card-boundary.tsx`, `client/agent-card.tsx`, `client/agent-live.tsx`, `client/reply-box.tsx`, `client/hint.tsx`, `client/tab-showing.ts`, `shared/tab-showing.ts`, `shared/workspace-layout.ts`, `client/large.tsx`, `client/slash-commands.tsx`, `client/float-over.ts`, `shared/agent-commands.ts`, `server/agent-commands.ts` | [client](docs/client.md#the-workspace-view) |
 | The Chat section's body (steady height, read-back, Show more) and the reply box's draft (shared with the agent's composer) and growing height | `shared/turn-clamp.ts`, `client/composers.ts`, `shared/composer-text.ts`, `client/draft-text.ts`, `client/reply-draft.ts`, `shared/reply-draft.ts`, `client/grow.ts`, `shared/grow.ts` | [client](docs/client.md#chat-section), [client](docs/client.md#the-reply-draft) |
-| UI | `index.client.tsx`, `client/`, `client/fleet.ts` (one list over every host, invariant 356), `client/fleet-view.tsx` (the gate every list and count reads through, invariant 401), `shared/own-version.ts` (this copy's version, for the handoff), `client/question-title.tsx`, `shared/question-title.ts`, `client/kept.ts`, `client/last-known.ts`, `shared/last-known.ts`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/one-shot.ts`, `shared/one-shot.ts` (one-shot route requests, invariant 452), `client/dialog-frame.tsx`, `shared/dialog-fit.ts`, `client/field.tsx`, `client/type-scale.tsx` (Paseo's Interface size, invariant 479), `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `client/display-split.tsx`, `shared/split.ts`, `client/layout-notice.tsx`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/anywhere-actions.ts`, `client/key-badge.tsx`, `client/search-focus.ts`, `shared/search-focus.ts`, `client/layout-capture.ts`, `shared/send-shortcut.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts`, `shared/markdown.ts`, `client/text-image.tsx`, `client/full-window.tsx`, `client/layer.tsx`, `shared/line-hover.ts`, `client/line-hover.tsx`, `client/hover-within.ts`, `shared/hover-within.ts`, `client/current-row.tsx`, `shared/current-row.ts`, `client/project-icon.tsx` (Paseo's project icon, invariant 480) | [client](docs/client.md), [images in agent text](docs/client.md#images-in-agent-text) |
+| UI | `index.client.tsx`, `client/`, `client/fleet.ts` (one list over every host, invariant 356), `client/fleet-view.tsx` (the gate every list and count reads through, invariant 401), `shared/own-version.ts` (this copy's version, for the handoff), `client/question-title.tsx`, `shared/question-title.ts`, `client/kept.ts`, `client/view-choice.ts` and `shared/view-choices.ts` (view choices kept per developer, invariant 500), `client/last-known.ts`, `shared/last-known.ts`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/one-shot.ts`, `shared/one-shot.ts` (one-shot route requests, invariant 452), `client/dialog-frame.tsx`, `shared/dialog-fit.ts`, `client/field.tsx`, `client/type-scale.tsx` (Paseo's Interface size, invariant 479), `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `client/display-split.tsx`, `shared/split.ts`, `client/layout-notice.tsx`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/anywhere-actions.ts`, `client/key-badge.tsx`, `client/search-focus.ts`, `shared/search-focus.ts`, `client/layout-capture.ts`, `shared/send-shortcut.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts`, `shared/markdown.ts`, `client/text-image.tsx`, `client/full-window.tsx`, `client/layer.tsx`, `shared/line-hover.ts`, `client/line-hover.tsx`, `client/hover-within.ts`, `shared/hover-within.ts`, `client/current-row.tsx`, `shared/current-row.ts`, `client/project-icon.tsx` (Paseo's project icon, invariant 480) | [client](docs/client.md), [images in agent text](docs/client.md#images-in-agent-text) |
 | Chat card for agents and workspaces an agent creates | `shared/created.ts`, `server/created-items.ts`, `client/created.tsx` | [client](docs/client.md#created-agent-and-workspace-cards) |
 | Chat cards for Follow-up's moments (a card shown, a question asked, a question asked in chat) and the frame every chat card shares | `shared/moments.ts`, `client/moments.tsx`, `client/timeline-card.tsx`, `client/view-at.ts` | [client](docs/client.md#follow-up-s-moments-in-the-chat) |
 | Pasted images in every field whose words reach an agent (caps, the store, who takes them, the one component) | `shared/images.ts`, `server/image-store.ts`, `server/image-support.ts`, `client/image-attach.tsx`, `client/unsent-images.ts` | [client](docs/client.md#pasted-images), [rpcs-and-tools](docs/rpcs-and-tools.md#pasted-images) |
@@ -2654,9 +2654,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
 197. **The brief is one model** (`the-brief-is-one-model`). Since 2.8.0 no screen draws the brief and nothing answers
    `follow.daily-brief`: the Overseer panel (invariant 338) and its daily message (invariant 323) replaced Home's brief
    pane, and `daily_brief` is an alias of `daily_message` (`follow.daily-message`). What stays is the day line
-   (`dayLine`, `dayHeadline`, `shared/daily-brief.ts`), which the message draws: pure, over the meetings the ranker's
-   morning read already fetched and kept in `ranker.json` (`calendar`, today's only), so it reads no calendar of its own
-   and has no timer (the-brief-has-one-timer). No calendar read today means no day line, never an empty one.
+   (`dayLine`, `shared/daily-brief.ts`), which the message draws with no headline of its own (the message's headline is
+   its one title, invariant 339): pure, over the meetings the ranker's morning read already fetched and kept in
+   `ranker.json` (`calendar`, today's only), so it reads no calendar of its own and has no timer (the-brief-has-one-timer). No calendar read today means no day line, never an empty one.
    2026-12-01, the developer: "Better daily brief, with what I need to do today ... more like the daily brief schedule
    I had, connected well to all the other related follow-up features". Guarded by `tests/daily-brief.test.ts`.
 
@@ -2861,7 +2861,10 @@ These are product rules. Each has tests, and breaking one is a bug even when the
 213. **A client restart never blanks Follow-up** (`a-client-restart-never-blanks-follow-up`). Paseo stops and starts a
    plugin's client on a plugin reload, and on Paseo 0.19.0 to 0.20.2's web app on every popstate navigation (browser
    Back, Workspace Switcher's fallback when the row isn't in Paseo's sidebar). From 0.20.3 a popstate keeps the client
-   running (getpaseo/paseo#11916, #12521), and the harness holds it to that: no stop, no blank frame. The new client's stores (the tracked list,
+   running (getpaseo/paseo#11916, #12521), and the harness holds it to that: no stop, no blank frame. From 0.21.0 a
+   client lives as long as its host id, so a connection failover or swap (relay to direct, a reconnect) keeps it running
+   too (getpaseo/paseo#12827); before 0.21 it restarted the client. A plugin reload still restarts it on every version,
+   so the last-known draw stays. The new client's stores (the tracked list,
    Needs you, Home's feed values, the Display document, Paseo's workspace list that registers the header buttons) draw
    what the last client kept on their first frame, and the feeds' first events replace it. Kept in sessionStorage
    (`client/last-known.ts`; record, bounds and checks in `shared/last-known.ts`): written when the client stops (first,
@@ -5509,6 +5512,14 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    tracked PR's failing optional check (`optionalChecks` on the row, invariant 222), the same button as the sheet's
    (`AddCheckToRepairs`). 2026-12-15, the follow-up to #803: GitLab merge requests retry their head pipeline. Guarded
    by `tests/rerun-checks.test.ts` and `tests/gitlab-writes.test.ts`.
+477. **A subscription ends once** (`a-subscription-ends-once`). Every server feed (the workspaces, Needs you, Home,
+   Display and PR stats feeds) is served through one helper, `subscription` in `server/subscription.ts`: a synchronous
+   handler that returns its cleanup, which Paseo 0.21 calls when the subscriber leaves (getpaseo/paseo#12585), and
+   that also runs on the context's `signal` abort, which is all an older host does (it ignores the return value). The
+   first of the two ends the subscription and the other does nothing; a subscriber gone before the handler runs starts
+   nothing. A feed's `serve` returns that cleanup and never listens on a signal itself. Never an `async` handler: one
+   that resolves to `undefined` closes the subscription at once, on every host. 2026-12-15, the Paseo 0.21 review
+   (item 9). Guarded by `tests/subscription.test.ts` and `tests/feeds.test.ts`.
 
 479. **Text follows Paseo's sizes** (`text-follows-paseo-sizes`). Follow-up's written font sizes follow Paseo's
    Settings → Appearance → Interface size through one type scale (`client/type-scale.tsx`): the ratio is Paseo 0.21's
@@ -5555,6 +5566,14 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    the hook on a changed one. 2026-12-15 (the Paseo 0.21 review, items 3 and 8): the ACP list was a guess per id, and
    a provider's tool policy (#12531) could silently hide `needs_you` from an agent told to call it. Guarded by
    `tests/open-capabilities.test.ts` (each 0.21 path, and the older host's fallback).
+487. **An alpha over a host colour scales its opacity** (`dark-mode-dividers-use-the-host-border`). `withAlpha`
+   (`client/theme.ts`) multiplies a colour's own alpha (`alphaOf`: rgba/hsla's fourth value, `#rgba`, `#rrggbbaa`) and
+   never replaces it, so a divider drawn from the host's `border` keeps the host's weight. The Pull requests page's rows
+   draw their divider at `c.border` as is, like Paseo's own lists. Dividers and borders take the host token, never a
+   literal white line (the image lightboxes, on their own black scrim, are the exception). 2026-12-15, the developer:
+   the white divider lines between PRs in dark mode "are a little too prominent": Paseo 0.21 derives `border` as the
+   foreground at ~7% (`rgba(255, 255, 255, 0.07)`), and `withAlpha(c.border, 0.7)` drew it at 70% white (70% black in
+   light), on the PR rows and 14 other dividers. Guarded by `tests/translucent-border.test.ts`.
 488. **A stack folds its merged PRs** (`a-stack-folds-its-merged-prs`). A PR's Stack section on the Pull requests page
    (the pane, the side pane, phones) draws each run of at least `RAIL_FOLD_MIN` merged PRs as one quiet row where the
    run sits, "N merged" with the stacked glyph, between the open PRs and the trunk (`railItems`,
@@ -5577,6 +5596,28 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    waits 30 s (`GRAPHITE_TIMEOUT_MS`), not the status read's 8. 2026-12-15, the developer: right after the page
    loaded, the worker's cached list re-sorted when the fresh search landed and a Merge click merged the wrong PR, whose
    row then read "Merge failed: Graphite did not confirm the request". Guarded by `tests/steady-rows.test.ts`.
+500. **A view choice is kept** (`view-choices-are-kept`). A view choice the developer makes on Follow-up's pages (the
+   Pull requests page's repository and List / Stats tab, PR stats' period and sort, Follow-up activity's period) is saved
+   per developer on the host, in Display `view_choices` (`shared/view-choices.ts`), and survives a reload, an update and
+   another device; a link's params apply to that visit only and never overwrite it, and a saved repository with no open
+   PRs reads as all repositories. Every such control goes through one hook, `useViewChoice` (`client/view-choice.ts`),
+   never `useState` or `useKept`, and an agent reads and sets them with display_settings and set_display (planned).
+   2026-12-15, the developer: "save my preferences in the PRs page, sorting options, repo, stuff like that ... I'm
+   changing it to the same stuff over and over": the repository was kept in memory only, and the periods and the sort
+   reset on every open. Guarded by `tests/view-choices.test.ts`.
+
+497. **Only the newest run of each check on a head decides it** (`superseded-runs-never-decide`). A superseded run,
+   or one a newer run cancelled, never shows as failed and never ends a wait. GitHub keeps every run on a commit: a PR
+   opened with `gh pr create --label X` gets a run from `opened` and one from `labeled`, and a re-run or another push
+   event adds more, each reporting its checks under the same names. Every reader of a head's checks (`parsePr` for
+   `wait_for_checks`, rows, cards and repairs; the Pull requests page's rows and facts; Rerun failed checks; GitLab's
+   `checksOf`) keeps one entry per check first, the newest by id, then start time (a queued run beats a finished
+   one), then list order (`latestChecks`, `shared/latest-checks.ts`); a commit status and a check run never replace
+   each other. The probe's check counts still include old runs: they only decide whether to read in full. Follow-up's
+   own CI cancels a PR's older run (`concurrency` in `.github/workflows/ci.yml`, pull requests only; push runs on
+   main and `release/**` are never cancelled). 2026-12-15: six PRs opened with a label each had a failed release-note
+   check from the unlabeled run, and `wait_for_checks` reported "1 check failed: verify" while the real run was still
+   queued. Guarded by `tests/superseded-runs.test.ts`.
 
 ## Bugs
 
