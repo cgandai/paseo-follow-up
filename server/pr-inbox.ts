@@ -1,3 +1,4 @@
+import { latestChecks } from "../shared/latest-checks";
 import { readFile } from "node:fs/promises";
 import type { RerunTarget } from "./pr-actions";
 import { withGithub } from "./github-usage";
@@ -68,7 +69,7 @@ const PR_FIELDS = `
   repository { nameWithOwner viewerPermission }
   reviewDecision mergeStateStatus mergeable isInMergeQueue autoMergeRequest { enabledAt }
   commits(last: 1) { nodes { commit { committedDate statusCheckRollup { contexts(first: 50) { nodes {
-    __typename ... on CheckRun { name status conclusion } ... on StatusContext { context state } } } } } } }
+    __typename ... on CheckRun { name status conclusion databaseId startedAt } ... on StatusContext { context state } } } } } } }
   reviewRequests(first: 20) { nodes { requestedReviewer { __typename ... on User { login name } ... on Team { combinedSlug } ... on Bot { login } } } }
   latestReviews(first: 20) { nodes { state submittedAt commit { oid } author { __typename login ... on User { name } } } }
   reviewThreads(first: 50) { totalCount nodes { isResolved first: comments(first: 1) { nodes { author { login } } } comments(last: 1) { nodes { author { login } } } } }
@@ -128,7 +129,7 @@ export const CHECKS_PAGE = 100;
 const FACT_FIELDS = `assignees(first: 10) { nodes { login name } }
   closingIssuesReferences(first: ${PR_ISSUES_MAX}) { nodes { number title url state repository { nameWithOwner } } }
   commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: ${CHECKS_PAGE}) { totalCount nodes {
-    __typename ... on CheckRun { name status conclusion detailsUrl } ... on StatusContext { context state targetUrl } } } } } } }`;
+    __typename ... on CheckRun { name status conclusion detailsUrl databaseId startedAt } ... on StatusContext { context state targetUrl } } } } } } }`;
 
 /** The facts the pane's read carries (invariant 376), in the shapes PrDetail keeps. */
 export function factsOf(pr: Node): Pick<PrDetail, "assignees" | "checks" | "checksTotal"> & { closing: PrIssueLink[] } {
@@ -138,14 +139,17 @@ export function factsOf(pr: Node): Pick<PrDetail, "assignees" | "checks" | "chec
     status: i.state === "CLOSED" ? "Closed" : "Open", tone: i.state === "CLOSED" ? "done" as const : "active" as const,
   }));
   const rollup = pr.commits?.nodes?.[0]?.commit?.statusCheckRollup?.contexts;
-  const checks: PrCheck[] = (rollup?.nodes ?? []).map((c: Node) => {
+  // The newest run of each check only (invariant 497); the total drops the superseded runs too.
+  const nodes = latestChecks<Node>(rollup?.nodes ?? []);
+  const dropped = (rollup?.nodes?.length ?? 0) - nodes.length;
+  const checks: PrCheck[] = nodes.map((c: Node) => {
     const state = c.__typename === "StatusContext" ? c.state : c.status !== "COMPLETED" ? "PENDING" : c.conclusion;
     const kind: PrCheck["state"] = state === "PENDING" || state === "EXPECTED" || state === "QUEUED" || state === "IN_PROGRESS" || state === "WAITING" || state === "REQUESTED" ? "running"
       : FAILED.has(state) ? "failed" : state === "SKIPPED" || state === "NEUTRAL" ? "skipped" : "passed";
     const url = c.detailsUrl ?? c.targetUrl;
     return { name: String(c.name ?? c.context ?? "check"), state: kind, url: typeof url === "string" && /^https:\/\//.test(url) ? url : null };
   });
-  return { assignees, closing, checks, checksTotal: Number(rollup?.totalCount) || checks.length };
+  return { assignees, closing, checks, checksTotal: Math.max(checks.length, (Number(rollup?.totalCount) || 0) - dropped) };
 }
 
 /** The search: open PRs and merged ones since `since` (ids only, invariant 400), the review-requested keys and each custom section's keys. */
@@ -180,7 +184,7 @@ export function parsePrNode(n: Node, logins: readonly string[], requested: Reado
   const key = keyOf(n); if (!key) return null;
   const me = (login: unknown) => typeof login === "string" && logins.some(l => l.toLowerCase() === login.toLowerCase());
   const commit = n.commits?.nodes?.[0]?.commit;
-  const contexts: Node[] = commit?.statusCheckRollup?.contexts?.nodes ?? [];
+  const contexts: Node[] = latestChecks<Node>(commit?.statusCheckRollup?.contexts?.nodes ?? []);
   let passed = 0, failed = 0, running = 0; const failedNames: string[] = [];
   for (const c of contexts) {
     const state = c.__typename === "StatusContext" ? c.state : c.status !== "COMPLETED" ? "PENDING" : c.conclusion;
