@@ -169,7 +169,7 @@ export function buildSettingsIndex(root = ROOT) {
       }
       return [...new Set(out)];
     }
-    if (ts.isCallExpression(expr) && ts.isIdentifier(expr.expression) && expr.expression.text === "t" && expr.arguments[0] && ts.isStringLiteralLike(expr.arguments[0])) {
+    if (ts.isCallExpression(expr) && ts.isIdentifier(expr.expression) && (expr.expression.text === "t" || expr.expression.text === "tr") && expr.arguments[0] && ts.isStringLiteralLike(expr.arguments[0])) {
       const v = enText(expr.arguments[0].text);
       return v ? [v] : null;
     }
