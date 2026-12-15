@@ -14,6 +14,7 @@ Everything lives in `$PASEO_HOME/plugin-data/follow-up/`.
 | `worker.lock` | `server/store.ts` | Makes one worker the only writer. |
 | `state.before-*.json.bak` | `index.server.ts` | One-time backups made before each migration. Never overwritten. |
 | `archive/` | `server/batch-archive.ts` | Never-sent cancelled batches pruned from `state.json`. |
+| `provider-capabilities.json` | `server/session-capabilities.ts` | What the last session on each provider said it takes on Paseo 0.21+: whether it applies a system prompt, and which Follow-up tools Paseo's tool policy blocks there (invariant 484). |
 | `history-cache.json` | `server/history-cache.ts` | Discovery's distilled per-agent history (goal, PR candidates, cursor). Never raw timeline items. |
 | `scopes.json` | `server/scopes.ts` | Each agent's role (main, contributor, recovery) and PR workflow, for the hook and the bridge, and its workspace's outside run (`run`: the run file, open or not, this agent's open asks, ids open in both; [outside-runs.md](outside-runs.md)). Written on change. |
 | `background-agents.json` | `server/background-agents.ts` | Paseo 0.16 background agents (other plugins' helpers) Follow-up has seen, newest 2,000, so the hook skips them. Written when one is found. |

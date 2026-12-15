@@ -1,3 +1,1 @@
-- With Follow-up on two hosts or more, your settings are the same on every host. Change one anywhere, in Settings or by asking an agent, and the other hosts take it the next time the app sees them. There's no Sync button to remember.
-- Settings that belong to a machine, like sign-ins, providers or where reports go, stay with their host. A repository's settings follow the repository, so the same repository on two hosts has one set of choices.
-- If two hosts already had different settings, Settings and Home show one card listing what differs. Pick the host whose settings to keep, and nothing is copied until you do.
+- With Follow-up on two hosts or more, your settings are the same on every host: change one anywhere and the others follow. If two hosts were set up differently, one card asks which host's settings to keep.
