@@ -1,5 +1,5 @@
 /**
- * One subscription handler shape for every Follow-up feed (a-subscription-ends-once, invariant 473).
+ * One subscription handler shape for every Follow-up feed (a-subscription-ends-once, invariant 477).
  *
  * Paseo 0.21 (getpaseo/paseo#12585) lets a handler return its cleanup and calls it once when the subscriber leaves.
  * Older hosts ignore the return value, so the same cleanup also runs on `signal`'s abort; whichever comes first wins
