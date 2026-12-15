@@ -2861,7 +2861,10 @@ These are product rules. Each has tests, and breaking one is a bug even when the
 213. **A client restart never blanks Follow-up** (`a-client-restart-never-blanks-follow-up`). Paseo stops and starts a
    plugin's client on a plugin reload, and on Paseo 0.19.0 to 0.20.2's web app on every popstate navigation (browser
    Back, Workspace Switcher's fallback when the row isn't in Paseo's sidebar). From 0.20.3 a popstate keeps the client
-   running (getpaseo/paseo#11916, #12521), and the harness holds it to that: no stop, no blank frame. The new client's stores (the tracked list,
+   running (getpaseo/paseo#11916, #12521), and the harness holds it to that: no stop, no blank frame. From 0.21.0 a
+   client lives as long as its host id, so a connection failover or swap (relay to direct, a reconnect) keeps it running
+   too (getpaseo/paseo#12827); before 0.21 it restarted the client. A plugin reload still restarts it on every version,
+   so the last-known draw stays. The new client's stores (the tracked list,
    Needs you, Home's feed values, the Display document, Paseo's workspace list that registers the header buttons) draw
    what the last client kept on their first frame, and the feeds' first events replace it. Kept in sessionStorage
    (`client/last-known.ts`; record, bounds and checks in `shared/last-known.ts`): written when the client stops (first,
@@ -5504,6 +5507,14 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    tracked PR's failing optional check (`optionalChecks` on the row, invariant 222), the same button as the sheet's
    (`AddCheckToRepairs`). 2026-12-15, the follow-up to #803: GitLab merge requests retry their head pipeline. Guarded
    by `tests/rerun-checks.test.ts` and `tests/gitlab-writes.test.ts`.
+477. **A subscription ends once** (`a-subscription-ends-once`). Every server feed (the workspaces, Needs you, Home,
+   Display and PR stats feeds) is served through one helper, `subscription` in `server/subscription.ts`: a synchronous
+   handler that returns its cleanup, which Paseo 0.21 calls when the subscriber leaves (getpaseo/paseo#12585), and
+   that also runs on the context's `signal` abort, which is all an older host does (it ignores the return value). The
+   first of the two ends the subscription and the other does nothing; a subscriber gone before the handler runs starts
+   nothing. A feed's `serve` returns that cleanup and never listens on a signal itself. Never an `async` handler: one
+   that resolves to `undefined` closes the subscription at once, on every host. 2026-12-15, the Paseo 0.21 review
+   (item 9). Guarded by `tests/subscription.test.ts` and `tests/feeds.test.ts`.
 
 479. **Text follows Paseo's sizes** (`text-follows-paseo-sizes`). Follow-up's written font sizes follow Paseo's
    Settings → Appearance → Interface size through one type scale (`client/type-scale.tsx`): the ratio is Paseo 0.21's

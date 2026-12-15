@@ -48,7 +48,7 @@ function seed(): Promise<State> {
 }
 const withWorkspace = (s: State, id: string, change: (w: Workspace) => Workspace): State => ({ ...s, workspaces: s.workspaces.map(w => w.id === id ? Object.freeze(change(structuredClone(w))) : w) });
 const retitleTask = (w: Workspace, title: string): Workspace => { const [o, ...rest] = w.obligations; return { ...w, obligations: [{ ...o!, title }, ...rest], updatedAt: new Date(Date.parse(w.updatedAt) + 60_000).toISOString() }; };
-const sub = () => { const c = new AbortController(); const got: WorkspacesEvent[] = []; return { signal: c.signal, got, push: async (e: WorkspacesEvent) => { got.push(e); } }; };
+const sub = () => { const got: WorkspacesEvent[] = []; return { got, push: async (e: WorkspacesEvent) => { got.push(e); } }; };
 const tick = () => new Promise(r => setImmediate(r));
 /** What a client holds after an event: the entry as the host parses it from the wire, with its stamps filled back in. */
 const wire = (e: ListEntry) => listEntrySchema.parse(JSON.parse(JSON.stringify(e)));
@@ -57,7 +57,7 @@ test("a-change-sends-only-what-changed: one task changed in the big workspace pu
   let state = await seed();
   const feed = new WorkspacesFeed(new ListCache(), async () => state, () => null);
   const a = sub();
-  feed.serve(undefined, a.push, a.signal, { patch: true }); await tick();
+  feed.serve(undefined, a.push, { patch: true }); await tick();
   const first = a.got[0]!;
   assert.equal(first.full, true);
   const big = first.workspaces.find(w => w.id === "ws-0")!;
