@@ -267,3 +267,18 @@ test("a pick's note stays open while its mic records, after the caret has left i
   assert.ok(c.labelled(/^Done: stop and put the text in$/), "and its mic (Done) stays in the field");
   await c.unmount();
 });
+
+// the-bar-lines-up-with-its-field (invariant 482): Dispatch's task is a borderless field in a box of its own, and its
+// bar ran edge to edge into the box's rounded corners while the words sat 14 px in (2026-12-15, Dispatch renders).
+test("the bar keeps a borderless field's side padding, and spans a field that is its own box", async () => {
+  const { DictatedField, sideInset } = await import("../client/dictation");
+  assert.equal(sideInset({ paddingHorizontal: 14, paddingTop: 12 }), 14, "Dispatch's task: borderless, 14 px in");
+  assert.equal(sideInset({ borderWidth: 1, paddingHorizontal: 10 }), 0, "a bordered field is the box: the bar spans it");
+  assert.equal(sideInset([{ padding: 10 }, { paddingLeft: 12 }]), 12);
+  const c = await mount(createElement(DictatedField, { theme, compact: true, value: "", onChangeText: () => undefined, accessibilityLabel: "Task", multiline: true, style: { paddingHorizontal: 14, paddingTop: 12 } }));
+  await c.press(/^Dictate$/);
+  const barBox = c.root().findAll(n => typeof n.props.onLayout === "function" && n.props.style?.flexShrink === 0)[0];
+  assert.ok(barBox, "the bar is up");
+  assert.equal(barBox.props.style.marginHorizontal, 14, "it lines up with the words");
+  await c.unmount();
+});

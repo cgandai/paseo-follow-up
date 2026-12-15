@@ -108,9 +108,10 @@ const grows = (wrap?: ViewStyle) => !!wrap && ("flex" in wrap || "flexGrow" in w
  * room to leave for the mic, or null on a Paseo without usePaseoDictation, which renders the field alone, unchanged.
  * One component, so any answer field (Catch up today; Home and the panel later) takes the same mic.
  */
-export function DictationField({ theme, compact, field, onText, disabled = false, keyHint = false, hideMic = false, wrap }: {
+export function DictationField({ theme, compact, field, onText, disabled = false, keyHint = false, hideMic = false, wrap, barInset = 0 }: {
   theme: Theme; compact: boolean; field: (pad: FieldPad, open: boolean) => ReactNode; onText: (text: string) => void; disabled?: boolean;
   /** The field's place in its parent (flex, width, margins), worn by the column that holds the field, its mic and its bar. */ wrap?: ViewStyle;
+  /** A borderless field inside a box of its own (Dispatch's task): the bar keeps the field's side padding, so it lines up with the words, never the box's edge. */ barInset?: number;
   /** Desktop Catch up: the button and its line name the key (V). */ keyHint?: boolean;
   /**
    * No mic for now (a pick's note while it's one quiet line), drawn in the same tree so the field keeps its caret. While
@@ -121,8 +122,8 @@ export function DictationField({ theme, compact, field, onText, disabled = false
   const engine = useEngine();
   const use = hostDictation();
   // The local engine first: one model on the host, every recording saved before it's transcribed (invariant 482).
-  if (engine) return <EngineMic theme={theme} compact={compact} field={field} onText={onText} disabled={disabled} keyHint={keyHint} hideMic={hideMic} wrap={wrap} />;
-  return use ? <Mic use={use} theme={theme} compact={compact} field={field} onText={onText} disabled={disabled} keyHint={keyHint} hideMic={hideMic} wrap={wrap} />
+  if (engine) return <EngineMic theme={theme} compact={compact} field={field} onText={onText} disabled={disabled} keyHint={keyHint} hideMic={hideMic} wrap={wrap} barInset={barInset} />;
+  return use ? <Mic use={use} theme={theme} compact={compact} field={field} onText={onText} disabled={disabled} keyHint={keyHint} hideMic={hideMic} wrap={wrap} barInset={barInset} />
     : wrap ? <View style={wrap}>{field(null, false)}</View> : <>{field(null, false)}</>;
 }
 
@@ -194,8 +195,8 @@ function useEngineBox(onText: (text: string) => void, keyHint: boolean, compact:
  * and Done to stop and put the text in. Slow is "Still transcribing, your recording is saved"; a failure keeps the
  * recording with Retry and Download. Leaving the box mid-recording stops it, never drops it.
  */
-function EngineMic({ theme, compact, field, onText, disabled, keyHint, hideMic, wrap }: {
-  theme: Theme; compact: boolean; field: (pad: FieldPad, open: boolean) => ReactNode; onText: (text: string) => void; disabled: boolean; keyHint: boolean; hideMic: boolean; wrap?: ViewStyle;
+function EngineMic({ theme, compact, field, onText, disabled, keyHint, hideMic, wrap, barInset }: {
+  theme: Theme; compact: boolean; field: (pad: FieldPad, open: boolean) => ReactNode; onText: (text: string) => void; disabled: boolean; keyHint: boolean; hideMic: boolean; wrap?: ViewStyle; barInset: number;
 }) {
   const box = useEngineBox(onText, keyHint, compact);
   const size = compact ? MIC.phone : MIC.desktop;
@@ -208,7 +209,7 @@ function EngineMic({ theme, compact, field, onText, disabled, keyHint, hideMic, 
       {field(show ? { paddingRight: size + 12, ...(compact ? { minHeight: size + 12 } : {}) } : null, barUp)}
       {show && <View style={{ position: "absolute", right: 6, bottom: 6 }}><MicButton theme={theme} compact={compact} label={box.label} state={box.state} disabled={disabled || box.state === "busy" || box.state === "off"} onPress={box.press} /></View>}
     </View>
-    {barUp && <View onLayout={min.onBarLayout} style={{ flexShrink: 0 }}><EngineBar view={box.view} theme={theme} compact={compact} session={box.session} /></View>}
+    {barUp && <View onLayout={min.onBarLayout} style={{ flexShrink: 0, marginHorizontal: barInset }}><EngineBar view={box.view} theme={theme} compact={compact} session={box.session} /></View>}
   </View>;
 }
 
@@ -265,8 +266,8 @@ function EngineBar({ view, theme, compact, session }: { view: EngineView; theme:
   </View>;
 }
 
-function Mic({ use, theme, compact, field, onText, disabled, keyHint, hideMic, wrap }: {
-  use: UseHostDictation; theme: Theme; compact: boolean; field: (pad: FieldPad, open: boolean) => ReactNode; onText: (text: string) => void; disabled: boolean; keyHint: boolean; hideMic: boolean; wrap?: ViewStyle;
+function Mic({ use, theme, compact, field, onText, disabled, keyHint, hideMic, wrap, barInset }: {
+  use: UseHostDictation; theme: Theme; compact: boolean; field: (pad: FieldPad, open: boolean) => ReactNode; onText: (text: string) => void; disabled: boolean; keyHint: boolean; hideMic: boolean; wrap?: ViewStyle; barInset: number;
 }) {
   const c = theme.colors; const t = text(c, compact);
   const latest = useRef(onText); latest.current = onText;
@@ -310,7 +311,7 @@ function Mic({ use, theme, compact, field, onText, disabled, keyHint, hideMic, w
       {field(!showMic ? null : { paddingRight: size + 12, ...(compact ? { minHeight: size + 12 } : {}) }, busy)}
       {showMic && button}
     </View>
-    {view.line && <View onLayout={min.onBarLayout} accessibilityLiveRegion="polite" style={{ flexShrink: 0, flexDirection: "row", alignItems: "center", gap: 6, minHeight: 18 }}>
+    {view.line && <View onLayout={min.onBarLayout} accessibilityLiveRegion="polite" style={{ flexShrink: 0, marginHorizontal: barInset, flexDirection: "row", alignItems: "center", gap: 6, minHeight: 18 }}>
       {live ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.statusDanger, opacity: 0.75 + 0.25 * Math.min(1, Math.max(0, d.volume) * 3) }} />
         : view.state === "transcribing" ? null
         : <Icon name={view.state === "unavailable" ? "MicOff" : "CircleAlert"} size={12} color={lineColor} />}
@@ -346,6 +347,18 @@ export function splitPlace(style: unknown): { wrap?: ViewStyle; own: unknown } {
 }
 
 /**
+ * The bar's side inset under a field (`the-bar-lines-up-with-its-field`, invariant 482): a field with its own border
+ * is the box, and the bar spans it; a borderless field sits in a box drawn around it (Dispatch's task), so the bar keeps
+ * the field's side padding and lines up with the words instead of running into the box's rounded edge.
+ */
+export function sideInset(style: unknown): number {
+  const f = (StyleSheet.flatten(style as never) ?? {}) as Record<string, unknown>;
+  const n = (v: unknown) => typeof v === "number" ? v : undefined;
+  if (n(f.borderWidth) || n(f.borderLeftWidth)) return 0;
+  return n(f.paddingLeft) ?? n(f.paddingHorizontal) ?? n(f.padding) ?? 0;
+}
+
+/**
  * A `Field` with the mic (invariant 482): every box whose words reach an agent or a person is one of these, or draws
  * `DictationField` itself when it has controls of its own in the corner. The dictated words go in at the caret within
  * `maxLength`, through the box's own `onChangeText`, never sent.
@@ -357,6 +370,6 @@ export const DictatedField = forwardRef<FieldRef, FieldProps & { theme: Theme; c
   const field = (pad: FieldPad, style: unknown = own) => <Field {...props} ref={ref} style={[style as FieldProps["style"], pad]}
     onSelectionChange={e => { caret.onSelectionChange(e); props.onSelectionChange?.(e); }} />;
   if (!dictate) return field(null, props.style);
-  return <DictationField theme={theme} compact={compact} field={field} disabled={props.editable === false} wrap={wrap}
+  return <DictationField theme={theme} compact={compact} field={field} disabled={props.editable === false} wrap={wrap} barInset={sideInset(own)}
     onText={said => latest.current.onChangeText?.(caret.insert(latest.current.value ?? "", said, latest.current.maxLength))} />;
 });
