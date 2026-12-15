@@ -61,6 +61,13 @@
 - **How the Pull requests pane lists files** is the Display field `prs_files_view` (invariant 434): `list` (the default
   when absent) or `tree`. The pane's List / Tree switch writes it; `set_display` sets it with
   `{ values: { prs_files_view: "tree" } }` ([prs](prs.md#the-pull-requests-page)).
+- **Choices kept on Follow-up's pages** are the Display field `view_choices` (invariant 500, `shared/view-choices.ts`,
+  `client/view-choice.ts`): the Pull requests page's repository (`prs_repo`) and its List / Stats tab (`prs_view`), PR
+  stats' period (`stats_period`) and sort (`stats_sort`), and Follow-up activity's period (`usage_period`). Each is
+  absent until the developer picks one, saved on the host so a reload, an update or another device opens the page the
+  way it was left. A link's own params (a repository, a period, a sort) apply to that visit only and never write here,
+  and a saved repository with no open PRs reads as all repositories. `set_display` merges it, and null forgets one:
+  `{ values: { view_choices: { stats_period: "30d", prs_repo: null } } }`.
 - **Language** is the Display field `language` (invariant 199, [translations](translations.md)): `app`, Same as Paseo
   (the default when absent), or a language Follow-up ships, each listed in its own name. It changes only Follow-up's
   screens. Settings → General → Language picks it, a row shown only once Follow-up ships a second language (with

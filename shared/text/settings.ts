@@ -1,7 +1,7 @@
 /** Follow-up's Settings screens (client/settings*.tsx, display.tsx and the screens Settings opens). */
 import { texts } from "./define";
 
-export default texts({
+export default texts(() => ({
   settings: {
     sync: {
       title: ["Settings differ between hosts",
@@ -68,6 +68,7 @@ export default texts({
           enable_compass: ["Compass", "Name of the Chats & display setting, as listed on the settings-sync card's list of what differs."],
           enable_prs: ["Pull requests", "Name of the Chats & display setting, as listed on the settings-sync card's list of what differs."],
           enable_prs_sidebar_row: ["Pull requests in the sidebar", "Name of the Chats & display setting, as listed on the settings-sync card's list of what differs."],
+          view_choices: ["Choices on Follow-up's pages", "Name of the Chats & display setting that keeps the view choices made on Follow-up's pages (the Pull requests page's tab, PR statistics' period and sort), as listed on the settings-sync card's list of what differs."],
           prs_files_view: ["How a PR's files are listed", "Name of the Chats & display setting, as listed on the settings-sync card's list of what differs."],
           enable_dock_beside_chat: ["Show Follow-up beside the chat", "Name of the Chats & display setting, as listed on the settings-sync card's list of what differs."],
           enable_chat_questions: ["Questions you ask in chat", "Name of the Chats & display setting, as listed on the settings-sync card's list of what differs."],
@@ -142,6 +143,14 @@ export default texts({
         custom: ["custom", "A setting's value in the card's list when it is a structure too big to show in a few words."],
         more: ["{{shown}} +{{count}}", "A list value shortened: {{shown}} is its first three entries, {{count}} how many more there are."],
       },
+    },
+    assistantHost: {
+      "runsOn": ["The Assistant, today's message, Compass, AI priority and PR statistics run on {{host}}.",
+        "Settings, the host line on top of every screen, with Follow-up on two hosts or more. {{host}} is the host the one Assistant and its once-a-day jobs run on."],
+      "stepped": ["{{stopped}}'s Assistant stopped; {{kept}}'s now covers every host.",
+        "Settings' host line, shown for three days after two hosts each had an Assistant. {{stopped}} is the host whose Assistant stepped aside (its history is kept), {{kept}} the host whose Assistant now serves every host."],
+      "replaced": ["{{gone}} no longer has Follow-up; the Assistant and today's message now run on {{now}}.",
+        "Settings' host line, shown for three days after the Assistant's host lost Follow-up. {{gone}} is that host, {{now}} the host the Assistant moved to."],
     },
     questions: {
       "agentsAskDecisionsTheyCanTMake": ["Agents ask decisions they can't make themselves in Follow-up, with lettered options and a recommendation. The mode tells the agent what to do until you answer, and applies to questions asked from now on. Big questions, ones that would reach outside this computer or that most of the work depends on, always wait.",
@@ -861,4 +870,4 @@ export default texts({
         "The same note for several tools. {{tools}} is a comma-separated list of tool names, keep them as is."],
     },
   },
-});
+}));

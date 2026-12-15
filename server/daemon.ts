@@ -280,10 +280,6 @@ export async function compactionJustDelivered(agentId: string, endedAt: number):
   });
   return !!queue && compactionDelivered(queue.items, agentId, endedAt);
 }
-export async function sessionGuardPending(agentId: string): Promise<boolean> {
-  const guard = new SessionGuard(join(paseoHome, "plugin-data/session-guard"));
-  return !!guard.waiting(await guard.read(), { agentIds: [agentId] });
-}
 export async function sessionGuardOwnsInterruption(agentId: string, interruption: { turnId: string | null; at: string; kind: "canceled" | "failed" }): Promise<boolean> {
   const guard = new SessionGuard(join(paseoHome, "plugin-data/session-guard"));
   return !!guard.ownsInterruption(await guard.read(), agentId, interruption);

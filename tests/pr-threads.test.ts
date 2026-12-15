@@ -1,10 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { tempDir, trackPersistence } from "./support/store-temp-dir";
+import { tempDir, trackPersistence, fileTempDir } from "./support/store-temp-dir";
 import { PrInbox, detailQuery, type PrInboxDeps } from "../server/pr-inbox";
 import { conversation, threadWhere, threadRefusal, threadsForAgent, prDetailSchema, type ReviewThread } from "../shared/pr-inbox";
 import { DEVELOPER, agentActor } from "../shared/actor";
 import { checkedApi } from "./support/checked-graphql";
+/** PrInbox saves under its data dir; never the working directory (invariant 498). */
+const DIR = fileTempDir("pr-threads-");
 
 // Invented data only: the pane's review threads (invariants 329 and 330).
 const NOW = Date.parse("2026-03-10T12:00:00Z");
@@ -26,7 +28,7 @@ type Call = { query: string; variables: Record<string, string> };
 function deps(o: { calls: Call[]; threads?: unknown[]; mode?: "reply" | "fix" | "off" } & Partial<PrInboxDeps>): PrInboxDeps {
   const threads = o.threads ?? [threadNode(), threadNode({ id: "PRRT_two", isResolved: true, path: "src/webhooks/queue.ts", line: null, isOutdated: true, viewerCanUnresolve: true, comments: { totalCount: 1, nodes: [comment("c3", "rin-q", "Rename this.", "2026-03-08T09:00:00Z")] } })];
   return {
-    dir: "", now: () => NOW, on: () => true, workspaceOf: async () => null,
+    dir: DIR, now: () => NOW, on: () => true, workspaceOf: async () => null,
     api: { accounts: async () => ["kai-dev"] },
     act: async () => ({ state: "submitted", result: "ok" }),
     reviewComments: () => o.mode ?? "reply",

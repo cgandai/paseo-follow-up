@@ -344,7 +344,8 @@ try {
 
   // --repro dispatch (mode both): a one-shot request in Home's route (`?new=<nonce>`, Dispatch) must act once. Opens
   // Dispatch from the sidebar's row, closes it, then does what remounts Home without asking for Dispatch: switches host
-  // with Paseo's host picker (it carries the params), restarts that host (the screen waits, then mounts again), and
+  // with Paseo's host picker (it carries the params), restarts that host (the screen waits, then shows again: Paseo 0.21
+  // keeps the client mounted across the reconnect, getpaseo/paseo#12827, older hosts mount it again), and
   // clicks the Assistant. Each step records whether Dispatch's dialog is open (one-shot-route-requests-act-once).
   const REPRO = arg("--repro");
   // 8. one-assistant-on-one-host (invariant 478).
@@ -369,6 +370,12 @@ try {
     const meta = page.getByTestId("follow-up-assistant-host").filter({ visible: true }).first();
     return { header: await meta.innerText({ timeout: 5000 }).then(t => t.trim(), () => null), onHost: Object.values(hosts).find(h => page.url().includes(h.serverId))?.name ?? null };
   };
+  // Whose list draws each project group named like the Assistant's ("overseer-home"): Follow-up's sidebar view
+  // (plugin-sidebar-view) or Paseo's own workspace tree (sidebar-nav-scroll), with the rows each group holds.
+  const projectGroups = async () => page.evaluate(() => [...document.querySelectorAll("*")]
+    .filter(e => e.childElementCount === 0 && e.textContent?.trim() === "overseer-home" && e.offsetParent !== null)
+    .map(e => ({ inFollowUpView: !!e.closest('[data-testid="plugin-sidebar-view"]'), inPaseoTree: !!e.closest('[data-testid="sidebar-nav-scroll"]'),
+      testIds: (() => { const ids = []; for (let n = e.parentElement; n && ids.length < 6; n = n.parentElement) { const id = n.getAttribute("data-testid"); if (id) ids.push(id); } return ids; })() })));
   const assistantSettings = async serverId => {
     const r = await goSettings(serverId, "projects");
     const line = await page.getByTestId("follow-up-settings-assistant").filter({ visible: true }).first().innerText({ timeout: 5000 }).catch(() => null);
@@ -392,7 +399,7 @@ try {
     for (const [size, viewport] of [["phone", { width: 390, height: 844 }], ["1440", { width: 1440, height: 1000 }], ["2560", { width: 2560, height: 1440 }]]) {
       for (const scheme of ["light", "dark"]) {
         await page.setViewportSize(viewport); await page.emulateMedia({ colorScheme: scheme });
-        await step(`8r-panel-${size}-${scheme}`, `The Assistant from host B's route at ${size}, ${scheme}`, async () => openAssistant(hosts.b.serverId));
+        await step(`8r-panel-${size}-${scheme}`, `The Assistant from host B's route at ${size}, ${scheme}`, async () => ({ ...(await openAssistant(hosts.b.serverId)), groups: await projectGroups() }));
         await step(`8r-settings-${size}-${scheme}`, `Settings on host B at ${size}, ${scheme}`, async () => assistantSettings(hosts.b.serverId));
       }
     }
@@ -476,7 +483,7 @@ try {
     await stopDaemon(hosts.b);
     await step("r6-b-stopped", "Host B stopped while its Home is on screen", async () => ({ dispatchOpen: await dispatchOpen(1000), params: params() }));
     await startDaemon(hosts.b); await connect(hosts.b);
-    await step("r7-b-back", "Host B back: its Home mounts again (nothing asked for Dispatch)", async () => { await settle(20_000); return { dispatchOpen: await dispatchOpen(), params: params() }; });
+    await step("r7-b-back", "Host B back: its Home shows again (nothing asked for Dispatch)", async () => { await settle(20_000); return { dispatchOpen: await dispatchOpen(), params: params() }; });
     summary.replayed = summary.steps.filter(s => s.id >= "r3" && s.dispatchOpen).map(s => s.id);
     const json = JSON.stringify(summary, null, 2);
     await fs.writeFile(join(out, `${mode}-repro-dispatch.json`), json);

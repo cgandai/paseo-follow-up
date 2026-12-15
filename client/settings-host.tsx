@@ -1,3 +1,4 @@
+import { useText } from "./i18n";
 import * as sdk from "@getpaseo/plugin/client";
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { useCallback, useEffect, useReducer, useSyncExternalStore } from "react";
@@ -12,7 +13,6 @@ import { useAssistantFleet, useAssistantHostLabel, useAssistantNotice, type Assi
 import { syncedLine } from "../shared/settings-sync";
 import { useSettingsSync, useSettingsSyncState, type SettingsSyncCopy } from "./settings-sync";
 import { SettingsMeetingCard } from "./settings-meeting";
-import { useText } from "./i18n";
 
 /**
  * settings-name-their-host (AGENTS.md invariant 453). Each host runs its own copy of Follow-up, and each copy's
@@ -76,13 +76,13 @@ export function SettingsHostBar({ own, host, category, theme, compact }: { own: 
   const copies: AssistantCopy[] = hosts.flatMap(h => { const rpc = registry().copies.get(h.key)?.rpc; return rpc ? [{ hostId: h.host.serverId, label: h.host.label.trim() || h.host.serverId, online: h.host.status === "online", key: h.key, rpc }] : []; });
   useAssistantFleet(all, copies);
   const assistantLabel = useAssistantHostLabel();
+  const tr = useText();
   const notice = useAssistantNotice();
   // your-settings-are-the-same-on-every-host (invariant 481): Settings keeps every host's settings the same while it is
   // open, and says so in place of "each host has its own" once two copies or more keep them the same.
   const syncCopies: SettingsSyncCopy[] = hosts.flatMap(h => { const r = registry().copies.get(h.key); return r?.rpc ? [{ hostId: h.host.serverId, label: h.host.label.trim() || h.host.serverId, online: h.host.status === "online", rpc: r.rpc, ...(r.client ? { client: r.client } : {}) }] : []; });
   useSettingsSync(syncCopies);
   const sync = useSettingsSyncState();
-  const tr = useText();
   const sl = syncedLine({ synced: sync.synced.map(h => h.label), older: sync.older.map(h => h.label), offline: sync.synced.filter(h => !h.online).map(h => h.label) }, tr);
   const synced = sl && sync.synced.length >= 2 ? sl : null;
   // The first meeting: the hosts still differ, and the card below says so and what to do; the line is the title only
@@ -105,7 +105,7 @@ export function SettingsHostBar({ own, host, category, theme, compact }: { own: 
         <Text style={[t.body, { color: c.accent, fontWeight: "500" }]}>{otherHostLink(o)} →</Text>
       </Pressable>)}
     </View>
-    {assistantLabel && <Text testID="follow-up-settings-assistant" style={t.meta}>{assistantHereLine(assistantLabel)}</Text>}
+    {assistantLabel && <Text testID="follow-up-settings-assistant" style={t.meta}>{assistantHereLine(assistantLabel, tr)}</Text>}
     {notice && <Text testID="follow-up-settings-assistant-notice" style={[t.meta, { color: c.foreground }]}>{notice}</Text>}
   </View>
     <SettingsMeetingCard theme={theme} compact={compact} inset={false} />

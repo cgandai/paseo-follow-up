@@ -12,17 +12,18 @@ import { z } from "zod";
 import { recallLastKnown, registerLastKnown } from "./last-known";
 import { countedAlerts } from "../shared/source-setup";
 import { workspaceBusy } from "../shared/agent-load";
+import { useText } from "./i18n";
 
 /** What a kept Paseo row must have to draw; the rest is the row as it was kept (shared/home.ts PaseoWorkspaceLite). */
 const keptLite = z.array(z.object({ id: z.string(), name: z.string() }).passthrough());
 
-type Descriptor = { id: string; name?: string | null; title?: string | null; projectDisplayName?: string | null; projectCustomName?: string | null; activityAt?: string | null; archivingAt?: string | null;
+type Descriptor = { id: string; projectId?: string | null; name?: string | null; title?: string | null; projectDisplayName?: string | null; projectCustomName?: string | null; activityAt?: string | null; archivingAt?: string | null;
   workspaceKind?: ArchiveFacts["kind"]; status?: string | null; diffStat?: { additions: number; deletions: number } | null;
   pinnedAt?: string | null; labels?: string[] | null; background?: boolean | null;
   gitRuntime?: { currentBranch?: string | null; isPaseoOwnedWorktree?: boolean; isDirty?: boolean | null; aheadOfOrigin?: number | null } | null; githubRuntime?: { pullRequest?: { number?: number; title?: string } | null } | null };
 const lite = (w: Descriptor): PaseoWorkspaceLite => {
   const pr = w.githubRuntime?.pullRequest;
-  return { id: w.id, name: w.title || w.name || "Workspace", project: w.projectCustomName || w.projectDisplayName || null, activityAt: w.activityAt ?? null,
+  return { id: w.id, name: w.title || w.name || "Workspace", project: w.projectCustomName || w.projectDisplayName || null, projectId: w.projectId ?? null, activityAt: w.activityAt ?? null,
     branch: w.gitRuntime?.currentBranch ?? null, pr: pr?.title ? { number: pr.number ?? null, title: pr.title } : null,
     archive: { kind: w.workspaceKind ?? null, ownedWorktree: w.gitRuntime?.isPaseoOwnedWorktree ?? null, dirty: w.gitRuntime?.isDirty ?? null, diff: w.diffStat ?? null,
       ahead: w.gitRuntime?.aheadOfOrigin ?? null, running: workspaceBusy(w.status) },
@@ -115,8 +116,10 @@ export function useHomeModel(sources: HomeSources): HomeModel {
   const questions = useSyncExternalStore(extras.subscribe, extras.context, extras.context);
   // Each workspace's newest agent activity, for Display's Active filter (invariant 294; absent in older test fakes).
   const agentActivity = useSyncExternalStore(extras.subscribe, () => extras.agentActivity?.() ?? null, () => null);
-  const deps = [inbox, live, paseo, extras, a, b, c, now, sort, priorities, overseer, hold, raised, compass, questions, agentActivity];
-  return useMemo(() => sharedHome(deps, () => buildHome({ rows: inbox.rows(), tracked: live.all(), paseo: paseo.all(), now: Date.now(), sort, priorities, hidden: overseer ? [overseer] : [], hold, compass, raised, questions, agentActivity })), deps);
+  // Follow-up's language (invariant 199): the rows' converted text (the provider-quota line, invariant 494).
+  const t = useText();
+  const deps = [inbox, live, paseo, extras, a, b, c, now, sort, priorities, overseer, hold, raised, compass, questions, agentActivity, t];
+  return useMemo(() => sharedHome(deps, () => buildHome({ rows: inbox.rows(), tracked: live.all(), paseo: paseo.all(), now: Date.now(), sort, priorities, hidden: overseer ? [overseer] : [], hold, compass, raised, questions, agentActivity, t })), deps);
 }
 
 /**

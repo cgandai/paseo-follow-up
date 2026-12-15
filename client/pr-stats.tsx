@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRoutedRpc } from "./fleet";
 import { useKept } from "./kept";
+import { useViewChoice } from "./view-choice";
 import { PagedRows } from "./paged-list";
 import { ActivityIndicator, Platform, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
 import * as PluginClient from "@getpaseo/plugin/client";
@@ -8,7 +9,7 @@ import { Icon, Modal, ScrollView } from "@getpaseo/plugin/client/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { prStatsFeed, prStatsRpc } from "../shared/contracts";
 import { PERIODS, type Period } from "../shared/pr-stats";
-import { COLUMNS, columnMax, STATS_TABLE, statsColumns, DEFAULT_SORT, durationWords, isSortKey, medianCell, PERIOD_LABELS, personLine, personWords, rangeWords, sortPeople, syncLine, teamFacts, type Person, type SortKey } from "../shared/pr-stats-page";
+import { COLUMNS, columnMax, STATS_TABLE, statsColumns, DEFAULT_SORT, durationWords, medianCell, PERIOD_LABELS, personLine, personWords, rangeWords, sortPeople, syncLine, teamFacts, type Person, type SortKey } from "../shared/pr-stats-page";
 import type { PrStatsOutput } from "../shared/pr-stats-settings";
 import { refOf } from "../shared/forge";
 import { Button, errorText, IconButton, PrLinkButton, space, text, useNow, type Theme } from "./kit";
@@ -50,14 +51,15 @@ export type StatsRepoLink = { repo: string | null; onRepo: (repo: string) => voi
 export function StatsPage({ theme, compact, params, deps, embedded = false, link }: { theme: Theme; compact: boolean; params: StatsParams; deps: StatsDeps; embedded?: boolean; link?: StatsRepoLink }) {
   const c = theme.colors; const t = text(c, compact); const sp = space(compact);
   const read = useRoutedRpc(prStatsRpc); const cache = useQueryClient();
-  const [ownRepo, setOwnRepo] = useState<string | null>(params.repo ?? null);
+  // Repository, period and sort are saved per developer (invariant 500); a link's own apply to its visit only.
+  const [ownRepo, setOwnRepo] = useViewChoice<string | null>("prs_repo", null, link ? null : params.repo);
   // The page's repository, when it's one Stats reads (a list filter on a repository without stats reads the default).
   const known = useRef<readonly string[] | null>(null);
   const linked = link?.repo ?? null;
   const repo = link ? (linked && (!known.current || known.current.includes(linked)) ? linked : null) : ownRepo;
   const setRepo = link ? link.onRepo : setOwnRepo;
-  const [period, setPeriod] = useState<Period>(PERIODS.includes(params.period as Period) ? params.period as Period : "week");
-  const [sort, setSort] = useState<SortKey>(isSortKey(params.sort) ? params.sort : DEFAULT_SORT);
+  const [period, setPeriod] = useViewChoice<Period>("stats_period", "week", params.period);
+  const [sort, setSort] = useViewChoice<SortKey>("stats_sort", DEFAULT_SORT, params.sort);
   const [sheet, setSheet] = useKept<string | null>("pr-stats:sheet", null);
   const [refreshing, setRefreshing] = useState(false);
   // A phone opened on a person (its own screen): the drill-down is the page.
@@ -264,7 +266,7 @@ function DesktopTable({ theme, rows, max, sort, onSort, onPerson }: { theme: The
         return <View key={col.key} style={{ width: g.col, flexShrink: 0, paddingLeft: g.lead }}>
           <View testID={`pst-cell-${col.key}`} style={{ width: g.span, flexDirection: "row", alignItems: "center", gap: STATS_TABLE.gap }}>
             {cell.value !== null ? <Bar theme={theme} value={cell.value} max={max[col.key]} width={g.bar} /> : <View style={{ width: g.bar }} />}
-            <Hover text={cell.hover}><Text numberOfLines={1} style={[t.body, { width: STATS_TABLE.num, textAlign: "right", fontVariant: ["tabular-nums"], color: cell.value === null ? c.foregroundMuted : c.foreground }]}>{cell.text}</Text></Hover>
+            <Hover text={cell.hover}><Text numberOfLines={1} style={[t.body, { width: STATS_TABLE.num, textAlign: "left", fontVariant: ["tabular-nums"], color: cell.value === null ? c.foregroundMuted : c.foreground }]}>{cell.text}</Text></Hover>
           </View>
         </View>;
       })}

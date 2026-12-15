@@ -1,5 +1,282 @@
 {
   "app": {
+    "index": {
+      "followUp": "Follow-up",
+      "followUpSettings": "Follow-up settings",
+      "followUpSidePanel": "Follow-up side panel",
+      "followUpOpenForThisWorkspace": "Follow-up: open for this workspace",
+      "followUpOpenInTheSidePanel": "Follow-up: open in the side panel",
+      "followUpOpenTheSpec": "Follow-up: open the spec",
+      "followUpRenameTitleWithAI": "Follow-up: Rename title with AI",
+      "followUpHome": "Follow-up: Home",
+      "followUpActivity": "Follow-up: Activity",
+      "followUpSettings2": "Follow-up: settings",
+      "followUpSetUpAgain": "Follow-up: Set up again",
+      "followUpReportAnIssueBugIdea": "Follow-up: Report an issue (bug, idea or feedback)",
+      "reportAFollowUpBugIdeaOr": "Report a Follow-up bug, idea or feedback; a report workspace files it on GitHub after you OK it",
+      "whatHappened": "what happened",
+      "askThisAgentFollowUpKeepsThe": "Ask this agent; Follow-up keeps the answer",
+      "yourQuestion": "your question",
+      "ask": "Ask",
+      "couldnTAsk": "Couldn't ask",
+      "askedTheAnswerLandsInFollowUp": "Asked · the answer lands in Follow-up's Your questions",
+      "writeTheQuestionAfterAsk": "Write the question after /ask.",
+      "openThisWorkspaceSPRsAndRemaining": "Open this workspace's PRs and remaining work",
+      "followUpAskTheAssistant": "Follow-up: Ask the Assistant",
+      "followUpSearch": "Follow-up: Search ({{shortcut}})",
+      "followUpSearch2": "Follow-up: Search",
+      "followUp2": "Follow-up: {{action}}… ({{shortcut}})",
+      "followUp3": "Follow-up: {{action}}…",
+      "followUp4": "Follow-up: {{requestType}}",
+      "followUpPRStats": "Follow-up: PR stats",
+      "followUpNeedsYou": "Follow-up: Needs you",
+      "agentsThatNeedYouUntilYouSign": "Agents that need you until you sign them off, then your workspaces."
+    },
+    "header": {
+      "toFix": ", {{total}} to fix",
+      "open": "Open {{requestType}} {{reference}}",
+      "toOpen": "{{total}} {{requestType}}, {{first}} to {{last}}: open {{reference}}",
+      "followUpSettings": "Follow-up settings",
+      "notCheckingGitHub": "Not checking GitHub",
+      "mayBeOutOfDate": " · may be out of date",
+      "checked": "Checked {{elapsed}}{{warning}}",
+      "checksGitHubEvery15s": "Checks GitHub every 15s",
+      "checkGitHubAgain": "Check GitHub again",
+      "refreshPRStatus": "Refresh PR status",
+      "autoSend": "Auto-send",
+      "autoSendRepairs": "Auto-send repairs",
+      "sendRepairsToTheMainAgentOn": "Send repairs to the main agent on its own when the agent is idle. Off means each message waits for your click.",
+      "home": "Home",
+      "opensFollowUpHomeWithEveryWorkspace": "Opens Follow-up Home with every workspace"
+    },
+    "toasts": {
+      "dismiss": "Dismiss"
+    },
+    "toastStore": {
+      "reportThis": "Report this",
+      "didnTWork": "{{action}} didn't work",
+      "retry": "Retry",
+      "open": "Open",
+      "retryFromNeedsYou": "Retry from Needs you.",
+      "undo": "Undo"
+    },
+    "slashCommands": {
+      "readingTheAgentSCommands": "Reading the agent's commands",
+      "couldnTReadTheAgentSCommands": "Couldn't read the agent's commands",
+      "commandsShowOnceThisAgentIsRunning": "Commands show once this agent is running. Send it a message or open its chat.",
+      "noSkillMatches": "No skill matches /{{query}}",
+      "thisAgentHasNoSkillsToUse": "This agent has no skills to use mid-message",
+      "noCommandMatches": "No command matches /{{query}}",
+      "thisAgentHasNoCommands": "This agent has no commands",
+      "agentCommands": "Agent commands",
+      "skill": "Skill"
+    },
+    "kit": {
+      "opensItInPullRequestsHoverTo": "Opens it in Pull requests; hover to preview",
+      "opensInYourBrowser": "Opens in your browser",
+      "unknown": "Unknown",
+      "on": "On",
+      "off": "Off",
+      "hide": "Hide {{section}}",
+      "show": "Show {{section}}",
+      "openPr": "Open {{reference}}"
+    },
+    "sidebarView": {
+      "theNeedsYouInboxIsOffTurn": "The Needs-you inbox is off. Turn it on in Follow-up's display settings."
+    },
+    "sidebarRows": {
+      "followUpSettings": "Follow-up settings",
+      "toCatchUpOn": "{{count}} to catch up on",
+      "opensHomeNeedsYouFirstThenYour": "Opens Home: Needs you first, then your workspaces. Its gear opens Settings.",
+      "whatNeedsYouOneCardAtA": "What needs you, one card at a time. The count moves here while it's on.",
+      "startWorkFromAnIssueAPR": "Start work from an issue, a PR or your own words.",
+      "isOffInSettings": "Dispatch is off in Settings → Dispatch.",
+      "yourPullRequestsInOnePlaceWith": "Your pull requests in one place, with how many wait for your review.",
+      "isOffInSettingsFollowing": "Pull requests is off in Settings → Following → Pull requests.",
+      "previewOfTheSidebar": "Preview of the sidebar",
+      "newWorkspace": "New workspace",
+      "followUp": "Follow-up",
+      "orMakeFollowUpTheWholeSidebar": "Or make Follow-up the whole sidebar",
+      "needsYouAndYourWorkspacesInPlace": "Needs you and your workspaces in place of Paseo's workspace list. Only Paseo can switch it: in Paseo, pick ",
+      "paseoOrder": "To reorder these rows, or hide one on this device only: Paseo Settings → Sidebar.",
+      "info": "Follow-up's rows at the top of Paseo's sidebar, the same on every device. A row you switch off goes; what it opens stays on Home and in ⌘K."
+    },
+    "live": {
+      "needYou": "{{count}} need you",
+      "sidebarNeed_one": "{{count}} needs you",
+      "sidebarNeed_other": "{{count}} need you"
+    },
+    "large": {
+      "nothingToShowHere": "Nothing to show here",
+      "thisLinkNamesNoWorkspaceOpenOne": "This link names no workspace. Open one from Home or the sidebar."
+    },
+    "fold": {
+      "collapses": "Collapses",
+      "expands": "Expands"
+    },
+    "split": {
+      "dragToResizeMoveItEnterOr": "Drag to resize · ← → move it · Enter or double-click resets",
+      "ofTheWidth": "{{percent}}% of the width",
+      "reset": "Reset"
+    },
+    "dialogFrame": {
+      "close": "Close"
+    },
+    "layoutNotice": {
+      "showingResultsFor": "Showing results for “⁨{{query}}⁩”"
+    },
+    "features": {
+      "isOffTheseSettingsApplyWhenIt": "{{feature}} is off. These settings apply when it's on.",
+      "enabled": "{{feature}} on",
+      "disabled": "{{feature}} off"
+    },
+    "beforeAfter": {
+      "showTheImagesBeforeOrAfter": "Show the images before or after",
+      "before": "Before",
+      "after": "After"
+    },
+    "anywhereActions": {
+      "followUpSearch": "Follow-up: Search"
+    },
+    "optionList": {
+      "recommended": "Recommended",
+      "recommendedSuffix": ". Recommended"
+    },
+    "sendControl": {
+      "sendTo": "Send {{work}} to {{agent}}"
+    },
+    "panelMenu": {
+      "moreActionsForThisWorkspace": "More actions for this workspace"
+    },
+    "pagedList": {
+      "showAll": "Show all {{total}}",
+      "pageOf": "{{range}}{{rowType}}, page {{page}} of {{pages}}",
+      "showLess": "Show less",
+      "previousPage": "Previous page",
+      "nextPage": "Next page"
+    },
+    "about": {
+      "summary": "Summary: {{summary}}",
+      "couldnTLoadTheSummary": "Couldn't load the summary: {{error}}",
+      "couldnTWriteASummary": "Couldn't write a summary",
+      "writingASummary": "Writing a summary…",
+      "noSummaryYet": "No summary yet",
+      "summary2": "Summary",
+      "rewriting": "Rewriting…",
+      "tryAgain": "Try again",
+      "rewrite": "Rewrite",
+      "writeSummary": "Write summary"
+    },
+    "recoveryActions": {
+      "runQueuedRecovery": "Run queued recovery",
+      "retryRecovery": "Retry recovery",
+      "startingRecovery": "Starting recovery…",
+      "runRecovery": "Run recovery"
+    },
+    "alertRows": {
+      "couldnTRun": "Couldn't run {{actionLabel}}",
+      "approve": "Approve",
+      "decline": "Decline",
+      "couldnTApproveIt": "Couldn't approve it",
+      "couldnTDeclineIt": "Couldn't decline it",
+      "remove": "Remove {{alert}}",
+      "needsYou": "Needs you: {{alert}}",
+      "openChat": "Open chat",
+      "items": "items"
+    },
+    "moments": {
+      "opensTheCardInFollowUp": "Opens the card in Follow-up",
+      "opensTheQuestionInFollowUpTo": "Opens the question in Follow-up to answer it",
+      "showsTheWholeAnswerHere": "Shows the whole answer here",
+      "openYourQuestions": "Opens Your questions in Follow-up"
+    },
+    "reportIssue": {
+      "bug": "Bug",
+      "whatWentWrongAndWhatDidYou": "What went wrong, and what did you expect?",
+      "idea": "Idea",
+      "whatWouldYouLikeFollowUpTo": "What would you like Follow-up to do?",
+      "feedback": "Feedback",
+      "whatSWorkingWhatIsnT": "What's working, what isn't?",
+      "kind": "Kind",
+      "thisWorkspace": "this workspace",
+      "anythingElseWhatWereYouDoingWhen": "Anything else? What were you doing when it happened?",
+      "close": "Close",
+      "openTheChat": "Open the chat",
+      "started": "Started {{workspace}}",
+      "cancel": "Cancel",
+      "openOnGitHub": "Open on GitHub",
+      "startReport": "Start report",
+      "fromTheErrorYouSaw": "From the error you saw",
+      "removeTheError": "Remove the error",
+      "about": "About {{workspace}}",
+      "donTInclude": "Don't include {{aboutName}}",
+      "include": "Include {{workspace}}",
+      "describeIt": "Describe it",
+      "notSent": "Not sent: {{error}}",
+      "noProjectToOpenAReportWorkspace": "No project to open a report workspace in here. Open on GitHub files it yourself; your text goes into the new issue.",
+      "issueFiled": "Issue filed: {{name}}",
+      "openIssue": "Open issue",
+      "readyToFileOnGitHubNoGitHub": "Ready to file on GitHub: {{name}}. No GitHub sign-in here, so it opens prefilled.",
+      "notFiled": "Not filed: {{name}}",
+      "couldnTFile": "Couldn't file {{name}}{{reason}}",
+      "reportAnIssue": "Report an issue"
+    },
+    "usageStats": {
+      "home": "Home",
+      "followUpSUsage": "Follow-up's usage",
+      "settingsAgents": "Settings → Agents",
+      "period": "Period",
+      "loadingUsage": "Loading usage",
+      "couldnTReadFollowUpSUsage": "Couldn't read Follow-up's usage: {{error}}",
+      "tryAgain": "Try again",
+      "whereItWent": "Where it went",
+      "countsEveryModelCallFollowUpCauses": "Counts every model call Follow-up causes: its own jobs, and the turns it starts in your agents (Auto-send repairs, the Assistant, recovery). Work you ask your agents for yourself isn't here. Agents read the same numbers with usage_stats.",
+      "lines": "lines",
+      "foldTheSmallerLines": "Fold the smaller lines",
+      "smallerLinesTogether": "{{total}} smaller lines, {{share}} together",
+      "showFewer": "Show fewer",
+      "smallerTogether": "{{total}} smaller: {{features}} · {{tokens}}, {{share}} together",
+      "resets": ", resets {{reset}}",
+      "followUp": "Follow-up {{share}}",
+      "yourAgents": "Your agents {{share}}",
+      "resets2": " · resets {{reset}}",
+      "left": "{{remainingPercent}}% left{{reset}}",
+      "allYouAskedFor": ", all you asked for",
+      "youAskedFor": ", {{asked}} you asked for",
+      "tokens": "{{tokens}} tokens",
+      "noTokenCount": "no token count",
+      "and": " and ",
+      "on": " on {{models}}",
+      "ofFollowUpSUseCalls": "{{feature}}: {{tokens}}, {{share}} of Follow-up's use, {{total}} calls{{models}}{{disabled}}",
+      "newWorkspaces": "New workspaces",
+      "autoSendInNewlyTrackedWorkspaces": "Auto-send in newly tracked workspaces",
+      "on2": "On",
+      "off": "Off",
+      "undo": "Undo",
+      "when": "When",
+      "mostly": " · mostly {{feature}}",
+      "tokens2": "{{time}} · {{tokens}} tokens{{feature}}",
+      "busiest": "Busiest {{time}}",
+      "week": "week",
+      "day": "day",
+      "window": "window",
+      "whatWillUseTokens": "What will use tokens",
+      "chooseModelsInSettingsAgents": "Choose models in Settings → Agents",
+      "workspaces": "workspaces",
+      "tokens3": "{{tokens}} tokens",
+      "notReported": "not reported",
+      "autoSendIn": "Auto-send in {{workspace}}",
+      "notTracked": "not tracked",
+      "limitLabel": "5-hour limit: {{usedPercent}}% used, Follow-up {{share}}{{reset}}",
+      "meterLabel": "{{account}} 5-hour meter: {{usedPercent}}% used{{reset}}",
+      "meterCaption": "{{account}} 5-hour meter {{usedPercent}}%, all your agents together · {{remainingPercent}}% left{{reset}}",
+      "featureCalls_one": "{{count}} call{{requested}}",
+      "featureCalls_other": "{{count}} calls{{requested}}",
+      "tokensOfTheMostly_one": ": {{tokens}} tokens, {{share}}% of the {{period}}. Mostly {{feature}}, {{count}} call.",
+      "tokensOfTheMostly_other": ": {{tokens}} tokens, {{share}}% of the {{period}}. Mostly {{feature}}, {{count}} calls.",
+      "workspaceUsage_one": "{{count}} repair · {{tokens}}",
+      "workspaceUsage_other": "{{count}} repairs · {{tokens}}"
+    },
     "pill": {
       "title": "Follow-up · {{label}}",
       "done": "Done",
@@ -27,7 +304,19 @@
   "common": {},
   "compass": {},
   "dispatch": {},
-  "home": {},
+  "home": {
+    "assistant": {
+      "onHost": "on {{host}}"
+    },
+    "quota": {
+      "resets": "Waiting for provider quota · resets {{time}}",
+      "unknown": "Waiting for provider quota · reset time unknown",
+      "reset": "Provider quota reset at {{time}} · send a message to continue",
+      "hint": "Smart Session's Pause at the limit pauses agents before the window runs out and continues them after the reset.",
+      "hintSettings": "Settings → Plugins → Smart Session → Session Guard",
+      "hintReadme": "About Smart Session"
+    }
+  },
   "moves": {
     "signOff": "Read",
     "signOffHint": "Marks it read and clears this agent from the list",
@@ -57,6 +346,20 @@
   "needsYou": {},
   "onboarding": {},
   "prs": {
+    "stack": {
+      "merged": "{{count}} merged",
+      "hideMerged": "Hide {{count}} merged",
+      "mergedLabel": "{{count}} merged pull requests, folded. Show them",
+      "hideMergedLabel": "Fold the {{count}} merged pull requests"
+    },
+    "steady": {
+      "movedHint": "The list just changed under the pointer. Nothing was done: click again.",
+      "oneUpdate": "1 update",
+      "updates": "{{count}} updates",
+      "showUpdates": "Show {{updates}}",
+      "check": "Check",
+      "notConfirmed": "{{verb}} not confirmed: {{reason}}"
+    },
     "rerun": {
       "label": "Rerun failed checks",
       "running": "Rerunning…",
@@ -116,6 +419,7 @@
           "enable_compass": "Compass",
           "enable_prs": "Pull requests",
           "enable_prs_sidebar_row": "Pull requests in the sidebar",
+          "view_choices": "Choices on Follow-up's pages",
           "prs_files_view": "How a PR's files are listed",
           "enable_dock_beside_chat": "Show Follow-up beside the chat",
           "enable_chat_questions": "Questions you ask in chat",
@@ -190,6 +494,11 @@
         "custom": "custom",
         "more": "{{shown}} +{{count}}"
       }
+    },
+    "assistantHost": {
+      "runsOn": "The Assistant, today's message, Compass, AI priority and PR statistics run on {{host}}.",
+      "stepped": "{{stopped}}'s Assistant stopped; {{kept}}'s now covers every host.",
+      "replaced": "{{gone}} no longer has Follow-up; the Assistant and today's message now run on {{now}}."
     },
     "questions": {
       "agentsAskDecisionsTheyCanTMake": "Agents ask decisions they can't make themselves in Follow-up, with lettered options and a recommendation. The mode tells the agent what to do until you answer, and applies to questions asked from now on. Big questions, ones that would reach outside this computer or that most of the work depends on, always wait.",

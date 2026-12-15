@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { NEW_NAME, NEW_OF } from "./new-name";
-import { EN, english, type TextKey, type Tr } from "./i18n";
+import { english, englishText, type TextKey, type Tr } from "./i18n";
 
 /**
  * your-settings-are-the-same-on-every-host (AGENTS.md invariant 481). With Follow-up on two hosts or more, the
@@ -39,7 +39,7 @@ export const SETTING_SCOPE = {
   display: {
     enable_header_button: "yours", enable_follow_up_sidebar_row: "yours", showSidebar: "record", enable_composer_pill: "yours",
     enable_inbox: "yours", enable_inbox_pr_closed: "yours", enable_brief_nudge: "yours", enable_overseer: "yours", enable_ranker: "yours",
-    enable_trust_bypass: "yours", home_sort: "yours", sidebar_sort: "yours", home_active: "yours", sidebar_active: "yours",
+    enable_trust_bypass: "yours", home_sort: "yours", view_choices: "yours", sidebar_sort: "yours", home_active: "yours", sidebar_active: "yours",
     notices_seen: "yours", home_view: "yours", home_detail_fraction: "yours", catch_up_rail_fraction: "yours", search_shortcut: "yours",
     new_shortcut: "yours", enable_new_sidebar_row: "yours", enable_catch_up_sidebar_row: "yours", enable_dispatch: "yours",
     enable_compass: "yours", enable_prs: "yours", enable_prs_sidebar_row: "yours", prs_files_view: "yours", open_workspace_on: "yours",
@@ -228,8 +228,9 @@ const FIELD_STORES: readonly SettingStore[] = ["display", "questions", "state", 
 const DISPATCH = { dispatch: NEW_NAME, dispatchPossessive: NEW_OF };
 const humanize = (s: string) => { const w = s.replace(/^enable_/, "").replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase(); return w.charAt(0).toUpperCase() + w.slice(1); };
 const has = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
-const FIELDS = EN.settings.sync.field as Record<string, Record<string, string>>;
-const ROLES = EN.settings.sync.role as Record<string, string>;
+// Read lazily: the English text is built on first use (shared/i18n.ts englishText).
+const FIELDS = () => englishText().settings.sync.field as Record<string, Record<string, string>>;
+const ROLES = () => englishText().settings.sync.role as Record<string, string>;
 
 /** A field in plain words: "Chats & display · Home's order", "Agents · Assistant", "Pull requests · Workflow · example/app". */
 export function fieldWords(key: string, t: Tr = english): string {
@@ -237,8 +238,8 @@ export function fieldWords(key: string, t: Tr = english): string {
   if (!p) return key;
   const store = FIELD_STORES.includes(p.store) ? t(`settings.sync.store.${p.store}` as TextKey) : "";
   const roles = p.store === "agents" && p.field === "roles";
-  const name = roles && p.part ? (has(ROLES, p.part) ? t(`settings.sync.role.${p.part}` as TextKey, DISPATCH) : humanize(p.part))
-    : FIELDS[p.store] && has(FIELDS[p.store]!, p.field) ? t(`settings.sync.field.${p.store}.${p.field}` as TextKey, DISPATCH) : humanize(p.field);
+  const name = roles && p.part ? (has(ROLES(), p.part) ? t(`settings.sync.role.${p.part}` as TextKey, DISPATCH) : humanize(p.part))
+    : FIELDS()[p.store] && has(FIELDS()[p.store]!, p.field) ? t(`settings.sync.field.${p.store}.${p.field}` as TextKey, DISPATCH) : humanize(p.field);
   const part = p.part && !roles ? ` · ${p.part}` : "";
   return `${store} · ${name}${part}`;
 }

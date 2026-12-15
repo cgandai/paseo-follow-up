@@ -34,6 +34,7 @@ import { cardContents, cardSummary, freshness, type AgentNow } from "./shared/ca
 import type { PluginServerContext, PluginHandlerContext, PluginHookContext, PluginSessionOpenRequest } from "@getpaseo/plugin/server";
 import type { PluginRpcContract, PluginSubscriptionContract } from "@getpaseo/plugin";
 import { ValueFeed, WorkspacesFeed } from "./server/feeds";
+import { subscription, type Cleanup } from "./server/subscription";
 import { ContextRequests, contextRecipient, questionRecipient } from "./server/context-requests";
 import { agentQuestionPrompt, noteQuestionNext, questionHistory, questionsByWorkspace, questionTask } from "./shared/your-questions";
 import { agentContextPrompt, contextFor, deckCards, needsSource, type ContextVia } from "./shared/catch-up";
@@ -69,6 +70,7 @@ import { Store } from "./server/store";
 import { PriorityStore } from "./server/priorities";
 import { freshPriorities } from "./shared/priorities";
 import { UsageReader } from "./server/usage";
+import { quotaHintOf } from "./shared/quota-stop";
 import { Engine, agentWorkspace, findWorkspace } from "./server/engine";
 import { turnStarted, turnEnded, agentTrackedWorkspace, settleFromChat } from "./server/turn-events";
 import { TurnTimeline } from "./server/turn-timeline";
@@ -573,6 +575,9 @@ export default function contribute(server: PluginServerContext) {
     },
     directory: inboxDirectory,
     sources: senderSources,
+    // Invariant 494: a quota stop's reset time, and whether Session Guard protects the agent (the row's hint line).
+    usage: () => usage.read(),
+    quotaHint: async agentId => quotaHintOf(await callPlugin("smart-session", "smart-session.guard.agent", { agentId })),
     guard: async () => {
       try { const state = JSON.parse(await readFile(guardPath(paseoHome), "utf8")); return state?.version === 1 && Array.isArray(state.pauses) ? state.pauses as GuardPause[] : null; }
       catch { return null; }
@@ -1655,6 +1660,13 @@ export default function contribute(server: PluginServerContext) {
       const p = (await store.snapshot()).workspaces.find(x => x.id === workspaceId)?.prs.find(x => x.key === key);
       const failed = p?.snapshot?.state === "OPEN" ? (p.snapshot.otherFailedChecks ?? []).slice(0, 50) : [];
       return failed.length ? { failed, added: (p!.repairChecks ?? []).filter(c => failed.includes(c)) } : null;
+    },
+    // A tracked PR's failed checks from its workspace's stored read: a GitLab row's only source of them (invariant 476).
+    trackedChecks: async (workspaceId, key) => {
+      const p = (await store.snapshot()).workspaces.find(x => x.id === workspaceId)?.prs.find(x => x.key === key);
+      const s = p?.snapshot;
+      if (!s || s.state !== "OPEN" || !s.head) return null;
+      return { head: s.head, failed: [...s.failedChecks ?? [], ...s.otherFailedChecks ?? []].slice(0, 50) };
     },
     // Rerun failed checks (invariant 476): the page's row, pane, batch bar and pr_batch reach the same action.
     rerunChecks: t => actions.rerunChecks(t),
@@ -3172,16 +3184,18 @@ export default function contribute(server: PluginServerContext) {
   ranker!.onRunChange = feeds.home;
   let displayOff: (() => void) | null = null;
   try { if (typeof (displaySettings as { subscribe?: unknown }).subscribe === "function") displayOff = displaySettings.subscribe(() => void displayFeed.changed()); } catch { /* 0.15: polled */ }
-  // Straight to the host, never into `handlers` (see handle above). The handler returns at once: a returned promise
-  // would close the subscription when it settles.
-  const serve = <I extends ZodType, E extends ZodType>(contract: PluginSubscriptionContract<I, E>, run: (input: zOutput<I>, push: (event: unknown) => Promise<void>, signal: AbortSignal) => void) => {
-    try { server.handle(contract, (input, context) => { run(input, context.push as (event: unknown) => Promise<void>, context.signal); }); } catch { /* A 0.15 host: no subscriptions. */ }
+  // Straight to the host, never into `handlers` (see handle above). Every feed goes through `subscription`
+  // (server/subscription.ts, invariant 477): a synchronous handler that returns its cleanup, also run on abort for hosts
+  // before 0.21, which ignore the return value.
+  const serve = <I extends ZodType, E extends ZodType>(contract: PluginSubscriptionContract<I, E>, run: (input: zOutput<I>, push: (event: unknown) => Promise<void>) => Cleanup) => {
+    const handler = subscription(run);
+    try { server.handle(contract, (input, context) => handler(input, { push: context.push as (event: unknown) => Promise<void>, signal: context.signal })); } catch { /* A 0.15 host: no subscriptions. */ }
   };
-  serve(rpc.workspacesFeed, (input, push, signal) => workspacesFeed.serve(input.since, push, signal, { patch: input.patch }));
-  serve(rpc.inboxFeed, (_input, push, signal) => inboxFeed.serve(push, signal));
-  serve(rpc.homeFeed, (_input, push, signal) => homeFeed.serve(push, signal));
-  serve(rpc.displayFeed, (_input, push, signal) => displayFeed.serve(push, signal));
-  serve(rpc.settingsFeed, (_input, push, signal) => settingsFeed.serve(push, signal));
+  serve(rpc.workspacesFeed, (input, push) => workspacesFeed.serve(input.since, push, { patch: input.patch }));
+  serve(rpc.inboxFeed, (_input, push) => inboxFeed.serve(push));
+  serve(rpc.homeFeed, (_input, push) => homeFeed.serve(push));
+  serve(rpc.displayFeed, (_input, push) => displayFeed.serve(push));
+  serve(rpc.settingsFeed, (_input, push) => settingsFeed.serve(push));
   // The PR stats page (docs/pr-stats.md): one feed per repository on screen. While a subscriber is open the repository
   // syncs every 5 minutes instead of hourly; a run's end or a settings write pushes its status, and the page re-reads.
   const statsFeeds = new Map<string, ValueFeed<Awaited<ReturnType<typeof prStats.feedState>>>>();
@@ -3189,7 +3203,7 @@ export default function contribute(server: PluginServerContext) {
     if (repo === null) { for (const feed of statsFeeds.values()) void feed.changed(); } else void statsFeeds.get(repo)?.changed();
     feeds.home();
   };
-  serve(rpc.prStatsFeed, (input, push, signal) => {
+  serve(rpc.prStatsFeed, (input, push) => {
     const repo = input.repo;
     let feed = statsFeeds.get(repo);
     if (!feed) {
@@ -3198,7 +3212,7 @@ export default function contribute(server: PluginServerContext) {
         onFirst: () => { release = prStats.watching(repo); }, onLast: () => { release?.(); release = null; if (statsFeeds.get(repo) === made) statsFeeds.delete(repo); } });
       statsFeeds.set(repo, feed = made);
     }
-    feed.serve(push, signal);
+    return feed.serve(push);
   });
   handle(rpc.needsYouRpc, async ({ agentId, ...input }, { paseo }) => {
     await requireReady(); seen(paseo);

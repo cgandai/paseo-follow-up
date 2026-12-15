@@ -12,6 +12,16 @@ on:
 permissions:
   contents: read
 
+# One run per PR (invariant 497): `gh pr create --label X` fires `opened` and `labeled` on the same head, and a push or a
+# re-label fires another; the newer run cancels the older one. Push runs (main, release/**) share one group per branch
+# and never cancel a run that started (main's scale readings and a hotfix's checks need it to finish): a newer push only
+# replaces the run still queued behind it, which the newer run's checks cover (superseded-push-runs-never-queue).
+# 2026-12-15: a group per run kept every merge's run queued, 37 main runs in a day on a 20-runner pool, and a v* tag's
+# publish waited 16 to 21 min behind them and PR runs.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('push-{0}', github.ref) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -48,6 +58,16 @@ jobs:
         run: npm install --global @getpaseo/cli@0.15.2 @anthropic-ai/claude-code@2.1.300 @openai/codex@0.162.1
       - run: npm run verify
       - run: npm run test:install
+      # a-test-run-leaves-the-tree-clean (invariant 498): a test that writes into the checkout (a data dir of "", a
+      # tracked fixture rewritten) fails here instead of reaching a commit. Ignored outputs (.gitignore) don't count.
+      - name: Tests leave the working tree clean
+        run: |
+          dirty=$(git status --porcelain --untracked-files=all)
+          if [ -n "$dirty" ]; then
+            echo "$dirty"
+            echo "::error::The test run changed or created files in the checkout (above). Tests write under a temp dir (tests/support/store-temp-dir.ts), never the repository."
+            exit 1
+          fi
       - run: npm pack --dry-run
       # vendored-kit-matches-its-tag: server/daemon-endpoint/, server/call-plugin/, server/report-issue/, shared/report-issue-sheet/ and client/popover-canvas/ are paseo-plugin-kit's modules, copied at the tag its
       # headers name. The kit is checked out at that tag, not installed (.npmrc allows no git dependencies), and its

@@ -20,8 +20,6 @@ export const GITLAB_REPO = new RegExp(`^${HOST}(?:/${SEG}){2,21}$`, "i");
 export const REPO = new RegExp(`^(?:${SEG}/${SEG}|${HOST}(?:/${SEG}){2,21})$`, "i");
 /** A PR key, `<repo>#<number>`. */
 export const PR_KEY = new RegExp(`^(${REPO.source.slice(1, -1)})#(\\d+)$`, "i");
-/** A GitHub PR key, `owner/name#number`. */
-export const GITHUB_PR_KEY = new RegExp(`^(${SEG}/${SEG})#(\\d+)$`);
 const REPO_MAX = 300;
 
 const noDotSegments = (repo: string) => repo.split("/").every(p => p !== "." && p !== "..");
@@ -259,8 +257,6 @@ export function repoOfRemote(remote: string, isGitlab: (host: string) => boolean
 /** `owner/name#123` inside text (a GitHub key a person typed): not inside a URL or a path, not followed by more word characters. */
 export const GITHUB_KEY_IN_TEXT = /(?<![\w./#-])([A-Za-z0-9][\w.-]*)\/([\w.-]+)#(\d+)(?![\w#])/g;
 const KEY_TEXT = `(?:${HOST}/)?${SEG}(?:/${SEG})+`;
-/** Any PR key inside text, either forge's. */
-export const PR_KEY_IN_TEXT = new RegExp(`${KEY_TEXT}#\\d+`, "gi");
 /** A GitHub issue or PR key inside text, `owner/name#123`. */
 export const GITHUB_REF_IN_TEXT = new RegExp(`${SEG}/${SEG}#\\d+`, "g");
 /** The text with a trailing " on|for <key>" dropped and every other PR key shortened to `#N`. */

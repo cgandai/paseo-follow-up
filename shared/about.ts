@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { modelName } from "./agent-settings";
-import { numberOfKey, prKeyOf, prOfUrl, prUrl, prRef } from "./forge";
+import { prKeyOf, prOfUrl, prUrl } from "./forge";
 
 /**
  * Summary: one short sentence under the workspace's title saying what the workspace is for, a reminder for a developer
@@ -11,8 +11,6 @@ import { numberOfKey, prKeyOf, prOfUrl, prUrl, prRef } from "./forge";
  */
 
 export const LINK_KINDS = ["linear", "pr", "slack", "artifact", "doc", "link"] as const;
-export type LinkKind = typeof LINK_KINDS[number];
-export const SOURCE_LABEL: Record<LinkKind, string> = { linear: "Linear", pr: "GitHub", slack: "Slack", artifact: "Claude", doc: "Doc", link: "Link" };
 
 export const aboutLinkSchema = z.object({
   kind: z.enum(LINK_KINDS),
@@ -264,14 +262,3 @@ export function summaryLine(d: Pick<ReturnType<typeof summaryDisplay>, "sentence
   return d.pending ? { text: "Writing a summary…", kind: "writing" } : null;
 }
 
-/** One row's text: "ACME-1312 · Vendor service accounts… · In Progress · High · due Nov 12". */
-export function linkLine(l: AboutLink): { lead: string; title: string | null; meta: string[] } {
-  const lead = l.kind === "linear" ? l.key : l.kind === "pr" ? `${prRef(l.key)}` : l.kind === "slack" ? (l.title ?? "Slack thread") : l.title ?? hostOf(l.url);
-  const title = l.kind === "slack" ? l.excerpt : l.kind === "linear" || l.kind === "pr" ? l.title : null;
-  const meta = [l.state, l.priority, l.due ? `due ${l.due}` : null, l.kind === "slack" ? l.who : null].filter((x): x is string => !!x);
-  return { lead, title, meta };
-}
-function hostOf(url: string | null): string {
-  if (!url) return "Link";
-  try { const u = new URL(url); return u.hostname.replace(/^www\./, "") + (u.pathname.length > 1 ? u.pathname.slice(0, 32) : ""); } catch { return url.slice(0, 40); }
-}

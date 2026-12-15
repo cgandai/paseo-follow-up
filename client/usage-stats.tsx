@@ -1,3 +1,5 @@
+import { useText } from "./i18n";
+import { useViewChoice } from "./view-choice";
 import { useState } from "react";
 import { useRoutedRpc } from "./fleet";
 import { ActivityIndicator, View } from "react-native";
@@ -25,25 +27,27 @@ const keyOf = (p: UsagePeriod) => ["follow-up", "usage-stats", p];
 const refresh = (cache: ReturnType<typeof useQueryClient>, p: UsagePeriod) => Promise.all([cache.invalidateQueries({ queryKey: keyOf(p) }), cache.invalidateQueries({ queryKey: ["follow-up", "plugin-activity"] })]);
 
 export function UsagePage({ theme, compact, period: initial, deps }: { theme: Theme; compact: boolean; period?: string; deps: UsageDeps }) {
+  const tr = useText();
   const c = theme.colors; const t = text(c, compact); const sp = space(compact);
   const read = useRpc(usageStatsRpc);
-  const [period, setPeriod] = useState<UsagePeriod>(PERIODS.includes(initial as UsagePeriod) ? initial as UsagePeriod : "window");
+  // Saved per developer (invariant 500); a link's own period applies to its visit only.
+  const [period, setPeriod] = useViewChoice<UsagePeriod>("usage_period", "window", initial);
   const query = useQuery({ queryKey: keyOf(period), queryFn: () => read({ period }), placeholderData: prev => prev, staleTime: 30_000, refetchInterval: 60_000 });
   const s = query.data;
   const since = s && s.period === period ? recordedWords(s) : null;
   const header = <View style={{ gap: 6 }}>
-    {!compact && <View style={{ alignSelf: "flex-start", marginLeft: -12 }}><Button theme={theme} kind="ghost" icon="House" title="Home" onPress={deps.onHome} /></View>}
+    {!compact && <View style={{ alignSelf: "flex-start", marginLeft: -12 }}><Button theme={theme} kind="ghost" icon="House" title={tr("app.usageStats.home")} onPress={deps.onHome} /></View>}
     <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-      <Text accessibilityRole="header" numberOfLines={1} style={[t.headline, { flex: 1, minWidth: 0 }]}>Follow-up's usage</Text>
-      <IconButton theme={theme} compact={compact} icon="Settings" label="Settings → Agents" tooltip onPress={deps.openAgents} />
+      <Text accessibilityRole="header" numberOfLines={1} style={[t.headline, { flex: 1, minWidth: 0 }]}>{tr("app.usageStats.followUpSUsage")}</Text>
+      <IconButton theme={theme} compact={compact} icon="Settings" label={tr("app.usageStats.settingsAgents")} tooltip onPress={deps.openAgents} />
     </View>
-    <Segmented theme={theme} compact={compact} label="Period" value={period} options={PERIODS.map(p => ({ value: p, text: PERIOD_LABEL[p] }))} onChange={setPeriod} />
+    <Segmented theme={theme} compact={compact} label={tr("app.usageStats.period")} value={period} options={PERIODS.map(p => ({ value: p, text: PERIOD_LABEL[p] }))} onChange={setPeriod} />
     {since && <Text style={t.meta}>{since}</Text>}
   </View>;
-  const body = query.isPending ? <ActivityIndicator accessibilityLabel="Loading usage" color={c.foregroundMuted} style={{ alignSelf: "flex-start", marginTop: 12 }} />
+  const body = query.isPending ? <ActivityIndicator accessibilityLabel={tr("app.usageStats.loadingUsage")} color={c.foregroundMuted} style={{ alignSelf: "flex-start", marginTop: 12 }} />
     : query.error && !s ? <View style={{ gap: 10 }}>
-      <Text accessibilityRole="alert" style={[t.body, { color: c.statusDanger }]}>{`Couldn't read Follow-up's usage: ${errorText(query.error)}`}</Text>
-      <Button theme={theme} compact={compact} title="Try again" onPress={() => void query.refetch()} />
+      <Text accessibilityRole="alert" style={[t.body, { color: c.statusDanger }]}>{tr("app.usageStats.couldnTReadFollowUpSUsage", { error: errorText(query.error) })}</Text>
+      <Button theme={theme} compact={compact} title={tr("app.usageStats.tryAgain")} onPress={() => void query.refetch()} />
     </View>
     : s ? <Body theme={theme} compact={compact} s={s} deps={deps} /> : null;
   return <View style={{ flex: 1, backgroundColor: c.surface0 }}>
@@ -58,6 +62,7 @@ export function UsagePage({ theme, compact, period: initial, deps }: { theme: Th
 /** `fold`: on a phone or a narrow window, show this many lines, then "Show all N" (Follow-up activity, invariant 440). */
 export function AiUsage(props: { theme: Theme; compact: boolean; s: UsageStats; deps: UsageDeps; fold?: number }) { return <Body {...props} inside />; }
 function Body({ theme, compact, s, deps, inside = false, fold }: { theme: Theme; compact: boolean; s: UsageStats; deps: UsageDeps; inside?: boolean; fold?: number }) {
+  const tr = useText();
   const c = theme.colors; const t = text(c, compact);
   const now = useNow(30_000);
   const h = headline(s);
@@ -74,22 +79,24 @@ function Body({ theme, compact, s, deps, inside = false, fold }: { theme: Theme;
     </View>
     {s.calls === 0 ? <Idle theme={theme} compact={compact} s={s} deps={deps} /> : <>
       <View style={{ gap: 4 }}>
-        <Text accessibilityRole="header" style={t.section}>Where it went</Text>
+        <Text accessibilityRole="header" style={t.section}>{tr("app.usageStats.whereItWent")}</Text>
         {fold ? <FoldedLines theme={theme} compact={compact} s={s} preview={fold} /> : <Lines theme={theme} compact={compact} s={s} />}
       </View>
       {!inside && <Timeline theme={theme} compact={compact} s={s} />}
     </>}
-    {!inside && <Text style={[t.small, { maxWidth: 620 }]}>Counts every model call Follow-up causes: its own jobs, and the turns it starts in your agents (Auto-send repairs, the Assistant, recovery). Work you ask your agents for yourself isn't here. Agents read the same numbers with usage_stats.</Text>}
+    {!inside && <Text style={[t.small, { maxWidth: 620 }]}>{tr("app.usageStats.countsEveryModelCallFollowUpCauses")}</Text>}
   </>;
 }
 
 /** Narrow: the first `preview` lines (largest first), then "Show all N", like every list (invariant 63). */
 function FoldedLines({ theme, compact, s, preview }: { theme: Theme; compact: boolean; s: UsageStats; preview: number }) {
+  const tr = useText();
   const [all, setAll] = useState(false);
-  return <PagedRows items={s.features} open={all} onToggle={() => setAll(v => !v)} preview={preview} theme={theme} compact={compact} icon="Sparkles" noun="lines"
+  return <PagedRows items={s.features} open={all} onToggle={() => setAll(v => !v)} preview={preview} theme={theme} compact={compact} icon="Sparkles" noun={tr("app.usageStats.lines")}
     row={(f, i) => <FeatureRow key={f.feature} theme={theme} compact={compact} f={f} first={i === 0} s={s} />} />;
 }
 function Lines({ theme, compact, s }: { theme: Theme; compact: boolean; s: UsageStats }) {
+  const tr = useText();
   const c = theme.colors; const t = text(c, compact);
   const [open, setOpen] = useState(false);
   const big = s.features.filter((f, i) => i === 0 || f.share >= SMALL_SHARE || f.tip || f.offSince);
@@ -99,10 +106,10 @@ function Lines({ theme, compact, s }: { theme: Theme; compact: boolean; s: Usage
   const tokens = small.reduce((a, f) => a + f.tokens, 0);
   return <View>
     {shown.map((f, i) => <FeatureRow key={f.feature} theme={theme} compact={compact} f={f} first={i === 0} s={s} />)}
-    {fold && <Pressable accessibilityRole="button" aria-expanded={open} accessibilityLabel={open ? "Fold the smaller lines" : `${small.length} smaller lines, ${pctWords(tokens / Math.max(1, s.tokens) * 100)} together`} onPress={() => setOpen(v => !v)}
+    {fold && <Pressable accessibilityRole="button" aria-expanded={open} accessibilityLabel={open ? tr("app.usageStats.foldTheSmallerLines") : tr("app.usageStats.smallerLinesTogether", { total: small.length, share: pctWords(tokens / Math.max(1, s.tokens) * 100) })} onPress={() => setOpen(v => !v)}
       style={(st: { pressed: boolean; hovered?: boolean }) => ({ flexDirection: "row", alignItems: "center", gap: 8, minHeight: compact ? 48 : 40, borderTopWidth: 1, borderTopColor: c.border, opacity: st.hovered ? 0.8 : 1 })}>
       <Icon name={open ? "ChevronUp" : "ChevronDown"} size={14} color={c.foregroundMuted} />
-      <Text style={[t.meta, { flex: 1 }]}>{open ? "Show fewer" : `${small.length} smaller: ${small.map(f => f.title).join(", ")} · ${tokenWords(tokens)}, ${pctWords(tokens / Math.max(1, s.tokens) * 100)} together`}</Text>
+      <Text style={[t.meta, { flex: 1 }]}>{open ? tr("app.usageStats.showFewer") : tr("app.usageStats.smallerTogether", { total: small.length, features: small.map(f => f.title).join(", "), tokens: tokenWords(tokens), share: pctWords(tokens / Math.max(1, s.tokens) * 100) })}</Text>
     </Pressable>}
   </View>;
 }
@@ -110,31 +117,33 @@ function Lines({ theme, compact, s }: { theme: Theme; compact: boolean; s: Usage
 export const amber = (theme: Theme) => theme.colors.surface0.toLowerCase() === "#ffffff" || /^#f/i.test(theme.colors.surface0) ? "#b45309" : theme.colors.statusWarning;
 
 function LimitBar({ theme, compact, s, now }: { theme: Theme; compact: boolean; s: UsageStats; now: number }) {
+  const tr = useText();
   const c = theme.colors; const t = text(c, compact); const l = s.limit!;
   const reset = resetLabel(l.resetsAt, now);
   const ours = Math.max(l.ourPct, 0.6);
-  return <View accessibilityLabel={`5-hour limit: ${l.windowPct}% used, Follow-up ${pctWords(l.ourPct)}${reset ? `, resets ${reset}` : ""}`} style={{ gap: 6, marginTop: 4 }}>
+  return <View accessibilityLabel={tr("app.usageStats.limitLabel", { usedPercent: l.windowPct, share: pctWords(l.ourPct), reset: reset ? tr("app.usageStats.resets", { reset: reset }) : "" })} style={{ gap: 6, marginTop: 4 }}>
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ height: 8, borderRadius: 4, backgroundColor: withAlpha(c.foreground, 0.08), flexDirection: "row", overflow: "hidden" }}>
       <View style={{ width: `${ours}%`, backgroundColor: l.ourPct >= 10 ? amber(theme) : c.foreground }} />
       <View style={{ width: 2, backgroundColor: c.surface0 }} />
       <View style={{ width: `${Math.max(0, l.windowPct - ours)}%`, backgroundColor: withAlpha(c.foreground, 0.28) }} />
     </View>
     <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 14, rowGap: 2 }}>
-      <Legend theme={theme} color={l.ourPct >= 10 ? amber(theme) : c.foreground} label={`Follow-up ${pctWords(l.ourPct)}`} />
-      <Legend theme={theme} color={withAlpha(c.foreground, 0.28)} label={`Your agents ${pctWords(l.windowPct - l.ourPct)}`} />
-      <Text style={t.meta}>{`${100 - l.windowPct}% left${reset ? ` · resets ${reset}` : ""}`}</Text>
+      <Legend theme={theme} color={l.ourPct >= 10 ? amber(theme) : c.foreground} label={tr("app.usageStats.followUp", { share: pctWords(l.ourPct) })} />
+      <Legend theme={theme} color={withAlpha(c.foreground, 0.28)} label={tr("app.usageStats.yourAgents", { share: pctWords(l.windowPct - l.ourPct) })} />
+      <Text style={t.meta}>{tr("app.usageStats.left", { remainingPercent: 100 - l.windowPct, reset: reset ? tr("app.usageStats.resets2", { reset: reset }) : "" })}</Text>
     </View>
   </View>;
 }
 /** No share to show (Smart Session doesn't report the machine's window cost): the meter beside the tokens, unsplit. */
 function PlainMeter({ theme, compact, s, now }: { theme: Theme; compact: boolean; s: UsageStats; now: number }) {
+  const tr = useText();
   const c = theme.colors; const t = text(c, compact); const m = s.meter!;
   const reset = resetLabel(m.resetsAt, now);
-  return <View accessibilityLabel={`${m.account} 5-hour meter: ${m.pct}% used${reset ? `, resets ${reset}` : ""}`} style={{ gap: 6, marginTop: 4 }}>
+  return <View accessibilityLabel={tr("app.usageStats.meterLabel", { account: m.account, usedPercent: m.pct, reset: reset ? tr("app.usageStats.resets", { reset: reset }) : "" })} style={{ gap: 6, marginTop: 4 }}>
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ height: 8, borderRadius: 4, backgroundColor: withAlpha(c.foreground, 0.08), overflow: "hidden" }}>
       <View style={{ width: `${Math.min(100, m.pct)}%`, height: 8, backgroundColor: withAlpha(c.foreground, 0.28) }} />
     </View>
-    <Text style={t.meta}>{`${m.account} 5-hour meter ${m.pct}%, all your agents together · ${100 - m.pct}% left${reset ? ` · resets ${reset}` : ""}`}</Text>
+    <Text style={t.meta}>{tr("app.usageStats.meterCaption", { account: m.account, usedPercent: m.pct, remainingPercent: 100 - m.pct, reset: reset ? tr("app.usageStats.resets2", { reset: reset }) : "" })}</Text>
   </View>;
 }
 function Legend({ theme, color, label }: { theme: Theme; color: string; label: string }) {
@@ -145,16 +154,17 @@ function Legend({ theme, color, label }: { theme: Theme; color: string; label: s
 }
 
 function FeatureRow({ theme, compact, f, first, s }: { theme: Theme; compact: boolean; f: FeatureLine; first: boolean; s: UsageStats }) {
+  const tr = useText();
   const c = theme.colors; const t = text(c, compact);
   const share = pctWords(f.share * 100);
   const asked = f.calls - f.byItself;
-  const meta = [f.does, f.models.join(", "), `${f.calls} ${f.calls === 1 ? "call" : "calls"}${asked && f.byItself ? `, ${asked} you asked for` : !f.byItself ? ", all you asked for" : ""}`,
+  const meta = [f.does, f.models.join(", "), tr("app.usageStats.featureCalls", { count: f.calls, requested: asked && f.byItself ? tr("app.usageStats.youAskedFor", { asked: asked }) : !f.byItself ? tr("app.usageStats.allYouAskedFor") : "" }),
     ...(unknownWords(f) ? [unknownWords(f)!] : [])].filter(Boolean).join(" · ");
   const off = offWords(f, s.now);
   const bar = <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ height: 6, borderRadius: 3, backgroundColor: withAlpha(c.foreground, 0.07), overflow: "hidden", ...(compact ? {} : { width: 120 }) }}>
     <View style={{ width: `${Math.max(2, Math.round(f.share * 100))}%`, height: 6, borderTopRightRadius: 3, borderBottomRightRadius: 3, backgroundColor: withAlpha(c.foreground, f.heavy && !off ? 0.8 : 0.45) }} />
   </View>;
-  return <View accessibilityLabel={`${f.title}: ${f.unknown === f.calls ? "no token count" : `${tokenWords(f.tokens)} tokens`}, ${share} of Follow-up's use, ${f.calls} calls${f.models.length ? ` on ${f.models.join(" and ")}` : ""}${off ? `. ${off}` : ""}`}
+  return <View accessibilityLabel={tr("app.usageStats.ofFollowUpSUseCalls", { feature: f.title, tokens: f.unknown === f.calls ? tr("app.usageStats.noTokenCount") : tr("app.usageStats.tokens", { tokens: tokenWords(f.tokens) }), share: share, total: f.calls, models: f.models.length ? tr("app.usageStats.on", { models: f.models.join(tr("app.usageStats.and")) }) : "", disabled: off ? `. ${off}` : "" })}
     style={{ paddingVertical: compact ? 14 : 12, gap: 10, borderTopWidth: first ? 0 : 1, borderTopColor: c.border }}>
     {compact
       ? <View style={{ gap: 6 }}>
@@ -196,6 +206,7 @@ function OffLine({ theme, compact, f, words, period }: { theme: Theme; compact: 
  * default for newly tracked workspaces (Settings → Following → Auto-send).
  */
 function FeatureSwitch({ theme, compact, f, period }: { theme: Theme; compact: boolean; f: FeatureLine; period: UsagePeriod }) {
+  const tr = useText();
   const setFeature = useRpc(setFeatureRpc); const follow = useRpc(setFollowSettingsRpc); const cache = useQueryClient(); const toast = useToast();
   const [local, setLocal] = useState<boolean | null>(null);
   const sw = f.switch;
@@ -206,8 +217,8 @@ function FeatureSwitch({ theme, compact, f, period }: { theme: Theme; compact: b
     const done = sw.kind === "autosend-default" ? follow({ enable_auto_sends_default: v }) : setFeature({ id: sw.id, on: v });
     void done.then(() => refresh(cache, period), e => { setLocal(null); toast.error(errorText(e)); });
   };
-  if (sw.kind === "autosend-default") return <Switch theme={theme} compact={compact} label="New workspaces" accessibilityLabel="Auto-send in newly tracked workspaces" value={value} onChange={write} />;
-  return <Switch theme={theme} compact={compact} label={value ? "On" : "Off"} accessibilityLabel={FEATURE_INFO[f.feature].title} value={value} onChange={write} />;
+  if (sw.kind === "autosend-default") return <Switch theme={theme} compact={compact} label={tr("app.usageStats.newWorkspaces")} accessibilityLabel={tr("app.usageStats.autoSendInNewlyTrackedWorkspaces")} value={value} onChange={write} />;
+  return <Switch theme={theme} compact={compact} label={value ? tr("app.usageStats.on2") : tr("app.usageStats.off")} accessibilityLabel={FEATURE_INFO[f.feature].title} value={value} onChange={write} />;
 }
 
 /**
@@ -217,6 +228,7 @@ function FeatureSwitch({ theme, compact, f, period }: { theme: Theme; compact: b
  * itself offers "Turn back on in N" for exactly those workspaces, the same as on any later load.
  */
 function TipBlock({ theme, compact, f, period }: { theme: Theme; compact: boolean; f: FeatureLine; period: UsagePeriod }) {
+  const tr = useText();
   const c = theme.colors; const t = text(c, compact);
   const write = useRpc(setAgentSettingRpc); const follow = useRpc(setFollowSettingsRpc); const compass = useRoutedRpc(setCompassRpc); const cache = useQueryClient(); const toast = useToast();
   const [applied, setApplied] = useState<TipAction | null>(null);
@@ -238,7 +250,7 @@ function TipBlock({ theme, compact, f, period }: { theme: Theme; compact: boolea
   const autosend = f.feature === "autosend";
   const grow = compact && !autosend;
   const action = applied ?? tip.action;
-  const title = applied ? "Undo" : tip.action?.label;
+  const title = applied ? tr("app.usageStats.undo") : tip.action?.label;
   return <View style={{ flexDirection: compact ? "column" : "row", alignItems: compact ? "stretch" : "center", gap: compact ? 10 : 14, padding: compact ? 12 : 10, paddingLeft: 12, borderRadius: 8, backgroundColor: c.surface1, borderLeftWidth: 2, borderLeftColor: withAlpha(c.foreground, 0.3) }}>
     <View style={{ flexDirection: "row", gap: 8, flex: compact ? undefined : 1, minWidth: 0 }}>
       <Icon name="Lightbulb" size={14} color={c.foregroundMuted} />
@@ -252,6 +264,7 @@ function TipBlock({ theme, compact, f, period }: { theme: Theme; compact: boolea
 }
 
 function Timeline({ theme, compact, s }: { theme: Theme; compact: boolean; s: UsageStats }) {
+  const tr = useText();
   const c = theme.colors; const t = text(c, compact);
   const max = Math.max(1, ...s.buckets.map(b => b.tokens));
   const now = Date.parse(s.now);
@@ -265,14 +278,14 @@ function Timeline({ theme, compact, s }: { theme: Theme; compact: boolean; s: Us
   // A short week (a quiet install's two days) keeps day-sized bars instead of stretching two across the width.
   const narrow = s.period === "week" && n < 7;
   return <View style={{ gap: 8 }}>
-    <Text accessibilityRole="header" style={t.section}>When</Text>
+    <Text accessibilityRole="header" style={t.section}>{tr("app.usageStats.when")}</Text>
     <View style={narrow ? { width: `${Math.round(n / 7 * 100)}%` as const, minWidth: 120 } : undefined}>
       <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ height: compact ? 64 : 72, flexDirection: "row", alignItems: "flex-end", gap: s.period === "week" ? 8 : 3, borderBottomWidth: 1, borderBottomColor: c.border }}>
         {s.buckets.map((b: Bucket) => {
           const at = Date.parse(b.from); const future = at > now;
           const busy = at >= busyFrom && at < busyTo;
           const hpx = b.tokens ? Math.max(3, Math.round((b.tokens / max) * (compact ? 60 : 68))) : 0;
-          return <Hover key={b.from} style={{ flex: 1 }} text={b.tokens ? `${label(b.from)} · ${tokenWords(b.tokens)} tokens${b.top ? ` · mostly ${FEATURE_INFO[b.top].title}` : ""}` : undefined}>
+          return <Hover key={b.from} style={{ flex: 1 }} text={b.tokens ? tr("app.usageStats.tokens2", { time: label(b.from), tokens: tokenWords(b.tokens), feature: b.top ? tr("app.usageStats.mostly", { feature: FEATURE_INFO[b.top].title }) : "" }) : undefined}>
             <View style={{ height: compact ? 64 : 72, justifyContent: "flex-end" }}>
               {future ? <View style={{ height: 1, backgroundColor: withAlpha(c.foreground, 0.08) }} />
                 : <View style={{ height: hpx, borderTopLeftRadius: 2, borderTopRightRadius: 2, backgroundColor: withAlpha(c.foreground, busy ? 0.8 : 0.32) }} />}
@@ -285,46 +298,48 @@ function Timeline({ theme, compact, s }: { theme: Theme; compact: boolean; s: Us
       </View>
     </View>
     {s.busiest && <Text style={t.meta}>
-      <Text style={[t.meta, { color: c.foreground, fontWeight: "600" }]}>{`Busiest ${s.period === "week" ? new Date(s.busiest.from).toLocaleDateString([], { weekday: "long" }) : `${label(s.busiest.from)}–${label(s.busiest.to)}`}`}</Text>
-      {`: ${tokenWords(s.busiest.tokens)} tokens, ${Math.round(s.busiest.tokens / s.tokens * 100)}% of the ${s.period === "window" ? "window" : s.period === "today" ? "day" : "week"}. Mostly ${FEATURE_INFO[s.busiest.feature].title}, ${s.busiest.calls} ${s.busiest.calls === 1 ? "call" : "calls"}.`}
+      <Text style={[t.meta, { color: c.foreground, fontWeight: "600" }]}>{tr("app.usageStats.busiest", { time: s.period === "week" ? new Date(s.busiest.from).toLocaleDateString([], { weekday: "long" }) : `${label(s.busiest.from)}–${label(s.busiest.to)}` })}</Text>
+      {tr("app.usageStats.tokensOfTheMostly", { tokens: tokenWords(s.busiest.tokens), share: Math.round(s.busiest.tokens / s.tokens * 100), period: s.period === "window" ? tr("app.usageStats.window") : s.period === "today" ? tr("app.usageStats.day") : tr("app.usageStats.week"), feature: FEATURE_INFO[s.busiest.feature].title, count: s.busiest.calls })}
     </Text>}
   </View>;
 }
 
 /** Nothing used yet: what will use tokens, in Settings → Agents' own words, so the first number isn't a surprise. */
 function Idle({ theme, compact, s, deps }: { theme: Theme; compact: boolean; s: UsageStats; deps: UsageDeps }) {
+  const tr = useText();
   const c = theme.colors; const t = text(c, compact);
   return <View style={{ gap: 10 }}>
-    <Text accessibilityRole="header" style={t.section}>What will use tokens</Text>
+    <Text accessibilityRole="header" style={t.section}>{tr("app.usageStats.whatWillUseTokens")}</Text>
     <View>
       {s.idle.map((i, n) => <View key={i.feature} style={{ flexDirection: compact ? "column" : "row", gap: compact ? 2 : 10, alignItems: compact ? "stretch" : "baseline", paddingVertical: compact ? 12 : 9, borderTopWidth: n ? 1 : 0, borderTopColor: c.border }}>
         <Text style={[t.label, compact ? null : { width: 180 }]}>{FEATURE_INFO[i.feature].title}</Text>
         <Text style={[t.body, { flex: compact ? undefined : 1, color: c.foregroundMuted }]}>{i.when}</Text>
       </View>)}
     </View>
-    <View style={{ alignSelf: compact ? "stretch" : "flex-start" }}><Button theme={theme} compact={compact} title="Choose models in Settings → Agents" onPress={deps.openAgents} /></View>
+    <View style={{ alignSelf: compact ? "stretch" : "flex-start" }}><Button theme={theme} compact={compact} title={tr("app.usageStats.chooseModelsInSettingsAgents")} onPress={deps.openAgents} /></View>
   </View>;
 }
 
 function AutoSendWorkspaces({ theme, compact, f, period }: { theme: Theme; compact: boolean; f: FeatureLine; period: UsagePeriod }) {
+  const tr = useText();
   const c = theme.colors; const t = text(c, compact);
   const follow = useRpc(setFollowSettingsRpc); const cache = useQueryClient(); const toast = useToast();
   const [local, setLocal] = useState<Record<string, boolean>>({});
   const [all, setAll] = useState(false);
   // Every list pages (invariant 63): four first, then Show all N, a page at a time.
   return <View>
-    <PagedRows items={f.workspaces} open={all} onToggle={() => setAll(v => !v)} preview={4} theme={theme} compact={compact} icon="Folder" noun="workspaces" row={(w, i) => {
+    <PagedRows items={f.workspaces} open={all} onToggle={() => setAll(v => !v)} preview={4} theme={theme} compact={compact} icon="Folder" noun={tr("app.usageStats.workspaces")} row={(w, i) => {
       const on = local[w.id] ?? w.enable_auto_sends;
-      const used = `${w.calls} ${w.calls === 1 ? "repair" : "repairs"} · ${w.unknown === w.calls ? "not reported" : `${tokenWords(w.tokens)} tokens`}`;
+      const used = tr("app.usageStats.workspaceUsage", { count: w.calls, tokens: w.unknown === w.calls ? tr("app.usageStats.notReported") : tr("app.usageStats.tokens3", { tokens: tokenWords(w.tokens) }) });
       return <View key={w.id || i} style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: compact ? 48 : 36, borderTopWidth: i ? 1 : 0, borderTopColor: withAlpha(c.foreground, 0.06) }}>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text numberOfLines={1} style={t.body}>{w.title}</Text>
           {compact && <Text style={t.meta}>{used}</Text>}
         </View>
         {!compact && <Text style={[t.meta, { width: 170, textAlign: "right" }]}>{used}</Text>}
-        {on !== null ? <Switch theme={theme} compact={compact} label={on ? "On" : "Off"} accessibilityLabel={`Auto-send in ${w.title}`} value={on}
+        {on !== null ? <Switch theme={theme} compact={compact} label={on ? tr("app.usageStats.on2") : tr("app.usageStats.off")} accessibilityLabel={tr("app.usageStats.autoSendIn", { workspace: w.title })} value={on}
           onChange={v => { setLocal(m => ({ ...m, [w.id]: v })); void follow({ workspace: { workspaceId: w.id, enable_auto_sends: v } }).then(() => refresh(cache, period), e => { setLocal(m => { const n = { ...m }; delete n[w.id]; return n; }); toast.error(errorText(e)); }); }} />
-          : <Text style={[t.meta, { width: 90, textAlign: "right" }]}>not tracked</Text>}
+          : <Text style={[t.meta, { width: 90, textAlign: "right" }]}>{tr("app.usageStats.notTracked")}</Text>}
       </View>;
     }} />
   </View>;

@@ -1,11 +1,11 @@
-import { MERGE_QUEUED_STATUSES as QUEUED, checksState, mergeQueued } from "./pr-status";
+import { MERGE_QUEUED_STATUSES as QUEUED, checksState } from "./pr-status";
 export { mergeQueued } from "./pr-status";
 import { sendItems } from "./send-words";
 import { githubOffLine } from "./github-setup";
 import { batchView, doneCheckLine, FINISH_LINE, perSnapshot, stuckLine, unconfirmedRefs } from "./status";
 import { deliveryStatus } from "./queue";
 import { sentence } from "./errors";
-import { blockedOnDeveloper, completionCheck, liveWorkingTask, statusKnown, summary, type Task, type Status } from "./model";
+import { completionCheck, liveWorkingTask, quotaHold, statusKnown, summary, type Task, type Status } from "./model";
 import { finishedPr, prState } from "./finished";
 import type { ListBatch as Batch, ListPr as Pr, ListWorkspace as Workspace } from "./list";
 import { BASELINE_REASON, backlogOnly, MAIN_CLOSED_FINISH, MAIN_CLOSED_SEND, STALE_REASON, MAIN_WAIT, NO_PROGRESS_CAP, QUIET_WAIT, holdsQueue, mainWait, personPart, repairable, reviewAsks, stuckBatch } from "./send-decision";
@@ -17,7 +17,7 @@ import { clockLabel } from "./task-trigger";
 import { pendingAt } from "./task-due";
 import { followUpObligations, recoveryBatch } from "./follow-up";
 import { orderedStacks, prLink, settledForDisplay, type PrLink } from "./presentation";
-import { downstackScan, forgeName, githubApproved, graphiteReady, forgeMerges, mergeBlockers, prActionBlocks, realPrError } from "./pr-actions";
+import { downstackScan, forgeName, graphiteReady, forgeMerges, mergeBlockers, prActionBlocks, realPrError } from "./pr-actions";
 import { groupNeeds, waitingItems, waitsOnOthers } from "./needs-group";
 import { askedFor, askedFrom, noReviewers, reviewerLabel, reviewersAsk } from "./reviewers";
 import { developerMerges, maintainersWait, whoMerges } from "./pr-workflow";
@@ -26,7 +26,7 @@ import { isOutsideId, outsideQuestions, runOpen } from "./outside-run";
 import { flagFate, sectionOf, type InboxRow } from "./inbox";
 import { alertLive, alertNeedKey, alertOrder, type Alert } from "./alerts";
 import { fixHandled, shownTone } from "./overview-waits";
-import { numberOfKey, refOf, prRef, changeNoun, refsIn, hasRef, dropRepoFromRefs } from "./forge";
+import { refOf, prRef, changeNoun, refsIn, hasRef, dropRepoFromRefs } from "./forge";
 import { type PrTone, prTone } from "./pr-tone";
 
 /** PRs that still need repairs from the agent: conflicts, required checks or review feedback. */
@@ -137,7 +137,6 @@ export function quietFold<P extends Pr>(prs: readonly P[], isOpen: (key: string)
 }
 
 const pendingSends = (w: Workspace) => w.batches.filter(b => !recoveryBatch(b) && b.state === "pending");
-const openBatches = (w: Workspace) => w.batches.filter(b => !recoveryBatch(b) && holdsQueue(b));
 
 /** Snapshot-only merge readiness. Pr controls add the browser's live "merging" read on top. */
 export function mergeReady(pr: Pr, w: Pick<Workspace, "prActions">, now = Date.now()): boolean {
@@ -437,7 +436,7 @@ function computeAllNeeds(w: Workspace, now: number): NeedItem[] {
   // Another plugin's urgent item comes next: the machine or a guard needs a person before work can move.
   const alerts = liveAlerts(w, now);
   for (const a of alerts.filter(a => a.severity === "critical")) items.push(alertItem(a));
-  if (w.hold) items.push({ kind: "hold", key: "hold", title: "Follow-up is paused", detail: w.hold });
+  if (w.hold && !quotaHold(w)) items.push({ kind: "hold", key: "hold", title: "Follow-up is paused", detail: w.hold });
   // A batch whose review changed, went away or was sent again (Batch.movedOn) isn't stuck: it never shows as failing.
   for (const b of w.batches.filter(b => !recoveryBatch(b) && stuckBatch(b) && !(w.completion && completionCheck(b)))) {
     items.push({ kind: "retry", key: `retry:${b.id}`, batchId: b.id, exhausted: b.attempts >= 3,
