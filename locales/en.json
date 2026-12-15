@@ -56,7 +56,20 @@
   },
   "needsYou": {},
   "onboarding": {},
-  "prs": {},
+  "prs": {
+    "rerun": {
+      "label": "Rerun failed checks",
+      "running": "Rerunning…",
+      "done": "Checks rerunning",
+      "onPr": "Rerun failed checks on {{pr}}"
+    },
+    "checks": {
+      "optionalTag": " · optional",
+      "inRepairs": "In repairs",
+      "addToRepairs": "Add to repairs",
+      "addToRepairsLabel": "Add {{check}} to the repairs for {{pr}}"
+    }
+  },
   "settings": {
     "questions": {
       "agentsAskDecisionsTheyCanTMake": "Agents ask decisions they can't make themselves in Follow-up, with lettered options and a recommendation. The mode tells the agent what to do until you answer, and applies to questions asked from now on. Big questions, ones that would reach outside this computer or that most of the work depends on, always wait.",
