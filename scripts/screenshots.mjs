@@ -3307,7 +3307,7 @@ const { SETTINGS_CATEGORIES } = await tsImport("../shared/settings-nav.ts", impo
 const { NEW_NAME } = await tsImport("../shared/new-name.ts", import.meta.url);
 // The dock's move names (Read, Read & next, Later) from the one text layer, so a rename can't leave a drive waiting on a
 // button that's gone (2026-12-06 "Read replaces Sign off": every phone decision-card shot timed out on "Sign off").
-const MOVES = (await tsImport("../shared/i18n.ts", import.meta.url)).EN.moves;
+const MOVES = (await tsImport("../shared/i18n.ts", import.meta.url)).englishText().moves;
 const SETTINGS_SCREENS = Object.fromEntries(SETTINGS_CATEGORIES.map(c => [c.id, c.id === "general" ? "projects" : c.id]));
 const SETTINGS_TITLES = Object.fromEntries(SETTINGS_CATEGORIES.map(c => [c.id, c.title]));
 /** Settings → Follow-up → a category, on either host: 0.16+ opens its screen; 0.15 picks Follow-up's own tab (phone: its row). */

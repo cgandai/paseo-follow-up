@@ -11,7 +11,7 @@
  * text) stays English and never comes here.
  */
 
-import { notesOf, textOf } from "./text/define";
+import { notesOf, textOf, type TextOf } from "./text/define";
 import app from "./text/app";
 import cards from "./text/cards";
 import common from "./text/common";
@@ -26,23 +26,33 @@ import settings from "./text/settings";
 import workspace from "./text/workspace";
 
 /**
- * Every area's text, one file each in shared/text/ (each key `[English, note]`). An area's top-level keys are its own
- * namespaces; `tests/i18n.test.ts` fails when two areas claim the same one.
+ * Every area's text, one file each in shared/text/ (each key `[English, note]`), as a function that builds it on first
+ * use. An area's top-level keys are its own namespaces; `tests/i18n.test.ts` fails when two areas claim the same one.
  */
 export const AREAS = { app, cards, common, compass, dispatch, home, moves, needsYou, onboarding, prs, settings, workspace };
-const DEFS = Object.assign({}, ...Object.values(AREAS)) as typeof app & typeof cards & typeof common & typeof compass & typeof dispatch
-  & typeof home & typeof moves & typeof needsYou & typeof onboarding & typeof prs & typeof settings & typeof workspace;
+type Defs = ReturnType<typeof app> & ReturnType<typeof cards> & ReturnType<typeof common> & ReturnType<typeof compass>
+  & ReturnType<typeof dispatch> & ReturnType<typeof home> & ReturnType<typeof moves> & ReturnType<typeof needsYou>
+  & ReturnType<typeof onboarding> & ReturnType<typeof prs> & ReturnType<typeof settings> & ReturnType<typeof workspace>;
+/** English's shape: every area's keys, nested. */
+export type EnglishText = TextOf<Defs>;
 
-/** English, the source every other locale is checked against. Each key has a note in CONTEXT below. */
-export const EN = textOf(DEFS);
-
+/**
+ * Text tables load on first use (`text-tables-load-on-first-use`): nothing here builds a table when the module loads,
+ * so the worker, which imports this module for a few strings it shows on request, never evaluates the UI's text at
+ * start. 2026-12-15: two text-only merges (#798, #806) stepped test:scale's judged peak 335 → 345 MB.
+ */
+let defs: Defs | null = null;
+const allDefs = (): Defs => defs ??= Object.assign({}, ...Object.values(AREAS).map(area => area())) as Defs;
+let en: EnglishText | null = null;
+/** English, the source every other locale is checked against. Each key has a note in `textNotes()`. */
+export function englishText(): EnglishText { return en ??= textOf(allDefs()); }
 /** One note per key: where it shows and what it does, for translators (`npm run i18n:export`). */
-export const CONTEXT = notesOf(DEFS) as Record<TextKey, string>;
+export function textNotes(): Record<TextKey, string> { return notesOf(allDefs()) as Record<TextKey, string>; }
 
 export type TextResource = { readonly [key: string]: string | TextResource };
 type Leaves<T, P extends string = ""> = { [K in keyof T & string]: T[K] extends string ? `${P}${K}` : Leaves<T[K], `${P}${K}.`> }[keyof T & string];
 type PluralKey<K> = K extends `${infer Base}_other` ? Base : never;
-export type TextKey = Leaves<typeof EN> | PluralKey<Leaves<typeof EN>>;
+export type TextKey = Leaves<EnglishText> | PluralKey<Leaves<EnglishText>>;
 export type TextVars = { count?: number; [name: string]: string | number | undefined };
 /** Looks up one key in the chosen language. */
 export type Tr = (key: TextKey, vars?: TextVars) => string;
@@ -51,7 +61,7 @@ export type Tr = (key: TextKey, vars?: TextVars) => string;
  * The languages Follow-up ships, in the SDK's `resources` shape. English only for now; a translation adds its file
  * here (and to LANGUAGE_NAMES). Tests add a test-only locale to prove the switch.
  */
-export const LOCALES: Record<string, TextResource> = { en: EN };
+export const LOCALES: Record<string, TextResource> = Object.defineProperty({}, "en", { get: englishText, enumerable: true });
 
 /**
  * The languages on offer now: LOCALES, plus any a render run hands the page (`scripts/screenshots.mjs --only i18n`
@@ -169,7 +179,8 @@ export function localeProblems(locale: string, resource: unknown): string[] {
       if (value && typeof value === "object" && !Array.isArray(value)) { walk(value as Record<string, unknown>, `${path}.`); continue; }
       if (typeof value !== "string") { problems.push(`${locale}: ${path} is not a string`); continue; }
       const base = path.replace(/_(zero|one|two|few|many|other)$/, "");
-      const source = find(EN, path) ?? find(EN, base) ?? find(EN, `${base}_other`);
+      const en = englishText();
+      const source = find(en, path) ?? find(en, base) ?? find(en, `${base}_other`);
       if (source === undefined) { problems.push(`${locale}: unknown key ${path}`); continue; }
       if (!value.trim()) problems.push(`${locale}: ${path} is empty`);
       else if (placeholders(value) !== placeholders(source)) problems.push(`${locale}: ${path} placeholders differ from English (${placeholders(source) || "none"})`);
@@ -181,5 +192,6 @@ export function localeProblems(locale: string, resource: unknown): string[] {
 
 /** The translators' file: every English string with its note, keyed like the resource. */
 export function exportEnglish(): { locale: string; strings: Record<string, { text: string; context: string }> } {
-  return { locale: SOURCE_LOCALE, strings: Object.fromEntries(flatKeys(EN).map(key => [key, { text: find(EN, key)!, context: CONTEXT[key as TextKey] }])) };
+  const en = englishText(); const notes = textNotes();
+  return { locale: SOURCE_LOCALE, strings: Object.fromEntries(flatKeys(en).map(key => [key, { text: find(en, key)!, context: notes[key as TextKey] }])) };
 }
