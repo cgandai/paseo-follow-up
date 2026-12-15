@@ -56,7 +56,9 @@
   },
   "needsYou": {},
   "onboarding": {},
-  "prs": {},
+  "prs": {
+    "draftMark": "Draft"
+  },
   "settings": {
     "questions": {
       "agentsAskDecisionsTheyCanTMake": "Agents ask decisions they can't make themselves in Follow-up, with lettered options and a recommendation. The mode tells the agent what to do until you answer, and applies to questions asked from now on. Big questions, ones that would reach outside this computer or that most of the work depends on, always wait.",
