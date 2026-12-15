@@ -268,19 +268,23 @@ change.
    the switch. This attacks the stalls, which cost us the most, with the least new surface.
 2. **Lanes and hot files.** The touches field, the PR file overlap, hot files in `workspace_status` and the tasks fold,
    and band notes counted in lanes.
-3. **Load count and routing.** The turn count by source and the load line, then PR-event routing to owners, if
-   question 1 lands on A.
+3. **Load count and routing.** The turn count by source and the load line, then PR-event routing to owners: a
+   coordinator-owned PR's check results and repair requests go to the coordinator that started it, with a one-line
+   roll-up for the main agent (question 1, decided A).
 
 Separately, and not in Follow-up: this repository's own hotspots (see question 2).
 
 ## Questions for the developer
 
-**Q1. Where should a PR's check results and repairs go when a coordinator owns the PR?**
+**Q1. Where should a PR's check results and repairs go when a coordinator owns the PR?** Decided 2026-12-15: A.
 
 - A. To the owner, with a one-line roll-up for the main agent (recommended: this is what actually unloads the main
   agent).
 - B. Stay with the main agent. Follow-up only counts them.
 - C. To the owner only, with no roll-up.
+
+The developer chose A: a coordinator-owned PR's check results and repair requests go to the PR's owner (the
+coordinator or lead that started it), plus a one-line roll-up for the main agent. It ships in step 3.
 
 **Q2. How do we remove this repository's write hotspots (the numbered invariant list, the 19.7k-line screenshot
 script, the generated tool lists)?**
