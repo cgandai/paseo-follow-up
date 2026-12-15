@@ -5,5 +5,5 @@
    static "Loading…" or "Reading…" line, a title swapped for "Sending…", or a bare `ActivityIndicator`. Light and dark
    through `skeletonColor`, still under reduced motion; a screen reader hears the set's label. 2026-12-15, the
    developer: "Also nicen up the loading indicators when stuff is loading, I don't want to see static text". Guarded
-   by `tests/loading-indicators.test.ts` (the Pull requests page exempt by name until #807 lands)
+   by `tests/loading-indicators.test.ts` (PR statistics' settings and the reviewers editor exempt by name until converted)
    ([docs/client.md](docs/client.md#loading-states)).

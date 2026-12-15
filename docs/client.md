@@ -634,8 +634,8 @@ one set in `client/motion.tsx`, so every wait looks alike:
 
 `tests/loading-indicators.test.ts` reads every client file and fails on a loading word ending in "…" or "..." rendered
 as text (JSX text, a string in JSX, a text property, or a text key whose English is one), a Button or Btn title swapped
-for an "-ing…" word, and React Native's bare `ActivityIndicator` outside `motion.tsx`. The Pull requests page's files
-are exempt by name until its own conversion (#807) lands.
+for an "-ing…" word, and React Native's bare `ActivityIndicator` outside `motion.tsx`. The Pull requests page is covered
+since #807; `client/pr-stats-settings.tsx` and `client/reviewers.tsx` stay exempt by name until they are converted.
 
 ## Paged lists
 

@@ -98,6 +98,11 @@
       "followUp": "Follow-up",
       "orMakeFollowUpTheWholeSidebar": "Or make Follow-up the whole sidebar",
       "needsYouAndYourWorkspacesInPlace": "Needs you and your workspaces in place of Paseo's workspace list. Only Paseo can switch it: in Paseo, pick ",
+      "needsYouAndYourWorkspaces": "Needs you and your workspaces in place of Paseo's workspace list.",
+      "switchBackAnyTime": "Switch back any time in Paseo's Settings → Sidebar.",
+      "useFollowUpsView": "Use Follow-up's view",
+      "paseoDidntSwitch": "Paseo didn't switch. Pick it yourself: ",
+      "followUpIsYourSidebarNow": "Follow-up is your sidebar now.",
       "paseoOrder": "To reorder these rows, or hide one on this device only: Paseo Settings → Sidebar.",
       "info": "Follow-up's rows at the top of Paseo's sidebar, the same on every device. A row you switch off goes; what it opens stays on Home and in ⌘K."
     },
@@ -300,7 +305,9 @@
     }
   },
   "cards": {},
-  "common": {},
+  "common": {
+    "retry": "Retry"
+  },
   "compass": {},
   "dispatch": {
     "actions": {

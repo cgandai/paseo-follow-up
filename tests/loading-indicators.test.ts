@@ -18,10 +18,11 @@ import { englishText } from "../shared/i18n";
 const root = new URL("../", import.meta.url);
 
 /**
- * The Pull requests page is being converted in its own PR (#807, invariant 483): exempt by name until it lands, then
- * drop this list so the guard covers it too.
+ * The Pull requests page's own loading states landed in #807 (invariant 483), so the guard covers it. Two PR-area files
+ * #807 left as they were still show a bare ActivityIndicator or a "…" line (PR statistics' settings, the reviewers
+ * editor): exempt by name until they are converted, then drop this list.
  */
-const PR_PAGE = /^client\/(prs[^/]*|pr-[^/]*|reviewers|merge-button|pr-stats[^/]*)\.tsx?$/;
+const PR_PAGE = /^client\/(pr-stats-settings|reviewers)\.tsx$/;
 
 /** A loading word with a trailing ellipsis: "Loading…", "Reading the queue...", "Paseo is still checking…". */
 export const LOADING_TEXT = /\b(loading|reading|checking|searching|fetching|counting|looking|syncing)\b[^]*?(…|\.\.\.)\s*$/i;
