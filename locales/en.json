@@ -1,4 +1,10 @@
 {
+  "app": {},
+  "cards": {},
+  "common": {},
+  "compass": {},
+  "dispatch": {},
+  "home": {},
   "moves": {
     "signOff": "Read",
     "signOffHint": "Marks it read and clears this agent from the list",
@@ -25,6 +31,9 @@
     "signOff": "Follow-up: Read",
     "laterTomorrow": "Follow-up: Later (tomorrow 09:00)"
   },
+  "needsYou": {},
+  "onboarding": {},
+  "prs": {},
   "settings": {
     "language": {
       "title": "Language",
@@ -33,5 +42,6 @@
       "sameAsPaseo": "Same as Paseo",
       "sameAsPaseoNow": "Same as Paseo ({{language}})"
     }
-  }
+  },
+  "workspace": {}
 }
