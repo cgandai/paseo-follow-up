@@ -38,7 +38,8 @@ test("Ask agents to state what they need stays on by default, and both surfaces 
   // Settings gives the whole hint; setup one sentence with its cost (BRIEF_NUDGE_SETUP_HINT), each from shared/display.ts.
   for (const [f, hint] of [["client/display.tsx", "BRIEF_NUDGE_HINT"], ["client/onboarding.tsx", "BRIEF_NUDGE_SETUP_HINT"]]) {
     const ui = await src(f);
-    assert.match(ui, new RegExp(`label="Ask agents to say what they need"[^\\n]*\\n?[^\\n]*hint=\\{${hint}\\}`), `${f}: the one copy`);
+    const label = f === "client/display.tsx" ? String.raw`label=\{tr\("settings\.agents\.askAgentsToSayWhatTheyNeed"\)\}` : 'label="Ask agents to say what they need"';
+    assert.match(ui, new RegExp(`${label}[^\\n]*\\n?[^\\n]*hint=\\{${hint}\\}`), `${f}: the one copy`);
     assert.doesNotMatch(ui, /only get the instruction/);
   }
   // Every provider is asked now (Claude Code and Codex at the turn's end, the rest by one message), and only when skipped.
