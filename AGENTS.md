@@ -5463,6 +5463,14 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    easily know what sources the daily brief is generated from, and also ... what sources are currently live for the
    assistant itself", and "seeing the evidence of the stuff displayed in the morning brief, and having an easy way to
    get to them was really nice too". Guarded by `tests/brief-sources-shown.test.ts` and `tests/native-render.test.ts`.
+473. **UI text is never written into the code** (`ui-text-comes-from-keys`). Every word Follow-up's UI shows comes
+   from a key in `shared/text/<area>.ts` (one file per area, each key `[English, note]`, all registered in `AREAS` in
+   `shared/i18n.ts`) through `useText()`, a `t` parameter or `textNow()`, so a translation can reach it (invariant
+   199). Converting an area keeps English byte-identical. `tests/i18n-guard.test.ts` holds every client file to its
+   count of hardcoded UI text in `tests/i18n-baseline.json` (found by `scripts/i18n-scan.ts`): a converted or new file
+   stays at none, no file gains any, and the count only goes down. 2026-12-15, the developer: step 3 of issue #461,
+   every UI string behind a key and the English file posted for translators. Guarded by `tests/i18n-guard.test.ts`
+   and `tests/i18n.test.ts` ([docs/translations.md](docs/translations.md#converting-text-and-the-guard)).
 474. **Paseo says what a session takes** (`paseo-says-what-a-session-takes`). On Paseo 0.21+ each session's own
    `agent.open.before` capabilities (`openCapabilities`, `shared/provider-support.ts`) decide how Follow-up's
    instructions reach it: `appendSystemPrompt` true puts them in the system prompt (no `hostSupports` question; a
@@ -5479,15 +5487,6 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    the hook on a changed one. 2026-12-15 (the Paseo 0.21 review, items 3 and 8): the ACP list was a guess per id, and
    a provider's tool policy (#12531) could silently hide `needs_you` from an agent told to call it. Guarded by
    `tests/open-capabilities.test.ts` (each 0.21 path, and the older host's fallback).
-
-473. **UI text is never written into the code** (`ui-text-comes-from-keys`). Every word Follow-up's UI shows comes
-   from a key in `shared/text/<area>.ts` (one file per area, each key `[English, note]`, all registered in `AREAS` in
-   `shared/i18n.ts`) through `useText()`, a `t` parameter or `textNow()`, so a translation can reach it (invariant
-   199). Converting an area keeps English byte-identical. `tests/i18n-guard.test.ts` holds every client file to its
-   count of hardcoded UI text in `tests/i18n-baseline.json` (found by `scripts/i18n-scan.ts`): a converted or new file
-   stays at none, no file gains any, and the count only goes down. 2026-12-15, the developer: step 3 of issue #461,
-   every UI string behind a key and the English file posted for translators. Guarded by `tests/i18n-guard.test.ts`
-   and `tests/i18n.test.ts` ([docs/translations.md](docs/translations.md#converting-text-and-the-guard)).
 
 ## Bugs
 

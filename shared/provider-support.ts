@@ -20,6 +20,8 @@
  *   guarantees it, so such a job never runs there.
  */
 
+import { english, type Tr } from "./i18n";
+
 /** How a read-only job is guaranteed on a provider: its own CLI with no tools, or a Paseo session with every tool denied. */
 export type JobGuard = "cli" | "session";
 export type ProviderCaps = {
@@ -80,12 +82,15 @@ export function blockedToolsInstruction(blocked: string[] | "all"): string | nul
   if (!blocked.length) return null;
   return `Paseo's tool policy blocks these Follow-up tools in this session: ${blocked.join(", ")}. Don't try to call them; where these instructions name one, tell the user it's blocked by their Paseo tool policy and do the step another way or leave it.`;
 }
-/** The developer's line (Settings → Agents, and the agent_settings tool) for a provider whose sessions Paseo blocks Follow-up's tools in. */
-export function blockedToolsNote(label: string, blocked: string[] | "all"): string | null {
-  if (blocked === "all") return `Paseo's tool settings for ${label} turn plugin tools off, so agents on ${label} get none of Follow-up's tools (needs_you, Wait and the action tools). Turn Paseo tools on for ${label} in Paseo's provider settings to use them there.`;
+/**
+ * The developer's line (Settings → Agents, and the agent_settings tool) for a provider whose sessions Paseo blocks
+ * Follow-up's tools in. Its words are keys (`settings.toolPolicy`, invariant 473): Settings passes its own `t`, the
+ * worker English.
+ */
+export function blockedToolsNote(label: string, blocked: string[] | "all", t: Tr = english): string | null {
+  if (blocked === "all") return t("settings.toolPolicy.all", { provider: label });
   if (!blocked.length) return null;
-  const one = blocked.length === 1;
-  return `Paseo's tool policy for ${label} blocks ${one ? "a Follow-up tool" : `${blocked.length} Follow-up tools`}: ${named(blocked)}, so agents on ${label} can't call ${one ? "it" : "them"}. Allow ${one ? "it" : "them"} in Paseo's provider settings for ${label}.`;
+  return t(blocked.length === 1 ? "settings.toolPolicy.one" : "settings.toolPolicy.many", { provider: label, tools: named(blocked), count: blocked.length });
 }
 
 type CustomProvider = { extends?: unknown; command?: unknown; env?: unknown };
@@ -207,13 +212,13 @@ export function guardAction(providers: readonly NoteProvider[]): string {
  * Compass and Ask read nothing (sources-are-read-only). Why AI priority can't run is on its row. Empty when every
  * feature works.
  */
-export function providerNotes(providers: readonly NoteProvider[], summariesOn: string | null): string[] {
+export function providerNotes(providers: readonly NoteProvider[], summariesOn: string | null, t: Tr = english): string[] {
   const acp = providers.filter(p => p.available && !hasHooks(p.base ?? p.id) && (p.acp ?? isAcp(p.id))).map(p => p.label);
   const needs = summariesOn && !guardedProvider(summariesOn) ? ["Summaries' linked issues", "Sources", "Ask"] : [];
   return [
     acp.length ? `${list(acp)} ${acp.length > 1 ? "read" : "reads"} Follow-up's instructions from a tool at the start of each session. Nothing to set up.` : null,
     needs.length ? `Sources, Ask and Summaries' linked issues read other people's messages, so they need Summaries on an agent Follow-up can keep read-only. ${guardAction(providers)} for Summaries; until then Sources and Ask stay off and Summaries leave out linked issues.` : null,
     // Paseo 0.21+: what the last session on each provider said its tool policy blocks (paseo-says-what-a-session-takes).
-    ...providers.filter(p => p.available && p.blockedTools).map(p => blockedToolsNote(p.label, p.blockedTools!)),
+    ...providers.filter(p => p.available && p.blockedTools).map(p => blockedToolsNote(p.label, p.blockedTools!, t)),
   ].filter((x): x is string => !!x);
 }
