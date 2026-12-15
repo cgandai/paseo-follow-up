@@ -140,3 +140,15 @@ test("the moves render in the chosen language, and Same as Paseo follows the app
     assert.match(await shown(), /ZZ sign off/, "the setting alone switches Follow-up");
   } finally { delete LOCALES.zz; client.translationHost.set(undefined); publishDisplay({} as never); }
 });
+
+
+test("settings plural base keys are typed and keep English singular and plural forms", () => {
+  assert.equal(english("settings.following.applyToFollowed", { count: 1 }), "Also for the 1 workspace you follow now?");
+  assert.equal(english("settings.following.applyToFollowed", { count: 2 }), "Also for the 2 workspaces you follow now?");
+  assert.equal(english("settings.following.days", { count: 1 }), "1 day");
+  assert.equal(english("settings.following.days", { count: 3 }), "3 days");
+  assert.equal(english("settings.actions.resetEffect", { count: 1 }), "Restores the built-in order and text, and removes the action added here.");
+  assert.equal(english("settings.actions.resetEffect", { count: 2 }), "Restores the built-in order and text, and removes the 2 actions added here.");
+  assert.equal(english("settings.stats.people", { count: 1 }), "1 person");
+  assert.equal(english("settings.stats.people", { count: 2 }), "2 people");
+});

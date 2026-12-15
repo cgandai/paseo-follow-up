@@ -41,7 +41,8 @@ export const CONTEXT = notesOf(DEFS) as Record<TextKey, string>;
 
 export type TextResource = { readonly [key: string]: string | TextResource };
 type Leaves<T, P extends string = ""> = { [K in keyof T & string]: T[K] extends string ? `${P}${K}` : Leaves<T[K], `${P}${K}.`> }[keyof T & string];
-export type TextKey = Leaves<typeof EN>;
+type PluralKey<K> = K extends `${infer Base}_other` ? Base : never;
+export type TextKey = Leaves<typeof EN> | PluralKey<Leaves<typeof EN>>;
 export type TextVars = { count?: number; [name: string]: string | number | undefined };
 /** Looks up one key in the chosen language. */
 export type Tr = (key: TextKey, vars?: TextVars) => string;
