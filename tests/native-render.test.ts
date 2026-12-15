@@ -390,15 +390,36 @@ test("today's message on a phone renders under the phone's rules: the full messa
     if (name === "full") assert.ok(labels.some(l => l.startsWith("Action items")), "Action items is drawn");
     else assert.ok(!labels.some(l => l.startsWith("Action items")), "zero sources: no Action items");
   }
-  // The zero footer's Connect button: there while no invite row shows (onSetup), gone while one does (the panel passes none).
-  for (const [state, onSetup] of [["no invite", () => {}], ["invite showing", undefined]] as const) for (const compact of [true, false]) {
-    const out = await render(createElement(DailyMessageView, { theme, compact, view: { message: zero, running: false, timeZone: "UTC", lastRegenAt: null }, regenerate: () => {}, navigation: null, onRow: () => {}, onSetup }));
+  // The zero footer's Connect button: there while neither the invite nor the header row shows (onSetup, no rowShown),
+  // gone while either does (the panel passes no onSetup under the invite; the header row has its own Connect, invariant 472).
+  for (const [state, onSetup, rowShown] of [["no invite", () => {}, false], ["invite showing", undefined, false], ["header row showing", () => {}, true]] as const) for (const compact of [true, false]) {
+    const out = await render(createElement(DailyMessageView, { theme, compact, view: { message: zero, running: false, timeZone: "UTC", lastRegenAt: null }, regenerate: () => {}, navigation: null, onRow: () => {}, onSetup, rowShown }));
     const texts = out.r!.root.findAll(n => typeof n.type === "string" && typeof n.props.children === "string").map(n => n.props.children as string);
-    assert.equal(texts.includes("Connect Slack, Linear or your calendar"), state === "no invite", `${state} on ${compact ? "phones" : "desktop"}`);
+    assert.equal(texts.includes("Connect a source"), state === "no invite", `${state} on ${compact ? "phones" : "desktop"}`);
     assert.ok(texts.includes("Regenerate"), "Regenerate stays");
   }
   const card = await render(createElement(DayCardView, { card: dayCard(full, "UTC"), theme, compact: true, onOpen: () => {} }));
   assert.equal(card.error, null, `the chat card crashed on a phone: ${(card.error as Error)?.message}`);
+});
+
+test("the brief's sources and evidence render under the phone's rules: the header row, its detail, the from line and evidence links (invariant 472)", async () => {
+  const { SourceStrip, BuiltFrom, EvidenceLinks } = await import("../client/source-strip");
+  const row = (id: string, label: string, patch: object = {}) => ({ id, face: { name: label, brand: null, icon: "MessageSquare" }, state: "ok" as const,
+    row: { id, kind: "recipe", recipe: "chat", label, server: id.slice(4), via: "mcpproxy", adds: "Asks", cost: null, on: true, canToggle: true, health: "ok", detail: null, command: null, readAt: null, readTools: 1 }, ...patch }) as never;
+  const live = [row("mcp:acme-chat", "Chat", { state: "failed" }), row("mcp:acme-cal", "Calendar", { state: "sign-in" }), row("mcp:acme-notes", "Notes")];
+  const reads = [{ id: "mcp:acme-chat", label: "Chat", server: "acme-chat", recipe: "chat" as const, state: "failed" as const, at: "2026-03-03T09:00:00Z", detail: "didn't answer (HTTP 504)" }];
+  for (const assistantOn of [true, false]) for (const selected of [null, "mcp:acme-chat"]) {
+    const out = await render(createElement(SourceStrip, { theme, compact: true, assistantOn, live, reads, selected, onSelect: () => {}, onConnect: () => {}, onFix: () => {}, onSettings: () => {}, timeZone: "UTC" }));
+    assert.equal(out.error, null, `the header row crashed on a phone: ${(out.error as Error)?.message}`);
+    const texts = out.r!.root.findAll(n => typeof n.type === "string" && typeof n.props.children === "string").map(n => n.props.children as string);
+    assert.ok(texts.some(x => x.startsWith(assistantOn ? "The Assistant reads · " : "Sources · ")), "phones carry the label on the status line");
+    assert.equal(out.r!.root.findAll(n => n.props.testID === "follow-up-source-detail" && typeof n.type === "string").length, selected ? 1 : 0);
+  }
+  const from = await render(createElement(BuiltFrom, { theme, compact: true, reads, onSelect: () => {} }));
+  assert.equal(from.error, null, `the from line crashed on a phone: ${(from.error as Error)?.message}`);
+  const ev = await render(createElement(EvidenceLinks, { theme, compact: true, items: [{ source: { label: "Linear", recipe: "linear" }, label: "ACME-431", url: "https://linear.example/ACME-431", at: "2026-03-03T06:00:00Z" }], now: Date.parse("2026-03-03T09:02:00Z"), timeZone: "UTC" }));
+  assert.equal(ev.error, null, `evidence crashed on a phone: ${(ev.error as Error)?.message}`);
+  assert.ok(ev.r!.root.findAll(n => n.props.accessibilityLabel === "Open ACME-431 in Linear, 3h ago").length > 0, "one click opens it in its source");
 });
 
 test("today's message reads what to do first: Action items, Your main tasks, Since yesterday, The day", async () => {
