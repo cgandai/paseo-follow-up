@@ -274,7 +274,7 @@ test("Compass off: the worker's loop, inputs, notes and Nobody's-on-it rows all 
   assert.match(server, /x\.kind === "compass"\) \? \{ \.\.\.p, reason: ""/);
   // The brief pane's Since block and Settings → Compass's line follow the switch.
   assert.match(await src("client/overseer-panel.tsx"), /openQueue=\{compassOn \? deps\.openQueue : undefined\}/);
-  assert.match(await src("client/settings.tsx"), /brief: !compassOn \? "Off"/);
+  assert.match(await src("client/settings.tsx"), /brief: !compassOn \? tr\("settings\.categories\.off"\)/);
   // The panel's Why it matters reads nothing while off.
   assert.match(await src("client/why-it-matters.tsx"), /enabled: on \}\);/);
 });
