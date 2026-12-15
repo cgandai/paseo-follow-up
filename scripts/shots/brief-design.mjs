@@ -9,7 +9,7 @@ let kit;
 export default {
   names: ["brief-design"],
   review: true,
-  traits: ["seed-audit-billing-email"],
+  traits: ["overseer-provider", "seed-audit-billing-email"],
   init: k => { kit = k; },
   run: ({ shoot, call, home }) => briefDesignShots({ shoot, call, home }),
 };

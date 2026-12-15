@@ -11,7 +11,7 @@ let kit;
 export default {
   names: ["gallery", "frames", "i18n"],
   review: true,
-  traits: ["linear-new-issues"],
+  traits: { gallery: ["linear-new-issues", "overseer-provider"], frames: ["linear-new-issues", "overseer-provider"] },
   init: k => { kit = k; },
   run: ({ shoot, call, home, billing, seeded }) => galleryShots({ shoot, call, home, billing, seeded }),
 };

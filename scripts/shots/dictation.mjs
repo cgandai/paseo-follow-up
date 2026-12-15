@@ -7,6 +7,7 @@ let kit;
 export default {
   names: ["dictation"],
   review: true,
+  traits: ["needs-you-states", "pick-notes-states"],
   init: k => { kit = k; },
   run: ({ shoot }) => dictationShots({ shoot }),
 };

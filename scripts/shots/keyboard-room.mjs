@@ -8,6 +8,7 @@ let kit;
 export default {
   names: ["keyboard-room"],
   review: true,
+  traits: ["needs-you-states"],
   init: k => { kit = k; },
   run: ({ shoot, call, home }) => keyboardRoomShots({ shoot, call, home }),
 };

@@ -124,7 +124,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Pasted images in every field whose words reach an agent (caps, the store, who takes them, the one component) | `shared/images.ts`, `server/image-store.ts`, `server/image-support.ts`, `client/image-attach.tsx`, `client/unsent-images.ts` | [client](docs/client.md#pasted-images), [rpcs-and-tools](docs/rpcs-and-tools.md#pasted-images) |
 | Shared copy and errors, scale bounds, paged lists | `shared/presentation.ts`, `shared/errors.ts`, `shared/tool-result.ts`, `shared/tool-name.ts`, `shared/scale.ts`, `shared/paged.ts`, `shared/history.ts`, `shared/finished.ts`, `server/bounded-reply.ts`, `client/paged-list.tsx` | [client](docs/client.md) |
 | Each workspace's sidebar word as Paseo workspace metadata (`follow-up.state`) and the client's presence marker | `shared/workspace-state.ts`, `server/workspace-state.ts`, `client/workspace-state.ts` | [workspace-state](docs/workspace-state.md) |
-| Tests, checks and README screenshots | `tests/`, `scripts/`, `scripts/screenshots.mjs`, `scripts/graphql-vars.mjs`, `scripts/graphql-vars.d.mts`, `scripts/fixture-face.mjs` (invented faces the fake GitHub serves, invariant 393), `scripts/split-search-stub.mjs`, `scripts/split-search-stub.d.mts`, `button-visibility.test.mjs` | [testing](docs/testing.md) |
+| Tests, checks and README screenshots | `tests/`, `scripts/`, `scripts/screenshots.mjs`, `scripts/shots/index.mjs` (one file per scene in `scripts/shots/`, `tests/screenshot-scenes.test.ts`), `scripts/graphql-vars.mjs`, `scripts/graphql-vars.d.mts`, `scripts/fixture-face.mjs` (invented faces the fake GitHub serves, invariant 393), `scripts/split-search-stub.mjs`, `scripts/split-search-stub.d.mts`, `button-visibility.test.mjs` | [testing](docs/testing.md) |
 | Report an issue (shared module, Follow-up's adapter, the sheet) | `server/report-issue/index.ts`, `server/report-issue/redact.ts`, `server/report-issue/render.ts`, `server/report-issue/github.ts`, `server/report-issue/diagnostics.ts`, `server/report-issue/session.ts`, `shared/report-issue-sheet/index.ts` (vendored from paseo-plugin-kit), `server/report-issue-adapter.ts`, `server/report-send.ts`, `server/report-local.ts`, `shared/report-send.ts`, `client/report-issue.tsx`, `scripts/fake-github.d.mts` | [report-issue](docs/report-issue.md) |
 | Moving a workspace's Follow-up state to another host (the bundle, export, import, moved; the two-daemon check) | `shared/workspace-transfer.ts`, `scripts/check-transfer.mjs` | [workspaces](docs/workspaces.md#moving-to-another-host) |
 | Releases | `changes/`, `CHANGELOG.md`, `scripts/release-notes.mjs`, `scripts/publish-npm.mjs`, `scripts/release-body.mjs`, `scripts/backfill-release-notes.mjs`, `scripts/check-release-note.mjs`, `.github/workflows/` | [releasing](docs/releasing.md) |
@@ -5682,6 +5682,11 @@ up-to-date image is always to hand. It stays out of the npm package; the README'
 - Update `INDEX.md`: `node scripts/gallery-index.mjs` rewrites it with each file's commit and version.
 - The renders a PR already makes for its final review count: copy the matching ones in under the gallery's names
   instead of shooting twice.
+- A new scene is a new file, `scripts/shots/<name>.mjs` (`--only <name>`; the format is at the top of
+  `scripts/shots/index.mjs`), never a line in `scripts/screenshots.mjs`: the script loads every scene file by name, so
+  two PRs that add scenes touch different files. The scene lists its shared setup as `traits` (read with `wants()`),
+  adds its own workspaces with `states()`, and takes the script's helpers from `kit`. `tests/screenshot-scenes.test.ts`
+  checks the names, the traits and that every helper a scene uses is in `kit`.
 - `npm run shots:gallery` (`scripts/gallery-shots.sh`, through the harness slot) re-shoots the whole gallery;
   `-- --shot '^gallery-(home|pill)-'` re-shoots some surfaces. Details in [docs/testing.md](docs/testing.md#screenshots).
 

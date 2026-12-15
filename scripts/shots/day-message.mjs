@@ -6,7 +6,7 @@ let kit;
 export default {
   names: ["day-message"],
   review: true,
-  traits: ["seed-audit-billing-email"],
+  traits: ["overseer-provider", "seed-audit-billing-email"],
   init: k => { kit = k; },
   run: ({ shoot, call, home }) => dayMessageShots({ shoot, call, home }),
 };

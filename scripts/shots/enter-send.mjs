@@ -8,6 +8,7 @@ let kit;
 export default {
   names: ["enter-send"],
   review: true,
+  traits: ["needs-you-states"],
   init: k => { kit = k; },
   run: ({ shoot, call, home, out }) => enterSendShots({ shoot, call, home, out }),
 };

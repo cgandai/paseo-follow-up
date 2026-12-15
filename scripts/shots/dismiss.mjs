@@ -8,6 +8,7 @@ let kit;
 export default {
   names: ["dismiss"],
   review: true,
+  traits: ["needs-you-states"],
   init: k => { kit = k; },
   run: ({ shoot, call }) => dismissShots({ shoot, call }),
 };

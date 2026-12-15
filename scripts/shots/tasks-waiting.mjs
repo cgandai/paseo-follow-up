@@ -6,6 +6,7 @@ let kit;
 export default {
   names: ["tasks-waiting"],
   review: true,
+  traits: ["needs-you-states"],
   init: k => { kit = k; },
   run: ({ shoot, call, seeded }) => tasksWaitingShots({ shoot, call, seeded }),
 };

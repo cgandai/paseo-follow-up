@@ -9,6 +9,7 @@ let kit;
 export default {
   names: ["instant-remove"],
   review: true,
+  traits: ["needs-you-states"],
   init: k => { kit = k; },
   run: ({ shoot, call, seeded, out, home }) => instantRemoveShots({ shoot, call, seeded, out, home }),
 };

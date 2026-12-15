@@ -7,6 +7,7 @@ let kit;
 export default {
   names: ["dock-in-view"],
   review: true,
+  traits: ["needs-you-states", "pick-notes-states"],
   init: k => { kit = k; },
   run: ({ shoot }) => dockInViewShots({ shoot }),
 };

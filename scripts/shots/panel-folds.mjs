@@ -6,6 +6,7 @@ let kit;
 export default {
   names: ["panel-folds"],
   review: true,
+  traits: ["needs-you-states"],
   init: k => { kit = k; },
   run: ({ shoot }) => panelFoldShots({ shoot }),
 };

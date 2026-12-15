@@ -7,6 +7,7 @@ let kit;
 
 export default {
   names: ["overseer-pane"],
+  traits: ["overseer-provider"],
   init: k => { kit = k; },
   run: ({ shoot, call, home }) => overseerPaneShots({ shoot, call, home }),
 };

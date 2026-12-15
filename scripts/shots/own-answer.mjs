@@ -7,6 +7,7 @@ let kit;
 export default {
   names: ["own-answer"],
   review: true,
+  traits: ["needs-you-states"],
   init: k => { kit = k; },
   run: ({ shoot }) => ownAnswerShots({ shoot }),
 };

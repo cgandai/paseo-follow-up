@@ -9,6 +9,7 @@ let kit;
 export default {
   names: ["catch-up"],
   review: true,
+  traits: ["needs-you-states", "pick-notes-states"],
   init: k => { kit = k; },
   run: ({ shoot, call, out }) => catchUpShots({ shoot, call, out }),
 };

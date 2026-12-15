@@ -7,6 +7,7 @@ let kit;
 export default {
   names: ["optimistic-answers"],
   review: true,
+  traits: ["needs-you-states", "pick-notes-states"],
   init: k => { kit = k; },
   run: ({ shoot }) => optimisticAnswerShots({ shoot }),
 };
