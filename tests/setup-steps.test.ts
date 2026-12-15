@@ -69,6 +69,6 @@ test("setup-does-it-in-place: Done keeps Dispatch, Assistant and Sources, and no
   assert.match(onboarding, /send\.data\?\.state === "working" \? \[\{ icon: "Globe"/);
 });
 
-test("setup-does-it-in-place: invariant 451 is in AGENTS.md", () => {
-  assert.match(read("AGENTS.md"), /^451\. \*\*Setup does it in place\*\* \(`setup-does-it-in-place`\)/m);
+test("setup-does-it-in-place: invariant 451 is in invariants/", () => {
+  assert.match(read("invariants/451-setup-does-it-in-place.md"), /^451\. \*\*Setup does it in place\*\* \(`setup-does-it-in-place`\)/m);
 });
