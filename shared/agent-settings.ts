@@ -206,7 +206,7 @@ export const roleConfigSchema = z.object({
 });
 const catalogModelSchema = z.object({ id: z.string(), label: z.string(), isDefault: z.boolean(), description: z.string().optional(), thinking: z.array(z.object({ id: z.string(), label: z.string(), isDefault: z.boolean() })) });
 export const catalogSchema = z.object({
-  providers: z.array(z.object({ id: z.string(), label: z.string(), available: z.boolean(), reason: z.string().nullable(), models: z.array(catalogModelSchema), modes: z.array(z.object({ id: z.string(), label: z.string() })), defaultMode: z.string().nullable(), acp: z.boolean().optional(), base: z.string().optional() })),
+  providers: z.array(z.object({ id: z.string(), label: z.string(), available: z.boolean(), reason: z.string().nullable(), models: z.array(catalogModelSchema), modes: z.array(z.object({ id: z.string(), label: z.string() })), defaultMode: z.string().nullable(), acp: z.boolean().optional(), base: z.string().optional(), blockedTools: z.union([z.array(z.string()), z.literal("all")]).optional() })),
   error: z.string().nullable(), fetchedAt: z.string().nullable(),
 });
 /** Settings → Agents: every role as used, which saved entries were invalid, and (when asked) the live catalog. */
@@ -214,6 +214,11 @@ export const agentSettingsViewSchema = z.object({
   roles: z.array(roleConfigSchema.extend({ summary: z.string() })),
   invalid: z.array(z.enum(AGENT_ROLES)),
   catalog: catalogSchema.nullable(),
+  /**
+   * The lines Settings → Agents draws under the rows (shared/provider-support.ts providerNotes): what a provider can't
+   * do, and what Paseo's tool policy blocks there. Only with the catalog; optional so an older worker's reply parses.
+   */
+  notes: z.array(z.string()).optional(),
   /** Wait for background jobs; optional so an older worker's reply still parses. */
   wait: waitStatusSchema.optional(),
   /**
