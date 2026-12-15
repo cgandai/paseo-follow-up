@@ -1,6 +1,7 @@
+import { cacheAge } from "../shared/cache-age";
 import { useEffect, useSyncExternalStore } from "react";
 import type { PluginClientContext } from "@getpaseo/plugin/client";
-import { chooseAssistantHost, COURIER_MIN_MS, needsTelling, replacedLine, RETIRED_LINE_MS, retiredLine, type AssistantChoice, type FleetFacts, type HostCandidate } from "../shared/assistant-host";
+import { chooseAssistantHost, COURIER_MIN_MS, FLEET_HOSTS_MAX, needsTelling, replacedLine, RETIRED_LINE_MS, retiredLine, type AssistantChoice, type FleetFacts, type HostCandidate } from "../shared/assistant-host";
 import { fleetDeliverRpc, fleetFactsRpc, fleetOutboxAckRpc, fleetRowsOutRpc, fleetRowsRpc, setFleetRpc } from "../shared/contracts";
 
 /**
@@ -62,7 +63,7 @@ function sub(listener: () => void) { const s = shared(); s.listeners.add(listene
 function noticeOf(choice: AssistantChoice | null, candidates: readonly HostCandidate[], now: number): string | null {
   if (!choice) return null;
   if (choice.replaced) return replacedLine(choice.replaced.label, choice.label);
-  const stepped = candidates.find(c => c.facts?.retired && now - c.facts.retired.at < RETIRED_LINE_MS);
+  const stepped = candidates.find(c => c.facts?.retired && cacheAge(now, c.facts.retired.at) < RETIRED_LINE_MS);
   return stepped ? retiredLine(stepped.label, stepped.facts!.retired!.forLabel) : null;
 }
 
@@ -76,7 +77,7 @@ export function resetAssistantHost(): void { const s = shared(); s.choice = null
 export async function settleAssistantHost(all: readonly { serverId: string; label: string; status: string }[], copies: readonly AssistantCopy[], now = Date.now()): Promise<Shared["choice"]> {
   const s = shared();
   s.copies = copies;
-  const stale = copies.filter(c => c.online && (now - (s.facts.get(c.hostId)?.at ?? 0) > FACTS_MS || !s.facts.has(c.hostId)));
+  const stale = copies.filter(c => c.online && (cacheAge(now, s.facts.get(c.hostId)?.at ?? 0) > FACTS_MS || !s.facts.has(c.hostId)));
   await Promise.all(stale.map(async c => {
     const facts = await call(c)<object, FleetFacts>(fleetFactsRpc, {}).catch(() => null);
     s.facts.set(c.hostId, { facts, at: facts ? now : 0 });
@@ -91,7 +92,7 @@ export async function settleAssistantHost(all: readonly { serverId: string; labe
     bump(s);
   }
   if (!next) { if (s.notice) { s.notice = null; bump(s); } return null; }
-  const hosts = candidates.filter(c => c.hasCopy).map(c => ({ id: c.hostId, label: c.label }));
+  const hosts = candidates.filter(c => c.hasCopy).map(c => ({ id: c.hostId, label: c.label })).slice(0, FLEET_HOSTS_MAX);
   await Promise.all(copies.filter(c => c.online && needsTelling(s.facts.get(c.hostId)?.facts ?? null, { hostId: next.hostId, hosts }, now)).map(async c => {
     const record = { assistantHost: next.hostId, assistantLabel: next.label, here: c.hostId, hosts, at: now };
     const out = await call(c)<typeof record, { runsHere: boolean; retired: boolean }>(setFleetRpc, record).catch(() => null);
@@ -110,9 +111,9 @@ export async function runCourier(now = Date.now()): Promise<void> {
   const s = shared();
   const choice = s.choice;
   const lead = choice ? s.copies.find(c => c.hostId === choice.hostId) : null;
-  if (!choice || !lead || !lead.online || now - s.courierAt < COURIER_MIN_MS) return;
+  if (!choice || !lead || !lead.online || cacheAge(now, s.courierAt) < COURIER_MIN_MS) return;
   s.courierAt = now;
-  const others = s.copies.filter(c => c !== lead && c.online);
+  const others = s.copies.filter(c => c !== lead && c.online).slice(0, FLEET_HOSTS_MAX - 1);
   const hosts = (await Promise.all(others.map(async c => {
     const out = await call(c)<object, { rows: unknown[] }>(fleetRowsOutRpc, {}).catch(() => null);
     return out ? { hostId: c.hostId, label: c.label, at: now, rows: out.rows } : null;

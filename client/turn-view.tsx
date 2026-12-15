@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useReducer,
 import { hoverWithinProps } from "./hover-within";
 import { Platform, View } from "react-native";
 import { usePaseo } from "@getpaseo/plugin/client";
-import { useRoutedRpc as useRpc } from "./fleet";
+import { ownerPaseoForAgent, useRoutedRpc as useRpc } from "./fleet";
 import { Icon, Modal } from "@getpaseo/plugin/client/ui";
 import { Pressable, Text } from "./text";
 import { Button, focusRing, type Theme } from "./kit";
@@ -74,7 +74,11 @@ export function resetTurnCache(): void { turnCache.clear(); }
  * sets `error`.
  */
 export function useTurn(agentId: string | null | undefined, enabled = true, turns?: number, epoch: string | number = 0): TurnState {
-  const paseo = usePaseo();
+  // The live handle comes from the host that owns the agent (like useAgentLive): the mounted host's daemon doesn't know
+  // another host's agent, so its handle never reads running and the turn fell back to the saved transcript (2026-12-15,
+  // the two-host renders: the Assistant opened from host-b's route read "No saved chat" while host-a's read it live).
+  const mounted = usePaseo();
+  const paseo = (agentId ? ownerPaseoForAgent(agentId) : null) ?? mounted;
   const readSaved = useRpc(agentTurnRpc);
   // `turns` (the Chat section): that many turns back, every message in full (shared/turn.ts `full`); else the peek's turn.
   const full = turns !== undefined;

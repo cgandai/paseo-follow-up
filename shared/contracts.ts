@@ -4,7 +4,7 @@ import { githubUsageSchema } from "./github-usage";
 import { approvalActInput, approvalActOutput } from "./approvals";
 import { FEATURE_CATEGORIES, FEATURE_IDS, type FeatureCategory, type FeatureId } from "./features.mjs";
 import { workspaceBundleSchema } from "./workspace-transfer";
-import { fleetFactsSchema, fleetRecordSchema, outboxItemSchema } from "./assistant-host";
+import { FLEET_HOSTS_MAX, fleetFactsSchema, fleetRecordSchema, OUTBOX_MAX, outboxItemSchema } from "./assistant-host";
 import { SYNC_DIFFER_MAX, SYNC_HOSTS_MAX, syncViewSchema, syncWriteSchema } from "./settings-sync";
 import { queueViewSchema } from "./queue";
 import { QUESTION_REF } from "./outside-run";
@@ -367,12 +367,12 @@ export const overseerAskRpc = defineRpc({ name: "follow.overseer-ask", input: z.
 export const fleetFactsRpc = defineRpc({ name: "follow.fleet-facts", input: z.object({}), output: fleetFactsSchema });
 export const setFleetRpc = defineRpc({ name: "follow.set-fleet", input: fleetRecordSchema, output: z.object({ runsHere: z.boolean(), retired: z.boolean() }) });
 const courierRowSchema = z.object({ workspaceId: z.string().min(1).max(200) }).passthrough();
-export const fleetRowsOutRpc = defineRpc({ name: "follow.fleet-rows-out", input: z.object({}), output: z.object({ rows: z.array(courierRowSchema).max(2000) }) });
-export const fleetRowsRpc = defineRpc({ name: "follow.fleet-rows", input: z.object({ hosts: z.array(z.object({ hostId: z.string().min(1).max(200), label: z.string().max(200), at: z.number(), rows: z.array(courierRowSchema).max(2000) })).max(32) }),
+export const fleetRowsOutRpc = defineRpc({ name: "follow.fleet-rows-out", input: z.object({}), output: z.object({ rows: z.array(courierRowSchema).max(SCALE.workspaces) }) });
+export const fleetRowsRpc = defineRpc({ name: "follow.fleet-rows", input: z.object({ hosts: z.array(z.object({ hostId: z.string().min(1).max(200), label: z.string().max(200), at: z.number(), rows: z.array(courierRowSchema).max(SCALE.workspaces) })).max(FLEET_HOSTS_MAX) }),
   output: z.object({ outbox: z.array(outboxItemSchema) }) });
 /** The owning host's side of a queued send: put on its own message queue (invariant 36), like the Assistant's forwards. */
 export const fleetDeliverRpc = defineRpc({ name: "follow.fleet-deliver", input: z.object({ id: z.string().min(1).max(100), agentId: idSchema, text: z.string().min(1).max(20_000), by: z.enum(["developer"]).optional() }), output: z.object({ queued: z.boolean() }) });
-export const fleetOutboxAckRpc = defineRpc({ name: "follow.fleet-outbox-ack", input: z.object({ delivered: z.array(z.string()).max(200), failed: z.array(z.object({ id: z.string(), error: z.string().max(500) })).max(200).optional() }), output: z.object({ ok: z.boolean() }) });
+export const fleetOutboxAckRpc = defineRpc({ name: "follow.fleet-outbox-ack", input: z.object({ delivered: z.array(z.string()).max(OUTBOX_MAX), failed: z.array(z.object({ id: z.string(), error: z.string().max(500) })).max(OUTBOX_MAX).optional() }), output: z.object({ ok: z.boolean() }) });
 export const assistantHostViewSchema = z.object({
   /** False with one host (or an app that never told this copy): everything runs here, as before. */
   multiHost: z.boolean(),

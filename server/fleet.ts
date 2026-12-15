@@ -1,10 +1,14 @@
+import { cacheAge } from "../shared/cache-age";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { fleetRecordSchema, outboxItemSchema, RETIRED_LINE_MS, retiredLine, runsOneHostJobs, splitOutbox, withHostRows, type FleetRecord, type HostRows, type OutboxItem } from "../shared/assistant-host";
+import { fleetRecordSchema, OUTBOX_MAX, outboxItemSchema, RETIRED_LINE_MS, retiredLine, runsOneHostJobs, splitOutbox, withHostRows, type FleetRecord, type HostRows, type OutboxItem } from "../shared/assistant-host";
 import type { WorkstreamRow } from "../shared/overseer";
 import { atomic } from "./overseer";
+
+/** How old the saved copy of another host's rows may get before an unchanged hand-over still rewrites it. */
+const ROWS_SAVE_MS = 10 * 60_000;
 
 /**
  * one-assistant-on-one-host (invariant 478). What the app told this worker about the fleet (`fleet.json`): which host
@@ -28,6 +32,7 @@ const EXPIRED_KEEP = 20;
 export class FleetStore {
   private file: FleetFile = EMPTY;
   private rows: HostRows[] = [];
+  private rowsSavedAt = 0;
   private loaded: Promise<void> | null = null;
   /** Writes go one after another and never hold a reply (an-ack-never-waits-on-the-disk). */
   private writing: Promise<void> = Promise.resolve();
@@ -75,7 +80,7 @@ export class FleetStore {
   /** The one line after two Assistants met, while it is fresh (`RETIRED_LINE_MS`); `stopped` is this host's label. */
   retiredLine(stopped: string): string | null {
     const r = this.file.retired;
-    return r && this.now() - r.at < RETIRED_LINE_MS ? retiredLine(stopped, r.forLabel) : null;
+    return r && cacheAge(this.now(), r.at) < RETIRED_LINE_MS ? retiredLine(stopped, r.forLabel) : null;
   }
 
   // ---------- the courier ----------
@@ -84,8 +89,15 @@ export class FleetStore {
   async setRows(hosts: HostRows[]): Promise<void> {
     await this.load();
     const here = this.file.record?.here;
-    this.rows = hosts.filter(h => h.hostId !== here);
-    this.saveRows();
+    const next = hosts.filter(h => h.hostId !== here);
+    // A write that changes nothing isn't a write: the courier hands the same rows over every minute, so the file is
+    // rewritten only when a host's rows change, or its saved reading is older than ROWS_SAVE_MS (so `asOf` stays true
+    // across a restart within that bound).
+    const rowsOf = (list: readonly HostRows[]) => JSON.stringify(list.map(h => [h.hostId, h.label, h.rows]));
+    const stale = cacheAge(this.now(), this.rowsSavedAt) > ROWS_SAVE_MS;
+    const changed = rowsOf(next) !== rowsOf(this.rows);
+    this.rows = next;
+    if (changed || stale) { this.saveRows(); this.rowsSavedAt = this.now(); }
   }
   hostRows(): readonly HostRows[] { return this.rows; }
   /** This host's rows and every other host's, each named with its host (one host: this host's, unchanged). */
@@ -99,6 +111,7 @@ export class FleetStore {
   /** A send for an agent on another host: kept until the app delivers it through that host's copy. */
   async queue(host: { hostId: string; label: string }, agentId: string, text: string, by?: "developer"): Promise<OutboxItem> {
     await this.load();
+    if (this.file.outbox.length >= OUTBOX_MAX) throw new Error(`${OUTBOX_MAX} sends already wait for other hosts; open ${host.label} so they go, then send again.`);
     const item: OutboxItem = { id: randomUUID(), hostId: host.hostId, hostLabel: host.label, agentId, text, at: this.now(), ...(by ? { by } : {}) };
     this.file = { ...this.file, outbox: [...this.file.outbox, item] };
     this.save();

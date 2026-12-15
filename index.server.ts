@@ -78,6 +78,7 @@ import { Github } from "./server/github";
 import { PrStats } from "./server/pr-stats";
 import { FleetStore } from "./server/fleet";
 import { SettingsSync, agentsAdapter, dispatchAdapter, documentAdapter, followAdapter, mapStoreAdapter, updatesAdapter } from "./server/settings-sync";
+import { SCALE } from "./shared/scale";
 import { ASSISTANT_FLEET_CONTRACT, assistantHereLine } from "./shared/assistant-host";
 import { pendingRepair, repairOf } from "./server/pr-send-fix";
 import { sendItems } from "./shared/send-words";
@@ -2483,13 +2484,13 @@ export default function contribute(server: PluginServerContext) {
     // Stepped aside: archive this host's Assistant (its overseer.json and daily messages stay, so it comes back, handed
     // its last steps, if this host is ever the Assistant's again).
     if (before && !runsHere) {
-      const s = await overseer!.state();
-      if (s.workspaceId) { retired = await paseo.workspaces.archive(s.workspaceId).then(() => true, () => false); if (retired) await fleet.noteRetired(input); }
+      retired = await overseer!.stepAside(paseo as unknown as OverseerPaseo);
+      if (retired) await fleet.noteRetired(input);
     }
     if (runsHere !== before) feeds.home();
     return { runsHere, retired };
   });
-  handle(rpc.fleetRowsOutRpc, async () => { await requireReady(); return { rows: await overseer!.ownWorkstreams() }; });
+  handle(rpc.fleetRowsOutRpc, async () => { await requireReady(); return { rows: (await overseer!.ownWorkstreams()).slice(0, SCALE.workspaces) }; });
   handle(rpc.fleetRowsRpc, async ({ hosts }) => {
     await requireReady();
     if (!oneHost()) return { outbox: [] };
