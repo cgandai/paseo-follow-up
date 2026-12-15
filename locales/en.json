@@ -300,7 +300,16 @@
       "readFailed": "Couldn't read Follow-up: {{error}}"
     }
   },
-  "cards": {},
+  "cards": {
+    "prs": {
+      "openAll": "Open all in Pull requests",
+      "count": "{{count}} pull requests",
+      "countOne": "1 pull request",
+      "reading": "Reading…",
+      "requesting": "Requesting…",
+      "undo": "Undo"
+    }
+  },
   "common": {},
   "compass": {},
   "dispatch": {},

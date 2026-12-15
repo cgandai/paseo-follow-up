@@ -294,7 +294,7 @@ export default function contribute(host: PluginClientContext) {
       if (newView && target.kind !== "questions") openViewAt(workspaceId, target);
       if (!compact && dockBesideChat() !== false) dockSide(workspaceId); else openPanel(workspaceId);
       if (!newView && target.kind === "question") revealQuestion(workspaceId, target.id);
-    } }),
+    }, openPrs }),
     contributeFollowUpPill(client, { inbox, live: store, openPanel, openNext }),
     // Paseo 0.17.1+: Done on sidebar workspace rows, in place of the worker's Done label (client/row-badges.tsx).
     contributeRowBadges(scaled, store),

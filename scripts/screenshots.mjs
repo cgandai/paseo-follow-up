@@ -55,7 +55,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["overview-v4", "question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "not-needed", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "gitlab", "restart", "view-r", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "approvals", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "sidebar-overlap", "read-pill", "chip-clip", "pointer-ask", "split-scroll", "subagents-idle", "prs", "prs-keys", "prs-gitlab", "day-message", "overseer-panel", "overseer-panel-rows", "overseer-setup", "usage-stats", "prs-menu", "prs-markdown", "prs-images", "prs-undo", "prs-reviewers", "prs-sections", "header-button", "prs-facts", "prs-instant", "pr-sheet-detail", "important", "sidebar-locate", "group-alike", "sidebar-rows", "sidebar-rows-empty", "show-wide", "prs-send-fix", "prs-review", "pr-stats-header", "prs-links", "sidebar-mark", "prs-design", "prs-files-tree", "prs-limit", "prs-pane-list", "prs-polish", "pane-width", "restack-waiting", "pr-hover", "report-local", "brief-design", "activity", "tool-policy", "rerun-checks", "prs-stack-merged", "prs-dark"];
+const REVIEW_SHOTS = ["overview-v4", "question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "not-needed", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "gitlab", "restart", "view-r", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "approvals", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "sidebar-overlap", "read-pill", "chip-clip", "pointer-ask", "split-scroll", "subagents-idle", "prs", "prs-keys", "prs-gitlab", "day-message", "overseer-panel", "overseer-panel-rows", "overseer-setup", "usage-stats", "prs-menu", "prs-markdown", "prs-images", "prs-undo", "prs-reviewers", "prs-sections", "header-button", "prs-facts", "prs-instant", "pr-sheet-detail", "important", "sidebar-locate", "group-alike", "sidebar-rows", "sidebar-rows-empty", "show-wide", "prs-send-fix", "prs-review", "pr-stats-header", "prs-links", "sidebar-mark", "prs-design", "prs-files-tree", "prs-limit", "prs-pane-list", "prs-polish", "pane-width", "restack-waiting", "pr-hover", "report-local", "brief-design", "activity", "tool-policy", "rerun-checks", "prs-stack-merged", "prs-dark", "assistant-cards"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -5652,6 +5652,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("brief-design")) await briefDesignShots({ shoot, call, home });
   if (only.includes("overseer-panel") || only.includes("overseer-panel-rows")) await overseerPanelShots({ shoot, call, home, rowsOnly: !only.includes("overseer-panel") });
   if (only.includes("pane-width")) await overseerPanelShots({ shoot, call, home, paneWidth: { out } });
+  if (only.includes("assistant-cards")) await assistantCardsShots({ shoot, call, home });
   if (only.includes("overseer-setup")) await overseerSetupShots({ shoot, call, home });
   if (only.includes("search-wrap")) await searchWrapShots({ shoot, out });
   if (only.includes("strip-wrap")) await stripWrapShots({ shoot, out });
@@ -13648,7 +13649,8 @@ async function deployCheckShots({ shoot: shootAny, call }) {
  */
 /** `reviewers` (prs-reviewers, invariant 395): two more PRs with no reviewers, one on a repository nobody was asked on. */
 /** `stackMerged` (prs-stack-merged, invariant 488): a stack of four merged PRs under one open head, every string invented. */
-const PRS_FIXTURE = { empty: false, reviewers: false, stackMerged: only.includes("prs-stack-merged") };
+/** `assistant` (assistant-cards, docs/assistant-cards.md): eight ready PRs nobody was asked on and five still running checks; `later` adds the live changes (one asked elsewhere, one merged). */
+const PRS_FIXTURE = { empty: false, reviewers: false, stackMerged: only.includes("prs-stack-merged"), assistant: only.includes("assistant-cards"), later: false };
 /** The fake glab's fixture file when a GitLab flow (gitlab, prs-gitlab) shares the run, so the empty page can empty it too. */
 let GL_FIXTURE_FILE = null;
 /**
@@ -13717,6 +13719,21 @@ function prsSearchReply(variables = {}) {
     // Merging: auto-merge on.
     node({ repo: "example/web", n: 327, title: "Bump the date picker", hours: 1.5, decision: "APPROVED", merge: "BLOCKED", auto: true, reviews: [[omar, "APPROVED", 2]], checks: [check("test", "RUNNING"), check("lint")], add: 6, del: 6, files: 2 }),
   ];
+  if (PRS_FIXTURE.assistant) {
+    const running = [check("test", "RUNNING"), check("lint"), check("build", "RUNNING")];
+    const ready = [
+      ["example/app", 2241, "Retry failed webhook deliveries with backoff", 2], ["example/app", 2243, "Cache the plan lookup per request", 3],
+      ["example/app", 2246, "Show the plan limit on the usage page", 4], ["example/app", 2248, "Validate webhook URLs on save", 5],
+      ["example/app", 2250, "Split the invoice export into pages", 6], ["example/web", 412, "Keyboard focus ring on the settings tabs", 2.5],
+      ["example/web", 415, "Empty state for the invoices list", 7], ["example/web", 417, "Lazy-load the chart bundle", 8],
+    ].map(([repo, n, title, hours]) => PRS_FIXTURE.later && n === 2246 ? node({ repo, n, title, hours, merged: 0.5, decision: "APPROVED", merge: "CLEAN", reviews: [[rin, "APPROVED", 1]] })
+      : node({ repo, n, title, hours, asked: PRS_FIXTURE.later && n === 415 ? [dana] : [] }));
+    const later = [["example/app", 2252, "Move the audit log writes off the request path"], ["example/app", 2253, "Add a roles table"], ["example/app", 2254, "Backfill roles for existing members"],
+      ["example/web", 419, "Bump the date picker"], ["example/web", 420, "Trim the chart legend on phones"]].map(([repo, n, title]) => node({ repo, n, title, hours: 0.5, checks: running }));
+    const all = [...ready, ...later];
+    return { data: { viewer: { login: "kai-dev" }, rateLimit: { cost: 2, remaining: 4870, limit: 5000, resetAt: new Date(now + 40 * 60_000).toISOString() },
+      open: { nodes: all.filter(p => p.state === "OPEN") }, merged: { nodes: all.filter(p => p.state === "MERGED") }, requested: { nodes: [] } } };
+  }
   if (PRS_FIXTURE.stackMerged) open.push(node({ n: 2235, title: "Show seat usage on the billing page", hours: 2, base: "kai/seats-4", head: "kai/seats-5", asked: [dana], add: 72, del: 14, files: 4 }));
   const seats = PRS_FIXTURE.stackMerged ? [
     ["Add a seats table", 30], ["Count seats per workspace", 26], ["Bill seats on the monthly invoice", 20], ["Email owners when seats run out", 9],
@@ -17577,6 +17594,112 @@ async function dayMessageShots({ shoot, call, home }) {
 }
 
 /**
+ * Assistant cards (`--only assistant-cards`, docs/assistant-cards.md, design round 1): the Assistant's real chat, opened
+ * from its panel's Open full. First the answer as it is today (plain text and a decision card), then the same question
+ * answered with a card of PRs: eight ready with nobody asked, "+5 still running checks", a per-row Add naming the
+ * people and one Add to all. Then one row's click, the bulk click (each with its Undo toast, undone after the shot so
+ * the next theme starts clean) and the card later, after one PR got reviewers elsewhere and one merged. 1440, 2560 and
+ * 390, light and dark. Every string and number is invented.
+ */
+async function assistantCardsShots({ shoot, call, home }) {
+  await call("follow.save-reviewers", { repo: null, reviewers: [{ login: "ana-p", name: "Ana Park" }, { login: "ben-i", name: "Ben Ito" }] });
+  const view = await call("follow.pr-inbox", { fresh: true, wait: true });
+  for (const p of view.prs ?? []) await call("follow.pr-seen", { key: `${p.repo}#${p.number}`, updatedAt: p.updatedAt });
+  const started = await call("follow.overseer-start", {});
+  const READY = ["example/app#2241", "example/app#2243", "example/app#2246", "example/app#2248", "example/app#2250", "example/web#412", "example/web#415", "example/web#417"];
+  const MORE = ["example/app#2252", "example/app#2253", "example/app#2254", "example/web#419", "example/web#420"];
+  const BEFORE_Q = "Which PRs are ready and need reviewers?";
+  const AFTER_Q = "Same question: which PRs are ready and need reviewers?";
+  let n = 0;
+  const tool = (leaf, input, result) => ({ type: "tool_call", callId: `ac-${++n}`, name: `mcp__paseo__follow_${leaf}`, status: "completed", error: null, detail: { type: "unknown", input, output: { output: result } } });
+  const say = text => ({ item: { type: "assistant_message", text } });
+  const ask = "Want me to add Ana Park and Ben Ito to all eight?";
+  const block = { type: "prs", id: "prs", keys: READY, more: MORE, action: "add_reviewers", all: "add_reviewers" };
+  const card = { id: "ready-no-reviewers", title: "Ready for review, nobody asked yet", blocks: [block] };
+  const scripts = JSON.parse(await fs.readFile(join(home, "fixture-scripts.json"), "utf8").catch(() => "{}"));
+  scripts[BEFORE_Q] = [
+    { item: tool("pr_inbox", {}, { prs: 21 }) },
+    say(["Eight PRs are ready (checks green) with no reviewers yet:", "",
+      "- #2241 Retry failed webhook deliveries with backoff (Webhook retries)", "- #2243 Cache the plan lookup per request (Plan cache)",
+      "- #2246 Show the plan limit on the usage page (Usage limits)", "- #2248 Validate webhook URLs on save (Webhook retries)",
+      "- #2250 Split the invoice export into pages (Invoice export)", "- #412 Keyboard focus ring on the settings tabs (Settings a11y)",
+      "- #415 Empty state for the invoices list (Invoice export)", "- #417 Lazy-load the chart bundle (Chart speed)", "",
+      "Five more are still running checks (#2252, #2253, #2254, #419, #420). example/docs has a few too.", "", ask].join("\n")),
+    { rpc: "follow.needs-you", input: { kind: "decision", ask, decisions: [{ question: ask, options: [{ label: "Yes, all 8" }, { label: "Only some, tell me which" }, { label: "Not now" }], recommend: 0 }] } },
+  ];
+  scripts[AFTER_Q] = [
+    { item: tool("pr_inbox", {}, { prs: 21 }) },
+    say("Eight are ready and nobody has been asked to review them yet."),
+    { item: tool("show_card", card, { workspaceId: started.workspaceId ?? null, id: card.id, shown: true, blocks: 1, bytes: 512, notes: [] }) },
+  ];
+  await fs.writeFile(join(home, "fixture-scripts.json"), JSON.stringify(scripts));
+  await call("follow.overseer-ask", { text: BEFORE_Q });
+  const inboxFile = join(home, "plugin-data", "follow-up", "inbox.json");
+  for (let i = 0; !(await fs.readFile(inboxFile, "utf8").catch(() => "")).includes(ask); i++) { if (i > 160) throw new Error("the Assistant's decision never reached the inbox"); await new Promise(r => setTimeout(r, 250)); }
+  await call("follow.overseer-ask", { text: AFTER_Q });
+  await new Promise(r => setTimeout(r, 3000));
+  const visible = l => l.filter({ visible: true }).first();
+  const results = [];
+  const chat = async (page, vp) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openHome(page);
+    await visible(page.getByRole("button", { name: "Open full" })).click({ timeout: 60_000 });
+    await page.setViewportSize(vp);
+    await visible(page.getByText(AFTER_Q)).waitFor({ timeout: 60_000 });
+  };
+  const cardEl = page => visible(page.getByTestId("follow-up-prs-card"));
+  const showCard = async page => {
+    await cardEl(page).waitFor({ timeout: 60_000 });
+    await visible(page.getByText("example/app#2241", { exact: false })).waitFor({ timeout: 1000 }).catch(() => undefined);
+    await visible(page.getByRole("button", { name: /^Add Ana, Ben to all/ })).waitFor({ timeout: 60_000 });
+    await cardEl(page).evaluate(el => el.scrollIntoView({ block: "center" }));
+    await page.mouse.move(0, 0); await page.waitForTimeout(600);
+  };
+  const note = async (page, name) => {
+    const text = await cardEl(page).innerText().catch(() => "");
+    results.push({ shot: name, overflow: await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1), text });
+  };
+  const undo = async page => { const u = visible(page.getByRole("button", { name: "Undo" })); if (await u.isVisible().catch(() => false)) await u.click(); await page.waitForTimeout(5000); };
+  const SIZES = [["1440", { width: 1440, height: 900 }], ["390", PHONE]];
+  for (const theme of ["light", "dark"]) for (const [size, vp] of SIZES) {
+    const o = { noWide: true };
+    await shoot(`ac-5-before-${size}-${theme}`, vp, theme, async page => {
+      await chat(page, vp);
+      await visible(page.getByText(/^Eight PRs are ready/)).evaluate(el => el.scrollIntoView({ block: "start" }));
+      await page.mouse.move(0, 0); await page.waitForTimeout(600);
+    }, o);
+    await shoot(`ac-1-answer-${size}-${theme}`, vp, theme, async page => { await chat(page, vp); await showCard(page); await note(page, `answer-${size}-${theme}`); }, o);
+    await shoot(`ac-2-row-click-${size}-${theme}`, vp, theme, async page => {
+      await chat(page, vp); await showCard(page);
+      await visible(page.getByRole("button", { name: "Add Ana, Ben", exact: true })).click();
+      await visible(page.getByText("Requested Ana, Ben", { exact: true })).waitFor({ timeout: 30_000 });
+      await visible(page.getByRole("button", { name: "Undo" })).waitFor({ timeout: 30_000 }).catch(() => undefined);
+      await page.mouse.move(0, 0); await page.waitForTimeout(300);
+      await note(page, `row-click-${size}-${theme}`);
+    }, o);
+    await shoot(`ac-2b-undone-${size}-${theme}`, vp, theme, async page => { await chat(page, vp); await undo(page); await showCard(page); }, { noWide: true });
+    await shoot(`ac-3-bulk-${size}-${theme}`, vp, theme, async page => {
+      await chat(page, vp); await showCard(page);
+      await visible(page.getByRole("button", { name: /^Add Ana, Ben to all/ })).click();
+      await page.waitForFunction(() => (document.querySelector('[data-testid="follow-up-prs-card"]')?.textContent?.match(/Requested Ana, Ben/g)?.length ?? 0) >= 7, null, { timeout: 30_000 });
+      await visible(page.getByRole("button", { name: "Undo" })).waitFor({ timeout: 30_000 }).catch(() => undefined);
+      await page.mouse.move(0, 0); await page.waitForTimeout(300);
+      await note(page, `bulk-${size}-${theme}`);
+      await undo(page);
+    }, o);
+    PRS_FIXTURE.later = true; await call("follow.pr-inbox", { fresh: true, wait: true });
+    await shoot(`ac-4-later-${size}-${theme}`, vp, theme, async page => {
+      await chat(page, vp); await cardEl(page).waitFor({ timeout: 60_000 });
+      await visible(page.getByText("Merged", { exact: true })).waitFor({ timeout: 60_000 });
+      await cardEl(page).evaluate(el => el.scrollIntoView({ block: "center" })); await page.mouse.move(0, 0); await page.waitForTimeout(600);
+      await note(page, `later-${size}-${theme}`);
+    }, o);
+    PRS_FIXTURE.later = false; await call("follow.pr-inbox", { fresh: true, wait: true });
+  }
+  for (const theme of ["light", "dark"]) await shoot(`ac-1-answer-2560-${theme}`, { width: 2560, height: 1440 }, theme, async page => { await chat(page, { width: 2560, height: 1440 }); await showCard(page); }, { noWide: true });
+  await fs.writeFile(join(out, "assistant-cards.json"), JSON.stringify(results, null, 2));
+}
+/**
  * The Overseer panel (`--only overseer-panel`, invariants 338 and 339): one component in three places. Wide: the
  * sidebar view's Overseer row opens it on Follow-up's screen, full width, message and conversation side by side. Narrow:
  * Home's detail pane with nothing selected (it replaced the brief pane). Phone: the row opens it full screen, stacked,
@@ -18722,7 +18845,7 @@ try {
     // overseer-setup: the day's GitHub read (review-requested:@me, as the active account) answers, with nothing asked.
     ...(only.includes("overseer-setup") ? { active: "fixture-example", handle: ({ path }) => path.startsWith("search/issues") ? { status: 200, body: { total_count: 0, items: [] } } : path === "user" ? { status: 200, body: { login: "alice-example" } } : null } : {}),
     ...(only.includes("prs-instant") ? { handle: prsSlowHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}),
-    ...(only.includes("prs") || only.includes("pr-stats-header") || only.includes("prs-keys") || only.includes("prs-menu") || only.includes("prs-sections") || only.includes("prs-undo") || only.includes("prs-send-fix") || only.includes("rerun-checks") || only.includes("prs-markdown") || only.includes("prs-images") || only.includes("prs-links") || only.includes("prs-design") || only.includes("prs-pane-list") || only.includes("prs-polish") || only.includes("prs-dark") || only.includes("prs-facts") || only.includes("prs-review") || only.includes("prs-reviewers") || only.includes("prs-gitlab") || only.includes("pr-sheet-detail") || only.includes("prs-limit") || only.includes("prs-files-tree") || only.includes("pr-hover") || only.includes("prs-stack-merged") ? { handle: prsHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}) });
+    ...(only.includes("prs") || only.includes("pr-stats-header") || only.includes("prs-keys") || only.includes("prs-menu") || only.includes("prs-sections") || only.includes("prs-undo") || only.includes("prs-send-fix") || only.includes("rerun-checks") || only.includes("prs-markdown") || only.includes("prs-images") || only.includes("prs-links") || only.includes("prs-design") || only.includes("prs-pane-list") || only.includes("prs-polish") || only.includes("prs-dark") || only.includes("prs-facts") || only.includes("prs-review") || only.includes("prs-reviewers") || only.includes("prs-gitlab") || only.includes("pr-sheet-detail") || only.includes("prs-limit") || only.includes("prs-files-tree") || only.includes("pr-hover") || only.includes("prs-stack-merged") || only.includes("assistant-cards") ? { handle: prsHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}) });
   if (variant?.gh) await fs.writeFile(join(root, "gh-auth"), `#!/bin/sh\n[ "$1" = auth ] && [ "$2" = token ] && echo fixture-token-example && exit 0\nexit 1\n`);
   // No mcpproxy for a stranger: harnessEnv's stub, which exits like a missing tool. overseer-setup: a teammate's host,
   // where mcpproxy isn't installed at all (ENOENT, below), so the agent reader is the host and the invite shows.

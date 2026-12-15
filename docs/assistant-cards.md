@@ -1,0 +1,92 @@
+# Assistant answers with live cards (design, round 1)
+
+The developer asks the Assistant "which PRs are ready and need reviewers?". Today it answers in prose and asks a
+decision card ("Yes, all 8 / Only some / Not now"). With this design it answers with one line and a card: the PRs as
+rows, each with an Add button that names the people, one Add to all, and a link to the Pull requests page. The
+Assistant's surface becomes its real chat, with today's panel beside it.
+
+## Before → after
+
+| Today | After |
+| --- | --- |
+| `show_card` blocks are data (text, table, list…); in a chat a card is only a link to the workspace view (`client/moments.tsx`) | A new block, `prs`, holds **references** (PR keys). A card with one draws in place in the chat, live; the same block draws in the workspace view (one renderer) |
+| "Want me to add Ana and Ben to all eight?" + a decision card; the answer costs a turn, then the agent runs `pr_batch` | The question becomes the button: "Add Ana, Ben to all 8". The click runs the page's own `follow.pr-batch`; no turn is spent |
+| The Assistant has no `show_card` (its workspace isn't tracked) | It lists `show_card` with object blocks only; its cards live under its own workspace id |
+| The Assistant panel redraws a conversation (`OverseerPanel`'s conversation column) | Paseo's own chat for the Assistant, with Follow-up's panel beside it (below) |
+
+## The block
+
+```ts
+{ type: "prs", id?, keys: string[] /* owner/repo#n, 1-50 */, more?: string[] /* drawn as one quiet line */,
+  action?: "add_reviewers" /* each row's button */, all?: "add_reviewers" /* one button for all */ }
+```
+
+Rows are grouped by repository in the agent's order. The sketch for what comes next follows the same shape: the agent
+names objects and actions, never words or layout.
+
+| Block | Holds | Row | Actions (from the catalog) |
+| --- | --- | --- | --- |
+| `workspaces` | workspace ids | Home's row (state, line, chips) | Open, Send now, Sign off, Archive… (`ROW_ACTIONS`) |
+| `issues` | issue keys | New's issue row | Dispatch (its dry run's scope is the label) |
+| `actions` | `{ action, args }` from `find_action` | the action's dry-run plan as one line | Run (the plan's scope is the label: "Merge 3 PRs at the heads shown") |
+
+## Safety rules
+
+- **503, a card button does exactly what its label says** (`a-card-button-does-what-it-says`). Labels and scope come
+  from the action itself: the row's reviewer preset (invariant 395, `reviewerPreset`) gives "Add Ana, Ben"; the page's
+  own `sectionAsks` gives "Add Ana, Ben to all 8" (or "Add reviewers to all 8" when rows ask different people). The
+  agent can't write a button, a label or a scope. An action the page would refuse isn't offered (invariant 8).
+- **504, a card of Follow-up objects draws them live** (`a-card-draws-follow-up-objects-live`). The card stores keys,
+  not copies. Each row reads the Pull requests page's own query (`PRS_KEY`, `follow.pr-inbox`: one cache with the page,
+  read while on screen, never in the background) and says what is true now, in place: "Merged", "Dana asked",
+  "No longer open", checks finished. A row whose state moved since the agent showed it gets a thin edge.
+- Rows hold their place (invariant 489's spirit): a row never moves or leaves the card; its words change.
+
+## The click
+
+One click, the developer's own (invariants 6 and 395): the row's Add runs `follow.pr-batch add_reviewers` for that PR
+with its preset, exactly as the page's row does. The row shows "Requesting…", then "Requested Ana, Ben"; one Undo
+toast (`undoFlow`, the page's) removes them again. Add to all is one `pr-batch` over every askable row, with one
+Undo. Nothing goes through the agent and no turn is spent. A row with nobody to suggest says so and opens the PR on
+the Pull requests page, where the picker is.
+
+**What the agent sees afterwards.** The click is recorded with the card (who clicked, what, the outcome), and the
+Assistant's next turn starts with one line per change since it last looked ("example/app#2241: Requested Ana, Ben ·
+example/app#2246: Merged"), from `prsReadBack`. `show_card {id}` reads the card back with the same lines. The
+prototype draws the rows and runs the click; recording and the next-turn line are round 2.
+
+**What it costs.** The agent writes ~60 tokens of keys instead of a bulleted list (~250) plus a decision card, and
+saves the turn the "Yes" would cost. Teaching it is one sentence in `overseer-prompt.md` ("for Follow-up's objects,
+show a card with the keys and the action instead of listing them and asking") and the block in `show_card`'s
+description (+~40 tokens on the Assistant's tool list only).
+
+## Part 2: the Assistant is its real chat
+
+The Assistant already lives in its own Paseo workspace ("Assistant", `server/overseer.ts`). Opening it (the sidebar's
+Assistant row, Home's row, the daily card) does `navigation.openAgent(assistant)` and then
+`workspaceLayout(assistantWorkspace).open({ panelId: "follow-up/assistant" }, { placement: { type: "beside" } })`
+(Paseo 0.21): the real chat in the main pane, Follow-up's Assistant panel in the side pane, resizable by Paseo.
+
+| Today's Overseer panel | After |
+| --- | --- |
+| Header: Assistant, model, Restart, Open full | Paseo's chat header. Model and Restart move to the panel's top line; Open full goes (it *is* the chat) |
+| Sources row | Panel, top |
+| Today's message | Panel, first section |
+| What's moving | Panel, second section (folded on a phone) |
+| The conversation column (a redraw of the chat, its decision card, the reply box) | Gone: Paseo's own timeline and composer. Cards, setup cards and the decision card already draw there as timeline items |
+| Home's detail pane with nothing selected | Stays the panel without the conversation, plus "Open the Assistant" |
+
+**Phone.** Paseo has no splits on a phone: `beside` lands in the main pane. The chat opens full screen and the panel
+is the workspace's Explorer overlay (`placement: { type: "explorer" }`), opened from the chat header's Follow-up
+button; today's message stays one tap away.
+
+**What Paseo 0.21's plugin API can't do.** Keep the side pane open: the developer can close it, and Follow-up reopens it
+only on the next Open. Put anything inside the chat column but timeline items, the composer's pills and the chat
+footer. Show chat and panel side by side on a phone. Load-on-open is fine here: the developer allowed loading the
+Assistant's whole conversation (an exception to invariant 1, for the Assistant only).
+
+## Out of scope (round 1)
+
+Writing the click record and the next-turn line; the Assistant's `show_card` permission and storage under its
+workspace; `workspaces`, `issues` and `actions` blocks beyond the schema sketch; any action but Add reviewers;
+the panel move itself (designed above, not built).

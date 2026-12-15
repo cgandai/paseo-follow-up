@@ -973,6 +973,30 @@
       "text": "Couldn't read Follow-up: {{error}}",
       "context": "Error line in the pill's popover when Follow-up's data couldn't be read. {{error}} is the error's text."
     },
+    "cards.prs.openAll": {
+      "text": "Open all in Pull requests",
+      "context": "A card of pull requests in an agent's chat (an Assistant answer): the link that opens the Pull requests page."
+    },
+    "cards.prs.count": {
+      "text": "{{count}} pull requests",
+      "context": "A card of pull requests in an agent's chat: the line under the card's title. {{count}} is how many PRs it lists (2 or more)."
+    },
+    "cards.prs.countOne": {
+      "text": "1 pull request",
+      "context": "A card of pull requests in an agent's chat: the line under the card's title when it lists one PR."
+    },
+    "cards.prs.reading": {
+      "text": "Reading…",
+      "context": "A card of pull requests in an agent's chat: shown beside the count until the Pull requests page's first read arrives."
+    },
+    "cards.prs.requesting": {
+      "text": "Requesting…",
+      "context": "A card of pull requests in an agent's chat: a row's button while its Add reviewers request is on its way."
+    },
+    "cards.prs.undo": {
+      "text": "Undo",
+      "context": "A card of pull requests in an agent's chat: the toast's button that takes back the reviewers just requested."
+    },
     "moves.signOff": {
       "text": "Read",
       "context": "Button. Marks the agent's update or flag read and clears it (the developer read it and has nothing to add). Shown on the composer pill, Home's pane and phone dock, Catch up and the row menu."
