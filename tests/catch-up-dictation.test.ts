@@ -53,7 +53,7 @@ function fakeHost(init: Partial<Pick<HostDictation, "unavailable" | "status" | "
   return { ctl, hook };
 }
 
-async function card(props: Record<string, unknown> = { dictate: true }) {
+async function card(props: Record<string, unknown> = { dictate: "key" }) {
   forgetDrafts();
   const w = workspace({ questions: [question] });
   const client = testQueryClient();
@@ -91,9 +91,9 @@ test("on a Paseo without dictation there is no mic, no hint and no space for one
   c.unmount();
 });
 
-test("a surface that doesn't ask for dictation has no mic even on a host with it", async () => {
+test("a surface that turns dictation off has no mic even on a host with it", async () => {
   dictationHost.set(fakeHost().hook);
-  const c = await card({});
+  const c = await card({ dictate: false });
   await c.press(/Something else/);
   assert.equal(!!c.labelled(/Dictat/), false);
   c.unmount();

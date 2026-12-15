@@ -1,0 +1,1 @@
+- With the Dictation plugin installed, Follow-up's text boxes get a mic too: answers, notes, replies, the Assistant, Ask, Dispatch, review comments and more. It uses the same local engine as Paseo's composer (one speech model, nothing leaves your machine), shows the words as you speak, and keeps the recording safe: if transcribing fails, Retry or Download it.

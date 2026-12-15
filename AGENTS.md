@@ -87,7 +87,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Batches, repairs, tasks, questions, spec, Done, status invariants | `server/engine.ts`, `shared/status.ts`, `shared/send-decision.ts`, `shared/task-rows.ts`, `shared/send-words.ts`, `shared/task-status.ts`, `shared/status-invariants.ts`, `shared/spin.ts`, `server/status-check.ts`, `server/tasks.ts`, `server/obligations.ts`, `server/batch-archive.ts`, `server/questions.ts`, `server/spec.ts`, `server/delivery.ts`, `server/message-queue.ts`, `shared/queue.ts`, `server/session-guard.ts`, `shared/follow-up.ts`, `shared/model.ts`, `shared/questions.ts`, `shared/put-in-chat.ts`, `shared/spec.ts`, `shared/task-trigger.ts`, `server/scheduled-tasks.ts`, `shared/task-due.ts`, `shared/task-view.ts`, `shared/task-dup.ts`, `shared/communication.ts`, `shared/activity.ts` | [workspaces](docs/workspaces.md) |
 | What each agent is working on now (the agent line on the panel and Home rows; sync_workspace `milestone`, `workspace_now`); what a PR's checks are doing (`checksState`) | `shared/now.ts`, `shared/pr-status.ts`, `client/now-lines.tsx` | [workspaces](docs/workspaces.md#what-each-agent-is-working-on) |
 | Agent peek: an agent's current turn on hover (panel lines, Home rows) or a phone sheet; `TurnView` rows, "timeline already on screen" | `shared/turn.ts`, `shared/peek.ts`, `client/turn-view.tsx`, `client/on-screen.tsx`, `server/transcript.ts` | [client](docs/client.md#agent-peek) |
-| Needs-you inbox, brief, Home | `server/inbox.ts`, `server/replied-open.ts`, `server/brief-timeline.ts`, `server/inbox-classifier.ts`, `shared/message-sender.ts`, `server/inbox-directory.ts`, `server/turn-timeline.ts`, `shared/inbox.ts`, `shared/brief.ts`, `shared/headline.ts`, `shared/optimistic-answers.ts`, `shared/optimistic-removals.ts`, `client/pending-removals.ts`, `shared/home.ts`, `shared/home-arrange.ts`, `shared/sending.ts`, `shared/needs-block.ts`, `shared/needs-group.ts`, `shared/search.ts`, `shared/match.mjs`, `shared/layout-swap.mjs`, `shared/sort.ts`, `shared/attention.ts`, `shared/pr-tone.ts`, `client/note-link.tsx`, `server/dismiss.ts`, `client/dismiss.tsx`, `shared/catch-up.ts`, `client/catch-up.tsx`, `client/more-context.tsx`, `client/question-context.tsx`, `shared/question-draft.ts`, `client/question-draft.ts`, `shared/dictation.ts`, `client/dictation.tsx`, `server/context-requests.ts`, `shared/your-questions.ts`, `client/chat-seen.tsx`, `shared/row-chips.ts`, `client/row-chips.tsx`, `client/send-control.tsx`, `shared/alerts.ts`, `server/alerts.ts`, `client/alert-rows.tsx`, `server/call-plugin/index.ts` (vendored from paseo-plugin-kit), `shared/read.ts`, `shared/filters.ts` | [needs-you](docs/needs-you.md) |
+| Needs-you inbox, brief, Home | `server/inbox.ts`, `server/replied-open.ts`, `server/brief-timeline.ts`, `server/inbox-classifier.ts`, `shared/message-sender.ts`, `server/inbox-directory.ts`, `server/turn-timeline.ts`, `shared/inbox.ts`, `shared/brief.ts`, `shared/headline.ts`, `shared/optimistic-answers.ts`, `shared/optimistic-removals.ts`, `client/pending-removals.ts`, `shared/home.ts`, `shared/home-arrange.ts`, `shared/sending.ts`, `shared/needs-block.ts`, `shared/needs-group.ts`, `shared/search.ts`, `shared/match.mjs`, `shared/layout-swap.mjs`, `shared/sort.ts`, `shared/attention.ts`, `shared/pr-tone.ts`, `client/note-link.tsx`, `server/dismiss.ts`, `client/dismiss.tsx`, `shared/catch-up.ts`, `client/catch-up.tsx`, `client/more-context.tsx`, `client/question-context.tsx`, `shared/question-draft.ts`, `client/question-draft.ts`, `shared/dictation.ts`, `client/dictation.tsx`, `client/dictation-engine.ts`, `shared/dictation-audio.ts` (copied from paseo-dictation), `server/dictation-engine.ts` (invariant 473), `server/context-requests.ts`, `shared/your-questions.ts`, `client/chat-seen.tsx`, `shared/row-chips.ts`, `client/row-chips.tsx`, `client/send-control.tsx`, `shared/alerts.ts`, `server/alerts.ts`, `client/alert-rows.tsx`, `server/call-plugin/index.ts` (vendored from paseo-plugin-kit), `shared/read.ts`, `shared/filters.ts` | [needs-you](docs/needs-you.md) |
 | Summary (internal id `about`), Rename title with AI | `server/about.ts`, `server/transcript.ts`, `shared/about.ts`, `server/rename.ts`, `shared/rename.ts` | [ai-roles](docs/ai-roles.md) |
 | Dispatch (New before 2.4): start work from an issue, PR, link or words | `shared/dispatch.ts`, `shared/issue-workspace.ts`, `shared/linear-issues.ts`, `shared/new-view.ts`, `server/dispatch.ts`, `server/linear-issues.ts`, `client/new.tsx`, `client/dispatch-toast.ts`, `client/action-row.tsx`, `client/new-entry.tsx`, `client/sidebar-rows.tsx`, `client/sidebar-mark.tsx`, `shared/sidebar-rows.ts`, `shared/new-name.ts`, `shared/new-settings.ts`, `client/new-settings.tsx`, `shared/workspace-name.ts` (how a workspace Follow-up opens is named, invariant 458) | [dispatch](docs/dispatch.md) |
 | Morning brief: the whole Linear queue (sweep, snapshot, changes since you last read it), the brief's Since block, the queue screen, raised issues in Needs you | `shared/linear-queue.ts`, `server/linear-queue.ts`, `shared/brief-since.ts`, `client/brief-since.tsx` | [morning-brief](docs/morning-brief.md) |
@@ -981,11 +981,11 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    Guarded by `tests/blocked-batch-resolves.test.ts`, `tests/review-batch-churn.test.ts` and `INVARIANTS`.
    A person part leaves with its task (invariant 252).
 
-55. **Dictated text lands in the field** (`dictated-text-lands-in-the-field`). Catch up's mic puts the host's
-   transcript into the answer field's own words (`AnswerDraft.words`, invariant 53) at the caret, editable; it never
-   sends, and leaving the card mid-recording cancels it. The mic exists only when Paseo's plugin client has
-   `usePaseoDictation`; otherwise there is no mic, no key and no empty space, and an unavailable host says why in one
-   line instead of doing nothing. 2026-11-18, Tom on 2.2.0: "add a microphone icon to the catch up mode to dictate my
+55. **Dictated text lands in the field** (`dictated-text-lands-in-the-field`). A box's mic puts the
+   transcript into the field's own words (`AnswerDraft.words`, invariant 53, on a question) at the caret, editable; it
+   never sends. With Paseo's `usePaseoDictation` (and no paseo-dictation engine, which comes first: invariant 473)
+   leaving the card mid-recording cancels it; with neither there is no mic, no key and no empty space, and an
+   unavailable host says why in one line instead of doing nothing. 2026-11-18, Tom on 2.2.0: "add a microphone icon to the catch up mode to dictate my
    answer". Guarded by `tests/catch-up-dictation.test.ts`.
 
 56. **A repair goes to a free main agent** (`a-repair-goes-to-a-free-main-agent`). A repair goes to the main agent as
@@ -5462,6 +5462,25 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    easily know what sources the daily brief is generated from, and also ... what sources are currently live for the
    assistant itself", and "seeing the evidence of the stuff displayed in the morning brief, and having an easy way to
    get to them was really nice too". Guarded by `tests/brief-sources-shown.test.ts` and `tests/native-render.test.ts`.
+
+473. **Dictation boxes use the local engine** (`dictation-boxes-use-the-local-engine`). Every box whose words reach an
+   agent or a person (question answers and notes on every surface, the brief card's answer, note and reply, the reply
+   box and the Assistant's box, Home's Ask, Dispatch and its note, More context, Catch up's note, PR review comments
+   and thread replies, Report an issue, Compass's reading notes, a task's reason) has a mic when the paseo-dictation
+   plugin is installed: `DictatedField`, `DictationField` or, in a composer row, `useComposerDictation`
+   (`client/dictation.tsx`). It dictates through that plugin's engine over its unix socket
+   (`<PASEO_HOME>/dictation/engine.sock`, its docs/socket.md), relayed by the worker (`server/dictation-engine.ts`), so
+   there is one speech model in memory, never a second. The app records 16 kHz parts (`shared/dictation-audio.ts`,
+   copied from that plugin), keeps each one in IndexedDB until the worker says the engine has it on disk, and never
+   times out (`client/dictation-engine.ts`): a live bar under the box with the time and the words so far, × or Esc
+   cancels, Done stops and puts the text in at the caret; slow reads "Still transcribing, your recording is saved"; a
+   failure keeps the recording with Retry and Download (.wav). One recording at a time app-wide; leaving the box
+   mid-recording stops it (keeps it), and text whose box is gone stays in the dictation plugin's Settings (a toast says
+   so; `inserted` is sent only for text that reached a box). Plugin absent, not running or older than socket version 2,
+   or no web mic (phones): no mic and no error (`follow.dictation-check`, the kit's ok / absent / unknown). Local only:
+   no cloud speech, no network call with audio. 2026-12-15, the developer (Q281 = A, Q280: "Always local"): Follow-up's
+   text boxes dictate through the dictation plugin's engine. Guarded by `tests/dictation-engine.test.ts` and
+   `tests/dictation-boxes.test.ts`.
 
 ## Bugs
 
