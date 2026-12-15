@@ -1,3 +1,4 @@
+import { fullRefOf } from "./forge";
 import { finishedTask } from "./finished";
 import type { Obligation, Workspace } from "./model";
 import { BAND_NOTES, handoffLine, ownerLine, rollupLine } from "./agent-text.mjs";
@@ -143,7 +144,7 @@ export function rollupOf(coordinators: readonly Workspace[]): Rollup | null {
     const s = p.snapshot;
     if (!openPr(p) || !s?.complete || seen.has(p.key.toLowerCase())) continue;
     seen.add(p.key.toLowerCase());
-    const ref = `${p.repo}#${p.number}`;
+    const ref = fullRefOf(p.repo, p.number);
     if (s.conflict || s.failedChecks.length) failing.push({ ref, who: c.mainAgentTitle ?? c.title });
     else if (s.checksPending) running++;
     else green.push(ref);
