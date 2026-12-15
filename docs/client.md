@@ -513,7 +513,7 @@ The Chat section's body (`StepsBody`, `client/agent-card.tsx`; invariant 172 `a-
   keeps its agent rows (`useChatBeside`, `client/composers.ts`: Paseo's focused composer is that agent's; the panel
   draws no reply box anyway). Another agent's Chat still shows.
 - **Not Paseo's `<AgentChat>`.** Paseo 0.20 lets a plugin embed an agent's conversation as its tab shows it. Measured
-  against this body on 2026-12-07 (`scripts/perf-chat-embed.mjs`, invented chats, 5 runs, Paseo 0.20.0), it lost on
+  against this body on 2026-12-07 (invented chats, 5 runs, Paseo 0.20.0), it lost on
   both counts that matter. Opening it streams the agent's whole stored history (it asks for a 40-item page; the daemon
   sends every item: about 1 MB for 2,000 items, 5.2 MB for 10,000, against this body's 43 KB). The newest message
   shows in 1.4 s at 2,000 items and 14 s at 10,000 on desktop, against 0.15 s here; on a phone at 4x CPU, 4 s, and at
