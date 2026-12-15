@@ -453,6 +453,9 @@ every snapshot and Pull requests page row as `queue` {kind `none` | `github` | `
 - **Leaving.** Remove from merge queue (`pr_dequeue`, `pr_batch` `dequeue`): Graphite's label taken off, or GitHub's
   `dequeuePullRequest`. Fast-track (`pr_fast_track`, `pr_batch` `fast_track`) on GitHub; on Graphite the menu item opens
   the PR on Graphite (`pr_fast_track_graphite`), whose queue dialog is the only place it fast-tracks.
+- **Settings.** A repository's Merge queue line (what was found and from where, and the override) shows only where a
+  queue was found or the developer set one (`RepoRow`, `client/shipping.tsx`). Elsewhere the repository's workflow
+  menu ends with "Set merge queue…", which opens the line, so many repositories without a queue stay one row each.
 
 ### Rerun failed checks
 

@@ -1277,6 +1277,10 @@
       "text": "Cancel",
       "context": "Button: closes the label field without saving."
     },
+    "prs.queue.settings.open": {
+      "text": "Set merge queue…",
+      "context": "Last choice in a repository's workflow menu, shown when no queue was found: opens its Merge queue line."
+    },
     "prs.queue.pending": {
       "text": "{{site}} hasn't confirmed the {{verb}} sent {{ago}} ago. Check the PR: Follow-up settles it once a read shows it queued or merged.",
       "context": "Line under a row whose Merge was refused because the previous merge request is still unconfirmed. {{site}} is Graphite or GitHub, {{verb}} the earlier action (merge), {{ago}} how long ago (\"2 min\")."

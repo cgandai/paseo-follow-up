@@ -148,6 +148,13 @@ export function queueButton(count: number, t: Tr = english): string {
 }
 
 /** The Settings line for a repository: "Merge queue: Graphite, label merge-queue", with how it's known. */
+/**
+ * Whether Settings draws a repository's Merge queue line: only where a queue was found or the developer set one, so a
+ * long list of repositories without queues stays one row each ("Set merge queue…" opens it elsewhere).
+ */
+export const queueLineShown = (row: { queue: RepoQueue | null; queueSetting: MergeQueueSetting | null }): boolean =>
+  !!row.queueSetting || !!row.queue && row.queue.kind !== "none";
+
 export function queueSettingsLine(q: RepoQueue, t: Tr = english): { text: string; from: string } {
   const text = q.kind === "graphite" ? t("prs.queue.settings.graphite", { label: q.label ?? GRAPHITE_DEFAULT_LABEL }) : q.kind === "github" ? t("prs.queue.settings.github") : t("prs.queue.settings.none");
   const from = q.from === "setting" ? t("prs.queue.settings.fromSetting") : q.from === "github" ? t("prs.queue.settings.fromGithub") : q.from === "label" ? t("prs.queue.settings.fromLabel") : t("prs.queue.settings.fromNone");

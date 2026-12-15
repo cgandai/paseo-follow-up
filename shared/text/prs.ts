@@ -107,6 +107,8 @@ export default texts({
           "Placeholder of the label field."],
         save: ["Save", "Button: saves the queue label."],
         cancel: ["Cancel", "Button: closes the label field without saving."],
+        open: ["Set merge queue…",
+          "Last choice in a repository's workflow menu, shown when no queue was found: opens its Merge queue line."],
       },
       pending: ["{{site}} hasn't confirmed the {{verb}} sent {{ago}} ago. Check the PR: Follow-up settles it once a read shows it queued or merged.",
         "Line under a row whose Merge was refused because the previous merge request is still unconfirmed. {{site}} is Graphite or GitHub, {{verb}} the earlier action (merge), {{ago}} how long ago (\"2 min\")."],

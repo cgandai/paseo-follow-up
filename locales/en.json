@@ -402,7 +402,8 @@
         "label": "Label",
         "labelHint": "The label set in Graphite's queue settings",
         "save": "Save",
-        "cancel": "Cancel"
+        "cancel": "Cancel",
+        "open": "Set merge queue…"
       },
       "pending": "{{site}} hasn't confirmed the {{verb}} sent {{ago}} ago. Check the PR: Follow-up settles it once a read shows it queued or merged.",
       "already": "Already in the merge queue"

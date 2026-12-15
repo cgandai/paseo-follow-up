@@ -4,7 +4,7 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { testStore, rm } from "./support/store-temp-dir";
-import { GRAPHITE_DEFAULT_LABEL, NO_QUEUE, graphiteLabelOf, ordinal, queueButton, queueEventsOf, queueSettingsLine, queueState, queueWords, resolveQueue, REMOVED_SHOWN_MS, type RepoQueue } from "../shared/merge-queue";
+import { GRAPHITE_DEFAULT_LABEL, NO_QUEUE, graphiteLabelOf, ordinal, queueButton, queueEventsOf, queueLineShown, queueSettingsLine, queueState, queueWords, resolveQueue, REMOVED_SHOWN_MS, type RepoQueue } from "../shared/merge-queue";
 import { buildInbox, narrowWord, refuseWhy, type InboxPr } from "../shared/pr-inbox";
 import { prRowMenu } from "../shared/pr-menu";
 import { applyChange, emptyPrWorkflowConfig } from "../shared/workflows";
@@ -224,6 +224,14 @@ test("491: an earlier action still in doubt says which and since when, as pendin
     assert.match(all, /GitHub hasn't confirmed the merge sent 2m ago/);
     assert.doesNotMatch(all, /Check the previous PR action before sending another/);
   } finally { await f.close(); }
+});
+
+test("491: Settings draws a repository's Merge queue line only where a queue was found or set", () => {
+  assert.equal(queueLineShown({ queue: null, queueSetting: null }), false);
+  assert.equal(queueLineShown({ queue: NO_QUEUE, queueSetting: null }), false);
+  assert.equal(queueLineShown({ queue: GH, queueSetting: null }), true);
+  assert.equal(queueLineShown({ queue: GT, queueSetting: null }), true);
+  assert.equal(queueLineShown({ queue: NO_QUEUE, queueSetting: { kind: "none" } }), true);
 });
 
 test("491: Settings' merge queue override is saved per repository and cleared with null", () => {

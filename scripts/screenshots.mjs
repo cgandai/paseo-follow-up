@@ -15924,7 +15924,27 @@ async function prsQueueShots({ shoot: shootAny, call }) {
       }
       await line.evaluate(el => el.scrollIntoView({ block: "center" }));
       await page.waitForTimeout(500);
-      results.push({ shot: `prs-q-settings-${size}-${theme}`, line: await line.innerText() });
+      // A repository with no queue found and none set draws no Merge queue line (invariant 491).
+      const empty = await page.getByText(/nothing found/).filter({ visible: true }).count();
+      results.push({ shot: `prs-q-settings-${size}-${theme}`, line: await line.innerText(), emptyLines: empty, ...(empty ? { error: "a Merge queue line with nothing found is drawn" } : {}) });
+      return vp.width >= 768 ? { x: 400, y: 0, width: vp.width - 400, height: vp.height } : undefined;
+    });
+    await shoot(`prs-q-settings-menu-${size}-${theme}`, vp, theme, async page => {
+      await page.setViewportSize(vp);
+      await openSettingsAt(page, "reviewers", vp);
+      const repo = page.getByText("example/web", { exact: true }).filter({ visible: true }).first();
+      if (!await repo.waitFor({ timeout: 8_000 }).then(() => true, () => false)) {
+        const fold = visible(page.getByText("Repositories", { exact: true }));
+        await fold.scrollIntoViewIfNeeded(); await fold.click();
+        await repo.waitFor({ timeout: 30_000 });
+      }
+      await repo.evaluate(el => el.scrollIntoView({ block: "center" }));
+      // example/web is the last repository row, so its workflow select is the last "By the rule" trigger.
+      await page.getByText(/^By the rule · /).filter({ visible: true }).last().click();
+      const item = page.getByText("Set merge queue…").filter({ visible: true }).first();
+      await item.waitFor({ timeout: 15_000 });
+      await page.waitForTimeout(400);
+      results.push({ shot: `prs-q-settings-menu-${size}-${theme}`, item: await item.innerText() });
       return vp.width >= 768 ? { x: 400, y: 0, width: vp.width - 400, height: vp.height } : undefined;
     });
   }

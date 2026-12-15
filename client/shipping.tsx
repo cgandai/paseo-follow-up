@@ -22,7 +22,7 @@ import { overviewKey } from "./keys";
 import { Field } from "./field";
 import { useText } from "./i18n";
 import { forgeOf } from "../shared/forge";
-import { GRAPHITE_DEFAULT_LABEL, queueSettingsLine, type MergeQueueSetting } from "../shared/merge-queue";
+import { GRAPHITE_DEFAULT_LABEL, queueLineShown, queueSettingsLine, type MergeQueueSetting } from "../shared/merge-queue";
 
 export const shippingKey = ["follow-up", "pr-workflow"];
 type Write = z.input<typeof setPrWorkflowInputSchema>;
@@ -89,12 +89,8 @@ export function ShippingSettings({ theme, compact }: { theme: Theme; compact: bo
       {signInWarning(data) && <Text accessibilityRole="alert" style={[t.meta, { color: c.statusWarning }]}>{signInWarning(data)}</Text>}
       {data.repos.length ? <Disclosure id="shipping.repos" title="Repositories" summary={reposShippingSummary(data.repos)}
         defaultOpen={data.repos.length <= 6} theme={theme} compact={compact}>
-        <PagedRows items={data.repos} theme={theme} compact={compact} noun="repositories" row={(row, i) => <View key={row.repo} style={{ borderTopWidth: i ? 1 : 0, borderTopColor: c.border }}>
-          <SettingsSelect<string> label={row.repo} hint={repoHint(row)} value={row.workflowFrom === "repo" ? row.workflow : RULE} disabled={busy}
-            options={[{ value: RULE, label: `By the rule · ${nameOf(data, row.workflowFrom === "own" ? data.rule.own : row.workflowFrom === "other" ? data.rule.other : ruleFor(data, row))}` }, ...data.workflows.map(w => ({ value: w.id, label: w.name }))]}
-            onValueChange={id => change.mutate({ repo: row.repo, workflow: id === RULE ? null : id, toast: `${row.repo}: ${id === RULE ? "back to the rule" : nameOf(data, id)}` })} />
-          {forgeOf(row.repo) === "github" && <QueueSelect row={row} theme={theme} compact={compact} busy={busy} onSave={(mergeQueue, label) => change.mutate({ repo: row.repo, mergeQueue, toast: `${row.repo}: ${label}` })} />}
-        </View>} />
+        <PagedRows items={data.repos} theme={theme} compact={compact} noun="repositories" row={(row, i) => <RepoRow key={row.repo} row={row} first={!i} view={data} theme={theme} compact={compact} busy={busy}
+          change={(input, label) => change.mutate({ ...input, repo: row.repo, toast: `${row.repo}: ${label}` })} />} />
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12, borderTopWidth: 1, borderTopColor: c.border, paddingHorizontal: compact ? 16 : 14, paddingVertical: 8 }}>
           <Text style={[t.meta, { flex: 1 }]}>{`${checked ? `Checked ${checked}` : "Not checked yet"} · looks at what's installed and how each repository is set up.`}</Text>
           <Button theme={theme} compact={compact} title={recheck.isPending ? "Checking…" : "Check again"} disabled={recheck.isPending} loading={recheck.isPending} onPress={() => recheck.mutate()} />
@@ -105,6 +101,26 @@ export function ShippingSettings({ theme, compact }: { theme: Theme; compact: bo
 }
 
 const RULE = "__rule";
+const SET_QUEUE = "__queue";
+
+/**
+ * One repository's row: its workflow, and its Merge queue line only where there is something to say (a queue was
+ * detected or the developer set one; invariant 491). Elsewhere the workflow select ends with "Set merge queue…",
+ * which opens the same line, so a long list of repositories without queues stays one row each.
+ */
+function RepoRow({ row, first, view, theme, compact, busy, change }: { row: RepoWorkflowView; first: boolean; view: PrWorkflowView; theme: Theme; compact: boolean; busy: boolean; change: (input: { workflow?: string | null; mergeQueue?: MergeQueueSetting | null }, label: string) => void }) {
+  const c = theme.colors; const tr = useText();
+  const [opened, setOpened] = useState(false);
+  const github = forgeOf(row.repo) === "github";
+  const queueShown = github && (opened || queueLineShown(row));
+  return <View style={{ borderTopWidth: first ? 0 : 1, borderTopColor: c.border }}>
+    <SettingsSelect<string> label={row.repo} hint={repoHint(row)} value={row.workflowFrom === "repo" ? row.workflow : RULE} disabled={busy}
+      options={[{ value: RULE, label: `By the rule · ${nameOf(view, row.workflowFrom === "own" ? view.rule.own : row.workflowFrom === "other" ? view.rule.other : ruleFor(view, row))}` }, ...view.workflows.map(w => ({ value: w.id, label: w.name })),
+        ...(github && !queueShown ? [{ value: SET_QUEUE, label: tr("prs.queue.settings.open") }] : [])]}
+      onValueChange={id => { if (id === SET_QUEUE) { setOpened(true); return; } change({ workflow: id === RULE ? null : id }, id === RULE ? "back to the rule" : nameOf(view, id)); }} />
+    {queueShown && <QueueSelect row={row} theme={theme} compact={compact} busy={busy} onSave={(mergeQueue, label) => change({ mergeQueue }, label)} />}
+  </View>;
+}
 const nameOf = (view: PrWorkflowView, id: string) => view.workflows.find(w => w.id === id)?.name ?? id;
 /** The rule's workflow for a repository that picked its own: its owner decides which half of the rule. */
 const ruleFor = (view: PrWorkflowView, row: RepoWorkflowView) => view.logins.includes(row.repo.split("/")[0]) ? view.rule.own : view.rule.other;
