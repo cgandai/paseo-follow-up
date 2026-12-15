@@ -521,10 +521,6 @@
       "text": "Retry recovery",
       "context": "Primary button in the workspace Recovery block after a blocked or uncertain attempt; retries recovery."
     },
-    "app.recoveryActions.startingRecovery": {
-      "text": "Starting recovery…",
-      "context": "Disabled primary button in the workspace Recovery block while recovery is starting or being sent."
-    },
     "app.recoveryActions.runRecovery": {
       "text": "Run recovery",
       "context": "Primary button in the workspace Recovery block; starts recovery for the workspace."
@@ -996,6 +992,10 @@
     "common.retry": {
       "text": "Retry",
       "context": "Button. Reads or sends again what just failed (a pull request that couldn't be read, its description)."
+    },
+    "dispatch.actions.readingThePlan": {
+      "text": "Reading the plan",
+      "context": "Dispatch, the action row. Screen-reader label on the button-shaped placeholders while the plan for the picked work is still being read; the buttons replace them."
     },
     "home.assistant.onHost": {
       "text": "on {{host}}",
