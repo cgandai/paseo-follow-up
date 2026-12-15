@@ -111,7 +111,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Wait for background jobs | `server/wait.ts`, `server/host-features.ts`, `server/wait-jobs.ts`, `server/wait-runner.sh`, `shared/wait.ts` | [wait](docs/wait.md) |
 | Feature switches: one switch per big feature (the registry, the worker's gates, the screens' hooks and the header switch) | `shared/features.mjs`, `shared/features.d.mts`, `server/features.ts`, `client/features.tsx` | [settings](docs/settings.md#feature-switches) |
 | Onboarding, release notes and What's new, display settings, trust bypass | `server/onboarding.ts`, `shared/sidebar-setup.ts`, `shared/sidebar-hosts.ts`, `shared/settings-hosts.ts`, `client/settings-host.tsx`, `server/release-notes.ts`, `server/trust-bypass.ts`, `shared/onboarding.ts`, `shared/setup-popup.ts`, `shared/changelog.ts`, `shared/version.ts`, `shared/display.ts`, `client/display-store.ts`, `shared/header-press.ts`, `shared/settings-nav.ts`, `shared/settings-search.mjs`, `shared/settings-index.mjs` (generated), `client/settings-search.tsx`, `client/settings-reveal.ts` | [settings](docs/settings.md), [search](docs/settings.md#search) |
-| Translations: Follow-up's own Language setting, the one text layer, the translators' export | `shared/i18n.ts`, `client/i18n.tsx`, `scripts/i18n-export.ts`, `locales/` | [translations](docs/translations.md) |
+| Translations: Follow-up's own Language setting, the one text layer (one file of text per area), the translators' export, the hardcoded-text guard | `shared/i18n.ts`, `shared/text/`, `client/i18n.tsx`, `scripts/i18n-export.ts`, `scripts/i18n-scan.ts`, `locales/` | [translations](docs/translations.md) |
 | Self-update (check, install, watchdog, rollback), 2.0's move from 1.x | `server/plugin-move.ts`, `server/data-move.ts`, `shared/plugin-move.ts`, `shared/legacy.ts`, `server/updater.ts`, `server/update-registry.ts`, `server/update-provenance.ts`, `server/update-watchdog.mjs`, `server/updates.ts`, `shared/updates.ts`, `shared/update-policy.ts`, `client/updates.tsx` | [updates](docs/updates.md) |
 | Resource governor, never waking agents, worker memory, usage meters; the usage record and Follow-up's own model budget (invariant 203) | `server/governor.ts`, `server/memory.ts`, `server/agent-load.ts`, `server/usage.ts`, `shared/agent-load.ts`, `shared/resources.ts`, `shared/usage.ts`, `shared/usage-record.ts`, `server/usage-record.ts`, `server/turn-usage.ts` | [resources](docs/resources.md) |
 | Follow-up's usage page: its own model use by feature, the one cheaper setting per heavy line, Home's meter link, `usage_stats` | `shared/usage-stats.ts`, `client/usage-stats.tsx` | [usage](docs/usage.md) |
@@ -191,7 +191,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
      its re-run's 236) and the derived spread never saw its own tail. **The idle reading names its settles**
      (`idle-reading-names-its-settles`): the worker's HeapSettler drops RSS ~40 MB when it runs (harness: 233 → 193 MB
      inside a 240 s window), so `scale-diag` carries `idleSettles` (seconds from the window's start, and the drop) and a
-     low reading can be told from a settled one (`idleInPhase`); invariant 473 keeps settles out of the window.
+     low reading can be told from a settled one (`idleInPhase`); invariant 474 keeps settles out of the window.
      **The idle budget follows main** (`idle-budget-follows-main`): CI's `scale-drift` job (every push to main,
      `scripts/scale-readings.mjs --drift`) fails when the median of main's latest `DRIFT_WINDOW` (15) idle readings
      moves past its limit either way, judged per runner image (invariant 404, `idleDriftVerdicts`): each known image
@@ -4844,7 +4844,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    two-image gap plus the mix's window spread (9.5 + 1.2 = 10.7 MB). An image with fewer readings has no verdict of its
    own and counts only in the pooled window, and the log says so: a new image rolling out starts quiet instead of red,
    and gets its entry at the next re-derivation. The per-run idle budget stays one number for every image (254.3 MB,
-   in-phase readings only, invariant 473): +20 MB fails 97 % of runs, +25 and +30 every run on the known image;
+   in-phase readings only, invariant 474): +20 MB fails 97 % of runs, +25 and +30 every run on the known image;
    smaller steps are the drift check's. Guarded by `tests/scale-budget.test.ts` (no fixture window fires any verdict; a window wholly
    on either image group or on a new image stays quiet; +6 MB on the known image and ±12 MB on every image fire; the
    job log names each reading's image and the image that moved).
@@ -5463,7 +5463,16 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    assistant itself", and "seeing the evidence of the stuff displayed in the morning brief, and having an easy way to
    get to them was really nice too". Guarded by `tests/brief-sources-shown.test.ts` and `tests/native-render.test.ts`.
 
-473. **The idle reading waits out a settle** (`idle-reading-waits-out-a-settle`). A HeapSettler settle drops RSS
+473. **UI text is never written into the code** (`ui-text-comes-from-keys`). Every word Follow-up's UI shows comes
+   from a key in `shared/text/<area>.ts` (one file per area, each key `[English, note]`, all registered in `AREAS` in
+   `shared/i18n.ts`) through `useText()`, a `t` parameter or `textNow()`, so a translation can reach it (invariant
+   199). Converting an area keeps English byte-identical. `tests/i18n-guard.test.ts` holds every client file to its
+   count of hardcoded UI text in `tests/i18n-baseline.json` (found by `scripts/i18n-scan.ts`): a converted or new file
+   stays at none, no file gains any, and the count only goes down. 2026-12-15, the developer: step 3 of issue #461,
+   every UI string behind a key and the English file posted for translators. Guarded by `tests/i18n-guard.test.ts`
+   and `tests/i18n.test.ts` ([docs/translations.md](docs/translations.md#converting-text-and-the-guard)).
+
+474. **The idle reading waits out a settle** (`idle-reading-waits-out-a-settle`). A HeapSettler settle drops RSS
    37-67 MB and RSS climbs back over ~150 s, so a window a settle cuts into or follows closely reads low and noisy
    (2026-12-15, 147 CI readings: settle inside the window median 221 SD 10.8; last settle 0-150 s before 236 SD 7.2;
    over 150 s before or none 240 SD 5-6.6). `scale-check`'s plain idle phase (no `--mix`, no `--burst`) restarts its
