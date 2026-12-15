@@ -218,6 +218,9 @@ export const prDetailSchema = z.object({
   // Invariant 462 (`a-pr-link-opens-its-page`): the PR's title, state and list row ride the same request, so a PR the
   // list doesn't show (opened from a link) draws the same pane. No row for a closed PR (the list has no such state).
   title: z.string().optional(), state: z.enum(["OPEN", "MERGED", "CLOSED"]).optional(), pr: inboxPrSchema.optional(),
+  // Invariant 483: the logins that row was built with, so the pane drawn before the list (no list logins yet) builds
+  // the row the list will (your review, your PR), and nothing in the pane's head changes when the list lands.
+  logins: z.array(z.string()).optional(),
 });
 export type PrDetail = z.infer<typeof prDetailSchema>;
 /** The pane's line over a kept read while GitHub's limit holds (invariant 438). */

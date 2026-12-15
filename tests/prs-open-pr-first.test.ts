@@ -10,7 +10,7 @@ import { checkedApi } from "./support/checked-graphql";
 import { testQueryClient } from "./support/query-client";
 import { until } from "./support/until";
 import { PrInbox, type PrInboxDeps } from "../server/pr-inbox";
-import type { PrDetail } from "../shared/pr-inbox";
+import { linkedRow, type PrDetail } from "../shared/pr-inbox";
 
 register("./support/native/hooks.mjs", import.meta.url);
 
@@ -49,6 +49,9 @@ test("a PR read by its link before the list, then held by the list, is not read 
   const linked = await inbox.detail(KEY);
   assert.equal(calls.length, 1);
   assert.ok(linked.pr, "the link's read carries the list row");
+  // Before the list's first read, the row is built with the host's gh accounts, as the list will build it.
+  assert.deepEqual(linked.logins, ["ines-dev"]);
+  assert.equal(linkedRow(linked.pr, linked.logins ?? [], NOW).mine, true, "your PR reads as yours before the list lands");
   // The list's read lands and holds the same PR (same head, same update time): the pane's read under the list's key.
   (inbox as unknown as { cache: unknown }).cache = { prs: [linked.pr], logins: ["ines-dev"], at: NOW };
   const listed = await inbox.detail(KEY, { head: linked.pr.headSha });
@@ -100,6 +103,11 @@ test("the page draws the open PR before its list: the pane never waits on the li
   const linked = s.slice(s.indexOf("function LinkedPane"));
   assert.match(linked, /<PaneHeadSkeleton /); assert.match(linked, /<DescriptionSkeleton /);
   assert.match(linked, /description\.retry && <Button .*common\.retry/, "a failed read has Retry, not an endless skeleton");
+  assert.match(linked, /linkedRow\(d\.pr, logins\.length \? logins : d\.logins/, "before the list, the read's own logins build the row");
+  // The header's update line is a skeleton bar while the first read is out, never a static "Not read yet".
+  const meta = s.slice(s.indexOf("function metaLine"), s.indexOf("type RowCtx"));
+  assert.doesNotMatch(meta, /Not read yet|Reads your open/);
+  assert.match(s, /meta === null\s*\? <View [^>]*><AfterDelay><Skeleton /);
 });
 
 test("skeletons wait before showing and breathe through the reduced-motion-aware Skeleton", () => {

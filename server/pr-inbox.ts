@@ -859,10 +859,12 @@ export class PrInbox {
     this.images.learn(images);
     // The PR's own row (invariant 462): what the list would draw for it, so a PR opened by its link has the same pane.
     const state = stateOf(pr.state);
-    const row = state && state !== "CLOSED" && pr.repository?.nameWithOwner ? parsePrNode(rowNode(pr), this.cache?.logins ?? [], new Set(known?.requested ? [key] : [])) : null;
+    // Before the list's first read, the host's gh accounts stand in for its logins (local, no GitHub request).
+    const logins = this.cache?.logins ?? await this.d.api.accounts().catch(() => [] as string[]);
+    const row = state && state !== "CLOSED" && pr.repository?.nameWithOwner ? parsePrNode(rowNode(pr), logins, new Set(known?.requested ? [key] : [])) : null;
     const value: PrDetail = { key, body: String(pr.body ?? ""), images, ...threads, reviews, ...filesOf(pr.files), ...facts, linked: await this.linkedOf(key, branch, closing),
       ...(typeof pr.viewerDidAuthor === "boolean" ? { mine: pr.viewerDidAuthor } : {}),
-      ...(typeof pr.title === "string" ? { title: pr.title } : {}), ...(state ? { state } : {}), ...(row ? { pr: row } : {}) };
+      ...(typeof pr.title === "string" ? { title: pr.title } : {}), ...(state ? { state } : {}), ...(row ? { pr: row, logins } : {}) };
     // The row's own update time when the list doesn't hold it yet (a PR opened by its link before the list read), so
     // the list's read of the same PR, landing after, reuses this one instead of asking GitHub again (invariant 483).
     this.details.set(key, { head: String(pr.headRefOid ?? ""), updatedAt: known?.updatedAt ?? row?.updatedAt ?? 0, at: this.now(), value, branch, closing, pending: pendingOf(pr) });

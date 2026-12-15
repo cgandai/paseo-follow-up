@@ -50,7 +50,7 @@ import { browserTarget, fallbackShown, FALLBACK_MS, PR_FROM_LINK, prLinkOf, type
 import { canGoBack, goBack } from "./pr-link";
 import type { Description } from "./pr-detail";
 import { ReviewButton, useQuoting } from "./pr-review";
-import { Spinner } from "./motion";
+import { AfterDelay, Skeleton, Spinner, skeletonColor } from "./motion";
 import { DescriptionSkeleton, ListSkeleton, PaneHeadSkeleton, PhoneListSkeleton } from "./prs-skeleton";
 import { startEvent, type ReviewEvent } from "../shared/pr-review";
 /** Kept here too for tests that import it from the page (tests/pr-copy-line.test.ts). */
@@ -367,7 +367,7 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   useEffect(() => { if (compact && params.item) markSeen(params.item); }, [compact, params.item, v === undefined]);
 
   const toasts = <ToastHost theme={theme} compact={compact} />;
-  const header = <PageHeader ctx={ctx} view={view} meta={metaLine(v, now, inbox.noun)} warn={!!v?.error || !!v?.waitUntil} repo={repo} onRepo={setRepo} deps={deps} statsRepos={statsRepos}
+  const header = <PageHeader ctx={ctx} view={view} meta={metaLine(v, now)} warn={!!v?.error || !!v?.waitUntil} repo={repo} onRepo={setRepo} deps={deps} statsRepos={statsRepos}
     selecting={selecting} onSelecting={() => { setSelecting(s => !s); clearSelection(); }} refreshing={refreshing || !!v?.reading} onRefresh={refresh} onSearch={openSearch} onKeys={listOn && Platform.OS === "web" ? () => setKeysOpen(o => !o) : undefined} />;
   if (view === "stats") {
     const body = <View style={{ flex: 1 }}>{stats?.({ repo, onRepo: setRepo, onChoices: setStatsRepos })}</View>;
@@ -468,13 +468,14 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
 
 const builtIn = (s: Section) => s.id !== "all" && !s.custom;
 
-/** When the list last read GitHub, or why it can't. */
-function metaLine(v: PrInboxView | undefined, now: number, noun: PageNoun): string {
-  if (!v) return `Reads your open ${noun.shorts} from ${noun.site}`;
+/** When the list last read GitHub, or why it can't; null while its first read is out (the header shows a skeleton bar). */
+function metaLine(v: PrInboxView | undefined, now: number): string | null {
+  if (!v) return null;
   if (v.waitUntil && v.waitUntil > now) return `GitHub limit low · updates again at ${new Date(v.waitUntil).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
   // A GitLab host's error already names its host (server/pr-inbox.ts); GitHub's is said here.
   if (v.error) return /^GitLab\b/.test(v.error) ? v.error : `Couldn't read GitHub: ${v.error}`;
-  return v.at ? `Updated ${ago(Math.max(0, now - v.at))} ago` : "Not read yet";
+  // Invariant 486: no static loading words while the first read is out; the header draws a skeleton bar.
+  return v.at ? `Updated ${ago(Math.max(0, now - v.at))} ago` : null;
 }
 
 type RowCtx = {
@@ -524,7 +525,7 @@ function ViewSwitch({ theme, compact, view, onView }: { theme: Theme; compact: b
 function PageHeader({ ctx, view, meta, warn, repo, onRepo, deps, statsRepos, selecting, onSelecting, refreshing, onRefresh, onKeys, onSearch }: {
   /** The repositories Stats reads and the one it shows (its picker, invariant 428); null until Stats has read. */ statsRepos: { choices: RepoChoice[]; shown: string | null } | null;
   /** Opens the page's search ("/" from the keyboard). */ onSearch: () => void;
-  ctx: RowCtx; view: "list" | "stats"; meta: string; warn: boolean; repo: string | null; onRepo: (r: string | null) => void; deps: PrsDeps;
+  ctx: RowCtx; view: "list" | "stats"; meta: string | null; warn: boolean; repo: string | null; onRepo: (r: string | null) => void; deps: PrsDeps;
   selecting: boolean; onSelecting: () => void; refreshing: boolean; onRefresh: () => void;
   /** The keys sheet's way in for the mouse (S from the keyboard), as on Home. */ onKeys?: () => void;
 }) {
@@ -538,9 +539,11 @@ function PageHeader({ ctx, view, meta, warn, repo, onRepo, deps, statsRepos, sel
     : repos.length > 1 && <RepoMenu theme={theme} compact={compact} value={repo} all="All repositories" choices={repos.map(value => ({ value }))} onPick={onRepo} />;
   // A GitHub limit or a failed read: "See GitHub use →" opens Follow-up activity's GitHub section (what spent it, since when).
   // On a phone the link takes its own line under the notice, so the notice and the repository menu keep their words.
-  const useLink = warn && !/^GitLab\b/.test(meta) && <ActivityLink theme={ctx.theme} touch={ctx.compact} title="See GitHub use →" section="github" testID="follow-up-prs-github-use" />;
+  const useLink = warn && !!meta && !/^GitLab\b/.test(meta) && <ActivityLink theme={ctx.theme} touch={ctx.compact} title="See GitHub use →" section="github" testID="follow-up-prs-github-use" />;
   const metaText = <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1, minWidth: 0 }}>
-    <Text numberOfLines={1} style={[t.meta, { flexShrink: 1 }, warn ? { color: warnInk(c) } : null]}>{meta}</Text>
+    {meta === null
+      ? <View style={{ height: t.meta.lineHeight, justifyContent: "center" }}><AfterDelay><Skeleton width={128} height={8} color={skeletonColor(c)} /></AfterDelay></View>
+      : <Text numberOfLines={1} style={[t.meta, { flexShrink: 1 }, warn ? { color: warnInk(c) } : null]}>{meta}</Text>}
     {!compact && useLink}
   </View>;
   const sw = <ViewSwitch theme={theme} compact={compact} view={view} onView={deps.onView} />;
@@ -1437,7 +1440,7 @@ function LinkedPane({ ctx, target, via, logins, width, phone, onSwitch, onClose 
   useEffect(() => { setWaited(false); const id = setTimeout(() => setWaited(true), FALLBACK_MS); return () => clearTimeout(id); }, [target.key]);
   const d = description.detail;
   const back = !phone && canGoBack();
-  if (d?.pr) return <PrPane ctx={ctx} row={linkedRow(d.pr, logins, now)} width={width} phone={phone} onSwitch={onSwitch} onClose={onClose} read={description} forge={forge} back={back} />;
+  if (d?.pr) return <PrPane ctx={ctx} row={linkedRow(d.pr, logins.length ? logins : d.logins ?? [], now)} width={width} phone={phone} onSwitch={onSwitch} onClose={onClose} read={description} forge={forge} back={back} />;
   const failed = !!description.error;
   const fallback = fallbackShown({ loaded: !!d, failed, waited: waited ? FALLBACK_MS : 0 });
   const ref = refOf(target.repo, target.number);
