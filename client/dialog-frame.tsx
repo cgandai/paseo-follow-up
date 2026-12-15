@@ -1,3 +1,4 @@
+import { useText } from "./i18n";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useWindowDimensions, View, type StyleProp, type ViewStyle } from "react-native";
 import { Icon, Modal, ScrollView } from "@getpaseo/plugin/client/ui";
@@ -55,6 +56,7 @@ export function WideDialog({ theme, title, icon, open, onClose, width, footer, c
   theme: Theme; title: string; icon?: ReactNode; open: boolean; onClose: () => void; width: number; footer: ReactNode;
   contentContainerStyle?: StyleProp<ViewStyle>; children: ReactNode;
 }) {
+  const tr = useText();
   const c = theme.colors;
   const reduced = useReducedMotion();
   const close = useRef<View>(null);
@@ -66,7 +68,7 @@ export function WideDialog({ theme, title, icon, open, onClose, width, footer, c
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: 20, paddingRight: 12, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: c.surface2 }}>
           {icon}
           <Text role="heading" numberOfLines={1} style={{ flex: 1, minWidth: 0, color: c.foreground, fontSize: 15, fontWeight: "600" }}>{title}</Text>
-          <Pressable ref={close} accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={state => ({ padding: 8, borderRadius: 8, backgroundColor: (state as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
+          <Pressable ref={close} accessibilityRole="button" accessibilityLabel={tr("app.dialogFrame.close")} onPress={onClose} style={state => ({ padding: 8, borderRadius: 8, backgroundColor: (state as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
             {state => <Icon name="X" size={16} color={state.pressed ? c.foreground : c.foregroundMuted} />}
           </Pressable>
         </View>

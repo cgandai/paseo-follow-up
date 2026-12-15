@@ -1,3 +1,4 @@
+import { useText } from "./i18n";
 import { useMemo, useState } from "react";
 import { View } from "react-native";
 import { useRpc } from "@getpaseo/plugin/client";
@@ -36,6 +37,7 @@ export function AlertRows({ theme, compact, stacked = compact, alerts, titleOf, 
   /** Opens the item's agent when it names one and has no button of its own. */
   openAgent?: (agentId: string) => void;
 }) {
+  const tr = useText();
   const c = theme.colors;
   const dismiss = useDismiss(onDismissed);
   const act = useRpc(alertActRpc);
@@ -48,7 +50,7 @@ export function AlertRows({ theme, compact, stacked = compact, alerts, titleOf, 
   // The invite's Remove armed: its Set up steps aside, so the Keep/Remove pair never slides over the green button.
   const [inviteArmed, setInviteArmed] = useState(false);
   if (!items.length) return null;
-  return <PagedRows items={items} theme={theme} compact={compact} noun="items" row={a => {
+  return <PagedRows items={items} theme={theme} compact={compact} noun={tr("app.alertRows.items")} row={a => {
     const id = alertId(a);
     const words = alertRowWords(a, a.workspaceId ? titleOf?.(a.workspaceId) ?? null : null);
     const critical = a.severity === "critical";
@@ -57,25 +59,25 @@ export function AlertRows({ theme, compact, stacked = compact, alerts, titleOf, 
     // A row already gone (its plugin cleared it; this screen was behind): every list reads whole and the toast says so (invariant 290).
     const invite = a.source === "follow-up" && a.key === INVITE_KEY;
     const run = invite ? () => void startSetup() : () => void runAction({ label: a.action!.label, toast, run: () => act({ id }), success: r => r.ok ? r.text : null,
-      onSuccess: r => { if (r.gone) resyncLists(); if (!r.ok) toast.show(r.text, { variant: r.gone ? "info" : "warning" }); onDismissed(!!r.gone); }, failure: `Couldn't run ${a.action!.label}` }, `alert:${id}`);
+      onSuccess: r => { if (r.gone) resyncLists(); if (!r.ok) toast.show(r.text, { variant: r.gone ? "info" : "warning" }); onDismissed(!!r.gone); }, failure: tr("app.alertRows.couldnTRun", { actionLabel: a.action!.label }) }, `alert:${id}`);
     // An agent's request to install or start outside code (shared/approvals.ts, invariant 310): Approve runs it, Decline
     // drops it; both are the developer's only, and the row has no Remove of its own (Decline is its Remove).
     const approval = approvalIdOf(a);
-    const choose = (decision: "approve" | "decline") => void runAction({ label: decision === "approve" ? "Approve" : "Decline", toast, run: () => decide({ id: approval!, decision }), success: r => r.ok ? r.text : null,
-      onSuccess: r => { if (r.gone) resyncLists(); if (!r.ok) toast.show(r.text, { variant: r.gone ? "info" : "warning" }); onDismissed(true); }, failure: decision === "approve" ? "Couldn't approve it" : "Couldn't decline it" }, `approval:${approval}:${decision}`);
+    const choose = (decision: "approve" | "decline") => void runAction({ label: decision === "approve" ? tr("app.alertRows.approve") : tr("app.alertRows.decline"), toast, run: () => decide({ id: approval!, decision }), success: r => r.ok ? r.text : null,
+      onSuccess: r => { if (r.gone) resyncLists(); if (!r.ok) toast.show(r.text, { variant: r.gone ? "info" : "warning" }); onDismissed(true); }, failure: decision === "approve" ? tr("app.alertRows.couldnTApproveIt") : tr("app.alertRows.couldnTDeclineIt") }, `approval:${approval}:${decision}`);
     const button = approval
       ? <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-          <BarBtn c={c} compact={compact} small primary disabled={false} b={{ name: "Approve", icon: "Check", key: null }} onPress={() => choose("approve")} />
-          <BarBtn c={c} compact={compact} small primary={false} disabled={false} b={{ name: "Decline", icon: "X", key: null }} onPress={() => choose("decline")} />
+          <BarBtn c={c} compact={compact} small primary disabled={false} b={{ name: tr("app.alertRows.approve"), icon: "Check", key: null }} onPress={() => choose("approve")} />
+          <BarBtn c={c} compact={compact} small primary={false} disabled={false} b={{ name: tr("app.alertRows.decline"), icon: "X", key: null }} onPress={() => choose("decline")} />
         </View>
       : invite && inviteArmed ? null
       : a.action
       ? <BarBtn c={c} compact={compact} small primary={critical || invite} disabled={false} b={{ name: a.action.label, icon: invite ? "Plug" : critical ? "Zap" : "Wrench", key: null }} onPress={run} />
-      : a.agentId && openAgent ? <BarBtn c={c} compact={compact} small primary={false} disabled={false} b={{ name: "Open chat", icon: "MessageSquare", key: null }} onPress={() => openAgent(a.agentId!)} /> : null;
-    const x = approval ? null : <DismissX theme={theme} compact={compact} label={`Remove ${a.title}`} onArmed={invite ? setInviteArmed : undefined} onPress={() => dismiss({ alert: id }, { restore: { need: a as unknown as { key: string }, index: items.indexOf(a) } })} />;
+      : a.agentId && openAgent ? <BarBtn c={c} compact={compact} small primary={false} disabled={false} b={{ name: tr("app.alertRows.openChat"), icon: "MessageSquare", key: null }} onPress={() => openAgent(a.agentId!)} /> : null;
+    const x = approval ? null : <DismissX theme={theme} compact={compact} label={tr("app.alertRows.remove", { alert: a.title })} onArmed={invite ? setInviteArmed : undefined} onPress={() => dismiss({ alert: id }, { restore: { need: a as unknown as { key: string }, index: items.indexOf(a) } })} />;
     const glyph = <View style={{ width: compact ? 18 : 16, alignItems: "center", paddingTop: compact ? 2 : 0 }}><Icon name={approval ? "ShieldQuestion" : invite ? "Plug" : critical ? "OctagonAlert" : "TriangleAlert"} size={compact ? 17 : 15} color={tone} /></View>;
     const failed = words.failed ? <Text numberOfLines={2} style={{ color: c.statusDanger, fontSize: compact ? 13 : 12, lineHeight: compact ? 18 : 16 }}>{words.failed}</Text> : null;
-    return <RevealScope key={id} accessibilityLabel={`Needs you: ${words.label}`}
+    return <RevealScope key={id} accessibilityLabel={tr("app.alertRows.needsYou", { alert: words.label })}
       style={{ flexDirection: "row", alignItems: stacked ? "flex-start" : "center", gap: 10, minHeight: compact ? 56 : 46, paddingLeft: compact ? 14 : stacked ? 12 : 16, paddingRight: stacked && !compact ? 12 : 16, paddingVertical: compact ? 12 : stacked ? 8 : 5,
         borderLeftWidth: 2, borderLeftColor: withAlpha(tone, 0.9), ...(compact ? { borderBottomWidth: 1, borderBottomColor: withAlpha(c.border, 0.6) } : {}) }}>
       {glyph}

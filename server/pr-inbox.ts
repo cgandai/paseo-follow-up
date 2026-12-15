@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import type { RerunTarget } from "./pr-actions";
 import { withGithub } from "./github-usage";
 import { join } from "node:path";
 import { z } from "zod";
@@ -6,7 +7,7 @@ import { cacheAge } from "../shared/cache-age";
 import { isGithubOff } from "../shared/github-setup";
 import { MAX_IMAGE_BYTES } from "../shared/images";
 import { GITHUB_IMAGE_HOSTS, PrImages, SIGNED_FRESH_MS, SIGNED_HOSTS, fetchPublicImage, imageDataUrl, pairImages } from "./pr-images";
-import { changeNoun, gitlabUpload, gitlabUploadOfUrl, isGithubRepo, parsePrKey, prKeyOf, refOf, prRef } from "../shared/forge";
+import { changeNoun, forgeOf, gitlabUpload, gitlabUploadOfUrl, isGithubRepo, parsePrKey, prKeyOf, refOf, prRef } from "../shared/forge";
 import type { Pr } from "../shared/model";
 import { checkSections, filtersChanged } from "../shared/pr-sections";
 import {
@@ -277,6 +278,19 @@ export type PrInboxDeps = {
    */
   repairOf?: (workspace: string, key: string) => { tasks: number } | null | Promise<{ tasks: number } | null>;
   sendFix?: (workspace: string) => Promise<{ state: "submitted" | "failed" | "uncertain"; result: string }>;
+  /**
+   * Add to repairs from the pane (invariant 222): a tracked PR's failing optional checks (not required to merge) and
+   * which of them the developer already added, read from the stored workspace at every view.
+   */
+  optionalChecks?: (workspace: string, key: string) => { failed: string[]; added: string[] } | null | Promise<{ failed: string[]; added: string[] } | null>;
+  /**
+   * A tracked PR's failed checks from the workspace's stored read (its head and the failed names, required and
+   * optional). GitLab's list says nothing about pipelines, so a tracked GitLab MR's row takes its checks from here
+   * (no extra call), and Rerun failed checks (invariant 476) can be offered on it.
+   */
+  trackedChecks?: (workspace: string, key: string) => { head: string; failed: string[] } | null | Promise<{ head: string; failed: string[] } | null>;
+  /** Rerun failed checks (invariant 476): `PrActions.rerunChecks`, the one path every surface reaches. */
+  rerunChecks?: (t: RerunTarget) => Promise<{ state: "submitted" | "failed" | "uncertain"; result: string }>;
   /**
    * What agents do with a repository's review comments (Settings → Pull requests → Shipping PRs, invariant 245): an
    * agent's reply or resolve runs only under "reply" (Fix and reply). The developer's own click always runs.
@@ -630,14 +644,29 @@ export class PrInbox {
   }
   /** Each tracked PR's queued repair, read now (a send or a new repair moves it between reads of GitHub). */
   private async withRepairs(prs: InboxPr[]): Promise<InboxPr[]> {
-    if (!this.d.repairOf) return prs;
+    if (!this.d.repairOf && !this.d.optionalChecks && !this.d.trackedChecks) return prs;
     return Promise.all(prs.map(async p => {
-      if (!p.workspace) return p;
-      const repair = await Promise.resolve(this.d.repairOf!(p.workspace, prKeyOf(p.repo, p.number))).catch(() => null);
-      if (!repair && !p.repair) return p;
-      const { repair: _old, ...rest } = p;
-      return repair ? { ...rest, repair } : rest;
+      const workspace = p.workspace;
+      if (!workspace) return p;
+      const key = prKeyOf(p.repo, p.number);
+      p = await this.withTrackedChecks(p, workspace, key);
+      const repair = this.d.repairOf ? await Promise.resolve(this.d.repairOf(workspace, key)).catch(() => null) : null;
+      // Add to repairs from the pane (invariant 222): its failing optional checks, from the workspace's stored read.
+      const optional = this.d.optionalChecks ? await Promise.resolve(this.d.optionalChecks(workspace, key)).catch(() => null) : null;
+      if (!repair && !p.repair && !optional?.failed.length && !p.optionalChecks) return p;
+      const { repair: _old, optionalChecks: _was, ...rest } = p;
+      return { ...rest, ...repair ? { repair } : {}, ...optional?.failed.length ? { optionalChecks: optional } : {} };
     }));
+  }
+  /**
+   * A tracked GitLab MR's row with the failed jobs its workspace last read on the same head (`trackedChecks`): GitLab's
+   * list carries no pipeline, so without this the row never knows a job failed. A read on another head says nothing.
+   */
+  private async withTrackedChecks(p: InboxPr, workspace: string, key: string): Promise<InboxPr> {
+    if (!this.d.trackedChecks || forgeOf(p.repo) !== "gitlab" || p.checks.failed > 0) return p;
+    const t = await Promise.resolve(this.d.trackedChecks(workspace, key)).catch(() => null);
+    if (!t?.failed.length || !t.head || t.head !== p.headSha) return p;
+    return { ...p, checks: { ...p.checks, state: "failed", failed: t.failed.length, failedNames: t.failed } };
   }
   /** Whom Add reviewers asks (invariant 395): the saved lists and the newest record of a request per repository. */
   private async whom(): Promise<Pick<PrInboxView, "reviewers" | "lastAsked">> {
@@ -649,6 +678,8 @@ export class PrInbox {
   private viewSync(c: Cache | null, seen: Record<string, number>, sections: PrSections): PrInboxView {
     for (const [k, o] of this.outcomes) if (cacheAge(this.now(), o.at) > 10 * 60_000) this.outcomes.delete(k);
     for (const [k, w] of this.writes) if (cacheAge(this.now(), w.at) > WRITE_KEEP_MS) this.writes.delete(k);
+    // A merge the forge never confirmed is settled by the read: the PR merged means it went through, never "failed".
+    for (const [k, o] of this.outcomes) if (o.action === "merge" && o.state === "uncertain" && c?.prs.some(p => prKey(p) === k && p.state === "MERGED")) this.outcomes.set(k, { ...o, state: "submitted", result: "" });
     return { prs: c?.prs ?? [], logins: c?.logins ?? [], seen, sections, customKeys: c?.customKeys ?? {}, customErrors: c?.customErrors ?? {}, at: c?.at ?? null, error: c?.error ?? null, waitUntil: c?.waitUntil ?? null, outcomes: Object.fromEntries(this.outcomes), reading: !!this.inflight };
   }
 
@@ -719,6 +750,16 @@ export class PrInbox {
           : sentFix.get(workspace) ?? await (this.d.sendFix ? this.d.sendFix(workspace) : Promise.reject(new Error("Sending a fix isn't available here.")))
             .catch((e: unknown) => ({ state: "failed" as const, result: e instanceof Error ? e.message : String(e) }));
         if (workspace) sentFix.set(workspace, out);
+        this.outcomes.set(run.key, { action, state: out.state, result: out.result, at: this.now() });
+        results.push({ key: run.key, state: out.state, result: out.result });
+        continue;
+      }
+      if (action === "rerun_checks") {
+        // One PR at a time, at the head the row showed: the rule and the GitHub calls are PrActions.rerunChecks's.
+        const p = inbox.rows.get(run.key)!.pr;
+        this.outcomes.set(run.key, { action, state: "running", result: "", at: this.now() });
+        const out = await (this.d.rerunChecks ? this.d.rerunChecks({ key: run.key, repo: p.repo, number: p.number, head: run.head, state: p.state, failed: p.checks.failed, failedNames: p.checks.failedNames, canWrite: p.canMerge }) : Promise.reject(new Error("Rerunning checks isn't available here.")))
+          .catch((e: unknown) => ({ state: "failed" as const, result: e instanceof Error ? e.message : String(e) }));
         this.outcomes.set(run.key, { action, state: out.state, result: out.result, at: this.now() });
         results.push({ key: run.key, state: out.state, result: out.result });
         continue;

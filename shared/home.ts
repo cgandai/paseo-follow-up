@@ -85,6 +85,10 @@ export type PrChip = { label: string; tone: PrTone; checks: { text: string; tone
 /** A Paseo workspace as Home needs it. Untracked workspaces still get a row, in Quiet. */
 export type PaseoWorkspaceLite = {
   id: string; name: string; project: string | null; activityAt: string | null;
+  /** Paseo's project id, for its project icon (invariant 480). Absent on a row kept by an older client. */
+  projectId?: string | null;
+  /** The row's host, on a row from another host in the merged list; this client's own rows leave it out. */
+  hostId?: string;
   /** From the descriptor's git runtime (0.15.x); refreshed by Paseo, never by spawning git here. */
   branch?: string | null;
   /** The descriptor's own PR, when Paseo's GitHub runtime knows one. */
