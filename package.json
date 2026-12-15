@@ -70,7 +70,7 @@
     "tsx": "^4.20.0",
     "typescript": "^7.0.2",
     "typescript-5": "npm:typescript@^5.9.3",
-    "zod": "4.4.3"
+    "zod": "4.6.6"
   },
   "allowScripts": {
     "esbuild": false,
@@ -106,7 +106,10 @@
       "minimatch": "^11.0.10"
     },
     "chromium-edge-launcher": "^2.0.1",
-    "ws@8.20.0": "8.21.0",
-    "i18next": "26.3.4"
+    "ws@8.20.0": "8.23.0",
+    "i18next": "26.3.4",
+    "ws@6": "6.2.7",
+    "ws@7": "7.5.14",
+    "zod": "4.6.6"
   }
 }
