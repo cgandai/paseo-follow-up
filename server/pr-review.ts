@@ -7,6 +7,7 @@
  * commit, or, when the developer has a pending review they started on github.com, `submitPullRequestReview` on it
  * (GitHub keeps one pending review per person per PR), so its comments go along.
  */
+import { withGithub } from "./github-usage";
 import { cacheAge } from "../shared/cache-age";
 import { join } from "node:path";
 import { readFile } from "node:fs/promises";
@@ -128,7 +129,7 @@ export class PrReviews {
     }
     if (!ref || !isGithubRepo(ref.repo)) throw new Error("Not a pull request key.");
     const [owner, name] = ref.repo.split("/");
-    const reply = await this.d.graphql(ref.repo, reviewQuery(ref.number), { owner: owner!, name: name! });
+    const reply = await withGithub({ path: "pr-details" }, () => this.d.graphql(ref.repo, reviewQuery(ref.number), { owner: owner!, name: name! }));
     const pr = reply?.data?.repository?.pullRequest;
     if (!pr || typeof pr.id !== "string") throw new Error(reply?.errors?.[0]?.message ?? `GitHub didn't return ${prRef(key)}.`);
     return { id: pr.id, open: pr.state === "OPEN", head: String(pr.headRefOid ?? ""), mine: typeof pr.viewerDidAuthor === "boolean" ? pr.viewerDidAuthor : undefined, body: String(pr.body ?? ""), pending: pendingOf(pr) };
@@ -244,8 +245,8 @@ export class PrReviews {
     const body = reviewBody(summary, draft.comments, pr.body, pr.pending?.body);
     const repo = parsePrKey(a.key)!.repo;
     const reply = pr.pending
-      ? await this.d.graphql(repo, submitPending(GITHUB_EVENT[event]), { review: pr.pending.id, body })
-      : await this.d.graphql(repo, addReview(pinned || pr.head, GITHUB_EVENT[event]), { pr: pr.id, body });
+      ? await withGithub({ path: "pr-actions" }, () => this.d.graphql(repo, submitPending(GITHUB_EVENT[event]), { review: pr.pending!.id, body }))
+      : await withGithub({ path: "pr-actions" }, () => this.d.graphql(repo, addReview(pinned || pr.head, GITHUB_EVENT[event]), { pr: pr.id, body }));
     const review = reply?.data?.[pr.pending ? "submitPullRequestReview" : "addPullRequestReview"]?.pullRequestReview;
     // A failure keeps everything and says what GitHub said.
     if (!review) throw new Error(`GitHub didn't take the review: ${reply?.errors?.[0]?.message ?? "no answer"}`);

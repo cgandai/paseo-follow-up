@@ -1,4 +1,5 @@
 import { machineCostOf, ownWindow, usageStats, type MeterWindow } from "./shared/usage-stats";
+import { githubUsage, ingestCommands, withGithub } from "./server/github-usage";
 import { autoTurnsPerHour } from "./shared/send-decision";
 import { meters as usageMeters } from "./shared/usage";
 import { writeFileAtomic } from "./server/atomic-write";
@@ -242,6 +243,10 @@ export default function contribute(server: PluginServerContext) {
     writeFileSync(join(directory, `tools-instance.json.${toolsInstance}`), JSON.stringify({ instance: toolsInstance }), { mode: 0o600 });
     renameSync(join(directory, `tools-instance.json.${toolsInstance}`), join(directory, "tools-instance.json"));
   } catch { /* Without it the hook assumes the tools are attached, as before. */ }
+  // Invariant 439: the GitHub request counts live beside the rest of the data; agents' gh commands come in from the
+  // provider hook's file every 10 minutes (and on each read), so the file stays small.
+  void githubUsage().attach(directory).catch(() => undefined);
+  const ghCommandsTimer = setInterval(() => void ingestCommands(join(directory, "hook-state"), githubUsage()).catch(() => 0), 10 * 60_000); ghCommandsTimer.unref?.();
   // Every RPC handler, also callable in-process: native agent tools run the same handlers the stdio bridge reaches.
   const handlers = new Map<string, { input: { parseAsync(value: unknown): Promise<unknown> }; run: (input: any, context: PluginHandlerContext) => unknown }>();
   // Slow RPCs name themselves in the plugin's output, with the event loop's delay (server/rpc-timing.ts).
@@ -261,7 +266,10 @@ export default function contribute(server: PluginServerContext) {
     // A schema error inside a handler (an internal cap, a stored record that no longer fits) reaches the caller as one
     // plain sentence, its issues logged; never as the validator's JSON (invariant pr-scale-lists-batch-not-throw).
     const plain = async (input: unknown, context: PluginHandlerContext) => { try { return await (run as (i: unknown, c: PluginHandlerContext) => unknown)(input, context); } catch (error) { throw plainError(error); } };
-    handlers.set(contract.name, { input: contract.input, run: plain as never }); server.handle(contract, rpcTiming.timed(contract.name, plain) as never);
+    // Invariant 439: a client RPC is the developer's click, one with an agentId (the stdio bridge) an agent's tool;
+    // GitHub's budget serves clicks first, then agents, then Follow-up's own background reads.
+    const asked = (input: unknown, context: PluginHandlerContext) => withGithub({ priority: (input as { agentId?: unknown } | null)?.agentId ? "agent" : "click" }, () => plain(input, context));
+    handlers.set(contract.name, { input: contract.input, run: plain as never }); server.handle(contract, rpcTiming.timed(contract.name, asked) as never);
   };
   // What each subscription feed is made of may have changed (wired to the feeds below, server/feeds.ts). Cheap: a feed
   // with no subscriber does nothing, and an unchanged value pushes nothing.
@@ -926,7 +934,8 @@ export default function contribute(server: PluginServerContext) {
   const live = async (agentId: string): Promise<Live> => { const display = await inboxSettings(); return { role: scopes(await store.snapshot())[agentId]?.role ?? null, inbox: display.enable_inbox, off: agentText.featuresOff(display) }; };
   const invoke: Invoke = async (method, input, context) => {
     const handler = handlers.get(method); if (!handler) throw new Error(`Unknown Follow-up method ${method}.`);
-    return handler.run(await handler.input.parseAsync(input), { paseo: context.paseo });
+    // Native agent tools run as an agent's request (invariant 439).
+    return withGithub({ priority: "agent" }, async () => handler.run(await handler.input.parseAsync(input), { paseo: context.paseo }));
   };
   // Set once promptDeps exists (below); tools call it only after the worker started.
   let changedLead: ((agentId: string) => Promise<string | null>) | undefined;
@@ -2096,7 +2105,7 @@ export default function contribute(server: PluginServerContext) {
     images: imageStore,
     linear: linearIssues,
     github: async (kind, repo, number) => {
-      const j = await githubApi().rest(repo, `repos/${repo}/${kind === "pr" ? "pulls" : "issues"}/${number}`) as { title?: unknown; body?: unknown; state?: unknown; merged_at?: unknown } | null;
+      const j = await withGithub({ path: "linked" }, () => githubApi().rest(repo, `repos/${repo}/${kind === "pr" ? "pulls" : "issues"}/${number}`)) as { title?: unknown; body?: unknown; state?: unknown; merged_at?: unknown } | null;
       if (!j || typeof j.title !== "string") return null;
       return { title: j.title, body: typeof j.body === "string" ? j.body : null, state: j.merged_at ? "merged" : typeof j.state === "string" ? j.state : null };
     },
@@ -2821,6 +2830,9 @@ export default function contribute(server: PluginServerContext) {
       ctx: { overseerModel: roles.overseer.model, rankerCadence: roles.ranker.cadenceMinutes, summariesCap: roles.about.dailyCap, saved, compassCadence: cadence, on,
         enable_auto_sends_default: follow.enable_auto_sends_default, workspaces: Object.fromEntries(follow.workspaces.filter(w => w.enable_tracking).map(w => [w.id, { title: w.title, enable_auto_sends: w.enable_auto_sends }])) } });
   });
+  // Invariant 439: Follow-up's GitHub requests, the page's GitHub part and `github_usage`. Agents' gh commands are
+  // counted by the provider hook into hook-state; a read takes them in first.
+  handle(rpc.githubUsageRpc, async () => { await ingestCommands(join(directory, "hook-state"), githubUsage()).catch(() => 0); return githubUsage().view(); });
   handle(rpc.usageRpc, async () => ({ ...(governor.allowsExtras() ? await withOwn(await usage.read()) : NO_USAGE), resources: governor.current() }));
   handle(rpc.agentActRpc, async ({ agentId, tool, args }, { paseo }) => {
     await requireReady(); seen(paseo);
@@ -3331,11 +3343,11 @@ export default function contribute(server: PluginServerContext) {
     restoreConsole();
     gateway.directory.onAgentsChanged = () => {};
     gateway.directory.onWorkspacesRead = () => {}; workspaceStates.stop();
-    stopped = true; wait.close(); updater.stop(); pluginMove.stop(); governor.stop(); if (timer) clearTimeout(timer); if (aboutTimer) clearTimeout(aboutTimer); if (linkedTimer) clearTimeout(linkedTimer); if (titleTimer) clearTimeout(titleTimer); if (reportTimer) clearTimeout(reportTimer); aiJobs.stop(); sourceSetup?.close(); dispatcher.stop(); ranker = null; if (inboxTimer) clearTimeout(inboxTimer); inbox.stop(); queue.stop(); rpcTiming.stop(); if (hookTimer) clearInterval(hookTimer); if (dueTimer) clearInterval(dueTimer); if (prsWarmTimer) clearTimeout(prsWarmTimer); memoryWatch?.stop(); displayOff?.(); usageWatch?.close(); removers.forEach(remove => remove());
+    stopped = true; wait.close(); updater.stop(); pluginMove.stop(); governor.stop(); if (timer) clearTimeout(timer); if (aboutTimer) clearTimeout(aboutTimer); if (linkedTimer) clearTimeout(linkedTimer); if (titleTimer) clearTimeout(titleTimer); if (reportTimer) clearTimeout(reportTimer); aiJobs.stop(); sourceSetup?.close(); dispatcher.stop(); ranker = null; if (inboxTimer) clearTimeout(inboxTimer); inbox.stop(); queue.stop(); rpcTiming.stop(); if (hookTimer) clearInterval(hookTimer); clearInterval(ghCommandsTimer); if (dueTimer) clearInterval(dueTimer); if (prsWarmTimer) clearTimeout(prsWarmTimer); memoryWatch?.stop(); displayOff?.(); usageWatch?.close(); removers.forEach(remove => remove());
     // One deadline for every wait (worker-stop-never-waits-on-a-stuck-pass, server/teardown.ts): start-up and the work
     // in flight may be stuck on a daemon or CLI that never answers. Work that ends inside the deadline is saved; what
     // outlives it can't write, because the store closes before the lock is released.
-    await stopWorker({ files: [contextRequests, checkWatches, reviewerStore, agentSettings, prWorkflow, queue, prStats, alerts, prInboxFile], ready, hooks: hooksStarted ? () => agentHooks.stop() : undefined, actions, closeConnections, engine, store, inbox: inbox.store, unlock: async () => store.releaseLock() });
+    await stopWorker({ files: [contextRequests, checkWatches, reviewerStore, agentSettings, prWorkflow, queue, prStats, alerts, prInboxFile, githubUsage()], ready, hooks: hooksStarted ? () => agentHooks.stop() : undefined, actions, closeConnections, engine, store, inbox: inbox.store, unlock: async () => store.releaseLock() });
   })();
   return stop;
 }

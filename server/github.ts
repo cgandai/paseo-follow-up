@@ -8,6 +8,7 @@ import { notSetUpEvidence } from "../shared/task-trigger";
 import { budgetTier, cadence, dueForRead, probeVerdict, SAFETY_READ_MS, type Budget, type Fingerprint } from "../shared/poll";
 import { cliApi, githubApi, type GithubApi } from "./github-api";
 import { ReadBackoff } from "./read-backoff";
+import { githubUsage, withGithub } from "./github-usage";
 import { githubSetup, type GithubSetup } from "./github-setup";
 import { githubOffText, type GithubOff } from "../shared/github-setup";
 import { splitReviewers, TEAM_SLUG, USER_LOGIN } from "../shared/reviewers";
@@ -203,6 +204,8 @@ export function ruleChecks(ref: Node | null | undefined): string[] | null {
     .flatMap((r: Node) => (r.parameters?.requiredStatusChecks ?? []).map((c: Node) => c.context as string));
 }
 
+/** Follow-up held the read back for its priority (invariant 439): the account isn't spent, so the poller's budget stays as read. */
+const heldBack = (error: unknown) => !!(error as { held?: boolean } | null)?.held;
 function rateLimited(error: unknown): boolean {
   const e = error as { rateLimited?: boolean; stderr?: string; message?: string };
   return !!e?.rateLimited || /rate limit|RATE_LIMITED/i.test(`${e?.stderr ?? ""} ${e?.message ?? ""}`);
@@ -228,7 +231,11 @@ export class Github {
    * a test injects one.
    */
   constructor(run?: (args: string[], repo: string) => Promise<string>, private graphite?: Pick<Graphite, "observe" | "status">, private deployments?: Pick<Deployments, "observe">, api?: GithubApi, private now = Date.now) {
-    this.run = run ?? (async (args, repo) => (await exec("gh", args, { env: await ghWriteEnvironment(repo, r => githubApi().tokenFor(r)), timeout: 25_000, maxBuffer: 4 * 1024 * 1024 })).stdout);
+    // Writes through gh count with the rest (invariant 439): `gh api` spends REST, `gh pr …` GraphQL; the account is the repository's owner.
+    this.run = run ?? (async (args, repo) => {
+      const record = (outcome: "ok" | "failed") => githubUsage().record({ path: "pr-actions", bucket: args[0] === "api" ? "core" : "graphql", account: repo.split("/")[0] ?? "", outcome });
+      try { const out = (await exec("gh", args, { env: await ghWriteEnvironment(repo, r => githubApi().tokenFor(r)), timeout: 25_000, maxBuffer: 4 * 1024 * 1024 })).stdout; record("ok"); return out; } catch (error) { record("failed"); throw error; }
+    });
     this.api = api ?? (run ? cliApi(run) : githubApi());
     this.setup = api || run ? null : githubSetup();
   }
@@ -443,7 +450,7 @@ export class Github {
           // A read counts from when it was asked, never answered: an answer that lands after an agent's push and wait
           // may describe the PR before the push (checks-belong-to-the-current-head).
           const askedAt = new Date(this.now()).toISOString();
-          const payload = await this.api.graphql(byRepo[0], query, {});
+          const payload = await withGithub({ path: "pr-check" }, () => this.api.graphql(byRepo[0], query, {}));
           if (((payload.errors ?? []) as Node[]).some(e => e.type === "RATE_LIMITED" || e.type === "RATE_LIMIT")) throw Object.assign(new Error("rate limited"), { rateLimited: true });
           this.noteBudget(owner, payload.data?.rateLimit);
           for (const p of chunk) {
@@ -456,7 +463,7 @@ export class Github {
             result.set(p.key, { snapshot: { ...this.last.get(p.key)!.snapshot!, observedAt: askedAt }, error: null });
           }
         } catch (error) {
-          if (rateLimited(error)) { this.outOfBudget(owner, error); for (const p of chunk) result.set(p.key, this.standIn(p, owner)); continue; }
+          if (rateLimited(error)) { if (!heldBack(error)) this.outOfBudget(owner, error); for (const p of chunk) result.set(p.key, this.standIn(p, owner)); continue; }
           // Any other probe failure: the full read decides (and reports) for these PRs.
           for (const p of chunk) reread(p);
         }
@@ -473,7 +480,7 @@ export class Github {
         try {
           this.stats.graphql++;
           const askedAt = new Date(this.now()).toISOString(); // asked, not answered (checks-belong-to-the-current-head)
-          const payload = await this.api.graphql(repo, query, { owner, name });
+          const payload = await withGithub({ path: "pr-read" }, () => this.api.graphql(repo, query, { owner, name }));
           this.noteBudget(owner, payload.data?.rateLimit);
           for (const p of group) this.readAt.set(p.key, this.now());
           // A partial response fails only the PRs its errors point at. An error outside any PR fails the group.
@@ -496,7 +503,7 @@ export class Github {
           const rules = new Map<string, Promise<string[]>>();
           const rulesFor = (branch: string, inline: string[] | null) => {
             if (inline) return Promise.resolve(inline);
-            if (!rules.has(branch)) { this.stats.rest++; rules.set(branch, this.ruleContexts(repo, branch)); }
+            if (!rules.has(branch)) { this.stats.rest++; rules.set(branch, withGithub({ path: "branch-rules" }, () => this.ruleContexts(repo, branch))); }
             return rules.get(branch)!;
           };
           const observed = await Promise.all(group.map(async (p, i) => {
@@ -528,7 +535,7 @@ export class Github {
         } catch (error) {
           // Out of GraphQL budget: don't fail. Keep the last observations and wait for the reset.
           if (rateLimited(error)) {
-            this.outOfBudget(owner, error);
+            if (!heldBack(error)) this.outOfBudget(owner, error);
             for (const p of group) result.set(p.key, this.standIn(p, owner));
             continue;
           }
