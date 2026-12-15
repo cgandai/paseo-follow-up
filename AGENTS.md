@@ -5581,8 +5581,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    Every row button (the primary, Retry, the ⋯ menu, the checkbox) runs through `ctx.guard`: a press on a row that took
    a new place or a new button within `MOVED_MS` (500 ms), or on another PR than the one under the pointer at
    pointerdown, does nothing and says "The list just changed under the pointer" (`movedRows`, `clickRefusal`); it covers
-   touch and a pointer that arrives as the list changes. The pill and that hint float at the list's bottom
-   (`SteadyFloat`), never over the page title, the List/Stats tabs or the column heads, at any width. A merge the forge never confirmed reads "not confirmed" with
+   touch and a pointer that arrives as the list changes. The pill and that hint sit raised in a tray docked under the
+   list's scroll area (`SteadyFloat`), never over a row's content, the page title, the List/Stats tabs or the column
+   heads, at any width. A merge the forge never confirmed reads "not confirmed" with
    Check (opens the PR), never "failed" with Retry, its line drawn whole and ending in "Check the PR before trying
    again" (`unconfirmedReason`), and a read showing the PR merged settles it; a Graphite merge
    waits 30 s (`GRAPHITE_TIMEOUT_MS`), not the status read's 8. 2026-12-15, the developer: right after the page

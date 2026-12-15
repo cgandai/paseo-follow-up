@@ -15132,7 +15132,8 @@ async function prsSteadyShots({ shoot, call }) {
   const textBox = (page, re) => rectOf(page, visible(page.getByText(re)));
   /**
    * What a floating element (the pill, the hint) covers among the page title, the List/Stats tabs, the page header's
-   * buttons and the column heads: their names, empty when it covers none. Null: the element isn't drawn.
+   * buttons, the column heads and any row's content (its words, icons and buttons): their names, empty when it covers
+   * none. Null: the element isn't drawn.
    */
   const covers = (page, testId) => page.evaluate(id => {
     const el = [...document.querySelectorAll(`[data-testid="${id}"]`)].find(e => e.getBoundingClientRect().width > 0);
@@ -15145,6 +15146,13 @@ async function prsSteadyShots({ shoot, call }) {
     for (const e of document.querySelectorAll('[role="tab"]')) if (!el.contains(e) && hit(e.getBoundingClientRect())) named.push(`tab ${e.textContent.trim()}`);
     for (const e of leaf(/^(TITLE|REVIEWERS|STATUS|CHANGES|UPDATED)$/i)) if (hit(e.getBoundingClientRect())) named.push(`head ${e.textContent.trim()}`);
     for (const e of document.querySelectorAll('[aria-label="Pull requests settings"], [aria-label^="Repository"], [aria-label^="Search"], [aria-label^="Refresh"]')) if (!el.contains(e) && hit(e.getBoundingClientRect())) named.push(e.getAttribute("aria-label"));
+    // A row's content, where it is visible (inside its scroll area's window): a word, an icon or a button under it.
+    const shown = (e, r) => { for (let p = e.parentElement; p; p = p.parentElement) { const st = getComputedStyle(p); if (/(auto|scroll|hidden)/.test(st.overflowY)) { const b = p.getBoundingClientRect(); if (r.bottom <= b.top || r.top >= b.bottom) return false; } } return true; };
+    for (const row of document.querySelectorAll("[data-pr-key]")) for (const e of row.querySelectorAll("svg, [role=button], img, *")) {
+      if (e.childElementCount !== 0 && e.tagName !== "svg" && e.getAttribute("role") !== "button") continue;
+      if (e.childElementCount === 0 && !(e.textContent ?? "").trim() && e.tagName !== "svg" && e.tagName !== "IMG") continue;
+      const r = e.getBoundingClientRect(); if (hit(r) && shown(e, r)) { named.push(`row content ${row.getAttribute("data-pr-key")}`); break; }
+    }
     return [...new Set(named)];
   }, testId);
   const mark = async (file, boxes) => {
@@ -15225,6 +15233,26 @@ async function prsSteadyShots({ shoot, call }) {
     await mark(shotFile(`prs-steady-hold-1440-${theme}`), [hold?.boxes.pill, hold?.boxes.merge, hold?.boxes.nav]);
     if (hold?.strip.length) await composeStrip(`prs-steady-strip-${before ? "before" : "after"}-1440-${theme}`, DESK, theme, hold.strip,
       `${before ? "main" : "this branch"}: the read lands while the pointer is parked on #2205's Merge; the rows hold and a pill counts what changed`);
+    // The pill against the rows (review of #836: laid over the list it read as a cell of the row beneath): at the end of
+    // the full list (scrolled there with the pointer still in it) and on a list shorter than the window.
+    for (const [kind, vp] of [["end", DESK], ["short", { width: 1440, height: 2400 }]]) {
+      let r = null;
+      await reset(); await arm();
+      await shoot(`prs-steady-${kind}-1440-${theme}`, vp, theme, async page => {
+        await open(page, vp); const l = await land(page);
+        if (kind === "end") { for (let i = 0; i < 12; i++) { await page.mouse.wheel(0, 600); await page.waitForTimeout(60); } await page.waitForTimeout(400); }
+        const st = await state(page, null);
+        r = { pill: st.pill, held: st.order.join() === l.s0.order.join() };
+        if (kind === "end") { const end = {}; end.covers = await covers(page, "follow-up-prs-updates"); r.end = end; }
+        else { const short = {}; short.covers = await covers(page, "follow-up-prs-updates"); r.short = short; }
+        r.box = await rectOf(page, visible(page.getByTestId("follow-up-prs-updates")));
+        r.last = await page.evaluate(() => { const rows = [...document.querySelectorAll("[data-pr-key]")].filter(e => { const b = e.getBoundingClientRect(); return b.width > 0 && b.top < innerHeight && b.bottom > 0; }); const b = rows.at(-1)?.getBoundingClientRect(); return b ? [b.x, b.y, b.width, b.height].map(n => Math.round(n * devicePixelRatio)) : null; });
+        page.keepPointer = true;
+      }, { noWide: true });
+      const covered = (r?.end ?? r?.short)?.covers;
+      results.push({ shot: `prs-steady-${kind}-1440-${theme}`, pill: r?.pill ?? null, held: r?.held, covers: covered ?? null, ok: !!r && r.pill === "2 updates" && r.held && Array.isArray(covered) && !covered.length });
+      await mark(shotFile(`prs-steady-${kind}-1440-${theme}`), [r?.box, r?.last]);
+    }
     // 2a. The pointer leaving applies the new order; 3. a click right back on the row that moved is refused, 600 ms later it runs.
     const sent = [];
     await reset(); await arm();

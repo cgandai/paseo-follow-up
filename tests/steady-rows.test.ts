@@ -146,23 +146,32 @@ test("while the list is held, the sections column and the count line hold with t
   assert.match(hook, /counts: counts\.current/);
 });
 
-test("the pill and the moved hint float at the list's bottom: never over the title, the tabs or the column heads", async () => {
+test("the pill and the moved hint sit in a tray docked under the list: never over a row, the title, the tabs or the heads", async () => {
   const src = await readFile(join(import.meta.dirname, "..", "client", "prs.tsx"), "utf8");
   const body = (fn: string) => src.slice(src.indexOf(`function ${fn}(`), src.indexOf("\n}\n", src.indexOf(`function ${fn}(`)));
   const float = body("SteadyFloat");
-  assert.match(float, /position: "absolute", bottom,/, "anchored to the bottom");
-  assert.doesNotMatch(float, /\btop:/, "never anchored to the top, where the heads and tabs are");
+  // 2026-12-15 review of #836: laid over the list at its bottom, the pill read as a cell of the row beneath it.
+  assert.doesNotMatch(float, /position: "absolute"/, "docked in the layout, never laid over the rows");
+  assert.doesNotMatch(float, /\btop:/);
+  assert.match(float, /alignItems: "center"/, "centred over the list");
+  assert.match(float, /shadowRadius: 12[^\n]*elevation: 6/, "raised: it reads as floating, not as a row's cell");
   assert.match(float, /testID="follow-up-prs-updates"/);
   assert.match(float, /tr\("prs\.steady\.movedHint"\)/, "the hint is drawn here");
   assert.doesNotMatch(src, /toast\.show\(tr\("prs\.steady\.movedHint"\)/, "never Paseo's top toast, which covered the page title and the List/Stats tabs");
-  assert.equal(src.match(/<SteadyFloat /g)?.length, 2, "the list column (desktop) and the phone's screen");
-  assert.match(body("ListColumn"), /<SteadyFloat [^\n]*bottom=\{16\}/);
-  assert.match(body("PrsPage"), /<SteadyFloat [^\n]*bottom=\{bar \? 176 : 24\}/, "on a phone, above the batch bar");
-  // The rendered check (scripts/screenshots.mjs --only prs-steady) measures both against the title, tabs and heads at 1440 and 390.
+  // Desktop: after the scroll area, inside the hold's View (pressing the pill never leaves the hold).
+  assert.match(body("ListColumn"), /\{\.\.\.hold\.props\}>\n\s*<ScrollView[\s\S]*<\/ScrollView>\n\s*<SteadyFloat /);
+  // Phone: after the scroll area, or at the top of the batch bar when one shows.
+  assert.match(body("PrsPage"), /<\/ScrollView>\n\s*\{!bar && <SteadyFloat /);
+  assert.match(body("PrsPage"), /\.\.\.bottomInset\(true\) \}\}>\n\s*<SteadyFloat [^\n]*\/>\{bar\}/);
+  // The rendered check (scripts/screenshots.mjs --only prs-steady) measures both against every row's content and the
+  // title, tabs and heads: at 1440 at the top, at the end of the full list and on a short one, and at 390.
   const shots = await readFile(join(import.meta.dirname, "..", "scripts", "screenshots.mjs"), "utf8");
   assert.match(shots, /hold\.covers = await covers\(page, "follow-up-prs-updates"\)/, "the pill, at 1440");
+  assert.match(shots, /end\.covers = await covers\(page, "follow-up-prs-updates"\)/, "the pill at the end of the full list");
+  assert.match(shots, /short\.covers = await covers\(page, "follow-up-prs-updates"\)/, "the pill on a short list");
   assert.match(shots, /touch\.covers = await covers\(page, "follow-up-prs-moved-hint"\)/, "the hint, at 390");
   assert.match(shots, /refused\.covers = await covers\(page, "follow-up-prs-moved-hint"\)/, "the hint, at 1440");
+  assert.match(shots, /row content/, "a row's buttons, icons and words count as covered");
 });
 
 test("an unconfirmed merge's line keeps its advice, once, and is never cut", async () => {

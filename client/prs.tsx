@@ -429,8 +429,10 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
       {empty ? <EmptyPage theme={theme} compact repos={inbox.repos} noun={inbox.noun} /> : shownSections.map(s => <PhoneSection key={s.id} ctx={ctx} section={s} />)}
       {!empty && !focus && !typed && <AddSectionButton ctx={ctx} />}
     </ScrollView>
-    <SteadyFloat theme={theme} bottom={bar ? 176 : 24} hint={movedAt > 0} waiting={0} apply={steady.apply} />
-    {bar && <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.surface0, paddingHorizontal: 16, paddingTop: 10, ...bottomInset(true) }}>{bar}</View>}
+    {!bar && <SteadyFloat theme={theme} hint={movedAt > 0} waiting={0} apply={steady.apply} />}
+    {bar && <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.surface0, paddingHorizontal: 16, paddingTop: 10, ...bottomInset(true) }}>
+      <SteadyFloat theme={theme} hint={movedAt > 0} waiting={0} apply={steady.apply} />{bar}
+    </View>}
     {rowMenu}
     {formDialog}
     {toasts}
@@ -624,7 +626,7 @@ function ListColumn({ ctx, header, bar, empty, counts, sections, focusLine, add,
         {empty ? <EmptyPage theme={theme} compact={false} repos={inbox.repos} noun={inbox.noun} /> : sections.map(s => <SectionCard key={s.id} ctx={ctx} section={s} wide={wide} grid={grid} />)}
         {!empty && add && <AddSectionButton ctx={ctx} />}
       </ScrollView>
-      <SteadyFloat theme={theme} bottom={16} hint={hold.hint} waiting={hold.waiting} apply={hold.apply} />
+      <SteadyFloat theme={theme} hint={hold.hint} waiting={hold.waiting} apply={hold.apply} />
     </View>
   </View>;
 }
@@ -638,23 +640,25 @@ function placedRows(sections: readonly Section[], shownAll: ReadonlySet<string>)
 const HINT_MS = 4000;
 
 /**
- * Invariant 489's floating slot, at the list's bottom (a row may pass under it; the page title, the List/Stats tabs and
- * the column heads never do): a refused press's hint, and what a read changed while the pointer held the list, as a
- * quiet pill whose press (or the pointer leaving the list) draws the new order. Neither ever moves a row itself.
+ * Invariant 489's tray, docked under the list's scroll area (inside the hold, so pressing the pill never leaves it): a
+ * refused press's hint, and what a read changed while the pointer held the list, as an elevated pill centred over the
+ * list whose press (or the pointer leaving the list) draws the new order. Docked, never laid over the list: no row's
+ * buttons or icons ever sit under it (an overlay at 1440 read as a cell of the row beneath), and it grows from the
+ * bottom, so its showing never moves a row. Never at the top, where the title, the tabs and the column heads are.
  */
-function SteadyFloat({ theme, bottom, hint, waiting, apply }: { theme: Theme; bottom: number; hint: boolean; waiting: number; apply: () => void }) {
+function SteadyFloat({ theme, hint, waiting, apply }: { theme: Theme; hint: boolean; waiting: number; apply: () => void }) {
   const c = theme.colors; const tr = useText();
   if (!hint && waiting <= 0) return null;
   const words = waiting === 1 ? tr("prs.steady.oneUpdate") : tr("prs.steady.updates", { count: waiting });
-  const lift = { shadowColor: "#000", shadowOpacity: isLight(c) ? 0.08 : 0.3, shadowRadius: 6, shadowOffset: { width: 0, height: 2 } };
-  return <View pointerEvents="box-none" testID="follow-up-prs-steady-float" style={{ position: "absolute", bottom, left: 12, right: 12, alignItems: "center", gap: 8 }}>
+  const lift = { shadowColor: "#000", shadowOpacity: isLight(c) ? 0.16 : 0.5, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 6 };
+  return <View testID="follow-up-prs-steady-float" style={{ alignItems: "center", gap: 8, paddingTop: 8, paddingBottom: 12, paddingHorizontal: 12 }}>
     {hint && <View accessibilityRole="alert" testID="follow-up-prs-moved-hint" style={{ ...lift, flexDirection: "row", alignItems: "flex-start", gap: 8, maxWidth: 420, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 8,
       borderWidth: 1, borderColor: c.statusWarning, backgroundColor: c.surface1 }}>
       <View style={{ marginTop: 2 }}><Icon name="TriangleAlert" size={14} color={c.statusWarning} /></View>
       <Text style={{ flexShrink: 1, color: c.foreground, fontSize: 13, lineHeight: 18 }}>{tr("prs.steady.movedHint")}</Text>
     </View>}
     {waiting > 0 && <Pressable accessibilityRole="button" accessibilityLabel={tr("prs.steady.showUpdates", { updates: words })} testID="follow-up-prs-updates" onPress={apply}
-      style={state => ({ ...focusRing(focused(state), c, false), ...lift, flexDirection: "row", alignItems: "center", gap: 6, height: 26, paddingHorizontal: 11, borderRadius: 13,
+      style={state => ({ ...focusRing(focused(state), c, false), ...lift, flexDirection: "row", alignItems: "center", gap: 6, height: 30, paddingHorizontal: 14, borderRadius: 15,
         borderWidth: 1, borderColor: c.border, backgroundColor: hovered(state) ? c.surface2 : c.surface1 })}>
       <Icon name="ArrowUp" size={12} color={c.foregroundMuted} />
       <Text style={{ color: c.foreground, fontSize: 12, fontWeight: "500" }}>{words}</Text>
