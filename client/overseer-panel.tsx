@@ -34,6 +34,7 @@ import type { HomeDeps } from "./home";
 import { ReplyBox } from "./reply-box";
 import { useAgentLive } from "./agent-live";
 import { SETUP_CARD_ID, SetupProvider, useSetupState, useStartSetup } from "./source-setup";
+import { SourceStrip, useLiveSources } from "./source-strip";
 
 type Nav = PluginScreenProps["navigation"];
 
@@ -130,6 +131,10 @@ export function OverseerPanel(props: OverseerPanelProps) {
     return () => timers.forEach(clearTimeout);
   }, [setup, setupRows]);
 
+  const live = useLiveSources(compassOn);
+  const [selectedSource, setSelectedSource] = useState<string | null>(null);
+  // The header row (invariant 472): what the Assistant can read now, on one line; it carries the one Connect.
+  const rowShown = compassOn && live.loaded;
   const openFull = agentId && navigation ? () => navigation.openAgent({ agentId }) : null;
   const restartRow = agentId && restartWith ? <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: compact ? "nowrap" : "wrap" }}>
     <Text numberOfLines={2} style={[t.meta, { flex: 1, minWidth: compact ? 0 : 180 }]}>{compact ? `Settings say ${short(restartWith)}` : `Running ${agentModel ?? "its first model"} · Settings say ${restartWith}`}</Text>
@@ -148,9 +153,11 @@ export function OverseerPanel(props: OverseerPanelProps) {
     </View>
     {/* Settings → Agents changed: offered, never done mid-conversation on its own. */}
     {restartRow}
+    {rowShown && <SourceStrip theme={theme} compact={compact} assistantOn={!!o} live={live.rows} reads={view?.message?.reads ?? null} selected={selectedSource} onSelect={setSelectedSource}
+      timeZone={view?.timeZone ?? "UTC"} onConnect={o ? () => void startSetup() : () => deps.openSettings("brief")} onFix={o ? () => void startSetup() : undefined} onSettings={() => deps.openSettings("brief")} />}
   </View>;
 
-  const message = view ? <DailyMessageView theme={theme} compact={compact} view={view} regenerate={() => void regenerate()} navigation={navigation} onRow={onRow} onSetup={inviteShows ? undefined : o ? () => void startSetup() : () => deps.openSettings("brief")} catchUp={catchUp} openQueue={compassOn ? deps.openQueue : undefined} /> : null;
+  const message = view ? <DailyMessageView theme={theme} compact={compact} view={view} regenerate={() => void regenerate()} navigation={navigation} onRow={onRow} onSource={setSelectedSource} rowShown={rowShown} onSetup={inviteShows ? undefined : o ? () => void startSetup() : () => deps.openSettings("brief")} catchUp={catchUp} openQueue={compassOn ? deps.openQueue : undefined} /> : null;
   const moving = <MovingSection theme={theme} compact={compact} model={model} view={view} onRow={onRow} />;
 
   const started = !!o && o.state !== "start";
@@ -184,7 +191,7 @@ export function OverseerPanel(props: OverseerPanelProps) {
   if (side) return <View testID="follow-up-overseer-panel" onLayout={onLayout} style={{ flex: 1, backgroundColor: c.surface0 }}>
     {header}
     <View style={{ flex: 1, flexDirection: "row", minHeight: 0 }}>
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: pad, gap: 24, maxWidth: 760, paddingBottom: 32 }}>{message}{moving}</ScrollView>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: pad, gap: 24, maxWidth: width >= 1700 ? Math.max(760, width - Math.min(560, Math.round(width * 0.42)) - 8) : 760, paddingBottom: 32 }}>{message}{moving}</ScrollView>
       {o && <View style={{ width: setup ? Math.round(width * 0.56) : Math.min(560, Math.round(width * 0.42)), borderLeftWidth: 1, borderLeftColor: c.border }}>
         <DockedPane compact={false} scrollRef={convoScroll} style={{ flex: 1, backgroundColor: c.surface0 }} contentContainerStyle={{ padding: pad, gap: 12, paddingBottom: 24 }}
           dock={({ typingInContent }) => reply && !typingInContent && <View style={[{ borderTopWidth: 1, borderTopColor: c.border }, bottomInset(compact)]}>{reply}</View>}>

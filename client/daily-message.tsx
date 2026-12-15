@@ -23,6 +23,9 @@ import { openLinkQuietly } from "./open-link";
 import { useFeatureOn } from "./features";
 import { useChatCardsOn } from "./display-store";
 import { pushToast } from "./toast-store";
+import { BuiltFrom, EvidenceLinks, SourceTile } from "./source-strip";
+import { connectInFooter, sourceFace, type Evidence } from "../shared/source-display";
+import type { LayoutChangeEvent } from "react-native";
 
 type Hover = { hovered?: boolean; pressed?: boolean; focused?: boolean };
 type Nav = { openWorkspace(r: { workspaceId: string }): void } | null | undefined;
@@ -79,7 +82,7 @@ export function Section({ theme, compact, title, count, open: initial = true, ch
   </View>;
 }
 
-export function LineRow({ theme, compact, icon, iconColor, title, meta, onPress, lead }: { theme: Theme; compact: boolean; icon?: string; iconColor?: string; title: string; meta: string | null; onPress?: () => void; lead?: ReactNode }) {
+export function LineRow({ theme, compact, icon, iconColor, title, meta, onPress, lead, evidence }: { theme: Theme; compact: boolean; icon?: string; iconColor?: string; title: string; meta: string | null; onPress?: () => void; lead?: ReactNode; evidence?: ReactNode }) {
   const c = theme.colors; const t = text(c, compact);
   return <Pressable accessibilityRole={onPress ? "button" : undefined} accessibilityLabel={meta ? `${title}. ${meta}` : title} onPress={onPress} disabled={!onPress}
     style={(s: Hover) => ({ flexDirection: "row", gap: 10, alignItems: "flex-start", paddingVertical: compact ? 8 : 5, paddingHorizontal: 8, marginHorizontal: -8, borderRadius: 6, minHeight: compact ? 44 : undefined,
@@ -89,6 +92,7 @@ export function LineRow({ theme, compact, icon, iconColor, title, meta, onPress,
       <Text style={lead ? t.label : t.body}>{title}</Text>
       {/* Clamped as Home's row clamps its line (invariant 388); the whole line is in the label above. */}
       {!!meta && <Text style={t.meta} numberOfLines={META_LINES(compact)}>{meta}</Text>}
+      {evidence}
     </View>
     {lead && onPress ? <Icon name="ChevronRight" size={14} color={c.foregroundMuted} /> : null}
   </Pressable>;
@@ -99,7 +103,7 @@ export function LineRow({ theme, compact, icon, iconColor, title, meta, onPress,
  * dialog): quiet text buttons, always shown (a phone has no hover), beside the meta line where they fit and wrapping
  * under it where they don't. Catch up stays the message's one filled button.
  */
-function ActionRow({ theme, compact, a, first, navigation, onRow }: { theme: Theme; compact: boolean; a: ActionItem; first: boolean; navigation: Nav; onRow: (key: string) => void }) {
+function ActionRow({ theme, compact, a, first, navigation, onRow, evidence }: { theme: Theme; compact: boolean; a: ActionItem; first: boolean; navigation: Nav; onRow: (key: string) => void; evidence?: ReactNode }) {
   const c = theme.colors; const t = text(c, compact);
   const send = useRpc(dispatchRpc), readActions = useRpc(dispatchActionsRpc), readRecords = useRpc(dispatchRecordsRpc), undo = useRpc(dispatchUndoRpc);
   const dispatchOn = useFeatureOn("dispatch");
@@ -131,7 +135,7 @@ function ActionRow({ theme, compact, a, first, navigation, onRow }: { theme: The
   const quote = quoteSaysMore(a.title, a.quote) ? a.quote : null;
   const pad = compact ? 14 : 11; // Button's paddingHorizontal (client/kit.tsx)
   return <View style={{ flexDirection: "row", gap: 10, alignItems: "flex-start", paddingVertical: compact ? 10 : 8, borderTopWidth: first ? 0 : 1, borderTopColor: c.border }}>
-    <View style={{ width: 16, alignItems: "center", paddingTop: 2 }}><Icon name={a.kind === "chat" ? "MessageSquare" : "CircleDot"} size={14} color={c.foregroundMuted} /></View>
+    <SourceTile theme={theme} compact={compact} face={a.evidence?.[0] ? faceOf(a.evidence[0]) : null} icon={a.kind === "chat" ? "MessageSquare" : "CircleDot"} />
     <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
       <Text style={t.label}>{a.title}</Text>
       {/* The meta line and the buttons share a row; the buttons wrap under it when the words leave no room. */}
@@ -144,9 +148,12 @@ function ActionRow({ theme, compact, a, first, navigation, onRow }: { theme: The
         style={{ borderLeftWidth: 2, borderLeftColor: withAlpha(c.foregroundMuted, 0.35), paddingLeft: 8, marginTop: 4 }}>
         <Text style={[t.meta, { color: c.foreground }]}>{`“${quote}”`}</Text>
       </Pressable>}
+      {evidence}
     </View>
   </View>;
 }
+
+const faceOf = (e: Evidence) => sourceFace(e.source);
 
 /** Where a line goes: its Home row, Dispatch on its issue, or its link. */
 const opener = (open: MessageOpen | null, onRow: (key: string) => void, dispatchOn: boolean): (() => void) | undefined =>
@@ -161,49 +168,67 @@ export function readWords(m: Pick<DailyMessage, "readAt" | "sources">, timeZone:
  * Today's message: date and what's in it, Catch up on what Needs you lists, then what to do first and what happened:
  * Action items, Your main tasks, Since yesterday, the day; and its footer (buttons only: when it was updated and from what sits in the date line). Zero sources: the card that says what connecting adds.
  */
-export function DailyMessageView({ theme, compact, view, regenerate, navigation, onRow, onSetup, catchUp, openQueue }: {
+export function DailyMessageView({ theme, compact, view, regenerate, navigation, onRow, onSetup, catchUp, openQueue, onSource, rowShown = false }: {
   theme: Theme; compact: boolean;
   view: DayView; regenerate: () => void; navigation: Nav; onRow: (key: string) => void; onSetup?: () => void;
   /** "Catch up on N that need you": the workspaces Needs you lists, which Your main tasks leaves out. */
   catchUp?: { count: number; onPress: () => void } | null;
   /** The queue screen (`?view=queue`): a link in the footer beside Regenerate, when the round read Linear. */
   openQueue?: () => void;
+  /** A source mark in the date line was tapped: the panel opens that source's detail under its strip. */
+  onSource?: (id: string) => void;
+  /** The panel's header row (with its own Connect) is on screen: the footer offers no second Connect. */
+  rowShown?: boolean;
 }) {
   const c = theme.colors; const t = text(c, compact);
   const dispatchOn = useFeatureOn("dispatch");
+  const [width, setWidth] = useState(0);
   const m = view.message;
   if (!m) return <View style={{ gap: 8 }}>
     <Text style={t.meta}>{view.running ? "Building today's message…" : "Today's message comes with the morning read."}</Text>
     {!view.running && <View style={{ flexDirection: "row" }}><Button theme={theme} compact={compact} icon="RefreshCw" title="Build it now" onPress={regenerate} /></View>}
   </View>;
   const zero = m.actions === null;
-  return <View style={{ gap: compact ? 14 : 16 }}>
-    <View style={{ gap: 2 }}>
-      <Text style={t.meta}>{`${m.date} · ${zero ? "from GitHub and your workspaces" : readWords(m, view.timeZone).replace(/^Updated/, "updated")}`}</Text>
-      <Text accessibilityRole="header" style={t.headline}>{m.headline}</Text>
-    </View>
+  const now = Date.parse(m.createdAt);
+  const ev = (items?: Evidence[]) => items?.length ? <EvidenceLinks theme={theme} compact={compact} items={items} now={now} timeZone={view.timeZone} /> : undefined;
+  const wide = !compact && width >= 980;
+  const clockWords = m.readAt ? `updated ${clockOf(m.readAt, view.timeZone)}` : null;
+  const head = <View style={{ gap: 6 }}>
+    {/* The date, then what it was built from on its own line: the marks, or words for a message saved before 2.8.1. */}
+    {m.reads?.some(r => r.state !== "skipped") ? <>
+      <Text style={t.meta}>{[m.date, clockWords].filter(Boolean).join(" · ")}</Text>
+      <BuiltFrom theme={theme} compact={compact} reads={m.reads} onSelect={id => onSource?.(id)} />
+    </> : <Text style={t.meta}>{[m.date, clockWords, zero ? "from GitHub and your workspaces" : m.sources.length ? m.sources.join(", ") : null].filter(Boolean).join(" · ")}</Text>}
+    <Text accessibilityRole="header" style={[t.headline, !compact && { fontSize: 24, lineHeight: 31 }]}>{m.headline}</Text>
+  </View>;
+  const actions = !!m.actions?.length && <Section theme={theme} compact={compact} title="Action items" count={m.actions.length}>
+    <View>{m.actions.map((a, i) => <ActionRow key={a.id} theme={theme} compact={compact} a={a} first={i === 0} navigation={navigation} onRow={onRow} evidence={ev(a.evidence)} />)}</View>
+  </Section>;
+  const tasks = m.tasks.length > 0 && <Section theme={theme} compact={compact} title="Your main tasks" count={m.tasks.length}>
+    {m.tasks.map((k, i) => <LineRow key={k.id} theme={theme} compact={compact} title={k.title} meta={k.why || null} onPress={opener(k.open, onRow, dispatchOn)} evidence={ev(k.evidence)}
+      lead={<SourceTile theme={theme} compact={compact} face={null}><Text style={[t.label, { fontVariant: ["tabular-nums"] }]}>{String(i + 1)}</Text></SourceTile>} />)}
+  </Section>;
+  const since = m.since.length > 0 && <Section theme={theme} compact={compact} title="Since yesterday" count={m.since.length}>
+    {m.since.map((l: MessageLine) => <LineRow key={l.id} theme={theme} compact={compact} title={l.title} meta={l.meta} onPress={opener(l.open, onRow, dispatchOn)} evidence={ev(l.evidence)}
+      lead={<SourceTile theme={theme} compact={compact} face={l.evidence?.[0] ? faceOf(l.evidence[0]) : null} icon={l.icon} warn={l.warn} />} />)}
+  </Section>;
+  const dayPart = m.day_line && <Section theme={theme} compact={compact} title="The day" open={!compact}>
+    <DayLineView day={m.day_line} theme={theme} compact={compact} />
+    {m.day_line.meetings.length > 0 && <Text style={t.meta}>{m.day_line.meetings.map(x => `${x.title} ${x.time}`).join(" · ")}</Text>}
+  </Section>;
+  return <View style={{ gap: compact ? 16 : 20 }} onLayout={(e: LayoutChangeEvent) => setWidth(Math.round(e.nativeEvent.layout.width))}>
+    {head}
     {catchUp && catchUp.count > 0 && <CatchUpButton theme={theme} compact={compact} count={catchUp.count} onPress={catchUp.onPress} rows />}
-    {!!m.actions?.length && <Section theme={theme} compact={compact} title="Action items" count={m.actions.length}>
-      <View>{m.actions.map((a, i) => <ActionRow key={a.id} theme={theme} compact={compact} a={a} first={i === 0} navigation={navigation} onRow={onRow} />)}</View>
-    </Section>}
-    {m.tasks.length > 0 && <Section theme={theme} compact={compact} title="Your main tasks" count={m.tasks.length}>
-      {m.tasks.map((k, i) => <LineRow key={k.id} theme={theme} compact={compact} title={k.title} meta={k.why || null} onPress={opener(k.open, onRow, dispatchOn)}
-        lead={<Text style={[t.meta, { width: 14, textAlign: "right", paddingTop: 1 }]}>{String(i + 1)}</Text>} />)}
-    </Section>}
-    {m.since.length > 0 && <Section theme={theme} compact={compact} title="Since yesterday" count={m.since.length}>
-      {m.since.map((l: MessageLine) => <LineRow key={l.id} theme={theme} compact={compact} icon={l.icon} iconColor={l.warn ? c.statusWarning : undefined} title={l.title} meta={l.meta} onPress={opener(l.open, onRow, dispatchOn)} />)}
-    </Section>}
-    {m.day_line && <Section theme={theme} compact={compact} title="The day" open={!compact}>
-      <DayLineView day={m.day_line} theme={theme} compact={compact} />
-      {m.day_line.meetings.length > 0 && <Text style={t.meta}>{m.day_line.meetings.map(x => `${x.title} ${x.time}`).join(" · ")}</Text>}
-    </Section>}
-    {m.errors.length > 0 && <Text style={[t.meta, { color: c.statusWarning }]}>{m.errors.join(" · ")}</Text>}
-    {/* No sources yet: a quiet line in the footer, no card. The Needs-you invite is the one call to action, and Catch up
-        stays the panel's only filled button (2026-12-09 review). */}
+    {wide ? <View style={{ flexDirection: "row", gap: 32, alignItems: "flex-start" }}>
+      <View style={{ flex: 1, minWidth: 0, gap: 20 }}>{actions}{tasks}</View>
+      <View style={{ flex: 1, minWidth: 0, gap: 20 }}>{since}{dayPart}</View>
+    </View> : <>{actions}{tasks}{since}{dayPart}</>}
+    {!m.reads?.length && m.errors.length > 0 && <Text style={[t.meta, { color: c.statusWarning }]}>{m.errors.join(" · ")}</Text>}
+    {/* Connect lives in the panel's header row; the footer offers it only where that row isn't drawn (connectInFooter). */}
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap", paddingTop: 8, borderTopWidth: 1, borderTopColor: c.border }}>
       <Button theme={theme} compact={compact} icon="RefreshCw" title={view.running ? "Reading…" : "Regenerate"} loading={view.running} onPress={regenerate} />
       {!zero && openQueue && m.sources.includes("Linear") && <Button theme={theme} compact={compact} kind="ghost" icon="ListOrdered" title="Your Linear queue" accessibilityHint="Every issue by priority" onPress={openQueue} />}
-      {onSetup && <Button theme={theme} compact={compact} kind="ghost" icon="Plug" title={zero ? "Connect Slack, Linear or your calendar" : "Connect more"} onPress={onSetup} />}
+      {zero && onSetup && connectInFooter({ rowShown, connected: 0 }) && <Button theme={theme} compact={compact} kind="ghost" icon="Plug" title="Connect a source" accessibilityHint="Slack, Linear, your calendar and more" onPress={onSetup} />}
     </View>
   </View>;
 }
