@@ -141,7 +141,15 @@ export function DescriptionSkeleton({ theme, compact, wide, label }: { theme: Th
       {Array.from({ length: n }, (_, i) => <View key={i} style={{ height: 24, flexDirection: "row", alignItems: "center", gap: 6 }}><Skeleton width={13} height={13} radius={7} color={b} /><Skeleton width={i % 2 ? "52%" : "70%"} height={9} color={b} /></View>)}
     </View>)}
   </View>;
+  // A narrow pane folds its facts into one-line rows above the description (Facts' folded rows: Checks, Reviewers, each
+  // 32 px, 44 on a phone, over a rule), so the skeleton holds them too and the description doesn't drop when they land.
+  const c = theme.colors;
+  const folded = <View>
+    {[52, 70].map((w, i) => <View key={i} style={{ minHeight: compact ? 44 : 32, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 2, borderBottomWidth: 1, borderBottomColor: c.border }}>
+      <Skeleton width={13} height={9} color={b} /><View style={{ width: compact ? 82 : 76 }}><Skeleton width={w} height={8} color={b} /></View><Skeleton width={i ? "20%" : "26%"} height={9} color={b} />
+    </View>)}
+  </View>;
   return <View testID="follow-up-pr-loading" accessible accessibilityLabel={label} style={{ opacity: shown ? 1 : 0 }}>
-    {wide ? <View style={{ flexDirection: "row-reverse", gap: 24, alignItems: "flex-start" }}>{facts}{reading}</View> : reading}
+    {wide ? <View style={{ flexDirection: "row-reverse", gap: 24, alignItems: "flex-start" }}>{facts}{reading}</View> : <View style={{ gap: 16 }}>{folded}{reading}</View>}
   </View>;
 }

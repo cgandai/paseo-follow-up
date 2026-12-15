@@ -119,6 +119,9 @@ test("skeletons wait before showing and breathe through the reduced-motion-aware
   assert.match(s, /export const SKELETON_DELAY_MS = LOADING_DELAY_MS;/);
   assert.match(s, /import \{ [^}]*\bSkeleton\b[^}]*\} from "\.\/motion"/);
   assert.doesNotMatch(s, /Animated\./, "no motion of its own: Skeleton holds still under reduced motion");
+  // A narrow pane's description skeleton holds the folded fact rows (Checks, Reviewers) the loaded pane draws above it.
+  assert.match(s, /minHeight: compact \? 44 : 32[^\n]*borderBottomWidth: 1/);
+  assert.match(s, /<View style=\{\{ gap: 16 \}\}>\{folded\}\{reading\}<\/View>/);
   // Invariant 487: the skeleton's row divider is the real rows' (the host's border as is), never a heavier line.
   assert.match(s, /borderTopColor: c\.border \}/); assert.doesNotMatch(s, /withAlpha\(c\.border/);
 });

@@ -386,10 +386,11 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   // pane; any other (a link's, a deep link's, one the list hasn't read yet) reads itself (LinkedPane) and draws beside
   // the list, which fills in when its read lands (invariant 462's pane, now in the split on desktop).
   // A first read that failed with nothing ever read is an error with Retry, never "nothing needs you" (no read, no claim).
+  // The header's line already says GitHub's words (and links GitHub use), so the block doesn't repeat them.
   const failedEmpty = readFailedEmpty(v);
   const listLoading = !v || (v.at === null && v.reading) || failedEmpty;
   const listError = (query.error && !v) || failedEmpty ? <View style={{ padding: compact ? 16 : 20, gap: 12, alignItems: "flex-start" }}>
-    <Text style={[text(c, compact).body, { color: c.statusDanger }]}>{`Couldn't read your ${inbox.noun.many}: ${failedEmpty ? v!.error : errorText(query.error)}`}</Text>
+    <Text style={[text(c, compact).body, { color: c.statusDanger }]}>{`Couldn't read your ${inbox.noun.many}${failedEmpty ? "." : `: ${errorText(query.error)}`}`}</Text>
     <Button theme={theme} compact={compact} kind="secondary" icon="RotateCw" title={tr("common.retry")} onPress={refresh} loading={refreshing || !!v?.reading} />
   </View> : null;
   const targetOf = (key: string) => { const k = parsePrKey(key); return k ? prLinkOf(prUrl(k.repo, k.number)) : null; };
