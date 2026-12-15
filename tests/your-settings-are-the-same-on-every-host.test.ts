@@ -6,7 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { tempDir, trackPersistence } from "./support/store-temp-dir";
 import {
-  SETTING_SCOPE, firstMeeting, hashValue, meetingLine, planCatchUp, syncedLine, fieldWords, kindOf,
+  SETTING_SCOPE, firstMeeting, hashValue, meetingLine, planCatchUp, syncedLine, fieldWords, kindOf, valueWords,
   type SyncCopy, type SyncView,
 } from "../shared/settings-sync";
 import { SettingsSync, documentAdapter, mapStoreAdapter, type SyncAdapter } from "../server/settings-sync";
@@ -97,6 +97,11 @@ test("481: the words", () => {
   assert.equal(syncedLine({ synced: ["dev-box"], older: [], offline: [] }), null, "one host: no line");
   assert.equal(fieldWords("prWorkflow.repos:example/app"), "Pull requests · Workflow · example/app");
   assert.equal(fieldWords("agents.roles:overseer"), "Agents · Assistant");
+  // See what differs names people, never "custom" for a list of reviewers.
+  assert.equal(valueWords([{ login: "alice", name: null }, { login: "bob", name: "Bob B" }]), "alice, Bob B");
+  assert.equal(valueWords(["a", "b", "c", "d"]), "a, b, c +1");
+  assert.equal(valueWords([]), "none");
+  assert.equal(valueWords({ model: "opus" }), "custom");
 });
 
 // ---------- the worker ----------

@@ -149,7 +149,7 @@ try {
     // reviewers on disk before its worker first starts, so neither value carries a stamp and the app asks once.
     if (argv.includes("--settings") && withFollowUp.length === 2) {
       const data = join(home, "plugin-data", "follow-up"); await fs.mkdir(data, { recursive: true });
-      await fs.writeFile(join(data, "reviewers.json"), JSON.stringify({ version: 1, repos: {}, defaults: [{ login: name === "a" ? "alice" : "bob", name: null }] }));
+      await fs.writeFile(join(data, "reviewers.json"), JSON.stringify({ version: 1, repos: {}, defaults: [{ login: name === "a" ? "alice" : "bob", name: null }], migratedAt: new Date(Date.now() - 86_400_000).toISOString() }));
     }
     await startDaemon(h);
     if (h.followUp) await cli("plugin", "install", plugin);
@@ -402,10 +402,14 @@ try {
     return { meetingCard: shown ? (await card.innerText()).replace(/\s+/g, " ").trim().slice(0, 400) : null };
   };
   const sameLine = async () => ({ sameLine: await page.getByTestId("follow-up-settings-same").filter({ visible: true }).first().innerText({ timeout: 3000 }).catch(() => null) });
+  // What each worker holds for the reviewers (follow.settings-sync): the value hash, when and from which host.
+  const syncViews = async () => Object.fromEntries(await Promise.all(Object.values(hosts).map(async h => { const v = await call(h, "follow.settings-sync", {}).catch(e => String(e.message)); return [h.name, typeof v === "string" ? v : { reviewers: Object.fromEntries(Object.entries(v.fields).filter(([k]) => k.startsWith("reviewers."))), choice: v.choice }]; })));
+  // The app's side (client/settings-sync.ts keeps it on globalThis): which copies it has, what it found unsettled.
+  const appSync = async () => page.evaluate(() => { const s = globalThis.__followUpSettingsSync; return s ? { copies: s.copies.map(c => ({ hostId: c.hostId, label: c.label, online: c.online, client: !!c.client })), views: [...s.views.keys()], older: [...s.older], state: { synced: s.state.synced.length, unsettled: s.state.unsettled.map(d => d.key), offer: s.state.offer.map(o => o.label), pending: s.state.pending } } : null; }).catch(e => String(e.message));
   const reviewersOn = async () => Object.fromEntries(await Promise.all(Object.values(hosts).map(async h => [h.name, (await readJson(h, "reviewers.json"))?.defaults?.map(r => r.login) ?? null])));
   const sameSettingsSteps = async () => {
     const SIZES = [["1440", { width: 1440, height: 1000 }], ["2560", { width: 2560, height: 1440 }], ["phone", { width: 390, height: 844 }]];
-    await step("9a-meeting-settings", "Settings on host A: the hosts differ, so the one-time card asks which to keep", async () => { const r = await goSettings(hosts.a.serverId, "projects"); await settle(4000); return { ...r, ...(await meeting()), reviewers: await reviewersOn() }; });
+    await step("9a-meeting-settings", "Settings on host A: the hosts differ, so the one-time card asks which to keep", async () => { const r = await goSettings(hosts.a.serverId, "projects"); await settle(4000); return { ...r, ...(await meeting()), reviewers: await reviewersOn(), sync: await syncViews(), app: await appSync() }; });
     await step("9b-meeting-home", "Home on host A: the same card", async () => { await goHome(hosts.a.serverId); return meeting(); });
     await step("9c-meeting-details", "See what differs, opened", async () => {
       await goSettings(hosts.a.serverId, "projects"); await settle(3000);

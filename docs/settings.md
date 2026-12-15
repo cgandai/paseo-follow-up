@@ -393,7 +393,8 @@ the others take it the next time the app sees them.
   dev-box's everywhere, Use laptop's and See what differs; the first button is the host with most tracked workspaces.
   An agent reads it with `settings_hosts` and picks with `use_host_settings` (planned, then confirm).
 - **Settings' top line** reads "Follow-up on dev-box and laptop · Settings are the same on both; a host is named where
-  one differs." A host on an older Follow-up keeps its own settings, says so, and keeps its "Open settings for" link;
+  one differs." Until the first meeting is settled it keeps "Settings for <host>" and its links, since the hosts still
+  differ. A host on an older Follow-up keeps its own settings, says so, and keeps its "Open settings for" link;
   an offline host "gets your changes when it's back".
 - **Agents** set settings on their own host as before (`set_display`, `set_agent_setting`, ...); the change reaches
   the others through the app.

@@ -257,6 +257,12 @@ export function valueWords(value: unknown): string {
   if (value === null || value === undefined) return "default";
   if (typeof value === "boolean") return value ? "on" : "off";
   if (typeof value === "string" || typeof value === "number") return String(value).slice(0, 40);
+  // A list of plain words or of people (reviewers: { login, name }) reads as its first names, so a difference says what.
+  if (Array.isArray(value)) {
+    const names = value.map(v => typeof v === "string" ? v : v && typeof v === "object" ? String((v as { name?: unknown; login?: unknown }).name || (v as { login?: unknown }).login || "") : "").filter(Boolean);
+    if (!value.length) return "none";
+    if (names.length === value.length) { const shown = names.slice(0, 3).join(", "); return (value.length > 3 ? `${shown} +${value.length - 3}` : shown).slice(0, 60); }
+  }
   return "custom";
 }
 

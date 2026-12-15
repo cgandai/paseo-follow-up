@@ -81,7 +81,8 @@ export function SettingsHostBar({ own, host, category, theme, compact }: { own: 
   const syncCopies: SettingsSyncCopy[] = hosts.flatMap(h => { const r = registry().copies.get(h.key); return r?.rpc ? [{ hostId: h.host.serverId, label: h.host.label.trim() || h.host.serverId, online: h.host.status === "online", rpc: r.rpc, ...(r.client ? { client: r.client } : {}) }] : []; });
   useSettingsSync(syncCopies);
   const sync = useSettingsSyncState();
-  const same = syncedLine({ synced: sync.synced.map(h => h.label), older: sync.older.map(h => h.label), offline: sync.synced.filter(h => !h.online).map(h => h.label) });
+  // Until the first meeting is settled the hosts still differ: keep "Settings for <host>" and its links beside the card.
+  const same = sync.unsettled.length ? null : syncedLine({ synced: sync.synced.map(h => h.label), older: sync.older.map(h => h.label), offline: sync.synced.filter(h => !h.online).map(h => h.label) });
   if (!line) return null;
   const c = theme.colors; const t = text(c, compact);
   const open = (key: string) => registry().copies.get(key)?.open(category ?? undefined);
