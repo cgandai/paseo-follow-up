@@ -16,6 +16,7 @@ import { AgentApprovals } from "./server/approvals";
 import { rpcBridge as makeRpcBridge } from "./server/rpc-bridge";
 import { realpathNearest } from "./server/write-through";
 import { pluginCaller } from "./server/call-plugin/index";
+import { EngineLink, engineSocketPath, relayDictation } from "./server/dictation-engine";
 import { parseAlertId } from "./shared/alerts";
 import { WriteHealth } from "./server/write-behind";
 import { actorBy, actorOf, type Actor } from "./shared/actor";
@@ -61,6 +62,7 @@ import { GithubOffError, githubOffText } from "./shared/github-setup";
 import { browserRepositories, browserWorkspaces, prClaims, prOwner } from "./server/pr-owner";
 import { bundleCounts, exportBundle, importLinks, importWorkspace, markMoved, parseBundle } from "./shared/workspace-transfer";
 import { type Workspace } from "./shared/model";
+import { bandNote, openTasks } from "./shared/coordination";
 import { createdItems } from "./server/created-items";
 import { registerPr } from "./server/register-pr";
 import { isWorkspaceRoot } from "./server/workspace-agent";
@@ -441,7 +443,7 @@ export default function contribute(server: PluginServerContext) {
     agents: async () => (await agentSettings.load()).file as unknown as Record<string, unknown>,
     install: () => onboarding.init().then(f => f.install, () => null),
     writeDisplay: async (field, value) => { const now = await displayBridge.read(); await displayBridge.write(now.revision, { ...now.values, [field]: value }); },
-    writeAgents: async (field, value) => { if (field === "enable_wait") await agentSettings.setWait(value); else if (field === "enable_outside_runs") await agentSettings.setOutsideRuns(value); else throw new Error(`No agents.json switch ${field}.`); },
+    writeAgents: async (field, value) => { if (field === "enable_wait") await agentSettings.setWait(value); else if (field === "enable_outside_runs") await agentSettings.setOutsideRuns(value); else if (field === "enable_coordination_tips") await agentSettings.setCoordinationTips(value); else throw new Error(`No agents.json switch ${field}.`); },
   });
   const gate = (id: string) => features.gate(id).catch(() => true);
   // Progress runs: the engine's reader keeps its own copy of the switch, set here and on every set-feature.
@@ -485,6 +487,8 @@ export default function contribute(server: PluginServerContext) {
     enabled: async () => (await inboxSettings()).enable_chat_cards !== false,
   });
   gateway.directory.onAgentsChanged = () => { void briefTimeline.changed(); void dayTimeline.changed(); };
+  // heartbeat.json's `directory`: whether a re-read is owed, written when it flips (the-idle-window-starts-with-a-clean-directory).
+  gateway.directory.onPending = pending => { void writeHeartbeat(join(directory, "heartbeat.json"), { directory: { pending, at: Date.now() } }).catch(() => undefined); };
   let catalogKicked = false;
   const seen = (paseo: PaseoApi) => {
     api = paseo;
@@ -1105,6 +1109,11 @@ export default function contribute(server: PluginServerContext) {
   handle(rpc.agentCommandsRpc, ({ agentId, fresh }) => agentCommands.answer(agentId, { fresh }));
   // Other plugins' asks (docs/needs-you.md#other-plugins): another plugin's server replaces its set; the row's button and
   // alert_action run its action; agents read every live item.
+  // Dictation in Follow-up's boxes through the paseo-dictation plugin's local engine (invariant 482): the app records,
+  // the worker relays each part to that plugin's socket. No mic unless the check says "ok".
+  const engineLink = new EngineLink(engineSocketPath(paseoHome));
+  handle(rpc.dictationCheckRpc, ({}) => engineLink.check());
+  handle(rpc.dictationRpc, input => relayDictation(engineLink, input));
   handle(rpc.attentionSetRpc, async input => { await requireReady(); return alerts.set(input); });
   handle(rpc.alertsRpc, async () => { await requireReady(); return alerts.list(); });
   handle(rpc.alertActRpc, async ({ id }) => {
@@ -1232,6 +1241,8 @@ export default function contribute(server: PluginServerContext) {
   handle(rpc.obligationRpc, async ({ agentId, workingAgentId, ...input }, { paseo }) => {
     await requireReady();
     const workspaceId = await callerWorkspaceId(agentId, paseo);
+    // Coordination tips (docs/coordination.md): asked before the write, so the mutation stays synchronous.
+    const tips = await gate("coordination:note");
     // A named worker must be an agent Paseo knows (directory metadata; nothing is loaded).
     if (workingAgentId && workingAgentId !== agentId && !(gateway.directory.cached(workingAgentId) ?? (await gateway.directory.read({ fresh: "agents" })).agents.find(r => r.agent.id === workingAgentId)?.agent)) throw new Error("workingAgentId isn't an agent Paseo knows. Pass the id of the agent doing the task, or leave it out to record yourself.");
     const result = await store.mutate(state => {
@@ -1239,12 +1250,14 @@ export default function contribute(server: PluginServerContext) {
       // A refusal is taught with one valid call (errors-teach-with-an-example), except one that lists the workspace's
       // tasks by id (an unknown id, a similar open task): its lines are the fix.
       let obligation: ReturnType<typeof updateObligation>;
+      const openBefore = openTasks(w).length;
       try { obligation = updateObligation(w, { ...input, caller: agentId, workingAgentId }); }
       catch (error) { throw listsTasks(error) ? error : new Error(teach("update_obligation", (error as Error).message)); }
       syncTaskQuestions(w, Date.now());
       // one-decision-one-card: say so when the blocked task is already asked (or answered) as a question.
       // The rules of the fields this call set (trigger, communication) come with its reply (agent-text-has-one-home).
-      const note = [coverNote(w, obligation.id), ...agentText.fieldNotes(input)].filter(Boolean).join(" ");
+      // A write that moves the open tasks into a bigger band carries one coordination tip, once (coordination-tips-say-it-once).
+      const note = [coverNote(w, obligation.id), ...agentText.fieldNotes(input), tips ? bandNote(openBefore, openTasks(w).length) : null].filter(Boolean).join(" ");
       changed(w); return { ...w, updatedObligationId: obligation.id, ...(note ? { note } : {}) };
     });
     void engine.nudge(result.id); return result;
@@ -1657,7 +1670,7 @@ export default function contribute(server: PluginServerContext) {
       const p = (await store.snapshot()).workspaces.find(x => x.id === workspaceId)?.prs.find(x => x.key === key);
       const s = p?.snapshot;
       if (!s || s.state !== "OPEN" || !s.head) return null;
-      return { head: s.head, failed: [...s.failedChecks ?? [], ...s.otherFailedChecks ?? []].slice(0, 50) };
+      return { head: s.head, failed: [...s.failedChecks ?? [], ...s.otherFailedChecks ?? []].slice(0, 50), cancelled: (s.cancelledChecks ?? []).slice(0, 50) };
     },
     // Rerun failed checks (invariant 476): the page's row, pane, batch bar and pr_batch reach the same action.
     rerunChecks: t => actions.rerunChecks(t),
@@ -3502,6 +3515,7 @@ export default function contribute(server: PluginServerContext) {
     // One deadline for every wait (worker-stop-never-waits-on-a-stuck-pass, server/teardown.ts): start-up and the work
     // in flight may be stuck on a daemon or CLI that never answers. Work that ends inside the deadline is saved; what
     // outlives it can't write, because the store closes before the lock is released.
+    engineLink.close();
     await stopWorker({ files: [contextRequests, checkWatches, reviewerStore, agentSettings, prWorkflow, queue, prStats, alerts, prInboxFile, githubUsage(), jobRuns()], ready, hooks: hooksStarted ? () => agentHooks.stop() : undefined, actions, closeConnections, engine, store, inbox: inbox.store, unlock: async () => store.releaseLock() });
   })();
   return stop;

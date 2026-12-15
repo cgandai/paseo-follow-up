@@ -15,6 +15,7 @@ import { errorText } from "../shared/errors";
 import { IconButton, SubmitScope, type Theme } from "./kit";
 import { SlashCommandList, useSlashCommands } from "./slash-commands";
 import { Field } from "./field";
+import { useCaret, useComposerDictation } from "./dictation";
 
 /** The reply box. Sending is the developer writing to the agent, which clears Needs you (binding rule). */
 const REPLY_HINT = "Sending clears Needs you. Read & next moves on without a reply.";
@@ -54,6 +55,10 @@ export function ReplyBox({ theme, compact, agentName, onSend, placeholder = "Ans
   const size = compact ? REPLY_LINES.phone : REPLY_LINES.desktop;
   const grow = useGrowHeight(value, { min: size.min, max: size.max, pad: compact ? 26 : 12, resizable: !compact, remember: "reply" });
   const [sending, setSending] = useState(false);
+  // The mic (invariant 482): dictated words go in at the caret, never sent; the bar sits under the composer.
+  const caret = useCaret();
+  const valueRef = useRef(value); valueRef.current = value;
+  const mic = useComposerDictation({ theme, compact, disabled: sending, onText: said => setValue(caret.insert(valueRef.current, said, 100_000)) });
   // The `/` list of the agent's commands (client/slash-commands.tsx); it takes its keys on the field itself.
   const slash = useSlashCommands({ agentId: target?.kind === "agent" ? target.agentId : null, text: value, setText: setValue, inputRef });
   const send = async () => {
@@ -79,14 +84,16 @@ export function ReplyBox({ theme, compact, agentName, onSend, placeholder = "Ans
     <SlashCommandList model={slash} theme={theme} compact={compact} anchor={composerRef} />
     {(!!img.images.length || !!img.refusal) && <View style={{ paddingHorizontal: 12, paddingTop: 10 }}><ImageAttachmentsRow model={img} theme={theme} compact={compact} /></View>}
     <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8, paddingLeft: 12, paddingRight: compact ? 1 : 6, paddingVertical: compact ? 0 : 6 }}>
-      <Field ref={r => { inputRef.current = r; grow.ref.current = r; }} onContentSizeChange={grow.onContentSizeChange} onSelectionChange={slash.onSelectionChange} accessibilityLabel={`Reply to ${agentName}`} accessibilityHint={compact && hint ? hint : undefined} onFocus={() => onFocusChange?.(true)} onBlur={() => onFocusChange?.(false)} value={value} onChangeText={setValue} placeholder={placeholder} placeholderTextColor={c.foregroundMuted} multiline
+      <Field ref={r => { inputRef.current = r; grow.ref.current = r; }} onContentSizeChange={grow.onContentSizeChange} onSelectionChange={e => { caret.onSelectionChange(e); slash.onSelectionChange(e); }} accessibilityLabel={`Reply to ${agentName}`} accessibilityHint={compact && hint ? hint : undefined} onFocus={() => onFocusChange?.(true)} onBlur={() => onFocusChange?.(false)} value={value} onChangeText={setValue} placeholder={placeholder} placeholderTextColor={c.foregroundMuted} multiline
         numberOfLines={compact ? 1 : undefined}
         style={{ flex: 1, height: grow.height, color: c.foreground, fontSize: 14, lineHeight: 20, paddingVertical: compact ? 13 : 6, textAlignVertical: "top", ...grow.resizeStyle, ...(Platform.OS === "web" ? { outlineStyle: "none" } as object : {}) }} />
+      {mic.button}
       <AttachImageButton model={img} theme={theme} compact={compact} />
       <IconButton theme={theme} compact={compact} icon="ArrowUp" label="Send" disabled={!value.trim() || sending || !!img.blocked} spinning={sending} onPress={() => void send()} color={value.trim() && !img.blocked ? c.foreground : undefined} />
     </View>
     </View>
     </ImageField>
+    {mic.bar}
     {draft && kept.shared && img.images.length > 0 && <Text style={{ color: c.foregroundMuted, fontSize: 11, lineHeight: 15 }}>{IMAGES_STAY_HERE}</Text>}
     {!!hint && !compact && <Text style={{ color: c.foregroundMuted, fontSize: 11, lineHeight: 15 }}>{hint}</Text>}
   </SubmitScope>;

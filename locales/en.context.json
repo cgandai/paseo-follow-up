@@ -333,6 +333,26 @@
       "text": "Needs you and your workspaces in place of Paseo's workspace list. Only Paseo can switch it: in Paseo, pick ",
       "context": "Instruction below the sidebar switches in Settings and setup; followed by Paseo's picker location in an emphasized span. Keep the trailing space."
     },
+    "app.sidebarRows.needsYouAndYourWorkspaces": {
+      "text": "Needs you and your workspaces in place of Paseo's workspace list.",
+      "context": "On Paseo 0.21 and later, under \"Or make Follow-up the whole sidebar\": what that sidebar shows. \"Needs you\" is Follow-up's list of agents waiting on the person; keep the name the UI uses elsewhere."
+    },
+    "app.sidebarRows.switchBackAnyTime": {
+      "text": "Switch back any time in Paseo's Settings → Sidebar.",
+      "context": "Says the choice is undone in Paseo's own settings. \"Settings → Sidebar\" is Paseo's menu path; use Paseo's own names for it."
+    },
+    "app.sidebarRows.useFollowUpsView": {
+      "text": "Use Follow-up's view",
+      "context": "Button under \"Or make Follow-up the whole sidebar\" (Paseo 0.21 and later): makes Follow-up's view the whole sidebar on this device."
+    },
+    "app.sidebarRows.paseoDidntSwitch": {
+      "text": "Paseo didn't switch. Pick it yourself: ",
+      "context": "Shown when Paseo refused that switch; followed by Paseo's picker location in an emphasized span, then a full stop. Keep the trailing space."
+    },
+    "app.sidebarRows.followUpIsYourSidebarNow": {
+      "text": "Follow-up is your sidebar now.",
+      "context": "Shown after \"Use Follow-up's view\" worked; followed by the line on switching back."
+    },
     "app.sidebarRows.paseoOrder": {
       "text": "To reorder these rows, or hide one on this device only: Paseo Settings → Sidebar.",
       "context": "Instruction below the sidebar rows card in Settings and setup. Paseo’s Sidebar settings reorder or hide a row on this device."
@@ -500,10 +520,6 @@
     "app.recoveryActions.retryRecovery": {
       "text": "Retry recovery",
       "context": "Primary button in the workspace Recovery block after a blocked or uncertain attempt; retries recovery."
-    },
-    "app.recoveryActions.startingRecovery": {
-      "text": "Starting recovery…",
-      "context": "Disabled primary button in the workspace Recovery block while recovery is starting or being sent."
     },
     "app.recoveryActions.runRecovery": {
       "text": "Run recovery",
@@ -973,6 +989,114 @@
       "text": "Couldn't read Follow-up: {{error}}",
       "context": "Error line in the pill's popover when Follow-up's data couldn't be read. {{error}} is the error's text."
     },
+    "app.dictation.dictate": {
+      "text": "Dictate",
+      "context": "Screen-reader label and tooltip on the mic button in a text box: starts dictating into that box."
+    },
+    "app.dictation.dictateKey": {
+      "text": "Dictate (V)",
+      "context": "The mic button's label where the V key also starts dictating (Catch up)."
+    },
+    "app.dictation.done": {
+      "text": "Done",
+      "context": "Button in the dictation bar under a box: stops recording and puts the transcribed words in the box."
+    },
+    "app.dictation.doneLabel": {
+      "text": "Done: stop and put the text in",
+      "context": "Screen-reader label on the mic button and on Done while recording."
+    },
+    "app.dictation.doneLabelKey": {
+      "text": "Done: stop and put the text in (V)",
+      "context": "Screen-reader label on the mic button while recording, where V also stops it (Catch up)."
+    },
+    "app.dictation.transcribingWhatYouSaid": {
+      "text": "Transcribing what you said",
+      "context": "Screen-reader label on the mic button while the recording is being turned into text."
+    },
+    "app.dictation.elsewhere": {
+      "text": "Dictating in another box",
+      "context": "Label on a mic button that can't start because another box is recording; one recording at a time."
+    },
+    "app.dictation.transcribing": {
+      "text": "Transcribing",
+      "context": "Screen-reader label on the spinner in the dictation bar while the words are being transcribed."
+    },
+    "app.dictation.cancel": {
+      "text": "Cancel dictation (Esc)",
+      "context": "Tooltip on × in the dictation bar while recording: drops the recording. Esc does the same."
+    },
+    "app.dictation.retry": {
+      "text": "Retry",
+      "context": "Button in the dictation bar after transcribing failed: transcribes the saved recording again."
+    },
+    "app.dictation.retryLabel": {
+      "text": "Retry transcribing your saved recording",
+      "context": "Screen-reader label on Retry in the dictation bar."
+    },
+    "app.dictation.download": {
+      "text": "Download",
+      "context": "Button in the dictation bar after transcribing failed: saves the recording as a .wav file."
+    },
+    "app.dictation.downloadLabel": {
+      "text": "Download the recording (.wav)",
+      "context": "Screen-reader label and tooltip on Download in the dictation bar."
+    },
+    "app.dictation.close": {
+      "text": "Close",
+      "context": "Tooltip on × that closes the dictation bar."
+    },
+    "app.dictation.closeFailed": {
+      "text": "Close (the recording stays in Settings → Dictation)",
+      "context": "Tooltip on × that closes the dictation bar after a failure: the recording is kept in the dictation plugin's Settings."
+    },
+    "app.dictation.startingMic": {
+      "text": "Starting the mic…",
+      "context": "Dictation bar while the microphone is opening."
+    },
+    "app.dictation.listening": {
+      "text": "Listening…",
+      "context": "Dictation bar while recording, before any words are transcribed."
+    },
+    "app.dictation.stillTranscribing": {
+      "text": "Still transcribing, your recording is saved",
+      "context": "Dictation bar after Done while the words are still being transcribed; the audio is already saved."
+    },
+    "app.dictation.stillTranscribingParts": {
+      "text": "Still transcribing, your recording is saved · {{parts}} parts left",
+      "context": "Same as above with how many parts of the recording are left. {{parts}} is 2 or more."
+    },
+    "app.dictation.saving": {
+      "text": "Saving your recording…",
+      "context": "Dictation bar after Done while the last audio is still being saved."
+    },
+    "app.dictation.failed": {
+      "text": "Couldn't transcribe. Your recording is saved.",
+      "context": "Dictation bar when transcribing failed; Retry and Download follow."
+    },
+    "app.dictation.didntStart": {
+      "text": "Dictation didn't start.",
+      "context": "Dictation bar when recording couldn't begin and no reason is known."
+    },
+    "app.dictation.engineFailed": {
+      "text": "The engine couldn't transcribe it.",
+      "context": "Dictation bar's reason when the dictation plugin's engine failed without saying why."
+    },
+    "app.dictation.errorSaved": {
+      "text": "{{error}} Your recording is saved.",
+      "context": "Dictation bar when finishing failed. {{error}} is the error's text."
+    },
+    "app.dictation.orphaned": {
+      "text": "Your dictation finished after its box closed. It's saved in Settings → Dictation.",
+      "context": "Toast when dictated words arrive after the box they were for closed."
+    },
+    "common.retry": {
+      "text": "Retry",
+      "context": "Button. Reads or sends again what just failed (a pull request that couldn't be read, its description)."
+    },
+    "dispatch.actions.readingThePlan": {
+      "text": "Reading the plan",
+      "context": "Dispatch, the action row. Screen-reader label on the button-shaped placeholders while the plan for the picked work is still being read; the buttons replace them."
+    },
     "home.assistant.onHost": {
       "text": "on {{host}}",
       "context": "The Assistant panel's header, beside the title \"Assistant\", with Follow-up on two hosts or more. {{host}} is the name of the host the one Assistant runs on (for example \"dev-box\"); the model it runs on follows after a dot."
@@ -1080,6 +1204,98 @@
     "commands.laterTomorrow": {
       "text": "Follow-up: Later (tomorrow 09:00)",
       "context": "Command palette (⌘K) item that puts the current agent off until tomorrow 09:00."
+    },
+    "prs.draftMark": {
+      "text": "Draft",
+      "context": "Muted label beside the draft pull request icon, wherever a draft PR shows: its row on the Pull requests page, its page's header, the hover preview of a PR link, and the PR chip on a workspace row. GitHub's own word for a PR not ready for review."
+    },
+    "prs.tipChecksPassed": {
+      "text": "Checks: {{passed}} passed",
+      "context": "Tooltip and screen-reader label on a status icon in a pull request's row on the Pull requests page (the Status column: checks, review, merge). Names the icon, then its state. Here: checks icon, every check passed; {{passed}} is how many."
+    },
+    "prs.tipChecksFailed": {
+      "text": "Checks: {{failed}} failed, {{passed}} passed",
+      "context": "Tooltip and screen-reader label on a status icon in a pull request's row on the Pull requests page (the Status column: checks, review, merge). Names the icon, then its state. Here: checks icon, some failed; counts of each."
+    },
+    "prs.tipChecksFailedNames": {
+      "text": "Checks: {{failed}} failed ({{names}}), {{passed}} passed",
+      "context": "Tooltip and screen-reader label on a status icon in a pull request's row on the Pull requests page (the Status column: checks, review, merge). Names the icon, then its state. Here: checks icon, some failed; {{names}} lists up to three failed check names."
+    },
+    "prs.tipChecksRunning": {
+      "text": "Checks: {{running}} running, {{passed}} passed",
+      "context": "Tooltip and screen-reader label on a status icon in a pull request's row on the Pull requests page (the Status column: checks, review, merge). Names the icon, then its state. Here: checks icon, checks still running; counts of each."
+    },
+    "prs.tipChecksNone": {
+      "text": "Checks: none on this pull request",
+      "context": "Tooltip and screen-reader label on a status icon in a pull request's row on the Pull requests page (the Status column: checks, review, merge). Names the icon, then its state. Here: checks icon, the PR has no checks."
+    },
+    "prs.tipReviewApproved": {
+      "text": "Review: approved",
+      "context": "Tooltip and screen-reader label on a status icon in a pull request's row on the Pull requests page (the Status column: checks, review, merge). Names the icon, then its state. Here: review icon, approved, no approver named."
+    },
+    "prs.tipReviewApprovedBy": {
+      "text": "Review: approved by {{who}}",
+      "context": "Tooltip and screen-reader label on a status icon in a pull request's row on the Pull requests page (the Status column: checks, review, merge). Names the icon, then its state. Here: review icon; {{who}} is one or more first names, or the translated 'you'."
+    },
+    "prs.tipReviewChanges": {
+      "text": "Review: changes requested",
+      "context": "Tooltip and screen-reader label on a status icon in a pull request's row on the Pull requests page (the Status column: checks, review, merge). Names the icon, then its state. Here: review icon, changes requested, no reviewer named."
+    },
+    "prs.tipReviewChangesBy": {
+      "text": "Review: changes requested by {{who}}",
+      "context": "Tooltip and screen-reader label on a status icon in a pull request's row on the Pull requests page (the Status column: checks, review, merge). Names the icon, then its state. Here: review icon; {{who}} as above."
+    },
+    "prs.tipReviewWaiting": {
+      "text": "Review: waiting on {{who}}",
+      "context": "Tooltip and screen-reader label on a status icon in a pull request's row on the Pull requests page (the Status column: checks, review, merge). Names the icon, then its state. Here: review icon, review required and these reviewers are asked; {{who}} as above."
+    },
+    "prs.tipReviewNoneYet": {
+      "text": "Review: none yet, nobody asked",
+      "context": "Tooltip and screen-reader label on a status icon in a pull request's row on the Pull requests page (the Status column: checks, review, merge). Names the icon, then its state. Here: review icon, review required but nobody is asked."
+    },
+    "prs.tipReviewNotNeeded": {
+      "text": "Review: not required here",
+      "context": "Tooltip and screen-reader label on a status icon in a pull request's row on the Pull requests page (the Status column: checks, review, merge). Names the icon, then its state. Here: review icon, the repository needs no review."
+    },
+    "prs.tipMergeClean": {
+      "text": "Merge: can merge into {{base}}",
+      "context": "Tooltip and screen-reader label on a status icon in a pull request's row on the Pull requests page (the Status column: checks, review, merge). Names the icon, then its state. Here: merge icon, nothing blocks the merge; {{base}} is the base branch."
+    },
+    "prs.tipMergeConflicts": {
+      "text": "Can't merge: conflicts with {{base}}",
+      "context": "Tooltip and screen-reader label on a status icon in a pull request's row on the Pull requests page (the Status column: checks, review, merge). Names the icon, then its state. Here: merge icon, the branch conflicts with its base branch {{base}}."
+    },
+    "prs.tipMergeBehind": {
+      "text": "Can't merge yet: behind {{base}}, update the branch",
+      "context": "Tooltip and screen-reader label on a status icon in a pull request's row on the Pull requests page (the Status column: checks, review, merge). Names the icon, then its state. Here: merge icon, the branch is behind its base branch {{base}}."
+    },
+    "prs.tipMergeBlocked": {
+      "text": "Can't merge yet: {{why}}",
+      "context": "Tooltip and screen-reader label on a status icon in a pull request's row on the Pull requests page (the Status column: checks, review, merge). Names the icon, then its state. Here: merge icon, GitHub blocks the merge; {{why}} is GitHub's reason."
+    },
+    "prs.tipMergeBlockedPlain": {
+      "text": "Can't merge yet: blocked",
+      "context": "Tooltip and screen-reader label on a status icon in a pull request's row on the Pull requests page (the Status column: checks, review, merge). Names the icon, then its state. Here: merge icon, blocked with no reason given."
+    },
+    "prs.tipMergeDraft": {
+      "text": "Can't merge: still a draft",
+      "context": "Tooltip and screen-reader label on a status icon in a pull request's row on the Pull requests page (the Status column: checks, review, merge). Names the icon, then its state. Here: merge icon on a draft pull request, which can't merge until marked ready."
+    },
+    "prs.tipMergeQueued": {
+      "text": "Merge: in the merge queue",
+      "context": "Tooltip and screen-reader label on a status icon in a pull request's row on the Pull requests page (the Status column: checks, review, merge). Names the icon, then its state. Here: merge icon, the PR waits in GitHub's merge queue."
+    },
+    "prs.tipMergeAuto": {
+      "text": "Merge: merges by itself when ready (auto-merge on)",
+      "context": "Tooltip and screen-reader label on a status icon in a pull request's row on the Pull requests page (the Status column: checks, review, merge). Names the icon, then its state. Here: merge icon, auto-merge is on."
+    },
+    "prs.tipMerged": {
+      "text": "Merged",
+      "context": "Tooltip and screen-reader label on a status icon in a pull request's row on the Pull requests page (the Status column: checks, review, merge). Names the icon, then its state. Here: review or merge icon on a merged pull request."
+    },
+    "prs.tipYou": {
+      "text": "you",
+      "context": "Stands for the developer in a list of reviewers in a status icon's tooltip (\"Review: approved by you and Dana\")."
     },
     "prs.stack.merged": {
       "text": "{{count}} merged",
