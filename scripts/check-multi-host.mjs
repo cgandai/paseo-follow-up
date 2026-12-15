@@ -331,7 +331,8 @@ try {
 
   // --repro dispatch (mode both): a one-shot request in Home's route (`?new=<nonce>`, Dispatch) must act once. Opens
   // Dispatch from the sidebar's row, closes it, then does what remounts Home without asking for Dispatch: switches host
-  // with Paseo's host picker (it carries the params), restarts that host (the screen waits, then mounts again), and
+  // with Paseo's host picker (it carries the params), restarts that host (the screen waits, then shows again: Paseo 0.21
+  // keeps the client mounted across the reconnect, getpaseo/paseo#12827, older hosts mount it again), and
   // clicks the Assistant. Each step records whether Dispatch's dialog is open (one-shot-route-requests-act-once).
   const REPRO = arg("--repro");
   // 8. one-assistant-on-one-host (invariant 478).
@@ -425,7 +426,7 @@ try {
     await stopDaemon(hosts.b);
     await step("r6-b-stopped", "Host B stopped while its Home is on screen", async () => ({ dispatchOpen: await dispatchOpen(1000), params: params() }));
     await startDaemon(hosts.b); await connect(hosts.b);
-    await step("r7-b-back", "Host B back: its Home mounts again (nothing asked for Dispatch)", async () => { await settle(20_000); return { dispatchOpen: await dispatchOpen(), params: params() }; });
+    await step("r7-b-back", "Host B back: its Home shows again (nothing asked for Dispatch)", async () => { await settle(20_000); return { dispatchOpen: await dispatchOpen(), params: params() }; });
     summary.replayed = summary.steps.filter(s => s.id >= "r3" && s.dispatchOpen).map(s => s.id);
     const json = JSON.stringify(summary, null, 2);
     await fs.writeFile(join(out, `${mode}-repro-dispatch.json`), json);

@@ -2861,7 +2861,10 @@ These are product rules. Each has tests, and breaking one is a bug even when the
 213. **A client restart never blanks Follow-up** (`a-client-restart-never-blanks-follow-up`). Paseo stops and starts a
    plugin's client on a plugin reload, and on Paseo 0.19.0 to 0.20.2's web app on every popstate navigation (browser
    Back, Workspace Switcher's fallback when the row isn't in Paseo's sidebar). From 0.20.3 a popstate keeps the client
-   running (getpaseo/paseo#11916, #12521), and the harness holds it to that: no stop, no blank frame. The new client's stores (the tracked list,
+   running (getpaseo/paseo#11916, #12521), and the harness holds it to that: no stop, no blank frame. From 0.21.0 a
+   client lives as long as its host id, so a connection failover or swap (relay to direct, a reconnect) keeps it running
+   too (getpaseo/paseo#12827); before 0.21 it restarted the client. A plugin reload still restarts it on every version,
+   so the last-known draw stays. The new client's stores (the tracked list,
    Needs you, Home's feed values, the Display document, Paseo's workspace list that registers the header buttons) draw
    what the last client kept on their first frame, and the feeds' first events replace it. Kept in sessionStorage
    (`client/last-known.ts`; record, bounds and checks in `shared/last-known.ts`): written when the client stops (first,
@@ -5504,6 +5507,36 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    tracked PR's failing optional check (`optionalChecks` on the row, invariant 222), the same button as the sheet's
    (`AddCheckToRepairs`). 2026-12-15, the follow-up to #803: GitLab merge requests retry their head pipeline. Guarded
    by `tests/rerun-checks.test.ts` and `tests/gitlab-writes.test.ts`.
+477. **A subscription ends once** (`a-subscription-ends-once`). Every server feed (the workspaces, Needs you, Home,
+   Display and PR stats feeds) is served through one helper, `subscription` in `server/subscription.ts`: a synchronous
+   handler that returns its cleanup, which Paseo 0.21 calls when the subscriber leaves (getpaseo/paseo#12585), and
+   that also runs on the context's `signal` abort, which is all an older host does (it ignores the return value). The
+   first of the two ends the subscription and the other does nothing; a subscriber gone before the handler runs starts
+   nothing. A feed's `serve` returns that cleanup and never listens on a signal itself. Never an `async` handler: one
+   that resolves to `undefined` closes the subscription at once, on every host. 2026-12-15, the Paseo 0.21 review
+   (item 9). Guarded by `tests/subscription.test.ts` and `tests/feeds.test.ts`.
+
+478. **One Assistant, on one host** (`one-assistant-on-one-host`). With Follow-up on two hosts or more there is one
+   Assistant, and its host alone runs the jobs that exist once for the developer: the Assistant (its periodic
+   recreation included), the morning round (the Linear queue, the brief's sources, Compass), the daily message, the
+   ranker, PR statistics and the Pull requests page's warm read. Workers never reach each other, so the app chooses
+   (`chooseAssistantHost`, `shared/assistant-host.ts`): the newest choice any copy holds stands while its host has
+   Follow-up, online or asleep (nothing takes over on its own; only a host online without a copy, or one Paseo no
+   longer lists, gives it up, with one notice); two Assistants meeting keep the one whose sources are set up, else the
+   one started first; a fresh fleet takes the host with most tracked workspaces; nothing is chosen while an online copy
+   hasn't answered. The app tells every copy (`follow.set-fleet`, `client/assistant-host.ts`); a copy told another host
+   has it archives its own Assistant (its files stay) and gates every one-host job on `oneHost()` (`server/fleet.ts`);
+   a copy never told (one host, an older app) runs everything, as before. Every client call of a one-host RPC goes
+   through `useRoutedRpc`, which sends a contract in `ONE_HOST_RPCS` to the Assistant's host from any route (the
+   choice lives on `globalThis`, shared by every copy), and the merged sources take the Assistant, today's message,
+   priorities, the queue and Compass from that host's copy. While the app is open it carries the other hosts' rows to
+   the Assistant's host on change, at most once a minute and never while hidden (`follow.fleet-rows`), so
+   `workstreams`, `route_candidates` and the ranker read every host, each row naming its host; `send_to_agent` to
+   another host's agent is queued and goes onto that host's own message queue (invariant 36) the next time the app sees
+   both, or is dropped after a day and listed by `assistant_host`. The panel's header names the host ("on dev-box"),
+   Settings' host line says what runs there. No Move (Q287 = A). 2026-12-14, the developer: a teammate with Follow-up
+   on a laptop and a VM had an Assistant, a brief, Compass reads and PR statistics on each. Guarded by
+   `tests/one-assistant-on-one-host.test.ts` and `scripts/check-multi-host.mjs --assistant`.
 
 479. **Text follows Paseo's sizes** (`text-follows-paseo-sizes`). Follow-up's written font sizes follow Paseo's
    Settings → Appearance → Interface size through one type scale (`client/type-scale.tsx`): the ratio is Paseo 0.21's
@@ -5533,28 +5566,6 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (`hostProjectIcon`), never a named import, so on Paseo older than 0.21 (no `ProjectIcon`), and while no project or
    host is known, the head keeps Follow-up's initials box, unchanged. 2026-12-15 (the Paseo 0.21 review, item 4).
    Guarded by `tests/project-icon.test.ts` (both host paths and the lookup).
-
-478. **One Assistant, on one host** (`one-assistant-on-one-host`). With Follow-up on two hosts or more there is one
-   Assistant, and its host alone runs the jobs that exist once for the developer: the Assistant (its periodic
-   recreation included), the morning round (the Linear queue, the brief's sources, Compass), the daily message, the
-   ranker, PR statistics and the Pull requests page's warm read. Workers never reach each other, so the app chooses
-   (`chooseAssistantHost`, `shared/assistant-host.ts`): the newest choice any copy holds stands while its host has
-   Follow-up, online or asleep (nothing takes over on its own; only a host online without a copy, or one Paseo no
-   longer lists, gives it up, with one notice); two Assistants meeting keep the one whose sources are set up, else the
-   one started first; a fresh fleet takes the host with most tracked workspaces; nothing is chosen while an online copy
-   hasn't answered. The app tells every copy (`follow.set-fleet`, `client/assistant-host.ts`); a copy told another host
-   has it archives its own Assistant (its files stay) and gates every one-host job on `oneHost()` (`server/fleet.ts`);
-   a copy never told (one host, an older app) runs everything, as before. Every client call of a one-host RPC goes
-   through `useRoutedRpc`, which sends a contract in `ONE_HOST_RPCS` to the Assistant's host from any route (the
-   choice lives on `globalThis`, shared by every copy), and the merged sources take the Assistant, today's message,
-   priorities, the queue and Compass from that host's copy. While the app is open it carries the other hosts' rows to
-   the Assistant's host on change, at most once a minute and never while hidden (`follow.fleet-rows`), so
-   `workstreams`, `route_candidates` and the ranker read every host, each row naming its host; `send_to_agent` to
-   another host's agent is queued and goes onto that host's own message queue (invariant 36) the next time the app sees
-   both, or is dropped after a day and listed by `assistant_host`. The panel's header names the host ("on dev-box"),
-   Settings' host line says what runs there. No Move (Q287 = A). 2026-12-14, the developer: a teammate with Follow-up
-   on a laptop and a VM had an Assistant, a brief, Compass reads and PR statistics on each. Guarded by
-   `tests/one-assistant-on-one-host.test.ts` and `scripts/check-multi-host.mjs --assistant`.
 
 484. **Paseo says what a session takes** (`paseo-says-what-a-session-takes`). On Paseo 0.21+ each session's own
    `agent.open.before` capabilities (`openCapabilities`, `shared/provider-support.ts`) decide how Follow-up's
