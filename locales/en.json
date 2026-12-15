@@ -442,6 +442,11 @@
       "hint": "Changes only Follow-up's screens, not the rest of Paseo. Text not translated yet shows in English.",
       "sameAsPaseo": "Same as Paseo",
       "sameAsPaseoNow": "Same as Paseo ({{language}})"
+    },
+    "toolPolicy": {
+      "all": "Paseo's tool settings for {{provider}} turn plugin tools off, so agents on {{provider}} get none of Follow-up's tools (needs_you, Wait and the action tools). Turn Paseo tools on for {{provider}} in Paseo's provider settings to use them there.",
+      "one": "Paseo's tool policy for {{provider}} blocks a Follow-up tool: {{tools}}, so agents on {{provider}} can't call it. Allow it in Paseo's provider settings for {{provider}}.",
+      "many": "Paseo's tool policy for {{provider}} blocks {{count}} Follow-up tools: {{tools}}, so agents on {{provider}} can't call them. Allow them in Paseo's provider settings for {{provider}}."
     }
   },
   "workspace": {}
