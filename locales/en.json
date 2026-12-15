@@ -305,6 +305,579 @@
   "compass": {},
   "dispatch": {},
   "home": {
+    "homeBody": {
+      "sentTo": "Sent to {{workspaceTitle}}",
+      "queuedItGoesOutWhenTheMainAgent": "Queued. It goes out when the main agent is free.",
+      "theAssistantIsOffTurnItOnIn": "The Assistant is off. Turn it on in Follow-up settings.",
+      "backToHome": "Back to Home",
+      "pullRequests": "Pull requests",
+      "pRStats": "PR stats",
+      "followUpSettings": "Follow-up settings",
+      "sentWithYourAskToTheAssistant": "Sent with your ask to the Assistant.",
+      "typeYourAskTheseGoWithItTo": "Type your ask; these go with it to the Assistant.",
+      "agent": "Agent",
+      "homeKeys": "Home keys",
+      "inTheList": "In the list",
+      "inTheSearch": "In the search",
+      "answering": "Answering"
+    },
+    "homeSplit": {
+      "resizeTheDetailPane": "Resize the detail pane"
+    },
+    "listHeader": {
+      "home": "Home",
+      "keysS": "Keys (S)",
+      "pullRequests": "Pull requests",
+      "pRStats": "PR stats",
+      "followUpSettings": "Follow-up settings"
+    },
+    "activityButton": {
+      "followUpActivity2": "Follow-up activity",
+      "activity": "Activity",
+      "failing": "Follow-up activity: something is failing",
+      "held": "Follow-up activity: something is held"
+    },
+    "detailSendNow": {
+      "sentTo": "Sent to {{workspaceTitle}}",
+      "queuedItGoesOutWhenTheMainAgent": "Queued. It goes out when the main agent is free.",
+      "sendNow": "Send now",
+      "sendToNow": "Send {{repairs}} to {{workspaceTitle}} now"
+    },
+    "detailPane": {
+      "allowed": "Allowed",
+      "denied": "Denied",
+      "later": "Later {{returnTime}}",
+      "justNow": "just now",
+      "on": "On {{hostName}}",
+      "openFull": "Open full",
+      "backToHome": "Back to Home",
+      "on2": " · on {{hostName}}",
+      "opensTheAgentSChatAndDocksThis": "Opens the agent's chat and docks this list beside it (Enter)",
+      "ago": "{{age}} ago",
+      "thisAgent": "This agent",
+      "bringBackNow": "Bring back {{workspaceTitle}} now",
+      "workspaceItems": "Workspace items",
+      "bringBackSWorkspaceItemsNow": "Bring back {{workspaceTitle}}'s workspace items now",
+      "bringBackNow2": "Bring back now",
+      "open": "Open",
+      "opensTheWorkspaceViewAsATab": "Opens the workspace view as a tab",
+      "opensTheAgentSChatEnter": "Opens the agent's chat (Enter)",
+      "replyToTheAgent": "Reply to the agent",
+      "needsYou": "Needs you"
+    },
+    "logRow": {
+      "took": " · took {{duration}}"
+    },
+    "useActivityLog": {
+      "remaining_one": "{{count}} thing it left for you is on Home →",
+      "remaining_other": "{{count}} things it left for you are on Home →"
+    },
+    "queryField": {
+      "clear": "Clear {{fieldName}}"
+    },
+    "searchPlaceholder": {
+      "searchOrAskTheAssistant": "Search or ask the Assistant",
+      "searchOrAskTheAssistant2": "Search, or ask the Assistant",
+      "searchOrAsk": "Search or ask",
+      "search": "Search",
+      "searchWorkspacesBranchesPRs": "Search workspaces, branches, PRs",
+      "searchWorkspaces": "Search workspaces"
+    },
+    "searchField": {
+      "focusesTheSearch": "/ focuses the search",
+      "addImageForTheAssistant": "Add image for the Assistant"
+    },
+    "filterField": {
+      "filterWorkspaces": "Filter workspaces",
+      "filter": "Filter"
+    },
+    "anyKey": {
+      "theSearchKey": "The search key"
+    },
+    "displayMenu": {
+      "couldnTReRank": "Couldn't re-rank.",
+      "stillRankingHomeUpdatesWhenItSDone": "Still ranking; Home updates when it's done",
+      "nothingNewInLinearSlackGitHubOrThe": "Nothing new in Linear, Slack, GitHub or the plan since the last ranking",
+      "reRankedFirst": "Re-ranked · {{title}} first",
+      "reRanked": "Re-ranked",
+      "backFrom": "Back from {{title}}",
+      "groupBy": "Group by",
+      "sortBy": "Sort by",
+      "ranking": "Ranking…",
+      "reRankNow": "Re-rank now",
+      "ranking2": "Ranking",
+      "title": "Title",
+      "details": "Details",
+      "project": "Project",
+      "allProjects": "All projects",
+      "host": "Host",
+      "allHosts": "All hosts",
+      "labels": "Labels",
+      "allLabels": "All labels",
+      "active": "Active",
+      "workspacesThatNeedYouAreWorkingOrSending": "Workspaces that need you, are working or sending, snoozed or pinned always show.",
+      "all": "All",
+      "background": "Background",
+      "shown": "Shown",
+      "hidden": "Hidden",
+      "displayGroupingSort": "Display: grouping {{grouping}}, sort {{sort}}{{filterStatus}}{{rankingStatus}}",
+      "filtered": ", filtered",
+      "ranking3": ", ranking",
+      "display": "Display"
+    },
+    "filterLine": {
+      "filtersPaused": "Filters paused",
+      "showingEverything": "Showing everything",
+      "showAll": "Show all",
+      "showAllWorkspaces": "Show all workspaces",
+      "filterAgain": "Filter again",
+      "showEverythingHere": "{{outside}}. Show everything here",
+      "clear": "Clear",
+      "clearFilters": "Clear filters"
+    },
+    "statusStrip": {
+      "needsYou": "Needs you",
+      "updates": "Updates",
+      "sending": "Sending",
+      "working": "Working",
+      "waiting": "Waiting",
+      "quiet": "Quiet",
+      "showingOnlyThesePressToShowAll": ". Showing only these; press to show all",
+      "showOnlyThese": ". Show only these",
+      "later": "Later",
+      "toArchive": "to archive",
+      "status": "Status"
+    },
+    "badgeLabels": {
+      "needsYou": "Needs you",
+      "updates": "Updates",
+      "older": "Older",
+      "sending": "Sending",
+      "working": "Working",
+      "waiting": "Waiting",
+      "later": "Later",
+      "quiet": "Quiet"
+    },
+    "statusBadges": {
+      "showingOnlyThesePressToShowAll": ". Showing only these; press to show all",
+      "showOnlyThese": ". Show only these",
+      "filterByStatus": "Filter by status"
+    },
+    "usageMeters": {
+      "showDetail": "{{meter}}. {{accounts}}show detail",
+      "accounts": "{{accountCount}} accounts; ",
+      "accounts2": " · {{accountCount}} accounts",
+      "default": " (default)"
+    },
+    "ownUsage": {
+      "openFollowUpSUsage": "{{text}}. Open Follow-up's usage"
+    },
+    "vmMeter": {
+      "openFollowUpActivity": "{{label}}. Open Follow-up activity"
+    },
+    "askRow": {
+      "askTheAssistant": "Ask the Assistant: {{ask}}",
+      "sendsThisToTheAssistantWhichPassesIt": "Sends this to the Assistant, which passes it to the agent that owns it",
+      "askTheAssistant2": "Ask the Assistant:",
+      "sendingToTheAssistant": "Sending to the Assistant"
+    },
+    "homeList": {
+      "nothingFollowedYet": "Nothing followed yet",
+      "workspacesShowUpHereOnceTheirAgentsWork": "Workspaces show up here once their agents work. Start one with {{dispatch}}, from an issue, a PR or your words.",
+      "readAllUpdates": "Read all {{count}} updates",
+      "readAll": "Read all",
+      "collapse": "Collapse",
+      "showThem": "Show them",
+      "expand": "Expand",
+      "archivable": "· {{count}} ready to archive",
+      "moreUpdates": "{{count}} more",
+      "moreWorkspaces": "Show {{shown}} more of {{count}}"
+    },
+    "groupHeader": {
+      "collapse": "Collapse",
+      "expand": "Expand"
+    },
+    "overseerRow": {
+      "assistantWorking": "Assistant working",
+      "assistant": "Assistant. {{unread}}{{line}}",
+      "unreadToday": "Unread today. ",
+      "assistant2": "Assistant"
+    },
+    "quickActionsHint": {
+      "longPressForQuickActions": "Long-press for quick actions",
+      "quickActionsShiftF10": "Quick actions: Shift+F10"
+    },
+    "formatWakeTime": {
+      "until": "Until {{text}}"
+    },
+    "readPill": {
+      "read": "Read"
+    },
+    "row": {
+      "sources": "Sources",
+      "important": "Important",
+      "laterUntil": "Later until {{wake}}",
+      "justNow": "just now",
+      "waiting": "waiting {{waited}}",
+      "working": "Working",
+      "markRead": "Mark read: {{titleText}}"
+    },
+    "runningMark": {
+      "working": "Working"
+    },
+    "sectionHeader": {
+      "collapse": "Collapse",
+      "expand": "Expand"
+    },
+    "holdLine": {
+      "why": "Why →"
+    },
+    "sendNowButton": {
+      "sendNow": "Send now",
+      "sendToNow": "Send {{repairs}} to {{workspaceTitle}} now"
+    },
+    "optionRow": {
+      "yourAnswer": "Your answer",
+      "sendWithNote": "Send {{letter}} with note",
+      "sendWithYourNote": "Send {{letter}} with your note: {{option}}{{recommendation}}",
+      "recommended": " (recommended)",
+      "writeYourOwnAnswer": ", write your own answer",
+      "yourAnswer2": " (your answer)",
+      "answer": "Answer {{letter}}: {{option}}{{recommendation}}",
+      "sending": "Sending…",
+      "tapAgainToClear": "Tap again to clear",
+      "whatMeans": "{{action}} what {{letter}} means",
+      "show": "Show",
+      "hide": "Hide"
+    },
+    "briefBody": {
+      "sAnswer": "{{agentName}}'s answer",
+      "anAgent": "An agent",
+      "yourAnswer": "Your answer",
+      "yourAnswerRequired": "Your answer{{question}}, required",
+      "toQuestion": " to question {{number}}",
+      "yourAnswerRequired2": "Your answer (required)",
+      "sending": "Sending…",
+      "sendAnswer": "Send answer",
+      "note": "Note",
+      "noteForTheAgentOptional": "Note for the agent{{decision}}, optional",
+      "onDecision": " on decision {{number}}",
+      "sentWithYourPickForThisDecision": "Sent with your pick for this decision",
+      "sentWithTheOptionYouTap": "Sent with the option you tap",
+      "removeNote": "Remove note",
+      "removeTheNote": "Remove the note{{decision}}",
+      "addNote": "Add note",
+      "addNoteToDecision": "Add note to decision {{number}}",
+      "note2": "Note: {{words}}",
+      "skipped": "Skipped",
+      "replyBelow": "Reply below.",
+      "replyInTheComposer": "Reply in the composer.",
+      "hideDetails": "Hide details",
+      "showDetails": "Show details",
+      "details": "Details",
+      "showMore": "Show more",
+      "showLess": "Show less"
+    },
+    "sendBar": {
+      "sending": "Sending…",
+      "pickYourAnswersThenSendThemInOne": "Pick your answers, then send them in one message.",
+      "noted_one": "{{count}} with a note",
+      "noted_other": "{{count}} with notes",
+      "failed": "Couldn't send: {{error}} Your picks are kept; try again."
+    },
+    "past": {
+      "doneSendingUndoAvailable": "Done, sending (undo available): {{ask}}",
+      "answerNotDelivered": "Answer not delivered: {{ask}}",
+      "answeredSendingToTheAgent": "Answered, sending to the agent: {{ask}}",
+      "answered": "Answered {{time}}",
+      "yourAnswerIsKept": "{{detail}} Your answer is kept.",
+      "sending": "Sending…",
+      "retry": "Retry",
+      "tryNow": "Try now",
+      "sendsTheSameAnswerAgain": "Sends the same answer again",
+      "triesSendingItNow": "Tries sending it now",
+      "showFullAsk": "Show full ask",
+      "showFullQuestion": "Show full question",
+      "showOriginal": "Show original",
+      "answered2": "Answered: {{ask}}",
+      "skipped": "Skipped"
+    },
+    "briefCardBody": {
+      "answer": "Answer",
+      "yourAnswerWasnTSentAgain": "Your answer wasn't sent again",
+      "removeTheAgentSAsk": "Remove the agent's ask",
+      "yourAnswerWasnTSent": "Your answer wasn't sent",
+      "brief": "Brief",
+      "tellingTheAgentItSDone": "Telling the agent it's done",
+      "done": "Done",
+      "markedDoneTheAgentHasIt": "Marked done. The agent has it.",
+      "doneNotSent": "Done not sent",
+      "retryDidnTStart": "Retry didn't start",
+      "needsYou": "Needs you: ",
+      "needsYou2": "Needs you",
+      "later": "Later",
+      "youReplied": "You replied",
+      "replyNotSent": "Reply not sent",
+      "addNote": "Add note",
+      "addANoteSentWithDone": "Add a note, sent with Done",
+      "replyInstead": "Reply instead",
+      "writeAReplyInsteadOfDone": "Write a reply instead of Done",
+      "reply": "Reply",
+      "replyToThisCard": "Reply to this card",
+      "yourReplyToThisCard": "Your reply to this card",
+      "yourReply": "Your reply",
+      "sending": "Sending…",
+      "sendReply": "Send reply",
+      "cancel": "Cancel",
+      "closeTheReplyWithoutSending": "Close the reply without sending",
+      "alsoFromTheAgent": "Also, from the agent:",
+      "pickedCount": "· {{picked}} of {{total}} picked"
+    },
+    "moveHints": {
+      "tellsTheAgentYouDidThisUndoFor": "Tells the agent you did this. Undo for 6 seconds."
+    },
+    "lineActions": {
+      "startedForUndoIsOnHome": "{{action}} started for {{source}}. Undo is on Home.",
+      "moreWaysToStartIn": "More ways to start {{source}} in {{dispatch}}"
+    },
+    "line": {
+      "open": "Open {{title}}"
+    },
+    "sinceBlock": {
+      "yourLinearQueue": "Your Linear queue",
+      "openYourLinearQueue": "Open your Linear queue: {{link}}",
+      "moreChanges": "{{count}} more changed. The queue's Changed filter has them.",
+      "stale": "The last sweep didn't finish, so this is {{time}}'s queue.",
+      "readFailed": "Couldn't read it: {{error}}"
+    },
+    "queueFilters": {
+      "all": "All",
+      "noWorkspace": "No workspace",
+      "changed": "Changed"
+    },
+    "queueRow": {
+      "in": ". In {{title}}",
+      "noWorkspace": ". No workspace",
+      "opens": "Opens {{title}}",
+      "opensOnThisIssue": "Opens {{dispatch}} on this issue",
+      "open": "Open {{title}}",
+      "startIn": "Start {{key}} in {{dispatch}}",
+      "start": "Start…"
+    },
+    "queueScreen": {
+      "theSweepFailed": "The sweep failed.",
+      "swept": "Swept {{time}}{{partial}}",
+      "partial": " · partial",
+      "notSweptYet": "Not swept yet",
+      "brief": "Brief",
+      "yourLinearQueue": "Your Linear queue",
+      "sweeping": "Sweeping…",
+      "sweepNow": "Sweep now",
+      "s": "{{time}}'s",
+      "theLast": "the last",
+      "readingTheQueue": "Reading the queue…",
+      "nothingIsAssignedToYouInTheQueue": "Nothing is assigned to you in the queue's states.",
+      "nothingChangedSinceYouLastReadTheBrief": "Nothing changed since you last read the brief.",
+      "everyIssueInYourQueueHasAWorkspace": "Every issue in your queue has a workspace.",
+      "issues_one": " · {{count}} issue",
+      "issues_other": " · {{count}} issues",
+      "stale": "The last sweep failed{{error}}. This is {{snapshot}} queue."
+    },
+    "nobodyRows": {
+      "remove": "Remove {{key}}",
+      "needsYou": "Needs you: {{label}}"
+    },
+    "useDailyMessage": {
+      "updatedRegenerateAgainInAFewMinutes": "Updated {{time}}. Regenerate again in a few minutes.",
+      "aMomentAgo": "a moment ago"
+    },
+    "actionRow": {
+      "open": "Open {{title}}",
+      "opening": "Opening…",
+      "openAWorkspace": "Open a workspace",
+      "openAWorkspaceFor": "Open a workspace for {{title}}",
+      "moreWaysToStart": "More ways to start {{title}}"
+    },
+    "readWords": {
+      "updated": "Updated {{time}}{{sources}}",
+      "fromGitHubAndYourWorkspaces": "From GitHub and your workspaces",
+      "sources": " · {{sources}}"
+    },
+    "dailyMessageView": {
+      "buildingTodaySMessage": "Building today's message…",
+      "todaySMessageComesWithTheMorningRead": "Today's message comes with the morning read.",
+      "buildItNow": "Build it now",
+      "updated": "updated {{time}}",
+      "fromGitHubAndYourWorkspaces": "from GitHub and your workspaces",
+      "actionItems": "Action items",
+      "yourMainTasks": "Your main tasks",
+      "sinceYesterday": "Since yesterday",
+      "theDay": "The day",
+      "reading": "Reading…",
+      "regenerate": "Regenerate",
+      "yourLinearQueue": "Your Linear queue",
+      "everyIssueByPriority": "Every issue by priority",
+      "connectASource": "Connect a source",
+      "slackLinearYourCalendarAndMore": "Slack, Linear, your calendar and more"
+    },
+    "dayCardView": {
+      "openTodaySMessage": "{{title}}. {{line}}. Open today's message"
+    },
+    "dayLineView": {
+      "todaySMeetings": "Today's meetings: {{meetings}}.{{currentTime}}{{openTime}}",
+      "at": "{{title}} at {{time}}",
+      "now": " Now {{time}}.",
+      "longestOpenStretchAheadTo": " Longest open stretch ahead: {{start}} to {{end}}.",
+      "noMeetingsToday": "No meetings today."
+    },
+    "cardLabel": {
+      "permission": "Permission",
+      "question": "Question",
+      "ask": "Ask",
+      "yourQuestion": "Your question",
+      "finished": "Finished"
+    },
+    "agoText": {
+      "justNow": "just now",
+      "ago": "{{age}} ago"
+    },
+    "cardWord": {
+      "permission": "Permission",
+      "agentStopped": "Agent stopped",
+      "question": "Question",
+      "finished": "Finished",
+      "yourQuestion": "Your question",
+      "ask": "Ask",
+      "merge": "Merge",
+      "addReviewers": "Add reviewers",
+      "send": "Send",
+      "yourAnswer": "Your answer",
+      "paused": "Paused",
+      "retry": "Retry",
+      "check": "Check",
+      "stuck": "Stuck",
+      "urgent": "Urgent",
+      "action": "Action",
+      "reReview": "Re-review",
+      "someoneElse": "Someone else",
+      "needsYou": "Needs you"
+    },
+    "skipNoun": {
+      "question": "question",
+      "answer": "answer",
+      "permission": "permission",
+      "merge": "merge",
+      "card": "card"
+    },
+    "skipCardHint": {
+      "skipThisItComesBackAfterTheRest": "Skip this {{noun}}. It comes back after the rest"
+    },
+    "catchUp": {
+      "theyComeBackAsTheNextCardWhen": "{{waiting}}. They come back as the next card when the answer is ready; Back reaches them any time.",
+      "leaveX": "Leave {{mode}} (X)",
+      "showTheKeysS": "Show the keys (S)",
+      "handledElsewhere": "handled elsewhere",
+      "gettingContext": ", getting context",
+      "back": "Back",
+      "skip": "Skip {{kind}}",
+      "card": "card",
+      "resizeTheQueue": "Resize the queue"
+    },
+    "cardView": {
+      "skip": "Skip"
+    },
+    "cardViewBody": {
+      "theAgent": "the agent",
+      "ofHere": " · {{number}} of {{total}} here",
+      "important": " ·{{star}} Important",
+      "handledElsewhereNothingLeftToDoHere": "Handled elsewhere. Nothing left to do here.",
+      "next": "Next",
+      "skip": "Skip {{noun}}",
+      "yourQuestion": "Your question",
+      "theAgentFinishedItsTurn": "The agent finished its turn.",
+      "nothingToDecideSignItOffOnceYou": "Nothing to decide. Sign it off once you've read it, or reply.",
+      "send": "Send",
+      "sendToAgent": "Send to agent",
+      "back": "Back",
+      "backKOr": "Back (K or ←)",
+      "context": "Context",
+      "moreContext": "More context",
+      "moreContextM": "More context (M)",
+      "m": "M",
+      "chat": "Chat",
+      "openChat": "Open chat",
+      "openChatO": "Open chat (O)",
+      "skip2": "Skip",
+      "jOr": "{{hint}} (J or →)",
+      "j": "J"
+    },
+    "permissionCard": {
+      "permission": "Permission"
+    },
+    "finished": {
+      "done": "{{count}} done",
+      "skipped": "{{count}} skipped",
+      "forLater": "{{count}} for later",
+      "handledElsewhere": "{{count}} handled elsewhere",
+      "yourAnswersAreOnTheirWayAgentsPick": "Your answers are on their way; agents pick them up as soon as they're free. Anything new shows in Needs you and the pill.",
+      "catchUpOnSkipped": "Catch up on {{count}} skipped",
+      "backToHome": "Back to Home",
+      "waiting_one": "{{waiting}}. It comes back here when the answer is ready; Back reaches it now.",
+      "waiting_other": "{{waiting}}. They come back here when the answer is ready; Back reaches them now."
+    },
+    "keysSheet": {
+      "catchUpKeys": "Catch up keys",
+      "keys": "Keys",
+      "closeTheKeysS": "Close the keys (S)"
+    },
+    "catchUpSections": {
+      "onACard": "On a card",
+      "onAnAnswerToYourQuestion": "On an answer to your question",
+      "inMoreContext": "In More context",
+      "inTheQueue": "In the queue"
+    },
+    "noteRow": {
+      "tellTheAgentSomething": "Tell the agent something",
+      "sendToTheAgent": "Send to the agent"
+    },
+    "catchUpFootnote": {
+      "thisWorkspaceStepsAsideWhileYouKeepGoing": "This workspace steps aside while you keep going, and comes back as your next card with the answer. Back reaches it any time."
+    },
+    "questionMoreContext": {
+      "moreContextOn": "More context on {{id}}",
+      "askTheAgentToExplainThisQuestion": "Ask the agent to explain this question",
+      "askMore": "Ask more",
+      "moreContext": "More context",
+      "keepGoingMeanwhileTheAnswerShowsOnThis": "Keep going meanwhile: the answer shows on this question here, on Home and in Catch up."
+    },
+    "contextAnswer": {
+      "assistant": "Assistant",
+      "theAgent": "The agent",
+      "asked": "Asked {{agentName}}{{pendingDetail}}",
+      "theAgent2": "the agent",
+      "theAssistant": "the Assistant",
+      "theAnswerShowsHereWhenItComesYou": " · the answer shows here when it comes. You can still answer now",
+      "thisComesBackAsTheNextCardWhen": " · this comes back as the next card when it answers. You can still act on it now",
+      "youAsked": "{{who}} · you asked: {{ask}}",
+      "fromItsChatTheAgentAnsweredThereNot": "From its chat: the agent answered there, not with a reply here.",
+      "theAssistantAnsweredInItsOwnChatNot": "The Assistant answered in its own chat, not here: it can't reply on a card.",
+      "answeredInItsChat": "{{who}} answered in its chat.",
+      "openAssistant": "Open Assistant",
+      "openChat": "Open chat",
+      "theAskDidnTGoThroughTryAgain": "The ask didn't go through. Try again, or open the chat."
+    },
+    "morePanel": {
+      "moreContext": "More context",
+      "aboutMoreContext": "About More context",
+      "closeMoreContext": "Close more context",
+      "whatDoYouWantToKnow": "What do you want to know?",
+      "askTheAgent": "Ask the agent",
+      "asksThisWorkspaceSMainAgentWhichMay": "Asks this workspace's main agent, which may wake it",
+      "asksThisWorkspaceSMainAgentWhichMay2": "Asks this workspace's main agent, which may wake it. {{shortcut}}"
+    },
+    "moreContextButton": {
+      "moreContextOn": "More context on {{id}}"
+    },
     "quota": {
       "resets": "Waiting for provider quota · resets {{time}}",
       "unknown": "Waiting for provider quota · reset time unknown",

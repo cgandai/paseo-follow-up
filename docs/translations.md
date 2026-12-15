@@ -67,6 +67,11 @@ controls, Summary, recovery, Report an issue and usage. Registered command title
 components read `useText()` before early returns. Toast Open, Undo and Report actions carry a stable kind so their
 behavior survives translated labels. The sidebar badge keeps its English agreement through `_one`/`_other` keys.
 
+Home’s chrome, workspace list, brief cards, Linear queue, daily message, Catch up and More context read
+`home.*` keys from `shared/text/home.ts`. Their pure label helpers accept a translator and default to English;
+agent-facing card references and persisted outcome markers keep their English meaning. Count-sensitive summaries
+use plural keys, and keyboard controls that locate Home’s translated labels read the same keys as their buttons.
+
 ## For translators
 
 `npm run i18n:export` (`scripts/i18n-export.ts`) writes `locales/en.json` (English in the resource shape a translation

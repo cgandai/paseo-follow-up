@@ -973,6 +973,1738 @@
       "text": "Couldn't read Follow-up: {{error}}",
       "context": "Error line in the pill's popover when Follow-up's data couldn't be read. {{error}} is the error's text."
     },
+    "home.homeBody.sentTo": {
+      "text": "Sent to {{workspaceTitle}}",
+      "context": "Home screen. Success toast after queued repairs are delivered to the selected workspace’s main agent. {{workspaceTitle}} is the selected workspace title."
+    },
+    "home.homeBody.queuedItGoesOutWhenTheMainAgent": {
+      "text": "Queued. It goes out when the main agent is free.",
+      "context": "Home screen. Toast after queuing repairs while the main agent is busy."
+    },
+    "home.homeBody.theAssistantIsOffTurnItOnIn": {
+      "text": "The Assistant is off. Turn it on in Follow-up settings.",
+      "context": "Home screen. Error toast when an ask is submitted while the Assistant is disabled."
+    },
+    "home.homeBody.backToHome": {
+      "text": "Back to Home",
+      "context": "Home screen. Button label; pressing leaves the current detail or Catch up screen and opens Home."
+    },
+    "home.homeBody.pullRequests": {
+      "text": "Pull requests",
+      "context": "Home screen. Navigation button; pressing opens the Pull requests page."
+    },
+    "home.homeBody.pRStats": {
+      "text": "PR stats",
+      "context": "Home screen. Navigation button; pressing opens pull request statistics."
+    },
+    "home.homeBody.followUpSettings": {
+      "text": "Follow-up settings",
+      "context": "Home screen. Navigation button; pressing opens Follow-up settings."
+    },
+    "home.homeBody.sentWithYourAskToTheAssistant": {
+      "text": "Sent with your ask to the Assistant.",
+      "context": "Home screen. Caption below attached image thumbnails when an Assistant ask is typed."
+    },
+    "home.homeBody.typeYourAskTheseGoWithItTo": {
+      "text": "Type your ask; these go with it to the Assistant.",
+      "context": "Home screen. Caption below attached image thumbnails before any Assistant ask is typed."
+    },
+    "home.homeBody.agent": {
+      "text": "Agent",
+      "context": "Home screen. Fallback agent name in the Home reply composer."
+    },
+    "home.homeBody.homeKeys": {
+      "text": "Home keys",
+      "context": "Home screen. Accessible name of the popover listing Home keyboard shortcuts."
+    },
+    "home.homeBody.inTheList": {
+      "text": "In the list",
+      "context": "Home screen. Shortcut help section heading for navigating and acting on workspace rows."
+    },
+    "home.homeBody.inTheSearch": {
+      "text": "In the search",
+      "context": "Home screen. Shortcut help section heading for searching and selecting results."
+    },
+    "home.homeBody.answering": {
+      "text": "Answering",
+      "context": "Home screen. Shortcut help section heading for sending answers to agents."
+    },
+    "home.homeSplit.resizeTheDetailPane": {
+      "text": "Resize the detail pane",
+      "context": "Home, divider between the list and detail pane. Accessible label of the draggable divider; dragging changes the detail pane width."
+    },
+    "home.listHeader.home": {
+      "text": "Home",
+      "context": "Home, list header. Page heading above the workspace list."
+    },
+    "home.listHeader.keysS": {
+      "text": "Keys (S)",
+      "context": "Home, list header. Button label; pressing opens keyboard shortcut help; S does the same."
+    },
+    "home.listHeader.pullRequests": {
+      "text": "Pull requests",
+      "context": "Home, list header. Navigation button; pressing opens the Pull requests page."
+    },
+    "home.listHeader.pRStats": {
+      "text": "PR stats",
+      "context": "Home, list header. Navigation button; pressing opens pull request statistics."
+    },
+    "home.listHeader.followUpSettings": {
+      "text": "Follow-up settings",
+      "context": "Home, list header. Navigation button; pressing opens Follow-up settings."
+    },
+    "home.activityButton.followUpActivity2": {
+      "text": "Follow-up activity",
+      "context": "Home, activity control in the list header. Button accessible name; pressing opens Follow-up activity."
+    },
+    "home.activityButton.activity": {
+      "text": "Activity",
+      "context": "Home, activity control in the list header. Button label; pressing opens Follow-up activity."
+    },
+    "home.activityButton.failing": {
+      "text": "Follow-up activity: something is failing",
+      "context": "Home list header. Activity button accessible name when an operation is failing; pressing opens the activity page."
+    },
+    "home.activityButton.held": {
+      "text": "Follow-up activity: something is held",
+      "context": "Home list header. Activity button accessible name when an operation is held; pressing opens the activity page."
+    },
+    "home.detailSendNow.sentTo": {
+      "text": "Sent to {{workspaceTitle}}",
+      "context": "Home, selected workspace detail pane. Success toast after repairs reach the selected workspace’s agent. {{workspaceTitle}} is the selected workspace title."
+    },
+    "home.detailSendNow.queuedItGoesOutWhenTheMainAgent": {
+      "text": "Queued. It goes out when the main agent is free.",
+      "context": "Home, selected workspace detail pane. Toast confirming repairs are queued until the main agent is free."
+    },
+    "home.detailSendNow.sendNow": {
+      "text": "Send now",
+      "context": "Home, selected workspace detail pane. Button label; pressing sends queued workspace repairs to its agent now."
+    },
+    "home.detailSendNow.sendToNow": {
+      "text": "Send {{repairs}} to {{workspaceTitle}} now",
+      "context": "Home, selected workspace detail pane. Send now button accessible name; pressing sends these queued repairs to the named workspace’s agent. {{repairs}} is the queued repairs being sent. {{workspaceTitle}} is the selected workspace title."
+    },
+    "home.detailPane.allowed": {
+      "text": "Allowed",
+      "context": "Home, selected workspace or agent detail pane. Success toast after approving the agent’s permission request."
+    },
+    "home.detailPane.denied": {
+      "text": "Denied",
+      "context": "Home, selected workspace or agent detail pane. Success toast after denying the agent’s permission request."
+    },
+    "home.detailPane.later": {
+      "text": "Later {{returnTime}}",
+      "context": "Home, selected workspace or agent detail pane. Snooze status before the return time in the detail pane header. {{returnTime}} is the formatted time the snoozed work returns."
+    },
+    "home.detailPane.justNow": {
+      "text": "just now",
+      "context": "Home, selected workspace or agent detail pane. Age label for an event that has just happened."
+    },
+    "home.detailPane.on": {
+      "text": "On {{hostName}}",
+      "context": "Home, selected workspace or agent detail pane. Host attribution in the detail pane header. {{hostName}} is the host’s display name."
+    },
+    "home.detailPane.openFull": {
+      "text": "Open full",
+      "context": "Home, selected workspace or agent detail pane. Button label; pressing opens the agent chat with the workspace list docked beside it."
+    },
+    "home.detailPane.backToHome": {
+      "text": "Back to Home",
+      "context": "Home, selected workspace or agent detail pane. Button label; pressing leaves the current detail or Catch up screen and opens Home."
+    },
+    "home.detailPane.on2": {
+      "text": " · on {{hostName}}",
+      "context": "Home, selected workspace or agent detail pane. Host attribution appended to the workspace title; keep the leading separator. {{hostName}} is the host’s display name."
+    },
+    "home.detailPane.opensTheAgentSChatAndDocksThis": {
+      "text": "Opens the agent's chat and docks this list beside it (Enter)",
+      "context": "Home, selected workspace or agent detail pane. Accessibility hint describing the control’s result."
+    },
+    "home.detailPane.ago": {
+      "text": "{{age}} ago",
+      "context": "Home, selected workspace or agent detail pane. Age label after a relative elapsed time. {{age}} is the elapsed time, such as 4m."
+    },
+    "home.detailPane.thisAgent": {
+      "text": "This agent",
+      "context": "Home, selected workspace or agent detail pane. Bring back menu choice; pressing ends this agent’s snooze."
+    },
+    "home.detailPane.bringBackNow": {
+      "text": "Bring back {{workspaceTitle}} now",
+      "context": "Home, selected workspace or agent detail pane. Accessible name of the bring-back choice; pressing ends the named agent’s snooze immediately. {{workspaceTitle}} is the selected workspace title."
+    },
+    "home.detailPane.workspaceItems": {
+      "text": "Workspace items",
+      "context": "Home, selected workspace or agent detail pane. Choice label in Bring back menu; pressing ends the workspace items’ snooze."
+    },
+    "home.detailPane.bringBackSWorkspaceItemsNow": {
+      "text": "Bring back {{workspaceTitle}}'s workspace items now",
+      "context": "Home, selected workspace or agent detail pane. Accessible name of Workspace items; pressing ends the snooze for items in this workspace. {{workspaceTitle}} is the selected workspace title."
+    },
+    "home.detailPane.bringBackNow2": {
+      "text": "Bring back now",
+      "context": "Home, selected workspace or agent detail pane. Button label; pressing ends the selected agent or workspace snooze immediately."
+    },
+    "home.detailPane.open": {
+      "text": "Open",
+      "context": "Home, selected workspace or agent detail pane. Button label; pressing opens the selected workspace or agent chat."
+    },
+    "home.detailPane.opensTheWorkspaceViewAsATab": {
+      "text": "Opens the workspace view as a tab",
+      "context": "Home, selected workspace or agent detail pane. Open button accessibility hint; pressing opens the workspace view in a tab."
+    },
+    "home.detailPane.opensTheAgentSChatEnter": {
+      "text": "Opens the agent's chat (Enter)",
+      "context": "Home, selected workspace or agent detail pane. Open button accessibility hint; pressing opens this agent’s chat; Enter does the same."
+    },
+    "home.detailPane.replyToTheAgent": {
+      "text": "Reply to the agent",
+      "context": "Home, selected workspace or agent detail pane. Field label and placeholder for a message sent to the selected agent."
+    },
+    "home.detailPane.needsYou": {
+      "text": "Needs you",
+      "context": "Home, selected workspace or agent detail pane. Status heading or badge for work awaiting the developer’s action."
+    },
+    "home.logRow.took": {
+      "text": " · took {{duration}}",
+      "context": "Home, activity log row. Duration appended to the activity log entry; keep the leading separator. {{duration}} is the time the action took."
+    },
+    "home.useActivityLog.remaining_one": {
+      "text": "{{count}} thing it left for you is on Home →",
+      "context": "Home activity log footer. Link label; pressing opens Home to the item the agent left. {{count}} is the number of remaining items, one here."
+    },
+    "home.useActivityLog.remaining_other": {
+      "text": "{{count}} things it left for you are on Home →",
+      "context": "Home activity log footer. Link label; pressing opens Home to the items the agent left. {{count}} is the number of remaining items."
+    },
+    "home.queryField.clear": {
+      "text": "Clear {{fieldName}}",
+      "context": "Home search and sidebar filter field. Clear button accessible name; pressing empties the search or filter and keeps focus in its field. {{fieldName}} is the search or filter field’s prompt."
+    },
+    "home.searchPlaceholder.searchOrAskTheAssistant": {
+      "text": "Search or ask the Assistant",
+      "context": "Home search field. Search field placeholder, with shorter alternatives chosen to fit the available width. Typing searches workspace names, branches and pull requests; when enabled the search can also send an ask to the Assistant."
+    },
+    "home.searchPlaceholder.searchOrAskTheAssistant2": {
+      "text": "Search, or ask the Assistant",
+      "context": "Home search field. Search field placeholder, with shorter alternatives chosen to fit the available width. Typing searches workspace names, branches and pull requests; when enabled the search can also send an ask to the Assistant."
+    },
+    "home.searchPlaceholder.searchOrAsk": {
+      "text": "Search or ask",
+      "context": "Home search field. Search field placeholder, with shorter alternatives chosen to fit the available width. Typing searches workspace names, branches and pull requests; when enabled the search can also send an ask to the Assistant."
+    },
+    "home.searchPlaceholder.search": {
+      "text": "Search",
+      "context": "Home search field. Search field placeholder, with shorter alternatives chosen to fit the available width. Typing searches workspace names, branches and pull requests; when enabled the search can also send an ask to the Assistant."
+    },
+    "home.searchPlaceholder.searchWorkspacesBranchesPRs": {
+      "text": "Search workspaces, branches, PRs",
+      "context": "Home search field. Search field placeholder, with shorter alternatives chosen to fit the available width. Typing searches workspace names, branches and pull requests; when enabled the search can also send an ask to the Assistant."
+    },
+    "home.searchPlaceholder.searchWorkspaces": {
+      "text": "Search workspaces",
+      "context": "Home search field. Search field placeholder, with shorter alternatives chosen to fit the available width. Typing searches workspace names, branches and pull requests; when enabled the search can also send an ask to the Assistant."
+    },
+    "home.searchField.focusesTheSearch": {
+      "text": "/ focuses the search",
+      "context": "Home search field. Hover tooltip on the slash keyboard badge; pressing / focuses Home search."
+    },
+    "home.searchField.addImageForTheAssistant": {
+      "text": "Add image for the Assistant",
+      "context": "Home search field. Attachment button accessible name; pressing picks an image to send with the Assistant ask."
+    },
+    "home.filterField.filterWorkspaces": {
+      "text": "Filter workspaces",
+      "context": "Sidebar workspace filter field. Field placeholder for narrowing workspace rows."
+    },
+    "home.filterField.filter": {
+      "text": "Filter",
+      "context": "Sidebar workspace filter field. Short field placeholder for narrowing workspace rows."
+    },
+    "home.anyKey.theSearchKey": {
+      "text": "The search key",
+      "context": "Home search and sidebar filter keyboard tooltip. Name of the configurable search shortcut in its hover explanation when the key itself is shown as a badge."
+    },
+    "home.displayMenu.couldnTReRank": {
+      "text": "Couldn't re-rank.",
+      "context": "Home and sidebar list, Display menu. Error toast when a manual priority re-rank fails without a more specific reason."
+    },
+    "home.displayMenu.stillRankingHomeUpdatesWhenItSDone": {
+      "text": "Still ranking; Home updates when it's done",
+      "context": "Home and sidebar list, Display menu. Toast after requesting a re-rank while one is already running."
+    },
+    "home.displayMenu.nothingNewInLinearSlackGitHubOrThe": {
+      "text": "Nothing new in Linear, Slack, GitHub or the plan since the last ranking",
+      "context": "Home and sidebar list, Display menu. Toast after a re-rank finds no new source information."
+    },
+    "home.displayMenu.reRankedFirst": {
+      "text": "Re-ranked · {{title}} first",
+      "context": "Home and sidebar list, Display menu. Success toast after re-ranking; names the workspace now first in Home. {{title}} is the workspace, issue or meeting title."
+    },
+    "home.displayMenu.reRanked": {
+      "text": "Re-ranked",
+      "context": "Home and sidebar list, Display menu. Success toast after re-ranking when no first workspace is returned."
+    },
+    "home.displayMenu.backFrom": {
+      "text": "Back from {{title}}",
+      "context": "Home and sidebar list, Display menu. Accessible name of the submenu back button; pressing returns to the root Display menu. {{title}} is the workspace, issue or meeting title."
+    },
+    "home.displayMenu.groupBy": {
+      "text": "Group by",
+      "context": "Home and sidebar list, Display menu. Menu row or subpage heading; pressing the row opens workspace grouping choices."
+    },
+    "home.displayMenu.sortBy": {
+      "text": "Sort by",
+      "context": "Home and sidebar list, Display menu. Menu row or subpage heading; pressing the row opens list sort choices."
+    },
+    "home.displayMenu.ranking": {
+      "text": "Ranking…",
+      "context": "Home and sidebar list, Display menu. Disabled menu action label while the ranker is working."
+    },
+    "home.displayMenu.reRankNow": {
+      "text": "Re-rank now",
+      "context": "Home and sidebar list, Display menu. Menu action; pressing asks the priority ranker to reorder Home."
+    },
+    "home.displayMenu.ranking2": {
+      "text": "Ranking",
+      "context": "Home and sidebar list, Display menu. Spinner accessible name while priorities are being ranked."
+    },
+    "home.displayMenu.title": {
+      "text": "Title",
+      "context": "Home and sidebar list, Display menu. Menu row or subpage heading; pressing the row chooses what each workspace row uses as its title."
+    },
+    "home.displayMenu.details": {
+      "text": "Details",
+      "context": "Home and sidebar list, Display menu. Menu row or subpage heading; pressing the row chooses the extra facts each workspace row shows."
+    },
+    "home.displayMenu.project": {
+      "text": "Project",
+      "context": "Home and sidebar list, Display menu. Menu row or subpage heading; pressing the row opens project filters."
+    },
+    "home.displayMenu.allProjects": {
+      "text": "All projects",
+      "context": "Home and sidebar list, Display menu. Filter choice; pressing clears the selected project filters."
+    },
+    "home.displayMenu.host": {
+      "text": "Host",
+      "context": "Home and sidebar list, Display menu. Menu row or subpage heading; pressing the row opens host filters."
+    },
+    "home.displayMenu.allHosts": {
+      "text": "All hosts",
+      "context": "Home and sidebar list, Display menu. Filter choice; pressing clears the selected host filters."
+    },
+    "home.displayMenu.labels": {
+      "text": "Labels",
+      "context": "Home and sidebar list, Display menu. Menu row or subpage heading; pressing the row opens workspace label filters."
+    },
+    "home.displayMenu.allLabels": {
+      "text": "All labels",
+      "context": "Home and sidebar list, Display menu. Filter choice; pressing clears the selected label filters."
+    },
+    "home.displayMenu.active": {
+      "text": "Active",
+      "context": "Home and sidebar list, Display menu. Menu row or subpage heading; pressing the row chooses the recent activity window for quiet workspaces."
+    },
+    "home.displayMenu.workspacesThatNeedYouAreWorkingOrSending": {
+      "text": "Workspaces that need you, are working or sending, snoozed or pinned always show.",
+      "context": "Home and sidebar list, Display menu. Help below the Active choices; explains which workspace states always stay visible despite the activity window."
+    },
+    "home.displayMenu.all": {
+      "text": "All",
+      "context": "Home and sidebar list, Display menu. Filter value indicating that all projects, hosts or labels are included."
+    },
+    "home.displayMenu.background": {
+      "text": "Background",
+      "context": "Home and sidebar list, Display menu. Menu toggle label; pressing shows or hides background workspaces."
+    },
+    "home.displayMenu.shown": {
+      "text": "Shown",
+      "context": "Home and sidebar list, Display menu. Value of Background when background workspaces are visible."
+    },
+    "home.displayMenu.hidden": {
+      "text": "Hidden",
+      "context": "Home and sidebar list, Display menu. Value of Background when background workspaces are hidden."
+    },
+    "home.displayMenu.displayGroupingSort": {
+      "text": "Display: grouping {{grouping}}, sort {{sort}}{{filterStatus}}{{rankingStatus}}",
+      "context": "Home and sidebar list, Display menu. Accessible name of the Display button; announces current grouping, sort and filter/ranker states. Pressing opens the menu. {{grouping}} is the selected workspace grouping. {{sort}} is the selected sort order. {{filterStatus}} is the filter-status suffix, empty when unfiltered. {{rankingStatus}} is the ranking-status suffix, empty when idle."
+    },
+    "home.displayMenu.filtered": {
+      "text": ", filtered",
+      "context": "Home and sidebar list, Display menu. Suffix in the Display button’s accessible name when filters narrow the list."
+    },
+    "home.displayMenu.ranking3": {
+      "text": ", ranking",
+      "context": "Home and sidebar list, Display menu. Suffix in the Display button’s accessible name while priority ranking runs."
+    },
+    "home.displayMenu.display": {
+      "text": "Display",
+      "context": "Home and sidebar list, Display menu. Accessible name of the menu for list filters, grouping, sorting and row details."
+    },
+    "home.filterLine.filtersPaused": {
+      "text": "Filters paused",
+      "context": "Home and sidebar list, active filters line. Status line while saved filters are temporarily bypassed."
+    },
+    "home.filterLine.showingEverything": {
+      "text": "Showing everything",
+      "context": "Home and sidebar list, active filters line. Status line while temporarily showing all workspace rows."
+    },
+    "home.filterLine.showAll": {
+      "text": "Show all",
+      "context": "Home and sidebar list, active filters line. Link label; pressing removes the activity window limit."
+    },
+    "home.filterLine.showAllWorkspaces": {
+      "text": "Show all workspaces",
+      "context": "Home and sidebar list, active filters line. Accessible name of Show all; pressing removes the activity window limit."
+    },
+    "home.filterLine.filterAgain": {
+      "text": "Filter again",
+      "context": "Home and sidebar list, active filters line. Link label; pressing reapplies the saved workspace filters after a temporary peek."
+    },
+    "home.filterLine.showEverythingHere": {
+      "text": "{{outside}}. Show everything here",
+      "context": "Home and sidebar list, active filters line. Link accessible name for items outside the saved filters; pressing temporarily shows all workspaces on this screen. {{outside}} is the number and description of items outside the filters."
+    },
+    "home.filterLine.clear": {
+      "text": "Clear",
+      "context": "Home and sidebar list, active filters line. Link label; pressing clears workspace filters."
+    },
+    "home.filterLine.clearFilters": {
+      "text": "Clear filters",
+      "context": "Home and sidebar list, active filters line. Accessible name of Clear; pressing clears workspace filters."
+    },
+    "home.statusStrip.needsYou": {
+      "text": "Needs you",
+      "context": "Home status strip above the workspace list. Filter button label for workspaces awaiting the developer’s decision or action. Pressing shows only this group; pressing again restores all groups."
+    },
+    "home.statusStrip.updates": {
+      "text": "Updates",
+      "context": "Home status strip above the workspace list. Filter button label for workspaces with unread agent updates. Pressing shows only this group; pressing again restores all groups."
+    },
+    "home.statusStrip.sending": {
+      "text": "Sending",
+      "context": "Home status strip above the workspace list. Filter button label for workspaces with repairs or messages on their way to agents. Pressing shows only this group; pressing again restores all groups."
+    },
+    "home.statusStrip.working": {
+      "text": "Working",
+      "context": "Home status strip above the workspace list. Filter button label for workspaces whose agents are running. Pressing shows only this group; pressing again restores all groups."
+    },
+    "home.statusStrip.waiting": {
+      "text": "Waiting",
+      "context": "Home status strip above the workspace list. Filter button label for workspaces waiting on someone else or on provider quota. Pressing shows only this group; pressing again restores all groups."
+    },
+    "home.statusStrip.quiet": {
+      "text": "Quiet",
+      "context": "Home status strip above the workspace list. Filter button label for workspaces with no current activity. Pressing shows only this group; pressing again restores all groups."
+    },
+    "home.statusStrip.showingOnlyThesePressToShowAll": {
+      "text": ". Showing only these; press to show all",
+      "context": "Home status strip. Accessible suffix on the selected status filter, after its label and count. Pressing the button removes this filter and shows all groups. Keep the leading punctuation and space."
+    },
+    "home.statusStrip.showOnlyThese": {
+      "text": ". Show only these",
+      "context": "Home status strip. Accessible suffix on an unselected status filter, after its label and count. Pressing the button shows only this group. Keep the leading punctuation and space."
+    },
+    "home.statusStrip.later": {
+      "text": "Later",
+      "context": "Home status strip above the workspace list. Filter button label for workspaces snoozed until a chosen return time. Pressing shows only this group; pressing again restores all groups."
+    },
+    "home.statusStrip.toArchive": {
+      "text": "to archive",
+      "context": "Home status strip above the workspace list. Filter button label for workspaces finished and ready to archive. Pressing shows only this group; pressing again restores all groups."
+    },
+    "home.statusStrip.status": {
+      "text": "Status",
+      "context": "Home status strip above the workspace list. Accessible name of the toolbar containing status filter buttons."
+    },
+    "home.badgeLabels.needsYou": {
+      "text": "Needs you",
+      "context": "Sidebar workspace list, status badge toolbar. Filter button label for workspaces awaiting the developer’s decision or action. Pressing shows only this group; pressing again restores all groups."
+    },
+    "home.badgeLabels.updates": {
+      "text": "Updates",
+      "context": "Sidebar workspace list, status badge toolbar. Filter button label for workspaces with unread agent updates. Pressing shows only this group; pressing again restores all groups."
+    },
+    "home.badgeLabels.older": {
+      "text": "Older",
+      "context": "Sidebar workspace list, status badge toolbar. Filter button label for workspaces with older agent updates. Pressing shows only this group; pressing again restores all groups."
+    },
+    "home.badgeLabels.sending": {
+      "text": "Sending",
+      "context": "Sidebar workspace list, status badge toolbar. Filter button label for workspaces with repairs or messages on their way to agents. Pressing shows only this group; pressing again restores all groups."
+    },
+    "home.badgeLabels.working": {
+      "text": "Working",
+      "context": "Sidebar workspace list, status badge toolbar. Filter button label for workspaces whose agents are running. Pressing shows only this group; pressing again restores all groups."
+    },
+    "home.badgeLabels.waiting": {
+      "text": "Waiting",
+      "context": "Sidebar workspace list, status badge toolbar. Filter button label for workspaces waiting on someone else or on provider quota. Pressing shows only this group; pressing again restores all groups."
+    },
+    "home.badgeLabels.later": {
+      "text": "Later",
+      "context": "Sidebar workspace list, status badge toolbar. Filter button label for workspaces snoozed until a chosen return time. Pressing shows only this group; pressing again restores all groups."
+    },
+    "home.badgeLabels.quiet": {
+      "text": "Quiet",
+      "context": "Sidebar workspace list, status badge toolbar. Filter button label for workspaces with no current activity. Pressing shows only this group; pressing again restores all groups."
+    },
+    "home.statusBadges.showingOnlyThesePressToShowAll": {
+      "text": ". Showing only these; press to show all",
+      "context": "Sidebar list, status filter badges. Accessible status-filter suffix when selected; pressing again removes this status filter. Keep the leading punctuation and space."
+    },
+    "home.statusBadges.showOnlyThese": {
+      "text": ". Show only these",
+      "context": "Sidebar list, status filter badges. Accessible status-filter suffix when unselected; pressing filters to this status. Keep the leading punctuation and space."
+    },
+    "home.statusBadges.filterByStatus": {
+      "text": "Filter by status",
+      "context": "Sidebar list, status filter badges. Accessible name of the badge toolbar; each badge filters the list to that status."
+    },
+    "home.usageMeters.showDetail": {
+      "text": "{{meter}}. {{accounts}}show detail",
+      "context": "Home header, provider usage meters. Provider usage meter accessible name; pressing opens that provider’s usage detail. {{meter}} is the provider usage summary. {{accounts}} is the account-count prefix, empty for one account."
+    },
+    "home.usageMeters.accounts": {
+      "text": "{{accountCount}} accounts; ",
+      "context": "Home header, provider usage meters. Account count prefix in the usage meter’s accessible name; keep its trailing separator. {{accountCount}} is the number of provider accounts."
+    },
+    "home.usageMeters.accounts2": {
+      "text": " · {{accountCount}} accounts",
+      "context": "Home header, provider usage meters. Account count appended beside a provider usage meter; keep the leading separator. {{accountCount}} is the number of provider accounts."
+    },
+    "home.usageMeters.default": {
+      "text": " (default)",
+      "context": "Home header, provider usage meters. Marker after the default provider account name in its usage detail; keep the leading space."
+    },
+    "home.ownUsage.openFollowUpSUsage": {
+      "text": "{{text}}. Open Follow-up's usage",
+      "context": "Home header, Follow-up usage meter. Accessible name of the Follow-up usage meter; pressing opens Follow-up’s usage page. {{text}} is the usage or return-time description."
+    },
+    "home.vmMeter.openFollowUpActivity": {
+      "text": "{{label}}. Open Follow-up activity",
+      "context": "Home header, machine resource meter. Accessible name of the machine resource meter; pressing opens Follow-up activity. {{label}} is the item’s visible label."
+    },
+    "home.askRow.askTheAssistant": {
+      "text": "Ask the Assistant: {{ask}}",
+      "context": "Home search, Ask the Assistant result. Accessible name of the search result that sends the typed ask to the Assistant; pressing sends the ask. {{ask}} is the question or request text."
+    },
+    "home.askRow.sendsThisToTheAssistantWhichPassesIt": {
+      "text": "Sends this to the Assistant, which passes it to the agent that owns it",
+      "context": "Home search, Ask the Assistant result. Accessibility hint describing the control’s result."
+    },
+    "home.askRow.askTheAssistant2": {
+      "text": "Ask the Assistant:",
+      "context": "Home search, Ask the Assistant result. Prefix before the typed query in the search result that sends it to the Assistant."
+    },
+    "home.askRow.sendingToTheAssistant": {
+      "text": "Sending to the Assistant",
+      "context": "Home search, Ask the Assistant result. Spinner accessible name while the search ask is being sent."
+    },
+    "home.homeList.nothingFollowedYet": {
+      "text": "Nothing followed yet",
+      "context": "Home workspace list. Empty-state heading before any workspaces are followed."
+    },
+    "home.homeList.workspacesShowUpHereOnceTheirAgentsWork": {
+      "text": "Workspaces show up here once their agents work. Start one with {{dispatch}}, from an issue, a PR or your words.",
+      "context": "Home workspace list. Empty-state explanation below Nothing followed yet, directing the developer to Dispatch to start work. {{dispatch}} is the Dispatch screen name."
+    },
+    "home.homeList.readAllUpdates": {
+      "text": "Read all {{count}} updates",
+      "context": "Home workspace list. Read all button accessible name; pressing marks all these agent updates read. {{count}} is the number of items."
+    },
+    "home.homeList.readAll": {
+      "text": "Read all",
+      "context": "Home workspace list. Button label; pressing marks every displayed update read."
+    },
+    "home.homeList.collapse": {
+      "text": "Collapse",
+      "context": "Home workspace list. Accessible action word on an expanded group; pressing hides its rows."
+    },
+    "home.homeList.showThem": {
+      "text": "Show them",
+      "context": "Home workspace list. Accessible action word on a collapsed repairs backlog; pressing reveals its workspaces."
+    },
+    "home.homeList.expand": {
+      "text": "Expand",
+      "context": "Home workspace list. Accessible action word on a collapsed group; pressing reveals its rows."
+    },
+    "home.homeList.archivable": {
+      "text": "· {{count}} ready to archive",
+      "context": "Home list, project group header. Count of finished workspaces that can be archived. {{count}} is the number of workspaces; keep the leading separator."
+    },
+    "home.homeList.moreUpdates": {
+      "text": "{{count}} more",
+      "context": "Home list, unread updates overflow button. Pressing shows another page of updates. {{count}} is the number of updates still hidden."
+    },
+    "home.homeList.moreWorkspaces": {
+      "text": "Show {{shown}} more of {{count}}",
+      "context": "Home list, quiet project group overflow button. Pressing shows the next page. {{shown}} is the next page size; {{count}} is the number of workspaces still hidden."
+    },
+    "home.groupHeader.collapse": {
+      "text": "Collapse",
+      "context": "Home list, collapsible status group heading. Accessible action word on an expanded group; pressing hides its rows."
+    },
+    "home.groupHeader.expand": {
+      "text": "Expand",
+      "context": "Home list, collapsible status group heading. Accessible action word on a collapsed group; pressing reveals its rows."
+    },
+    "home.overseerRow.assistantWorking": {
+      "text": "Assistant working",
+      "context": "Home list, Assistant row. Spinner accessible name when the Assistant is running."
+    },
+    "home.overseerRow.assistant": {
+      "text": "Assistant. {{unread}}{{line}}",
+      "context": "Home list, Assistant row. Accessible name of the Assistant row; pressing opens the Assistant’s daily message and conversation. {{unread}} is the unread-today prefix, empty when read. {{line}} is the message summary."
+    },
+    "home.overseerRow.unreadToday": {
+      "text": "Unread today. ",
+      "context": "Home list, Assistant row. Prefix in the Assistant row’s accessible name when today’s message has not been read; keep the trailing space."
+    },
+    "home.overseerRow.assistant2": {
+      "text": "Assistant",
+      "context": "Home list, Assistant row. Display name of Follow-up’s coordinating agent."
+    },
+    "home.quickActionsHint.longPressForQuickActions": {
+      "text": "Long-press for quick actions",
+      "context": "Home workspace row. Workspace row accessibility hint on phones; a long press opens the row’s quick action menu."
+    },
+    "home.quickActionsHint.quickActionsShiftF10": {
+      "text": "Quick actions: Shift+F10",
+      "context": "Home workspace row. Workspace row accessibility hint on desktop; Shift+F10 opens the row’s quick action menu."
+    },
+    "home.formatWakeTime.until": {
+      "text": "Until {{text}}",
+      "context": "Home list, snoozed workspace return time. Return-time label for a snoozed workspace, used when the time includes a weekday. {{text}} is the usage or return-time description."
+    },
+    "home.readPill.read": {
+      "text": "Read",
+      "context": "Home list, update row. Button label; pressing marks this update read."
+    },
+    "home.row.sources": {
+      "text": "Sources",
+      "context": "Home workspace row. Name of the priority source for a workspace’s Compass note."
+    },
+    "home.row.important": {
+      "text": "Important",
+      "context": "Home workspace row. Importance marker spoken with the workspace row’s accessible name."
+    },
+    "home.row.laterUntil": {
+      "text": "Later until {{wake}}",
+      "context": "Home workspace row. Snooze return time spoken with the workspace row’s accessible name. {{wake}} is the time the snoozed row returns."
+    },
+    "home.row.justNow": {
+      "text": "just now",
+      "context": "Home workspace row. Waiting age spoken for an event that just happened."
+    },
+    "home.row.waiting": {
+      "text": "waiting {{waited}}",
+      "context": "Home workspace row. Elapsed waiting duration spoken with a snoozed workspace’s accessible name. {{waited}} is the elapsed waiting time."
+    },
+    "home.row.working": {
+      "text": "Working",
+      "context": "Home workspace row. Status label or spinner accessible name indicating an agent is working."
+    },
+    "home.row.markRead": {
+      "text": "Mark read: {{titleText}}",
+      "context": "Home workspace row. Accessible name of an update’s Read control; pressing marks this agent update read. {{titleText}} is the workspace title including its agent name when shown."
+    },
+    "home.runningMark.working": {
+      "text": "Working",
+      "context": "Home workspace row, working indicator. Status label or spinner accessible name indicating an agent is working."
+    },
+    "home.sectionHeader.collapse": {
+      "text": "Collapse",
+      "context": "Home list, project section heading. Accessible action word on an expanded group; pressing hides its rows."
+    },
+    "home.sectionHeader.expand": {
+      "text": "Expand",
+      "context": "Home list, project section heading. Accessible action word on a collapsed group; pressing reveals its rows."
+    },
+    "home.holdLine.why": {
+      "text": "Why →",
+      "context": "Home workspace row, paused work explanation. Link label; pressing opens the explanation of why work is paused."
+    },
+    "home.sendNowButton.sendNow": {
+      "text": "Send now",
+      "context": "Home workspace row, Send now control. Button label; pressing sends queued workspace repairs to its agent now."
+    },
+    "home.sendNowButton.sendToNow": {
+      "text": "Send {{repairs}} to {{workspaceTitle}} now",
+      "context": "Home workspace row, Send now control. Send now button accessible name; pressing sends the named repairs to this workspace’s main agent. {{repairs}} is the queued repairs being sent. {{workspaceTitle}} is the selected workspace title."
+    },
+    "home.optionRow.yourAnswer": {
+      "text": "Your answer",
+      "context": "Brief card, decision option row. Label for the developer’s chosen or typed answer to a question."
+    },
+    "home.optionRow.sendWithNote": {
+      "text": "Send {{letter}} with note",
+      "context": "Brief card, decision option row. Badge on an option row when tapping will send that option with an attached note. {{letter}} is the option letter, such as A."
+    },
+    "home.optionRow.sendWithYourNote": {
+      "text": "Send {{letter}} with your note: {{option}}{{recommendation}}",
+      "context": "Brief card, decision option row. Option button accessible name when a note is attached; pressing sends this letter and note to the agent. {{letter}} is the option letter, such as A. {{option}} is the agent’s option label. {{recommendation}} is the recommended marker, empty for other options."
+    },
+    "home.optionRow.recommended": {
+      "text": " (recommended)",
+      "context": "Brief card, decision option row. Marker appended to the recommended option’s accessible name; keep the leading space."
+    },
+    "home.optionRow.writeYourOwnAnswer": {
+      "text": ", write your own answer",
+      "context": "Brief card, decision option row. Accessible instruction appended to the free-text option; pressing opens a field for a custom answer."
+    },
+    "home.optionRow.yourAnswer2": {
+      "text": " (your answer)",
+      "context": "Brief card, decision option row. Marker appended to the selected option on a past answered card; keep the leading space."
+    },
+    "home.optionRow.answer": {
+      "text": "Answer {{letter}}: {{option}}{{recommendation}}",
+      "context": "Brief card, decision option row. Option button accessible name; pressing sends this letter to answer the agent’s question. {{letter}} is the option letter, such as A. {{option}} is the agent’s option label. {{recommendation}} is the recommended marker, empty for other options."
+    },
+    "home.optionRow.sending": {
+      "text": "Sending…",
+      "context": "Brief card, decision option row. Progress label while the answer or reply is being delivered to the agent."
+    },
+    "home.optionRow.tapAgainToClear": {
+      "text": "Tap again to clear",
+      "context": "Brief card, decision option row. Hint on a selected option; pressing it again clears the selection."
+    },
+    "home.optionRow.whatMeans": {
+      "text": "{{action}} what {{letter}} means",
+      "context": "Brief card, decision option row. Disclosure button accessible name; pressing toggles this option’s consequence explanation. {{action}} is the action name. {{letter}} is the option letter, such as A."
+    },
+    "home.optionRow.show": {
+      "text": "Show",
+      "context": "Brief card, decision option row. Disclosure action; pressing shows the option explanation."
+    },
+    "home.optionRow.hide": {
+      "text": "Hide",
+      "context": "Brief card, decision option row. Disclosure action; pressing hides the expanded explanation."
+    },
+    "home.briefBody.sAnswer": {
+      "text": "{{agentName}}'s answer",
+      "context": "Brief card, decisions and supporting details. Caption above the answering agent’s previously submitted choice. {{agentName}} is the agent’s display name or fallback name."
+    },
+    "home.briefBody.anAgent": {
+      "text": "An agent",
+      "context": "Brief card, decisions and supporting details. Fallback display name when another agent answered and its title is unavailable."
+    },
+    "home.briefBody.yourAnswer": {
+      "text": "Your answer",
+      "context": "Brief card, decisions and supporting details. Label for the developer’s chosen or typed answer to a question."
+    },
+    "home.briefBody.yourAnswerRequired": {
+      "text": "Your answer{{question}}, required",
+      "context": "Brief card, decisions and supporting details. Required answer field accessible name, optionally naming the question number. {{question}} is the optional numbered-question suffix."
+    },
+    "home.briefBody.toQuestion": {
+      "text": " to question {{number}}",
+      "context": "Brief card, decisions and supporting details. Question-number suffix in the required answer field’s accessible name; keep the leading space. {{number}} is the one-based question or card number."
+    },
+    "home.briefBody.yourAnswerRequired2": {
+      "text": "Your answer (required)",
+      "context": "Brief card, decisions and supporting details. Placeholder in the required free-text answer field."
+    },
+    "home.briefBody.sending": {
+      "text": "Sending…",
+      "context": "Brief card, decisions and supporting details. Progress label while the answer or reply is being delivered to the agent."
+    },
+    "home.briefBody.sendAnswer": {
+      "text": "Send answer",
+      "context": "Brief card, decisions and supporting details. Button label; pressing sends the typed answer to the agent."
+    },
+    "home.briefBody.note": {
+      "text": "Note",
+      "context": "Brief card, decisions and supporting details. Field caption for an optional note sent with an option choice."
+    },
+    "home.briefBody.noteForTheAgentOptional": {
+      "text": "Note for the agent{{decision}}, optional",
+      "context": "Brief card, decisions and supporting details. Optional note field accessible name, optionally naming the decision number. {{decision}} is the optional numbered-decision suffix."
+    },
+    "home.briefBody.onDecision": {
+      "text": " on decision {{number}}",
+      "context": "Brief card, decisions and supporting details. Decision-number suffix in the optional note or Remove note control’s accessible name; keep the leading space. {{number}} is the one-based question or card number."
+    },
+    "home.briefBody.sentWithYourPickForThisDecision": {
+      "text": "Sent with your pick for this decision",
+      "context": "Brief card, decisions and supporting details. Optional note field placeholder; the note accompanies the chosen decision option."
+    },
+    "home.briefBody.sentWithTheOptionYouTap": {
+      "text": "Sent with the option you tap",
+      "context": "Brief card, decisions and supporting details. Optional note field placeholder; tapping an option sends the note with it."
+    },
+    "home.briefBody.removeNote": {
+      "text": "Remove note",
+      "context": "Brief card, decisions and supporting details. Button label; pressing removes the optional decision note."
+    },
+    "home.briefBody.removeTheNote": {
+      "text": "Remove the note{{decision}}",
+      "context": "Brief card, decisions and supporting details. Remove note accessible name; pressing removes this decision’s optional note. {{decision}} is the optional numbered-decision suffix."
+    },
+    "home.briefBody.addNote": {
+      "text": "Add note",
+      "context": "Brief card, decisions and supporting details. Button label; pressing opens an optional note field sent with the decision or Done."
+    },
+    "home.briefBody.addNoteToDecision": {
+      "text": "Add note to decision {{number}}",
+      "context": "Brief card, decisions and supporting details. Add note accessible name; pressing opens the numbered decision’s note field. {{number}} is the one-based question or card number."
+    },
+    "home.briefBody.note2": {
+      "text": "Note: {{words}}",
+      "context": "Brief card, decisions and supporting details. Caption before the note attached to a past answer. {{words}} is the developer’s note."
+    },
+    "home.briefBody.skipped": {
+      "text": "Skipped",
+      "context": "Brief card, decisions and supporting details. Status label on a decision the developer skipped."
+    },
+    "home.briefBody.replyBelow": {
+      "text": "Reply below.",
+      "context": "Brief card, decisions and supporting details. Instruction to reply in the field below the card."
+    },
+    "home.briefBody.replyInTheComposer": {
+      "text": "Reply in the composer.",
+      "context": "Brief card, decisions and supporting details. Instruction to reply in the chat composer."
+    },
+    "home.briefBody.hideDetails": {
+      "text": "Hide details",
+      "context": "Brief card, decisions and supporting details. Disclosure button label; pressing closes the card’s extra details."
+    },
+    "home.briefBody.showDetails": {
+      "text": "Show details",
+      "context": "Brief card, decisions and supporting details. Disclosure button label; pressing opens the card’s extra details."
+    },
+    "home.briefBody.details": {
+      "text": "Details",
+      "context": "Brief card, decisions and supporting details. Menu row or subpage heading; pressing the row chooses the extra facts each workspace row shows."
+    },
+    "home.briefBody.showMore": {
+      "text": "Show more",
+      "context": "Brief card, decisions and supporting details. Disclosure button label; pressing expands truncated card content."
+    },
+    "home.briefBody.showLess": {
+      "text": "Show less",
+      "context": "Brief card, decisions and supporting details. Disclosure button label; pressing collapses expanded card content."
+    },
+    "home.sendBar.sending": {
+      "text": "Sending…",
+      "context": "Brief card, send multiple answers bar. Progress label while the answer or reply is being delivered to the agent."
+    },
+    "home.sendBar.pickYourAnswersThenSendThemInOne": {
+      "text": "Pick your answers, then send them in one message.",
+      "context": "Brief card, send multiple answers bar. Instruction above the multi-decision send bar."
+    },
+    "home.sendBar.noted_one": {
+      "text": "{{count}} with a note",
+      "context": "Brief card, multiple-answer send bar. Summary of selected answers with attached notes. {{count}} is the number of noted answers, one here."
+    },
+    "home.sendBar.noted_other": {
+      "text": "{{count}} with notes",
+      "context": "Brief card, multiple-answer send bar. Summary of selected answers with attached notes. {{count}} is the number of noted answers."
+    },
+    "home.sendBar.failed": {
+      "text": "Couldn't send: {{error}} Your picks are kept; try again.",
+      "context": "Brief card, multiple-answer send bar. Error after a failed send; the selected options are preserved. {{error}} is the delivery failure detail."
+    },
+    "home.past.doneSendingUndoAvailable": {
+      "text": "Done, sending (undo available): {{ask}}",
+      "context": "Brief card, previously answered question. Accessible status of a card marked Done while its undo window or delivery is pending. {{ask}} is the question or request text."
+    },
+    "home.past.answerNotDelivered": {
+      "text": "Answer not delivered: {{ask}}",
+      "context": "Brief card, previously answered question. Accessible error status of a card whose answer has not reached the agent. {{ask}} is the question or request text."
+    },
+    "home.past.answeredSendingToTheAgent": {
+      "text": "Answered, sending to the agent: {{ask}}",
+      "context": "Brief card, previously answered question. Accessible status while an answer is being delivered to the agent. {{ask}} is the question or request text."
+    },
+    "home.past.answered": {
+      "text": "Answered {{time}}",
+      "context": "Brief card, previously answered question. Time caption for an answered card. {{time}} is a formatted clock time."
+    },
+    "home.past.yourAnswerIsKept": {
+      "text": "{{detail}} Your answer is kept.",
+      "context": "Brief card, previously answered question. Delivery failure explanation reassuring that the draft answer remains available for Retry. {{detail}} is the delivery failure reason."
+    },
+    "home.past.sending": {
+      "text": "Sending…",
+      "context": "Brief card, previously answered question. Progress label while the answer or reply is being delivered to the agent."
+    },
+    "home.past.retry": {
+      "text": "Retry",
+      "context": "Previously answered brief card. Retry button label; pressing resends the same saved answer to the agent."
+    },
+    "home.past.tryNow": {
+      "text": "Try now",
+      "context": "Brief card, previously answered question. Button label; pressing retries delivering the queued answer immediately."
+    },
+    "home.past.sendsTheSameAnswerAgain": {
+      "text": "Sends the same answer again",
+      "context": "Brief card, previously answered question. Accessibility hint on Retry; it resends the existing answer."
+    },
+    "home.past.triesSendingItNow": {
+      "text": "Tries sending it now",
+      "context": "Brief card, previously answered question. Accessibility hint on Try now; it retries the queued answer immediately."
+    },
+    "home.past.showFullAsk": {
+      "text": "Show full ask",
+      "context": "Brief card, previously answered question. Disclosure button label; pressing opens the original agent ask."
+    },
+    "home.past.showFullQuestion": {
+      "text": "Show full question",
+      "context": "Brief card, previously answered question. Disclosure button label; pressing opens the complete original question."
+    },
+    "home.past.showOriginal": {
+      "text": "Show original",
+      "context": "Brief card, previously answered question. Disclosure button label; pressing opens the original brief."
+    },
+    "home.past.answered2": {
+      "text": "Answered: {{ask}}",
+      "context": "Brief card, previously answered question. Accessible name of a previously answered question and its original ask. {{ask}} is the question or request text."
+    },
+    "home.past.skipped": {
+      "text": "Skipped",
+      "context": "Brief card, previously answered question. Status label on a decision the developer skipped."
+    },
+    "home.briefCardBody.answer": {
+      "text": "Answer",
+      "context": "Brief card in chat or Home detail pane. Toast action subject for sending a previously chosen answer again."
+    },
+    "home.briefCardBody.yourAnswerWasnTSentAgain": {
+      "text": "Your answer wasn't sent again",
+      "context": "Brief card in chat or Home detail pane. Error toast when resending a past answer fails."
+    },
+    "home.briefCardBody.removeTheAgentSAsk": {
+      "text": "Remove the agent's ask",
+      "context": "Brief card in chat or Home detail pane. Dismiss button accessible name; pressing removes this ask without messaging the agent."
+    },
+    "home.briefCardBody.yourAnswerWasnTSent": {
+      "text": "Your answer wasn't sent",
+      "context": "Brief card in chat or Home detail pane. Error toast when sending an answer fails."
+    },
+    "home.briefCardBody.brief": {
+      "text": "Brief",
+      "context": "Brief card in chat or Home detail pane. Action subject used by delivery error toasts when sending an answer from this brief."
+    },
+    "home.briefCardBody.tellingTheAgentItSDone": {
+      "text": "Telling the agent it's done",
+      "context": "Brief card in chat or Home detail pane. Pending toast during Done’s undo window, before the completion is sent to the agent."
+    },
+    "home.briefCardBody.done": {
+      "text": "Done",
+      "context": "Brief card in chat or Home detail pane. Done button label and its toast action subject; pressing reports that the developer completed the requested task, after a six-second Undo window."
+    },
+    "home.briefCardBody.markedDoneTheAgentHasIt": {
+      "text": "Marked done. The agent has it.",
+      "context": "Brief card in chat or Home detail pane. Success toast after Done reaches the agent."
+    },
+    "home.briefCardBody.doneNotSent": {
+      "text": "Done not sent",
+      "context": "Brief card in chat or Home detail pane. Error toast when Done cannot be delivered."
+    },
+    "home.briefCardBody.retryDidnTStart": {
+      "text": "Retry didn't start",
+      "context": "Brief card in chat or Home detail pane. Error toast when the card’s retry action cannot start."
+    },
+    "home.briefCardBody.needsYou": {
+      "text": "Needs you: ",
+      "context": "Brief card in chat or Home detail pane. Accessible prefix before an actionable agent ask; keep its trailing space."
+    },
+    "home.briefCardBody.needsYou2": {
+      "text": "Needs you",
+      "context": "Brief card in chat or Home detail pane. Status heading or badge for work awaiting the developer’s action."
+    },
+    "home.briefCardBody.later": {
+      "text": "Later",
+      "context": "Brief card in chat or Home detail pane. Status label for snoozed work, which returns at its chosen time."
+    },
+    "home.briefCardBody.youReplied": {
+      "text": "You replied",
+      "context": "Brief card in chat or Home detail pane. Optimistic outcome label on the past card while the developer’s reply is being delivered."
+    },
+    "home.briefCardBody.replyNotSent": {
+      "text": "Reply not sent",
+      "context": "Brief card in chat or Home detail pane. Error toast when the card reply fails to send."
+    },
+    "home.briefCardBody.addNote": {
+      "text": "Add note",
+      "context": "Brief card in chat or Home detail pane. Button label; pressing opens an optional note field sent with the decision or Done."
+    },
+    "home.briefCardBody.addANoteSentWithDone": {
+      "text": "Add a note, sent with Done",
+      "context": "Brief card in chat or Home detail pane. Accessible name of Add note; pressing opens a note sent with Done."
+    },
+    "home.briefCardBody.replyInstead": {
+      "text": "Reply instead",
+      "context": "Brief card in chat or Home detail pane. Button label; pressing opens a reply field in place of marking Done."
+    },
+    "home.briefCardBody.writeAReplyInsteadOfDone": {
+      "text": "Write a reply instead of Done",
+      "context": "Brief card in chat or Home detail pane. Accessible name of Reply instead; pressing opens the reply field."
+    },
+    "home.briefCardBody.reply": {
+      "text": "Reply",
+      "context": "Brief card in chat or Home detail pane. Button label; pressing opens the card’s reply field."
+    },
+    "home.briefCardBody.replyToThisCard": {
+      "text": "Reply to this card",
+      "context": "Brief card in chat or Home detail pane. Accessible name of Reply; pressing opens the reply field for this card."
+    },
+    "home.briefCardBody.yourReplyToThisCard": {
+      "text": "Your reply to this card",
+      "context": "Brief card in chat or Home detail pane. Accessible name of the card’s reply field."
+    },
+    "home.briefCardBody.yourReply": {
+      "text": "Your reply",
+      "context": "Brief card in chat or Home detail pane. Placeholder in the card’s reply field."
+    },
+    "home.briefCardBody.sending": {
+      "text": "Sending…",
+      "context": "Brief card in chat or Home detail pane. Progress label while the answer or reply is being delivered to the agent."
+    },
+    "home.briefCardBody.sendReply": {
+      "text": "Send reply",
+      "context": "Brief card in chat or Home detail pane. Button label; pressing sends the typed reply to the agent."
+    },
+    "home.briefCardBody.cancel": {
+      "text": "Cancel",
+      "context": "Brief card in chat or Home detail pane. Button label; pressing closes the reply field without sending."
+    },
+    "home.briefCardBody.closeTheReplyWithoutSending": {
+      "text": "Close the reply without sending",
+      "context": "Brief card in chat or Home detail pane. Accessibility hint on Cancel; the reply is not sent."
+    },
+    "home.briefCardBody.alsoFromTheAgent": {
+      "text": "Also, from the agent:",
+      "context": "Brief card in chat or Home detail pane. Heading above extra information the agent attached to the brief."
+    },
+    "home.briefCardBody.pickedCount": {
+      "text": "· {{picked}} of {{total}} picked",
+      "context": "Brief card, heading for multiple decisions. Counts decisions selected so far. {{picked}} is the number selected; {{total}} is the number of decisions. Keep the leading separator."
+    },
+    "home.moveHints.tellsTheAgentYouDidThisUndoFor": {
+      "text": "Tells the agent you did this. Undo for 6 seconds.",
+      "context": "Brief card, Done button. Accessibility hint on Done; pressing reports the requested task complete after a six-second Undo window."
+    },
+    "home.lineActions.startedForUndoIsOnHome": {
+      "text": "{{action}} started for {{source}}. Undo is on Home.",
+      "context": "Home brief, changed issue action buttons. Success toast after a Dispatch action starts work for a changed issue; Undo is available on Home. {{action}} is the action name. {{source}} is the issue or link on which work starts."
+    },
+    "home.lineActions.moreWaysToStartIn": {
+      "text": "More ways to start {{source}} in {{dispatch}}",
+      "context": "Home brief, changed issue action buttons. Ellipsis button accessible name; pressing opens Dispatch on this issue to choose another start action. {{source}} is the issue or link on which work starts. {{dispatch}} is the Dispatch screen name."
+    },
+    "home.line.open": {
+      "text": "Open {{title}}",
+      "context": "Home brief, changed issue row. Workspace link accessible name; pressing opens the workspace linked to this changed issue. {{title}} is the workspace, issue or meeting title."
+    },
+    "home.sinceBlock.yourLinearQueue": {
+      "text": "Your Linear queue",
+      "context": "Home brief, changes since the last read. Section heading or navigation button; the button opens all assigned Linear issues."
+    },
+    "home.sinceBlock.openYourLinearQueue": {
+      "text": "Open your Linear queue: {{link}}",
+      "context": "Home brief, changes since the last read. Link accessible name; pressing opens the full Linear queue with the visible link’s summary. {{link}} is the queue link’s visible text."
+    },
+    "home.sinceBlock.moreChanges": {
+      "text": "{{count}} more changed. The queue's Changed filter has them.",
+      "context": "Home brief, below the changed issues. Reports additional changes not listed in the brief. {{count}} is the number of additional changed issues; Changed names a filter in Your Linear queue."
+    },
+    "home.sinceBlock.stale": {
+      "text": "The last sweep didn't finish, so this is {{time}}'s queue.",
+      "context": "Home brief, changes since the last read. Warning that the saved queue is older because the latest refresh failed. {{time}} is the last successful sweep’s clock time."
+    },
+    "home.sinceBlock.readFailed": {
+      "text": "Couldn't read it: {{error}}",
+      "context": "Home brief, Linear queue section. Error shown when the queue cannot be loaded. {{error}} is the failure detail."
+    },
+    "home.queueFilters.all": {
+      "text": "All",
+      "context": "Your Linear queue screen, filter tabs. Value indicating no filter, or queue tab showing every issue; selecting the tab clears the queue filter."
+    },
+    "home.queueFilters.noWorkspace": {
+      "text": "No workspace",
+      "context": "Your Linear queue screen, filter tabs. Queue filter tab; pressing shows assigned issues without a workspace."
+    },
+    "home.queueFilters.changed": {
+      "text": "Changed",
+      "context": "Your Linear queue screen, filter tabs. Queue filter tab; pressing shows issues changed since the brief was read."
+    },
+    "home.queueRow.in": {
+      "text": ". In {{title}}",
+      "context": "Your Linear queue screen, issue row. Workspace attribution suffix in the issue row’s accessible description. {{title}} is the workspace, issue or meeting title."
+    },
+    "home.queueRow.noWorkspace": {
+      "text": ". No workspace",
+      "context": "Your Linear queue screen, issue row. Accessible issue row suffix when no workspace is linked to this issue."
+    },
+    "home.queueRow.opens": {
+      "text": "Opens {{title}}",
+      "context": "Your Linear queue screen, issue row. Accessibility hint on a phone issue row; pressing opens its linked workspace. {{title}} is the workspace, issue or meeting title."
+    },
+    "home.queueRow.opensOnThisIssue": {
+      "text": "Opens {{dispatch}} on this issue",
+      "context": "Your Linear queue screen, issue row. Accessibility hint on a phone issue row without a workspace; pressing opens Dispatch on the issue. {{dispatch}} is the Dispatch screen name."
+    },
+    "home.queueRow.open": {
+      "text": "Open {{title}}",
+      "context": "Your Linear queue screen, issue row. Workspace button accessible name; pressing opens this issue’s linked workspace. {{title}} is the workspace, issue or meeting title."
+    },
+    "home.queueRow.startIn": {
+      "text": "Start {{key}} in {{dispatch}}",
+      "context": "Your Linear queue screen, issue row. Start button accessible name; pressing opens Dispatch on this issue. {{key}} is the issue identifier. {{dispatch}} is the Dispatch screen name."
+    },
+    "home.queueRow.start": {
+      "text": "Start…",
+      "context": "Your Linear queue screen, issue row. Button label; pressing opens Dispatch on this issue to start work."
+    },
+    "home.queueScreen.theSweepFailed": {
+      "text": "The sweep failed.",
+      "context": "Your Linear queue screen. Fallback error toast when refreshing the queue fails."
+    },
+    "home.queueScreen.swept": {
+      "text": "Swept {{time}}{{partial}}",
+      "context": "Your Linear queue screen. Snapshot caption naming the last queue refresh time and whether it was partial. {{time}} is a formatted clock time. {{partial}} is a suffix when the read is incomplete."
+    },
+    "home.queueScreen.partial": {
+      "text": " · partial",
+      "context": "Your Linear queue screen. Suffix after the sweep time when the queue read was incomplete; keep the leading separator."
+    },
+    "home.queueScreen.notSweptYet": {
+      "text": "Not swept yet",
+      "context": "Your Linear queue screen. Snapshot caption before any Linear queue sweep has completed."
+    },
+    "home.queueScreen.brief": {
+      "text": "Brief",
+      "context": "Your Linear queue screen. Brief navigation button or action subject in a delivery error toast."
+    },
+    "home.queueScreen.yourLinearQueue": {
+      "text": "Your Linear queue",
+      "context": "Your Linear queue screen. Section heading or navigation button; the button opens all assigned Linear issues."
+    },
+    "home.queueScreen.sweeping": {
+      "text": "Sweeping…",
+      "context": "Your Linear queue screen. Disabled refresh button label while the Linear queue is being refreshed."
+    },
+    "home.queueScreen.sweepNow": {
+      "text": "Sweep now",
+      "context": "Your Linear queue screen. Button label; pressing refreshes the Linear queue now."
+    },
+    "home.queueScreen.s": {
+      "text": "{{time}}'s",
+      "context": "Your Linear queue screen. Time with possessive suffix in the stale-queue warning. {{time}} is a formatted clock time."
+    },
+    "home.queueScreen.theLast": {
+      "text": "the last",
+      "context": "Your Linear queue screen. Fallback snapshot description when its sweep time is unknown."
+    },
+    "home.queueScreen.readingTheQueue": {
+      "text": "Reading the queue…",
+      "context": "Your Linear queue screen. Loading text while the Linear queue is being read."
+    },
+    "home.queueScreen.nothingIsAssignedToYouInTheQueue": {
+      "text": "Nothing is assigned to you in the queue's states.",
+      "context": "Your Linear queue screen. Empty-state sentence when the selected Linear states have no assigned issues."
+    },
+    "home.queueScreen.nothingChangedSinceYouLastReadTheBrief": {
+      "text": "Nothing changed since you last read the brief.",
+      "context": "Your Linear queue screen. Empty-state sentence for the Changed queue filter."
+    },
+    "home.queueScreen.everyIssueInYourQueueHasAWorkspace": {
+      "text": "Every issue in your queue has a workspace.",
+      "context": "Your Linear queue screen. Empty-state sentence for the No workspace queue filter."
+    },
+    "home.queueScreen.issues_one": {
+      "text": " · {{count}} issue",
+      "context": "Your Linear queue, phone header. Count after the last sweep time. {{count}} is the number of assigned issues, one here; keep the leading separator."
+    },
+    "home.queueScreen.issues_other": {
+      "text": " · {{count}} issues",
+      "context": "Your Linear queue, phone header. Count after the last sweep time. {{count}} is the number of assigned issues; keep the leading separator."
+    },
+    "home.queueScreen.stale": {
+      "text": "The last sweep failed{{error}}. This is {{snapshot}} queue.",
+      "context": "Your Linear queue, warning under the last sweep time. Explains that the saved snapshot is shown because the latest sweep failed. {{error}} is the failure detail prefixed with a colon, or empty; {{snapshot}} is the last sweep time with its possessive ending, or the fallback words “the last”."
+    },
+    "home.nobodyRows.remove": {
+      "text": "Remove {{key}}",
+      "context": "Home brief, issues raised as needing attention. Dismiss button accessible name; pressing removes this raised Linear issue from Needs you. {{key}} is the issue identifier."
+    },
+    "home.nobodyRows.needsYou": {
+      "text": "Needs you: {{label}}",
+      "context": "Home brief, issues raised as needing attention. Accessible label identifying why a raised issue needs attention. {{label}} is the item’s visible label."
+    },
+    "home.useDailyMessage.updatedRegenerateAgainInAFewMinutes": {
+      "text": "Updated {{time}}. Regenerate again in a few minutes.",
+      "context": "Home, today’s message regeneration. Toast when regeneration is requested too soon after the previous source read; gives its time and suggests waiting. {{time}} is a formatted clock time."
+    },
+    "home.useDailyMessage.aMomentAgo": {
+      "text": "a moment ago",
+      "context": "Home, today’s message regeneration. Fallback time phrase in the regeneration throttle toast when no timestamp was returned."
+    },
+    "home.actionRow.open": {
+      "text": "Open {{title}}",
+      "context": "Today’s message, action item row. Workspace button accessible name; pressing opens the workspace already linked to this action item. {{title}} is the workspace, issue or meeting title."
+    },
+    "home.actionRow.opening": {
+      "text": "Opening…",
+      "context": "Today’s message, action item row. Progress label while Dispatch opens a workspace for an action item."
+    },
+    "home.actionRow.openAWorkspace": {
+      "text": "Open a workspace",
+      "context": "Today’s message, action item row. Button label; pressing starts a workspace for this action item using the first Dispatch action."
+    },
+    "home.actionRow.openAWorkspaceFor": {
+      "text": "Open a workspace for {{title}}",
+      "context": "Today’s message, action item row. Start button accessible name; pressing starts a workspace for this action item. {{title}} is the workspace, issue or meeting title."
+    },
+    "home.actionRow.moreWaysToStart": {
+      "text": "More ways to start {{title}}",
+      "context": "Today’s message, action item row. Ellipsis button accessible name; pressing opens Dispatch to choose how to start this action item. {{title}} is the workspace, issue or meeting title."
+    },
+    "home.readWords.updated": {
+      "text": "Updated {{time}}{{sources}}",
+      "context": "Today’s message, source and update time line. Date-line caption with the last source read time and optional source names. {{time}} is a formatted clock time. {{sources}} is the names of sources read."
+    },
+    "home.readWords.fromGitHubAndYourWorkspaces": {
+      "text": "From GitHub and your workspaces",
+      "context": "Today’s message, source and update time line. Fallback source attribution when the daily message has no source read timestamp."
+    },
+    "home.readWords.sources": {
+      "text": " · {{sources}}",
+      "context": "Today’s message, source and update time line. Optional source-name suffix after the update time; keep the leading separator. {{sources}} is the names of sources read."
+    },
+    "home.dailyMessageView.buildingTodaySMessage": {
+      "text": "Building today's message…",
+      "context": "Home, today’s message. Loading text while today’s message is being generated."
+    },
+    "home.dailyMessageView.todaySMessageComesWithTheMorningRead": {
+      "text": "Today's message comes with the morning read.",
+      "context": "Home, today’s message. Empty-state sentence before today’s message has been built."
+    },
+    "home.dailyMessageView.buildItNow": {
+      "text": "Build it now",
+      "context": "Home, today’s message. Button label; pressing generates today’s message immediately."
+    },
+    "home.dailyMessageView.updated": {
+      "text": "updated {{time}}",
+      "context": "Home, today’s message. Lowercase update-time caption beside today’s message date. {{time}} is a formatted clock time."
+    },
+    "home.dailyMessageView.fromGitHubAndYourWorkspaces": {
+      "text": "from GitHub and your workspaces",
+      "context": "Home, today’s message. Lowercase source attribution for a daily message built without connected sources."
+    },
+    "home.dailyMessageView.actionItems": {
+      "text": "Action items",
+      "context": "Home, today’s message. Collapsible section heading for items needing action; pressing toggles the section."
+    },
+    "home.dailyMessageView.yourMainTasks": {
+      "text": "Your main tasks",
+      "context": "Home, today’s message. Collapsible section heading for priority tasks; pressing toggles the section."
+    },
+    "home.dailyMessageView.sinceYesterday": {
+      "text": "Since yesterday",
+      "context": "Home, today’s message. Collapsible section heading for recent changes; pressing toggles the section."
+    },
+    "home.dailyMessageView.theDay": {
+      "text": "The day",
+      "context": "Home, today’s message. Collapsible section heading for today’s meeting timeline; pressing toggles the section."
+    },
+    "home.dailyMessageView.reading": {
+      "text": "Reading…",
+      "context": "Home, today’s message. Progress label on Regenerate while sources are being read."
+    },
+    "home.dailyMessageView.regenerate": {
+      "text": "Regenerate",
+      "context": "Home, today’s message. Button label; pressing rebuilds today’s message from current sources."
+    },
+    "home.dailyMessageView.yourLinearQueue": {
+      "text": "Your Linear queue",
+      "context": "Home, today’s message. Section heading or navigation button; the button opens all assigned Linear issues."
+    },
+    "home.dailyMessageView.everyIssueByPriority": {
+      "text": "Every issue by priority",
+      "context": "Home, today’s message. Accessibility hint on Your Linear queue; the destination lists every issue ordered by priority."
+    },
+    "home.dailyMessageView.connectASource": {
+      "text": "Connect a source",
+      "context": "Home, today’s message. Button label; pressing opens source setup with the Assistant."
+    },
+    "home.dailyMessageView.slackLinearYourCalendarAndMore": {
+      "text": "Slack, Linear, your calendar and more",
+      "context": "Home, today’s message. Accessibility hint on Connect a source naming possible integrations."
+    },
+    "home.dayCardView.openTodaySMessage": {
+      "text": "{{title}}. {{line}}. Open today's message",
+      "context": "Chat timeline, today’s message card. Chat card accessible name; pressing opens today’s message on Home and marks it read. {{title}} is the workspace, issue or meeting title. {{line}} is the message summary."
+    },
+    "home.dayLineView.todaySMeetings": {
+      "text": "Today's meetings: {{meetings}}.{{currentTime}}{{openTime}}",
+      "context": "Today’s message, meeting timeline. Accessible description of the meeting timeline, including optional current time and longest free interval. {{meetings}} is today’s meeting titles and times. {{currentTime}} is the optional current-time sentence. {{openTime}} is the optional sentence describing the longest free interval."
+    },
+    "home.dayLineView.at": {
+      "text": "{{title}} at {{time}}",
+      "context": "Today’s message, meeting timeline. One meeting’s title and start time in the accessible timeline description. {{title}} is the workspace, issue or meeting title. {{time}} is a formatted clock time."
+    },
+    "home.dayLineView.now": {
+      "text": " Now {{time}}.",
+      "context": "Today’s message, meeting timeline. Optional current-time sentence in the timeline’s accessible description; keep the leading space. {{time}} is a formatted clock time."
+    },
+    "home.dayLineView.longestOpenStretchAheadTo": {
+      "text": " Longest open stretch ahead: {{start}} to {{end}}.",
+      "context": "Today’s message, meeting timeline. Optional free-interval sentence in the timeline’s accessible description; keep the leading space. {{start}} is the free interval’s start time. {{end}} is the free interval’s end time."
+    },
+    "home.dayLineView.noMeetingsToday": {
+      "text": "No meetings today.",
+      "context": "Today’s message, meeting timeline. Accessible description of the empty meeting timeline."
+    },
+    "home.cardLabel.permission": {
+      "text": "Permission",
+      "context": "Catch up, card title in the queue rail. Fallback title for this kind of Catch up card in the queue rail when the agent supplied no title."
+    },
+    "home.cardLabel.question": {
+      "text": "Question",
+      "context": "Catch up, card title in the queue rail. Fallback title for this kind of Catch up card in the queue rail when the agent supplied no title."
+    },
+    "home.cardLabel.ask": {
+      "text": "Ask",
+      "context": "Catch up, card title in the queue rail. Fallback title for this kind of Catch up card in the queue rail when the agent supplied no title."
+    },
+    "home.cardLabel.yourQuestion": {
+      "text": "Your question",
+      "context": "Catch up, card title in the queue rail. Fallback title for this kind of Catch up card in the queue rail when the agent supplied no title."
+    },
+    "home.cardLabel.finished": {
+      "text": "Finished",
+      "context": "Catch up, card title in the queue rail. Fallback title for this kind of Catch up card in the queue rail when the agent supplied no title."
+    },
+    "home.agoText.justNow": {
+      "text": "just now",
+      "context": "Catch up, card age beside its title. Age caption for a Catch up card that just arrived."
+    },
+    "home.agoText.ago": {
+      "text": "{{age}} ago",
+      "context": "Catch up, card age beside its title. Elapsed-time caption for a Catch up card. {{age}} is the elapsed time, such as 4m."
+    },
+    "home.cardWord.permission": {
+      "text": "Permission",
+      "context": "Catch up, kind label above the current card. Identifies a request for permission to run an agent tool. The card’s action controls appear below."
+    },
+    "home.cardWord.agentStopped": {
+      "text": "Agent stopped",
+      "context": "Catch up, kind label above the current card. Identifies an agent stopped while waiting for the developer’s decision. The card’s action controls appear below."
+    },
+    "home.cardWord.question": {
+      "text": "Question",
+      "context": "Catch up, kind label above the current card. Identifies a decision the agent asked the developer to make. The card’s action controls appear below."
+    },
+    "home.cardWord.finished": {
+      "text": "Finished",
+      "context": "Catch up, kind label above the current card. Identifies an agent’s finished turn awaiting the developer’s read. The card’s action controls appear below."
+    },
+    "home.cardWord.yourQuestion": {
+      "text": "Your question",
+      "context": "Catch up, kind label above the current card. Identifies an answer to a question the developer asked. The card’s action controls appear below."
+    },
+    "home.cardWord.ask": {
+      "text": "Ask",
+      "context": "Catch up, kind label above the current card. Identifies an agent’s request without a more specific kind. The card’s action controls appear below."
+    },
+    "home.cardWord.merge": {
+      "text": "Merge",
+      "context": "Catch up, kind label above the current card. Identifies a pull request ready for the developer to merge. The card’s action controls appear below."
+    },
+    "home.cardWord.addReviewers": {
+      "text": "Add reviewers",
+      "context": "Catch up, kind label above the current card. Identifies a pull request needing reviewers to be requested. The card’s action controls appear below."
+    },
+    "home.cardWord.send": {
+      "text": "Send",
+      "context": "Catch up, kind label above the current card. Identifies queued repairs waiting to be sent to an agent. The card’s action controls appear below."
+    },
+    "home.cardWord.yourAnswer": {
+      "text": "Your answer",
+      "context": "Catch up, kind label above the current card. Identifies a saved answer awaiting delivery to an agent. The card’s action controls appear below."
+    },
+    "home.cardWord.paused": {
+      "text": "Paused",
+      "context": "Catch up, kind label above the current card. Identifies work paused until the developer resumes it. The card’s action controls appear below."
+    },
+    "home.cardWord.retry": {
+      "text": "Retry",
+      "context": "Catch up, kind label above the current card. Identifies a failed action that can be attempted again. The card’s action controls appear below."
+    },
+    "home.cardWord.check": {
+      "text": "Check",
+      "context": "Catch up, kind label above the current card. Identifies a request to check the workspace’s status. The card’s action controls appear below."
+    },
+    "home.cardWord.stuck": {
+      "text": "Stuck",
+      "context": "Catch up, kind label above the current card. Identifies work that cannot proceed without the developer. The card’s action controls appear below."
+    },
+    "home.cardWord.urgent": {
+      "text": "Urgent",
+      "context": "Catch up, kind label above the current card. Identifies a critical alert requiring prompt attention. The card’s action controls appear below."
+    },
+    "home.cardWord.action": {
+      "text": "Action",
+      "context": "Catch up, kind label above the current card. Identifies an alert requiring an action. The card’s action controls appear below."
+    },
+    "home.cardWord.reReview": {
+      "text": "Re-review",
+      "context": "Catch up, kind label above the current card. Identifies a pull request needing another review. The card’s action controls appear below."
+    },
+    "home.cardWord.someoneElse": {
+      "text": "Someone else",
+      "context": "Catch up, kind label above the current card. Identifies work waiting for another person. The card’s action controls appear below."
+    },
+    "home.cardWord.needsYou": {
+      "text": "Needs you",
+      "context": "Catch up, kind label above the current card. Identifies work requiring the developer’s attention. The card’s action controls appear below."
+    },
+    "home.skipNoun.question": {
+      "text": "question",
+      "context": "Catch up, noun in Skip button and its tooltip. Name of the current card kind inserted into Skip’s button label and tooltip, so skipping refers to this card rather than the whole workspace."
+    },
+    "home.skipNoun.answer": {
+      "text": "answer",
+      "context": "Catch up, noun in Skip button and its tooltip. Name of the current card kind inserted into Skip’s button label and tooltip, so skipping refers to this card rather than the whole workspace."
+    },
+    "home.skipNoun.permission": {
+      "text": "permission",
+      "context": "Catch up, noun in Skip button and its tooltip. Name of the current card kind inserted into Skip’s button label and tooltip, so skipping refers to this card rather than the whole workspace."
+    },
+    "home.skipNoun.merge": {
+      "text": "merge",
+      "context": "Catch up, noun in Skip button and its tooltip. Name of the current card kind inserted into Skip’s button label and tooltip, so skipping refers to this card rather than the whole workspace."
+    },
+    "home.skipNoun.card": {
+      "text": "card",
+      "context": "Catch up, noun in Skip button and its tooltip. Name of the current card kind inserted into Skip’s button label and tooltip, so skipping refers to this card rather than the whole workspace."
+    },
+    "home.skipCardHint.skipThisItComesBackAfterTheRest": {
+      "text": "Skip this {{noun}}. It comes back after the rest",
+      "context": "Catch up, Skip button tooltip and accessible name. Skip button accessible explanation; pressing postpones this card until after the rest of the deck. {{noun}} is the kind of card being skipped."
+    },
+    "home.catchUp.theyComeBackAsTheNextCardWhen": {
+      "text": "{{waiting}}. They come back as the next card when the answer is ready; Back reaches them any time.",
+      "context": "Catch up screen and queue rail. Waiting notice above the Catch up queue rail; explains when context-request cards return and that Back can reach them now. {{waiting}} is the summary of cards awaiting context."
+    },
+    "home.catchUp.leaveX": {
+      "text": "Leave {{mode}} (X)",
+      "context": "Catch up screen and queue rail. Exit button accessible name; pressing leaves Catch up for Home; X does the same. {{mode}} is the Catch up screen name."
+    },
+    "home.catchUp.showTheKeysS": {
+      "text": "Show the keys (S)",
+      "context": "Catch up screen and queue rail. Button label; pressing opens Catch up shortcut help; S does the same."
+    },
+    "home.catchUp.handledElsewhere": {
+      "text": "handled elsewhere",
+      "context": "Catch up screen and queue rail. Queue rail status for a card resolved on another surface."
+    },
+    "home.catchUp.gettingContext": {
+      "text": ", getting context",
+      "context": "Catch up screen and queue rail. Accessible queue rail suffix while awaiting an agent’s explanation."
+    },
+    "home.catchUp.back": {
+      "text": "Back",
+      "context": "Catch up screen and queue rail. Button or swipe preview label; pressing returns to the previous Catch up card."
+    },
+    "home.catchUp.skip": {
+      "text": "Skip {{kind}}",
+      "context": "Catch up screen and queue rail. Swipe preview describing the card that will be skipped if the drag completes. {{kind}} is the kind of card being skipped."
+    },
+    "home.catchUp.card": {
+      "text": "card",
+      "context": "Catch up screen and queue rail. Fallback card-kind noun in the swipe preview."
+    },
+    "home.catchUp.resizeTheQueue": {
+      "text": "Resize the queue",
+      "context": "Catch up screen and queue rail. Accessible label of the draggable divider; dragging changes the Catch up queue rail width."
+    },
+    "home.cardView.skip": {
+      "text": "Skip",
+      "context": "Catch up, unavailable card. Button label; pressing leaves this card for after the rest of the Catch up deck."
+    },
+    "home.cardViewBody.theAgent": {
+      "text": "the agent",
+      "context": "Catch up, current card and bottom action bar. Fallback agent name in the context answer attribution."
+    },
+    "home.cardViewBody.ofHere": {
+      "text": " · {{number}} of {{total}} here",
+      "context": "Catch up, current card and bottom action bar. Position caption for multiple cards in the same workspace; keep the leading separator. {{number}} is the one-based question or card number. {{total}} is the total cards in this workspace."
+    },
+    "home.cardViewBody.important": {
+      "text": " ·{{star}} Important",
+      "context": "Catch up, current card and bottom action bar. Importance caption after the card’s header; keep the leading separator and star. {{star}} is the importance star symbol."
+    },
+    "home.cardViewBody.handledElsewhereNothingLeftToDoHere": {
+      "text": "Handled elsewhere. Nothing left to do here.",
+      "context": "Catch up, current card and bottom action bar. Explanation on a card resolved on another surface."
+    },
+    "home.cardViewBody.next": {
+      "text": "Next",
+      "context": "Catch up, current card and bottom action bar. Button label; pressing advances to the next Catch up card."
+    },
+    "home.cardViewBody.skip": {
+      "text": "Skip {{noun}}",
+      "context": "Catch up, current card and bottom action bar. Skip button accessible name; pressing postpones this card until after the rest. {{noun}} is the kind of card being skipped."
+    },
+    "home.cardViewBody.yourQuestion": {
+      "text": "Your question",
+      "context": "Catch up, current card and bottom action bar. Card kind or fallback title for the developer’s own question."
+    },
+    "home.cardViewBody.theAgentFinishedItsTurn": {
+      "text": "The agent finished its turn.",
+      "context": "Catch up, current card and bottom action bar. Fallback message on a finished-agent card."
+    },
+    "home.cardViewBody.nothingToDecideSignItOffOnceYou": {
+      "text": "Nothing to decide. Sign it off once you've read it, or reply.",
+      "context": "Catch up, current card and bottom action bar. Instruction on a finished-agent card with no decision."
+    },
+    "home.cardViewBody.send": {
+      "text": "Send",
+      "context": "Catch up, bottom action bar when the question card has a prepared answer. Send button label or accessible name; pressing submits that answer through the question’s own Send control."
+    },
+    "home.cardViewBody.sendToAgent": {
+      "text": "Send to agent",
+      "context": "Catch up, bottom action bar when the question card has a prepared answer. Send button label or accessible name; pressing submits that answer through the question’s own Send control."
+    },
+    "home.cardViewBody.back": {
+      "text": "Back",
+      "context": "Catch up, current card and bottom action bar. Button or swipe preview label; pressing returns to the previous Catch up card."
+    },
+    "home.cardViewBody.backKOr": {
+      "text": "Back (K or ←)",
+      "context": "Catch up, current card and bottom action bar. Button label; pressing returns to the previous Catch up card; K or left arrow does the same."
+    },
+    "home.cardViewBody.context": {
+      "text": "Context",
+      "context": "Catch up, current card and bottom action bar. Short phone button caption; pressing opens More context."
+    },
+    "home.cardViewBody.moreContext": {
+      "text": "More context",
+      "context": "Catch up, current card and bottom action bar. Button, panel title or tooltip for asking the agent to explain the current card; the button opens the context panel."
+    },
+    "home.cardViewBody.moreContextM": {
+      "text": "More context (M)",
+      "context": "Catch up, current card and bottom action bar. Button accessible name; pressing opens More context; M does the same."
+    },
+    "home.cardViewBody.m": {
+      "text": "M",
+      "context": "Catch up, More context button on desktop. Keyboard shortcut hint; M opens the context request panel."
+    },
+    "home.cardViewBody.chat": {
+      "text": "Chat",
+      "context": "Catch up, current card and bottom action bar. Short phone button caption; pressing opens the current agent’s chat."
+    },
+    "home.cardViewBody.openChat": {
+      "text": "Open chat",
+      "context": "Catch up, current card and bottom action bar. Button label; pressing opens the agent’s chat."
+    },
+    "home.cardViewBody.openChatO": {
+      "text": "Open chat (O)",
+      "context": "Catch up, current card and bottom action bar. Button accessible name; pressing opens the agent’s chat; O does the same."
+    },
+    "home.cardViewBody.skip2": {
+      "text": "Skip",
+      "context": "Catch up, current card and bottom action bar. Button label; pressing leaves this card for after the rest of the Catch up deck."
+    },
+    "home.cardViewBody.jOr": {
+      "text": "{{hint}} (J or →)",
+      "context": "Catch up, current card and bottom action bar. Skip button accessible name with keyboard shortcut; pressing skips this card; J or right arrow does the same. {{hint}} is the Skip action explanation."
+    },
+    "home.cardViewBody.j": {
+      "text": "J",
+      "context": "Catch up, Skip button on desktop. Keyboard shortcut hint; J skips the current card until after the rest of the deck."
+    },
+    "home.permissionCard.permission": {
+      "text": "Permission",
+      "context": "Catch up, permission request card. Card kind or fallback title for a pending agent permission request."
+    },
+    "home.finished.done": {
+      "text": "{{count}} done",
+      "context": "Catch up, end of the card deck. End-of-deck summary count of cards acted on. {{count}} is the number of items."
+    },
+    "home.finished.skipped": {
+      "text": "{{count}} skipped",
+      "context": "Catch up, end of the card deck. End-of-deck summary count of skipped cards. {{count}} is the number of items."
+    },
+    "home.finished.forLater": {
+      "text": "{{count}} for later",
+      "context": "Catch up, end of the card deck. End-of-deck summary count of cards snoozed until later. {{count}} is the number of items."
+    },
+    "home.finished.handledElsewhere": {
+      "text": "{{count}} handled elsewhere",
+      "context": "Catch up, end of the card deck. End-of-deck summary count of cards resolved on another surface. {{count}} is the number of items."
+    },
+    "home.finished.yourAnswersAreOnTheirWayAgentsPick": {
+      "text": "Your answers are on their way; agents pick them up as soon as they're free. Anything new shows in Needs you and the pill.",
+      "context": "Catch up, end of the card deck. End-of-deck reassurance after sending answers; agents receive them when idle."
+    },
+    "home.finished.catchUpOnSkipped": {
+      "text": "Catch up on {{count}} skipped",
+      "context": "Catch up, end of the card deck. Button label; pressing starts another pass through the skipped Catch up cards. {{count}} is the number of items."
+    },
+    "home.finished.backToHome": {
+      "text": "Back to Home",
+      "context": "Catch up, end of the card deck. Button label; pressing leaves the current detail or Catch up screen and opens Home."
+    },
+    "home.finished.waiting_one": {
+      "text": "{{waiting}}. It comes back here when the answer is ready; Back reaches it now.",
+      "context": "Catch up, end of deck. Explains that the one card awaiting context returns when the agent answers and Back can reach it now. {{waiting}} is the waiting-card summary."
+    },
+    "home.finished.waiting_other": {
+      "text": "{{waiting}}. They come back here when the answer is ready; Back reaches them now.",
+      "context": "Catch up, end of deck. Explains that cards awaiting context return when agents answer and Back can reach them now. {{waiting}} is the waiting-card summary."
+    },
+    "home.keysSheet.catchUpKeys": {
+      "text": "Catch up keys",
+      "context": "Home or Catch up, keyboard shortcut help popover. Default accessible name of the keyboard help popover when opened from Catch up."
+    },
+    "home.keysSheet.keys": {
+      "text": "Keys",
+      "context": "Home or Catch up, keyboard shortcut help popover. Heading above keyboard shortcuts."
+    },
+    "home.keysSheet.closeTheKeysS": {
+      "text": "Close the keys (S)",
+      "context": "Home or Catch up, keyboard shortcut help popover. Close button accessible name; pressing dismisses shortcut help; S does the same."
+    },
+    "home.catchUpSections.onACard": {
+      "text": "On a card",
+      "context": "Catch up, keyboard shortcut help popover. Shortcut help section heading for the current Catch up card."
+    },
+    "home.catchUpSections.onAnAnswerToYourQuestion": {
+      "text": "On an answer to your question",
+      "context": "Catch up, keyboard shortcut help popover. Shortcut help section heading for agent answers to the developer’s own questions."
+    },
+    "home.catchUpSections.inMoreContext": {
+      "text": "In More context",
+      "context": "Catch up, keyboard shortcut help popover. Shortcut help section heading for asking follow-up questions."
+    },
+    "home.catchUpSections.inTheQueue": {
+      "text": "In the queue",
+      "context": "Catch up, keyboard shortcut help popover. Shortcut help section heading for navigating the Catch up rail."
+    },
+    "home.noteRow.tellTheAgentSomething": {
+      "text": "Tell the agent something",
+      "context": "Catch up, message field below the current card. Label and placeholder for a plain message to the current agent."
+    },
+    "home.noteRow.sendToTheAgent": {
+      "text": "Send to the agent",
+      "context": "Catch up, message field below the current card. Message send icon accessible name; pressing sends the typed message and attached images."
+    },
+    "home.catchUpFootnote.thisWorkspaceStepsAsideWhileYouKeepGoing": {
+      "text": "This workspace steps aside while you keep going, and comes back as your next card with the answer. Back reaches it any time.",
+      "context": "Catch up, More context help popover. Help text behind the More context question-mark icon in Catch up; explains that the current workspace returns with the answer."
+    },
+    "home.questionMoreContext.moreContextOn": {
+      "text": "More context on {{id}}",
+      "context": "Question card on Home, in the workspace pane, chat pill or question dialog. Link accessible name identifying the question; pressing opens a request for an explanation. {{id}} is the question identifier."
+    },
+    "home.questionMoreContext.askTheAgentToExplainThisQuestion": {
+      "text": "Ask the agent to explain this question",
+      "context": "Question card on Home, in the workspace pane, chat pill or question dialog. Accessibility hint on More context; pressing opens a panel to request an explanation."
+    },
+    "home.questionMoreContext.askMore": {
+      "text": "Ask more",
+      "context": "Question card on Home, in the workspace pane, chat pill or question dialog. Link label after an explanation exists; pressing opens another context request."
+    },
+    "home.questionMoreContext.moreContext": {
+      "text": "More context",
+      "context": "Question card on Home, in the workspace pane, chat pill or question dialog. Button, panel title or tooltip for asking the agent to explain the current card; the button opens the context panel."
+    },
+    "home.questionMoreContext.keepGoingMeanwhileTheAnswerShowsOnThis": {
+      "text": "Keep going meanwhile: the answer shows on this question here, on Home and in Catch up.",
+      "context": "Question card on Home, in the workspace pane, chat pill or question dialog. Help text in the context panel opened on a question; explains where the pending answer appears."
+    },
+    "home.contextAnswer.assistant": {
+      "text": "Assistant",
+      "context": "More context, answer or waiting panel on a question card. Display name of Follow-up’s coordinating agent."
+    },
+    "home.contextAnswer.theAgent": {
+      "text": "The agent",
+      "context": "More context, answer or waiting panel on a question card. Capitalized fallback agent name in the context answer attribution."
+    },
+    "home.contextAnswer.asked": {
+      "text": "Asked {{agentName}}{{pendingDetail}}",
+      "context": "More context, answer or waiting panel on a question card. Pending-request attribution and optional waiting explanation above the context answer. {{agentName}} is the agent’s display name or fallback name. {{pendingDetail}} is the explanation of where the pending answer will show."
+    },
+    "home.contextAnswer.theAgent2": {
+      "text": "the agent",
+      "context": "More context, answer or waiting panel on a question card. Fallback agent name in the context answer attribution."
+    },
+    "home.contextAnswer.theAssistant": {
+      "text": "the Assistant",
+      "context": "More context, answer or waiting panel on a question card. Assistant name used after Asked in a pending context request."
+    },
+    "home.contextAnswer.theAnswerShowsHereWhenItComesYou": {
+      "text": " · the answer shows here when it comes. You can still answer now",
+      "context": "More context, answer or waiting panel on a question card. Pending explanation shown on a question outside Catch up; the developer can still answer while the agent explains. Keep the leading separator."
+    },
+    "home.contextAnswer.thisComesBackAsTheNextCardWhen": {
+      "text": " · this comes back as the next card when it answers. You can still act on it now",
+      "context": "More context, answer or waiting panel on a question card. Pending explanation in Catch up; this card returns when the context answer arrives. Keep the leading separator."
+    },
+    "home.contextAnswer.youAsked": {
+      "text": "{{who}} · you asked: {{ask}}",
+      "context": "More context, answer or waiting panel on a question card. Attribution of the answering agent followed by the developer’s original context request. {{who}} is the answering agent’s display name. {{ask}} is the question or request text."
+    },
+    "home.contextAnswer.fromItsChatTheAgentAnsweredThereNot": {
+      "text": "From its chat: the agent answered there, not with a reply here.",
+      "context": "More context, answer or waiting panel on a question card. Notice below an answer captured from the agent’s chat instead of a card reply."
+    },
+    "home.contextAnswer.theAssistantAnsweredInItsOwnChatNot": {
+      "text": "The Assistant answered in its own chat, not here: it can't reply on a card.",
+      "context": "More context, answer or waiting panel on a question card. Explanation for older context requests answered by the Assistant in chat."
+    },
+    "home.contextAnswer.answeredInItsChat": {
+      "text": "{{who}} answered in its chat.",
+      "context": "More context, answer or waiting panel on a question card. Notice that the agent answered in chat instead of replying on the card. {{who}} is the answering agent’s display name."
+    },
+    "home.contextAnswer.openAssistant": {
+      "text": "Open Assistant",
+      "context": "More context, answer or waiting panel on a question card. Button label; pressing opens the Assistant chat containing its answer."
+    },
+    "home.contextAnswer.openChat": {
+      "text": "Open chat",
+      "context": "More context, answer or waiting panel on a question card. Button label; pressing opens the agent’s chat."
+    },
+    "home.contextAnswer.theAskDidnTGoThroughTryAgain": {
+      "text": "The ask didn't go through. Try again, or open the chat.",
+      "context": "More context, answer or waiting panel on a question card. Fallback failure message when requesting more context fails."
+    },
+    "home.morePanel.moreContext": {
+      "text": "More context",
+      "context": "More context panel on Home, a question card or in Catch up. Button, panel title or tooltip for asking the agent to explain the current card; the button opens the context panel."
+    },
+    "home.morePanel.aboutMoreContext": {
+      "text": "About More context",
+      "context": "More context panel on Home, a question card or in Catch up. Help icon accessible name; pressing explains where the answer will appear."
+    },
+    "home.morePanel.closeMoreContext": {
+      "text": "Close more context",
+      "context": "More context panel on Home, a question card or in Catch up. Close icon accessible name; pressing dismisses the context panel."
+    },
+    "home.morePanel.whatDoYouWantToKnow": {
+      "text": "What do you want to know?",
+      "context": "More context panel on Home, a question card or in Catch up. Label and placeholder for the context request field."
+    },
+    "home.morePanel.askTheAgent": {
+      "text": "Ask the agent",
+      "context": "More context panel on Home, a question card or in Catch up. Button label; pressing sends the explanation request and images to the workspace’s main agent."
+    },
+    "home.morePanel.asksThisWorkspaceSMainAgentWhichMay": {
+      "text": "Asks this workspace's main agent, which may wake it",
+      "context": "More context panel on Home, a question card or in Catch up. Accessibility hint on Ask the agent; explains that sending can wake the main agent."
+    },
+    "home.morePanel.asksThisWorkspaceSMainAgentWhichMay2": {
+      "text": "Asks this workspace's main agent, which may wake it. {{shortcut}}",
+      "context": "More context panel on Home, a question card or in Catch up. Desktop accessibility hint on Ask the agent; sending may wake the main agent, and the keyboard shortcut can submit it too. {{shortcut}} is the platform’s keyboard shortcut."
+    },
+    "home.moreContextButton.moreContextOn": {
+      "text": "More context on {{id}}",
+      "context": "Question card, More context icon. Icon button accessible name identifying the question; pressing opens More context for this question. {{id}} is the question identifier."
+    },
     "home.quota.resets": {
       "text": "Waiting for provider quota · resets {{time}}",
       "context": "Home, a row under Waiting on others: the agent's last turn stopped at its provider's usage limit (Claude, Codex). {{time}} is when the limit resets, a clock time, with a weekday when it isn't today."
