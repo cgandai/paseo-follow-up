@@ -129,7 +129,9 @@ if (isMain) {
   } else if (flag === "--rescue") {
     const other = arg ?? (existsSync(join(git("rev-parse", "--git-dir").trim(), "MERGE_HEAD")) ? "MERGE_HEAD" : "origin/main");
     const base = git("merge-base", "HEAD", other).trim();
-    const items = rescued(show("HEAD", "AGENTS.md"), show(base, "AGENTS.md"));
+    // Usually your side (HEAD) still has the old list. Merging main into a branch that made the move, it's main's side.
+    const side = parseItems(show("HEAD", "AGENTS.md")).length ? "HEAD" : other;
+    const items = rescued(show(side, "AGENTS.md"), show(base, "AGENTS.md"));
     const written = writeItems(items);
     for (const f of written) console.log(`invariants/${f}`);
     console.log(written.length ? `Moved ${written.length} invariant(s) from your AGENTS.md. Now take main's AGENTS.md (git checkout ${other} -- AGENTS.md), redo any edit outside the list, and give a new invariant your PR's number.` : "Your branch changed no numbered invariant in AGENTS.md.");
