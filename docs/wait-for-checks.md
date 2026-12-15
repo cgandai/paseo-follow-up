@@ -70,6 +70,13 @@ and the developer decides when those go out.
   not answered, so a read in flight across the agent's push predates the watch. A verdict held for a running turn is
   checked again when it goes: if the PR's head moved meanwhile it is dropped and the wait goes on to the new head (the
   agent's own new wait, or the old one re-armed until its limit). Guarded by `tests/checks-head.test.ts`.
+- **Only the newest run of each check decides it** (`superseded-runs-never-decide`, invariant 497). The rollup lists
+  every run on the head: a PR opened with a label gets one from `opened` (no label yet) and one from `labeled`, and a
+  re-run or another push event adds more, all under the same check names. `parsePr` keeps one entry per check, the
+  newest (`latestChecks`, `shared/latest-checks.ts`: GitHub's `databaseId`, then `startedAt`, a queued run beating a
+  finished one), so the older run's failure, or its cancellation by the newer run, never ends a wait while the newer
+  one is queued. The Pull requests page, Rerun failed checks and GitLab's jobs read through the same helper. Guarded by
+  `tests/superseded-runs.test.ts`.
 - **The tool call owns its own verdict.** While the call answers, its watches are `answering` and passes skip them, so a
   verdict in the reply isn't also messaged. A worker that stops mid-call clears the flag on load.
 
