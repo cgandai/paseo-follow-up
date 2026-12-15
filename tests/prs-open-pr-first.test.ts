@@ -10,7 +10,7 @@ import { checkedApi } from "./support/checked-graphql";
 import { testQueryClient } from "./support/query-client";
 import { until } from "./support/until";
 import { PrInbox, type PrInboxDeps } from "../server/pr-inbox";
-import { linkedRow, type PrDetail } from "../shared/pr-inbox";
+import { linkedRow, readFailedEmpty, type PrDetail } from "../shared/pr-inbox";
 
 register("./support/native/hooks.mjs", import.meta.url);
 
@@ -108,10 +108,10 @@ test("the page draws the open PR before its list: the pane never waits on the li
   const meta = s.slice(s.indexOf("function metaLine"), s.indexOf("type RowCtx"));
   assert.doesNotMatch(meta, /Not read yet|Reads your open/);
   assert.match(s, /meta === null\s*\? <View [^>]*><AfterDelay><Skeleton /);
-  // A failed first read with nothing ever read is the error with Retry, never the empty "nothing needs you" page.
-  assert.match(page, /const neverRead = !!v && v\.at === null && !v\.reading && !!v\.error;/);
-  assert.match(page, /const listLoading = [^;]*\|\| neverRead;/);
-  assert.match(page, /\|\| neverRead \? <View [\s\S]*?title=\{tr\("common\.retry"\)\} onPress=\{refresh\}/);
+  // A failed read with nothing to show is the error with Retry, never the empty "nothing needs you" page.
+  assert.match(page, /const failedEmpty = readFailedEmpty\(v\);/);
+  assert.match(page, /const listLoading = [^;]*\|\| failedEmpty;/);
+  assert.match(page, /\|\| failedEmpty \? <View [\s\S]*?title=\{tr\("common\.retry"\)\} onPress=\{refresh\}/);
 });
 
 test("skeletons wait before showing and breathe through the reduced-motion-aware Skeleton", () => {
@@ -122,3 +122,19 @@ test("skeletons wait before showing and breathe through the reduced-motion-aware
   // Invariant 487: the skeleton's row divider is the real rows' (the host's border as is), never a heavier line.
   assert.match(s, /borderTopColor: c\.border \}/); assert.doesNotMatch(s, /withAlpha\(c\.border/);
 });
+
+test("a first list read that fails is the page's error, whatever the worker stamps as its time", async t => {
+  // 12-15 render: GitHub answered 502, the worker stamped `at` anyway, and the page claimed "nothing needs you".
+  const dir = await tempDir(t, "prs-open-pr-first-");
+  const d = deps(dir, []);
+  d.api = checkedApi({ accounts: async () => ["ines-dev"], graphqlAs: async () => { throw Object.assign(new Error("GitHub HTTP 502"), { status: 502 }); } });
+  const inbox = trackPersistence(dir, new PrInbox(d));
+  const v = await inbox.read({ wait: true });
+  assert.ok(v.error, "the read's error is on the view");
+  assert.equal(v.prs.length, 0);
+  assert.equal(readFailedEmpty(v), true, "the page shows the error with Retry");
+  assert.equal(readFailedEmpty({ error: "GitHub HTTP 502", prs: [linked().pr!] }), false, "a kept list stays, with the error in the header");
+  assert.equal(readFailedEmpty({ error: null, prs: [] }), false, "an empty read is the empty page");
+});
+
+function linked(): PrDetail { return { pr: { key: KEY } } as unknown as PrDetail; }

@@ -57,7 +57,7 @@ import { startEvent, type ReviewEvent } from "../shared/pr-review";
 /** Kept here too for tests that import it from the page (tests/pr-copy-line.test.ts). */
 export { CodeText } from "./pr-detail";
 import {
-  ago, age, batchOf, forgeActs, buildInbox, inboxInputOf, drawnSections, searchInbox, sectionAsks, countLine, mergeState, narrowWord, outcomeButton, outcomeWord, pageColumns, pageOffered, prKey, PREVIEW, railItems, railPill, refusedLine,
+  ago, age, batchOf, forgeActs, buildInbox, inboxInputOf, drawnSections, searchInbox, sectionAsks, countLine, mergeState, narrowWord, outcomeButton, outcomeWord, pageColumns, pageOffered, prKey, readFailedEmpty, PREVIEW, railItems, railPill, refusedLine,
   editLink,
   rowLabel, CUSTOM_MAX, SORTS, statusGlyphs, threadsTone, threadsWords, type Action, type BatchKind, type Column, type Glyph, type Inbox, type InboxPr,
   type Outcome, type PageNoun, type PrInboxView, type PrSections, type Row, type Section, type SectionPref, type Tone,
@@ -386,11 +386,11 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   // pane; any other (a link's, a deep link's, one the list hasn't read yet) reads itself (LinkedPane) and draws beside
   // the list, which fills in when its read lands (invariant 462's pane, now in the split on desktop).
   // A first read that failed with nothing ever read is an error with Retry, never "nothing needs you" (no read, no claim).
-  const neverRead = !!v && v.at === null && !v.reading && !!v.error;
-  const listLoading = !v || (v.at === null && v.reading) || neverRead;
-  const listError = (query.error && !v) || neverRead ? <View style={{ padding: compact ? 16 : 20, gap: 12, alignItems: "flex-start" }}>
-    <Text style={[text(c, compact).body, { color: c.statusDanger }]}>{`Couldn't read your ${inbox.noun.many}: ${neverRead ? v!.error : errorText(query.error)}`}</Text>
-    <Button theme={theme} compact={compact} kind="secondary" icon="RotateCw" title={tr("common.retry")} onPress={refresh} loading={refreshing} />
+  const failedEmpty = readFailedEmpty(v);
+  const listLoading = !v || (v.at === null && v.reading) || failedEmpty;
+  const listError = (query.error && !v) || failedEmpty ? <View style={{ padding: compact ? 16 : 20, gap: 12, alignItems: "flex-start" }}>
+    <Text style={[text(c, compact).body, { color: c.statusDanger }]}>{`Couldn't read your ${inbox.noun.many}: ${failedEmpty ? v!.error : errorText(query.error)}`}</Text>
+    <Button theme={theme} compact={compact} kind="secondary" icon="RotateCw" title={tr("common.retry")} onPress={refresh} loading={refreshing || !!v?.reading} />
   </View> : null;
   const targetOf = (key: string) => { const k = parsePrKey(key); return k ? prLinkOf(prUrl(k.repo, k.number)) : null; };
   if (!on) return <View style={{ flex: 1, backgroundColor: c.surface0 }}>{header}<OffPage theme={theme} compact={compact} noun={inbox.noun} onSettings={deps.openSettings} /></View>;

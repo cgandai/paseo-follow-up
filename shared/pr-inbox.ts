@@ -156,6 +156,11 @@ export const prInboxViewSchema = z.object({
 export type PrInboxView = z.infer<typeof prInboxViewSchema>;
 /** Whether the page is offered for a read: only a host with nothing to list says no (unknown is listable). */
 export const pageOffered = (v: Pick<PrInboxView, "listable"> | null | undefined) => v?.listable !== false;
+/**
+ * The list's read failed and there is nothing to show: the page shows the error with Retry, never "nothing needs you"
+ * (no read, no claim). The worker stamps `at` on a failed read too, so this reads the error and the rows, not `at`.
+ */
+export const readFailedEmpty = (v: Pick<PrInboxView, "error" | "prs"> | null | undefined) => !!v?.error && v.prs.length === 0;
 /** One comment on a review thread. `author` is the login, `name` the display name when GitHub gives one. */
 export const threadCommentSchema = z.object({ id: z.string(), author: z.string(), name: z.string().optional(), body: z.string(), at: z.number(), url: z.string() });
 /**
