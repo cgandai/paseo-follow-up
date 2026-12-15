@@ -55,7 +55,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["overview-v4", "question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "not-needed", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "gitlab", "restart", "view-r", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "approvals", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "sidebar-overlap", "read-pill", "chip-clip", "pointer-ask", "split-scroll", "subagents-idle", "prs", "prs-keys", "prs-gitlab", "day-message", "overseer-panel", "overseer-panel-rows", "overseer-setup", "usage-stats", "prs-menu", "prs-markdown", "prs-images", "comment-images", "prs-undo", "prs-reviewers", "prs-sections", "header-button", "prs-facts", "prs-instant", "pr-sheet-detail", "important", "sidebar-locate", "group-alike", "sidebar-rows", "sidebar-rows-empty", "show-wide", "prs-send-fix", "prs-review", "pr-stats-header", "prs-links", "sidebar-mark", "prs-design", "prs-files-tree", "prs-limit", "prs-pane-list", "prs-polish", "pane-width", "restack-waiting", "pr-hover", "report-local", "brief-design", "activity", "tool-policy", "rerun-checks", "prs-stack-merged", "prs-dark", "quota-wait", "dictation-boxes"];
+const REVIEW_SHOTS = ["overview-v4", "question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "not-needed", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "gitlab", "restart", "view-r", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "approvals", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "sidebar-overlap", "read-pill", "chip-clip", "pointer-ask", "split-scroll", "subagents-idle", "prs", "prs-keys", "prs-gitlab", "day-message", "overseer-panel", "overseer-panel-rows", "overseer-setup", "usage-stats", "prs-menu", "prs-markdown", "prs-images", "comment-images", "prs-undo", "prs-reviewers", "prs-sections", "header-button", "prs-facts", "prs-instant", "pr-sheet-detail", "important", "sidebar-locate", "group-alike", "sidebar-rows", "sidebar-rows-empty", "show-wide", "prs-send-fix", "prs-review", "pr-stats-header", "prs-links", "sidebar-mark", "prs-design", "prs-files-tree", "prs-limit", "prs-pane-list", "prs-polish", "pane-width", "restack-waiting", "pr-hover", "report-local", "brief-design", "activity", "tool-policy", "rerun-checks", "prs-stack-merged", "prs-dark", "quota-wait", "prs-drafts", "dictation-boxes"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -2443,6 +2443,13 @@ const REVIEW_MODE_STATES = [
 ];
 
 /** pr-hover only (invariants 461, 462): a question naming one PR the Pull requests page lists (#2210) and one it doesn't (#2299). */
+/** prs-drafts only: a question whose words link two draft PRs, for the PR link's hover preview. */
+const DR_STATES = [
+  { key: "dr-audit", title: "Audit export streaming", minute: 183, prompt: "Stream the audit export so big accounts don't time out.", flag: false,
+    steps: [rpc("follow.enroll", { goal: "Stream the audit export" }),
+      rpc("follow.ask-question", { title: "Keep the spike a draft?", question: "https://github.com/example/app/pull/2226 streams the export in chunks and https://github.com/example/app/pull/2212 tries a queue. Keep both as drafts until the load test, or mark the spike ready?", options: [{ letter: "A", label: "Keep both as drafts" }, { letter: "B", label: "Mark the spike ready" }], recommend: "A" }),
+      msg("Two draft PRs for the export; one question for you.")] },
+];
 const PH_STATES = [
   { key: "ph-import", title: "CSV import cleanup", minute: 181, prompt: "Clean up the CSV import paths before the webhook work lands.", flag: false,
     steps: [rpc("follow.enroll", { goal: "One CSV import path" }),
@@ -2706,6 +2713,7 @@ async function seed({ call, home }) {
   if (only.includes("activity-filter")) specs.splice(0, specs.length, ...AF_STATES);
   if (only.includes("sidebar-locate")) specs.splice(0, specs.length, ...SL_STATES);
   if (only.includes("prs-send-fix")) specs.splice(0, specs.length, ...SF_STATES);
+  if (only.includes("prs-drafts")) specs.push(...DR_STATES);
   if (only.includes("rerun-checks")) specs.splice(0, specs.length, ...RC_STATES);
   if (only.includes("stale-rows")) specs.splice(0, specs.length, ...specs.filter(w => STALE_ROWS_STATES.includes(w)));
   if (only.includes("question-layout")) specs.splice(0, specs.length, ...QL_LAYOUT_STATES);
@@ -5298,6 +5306,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("deploy-check")) await deployCheckShots({ shoot, call });
   if (only.includes("pr-link")) await prLinkShots({ shoot, billing });
   if (only.includes("pr-hover")) await prHoverShots({ shoot, call, cli, out });
+  if (only.includes("prs-drafts")) await prsDraftsShots({ shoot, call });
   if (only.includes("merge-click")) await mergeClickShots({ shoot, billing });
   if (only.includes("closed-settled")) await closedSettledShots({ shoot });
   if (only.includes("reviewers-click")) await reviewersClickShots({ shoot });
@@ -14153,7 +14162,7 @@ async function deployCheckShots({ shoot: shootAny, call }) {
  */
 /** `reviewers` (prs-reviewers, invariant 395): two more PRs with no reviewers, one on a repository nobody was asked on. */
 /** `stackMerged` (prs-stack-merged, invariant 488): a stack of four merged PRs under one open head, every string invented. */
-const PRS_FIXTURE = { empty: false, reviewers: false, stackMerged: only.includes("prs-stack-merged") };
+const PRS_FIXTURE = { empty: false, reviewers: false, drafts: false, stackMerged: only.includes("prs-stack-merged") };
 /** The fake glab's fixture file when a GitLab flow (gitlab, prs-gitlab) shares the run, so the empty page can empty it too. */
 let GL_FIXTURE_FILE = null;
 /**
@@ -14219,6 +14228,12 @@ function prsSearchReply(variables = {}) {
     node({ repo: "example/web", n: 334, title: "Lazy-load the chart bundle", hours: 1, asked: [rin], head: "kai/acme-41-lazy-charts", checks: [check("test", "FAILURE"), check("lint"), check("build", "RUNNING")], add: 18, del: 6, files: 2 }),
     // Drafts.
     node({ n: 2212, title: "Try a queue for usage writes", hours: 50, draft: true, merge: "DRAFT", checks: [], add: 402, del: 77, files: 11 }),
+    // prs-drafts only (invariant 485): a draft of kai-dev's with changes asked and open threads (it sat in Returned to
+    // you), and a colleague's draft kai-dev reviewed (it sat in Waiting for author).
+    ...(PRS_FIXTURE.drafts ? [
+      node({ n: 2226, title: "Stream the audit export in chunks (spike)", hours: 5, draft: true, merge: "DRAFT", decision: "CHANGES_REQUESTED", reviews: [[dana, "CHANGES_REQUESTED", 5]], threads: [[false, "dana-l"], [false, "dana-l"]], add: 188, del: 21, files: 7 }),
+      node({ n: 2229, title: "Sketch a per-team usage cap", author: ["omar-s", "Omar Saleh"], hours: 12, pushed: 14, draft: true, merge: "DRAFT", reviews: [[kai, "COMMENTED", 13]], threads: [[false, "kai-dev"]], add: 96, del: 4, files: 5 }),
+    ] : []),
     // Merging: auto-merge on.
     node({ repo: "example/web", n: 327, title: "Bump the date picker", hours: 1.5, decision: "APPROVED", merge: "BLOCKED", auto: true, reviews: [[omar, "APPROVED", 2]], checks: [check("test", "RUNNING"), check("lint")], add: 6, del: 6, files: 2 }),
   ];
@@ -15466,6 +15481,76 @@ async function prsPaneListShots({ shoot, call }) {
  * prs-polish (invariant 447): the pane's sections as tabs (at its top, then scrolled to Conversation with its tab picked,
  * and a tab hovered), the page's List | Stats and the files' List | Tree, at 1440, 2560, a 860 panel and a phone.
  */
+/**
+ * prs-drafts (invariant 485): the Pull requests list with two drafts that used to sit in Returned to you and Waiting for
+ * author, a draft's page header, the PR chip on Home's Usage dashboard row (#212, a draft), and a PR link's hover
+ * preview on a draft. The same shots on the code before the change are the "before" pictures.
+ */
+async function prsDraftsShots({ shoot, call }) {
+  PRS_FIXTURE.drafts = true;
+  const results = [];
+  const url = (params = {}) => `${ORIGIN.replace(/\/$/, "")}/h/${SERVER_ID}/plugin/follow-up/surface/prs?${new URLSearchParams({ ...Object.fromEntries(Object.entries(params).map(([k, v]) => [`param.${k}`, v])), "param.n": String(Date.now()) })}`;
+  const visible = l => l.filter({ visible: true }).first();
+  const view = await call("follow.pr-inbox", { fresh: true, wait: true });
+  for (const p of view.prs ?? []) await call("follow.pr-seen", { key: `${p.repo}#${p.number}`, updatedAt: p.updatedAt });
+  const facts = async (page, shot) => {
+    const r = await page.evaluate(() => ({ overflow: document.documentElement.scrollWidth > window.innerWidth + 1, err: /Couldn't read|Something went wrong|Plugin failed/.test(document.body.innerText),
+      marks: [...document.querySelectorAll('[data-testid="follow-up-draft-mark"]')].filter(el => el.getBoundingClientRect().width > 0).length }));
+    results.push({ shot, ...r, ok: !r.overflow && !r.err });
+  };
+  const list = async (page, vp) => { await page.setViewportSize(vp); await openHome(page); await page.goto(url()); await visible(page.getByText("Try a queue for usage writes")).waitFor({ timeout: 60_000 }); await page.waitForTimeout(1200); };
+  const SIZES = [["1440", { width: 1440, height: 900 }], ["phone", PHONE]];
+  for (const theme of ["light", "dark"]) for (const [size, vp] of SIZES) {
+    if (size === "phone" && theme === "dark") continue;
+    // Tall enough to show every section from Needs your review down to Drafts in one picture.
+    const tall = { width: vp.width, height: size === "phone" ? 2600 : 1500 };
+    await shoot(`prd-list-${size}-${theme}`, tall, theme, async page => { await list(page, tall); await facts(page, `prd-list-${size}-${theme}`); }, { noWide: true });
+    await shoot(`prd-pane-${size}-${theme}`, vp, theme, async page => {
+      await page.setViewportSize(vp); await openHome(page); await page.goto(url({ item: "example/app#2226" }));
+      await visible(page.getByText("Stream the audit export in chunks (spike)")).waitFor({ timeout: 60_000 }); await page.waitForTimeout(1500);
+      await facts(page, `prd-pane-${size}-${theme}`);
+    }, { noWide: true });
+    await shoot(`prd-chip-${size}-${theme}`, vp, theme, async page => {
+      await page.setViewportSize(vp); await openHome(page); await visible(page.getByText("Usage dashboard", { exact: true })).waitFor({ timeout: 60_000 }); await page.evaluate(() => { const el = [...document.querySelectorAll("div,span")].find(e => e.childElementCount === 0 && e.textContent === "Usage dashboard" && e.getBoundingClientRect().left > window.innerWidth * 0.22); el?.scrollIntoView({ block: "center" }); }); await page.waitForTimeout(1200);
+      await facts(page, `prd-chip-${size}-${theme}`);
+    }, { noWide: true });
+    if (size !== "phone") await shoot(`prd-hover-${size}-${theme}`, vp, theme, async page => {
+      page.keepPointer = true; page.keepFocus = true;
+      await page.setViewportSize(vp); await openHome(page); await openHomeRow(page, "Audit export streaming");
+      const link = visible(page.locator('a[href="https://github.com/example/app/pull/2212"]'));
+      await link.waitFor({ timeout: 60_000 });
+      const preview = visible(page.locator('[data-follow-pr-preview]'));
+      for (let i = 0; i < 4; i++) { await page.mouse.move(2, 2); await page.waitForTimeout(700); await link.scrollIntoViewIfNeeded(); await link.hover(); if (await preview.waitFor({ timeout: 4000 }).then(() => true, () => false)) break; }
+      await page.waitForTimeout(1500);
+      await facts(page, `prd-hover-${size}-${theme}`);
+    }, { noWide: true });
+  }
+  // a-status-icon-says-what-it-is: each status icon's title, read from the DOM and drawn as the browser draws a tooltip
+  // (headless Chromium draws no native tooltip), under three icons of three rows.
+  const TIPS = [["Lazy-load the chart bundle", 0], ["Retry failed webhook deliveries with backoff", 1], ["Move the audit log writes off the request path", 2]];
+  for (const theme of ["light", "dark"]) await shoot(`prd-tips-1440-${theme}`, { width: 1440, height: 900 }, theme, async page => {
+    await list(page, { width: 1440, height: 900 });
+    const drawn = await page.evaluate(tips => {
+      const out = [];
+      for (const [title, i] of tips) {
+        const row = [...document.querySelectorAll('[role="button"][aria-label]')].find(el => el.getBoundingClientRect().width > 0 && el.getAttribute("aria-label").includes(title));
+        const icon = row && [...row.querySelectorAll("[title]")].filter(el => el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().width <= 24)[i];
+        if (!icon) { out.push({ title, i, tip: null }); continue; }
+        const r = icon.getBoundingClientRect(); const tip = icon.getAttribute("title");
+        const box = document.createElement("div");
+        box.textContent = tip;
+        Object.assign(box.style, { position: "fixed", left: `${Math.min(r.left, window.innerWidth - 360)}px`, top: `${r.bottom + 6}px`, zIndex: "99999", font: "12px system-ui, sans-serif", padding: "3px 7px", background: "#fffff6", color: "#111", border: "1px solid #767676", boxShadow: "1px 2px 4px rgba(0,0,0,.25)", whiteSpace: "nowrap", pointerEvents: "none" });
+        document.body.appendChild(box);
+        out.push({ title, i, tip });
+      }
+      return out;
+    }, TIPS);
+    results.push({ shot: `prd-tips-1440-${theme}`, drawn, ok: drawn.every(d => !!d.tip) });
+  }, { noWide: true });
+  PRS_FIXTURE.drafts = false;
+  console.log("prs-drafts", JSON.stringify(results));
+}
+
 async function prsPolishShots({ shoot, call }) {
   const url = (params = {}) => `${ORIGIN.replace(/\/$/, "")}/h/${SERVER_ID}/plugin/follow-up/surface/prs?${new URLSearchParams({ ...Object.fromEntries(Object.entries(params).map(([k, v]) => [`param.${k}`, v])), "param.n": String(Date.now()) })}`;
   const view = await call("follow.pr-inbox", { fresh: true, wait: true });
@@ -19280,7 +19365,7 @@ try {
   await writePrImages(join(root, "pr-images"));
   await fs.writeFile(join(home, "gh-fixture.json"), JSON.stringify({ ...pulls(), ...(only.includes("pr-scale") ? prScalePulls() : {}), ...(only.includes("pr-stats-settings") ? { _statsSearch: 1840 } : {}), ...(only.includes("prs-undo") ? prsUndoPulls() : {}), ...(only.includes("prs-send-fix") ? prsSendFixPulls() : {}), ...(only.includes("rerun-checks") ? rerunChecksPulls() : {}), ...(only.includes("pr-hover") ? prHoverPulls() : {}) }));
   if (only.includes("pr-stats-settings")) await seedPrStatsSettings(join(home, "plugin-data", "follow-up"));
-  if (only.includes("pr-stats") || only.includes("pr-stats-header") || only.includes("prs") || only.includes("prs-keys") || only.includes("prs-menu") || only.includes("prs-sections") || only.includes("prs-undo") || only.includes("prs-send-fix") || only.includes("prs-markdown") || only.includes("prs-images") || only.includes("comment-images") || only.includes("prs-links") || only.includes("prs-design") || only.includes("prs-pane-list") || only.includes("prs-polish") || only.includes("prs-dark") || only.includes("prs-facts") || only.includes("prs-review")) await seedPrStats(join(home, "plugin-data", "follow-up"));
+  if (only.includes("pr-stats") || only.includes("pr-stats-header") || only.includes("prs") || only.includes("prs-keys") || only.includes("prs-menu") || only.includes("prs-sections") || only.includes("prs-undo") || only.includes("prs-send-fix") || only.includes("prs-markdown") || only.includes("prs-images") || only.includes("comment-images") || only.includes("prs-links") || only.includes("prs-design") || only.includes("prs-pane-list") || only.includes("prs-polish") || only.includes("prs-dark") || only.includes("prs-facts") || only.includes("prs-review") || only.includes("prs-drafts")) await seedPrStats(join(home, "plugin-data", "follow-up"));
   if (!variant || variant.gh) { await fs.writeFile(join(bin, "gh"), fakeGh(join(home, "gh-fixture.json"))); await fs.chmod(join(bin, "gh"), 0o700); }
   // Stand-ins Paseo finds on PATH (it only checks the binary resolves): never the host's real CLI, and they never run a model.
   for (const id of (variant?.providers ?? []).filter(p => p === "claude" || p === "codex")) { await fs.writeFile(join(bin, id), id === "codex" && variant.codexTrust ? codexHooksStandIn(variant.codexTrust) : `#!/bin/sh\ncase "$1" in --version|-v) echo "${id} 1.0.0 (stand-in)"; exit 0;; esac\nexec cat >/dev/null\n`); await fs.chmod(join(bin, id), 0o700); }
@@ -19298,7 +19383,7 @@ try {
     // overseer-setup: the day's GitHub read (review-requested:@me, as the active account) answers, with nothing asked.
     ...(only.includes("overseer-setup") ? { active: "fixture-example", handle: ({ path }) => path.startsWith("search/issues") ? { status: 200, body: { total_count: 0, items: [] } } : path === "user" ? { status: 200, body: { login: "alice-example" } } : null } : {}),
     ...(only.includes("prs-instant") ? { handle: prsSlowHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}),
-    ...(only.includes("prs") || only.includes("pr-stats-header") || only.includes("prs-keys") || only.includes("prs-menu") || only.includes("prs-sections") || only.includes("prs-undo") || only.includes("prs-send-fix") || only.includes("rerun-checks") || only.includes("prs-markdown") || only.includes("prs-images") || only.includes("comment-images") || only.includes("prs-links") || only.includes("prs-design") || only.includes("prs-pane-list") || only.includes("prs-polish") || only.includes("prs-dark") || only.includes("prs-facts") || only.includes("prs-review") || only.includes("prs-reviewers") || only.includes("prs-gitlab") || only.includes("pr-sheet-detail") || only.includes("prs-limit") || only.includes("prs-files-tree") || only.includes("pr-hover") || only.includes("prs-stack-merged") ? { handle: prsHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}) });
+    ...(only.includes("prs") || only.includes("pr-stats-header") || only.includes("prs-keys") || only.includes("prs-menu") || only.includes("prs-sections") || only.includes("prs-undo") || only.includes("prs-send-fix") || only.includes("rerun-checks") || only.includes("prs-markdown") || only.includes("prs-images") || only.includes("comment-images") || only.includes("prs-links") || only.includes("prs-design") || only.includes("prs-pane-list") || only.includes("prs-polish") || only.includes("prs-dark") || only.includes("prs-facts") || only.includes("prs-review") || only.includes("prs-reviewers") || only.includes("prs-gitlab") || only.includes("pr-sheet-detail") || only.includes("prs-limit") || only.includes("prs-files-tree") || only.includes("pr-hover") || only.includes("prs-stack-merged") || only.includes("prs-drafts") ? { handle: prsHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}) });
   if (variant?.gh) await fs.writeFile(join(root, "gh-auth"), `#!/bin/sh\n[ "$1" = auth ] && [ "$2" = token ] && echo fixture-token-example && exit 0\nexit 1\n`);
   // No mcpproxy for a stranger: harnessEnv's stub, which exits like a missing tool. overseer-setup: a teammate's host,
   // where mcpproxy isn't installed at all (ENOENT, below), so the agent reader is the host and the invite shows.
