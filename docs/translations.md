@@ -54,9 +54,12 @@ Converting an area:
 2. Read it with `const t = useText()` at the top of the component, before any early return (invariant 303), or take a
    `t: Tr = english` parameter in pure code; `textNow()` outside React.
 3. A word with two meanings gets two keys; a word used the same way everywhere goes in `common`.
-4. Lower the file's count in the baseline (0 when done; leave the line, so parallel conversions don't touch the same
+4. Prove it: `npx tsx scripts/i18n-scan.ts --verbatim origin/main <files…>` lists every text a file lost that isn't
+   an English string word for word (a sentence split around a component, or a plural, is fine; check those by hand).
+   Source-reading tests that matched a literal (`title="Undo"`) now match its key.
+5. Lower the file's count in the baseline (0 when done; leave the line, so parallel conversions don't touch the same
    lines), and run `npm run i18n:export`.
-5. A shared/ module whose text the UI shows can opt into the guard by listing it in the baseline.
+6. A shared/ module whose text the UI shows can opt into the guard by listing it in the baseline.
 
 ## For translators
 

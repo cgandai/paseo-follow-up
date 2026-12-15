@@ -4,6 +4,10 @@
  * its count in tests/i18n-baseline.json: a converted file stays at 0, a new file starts at 0, so new hardcoded text
  * fails CI. `npx tsx scripts/i18n-scan.ts [--show] <files…>` lists what it finds.
  *
+ * `--verbatim <git-ref> <files…>` proves a conversion kept English word for word: every text the files had at
+ * <git-ref> that they no longer have must be an English string in EN, with each `${…}` now a `{{name}}` placeholder
+ * (an English plural's two forms may be split across `_one`/`_other`; check those by hand).
+ *
  * What counts as text: JSX text with a letter; a string or template in a JSX attribute (any text-like value, or any
  * value of a text prop such as `label` or `accessibilityLabel`); a text-like string inside a JSX expression; the value
  * of a text-named property (`label: "…"`, `title: "…"`). Not text: icon names, test ids, style and role values,
@@ -81,7 +85,26 @@ export function scanSource(path: string, code: string): Hit[] {
 
 export const scanFile = (path: string): Hit[] => scanSource(path, readFileSync(path, "utf8"));
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+/** Texts the files had at `ref` and lost, that aren't an English string in EN (placeholders matched loosely). */
+export async function notVerbatim(ref: string, files: string[]): Promise<string[]> {
+  const { execFileSync } = await import("node:child_process");
+  const { EN, flatKeys } = await import("../shared/i18n");
+  const shape = (s: string) => s.replace(/{{[^}]*}}/g, "{}").trim();
+  const english = new Set(flatKeys(EN).map(k => shape(k.split(".").reduce<unknown>((at, p) => (at as Record<string, unknown>)[p], EN) as string)));
+  const missing: string[] = [];
+  for (const file of files) {
+    let before: string;
+    try { before = execFileSync("git", ["show", `${ref}:${file}`], { encoding: "utf8", maxBuffer: 64 << 20 }); } catch { continue; }
+    const now = new Set(scanFile(file).map(h => h.text));
+    for (const h of scanSource(file, before)) if (!now.has(h.text) && !english.has(shape(h.text))) missing.push(`${file}:${h.line} ${JSON.stringify(h.text)}`);
+  }
+  return missing;
+}
+
+if (import.meta.url === `file://${process.argv[1]}` && process.argv[2] === "--verbatim") {
+  const missing = await notVerbatim(process.argv[3], process.argv.slice(4));
+  console.log(missing.length ? `Not in EN word for word (check each by hand: a split sentence or plural is fine):\n${missing.join("\n")}` : "Every moved text is in EN word for word.");
+} else if (import.meta.url === `file://${process.argv[1]}`) {
   const show = process.argv.includes("--show");
   let total = 0;
   for (const file of process.argv.slice(2).filter(a => a !== "--show")) {
