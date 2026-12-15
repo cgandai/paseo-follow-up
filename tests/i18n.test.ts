@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import { register } from "node:module";
 import { createElement } from "react";
-import { CONTEXT, EN, LOCALES, languageRowShown, localesNow, english, exportEnglish, flatKeys, isLanguageChoice, languageOptions, localeChain, localeProblems, resolveLocale, translator, type TextResource } from "../shared/i18n";
+import { AREAS, CONTEXT, EN, LOCALES, languageRowShown, localesNow, english, exportEnglish, flatKeys, isLanguageChoice, languageOptions, localeChain, localeProblems, resolveLocale, translator, type TextResource } from "../shared/i18n";
 
 register("./support/native/hooks.mjs", import.meta.url);
 type Node = { type: unknown; props: Record<string, unknown>; children: unknown[] };
@@ -25,7 +25,11 @@ const ZZ: TextResource = { moves: { signOff: "ZZ sign off", signOffNext: "ZZ sig
 test("the resources load through the SDK's defineTranslations, unchanged", async () => {
   const sdk = await import(new URL("node_modules/@getpaseo/plugin/dist/client/translations.js", root).href) as { defineTranslations: (d: { resources: Record<string, TextResource> }) => { message: (key: string, options?: object) => unknown } };
   const defined = sdk.defineTranslations({ resources: { ...LOCALES, zz: ZZ } });
-  for (const key of flatKeys(EN)) assert.ok(defined.message(key, { time: "x", language: "x" }), key);
+  for (const key of flatKeys(EN)) {
+    const source = key.split(".").reduce<unknown>((at, part) => (at as Record<string, unknown>)[part], EN) as string;
+    const names = [...source.matchAll(/{{\s*-?\s*([^}\s,]+)[^}]*}}/g)].map(m => m[1]);
+    assert.ok(defined.message(key, Object.fromEntries(names.map(n => [n, n === "count" ? 2 : "x"]))), key);
+  }
   assert.throws(() => sdk.defineTranslations({ resources: { en: EN, zz: { moves: { nope: "x" } } } }), /Unknown translation key/);
 });
 
@@ -81,6 +85,16 @@ test("every key has a context note, and every locale file has only known keys", 
   }
   assert.deepEqual(localeProblems("zz", { moves: { signOff: "x", nope: "y", laterUntil: "{{when}}" } }),
     ["zz: unknown key moves.nope", "zz: moves.laterUntil placeholders differ from English (time)"]);
+});
+
+test("each area of text has its own file and namespaces, all registered", async () => {
+  const files = (await readdir(new URL("shared/text/", root))).filter(f => f.endsWith(".ts") && f !== "define.ts");
+  assert.equal(files.length, Object.keys(AREAS).length, "register every shared/text/<area>.ts in AREAS (shared/i18n.ts)");
+  const owner = new Map<string, string>();
+  for (const [area, def] of Object.entries(AREAS)) for (const ns of Object.keys(def)) {
+    assert.ok(!owner.has(ns), `${area} and ${owner.get(ns)} both define the namespace ${ns}`);
+    owner.set(ns, area);
+  }
 });
 
 test("npm run i18n:export's English file is current", async () => {
