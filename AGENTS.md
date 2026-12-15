@@ -235,6 +235,13 @@ These are product rules. Each has tests, and breaking one is a bug even when the
      The send phase's bound comes from the worker's send schedule (`SETTLE_MS`, `POLL_IDLE_MS`, `NO_PROGRESS_CAP`) plus
      a named margin, timed from the worker loading the seed, never a literal that equals a normal run's length.
      Guarded by `tests/scale-budget.test.ts`.
+   - **Text tables load on first use** (`text-tables-load-on-first-use`): every `shared/text/<area>.ts` table is
+     `texts(() => ({ ... }))`, built the first time a string is looked up (`englishText()`, `textNotes()`, `english`),
+     never when a module loads. The worker imports `shared/i18n.ts` for the few strings it shows on request (the tool
+     policy note, the row menu, the Language check), so its start evaluates no UI text. 2026-12-15: two text-only
+     merges (#798, #806) and the import that made i18n a lazy-init module in the worker (#797) moved CI's judged peak
+     from ~335 to ~345 MB, and peak-follows-main failed on main. Guarded by `tests/text-tables-lazy.test.ts` and
+     `test:scale`.
    - **A tick copies the state at most once** (`a-tick-copies-the-state-at-most-once`): per-workspace writes copy one
      workspace, a tick saves and runs `onChanged` once (`Store.batch`), an untouched workspace isn't copied or
      re-checked, and a save validates only changed workspaces. Per-tick work never scales with workspaces × agents.
@@ -5383,8 +5390,11 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    picker or Refresh: those are the page's). Text selects, the body scrolls inside it (`overscrollBehavior: contain`),
    and it stays while the pointer or focus is in the link or the popover, through DOM enter and leave (invariant 287)
    and the document's pointer (invariant 151's rule), with the peek's grace; leave, Esc or a click outside closes it,
-   one open app-wide. It sits under the link, or above it near the bottom edge, inside the window with its height capped
-   to that side's room (`previewPlace`). It draws in a Follow-up Layer whose page-wide shield lets the pointer through,
+   one open app-wide. It opens on the side with the most room for its full size (`previewPlace`): beside the column the
+   link sits in (the card or block holding it, `columnOf`) when the whole width fits there, on the side with more room, so the text being read stays clear;
+   else beside the link, under it or above it, whichever shows most of it (under first on a tie); always inside the
+   window, never over the link, its height capped to the room (2026-12-15, the developer: a chat card's link opened it
+   below, over the side panel, with room beside it). It draws in a Follow-up Layer whose page-wide shield lets the pointer through,
    and a hover gives focus back where it was. Open full page opens the PR in Pull requests; the forge's icon opens it on
    GitHub (or Graphite, GitLab). Touch: long-press opens the same body as a sheet. Its read is the page's
    (`useDescription`: one `follow.pr-detail`, its cache and budget, invariants 328, 329, 331), made only once the preview
@@ -5596,15 +5606,22 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    waits 30 s (`GRAPHITE_TIMEOUT_MS`), not the status read's 8. 2026-12-15, the developer: right after the page
    loaded, the worker's cached list re-sorted when the fresh search landed and a Merge click merged the wrong PR, whose
    row then read "Merge failed: Graphite did not confirm the request". Guarded by `tests/steady-rows.test.ts`.
-500. **A view choice is kept** (`view-choices-are-kept`). A view choice the developer makes on Follow-up's pages (the
-   Pull requests page's repository and List / Stats tab, PR stats' period and sort, Follow-up activity's period) is saved
-   per developer on the host, in Display `view_choices` (`shared/view-choices.ts`), and survives a reload, an update and
-   another device; a link's params apply to that visit only and never overwrite it, and a saved repository with no open
-   PRs reads as all repositories. Every such control goes through one hook, `useViewChoice` (`client/view-choice.ts`),
-   never `useState` or `useKept`, and an agent reads and sets them with display_settings and set_display (planned).
-   2026-12-15, the developer: "save my preferences in the PRs page, sorting options, repo, stuff like that ... I'm
-   changing it to the same stuff over and over": the repository was kept in memory only, and the periods and the sort
-   reset on every open. Guarded by `tests/view-choices.test.ts`.
+490. **Every comment image renders** (`every-comment-image-renders`). Every image in a PR's words (invariant 443),
+   review bots' badges included, is drawn in the pane: PNG, JPEG, GIF, WebP and SVG, from GitHub's signed hosts, its
+   camo proxy, another https host a read paired, or GitLab. An SVG is drawn only when `safeSvg` (`shared/images.ts`)
+   passes it: drawing elements only, no event attribute, script, foreign content, DOCTYPE or entity, and every
+   reference inside the file or an inline raster; it travels as a data URL like any other image and no token reaches
+   the client. A badge (at most `BADGE_MAX_H` pixels tall, read from the bytes by `dataImageSize`) sits inline at the
+   text's height (`InlinePicture`, `client/text-image.tsx`), inside its link when it has one; an inline image taller
+   than `BADGE_H` (a bot's button, drawn at 2x) draws at half its pixels up to `BUTTON_MAX_H` (`inlineHeight`), so its
+   own words read; a bigger image keeps invariant 443's fitting. An HTML `<a>` around an image stays its link
+   (`bodyMarkdown`: `[![alt](src)](href)`), and
+   pairing skips images inside HTML comments and reads an `<img>`'s `&amp;` as GitHub's canonical address. An image the
+   daemon can't read is its alt text, a link to where it lives or the link it sat in, never an image glyph, which reads
+   in the pane as a broken image; outside the pane agent text keeps its chip (invariant 185). 2026-12-15, the
+   developer: "also images in comments are still not loading": a bot's summary drew its linked "Fix with …" button as
+   an image glyph and its alt (the `<a>` was dropped), and an inline comment's severity badge, an SVG, was refused as
+   "not an image". Guarded by `tests/comment-images.test.ts`.
 
 494. **A quota stop waits** (`a-quota-stop-waits`). A turn a provider's renewable usage limit stopped is waiting, not
    an ask: a failed turn whose text is Claude's or Codex's own usage-limit stop (`quotaStop`, `shared/quota-stop.ts`)
@@ -5660,6 +5677,16 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    quiet span, and it landed in the idle window: 6 requests in 90 s, 4.0 a minute against 2. Guarded by
    `tests/drain-clean-directory.test.ts` (the real directory and drain: a deferred re-read is not counted, the
    backstop's is).
+
+500. **A view choice is kept** (`view-choices-are-kept`). A view choice the developer makes on Follow-up's pages (the
+   Pull requests page's repository and List / Stats tab, PR stats' period and sort, Follow-up activity's period) is saved
+   per developer on the host, in Display `view_choices` (`shared/view-choices.ts`), and survives a reload, an update and
+   another device; a link's params apply to that visit only and never overwrite it, and a saved repository with no open
+   PRs reads as all repositories. Every such control goes through one hook, `useViewChoice` (`client/view-choice.ts`),
+   never `useState` or `useKept`, and an agent reads and sets them with display_settings and set_display (planned).
+   2026-12-15, the developer: "save my preferences in the PRs page, sorting options, repo, stuff like that ... I'm
+   changing it to the same stuff over and over": the repository was kept in memory only, and the periods and the sort
+   reset on every open. Guarded by `tests/view-choices.test.ts`.
 
 ## Bugs
 
