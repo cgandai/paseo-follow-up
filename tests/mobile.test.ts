@@ -133,3 +133,10 @@ test("phones: no footer hand-rolls the bottom inset; Dispatch's footer clears th
   const dispatch = await source("client/new.tsx");
   assert.match(dispatch, /backgroundColor: c\.surface1, padding: 16, \.\.\.bottomInset\(true, 4\)/, "Dispatch's phone footer pads with bottomInset");
 });
+
+// ask-keeps-room-for-its-words (invariant 482): a phone's ask that takes the row keeps the 16 px gutter on the right too;
+// the row's 6 px right padding is for the icon buttons, whose hit areas carry the gutter (2026-12-15 focused render).
+test("phones: Home's search row keeps the right gutter when the ask takes it", async () => {
+  const home = await source("client/home.tsx");
+  assert.match(home, /paddingRight: compact && !searchWide \? 6 : 16/);
+});
