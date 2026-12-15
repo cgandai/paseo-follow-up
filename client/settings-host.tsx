@@ -12,6 +12,7 @@ import { useAssistantFleet, useAssistantHostLabel, useAssistantNotice, type Assi
 import { syncedLine } from "../shared/settings-sync";
 import { useSettingsSync, useSettingsSyncState, type SettingsSyncCopy } from "./settings-sync";
 import { SettingsMeetingCard } from "./settings-meeting";
+import { useText } from "./i18n";
 
 /**
  * settings-name-their-host (AGENTS.md invariant 453). Each host runs its own copy of Follow-up, and each copy's
@@ -81,7 +82,8 @@ export function SettingsHostBar({ own, host, category, theme, compact }: { own: 
   const syncCopies: SettingsSyncCopy[] = hosts.flatMap(h => { const r = registry().copies.get(h.key); return r?.rpc ? [{ hostId: h.host.serverId, label: h.host.label.trim() || h.host.serverId, online: h.host.status === "online", rpc: r.rpc, ...(r.client ? { client: r.client } : {}) }] : []; });
   useSettingsSync(syncCopies);
   const sync = useSettingsSyncState();
-  const sl = syncedLine({ synced: sync.synced.map(h => h.label), older: sync.older.map(h => h.label), offline: sync.synced.filter(h => !h.online).map(h => h.label) });
+  const tr = useText();
+  const sl = syncedLine({ synced: sync.synced.map(h => h.label), older: sync.older.map(h => h.label), offline: sync.synced.filter(h => !h.online).map(h => h.label) }, tr);
   const synced = sl && sync.synced.length >= 2 ? sl : null;
   // The first meeting: the hosts still differ, and the card below says so and what to do; the line is the title only
   // (never "each host has its own", which the card's next sentence contradicts, nor a link to go edit the other).
@@ -92,7 +94,7 @@ export function SettingsHostBar({ own, host, category, theme, compact }: { own: 
   // Synced: one line for every host; only a host on an older Follow-up keeps its own settings and its link.
   const olderIds = new Set(sync.older.map(h => h.hostId));
   const links = synced ? line.others.filter(o => olderIds.has(o.serverId)) : line.others;
-  const lines = meeting ? synced!.lines.filter(l => !l.startsWith("Settings are the same")) : synced ? synced.lines : null;
+  const lines = meeting ? synced!.notes : synced ? synced.lines : null;
   return <View style={{ gap: 10 }}>
   <View testID="follow-up-settings-host" style={{ gap: 2, paddingHorizontal: compact ? 0 : 5, maxWidth: 680 }}>
     <Text accessibilityRole="header" style={t.label}>{synced ? synced.title : line.title}</Text>

@@ -77,7 +77,119 @@
       "hide": "Hide what differs",
       "show": "See what differs ({{count}})",
       "hideHint": "Hides the list",
-      "showHint": "Shows each setting and every host's value"
+      "showHint": "Shows each setting and every host's value",
+      "both": "{{a}} and {{b}}",
+      "many": "{{rest}} and {{last}}",
+      "meeting_one": "{{hosts}} have {{count}} setting set differently.",
+      "meeting_other": "{{hosts}} have {{count}} settings set differently.",
+      "detail": "Pick which host's settings to keep; the other hosts take them. From then on a change on any host reaches the rest.",
+      "keep": "Keep {{host}}'s settings",
+      "reason": "{{host}} follows the most workspaces.",
+      "differently": "set differently",
+      "title2": "Follow-up on {{hosts}}",
+      "sameOnBoth": "Settings are the same on both.",
+      "sameOnAll": "Settings are the same on all {{count}}.",
+      "sameOn": "Settings are the same on {{hosts}}.",
+      "older": "{{host}} runs an older Follow-up: update it to keep its settings the same.",
+      "offline": "{{host}} is offline; it gets your changes when it's back.",
+      "store": {
+        "display": "Chats & display",
+        "questions": "Agents",
+        "state": "Following",
+        "agents": "Agents",
+        "prWorkflow": "Pull requests",
+        "reviewers": "Pull requests",
+        "dispatch": "New work",
+        "updates": "General"
+      },
+      "field": {
+        "display": {
+          "enable_header_button": "Workspace header button",
+          "enable_follow_up_sidebar_row": "Follow-up in the sidebar",
+          "enable_composer_pill": "Pill above the message box",
+          "enable_inbox": "Needs you",
+          "enable_inbox_pr_closed": "Flag merged and closed PRs",
+          "enable_brief_nudge": "Ask agents to say what they need",
+          "enable_new_sidebar_row": "{{dispatch}} in the sidebar",
+          "enable_catch_up_sidebar_row": "Catch up in the sidebar",
+          "enable_dispatch": "{{dispatch}}",
+          "enable_compass": "Compass",
+          "enable_prs": "Pull requests",
+          "enable_prs_sidebar_row": "Pull requests in the sidebar",
+          "prs_files_view": "How a PR's files are listed",
+          "enable_dock_beside_chat": "Show Follow-up beside the chat",
+          "enable_chat_questions": "Questions you ask in chat",
+          "enable_workspace_view_beta": "New workspace view (beta)",
+          "home_sort": "Home's order",
+          "sidebar_sort": "The sidebar's order",
+          "home_view": "How Home's list is arranged",
+          "home_active": "Home's Active filter",
+          "sidebar_active": "The sidebar's Active filter",
+          "language": "Language",
+          "open_workspace_on": "Opening from the sidebar and Home",
+          "header_button_opens": "What the header button opens",
+          "search_shortcut": "Search from anywhere",
+          "new_shortcut": "{{dispatch}} from anywhere",
+          "notices_seen": "Notices you closed",
+          "home_detail_fraction": "Home's right pane width",
+          "catch_up_rail_fraction": "Catch up's queue width",
+          "enable_ranker": "AI priority",
+          "enable_overseer": "Assistant",
+          "enable_trust_bypass": "Approve prompts in Bypass",
+          "enable_summaries": "Summaries",
+          "enable_cards": "Agent cards",
+          "enable_chat_cards": "Cards in chats"
+        },
+        "questions": {
+          "mode": "While a question is open"
+        },
+        "state": {
+          "enable_follow_every": "Follow every workspace",
+          "enable_auto_sends_default": "Auto-send for new workspaces",
+          "activeWindowDays": "Active window",
+          "maxAutoSends": "Repairs at once",
+          "projectDefaults": "Following"
+        },
+        "agents": {
+          "enable_wait": "Wait for background jobs",
+          "enable_outside_runs": "Show Progress runs"
+        },
+        "prWorkflow": {
+          "workflows": "Workflows",
+          "rule": "Workflow for new repositories",
+          "repos": "Workflow"
+        },
+        "reviewers": {
+          "defaults": "Default reviewers",
+          "repos": "Reviewers"
+        },
+        "dispatch": {
+          "actions": "{{dispatchPossessive}} actions",
+          "noTeam": "Issues with no team rule",
+          "rules": "Team rule",
+          "bases": "Base branch"
+        },
+        "updates": {
+          "mode": "Updates",
+          "channel": "Update channel",
+          "enable_whats_new": "What's new"
+        }
+      },
+      "role": {
+        "about": "Summaries",
+        "overseer": "Assistant",
+        "recovery": "Recovery",
+        "ranker": "AI priority",
+        "dispatch": "{{dispatch}}"
+      },
+      "value": {
+        "on": "on",
+        "off": "off",
+        "default": "default",
+        "none": "none",
+        "custom": "custom",
+        "more": "{{shown}} +{{count}}"
+      }
     },
     "questions": {
       "agentsAskDecisionsTheyCanTMake": "Agents ask decisions they can't make themselves in Follow-up, with lettered options and a recommendation. The mode tells the agent what to do until you answer, and applies to questions asked from now on. Big questions, ones that would reach outside this computer or that most of the work depends on, always wait.",

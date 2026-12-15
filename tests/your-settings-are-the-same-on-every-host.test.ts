@@ -12,6 +12,7 @@ import {
 import { SettingsSync, documentAdapter, mapStoreAdapter, type SyncAdapter } from "../server/settings-sync";
 import { chooseSettingsHost, resetSettingsSync, syncNow, useSettingsSyncState, type SettingsSyncCopy } from "../client/settings-sync";
 import * as contracts from "../shared/contracts";
+import { EN, english, type Tr } from "../shared/i18n";
 import { displayPreferences } from "../shared/display";
 import { questionPreferences } from "../shared/questions";
 import { stateSchema } from "../shared/model";
@@ -92,13 +93,24 @@ test("481: the words", () => {
   assert.deepEqual([keepSettings("dev-box"), keepSettings("laptop")], ["Keep dev-box's settings", "Keep laptop's settings"], "every host's button is worded the same");
   assert.deepEqual(differWords([[{ login: "alice" }], [{ login: "bob" }]]), ["alice", "bob"]);
   assert.deepEqual(differWords([{ model: "opus" }, { model: "sonnet" }]), ["set differently", "set differently"], "values that would read the same never look equal");
-  assert.deepEqual(syncedLine({ synced: ["dev-box", "laptop"], older: [], offline: [] }), { title: "Follow-up on dev-box and laptop", lines: ["Settings are the same on both."] });
+  assert.deepEqual(syncedLine({ synced: ["dev-box", "laptop"], older: [], offline: [] }), { title: "Follow-up on dev-box and laptop", same: "Settings are the same on both.", notes: [], lines: ["Settings are the same on both."] });
+  assert.equal(syncedLine({ synced: ["dev-box", "laptop", "tablet-box"], older: [], offline: [] })!.same, "Settings are the same on all 3.");
+  assert.equal(syncedLine({ synced: ["dev-box", "laptop", "tablet-box"], older: [], offline: [] })!.title, "Follow-up on dev-box, laptop and tablet-box");
   assert.deepEqual(syncedLine({ synced: ["dev-box", "laptop"], older: ["tablet-box"], offline: ["laptop"] })!.lines, [
     "Settings are the same on dev-box and laptop.",
     "tablet-box runs an older Follow-up: update it to keep its settings the same.",
     "laptop is offline; it gets your changes when it's back.",
   ]);
   assert.equal(syncedLine({ synced: ["dev-box"], older: [], offline: [] }), null, "one host: no line");
+  // Every synced field has its own name in the text layer (no humanized key reaches the card).
+  const names = EN.settings.sync.field as Record<string, Record<string, string>>;
+  for (const [store, fields] of Object.entries(SETTING_SCOPE)) for (const [field, kind] of Object.entries(fields as Record<string, string>)) {
+    if ((kind !== "yours" && kind !== "project") || (store === "agents" && field === "roles")) continue;
+    assert.ok(names[store]?.[field], `${store}.${field} has its name in shared/text/settings.ts (settings.sync.field)`);
+  }
+  const fr: Tr = (k, v) => `«${english(k, v)}»`;
+  assert.equal(keepSettings("laptop", fr), "«Keep laptop's settings»", "the card's words come from the Tr it is given");
+  assert.equal(meetingLine(["dev-box", "laptop"], 2, fr).startsWith("«"), true);
   assert.equal(fieldWords("prWorkflow.repos:example/app"), "Pull requests · Workflow · example/app");
   assert.equal(fieldWords("agents.roles:overseer"), "Agents · Assistant");
   // See what differs names people, never "custom" for a list of reviewers.
