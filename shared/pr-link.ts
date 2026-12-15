@@ -61,17 +61,40 @@ export const PREVIEW_MIN_ROOM = 320;
 const MARGIN = 8;
 const GAP = 6;
 
+export type PreviewSide = "right" | "left" | "below" | "above";
+type Box = { left: number; top: number; bottom: number; right?: number };
+
 /**
- * Where the preview sits (viewport coordinates): under the link, its left edge on the link's, held inside the window;
- * above it when the room below is short and there's more above (the flip near the bottom edge). Its height is capped
- * to the side's room, so it always fits and scrolls inside.
+ * Where the preview sits (viewport coordinates). The side with the most room for its full size wins (2026-12-15, the
+ * developer: a link in a chat card opened it below, over the side panel, with room beside it):
+ * - beside the column the link sits in (`column`, the scrolling pane holding it), right then left, when the preview's
+ *   whole width fits there: the text being read stays clear;
+ * - else beside the link itself, below it or above it, whichever shows most of it (beside the link: its full height;
+ *   below or above: the room on that side), below first on a tie, as before.
+ * Beside, its top is the link's, moved up to stay on screen. It never covers the link, its height is capped to the room,
+ * and it scrolls inside. The pointer crosses the GAP to it inside the hover's grace, as it does below.
  */
-export function previewPlace(link: { left: number; top: number; bottom: number }, view: { width: number; height: number }): { left: number; top?: number; bottom?: number; width: number; maxHeight: number; above: boolean } {
+export function previewPlace(link: Box, view: { width: number; height: number }, column?: { left: number; right: number } | null): { left: number; top?: number; bottom?: number; width: number; maxHeight: number; above: boolean; side: PreviewSide } {
   const width = Math.max(0, Math.min(PREVIEW_W, view.width - 2 * MARGIN));
+  const right = link.right ?? link.left;
+  const tall = Math.max(0, Math.min(PREVIEW_MAX_H, view.height - 2 * MARGIN));
+  const beside = (side: "right" | "left", x: number) => ({ left: x, top: Math.max(MARGIN, Math.min(link.top, view.height - MARGIN - tall)), width, maxHeight: tall, above: false, side });
+  const fitsAt = (x: number) => x >= MARGIN && x + width <= view.width - MARGIN;
+  // Beside the column first: nothing of what is being read is covered.
+  if (column && column.right >= right && column.left <= link.left) {
+    if (fitsAt(column.right + GAP)) return beside("right", column.right + GAP);
+    if (fitsAt(column.left - GAP - width)) return beside("left", column.left - GAP - width);
+  }
   const left = Math.max(MARGIN, Math.min(link.left, view.width - width - MARGIN));
   const below = view.height - link.bottom - GAP - MARGIN;
   const over = link.top - GAP - MARGIN;
-  const above = below < PREVIEW_MIN_ROOM && over > below;
-  const maxHeight = Math.max(0, Math.min(PREVIEW_MAX_H, above ? over : below));
-  return above ? { left, bottom: view.height - link.top + GAP, width, maxHeight, above } : { left, top: link.bottom + GAP, width, maxHeight, above };
+  const vertical = below < PREVIEW_MIN_ROOM && over > below
+    ? { left, bottom: view.height - link.top + GAP, width, maxHeight: Math.max(0, Math.min(PREVIEW_MAX_H, over)), above: true, side: "above" as const }
+    : { left, top: link.bottom + GAP, width, maxHeight: Math.max(0, Math.min(PREVIEW_MAX_H, below)), above: false, side: "below" as const };
+  // Beside the link, when that shows more of it than below or above.
+  if (tall > vertical.maxHeight) {
+    if (fitsAt(right + GAP)) return beside("right", right + GAP);
+    if (fitsAt(link.left - GAP - width)) return beside("left", link.left - GAP - width);
+  }
+  return vertical;
 }

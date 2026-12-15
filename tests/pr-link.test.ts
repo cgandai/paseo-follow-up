@@ -33,6 +33,38 @@ test("Open on … follows the workspace's workflow, then the link pressed", () =
   assert.equal(browserTarget({ repo: "gitlab.example.com/tools/app", number: 4 }, "graphite").site, "GitLab");
 });
 
+test("the preview opens beside the link's column when its whole width fits there, else beside the link, below or above", () => {
+  const L = (left: number, top: number, w = 40) => ({ left, top, bottom: top + 18, right: left + w });
+  // A chat card's link at 1440: the chat column ends at 760, so the preview opens to its right, at the link's top.
+  const chat = previewPlace(L(400, 300), { width: 1440, height: 900 }, { left: 260, right: 760 });
+  assert.equal(chat.side, "right"); assert.equal(chat.left, 766); assert.equal(chat.top, 900 - 8 - PREVIEW_W, "the link's top, moved up to fit its full height");
+  assert.equal(previewPlace(L(400, 120), { width: 1440, height: 900 }, { left: 260, right: 760 }).top, 120, "at the link's top when it fits"); assert.equal(chat.maxHeight, PREVIEW_W);
+  // The same at 2560.
+  assert.equal(previewPlace(L(900, 300), { width: 2560, height: 1440 }, { left: 700, right: 1500 }).side, "right");
+  // No room right of the column (it runs to the window's edge): its left, if the whole width fits there.
+  const leftOf = previewPlace(L(1000, 200), { width: 1920, height: 1080 }, { left: 900, right: 1912 });
+  assert.equal(leftOf.side, "left"); assert.equal(leftOf.left, 900 - 6 - PREVIEW_W);
+  // Near the bottom edge, beside: moved up to stay on screen, never past the top margin.
+  const low = previewPlace(L(400, 860), { width: 1440, height: 900 }, { left: 260, right: 760 });
+  assert.equal(low.side, "right"); assert.equal(low.top, 900 - 8 - PREVIEW_W);
+  // A wide column with no room beside it and plenty below: below still wins, as before.
+  const below = previewPlace(L(300, 100), { width: 1440, height: 900 }, { left: 0, right: 1440 });
+  assert.equal(below.side, "below"); assert.equal(below.top, 124);
+  // A narrow column but little room below: beside the link itself, which shows the preview at its full height.
+  const tight = previewPlace(L(100, 600, 60), { width: 1440, height: 900 }, { left: 0, right: 1440 });
+  assert.equal(tight.side, "right"); assert.ok(tight.left >= 100 + 60, "never over the link");
+  // A phone-sized window: no side fits, the old rule (the phone draws its sheet anyway).
+  assert.equal(previewPlace(L(10, 400), { width: 390, height: 844 }, { left: 0, right: 390 }).side, "below");
+  // Every placement stays on screen and off the link.
+  for (const w of [1280, 1440, 1920, 2560]) for (const x of [8, 300, w / 2, w - 60]) for (const y of [8, 300, 860]) for (const col of [null, { left: Math.max(0, x - 200), right: Math.min(w, x + 300) }]) {
+    const view = { width: w, height: 900 }; const link = L(x, y);
+    const p = previewPlace(link, view, col);
+    assert.ok(p.left >= 8 && p.left + p.width <= w - 8, `inside the window at ${w}`);
+    if (p.side === "right") assert.ok(p.left > link.right); if (p.side === "left") assert.ok(p.left + p.width < link.left);
+    if (p.side === "below") assert.ok(p.top! > link.bottom); if (p.side === "above") assert.ok(p.bottom! > view.height - link.top);
+  }
+});
+
 test("the preview fits the window: under the link, flipped above near the bottom edge, capped to its side's room", () => {
 
   const view = { width: 1440, height: 900 };

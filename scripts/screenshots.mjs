@@ -8088,6 +8088,24 @@ async function prHoverShots({ shoot, call, out }) {
       await facts(page, `ph-selected-1440-${theme}`);
       results.at(-1).selection = await page.evaluate(() => String(window.getSelection())); results.at(-1).ok &&= results.at(-1).selection.length > 10;
     });
+    // Beside (previewPlace): a link in the chat's Follow-up card opens to the side of the chat column when the whole
+    // preview fits there, never over the text being read; a narrow window keeps it below.
+    const side = async (page, link, shot) => {
+      const lb = await link.boundingBox(), pb = await preview(page).boundingBox();
+      results.at(-1).side = !pb || !lb ? null : pb.x >= lb.x + lb.width ? "right" : pb.x + pb.width <= lb.x ? "left" : pb.y >= lb.y + lb.height ? "below" : "above";
+      results.at(-1).shotSide = shot;
+    };
+    const chatLink = page => page.locator('a[href="https://github.com/example/app/pull/246"], [role="link"][aria-label="Open pull request #246"]').filter({ visible: true });
+    for (const [label, vp] of [SIZES[0], SIZES[2]]) await shot(`ph-side-chat-${label}-${theme}`, vp, theme, async page => {
+      await panelAudit(page, vp);
+      // The chat column's link: the leftmost visible one (the panel's sits at the right edge).
+      const links = await chatLink(page).all(); let best = null, bx = Infinity;
+      for (const l of links) { const b = await l.boundingBox(); if (b && b.x < bx) { bx = b.x; best = l; } }
+      await hover(page, best ?? cardLink(page)); await facts(page, `ph-side-chat-${label}-${theme}`); await side(page, best ?? cardLink(page), "chat");
+    });
+    await shot(`ph-side-narrow-${theme}`, { width: 1024, height: 900 }, theme, async page => {
+      await homeAudit(page, { width: 1024, height: 900 }); await hover(page, cardLink(page)); await facts(page, `ph-side-narrow-${theme}`); await side(page, cardLink(page), "narrow");
+    });
     // Flipped: the link near the window's bottom edge, so the preview opens above it.
     await shot(`ph-flipped-1440-${theme}`, { width: 1440, height: 640 }, theme, async page => {
       await homeImport(page, { width: 1440, height: 640 });
