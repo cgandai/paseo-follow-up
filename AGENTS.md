@@ -1703,7 +1703,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `workspaceInstructions`); an ACP agent, which Paseo gives no plugin system prompt, gets the same text as the
    `follow_session_instructions` tool it is told to read first (`instructionsTool`), and nothing claims a system prompt
    it never received. ACP is decided from Paseo's config (`isAcp`, the `extends` chain), never from a list of ids alone;
-   on Paseo 0.21+ the session's own capabilities decide instead (invariant 473).
+   on Paseo 0.21+ the session's own capabilities decide instead (invariant 474).
    The Stop hook's checks (sync, `needs_you`, due tasks) run from Paseo's turn-end event for every provider without the
    hook (`server/turn-end.ts`): one queued message, only when something is due, never for the turn that message
    started (told from its prompt, so it holds across a worker restart), only to the agent whose turn just ended; the
@@ -5463,7 +5463,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    easily know what sources the daily brief is generated from, and also ... what sources are currently live for the
    assistant itself", and "seeing the evidence of the stuff displayed in the morning brief, and having an easy way to
    get to them was really nice too". Guarded by `tests/brief-sources-shown.test.ts` and `tests/native-render.test.ts`.
-473. **Paseo says what a session takes** (`paseo-says-what-a-session-takes`). On Paseo 0.21+ each session's own
+474. **Paseo says what a session takes** (`paseo-says-what-a-session-takes`). On Paseo 0.21+ each session's own
    `agent.open.before` capabilities (`openCapabilities`, `shared/provider-support.ts`) decide how Follow-up's
    instructions reach it: `appendSystemPrompt` true puts them in the system prompt (no `hostSupports` question; a
    Codex older than 0.121 is still asked), false puts them in `follow_session_instructions`, and with no plugin tools
