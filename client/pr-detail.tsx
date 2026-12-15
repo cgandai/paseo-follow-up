@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { PRS_KEY } from "./prs-entry";
 import { Pressable, Text } from "./text";
 import { Button, errorText, IconButton, Segmented, SubmitScope, type Segment, Switch, text, focusRing, type Theme } from "./kit";
+import { useText } from "./i18n";
 import { isLight, mergedColor, withAlpha, type Colors } from "./theme";
 import { usePagedList } from "./paged-list";
 import { ReviewerPicker } from "./reviewers";
@@ -14,7 +15,6 @@ import { PrImagesContext } from "./text-image";
 import { ReviewBodyView, ReviewDescription } from "./pr-review";
 import { changeNoun, forgeOf, parsePrKey, refOf } from "../shared/forge";
 import { AddCheckToRepairs } from "./check-actions";
-import { RERUN_DONE, RERUN_LABEL, RERUN_RUNNING } from "../shared/rerun-checks";
 import { prDetailRpc, prImageRpc, prPatchRpc, prThreadRpc } from "../shared/contracts";
 import { Field } from "./field";
 import { useKept } from "./kept";
@@ -625,9 +625,10 @@ export const warnInk = (c: Colors) => isLight(c) ? "#a15c00" : c.statusWarning;
  * the page's own pr_batch action and the same server path as every surface's. Null when the rule refuses it.
  */
 export function PaneRerun({ theme, compact, row, outcome, act }: { theme: Theme; compact: boolean; row: Row; outcome: { action: string; phase: string } | undefined; act: (action: "rerun_checks", keys: string[]) => void }) {
+  const tr = useText();
   if (refuseWhy("rerun_checks", row) !== null) return null;
   const mine = outcome?.action === "rerun_checks" ? outcome.phase : null;
-  return <SmallButton theme={theme} compact={compact} title={mine === "running" ? RERUN_RUNNING : mine === "done" ? RERUN_DONE : RERUN_LABEL}
+  return <SmallButton theme={theme} compact={compact} title={tr(mine === "running" ? "prs.rerun.running" : mine === "done" ? "prs.rerun.done" : "prs.rerun.label")}
     icon={mine === "done" ? "Check" : "RotateCcw"} spinning={mine === "running"} disabled={mine === "running" || mine === "done"} onPress={() => act("rerun_checks", [row.key])} />;
 }
 
@@ -720,7 +721,7 @@ function People({ theme, repo, people, t }: { theme: Theme; repo: string | null;
 
 /** Checks: the bar, the failed ones by name, and View all (every check in place from the pane's read, else the forge's tab). */
 function ChecksFacts({ ctx, row, detail, compact }: { ctx: FactsCtx; row: Row; detail: PrDetail | undefined; compact: boolean }) {
-  const { theme } = ctx; const c = theme.colors; const t = text(c, compact);
+  const { theme } = ctx; const c = theme.colors; const t = text(c, compact); const tr = useText();
   const p = row.pr; const ck = p.checks;
   const total = Math.max(1, ck.passed + ck.failed + ck.running);
   const [all, setAll] = useKept(`prs:${row.key}:checks-all`, false);
@@ -739,7 +740,7 @@ function ChecksFacts({ ctx, row, detail, compact }: { ctx: FactsCtx; row: Row; d
     {/* Each failing optional check of a tracked PR with Add to repairs (invariant 222), as on the workspace sheet. */}
     {!ctx.readOnly && p.workspace && p.optionalChecks?.failed.map(check => <View key={check} style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
       <Icon name="CircleX" size={13} color={warnInk(c)} />
-      <Text style={[t.meta, { flex: 1, minWidth: 140, color: c.foreground }]}>{check}<Text style={{ color: c.foregroundMuted }}> · optional</Text></Text>
+      <Text style={[t.meta, { flex: 1, minWidth: 140, color: c.foreground }]}>{check}<Text style={{ color: c.foregroundMuted }}>{tr("prs.checks.optionalTag")}</Text></Text>
       <AddCheckToRepairs workspaceId={p.workspace!} prKey={row.key} prRef={refOf(p.repo, p.number)} check={check} added={p.optionalChecks!.added.includes(check)} theme={theme} compact={compact} />
     </View>)}
     {all && listed && <View accessibilityLabel="Every check" style={{ gap: 2 }}>
