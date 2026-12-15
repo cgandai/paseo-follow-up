@@ -1,3 +1,4 @@
+import { latestChecks } from "../shared/latest-checks";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import type { Graphite } from "./graphite";
@@ -68,7 +69,8 @@ export function parsePr(pr: Node, trunk: string, observedAt: string, required: s
   const contexts = foreign ? undefined : pr.commits.nodes[0]?.commit.statusCheckRollup?.contexts;
   const failed = new Set(["FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE"]);
   const requiredSet = new Set(required);
-  const checks = contexts?.nodes ?? [];
+  // Only the newest run of each check decides it (invariant 497): a stale or superseded run on the same head is dropped.
+  const checks = latestChecks<Node>(contexts?.nodes ?? []);
   const seen = new Set<string>();
   const failedChecks: string[] = [];
   const otherFailedChecks: string[] = [];
@@ -158,7 +160,7 @@ latestReviews(first:100){pageInfo{hasNextPage} nodes{state submittedAt commit{oi
 baseRef{branchProtectionRule{requiredStatusCheckContexts} ${RULES} associatedPullRequests(first:100,states:[OPEN]){nodes{number headRefName state headRepository{nameWithOwner}}}}
 reviewThreads(first:100){pageInfo{hasNextPage} nodes{id isResolved first:comments(first:1){nodes{author{login} viewerDidAuthor}} comments(last:1){nodes{updatedAt viewerDidAuthor}}}}
 commits(last:1){nodes{commit{oid statusCheckRollup{contexts(first:100){${COUNTS} pageInfo{hasNextPage} nodes{
-...on CheckRun{name status conclusion} ...on StatusContext{context state}
+...on CheckRun{name status conclusion databaseId startedAt} ...on StatusContext{context state}
 }}}}}}`;
 
 /**
@@ -320,9 +322,10 @@ export class Github {
   async rerunFailed(pr: Pick<Pr, "repo" | "number">, head: string, failedNames: readonly string[] = []): Promise<{ reran: string[]; external: string[]; statuses: string[]; refused: string[] }> {
     if (forgeOf(pr.repo) === "gitlab") throw new Error("Follow-up can't rerun GitLab pipelines yet.");
     if (!/^[0-9a-f]{7,64}$/i.test(head)) throw new Error("This PR's latest commit isn't read yet. Refresh first.");
-    type Run = { name?: string; status?: string; conclusion?: string | null; details_url?: string | null; app?: { slug?: string } | null; check_suite?: { id?: number } | null };
+    type Run = { id?: number; started_at?: string | null; name?: string; status?: string; conclusion?: string | null; details_url?: string | null; app?: { slug?: string } | null; check_suite?: { id?: number } | null };
     const read = await withGithub({ path: "pr-actions" }, () => this.api.rest(pr.repo, `repos/${pr.repo}/commits/${head}/check-runs?filter=latest&per_page=100`)) as { check_runs?: Run[] };
-    const failed = (read.check_runs ?? []).filter(r => r.status === "completed" && RERUN_CONCLUSIONS.has(r.conclusion ?? ""));
+    // filter=latest is per check suite; a superseded workflow run's failure never reruns (invariant 497).
+    const failed = latestChecks(read.check_runs ?? []).filter(r => r.status === "completed" && RERUN_CONCLUSIONS.has(r.conclusion ?? ""));
     const runs = new Map<string, string[]>(); const suites = new Map<number, string[]>();
     for (const r of failed) {
       const name = r.name ?? "check";
