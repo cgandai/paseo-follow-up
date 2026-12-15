@@ -4,7 +4,7 @@ import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useText } from "./i18n";
-import { SkeletonText } from "./motion";
+import { AfterDelay, SkeletonText, skeletonColor } from "./motion";
 import { PRS_KEY } from "./prs-entry";
 import { Pressable, Text } from "./text";
 import { Button, errorText, IconButton, Segmented, SubmitScope, type Segment, Switch, text, focusRing, type Theme } from "./kit";
@@ -77,7 +77,7 @@ export function PrDetailBody({ ctx, s, description, facts, rail, anchors, edit, 
     {description.detail?.limitedUntil && description.detail.limitedUntil > ctx.now ? <Text testID="follow-up-pr-limit" style={[t.body, { color: c.foregroundMuted, maxWidth: READING_MAX }]}>{limitLine(description.detail.limitedUntil)}</Text> : null}
     <View ref={anchors?.description} collapsable={false} style={{ maxWidth: READING_MAX }}><Block theme={theme} label="Description" action={edit ? <IconButton theme={theme} compact={compact} icon="Pencil" label={edit.label} tooltip onPress={() => ctx.openLink(edit.url)} /> : undefined}>
       {description.body ? reviewable && description.detail ? <ReviewDescription ctx={ctx} s={s} body={description.body} raw={description.detail.body} shown={description.shown ?? {}} style={t.body} /> : <RichText markdown={c} style={t.body}>{bodyMarkdown(description.body)}</RichText>
-        : description.loading ? <SkeletonText lines={4} lineHeight={compact ? 20 : 18} color={isLight(c) ? c.surface2 : withAlpha(c.foregroundMuted, 0.16)} widths={["94%", "86%", "90%", "58%"]} label="Reading the description" />
+        : description.loading ? <AfterDelay><SkeletonText lines={4} lineHeight={compact ? 20 : 18} color={skeletonColor(c)} widths={["94%", "86%", "90%", "58%"]} label="Reading the description" /></AfterDelay>
         : description.error ? <View style={{ gap: 8, alignItems: "flex-start" }}>
           <Text style={[t.body, { color: c.statusDanger }]}>{`Couldn't read the description: ${errorText(description.error)}`}</Text>
           {description.retry && <SmallButton theme={theme} compact={compact} icon="RotateCw" title={tr("common.retry")} onPress={description.retry} />}
@@ -218,7 +218,7 @@ export function Conversation({ ctx, s, detail, queryKey, shown = {} }: { ctx: De
     </Pressable>}
     {showResolved && resolved.map(t => <ThreadCard key={t.id} ctx={ctx} s={s} thread={t} onAct={act} />)}
     {detail.threadsCursor && <View style={{ alignSelf: "flex-start" }}>
-      <Button theme={theme} compact={compact} kind="ghost" icon="ChevronsDown" title={paging ? "Reading…" : `Show more · ${detail.threadsTotal - detail.threads.length}`} disabled={paging} onPress={() => void more()} />
+      <Button theme={theme} compact={compact} kind="ghost" icon="ChevronsDown" title={`Show more · ${detail.threadsTotal - detail.threads.length}`} loading={paging} onPress={() => void more()} />
     </View>}
   </View>;
 }
@@ -325,7 +325,7 @@ export function Files({ ctx, s, detail, queryKey }: { ctx: DetailCtx; s: PrSubje
       {typed && !shown.length && <Text style={{ paddingHorizontal: 10, paddingVertical: 10, color: c.foregroundMuted, fontSize: 12.5 }}>{`No file matches “${query.trim()}”${detail.filesCursor ? " in the files read so far" : ""}.`}</Text>}
     </View>
     {detail.filesCursor && <View style={{ alignSelf: "flex-start" }}>
-      <Button theme={theme} compact={compact} kind="ghost" icon="ChevronsDown" title={paging ? "Reading…" : `Show more files · ${total - detail.files.length}`} disabled={paging} onPress={() => void more()} />
+      <Button theme={theme} compact={compact} kind="ghost" icon="ChevronsDown" title={`Show more files · ${total - detail.files.length}`} loading={paging} onPress={() => void more()} />
     </View>}
     {!compact && <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{`Line comments are on ${changeNoun([s.repo]).site} for now.`}</Text>}
   </View>;
@@ -449,7 +449,8 @@ function Patch({ ctx, s, file: f }: { ctx: DetailCtx; s: PrSubject; file: PrFile
   const light = isLight(c);
   const palette = light ? SYNTAX.light : SYNTAX.dark;
   const pad = { paddingHorizontal: 10, paddingVertical: 8 };
-  if (q.isPending) return <Text style={[pad, { color: c.foregroundMuted, fontSize: 12.5 }]}>Reading the patch…</Text>;
+  // Invariant 486: the patch's lines in skeleton at its line height, never a static line.
+  if (q.isPending) return <View style={pad}><AfterDelay><SkeletonText lines={6} lineHeight={18} color={skeletonColor(c)} widths={["72%", "58%", "84%", "40%", "66%", "52%"]} label="Reading the patch" /></AfterDelay></View>;
   if (q.error) return <Text style={[pad, { color: c.statusDanger, fontSize: 12.5 }]}>{`Couldn't read the patch: ${errorText(q.error)}`}</Text>;
   if (!q.data?.patch) return <Text style={[pad, { color: c.foregroundMuted, fontSize: 12.5 }]}>{q.data?.why ?? "No patch."}</Text>;
   // Desktop: old | new, as a unified diff reads. A phone: one column of new numbers, a removed line's old one dimmed.
@@ -561,7 +562,7 @@ function ThreadCard({ ctx, s, thread: t, onAct }: { ctx: DetailCtx; s: PrSubject
           onKeyPress={e => { if (e.nativeEvent.key === "Escape") setReplying(false); }}
           style={{ minHeight: compact ? 88 : 72, borderWidth: 1, borderColor: c.border, borderRadius: 6, paddingHorizontal: 10, paddingVertical: 8, color: c.foreground, backgroundColor: c.surface0, fontSize: compact ? 15 : 13, lineHeight: compact ? 20 : 18, textAlignVertical: "top" }} />
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <Button theme={theme} compact={compact} kind="primary" icon="Send" title={sending ? "Sending…" : "Reply"} shortcut disabled={!words.trim() || sending} onPress={() => void send()} />
+          <Button theme={theme} compact={compact} kind="primary" icon="Send" title="Reply" shortcut loading={sending} disabled={!words.trim() || sending} onPress={() => void send()} />
           <Button theme={theme} compact={compact} kind="ghost" title="Cancel" disabled={sending} onPress={() => setReplying(false)} />
         </View>
       </SubmitScope>}

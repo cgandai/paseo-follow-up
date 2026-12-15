@@ -778,6 +778,11 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   `SKELETON_DELAY_MS` (250 ms) before showing so a fast read never flashes, breathe through `Skeleton` and hold still
   under reduced motion. A failed read shows its error with Retry; the forge button takes the head's actions row after
   `FALLBACK_MS` (3 s) or at once on a failure.
+  Nothing on the page loads as static text (invariant 486, Tom 12-15: "I don't want to see static text"): the
+  hover preview's unread title, a patch, the reviewer picker's suggestions and PR stats load as skeletons from the
+  shared set in `client/motion.tsx` (`AfterDelay`, `Skeleton`, `SkeletonText`, `skeletonColor`); Show more, Reply,
+  the review box's buttons, Add reviewers and Merge keep their names and spin (`loading`); a row's action in flight
+  turns a `Spinner` beside its word.
 - **Ids first, then the PRs** (invariant 400): each account's read is an ids-only search, then the PRs' fields by id in
   chunks of 20 (`nodes(ids:)`, in parallel, each retried once), so no request runs into GitHub's 10 s timeout. A chunk
   that fails keeps its PRs' rows from the last read and the error line says so; under the reserve no chunk is read and

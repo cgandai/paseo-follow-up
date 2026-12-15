@@ -1,1 +1,1 @@
-- Pull requests opens the PR you clicked at once, before the list has loaded, and draws a PR you already previewed instantly. While things load you see skeletons in their real shapes, and a failed read offers Retry.
+- Pull requests opens the PR you clicked at once, before the list loads, and a PR you previewed draws instantly. Loading shows skeletons and spinners, never static text, and a failed read offers Retry.

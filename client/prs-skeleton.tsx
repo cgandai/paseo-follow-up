@@ -1,6 +1,6 @@
-import { useEffect, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { View } from "react-native";
-import { Skeleton } from "./motion";
+import { LOADING_DELAY_MS, Skeleton, skeletonColor, useShownAfter } from "./motion";
 import { isLight, withAlpha } from "./theme";
 import type { Theme } from "./kit";
 
@@ -10,21 +10,9 @@ import type { Theme } from "./kit";
  * lands. They show only after SKELETON_DELAY_MS (a fast read never flashes them) and breathe through `Skeleton`, which
  * holds still under reduced motion.
  */
-export const SKELETON_DELAY_MS = 250;
+export const SKELETON_DELAY_MS = LOADING_DELAY_MS;
 
-/** True once `ms` has passed since the caller mounted (or `key` changed): a loading shape waits this long to show. */
-export function useShownAfter(ms = SKELETON_DELAY_MS, key?: string): boolean {
-  const [shown, setShown] = useState(ms <= 0);
-  useEffect(() => {
-    if (ms <= 0) return;
-    setShown(false);
-    const id = setTimeout(() => setShown(true), ms);
-    return () => clearTimeout(id);
-  }, [ms, key]);
-  return shown;
-}
-
-const bar = (theme: Theme) => isLight(theme.colors) ? theme.colors.surface2 : withAlpha(theme.colors.foregroundMuted, 0.16);
+const bar = (theme: Theme) => skeletonColor(theme.colors);
 
 /** The widths a loading row's title and meta line take, varied so the rows read as a list, not a pattern. */
 const ROWS: [`${number}%`, `${number}%`][] = [["62%", "38%"], ["74%", "30%"], ["48%", "42%"], ["68%", "26%"], ["56%", "34%"]];

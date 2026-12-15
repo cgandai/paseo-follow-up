@@ -81,7 +81,7 @@ test("the page draws the open PR before its list: the pane never waits on the li
 
 test("skeletons wait before showing and breathe through the reduced-motion-aware Skeleton", () => {
   const s = readFileSync(new URL("../client/prs-skeleton.tsx", import.meta.url), "utf8");
-  assert.match(s, /export const SKELETON_DELAY_MS = \d+;/);
-  assert.match(s, /import \{ Skeleton \} from "\.\/motion"/);
+  assert.match(s, /export const SKELETON_DELAY_MS = LOADING_DELAY_MS;/);
+  assert.match(s, /import \{ [^}]*\bSkeleton\b[^}]*\} from "\.\/motion"/);
   assert.doesNotMatch(s, /Animated\./, "no motion of its own: Skeleton holds still under reduced motion");
 });
