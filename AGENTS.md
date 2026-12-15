@@ -5376,7 +5376,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    and it stays while the pointer or focus is in the link or the popover, through DOM enter and leave (invariant 287)
    and the document's pointer (invariant 151's rule), with the peek's grace; leave, Esc or a click outside closes it,
    one open app-wide. It opens on the side with the most room for its full size (`previewPlace`): beside the column the
-   link sits in (its scrolling pane, `columnOf`) when the whole width fits there, so the text being read stays clear;
+   link sits in (the card or block holding it, `columnOf`) when the whole width fits there, on the side with more room, so the text being read stays clear;
    else beside the link, under it or above it, whichever shows most of it (under first on a tie); always inside the
    window, never over the link, its height capped to the room (2026-12-15, the developer: a chat card's link opened it
    below, over the side panel, with room beside it). It draws in a Follow-up Layer whose page-wide shield lets the pointer through,

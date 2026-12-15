@@ -8095,16 +8095,15 @@ async function prHoverShots({ shoot, call, out }) {
       results.at(-1).side = !pb || !lb ? null : pb.x >= lb.x + lb.width ? "right" : pb.x + pb.width <= lb.x ? "left" : pb.y >= lb.y + lb.height ? "below" : "above";
       results.at(-1).shotSide = shot;
     };
-    const chatLink = page => page.locator('a[href="https://github.com/example/app/pull/246"], [role="link"][aria-label="Open pull request #246"]').filter({ visible: true });
+    // A question's moment card in the chat (CSV import cleanup asks about #2210 and #2299): its #2210 link.
     for (const [label, vp] of [SIZES[0], SIZES[2]]) await shot(`ph-side-chat-${label}-${theme}`, vp, theme, async page => {
-      await panelAudit(page, vp);
-      // The chat column's link: the leftmost visible one (the panel's sits at the right edge).
-      const links = await chatLink(page).all(); let best = null, bx = Infinity;
-      for (const l of links) { const b = await l.boundingBox(); if (b && b.x < bx) { bx = b.x; best = l; } }
-      await hover(page, best ?? cardLink(page)); await facts(page, `ph-side-chat-${label}-${theme}`); await side(page, best ?? cardLink(page), "chat");
+      await page.setViewportSize(vp); await openChat(page, imp.title, imp.prompt);
+      const link = qLink(page, 2210); await link.waitFor({ timeout: 60_000 }); await page.waitForTimeout(800);
+      await hover(page, link); await facts(page, `ph-side-chat-${label}-${theme}`); await side(page, link, "chat");
     });
-    await shot(`ph-side-narrow-${theme}`, { width: 1024, height: 900 }, theme, async page => {
-      await homeAudit(page, { width: 1024, height: 900 }); await hover(page, cardLink(page)); await facts(page, `ph-side-narrow-${theme}`); await side(page, cardLink(page), "narrow");
+    // Below still wins: no room beside the card at 1024 wide, and a tall window leaves the whole preview room under it.
+    await shot(`ph-side-narrow-${theme}`, { width: 1024, height: 1400 }, theme, async page => {
+      await homeAudit(page, { width: 1024, height: 1400 }); await hover(page, cardLink(page)); await facts(page, `ph-side-narrow-${theme}`); await side(page, cardLink(page), "narrow");
     });
     // Flipped: the link near the window's bottom edge, so the preview opens above it.
     await shot(`ph-flipped-1440-${theme}`, { width: 1440, height: 640 }, theme, async page => {

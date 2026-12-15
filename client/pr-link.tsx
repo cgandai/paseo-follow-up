@@ -201,16 +201,20 @@ export function PrLinkText({ url, label, linkColor, open, children }: { url: str
 // ---------- the preview ----------
 
 /**
- * The column a link sits in (web): its nearest ancestor that scrolls vertically (the chat's timeline, the side panel, a
- * pane), the text the developer is reading. Null when none: the preview then judges by the link alone.
+ * The column a link sits in (web): its nearest ancestor at least `COLUMN_MIN` wide (the card, message or block whose
+ * text the developer is reading), never past the pane that scrolls it. A scrolling ancestor alone was too wide: the
+ * workspace view's two columns scroll together, so beside it there was never room. Null when none.
  */
+const COLUMN_MIN = 320;
 function columnOf(node: unknown): { left: number; right: number } | null {
   const style = (globalThis as { getComputedStyle?(n: unknown): { overflowY?: string } }).getComputedStyle;
   if (Platform.OS !== "web" || !style) return null;
   type N = { parentElement?: N | null; getBoundingClientRect?(): Rect };
   for (let n = (node as N | null)?.parentElement ?? null; n; n = n.parentElement ?? null) {
+    const r = n.getBoundingClientRect?.();
     const o = style(n)?.overflowY;
-    if (o === "auto" || o === "scroll") { const r = n.getBoundingClientRect?.(); return r && r.width > 0 ? { left: r.left, right: r.right } : null; }
+    if (r && r.width >= COLUMN_MIN) return { left: r.left, right: r.right };
+    if (o === "auto" || o === "scroll") return r && r.width > 0 ? { left: r.left, right: r.right } : null;
   }
   return null;
 }

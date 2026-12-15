@@ -44,6 +44,9 @@ test("the preview opens beside the link's column when its whole width fits there
   // No room right of the column (it runs to the window's edge): its left, if the whole width fits there.
   const leftOf = previewPlace(L(1000, 200), { width: 1920, height: 1080 }, { left: 900, right: 1912 });
   assert.equal(leftOf.side, "left"); assert.equal(leftOf.left, 900 - 6 - PREVIEW_W);
+  // Both sides fit: the one with more room (a chat column with the side panel on its right opens left).
+  assert.equal(previewPlace(L(1300, 200), { width: 2560, height: 1440 }, { left: 1200, right: 1800 }).side, "left");
+  assert.equal(previewPlace(L(1000, 200), { width: 2560, height: 1440 }, { left: 900, right: 1500 }).side, "right");
   // Near the bottom edge, beside: moved up to stay on screen, never past the top margin.
   const low = previewPlace(L(400, 860), { width: 1440, height: 900 }, { left: 260, right: 760 });
   assert.equal(low.side, "right"); assert.equal(low.top, 900 - 8 - PREVIEW_W);

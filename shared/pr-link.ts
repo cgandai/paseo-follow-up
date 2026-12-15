@@ -67,8 +67,8 @@ type Box = { left: number; top: number; bottom: number; right?: number };
 /**
  * Where the preview sits (viewport coordinates). The side with the most room for its full size wins (2026-12-15, the
  * developer: a link in a chat card opened it below, over the side panel, with room beside it):
- * - beside the column the link sits in (`column`, the scrolling pane holding it), right then left, when the preview's
- *   whole width fits there: the text being read stays clear;
+ * - beside the column the link sits in (`column`, the card or block holding it) when the preview's whole width fits
+ *   there, on the side with more room: the text being read stays clear;
  * - else beside the link itself, below it or above it, whichever shows most of it (beside the link: its full height;
  *   below or above: the room on that side), below first on a tie, as before.
  * Beside, its top is the link's, moved up to stay on screen. It never covers the link, its height is capped to the room,
@@ -81,10 +81,15 @@ export function previewPlace(link: Box, view: { width: number; height: number },
   const beside = (side: "right" | "left", x: number) => ({ left: x, top: Math.max(MARGIN, Math.min(link.top, view.height - MARGIN - tall)), width, maxHeight: tall, above: false, side });
   const fitsAt = (x: number) => x >= MARGIN && x + width <= view.width - MARGIN;
   // Beside the column first: nothing of what is being read is covered.
-  if (column && column.right >= right && column.left <= link.left) {
-    if (fitsAt(column.right + GAP)) return beside("right", column.right + GAP);
-    if (fitsAt(column.left - GAP - width)) return beside("left", column.left - GAP - width);
-  }
+  // Of two sides that both fit, the one with more room (a chat column with the side panel on its right opens left).
+  const besideOf = (l: number, r: number) => {
+    const roomRight = view.width - MARGIN - (r + GAP), roomLeft = l - GAP - MARGIN;
+    const order: ["right" | "left", number, number][] = [["right", r + GAP, roomRight], ["left", l - GAP - width, roomLeft]];
+    if (roomLeft > roomRight) order.reverse();
+    const hit = order.find(([, x]) => fitsAt(x));
+    return hit ? beside(hit[0], hit[1]) : null;
+  };
+  if (column && column.right >= right && column.left <= link.left) { const b = besideOf(column.left, column.right); if (b) return b; }
   const left = Math.max(MARGIN, Math.min(link.left, view.width - width - MARGIN));
   const below = view.height - link.bottom - GAP - MARGIN;
   const over = link.top - GAP - MARGIN;
@@ -92,9 +97,6 @@ export function previewPlace(link: Box, view: { width: number; height: number },
     ? { left, bottom: view.height - link.top + GAP, width, maxHeight: Math.max(0, Math.min(PREVIEW_MAX_H, over)), above: true, side: "above" as const }
     : { left, top: link.bottom + GAP, width, maxHeight: Math.max(0, Math.min(PREVIEW_MAX_H, below)), above: false, side: "below" as const };
   // Beside the link, when that shows more of it than below or above.
-  if (tall > vertical.maxHeight) {
-    if (fitsAt(right + GAP)) return beside("right", right + GAP);
-    if (fitsAt(link.left - GAP - width)) return beside("left", link.left - GAP - width);
-  }
+  if (tall > vertical.maxHeight) { const b = besideOf(link.left, right); if (b) return b; }
   return vertical;
 }
