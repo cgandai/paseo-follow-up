@@ -34,7 +34,7 @@ export type SyncState = {
   /** Fields set differently before stamps existed: the first-meeting card. */
   unsettled: Difference[];
   /** The hosts the card offers, the one with most tracked workspaces first. */
-  offer: { hostId: string; label: string }[];
+  offer: { hostId: string; label: string; tracked: number }[];
   /** A choice is being carried out (or waits for a host to come online). */
   pending: boolean;
 };
@@ -134,7 +134,7 @@ async function pass(s: Shared, now: number): Promise<void> {
     synced: hosts.filter(h => !s.older.has(h.hostId)),
     older: hosts.filter(h => s.older.has(h.hostId)).map(({ hostId, label }) => ({ hostId, label })),
     unsettled,
-    offer: offerOrder(live).map(c => ({ hostId: c.hostId, label: c.label })),
+    offer: offerOrder(live).map(c => ({ hostId: c.hostId, label: c.label, tracked: c.view.tracked })),
     pending: !!choice?.choice && !doneChoice.size,
   });
 }

@@ -277,14 +277,19 @@ export function syncedLine(o: { synced: readonly string[]; older: readonly strin
   const all = [...o.synced, ...o.older];
   const both = all.length === 2 ? "both" : `all ${all.length}`;
   const lines: string[] = [];
-  if (o.synced.length >= 2) lines.push(o.older.length ? `Settings are the same on ${listOf(o.synced)}; a host is named where one differs.` : `Settings are the same on ${both}; a host is named where one differs.`);
+  if (o.synced.length >= 2) lines.push(o.older.length ? `Settings are the same on ${listOf(o.synced)}.` : `Settings are the same on ${both}.`);
   for (const h of o.older) lines.push(`${h} runs an older Follow-up: update it to keep its settings the same.`);
   for (const h of o.offline) lines.push(`${h} is offline; it gets your changes when it's back.`);
   return { title: `Follow-up on ${listOf(all)}`, lines };
 }
 
-/** The first-meeting card's line: "dev-box and laptop have different Follow-up settings (6 differ)." */
+/** The first-meeting card's line: "dev-box and laptop have 6 settings set differently." */
 export const meetingLine = (labels: readonly string[], count: number) =>
-  `${listOf(labels)} have different Follow-up settings (${count} differ${count === 1 ? "s" : ""}).`;
-export const useEverywhere = (label: string, first: boolean) => first ? `Use ${label}'s everywhere` : `Use ${label}'s`;
-export const MEETING_DETAIL = "From now on a change on any host reaches the others. Nothing is copied until you pick.";
+  `${listOf(labels)} have ${count} setting${count === 1 ? "" : "s"} set differently.`;
+/** Each host's button on the card, worded the same for every host. */
+export const keepSettings = (label: string) => `Keep ${label}'s settings`;
+export const MEETING_DETAIL = "Pick which host's settings to keep; the other hosts take them. From then on a change on any host reaches the rest.";
+/** Why the first button is first: the host that follows the most workspaces. */
+export const offerReason = (label: string) => `${label} follows the most workspaces.`;
+/** See what differs: each host's value, or "set differently" where the words would read the same. */
+export const differWords = (values: readonly unknown[]): string[] => { const words = values.map(valueWords); return new Set(words).size < words.length ? words.map(() => "set differently") : words; };

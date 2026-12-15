@@ -6,7 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { tempDir, trackPersistence } from "./support/store-temp-dir";
 import {
-  SETTING_SCOPE, firstMeeting, hashValue, meetingLine, planCatchUp, syncedLine, fieldWords, kindOf, valueWords,
+  SETTING_SCOPE, firstMeeting, hashValue, meetingLine, planCatchUp, syncedLine, fieldWords, kindOf, valueWords, keepSettings, differWords,
   type SyncCopy, type SyncView,
 } from "../shared/settings-sync";
 import { SettingsSync, documentAdapter, mapStoreAdapter, type SyncAdapter } from "../server/settings-sync";
@@ -87,10 +87,14 @@ test("481: a host still on the default takes yours silently; two set values with
 });
 
 test("481: the words", () => {
-  assert.equal(meetingLine(["dev-box", "laptop"], 6), "dev-box and laptop have different Follow-up settings (6 differ).");
-  assert.deepEqual(syncedLine({ synced: ["dev-box", "laptop"], older: [], offline: [] }), { title: "Follow-up on dev-box and laptop", lines: ["Settings are the same on both; a host is named where one differs."] });
+  assert.equal(meetingLine(["dev-box", "laptop"], 6), "dev-box and laptop have 6 settings set differently.");
+  assert.equal(meetingLine(["dev-box", "laptop"], 1), "dev-box and laptop have 1 setting set differently.");
+  assert.deepEqual([keepSettings("dev-box"), keepSettings("laptop")], ["Keep dev-box's settings", "Keep laptop's settings"], "every host's button is worded the same");
+  assert.deepEqual(differWords([[{ login: "alice" }], [{ login: "bob" }]]), ["alice", "bob"]);
+  assert.deepEqual(differWords([{ model: "opus" }, { model: "sonnet" }]), ["set differently", "set differently"], "values that would read the same never look equal");
+  assert.deepEqual(syncedLine({ synced: ["dev-box", "laptop"], older: [], offline: [] }), { title: "Follow-up on dev-box and laptop", lines: ["Settings are the same on both."] });
   assert.deepEqual(syncedLine({ synced: ["dev-box", "laptop"], older: ["tablet-box"], offline: ["laptop"] })!.lines, [
-    "Settings are the same on dev-box and laptop; a host is named where one differs.",
+    "Settings are the same on dev-box and laptop.",
     "tablet-box runs an older Follow-up: update it to keep its settings the same.",
     "laptop is offline; it gets your changes when it's back.",
   ]);

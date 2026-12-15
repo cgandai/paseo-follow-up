@@ -389,13 +389,13 @@ the others take it the next time the app sees them.
   value). The app reads every copy's fields (`follow.settings-feed`, pushed on change) and writes each field's newest
   value where it differs, per field, keeping that stamp. A host still on a default takes yours silently.
 - **The first meeting.** Fields saved before 2.9 have no stamp. Where two hosts set one differently, nothing is copied
-  until you pick: Settings and Home show "dev-box and laptop have different Follow-up settings (N differ)" with Use
-  dev-box's everywhere, Use laptop's and See what differs; the first button is the host with most tracked workspaces.
+  until you pick: Settings and Home show "dev-box and laptop have N settings set differently", each host's value (open
+  for three or fewer, else See what differs; values that read the same say "set differently"), and Keep dev-box's
+  settings · Keep laptop's settings. The first is the host that follows the most workspaces, and the card says so.
   An agent reads it with `settings_hosts` and picks with `use_host_settings` (planned, then confirm).
-- **Settings' top line** reads "Follow-up on dev-box and laptop · Settings are the same on both; a host is named where
-  one differs." Until the first meeting is settled it keeps "Settings for <host>" and its links, since the hosts still
-  differ. A host on an older Follow-up keeps its own settings, says so, and keeps its "Open settings for" link;
-  an offline host "gets your changes when it's back".
+- **Settings' top line** reads "Follow-up on dev-box and laptop · Settings are the same on both." During the first
+  meeting it shows the title only, since the card says the rest. A host on an older Follow-up keeps its own settings,
+  says so, and keeps its "Open settings for" link; an offline host "gets your changes when it's back".
 - **Agents** set settings on their own host as before (`set_display`, `set_agent_setting`, ...); the change reaches
   the others through the app.
 

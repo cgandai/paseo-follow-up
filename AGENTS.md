@@ -5500,12 +5500,13 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `follow.settings-sync-apply`): per field, so a sort changed on laptop and a model changed on dev-box both survive;
    the written field keeps its stamp, and equal stamps on different values are left alone, so nothing ping-pongs. A
    host still on the default takes yours silently. Fields set differently before stamps existed wait for one choice
-   (the first meeting): Settings and Home show one card, "dev-box and laptop have different Follow-up settings (N
-   differ). Use dev-box's everywhere · Use laptop's · See what differs", the host with most tracked workspaces first,
-   and nothing is copied until a host is picked (by the card or an agent's `use_host_settings`; `settings_hosts`
+   (the first meeting): Settings and Home show one card, "dev-box and laptop have N settings set differently", each
+   host's value (open by default for three or fewer, else See what differs), and Keep dev-box's settings · Keep
+   laptop's settings, the host that follows the most workspaces first and said so; nothing is copied until a host is picked (by the card or an agent's `use_host_settings`; `settings_hosts`
    reads what differs). A copy without the sync (an older Follow-up) is never written and keeps its own link; an
    offline host catches up when it is back; a project another host lacks stays on the host that has it. Settings' top
-   line says "Follow-up on dev-box and laptop. Settings are the same on both; a host is named where one differs."
+   line says "Follow-up on dev-box and laptop. Settings are the same on both." (during the first meeting, the title only:
+   the card says the rest, and no line says each host has its own).
    2026-12-14, the developer: a teammate with Follow-up on a laptop and a VM had separate settings on each and asked
    for a sync option; Q287 = A, settings sync on their own. Guarded by
    `tests/your-settings-are-the-same-on-every-host.test.ts` and `scripts/check-multi-host.mjs --settings`.

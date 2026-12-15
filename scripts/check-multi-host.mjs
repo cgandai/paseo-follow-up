@@ -411,9 +411,11 @@ try {
     const SIZES = [["1440", { width: 1440, height: 1000 }], ["2560", { width: 2560, height: 1440 }], ["phone", { width: 390, height: 844 }]];
     await step("9a-meeting-settings", "Settings on host A: the hosts differ, so the one-time card asks which to keep", async () => { const r = await goSettings(hosts.a.serverId, "projects"); await settle(4000); return { ...r, ...(await meeting()), reviewers: await reviewersOn(), sync: await syncViews(), app: await appSync() }; });
     await step("9b-meeting-home", "Home on host A: the same card", async () => { await goHome(hosts.a.serverId); return meeting(); });
-    await step("9c-meeting-details", "See what differs, opened", async () => {
+    await step("9c-meeting-details", "What differs: open by default for three or fewer", async () => {
       await goSettings(hosts.a.serverId, "projects"); await settle(3000);
-      await page.getByTestId("follow-up-settings-meeting-details").filter({ visible: true }).first().click({ timeout: 10_000 }); await settle(800);
+      // Three differences or fewer show open; a longer list opens on See what differs.
+      const toggle = page.getByTestId("follow-up-settings-meeting-details").filter({ visible: true }).first();
+      if (await toggle.isVisible().catch(() => false)) { await toggle.click({ timeout: 10_000 }); await settle(800); }
       return { list: await page.getByTestId("follow-up-settings-meeting-list").filter({ visible: true }).first().innerText({ timeout: 3000 }).catch(() => null) };
     });
     for (const [size, viewport] of SIZES) for (const scheme of ["light", "dark"]) {
