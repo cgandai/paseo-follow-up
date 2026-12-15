@@ -389,11 +389,3 @@ type FollowRow = { id: string; enable_tracking: boolean; enable_auto_sends: bool
 export function autoSendWrites(value: boolean, workspaces: readonly FollowRow[]): { enable_auto_sends_default?: boolean; workspace?: { workspaceId: string; enable_auto_sends: boolean } }[] {
   return [{ enable_auto_sends_default: value }, ...workspaces.filter(w => w.enable_tracking && !w.optedOut && w.enable_auto_sends !== value).map(w => ({ workspace: { workspaceId: w.id, enable_auto_sends: value } }))];
 }
-/** "Choose workspaces": follow or stop following each one whose state differs from what was picked. */
-export function followWrites(picked: ReadonlySet<string>, workspaces: readonly FollowRow[]): { workspace: { workspaceId: string; follow: boolean } }[] {
-  return workspaces.flatMap(w => {
-    const following = w.enable_tracking && !w.optedOut;
-    const want = picked.has(w.id);
-    return following === want ? [] : [{ workspace: { workspaceId: w.id, follow: want } }];
-  });
-}
