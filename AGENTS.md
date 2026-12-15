@@ -82,7 +82,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 
 | Subsystem | Files | Doc |
 | --- | --- | --- |
-| Worker entry, RPC wiring, session attach, teardown | `index.server.ts`, `shared/contracts.ts`, `server/feeds.ts`, `server/rpc-timing.ts`, `server/teardown.ts`, `server/daemon.ts`, `server/shared-file.ts`, `server/directory.ts`, `server/request-trace.ts`, `server/store.ts`, `server/cow.ts`, `server/json-file-store.ts`, `server/write-behind.ts`, `server/list-cache.ts`, `shared/list.ts`, `server/etag.ts` | [architecture](docs/architecture.md) |
+| Worker entry, RPC wiring, session attach, teardown | `index.server.ts`, `shared/contracts.ts`, `server/feeds.ts`, `server/rpc-timing.ts`, `server/teardown.ts`, `server/daemon.ts`, `server/shared-file.ts`, `server/directory.ts`, `server/plugin-list.ts`, `server/request-trace.ts`, `server/store.ts`, `server/cow.ts`, `server/json-file-store.ts`, `server/write-behind.ts`, `server/list-cache.ts`, `shared/list.ts`, `server/etag.ts` | [architecture](docs/architecture.md) |
 | Discovery, ownership, main agent | `server/discovery.ts`, `server/turn-events.ts`, `server/workspace-agent.ts`, `server/background-agents.ts`, `server/submissions.ts`, `server/register-pr.ts`, `server/pr-owner.ts`, `shared/pr-ownership.ts`, `server/exclusions.ts`, `server/history-cache.ts`, `server/recovery-handoff.ts`, `server/recovery-config.ts`, `shared/settings.ts`, `shared/reopen.ts` | [workspaces](docs/workspaces.md) |
 | Batches, repairs, tasks, questions, spec, Done, status invariants | `server/engine.ts`, `shared/status.ts`, `shared/send-decision.ts`, `shared/task-rows.ts`, `shared/send-words.ts`, `shared/task-status.ts`, `shared/status-invariants.ts`, `shared/spin.ts`, `server/status-check.ts`, `server/tasks.ts`, `server/obligations.ts`, `server/batch-archive.ts`, `server/questions.ts`, `server/spec.ts`, `server/delivery.ts`, `server/message-queue.ts`, `shared/queue.ts`, `server/session-guard.ts`, `shared/follow-up.ts`, `shared/model.ts`, `shared/questions.ts`, `shared/put-in-chat.ts`, `shared/spec.ts`, `shared/task-trigger.ts`, `server/scheduled-tasks.ts`, `shared/task-due.ts`, `shared/task-view.ts`, `shared/task-dup.ts`, `shared/communication.ts`, `shared/activity.ts` | [workspaces](docs/workspaces.md) |
 | What each agent is working on now (the agent line on the panel and Home rows; sync_workspace `milestone`, `workspace_now`); what a PR's checks are doing (`checksState`) | `shared/now.ts`, `shared/pr-status.ts`, `client/now-lines.tsx` | [workspaces](docs/workspaces.md#what-each-agent-is-working-on) |
@@ -5679,7 +5679,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (`quotaHold`). A permission, a question or a sign-in or billing ask in the same workspace still shows in Needs you;
    a generic rate limit, an empty credit balance or spent extra usage stays an ordinary error. The failed turn stays
    one click away, its recovery unchanged. While Session Guard doesn't protect that agent a quiet line points to Smart
-   Session's Pause at the limit. 2026-12-15 (issue #743): several workspaces hitting one allowance filled Needs you
+   Session's Pause at the limit, once per group: on the group's first quota row of each kind (`quotaHintOnce`,
+   `shared/list-entries.ts`), so two stopped rows never repeat the same two lines. 2026-12-15 (issue #743): several workspaces hitting one allowance filled Needs you
    and Catch up with error cards nobody could act on before the reset. Guarded by `tests/quota-stop.test.ts`
    ([docs/needs-you.md](docs/needs-you.md#home)).
 
@@ -5706,6 +5707,17 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `dir: ""`, every local run rewrote a tracked `pr-inbox-cache.json` at the repository root, and it was committed by
    accident twice; the file is no longer tracked and deliberately not ignored, so a new leak fails the check. Guarded by
    `tests/pr-inbox-dir.test.ts` and CI's "Tests leave the working tree clean" step.
+501. **Idle daemon reads are shared** (`idle-daemon-reads-are-shared`): one cached read per kind, so the idle worker
+   stays well under its request budget (`test:scale`'s 2 a minute; aim at 1 or less); a new idle poll must go through
+   it. Paseo's agent, workspace and project lists are `DaemonDirectory`'s (`server/directory.ts`); its plugin list is
+   `PluginList`'s (`server/plugin-list.ts`, cached `PLUGIN_LIST_TTL_MS`, concurrent readers join one read, a failed
+   read isn't cached and a read that lands late never replaces a newer one). A reader that needs it current (Check
+   again, an install's read-back) asks `fresh`; nothing calls the daemon's list methods anywhere else in the worker.
+   2026-12-15: four callers read the plugin list on their own and the Progress owner check did so once a minute, ~1
+   `plugin.list` a minute, so idle readings sat at the budget's edge (1.8, 2.0) and a client-only PR failed at 2.4.
+   Guarded by `tests/idle-requests.test.ts` (30 simulated idle minutes of the worker's readers counted per request
+   type, and a sweep of the worker's sources for list reads outside their owner) and `test:scale`.
+
 506. **A stopped job keeps its own exit** (`a-stopped-job-keeps-its-own-exit`). A Wait job stopped by TERM, INT or
    HUP writes the exit its command returned, never the runner's interrupted `wait`. Under a time limit the runner waits
    on timeout(1) in the background; a stop interrupts that wait (128+n) and the trap forwards TERM, so the runner waits
