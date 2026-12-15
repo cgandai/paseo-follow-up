@@ -23,7 +23,7 @@ import { promisify } from "node:util";
 import { mkdtemp, mkdir, readFile, writeFile, rm, cp } from "node:fs/promises";
 import { existsSync, openSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { createServer as createHttp } from "node:http";
+import { fakeRegistry } from "./fake-registry.mjs";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
@@ -33,7 +33,6 @@ import { freePort } from "./free-port.mjs";
 import { harness, spawnDaemon } from "./harness.mjs";
 import { harnessEnv, harnessConfig } from "./harness-env.mjs";
 import { launchBrowser } from "./harness-browser.mjs";
-import { SOURCE_REPOSITORY } from "../server/update-provenance.ts";
 await harness();
 
 const exec = promisify(execFile);
@@ -79,26 +78,7 @@ async function variant(source, version, broken) {
 const tags = { latest: BASE };
 const pin = { version: BASE };
 let registryUrl = "";
-const statement = (version, sha512) => ({ _type: "https://in-toto.io/Statement/v1", subject: [{ name: `pkg:npm/${NAME}@${version}`, digest: { sha512 } }], predicateType: "https://slsa.dev/provenance/v1", predicate: { buildDefinition: { externalParameters: { workflow: { repository: SOURCE_REPOSITORY, path: ".github/workflows/release.yml", ref: "refs/heads/main" } } } } });
-const versionDoc = version => { const t = tarballs.get(version); return { name: NAME, version, dist: { tarball: `${registryUrl}tarballs/${version}.tgz`, integrity: t.integrity, shasum: t.shasum, attestations: { url: `${registryUrl}-/attestations/${version}`, provenance: { predicateType: "https://slsa.dev/provenance/v1" } } } }; };
-const registry = createHttp((req, res) => {
-  const url = decodeURIComponent(req.url.split("?")[0]);
-  const json = body => { res.writeHead(200, { "content-type": "application/json", "cache-control": "no-cache" }); res.end(JSON.stringify(body)); };
-  if (url === `/${NAME}`) return json({ name: NAME, "dist-tags": tags, versions: Object.fromEntries([...tarballs.keys()].map(v => [v, versionDoc(v)])), time: Object.fromEntries([...tarballs.keys()].map(v => [v, new Date().toISOString()])) });
-  if (url === `/plugins/${REGISTRY_ID}.json`) {
-    const t = tarballs.get(pin.version);
-    return json({ id: REGISTRY_ID, artifact: { kind: "npm", package: NAME, version: pin.version, resolved: `${registryUrl}tarballs/${pin.version}.tgz`, integrity: t.integrity } });
-  }
-  let m = /^\/paseo-follow-up\/(.+)$/.exec(url); if (m && tarballs.has(m[1])) return json(versionDoc(m[1]));
-  m = /^\/-\/attestations\/(.+)$/.exec(url);
-  if (m && tarballs.has(m[1])) {
-    const hex = Buffer.from(tarballs.get(m[1]).integrity.slice(7), "base64").toString("hex");
-    return json({ attestations: [{ predicateType: "https://slsa.dev/provenance/v1", bundle: { dsseEnvelope: { payloadType: "application/vnd.in-toto+json", payload: Buffer.from(JSON.stringify(statement(m[1], hex))).toString("base64") } } }] });
-  }
-  m = /^\/tarballs\/(.+)\.tgz$/.exec(url);
-  if (m && tarballs.has(m[1])) { res.writeHead(200, { "content-type": "application/octet-stream" }); return res.end(tarballs.get(m[1]).bytes); }
-  res.writeHead(404, { "content-type": "application/json" }); res.end("{}");
-});
+const registry = fakeRegistry({ name: NAME, registryId: REGISTRY_ID, tarballs, tags, pin, base: () => registryUrl });
 
 // ── Daemon ──
 let daemon = null, client = null, browser = null;

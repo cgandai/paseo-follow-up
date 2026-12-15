@@ -140,7 +140,10 @@ if (isMain) {
     const items = rescued(show(side, "AGENTS.md"), show(base, "AGENTS.md"));
     const written = writeItems(items);
     for (const f of written) console.log(`invariants/${f}`);
-    console.log(written.length ? `Moved ${written.length} invariant(s) from your AGENTS.md. Now take main's AGENTS.md (git checkout ${other} -- AGENTS.md), redo any edit outside the list, and give a new invariant your PR's number.` : "Your branch changed no numbered invariant in AGENTS.md.");
+    const next = side === "HEAD"
+      ? `Moved ${written.length} invariant(s) from your AGENTS.md. Now take main's AGENTS.md (git checkout ${other} -- AGENTS.md), redo any edit outside the list, and give a new invariant your PR's number.`
+      : `Moved ${written.length} invariant(s) main added to the old list. Keep your AGENTS.md (git checkout --ours AGENTS.md) and redo main's edits outside the list.`;
+    console.log(written.length ? next : "No numbered invariant changed in the old list.");
     writeIndex();
   } else {
     writeIndex();

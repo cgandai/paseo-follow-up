@@ -119,12 +119,12 @@ test("harnessEnv resolves no external tool to a real binary outside the harness 
     assert.ok((await which("mcpproxy", live.PATH))?.startsWith(root), "everything else stays stubbed");
     const optOuts: string[] = [];
     for (const name of (await readdir("scripts")).filter(n => n.endsWith(".mjs") && n !== "harness-env.mjs")) if (/\breal:\s*(\[|REAL\b)/.test(await readFile(join("scripts", name), "utf8"))) optOuts.push(name);
-    // check-agent-guidance: the opt-in real-agent check of Follow-up's agent text (Claude, and Codex on a harness-only login).
+    // agent-check-harness: the harness of the opt-in real-agent check of Follow-up's agent text (check-agent-guidance; Claude,
+    // and Codex on a harness-only login) and of the token measurement (measure-tokens, docs/testing.md).
     // check-progress-proof: the opt-in real-agent check of Follow-up reading a Progress run (Claude).
     // check-tool-text: the opt-in real-agent check that a main agent makes the right calls on Follow-up's tool text (invariant 208).
     // check-transfer: keeps Claude a real provider only so Paseo imports its written transcript; it never sends a turn.
-    // measure-tokens: the opt-in real-agent measurement of what Follow-up costs an agent in tokens (docs/testing.md).
-    assert.deepEqual(optOuts, ["check-agent-guidance.mjs", "check-progress-proof.mjs", "check-tool-text.mjs", "check-transfer.mjs", "check-wait-for-checks.mjs", "check-wait.mjs", "measure-tokens.mjs"], "only the opt-in live-model checks keep a real tool");
+    assert.deepEqual(optOuts, ["agent-check-harness.mjs", "check-progress-proof.mjs", "check-tool-text.mjs", "check-transfer.mjs", "check-wait-for-checks.mjs", "check-wait.mjs"], "only the opt-in live-model checks keep a real tool");
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
