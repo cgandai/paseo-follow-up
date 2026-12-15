@@ -1,0 +1,82 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { BriefTimeline } from "../server/brief-timeline";
+import { availableTools } from "../server/native-tools";
+import { Overseer } from "../server/overseer";
+import { briefSchema, type Brief } from "../shared/brief";
+import { clickLine, type CardClick } from "../shared/card-prs";
+import { assistantBlockRefusal } from "../shared/cards";
+import { digestFile } from "../shared/overseer";
+import type { State } from "../shared/model";
+
+// docs/assistant-cards.md, round 2: the Assistant's own cards (chat only), the press record and its next-turn line.
+
+const press = (over: Partial<CardClick> = {}): CardClick => ({
+  card: "ready", at: "2026-11-23T09:00:00.000Z", action: "add_reviewers", keys: ["acme/api#12", "acme/web#7"], reviewers: ["ana-park", "ben-ito"],
+  results: [{ key: "acme/api#12", state: "done", result: "Asked ana-park, ben-ito" }, { key: "acme/web#7", state: "refused", result: "You can't add reviewers here." }], ...over,
+});
+
+test("a press reads back as one line from the press and its replies", () => {
+  assert.equal(clickLine(press()), "card ready: the developer pressed Add ana-park, ben-ito on acme/api#12 (done), acme/web#7 (refused: You can't add reviewers here.)");
+  assert.match(clickLine(press({ keys: Array.from({ length: 10 }, (_, i) => `acme/api#${i + 1}`), results: [] })), /acme\/api#8 \(no reply\) and 2 more$/);
+});
+
+test("the digest carries the presses and its hash moves with them", () => {
+  const plain = digestFile("a1", [], 0);
+  const pressed = digestFile("a1", [], 0, [], null, [clickLine(press())]);
+  assert.equal(plain.cards, undefined);
+  assert.deepEqual(pressed.cards, [clickLine(press())]);
+  assert.notEqual(plain.hash, pressed.hash);
+});
+
+test("the Assistant's card holds only prs blocks, and says why with an example", () => {
+  assert.equal(assistantBlockRefusal({ id: "x", blocks: [{ type: "prs", keys: ["acme/api#1"] }] }), null);
+  assert.equal(assistantBlockRefusal({ id: "x" }), null, "a read-back has no blocks");
+  const why = assistantBlockRefusal({ id: "x", blocks: [{ type: "media" }, { type: "text" }, { type: "prs" }] });
+  assert.match(why!, /not media, text/);
+  assert.match(why!, /Example: \{id: "ready"/);
+});
+
+test("the Assistant lists show_card in any role; a Display switch still takes it away", () => {
+  const names = (off: string[] = []) => availableTools({ recovery: false, brief: true, root: true, overseer: true }, { role: null, inbox: true, off }).map(t => t[0]);
+  assert.ok(names().includes("show_card"), "the Assistant's workspace is untracked, yet it shows cards");
+  assert.equal(names().filter(n => n === "show_card").length, 1);
+  assert.ok(!names(["show_card"]).includes("show_card"));
+  const other = availableTools({ recovery: false, brief: true, root: true, overseer: false }, { role: null, inbox: true }).map(t => t[0]);
+  assert.ok(!other.includes("show_card"), "an untracked root agent still has none");
+});
+
+test("a press waits for the Assistant's next turn, which reads it once", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "fu-ac-"));
+  try {
+    const overseer = new Overseer({ directory: dir, store: { snapshot: async () => ({ version: 1, workspaces: [] }) as unknown as State }, inbox: { async list() { return { rows: [] }; }, async brief() { return null; }, async noteDelivery() {} },
+      priorities: { read: async () => [] }, enabled: async () => true, provider: "demo/claude", now: () => Date.parse("2026-11-23T09:00:00.000Z"), tight: async () => false, workspaces: async () => [] } as never);
+    // The Assistant already runs (its start is overseer.start's business, tested elsewhere).
+    await writeFile(join(dir, "overseer.json"), JSON.stringify({ version: 1, agentId: "ov-1", workspaceId: "ws-ov", startedAt: "2026-11-23T08:00:00.000Z", generation: 1, error: null }));
+    const id = (await overseer.state()).agentId!;
+    await overseer.recordCardClick(press());
+    const read = async () => JSON.parse(await readFile(overseer.digestPath, "utf8")) as { cards?: string[] };
+    assert.deepEqual((await read()).cards, [clickLine(press())], "the digest holds it before the turn");
+    await overseer.turnStarted(id);
+    assert.deepEqual((await read()).cards, [clickLine(press())], "the turn's digest carries it");
+    assert.deepEqual(await overseer.cardClicks(), [], "then it is read");
+    await overseer.turnStarted(id);
+    assert.equal((await read()).cards, undefined, "the next turn doesn't repeat it");
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test("a finish that asks nothing draws no card in a quiet chat; an ask still does", async () => {
+  const brief = (id: string, kind: string) => briefSchema.parse({ id, kind, source: kind === "unknown" ? "none" : "agent", ask: "It", at: "2026-01-01T00:00:00Z", sourceLine: null });
+  const sent: Brief[] = [];
+  let current: Brief | null = null;
+  const t = new BriefTimeline({ loaded: async () => ({ status: "idle", activeTurn: null }), current: async () => current, append: async (_id, b) => { sent.push(b); }, quiet: async id => id === "assistant" });
+  for (const kind of ["unknown", "done"]) { current = brief(`b:${kind}`, kind); await t.sink("assistant", current); }
+  assert.deepEqual(sent, []);
+  current = brief("b:decision", "decision"); await t.sink("assistant", current);
+  assert.deepEqual(sent.map(b => b.id), ["b:decision"]);
+  current = brief("b:other", "unknown"); await t.sink("main", current);
+  assert.deepEqual(sent.map(b => b.id), ["b:decision", "b:other"], "other chats keep the card");
+});

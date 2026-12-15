@@ -71,6 +71,9 @@ export function overseerDigest(file, seen, now = Date.now(), { needsMax = 20, ch
   // with links; compass_note pins, edits, unpins or tells (dry run, then confirm).
   const compass = Array.isArray(file?.compass) ? file.compass.filter(l => typeof l === "string") : [];
   if (compass.length) { lines.push("Compass (the developer's priority sources, as notes: who · until · what · where · note id; run_action compass for all, compass_note to act):"); for (const l of compass) lines.push(`- ${l}`); }
+  // Presses on the Assistant's own cards since its last turn (docs/assistant-cards.md): first, so truncation never drops them.
+  const pressed = Array.isArray(file?.cards) ? file.cards.filter(l => typeof l === "string").slice(0, 20) : [];
+  if (pressed.length) lines.unshift("On your cards since your last turn (what the developer pressed and what happened; show_card {id} reads a card back):", ...pressed.map(l => `- ${l}`));
   // Display's filters (shared/filters.ts): what the developer is looking at; the rule for it is in the Assistant's prompt.
   if (typeof file?.filter === "string" && file.filter) lines.unshift(`Display filter: ${file.filter}.`);
   let text = "";

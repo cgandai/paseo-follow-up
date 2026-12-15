@@ -34,7 +34,8 @@ function toOutcome(o: PrInboxView["outcomes"][string]): Outcome | null {
   return { action: "add_reviewers", phase: "failed", reason: o.result || undefined, ...(o.state === "uncertain" ? { unconfirmed: true } : {}) };
 }
 
-export function PrsCard({ title, blocks, theme, compact, deps }: { title: string; blocks: PrsBlock[]; theme: Theme; compact: boolean; deps: PrsCardDeps }) {
+/** `card`: the Assistant's card id, sent with each press so its next turn reads what was pressed (docs/assistant-cards.md). */
+export function PrsCard({ title, blocks, theme, compact, deps, card }: { title: string; blocks: PrsBlock[]; theme: Theme; compact: boolean; deps: PrsCardDeps; card?: string }) {
   const c = theme.colors;
   const tr = useText();
   const read = useRpc(prInboxRpc);
@@ -58,9 +59,9 @@ export function PrsCard({ title, blocks, theme, compact, deps }: { title: string
       push: (message, onUndo, waiting) => pushToast("success", message, undoAction(onUndo), { durationMs: waiting ? UNDO_WAIT_MS : UNDO_MS, keep: true }),
       update: (id, message, onUndo) => { updateToast(id, "success", message, undoAction(onUndo), { durationMs: UNDO_MS, keep: true }); },
       dismiss: dismissToast,
-      run: (a, k, who) => { void batch({ action: a, keys: k, ...(who?.length ? { reviewers: who } : {}) }).then(() => cache.invalidateQueries({ queryKey: PRS_KEY })); },
+      run: (a, k, who) => { void batch({ action: a, keys: k, ...(who?.length ? { reviewers: who } : {}), ...(card ? { card } : {}) }).then(() => cache.invalidateQueries({ queryKey: PRS_KEY })); },
     });
-    batch({ action: "add_reviewers", keys, ...(reviewers?.length ? { reviewers } : {}) }).then(async r => {
+    batch({ action: "add_reviewers", keys, ...(reviewers?.length ? { reviewers } : {}), ...(card ? { card } : {}) }).then(async r => {
       undo?.settle(r.results);
       await cache.invalidateQueries({ queryKey: PRS_KEY });
       setPending(p => { const n = { ...p }; for (const k of keys) delete n[k]; return n; });

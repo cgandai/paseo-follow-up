@@ -1,5 +1,6 @@
 import { workspaceName } from "../shared/workspace-name";
 import { writeFileAtomic } from "./atomic-write";
+import { CARD_CLICKS_MAX, clickLine, type CardClick } from "../shared/card-prs";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -165,6 +166,18 @@ export class Overseer {
   private now() { return this.d.now?.() ?? Date.now(); }
   private get path() { return join(this.d.directory, "overseer.json"); }
   get digestPath() { return join(this.d.directory, "overseer-digest.json"); }
+  private get clicksPath() { return join(this.d.directory, "overseer-card-clicks.json"); }
+
+  /** Presses on the Assistant's cards not yet read by a turn (docs/assistant-cards.md). */
+  async cardClicks(): Promise<CardClick[]> {
+    try { const v = JSON.parse(await readFile(this.clicksPath, "utf8")); return Array.isArray(v?.clicks) ? v.clicks as CardClick[] : []; } catch { return []; }
+  }
+  /** Keeps one press for the next turn's digest (the newest CARD_CLICKS_MAX) and rebuilds the digest so the hook sees it. */
+  async recordCardClick(click: CardClick): Promise<void> {
+    const clicks = [...await this.cardClicks(), click].slice(-CARD_CLICKS_MAX);
+    await atomic(this.clicksPath, { version: 1, clicks });
+    await this.writeDigest().catch(() => undefined);
+  }
 
   async state(): Promise<OverseerState> {
     try { return overseerStateSchema.parse(JSON.parse(await readFile(this.path, "utf8"))); } catch { return { ...EMPTY_OVERSEER }; }
@@ -359,13 +372,16 @@ export class Overseer {
       this.written = prior?.hash ?? ""; this.writtenAt = prior?.at ?? null;
     }
     const now = this.now();
-    const file = digestFile(s.agentId, await this.workstreams(), now, await this.d.compass?.().catch(() => []) ?? [], await this.d.filters?.().catch(() => null) ?? null);
+    const clicks = await this.cardClicks();
+    const file = digestFile(s.agentId, await this.workstreams(), now, await this.d.compass?.().catch(() => []) ?? [], await this.d.filters?.().catch(() => null) ?? null, clicks.map(clickLine));
     this.builtAt = now; this.digestBuilds++;
     const same = file.hash === this.written;
     if (same && !options.turn) return "same";
     const at = same ? this.writtenAt ?? file.at : file.at;
     await atomic(this.digestPath, { ...file, at, builtAt: new Date(now).toISOString() });
     this.written = file.hash; this.writtenAt = at;
+    // A turn's digest carries the presses once: the next build leaves them out.
+    if (options.turn && clicks.length) await atomic(this.clicksPath, { version: 1, clicks: [] });
     return same ? "same" : "written";
   }
   /** Builds the digest for the Overseer's turn that just started; any other agent's turn builds nothing. */

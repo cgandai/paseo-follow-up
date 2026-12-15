@@ -50,10 +50,14 @@ toast (`undoFlow`, the page's) removes them again. Add to all is one `pr-batch` 
 Undo. Nothing goes through the agent and no turn is spent. A row with nobody to suggest says so and opens the PR on
 the Pull requests page, where the picker is.
 
-**What the agent sees afterwards.** The click is recorded with the card (who clicked, what, the outcome), and the
-Assistant's next turn starts with one line per change since it last looked ("example/app#2241: Requested Ana, Ben ·
-example/app#2246: Merged"), from `prsReadBack`. `show_card {id}` reads the card back with the same lines. The
-prototype draws the rows and runs the click; recording and the next-turn line are round 2.
+**What the agent sees afterwards (built in round 2).** A press on one of the Assistant's cards sends the card's id with
+its `follow.pr-batch` (`card`); the worker keeps the press and its replies (`Overseer.recordCardClick`,
+`overseer-card-clicks.json`, the newest 20) and rebuilds the digest. The Assistant's next turn starts with them, above
+everything else so truncation never drops them: "On your cards since your last turn: card ready: the developer pressed
+Add ana-park, ben-ito on example/app#2241 (done), example/app#2246 (refused: …)" (`clickLine` in
+`shared/card-prs.ts`, built from the press and its replies, never from the agent's words). That turn's digest
+carries them once; the next build leaves them out. A workspace agent's card sends no `card`, so only the Assistant's
+presses are kept.
 
 **What it costs.** The agent writes ~60 tokens of keys instead of a bulleted list (~250) plus a decision card, and
 saves the turn the "Yes" would cost. Teaching it is one sentence in `overseer-prompt.md` ("for Follow-up's objects,
@@ -67,7 +71,7 @@ Assistant row, Home's row, the daily card) does `navigation.openAgent(assistant)
 `workspaceLayout(assistantWorkspace).open({ panelId: "follow-up/assistant" }, { placement: { type: "beside" } })`
 (Paseo 0.21): the real chat in the main pane, Follow-up's Assistant panel in the side pane, resizable by Paseo.
 
-| Today's Overseer panel | After |
+| Today's Assistant panel | After |
 | --- | --- |
 | Header: Assistant, model, Restart, Open full | Paseo's chat header. Model and Restart move to the panel's top line; Open full goes (it *is* the chat) |
 | Sources row | Panel, top |
@@ -85,8 +89,22 @@ only on the next Open. Put anything inside the chat column but timeline items, t
 footer. Show chat and panel side by side on a phone. Load-on-open is fine here: the developer allowed loading the
 Assistant's whole conversation (an exception to invariant 1, for the Assistant only).
 
-## Out of scope (round 1)
+## The Assistant's `show_card` (round 2)
 
-Writing the click record and the next-turn line; the Assistant's `show_card` permission and storage under its
-workspace; `workspaces`, `issues` and `actions` blocks beyond the schema sketch; any action but Add reviewers;
-the panel move itself (designed above, not built).
+- **Permission.** The Assistant's workspace is untracked, so its role lists no workspace tools; `overseerList`
+  (`server/mcp.mjs`) adds `show_card` to its own tools, native and bridge alike. Display's `enable_cards` off still
+  takes it away. One sentence under rule 4 of `overseer-prompt.md` teaches it.
+- **Chat only (Q2=A).** Its cards never reach a workspace view: `follow.show` from the Assistant keeps them in
+  `cards.json` under the reserved key `assistant` (`ASSISTANT_CARDS`), for read-back (`show_card {id}`), replace by
+  id and the cap, and the chat draws them live from the tool call. `follow.show` answers `workspaceId: null`.
+- **Blocks.** Only `prs` (`ASSISTANT_BLOCKS`): its words go in its message, and media, files and code would read files
+  from its folder, the home folder. Anything else is refused with an example.
+- **No "Finished" card in its chat.** A turn end that asks nothing ("It didn't say what it needs from you", or
+  done) draws no brief card in the Assistant's chat (`BriefTimeline`'s `quiet`): in a Q&A chat every turn ends
+  that way. A decision it asks (`needs_you`) still draws its card.
+
+Tests: `tests/assistant-cards-turn.test.ts`.
+
+## Out of scope
+
+`workspaces`, `issues` and `actions` blocks beyond the schema sketch; any action but Add reviewers.

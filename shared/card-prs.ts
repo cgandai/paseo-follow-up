@@ -120,3 +120,25 @@ export function prsReadBack(view: PrsView): string[] {
   for (const g of view.groups) for (const r of g.rows) if (r.state !== "ask" && r.state !== "pick") out.push(`${g.repo}${r.ref}: ${r.word}`);
   return out;
 }
+
+/** One press on an Assistant card (`follow.pr-batch` with `card`), kept until the Assistant's next turn reads it. */
+export type CardClick = { card: string; at: string; action: string; keys: string[]; reviewers?: string[]; results: { key: string; state: string; result: string }[] };
+/** At most this many presses wait for the next turn; the oldest go first. */
+export const CARD_CLICKS_MAX = 20;
+const ACTION_WORDS: Record<string, string> = { add_reviewers: "Add", remove_reviewers: "Undo (remove)" };
+
+/**
+ * The next turn's line for one press: `card prs-ready: the developer pressed Add Ana, Ben on acme/api#2241 (done),
+ * acme/web#412 (failed: no rights)`. Built from the press and its replies only, never from the agent's own text.
+ */
+export function clickLine(c: CardClick): string {
+  const who = c.reviewers?.length ? ` ${c.reviewers.join(", ")}` : "";
+  const verb = `${ACTION_WORDS[c.action] ?? c.action}${who}`;
+  const each = c.keys.slice(0, 8).map(k => {
+    const r = c.results.find(x => x.key === k);
+    const word = !r ? "no reply" : r.state === "failed" || r.state === "refused" ? `${r.state}: ${r.result.slice(0, 80)}` : r.state;
+    return `${k} (${word})`;
+  });
+  const rest = c.keys.length > 8 ? ` and ${c.keys.length - 8} more` : "";
+  return `card ${c.card}: the developer pressed ${verb} on ${each.join(", ")}${rest}`;
+}

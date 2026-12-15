@@ -218,6 +218,10 @@ const overseerTools = [
   ["rerank", "Re-rank Home's Priority sort now from Linear, Slack, GitHub review requests and the weekly plan, when the developer asks for it. Returns the top 10 with their reasons. Skips the model when nothing changed.", "follow.overseer-act", {}, []],
 ];
 const overseerNames = new Set(overseerTools.map(t => t[0]));
+/** Workspace tools the Assistant lists too: show_card, whose cards stay in its chat (docs/assistant-cards.md). */
+const OVERSEER_SHARED = ["show_card"];
+/** The Assistant's own tools plus the shared ones a Display switch left on, for a list that may already hold some. */
+const overseerList = (list = [], off = []) => [...overseerTools, ...tools.filter(t => OVERSEER_SHARED.includes(t[0]) && !off.includes(t[0]) && !list.some(l => l[0] === t[0]))];
 // Setup by conversation: the Overseer lists its setup actions directly (the rest stay behind find_action/run_action).
 const SETUP_ACTIONS = ["sources_scan", "source_test", "source_connect", "source_sign_in", "set_compass"];
 const actionNames = new Set(actionTools.map(t => t[0]));
@@ -574,7 +578,7 @@ async function call(method, input) {
 
 // The worker imports this file for the same tool tables, validation and receipts (1.4.0-beta.2: Follow-up's tools
 // served natively through Paseo's own MCP). Only a direct run is the CLI / stdio bridge.
-export { tools, actionTools, overseerTools, SETUP_ACTIONS, lookupTools, ROLE_TOOLS, toolList, callableTools, roleActions, findActions, resolveAction, runTool, schemas, validate, checkArgs, teach, exampleArgs, compact, callInput, describeAction };
+export { tools, actionTools, overseerTools, overseerList, SETUP_ACTIONS, lookupTools, ROLE_TOOLS, toolList, callableTools, roleActions, findActions, resolveAction, runTool, schemas, validate, checkArgs, teach, exampleArgs, compact, callInput, describeAction };
 function isMain() {
   // 2.0's recovery shim (shared/legacy.ts) imports this file from the old data directory and asks for a bridge run.
   if (globalThis.followUpRunAsBridge === true) return true;
@@ -587,7 +591,8 @@ if (command === "list" || command === "--help" || command === "help") {
   process.stdout.write(command === "list" ? JSON.stringify({ tools: schemas([...callableTools(undefined, false, true, false, true), ...overseerTools]) }, null, 2) + "\n" : "Usage: node mcp.mjs list | call <tool> '<json>' [--compact]\nNative MCP returns compact receipts; workspace_status({detail:full}) requests complete evidence; history=<kind> pages finished items; detail=full live=<kind> pages current evidence. CLI calls retain full replies unless --compact is supplied.\n");
 } else if (command === "call") {
   try {
-    const callable = [...callableTools(undefined, false, await briefEnabled(), false, await actionsEnabled(), await offTools()), ...(await overseerEnabled() ? overseerTools : [])];
+    const base = callableTools(undefined, false, await briefEnabled(), false, await actionsEnabled(), await offTools());
+    const callable = [...base, ...(await overseerEnabled() ? overseerList(base, await offTools()) : [])];
     const tool = callable.find(t => t[0] === process.argv[3]);
     if (!tool) throw new Error(await notCallable(process.argv[3]));
     const input = JSON.parse(process.argv[4] ?? "{}");
@@ -621,7 +626,8 @@ if (command === "list" || command === "--help" || command === "help") {
         const workflow = workflowOf(process.env.PASEO_AGENT_ID);
         const off = await offTools();
         const args = [role === "recovery", role === "contributor", brief, !role, acting, off];
-        const available = [...toolList(...args), ...(overseeing ? overseerTools : [])];
+        const listed = toolList(...args);
+        const available = [...listed, ...(overseeing ? overseerList(listed, args[5] ?? []) : [])];
         const callable = [...callableTools(...args), ...(overseeing ? overseerTools : [])];
         if (request.method === "initialize") {
           initialized = true; lastScope = `${role}:${brief}:${acting}:${overseeing}:${off}`;

@@ -30,7 +30,7 @@ import { askQuestion, coverNote, needsYouQuestions, recordAnswer, settleTaskAsks
 import { dismissItem, dismissedNeeds, undoDismissItem } from "./server/dismiss";
 import { developerSetSpec } from "./server/spec";
 import { Cards, CardsStore } from "./server/cards";
-import { cardContents, cardSummary, freshness, type AgentNow } from "./shared/cards";
+import { ASSISTANT_CARDS, assistantBlockRefusal, cardContents, cardSummary, freshness, type AgentNow } from "./shared/cards";
 import type { PluginServerContext, PluginHandlerContext, PluginHookContext, PluginSessionOpenRequest } from "@getpaseo/plugin/server";
 import type { PluginRpcContract, PluginSubscriptionContract } from "@getpaseo/plugin";
 import { ValueFeed, WorkspacesFeed } from "./server/feeds";
@@ -456,6 +456,8 @@ export default function contribute(server: PluginServerContext) {
       : Promise.resolve(null),
     current: id => inbox.brief(id),
     sealed: (id, briefId) => inbox.sealed(id, briefId),
+    // The Assistant's chat is questions and answers: a finish that asks nothing draws no card there (docs/assistant-cards.md).
+    quiet: async id => !!overseer && (await overseer.state()).agentId === id,
     append: async (agentId, brief) => {
       if (!api) throw new Error("The plugin session isn't ready");
       await api.agents.ref(agentId).timeline.append({ type: "plugin", id: brief.id, kind: BRIEF_KIND, version: BRIEF_VERSION, data: brief });
@@ -1296,6 +1298,13 @@ export default function contribute(server: PluginServerContext) {
   };
   handle(rpc.showRpc, async ({ agentId, ...input }, { paseo }) => {
     await requireReady();
+    // The Assistant's cards live in its chat only (docs/assistant-cards.md, Q2=A): kept under one reserved key for
+    // read-back and the cap, never in a workspace view; blocks that read files are refused (its folder is home).
+    if (overseer && (await overseer.state().catch(() => null))?.agentId === agentId) {
+      const refused = assistantBlockRefusal(input);
+      if (refused) throw new Error(refused);
+      return { workspaceId: null, ...await cards.show(ASSISTANT_CARDS, { agentId, title: "Assistant", root: directory }, input) };
+    }
     const workspaceId = await callerWorkspaceId(agentId, paseo);
     const w = agentWorkspace(await store.snapshot(), agentId, "write", workspaceId, "pr");
     const agent = (await paseo.agents.ref(agentId).refresh())?.agent;
@@ -1735,7 +1744,13 @@ export default function contribute(server: PluginServerContext) {
   handle(rpc.prSectionsRpc, async () => (await prInbox()).sections());
   handle(rpc.setPrSectionsRpc, async input => (await prInbox()).setSections(input));
   handle(rpc.prBatchPlanRpc, async ({ action, keys, reviewers }) => { await requireReady(); return (await prInbox()).plan(action, keys, reviewers); });
-  handle(rpc.prBatchRpc, async ({ action, keys, reviewers }) => { await requireReady(); return (await prInbox()).batch(action, keys, reviewers); });
+  handle(rpc.prBatchRpc, async ({ action, keys, reviewers, card }) => {
+    await requireReady();
+    const out = await (await prInbox()).batch(action, keys, reviewers);
+    // A press on one of the Assistant's cards: kept for its next turn (docs/assistant-cards.md).
+    if (card && overseer) await overseer.recordCardClick({ card, at: new Date().toISOString(), action, keys, ...(reviewers?.length ? { reviewers } : {}), results: [...out.results.map(r => ({ key: r.key, state: r.state, result: r.result })), ...out.refused.map(r => ({ key: r.key, state: "refused", result: r.why }))] }).catch(() => undefined);
+    return out;
+  });
   handle(rpc.reviewerSettingsRpc, async () => { await requireReady(); return reviewerSettings(); });
   handle(rpc.saveReviewersRpc, async ({ repo, reviewers }) => { await requireReady(); await reviewerStore.save(repo, reviewers); return reviewerSettings(); });
   handle(rpc.reviewerSuggestionsRpc, async ({ repo }) => { const off = githubOffNow(); if (off) return { suggestions: [], error: `${githubOffText(off, "Suggesting reviewers")} Until then, type a login or org/team.` }; await requireReady(); return reviewerSuggestions.suggest(repo); });
@@ -2253,7 +2268,7 @@ export default function contribute(server: PluginServerContext) {
     const state = await store.snapshot();
     const moved = await cards.migrateSpecs(state.workspaces.filter(w => w.spec?.source === "agent" && w.spec.url).map(w => ({ workspaceId: w.id, url: w.spec!.url!, title: w.spec!.title ?? null, by: w.spec!.by ?? null, at: w.spec!.at })));
     if (moved) console.warn(`[follow-up] moved ${moved} agent spec link${moved === 1 ? "" : "s"} into spec cards`);
-    await cards.forget(new Set(state.workspaces.map(w => w.id)));
+    await cards.forget(new Set([...state.workspaces.map(w => w.id), ASSISTANT_CARDS]));
     await cards.sweep();
     // The workspace's copy of its card list, for cards shown before it existed (or a migrated spec card).
     for (const w of state.workspaces) if (w.shownCards?.length || (await cards.list(w.id)).cards.length) await stampCards(w.id);
