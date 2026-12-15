@@ -1330,8 +1330,8 @@ function ActionsRow({ ctx, row, state, dock = false }: { ctx: RowCtx; row: Row; 
     : ctx.dispatchOn ? { title: "Send to an agent", icon: "Bot", run: () => openNew({ source: p.url, note: sendWords(row) }) } : null;
   // The owning workspace waits on the developer: its Needs-you item, one press from here (Home's word and line).
   const waiting = p.workspace ? ctx.waitingFor?.(p.workspace) ?? null : null;
-  // Failed checks: Rerun failed checks one click beside the word that names them (invariant 476).
-  const rerun = p.checks.state === "failed" ? <PaneRerun theme={theme} compact={dock || compact} row={row} outcome={ctx.outcomes[row.key]} act={(a, keys) => ctx.act(a, keys)} /> : null;
+  // Failed checks, or a required one cancelled with nothing newer (invariant 855): Rerun one click beside the word that names them (invariant 476).
+  const rerun = p.checks.state === "failed" || p.checks.cancelledNames?.length ? <PaneRerun theme={theme} compact={dock || compact} row={row} outcome={ctx.outcomes[row.key]} act={(a, keys) => ctx.act(a, keys)} /> : null;
   const stateWord = <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
       <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: toneInk(c, state.tone) }} />
