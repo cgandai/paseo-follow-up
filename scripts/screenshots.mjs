@@ -8549,7 +8549,7 @@ async function dictationBoxesShots({ shoot, call, seeded, home }) {
     try { const cdp = await page.context().newCDPSession(page); await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: DB_SAFE }); return true; }
     catch (error) { log(`dictation-boxes: no safe-area emulation (${error.message})`); return false; }
   };
-  const phoneChecks = async (page, mic, safe) => {
+  const phoneChecks = async (page, mic, safe, keyboard) => {
     const { height } = page.viewportSize(); const found = [];
     const presses = [mic, ...await bar(page).locator('[role=button], button').filter({ visible: true }).all()];
     for (const l of presses) {
@@ -8561,11 +8561,14 @@ async function dictationBoxesShots({ shoot, call, seeded, home }) {
       if (l !== mic && !await l.click({ trial: true, timeout: 3000 }).then(() => true, () => false)) found.push(`target ${JSON.stringify(what)} can't be clicked (something covers it)`);
     }
     if (safe) {
-      const top = DB_SAFE.top, bottom = height - DB_SAFE.bottom;
+      // Under an on-screen keyboard the home bar is behind the keyboard: only the notch counts.
+      const top = DB_SAFE.top, bottom = height - (keyboard ? 0 : DB_SAFE.bottom);
       const under = await page.evaluate(([top, bottom]) => [...document.querySelectorAll('[role=button], button, input, textarea, [role=textbox], a[href], [role=radio], [role=tab]')]
         .map(el => ({ el, b: el.getBoundingClientRect() })).filter(({ el, b }) => b.width && b.height && getComputedStyle(el).visibility !== "hidden" && b.bottom > 0 && b.top < innerHeight && (b.top < top || b.bottom > bottom))
         // Only what the finger reaches: an element behind a sheet's backdrop (or anything else on top) isn't pressable there.
         .filter(({ el, b }) => { const x = Math.min(Math.max(b.left + b.width / 2, 0), innerWidth - 1), y = b.top < top ? Math.max(b.top, 0) + 1 : Math.min(b.bottom, innerHeight) - 1; const hit = document.elementFromPoint(x, y); return !!hit && (el === hit || el.contains(hit)); })
+        // A sheet's backdrop covers the whole screen by design: pressing it under the notch just closes the sheet.
+        .filter(({ el, b }) => !(b.top <= 0 && b.bottom >= innerHeight && b.width >= innerWidth))
         .map(({ el, b }) => `${(el.getAttribute("aria-label") || el.textContent || el.tagName).trim().slice(0, 40)} @${Math.round(b.top)}-${Math.round(b.bottom)}`), [top, bottom]);
       for (const u of under) found.push(`under the safe area: ${u}`);
     } else found.push("safe areas not emulated");
@@ -8584,7 +8587,7 @@ async function dictationBoxesShots({ shoot, call, seeded, home }) {
         if (s.keyboard) { await page.setViewportSize(s.keyboard); await field.focus().catch(() => undefined); await page.waitForTimeout(300); }
         await record(page, mic, state);
         await mark(page, `follow-up-${name}`, mic);
-        if (phone) checks[`follow-up-${name}`] = await phoneChecks(page, mic, safe);
+        if (phone) checks[`follow-up-${name}`] = await phoneChecks(page, mic, safe, !!s.keyboard);
       }, { noWide: true, scale: s.size.width >= 1920 ? 1 : 2 });
     }
   };
