@@ -2,12 +2,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tempDir, trackPersistence } from "./support/store-temp-dir";
+import { tempDir, trackPersistence, fileTempDir } from "./support/store-temp-dir";
 import { checkedApi } from "./support/checked-graphql";
 import { PrInbox, type PrInboxDeps } from "../server/pr-inbox";
 import { glabApi, listMine, mineQueries, parseMrRow } from "../server/gitlab";
 import { FORGE_ACTIONS, LISTED_FORGES, buildInbox, forgeActs, pageNoun, paneFacts, refuseWhy, refusedLine, rowLabel, statusGlyphs, type InboxPr } from "../shared/pr-inbox";
 import { prRef, prUrl } from "../shared/forge";
+/** PrInbox saves under its data dir; never the working directory (invariant 498). */
+const DIR = fileTempDir("pr-inbox-gitlab-");
 
 // gitlab-mrs-on-the-pr-page (invariant 347): the Pull requests page lists the GitLab merge requests the developer is on,
 // read through glab (a fake: FOLLOW_UP_GLAB_BIN), beside GitHub's PRs. Invented data only; no GitLab is reached.
@@ -86,7 +88,7 @@ test("listMine reads the merge requests the developer is on, once each, through 
 
 function deps(o: Partial<PrInboxDeps> = {}): PrInboxDeps {
   return {
-    dir: "", now: () => NOW, on: () => true, workspaceOf: async () => null,
+    dir: DIR, now: () => NOW, on: () => true, workspaceOf: async () => null,
     repoApi: checkedApi({ graphql: async () => { throw new Error("no GitHub read expected"); } }),
     api: checkedApi({ accounts: async () => [], graphqlAs: async () => ({ data: { viewer: { login: "kai-dev" }, rateLimit: { remaining: 4990, limit: 5000, cost: 2, resetAt: "2026-03-10T13:00:00Z" }, open: { nodes: [] }, merged: { nodes: [] }, requested: { nodes: [] } } }) }),
     act: async () => ({ state: "submitted", result: "ok" }),

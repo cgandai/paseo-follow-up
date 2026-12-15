@@ -18,6 +18,9 @@ not a patch for one instance.
 - **A clean environment.** `npm test` preloads `tests/hermetic-env.mjs`, which clears the Follow-up and Paseo session
   variables (`FOLLOW_UP_*`, `PASEO_AGENT_ID`, `PASEO_HOME`…). A run from inside a live agent session then
   matches CI.
+- **A run leaves the tree clean** (invariant 498). Tests write only under temp dirs: `tempDir(t, prefix)`, or
+  `fileTempDir(prefix)` for a whole file's sync fixture builders (`tests/support/store-temp-dir.ts`), never `""` or a
+  relative dir, which join to the checkout. CI fails when a run leaves anything changed or untracked.
 - **A run ends when its tests end.** `tests/hermetic-env.mjs` ends a test file that is still running 2 min after its
   last test (a view left mounted keeps its timers), failed, with a line saying why; `npm test` gives every test
   `--test-timeout=180000`. So a test that fails before its cleanup or never settles fails, it doesn't hang CI.
@@ -432,17 +435,6 @@ PLAYWRIGHT_CORE=<playwright-core dir> CHROMIUM=<chromium binary> ~/paseo-harness
   gallery stays out of the npm package (`package.json` `files` ships only the slides). AGENTS.md has the rule for keeping it current.
 - **Compression.** Both scripts source `scripts/shots-optimiser.sh`: with no `pngquant` or `oxipng` on PATH and uv's
   `uvx` available, a shim runs PyPI's `pngquant-cli`, so shots are taken at 2× and compressed.
-- **Demo video.** `npm run video -- --out <dir>` (`scripts/demo-video.mjs`, through `harness-slot`) records the 20-30 s
-  demo for the plugin page and README: Home, Catch up (Allow, Skip, a recommended answer), what went back to agents by
-  itself, an Assistant question from Home's search, and Home again, with a drawn cursor and a caption band. It boots
-  `screenshots.mjs --only home --overseer-review --keep` and records a CDP screencast at the frames' own timestamps.
-  Needs `FFMPEG` (libx264 and libwebp; a pinned `ffmpeg-static` outside the repo works). Writes
-  `follow-up-demo.mp4`, `follow-up-demo-poster.png`, `follow-up-demo.webp` and review frames (one every 2 s) to
-  `--out` (default `.demo-video/`, git-ignored). The committed copies live in `docs/screenshots/` beside the slides,
-  kept out of the npm package (`files` ships only the slides from that folder): copy the three files there after
-  reading the frames. Paseo's app shows only image media; the paseo.sh plugin page plays the video, from a
-  jsDelivr `gh` URL pinned to a commit (it serves `video/mp4`; a relative path would resolve to the npm package,
-  which leaves the video out, and GitHub raw serves `application/octet-stream`).
 - **Demo video v2.** A take recorded and edited from one shot list, in Remotion (`video/`, its own package: never in
   the plugin's dependencies or the npm package). The shot list lives in `scripts/demo-video-v2.mjs`: each beat starts
   a shot with the UI it frames (`shot`, `frame`: real element boxes), holds still while the camera settles, then acts
@@ -454,8 +446,8 @@ PLAYWRIGHT_CORE=<playwright-core dir> CHROMIUM=<chromium binary> ~/paseo-harness
   `npm --prefix video ci && (cd video && node render.mjs)` (renders in 90-frame chunks, each a fresh browser with a timeout and retries, because one long render livelocks on a busy VM; writes `follow-up-demo-v2.mp4`, `-poster.png`, `.webp`,
   a review frame every second and `contact-sheet.png` to `video/out/`; `node stills.mjs <seconds…>` renders single
   frames, `npx remotion studio src/index.ts` previews). Needs `PLAYWRIGHT_CORE` and `CHROMIUM` (the render uses
-  `CHROMIUM` too) and, for the take, `FFMPEG` (video/'s `ffmpeg-static` works). The committed copies sit beside v1's
-  in `docs/screenshots/` (`follow-up-demo-v2*`, kept out of the npm package by the same `files` rule), review frames
+  `CHROMIUM` too) and, for the take, `FFMPEG` (video/'s `ffmpeg-static` works). The committed copies sit in
+  `docs/screenshots/` (`follow-up-demo-v2*`, kept out of the npm package: `files` ships only the slides from that folder), review frames
   and the contact sheet in `docs/evidence/demo-video-v2/`.
 - **`--whats-new-review`** (review evidence, not README images): the sheet after a minor update (`2.0.1` to `2.1.0`,
   this repo's own section) on desktop and phone, and Settings → General's "Show What's new after updates" switch on
