@@ -1,7 +1,7 @@
 import { lookup as dnsLookup, type LookupAddress } from "node:dns";
 import { request } from "node:https";
 import { BlockList, isIP } from "node:net";
-import { sniffImageType, MAX_IMAGE_BYTES } from "../shared/images";
+import { looksLikeSvg, safeSvg, sniffImageType, MAX_IMAGE_BYTES } from "../shared/images";
 
 /**
  * Images in a PR's words (invariant 443, `every-pr-image-shows`): the description, each sent review and each thread
@@ -27,9 +27,12 @@ export const IMAGE_CACHE_BYTES = 16 * 1024 * 1024;
 const IMG_TAG = /<img\b[^>]*>/gi;
 const attr = (tag: string, name: string) => { const m = tag.match(new RegExp(`\\b${name}=["']([^"']*)["']`, "i")); return m ? m[1]!.replace(/&amp;/g, "&") : null; };
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
-/** The images a Markdown body names, `![alt](src)` and `<img src>`, in order. */
+/**
+ * The images a Markdown body names, `![alt](src)` and `<img src>`, in order, as GitHub draws them: an HTML comment's
+ * aren't drawn (a bot's hidden state), and an `<img>`'s `&amp;` is the `&` GitHub keeps in `data-canonical-src`.
+ */
 export function bodyImageSources(body: string): string[] {
-  return [...body.matchAll(/!\[[^\]]*\]\(\s*<?([^)\s>]+)>?[^)]*\)|<img\b[^>]*\bsrc=["']([^"']+)["']/gi)].map(m => m[1] ?? m[2]!);
+  return [...body.replace(/<!--[\s\S]*?-->/g, "").matchAll(/!\[[^\]]*\]\(\s*<?([^)\s>]+)>?[^)]*\)|<img\b[^>]*\bsrc=["']([^"']+)["']/gi)].map(m => m[1] ?? m[2]!.replace(/&amp;/g, "&"));
 }
 const https = (u: string) => { try { return new URL(u).protocol === "https:"; } catch { return false; } };
 
@@ -112,6 +115,11 @@ export function fetchPublicImage(url: string, o: { lookup?: Lookup; timeoutMs?: 
 export function imageDataUrl(bytes: Uint8Array): string {
   if (bytes.byteLength > MAX_IMAGE_BYTES) throw new Error("The image is over 5 MB.");
   const type = sniffImageType(bytes.subarray(0, 16));
+  if (!type && looksLikeSvg(bytes)) {
+    // A review bot's badge (invariant 490): drawn only when nothing in it can run or reach out (`safeSvg`).
+    if (!safeSvg(new TextDecoder().decode(bytes))) throw new Error("That SVG image holds script or outside links, so it isn't drawn.");
+    return `data:image/svg+xml;base64,${Buffer.from(bytes).toString("base64")}`;
+  }
   if (!type) throw new Error("That link isn't an image.");
   return `data:${type};base64,${Buffer.from(bytes).toString("base64")}`;
 }
