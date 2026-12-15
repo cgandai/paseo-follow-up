@@ -36,7 +36,6 @@ export const prioritySchema = z.object({
 });
 export type Priority = z.infer<typeof prioritySchema>;
 export const prioritiesFileSchema = z.object({ version: z.literal(1), items: z.array(prioritySchema) });
-export type PrioritiesFile = z.infer<typeof prioritiesFileSchema>;
 
 /** Priorities older than this don't steer the list. */
 export const PRIORITY_FRESH_MS = 6 * 3_600_000;

@@ -15,7 +15,7 @@ import { cardMediaRpc } from "../shared/contracts";
 import { isVideo, type Block, type Cell, type ItemState, type MediaSource, type Tone } from "../shared/cards";
 import { parseMd, type Run } from "../shared/card-md";
 import {
-  CARD_VIEW, barFractions, baseName, factWidth, bytesLabel, cardMode, cellState, cellText, cellWidth, codeLines, diffTone, fileKind, fitInto, isNumeric, legendItems,
+  CARD_VIEW, barFractions, baseName, factWidth, bytesLabel, cardMode, cellState, cellText, cellWidth, codeLines, diffTone, fileKind, fitInto, legendItems,
   linePoints, shortNumber, shownAddress, singleBox, tableLayout, textClips, thumbBox, wordCount, type FileKind,
 } from "../shared/card-view";
 import { readVideo, useMediaData } from "./card-data";

@@ -30,7 +30,7 @@ export function prLinksByNumber(prs: readonly Pick<Pr, "key" | "repo" | "number"
 
 export { prPresentation, compactPrStatus } from "./pr-status";
 import { prPresentation } from "./pr-status";
-import { forgeOf, prUrl, refOf, changeNoun } from "./forge";
+import { prUrl, refOf, changeNoun } from "./forge";
 import { viaGraphite } from "./pr-actions";
 export function settledForDisplay(pr: Pr): boolean {
   // A closed PR never deploys, so only a merged one waits for its deploy check.

@@ -15,8 +15,6 @@ export type SectionOp =
   | { op: "delete"; id: string }
   | { op: "pref"; id: string; patch: SectionPref };
 
-/** What a section's filter is always searched with: the page lists open pull requests only. */
-export const FILTER_BASE = "is:pr is:open archived:false";
 /** Qualifiers that can't match beside FILTER_BASE, with the plain reason. */
 const NEVER: [RegExp, string][] = [
   [/(^|\s)is:(closed|merged|unmerged)\b/i, "Sections list open pull requests, so is:closed or is:merged never matches."],
