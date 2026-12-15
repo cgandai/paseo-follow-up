@@ -941,6 +941,31 @@ export function narrowWord(row: Pick<Row, "word" | "parent">, running: boolean):
   return row.parent && w.text.includes(refOf(row.parent.repo, row.parent.number)) ? w : null;
 }
 
+/** A stack rail's rows, head first: a PR, or one row standing for a run of merged PRs (invariant 488). */
+export type RailItem = { kind: "pr"; pr: InboxPr } | { kind: "merged"; count: number; expanded: boolean };
+
+/** Merged PRs fold from this many in a row; one alone keeps its own row, as tall as the fold would be. */
+export const RAIL_FOLD_MIN = 2;
+
+/**
+ * The rail's rows (invariant 488, `a-stack-folds-its-merged-prs`), head at the top: each run of at least
+ * `RAIL_FOLD_MIN` merged PRs is one "N merged" row where the run sits, open PRs and the trunk as they are. The PR on
+ * screen is never folded away: it splits its run. `expanded` draws every PR, with the run's row on top to fold it again.
+ */
+export function railItems(prs: readonly InboxPr[], current: string, expanded: boolean): RailItem[] {
+  const out: RailItem[] = []; const top = [...prs].reverse();
+  for (let i = 0; i < top.length;) {
+    const run: InboxPr[] = [];
+    while (i + run.length < top.length && top[i + run.length]!.state === "MERGED" && prKey(top[i + run.length]!) !== current) run.push(top[i + run.length]!);
+    if (run.length >= RAIL_FOLD_MIN) {
+      out.push({ kind: "merged", count: run.length, expanded });
+      if (expanded) for (const pr of run) out.push({ kind: "pr", pr });
+      i += run.length;
+    } else { out.push({ kind: "pr", pr: top[i]! }); i++; }
+  }
+  return out;
+}
+
 export function railPill(p: InboxPr, parent: InboxPr | null): { text: string; tone: Tone } {
   if (p.state === "MERGED") return { text: "Merged", tone: "merged" };
   if (p.draft) return { text: "Draft", tone: "muted" };

@@ -22,7 +22,6 @@ export type QueueKind = typeof QUEUE_KINDS[number];
  * - sent, cancelled: settled; kept only in the file's short tail.
  */
 export const QUEUE_STATES = ["queued", "sending", "uncertain", "failed", "sent", "cancelled"] as const;
-export type QueueState = typeof QUEUE_STATES[number];
 
 /**
  * Paseo 0.17.2+ (#10483): `sendMessage` returns an AgentMessageReceipt. `deliveryStatus: "queued"` means Paseo took the

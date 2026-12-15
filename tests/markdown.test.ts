@@ -5,9 +5,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { register } from "node:module";
-import { createElement as ce } from "react";
 import { looksLikeMarkdown, markdownPlain, parseInline, parseMarkdown, type MdBlock } from "../shared/markdown";
+import { act, create, createElement } from "./support/render";
 
 // ---------- the parser ----------
 
@@ -92,16 +91,9 @@ test("looksLikeMarkdown keeps plain text on RichText's one-<Text> path", () => {
   assert.equal(looksLikeMarkdown("## Done"), true);
 });
 
-// ---------- RichText markdown, rendered under the phone's rules ----------
-
-register("./support/native/hooks.mjs", import.meta.url);
-const createElement = (type: unknown, props: unknown, ...kids: unknown[]) => ce(type as never, props as never, ...(kids as never[]));
-type Node = { type: unknown; props: Record<string, unknown>; children: (Node | string)[] };
-const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => { root: { findAll(f: (n: Node) => boolean): Node[] }; toJSON(): unknown; unmount(): void }; act: (f: () => Promise<void>) => Promise<void> };
 const { RichText } = await import("../client/rich-text");
 const { Text } = await import("../client/text");
 const colors = new Proxy({}, { get: () => "#888888" }) as never;
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 async function render(text: string, props: Record<string, unknown> = {}) {
   let r: ReturnType<typeof create> | undefined; let error: unknown = null;

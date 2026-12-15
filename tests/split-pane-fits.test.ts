@@ -9,19 +9,13 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { register } from "node:module";
 import { createElement } from "react";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { paneBounds } from "../shared/split";
+import { act, create, theme } from "./support/render";
 
-register("./support/native/hooks.mjs", import.meta.url);
-type Node = { type: unknown; props: Record<string, unknown>; findAll(f: (n: Node) => boolean): Node[] };
-const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => { root: Node }; act: (f: () => Promise<void>) => Promise<void> };
 const { Button } = await import("../client/kit");
-const colors = new Proxy({}, { get: () => "#888888" });
-const theme = new Proxy({ colors }, { get: (t, k) => (k in t ? t[k as keyof typeof t] : colors) }) as never;
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const flat = (s: unknown): Record<string, unknown> => Array.isArray(s) ? Object.assign({}, ...s.flat(Infinity).filter(Boolean).map(flat)) : (s && typeof s === "object" ? s as Record<string, unknown> : {});
 

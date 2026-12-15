@@ -13,7 +13,7 @@ import { text, type Theme } from "./kit";
 import { SETTINGS_CATEGORIES, type SettingsCategory } from "../shared/settings-nav";
 import { ROOT_ID, clearPending, pendingFor, pickSetting, revealPending, type Doc } from "./settings-reveal";
 import { layoutHint } from "../shared/layout-swap.mjs";
-import { closestCategory, groupSettingHits, searchSettings, type SettingEntry, type SettingHit } from "../shared/settings-search.mjs";
+import { closestCategory, groupSettingHits, searchSettings, type SettingHit } from "../shared/settings-search.mjs";
 import { excerpt } from "../shared/search";
 
 /**

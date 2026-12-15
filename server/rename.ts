@@ -1,5 +1,4 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename as move, writeFile } from "node:fs/promises";
+import { rename as move } from "node:fs/promises";
 import { join } from "node:path";
 import { JsonFileStore } from "./json-file-store";
 import { dailyBudget } from "../shared/about";

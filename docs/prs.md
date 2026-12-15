@@ -794,6 +794,9 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   (someone else's; "MR" on GitLab) in its note (`sendWords`, `NewRequest.note`). It starts nothing; the developer picks
   the action there (docs/dispatch.md). Agents do the same with `pr_send_to_agent`: dispatch's dry run and confirm,
   with the PR as the source and the same words unless they give a note.
+- **Merged PRs in a stack** (invariant 488): the Stack section folds each run of two or more merged PRs into one
+  "N merged" row where they sit, above the trunk (`railItems`); a press shows them inline and "Hide N merged" folds
+  them again. The PR on screen always keeps its row.
 - **Copy stack** (the stack rail's copy icon): the stack as one `#N title` line per PR, head first as the rail draws
   it (`stackLines`, `refOf`, so GitLab reads `!N`). It only copies text; agents read the stack from `pr_inbox`.
 - **Stats** is the page's header switch, List | Stats (the host bar and the heading already name the page): PR statistics ([pr-stats.md](pr-stats.md)) under the same header
@@ -931,8 +934,6 @@ task waits with "Deploy check not set up for owner/repo" without firing, errorin
   `BROWSER_BATCH` (50) PRs, a bound the extension enforces too. `BrowserBridge.request` splits a longer list into
   consecutive commands and merges the results; a write that stops after changing earlier batches reads `uncertain`.
   PR numbers in a result say the first few and "+N more" (`prRefs`), so a result never outgrows its 2000-char text.
-- **Checks:** `scripts/check-browser-controls.mjs` with `scripts/browser-control-fixture.mjs` and
-  `scripts/browser-control-preload.cjs`.
 
 ### Setting it up
 

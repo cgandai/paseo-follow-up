@@ -3,7 +3,6 @@ import { followUpObligations } from "./follow-up";
 import { waitsOnDeveloper } from "./model";
 import { ANSWERED_TASK, blockedLine, finishedTask, IN_NEEDS_YOU, linkedQuestion, taskStatus, type TaskAgents, type TaskStatus } from "./task-status";
 import { isStale, staleLabel, taskDue } from "./task-due";
-import { taskSchedule } from "./task-trigger";
 
 // ---------- the developer's view of the agent's tasks (invariant tasks-are-the-agent-s) ----------
 //
