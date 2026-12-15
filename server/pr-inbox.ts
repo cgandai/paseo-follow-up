@@ -2,7 +2,7 @@ import { latestChecks } from "../shared/latest-checks";
 import { readFile } from "node:fs/promises";
 import type { RerunTarget } from "./pr-actions";
 import { withGithub } from "./github-usage";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { z } from "zod";
 import { cacheAge } from "../shared/cache-age";
 import { isGithubOff } from "../shared/github-setup";
@@ -362,7 +362,11 @@ export class PrInbox {
   /** Searches made, for tests and the cost check. */
   readonly stats = { searches: 0 };
   private now: () => number;
-  constructor(private d: PrInboxDeps) { this.now = d.now ?? Date.now; }
+  constructor(private d: PrInboxDeps) {
+    // Invariant 498: "" or a relative dir joins to the working directory, so a test run wrote the repository's own copy.
+    if (!isAbsolute(d.dir)) throw new Error(`PrInbox needs an absolute data dir, got ${JSON.stringify(d.dir)}`);
+    this.now = d.now ?? Date.now;
+  }
 
   private async seen(): Promise<Record<string, number>> {
     if (this.seenValue) return this.seenValue;
