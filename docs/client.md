@@ -730,7 +730,9 @@ older than its list copy, and `useWorkspace` reads again when the list copy chan
 
 Paseo stops and starts a plugin's client on a plugin reload and, on Paseo 0.19.0 to 0.20.2's web app, on every popstate
 navigation (browser Back, Workspace Switcher's fallback when a workspace's row isn't drawn in Paseo's sidebar). Paseo
-0.20.3 keeps plugin clients running through a popstate (getpaseo/paseo#11916, #12521); the reload path is unchanged. The new
+0.20.3 keeps plugin clients running through a popstate (getpaseo/paseo#11916, #12521), and Paseo 0.21.0 through a
+connection failover or swap (relay to direct, a reconnect), since a client lives as long as its host id
+(getpaseo/paseo#12827); older hosts restart the client there too. The reload path is unchanged. The new
 client's stores start before any feed answers, so each draws what the last client kept (invariant 213,
 `a-client-restart-never-blanks-follow-up`): the tracked list (`workspaces`), Needs you (`inbox`, without its etag),
 Home's feed values (`home`), the Display document (`display`, which the header button and pill wait on) and Paseo's

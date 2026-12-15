@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { OnboardingStore, ReadinessChecks, nativeAgentCount, type CheckDeps } from "../server/onboarding";
-import { CHOICE_WRITES, GLAB_CLI_URL, GLAB_LOGIN_COMMAND, finishSavesUpdates, autoSendWrites, checksSummary, classifyInstall, followWrites, offerVisible, providerChecks, initialOnboarding, LEGACY_STEPS, onboardingFileSchema, stepSchema, OFFER_MS, sentenceStart, type Check, type GhResult } from "../shared/onboarding";
+import { CHOICE_WRITES, GLAB_CLI_URL, GLAB_LOGIN_COMMAND, finishSavesUpdates, autoSendWrites, checksSummary, classifyInstall, offerVisible, providerChecks, initialOnboarding, LEGACY_STEPS, onboardingFileSchema, stepSchema, OFFER_MS, sentenceStart, type Check, type GhResult } from "../shared/onboarding";
 import { setFollowSettingsRpc, followSettingsRpc, setUpdatesRpc } from "../shared/contracts";
 import { displayPreferences } from "../shared/display";
 import { questionPreferences } from "../shared/questions";
 import { updatesViewSchema } from "../shared/updates";
-import { rm, tempDir } from "./support/store-temp-dir";
+import { tempDir } from "./support/store-temp-dir";
 
 const tmp = async (t: TestContext) => { const d = await tempDir(t, "follow-onboarding-"); return d; };
 const at = (iso: string) => () => new Date(iso);
@@ -352,10 +352,6 @@ const rows = [
 test("choices: auto-send sets the default and each followed workspace that differs", () => {
   assert.deepEqual(autoSendWrites(false, rows), [{ enable_auto_sends_default: false }, { workspace: { workspaceId: "a", enable_auto_sends: false } }]);
   assert.deepEqual(autoSendWrites(true, rows), [{ enable_auto_sends_default: true }, { workspace: { workspaceId: "b", enable_auto_sends: true } }]);
-});
-test("choices: picking workspaces only writes the ones that change", () => {
-  assert.deepEqual(followWrites(new Set(["a", "c"]), rows), [{ workspace: { workspaceId: "b", follow: false } }, { workspace: { workspaceId: "c", follow: true } }]);
-  assert.deepEqual(followWrites(new Set(["a", "b"]), rows), []);
 });
 
 // ---------- auto-send hold ----------

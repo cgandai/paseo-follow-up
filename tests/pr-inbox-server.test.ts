@@ -1,11 +1,13 @@
 import { checkedApi } from "./support/checked-graphql";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { tempDir, trackPersistence } from "./support/store-temp-dir";
+import { tempDir, trackPersistence, fileTempDir } from "./support/store-temp-dir";
 import { PrInbox, parsePrNode, searchQuery, signedImages, type PrInboxDeps } from "../server/pr-inbox";
 import { PrActions } from "../server/pr-actions";
 import type { Pr, Snapshot } from "../shared/model";
 import { variableErrorReply, variableErrors } from "../scripts/graphql-vars.mjs";
+/** PrInbox saves under its data dir; never the working directory (invariant 498). */
+const DIR = fileTempDir("pr-inbox-server-");
 
 // Invented data only.
 const NOW = Date.parse("2026-03-10T12:00:00Z");
@@ -44,7 +46,7 @@ test("custom sections are aliases of the one request", () => {
 function deps(o: Partial<PrInboxDeps> & { searches?: number[] } = {}): PrInboxDeps & { acts: unknown[][] } {
   const acts: unknown[][] = [];
   return {
-    dir: "", now: () => NOW, on: () => true, workspaceOf: async key => key === "example/app#2141" ? "ws-1" : null,
+    dir: DIR, now: () => NOW, on: () => true, workspaceOf: async key => key === "example/app#2141" ? "ws-1" : null,
     // Checked as GitHub checks it (scripts/graphql-vars.mjs): RepoApi.graphql's values arrive as strings.
     repoApi: { graphql: async (_repo, query, variables) => {
       const wrong = variableErrors(query, variables); if (wrong.length) return variableErrorReply(wrong);
