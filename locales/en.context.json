@@ -973,6 +973,18 @@
       "text": "Couldn't read Follow-up: {{error}}",
       "context": "Error line in the pill's popover when Follow-up's data couldn't be read. {{error}} is the error's text."
     },
+    "common.pick.search": {
+      "text": "Search",
+      "context": "Placeholder of the search field at the top of a long pick list (the Pull requests page's repository menu, Dispatch's project and model lists). Typing filters the list."
+    },
+    "common.pick.searchLabel": {
+      "text": "Search the list",
+      "context": "Screen-reader name of that search field."
+    },
+    "common.pick.none": {
+      "text": "Nothing matches “{{query}}”",
+      "context": "Under that search field when no row matches. {{query}} is what the developer typed."
+    },
     "home.assistant.onHost": {
       "text": "on {{host}}",
       "context": "The Assistant panel's header, beside the title \"Assistant\", with Follow-up on two hosts or more. {{host}} is the name of the host the one Assistant runs on (for example \"dev-box\"); the model it runs on follows after a dot."

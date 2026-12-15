@@ -5,6 +5,7 @@ import { Icon } from "@getpaseo/plugin/client/ui";
 import { isMac } from "../shared/search-key";
 import { actionKeyLabel, type ActionKey, type Bar, type BarButton } from "../shared/new-view";
 import { disabledPrimary, withAlpha, type Colors } from "./theme";
+import { PickSearch, usePickList } from "./pick-list";
 
 /**
  * New's action row, on its own so any surface can mount it (New's dialog, the Morning brief's queue): the bar from
@@ -16,11 +17,18 @@ import { disabledPrimary, withAlpha, type Colors } from "./theme";
 
 type Hover = { hovered?: boolean; pressed?: boolean };
 
-/** A tappable list of choices under a control (More's actions; New's pickers). */
-export function Choices<T extends string>({ items, onPick, c, compact }: { items: { id: T; label: string; hint?: string; on?: boolean }[]; onPick: (id: T) => void; c: Colors; compact: boolean }) {
+/**
+ * A tappable list of choices under a control (More's actions; New's pickers). Past SEARCH_ABOVE choices a search field
+ * sits on top (invariant 852, `PickSearch`): typing filters by the choice's words, the arrows and Enter pick, Escape
+ * clears, then closes (`onClose`).
+ */
+export function Choices<T extends string>({ items, onPick, onClose, c, compact }: { items: { id: T; label: string; hint?: string; on?: boolean }[]; onPick: (id: T) => void; onClose?: () => void; c: Colors; compact: boolean }) {
+  const list = usePickList(items.map(it => ({ ...it, key: it.id })), { onPick, onClose: () => onClose?.() });
   return <View style={{ borderWidth: 1, borderColor: c.border, borderRadius: 8, backgroundColor: c.surface0, overflow: "hidden", marginTop: 6 }}>
-    {items.map((it, i) => <Pressable key={it.id} accessibilityRole="button" accessibilityState={{ selected: !!it.on }} onPress={() => onPick(it.id)}
-      style={(s: Hover) => ({ flexDirection: "row", alignItems: "center", gap: 8, minHeight: compact ? 44 : 32, paddingHorizontal: 10, borderTopWidth: i ? 1 : 0, borderTopColor: c.border, backgroundColor: s.hovered || s.pressed ? c.surface2 : "transparent" })}>
+    {list.searchable && <PickSearch c={c} compact={compact} value={list.query} onChange={list.setQuery} onKey={list.onKey} count={list.shown.length} />}
+    {list.shown.map((it, i) => <Pressable key={it.id} accessibilityRole="button" accessibilityState={{ selected: !!it.on }} onPress={() => onPick(it.id)}
+      onHoverIn={list.searchable ? () => list.setActive(i) : undefined}
+      style={(s: Hover) => ({ flexDirection: "row", alignItems: "center", gap: 8, minHeight: compact ? 44 : 32, paddingHorizontal: 10, borderTopWidth: i || list.searchable ? 1 : 0, borderTopColor: c.border, backgroundColor: (list.searchable ? i === list.active : s.hovered) || s.pressed ? c.surface2 : "transparent" })}>
       <Text numberOfLines={1} style={{ color: c.foreground, fontSize: compact ? 14 : 13, flexShrink: 1 }}>{it.label}</Text>
       {it.hint && <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: 12, flexShrink: 1 }}>{it.hint}</Text>}
       <View style={{ flex: 1 }} />

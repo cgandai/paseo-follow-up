@@ -478,6 +478,12 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   ("All repositories" or the one picked, a folder and a chevron). A press opens a menu, All repositories first, then
   each repository with the current one checked; a pick narrows the list and closes the menu. The Stats view's
   repository picker is the same component (`RepoMenu`, `client/repo-menu.tsx`), without All.
+  Past eight repositories the menu opens with a search field at its top, focused (invariant 852, `PickSearch` and
+  `usePickList` in `client/pick-list.tsx`, the rules in `shared/pick-list.ts`): typing keeps the repositories whose
+  name holds the words (owner or repository, any case), All repositories always first; the arrows move the highlight,
+  Enter picks it, Escape clears the words and then closes. The rows scroll inside the menu, under the field. The pick
+  is a kept view choice (invariant 500); the words are not kept. Dispatch's project and model lists (`Choices`) use
+  the same field past eight.
 - **One repository for both views** (invariant 428). List and Stats share the header's repository picker and one
   selected repository; Stats lists only the repositories with stats, and on desktop keeps the sections column, so the
   header stays put when you switch. The header's gear opens the view's own settings (invariant 427).

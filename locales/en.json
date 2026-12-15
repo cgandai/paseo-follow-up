@@ -301,7 +301,13 @@
     }
   },
   "cards": {},
-  "common": {},
+  "common": {
+    "pick": {
+      "search": "Search",
+      "searchLabel": "Search the list",
+      "none": "Nothing matches “{{query}}”"
+    }
+  },
   "compass": {},
   "dispatch": {},
   "home": {
