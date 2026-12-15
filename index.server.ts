@@ -69,6 +69,7 @@ import { Store } from "./server/store";
 import { PriorityStore } from "./server/priorities";
 import { freshPriorities } from "./shared/priorities";
 import { UsageReader } from "./server/usage";
+import { quotaHintOf } from "./shared/quota-stop";
 import { Engine, agentWorkspace, findWorkspace } from "./server/engine";
 import { turnStarted, turnEnded, agentTrackedWorkspace, settleFromChat } from "./server/turn-events";
 import { TurnTimeline } from "./server/turn-timeline";
@@ -553,6 +554,9 @@ export default function contribute(server: PluginServerContext) {
     },
     directory: inboxDirectory,
     sources: senderSources,
+    // Invariant 494: a quota stop's reset time, and whether Session Guard protects the agent (the row's hint line).
+    usage: () => usage.read(),
+    quotaHint: async agentId => quotaHintOf(await callPlugin("smart-session", "smart-session.guard.agent", { agentId })),
     guard: async () => {
       try { const state = JSON.parse(await readFile(guardPath(paseoHome), "utf8")); return state?.version === 1 && Array.isArray(state.pauses) ? state.pauses as GuardPause[] : null; }
       catch { return null; }

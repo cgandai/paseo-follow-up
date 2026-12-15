@@ -24,6 +24,7 @@ import { answerLine, questionLine, questionsByWorkspace } from "./your-questions
 import { chipsSig, rowChips, type RowChips } from "./row-chips";
 import { prLink } from "./presentation";
 import { refOf, changeNoun, leadingRef } from "./forge";
+import { english, type Tr } from "./i18n";
 
 /**
  * Home (design §3): every workstream in one list, grouped by what it needs from the developer. Pure, so the
@@ -120,6 +121,8 @@ export type Workstream = {
   tone: HeadlineTone | "running" | "success";
   /** Muted second part: the ask, the last action, or why it waits. */
   line: string;
+  /** Invariant 494: the quiet Smart Session line under a provider-quota row (it opens nothing when installed; Paseo opens only a plugin's own settings). */
+  quotaHint?: "settings" | "readme";
   /** The decisive word for the line ("Permission", "Merge"), when there is one. */
   word: string | null;
   /**
@@ -441,7 +444,7 @@ export function badges(input: { headline: Headline | null; row?: InboxRow; works
 
 function sigOf(s: Omit<Workstream, "sig">): string {
   return [s.group, s.tier, s.icon, s.tone, s.title, s.agent, s.lead ? `${s.lead.text}:${s.lead.position}` : "", s.line, s.word, s.at, s.wakeAt ?? "", s.readyToArchive, s.badges.map(b => b.text).join("|"), s.pr ? `${s.pr.label}:${s.pr.checks?.text}` : "",
-    s.priority ? `${s.priority.reason}:${s.priority.source?.label}` : "", s.compass ?? "", s.sendNow ? `send:${s.sendNow.batchId}` : "", chipsSig(s.chips), s.running ?? 0, s.important ? "important" : ""].join("\u0001");
+    s.priority ? `${s.priority.reason}:${s.priority.source?.label}` : "", s.compass ?? "", s.sendNow ? `send:${s.sendNow.batchId}` : "", chipsSig(s.chips), s.running ?? 0, s.important ? "important" : "", s.quotaHint ?? ""].join("\u0001");
 }
 const sendNowOf = (s: Sending) => s.state === "queued" && s.canSendNow ? { batchId: s.batchId, count: s.count, what: s.what } : null;
 /** Where a review row's Open #N goes: the row's PR through prLink (Graphite or GitHub), like every row that names a PR. */
@@ -519,6 +522,15 @@ export function rowFlagHeadline(row: Pick<InboxRow, "agentId" | "needs" | "snooz
   return flagHeadline(row, now, main ? withoutBriefQuestions(items ?? needsYou(w!, now), row) : [], main ? w!.outsideRun : null, main ? finishLine(w, now) : null);
 }
 
+/** A provider-quota row's line (invariant 494): when the limit resets, "reset time unknown", or that it has reset. */
+export function quotaLine(resetsAt: string | null, now: number, t: Tr = english): string {
+  const at = resetsAt ? new Date(resetsAt) : null;
+  if (!at || !Number.isFinite(at.getTime())) return t("home.quota.unknown");
+  const clock = at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+  const time = new Date(now).toDateString() === at.toDateString() ? clock : `${at.toLocaleDateString([], { weekday: "short" })} ${clock}`;
+  return at.getTime() > now ? t("home.quota.resets", { time }) : t("home.quota.reset", { time });
+}
+
 /** Build every group from the inbox rows, Follow-up's tracked workspaces and Paseo's workspace list. */
 export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo: PaseoWorkspaceLite[]; now: number; sort?: SortMode; priorities?: readonly Priority[]; hidden?: readonly string[];
   /** Each workspace's newest agent activity (`newestActivity`, shared/home-arrange.ts): what Display's Active filter reads for a workspace with no row. */
@@ -532,7 +544,10 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
   /** Each workspace's first live Compass note as one line (the worker's, with the priorities). */
   compass?: Readonly<Record<string, string>>;
   /** Your questions (the home feed's `context`): an unread answer is a Needs-you row, a question asking is the row's line. */
-  questions?: readonly ContextRequest[] }): HomeModel {
+  questions?: readonly ContextRequest[];
+  /** The UI text lookup (shared/i18n.ts); English when absent. Converted so far: the provider-quota row (invariant 494). */
+  t?: Tr }): HomeModel {
+  const tr = input.t ?? english;
   const held = !!input.hold || !!input.autoSendsHeld;
   // Workspaces Follow-up keeps off the list (the Overseer's own): no row, no count.
   const hidden = new Set(input.hidden ?? []);
@@ -606,6 +621,13 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
       // running-and-needs-you-are-separate: a running agent never hides what its workspace asks of the developer (an
       // approved PR to merge, a question). The workspace's own row goes to Needs you below, with "· N running", and
       // this Working row folds into it (invariant 240). 2026-12-03: an approved PR read as a plain Working row.
+      if (row.workspaceId && !(w && eligible(w).length)) covered.add(row.workspaceId);
+    } else if (row.quota) {
+      // Invariant 494 (a-quota-stop-waits): a turn the provider's usage limit stopped waits under Waiting on others,
+      // never Needs you or Catch up. The row opens the agent, whose failed turn and its usual recovery are as they were.
+      out.push(make({ ...base, group: "waiting", tier: null, icon: "Clock", tone: "muted", word: null, line: quotaLine(row.quota.resetsAt, now, tr), badges: [], pr: prChip(w), at: row.lastActivityAt,
+        ...(row.quota.hint !== "none" ? { quotaHint: row.quota.hint } : {}) }));
+      // A question or an item of the workspace's own still shows in Needs you on the workspace's row.
       if (row.workspaceId && !(w && eligible(w).length)) covered.add(row.workspaceId);
     }
   }

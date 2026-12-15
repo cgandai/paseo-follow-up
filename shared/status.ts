@@ -1,6 +1,7 @@
 import { sendItems } from "./send-words";
 import type { ListBatch as Batch, ListWorkspace as Workspace } from "./list";
-import { completionCheck, CANCEL_CAUSES } from "./model";
+import { completionCheck, CANCEL_CAUSES, FAILED_TURN_HOLD } from "./model";
+import { quotaStop } from "./quota-stop";
 import { recoveryBatch } from "./follow-up";
 import { SETTLE_MS, sendDecision } from "./send-decision";
 import { numberOfKey, prRef } from "./forge";
@@ -14,7 +15,7 @@ import { numberOfKey, prRef } from "./forge";
 export { SETTLE_MS };
 
 /** Follow-up's own hold after the main agent's turn failed or the developer stopped it (holdOnTurnEnd). */
-export const interruptionHold = (kind: "canceled" | "failed") => kind === "canceled" ? "You stopped the main agent. Resume follow-up when ready." : "The main agent's turn failed. Check it before resuming follow-up.";
+export const interruptionHold = (kind: "canceled" | "failed") => kind === "canceled" ? "You stopped the main agent. Resume follow-up when ready." : FAILED_TURN_HOLD;
 /** The hold is Follow-up's automatic one, not one the developer set (a hold they set never lifts on its own). */
 export const automaticHold = (w: Pick<Workspace, "hold" | "interruption">) => !!w.interruption && w.hold === interruptionHold(w.interruption.kind);
 /** The id of a turn, from either shape: the directory's patch `{ id }` or Paseo 0.16's `{ turnId }`. */
@@ -84,7 +85,8 @@ export function holdOnTurnEnd(w: Workspace, e: { agentId: string; turnId: string
   if (w.mainAgentId !== e.agentId || e.outcome.kind === "completed") return false;
   if (e.outcome.kind === "canceled" && !cancelHolds(cancelCause({ reason: e.outcome.reason, prompt: e.prompt, newerTurn: e.newerTurn, compaction: e.compaction, ourSend: e.ourSend }))) return false;
   const kind = e.outcome.kind;
-  w.hold = interruptionHold(kind); w.interruption = { turnId: e.turnId, at: e.at, kind, agentId: e.agentId, ...(kind === "canceled" ? { cause: "stop" as const } : {}) }; w.completion = null; w.declaration = null;
+  const quota = e.outcome.kind === "failed" && !!quotaStop(e.outcome.error.message);
+  w.hold = interruptionHold(kind); w.interruption = { turnId: e.turnId, at: e.at, kind, agentId: e.agentId, ...(kind === "canceled" ? { cause: "stop" as const } : {}), ...(quota ? { quota: true } : {}) }; w.completion = null; w.declaration = null;
   return true;
 }
 /**

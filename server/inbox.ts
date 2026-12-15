@@ -28,6 +28,8 @@ import type { Question } from "../shared/questions";
 import { OFFLINE_FINISH, askExpired, cardHoldsRow, briefAnswer, briefReply, briefAsks, briefAnswers, briefOrigin, briefQuestionsEvent, sealedStep, pickBrief, shouldReopen, validPick, wholeBrief, type Brief, type BriefEvent, type BriefKind, type BriefSources, type NeedsYouRecord, type PrState } from "../shared/brief";
 import { OTHER_LABEL, isOther } from "../shared/questions";
 import { foldPointerBrief } from "../shared/needs-block";
+import { quotaResetsAt, quotaStop, type QuotaHint } from "../shared/quota-stop";
+import type { Family, Usage } from "../shared/usage";
 import { cacheAge } from "../shared/cache-age";
 import { repoOfKey, refOf } from "../shared/forge";
 import { developersPr, threadsToFix } from "../shared/pr-ownership";
@@ -311,6 +313,10 @@ export type InboxOptions = {
   overseer?: () => Promise<string | null>;
   /** Agents a live alert names (server/alerts.ts): their own paused inference steps aside (`besideAlert`, invariant 262). */
   alerted?: () => Promise<ReadonlySet<string>>;
+  /** Smart Session's usage read (server/usage.ts): a quota stop's reset time (invariant 494). Absent: "reset time unknown". */
+  usage?: () => Promise<Usage>;
+  /** Whether Session Guard protects this agent (Smart Session's `smart-session.guard.agent`): the quota row's hint line. */
+  quotaHint?: (agentId: string) => Promise<QuotaHint>;
 };
 /** Decides the brief step for one event from the entry before and after it. */
 export type BriefDecider = (prev: Entry, next: Entry, at: string) => BriefEvent | null;
@@ -574,6 +580,12 @@ export class Inbox {
       // The ask replaces the reply's last line as the reason's detail (§4); the fallback keeps the old detail.
       const brief = await this.creator(root.rootId, turnId, "", "finished", stated, !quiet || stated.agent?.kind === "done", quiet);
       await this.apply([{ agentId: root.rootId, event: { type: "turn_end", outcome: "completed", detail: reply?.text ? lastLine(reply.text) : "", delegated: root.delegated, quiet, ...(stated.agent?.kind === "done" ? { done: true, ...(asked ? { asked: true } : {}) } : {}) }, brief }]);
+    } else if (outcome.kind === "failed" && quotaStop(outcome.error.message, (agent as { provider?: string }).provider)) {
+      // Invariant 494 (a-quota-stop-waits): the provider's usage limit stopped the turn. Session Guard's waiting path: no
+      // flag and no error brief, so Needs you and Catch up skip it; the row waits under Waiting on others.
+      const provider = quotaStop(outcome.error.message, (agent as { provider?: string }).provider)!;
+      const resetsAt = await this.quotaReset(provider);
+      await this.apply([{ agentId: root.rootId, event: { type: "turn_end", outcome: "canceled", guard: "waiting", detail: one(outcome.error.message), quota: { provider, resetsAt } } }]);
     } else if (outcome.kind === "failed") {
       const message = outcome.error.message || "Turn failed";
       await this.apply([{ agentId: root.rootId, event: { type: "turn_end", outcome: "failed", detail: one(message) }, brief: await this.creator(root.rootId, turnId, "", "error", { ...stated, error: { message } }) }]);
@@ -1240,6 +1252,21 @@ export class Inbox {
     return (await this.alerted()).has(agentId) ? besideAlert({ needs: null, brief }).brief : brief;
   }
 
+  /** A quota stop's reset (invariant 494): from Smart Session's usage read, null when it can't say. */
+  private async quotaReset(provider: Family): Promise<string | null> {
+    try { const u = await this.o.usage?.(); return u?.available ? quotaResetsAt(u.accounts, provider, this.now()) : null; } catch { return null; }
+  }
+  /** The quota row's hint, cached a minute per agent; "none" when Follow-up can't tell. */
+  private hints = new Map<string, { at: number; hint: QuotaHint }>();
+  private async quotaHintFor(agentId: string): Promise<QuotaHint> {
+    const hit = this.hints.get(agentId);
+    if (hit && this.now() - hit.at < 60_000) return hit.hint;
+    let hint: QuotaHint = "none";
+    try { hint = await this.o.quotaHint?.(agentId) ?? "none"; } catch { hint = "none"; }
+    this.hints.set(agentId, { at: this.now(), hint });
+    return hint;
+  }
+
   /** Agents a live alert names; empty when there is no source or it fails (the native read then stands). */
   private async alerted(): Promise<ReadonlySet<string>> {
     try { return await this.o.alerted?.() ?? new Set(); } catch { return new Set(); }
@@ -1286,6 +1313,15 @@ export class Inbox {
     const rootsPer = new Map<string, number>();
     for (const { agent } of roots.values()) if (agent.workspaceId) rootsPer.set(agent.workspaceId, (rootsPer.get(agent.workspaceId) ?? 0) + 1);
     const alerted = await this.alerted();
+    // Invariant 494: each quota-stopped root agent's reset (kept once known) and hint, read only for those rows.
+    const quotas = new Map<string, NonNullable<InboxRow["quota"]>>();
+    for (const { agent } of roots.values()) {
+      const q = state.entries[agent.id]?.quota;
+      if (!q || agent.status === "closed" || ["running", "initializing"].includes(agent.status)) continue;
+      const resetsAt = q.resetsAt ?? await this.quotaReset(q.provider);
+      if (resetsAt && !q.resetsAt) await this.store.mutate(s => { const e = s.entries[agent.id]; if (e?.quota && !e.quota.resetsAt) e.quota.resetsAt = resetsAt; }).catch(() => undefined);
+      quotas.set(agent.id, { provider: q.provider, resetsAt, hint: await this.quotaHintFor(agent.id) });
+    }
     const row = (agent: AgentInfo, delegatedFrom: string | null, e: Entry | undefined): InboxRow => {
       const turn = this.turns.get(agent.id);
       // A worker started mid-turn (a reload, an update) never saw this turn start: the prompt that started it (Paseo's
@@ -1307,6 +1343,7 @@ export class Inbox {
       brief: live.brief,
       turnStartedAt,
       ...(agent.backgroundWork ? { backgroundWork: agent.backgroundWork } : {}),
+      ...(quotas.has(agent.id) ? { quota: quotas.get(agent.id)! } : {}),
       };
     };
     const rows: InboxRow[] = [];
@@ -1318,7 +1355,7 @@ export class Inbox {
       if (e?.goneAt) continue;
       if (agent.status === "closed" && !e?.needs) continue; // §2.5
       const running = ["running", "initializing"].includes(agent.status) || this.waiting.has(agent.id);
-      if (e?.needs || e?.signedOffAt && now - Date.parse(e.signedOffAt) < DAY || running || e && !e.enable_finish_flags) rows.push(row(agent, delegatedFrom, e));
+      if (e?.needs || quotas.has(agent.id) || e?.signedOffAt && now - Date.parse(e.signedOffAt) < DAY || running || e && !e.enable_finish_flags) rows.push(row(agent, delegatedFrom, e));
     }
     const unsorted = state.unsorted?.flatMap(id => { const r = roots.get(id); return r && id !== overseerId && r.agent.status !== "closed" && !state.entries[id]?.needs ? [row(r.agent, r.delegatedFrom, state.entries[id])] : []; }) ?? null;
     const batch = state.batchUndo && Date.parse(state.batchUndo.expires) > now ? { at: state.batchUndo.at, count: state.batchUndo.entries.length || (state.batchUndo.unsorted?.length ?? 0) } : null;
