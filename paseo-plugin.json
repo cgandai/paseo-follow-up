@@ -2,7 +2,7 @@
   "id": "follow-up",
   "name": "Follow-up",
   "icon": "assets/icon.png",
-  "description": "Every agent, one inbox. Follow-up brings what all your coding agents need from you into one ranked list, and follows their work through merge, deploy and after.",
+  "description": "Every agent, one inbox. Follows every workspace your coding agents work in until it's done: one list of what needs you.",
   "media": [
     "docs/screenshots/follow-up-slide-1-cover.png",
     "https://cdn.jsdelivr.net/gh/tomgrin10/paseo-follow-up@4b3fc08b7c8176d751c83c37ca471f61db4001ec/docs/screenshots/follow-up-demo-v2.mp4",
