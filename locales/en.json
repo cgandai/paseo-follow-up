@@ -57,6 +57,14 @@
   "needsYou": {},
   "onboarding": {},
   "prs": {
+    "steady": {
+      "movedHint": "The list just changed under the pointer. Nothing was done: click again.",
+      "oneUpdate": "1 update",
+      "updates": "{{count}} updates",
+      "showUpdates": "Show {{updates}}",
+      "check": "Check",
+      "notConfirmed": "{{verb}} not confirmed: {{reason}}"
+    },
     "rerun": {
       "label": "Rerun failed checks",
       "running": "Rerunning…",
