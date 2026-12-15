@@ -65,6 +65,7 @@ import {
   refuseWhy,
   compactRef, rowSubLine, threadsShort, wideLayout, slackBefore, reviewerName, linkedRow,
 } from "../shared/pr-inbox";
+import { STABLE_GUTTER } from "./scroll-gutter";
 
 /**
  * The Pull requests page (screen `prs`, docs/prs.md#the-pull-requests-page). Every open PR the developer is on, in
@@ -423,7 +424,7 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   const focusLine = focus ? <FocusLine theme={theme} compact={compact} name={inbox.sections.find(s => s.id === focus)?.name ?? ""} onClear={() => setFocus(null)} /> : null;
 
   if (compact) return <View style={{ flex: 1, backgroundColor: c.surface0 }}>
-    <ScrollView {...moves.props} style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: bar ? 168 : 48 }}>
+    <ScrollView {...moves.props} style={[STABLE_GUTTER, { flex: 1 }]} contentContainerStyle={{ paddingBottom: bar ? 168 : 48 }}>
       {header}
       {searchLine}
       {noMatch}
@@ -616,7 +617,7 @@ function ListColumn({ ctx, header, bar, empty, counts, sections, focusLine, add,
     {focusLine}
     {bar && <View style={{ paddingHorizontal: 20, paddingBottom: 10 }}>{bar}</View>}
     <View style={{ flex: 1, minHeight: 0 }} {...hold.props}>
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: LIST_PAD, paddingBottom: 48, gap: 12 }} stickyHeaderIndices={heads ? [0] : undefined}>
+      <ScrollView style={[STABLE_GUTTER, { flex: 1 }]} contentContainerStyle={{ paddingHorizontal: LIST_PAD, paddingBottom: 48, gap: 12 }} stickyHeaderIndices={heads ? [0] : undefined}>
         {heads && <ColumnHeads theme={theme} grid={grid} />}
         {noMatch}
         {empty ? <EmptyPage theme={theme} compact={false} repos={inbox.repos} noun={inbox.noun} /> : sections.map(s => <SectionCard key={s.id} ctx={ctx} section={s} wide={wide} grid={grid} />)}
@@ -1245,7 +1246,7 @@ function PrPane({ ctx, row, width, phone = false, onSwitch, onClose, read, forge
   const rail = stack && stack.prs.length > 1 ? <StackRail ctx={ctx} row={row} prs={stack.prs} compact={compact} onSwitch={onSwitch} /> : null;
   const anchorLine = description.detail && (description.detail.threads.length > 0 || description.detail.files.length > 0)
     ? <AnchorLine ctx={ctx} detail={description.detail} active={active} onJump={jump} onHeight={h => { anchorH.current = h; }} /> : null;
-  const body = <ScrollView ref={scroll as never} style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: phone ? 24 : 48 }} stickyHeaderIndices={anchorLine ? [1] : undefined}
+  const body = <ScrollView ref={scroll as never} style={[STABLE_GUTTER, { flex: 1 }]} contentContainerStyle={{ paddingBottom: phone ? 24 : 48 }} stickyHeaderIndices={anchorLine ? [1] : undefined}
     scrollEventThrottle={32} onScroll={(e: { nativeEvent: { contentOffset: { y: number }; contentSize?: { height: number }; layoutMeasurement?: { height: number } } }) => {
       const n = e.nativeEvent; scrollY.current = n.contentOffset.y;
       spy(!!n.contentSize && !!n.layoutMeasurement && n.contentOffset.y + n.layoutMeasurement.height >= n.contentSize.height - 4);
@@ -1467,7 +1468,7 @@ function LinkedPane({ ctx, target, via, logins, width, phone, onSwitch }: { ctx:
       <PrHeadline theme={theme} compact={phone} p={null} title={title} now={now} />
       {d?.state === "CLOSED" && <Text style={[t.meta, { fontWeight: "600" }]}>Closed</Text>}
     </View>
-    {d ? <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: phone ? 16 : 20, paddingTop: 14, paddingBottom: 48 }}>
+    {d ? <ScrollView style={[STABLE_GUTTER, { flex: 1 }]} contentContainerStyle={{ paddingHorizontal: phone ? 16 : 20, paddingTop: 14, paddingBottom: 48 }}>
       <PrDetailBody ctx={ctx} s={subject} description={description} initialWidth={width - (phone ? 32 : 40)} facts={() => null} />
     </ScrollView>
       // The loading body: its line, then the row the fallback button takes, held from the first frame (nothing moves).
