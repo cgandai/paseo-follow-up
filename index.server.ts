@@ -486,6 +486,8 @@ export default function contribute(server: PluginServerContext) {
     enabled: async () => (await inboxSettings()).enable_chat_cards !== false,
   });
   gateway.directory.onAgentsChanged = () => { void briefTimeline.changed(); void dayTimeline.changed(); };
+  // heartbeat.json's `directory`: whether a re-read is owed, written when it flips (the-idle-window-starts-with-a-clean-directory).
+  gateway.directory.onPending = pending => { void writeHeartbeat(join(directory, "heartbeat.json"), { directory: { pending, at: Date.now() } }).catch(() => undefined); };
   let catalogKicked = false;
   const seen = (paseo: PaseoApi) => {
     api = paseo;
