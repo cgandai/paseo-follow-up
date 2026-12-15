@@ -51,6 +51,7 @@ Converting an area:
 1. Move each string verbatim into `shared/text/<area>.ts` with a note. English output stays byte-identical: same
    words, spaces and punctuation. A template's values become `{{name}}` placeholders; an English plural
    (`n === 1 ? "" : "s"`) becomes `_one`/`_other` keys read with `{ count }`.
+   Read a plural with `t(base, { count })`; its text and translator notes stay on the `_one`/`_other` keys.
 2. Read it with `const t = useText()` at the top of the component, before any early return (invariant 303), or take a
    `t: Tr = english` parameter in pure code; `textNow()` outside React.
 3. A word with two meanings gets two keys; a word used the same way everywhere goes in `common`.
