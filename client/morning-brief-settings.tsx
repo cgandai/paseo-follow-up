@@ -1,4 +1,5 @@
 import { FeatureBody, FeatureSwitch, useFeatureOn } from "./features";
+import { useRoutedRpc } from "./fleet";
 import { ActivityLink } from "./activity-link";
 import { SourceMark } from "./source-strip";
 import { sourceFace } from "../shared/source-display";
@@ -7,7 +8,6 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { openLinkQuietly } from "./open-link";
 import { PagedRows } from "./paged-list";
 import { ActivityIndicator, View } from "react-native";
-import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, SettingsAction, SettingsCard, SettingsSection, SettingsSelect, SettingsSwitch, copyText, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pressable, Text } from "./text";
@@ -36,7 +36,7 @@ const MODE_LABEL: Record<PlanMode, string> = { compass: "From a source", link: "
  */
 export function MorningBriefCategory({ theme, compact }: { theme: Theme; compact: boolean }) {
   const c = theme.colors;
-  const read = useRpc(briefSettingsRpc);
+  const read = useRoutedRpc(briefSettingsRpc);
   const query = useQuery({ queryKey: briefSettingsKey, queryFn: async () => await read({}) as BriefSettingsView, refetchInterval: 15_000 });
   const sources = useSourcesView();
   const overseerOn = useFeatureOn("overseer");
@@ -63,7 +63,7 @@ export function MorningBriefCategory({ theme, compact }: { theme: Theme; compact
  * the screen only re-reads Follow-up's own state.
  */
 function useSourcesView() {
-  const read = useRpc(briefSourcesRpc); const write = useRpc(setBriefSourcesRpc);
+  const read = useRoutedRpc(briefSourcesRpc); const write = useRoutedRpc(setBriefSourcesRpc);
   const cache = useQueryClient(); const toast = useToast();
   const checked = useRef(false);
   // While the host is being asked or a source read again, look again soon; otherwise every 15 s.
@@ -85,7 +85,7 @@ type SourcesState = ReturnType<typeof useSourcesView>;
  */
 function InputRows({ view, sources, theme, compact }: { view: BriefSettingsView; sources: SourcesState; theme: Theme; compact: boolean }) {
   const c = theme.colors; const t = text(c, compact);
-  const writeQueue = useRpc(setBriefSettingsRpc); const cache = useQueryClient(); const toast = useToast();
+  const writeQueue = useRoutedRpc(setBriefSettingsRpc); const cache = useQueryClient(); const toast = useToast();
   const { query, change } = sources;
   const windows = useMutation({
     mutationFn: async (input: QueueChange) => await writeQueue(input) as BriefSettingsView,
@@ -300,7 +300,7 @@ function AskPreview({ row, previewing, fresh, sweepAt, onPreview, onToggle, busy
 }
 
 function usePlanChange() {
-  const write = useRpc(setBriefPlanRpc); const cache = useQueryClient(); const toast = useToast();
+  const write = useRoutedRpc(setBriefPlanRpc); const cache = useQueryClient(); const toast = useToast();
   return useMutation({
     mutationFn: async (input: PlanChange) => await write(input) as PlanView,
     onSuccess: plan => { cache.setQueryData<BriefSettingsView>(briefSettingsKey, v => v ? { ...v, plan } : v); void cache.invalidateQueries({ queryKey: briefSettingsKey }); void cache.invalidateQueries({ queryKey: compassKey }); },
@@ -407,7 +407,7 @@ const SWEEP_TIMES = ["05:00", "05:30", "06:00", "06:30", "07:00", "07:30", "08:0
  */
 function WhenSection({ view, theme, compact }: { view: BriefSettingsView; theme: Theme; compact: boolean }) {
   const c = theme.colors; const t = text(c, compact);
-  const write = useRpc(setBriefSettingsRpc); const cache = useQueryClient(); const toast = useToast();
+  const write = useRoutedRpc(setBriefSettingsRpc); const cache = useQueryClient(); const toast = useToast();
   const change = useMutation({
     mutationFn: async (input: QueueChange) => await write(input) as BriefSettingsView,
     onSuccess: value => cache.setQueryData(briefSettingsKey, value),

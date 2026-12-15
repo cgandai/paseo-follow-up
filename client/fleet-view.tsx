@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useReducer, useState, useSyncExternalS
 import { View } from "react-native";
 import { assignHostSections, FLEET_CONTRACT, hostOfflineLine, type SidebarHost } from "../shared/sidebar-hosts";
 import { createFleetSources, setFleetRouter, type FleetCopy, type FleetSources, type PlainWorkspace } from "./fleet";
+import { assistantChoice, useAssistantFleet, useAssistantHostLabel, type AssistantCopy } from "./assistant-host";
 import { Text } from "./text";
 import type { PaseoWorkspaceLite } from "../shared/home";
 import type { HomeSources } from "./home-data";
@@ -199,7 +200,15 @@ export function FleetCore({ hosts, own, openView: ownView, dockSide: ownDock, ch
   const plain = useMemo<PlainWorkspace[]>(() => [...live, ...stale.flatMap(h => lastRows.get(h.serverId)!.map(workspace => ({ hostId: h.serverId, workspace })))], [live, staleKey]);
   const copyKey = copies.map(c => `${c.key}@${c.hostId}`).join("|");
   const hostKey = hosts.map(h => `${h.serverId}:${h.status}:${h.label}`).join("|");
-  const fleet = useMemo(() => lead ? createFleetSources(lead, copies, hosts, plain) : null, [lead, copyKey, hostKey, plain]);
+  // one-assistant-on-one-host (invariant 478): the app chooses the Assistant's host and tells every copy; the merged
+  // sources take the Assistant and its jobs from that host's copy.
+  const assistantCopies = useMemo<AssistantCopy[]>(() => copies.filter(c => c.hostId).map(c => ({ hostId: c.hostId, label: c.label, online: c.online, key: c.key, rpc: c.rpc,
+    subscribe: (l: () => void) => { const a = c.sources.live.subscribe(l), b = c.sources.inbox.subscribe(l); return () => { a(); b(); }; } })), [copyKey, hostKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useAssistantFleet(hosts, assistantCopies);
+  const assistantLabel = useAssistantHostLabel();
+  const chosenHost = assistantLabel ? assistantChoice()?.hostId ?? null : null;
+  const chosen = chosenHost ? copies.find(c => c.hostId === chosenHost) ?? null : null;
+  const fleet = useMemo(() => lead ? createFleetSources(lead, copies, hosts, plain, chosen) : null, [lead, copyKey, hostKey, plain, chosen?.key]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => (fleet ? setFleetRouter(fleet) : undefined), [fleet]);
   const rowsOn = (hostId: string) => (copies.find(x => x.hostId === hostId)?.sources.paseo.all().length ?? 0) + plain.filter(r => r.hostId === hostId).length;
   const lines = [
