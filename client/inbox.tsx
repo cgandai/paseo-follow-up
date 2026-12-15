@@ -10,7 +10,8 @@ import { Button, focusSoon, rowDomId, type Theme } from "./kit";
 import { raised } from "./theme";
 import type { InboxStore } from "./inbox-store";
 import { textNow } from "./i18n";
-import { subscribeDisplay } from "./display-store";
+import { followDisplayDoc, subscribeDisplay } from "./display-store";
+import { SIDEBAR_VIEW_ID, sidebarRequestDue } from "../shared/sidebar-setup";
 import type { Tr } from "../shared/i18n";
 
 
@@ -71,21 +72,75 @@ export function UndoBar({ store, theme, touch }: { store: InboxStore; theme: The
   </View>;
 }
 
-/** Whether the Phase 2 sidebar view is mounted: it lists the same agents, so the sidebar item's badge would repeat it. */
+/**
+ * Whether Follow-up's sidebar view is the sidebar: it lists the same agents, so the sidebar item's badge would repeat it.
+ * Paseo 0.21+ says so itself (`client.sidebarView.isActive` + `subscribe`, invariant 475): the choice, even while the
+ * phone's drawer is closed. Older Paseo has no controller, so the view's mounts are counted as before. Both count:
+ * a view another host's copy drew is still on screen.
+ */
 const sidebarViews = { mounted: 0, listeners: new Set<() => void>() };
+const notifySidebarViews = () => sidebarViews.listeners.forEach(fn => fn());
 const subscribeSidebarViews = (fn: () => void) => { sidebarViews.listeners.add(fn); return () => { sidebarViews.listeners.delete(fn); }; };
 export function useSidebarViewMounted() {
   useEffect(() => {
-    sidebarViews.mounted += 1; sidebarViews.listeners.forEach(fn => fn());
-    return () => { sidebarViews.mounted -= 1; sidebarViews.listeners.forEach(fn => fn()); };
+    sidebarViews.mounted += 1; notifySidebarViews();
+    return () => { sidebarViews.mounted -= 1; notifySidebarViews(); };
   }, []);
 }
+/** Paseo 0.21's `client.sidebarView`, limited to what Follow-up uses. */
+export type SidebarViewController = { isActive(viewId: string): boolean; select(viewId: string): Promise<void>; subscribe(listener: () => void): () => void };
+/** The host's controller, or null on Paseo < 0.21 (no `client.sidebarView`, or a shape this copy doesn't know). */
+export function sidebarViewController(client: PluginClientContext): SidebarViewController | null {
+  const c = (client as { sidebarView?: Partial<SidebarViewController> }).sidebarView;
+  return c && typeof c.isActive === "function" && typeof c.select === "function" && typeof c.subscribe === "function" ? c as SidebarViewController : null;
+}
+let controller: SidebarViewController | null = null;
+const controllerActive = () => { try { return controller?.isActive(SIDEBAR_VIEW_ID) === true; } catch { return false; } };
 /** Whether this Paseo has sidebar views and Follow-up registered its own (setup's sidebar group, invariant 289). */
 let sidebarViewOffered = false;
 export function markSidebarViewOffered() { sidebarViewOffered = true; }
 export function useSidebarViewOffered(): boolean { return sidebarViewOffered; }
 export function useSidebarViewActive(): boolean {
-  return useSyncExternalStore(subscribeSidebarViews, () => sidebarViews.mounted > 0, () => false);
+  return useSyncExternalStore(subscribeSidebarViews, () => controllerActive() || sidebarViews.mounted > 0, () => false);
+}
+/** True on a Paseo that lets Follow-up switch the sidebar to its view (setup's one click, invariant 475). */
+export function useSidebarViewSelectable(): boolean {
+  return useSyncExternalStore(subscribeSidebarViews, () => controller !== null, () => false);
+}
+/** Makes Follow-up's view the sidebar on this device; false when this Paseo can't (or the switch failed). */
+export async function selectSidebarView(): Promise<boolean> {
+  if (!controller) return false;
+  try { await controller.select(SIDEBAR_VIEW_ID); return true; } catch { return false; }
+}
+
+const REQUEST_KEY = "follow-up:sidebar-view-request-applied";
+let appliedInMemory: string | null = null;
+const appliedRequest = (): string | null => { try { return (globalThis as { localStorage?: Storage }).localStorage?.getItem(REQUEST_KEY) ?? appliedInMemory; } catch { return appliedInMemory; } };
+const markApplied = (at: string) => { appliedInMemory = at; try { (globalThis as { localStorage?: Storage }).localStorage?.setItem(REQUEST_KEY, at); } catch { /* memory only */ } };
+
+/**
+ * Adopts the host's controller (call once Follow-up registered its view) and applies an agent's `use_sidebar_view`
+ * (Display `sidebar_view_request`): each open device switches once per request, only while it is fresh
+ * (`sidebarRequestDue`). Without a controller nothing is adopted and requests are left alone.
+ */
+export function installSidebarViewChoice(client: PluginClientContext): () => void {
+  const own = sidebarViewController(client);
+  if (!own) return () => undefined;
+  controller = own;
+  let offController: () => void = () => undefined;
+  try { offController = own.subscribe(notifySidebarViews); } catch { /* stopped */ }
+  notifySidebarViews();
+  const offDoc = followDisplayDoc(doc => {
+    if (doc.status !== "ready") return;
+    const request = (doc.values as { sidebar_view_request?: unknown } | undefined)?.sidebar_view_request;
+    if (!sidebarRequestDue(request, appliedRequest(), Date.now())) return;
+    markApplied(request.at);
+    void selectSidebarView();
+  });
+  return () => {
+    offDoc(); try { offController(); } catch { /* already gone */ }
+    if (controller === own) { controller = null; notifySidebarViews(); }
+  };
 }
 
 /** ⌘K items and /ok. The keyboard path is ⌘K, "ok", Enter. */

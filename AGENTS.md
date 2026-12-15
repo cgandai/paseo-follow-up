@@ -3555,13 +3555,12 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    the client is listed with why nothing it takes away can be under the pointer) and `tests/view-r-tab.test.ts`.
 
 289. **The sidebar step shows only where it helps** (`the-sidebar-step-shows-only-where-it-helps`). "Or make Follow-up
-   the whole sidebar" (in `SidebarSetup`, on setup's In your sidebar page and Settings → In the sidebar, with a picture
-   of where to pick it) shows only on a Paseo with sidebar views (Follow-up registered its view,
-   `markSidebarViewOffered`) and only while Follow-up's view isn't on screen as the sidebar (`useSidebarViewActive`);
-   one function decides it, `sidebarSetupShown` (`shared/sidebar-setup.ts`). It is optional and names the place in
-   Paseo's own words with a picture of it: Paseo 0.19 gives plugins no way to switch the sidebar view or open Settings →
-   Sidebar (the choice is Paseo's app storage; `paseo://settings/sidebar` through `openExternalUrl` routes in-app only
-   on Paseo main after 0.19.2). 2026-12-06: a teammate didn't know Follow-up could be the sidebar; only the guide said so.
+   the whole sidebar" (in `SidebarSetup`, on setup's In your sidebar page and Settings → In the sidebar) shows only on a
+   Paseo with sidebar views (Follow-up registered its view, `markSidebarViewOffered`) and only while Follow-up's view
+   isn't the sidebar (`useSidebarViewActive`); one function decides it, `sidebarSetupShown` (`shared/sidebar-setup.ts`).
+   It is optional. On Paseo 0.21+ it is one click (invariant 475); before that, Paseo gives plugins no way to switch the
+   sidebar view or open Settings → Sidebar, so it names the place in Paseo's own words with a picture of it.
+   2026-12-06: a teammate didn't know Follow-up could be the sidebar; only the guide said so.
    Guarded by `tests/sidebar-setup.test.ts`.
 
 290. **A delta feed heals itself** (`a-delta-feed-heals-itself`). What a client holds never falls behind the worker
@@ -5462,6 +5461,18 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    easily know what sources the daily brief is generated from, and also ... what sources are currently live for the
    assistant itself", and "seeing the evidence of the stuff displayed in the morning brief, and having an easy way to
    get to them was really nice too". Guarded by `tests/brief-sources-shown.test.ts` and `tests/native-render.test.ts`.
+
+475. **One click makes Follow-up the sidebar where Paseo allows it** (`one-click-sidebar-where-paseo-allows-it`). On
+   Paseo 0.21+ (`client.sidebarView`, read through `sidebarViewController`, `client/inbox.tsx`) whether Follow-up's view
+   is the sidebar is Paseo's own answer (`isActive` + `subscribe`), even while the phone's drawer is closed, OR'd with
+   the view's mount count, which is all an older Paseo has. Setup's and Settings' sidebar group offers Use Follow-up's
+   view there (`sidebarSetupWay`: `select`, a plain message naming the place if Paseo refuses); an older Paseo keeps the
+   place and its picture. Agents: `use_sidebar_view` (planned, audited) writes Display `sidebar_view_request`, set_display
+   refuses that key, and each open client with a controller switches once per request while it is under
+   `SIDEBAR_REQUEST_FRESH_MS` old (`sidebarRequestDue`; the applied stamp per device), so a device opened later or a
+   client restarting on a recalled document never switches on an old ask. Every `client.sidebarView` call is guarded
+   (no controller: nothing adopted, requests ignored). 2026-12-15, Paseo 0.21 review item 1. Guarded by
+   `tests/sidebar-setup.test.ts` (both hosts) and `tests/agent-parity.test.ts`.
 
 ## Bugs
 
