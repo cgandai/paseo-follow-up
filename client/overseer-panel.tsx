@@ -153,8 +153,11 @@ export function OverseerPanel(props: OverseerPanelProps) {
     <Button theme={theme} compact={compact} icon="RefreshCw" title={compact ? "Restart" : `Restart with ${short(restartWith)}`} accessibilityLabel={`Restart with ${short(restartWith)}`}
       accessibilityHint={`Starts a new Assistant on ${restartWith} and hands it the recent conversation`} loading={restarting} onPress={() => void restart()} />
   </View> : null;
-  const header = <View style={{ paddingHorizontal: compact ? 16 : 20, paddingVertical: compact ? 8 : 12, gap: 6, borderBottomWidth: 1, borderBottomColor: c.border }}>
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: compact ? 44 : undefined }}>
+  // Beside the real chat (chat false) Paseo's tab says "Today" and the chat's own header names the Assistant and its
+  // model, so the identity line goes; what only this panel says (Restart, the sources row) stays, and with neither
+  // there is no header at all.
+  const header = !chat && !restartRow && !rowShown ? null : <View style={{ paddingHorizontal: compact ? 16 : 20, paddingVertical: compact ? 8 : 12, gap: 6, borderBottomWidth: 1, borderBottomColor: c.border }}>
+    {chat && <View style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: compact ? 44 : undefined }}>
       {onBack && <IconButton theme={theme} compact={compact} icon="ChevronLeft" label="Back to Home" onPress={onBack} />}
       <Icon name="MessagesSquare" size={16} color={c.foreground} />
       <Text accessibilityRole="header" style={[t.title, { fontSize: compact ? 17 : 16 }]}>Assistant</Text>
@@ -163,7 +166,7 @@ export function OverseerPanel(props: OverseerPanelProps) {
       {openFull && (compact
         ? <IconButton theme={theme} compact icon="PanelRightOpen" label="Open full" onPress={openFull} />
         : <Button theme={theme} icon="PanelRightOpen" iconAlign="end" title="Open full" accessibilityHint="Opens the Assistant's whole chat" onPress={openFull} />)}
-    </View>
+    </View>}
     {/* Settings → Agents changed: offered, never done mid-conversation on its own. */}
     {restartRow}
     {rowShown && <SourceStrip theme={theme} compact={compact} assistantOn={!!o} live={live.rows} reads={view?.message?.reads ?? null} selected={selectedSource} onSelect={setSelectedSource}

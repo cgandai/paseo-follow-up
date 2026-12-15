@@ -654,15 +654,16 @@ export function PaneRerun({ theme, compact, row, outcome, act }: { theme: Theme;
     icon={mine === "done" ? "Check" : "RotateCcw"} spinning={mine === "running"} disabled={mine === "running" || mine === "done"} onPress={() => act("rerun_checks", [row.key])} />;
 }
 
-export function SmallButton({ theme, compact, title, onPress, kind = "secondary", icon, spinning, disabled }: { theme: Theme; compact: boolean; title: string; onPress: () => void; kind?: "primary" | "secondary"; icon?: string; spinning?: boolean; disabled?: boolean }) {
+/** `iconOnly`: the icon alone at the same 44 px target (a narrow card row); `title` stays the button's accessible name. */
+export function SmallButton({ theme, compact, title, onPress, kind = "secondary", icon, spinning, disabled, iconOnly }: { theme: Theme; compact: boolean; title: string; onPress: () => void; kind?: "primary" | "secondary"; icon?: string; spinning?: boolean; disabled?: boolean; iconOnly?: boolean }) {
   const c = theme.colors;
   const primary = kind === "primary";
   const fg = primary ? c.accentForeground : c.foreground;
   return <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ disabled: !!disabled, busy: !!spinning }} onPress={onPress} disabled={disabled}
     style={state => ({ ...focusRing(focused(state), c), flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, minHeight: compact ? 44 : 28, minWidth: compact ? 44 : undefined, paddingHorizontal: compact ? 12 : 10, borderRadius: 6,
       backgroundColor: primary ? (hovered(state) ? withAlpha(c.accent, 0.9) : c.accent) : hovered(state) ? c.surface2 : c.surface1, borderWidth: primary ? 0 : 1, borderColor: c.border, opacity: disabled && !spinning ? 0.5 : 1 })}>
-    {spinning ? <Icon name="LoaderCircle" size={13} color={c.foregroundMuted} /> : icon ? <Icon name={icon} size={13} color={fg} /> : null}
-    <Text numberOfLines={1} style={{ color: spinning ? c.foregroundMuted : fg, fontSize: compact ? 14 : 12, fontWeight: "600" }}>{title}</Text>
+    {spinning ? <Icon name="LoaderCircle" size={iconOnly ? 16 : 13} color={c.foregroundMuted} /> : icon ? <Icon name={icon} size={iconOnly ? 16 : 13} color={fg} /> : null}
+    {!iconOnly && <Text numberOfLines={1} style={{ color: spinning ? c.foregroundMuted : fg, fontSize: compact ? 14 : 12, fontWeight: "600" }}>{title}</Text>}
   </Pressable>;
 }
 

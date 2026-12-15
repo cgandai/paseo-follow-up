@@ -62,7 +62,24 @@ function composerTop(doc: { querySelectorAll(sel: string): ArrayLike<AnchorEl> }
     if (b.height > 240 || b.top < height / 2) break;
     top = Math.min(top, b.top);
   }
-  return field ? top : 0;
+  return field ? above(doc, top) : 0;
+}
+/**
+ * Paseo floats a round "scroll to the newest message" button centred just above its composer while the chat isn't at
+ * the bottom; the toast goes above it, never on it. Any button centred in the window in the 100 px band over the
+ * composer counts (no label match: the host's words follow its language).
+ */
+type BoxEl = { getBoundingClientRect(): { top: number; bottom: number; left: number; right: number; height: number } };
+function above(doc: { querySelectorAll(sel: string): ArrayLike<AnchorEl> }, top: number): number {
+  const width = (globalThis as { innerWidth?: number }).innerWidth ?? 0;
+  if (!width) return top;
+  let out = top;
+  for (const el of Array.from(doc.querySelectorAll("[role=button],button")) as unknown as BoxEl[]) {
+    const b = el.getBoundingClientRect();
+    const mid = (b.left + b.right) / 2;
+    if (b.height > 0 && b.height <= 72 && b.bottom <= top && b.top >= top - 100 && Math.abs(mid - width / 2) < width / 6) out = Math.min(out, b.top);
+  }
+  return out;
 }
 function hostToastBottom(): number {
   type Box = { top: number; bottom: number; height: number };

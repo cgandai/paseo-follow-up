@@ -118,7 +118,8 @@ function PrsRow({ row, theme, compact, onOpen, onPress }: { row: PrsRowView; the
         <Text style={{ fontVariant: ["tabular-nums"] }}>{row.ref}</Text><Text>{" · "}</Text><Text style={{ color: ink, fontWeight: row.state === "done" || row.changed ? "600" : "400" }}>{row.word}</Text>
       </Text>
     </Pressable>
-    {row.button && <SmallButton theme={theme} compact={compact} title={row.button.label} icon={compact ? undefined : row.state === "failed" ? "RotateCcw" : "UserPlus"} onPress={onPress} />}
-    {row.state === "running" && <SmallButton theme={theme} compact={compact} title={tr("cards.prs.requesting")} spinning disabled onPress={() => undefined} />}
+    {/* A phone row keeps its title's width: the action is its icon, its words the accessible name (the bulk button keeps its label). */}
+    {row.button && <SmallButton theme={theme} compact={compact} iconOnly={compact} title={row.button.label} icon={row.state === "failed" ? "RotateCcw" : "UserPlus"} onPress={onPress} />}
+    {row.state === "running" && <SmallButton theme={theme} compact={compact} iconOnly={compact} title={tr("cards.prs.requesting")} spinning disabled onPress={() => undefined} />}
   </View>;
 }
