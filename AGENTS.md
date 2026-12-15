@@ -5484,7 +5484,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    drawn outside React Native (the line hover's card on `document.body`, `client/line-hover.tsx`). It reaches them from
    each surface's own `theme`: `contribute()` wraps the host once (`withTypeScale`), so every `add*` contribution with a
    `Component` (screens, panels, the sidebar view and rows, row badges, timeline renderers, settings screens) is drawn
-   inside `TypeScaleRoot`, and a missing `add*` on an older host stays missing. Interface size only: Content and Code
+   inside `TypeScaleRoot`, and a missing `add*` on an older host stays missing. What is sized to text follows it too: a
+   box one line high (`scaleSize`), and the row's width estimates (`lineWidth`, `rowReserve`, `titleRoom` and the rest
+   in `shared/home.ts` take the ratio; 1 leaves each exactly as it was), or larger text is cut beside blank room. Interface size only: Content and Code
    sizes aren't mapped. 2026-12-15 (the Paseo 0.21 review, item 4): about 600 hardcoded sizes ignored the setting.
    Guarded by `tests/type-scale.test.ts` (both host paths through the real wrapper, Text and Field) and
    `scripts/screenshots.mjs --ui-size <px>` (renders at a chosen Interface size).
