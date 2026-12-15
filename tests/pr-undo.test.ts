@@ -11,25 +11,11 @@ import { PrActions } from "../server/pr-actions";
 import { RPC_TOOLS } from "../server/agent-parity";
 import { glabRemoveReviewerArgs } from "../server/gitlab";
 import type { Pr, Snapshot } from "../shared/model";
+import { NOW, pr } from "./support/inbox-pr";
 
 // Invented data only: people, repositories, numbers and titles are made up.
-const NOW = Date.parse("2026-03-10T12:00:00Z");
-const H = 3_600_000;
 const ME = ["kai-dev"];
 
-function pr(o: Partial<InboxPr> & { number: number }): InboxPr {
-  const repo = o.repo ?? "example/app";
-  return {
-    repo, title: `Change ${o.number}`, url: `https://github.com/${repo}/pull/${o.number}`,
-    author: { login: "kai-dev", name: "Kai Doe" }, state: "OPEN", draft: false,
-    baseRef: "main", headRef: `branch-${o.number}`, headSha: `sha${o.number}`,
-    pushedAt: NOW - 5 * H, updatedAt: NOW - 3 * H, additions: 10, deletions: 2, files: 1,
-    threads: { resolved: 0, total: 0, fromOthers: false }, reviewers: [], requested: null, yourReview: null,
-    decision: "required", checks: { state: "passed", passed: 3, failed: 0, running: 0, failedNames: [] },
-    mergeable: "clean", canMerge: true, autoMerge: false, inQueue: false,
-    ...o,
-  };
-}
 const rowOf = (p: InboxPr) => buildInbox({ prs: [p], logins: ME, now: NOW }).rows.get(`${p.repo}#${p.number}`)!;
 
 test("prs-undo-takes-it-back: every action the page can take back has its inverse; Merge has none, Approve only on GitLab", () => {

@@ -40,7 +40,6 @@ export const milestoneInputSchema = z.strictObject({
   done: z.array(milestoneText).max(MILESTONE_LIST_MAX).optional(),
   next: z.array(milestoneText).max(MILESTONE_LIST_MAX).optional(),
 }).nullable();
-export type MilestoneInput = z.infer<typeof milestoneInputSchema>;
 /** Stored per agent on the workspace record (`milestones`), cleared at Done and when the agent leaves. */
 export const storedMilestoneSchema = z.object({ now: milestoneText, done: z.array(milestoneText).max(MILESTONE_LIST_MAX), next: z.array(milestoneText).max(MILESTONE_LIST_MAX), at: z.string() });
 export type StoredMilestone = z.infer<typeof storedMilestoneSchema>;

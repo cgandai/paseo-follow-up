@@ -3,15 +3,12 @@
 // Paseo nothing registers, so the worker's Done label is the only Done on the row.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { register } from "node:module";
 import { createElement } from "react";
+import { act, create } from "./support/render";
 
-register("./support/native/hooks.mjs", import.meta.url);
-const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => { root: { findAll(f: (n: { type: unknown; props: Record<string, unknown> }) => boolean): { props: Record<string, unknown> }[] }; update(el: unknown): void; unmount(): void }; act: (f: () => Promise<void> | void) => Promise<void> };
 const { contributeRowBadges } = await import("../client/row-badges");
 const { listEntry } = await import("../shared/list");
 const { clock, workspace, pr, snapshot } = await import("./fixtures");
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const done = workspace({ id: "w-done", prs: [pr({ snapshot: snapshot({ state: "MERGED" }) })], completion: { summary: "Shipped", declaredAt: new Date(clock).toISOString() } });
 const open = workspace({ id: "w-open" });

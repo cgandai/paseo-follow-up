@@ -5,21 +5,14 @@
 // accessibilityRole Android's view manager rejects), through react-test-renderer.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { register } from "node:module";
-import { createElement as ce } from "react";
 import { testQueryClient } from "./support/query-client";
-const createElement = (type: unknown, props: unknown, ...kids: unknown[]) => ce(type as never, props as never, ...(kids as never[]));
+import { act, create, createElement, theme } from "./support/render";
 
-register("./support/native/hooks.mjs", import.meta.url);
 // Untyped on purpose: react-test-renderer ships no types, and the stand-in is plain JavaScript.
-const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => { root: { findAll(f: (n: { type: unknown; props: Record<string, unknown> }) => boolean): { props: Record<string, unknown> }[] } }; act: (f: () => Promise<void>) => Promise<void> };
 const { MoveResult, MorePanel, ContextAnswer, Finished, KeysSheet } = await import("../client/catch-up");
 const { QuestionMoreContext, setContextSource } = await import("../client/more-context");
 const { ANDROID_ROLES } = await import("./support/native/react-native.mjs" as string) as { ANDROID_ROLES: Set<string> };
 
-const colors = new Proxy({}, { get: () => "#888888" });
-const theme = new Proxy({ colors }, { get: (t, k) => (k in t ? t[k as keyof typeof t] : colors) }) as never;
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 async function render(el: unknown) {
   let r: ReturnType<typeof create> | undefined; let error: unknown = null;

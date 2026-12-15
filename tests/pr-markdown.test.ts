@@ -3,10 +3,10 @@
 // Invented text only.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { register } from "node:module";
 import { createElement as ce } from "react";
 import { looksLikeMarkdown, markdownPlain, parseMarkdown, tableFits, type MdBlock } from "../shared/markdown";
 import { bodyMarkdown } from "../shared/pr-inbox";
+import { act, create } from "./support/render";
 
 const one = <K extends MdBlock["kind"]>(blocks: MdBlock[], kind: K) => blocks.find(b => b.kind === kind) as Extract<MdBlock, { kind: K }>;
 const words = (spans: { text: string }[]) => spans.map(s => s.text).join("");
@@ -86,14 +86,8 @@ test("pr-bodies-read-githubs-markdown: a table that doesn't fit stacks its rows 
   assert.equal(tableFits(340, 2), true);
 });
 
-// ---------- RichText, under the phone's rules ----------
-
-register("./support/native/hooks.mjs", import.meta.url);
-type Node = { type: unknown; props: Record<string, unknown>; children: (Node | string)[] };
-const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => { root: { findAll(f: (n: Node) => boolean): Node[] }; toJSON(): unknown }; act: (f: () => Promise<void>) => Promise<void> };
 const { RichText } = await import("../client/rich-text");
 const colors = new Proxy({}, { get: () => "#888888" }) as never;
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const textOf = (r: { toJSON(): unknown }) => {
   const out: string[] = [];
   const walk = (j: unknown) => { if (typeof j === "string") out.push(j); else if (Array.isArray(j)) j.forEach(walk); else if (j && typeof j === "object") for (const c of (j as { children?: unknown[] }).children ?? []) walk(c); };

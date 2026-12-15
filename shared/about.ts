@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { modelName } from "./agent-settings";
-import { numberOfKey, prKeyOf, prOfUrl, prUrl, prRef } from "./forge";
+import { prKeyOf, prOfUrl, prUrl, prRef } from "./forge";
 
 /**
  * Summary: one short sentence under the workspace's title saying what the workspace is for, a reminder for a developer
@@ -11,8 +11,6 @@ import { numberOfKey, prKeyOf, prOfUrl, prUrl, prRef } from "./forge";
  */
 
 export const LINK_KINDS = ["linear", "pr", "slack", "artifact", "doc", "link"] as const;
-export type LinkKind = typeof LINK_KINDS[number];
-export const SOURCE_LABEL: Record<LinkKind, string> = { linear: "Linear", pr: "GitHub", slack: "Slack", artifact: "Claude", doc: "Doc", link: "Link" };
 
 export const aboutLinkSchema = z.object({
   kind: z.enum(LINK_KINDS),

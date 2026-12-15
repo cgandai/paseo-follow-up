@@ -1,3 +1,4 @@
+import { useText } from "./i18n";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { PanResponder, Platform, View, type LayoutChangeEvent } from "react-native";
 import { withAlpha } from "./theme";
@@ -44,6 +45,7 @@ const BIG_STEP = 0.1;
 const HIT = 11;
 
 export function ResizableSplit({ theme, main, side, fraction, defaultFraction, minSide, minMain, range, onCommit, label, testID, sideTestID, mainTestID }: SplitProps) {
+  const tr = useText();
   const c = theme.colors;
   const [total, setTotal] = useState(0);
   const [live, setLive] = useState<number | null>(null);
@@ -132,10 +134,10 @@ export function ResizableSplit({ theme, main, side, fraction, defaultFraction, m
   const web = Platform.OS === "web";
   const a11y = web
     ? { role: "separator", "aria-orientation": "vertical", "aria-label": label, "aria-valuenow": percent, "aria-valuemin": total ? Math.round((minW / total) * 100) : 0, "aria-valuemax": total ? Math.round((maxW / total) * 100) : 100,
-      "aria-valuetext": `${percent}% of the width`, tabIndex: 0, onKeyDown, onFocus: (e: { target?: { matches?(selector: string): boolean } }) => setFocus(!!e.target?.matches?.(":focus-visible")), onBlur: () => setFocus(false),
-      onMouseEnter: () => setHover(true), onMouseLeave: () => setHover(false), onDoubleClick: reset, title: "Drag to resize · ← → move it · Enter or double-click resets" }
-    : { accessible: true, accessibilityRole: "adjustable", accessibilityLabel: label, accessibilityValue: { text: `${percent}% of the width` },
-      accessibilityActions: [{ name: "increment" }, { name: "decrement" }, { name: "activate", label: "Reset" }],
+      "aria-valuetext": tr("app.split.ofTheWidth", { percent }), tabIndex: 0, onKeyDown, onFocus: (e: { target?: { matches?(selector: string): boolean } }) => setFocus(!!e.target?.matches?.(":focus-visible")), onBlur: () => setFocus(false),
+      onMouseEnter: () => setHover(true), onMouseLeave: () => setHover(false), onDoubleClick: reset, title: tr("app.split.dragToResizeMoveItEnterOr") }
+    : { accessible: true, accessibilityRole: "adjustable", accessibilityLabel: label, accessibilityValue: { text: tr("app.split.ofTheWidth", { percent: percent }) },
+      accessibilityActions: [{ name: "increment" }, { name: "decrement" }, { name: "activate", label: tr("app.split.reset") }],
       onAccessibilityAction: (e: { nativeEvent: { actionName: string } }) => { const n = e.nativeEvent.actionName; if (n === "increment") step(1, false); else if (n === "decrement") step(-1, false); else if (n === "activate") reset(); } };
 
   // At rest the divider is the side pane's own 1px border and no grip is drawn: two views fewer on every render of a

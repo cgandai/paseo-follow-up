@@ -10,23 +10,10 @@ import { HOME_KEYS, homeKey } from "../shared/home-keys";
 import { listMove } from "../shared/list-keys";
 import { PASEO_BOUND } from "../shared/search-key";
 import { normalizeCombos } from "../shared/paseo-keys";
-import { buildInbox, type InboxPr } from "../shared/pr-inbox";
+import { buildInbox } from "../shared/pr-inbox";
+import { NOW, pr } from "./support/inbox-pr";
 
 const src = (f: string) => readFile(join(import.meta.dirname, "..", f), "utf8");
-const NOW = Date.parse("2026-03-10T12:00:00Z");
-const H = 3_600_000;
-function pr(o: Partial<InboxPr> & { number: number }): InboxPr {
-  return {
-    repo: "example/app", title: `Change ${o.number}`, url: `https://github.com/example/app/pull/${o.number}`,
-    author: { login: "kai-dev", name: "Kai Doe" }, state: "OPEN", draft: false,
-    baseRef: "main", headRef: `branch-${o.number}`, headSha: `sha${o.number}`,
-    pushedAt: NOW - 5 * H, updatedAt: NOW - 3 * H, additions: 10, deletions: 2, files: 1,
-    threads: { resolved: 0, total: 0, fromOthers: false }, reviewers: [], requested: null, yourReview: null,
-    decision: "required", checks: { state: "passed", passed: 3, failed: 0, running: 0, failedNames: [] },
-    mergeable: "clean", canMerge: true, autoMerge: false, inQueue: false,
-    ...o,
-  };
-}
 const other = { login: "rin-q", name: "Rin Quill" };
 // #31 is the developer's and ready to merge; #32 asks the developer's review; #33 is the developer's, waiting on review.
 const inbox = buildInbox({ now: NOW, logins: ["kai-dev"], prs: [

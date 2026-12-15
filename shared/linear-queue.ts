@@ -16,7 +16,6 @@ export { WEEKDAYS, defaultWorkdays, type Weekday };
 
 /** Linear state types that can count as the queue. Completed and canceled never do. */
 export const QUEUE_STATE_TYPES = ["triage", "backlog", "unstarted", "started"] as const;
-export type QueueStateType = typeof QUEUE_STATE_TYPES[number];
 
 /** What "since" falls back to: the last time the developer read the brief (default), or always the last workday's sweep. */
 export const SINCE_MODES = ["read", "workday"] as const;
@@ -38,8 +37,6 @@ export const briefSettingsSchema = z.object({
   chatHours: z.union([z.literal(24), z.literal(48), z.literal(72)]).default(48),
   calendarDays: z.union([z.literal(1), z.literal(2)]).default(1),
 });
-export const CHAT_HOURS = [24, 48, 72] as const;
-export const CALENDAR_DAYS = [1, 2] as const;
 export type BriefSettings = z.infer<typeof briefSettingsSchema>;
 export const BRIEF_SETTINGS_DEFAULT: BriefSettings = briefSettingsSchema.parse({});
 
@@ -109,7 +106,6 @@ const factsSchema = z.object({ priority: z.number().int().min(0).max(4), due: z.
 export type Facts = z.infer<typeof factsSchema>;
 /** Why an issue left the queue, from one get_issue after the sweep missed it. */
 export const LEFT_CAUSES = ["done", "canceled", "reassigned", "moved", "gone", "unknown"] as const;
-export type LeftCause = typeof LEFT_CAUSES[number];
 
 /**
  * One issue's change between two complete sweeps: its facts before (null: it is new) and after (null: it left). The

@@ -1,3 +1,5 @@
+import { english, type Tr } from "../shared/i18n";
+import { useText } from "./i18n";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { WithFleet } from "./fleet-view";
 import { Animated, Easing, Image, View } from "react-native";
@@ -13,7 +15,6 @@ import { featureOnNow } from "./features";
 import { useHomeCounts, type HomeSources } from "./home-data";
 import { selectSidebarView, useSidebarViewActive, useSidebarViewOffered, useSidebarViewSelectable } from "./inbox";
 import { Button } from "./kit";
-import { useText } from "./i18n";
 import { isLight } from "./theme";
 import { SIDEBAR_SETUP_IMAGE, SIDEBAR_SETUP_PLACE, sidebarSetupShown, sidebarSetupWay } from "../shared/sidebar-setup";
 import { useReducedMotion } from "./motion";
@@ -51,8 +52,9 @@ export function CountBadge({ theme, count, label }: { theme: PluginSidebarItemPr
  * never opens Home under it; a phone gets a larger target.
  */
 export function SidebarGear({ theme, compact, onPress }: { theme: PluginSidebarItemProps["theme"]; compact: boolean; onPress: () => void }) {
+  const tr = useText();
   const c = theme.colors;
-  return <Pressable accessibilityRole="button" accessibilityLabel="Follow-up settings" hitSlop={compact ? 10 : 4} onPress={onPress}
+  return <Pressable accessibilityRole="button" accessibilityLabel={tr("app.sidebarRows.followUpSettings")} hitSlop={compact ? 10 : 4} onPress={onPress}
     style={state => ({ alignItems: "center", justifyContent: "center", width: compact ? 28 : 20, height: compact ? 28 : 20, borderRadius: 4, backgroundColor: (state as { hovered?: boolean }).hovered ? c.surface2 : "transparent" })}>
     <Icon name="Settings" size={compact ? 16 : 13} color={c.foregroundMuted} />
   </Pressable>;
@@ -62,13 +64,14 @@ function CatchUpRow(sources: HomeSources, screenId: string, open: () => void) {
   // With two hosts or more the count is every host's (one-needs-you-number-fleet-wide, invariant 402).
   const noOpen = () => undefined;
   const Row = ({ currentScreen, theme, counted }: PluginSidebarItemProps & { counted: HomeSources }) => {
+    const tr = useText();
     const count = useHomeCounts(counted).needs;
     const inSidebarView = useSidebarViewActive();
     const active = currentScreen?.screenId === screenId && (currentScreen.params as Record<string, unknown> | undefined)?.view === "catchup";
     // Nothing new: the row stays and opens Catch up's "Nothing needs you" end; only the count goes.
     const shown = count > 0 && !inSidebarView;
     return <OwnedSidebarRow theme={theme} icon={ROW_ICONS.catchUp} label={MODE.name} active={active} onPress={open}
-      trailing={shown ? <CountBadge theme={theme} count={count} label={`${count} to catch up on`} /> : undefined} />;
+      trailing={shown ? <CountBadge theme={theme} count={count} label={tr("app.sidebarRows.toCatchUpOn", { count: count })} /> : undefined} />;
   };
   return function FollowCatchUpRow(props: PluginSidebarItemProps) {
     return <WithFleet own={sources} openView={noOpen} dockSide={noOpen}>{f => <Row {...props} counted={f.sources} />}</WithFleet>;
@@ -96,17 +99,19 @@ export function contributeCatchUpRow(client: Pick<PluginClientContext, "addSideb
 type RowKey = "home" | "catchUp" | "dispatch" | "prs";
 type Field = (typeof SIDEBAR_CARD_ROWS)[number]["field"];
 /** The card's words, one place (Settings search reads them from the switches, invariant 268). */
-export const ROW_HINTS = {
-  home: "Opens Home: Needs you first, then your workspaces. Its gear opens Settings.",
-  catchUp: "What needs you, one card at a time. The count moves here while it's on.",
-  dispatch: `Start work from an issue, a PR or your own words.`,
-  dispatchOff: `${NEW_NAME} is off in Settings → ${NEW_NAME}.`,
-  prs: "Your pull requests in one place, with how many wait for your review.",
-  prsOff: `${PRS_NAME} is off in Settings → Following → ${PRS_NAME}.`,
-} as const;
+export const rowHints = (tr: Tr = english) => ({
+  home: tr("app.sidebarRows.opensHomeNeedsYouFirstThenYour"),
+  catchUp: tr("app.sidebarRows.whatNeedsYouOneCardAtA"),
+  dispatch: tr("app.sidebarRows.startWorkFromAnIssueAPR"),
+  dispatchOff: tr("app.sidebarRows.isOffInSettings"),
+  prs: tr("app.sidebarRows.yourPullRequestsInOnePlaceWith"),
+  prsOff: tr("app.sidebarRows.isOffInSettingsFollowing"),
+} as const);
+/** English metadata retained for callers that do not render a live component. */
+export const ROW_HINTS = rowHints();
 
-export const SIDEBAR_ROWS_INFO = "Follow-up's rows at the top of Paseo's sidebar, the same on every device. A row you switch off goes; what it opens stays on Home and in ⌘K.";
-export const SIDEBAR_ROWS_PASEO = "To reorder these rows, or hide one on this device only: Paseo Settings → Sidebar.";
+export const SIDEBAR_ROWS_INFO = english("app.sidebarRows.info");
+export const SIDEBAR_ROWS_PASEO = english("app.sidebarRows.paseoOrder");
 
 /** One row of the picture: slides open and fades in when switched on, folds away when off. */
 /** `marked`: a Follow-up row other than Follow-up's own, drawn with the sidebar's mark (invariant 429). */
@@ -137,13 +142,14 @@ function PaseoRow({ theme, icon, label }: { theme: Theme; icon: string; label: s
 
 /** The picture: Paseo's rows dimmed, Follow-up's at full strength, a few workspace stubs under them. */
 function SidebarPreview({ theme, on, needs, compact }: { theme: Theme; on: Record<RowKey, boolean>; needs: number; compact: boolean }) {
+  const tr = useText();
   const c = theme.colors;
   const reduced = useReducedMotion();
   const counted = countRow(on);
   const stub = (w: number, i: number) => <View key={i} style={{ height: 8, width: `${w}%` as `${number}%`, borderRadius: 4, backgroundColor: c.surface2, marginHorizontal: 10, marginTop: 10 }} />;
-  return <View accessibilityLabel="Preview of the sidebar" style={{ width: compact ? "100%" : 220, borderRadius: 12, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface1, paddingVertical: 8, overflow: "hidden" }}>
-    <PaseoRow theme={theme} icon="Plus" label="New workspace" />
-    <PreviewRow theme={theme} reduced={reduced} on={on.home} icon={FOLLOW_UP_ICON} label="Follow-up" count={counted === "home" ? needs : undefined} gear />
+  return <View accessibilityLabel={tr("app.sidebarRows.previewOfTheSidebar")} style={{ width: compact ? "100%" : 220, borderRadius: 12, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface1, paddingVertical: 8, overflow: "hidden" }}>
+    <PaseoRow theme={theme} icon="Plus" label={tr("app.sidebarRows.newWorkspace")} />
+    <PreviewRow theme={theme} reduced={reduced} on={on.home} icon={FOLLOW_UP_ICON} label={tr("app.sidebarRows.followUp")} count={counted === "home" ? needs : undefined} gear />
     <PreviewRow theme={theme} reduced={reduced} on={on.catchUp} icon={ROW_ICONS.catchUp} label={MODE.name} count={counted === "catchUp" ? needs : undefined} marked />
     <PreviewRow theme={theme} reduced={reduced} on={on.dispatch} icon={ROW_ICONS.dispatch} label={NEW_NAME} marked />
     <PreviewRow theme={theme} reduced={reduced} on={on.prs} icon={ROW_ICONS.prs} label={PRS_NAME} marked />
@@ -159,6 +165,7 @@ function CountedPreview({ sources, ...rest }: { sources: HomeSources; theme: The
 }
 
 export function SidebarRowsCard({ theme, compact }: { theme: Theme; compact: boolean }) {
+  const tr = useText();
   const settings = useSettings(displayPreferences);
   if (settings.status !== "ready") return null;
   const values = settings.values;
@@ -172,10 +179,10 @@ export function SidebarRowsCard({ theme, compact }: { theme: Theme; compact: boo
     <View style={{ flexDirection: compact ? "column" : "row", gap: compact ? 4 : 20, padding: compact ? 12 : 16, paddingBottom: compact ? 0 : 16, alignItems: compact ? "stretch" : "flex-start" }}>
       {sources ? <CountedPreview sources={sources} theme={theme} on={on} compact={compact} /> : <SidebarPreview theme={theme} on={on} needs={0} compact={compact} />}
       <View style={{ flex: 1, minWidth: 0 }}>
-        <SettingsSwitch label="Follow-up" hint={ROW_HINTS.home} value={on.home} disabled={settings.saving} onValueChange={v => save("enable_follow_up_sidebar_row", v)} />
-        <SettingsSwitch label={MODE.name} hint={ROW_HINTS.catchUp} value={on.catchUp} disabled={settings.saving} onValueChange={v => save("enable_catch_up_sidebar_row", v)} />
-        <SettingsSwitch label={NEW_NAME} hint={dispatchOn ? ROW_HINTS.dispatch : ROW_HINTS.dispatchOff} value={on.dispatch} disabled={settings.saving || !dispatchOn} onValueChange={v => save("enable_new_sidebar_row", v)} />
-        <SettingsSwitch label={PRS_NAME} hint={prsOn ? ROW_HINTS.prs : ROW_HINTS.prsOff} value={on.prs} disabled={settings.saving || !prsOn} onValueChange={v => save("enable_prs_sidebar_row", v)} />
+        <SettingsSwitch label={tr("app.sidebarRows.followUp")} hint={rowHints(tr).home} value={on.home} disabled={settings.saving} onValueChange={v => save("enable_follow_up_sidebar_row", v)} />
+        <SettingsSwitch label={MODE.name} hint={rowHints(tr).catchUp} value={on.catchUp} disabled={settings.saving} onValueChange={v => save("enable_catch_up_sidebar_row", v)} />
+        <SettingsSwitch label={NEW_NAME} hint={dispatchOn ? rowHints(tr).dispatch : rowHints(tr).dispatchOff} value={on.dispatch} disabled={settings.saving || !dispatchOn} onValueChange={v => save("enable_new_sidebar_row", v)} />
+        <SettingsSwitch label={PRS_NAME} hint={prsOn ? rowHints(tr).prs : rowHints(tr).prsOff} value={on.prs} disabled={settings.saving || !prsOn} onValueChange={v => save("enable_prs_sidebar_row", v)} />
       </View>
     </View>
   </SettingsCard>;
@@ -196,10 +203,10 @@ function SidebarPicture({ theme, compact }: { theme: Theme; compact: boolean }) 
  * on Paseo 0.21+ (`client.sidebarView.select`, invariant 475; agents: use_sidebar_view), else the place and its picture.
  */
 export function SidebarSetup({ theme, compact }: { theme: Theme; compact: boolean }) {
+  const tr = useText();
   const c = theme.colors;
   const view = sidebarSetupShown({ offered: useSidebarViewOffered(), chosen: useSidebarViewActive() });
   const way = sidebarSetupWay(useSidebarViewSelectable());
-  const t = useText();
   const [switching, setSwitching] = useState(false);
   const [failed, setFailed] = useState(false);
   // After the click the group goes (Follow-up is the sidebar); a phone's sidebar is a closed drawer, so say it happened.
@@ -213,21 +220,21 @@ export function SidebarSetup({ theme, compact }: { theme: Theme; compact: boolea
   };
   return <View style={{ gap: 10 }}>
     <SidebarRowsCard theme={theme} compact={compact} />
-    <Text style={[meta, { paddingHorizontal: 4 }]}>{SIDEBAR_ROWS_PASEO}</Text>
+    <Text style={[meta, { paddingHorizontal: 4 }]}>{tr("app.sidebarRows.paseoOrder")}</Text>
     {!view && done && <View accessibilityLiveRegion="polite" style={{ flexDirection: "row", gap: 8, alignItems: "flex-start", marginTop: 6, paddingHorizontal: 4 }}>
       <Icon name="CircleCheck" size={15} color={c.statusSuccess} />
-      <Text style={[meta, { flex: 1 }]}><Text style={{ color: c.foreground }}>{t("onboarding.sidebarSetup.done")}</Text> {t("onboarding.sidebarSetup.switchBack")}</Text>
+      <Text style={[meta, { flex: 1 }]}><Text style={{ color: c.foreground }}>{tr("app.sidebarRows.followUpIsYourSidebarNow")}</Text> {tr("app.sidebarRows.switchBackAnyTime")}</Text>
     </View>}
     {view && <View style={{ gap: 8, marginTop: 6, paddingHorizontal: 4 }}>
-      <Text accessibilityRole="header" style={{ color: c.foreground, fontSize: 13, lineHeight: 18, fontWeight: "600" }}>{t("onboarding.sidebarSetup.heading")}</Text>
+      <Text accessibilityRole="header" style={{ color: c.foreground, fontSize: 13, lineHeight: 18, fontWeight: "600" }}>{tr("app.sidebarRows.orMakeFollowUpTheWholeSidebar")}</Text>
       {way === "button" ? <>
-        <Text style={meta}>{t("onboarding.sidebarSetup.what")} {t("onboarding.sidebarSetup.switchBack")}</Text>
+        <Text style={meta}>{tr("app.sidebarRows.needsYouAndYourWorkspaces")} {tr("app.sidebarRows.switchBackAnyTime")}</Text>
         <View style={{ alignItems: compact ? "stretch" : "flex-start", marginTop: 2 }}>
-          <Button theme={theme} compact={compact} kind="secondary" icon="PanelLeft" title={t("onboarding.sidebarSetup.use")} loading={switching} testID="sidebar-setup-use-view" onPress={() => { void use(); }} />
+          <Button theme={theme} compact={compact} kind="secondary" icon="PanelLeft" title={tr("app.sidebarRows.useFollowUpsView")} loading={switching} testID="sidebar-setup-use-view" onPress={() => { void use(); }} />
         </View>
-        {failed && <Text accessibilityLiveRegion="polite" style={meta}>{t("onboarding.sidebarSetup.failed")} {place}.</Text>}
+        {failed && <Text accessibilityLiveRegion="polite" style={meta}>{tr("app.sidebarRows.paseoDidntSwitch")}{place}.</Text>}
       </> : <>
-        <Text style={meta}>{t("onboarding.sidebarSetup.what")} {t("onboarding.sidebarSetup.onlyPaseo")} {place}.</Text>
+        <Text style={meta}>{tr("app.sidebarRows.needsYouAndYourWorkspacesInPlace")}{place}.</Text>
         <SidebarPicture theme={theme} compact={compact} />
       </>}
     </View>}
