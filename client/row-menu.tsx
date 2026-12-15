@@ -1,12 +1,12 @@
 import { FloatingSurface } from "./floating-surface";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Platform, View, type ViewStyle } from "react-native";
+import { Platform, View } from "react-native";
 import { Pressable, Text } from "./text";
 import { Icon, Modal } from "@getpaseo/plugin/client/ui";
 import { flatItems, isMenuKey, moveFocus, sheetArmed, type RowMenuItem, type RowMenuSection } from "../shared/row-menu";
 import type { Workstream } from "../shared/home";
 import { Button, text, type Theme } from "./kit";
-import { floating, isLight, readable, withAlpha, type Colors } from "./theme";
+import { floating, readable, withAlpha } from "./theme";
 import { MenuItemContent, menuItemRow } from "./menu-item";
 
 /**
@@ -208,7 +208,6 @@ function MenuRow({ item, theme, touch, child = false, open = false, active = fal
 }
 
 function ConfirmBody({ theme, item, touch = false, onCancel, onConfirm, cancelRef }: { theme: Theme; item: RowMenuItem; touch?: boolean; onCancel: () => void; onConfirm: () => void; /** The body's node: the confirm step finds its two buttons in it (Cancel first). */ cancelRef?: { current: DomNode | null } }) {
-  const c = theme.colors;
   return <View ref={cancelRef as never} style={{ gap: touch ? 14 : 10, paddingHorizontal: touch ? 0 : 12, paddingVertical: touch ? 8 : 8 }}>
     <ConfirmText theme={theme} item={item} touch={touch} />
     <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 8 }}>

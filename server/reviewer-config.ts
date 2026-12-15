@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { WriteBehind } from "./write-behind";
 import type { State } from "../shared/model";
 import { githubApi, type GithubApi } from "./github-api";
-import { MAX_REVIEWERS, cleanList, emptyReviewerConfig, isTeam, repoKey, reviewerConfigSchema, setReviewerConfig, type ReviewerConfig, type ReviewerEntry } from "../shared/reviewers";
+import { MAX_REVIEWERS, cleanList, emptyReviewerConfig, repoKey, reviewerConfigSchema, setReviewerConfig, type ReviewerConfig, type ReviewerEntry } from "../shared/reviewers";
 import { repoOfKey } from "../shared/forge";
 import type { LastAsked } from "../shared/reviewer-preset";
 

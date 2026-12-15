@@ -12,7 +12,6 @@ import type { RowMenuItem } from "./row-menu";
  * ROW_ACTIONS entry names the agent tool that does the same (agent parity).
  */
 export const PR_MENU_ACTIONS = ["pr_open", "pr_copy_link", "pr_send_agent", "pr_open_workspace", "pr_auto_merge", "pr_draft", "pr_pick_reviewers", "pr_rerun_checks"] as const;
-export type PrMenuAction = typeof PR_MENU_ACTIONS[number];
 
 export type PrMenuInput = {
   row: Row;

@@ -138,16 +138,9 @@ export function allQuestions<Q extends { id: string } = Question>(w: OutsideHold
   const extra = outsideQuestions(w);
   return extra.length ? [...(w.questions ?? []), ...extra] : [...(w.questions ?? [])];
 }
-export const isOutside = (q: Pick<Question, "outside">): q is OutsideQuestion => !!q.outside;
 /** An outside ask that needs the developer: open, not answered in the owner's UI, nothing sent from Follow-up yet. */
 export const outsideAskOpen = (q: OutsideQuestion) => !q.answer && !q.outside.answeredThere;
 
-/** Every open ask's id an agent asked, for the turn-end check (one-decision-one-card widened). */
-export function openAsksBy(w: OutsideHolder, agentId: string): string[] {
-  const run = w.outsideRun;
-  if (!runOpen(run)) return [];
-  return run.asks.filter(a => askAgent(a, w.mainAgentId) === agentId).map(a => a.id);
-}
 
 /**
  * Whether the owner's own pill already lists the run's asks and stuck items in each chat: the owner plugin is installed
