@@ -43,7 +43,7 @@ way. `scripts/screenshots.mjs --only i18n` renders the row by handing the page a
 its count in `tests/i18n-baseline.json`. A file at 0 (converted, or new) stays at 0, and no file may gain hardcoded
 text, so new UI text goes straight into an area file. What the scan counts: JSX text; a string in a JSX attribute or a
 text prop (`title`, `label`, `accessibilityLabel`, `placeholder`…); a word-like string inside a JSX expression; a
-`label:`/`title:`-style property. Icon names, test ids, style values and identifiers don't count.
+`label:`/`title:`-style property. Icon names, test ids, style values, CSS function strings (`min`, `max`, `calc`, `clamp`, `var`) and identifiers don't count.
 `npx tsx scripts/i18n-scan.ts --show client/<file>.tsx` lists a file's hits.
 
 Converting an area:

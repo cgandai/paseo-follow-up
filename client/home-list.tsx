@@ -473,10 +473,9 @@ const ChipRail = memo(function ChipRail({ s, c, dim = false, reserve = 0 }: { s:
   const more = hidden.size > 0 ? morePx(hidden.size) : 0;
   const held = holds && Platform.OS === "web" ? holdsCss(holds, reserve) : holds;
   const least = (holds && Platform.OS === "web" ? (more ? `max(${more}px, ${held} + ${6 + more}px)` : held) : holds + (more ? (holds ? 6 : 0) + more : 0)) as unknown as number;
-  const heldMin = held && Platform.OS === "web" ? `min(${holds}px, 100%)` : held;
   // the-rail-starts-at-its-first-chip: its basis is its first chip, whole; spare room goes to the line first.
   return <View testID="follow-up-row-chips" style={{ ...(dim ? { opacity: 0.6 } : {}), flexGrow: 1, flexShrink: 10000, flexBasis: railKeeps(s), minWidth: least, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", columnGap: 6 }}>
-    <View ref={wrapEl as never} onLayout={e => { width.current = e.nativeEvent.layout.width; refit(); }} style={{ flexShrink: 1, minWidth: heldMin as unknown as number, height: 20, overflow: "hidden", flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", columnGap: 10, rowGap: 4 }}>
+    <View ref={wrapEl as never} onLayout={e => { width.current = e.nativeEvent.layout.width; refit(); }} style={{ flexShrink: 1, minWidth: (held && Platform.OS === "web" ? `min(${holds}px, 100%)` : held) as unknown as number, height: 20, overflow: "hidden", flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", columnGap: 10, rowGap: 4 }}>
       {chips.map((ch, i) => <View key={ch.kind === "badge" ? ch.badge.text : "pr"} ref={(el: unknown) => { chipEls.current[i] = el; }} testID={hidden.has(i) ? "follow-up-row-chip-hidden" : undefined} onLayout={e => box(i, e.nativeEvent.layout)}
         style={{ opacity: hidden.has(i) ? 0 : 1 }} aria-hidden={hidden.has(i) || undefined}>
         {ch.kind === "badge" ? <BadgeView b={ch.badge} c={c} /> : <PrChipView s={s} c={c} />}
