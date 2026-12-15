@@ -25,7 +25,11 @@ const ZZ: TextResource = { moves: { signOff: "ZZ sign off", signOffNext: "ZZ sig
 test("the resources load through the SDK's defineTranslations, unchanged", async () => {
   const sdk = await import(new URL("node_modules/@getpaseo/plugin/dist/client/translations.js", root).href) as { defineTranslations: (d: { resources: Record<string, TextResource> }) => { message: (key: string, options?: object) => unknown } };
   const defined = sdk.defineTranslations({ resources: { ...LOCALES, zz: ZZ } });
-  for (const key of flatKeys(EN)) assert.ok(defined.message(key, { time: "x", language: "x" }), key);
+  for (const key of flatKeys(EN)) {
+    const source = key.split(".").reduce<unknown>((at, part) => (at as Record<string, unknown>)[part], EN) as string;
+    const names = [...source.matchAll(/{{\s*-?\s*([^}\s,]+)[^}]*}}/g)].map(m => m[1]);
+    assert.ok(defined.message(key, Object.fromEntries(names.map(n => [n, n === "count" ? 2 : "x"]))), key);
+  }
   assert.throws(() => sdk.defineTranslations({ resources: { en: EN, zz: { moves: { nope: "x" } } } }), /Unknown translation key/);
 });
 
