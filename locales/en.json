@@ -26,7 +26,11 @@
   "cards": {},
   "common": {},
   "compass": {},
-  "dispatch": {},
+  "dispatch": {
+    "actions": {
+      "readingThePlan": "Reading the plan"
+    }
+  },
   "home": {},
   "moves": {
     "signOff": "Read",

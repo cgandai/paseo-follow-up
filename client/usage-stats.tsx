@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { ActivityIndicator, View } from "react-native";
+import { View } from "react-native";
 import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { setAgentSettingRpc, setCompassRpc, setFeatureRpc, setFollowSettingsRpc, usageStatsRpc } from "../shared/contracts";
 import { FEATURE_INFO, PERIOD_LABEL, PERIODS, SMALL_SHARE, headline, heldLines, lineTokens, offWords, recordedWords, shareHover, unknownWords, pctWords, priceWords, tokenWords, type Bucket, type FeatureLine, type TipAction, type UsagePeriod, type UsageStats } from "../shared/usage-stats";
 import { resetLabel } from "../shared/usage";
+import { StatsSkeleton } from "./page-skeleton";
 import { Button, Switch, errorText, IconButton, space, text, useNow, type Theme } from "./kit";
 import { Hover, Segmented } from "./pr-stats";
 import { PagedRows } from "./paged-list";
@@ -39,7 +40,7 @@ export function UsagePage({ theme, compact, period: initial, deps }: { theme: Th
     <Segmented theme={theme} compact={compact} label="Period" value={period} options={PERIODS.map(p => ({ value: p, text: PERIOD_LABEL[p] }))} onChange={setPeriod} />
     {since && <Text style={t.meta}>{since}</Text>}
   </View>;
-  const body = query.isPending ? <ActivityIndicator accessibilityLabel="Loading usage" color={c.foregroundMuted} style={{ alignSelf: "flex-start", marginTop: 12 }} />
+  const body = query.isPending ? <StatsSkeleton c={c} compact={compact} label="Loading usage" />
     : query.error && !s ? <View style={{ gap: 10 }}>
       <Text accessibilityRole="alert" style={[t.body, { color: c.statusDanger }]}>{`Couldn't read Follow-up's usage: ${errorText(query.error)}`}</Text>
       <Button theme={theme} compact={compact} title="Try again" onPress={() => void query.refetch()} />
