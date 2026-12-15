@@ -66,6 +66,12 @@ export const entrySchema = z.object({
   lastEventAt: isoSchema.nullable().default(null),
   /** The brief card for this agent's newest flagged turn (additive; older builds ignore it). */
   brief: briefSchema.nullable().default(null),
+  /**
+   * The agent's last turn stopped at a provider's usage limit (invariant 494, a-quota-stop-waits): no flag, the row
+   * waits under Waiting on others until the agent runs again. `resetsAt`: the first reset Smart Session's usage read
+   * gave for it, kept once known. Cleared by any message to the agent or its next turn end.
+   */
+  quota: z.object({ at: isoSchema, provider: z.enum(["claude", "codex"]), resetsAt: isoSchema.nullable().default(null) }).nullable().optional(),
 });
 export type Entry = z.infer<typeof entrySchema>;
 
@@ -130,7 +136,9 @@ export type InboxEvent =
        */
       asked?: boolean }
   | { type: "turn_end"; outcome: "failed"; detail: string }
-  | { type: "turn_end"; outcome: "canceled"; guard: "attention" | "waiting" | null; detail: string }
+  | { type: "turn_end"; outcome: "canceled"; guard: "attention" | "waiting" | null; detail: string;
+      /** Invariant 494: a failed turn the provider's usage limit stopped, on Session Guard's waiting path (no flag). */
+      quota?: { provider: "claude" | "codex"; resetsAt: string | null } }
   | { type: "message"; from: "tom" | "automation" }
   | { type: "permission"; requestId: string; detail: string }
   | { type: "permission_resolved"; requestId: string }
@@ -363,6 +371,9 @@ export function reduce(prev: Entry, event: InboxEvent, now: string): Entry {
   switch (event.type) {
     case "turn_end":
       e.lastEventAt = now;
+      // Invariant 494: only the newest turn end says whether the agent waits on its provider's quota.
+      if (event.outcome === "canceled" && event.quota) e.quota = { at: now, provider: event.quota.provider, resetsAt: event.quota.resetsAt };
+      else if (e.quota) e.quota = null;
       if (event.outcome === "completed") {
         // #1, #1b. D2 mute absorbs one finish; "Don't flag finishes" and D3 delegated agents skip it.
         if (e.muteTurn) { e.muteTurn = false; break; }
@@ -386,6 +397,7 @@ export function reduce(prev: Entry, event: InboxEvent, now: string): Entry {
       // failure or pause (RUN_STATE_REASONS): the agent is running again.
       // Invariant 280: an open card that asks keeps its row through the developer's message (cardHoldsRow): a chat
       // message settles nothing, so only its run-state flags go; Done, the card's Reply or record_answer clear it.
+      if (e.quota) e.quota = null; // invariant 494: the agent runs again.
       if (event.from === "tom") { e.needs = cardHoldsRow(e.brief) ? withoutRunState(e.needs) : null; e.snooze = null; e.muteTurn = false; e.dismissedAsk = null; e.lastTomMessageAt = now; }
       else { e.needs = withoutRunState(e.needs); if (!e.needs) e.snooze = null; }
       break;
@@ -644,6 +656,11 @@ export const inboxRowSchema = z.object({
   turnStartedAt: z.string().nullable().optional(),
   /** Paseo 0.16: the agent's live background work (shells, tasks); absent means none or a 0.15 host. */
   backgroundWork: z.number().int().positive().optional(),
+  /**
+   * Invariant 494: the agent's last turn stopped at its provider's usage limit. Home lists it under Waiting on others
+   * ("Waiting for provider quota · resets 15:40"), never Needs you or Catch up. `hint`: the quiet Smart Session line.
+   */
+  quota: z.object({ provider: z.enum(["claude", "codex"]), resetsAt: z.string().nullable(), hint: z.enum(["none", "settings", "readme"]) }).nullable().optional(),
 });
 export type InboxRow = z.infer<typeof inboxRowSchema>;
 

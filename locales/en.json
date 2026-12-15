@@ -309,7 +309,16 @@
   "common": {},
   "compass": {},
   "dispatch": {},
-  "home": {},
+  "home": {
+    "quota": {
+      "resets": "Waiting for provider quota · resets {{time}}",
+      "unknown": "Waiting for provider quota · reset time unknown",
+      "reset": "Provider quota reset at {{time}} · send a message to continue",
+      "hint": "Smart Session's Pause at the limit pauses agents before the window runs out and continues them after the reset.",
+      "hintSettings": "Settings → Plugins → Smart Session → Session Guard",
+      "hintReadme": "About Smart Session"
+    }
+  },
   "moves": {
     "signOff": "Read",
     "signOffHint": "Marks it read and clears this agent from the list",
