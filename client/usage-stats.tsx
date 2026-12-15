@@ -349,7 +349,7 @@ function AutoSendWorkspaces({ theme, compact, f, period }: { theme: Theme; compa
       const on = local[w.id] ?? w.enable_auto_sends;
       const used = `${w.calls} ${w.calls === 1 ? "repair" : "repairs"} · ${w.unknown === w.calls ? "not reported" : `${tokenWords(w.tokens)} tokens`}`;
       const host = w.host ? tr("app.usageHosts.onHost", { host: w.host }) : null;
-      return <View key={w.id || i} style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: compact ? 48 : 36, borderTopWidth: i ? 1 : 0, borderTopColor: withAlpha(c.foreground, 0.06) }}>
+      return <View key={w.id || i} style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: compact ? 48 : 36, paddingVertical: host ? 6 : 0, borderTopWidth: i ? 1 : 0, borderTopColor: withAlpha(c.foreground, 0.06) }}>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text numberOfLines={1} style={t.body}>{w.title}</Text>
           {host && <Text numberOfLines={1} style={t.meta}>{host}</Text>}
