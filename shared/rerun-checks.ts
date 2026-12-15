@@ -25,11 +25,10 @@ export type RerunSubject = { repo: string; state: string; failed: number; head: 
  * null (invariant 8: never offer an action the server will refuse), and the server asks it again before running.
  */
 export function rerunBlock(s: RerunSubject): string | null {
-  if (forgeOf(s.repo) === "gitlab") return "Follow-up can't rerun GitLab pipelines yet";
   if (s.state !== "OPEN") return "not open";
   if (!s.head) return "its checks aren't read yet";
   if (s.failed <= 0) return "no failed checks";
-  // Rerunning a workflow needs write access to the repository (GitHub's actions:write).
+  // Rerunning a workflow needs write access to the repository (GitHub's actions:write; GitLab's Developer role).
   if (s.canWrite === false) return "needs write access to rerun";
   return null;
 }
@@ -42,6 +41,6 @@ export function rerunResultText(repo: string, number: number, out: { reran: read
   if (out.reran.length) parts.push(`Rerunning ${names(out.reran)} on ${ref}.`);
   if (out.external.length) parts.push(`Asked ${names(out.external)} to run again.`);
   if (out.statuses.length) parts.push(`${names(out.statuses)} ${out.statuses.length === 1 ? "reports" : "report"} as a commit status: rerun ${out.statuses.length === 1 ? "it" : "them"} where ${out.statuses.length === 1 ? "it runs" : "they run"}.`);
-  return parts.join(" ") || `Nothing on ${ref} could be rerun: no failed check runs on its latest commit.`;
+  return parts.join(" ") || `Nothing on ${ref} could be rerun: no failed ${forgeOf(repo) === "gitlab" ? "jobs in its latest pipeline" : "check runs on its latest commit"}.`;
 }
 const and = (xs: readonly string[]) => xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`;

@@ -170,6 +170,7 @@ tracked like any PR:
 - Merge, When ready (merge when the pipeline succeeds), Add reviewers (by GitLab username) and retargeting a stacked
   merge request after its parent merges all go through glab. When ready needs a pipeline running on the merge
   request's latest commit: without one GitLab would merge at once, so Follow-up says so instead.
+- Rerun failed checks retries the merge request's latest pipeline, which runs its failed jobs again.
 - The Pull requests page lists your merge requests beside your GitHub pull requests. Approve one, with a few seconds
   to Undo, or comment on its description and images and send it all as one review.
 - Agents in a GitLab project are told glab's commands (`glab mr create`, `glab mr update`) instead of gh's,
