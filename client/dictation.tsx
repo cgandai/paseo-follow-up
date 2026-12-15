@@ -1,6 +1,6 @@
 import { forwardRef, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Field, type FieldProps, type FieldRef } from "./field";
-import { Platform, View } from "react-native";
+import { Platform, StyleSheet, View, type ViewStyle } from "react-native";
 import * as pluginClient from "@getpaseo/plugin/client";
 import { useRpc } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
@@ -66,16 +66,18 @@ export type FieldPad = { paddingRight: number; minHeight?: number } | null;
  * room to leave for the mic, or null on a Paseo without usePaseoDictation, which renders the field alone, unchanged.
  * One component, so any answer field (Catch up today; Home and the panel later) takes the same mic.
  */
-export function DictationField({ theme, compact, field, onText, disabled = false, keyHint = false, hideMic = false }: {
+export function DictationField({ theme, compact, field, onText, disabled = false, keyHint = false, hideMic = false, wrap }: {
   theme: Theme; compact: boolean; field: (pad: FieldPad) => ReactNode; onText: (text: string) => void; disabled?: boolean;
+  /** The field's place in its parent (flex, width, margins), worn by the column that holds the field, its mic and its bar. */ wrap?: ViewStyle;
   /** Desktop Catch up: the button and its line name the key (V). */ keyHint?: boolean;
   /** No mic for now (a pick's note while it's one quiet line), drawn in the same tree so the field keeps its caret. */ hideMic?: boolean;
 }) {
   const engine = useEngine();
   const use = hostDictation();
   // The local engine first: one model on the host, every recording saved before it's transcribed (invariant 473).
-  if (engine) return <EngineMic theme={theme} compact={compact} field={field} onText={onText} disabled={disabled} keyHint={keyHint} hideMic={hideMic} />;
-  return use ? <Mic use={use} theme={theme} compact={compact} field={field} onText={onText} disabled={disabled} keyHint={keyHint} hideMic={hideMic} /> : <>{field(null)}</>;
+  if (engine) return <EngineMic theme={theme} compact={compact} field={field} onText={onText} disabled={disabled} keyHint={keyHint} hideMic={hideMic} wrap={wrap} />;
+  return use ? <Mic use={use} theme={theme} compact={compact} field={field} onText={onText} disabled={disabled} keyHint={keyHint} hideMic={hideMic} wrap={wrap} />
+    : wrap ? <View style={wrap}>{field(null)}</View> : <>{field(null)}</>;
 }
 
 /** The mic's round button in the field's corner, shared by both sources. */
@@ -145,13 +147,13 @@ function useEngineBox(onText: (text: string) => void, keyHint: boolean, compact:
  * and Done to stop and put the text in. Slow is "Still transcribing, your recording is saved"; a failure keeps the
  * recording with Retry and Download. Leaving the box mid-recording stops it, never drops it.
  */
-function EngineMic({ theme, compact, field, onText, disabled, keyHint, hideMic }: {
-  theme: Theme; compact: boolean; field: (pad: FieldPad) => ReactNode; onText: (text: string) => void; disabled: boolean; keyHint: boolean; hideMic: boolean;
+function EngineMic({ theme, compact, field, onText, disabled, keyHint, hideMic, wrap }: {
+  theme: Theme; compact: boolean; field: (pad: FieldPad) => ReactNode; onText: (text: string) => void; disabled: boolean; keyHint: boolean; hideMic: boolean; wrap?: ViewStyle;
 }) {
   const box = useEngineBox(onText, keyHint, compact);
   const size = compact ? MIC.phone : MIC.desktop;
   const show = !hideMic || box.mine;
-  return <View style={{ gap: 6 }}>
+  return <View style={[{ gap: 6 }, wrap]}>
     <View style={{ position: "relative" }}>
       {field(show ? { paddingRight: size + 12, ...(compact ? { minHeight: size + 12 } : {}) } : null)}
       {show && <View style={{ position: "absolute", right: 6, bottom: 6 }}><MicButton theme={theme} compact={compact} label={box.label} state={box.state} disabled={disabled || box.state === "busy" || box.state === "off"} onPress={box.press} /></View>}
@@ -212,8 +214,8 @@ function EngineBar({ view, theme, compact, session }: { view: EngineView; theme:
   </View>;
 }
 
-function Mic({ use, theme, compact, field, onText, disabled, keyHint, hideMic }: {
-  use: UseHostDictation; theme: Theme; compact: boolean; field: (pad: FieldPad) => ReactNode; onText: (text: string) => void; disabled: boolean; keyHint: boolean; hideMic: boolean;
+function Mic({ use, theme, compact, field, onText, disabled, keyHint, hideMic, wrap }: {
+  use: UseHostDictation; theme: Theme; compact: boolean; field: (pad: FieldPad) => ReactNode; onText: (text: string) => void; disabled: boolean; keyHint: boolean; hideMic: boolean; wrap?: ViewStyle;
 }) {
   const c = theme.colors; const t = text(c, compact);
   const latest = useRef(onText); latest.current = onText;
@@ -248,7 +250,7 @@ function Mic({ use, theme, compact, field, onText, disabled, keyHint, hideMic }:
         : <Icon name={view.icon} size={compact ? 18 : 16} color={view.state === "unavailable" ? c.foregroundMuted : c.foreground} />}
     </PressScale>
   </View>;
-  return <View style={{ gap: 6 }}>
+  return <View style={[{ gap: 6 }, wrap]}>
     <View style={{ position: "relative" }}>
       {field(hideMic ? null : { paddingRight: size + 12, ...(compact ? { minHeight: size + 12 } : {}) })}
       {!hideMic && button}
@@ -262,6 +264,25 @@ function Mic({ use, theme, compact, field, onText, disabled, keyHint, hideMic }:
   </View>;
 }
 
+/** A field's place in its parent: the keys that size or place it there rather than draw it. */
+const PLACE_KEYS = ["flex", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "width", "minWidth", "maxWidth",
+  "margin", "marginTop", "marginBottom", "marginLeft", "marginRight", "marginHorizontal", "marginVertical", "marginStart", "marginEnd"] as const;
+
+/**
+ * A dictated field is a column (the field, its mic, its bar), so its place in the parent goes on that column: a field
+ * styled `flex: 1` beside a Send button would otherwise leave the column sized by the bar's words, and on a phone the
+ * words pushed the mic, Done and Send past the screen's edge (Catch up's note, 2026-12-15). A column that grows in a
+ * row may also shrink below its words (`minWidth: 0`), so they wrap.
+ */
+export function splitPlace(style: unknown): { wrap?: ViewStyle; own: unknown } {
+  const flat = (StyleSheet.flatten(style as never) ?? {}) as Record<string, unknown>;
+  const wrap: Record<string, unknown> = {}, own: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(flat)) ((PLACE_KEYS as readonly string[]).includes(k) ? wrap : own)[k] = v;
+  if (!Object.keys(wrap).length) return { own: style };
+  if (("flex" in wrap || "flexGrow" in wrap || "flexShrink" in wrap) && !("minWidth" in wrap)) wrap.minWidth = 0;
+  return { wrap: wrap as ViewStyle, own };
+}
+
 /**
  * A `Field` with the mic (invariant 473): every box whose words reach an agent or a person is one of these, or draws
  * `DictationField` itself when it has controls of its own in the corner. The dictated words go in at the caret within
@@ -270,9 +291,10 @@ function Mic({ use, theme, compact, field, onText, disabled, keyHint, hideMic }:
 export const DictatedField = forwardRef<FieldRef, FieldProps & { theme: Theme; compact: boolean; dictate?: boolean }>(function DictatedField({ theme, compact, dictate = true, ...props }, ref) {
   const caret = useCaret();
   const latest = useRef(props); latest.current = props;
-  const field = (pad: FieldPad) => <Field {...props} ref={ref} style={[props.style, pad]}
+  const { wrap, own } = splitPlace(props.style);
+  const field = (pad: FieldPad, style: unknown = own) => <Field {...props} ref={ref} style={[style as FieldProps["style"], pad]}
     onSelectionChange={e => { caret.onSelectionChange(e); props.onSelectionChange?.(e); }} />;
-  if (!dictate) return field(null);
-  return <DictationField theme={theme} compact={compact} field={field} disabled={props.editable === false}
+  if (!dictate) return field(null, props.style);
+  return <DictationField theme={theme} compact={compact} field={field} disabled={props.editable === false} wrap={wrap}
     onText={said => latest.current.onChangeText?.(caret.insert(latest.current.value ?? "", said, latest.current.maxLength))} />;
 });

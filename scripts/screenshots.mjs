@@ -8449,6 +8449,32 @@ async function dictationBoxesShots({ shoot, call, seeded, home }) {
       }, { noWide: true, scale: s.size.width >= 1920 ? 1 : 2 });
     }
   };
+  // --db-probe <dir>: for fixing a drive. Each <name>.mjs dropped in <dir> (default export: async ({ page, ...helpers }) =>
+  // a field locator or nothing) runs as a shot named db-probe-<name>; <name>.out says ok or why not. Runs until killed.
+  if (argv.includes("--db-probe")) {
+    const dir = resolve(arg("--db-probe"));
+    const helpers = { vis, micOf, record, mark, openChat, openHome, openHomeRow, openCatchUp, openSettingsAt, QB_STATES, NEEDS_YOU_STATES, RO_STATES, WORKSPACES, pick, DB_ENGINE, ORIGIN, SERVER_ID, call };
+    log(`dictation-boxes: probing ${dir}`);
+    for (;;) {
+      for (const f of (await fs.readdir(dir)).filter(f => f.endsWith(".mjs"))) {
+        const name = f.slice(0, -4), src = join(dir, f), done = join(dir, `${name}.out`);
+        const code = await fs.readFile(src, "utf8"); await fs.rename(src, `${src}.ran`);
+        const mod = await import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
+        let result = "ok";
+        try {
+          await shoot(`db-probe-${name}`, mod.size ?? { width: 1440, height: 900 }, mod.theme ?? "light", async page => {
+            try {
+              const field = await mod.default({ page, ...helpers });
+              if (field && mod.state) { const mic = await micOf(page, field); await record(page, mic, mod.state); }
+            } catch (error) { result = `drive: ${error.message}`; throw error; }
+          }, { noWide: true });
+          if (failures.at(-1) === `db-probe-${name}` && result === "ok") result = "FAILED (see the log and the -failed.png)";
+        } catch (error) { result = `error: ${error.message}`; }
+        await fs.writeFile(done, result);
+      }
+      await new Promise(r => setTimeout(r, 1000));
+    }
+  }
   /** Every size: phone, 1440, 1920, 2560, from one opener that takes the size. */
   const sized = (open, extra = []) => [...DB_SIZES.map(([tag, size]) => ({ tag, size, open: page => open(page, size) })), ...extra];
 
@@ -8481,8 +8507,13 @@ async function dictationBoxesShots({ shoot, call, seeded, home }) {
     const PANEL = { tag: "panel", size: { width: 1440, height: 1100 } };
     await run("question-answer", sized(async (page, size) => other(await tab(page, size)), [{ ...PANEL, open: async page => other(await panel(page)) }]));
     await run("question-note", sized(async (page, size) => note(await tab(page, size)), [{ ...PANEL, open: async page => note(await panel(page)) }]));
-    const reply = v => vis(v.getByLabel(/^Reply to /));
-    await run("reply-box", sized(async (page, size) => reply(await tab(page, size)), [{ ...PANEL, open: async page => reply(await panel(page)) }]));
+    // The side panel starts with the Chat section folded; the reply box is in it.
+    const reply = async v => {
+      const fold = v.getByRole("button", { name: "Chat", exact: true }).filter({ visible: true });
+      if (await fold.count() && await fold.first().getAttribute("aria-expanded") === "false") await fold.first().click();
+      return vis(v.getByLabel(/^Reply to /));
+    };
+    await run("reply-box", sized(async (page, size) => await reply(await tab(page, size)), [{ ...PANEL, open: async page => await reply(await panel(page)) }]));
   }
 
   // ---- more-context's seed (Needs you's states): Catch up's note. ----
@@ -8490,9 +8521,7 @@ async function dictationBoxesShots({ shoot, call, seeded, home }) {
     await run("catch-up-note", sized(async (page, size) => {
       await openHome(page); if (size.width !== 1440) await page.setViewportSize(size);
       await openCatchUp(page);
-      const add = page.locator("[data-catch-up-card]").getByRole("button", { name: /^Add a note/ }).filter({ visible: true });
-      if (await add.count()) await add.first().click();
-      return vis(page.locator("[data-catch-up-card]").getByLabel("Tell the agent something"));
+      return vis(page.getByLabel("Tell the agent something"));
     }));
   }
 
@@ -8507,7 +8536,10 @@ async function dictationBoxesShots({ shoot, call, seeded, home }) {
     };
     await run("more-context", sized(home, [{ tag: "panel", size: { width: 1440, height: 1000 }, open: async page => {
       await page.setViewportSize({ width: 1440, height: 1000 }); await openChat(page, lone.title, lone.prompt);
-      await page.getByRole("button", { name: "Follow-up", exact: true }).last().click(); await vis(page.getByText("Missing keys")).waitFor(); return ask(page);
+      await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+      const v = vis(page.locator('[data-testid="follow-up-view-tab"]')); await v.waitFor({ timeout: 60_000 });
+      await vis(v.getByRole("button", { name: "More context on Q1" })).click();
+      const f = vis(v.getByLabel("What do you want to know?")); await f.waitFor({ timeout: 30_000 }); return f;
     } }]));
   }
 
@@ -8539,7 +8571,7 @@ async function dictationBoxesShots({ shoot, call, seeded, home }) {
     };
     await run("brief-answer", sized(async (page, size) => { await card(page, size); await vis(page.getByRole("radio", { name: /^Something else/ })).click(); return vis(page.getByLabel(/^Your answer.*required$/)); }));
     await run("brief-note", sized(async (page, size) => {
-      await card(page, size); await vis(page.getByRole("radio", { name: /^A: UTF-8/ })).click();
+      await card(page, size); await vis(page.getByRole("radio", { name: /^A\. UTF-8/ })).click();
       const add = page.getByRole("button", { name: /^Add (a )?note/ }).filter({ visible: true }); if (await add.count()) await add.first().click();
       return vis(page.getByLabel(/^Note for the agent/));
     }));
@@ -8568,7 +8600,7 @@ async function dictationBoxesShots({ shoot, call, seeded, home }) {
     }));
     await run("home-ask", sized(async (page, size) => {
       await openHome(page); if (size.width !== 1440) await page.setViewportSize(size);
-      const f = vis(page.getByRole("textbox", { name: /ask the Assistant/i })); await f.waitFor({ timeout: 30_000 });
+      const f = vis(page.getByPlaceholder(/ask the Assistant|Search or ask/i)); await f.waitFor({ timeout: 30_000 });
       return f;
     }));
   }
@@ -8585,7 +8617,8 @@ async function dictationBoxesShots({ shoot, call, seeded, home }) {
     await run("dispatch-note", sized(async (page, size) => {
       const f = await open(page, size); await f.fill("Add a retry limit to card checkout"); await page.waitForTimeout(300);
       if (size.width < 768) await vis(dialog(page).getByRole("button", { name: /^Start from your words/ })).click();
-      const app = dialog(page).getByRole("button", { name: /^app$/ }).filter({ visible: true });
+      // The "Which project?" chips: the chip's text is the project's name (its accessible name says more).
+      const app = dialog(page).getByText("app", { exact: true }).filter({ visible: true });
       if (await app.count()) await app.first().click();
       await vis(dialog(page).getByRole("button", { name: "Add a note for the agent" })).click();
       return vis(dialog(page).getByLabel("Note for the agent"));

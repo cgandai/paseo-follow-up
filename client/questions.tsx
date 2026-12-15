@@ -27,6 +27,7 @@ import { Pager } from "./paged-list";
 import { Button, Card, CardRow, Chip, FoldRow, IconButton, SubmitScope, errorText, text, type Theme } from "./kit";
 import { Spinner } from "./motion";
 import { DictationField, useCaret, type FieldPad } from "./dictation";
+import { useHoverWithin } from "./hover-within";
 import { NoteLink } from "./note-link";
 import { QuestionContextBlock } from "./question-context";
 import { MoreContextButton } from "./more-context";
@@ -354,6 +355,9 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
   // Beside the answers on a wide reader (invariant 301), More context's ask stands open until it's closed once.
   const [besideClosed, setBesideClosed] = useState(false);
   const [noteFocus, setNoteFocus] = useState(false);
+  // Focus anywhere in the note and its mic keeps the line open: pressing the mic blurs the field first, and a quiet line
+  // hid its mic under the click, so a pick's note could never be dictated with the mouse or Tab.
+  const noteWithin = useHoverWithin();
   const [more2, setMore2] = useState(false);
   const shown = useMemo(() => questionText(q.question, q.links ?? []), [q.question, q.links]);
   // A disabled Send says why when hovered (desktop) or pressed (one-question-block): no hint line under the buttons.
@@ -371,7 +375,7 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
   const input = draft.field && (() => {
     // A pick's optional note is one quiet line (its placeholder, no box) until it has words, an image or the caret, so a
     // pick adds no height for a note nobody writes.
-    const quiet = draft.field === "note" && !words && !noteFocus && !img.images.length && dictate !== "key";
+    const quiet = draft.field === "note" && !words && !noteFocus && !noteWithin.focused && !img.images.length && dictate !== "key";
     // Add image sits inside the field, left of the mic when there is one (as the reply boxes draw theirs).
     const field = (pad: FieldPad) => <View style={{ position: "relative" }}><Field key={draft.field} accessibilityLabel={draft.label} placeholder={draft.placeholder} placeholderTextColor={c.foregroundMuted}
       multiline value={words} editable={!run.isPending} onChangeText={setWords} onSelectionChange={caret.onSelectionChange} maxLength={2000} autoFocus={!free && other}
@@ -381,7 +385,7 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
     </View>;
     // Dictated words land in this same field's words (what-you-typed-is-what-gets-sent), at the caret, never sent.
     return <ImageField model={img} theme={theme} compact={compact} attach="inline">
-      <View>
+      <View {...noteWithin.props}>
         {dictate ? <DictationField key={draft.field} theme={theme} compact={compact} keyHint={dictate === "key"} hideMic={quiet} field={field} disabled={run.isPending}
           onText={said => setWords(prev => caret.insert(prev, said, 2000))} /> : field(null)}
       </View>
