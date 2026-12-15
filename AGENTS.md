@@ -87,7 +87,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Batches, repairs, tasks, questions, spec, Done, status invariants | `server/engine.ts`, `shared/status.ts`, `shared/send-decision.ts`, `shared/task-rows.ts`, `shared/send-words.ts`, `shared/task-status.ts`, `shared/status-invariants.ts`, `shared/spin.ts`, `server/status-check.ts`, `server/tasks.ts`, `server/obligations.ts`, `server/batch-archive.ts`, `server/questions.ts`, `server/spec.ts`, `server/delivery.ts`, `server/message-queue.ts`, `shared/queue.ts`, `server/session-guard.ts`, `shared/follow-up.ts`, `shared/model.ts`, `shared/questions.ts`, `shared/put-in-chat.ts`, `shared/spec.ts`, `shared/task-trigger.ts`, `server/scheduled-tasks.ts`, `shared/task-due.ts`, `shared/task-view.ts`, `shared/task-dup.ts`, `shared/communication.ts`, `shared/activity.ts` | [workspaces](docs/workspaces.md) |
 | What each agent is working on now (the agent line on the panel and Home rows; sync_workspace `milestone`, `workspace_now`); what a PR's checks are doing (`checksState`) | `shared/now.ts`, `shared/pr-status.ts`, `client/now-lines.tsx` | [workspaces](docs/workspaces.md#what-each-agent-is-working-on) |
 | Agent peek: an agent's current turn on hover (panel lines, Home rows) or a phone sheet; `TurnView` rows, "timeline already on screen" | `shared/turn.ts`, `shared/peek.ts`, `client/turn-view.tsx`, `client/on-screen.tsx`, `server/transcript.ts` | [client](docs/client.md#agent-peek) |
-| Needs-you inbox, brief, Home | `server/inbox.ts`, `server/replied-open.ts`, `server/brief-timeline.ts`, `server/inbox-classifier.ts`, `shared/message-sender.ts`, `server/inbox-directory.ts`, `server/turn-timeline.ts`, `shared/inbox.ts`, `shared/brief.ts`, `shared/headline.ts`, `shared/optimistic-answers.ts`, `shared/optimistic-removals.ts`, `client/pending-removals.ts`, `shared/home.ts`, `shared/home-arrange.ts`, `shared/sending.ts`, `shared/needs-block.ts`, `shared/needs-group.ts`, `shared/search.ts`, `shared/match.mjs`, `shared/layout-swap.mjs`, `shared/sort.ts`, `shared/attention.ts`, `shared/pr-tone.ts`, `client/note-link.tsx`, `server/dismiss.ts`, `client/dismiss.tsx`, `shared/catch-up.ts`, `client/catch-up.tsx`, `client/more-context.tsx`, `client/question-context.tsx`, `shared/question-draft.ts`, `client/question-draft.ts`, `shared/dictation.ts`, `client/dictation.tsx`, `server/context-requests.ts`, `shared/your-questions.ts`, `client/chat-seen.tsx`, `shared/row-chips.ts`, `client/row-chips.tsx`, `client/send-control.tsx`, `shared/alerts.ts`, `server/alerts.ts`, `client/alert-rows.tsx`, `server/call-plugin/index.ts` (vendored from paseo-plugin-kit), `shared/read.ts`, `shared/filters.ts` | [needs-you](docs/needs-you.md) |
+| Needs-you inbox, brief, Home | `server/inbox.ts`, `server/replied-open.ts`, `server/brief-timeline.ts`, `server/inbox-classifier.ts`, `shared/message-sender.ts`, `server/inbox-directory.ts`, `server/turn-timeline.ts`, `shared/inbox.ts`, `shared/brief.ts`, `shared/headline.ts`, `shared/optimistic-answers.ts`, `shared/optimistic-removals.ts`, `client/pending-removals.ts`, `shared/home.ts`, `shared/home-arrange.ts`, `shared/sending.ts`, `shared/needs-block.ts`, `shared/needs-group.ts`, `shared/search.ts`, `shared/match.mjs`, `shared/layout-swap.mjs`, `shared/sort.ts`, `shared/attention.ts`, `shared/pr-tone.ts`, `client/note-link.tsx`, `server/dismiss.ts`, `client/dismiss.tsx`, `shared/catch-up.ts`, `client/catch-up.tsx`, `client/more-context.tsx`, `client/question-context.tsx`, `shared/question-draft.ts`, `client/question-draft.ts`, `shared/dictation.ts`, `client/dictation.tsx`, `server/context-requests.ts`, `shared/your-questions.ts`, `client/chat-seen.tsx`, `shared/row-chips.ts`, `client/row-chips.tsx`, `client/send-control.tsx`, `shared/alerts.ts`, `server/alerts.ts`, `client/alert-rows.tsx`, `server/call-plugin/index.ts` (vendored from paseo-plugin-kit), `shared/read.ts`, `shared/filters.ts`, `shared/quota-stop.ts` and `client/quota-hint.tsx` (provider quota stops wait, invariant 494) | [needs-you](docs/needs-you.md) |
 | Summary (internal id `about`), Rename title with AI | `server/about.ts`, `server/transcript.ts`, `shared/about.ts`, `server/rename.ts`, `shared/rename.ts` | [ai-roles](docs/ai-roles.md) |
 | Dispatch (New before 2.4): start work from an issue, PR, link or words | `shared/dispatch.ts`, `shared/issue-workspace.ts`, `shared/linear-issues.ts`, `shared/new-view.ts`, `server/dispatch.ts`, `server/linear-issues.ts`, `client/new.tsx`, `client/dispatch-toast.ts`, `client/action-row.tsx`, `client/new-entry.tsx`, `client/sidebar-rows.tsx`, `client/sidebar-mark.tsx`, `shared/sidebar-rows.ts`, `shared/new-name.ts`, `shared/new-settings.ts`, `client/new-settings.tsx`, `shared/workspace-name.ts` (how a workspace Follow-up opens is named, invariant 458) | [dispatch](docs/dispatch.md) |
 | Morning brief: the whole Linear queue (sweep, snapshot, changes since you last read it), the brief's Since block, the queue screen, raised issues in Needs you | `shared/linear-queue.ts`, `server/linear-queue.ts`, `shared/brief-since.ts`, `client/brief-since.tsx` | [morning-brief](docs/morning-brief.md) |
@@ -4895,9 +4895,14 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    table's header row and every person row take their column widths from one geometry, `statsColumns`
    (`shared/pr-stats-page.ts`): per stat column a lead, the bar, a gap and the number, the person column taking what's
    left. Each header's box is its cells' bar and number, and its label starts where the bar starts; no column is sized
-   by flex. A table too narrow for every column at its smallest is drawn as the phone's list, never overflowing.
+   by flex. **A column reads as one** (`a-stats-column-reads-as-one`): the number starts right after its bar
+   (left-aligned, `gap`), so the space between columns, the lead plus what the number leaves of its box, is always
+   wider than the space inside one. 2026-12-15, the developer: "In this table, the division between the column is not
+   clear"; right-aligned numbers ended a short lead before the next column's bar, so "2" sat closer to the next bar than
+   to its own. A table too narrow for every column at its smallest is drawn as the phone's list, never overflowing.
    Guarded by `tests/pr-stats-header.test.ts` and the render check `statsHeaderAligned` in `scripts/screenshots.mjs`
-   (`--only pr-stats-header`, and the `prs` flow's `prs-stats` shots): within 1 px at 1440, 1920 and 2560.
+   (`--only pr-stats-header`, and the `prs` flow's `prs-stats` shots): within 1 px at 1440, 1920 and 2560, and each
+   number's glyphs nearer its own bar than the next.
 413. **The sidebar list ends above the footer** (`the-sidebar-list-ends-above-the-footer`). The sidebar view's list ends
    inside its frame, so its last row sits above whatever Paseo draws at the sidebar's bottom (its footer, plugin rows in
    it) on a phone and in the panel. `FrameGuard` (`client/sidebar-view.tsx`) floors only a collapsed frame (under
@@ -5378,8 +5383,11 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    picker or Refresh: those are the page's). Text selects, the body scrolls inside it (`overscrollBehavior: contain`),
    and it stays while the pointer or focus is in the link or the popover, through DOM enter and leave (invariant 287)
    and the document's pointer (invariant 151's rule), with the peek's grace; leave, Esc or a click outside closes it,
-   one open app-wide. It sits under the link, or above it near the bottom edge, inside the window with its height capped
-   to that side's room (`previewPlace`). It draws in a Follow-up Layer whose page-wide shield lets the pointer through,
+   one open app-wide. It opens on the side with the most room for its full size (`previewPlace`): beside the column the
+   link sits in (the card or block holding it, `columnOf`) when the whole width fits there, on the side with more room, so the text being read stays clear;
+   else beside the link, under it or above it, whichever shows most of it (under first on a tie); always inside the
+   window, never over the link, its height capped to the room (2026-12-15, the developer: a chat card's link opened it
+   below, over the side panel, with room beside it). It draws in a Follow-up Layer whose page-wide shield lets the pointer through,
    and a hover gives focus back where it was. Open full page opens the PR in Pull requests; the forge's icon opens it on
    GitHub (or Graphite, GitLab). Touch: long-press opens the same body as a sheet. Its read is the page's
    (`useDescription`: one `follow.pr-detail`, its cache and budget, invariants 328, 329, 331), made only once the preview
@@ -5601,6 +5609,18 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    changing it to the same stuff over and over": the repository was kept in memory only, and the periods and the sort
    reset on every open. Guarded by `tests/view-choices.test.ts`.
 
+494. **A quota stop waits** (`a-quota-stop-waits`). A turn a provider's renewable usage limit stopped is waiting, not
+   an ask: a failed turn whose text is Claude's or Codex's own usage-limit stop (`quotaStop`, `shared/quota-stop.ts`)
+   takes Session Guard's waiting path (no flag, no error brief) and Home lists it under Waiting on others ("Waiting for
+   provider quota · resets <time>", or "reset time unknown" unless exactly one account of that provider reads 100% in
+   Smart Session's usage read), never Needs you or Catch up; Follow-up's automatic hold from that turn waits with it
+   (`quotaHold`). A permission, a question or a sign-in or billing ask in the same workspace still shows in Needs you;
+   a generic rate limit, an empty credit balance or spent extra usage stays an ordinary error. The failed turn stays
+   one click away, its recovery unchanged. While Session Guard doesn't protect that agent a quiet line points to Smart
+   Session's Pause at the limit. 2026-12-15 (issue #743): several workspaces hitting one allowance filled Needs you
+   and Catch up with error cards nobody could act on before the reset. Guarded by `tests/quota-stop.test.ts`
+   ([docs/needs-you.md](docs/needs-you.md#home)).
+
 497. **Only the newest run of each check on a head decides it** (`superseded-runs-never-decide`). A superseded run,
    or one a newer run cancelled, never shows as failed and never ends a wait. GitHub keeps every run on a commit: a PR
    opened with `gh pr create --label X` gets a run from `opened` and one from `labeled`, and a re-run or another push
@@ -5609,10 +5629,13 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `checksOf`) keeps one entry per check first, the newest by id, then start time (a queued run beats a finished
    one), then list order (`latestChecks`, `shared/latest-checks.ts`); a commit status and a check run never replace
    each other. The probe's check counts still include old runs: they only decide whether to read in full. Follow-up's
-   own CI cancels a PR's older run (`concurrency` in `.github/workflows/ci.yml`, pull requests only; push runs on
-   main and `release/**` are never cancelled). 2026-12-15: six PRs opened with a label each had a failed release-note
-   check from the unlabeled run, and `wait_for_checks` reported "1 check failed: verify" while the real run was still
-   queued. Guarded by `tests/superseded-runs.test.ts`.
+   own CI cancels a PR's older run (`concurrency` in `.github/workflows/ci.yml`); push runs on main and `release/**`
+   share one group per branch, so a started run always finishes and a newer push replaces only the run still queued
+   (`superseded-push-runs-never-queue`), and `--drift` never counts such a cancelled run (`runCountsForReadings`).
+   2026-12-15: six PRs opened with a label each had a failed release-note check from the unlabeled run, and
+   `wait_for_checks` reported "1 check failed: verify" while the real run was still queued. The same day a group per
+   push run kept 37 main runs queued on a 20-runner pool, and a v* tag's publish waited up to 21 min behind them.
+   Guarded by `tests/superseded-runs.test.ts` and `tests/scale-budget.test.ts`.
 498. **A test run leaves the tree clean** (`a-test-run-leaves-the-tree-clean`). Tests write only under temp dirs
    (`tempDir`, or `fileTempDir` for a whole file's sync fixtures, `tests/support/store-temp-dir.ts`), never the
    checkout. A class that saves files refuses a data dir that isn't absolute where it is made (`PrInbox`: "" joins to
@@ -5631,6 +5654,16 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `plugin.list` a minute, so idle readings sat at the budget's edge (1.8, 2.0) and a client-only PR failed at 2.4.
    Guarded by `tests/idle-requests.test.ts` (30 simulated idle minutes of the worker's readers counted per request
    type, and a sweep of the worker's sources for list reads outside their owner) and `test:scale`.
+
+506. **A stopped job keeps its own exit** (`a-stopped-job-keeps-its-own-exit`). A Wait job stopped by TERM, INT or
+   HUP writes the exit its command returned, never the runner's interrupted `wait`. Under a time limit the runner waits
+   on timeout(1) in the background; a stop interrupts that wait (128+n) and the trap forwards TERM, so the runner waits
+   again until a wait ends with no trap during it (`job_trapped`, `server/wait-runner.sh`). Whether a job finished is
+   never read from `kill -0`: dash reaps a finished child by itself at the next command boundary, so a job that exits
+   right after the interruption is already gone while `wait` still returns the status dash kept. 2026-12-15 (CI, a
+   docs-only PR): SIGINT to the launcher, receipt 130 instead of 143 after 102 ms, about 1 run in 150 under load.
+   Guarded by `tests/wait-jobs.test.ts` (a preload holds the runner's forwarding `kill()` until the job has exited, so
+   it is always reaped first).
 
 ## Bugs
 

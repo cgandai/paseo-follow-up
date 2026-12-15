@@ -180,6 +180,12 @@ export function runAttempts(run) {
 /** Branches whose readings describe the gate's level: every run except probes (probe/*: deliberate regressions, such as --retain-mb). */
 export const isProbeBranch = branch => /^probe\//.test(branch ?? "");
 /**
+ * A finished CI run whose readings count (superseded-runs-carry-no-readings): never a probe, never a cancelled run. Main's
+ * push runs share one concurrency group, so a newer push replaces the one still queued (.github/workflows/ci.yml); that
+ * run ends cancelled with no jobs. Counted, each would take a slot of --drift's run window and thin the readings it judges.
+ */
+export const runCountsForReadings = run => run?.status === "completed" && run?.conclusion !== "cancelled" && !isProbeBranch(run?.head_branch);
+/**
  * The worker's settles around the idle window (idle-reading-names-its-settles), each { s: seconds from the window's
  * start (negative: before it), dropMb }, oldest first. A settle drops RSS ~40 MB (harness 2026-12-04: 233 → 193 MB, 180 s
  * into a 240 s window), so a reading with one before or inside its window sits lower than one without.

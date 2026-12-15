@@ -118,7 +118,7 @@ test("a-protocol-mismatch-fails-fast: a guarded reader throws on its next refres
 });
 
 test("a-protocol-mismatch-fails-fast: every real-agent check guards its waits", async () => {
-  for (const name of ["check-agent-guidance.mjs", "check-progress-proof.mjs", "check-tool-text.mjs", "check-wait.mjs", "check-wait-for-checks.mjs"]) {
+  for (const name of ["agent-check-harness.mjs", "check-progress-proof.mjs", "check-tool-text.mjs", "check-wait.mjs", "check-wait-for-checks.mjs"]) {
     const text = await readFile(join("scripts", name), "utf8");
     assert.match(text, /agentMcpGuard\(/, name);
     assert.match(text, /claudeLoginOrExit\(/, name);
@@ -152,7 +152,7 @@ test("harness-never-uses-a-live-login: the secure-storage dir is pinned and stri
   const { harnessEnv } = await import(resolve("scripts/harness-env.mjs"));
   const env = harnessEnv(join(home, "root"), { base: { CLAUDE_SECURESTORAGE_CONFIG_DIR: "/seat", PATH: "/usr/bin" } });
   assert.equal(env.CLAUDE_SECURESTORAGE_CONFIG_DIR, env.CLAUDE_CONFIG_DIR);
-  for (const name of ["check-agent-guidance.mjs", "check-progress-proof.mjs", "check-tool-text.mjs", "check-wait.mjs", "check-wait-for-checks.mjs"]) {
+  for (const name of ["agent-check-harness.mjs", "check-progress-proof.mjs", "check-tool-text.mjs", "check-wait.mjs", "check-wait-for-checks.mjs"]) {
     const text = await readFile(join("scripts", name), "utf8");
     assert.match(text, /env: claudeEnv\(claudeDir\(\)\)/, name);
     assert.doesNotMatch(text, /CLAUDE_CONFIG_DIR: claudeDir\(\)/, name);
