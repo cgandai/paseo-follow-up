@@ -2,7 +2,6 @@ import { prState } from "../shared/finished";
 import { createHash } from "node:crypto";
 import { withGithub } from "./github-usage";
 import { SUMMARIES_PER_HOUR, type UsageTrigger } from "../shared/usage-record";
-import { isGithubOff } from "../shared/github-setup";
 import { guardedProvider } from "../shared/agent-settings";
 import { join } from "node:path";
 import { JsonFileStore } from "./json-file-store";
@@ -18,7 +17,7 @@ import type { AiJobs } from "./ai-jobs";
 import { githubApi, type GithubApi } from "./github-api";
 import { isLoaded, type LoadSignals } from "../shared/agent-load";
 import { cacheAge } from "../shared/cache-age";
-import { forgeOf, gitlabMrApi, gitlabParts, parsePrKey, prKeyUrl } from "../shared/forge";
+import { forgeOf, gitlabMrApi, gitlabParts, prKeyUrl } from "../shared/forge";
 import type { GlabApi } from "./gitlab";
 
 
@@ -196,41 +195,6 @@ export function workspaceLinks(inputs: AboutInputs): AboutLink[] {
   return found.slice(0, 40);
 }
 
-/** Reads each linked item's details. Not found drops a Linear key (it may not be an issue); a failure keeps the bare link. */
-export async function enrichLinks(links: AboutLink[], sources: AboutSources): Promise<{ links: AboutLink[]; failed: string[]; issues: { key: string; title: string; description: string }[]; prBodies: { key: string; title: string; body: string }[] }> {
-  const failed = new Set<string>();
-  const issues: { key: string; title: string; description: string }[] = [];
-  const prBodies: { key: string; title: string; body: string }[] = [];
-  let linear = 0, slack = 0, prs = 0;
-  const out = await Promise.all(links.map(async (l): Promise<AboutLink | null> => {
-    try {
-      if (l.kind === "linear" && linear++ < LIMITS.issues + 3) {
-        const issue = await sources.linear(l.key);
-        if (!issue) return l.url ? l : null;
-        if (issues.length < LIMITS.issues) issues.push({ key: l.key, title: issue.title, description: issue.description });
-        return { ...l, url: issue.url ?? l.url, title: issue.title, state: issue.state, priority: issue.priority, due: issue.due };
-      }
-      if (l.kind === "slack" && slack++ < LIMITS.threads) {
-        const [channel, ts] = l.key.slice(6).split("/");
-        const thread = await sources.slack(channel, ts);
-        return thread ? { ...l, title: thread.channel ? `#${thread.channel.replace(/^#/, "")}` : null, who: thread.who, excerpt: thread.excerpt } : l;
-      }
-      if (l.kind === "pr" && prs++ < LIMITS.prBodies) {
-        const k = parsePrKey(l.key);
-        const pr = k ? await sources.pr(k.repo, k.number) : null;
-        if (!pr) return l;
-        prBodies.push({ key: l.key, title: pr.title, body: pr.body });
-        return { ...l, title: pr.title.slice(0, 300), state: pr.state ? pr.state.charAt(0) + pr.state.slice(1).toLowerCase() : l.state };
-      }
-    } catch (error) {
-      // GitHub off (works-without-github) isn't a failed read: the Summary runs on what it has and says nothing.
-      if (isGithubOff(error)) return l;
-      failed.add(l.kind === "linear" ? "Linear" : l.kind === "slack" ? "Slack" : forgeOf(parsePrKey(l.key)?.repo ?? "") === "gitlab" ? "GitLab" : "GitHub");
-    }
-    return l;
-  }));
-  return { links: out.filter((l): l is AboutLink => !!l), failed: [...failed], issues, prBodies };
-}
 
 /**
  * The Summary prompt: one sentence of purpose, from the workspace's name, goal, the developer's first asks and its PR

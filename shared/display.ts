@@ -4,6 +4,7 @@ import { DEFAULT_SORT, isSortMode, SORT_MODES, type SortMode } from "./sort";
 import { ACTIVE_WINDOWS, activeWindows, homeViewSchema, parseHomeView, type ActiveWindow, type HomeView, type Surface } from "./home-arrange";
 import { DEFAULT_SEARCH_SHORTCUT, NEW_SHORTCUTS, SEARCH_SHORTCUTS } from "./search-key";
 import { FILES_VIEWS } from "./file-tree";
+import { viewChoicesSchema } from "./view-choices";
 
 /** Home's right pane as a share of Home's width: the default and the range set_display and the divider accept. */
 /**
@@ -166,6 +167,10 @@ export const displayPreferences = defineSettings({
     // 2.8 (invariant 434): how the Pull requests pane lists a PR's changed files, "list" (the default when absent) or
     // "tree" (folders that fold). Its List / Tree switch writes it; set_display sets it.
     prs_files_view: z.enum(FILES_VIEWS).optional(),
+    // 2.9 (invariant 500): the view choices made on Follow-up's pages (the Pull requests page's repository and tab, PR
+    // stats' period and sort, Follow-up activity's period), so a reload, an update or another device keeps them
+    // (shared/view-choices.ts). A link's params never write here. set_display merges it; null forgets one.
+    view_choices: viewChoicesSchema.optional(),
     // 2.x (invariant 135): what opening a workspace from Follow-up's sidebar list (and Home's Open) shows: its
     // workspace view as a tab in the main area ("view", the default when absent) or its main agent's chat ("chat").
     open_workspace_on: z.enum(OPEN_WORKSPACE_ON).optional(),
