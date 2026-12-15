@@ -18,6 +18,9 @@ not a patch for one instance.
 - **A clean environment.** `npm test` preloads `tests/hermetic-env.mjs`, which clears the Follow-up and Paseo session
   variables (`FOLLOW_UP_*`, `PASEO_AGENT_ID`, `PASEO_HOME`…). A run from inside a live agent session then
   matches CI.
+- **A run leaves the tree clean** (invariant 498). Tests write only under temp dirs: `tempDir(t, prefix)`, or
+  `fileTempDir(prefix)` for a whole file's sync fixture builders (`tests/support/store-temp-dir.ts`), never `""` or a
+  relative dir, which join to the checkout. CI fails when a run leaves anything changed or untracked.
 - **A run ends when its tests end.** `tests/hermetic-env.mjs` ends a test file that is still running 2 min after its
   last test (a view left mounted keeps its timers), failed, with a line saying why; `npm test` gives every test
   `--test-timeout=180000`. So a test that fails before its cleanup or never settles fails, it doesn't hang CI.
