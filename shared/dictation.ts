@@ -73,3 +73,31 @@ export function insertDictated(words: string, text: string, selection?: { start:
   const fit = said.slice(0, room);
   return { words: before + lead + fit + trail + after, caret: before.length + lead.length + fit.length };
 }
+
+/**
+ * The paseo-dictation plugin's engine (dictation-boxes-use-the-local-engine, invariant 473). Follow-up's boxes dictate
+ * through that plugin's local socket when it's installed: one speech model in memory, every recording on disk before
+ * it's transcribed. The client records; the worker relays (server/dictation-engine.ts). Local only, never a cloud.
+ */
+/** The socket version that has what the boxes need: the caller's own recording id on `start`, and `warm`. */
+export const ENGINE_SOCKET_VERSION = 2;
+/** Shown in the dictation plugin's Settings next to each recording. */
+export const ENGINE_SOURCE = "follow-up";
+/** Recording ids are made by the client, so each part can be kept in the browser before the engine answers. */
+export const ENGINE_RECORDING_ID = /^[A-Za-z0-9_-]{6,64}$/;
+
+export type EngineRecordingState = "recording" | "transcribing" | "done" | "failed" | "cancelled";
+export type EngineRecording = { id: string; state: EngineRecordingState; text: string; pending: number; error?: string };
+
+/** The engine keeps a recording with its parts; the client needs only these. */
+export function engineRecording(raw: unknown): EngineRecording | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as { id?: unknown; state?: unknown; text?: unknown; chunks?: unknown; pending?: unknown; error?: unknown };
+  if (typeof r.id !== "string" || typeof r.state !== "string") return null;
+  const states: readonly string[] = ["recording", "transcribing", "done", "failed", "cancelled"];
+  if (!states.includes(r.state)) return null;
+  const pending = typeof r.pending === "number" ? r.pending
+    : Array.isArray(r.chunks) ? r.chunks.filter(c => (c as { state?: unknown })?.state === "pending").length : 0;
+  return { id: r.id, state: r.state as EngineRecordingState, text: typeof r.text === "string" ? r.text : "", pending,
+    ...(typeof r.error === "string" && r.error ? { error: r.error } : {}) };
+}
