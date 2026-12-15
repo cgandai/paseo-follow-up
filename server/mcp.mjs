@@ -10,6 +10,7 @@ import { homedir } from "node:os";
 import { daemonAuth, daemonFailure, daemonSocketFactory, daemonUrl, socketBesideClient } from "./daemon-url.mjs";
 import { TOOL_EXAMPLES, bridgeInstructions, featureOffError, featuresOff } from "../shared/agent-text.mjs";
 import { settingsForAgent } from "../shared/settings-search.mjs";
+import { FEATURE_IDS } from "../shared/features.mjs";
 
 /** Set by the worker's prelude (shared/legacy.ts withRuntimePrelude); absent when a test imports this file. */
 const runtime = globalThis.followUpRuntime ?? {};
@@ -148,7 +149,7 @@ const actionTools = [
   ["set_agent_setting", "Change which agent a special role uses (Settings → Agents): role about|overseer|recovery|ranker|dispatch (New work), entry { provider, model, ... } or null for the default. agent_settings shows the current ones." + ask, "follow.agent-act", { role: string, entry: { type: ["object", "null"] }, ...planned }, []],
   ["set_outside_runs", "Turn Settings → Agents → Show Progress runs on or off (progress), like its switch. Off: Follow-up stops reading Progress's files and drops its items and the agent line; Progress is untouched. agent_settings shows it (outsideRuns)." + ask, "follow.agent-act", { progress: boolean, ...planned }, []],
   ["features", "Read Follow-up's big features and their one switch each (Dispatch, Compass, the Assistant, AI priority, Summaries, Progress runs, Wait for background jobs): on or off, what each does and what off stops." + read, "follow.agent-act", {}, []],
-  ["set_feature", "Turn one of Follow-up's big features on or off completely ({id, on}; ids from features), the same switch as Settings and the usage page. Off stops its background work, model calls, surfaces and tools and keeps its settings and records; on brings them back." + ask, "follow.agent-act", { id: { ...string, enum: ["dispatch", "compass", "overseer", "ranker", "summaries", "progress", "wait"] }, on: boolean, ...planned }, ["id", "on"]],
+  ["set_feature", "Turn one of Follow-up's big features on or off completely ({id, on}; ids from features), the same switch as Settings and the usage page. Off stops its background work, model calls, surfaces and tools and keeps its settings and records; on brings them back." + ask, "follow.agent-act", { id: { ...string, enum: FEATURE_IDS }, on: boolean, ...planned }, ["id", "on"]],
   ["set_wait_for_jobs", "Turn Settings → Agents → Wait for background jobs on or off (enable_wait), like its switch. Applies to sessions opened afterwards. agent_settings shows it." + ask, "follow.agent-act", { enable_wait: boolean, ...planned }, []],
   ["set_question_mode", "Set what agents do while their question waits (stop, work-around, keep-building), like its select." + ask, "follow.agent-act", { mode: { ...string, enum: ["stop", "work-around", "keep-building"] }, ...planned }, []],
   ["onboarding_status", "Read the setup guide's state: whether it was finished or skipped, and the current step." + read, "follow.agent-act", {}, []],

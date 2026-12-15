@@ -407,6 +407,8 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.report-issue-place": { tools: ["report_send"], note: "report_send's dry run reads where the report's workspace would open, as the sheet does." },
   "follow.report-issue-outcomes": { exempt: "The sheet's toast of a report workspace's outcome (and marking it shown); the report agent gets the link from report_issue itself, and report_send's caller can read the workspace like any other." },
   "follow.report-issue-send": { tools: ["report_send", "report_issue"], note: "report_send opens a workspace for the report, as the sheet's Send does; an agent reporting for itself calls report_issue directly." },
+  "follow.dictation-check": { exempt: "Whether a box draws a mic (invariant 482): the paseo-dictation plugin's own dictation_status tool tells an agent about its engine." },
+  "follow.dictation": { exempt: "Dictating needs the developer's microphone (invariant 482). Retry, Download and Delete of a saved recording are the paseo-dictation plugin's own agent tools (dictation_retry, dictation_export_audio, dictation_delete)." },
   "follow.agent-titles": { exempt: "Agent titles for Home's search, read-only; an agent lists agents with Paseo's own list_agents." },
   "follow.created-items": { tools: ["workspace_status"], note: "Read-only live facts for the chat's created-agent / created-workspace cards; an agent reads them through workspace_status and Paseo's own list_agents." },
   "follow.report-issue-link": { tools: ["report_issue"], note: "Open on GitHub with no agent to send to; report_issue's confirm returns the same prefilled link without GitHub auth." },
