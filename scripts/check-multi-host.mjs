@@ -338,7 +338,15 @@ try {
   const readJson = async (h, file) => JSON.parse(await fs.readFile(join(h.home, "plugin-data", "follow-up", file), "utf8").catch(() => "null"));
   const openAssistant = async serverId => {
     await goHome(serverId); await openDrawer();
-    await page.getByText("Assistant", { exact: true }).filter({ visible: true }).first().click({ timeout: 15_000 }).catch(() => {});
+    // Follow-up's own Assistant row (Home's list, right of Paseo's sidebar on desktop; the drawer's sidebar view on a
+    // phone), never Paseo's sidebar row for the Assistant's workspace, which opens its chat.
+    const side = await sidebarRegion();
+    const rows = page.getByText("Assistant", { exact: true }).filter({ visible: true });
+    for (let i = 0; i < await rows.count(); i++) {
+      const box = await rows.nth(i).boundingBox().catch(() => null);
+      const inView = await rows.nth(i).evaluate(e => !!e.closest('[data-testid="plugin-sidebar-view"]')).catch(() => false);
+      if (box && (inView || box.x > side.right)) { await rows.nth(i).click({ timeout: 15_000 }).catch(() => {}); break; }
+    }
     await settle(5000);
     const meta = page.getByTestId("follow-up-assistant-host").filter({ visible: true }).first();
     return { header: await meta.innerText({ timeout: 5000 }).then(t => t.trim(), () => null), onHost: Object.values(hosts).find(h => page.url().includes(h.serverId))?.name ?? null };
