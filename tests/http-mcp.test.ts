@@ -6,7 +6,7 @@ import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { tempDir, testStore } from "./support/store-temp-dir";
 import { callText, HttpMcpHost, listedReadTools, META_SERVER, META_TOOL, PLAIN_SERVER, readKeyFile, replyMessage } from "../server/http-mcp";
-import { SourceDirectory, type Run } from "../server/source-tools";
+import { endpointError, netCode, SourceDirectory, type Run } from "../server/source-tools";
 import { BriefSources } from "../server/brief-sources";
 import { MorningBriefStore } from "../server/morning-brief";
 import { mcpEndpointProblem, type McpEndpoint } from "../shared/http-mcp";
@@ -221,6 +221,15 @@ test("the endpoint going away after discovery: the read says why in source healt
   assert.equal(stats.served, "mcpproxy");
   assert.deepEqual(stats.reads, { http: 0, mcpproxy: 1, agent: 0 });
   assert.match(stats.endpointError!, /^Couldn't read through the MCP endpoint, .*Nothing answered at the endpoint \(ECONNREFUSED\)\.$/);
+});
+
+test("an unreachable endpoint's reason is found anywhere in fetch's cause chain, never 'fetch failed'", () => {
+  const refused = Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:9"), { code: "ECONNREFUSED" });
+  assert.equal(netCode(new TypeError("fetch failed", { cause: refused })), "ECONNREFUSED");
+  assert.equal(netCode(new TypeError("fetch failed", { cause: new AggregateError([refused], "") })), "ECONNREFUSED");
+  assert.equal(netCode(new TypeError("fetch failed", { cause: { cause: refused } })), "ECONNREFUSED");
+  assert.match(endpointError(new TypeError("fetch failed", { cause: new AggregateError([refused], "") })), /: Nothing answered at the endpoint \(ECONNREFUSED\)\.$/);
+  assert.match(endpointError(new TypeError("fetch failed")), /: Nothing answered at the endpoint\.$/);
 });
 
 test("Authorization is the default header (Bearer); a session the endpoint forgot is opened again once", async t => {

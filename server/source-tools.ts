@@ -248,10 +248,21 @@ export function readFailure(e: unknown, timeoutMs: number): Error {
 }
 
 /** One line for an error; a refused or unreachable endpoint says so instead of fetch's "fetch failed". */
+const NET_CODES = new Set(["ECONNREFUSED", "ENOTFOUND", "EHOSTUNREACH", "ENETUNREACH", "ECONNRESET", "EAI_AGAIN", "ETIMEDOUT", "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_SOCKET"]);
+/** The first network error code in an error's cause chain (fetch nests it, sometimes in an AggregateError's errors). */
+export function netCode(e: unknown, depth = 0): string | null {
+  if (!e || typeof e !== "object" || depth > 4) return null;
+  const o = e as { code?: unknown; cause?: unknown; errors?: unknown };
+  if (typeof o.code === "string" && NET_CODES.has(o.code)) return o.code;
+  for (const next of [o.cause, ...(Array.isArray(o.errors) ? o.errors : [])]) { const c = netCode(next, depth + 1); if (c) return c; }
+  return null;
+}
 const oneLine = (e: unknown) => {
-  const code = (e as { cause?: { code?: unknown } })?.cause?.code;
-  if (code === "ECONNREFUSED" || code === "ENOTFOUND" || code === "EHOSTUNREACH" || code === "ECONNRESET") return `Nothing answered at the endpoint (${code}).`;
-  return String((e as Error)?.message ?? e).split("\n")[0].replace(/\s+/g, " ").slice(0, 200);
+  const code = netCode(e);
+  if (code) return `Nothing answered at the endpoint (${code}).`;
+  const message = String((e as Error)?.message ?? e).split("\n")[0].replace(/\s+/g, " ").slice(0, 200);
+  // fetch's own words say nothing about why: name the endpoint instead.
+  return message === "fetch failed" ? "Nothing answered at the endpoint." : message;
 };
 
 /** Source health's line for an endpoint that couldn't serve: plain words and the reason (never the key or any data). */
