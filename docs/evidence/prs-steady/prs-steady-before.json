@@ -1,14 +1,20 @@
 [
   {
     "shot": "prs-steady-hold-1440-light",
-    "landedMs": 1421,
+    "landedMs": 1408,
     "under": [
-      "example/app#2222",
-      "example/app#2222",
-      "example/app#2222",
-      "example/app#2222"
+      "example/app#2205",
+      "example/app#2205",
+      "example/app#2205",
+      "example/app#2205"
     ],
-    "pill": null,
+    "pill": "8 updates",
+    "covers": [
+      "head Title",
+      "head Reviewers"
+    ],
+    "navReady": 5,
+    "cardReady": 4,
     "orderBefore": [
       "review|example/app#2210",
       "review|example/web#318",
@@ -26,6 +32,26 @@
       "drafts|example/app#2212"
     ],
     "orderAfter": [
+      "review|example/app#2210",
+      "review|example/web#318",
+      "review|example/app#2215",
+      "returned|example/app#2201",
+      "ready|example/app#2220",
+      "ready|example/app#2221",
+      "ready|example/app#2222",
+      "ready|example/app#2205",
+      "noreviewers|example/web#330",
+      "waiting|example/web#334",
+      "waiting|example/app#2207",
+      "author|example/app#2217",
+      "author|example/app#2198",
+      "drafts|example/app#2212"
+    ],
+    "ok": false
+  },
+  {
+    "shot": "prs-steady-leave-1440-light",
+    "order": [
       "review|example/app#2215",
       "review|example/app#2210",
       "review|example/web#318",
@@ -40,19 +66,162 @@
       "author|example/app#2217",
       "author|example/app#2198",
       "drafts|example/app#2212"
+    ],
+    "pill": null,
+    "top": "ready|example/app#2207",
+    "held": [
+      "review|example/app#2210",
+      "review|example/web#318",
+      "review|example/app#2215",
+      "returned|example/app#2201",
+      "ready|example/app#2220",
+      "ready|example/app#2221",
+      "ready|example/app#2222",
+      "ready|example/app#2205",
+      "noreviewers|example/web#330",
+      "waiting|example/web#334",
+      "waiting|example/app#2207",
+      "author|example/app#2217",
+      "author|example/app#2198",
+      "drafts|example/app#2212"
+    ],
+    "box": [
+      674,
+      625,
+      1103,
+      65
     ],
     "ok": true
   },
   {
-    "shot": "prs-steady-hold-1440-dark",
-    "landedMs": 1428,
-    "under": [
-      "example/app#2222",
-      "example/app#2222",
-      "example/app#2222",
-      "example/app#2222"
+    "shot": "prs-steady-refused-1440-light",
+    "hint": true,
+    "batchesAfterFastPress": 0,
+    "hintBox": [
+      644,
+      61,
+      545,
+      50
     ],
+    "mergeBox": [
+      1622,
+      635,
+      104,
+      45
+    ],
+    "covers": null,
+    "ok": false
+  },
+  {
+    "shot": "prs-steady-late-1440-light",
+    "hint": false,
+    "batches": 1,
+    "frame": "{\"type\":\"session\",\"message\":{\"type\":\"plugin.rpc.invoke.request\",\"requestId\":\"bd579afb-4ea6-4fd1-b99d-21f139e5bfbc\",\"pluginId\":\"follow-up\",\"method\":\"follow.pr-batch\",\"input\":{\"action\":\"merge\",\"keys\":[\"example/app#2207\"]}}}",
+    "rowBox": [
+      674,
+      625,
+      1103,
+      65
+    ],
+    "ok": true
+  },
+  {
+    "shot": "prs-steady-pill-1440-light",
+    "was": "8 updates",
     "pill": null,
+    "top": "ready|example/app#2207",
+    "changed": true,
+    "box": [
+      674,
+      625,
+      1103,
+      65
+    ],
+    "ok": true
+  },
+  {
+    "shot": "prs-steady-refused-390-light",
+    "moved": true,
+    "hint": true,
+    "batchesAfterFastTap": 0,
+    "hintBox": [
+      131,
+      154,
+      571,
+      80
+    ],
+    "mergeBox": [
+      606,
+      1258,
+      150,
+      104
+    ],
+    "covers": null,
+    "ok": false
+  },
+  {
+    "shot": "prs-steady-late-390-light",
+    "hint": false,
+    "batches": 1,
+    "frame": "{\"type\":\"session\",\"message\":{\"type\":\"plugin.rpc.invoke.request\",\"requestId\":\"2f1f9acc-7353-4629-b5f7-41ffcc8425cb\",\"pluginId\":\"follow-up\",\"method\":\"follow.pr-batch\",\"input\":{\"action\":\"merge\",\"keys\":[\"example/app#2207\"]}}}",
+    "rowBox": [
+      0,
+      1246,
+      788,
+      160
+    ],
+    "ok": true
+  },
+  {
+    "shot": "prs-steady-unconfirmed-1440-light",
+    "line": "Merge not confirmed: Graphite didn't answer in time. The merge may still go through: check the PR before trying again.",
+    "check": 1,
+    "retry": 0,
+    "box": [
+      674,
+      626,
+      1103,
+      106
+    ],
+    "whole": {
+      "cut": true,
+      "advice": true
+    },
+    "ok": false
+  },
+  {
+    "shot": "prs-steady-unconfirmed-390-light",
+    "line": "Merge not confirmed: Graphite didn't answer in time. The merge may still go through: check the PR before trying again.",
+    "check": 1,
+    "retry": 0,
+    "box": [
+      0,
+      788,
+      788,
+      238
+    ],
+    "whole": {
+      "cut": true,
+      "advice": true
+    },
+    "ok": false
+  },
+  {
+    "shot": "prs-steady-hold-1440-dark",
+    "landedMs": 1527,
+    "under": [
+      "example/app#2205",
+      "example/app#2205",
+      "example/app#2205",
+      "example/app#2205"
+    ],
+    "pill": "8 updates",
+    "covers": [
+      "head Title",
+      "head Reviewers"
+    ],
+    "navReady": 5,
+    "cardReady": 4,
     "orderBefore": [
       "review|example/app#2210",
       "review|example/web#318",
@@ -70,6 +239,26 @@
       "drafts|example/app#2212"
     ],
     "orderAfter": [
+      "review|example/app#2210",
+      "review|example/web#318",
+      "review|example/app#2215",
+      "returned|example/app#2201",
+      "ready|example/app#2220",
+      "ready|example/app#2221",
+      "ready|example/app#2222",
+      "ready|example/app#2205",
+      "noreviewers|example/web#330",
+      "waiting|example/web#334",
+      "waiting|example/app#2207",
+      "author|example/app#2217",
+      "author|example/app#2198",
+      "drafts|example/app#2212"
+    ],
+    "ok": false
+  },
+  {
+    "shot": "prs-steady-leave-1440-dark",
+    "order": [
       "review|example/app#2215",
       "review|example/app#2210",
       "review|example/web#318",
@@ -85,6 +274,143 @@
       "author|example/app#2198",
       "drafts|example/app#2212"
     ],
+    "pill": null,
+    "top": "ready|example/app#2207",
+    "held": [
+      "review|example/app#2210",
+      "review|example/web#318",
+      "review|example/app#2215",
+      "returned|example/app#2201",
+      "ready|example/app#2220",
+      "ready|example/app#2221",
+      "ready|example/app#2222",
+      "ready|example/app#2205",
+      "noreviewers|example/web#330",
+      "waiting|example/web#334",
+      "waiting|example/app#2207",
+      "author|example/app#2217",
+      "author|example/app#2198",
+      "drafts|example/app#2212"
+    ],
+    "box": [
+      674,
+      625,
+      1103,
+      65
+    ],
     "ok": true
+  },
+  {
+    "shot": "prs-steady-refused-1440-dark",
+    "hint": true,
+    "batchesAfterFastPress": 0,
+    "hintBox": [
+      644,
+      61,
+      545,
+      50
+    ],
+    "mergeBox": [
+      1622,
+      635,
+      104,
+      45
+    ],
+    "covers": null,
+    "ok": false
+  },
+  {
+    "shot": "prs-steady-late-1440-dark",
+    "hint": false,
+    "batches": 1,
+    "frame": "{\"type\":\"session\",\"message\":{\"type\":\"plugin.rpc.invoke.request\",\"requestId\":\"412330bb-48ea-4b11-a358-09510e977513\",\"pluginId\":\"follow-up\",\"method\":\"follow.pr-batch\",\"input\":{\"action\":\"merge\",\"keys\":[\"example/app#2207\"]}}}",
+    "rowBox": [
+      674,
+      625,
+      1103,
+      65
+    ],
+    "ok": true
+  },
+  {
+    "shot": "prs-steady-pill-1440-dark",
+    "was": "8 updates",
+    "pill": null,
+    "top": "ready|example/app#2207",
+    "changed": true,
+    "box": [
+      674,
+      625,
+      1103,
+      65
+    ],
+    "ok": true
+  },
+  {
+    "shot": "prs-steady-refused-390-dark",
+    "moved": true,
+    "hint": true,
+    "batchesAfterFastTap": 0,
+    "hintBox": [
+      131,
+      154,
+      571,
+      80
+    ],
+    "mergeBox": [
+      606,
+      1258,
+      150,
+      104
+    ],
+    "covers": null,
+    "ok": false
+  },
+  {
+    "shot": "prs-steady-late-390-dark",
+    "hint": false,
+    "batches": 1,
+    "frame": "{\"type\":\"session\",\"message\":{\"type\":\"plugin.rpc.invoke.request\",\"requestId\":\"59e07e61-e1f8-4388-a26e-2a8c3bfa775b\",\"pluginId\":\"follow-up\",\"method\":\"follow.pr-batch\",\"input\":{\"action\":\"merge\",\"keys\":[\"example/app#2207\"]}}}",
+    "rowBox": [
+      0,
+      1246,
+      788,
+      160
+    ],
+    "ok": true
+  },
+  {
+    "shot": "prs-steady-unconfirmed-1440-dark",
+    "line": "Merge not confirmed: Graphite didn't answer in time. The merge may still go through: check the PR before trying again.",
+    "check": 1,
+    "retry": 0,
+    "box": [
+      674,
+      591,
+      1103,
+      106
+    ],
+    "whole": {
+      "cut": true,
+      "advice": true
+    },
+    "ok": false
+  },
+  {
+    "shot": "prs-steady-unconfirmed-390-dark",
+    "line": "Merge not confirmed: Graphite didn't answer in time. The merge may still go through: check the PR before trying again.",
+    "check": 1,
+    "retry": 0,
+    "box": [
+      0,
+      788,
+      788,
+      238
+    ],
+    "whole": {
+      "cut": true,
+      "advice": true
+    },
+    "ok": false
   }
 ]

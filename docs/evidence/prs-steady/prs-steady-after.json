@@ -1,14 +1,17 @@
 [
   {
     "shot": "prs-steady-hold-1440-light",
-    "landedMs": 1427,
+    "landedMs": 1412,
     "under": [
       "example/app#2205",
       "example/app#2205",
       "example/app#2205",
       "example/app#2205"
     ],
-    "pill": "8 updates",
+    "pill": "2 updates",
+    "covers": [],
+    "navReady": 4,
+    "cardReady": 4,
     "orderBefore": [
       "review|example/app#2210",
       "review|example/web#318",
@@ -92,10 +95,10 @@
     "hint": true,
     "batchesAfterFastPress": 0,
     "hintBox": [
-      644,
-      61,
-      545,
-      50
+      1001,
+      1044,
+      475,
+      55
     ],
     "mergeBox": [
       1622,
@@ -103,13 +106,14 @@
       104,
       45
     ],
+    "covers": [],
     "ok": true
   },
   {
     "shot": "prs-steady-late-1440-light",
     "hint": false,
     "batches": 1,
-    "frame": "{\"type\":\"session\",\"message\":{\"type\":\"plugin.rpc.invoke.request\",\"requestId\":\"8de7dc52-b2aa-463f-b77b-a52c70cc2eb6\",\"pluginId\":\"follow-up\",\"method\":\"follow.pr-batch\",\"input\":{\"action\":\"merge\",\"keys\":[\"example/app#2207\"]}}}",
+    "frame": "{\"type\":\"session\",\"message\":{\"type\":\"plugin.rpc.invoke.request\",\"requestId\":\"faa2662d-e425-40be-a457-75c09e48d5ed\",\"pluginId\":\"follow-up\",\"method\":\"follow.pr-batch\",\"input\":{\"action\":\"merge\",\"keys\":[\"example/app#2207\"]}}}",
     "rowBox": [
       674,
       625,
@@ -120,7 +124,7 @@
   },
   {
     "shot": "prs-steady-pill-1440-light",
-    "was": "8 updates",
+    "was": "2 updates",
     "pill": null,
     "top": "ready|example/app#2207",
     "changed": true,
@@ -138,10 +142,10 @@
     "hint": true,
     "batchesAfterFastTap": 0,
     "hintBox": [
-      131,
-      154,
-      571,
-      80
+      86,
+      1542,
+      652,
+      88
     ],
     "mergeBox": [
       606,
@@ -149,13 +153,14 @@
       150,
       104
     ],
+    "covers": [],
     "ok": true
   },
   {
     "shot": "prs-steady-late-390-light",
     "hint": false,
     "batches": 1,
-    "frame": "{\"type\":\"session\",\"message\":{\"type\":\"plugin.rpc.invoke.request\",\"requestId\":\"37017cfb-6cc0-4eb3-81a6-4199783861a3\",\"pluginId\":\"follow-up\",\"method\":\"follow.pr-batch\",\"input\":{\"action\":\"merge\",\"keys\":[\"example/app#2207\"]}}}",
+    "frame": "{\"type\":\"session\",\"message\":{\"type\":\"plugin.rpc.invoke.request\",\"requestId\":\"9a2a5bc2-7e19-44a3-b796-9e6161728d35\",\"pluginId\":\"follow-up\",\"method\":\"follow.pr-batch\",\"input\":{\"action\":\"merge\",\"keys\":[\"example/app#2207\"]}}}",
     "rowBox": [
       0,
       1246,
@@ -171,10 +176,14 @@
     "retry": 0,
     "box": [
       674,
-      591,
+      581,
       1103,
-      106
+      126
     ],
+    "whole": {
+      "cut": false,
+      "advice": true
+    },
     "ok": true
   },
   {
@@ -184,22 +193,29 @@
     "retry": 0,
     "box": [
       0,
+      752,
       788,
-      788,
-      238
+      310
     ],
+    "whole": {
+      "cut": false,
+      "advice": true
+    },
     "ok": true
   },
   {
     "shot": "prs-steady-hold-1440-dark",
-    "landedMs": 1384,
+    "landedMs": 741,
     "under": [
       "example/app#2205",
       "example/app#2205",
       "example/app#2205",
       "example/app#2205"
     ],
-    "pill": "8 updates",
+    "pill": "2 updates",
+    "covers": [],
+    "navReady": 4,
+    "cardReady": 4,
     "orderBefore": [
       "review|example/app#2210",
       "review|example/web#318",
@@ -283,10 +299,10 @@
     "hint": true,
     "batchesAfterFastPress": 0,
     "hintBox": [
-      644,
-      61,
-      545,
-      50
+      1001,
+      1044,
+      475,
+      55
     ],
     "mergeBox": [
       1622,
@@ -294,24 +310,27 @@
       104,
       45
     ],
-    "ok": true
+    "covers": [],
+    "ok": true,
+    "rerun": "the first run timed out reading the fake GitHub (harness load); shot again alone"
   },
   {
     "shot": "prs-steady-late-1440-dark",
     "hint": false,
     "batches": 1,
-    "frame": "{\"type\":\"session\",\"message\":{\"type\":\"plugin.rpc.invoke.request\",\"requestId\":\"0de67f28-6749-42fa-8633-f7f91475c859\",\"pluginId\":\"follow-up\",\"method\":\"follow.pr-batch\",\"input\":{\"action\":\"merge\",\"keys\":[\"example/app#2207\"]}}}",
+    "frame": "{\"type\":\"session\",\"message\":{\"type\":\"plugin.rpc.invoke.request\",\"requestId\":\"b4680de4-fbd0-4657-aa06-e167f8a54047\",\"pluginId\":\"follow-up\",\"method\":\"follow.pr-batch\",\"input\":{\"action\":\"merge\",\"keys\":[\"example/app#2207\"]}}}",
     "rowBox": [
       674,
       625,
       1103,
       65
     ],
-    "ok": true
+    "ok": true,
+    "rerun": "the first run timed out reading the fake GitHub (harness load); shot again alone"
   },
   {
     "shot": "prs-steady-pill-1440-dark",
-    "was": "8 updates",
+    "was": "2 updates",
     "pill": null,
     "top": "ready|example/app#2207",
     "changed": true,
@@ -329,10 +348,10 @@
     "hint": true,
     "batchesAfterFastTap": 0,
     "hintBox": [
-      131,
-      154,
-      571,
-      80
+      86,
+      1542,
+      652,
+      88
     ],
     "mergeBox": [
       606,
@@ -340,13 +359,15 @@
       150,
       104
     ],
-    "ok": true
+    "covers": [],
+    "ok": true,
+    "rerun": "the first run timed out reading the fake GitHub (harness load); shot again alone"
   },
   {
     "shot": "prs-steady-late-390-dark",
     "hint": false,
     "batches": 1,
-    "frame": "{\"type\":\"session\",\"message\":{\"type\":\"plugin.rpc.invoke.request\",\"requestId\":\"89cf11aa-cd07-4e53-9501-ddf514d70a14\",\"pluginId\":\"follow-up\",\"method\":\"follow.pr-batch\",\"input\":{\"action\":\"merge\",\"keys\":[\"example/app#2207\"]}}}",
+    "frame": "{\"type\":\"session\",\"message\":{\"type\":\"plugin.rpc.invoke.request\",\"requestId\":\"74c0b737-1b99-4faa-b373-986937718561\",\"pluginId\":\"follow-up\",\"method\":\"follow.pr-batch\",\"input\":{\"action\":\"merge\",\"keys\":[\"example/app#2207\"]}}}",
     "rowBox": [
       0,
       1246,
@@ -362,10 +383,14 @@
     "retry": 0,
     "box": [
       674,
-      591,
+      581,
       1103,
-      106
+      126
     ],
+    "whole": {
+      "cut": false,
+      "advice": true
+    },
     "ok": true
   },
   {
@@ -375,10 +400,14 @@
     "retry": 0,
     "box": [
       0,
+      752,
       788,
-      788,
-      238
+      310
     ],
+    "whole": {
+      "cut": false,
+      "advice": true
+    },
     "ok": true
   }
 ]

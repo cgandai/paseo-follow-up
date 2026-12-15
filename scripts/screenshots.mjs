@@ -15132,7 +15132,7 @@ async function prsSteadyShots({ shoot, call }) {
     }, { noWide: true });
     const underAll = hold?.strip.slice(1).map(f => f.under) ?? [];
     results.push({ shot: `prs-steady-hold-1440-${theme}`, landedMs: hold?.landed, under: underAll, pill: hold?.s.pill ?? null, covers: hold?.covers ?? null, navReady: hold?.navReady, cardReady: hold?.cardReady, orderBefore: hold?.s0.order, orderAfter: hold?.s.order,
-      ok: !!hold?.landed && underAll.length === 4 && underAll.every(k => k === UNDER) && /^\d+ updates?$/.test(hold.s.pill ?? "") && hold.s.order.join() === hold.s0.order.join() && Array.isArray(hold.covers) && !hold.covers.length && hold.pill === "2 updates" && hold.navReady === hold.cardReady });
+      ok: !!hold?.landed && underAll.length === 4 && underAll.every(k => k === UNDER) && /^\d+ updates?$/.test(hold.s.pill ?? "") && hold.s.order.join() === hold.s0.order.join() && Array.isArray(hold.covers) && !hold.covers.length && hold.s.pill === "2 updates" && hold.navReady === hold.cardReady });
     await mark(shotFile(`prs-steady-hold-1440-${theme}`), [hold?.boxes.pill, hold?.boxes.merge, hold?.boxes.nav]);
     if (hold?.strip.length) await composeStrip(`prs-steady-strip-${before ? "before" : "after"}-1440-${theme}`, DESK, theme, hold.strip,
       `${before ? "main" : "this branch"}: the read lands while the pointer is parked on #2205's Merge; the rows hold and a pill counts what changed`);
