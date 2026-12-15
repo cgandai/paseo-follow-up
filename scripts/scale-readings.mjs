@@ -56,10 +56,15 @@ async function readings(run) {
   return out;
 }
 
-const all = [];
-if (from) all.push(...(await readFile(from, "utf8")).split("\n").filter(Boolean).map(l => JSON.parse(l)));
-else for (const run of await runs()) all.push(...await readings(run));
-all.sort((a, b) => a.at.localeCompare(b.at));
+const read = [];
+if (from) read.push(...(await readFile(from, "utf8")).split("\n").filter(Boolean).map(l => JSON.parse(l)));
+else for (const run of await runs()) read.push(...await readings(run));
+read.sort((a, b) => a.at.localeCompare(b.at));
+// idle-reading-waits-out-a-settle: the idle budget and its drift read in-phase readings only (no settle from
+// SETTLE_CLEAR_MS before the window to its end); a reading that can't say (no settles on its line) counts. The peak
+// doesn't depend on the idle window's phase, so its drift reads every reading.
+const all = read.filter(r => r.inPhase !== false);
+if (all.length < read.length) console.log(`${read.length - all.length} of ${read.length} readings out of phase (a settle in or just before the idle window): left out of the idle numbers`);
 const idle = all.map(r => r.idleMb);
 
 if (DRIFT) {
@@ -80,7 +85,7 @@ if (DRIFT) {
     process.exitCode = 1;
   }
   // peak-follows-main: the judged peak's level, the same way (main stepped 328 → 333 on 2026-12-06 unnoticed).
-  const p = peakDriftVerdict(all.map(r => r.peakMb).filter(x => typeof x === "number"));
+  const p = peakDriftVerdict(read.map(r => r.peakMb).filter(x => typeof x === "number"));
   console.log(`main's last ${p.readings} judged peaks: median ${p.medianMb} MB, CI_PEAK_P50_MB ${p.p50Mb} (${p.shiftMb >= 0 ? "+" : ""}${p.shiftMb}, limit ±${p.limitMb})`);
   if (p.over) {
     console.error(`::error::main's test:scale judged peak moved ${p.shiftMb > 0 ? "up" : "down"} ${Math.abs(p.shiftMb)} MB from the budget's median (peak-follows-main). Find what ${p.shiftMb > 0 ? "grew and fix it" : "shrank"}, or, when it is an intended cost, re-derive CI_PEAK_P50_MB and its fixtures (tests/fixtures/ci-judged-peak.txt, ci-peak-rss.txt) in scripts/scale-budget.mjs.`);
