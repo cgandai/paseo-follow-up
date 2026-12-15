@@ -177,8 +177,6 @@ export function messageSender(raw: string): MessageSender {
   return { kind: "developer", text };
 }
 
-/** True only for the developer's own message. The one test for "You" attribution. */
-export const isDeveloperMessage = (raw: string) => messageSender(raw).kind === "developer";
 
 /**
  * The developer's words in a message, for goals and Summary inputs: their own message, or what the Overseer

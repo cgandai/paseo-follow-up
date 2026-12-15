@@ -65,12 +65,16 @@ export const blocksOn = (s: Pick<Workstream, "group" | "tier">): boolean => s.gr
  */
 export const LINE_KEEPS = 260;
 const CHAR_PX = 5.6;
-export const lineBasis = (text: string): number => Math.min(LINE_KEEPS, Math.ceil(text.length * CHAR_PX));
+/**
+ * Every width estimate here assumes Paseo's default text size; `ratio` is the type scale's (client/type-scale.tsx,
+ * invariant 479), 1 at the default, where each estimate is exactly what it was.
+ */
+export const lineBasis = (text: string, ratio = 1): number => Math.min(Math.round(LINE_KEEPS * ratio), Math.ceil(text.length * CHAR_PX * ratio));
 /**
  * The most a line grows to: its whole text (plus a character of slack), so leftover room goes to the chip rail. Not
  * wider: at 6.5 px a character the line kept blank room the rail's second chip needed (r7, 1440).
  */
-export const lineWidth = (text: string): number => Math.ceil((text.length + 1) * CHAR_PX);
+export const lineWidth = (text: string, ratio = 1): number => Math.ceil((text.length + 1) * CHAR_PX * ratio);
 export type BadgeTone = "warning" | "danger" | "success" | "merged" | "muted";
 export type Badge = { text: string; tone: BadgeTone };
 /**
@@ -314,7 +318,7 @@ export function railHolds(s: Pick<Workstream, "badges" | "pr">): number {
  * so the line is never a stub.
  */
 export const LINE_FLOOR = 160;
-export const lineFloor = (text: string): number => Math.min(LINE_FLOOR, Math.ceil(text.length * CHAR_PX));
+export const lineFloor = (text: string, ratio = 1): number => Math.min(Math.round(LINE_FLOOR * ratio), Math.ceil(text.length * CHAR_PX * ratio));
 /**
  * Below this a squeezed line shows nothing, not a lone separator or "· …": its words wrap onto a hidden second line.
  * About "· " and three characters with the ellipsis at 12 px.
@@ -322,15 +326,15 @@ export const lineFloor = (text: string): number => Math.min(LINE_FLOOR, Math.cei
 export const LINE_SHOWS = 40;
 /** A wide row's title keeps this much (or its own width) when the list is too narrow for everything else. */
 export const TITLE_KEEPS = 80;
-export const titleFloor = (title: string): number => Math.min(TITLE_KEEPS, Math.ceil(title.length * 7));
+export const titleFloor = (title: string, ratio = 1): number => Math.min(Math.round(TITLE_KEEPS * ratio), Math.ceil(title.length * 7 * ratio));
 /**
  * nothing-runs-onto-the-time (invariant 34): what a wide row's line must leave for the rest of its line when the list is
  * narrow, generously estimated (7 px a character at 12-13 px): the title's floor, the word, the running mark, the rail
  * at "+N", Send now, the gaps. The line's floor is LINE_FLOOR only while the row has that much beside it; below, it
  * gives way before the title's floor does, so in a 400 px list the line shortens instead of drawing over the time.
  */
-export function rowReserve(r: { title: string; word: string | null; mark: string | null; rail: boolean; sendNow: boolean; read: boolean; holds?: number }): number {
-  return 10 + titleFloor(r.title) + (r.word ? r.word.length * 7 : 0) + (r.mark ? r.mark.length * 7 + 31 : 0) + (r.rail ? 40 : 0) + (r.holds ?? 0) + (r.sendNow ? 100 : 0) + (r.read ? READ_PX : 0) + 10;
+export function rowReserve(r: { title: string; word: string | null; mark: string | null; rail: boolean; sendNow: boolean; read: boolean; holds?: number }, ratio = 1): number {
+  return 10 + titleFloor(r.title, ratio) + Math.ceil(((r.word ? r.word.length * 7 : 0) + (r.mark ? r.mark.length * 7 + 31 : 0) + (r.rail ? 40 : 0) + (r.sendNow ? 100 : 0) + (r.read ? READ_PX : 0)) * ratio) + (r.holds ?? 0) + 10;
 }
 /**
  * An update's Read pill on a wide row (client/home-list.tsx `ReadPill`): about 59 px drawn, its 8 px margin and the
@@ -339,8 +343,8 @@ export function rowReserve(r: { title: string; word: string | null; mark: string
  */
 export const READ_PX = 80;
 /** What a wide row's title leaves for the rest of its line (`titleMaxCss`): the word, the line's floor, the mark, "+N", Send now, Read, the gaps. */
-export function titleRoom(r: { word: string | null; line: string; mark: string | null; rail: boolean; sendNow: boolean; read: boolean; holds?: number }): number {
-  return 10 + (r.word ? r.word.length * 7 + 10 : 0) + lineFloor(r.line) + (r.mark ? r.mark.length * 7 + 31 : 0) + (r.rail ? 40 : 0) + (r.holds ?? 0) + (r.sendNow ? 100 : 0) + (r.read ? READ_PX : 0);
+export function titleRoom(r: { word: string | null; line: string; mark: string | null; rail: boolean; sendNow: boolean; read: boolean; holds?: number }, ratio = 1): number {
+  return 10 + Math.ceil(((r.word ? r.word.length * 7 + 10 : 0) + (r.mark ? r.mark.length * 7 + 31 : 0) + (r.rail ? 40 : 0) + (r.sendNow ? 100 : 0) + (r.read ? READ_PX : 0)) * ratio) + lineFloor(r.line, ratio) + (r.holds ?? 0);
 }
 /**
  * A wide row's running mark ("· ◌ 2 running") keeps its whole width while the row has `reserve` (the title's floor,
@@ -354,13 +358,13 @@ export function titleRoom(r: { word: string | null; line: string; mark: string |
  * a pixel to its line ("acme-split-shipme…" at 1440), and a min-width from an estimate padded short titles with blank
  * room (2026-12-04); a max-width does neither: a title that fits is drawn at its own width.
  */
-export const titleMaxCss = (title: string, others: number): string => `max(${titleFloor(title)}px, min(55%, 100% - ${others}px))`;
+export const titleMaxCss = (title: string, others: number, ratio = 1): string => `max(${titleFloor(title, ratio)}px, min(55%, 100% - ${others}px))`;
 export const markFloorCss = (text: string, size: number, reserve: number): string => {
   const whole = 8 + 4 + size + 4 + Math.ceil(size * 0.62) * text.length + 4, spinner = 8 + 4 + size;
   return `min(${whole}px, max(${spinner}px, 100% - ${reserve}px))`;
 };
 /** The line's min-width as CSS: LINE_FLOOR (or its own width) while the row has `reserve` beside it, less below. */
-export const lineFloorCss = (text: string, reserve: number): string => `min(${lineFloor(text)}px, max(0px, 100% - ${reserve}px))`;
+export const lineFloorCss = (text: string, reserve: number, ratio = 1): string => `min(${lineFloor(text, ratio)}px, max(0px, 100% - ${reserve}px))`;
 /**
  * Which chips the rail can't show whole, from their laid-out boxes in a rail `width` wide that wraps onto hidden lines:
  * a chip on a later line, or one sticking out of the first (a lone chip wider than the rail). They are not drawn, and

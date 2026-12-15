@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tempDir, trackPersistence } from "./support/store-temp-dir";
 import { checkedApi } from "./support/checked-graphql";
-import { buildInbox, drawnSections, inboxForAgent, searchInbox, type InboxPr, type PrInboxView, type PrSections } from "../shared/pr-inbox";
+import { buildInbox, drawnSections, inboxForAgent, searchInbox, type PrInboxView, type PrSections } from "../shared/pr-inbox";
 import { sectionMenu } from "../shared/pr-sections";
 import { PRS_KEYS, prsKey, prsKeysSheet } from "../shared/prs-keys";
 import { HOME_KEYS } from "../shared/home-keys";
@@ -15,25 +15,10 @@ import { PASEO_BOUND } from "../shared/search-key";
 import { normalizeCombos } from "../shared/paseo-keys";
 import { RPC_TOOLS } from "../server/agent-parity";
 import { PrInbox, type PrInboxDeps } from "../server/pr-inbox";
+import { NOW, pr } from "./support/inbox-pr";
 
-const NOW = Date.parse("2026-03-10T12:00:00Z");
-const H = 3_600_000;
 const ME = ["kai-dev"];
 const rin = { login: "rin-q", name: "Rin Quill" };
-
-function pr(o: Partial<InboxPr> & { number: number }): InboxPr {
-  const repo = o.repo ?? "example/app";
-  return {
-    repo, title: `Change ${o.number}`, url: `https://github.com/${repo}/pull/${o.number}`,
-    author: { login: "kai-dev", name: "Kai Doe" }, state: "OPEN", draft: false,
-    baseRef: "main", headRef: `branch-${o.number}`, headSha: `sha${o.number}`,
-    pushedAt: NOW - 5 * H, updatedAt: NOW - 3 * H, additions: 10, deletions: 2, files: 1,
-    threads: { resolved: 0, total: 0, fromOthers: false }, reviewers: [], requested: null, yourReview: null,
-    decision: "required", checks: { state: "passed", passed: 3, failed: 0, running: 0, failedNames: [] },
-    mergeable: "clean", canMerge: true, autoMerge: false, inQueue: false,
-    ...o,
-  };
-}
 
 // #5101 ready to merge; #5102 asks the developer's review; #5103 waits on Rin and is connected to the workspace "Ledger
 // cleanup"; #5104 lives in another repository. Billing (label:billing) holds #5101.

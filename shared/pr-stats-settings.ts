@@ -17,7 +17,6 @@ export const statsRepoName = z.string().trim().pipe(githubRepoSchema());
 const login = z.string().trim().min(1).max(100).regex(/^[\w.[\]-]+$/, "A GitHub login");
 /** An ignore pattern: a login, `*` matching anything (`renovate*`). */
 const pattern = z.string().trim().min(1).max(100).regex(/^[\w.[\]*-]+$/, "A login, with * as a wildcard");
-export const STATS_WINDOW_DAYS = [30, 90, 180] as const;
 export const statsTeamSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("everyone") }),
   z.object({ kind: z.literal("people"), logins: z.array(login).min(1).max(STATS_TEAM_MAX) }),

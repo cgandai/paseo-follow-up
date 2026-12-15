@@ -3,7 +3,7 @@ import { z } from "zod";
 import { briefAsks, briefSchema, cardHoldsRow, BRIEF_KINDS, BRIEF_SOURCES, BRIEF_STATES, reviewersBriefPr, reviewersBriefWithdrawn } from "./brief";
 export { reviewersBriefPr, reviewersBriefWithdrawn };
 import { agentMergesKey, developerMerges } from "./pr-workflow";
-import { numberOfKey, parsePrKey, refOf, prRef, KEY_PREFIX_SOURCE } from "./forge";
+import { parsePrKey, refOf, prRef, KEY_PREFIX_SOURCE } from "./forge";
 
 /**
  * The "Needs you" inbox: one flag per root agent that only the developer clears, by signing it off or
@@ -79,7 +79,6 @@ export const outboxSchema = z.object({
   answerId: z.string(), agentId: z.string(), briefId: z.string(), messageId: z.string(), text: z.string(), at: isoSchema,
   attempts: z.number().int().default(0), state: z.enum(["sending", "failed"]).default("sending"), error: z.string().nullable().default(null),
 });
-export type OutboxEntry = z.infer<typeof outboxSchema>;
 /** The newest flagged briefs' origins kept (InboxState.briefOrigins). */
 export const BRIEF_ORIGINS_MAX = 500;
 export const briefOriginSchema = z.object({ at: isoSchema, origin: z.enum(["tool", "structured", "extraction", "fallback"]) });

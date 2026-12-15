@@ -2,7 +2,9 @@
 // Usage: node scripts/screenshots.mjs [--out <dir>] [--only home,panel,...] [--scheme dark|light] [--scale <n>]
 //                                     [--whats-new-changelog <CHANGELOG.md>] [--whats-new-all] [--notes-review]
 //                                     [--whats-new-review] [--keep]
-//                                     [--as-version <X.Y.Z>]
+//                                     [--as-version <X.Y.Z>] [--ui-size <px>]
+// `--ui-size` sets Paseo's Settings > Appearance > Interface size (0.21+, `theme.fontSize`; invariant 479) before the
+// app loads, so a shot shows Follow-up at a larger or smaller size. Without it Paseo draws its platform default.
 // `--as-version` installs the packed plugin under that version, so Home and the panel read "vX.Y.Z" (stable notes
 // and README images never show an rc). The notes shots set their own scale: notes-home 2x, notes-panel 3x.
 //
@@ -2926,9 +2928,12 @@ async function until(label, check, { tries = 120, every = 250 } = {}) {
 }
 
 // ---------- shooting ----------
-const INIT = ({ seen }) => {
+const UI_SIZE = arg("--ui-size") ? Number(arg("--ui-size")) : null;
+if (UI_SIZE !== null && !(UI_SIZE >= 10 && UI_SIZE <= 21)) fail("--ui-size takes Paseo's Interface size, 10 to 21");
+const INIT = ({ seen, uiSize }) => {
   try {
     localStorage.setItem("@paseo:onboarding", JSON.stringify({ completedAt: "2026-03-04T09:00:00.000Z" }));
+    if (uiSize) { let s = {}; try { s = JSON.parse(localStorage.getItem("@paseo:app-settings") ?? "{}") ?? {}; } catch {} localStorage.setItem("@paseo:app-settings", JSON.stringify({ ...s, uiBaseFontSize: uiSize })); }
     if (seen) localStorage.setItem("follow-up.whats-new.seen", seen);
     // Paseo 0.19 asks "Allow plugin in this app?" before any plugin runs; the harness trusts it (older Paseo ignores it).
     localStorage.setItem("@paseo:plugin-execution-approval-bypass", "true");
@@ -3002,7 +3007,7 @@ function makeShooter({ browser, port, out, scheme: forced, optimiser, results, c
     // `mobile`: Chromium as a phone browser, where text-size-adjust (search-wrap's large font) takes effect.
     const context = await browser.newContext({ viewport: DESKTOP, colorScheme, deviceScaleFactor: scale ?? (viewport.width < 768 ? 2 : desktopScale), reducedMotion: "reduce", timezoneId: "UTC", locale: "en-US", ...(mobile ? { isMobile: true, hasTouch: true } : {}) });
     try {
-      await context.addInitScript(INIT, { seen });
+      await context.addInitScript(INIT, { seen, uiSize: UI_SIZE });
       if (init) await context.addInitScript(init);
       // A stand-in for one daemon reply or descriptor (the archive review), every other frame passed through as is.
       if (ws) await context.routeWebSocket(/.*/, ws);
@@ -3115,7 +3120,7 @@ async function checkFeeds({ seeded, call, cli, home }) {
   const rows = [];
   const fail = [];
   const context = await browser.newContext({ viewport: DESKTOP, colorScheme: "dark", reducedMotion: "reduce", timezoneId: "UTC", locale: "en-US" });
-  await context.addInitScript(INIT, { seen: null });
+  await context.addInitScript(INIT, { seen: null, uiSize: UI_SIZE });
   const open = async (label, drive) => {
     const page = await context.newPage();
     page.setDefaultTimeout(30_000);
@@ -12099,7 +12104,7 @@ async function switchesMeasure({ call, home, data, record, writeDispatch, setFea
   const results = {};
   const context = await browser.newContext({ viewport: DESKTOP, reducedMotion: "reduce", timezoneId: "UTC", locale: "en-US" });
   try {
-    await context.addInitScript(INIT, { seen: null });
+    await context.addInitScript(INIT, { seen: null, uiSize: UI_SIZE });
     const page = await context.newPage();
     await page.goto(ORIGIN);
     await page.getByText("Follow-up", { exact: true }).first().waitFor();

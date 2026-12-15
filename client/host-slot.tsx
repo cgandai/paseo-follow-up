@@ -50,7 +50,6 @@ export function requestExpired(r: { owner: number | null; shownAt: number | null
   return r.shownAt !== null ? now - r.shownAt >= LEFT_BEHIND_MS : now - r.openedAt >= NEVER_SHOWN_MS;
 }
 
-export type HostSlot<R extends object> = ReturnType<typeof createHostSlot<R>>;
 
 /** `now`: the clock (tests pin it, a-pinned-clock-reaches-every-instance). */
 export function createHostSlot<R extends object>(opts: { now?: () => number } = {}) {
