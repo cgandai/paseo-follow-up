@@ -32,7 +32,6 @@ const workflowSettings = {
 export const workflowSchema = z.object({ id: z.string().regex(WORKFLOW_ID), name: z.string().trim().min(1).max(40), ...workflowSettings });
 export type Workflow = z.infer<typeof workflowSchema>;
 export type WorkflowSettings = Omit<Workflow, "id" | "name">;
-export const WORKFLOW_FIELDS = ["ship", "mergeMethod", "review", "reviewComments", "reviewFix"] as const satisfies readonly (keyof WorkflowSettings)[];
 /** Which workflow new repositories get: those under the developer's GitHub logins (`own`), and every other. */
 export const workflowRuleSchema = z.object({ own: z.string(), other: z.string() });
 export type WorkflowRule = z.infer<typeof workflowRuleSchema>;
@@ -379,14 +378,6 @@ export function reposShippingSummary(rows: readonly RepoWorkflowView[]): string 
   const lab = rows.filter(r => forgeOf(r.repo) === "gitlab").length;
   const gh = rows.filter(r => r.effective === "github" && forgeOf(r.repo) !== "gitlab").length, gt = rows.length - gh - lab, picked = rows.filter(r => r.workflowFrom === "repo").length;
   return [gh ? `${gh} GitHub` : "", gt ? `${gt} Graphite` : "", lab ? `${lab} GitLab` : "", picked ? `${picked} picked here` : ""].filter(Boolean).join(" · ") || "None yet";
-}
-/** Settings' line for the default shipping tool: "Auto · GitHub in 5 repositories, Graphite in 3". */
-export function shippingSummary(view: Pick<PrWorkflowView, "default" | "repos">): string {
-  const counts = (["github", "graphite"] as const).map(w => [w, view.repos.filter(r => r.effective === w).length] as const).filter(([, n]) => n > 0);
-  const lead = PR_WORKFLOW_LABELS[view.default].label;
-  if (!counts.length) return lead;
-  if (counts.length === 1) return `${lead} · ${workflowName(counts[0][0])} everywhere`;
-  return `${lead} · ${counts.map(([w, n]) => `${workflowName(w)} in ${n}`).join(", ")}`;
 }
 /**
  * What setup's per-repository select writes: the shipping tool for that repository. "Auto" while the default is Auto

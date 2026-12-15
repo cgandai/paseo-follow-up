@@ -121,8 +121,7 @@ test("opening-reads-the-workspace-once: the check the open view asks for sends i
   let s = one(at(0));
   const feed = new WorkspacesFeed(new ListCache(), async () => s, () => null, () => now);
   const got: { workspaces: unknown[]; reads: Record<string, [string]> }[] = [];
-  const c = new AbortController();
-  feed.serve(undefined, async e => { got.push(e as never); }, c.signal);
+  const stop = feed.serve(undefined, async e => { got.push(e as never); });
   await wait(10);
   // A background probe moves the stamp: held for the window (invariant 140).
   now = clock + 15_000; s = one(at(15_000)); await feed.changed();
@@ -135,5 +134,5 @@ test("opening-reads-the-workspace-once: the check the open view asks for sends i
   // The window holds again after it.
   now = clock + 35_000; s = one(at(35_000)); await feed.changed();
   assert.equal(got.length, 2);
-  c.abort();
+  stop();
 });

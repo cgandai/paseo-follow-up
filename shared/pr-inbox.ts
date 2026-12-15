@@ -7,6 +7,7 @@
  * Input is the search result of every GitHub account, already flattened into `InboxPr`s (server/pr-inbox.ts).
  * Nothing here reads GitHub.
  */
+import { RERUN_DONE, RERUN_RUNNING, RERUN_SHORT, rerunBlock } from "./rerun-checks";
 import { z } from "zod";
 import { PAGE } from "./paged";
 import { changeNoun, forgeOf, prKeyOf, numberOfKey, type ChangeNoun, type Forge, refOf, prRef } from "./forge";
@@ -70,6 +71,11 @@ export const inboxPrSchema = z.object({
    * PR. Send fix sends that message to the workspace's main agent, as Send now does.
    */
   repair: z.object({ tasks: z.number().int().positive() }).optional(),
+  /**
+   * A tracked PR's failing optional checks (not required to merge) and which the developer already added to its repairs
+   * (invariant 222): the pane draws Add to repairs beside each, the same follow.control the workspace sheet sends.
+   */
+  optionalChecks: z.object({ failed: z.array(z.string().max(200)), added: z.array(z.string().max(200)) }).optional(),
   labels: z.array(z.string()).optional(),
   assignees: z.array(z.string()).optional(),
 });
@@ -97,14 +103,14 @@ export const RECENT_MS = 24 * 3600_000;
 /** At most this many custom sections: each is one more alias in the same search request. */
 export const CUSTOM_MAX = 6;
 
-export type Action = "approve" | "open" | "merge" | "add_reviewers" | "auto_merge" | "ready" | "send_fix";
+export type Action = "approve" | "open" | "merge" | "add_reviewers" | "auto_merge" | "ready" | "send_fix" | "rerun_checks";
 /**
  * pr_batch's actions; `draft`, `auto_merge_off` and `remove_reviewers` are also the Undo of Ready for review, Auto-merge
  * and Add reviewers, and `unapprove` (GitLab only, invariant 409) the Undo of Approve on GitLab (shared/pr-undo.ts).
  */
 /** PRs one pr_batch call takes: a screen of selected rows, never every PR the developer is on (the bar sends what is selected). */
 export const BATCH_KEYS_MAX = 100;
-export const BATCH_ACTIONS = ["merge", "approve", "auto_merge", "ready", "add_reviewers", "draft", "auto_merge_off", "remove_reviewers", "send_fix", "unapprove"] as const;
+export const BATCH_ACTIONS = ["merge", "approve", "auto_merge", "ready", "add_reviewers", "draft", "auto_merge_off", "remove_reviewers", "send_fix", "unapprove", "rerun_checks"] as const;
 export type BatchKind = typeof BATCH_ACTIONS[number];
 export type Tone = "danger" | "warning" | "approved" | "merged" | "muted";
 export const SORT_KEYS = ["updated", "waiting", "title", "changes"] as const;
@@ -242,7 +248,8 @@ export const threadPlanSchema = z.object({
 export type ThreadPlan = z.infer<typeof threadPlanSchema>;
 
 /** What an action on a row is doing or did (drawn on the row; rows keep their place: keepInPlace). */
-export type Outcome = { action: Action; phase: "running" | "done" | "failed"; reason?: string };
+/** `unconfirmed`: a failed phase whose write may have gone through (the forge never answered): no Retry, a Check instead. */
+export type Outcome = { action: Action; phase: "running" | "done" | "failed"; reason?: string; unconfirmed?: boolean };
 
 /** The row's and the pane's button once review comments are written (invariant 385): "Submit review · 2". */
 export const submitLabel = (n: number) => `Submit review · ${n}`;
@@ -268,7 +275,7 @@ export const LISTED_FORGES: readonly Forge[] = ["github", "gitlab"];
  */
 export const FORGE_ACTIONS: Record<Forge, readonly BatchKind[]> = {
   github: BATCH_ACTIONS.filter(a => a !== "unapprove"),
-  gitlab: ["merge", "approve", "unapprove", "auto_merge", "auto_merge_off", "add_reviewers", "remove_reviewers", "send_fix"],
+  gitlab: ["merge", "approve", "unapprove", "auto_merge", "auto_merge_off", "add_reviewers", "remove_reviewers", "send_fix", "rerun_checks"],
 };
 /** Whether the page can take this action on a change in `repo`. */
 export const forgeActs = (repo: string, action: BatchKind) => FORGE_ACTIONS[forgeOf(repo)].includes(action);
@@ -752,11 +759,12 @@ export function rowLabel(r: Row, now: number): string {
 
 // ---------- outcomes ----------
 
-const RUNNING: Record<Action, string> = { approve: "Approving…", open: "Opening…", merge: "Merging…", add_reviewers: "Adding…", auto_merge: "Turning on…", ready: "Marking ready…", send_fix: "Sending…" };
+const RUNNING: Record<Action, string> = { approve: "Approving…", open: "Opening…", merge: "Merging…", add_reviewers: "Adding…", auto_merge: "Turning on…", ready: "Marking ready…", send_fix: "Sending…", rerun_checks: RERUN_RUNNING };
 const DONE: Record<Action, { text: string; tone: Tone }> = {
   approve: { text: "Approved", tone: "approved" }, open: { text: "Opened", tone: "muted" }, merge: { text: "Merged", tone: "merged" },
   add_reviewers: { text: "Reviewers asked", tone: "muted" }, auto_merge: { text: "Auto-merge on", tone: "muted" }, ready: { text: "Ready for review", tone: "muted" },
   send_fix: { text: "Fix sent to its agent", tone: "muted" },
+  rerun_checks: { text: RERUN_DONE, tone: "muted" },
 };
 /** The row's word while an action runs or after it ran: it replaces the section's word in place. */
 export function outcomeWord(o: Outcome): { text: string; tone: Tone; running: boolean } {
@@ -765,7 +773,7 @@ export function outcomeWord(o: Outcome): { text: string; tone: Tone; running: bo
   return { ...DONE[o.action], running: false };
 }
 /** What the row's own action is called on its button (the section's primary words). */
-const ACTION_LABEL: Record<Action, string> = { approve: "Approve", open: "Open", merge: "Merge", add_reviewers: "Add reviewers", auto_merge: "Auto-merge", ready: "Ready for review", send_fix: "Send fix" };
+const ACTION_LABEL: Record<Action, string> = { approve: "Approve", open: "Open", merge: "Merge", add_reviewers: "Add reviewers", auto_merge: "Auto-merge", ready: "Ready for review", send_fix: "Send fix", rerun_checks: RERUN_SHORT };
 /**
  * The row's action cell while an action runs or after it ran. The row's word already says what is happening
  * (`outcomeWord`), so the cell never says it again: running, the button keeps its own name and spins; done, the cell
@@ -789,7 +797,7 @@ export const NOBODY_TO_ASK = "nobody to suggest: pick reviewers";
 const bareLogin = (login: string) => login.replace(/^@/, "").toLowerCase();
 /** What a refusal says Follow-up can't do on a forge yet (`FORGE_ACTIONS`), as "…where Follow-up can't <verb> yet". */
 const UNBUILT_VERB: Record<BatchKind, string> = { merge: "merge", approve: "approve", auto_merge: "turn on auto-merge", auto_merge_off: "turn off auto-merge",
-  ready: "mark it ready", draft: "mark it as a draft", add_reviewers: "ask reviewers", remove_reviewers: "take back a review request", send_fix: "send a fix", unapprove: "take an approval back" };
+  ready: "mark it ready", draft: "mark it as a draft", add_reviewers: "ask reviewers", remove_reviewers: "take back a review request", send_fix: "send a fix", unapprove: "take an approval back", rerun_checks: "rerun checks" };
 export function refuseWhy(action: BatchKind, r: Row, picked?: readonly string[]): string | null {
   const p = r.pr;
   if (p.state !== "OPEN") return "already merged";
@@ -830,6 +838,9 @@ export function refuseWhy(action: BatchKind, r: Row, picked?: readonly string[])
       if (!r.mine) return theirs;
       if (!p.workspace) return "not in a workspace";
       return p.repair ? null : "no fix queued";
+    case "rerun_checks":
+      // One rule for every surface (invariant 476): anyone's PR, given write access to its repository.
+      return rerunBlock({ repo: p.repo, state: p.state, failed: p.checks.failed, head: p.headSha, canWrite: p.canMerge });
     case "remove_reviewers":
       if (!r.mine) return theirs;
       return p.reviewers.some(x => x.state === "waiting") ? null : "no review requests";
@@ -868,11 +879,11 @@ export function batchPlan(action: BatchKind, keys: readonly string[], inbox: Pic
 /** The No reviewers yet card's own button (invariant 395): every row on it that has someone to ask, in the card's order. */
 export const sectionAsks = (section: Pick<Section, "rows">) => section.rows.filter(r => r.preset && refuseWhy("add_reviewers", r) === null).map(r => r.key);
 
-export type BatchAction = { action: "merge" | "approve" | "auto_merge" | "add_reviewers" | "send_fix"; label: string; keys: string[]; refused: Refusal[]; first: string[] };
-const BAR_LABEL = { merge: "Merge", approve: "Approve", auto_merge: "Auto-merge", add_reviewers: "Add reviewers", send_fix: "Send fix" } as const;
+export type BatchAction = { action: "merge" | "approve" | "auto_merge" | "add_reviewers" | "send_fix" | "rerun_checks"; label: string; keys: string[]; refused: Refusal[]; first: string[] };
+const BAR_LABEL = { merge: "Merge", approve: "Approve", auto_merge: "Auto-merge", add_reviewers: "Add reviewers", send_fix: "Send fix", rerun_checks: "Rerun checks" } as const;
 /** The batch bar's buttons for a selection: each counts the PRs it applies to (a merge's parents included). */
 export function batchOf(selected: readonly string[], inbox: Pick<Inbox, "rows" | "stacks">): BatchAction[] {
-  return (["merge", "approve", "auto_merge", "add_reviewers", "send_fix"] as const).map(action => {
+  return (["merge", "approve", "auto_merge", "add_reviewers", "send_fix", "rerun_checks"] as const).map(action => {
     const plan = batchPlan(action, selected, inbox);
     const keys = plan.runs.map(r => r.key).filter(k => !plan.first.includes(k));
     return { action, label: `${BAR_LABEL[action]} ${plan.runs.length}`, keys, refused: plan.refused, first: plan.first };
@@ -928,6 +939,31 @@ export function narrowWord(row: Pick<Row, "word" | "parent">, running: boolean):
   if (!w.text) return null;
   if (running || w.tone !== "muted") return w;
   return row.parent && w.text.includes(refOf(row.parent.repo, row.parent.number)) ? w : null;
+}
+
+/** A stack rail's rows, head first: a PR, or one row standing for a run of merged PRs (invariant 488). */
+export type RailItem = { kind: "pr"; pr: InboxPr } | { kind: "merged"; count: number; expanded: boolean };
+
+/** Merged PRs fold from this many in a row; one alone keeps its own row, as tall as the fold would be. */
+export const RAIL_FOLD_MIN = 2;
+
+/**
+ * The rail's rows (invariant 488, `a-stack-folds-its-merged-prs`), head at the top: each run of at least
+ * `RAIL_FOLD_MIN` merged PRs is one "N merged" row where the run sits, open PRs and the trunk as they are. The PR on
+ * screen is never folded away: it splits its run. `expanded` draws every PR, with the run's row on top to fold it again.
+ */
+export function railItems(prs: readonly InboxPr[], current: string, expanded: boolean): RailItem[] {
+  const out: RailItem[] = []; const top = [...prs].reverse();
+  for (let i = 0; i < top.length;) {
+    const run: InboxPr[] = [];
+    while (i + run.length < top.length && top[i + run.length]!.state === "MERGED" && prKey(top[i + run.length]!) !== current) run.push(top[i + run.length]!);
+    if (run.length >= RAIL_FOLD_MIN) {
+      out.push({ kind: "merged", count: run.length, expanded });
+      if (expanded) for (const pr of run) out.push({ kind: "pr", pr });
+      i += run.length;
+    } else { out.push({ kind: "pr", pr: top[i]! }); i++; }
+  }
+  return out;
 }
 
 export function railPill(p: InboxPr, parent: InboxPr | null): { text: string; tone: Tone } {

@@ -38,6 +38,9 @@ still controls focus. `tests/move-testids.test.ts` pins the strings, every rende
 ## Design rules
 
 - Use native React Native controls and host theme tokens (`client/theme.ts`).
+- Write font sizes as plain numbers, tuned at Paseo's default size, and draw text through `Text` and `Field`
+  (`client/text.tsx`, `client/field.tsx`): they follow Paseo's Settings → Appearance → Interface size on 0.21+
+  (`client/type-scale.tsx`, invariant 479). Text drawn outside React Native (a DOM node) takes `useScaledSize`.
 - Use the type scale in `client/kit.tsx`.
 - A kit `Button` never cuts a word (`a-button-never-cuts-a-word`): in a narrow column it drops its key hint, then
   draws its `shortTitle`, then its icon alone (name on hover and in its accessible label). Give a long label a
@@ -513,7 +516,7 @@ The Chat section's body (`StepsBody`, `client/agent-card.tsx`; invariant 172 `a-
   keeps its agent rows (`useChatBeside`, `client/composers.ts`: Paseo's focused composer is that agent's; the panel
   draws no reply box anyway). Another agent's Chat still shows.
 - **Not Paseo's `<AgentChat>`.** Paseo 0.20 lets a plugin embed an agent's conversation as its tab shows it. Measured
-  against this body on 2026-12-07 (`scripts/perf-chat-embed.mjs`, invented chats, 5 runs, Paseo 0.20.0), it lost on
+  against this body on 2026-12-07 (invented chats, 5 runs, Paseo 0.20.0), it lost on
   both counts that matter. Opening it streams the agent's whole stored history (it asks for a 40-item page; the daemon
   sends every item: about 1 MB for 2,000 items, 5.2 MB for 10,000, against this body's 43 KB). The newest message
   shows in 1.4 s at 2,000 items and 14 s at 10,000 on desktop, against 0.15 s here; on a phone at 4x CPU, 4 s, and at
@@ -702,7 +705,9 @@ older than its list copy, and `useWorkspace` reads again when the list copy chan
 
 Paseo stops and starts a plugin's client on a plugin reload and, on Paseo 0.19.0 to 0.20.2's web app, on every popstate
 navigation (browser Back, Workspace Switcher's fallback when a workspace's row isn't drawn in Paseo's sidebar). Paseo
-0.20.3 keeps plugin clients running through a popstate (getpaseo/paseo#11916, #12521); the reload path is unchanged. The new
+0.20.3 keeps plugin clients running through a popstate (getpaseo/paseo#11916, #12521), and Paseo 0.21.0 through a
+connection failover or swap (relay to direct, a reconnect), since a client lives as long as its host id
+(getpaseo/paseo#12827); older hosts restart the client there too. The reload path is unchanged. The new
 client's stores start before any feed answers, so each draws what the last client kept (invariant 213,
 `a-client-restart-never-blanks-follow-up`): the tracked list (`workspaces`), Needs you (`inbox`, without its etag),
 Home's feed values (`home`), the Display document (`display`, which the header button and pill wait on) and Paseo's

@@ -160,6 +160,7 @@ test("scale budget: the realistic idle budget is computed from its named terms, 
   const rate = (readings: number[], step: number) => b.stepFailRate(readings, step, 1, b.REALISTIC_IDLE_BUDGET_MB);
   assert.equal(rate(xs, 0), 0, "every reading it came from passes");
   // scale-retain.cjs's 20 MB (half V8 heap, half native) is the synthetic regression the gate must catch.
+  // 0.75 again since the window waits out a settle (idle-reading-waits-out-a-settle; #800 had relaxed it to 0.70).
   assert.ok(rate(xs, 20) >= 0.75, `a +20 MB step fails most runs: ${rate(xs, 20).toFixed(2)}`);
   // Per runner image (idle-is-judged-per-runner-image), the per-run budget is one number for every image. 2026-12-10:
   // +25 MB fails 89 % of runs on the known image and 88 % on the others, not "nearly every run"; the lower image has
@@ -270,8 +271,11 @@ test("scale budget: idle drift is judged per runner image, so which image main d
   const step = (rs: typeof rows, mb: number) => rs.map(r => ({ ...r, idleMb: r.idleMb + mb }));
   const limit = b.imageDriftLimitMb(b.CI_IDLE_IMAGES[known].robustSdMb);
   assert.ok(limit < b.DRIFT_LIMIT_MB, `the known image's limit (${limit}) is tighter than the pooled one (${b.DRIFT_LIMIT_MB})`);
-  assert.deepEqual(over([...rows, ...step(knownRows.slice(-b.DRIFT_WINDOW), 6)]), [known], "+6 MB on the known image");
-  assert.deepEqual(over([...rows, ...step(knownRows.slice(-b.DRIFT_WINDOW), -6)]), [known], "-6 MB on the known image");
+  // The step is planted 6 MB from the image's own median, not on top of the fixture's last window, which reads +2.5
+  // or under by itself (2026-12-15): ±6 means the same both ways.
+  const win = knownRows.slice(-b.DRIFT_WINDOW); const off = median(win.map(r => r.idleMb)) - b.CI_IDLE_IMAGES[known].p50Mb;
+  assert.deepEqual(over([...rows, ...step(win, 6 - off)]), [known], "+6 MB on the known image");
+  assert.deepEqual(over([...rows, ...step(win, -6 - off)]), [known], "-6 MB on the known image");
   // A step on every image trips the pooled window too.
   assert.ok(over([...rows, ...step(rows.slice(-2 * b.DRIFT_WINDOW), 12)]).includes("pooled"), "+12 MB on every image");
   assert.ok(over([...rows, ...step(rows.slice(-2 * b.DRIFT_WINDOW), -12)]).includes("pooled"), "-12 MB on every image");
@@ -559,7 +563,7 @@ test("scale budget: the gates' budgets are repo constants, never read from CI at
   const b = await import("../scripts/scale-budget.mjs");
   assert.equal(b.REALISTIC_PEAK_BUDGET_MB, 348);
   assert.equal(b.REALISTIC_CPU_BUDGET_PCT, 3.44);
-  assert.equal(b.REALISTIC_IDLE_BUDGET_MB, 248.8);
+  assert.equal(b.REALISTIC_IDLE_BUDGET_MB, 254.3);
   assert.equal(b.peakBudgetMb("realistic"), 348); assert.equal(b.cpuBudgetPct("realistic"), 3.44);
   const src = await readFile("scripts/scale-budget.mjs", "utf8");
   assert.doesNotMatch(src, /^\s*import\b|\bimport\(|\brequire\(|readFile|execFile|fetch\(/m, "scale-budget.mjs is pure: no imports, no reads, no network");
@@ -622,4 +626,63 @@ test("scale drift: the job log names each reading's runner image, and a red idle
   const step = await run(i => ({ idleMb: level + (i < 20 ? 0 : 6) + (i % 3) - 1, image: known }));
   assert.equal(step.status, 1, "the job fails");
   assert.match(step.stderr, new RegExp(`::error::main's test:scale idle level on runner image ${known} moved up \\d+ MB`));
+});
+
+/**
+ * idle-reading-waits-out-a-settle (2026-12-15): a settle in or within SETTLE_CLEAR_MS before the idle window pulled
+ * a fifth of CI's readings 4-20 MB low, and that noise forced #800's pins down. The window waits out a settle; the budget
+ * reads in-phase readings only.
+ */
+test("idle phase: a settle inside the window or SETTLE_CLEAR_MS before it puts the reading out of phase", async () => {
+  const { idleInPhase, SETTLE_CLEAR_MS } = await import("../scripts/scale-budget.mjs");
+  const clear = SETTLE_CLEAR_MS / 1000;
+  assert.equal(idleInPhase([], 90), true, "no settle");
+  assert.equal(idleInPhase([{ s: -clear - 1, dropMb: 41 }], 90), true, "long enough before");
+  assert.equal(idleInPhase([{ s: -clear + 10, dropMb: 44 }], 90), false, "RSS still climbing back");
+  assert.equal(idleInPhase([{ s: -clear, dropMb: 76 }], 90), true, "a window started SETTLE_CLEAR_MS after a settle (phasedWindowStart) is in phase");
+  assert.equal(idleInPhase([{ s: 30, dropMb: 52 }], 90), false, "inside the window");
+  assert.equal(idleInPhase(undefined, 90), null, "a line without settles can't say");
+});
+
+test("idle phase: the window starts SETTLE_CLEAR_MS after the latest settle, never before the phase starts", async () => {
+  const { phasedWindowStart, SETTLE_CLEAR_MS } = await import("../scripts/scale-budget.mjs");
+  assert.equal(phasedWindowStart(1_000_000, []), 1_000_000);
+  assert.equal(phasedWindowStart(1_000_000, [700_000]), 1_000_000, "an old settle is already cleared");
+  assert.equal(phasedWindowStart(1_000_000, [990_000, 1_040_000, NaN]), 1_040_000 + SETTLE_CLEAR_MS);
+});
+
+test("idle phase: an RSS drop of SETTLE_DROP_MB is a settle, counted once; small wobbles are not", async () => {
+  const { settleDrops, distinctSettles, SETTLE_DROP_MB } = await import("../scripts/scale-budget.mjs");
+  const mbs = [231, 233, 232, 234, 233, 233 - SETTLE_DROP_MB - 23, 189, 191, 193, 194, 196, 197];
+  const timed = mbs.map((mb, i) => ({ at: 50_000 + i * 500, mb }));
+  assert.deepEqual(settleDrops(timed), [52_500]);
+  assert.deepEqual(settleDrops(timed.map(t => ({ ...t, mb: 230 + (t.at % 3) }))), []);
+  assert.deepEqual(distinctSettles([52_500, 51_000, 90_000, NaN]), [51_000, 90_000], "the heartbeat's time and the drop scale-check saw are one");
+});
+
+test("idle phase: scale-diag readings carry inPhase, from scale-check's verdict or from the settles", async () => {
+  const { scaleDiagReadings } = await import("../scripts/scale-budget.mjs");
+  const line = (d: object) => `2026-12-15T10:00:00Z scale-diag ${JSON.stringify({ idleMedianMb: 237, ...d })}`;
+  const r = scaleDiagReadings([line({ idleInPhase: false, idleSettles: [] }), line({ idleSettles: [{ s: 40, dropMb: 47 }], idleWindowS: 90 }), line({ idleSettles: [] }), line({})].join("\n"));
+  assert.deepEqual(r.map(x => x.inPhase), [false, false, true, undefined]);
+});
+
+test("idle phase: scale-readings leaves out-of-phase readings out of the idle numbers, never the peak's", async () => {
+  const { writeFile, mkdtemp } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os"); const { join } = await import("node:path");
+  const { spawnSync } = await import("node:child_process");
+  const { CI_IDLE_P50_MB, CI_PEAK_P50_MB } = await import("../scripts/scale-budget.mjs");
+  const f = join(await mkdtemp(join(tmpdir(), "phase-")), "r.jsonl");
+  await writeFile(f, Array.from({ length: 20 }, (_, i) => JSON.stringify({ at: `2026-12-15T${String(i).padStart(2, "0")}:00:00Z`, sha: `beef${String(i).padStart(2, "0")}`, idleMb: i % 4 === 0 ? CI_IDLE_P50_MB - 30 : CI_IDLE_P50_MB, peakMb: CI_PEAK_P50_MB, ...(i % 4 === 0 ? { inPhase: false } : {}) })).join("\n") + "\n");
+  const out = spawnSync(process.execPath, ["scripts/scale-readings.mjs", "--drift", "--from", f], { encoding: "utf8", timeout: 20_000, env: { ...process.env, GH_TOKEN: "" } });
+  assert.equal(out.status, 0, out.stderr + out.stdout);
+  assert.match(out.stdout, /5 of 20 readings out of phase/);
+  assert.match(out.stdout, new RegExp(`judged peaks: median ${CI_PEAK_P50_MB} MB`));
+});
+
+test("idle phase: scale-check waits out a settle in its plain idle window and says so on the scale-diag line", async () => {
+  const src = await readFile("scripts/scale-check.mjs", "utf8");
+  assert.match(src, /phasedWindowStart\(/, "the window restarts past a settle");
+  assert.match(src, /IDLE_EXTRA_WINDOWS/, "and at most so many times");
+  assert.match(src, /scale-diag \$\{JSON\.stringify\(\{[^\n]*idleInPhase: worker\.idleInPhase/);
 });

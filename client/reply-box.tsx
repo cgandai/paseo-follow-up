@@ -12,7 +12,7 @@ import { REPLY_LINES } from "../shared/grow";
 import { Text } from "./text";
 import { useToast } from "@getpaseo/plugin/client/ui";
 import { errorText } from "../shared/errors";
-import { IconButton, SubmitScope, text, type Theme } from "./kit";
+import { IconButton, SubmitScope, type Theme } from "./kit";
 import { SlashCommandList, useSlashCommands } from "./slash-commands";
 import { Field } from "./field";
 import { useCaret, useComposerDictation } from "./dictation";

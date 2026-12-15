@@ -54,10 +54,6 @@ export function pageLabel(p: Pick<PageInfo, "from" | "to" | "total">): string {
 export const pageSpoken = (p: Pick<PageInfo, "from" | "to" | "total">): string =>
   !p.total ? "No rows" : p.to - p.from <= 1 ? `Row ${p.from + 1} of ${p.total}` : `Rows ${p.from + 1} to ${p.to} of ${p.total}`;
 
-export function pageOf<T>(items: readonly T[], page: number, size: number = PAGE.size): { items: T[]; info: PageInfo } {
-  const info = pageInfo(items.length, page, size);
-  return { items: items.slice(info.from, info.to), info };
-}
 
 /** offset/limit as a paged read takes them (agent tools, follow.activity), bounded by PAGE.maxLimit. */
 export const pageInput = {

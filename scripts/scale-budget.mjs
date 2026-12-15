@@ -25,7 +25,24 @@ export const LIVE_MALLOC_ENV = Object.freeze({ MALLOC_ARENA_MAX: "2", MALLOC_MMA
 
 /**
  * test:scale's idle budget (realistic seed), derived from CI's own distribution: test:scale runs on CI's runner, so its
- * budget comes from what that runner reads, not from harness terms. 2026-12-10 evening (idle-is-judged-per-runner-image):
+ * budget comes from what that runner reads, not from harness terms. 2026-12-15 later (idle-reading-waits-out-a-settle):
+ * the in-phase readings only, 77 of the 147 from 2026-12-13 00:00 UTC (main and PRs, every attempt, probe/* excluded):
+ * median 242, spread above it 4.1, budget 254.3. Out of phase, a settle in or just before the window read 221-236 and
+ * made a fifth of runs blind to a +20 MB step; in phase the readings sit tight (robust SD 3.0 pooled, 4.5 on the usual
+ * image), so the gate catches +20 MB in 97 % of runs and +25 in every one, and the drift checks' ±6 MB steps trip again.
+ *   The re-derivation before it, the same day (#800): 141 readings of main and PRs, every
+ * attempt, probe/* excluded, 2026-12-13 00:00 to 2026-12-15 06:37 UTC (tests/fixtures/ci-idle-rss.txt): median 240,
+ * spread above it 4.7, budget 254.1.
+ *   Why re-derived: from 2026-12-13 main read 240 on its usual image against 236.5, and PRs that changed nothing failed
+ *   the gate by chance (#790 249, #768 250; both passed on a re-run). Not the code: paired probes (12 test:scale jobs
+ *   per tree, started together) read 77f1da75's tree (main before #756, the only merge across the step) 240, the
+ *   middle of #756 239.5 and #756's merge 238. The heap was the same on every tree (191 MB) and so were the idle
+ *   requests and state writes; only CI's runners read higher. An earlier, unpaired round had shown a 5.5 MB gap
+ *   between the same two trees: one round's noise, which is why only probes started together count. The pool also
+ *   drew no v24.23.0 runner in these two days (0 of 141; it read ~7 MB under), but it has before and can again, so
+ *   CI_IDLE_IMAGE_GAP_MB keeps the 12-10 gap (7) rather than the window's 1: a window drawn from that image still
+ *   mustn't trip the pooled limit on its own.
+ * Before: 2026-12-10 evening (idle-is-judged-per-runner-image):
  * 102 readings of main and PRs, every attempt, probe/* excluded, 2026-12-10 08:33 to 18:45 UTC (tests/fixtures/
  * ci-idle-rss.txt, each with its runner image): median 235, spread above it 4.6, budget 248.8 (unchanged). Main alone had
  * 29 since the step, under MIN_READINGS, and the probes below show the tree doesn't move these readings, so PR runs count.
@@ -59,12 +76,13 @@ export const LIVE_MALLOC_ENV = Object.freeze({ MALLOC_ARENA_MAX: "2", MALLOC_MMA
  *   tail can't loosen it.
  *   IDLE_SPREAD_SDS: how many of those the budget absorbs (3 × 3.6 = 10.8 MB). The idle budget used SPREAD_SDS (4)
  *   until idleDriftVerdict kept its median honest: its margin no longer has to absorb drift.
- * What it catches (stepFailRate over the fixture): +20 MB (scale-retain.cjs's synthetic regression) fails 77 % of runs,
- * +25 MB 91 %; the readings themselves never fail (the highest, 246, is 2.8 MB under).
+ * What it catches (stepFailRate over the fixture): +20 MB (scale-retain.cjs's synthetic regression) fails 97 % of runs,
+ * +25 MB every run; the readings themselves never fail (the highest, 254, is 0.3 MB under). #800 had read 70 % and 80 %
+ * from every reading, the out-of-phase ones included.
  * tests/scale-budget.test.ts checks these constants against the fixture.
  */
-export const CI_IDLE_P50_MB = 235;
-export const CI_IDLE_UPPER_SD_MB = 4.6;
+export const CI_IDLE_P50_MB = 242;
+export const CI_IDLE_UPPER_SD_MB = 4.1;
 export const SPREAD_SDS = 4;
 export const IDLE_SPREAD_SDS = 3;
 /** The fewest CI readings a budget is derived from: a standard deviation from a couple of dozen understates the tail. */
@@ -92,12 +110,15 @@ export const DRIFT_WINDOW = 15;
  * The pooled window's limit, from the two-image spread (idle-is-judged-per-runner-image). CI_IDLE_IMAGE_GAP_MB: how far
  * a window drawn wholly from one image group sits from the pooled median, the larger of |known image's median - pooled|
  * and |every other image's median - pooled| (2026-12-10: 236.5 and 228 against 235, so 7). CI_IDLE_MIX_WINDOW_SD_MB:
- * the pooled readings' DRIFT_WINDOW-median spread (medianSpreadMb, 2.1). Their sum, 9.1 MB: which image main draws
+ * the pooled readings' DRIFT_WINDOW-median spread (medianSpreadMb; 2.1 then, 1.2 after the 12-15 re-derivation). Their sum (now 9.5 + 1.2 = 10.7 MB): which image main draws
  * never trips it alone (the fixture's own windows read 228-239), and a step on every image, or on one too new for its
  * own entry, still does. Steps on a known image are its own verdict's, at its tighter limit.
  */
-export const CI_IDLE_IMAGE_GAP_MB = 7;
-export const CI_IDLE_MIX_WINDOW_SD_MB = 2.1;
+// 2026-12-15 (idle-reading-waits-out-a-settle): 9.5. The pool is nearly all the usual image now, 1 MB under the pooled
+// median; the v24.23.0 image read 8.5 under the usual one on 12-10 and drew no runner since, so a window wholly from it
+// would sit about 9.5 from the median. (The 12-10 value, 7, measured it against a pooled median that image pulled down.)
+export const CI_IDLE_IMAGE_GAP_MB = 9.5;
+export const CI_IDLE_MIX_WINDOW_SD_MB = 1.2;
 export const DRIFT_LIMIT_MB = Math.round((CI_IDLE_IMAGE_GAP_MB + CI_IDLE_MIX_WINDOW_SD_MB) * 10) / 10;
 /**
  * Runner images with at least MIN_READINGS readings in the fixture (its second column), each with its own idle median
@@ -106,7 +127,7 @@ export const DRIFT_LIMIT_MB = Math.round((CI_IDLE_IMAGE_GAP_MB + CI_IDLE_MIX_WIN
  * v24.22.3 on 7.0.0-1018-aws) read 228 and have no entry: they count in the pooled window only.
  */
 export const CI_IDLE_IMAGES = Object.freeze({
-  "v24.22.3 7.0.0-1020-azure": Object.freeze({ p50Mb: 236.5, robustSdMb: 3.7 }),
+  "v24.22.3 7.0.0-1020-azure": Object.freeze({ p50Mb: 241, robustSdMb: 4.5 }),
 });
 export function idleDriftVerdict(readingsMb, { p50Mb = CI_IDLE_P50_MB, window = DRIFT_WINDOW, limitMb = DRIFT_LIMIT_MB } = {}) {
   const last = readingsMb.slice(-window);
@@ -141,7 +162,9 @@ export function scaleDiagReadings(logText) {
     const i = line.indexOf("scale-diag {"); if (i < 0) continue;
     let d; try { d = JSON.parse(line.slice(i + "scale-diag ".length)); } catch { continue; }
     if (typeof d.idleMedianMb !== "number") continue;
-    out.push({ idleMb: d.idleMedianMb, peakMb: d.judgedPeakMb ?? null, cpu: d.runner?.model ?? null, image: runnerImage(d.runner), ...(typeof d.cpuPct === "number" ? { cpuPct: d.cpuPct } : {}) });
+    // inPhase: scale-check's own verdict, else the settles' (lines from before it judged the phase); null: unknown.
+    const inPhase = typeof d.idleInPhase === "boolean" ? d.idleInPhase : idleInPhase(d.idleSettles, d.idleWindowS ?? IDLE_WINDOW_S);
+    out.push({ idleMb: d.idleMedianMb, peakMb: d.judgedPeakMb ?? null, cpu: d.runner?.model ?? null, image: runnerImage(d.runner), ...(typeof d.cpuPct === "number" ? { cpuPct: d.cpuPct } : {}), ...(inPhase === null ? {} : { inPhase }) });
   }
   return out;
 }
@@ -167,6 +190,46 @@ export function settlesAround(settles, window) {
     .map(x => ({ s: Math.round((x.at - window.from) / 1000), dropMb: Math.round((x.beforeMb ?? 0) - (x.afterMb ?? 0)) }))
     .sort((a, b) => a.s - b.s);
 }
+/**
+ * The idle window's phase (idle-reading-waits-out-a-settle, 2026-12-15): a HeapSettler settle drops the worker's RSS
+ * 37-67 MB, so where the window sits against one moved the reading more than anything else. Across CI's 146 readings
+ * from 2026-12-13 to 12-15: a settle inside the window read 221 (SD 10.8), one 0-150 s before it 236 (7.2), one longer
+ * before or none 240 (4.9, 6.6). The low readings were a fifth of runs and set the spread, so a +20 MB step slipped
+ * past the gate in 3 runs of 10. scale-check now starts the window SETTLE_CLEAR_MS after the last settle and starts it
+ * again past one that lands inside, at most IDLE_EXTRA_WINDOWS more times; a reading is in phase when no settle falls
+ * from SETTLE_CLEAR_MS before its window to its end. The budget is derived from in-phase readings only.
+ */
+export const SETTLE_CLEAR_MS = 150_000;
+/** test:scale's idle window (`--idle 90`), for lines that don't say theirs. */
+export const IDLE_WINDOW_S = 90;
+export const IDLE_EXTRA_WINDOWS = 2;
+/** A drop this large within SETTLE_DROP_SAMPLES samples (500 ms apart) is a settle: the smallest seen was 37 MB. */
+export const SETTLE_DROP_MB = 20;
+export const SETTLE_DROP_SAMPLES = 6;
+/** In phase: no settle (`s`, seconds from the window's start) from SETTLE_CLEAR_MS before it to its end; null unknown. */
+export function idleInPhase(settles, windowS) {
+  if (!Array.isArray(settles)) return null;
+  return !settles.some(x => Number.isFinite(x?.s) && x.s > -SETTLE_CLEAR_MS / 1000 && x.s <= windowS);
+}
+/** Where the idle window starts: SETTLE_CLEAR_MS after the latest settle, never before `startMs`. */
+export function phasedWindowStart(startMs, settleAts) {
+  const last = settleAts.filter(Number.isFinite).reduce((m, at) => Math.max(m, at), -Infinity);
+  return Math.max(startMs, last + SETTLE_CLEAR_MS);
+}
+/** The settles a run of timed samples ({ at, mb }) shows: a sample SETTLE_DROP_MB under the highest of the ones before it. */
+export function settleDrops(timed) {
+  const out = [];
+  for (let i = 1; i < timed.length; i++) {
+    const before = timed.slice(Math.max(0, i - SETTLE_DROP_SAMPLES), i).map(t => t.mb);
+    if (Math.max(...before) - timed[i].mb >= SETTLE_DROP_MB && !out.some(at => timed[i].at - at < SETTLE_DROP_SAMPLES * 1000)) out.push(timed[i].at);
+  }
+  return out;
+}
+/** Settles closer than 5 s are one (the heartbeat's time and the drop scale-check saw). */
+export function distinctSettles(ats) {
+  return [...ats].filter(Number.isFinite).sort((a, b) => a - b).filter((at, i, all) => i === 0 || at - all[i - 1] >= 5_000);
+}
+
 /**
  * A named budget for scale-check's --idle-rss-budget: `realistic` (test:scale) or a number of MB. Names keep the
  * derived values in this file, so package.json never carries a typed-in total.

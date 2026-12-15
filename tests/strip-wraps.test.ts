@@ -6,25 +6,17 @@
 // wraps onto its own lines on every device, and no client view scrolls sideways out of sight.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { register } from "node:module";
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { createElement } from "react";
+import { act, colors, create } from "./support/render";
 
-register("./support/native/hooks.mjs", import.meta.url);
-type Node = { type: unknown; props: Record<string, unknown> };
-const { create, act } = await import("react-test-renderer" as string) as {
-  create: (el: unknown) => { root: { findAll(f: (n: Node) => boolean): Node[] } };
-  act: (f: () => Promise<void> | void) => Promise<void>;
-};
 const { StatusStrip } = await import("../client/home-chrome");
 const { PriorityLine } = await import("../client/priority-line");
 const { formatWakeTime } = await import("../client/home-list");
 const { homeCounts } = await import("../shared/home");
 const { listEntries } = await import("../shared/list-entries");
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const colors = new Proxy({}, { get: () => "#888888" });
 const theme = { colors } as never;
 const items = (n: number, extra: Record<string, unknown> = {}) => Array.from({ length: n }, (_, i) => ({ key: `k${i}`, ...extra }));
 // Every group has rows: the most chips a phone strip draws.

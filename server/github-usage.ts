@@ -131,7 +131,6 @@ export class GithubUsage {
 /** The worker's one counter; tests build their own. */
 let shared: GithubUsage | null = null;
 export function githubUsage(): GithubUsage { return shared ??= new GithubUsage(); }
-export function setGithubUsage(usage: GithubUsage): void { shared = usage; }
 
 /** The provider hook's command counts (`hook-state/gh-commands.jsonl`, one `{"m":<minute>,"c":"gh pr view"}` a line). */
 export const COMMANDS_FILE = "gh-commands.jsonl";

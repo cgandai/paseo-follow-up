@@ -1,3 +1,4 @@
+import { english, type Tr } from "../shared/i18n";
 import type { PluginClientContext, PluginSidebarItemContribution, PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { useRpc, useSettings } from "@getpaseo/plugin/client";
 import { useQuery } from "@tanstack/react-query";
@@ -14,7 +15,7 @@ import { Text } from "./text";
 import { sharedRead } from "./shared-read";
 import { BRIEF_NUDGE_HINT, followUpRowOn, trustBypassEnabled, DEFAULT_OPEN_WORKSPACE_ON, headerButtonOpens, type HeaderButtonOpens, displayPreferences, displayRpc, trustCountText, type OpenWorkspaceOn } from "../shared/display";
 import { sidebarVisibility } from "./sidebar-visibility";
-import { SidebarSetup, SIDEBAR_ROWS_INFO } from "./sidebar-rows";
+import { SidebarSetup } from "./sidebar-rows";
 import { appVisible, onVisible } from "./visibility";
 import { NEW_NAME } from "../shared/new-name";
 import { useOnboarding } from "./onboarding-read";
@@ -25,9 +26,9 @@ import { ACTIVE_LABEL, ACTIVE_WINDOWS, activeWindows, type ActiveWindow } from "
 import { type Display, subscribeDisplay, publishDisplay, type DisplayDoc, publishDisplayDoc, displayDoc, forgetDisplayDoc } from "./display-store";
 
 /** Where the keys change on Paseo 0.20+. */
-export const PASEO_SHORTCUTS_HINT = "Change the key in Paseo's Settings → Shortcuts.";
+export const PASEO_SHORTCUTS_HINT = english("settings.display.changeTheKeyInPaseoSSettings");
 /** A key set to None on Paseo 0.20+: picked here first, since Paseo's Settings → Shortcuts lists only keys that exist. */
-export const PICK_THEN_PASEO_HINT = "Pick a key here, then change it any time in Paseo's Settings → Shortcuts.";
+export const PICK_THEN_PASEO_HINT = english("settings.display.pickAKeyHereThenChangeIt");
 
 /** A Settings → Keyboard row for a key Paseo owns (Paseo 0.20+): its badge, and where to change it. No picker. */
 function PaseoKeyRow({ label, hint, badge }: { label: string; hint: string; badge: ReactElement | null }) {
@@ -35,16 +36,13 @@ function PaseoKeyRow({ label, hint, badge }: { label: string; hint: string; badg
 }
 const KeyRow = SettingsRow;
 
-/** Settings' Active rows say what Display → Active says on each list. */
-const ACTIVE_HINT = { home: "Also in Home's Display menu. Workspaces that need you, are working or sending, snoozed or pinned always show.", sidebar: "Also in the sidebar's Display menu, set separately from Home." };
-
 /** R2's measurement, where it's cheap to look: how often agents stated what they need on a flagged turn. */
-export function briefShareText(stats: { days: number; total: number; tool: number; structured: number; fallback: number } | undefined): string {
+export function briefShareText(stats: { days: number; total: number; tool: number; structured: number; fallback: number } | undefined, tr: Tr = english): string {
   if (!stats) return "";
-  if (!stats.total) return `No flagged turns in the last ${stats.days} days yet.`;
+  if (!stats.total) return tr("settings.display.noFlaggedTurnsInTheLastDays", { days: stats.days });
   const pct = Math.round((stats.tool / stats.total) * 100);
-  const rest = [stats.structured ? `${stats.structured} from a permission, pause, error or PR` : "", stats.fallback ? `${stats.fallback} with nothing stated` : ""].filter(Boolean).join(", ");
-  return `Last ${stats.days} days: agents stated what they need on ${stats.tool} of ${stats.total} flagged turns (${pct}%).${rest ? ` ${rest[0].toUpperCase()}${rest.slice(1)}.` : ""}`;
+  const rest = [stats.structured ? tr("settings.display.fromAPermissionPauseErrorOrPR", { structuredTurns: stats.structured }) : "", stats.fallback ? tr("settings.display.withNothingStated", { fallbackTurns: stats.fallback }) : ""].filter(Boolean).join(", ");
+  return tr("settings.display.lastDaysAgentsStatedWhatTheyNeed", { days: stats.days, statedTurns: stats.tool, totalTurns: stats.total, percent: pct, details: rest ? ` ${rest[0].toUpperCase()}${rest.slice(1)}.` : "" });
 }
 
 function TrustCount({ theme, inCard = false }: Pick<PluginSurfaceProps, "theme"> & { inCard?: boolean }) {
@@ -68,14 +66,15 @@ function TrustCount({ theme, inCard = false }: Pick<PluginSurfaceProps, "theme">
  * Trust bypass reads the install's default while unset (`trustBypassEnabled`: off on a fresh install, on for an upgrade).
  */
 export function AgentDisplaySwitches({ theme }: Pick<PluginSurfaceProps, "theme">) {
+  const tr = useText();
   const settings = useSettings(displayPreferences);
   const install = useOnboarding().data?.install ?? null;
   if (settings.status !== "ready") return null;
   const trust = trustBypassEnabled(settings.values, install);
   return <>
     <SettingsCard>
-      <SettingsSwitch label="Ask agents to say what they need" hint={BRIEF_NUDGE_HINT} value={settings.values.enable_brief_nudge} disabled={settings.saving || !settings.values.enable_inbox} onValueChange={enable_brief_nudge => void settings.save({ ...settings.values, enable_brief_nudge }, settings.revision)} />
-      <SettingsSwitch label="Approve prompts for agents in Bypass or Full access" hint="Claude Code in Bypass and Codex in Full access still stop on some tool prompts. Follow-up approves those while the agent is in that mode, and logs each one. Agents in any other mode still ask, and questions and plan approvals still come to you." value={trust} disabled={settings.saving}
+      <SettingsSwitch label={tr("settings.agents.askAgentsToSayWhatTheyNeed")} hint={BRIEF_NUDGE_HINT} value={settings.values.enable_brief_nudge} disabled={settings.saving || !settings.values.enable_inbox} onValueChange={enable_brief_nudge => void settings.save({ ...settings.values, enable_brief_nudge }, settings.revision)} />
+      <SettingsSwitch label={tr("settings.agents.approvePromptsForAgentsInBypassOr")} hint={tr("settings.agents.claudeCodeInBypassAndCodexIn")} value={trust} disabled={settings.saving}
         onValueChange={enable_trust_bypass => void settings.save({ ...settings.values, enable_trust_bypass }, settings.revision)} />
       {trust && <TrustCount theme={theme} inCard />}
     </SettingsCard>
@@ -106,6 +105,7 @@ export function LanguageSection({ theme }: Pick<PluginSurfaceProps, "theme">) {
 
 /** The Chats & display tab: In your chats, Where it shows, Opening and Keyboard (what each switch touches). */
 export function DisplaySections({ theme, compact = false }: Pick<PluginSurfaceProps, "theme"> & { compact?: boolean }) {
+  const tr = useText();
   const settings = useSettings(displayPreferences);
   const list = useRpc(inboxListRpc);
   const share = useQuery({ queryKey: ["follow-up", "brief-share"], queryFn: () => list({}), refetchInterval: 60_000 });
@@ -121,13 +121,13 @@ export function DisplaySections({ theme, compact = false }: Pick<PluginSurfacePr
   // A key Paseo owns: its action has a binding, which a None pick doesn't register.
   const searchOwned = paseoKeys && settings.status === "ready" && searchShortcutOf(settings.values.search_shortcut) !== "none";
   const newOwned = !!newBadge && settings.status === "ready" && newShortcutPreset(settings.values.new_shortcut, isDesktopApp()) !== "none";
-  if (settings.status === "loading") return <ActivityIndicator accessibilityLabel="Loading display settings" color={theme.colors.foregroundMuted} />;
+  if (settings.status === "loading") return <ActivityIndicator accessibilityLabel={tr("settings.display.loadingDisplaySettings")} color={theme.colors.foregroundMuted} />;
   if (settings.status !== "ready") return (
     <View style={{ gap: 12 }}>
       <Text style={{ color: theme.colors.statusDanger }}>{settings.error}</Text>
       <SettingsCard>
-        <SettingsAction label="Try loading the saved settings again" actionLabel="Retry" onPress={() => void settings.reload()} />
-        {settings.status === "invalid" && <SettingsAction label="Replace invalid display settings with defaults" actionLabel="Reset" disabled={settings.saving} onPress={() => void settings.reset()} />}
+        <SettingsAction label={tr("settings.display.tryLoadingTheSavedSettingsAgain")} actionLabel={tr("settings.display.retry")} onPress={() => void settings.reload()} />
+        {settings.status === "invalid" && <SettingsAction label={tr("settings.display.replaceInvalidDisplaySettingsWithDefaults")} actionLabel={tr("settings.display.reset")} disabled={settings.saving} onPress={() => void settings.reset()} />}
 
       </SettingsCard>
       {settings.saveError && <Text style={{ color: theme.colors.statusDanger }}>{settings.saveError}</Text>}
@@ -137,68 +137,68 @@ export function DisplaySections({ theme, compact = false }: Pick<PluginSurfacePr
   const save = (patch: Partial<Display>) => void settings.save({ ...settings.values, ...patch }, settings.revision);
   return (
     <>
-    <SettingsSection title="In your chats" info="What Follow-up adds to your agents' chats. Off takes a feature away completely: nothing drawn, no words to agents. Needs you and Home still list everything. What it sends to agents is in Settings → Agents → With your agents.">
+    <SettingsSection title={tr("settings.display.inYourChats")} info={tr("settings.display.whatFollowUpAddsToYourAgents")}>
       <SettingsCard>
-        <SettingsSwitch label="Pill above the message box" hint="Shows only while that agent or its workspace needs you." value={settings.values.enable_composer_pill} disabled={settings.saving} onValueChange={(enable_composer_pill) => save({ enable_composer_pill })} />
-        <SettingsSwitch label="Cards in chats" hint="The card at the end of a turn saying what the agent needs, and cards for repairs, answers and Done. Off: chats show Paseo's own rows." value={settings.values.enable_chat_cards} disabled={settings.saving} onValueChange={(enable_chat_cards) => save({ enable_chat_cards })} />
-        <SettingsSwitch label="Screenshots and reports from agents" hint="Screenshots, benchmarks and reports agents show in the workspace view. Off: none are shown and agents can't add them." value={settings.values.enable_cards} disabled={settings.saving} onValueChange={(enable_cards) => save({ enable_cards })} />
-        <SettingsSwitch label="Questions you ask in chat" hint="They land in Your questions with the answer. Off: they stay in the chat. /ask still adds one." value={settings.values.enable_chat_questions} disabled={settings.saving} onValueChange={(enable_chat_questions) => save({ enable_chat_questions })} />
+        <SettingsSwitch label={tr("settings.display.pillAboveTheMessageBox")} hint={tr("settings.display.showsOnlyWhileThatAgentOrIts")} value={settings.values.enable_composer_pill} disabled={settings.saving} onValueChange={(enable_composer_pill) => save({ enable_composer_pill })} />
+        <SettingsSwitch label={tr("settings.display.cardsInChats")} hint={tr("settings.display.theCardAtTheEndOfA")} value={settings.values.enable_chat_cards} disabled={settings.saving} onValueChange={(enable_chat_cards) => save({ enable_chat_cards })} />
+        <SettingsSwitch label={tr("settings.display.screenshotsAndReportsFromAgents")} hint={tr("settings.display.screenshotsBenchmarksAndReportsAgentsShowIn")} value={settings.values.enable_cards} disabled={settings.saving} onValueChange={(enable_cards) => save({ enable_cards })} />
+        <SettingsSwitch label={tr("settings.display.questionsYouAskInChat")} hint={tr("settings.display.theyLandInYourQuestionsWithThe")} value={settings.values.enable_chat_questions} disabled={settings.saving} onValueChange={(enable_chat_questions) => save({ enable_chat_questions })} />
       </SettingsCard>
-      {settings.values.enable_inbox && !!share.data?.briefStats && <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, lineHeight: 17, paddingHorizontal: 4 }}>{briefShareText(share.data.briefStats)}</Text>}
+      {settings.values.enable_inbox && !!share.data?.briefStats && <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, lineHeight: 17, paddingHorizontal: 4 }}>{briefShareText(share.data.briefStats, tr)}</Text>}
       {settings.saveError && <Text accessibilityRole="alert" style={{ color: theme.colors.statusDanger }}>{settings.saveError}</Text>}
     </SettingsSection>
-    <SettingsSection title="In the sidebar" info={SIDEBAR_ROWS_INFO}>
+    <SettingsSection title={tr("settings.display.inTheSidebar")} info={tr("app.sidebarRows.info")}>
       <SidebarSetup theme={theme} compact={compact} />
     </SettingsSection>
-    <SettingsSection title="Where it shows" info="Command-K (Ctrl-K on Windows and Linux) works whatever you hide here. Agents stay in Needs you until you sign them off or write to them; opening an agent doesn't clear it.">
+    <SettingsSection title={tr("settings.display.whereItShows")} info={tr("settings.display.commandKCtrlKOnWindowsAnd")}>
       <SettingsCard>
-        <SettingsSwitch label="Workspace header button" hint="An icon in each workspace header. A dot appears when that workspace needs you." value={settings.values.enable_header_button} disabled={settings.saving} onValueChange={(enable_header_button) => save({ enable_header_button })} />
-        <SettingsSelect label="Header button opens" hint="Press it again to go back, or to close the side panel."
-          value={headerButtonOpens(settings.values)} options={[{ value: "view", label: "Workspace view" }, { value: "side", label: "Side panel" }]} disabled={settings.saving || !settings.values.enable_header_button}
+        <SettingsSwitch label={tr("settings.display.workspaceHeaderButton")} hint={tr("settings.display.anIconInEachWorkspaceHeaderA")} value={settings.values.enable_header_button} disabled={settings.saving} onValueChange={(enable_header_button) => save({ enable_header_button })} />
+        <SettingsSelect label={tr("settings.display.headerButtonOpens")} hint={tr("settings.display.pressItAgainToGoBackOr")}
+          value={headerButtonOpens(settings.values)} options={[{ value: "view", label: tr("settings.display.workspaceView") }, { value: "side", label: tr("settings.display.sidePanel") }]} disabled={settings.saving || !settings.values.enable_header_button}
           onValueChange={(header_button_opens: HeaderButtonOpens) => save({ header_button_opens })} />
-        <SettingsSwitch label="Flag agents that need you" hint="Each agent that needs you gets its own row in Needs you. Off: only workspaces are flagged, the pill shows workspace items, and the sidebar badge counts workspaces." value={settings.values.enable_inbox} disabled={settings.saving} onValueChange={(enable_inbox) => save({ enable_inbox })} />
-        <SettingsSwitch label="Flag merged and closed PRs" hint="Moves a workspace to the bottom once all its PRs merged or closed, so you know it's ready to archive." value={settings.values.enable_inbox_pr_closed} disabled={settings.saving || !settings.values.enable_inbox} onValueChange={(enable_inbox_pr_closed) => save({ enable_inbox_pr_closed })} />
+        <SettingsSwitch label={tr("settings.display.flagAgentsThatNeedYou")} hint={tr("settings.display.eachAgentThatNeedsYouGetsIts")} value={settings.values.enable_inbox} disabled={settings.saving} onValueChange={(enable_inbox) => save({ enable_inbox })} />
+        <SettingsSwitch label={tr("settings.display.flagMergedAndClosedPRs")} hint={tr("settings.display.movesAWorkspaceToTheBottomOnce")} value={settings.values.enable_inbox_pr_closed} disabled={settings.saving || !settings.values.enable_inbox} onValueChange={(enable_inbox_pr_closed) => save({ enable_inbox_pr_closed })} />
       </SettingsCard>
     </SettingsSection>
-    <SettingsSection title="Opening from the sidebar and Home" info="A workspace in Follow-up's sidebar list or Home's Open. Cmd or Ctrl-click opens the other one.">
+    <SettingsSection title={tr("settings.display.openingFromTheSidebarAndHome")} info={tr("settings.display.aWorkspaceInFollowUpSSidebar")}>
       <SettingsCard>
-        <SettingsSelect label="Open a workspace on" hint="Its workspace view: PRs, what the agents are doing and a reply box. Or its main agent's chat."
-          value={settings.values.open_workspace_on ?? DEFAULT_OPEN_WORKSPACE_ON} options={[{ value: "view", label: "Workspace view" }, { value: "chat", label: "Main agent's chat" }]} disabled={settings.saving}
+        <SettingsSelect label={tr("settings.display.openAWorkspaceOn")} hint={tr("settings.display.itsWorkspaceViewPRsWhatTheAgents")}
+          value={settings.values.open_workspace_on ?? DEFAULT_OPEN_WORKSPACE_ON} options={[{ value: "view", label: tr("settings.display.workspaceView") }, { value: "chat", label: tr("settings.display.mainAgentSChat") }]} disabled={settings.saving}
           onValueChange={(open_workspace_on: OpenWorkspaceOn) => save({ open_workspace_on })} />
-        <SettingsSwitch label="Show Follow-up beside the chat" hint="Opening a chat from Follow-up also opens its workspace view in the side panel. Off: just the chat." value={settings.values.enable_dock_beside_chat} disabled={settings.saving} onValueChange={(enable_dock_beside_chat) => save({ enable_dock_beside_chat })} />
+        <SettingsSwitch label={tr("settings.display.showFollowUpBesideTheChat")} hint={tr("settings.display.openingAChatFromFollowUpAlso")} value={settings.values.enable_dock_beside_chat} disabled={settings.saving} onValueChange={(enable_dock_beside_chat) => save({ enable_dock_beside_chat })} />
       </SettingsCard>
       {settings.saveError && <Text accessibilityRole="alert" style={{ color: theme.colors.statusDanger }}>{settings.saveError}</Text>}
     </SettingsSection>
-    <SettingsSection title="Lists" info="Which workspaces Home and Follow-up's sidebar list show. Each list's Display menu sets the same.">
+    <SettingsSection title={tr("settings.display.lists")} info={tr("settings.display.whichWorkspacesHomeAndFollowUpS")}>
       <SettingsCard>
         {/* Display → Active on each list (invariant 294): the same two settings, here so Settings search finds them. */}
-        <SettingsSelect label="Home shows workspaces active" hint={ACTIVE_HINT.home} value={activeWindows(settings.values).home}
+        <SettingsSelect label={tr("settings.display.homeShowsWorkspacesActive")} hint={tr("settings.display.alsoInHomeSDisplayMenuWorkspaces")} value={activeWindows(settings.values).home}
           options={ACTIVE_WINDOWS.map(w => ({ value: w, label: ACTIVE_LABEL[w] }))} disabled={settings.saving} onValueChange={(home_active: ActiveWindow) => save({ home_active })} />
-        <SettingsSelect label="Sidebar list shows workspaces active" hint={ACTIVE_HINT.sidebar} value={activeWindows(settings.values).sidebar}
+        <SettingsSelect label={tr("settings.display.sidebarListShowsWorkspacesActive")} hint={tr("settings.display.alsoInTheSidebarSDisplayMenu")} value={activeWindows(settings.values).sidebar}
           options={ACTIVE_WINDOWS.map(w => ({ value: w, label: ACTIVE_LABEL[w] }))} disabled={settings.saving} onValueChange={(sidebar_active: ActiveWindow) => save({ sidebar_active })} />
       </SettingsCard>
     </SettingsSection>
-    <SettingsSection title="Try new things" info="Features still being shaped. Each is off until you turn it on, and off brings back what you had.">
+    <SettingsSection title={tr("settings.display.tryNewThings")} info={tr("settings.display.featuresStillBeingShapedEachIsOff")}>
       <SettingsCard>
-        <SettingsSwitch label="New workspace view (beta)" hint="Everything in the workspace as a list, the item you pick read whole beside it. Off: the workspace view you know." value={settings.values.enable_workspace_view_beta} disabled={settings.saving} onValueChange={(enable_workspace_view_beta) => save({ enable_workspace_view_beta })} />
+        <SettingsSwitch label={tr("settings.display.newWorkspaceViewBeta")} hint={tr("settings.display.everythingInTheWorkspaceAsAList")} value={settings.values.enable_workspace_view_beta} disabled={settings.saving} onValueChange={(enable_workspace_view_beta) => save({ enable_workspace_view_beta })} />
       </SettingsCard>
       {settings.saveError && <Text accessibilityRole="alert" style={{ color: theme.colors.statusDanger }}>{settings.saveError}</Text>}
     </SettingsSection>
-    <SettingsSection title="On pull requests" info="Optional: Send to Paseo is a Paseo plugin and a Chrome extension. Follow-up works the same without it.">
+    <SettingsSection title={tr("settings.display.onPullRequests")} info={tr("settings.display.optionalSendToPaseoIsAPaseo")}>
       <SettingsCard>
         <View style={{ padding: compact ? 14 : 16 }}><SendToPaseoCard theme={theme} compact={compact} quiet /></View>
       </SettingsCard>
     </SettingsSection>
-    {Platform.OS === "web" && <SettingsSection title="Keyboard" info="Follow-up's key never takes one Paseo uses, and inside a code editor the editor keeps it. Pick None to keep it free.">
+    {Platform.OS === "web" && <SettingsSection title={tr("settings.display.keyboard")} info={tr("settings.display.followUpSKeyNeverTakesOne")}>
       <SettingsCard>
         {/* keys-are-paseo-actions-on-0-20: a key Paseo owns shows as its badge; one set to None keeps the picker, since
             Paseo 0.20.0's Settings → Shortcuts lists an action only once it has a key. */}
-        {searchOwned ? <PaseoKeyRow label="Search from anywhere" hint={`${searchShortcutHint} ${PASEO_SHORTCUTS_HINT}`} badge={searchBadge} />
-          : <SettingsSelect label="Search from anywhere" hint={!paseoKeys ? searchShortcutHint : `${searchShortcutHint} ${PICK_THEN_PASEO_HINT}`}
+        {searchOwned ? <PaseoKeyRow label={tr("settings.display.searchFromAnywhere")} hint={`${searchShortcutHint} ${tr("settings.display.changeTheKeyInPaseoSSettings")}`} badge={searchBadge} />
+          : <SettingsSelect label={tr("settings.display.searchFromAnywhere")} hint={!paseoKeys ? searchShortcutHint : `${searchShortcutHint} ${tr("settings.display.pickAKeyHereThenChangeIt")}`}
           value={searchShortcutOf(settings.values.search_shortcut)} options={searchShortcutOptions(isMac())} disabled={settings.saving}
           onValueChange={(search_shortcut: SearchShortcut) => save({ search_shortcut })} />}
-        {newOwned ? <PaseoKeyRow label={`${NEW_NAME} from anywhere`} hint={`Opens ${NEW_NAME} from any screen, even mid-message. ${PASEO_SHORTCUTS_HINT}`} badge={newBadge} />
-          : <SettingsSelect label={`${NEW_NAME} from anywhere`} hint={!paseoKeys ? newShortcutHint(isDesktopApp(), isMac()) : `${newShortcutHint(isDesktopApp(), isMac())} ${PICK_THEN_PASEO_HINT}`}
+        {newOwned ? <PaseoKeyRow label={tr("settings.display.fromAnywhere", { dispatch: NEW_NAME })} hint={tr("settings.display.opensFromAnyScreenEvenMidMessage", { dispatch: NEW_NAME, shortcutHint: tr("settings.display.changeTheKeyInPaseoSSettings") })} badge={newBadge} />
+          : <SettingsSelect label={tr("settings.display.fromAnywhere", { dispatch: NEW_NAME })} hint={!paseoKeys ? newShortcutHint(isDesktopApp(), isMac()) : `${newShortcutHint(isDesktopApp(), isMac())} ${tr("settings.display.pickAKeyHereThenChangeIt")}`}
           value={newShortcutPreset(settings.values.new_shortcut, isDesktopApp())} options={newShortcutOptions(isMac())} disabled={settings.saving}
           onValueChange={(new_shortcut: NewShortcut) => save({ new_shortcut })} />}
       </SettingsCard>

@@ -35,6 +35,7 @@ import { cardContents, cardSummary, freshness, type AgentNow } from "./shared/ca
 import type { PluginServerContext, PluginHandlerContext, PluginHookContext, PluginSessionOpenRequest } from "@getpaseo/plugin/server";
 import type { PluginRpcContract, PluginSubscriptionContract } from "@getpaseo/plugin";
 import { ValueFeed, WorkspacesFeed } from "./server/feeds";
+import { subscription, type Cleanup } from "./server/subscription";
 import { ContextRequests, contextRecipient, questionRecipient } from "./server/context-requests";
 import { agentQuestionPrompt, noteQuestionNext, questionHistory, questionsByWorkspace, questionTask } from "./shared/your-questions";
 import { agentContextPrompt, contextFor, deckCards, needsSource, type ContextVia } from "./shared/catch-up";
@@ -153,7 +154,8 @@ import { hostAtLeast, hostFeature, ROW_BADGES_SINCE, type ServerInfo } from "./s
 import { WorkspaceStatePublisher } from "./server/workspace-state";
 import { workspaceStates as statesOf, WORKSPACE_STATE_KEY } from "./shared/workspace-state";
 import { CHANGED_INSTRUCTIONS_HEADER, CODEX_PROMPT_MIN, atLeast, changedInstructions, codexVersion, promptRecordPath, withSystemPrompt, type BridgeTexts, type PromptDeps, type PromptRecord } from "./server/session-prompt";
-import { baseProvider, isAcp, providerKinds, setProviderKinds } from "./shared/provider-support";
+import { baseProvider, isAcp, providerKinds, providerNotes, setProviderKinds } from "./shared/provider-support";
+import { SessionCapabilities, withoutCapabilities } from "./server/session-capabilities";
 import { ReportWorkspaces, reportPlace } from "./server/report-send";
 type ServerInfoClient = { getLastServerInfoMessage?: () => ServerInfo };
 import { inboxAnswer } from "./server/etag";
@@ -1517,6 +1519,14 @@ export default function contribute(server: PluginServerContext) {
     if (reviewers && remember) await reviewerStore.save(repoOfKey(prKey), reviewers);
     const result = await actions.requestReviewers(workspaceId, prKey, reviewers?.map(r => r.login)); void engine.nudge(workspaceId); return result;
   });
+  // Rerun failed checks (invariant 476): the one server path, from the tracked PR's stored snapshot.
+  handle(rpc.rerunChecksRpc, async ({ workspaceId, prKey }) => {
+    await githubFirst("Rerunning checks", repoOfKey(prKey)); await requireReady();
+    const result = await actions.rerunChecks(await actions.rerunTarget(workspaceId, prKey));
+    // The next pass reads its checks at the running cadence (they're queued on GitHub now).
+    if (result.state === "submitted") void engine.nudge(workspaceId);
+    return result;
+  });
   const reviewerSettings = async () => {
     const config = await reviewerStore.read();
     const seen = new Set(Object.keys(config.repos));
@@ -1626,6 +1636,21 @@ export default function contribute(server: PluginServerContext) {
     workspaceTitle: async id => (await store.snapshot()).workspaces.find(w => w.id === id)?.title ?? null,
     // Send fix (invariant 397): the tracked PR's queued repair, and the send Send now and send_repairs make.
     repairOf: async (workspaceId, key) => { const w = (await store.snapshot()).workspaces.find(x => x.id === workspaceId); return w ? repairOf(w, key) : null; },
+    // Add to repairs from the pane (invariant 222): the tracked PR's failing optional checks and the ones already added.
+    optionalChecks: async (workspaceId, key) => {
+      const p = (await store.snapshot()).workspaces.find(x => x.id === workspaceId)?.prs.find(x => x.key === key);
+      const failed = p?.snapshot?.state === "OPEN" ? (p.snapshot.otherFailedChecks ?? []).slice(0, 50) : [];
+      return failed.length ? { failed, added: (p!.repairChecks ?? []).filter(c => failed.includes(c)) } : null;
+    },
+    // A tracked PR's failed checks from its workspace's stored read: a GitLab row's only source of them (invariant 476).
+    trackedChecks: async (workspaceId, key) => {
+      const p = (await store.snapshot()).workspaces.find(x => x.id === workspaceId)?.prs.find(x => x.key === key);
+      const s = p?.snapshot;
+      if (!s || s.state !== "OPEN" || !s.head) return null;
+      return { head: s.head, failed: [...s.failedChecks ?? [], ...s.otherFailedChecks ?? []].slice(0, 50) };
+    },
+    // Rerun failed checks (invariant 476): the page's row, pane, batch bar and pr_batch reach the same action.
+    rerunChecks: t => actions.rerunChecks(t),
     sendFix: async workspaceId => {
       await requireReady();
       const w = findWorkspace(await store.snapshot(), workspaceId);
@@ -1932,14 +1957,19 @@ export default function contribute(server: PluginServerContext) {
   // Reading a role never waits on Paseo (an-ack-never-waits-on-the-disk's rule for RPCs: overseer-status, Compass): with
   // no catalog yet it starts one read in the background (cached ten minutes) and keeps the default meanwhile. Never polled.
   agentSettings.catalog = async () => { const last = providerCatalog.peek(); if (!last && api) void providerCatalog.read().catch(() => undefined); return last; };
+  // What the last session on each provider said it takes (Paseo 0.21+), for Settings → Agents and agent_settings.
+  const seenCapabilities = new SessionCapabilities(join(directory, "provider-capabilities.json"));
   const agentSettingsView = async (catalog: boolean, fresh = false): Promise<AgentSettingsView> => {
     // The catalog first, so the roles show what runs (a default on a provider Paseo lacks moves: runnableRole).
     const cat = catalog ? await providerCatalog.read(fresh) : null;
     const [{ invalid }, roles] = await Promise.all([agentSettings.load(), agentSettings.all()]);
-    // Which providers are ACP comes from Paseo's config (a generic ACP agent has the developer's own id): Settings' line.
+    // Which providers read Follow-up's instructions from a tool: what their last session said (Paseo 0.21+), else
+    // Paseo's config (a generic ACP agent has the developer's own id). And what their Paseo tool policy blocks.
     const config = cat ? await paseoConfig() as Parameters<typeof isAcp>[1] : null;
-    const shown = cat ? { ...cat, providers: cat.providers.map(p => ({ ...p, acp: isAcp(p.id, config), base: baseProvider(p.id) })) } : null;
-    return { roles: Object.values(roles).map(r => ({ ...r, summary: roleSummary(r, labelsFor(r, cat)) })), invalid, catalog: shown, wait: await currentWait(), outsideRuns: await outsideRuns.status() };
+    const shown = cat ? { ...cat, providers: cat.providers.map(p => ({ ...p, ...seenCapabilities.row(p.id, config), base: baseProvider(p.id) })) } : null;
+    // The same lines Settings draws under the rows, for the agent_settings tool (agent parity).
+    const notes = shown ? providerNotes(shown.providers, roles.about.provider) : undefined;
+    return { notes, roles: Object.values(roles).map(r => ({ ...r, summary: roleSummary(r, labelsFor(r, cat)) })), invalid, catalog: shown, wait: await currentWait(), outsideRuns: await outsideRuns.status() };
   };
   // What's new and Settings → General. Follow-up's own install comes from Paseo's plugin list, read once per worker.
   const versions = new VersionsStore(directory);
@@ -2996,15 +3026,17 @@ export default function contribute(server: PluginServerContext) {
   ranker!.onRunChange = feeds.home;
   let displayOff: (() => void) | null = null;
   try { if (typeof (displaySettings as { subscribe?: unknown }).subscribe === "function") displayOff = displaySettings.subscribe(() => void displayFeed.changed()); } catch { /* 0.15: polled */ }
-  // Straight to the host, never into `handlers` (see handle above). The handler returns at once: a returned promise
-  // would close the subscription when it settles.
-  const serve = <I extends ZodType, E extends ZodType>(contract: PluginSubscriptionContract<I, E>, run: (input: zOutput<I>, push: (event: unknown) => Promise<void>, signal: AbortSignal) => void) => {
-    try { server.handle(contract, (input, context) => { run(input, context.push as (event: unknown) => Promise<void>, context.signal); }); } catch { /* A 0.15 host: no subscriptions. */ }
+  // Straight to the host, never into `handlers` (see handle above). Every feed goes through `subscription`
+  // (server/subscription.ts, invariant 477): a synchronous handler that returns its cleanup, also run on abort for hosts
+  // before 0.21, which ignore the return value.
+  const serve = <I extends ZodType, E extends ZodType>(contract: PluginSubscriptionContract<I, E>, run: (input: zOutput<I>, push: (event: unknown) => Promise<void>) => Cleanup) => {
+    const handler = subscription(run);
+    try { server.handle(contract, (input, context) => handler(input, { push: context.push as (event: unknown) => Promise<void>, signal: context.signal })); } catch { /* A 0.15 host: no subscriptions. */ }
   };
-  serve(rpc.workspacesFeed, (input, push, signal) => workspacesFeed.serve(input.since, push, signal, { patch: input.patch }));
-  serve(rpc.inboxFeed, (_input, push, signal) => inboxFeed.serve(push, signal));
-  serve(rpc.homeFeed, (_input, push, signal) => homeFeed.serve(push, signal));
-  serve(rpc.displayFeed, (_input, push, signal) => displayFeed.serve(push, signal));
+  serve(rpc.workspacesFeed, (input, push) => workspacesFeed.serve(input.since, push, { patch: input.patch }));
+  serve(rpc.inboxFeed, (_input, push) => inboxFeed.serve(push));
+  serve(rpc.homeFeed, (_input, push) => homeFeed.serve(push));
+  serve(rpc.displayFeed, (_input, push) => displayFeed.serve(push));
   // The PR stats page (docs/pr-stats.md): one feed per repository on screen. While a subscriber is open the repository
   // syncs every 5 minutes instead of hourly; a run's end or a settings write pushes its status, and the page re-reads.
   const statsFeeds = new Map<string, ValueFeed<Awaited<ReturnType<typeof prStats.feedState>>>>();
@@ -3012,7 +3044,7 @@ export default function contribute(server: PluginServerContext) {
     if (repo === null) { for (const feed of statsFeeds.values()) void feed.changed(); } else void statsFeeds.get(repo)?.changed();
     feeds.home();
   };
-  serve(rpc.prStatsFeed, (input, push, signal) => {
+  serve(rpc.prStatsFeed, (input, push) => {
     const repo = input.repo;
     let feed = statsFeeds.get(repo);
     if (!feed) {
@@ -3021,7 +3053,7 @@ export default function contribute(server: PluginServerContext) {
         onFirst: () => { release = prStats.watching(repo); }, onLast: () => { release?.(); release = null; if (statsFeeds.get(repo) === made) statsFeeds.delete(repo); } });
       statsFeeds.set(repo, feed = made);
     }
-    feed.serve(push, signal);
+    return feed.serve(push);
   });
   handle(rpc.needsYouRpc, async ({ agentId, ...input }, { paseo }) => {
     await requireReady(); seen(paseo);
@@ -3169,6 +3201,7 @@ export default function contribute(server: PluginServerContext) {
   handle(rpc.onboardingChecksRpc, async ({ fresh }, { paseo }) => { await requireReady(); seen(paseo); return readiness.run(!!fresh); });
 
   type SessionOpen = (input: { request: PluginSessionOpenRequest }, context: PluginHookContext) => Promise<PluginSessionOpenRequest | void>;
+
   // Paseo 0.16 background agents (another plugin's helpers) get no root treatment: no tools, no Wait, no needs_you or
   // Stop-hook nudge. The flag is only in the agent snapshot, so session open reads it once per agent.
   let saveBackground: () => Promise<void> = async () => {};
@@ -3215,7 +3248,11 @@ export default function contribute(server: PluginServerContext) {
     const request = (await handler(input, context)) ?? input.request;
     // The job register's Wait jobs row: each session Wait sets up, and why one failed.
     const opened = await wait.open(request, { background }).then(r => { jobRuns().ok("waits"); return r; }, error => { jobRuns().fail("waits", error); throw error; });
-    return withSystemPrompt(opened, promptDeps, { background });
+    // The tools Follow-up attached to this session (its own and Wait's), for what Paseo 0.21's tool policy blocks.
+    const before = new Set((input.request.tools ?? []).map(t => t.name));
+    const ours = (opened.tools ?? []).map(t => t.name).filter(name => !before.has(name));
+    if (!background && opened.purpose === "interactive") seenCapabilities.record(opened.provider, input.request, ours);
+    return withoutCapabilities(await withSystemPrompt({ ...opened, capabilities: input.request.capabilities }, promptDeps, { background, ours }));
   };
   /** When each agent's current turn started, for the usage record's Follow-up-started turns (removed at its end). */
   const turnStarts = new Map<string, number>();

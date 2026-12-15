@@ -11,77 +11,38 @@
  * text) stays English and never comes here.
  */
 
+import { notesOf, textOf } from "./text/define";
+import app from "./text/app";
+import cards from "./text/cards";
+import common from "./text/common";
+import compass from "./text/compass";
+import dispatch from "./text/dispatch";
+import home from "./text/home";
+import moves from "./text/moves";
+import needsYou from "./text/needs-you";
+import onboarding from "./text/onboarding";
+import prs from "./text/prs";
+import settings from "./text/settings";
+import workspace from "./text/workspace";
+
+/**
+ * Every area's text, one file each in shared/text/ (each key `[English, note]`). An area's top-level keys are its own
+ * namespaces; `tests/i18n.test.ts` fails when two areas claim the same one.
+ */
+export const AREAS = { app, cards, common, compass, dispatch, home, moves, needsYou, onboarding, prs, settings, workspace };
+const DEFS = Object.assign({}, ...Object.values(AREAS)) as typeof app & typeof cards & typeof common & typeof compass & typeof dispatch
+  & typeof home & typeof moves & typeof needsYou & typeof onboarding & typeof prs & typeof settings & typeof workspace;
+
 /** English, the source every other locale is checked against. Each key has a note in CONTEXT below. */
-export const EN = {
-  moves: {
-    signOff: "Read",
-    signOffHint: "Marks it read and clears this agent from the list",
-    signOffNext: "Read & next",
-    later: "Later",
-    laterOpen: "Later…",
-    laterKey: "Later (L)",
-    laterSheet: "Remind me later",
-    laterBack: "Back in your Needs you",
-    laterUntil: "Later until {{time}}",
-    laterStatus: "Later",
-    signedOff: "Marked read",
-    movedToLater: "Moved to Later",
-  },
-  laterChoices: {
-    hour: "In 1 hour",
-    hourShort: "1 hour",
-    tonight: "Tonight 18:00",
-    tomorrow: "Tomorrow 09:00",
-    nextEvent: "Next event",
-  },
-  commands: {
-    signOffNext: "Follow-up: Read & next",
-    signOff: "Follow-up: Read",
-    laterTomorrow: "Follow-up: Later (tomorrow 09:00)",
-  },
-  settings: {
-    language: {
-      title: "Language",
-      label: "Show Follow-up in",
-      hint: "Changes only Follow-up's screens, not the rest of Paseo. Text not translated yet shows in English.",
-      sameAsPaseo: "Same as Paseo",
-      sameAsPaseoNow: "Same as Paseo ({{language}})",
-    },
-  },
-} as const;
+export const EN = textOf(DEFS);
 
 /** One note per key: where it shows and what it does, for translators (`npm run i18n:export`). */
-export const CONTEXT: Record<TextKey, string> = {
-  "moves.signOff": "Button. Marks the agent's update or flag read and clears it (the developer read it and has nothing to add). Shown on the composer pill, Home's pane and phone dock, Catch up and the row menu.",
-  "moves.signOffHint": "Screen-reader hint on the Read button: what pressing it does.",
-  "moves.signOffNext": "Button. Marks this agent read and opens the next agent that needs the developer.",
-  "moves.later": "Button or menu item. Puts the agent off until a chosen time; the choices follow it. Also the label in front of the choices on the pill.",
-  "moves.laterOpen": "Button that opens the list of Later times (the ellipsis says a choice follows).",
-  "moves.laterKey": "Tooltip on Catch up's Later icon; L is the keyboard key and stays L.",
-  "moves.laterSheet": "Title of the phone sheet that lists the Later times.",
-  "moves.laterBack": "Heading over the Later times in Catch up: the agent comes back to Needs you at that time.",
-  "moves.laterUntil": "Menu hint on Later when the agent is already put off. {{time}} is a time like \"tomorrow 09:00\".",
-  "moves.laterStatus": "Status word, not a button: the pill's label right after Later was pressed (with Undo beside it).",
-  "moves.signedOff": "Status: the pill's title right after Read was pressed (with Undo beside it).",
-  "moves.movedToLater": "Status: the pill's title right after Later was pressed (with Undo beside it).",
-  "laterChoices.hour": "A Later time: one hour from now.",
-  "laterChoices.hourShort": "The same time on a phone, where space is short: one hour from now.",
-  "laterChoices.tonight": "A Later time: today at 18:00 (hidden after 18:00). Keep the 24-hour time.",
-  "laterChoices.tomorrow": "A Later time: tomorrow at 09:00.",
-  "laterChoices.nextEvent": "A Later time: right after the developer's next calendar event.",
-  "commands.signOffNext": "Command palette (⌘K) item. \"Follow-up\" is the product's name and stays as it is.",
-  "commands.signOff": "Command palette (⌘K) item that marks the current agent read. \"Follow-up\" stays as it is.",
-  "commands.laterTomorrow": "Command palette (⌘K) item that puts the current agent off until tomorrow 09:00.",
-  "settings.language.title": "Settings section title (Settings → General).",
-  "settings.language.label": "Settings row label for the language picker; the picked language completes the phrase.",
-  "settings.language.hint": "Settings row hint under the language picker.",
-  "settings.language.sameAsPaseo": "The picker's first choice: use whatever language the Paseo app is in.",
-  "settings.language.sameAsPaseoNow": "The same choice when the app's language is known. {{language}} is that language in its own name, e.g. \"Français\".",
-};
+export const CONTEXT = notesOf(DEFS) as Record<TextKey, string>;
 
 export type TextResource = { readonly [key: string]: string | TextResource };
 type Leaves<T, P extends string = ""> = { [K in keyof T & string]: T[K] extends string ? `${P}${K}` : Leaves<T[K], `${P}${K}.`> }[keyof T & string];
-export type TextKey = Leaves<typeof EN>;
+type PluralKey<K> = K extends `${infer Base}_other` ? Base : never;
+export type TextKey = Leaves<typeof EN> | PluralKey<Leaves<typeof EN>>;
 export type TextVars = { count?: number; [name: string]: string | number | undefined };
 /** Looks up one key in the chosen language. */
 export type Tr = (key: TextKey, vars?: TextVars) => string;

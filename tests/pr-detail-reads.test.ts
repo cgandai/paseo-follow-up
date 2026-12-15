@@ -3,11 +3,13 @@
 // merge request after a restart, a push the list hasn't seen yet), so the read takes what the caller knows.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { tempDir, trackPersistence } from "./support/store-temp-dir";
+import { tempDir, trackPersistence, fileTempDir } from "./support/store-temp-dir";
 import { checkedApi } from "./support/checked-graphql";
 import { PrInbox, detailQuery, type PrInboxDeps } from "../server/pr-inbox";
 import { fileTotals } from "../shared/pr-subject";
 import type { InboxPr, PrDetail } from "../shared/pr-inbox";
+/** PrInbox saves under its data dir; never the working directory (invariant 498). */
+const DIR = fileTempDir("pr-detail-reads-");
 
 // Invented: a fictional repository, people and words.
 const NOW = Date.parse("2026-04-02T10:00:00Z");
@@ -16,7 +18,7 @@ const GL_REPO = "gitlab.example.com/tools/app";
 
 function deps(o: { calls: string[]; head?: () => string; author?: boolean; extra?: Partial<PrInboxDeps> }): PrInboxDeps {
   return {
-    dir: "", now: () => NOW, on: () => true, workspaceOf: async () => null,
+    dir: DIR, now: () => NOW, on: () => true, workspaceOf: async () => null,
     api: { accounts: async () => ["lena-dev"] },
     act: async () => ({ state: "submitted", result: "ok" }),
     repoApi: checkedApi({ graphql: async (_repo: string, query: string) => {

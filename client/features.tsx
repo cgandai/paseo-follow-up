@@ -1,3 +1,4 @@
+import { useText } from "./i18n";
 import { useSyncExternalStore, type ReactNode } from "react";
 import { View } from "react-native";
 import { useRpc } from "@getpaseo/plugin/client";
@@ -39,6 +40,7 @@ export function followFeature(id: FeatureId, on: (value: boolean) => void): () =
 
 /** Every switch's state (follow.features), re-read when the Display document changes. */
 export function useFeatures() {
+  const tr = useText();
   const read = useRpc(featuresRpc); const write = useRpc(setFeatureRpc); const cache = useQueryClient(); const toast = useToast();
   // The Display feed's version: a push re-keys the query, so a switch flipped elsewhere reads back here.
   const version = useSyncExternalStore(subscribeDisplay, () => JSON.stringify(displayValues() ?? null), () => "null");
@@ -49,7 +51,7 @@ export function useFeatures() {
       cache.setQueryData([...featuresKey, version], value);
       void cache.invalidateQueries({ queryKey: featuresKey });
       const f = value.features.find(x => x.id === input.id);
-      if (f) toast.show(`${f.label} ${input.on ? "on" : "off"}`, { variant: "success" });
+      if (f) toast.show(tr(input.on ? "app.features.enabled" : "app.features.disabled", { feature: f.label }), { variant: "success" });
     },
     onError: error => toast.error(errorText(error)),
   });
@@ -79,7 +81,8 @@ export function FeatureSwitch({ id, label }: { id: FeatureId; label?: string }) 
 
 /** A feature's other settings, muted while it's off (still editable: they apply when it's on again). */
 export function FeatureBody({ id, children }: { id: FeatureId; children: ReactNode }) {
+  const tr = useText();
   const on = useFeature(id).on;
-  return <View testID={`feature-body-${id}`} accessibilityHint={on ? undefined : `${featureById(id)!.label} is off. These settings apply when it's on.`}
+  return <View testID={`feature-body-${id}`} accessibilityHint={on ? undefined : tr("app.features.isOffTheseSettingsApplyWhenIt", { feature: featureById(id)!.label })}
     style={on ? { gap: 18 } : { gap: 18, opacity: 0.5 }}>{children}</View>;
 }

@@ -2,7 +2,7 @@
 
 Follow-up's UI text goes through one layer, `shared/i18n.ts`, in the language of its own Language setting
 (invariant 199). Phase 1 converted the moves (Sign off, Sign off & next, Later and its times) and the setting itself;
-the rest of the UI moves to keys after the workspace view redesign. Only English ships today.
+step 3 (issue #461) moves the rest of the UI to keys, one area at a time. Only English ships today.
 
 ## Why Follow-up has its own setting
 
@@ -22,6 +22,11 @@ way. `scripts/screenshots.mjs --only i18n` renders the row by handing the page a
 
 ## The layer
 
+- Text lives in one file per area, `shared/text/<area>.ts` (Home, Needs you, the workspace view, Pull requests,
+  Settings, cards, Dispatch, Compass, onboarding, the rest of the app, and `common` for words with one meaning
+  everywhere). Each key is `[English, note]`: the note tells a translator where the text shows and what it does.
+  `shared/i18n.ts` registers every area in `AREAS` and splits them into `EN` and `CONTEXT`; an area's top-level keys
+  are its namespaces (`home.*`), and two areas never share one.
 - `EN` is the source. Keys name a meaning, not a word: `moves.later` is the move, `moves.laterStatus` the status the
   pill shows after it, so a language can word them apart. Every key has a note in `CONTEXT` (where it shows, what it
   does); the test fails on a key without one.
@@ -31,6 +36,36 @@ way. `scripts/screenshots.mjs --only i18n` renders the row by handing the page a
 - Client code reads `useText()` (`client/i18n.tsx`); pure code takes a `t` (`rowMenu`, `laterChoices`), English when
   absent; `textNow()` serves code outside React.
 - Agent-facing text (tool descriptions, hook text, `set_display`'s help) stays English and never goes through it.
+
+## Converting text, and the guard
+
+`tests/i18n-guard.test.ts` runs `scripts/i18n-scan.ts` over `client/` and `index.client.tsx` and holds each file to
+its count in `tests/i18n-baseline.json`. A file at 0 (converted, or new) stays at 0, and no file may gain hardcoded
+text, so new UI text goes straight into an area file. What the scan counts: JSX text; a string in a JSX attribute or a
+text prop (`title`, `label`, `accessibilityLabel`, `placeholder`…); a word-like string inside a JSX expression; a
+`label:`/`title:`-style property. Icon names, test ids, style values and identifiers don't count.
+`npx tsx scripts/i18n-scan.ts --show client/<file>.tsx` lists a file's hits.
+
+Converting an area:
+
+1. Move each string verbatim into `shared/text/<area>.ts` with a note. English output stays byte-identical: same
+   words, spaces and punctuation. A template's values become `{{name}}` placeholders; an English plural
+   (`n === 1 ? "" : "s"`) becomes `_one`/`_other` keys read with `{ count }`.
+   Read a plural with `t(base, { count })`; its text and translator notes stay on the `_one`/`_other` keys.
+2. Read it with `const t = useText()` at the top of the component, before any early return (invariant 303), or take a
+   `t: Tr = english` parameter in pure code; `textNow()` outside React.
+3. A word with two meanings gets two keys; a word used the same way everywhere goes in `common`.
+4. Prove it: `npx tsx scripts/i18n-scan.ts --verbatim origin/main <files…>` lists every text a file lost that isn't
+   an English string word for word (a sentence split around a component, or a plural, is fine; check those by hand).
+   Source-reading tests that matched a literal (`title="Undo"`) now match its key.
+5. Lower the file's count in the baseline (0 when done; leave the line, so parallel conversions don't touch the same
+   lines), and run `npm run i18n:export`.
+6. A shared/ module whose text the UI shows can opt into the guard by listing it in the baseline.
+
+The app area now includes surface registrations, workspace headers, sidebar controls, toasts, shared interface
+controls, Summary, recovery, Report an issue and usage. Registered command titles read `textNow()` when added;
+components read `useText()` before early returns. Toast Open, Undo and Report actions carry a stable kind so their
+behavior survives translated labels. The sidebar badge keeps its English agreement through `_one`/`_other` keys.
 
 ## For translators
 
