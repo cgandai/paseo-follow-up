@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import {
-  SETTINGS_SYNC_CONTRACT, canonical, familyOf, fieldKey, hashValue, parseKey, stampSchema, syncedFields,
+  SETTINGS_SYNC_CONTRACT, SYNC_DIFFER_MAX, SYNC_HOSTS_MAX, canonical, familyOf, fieldKey, hashValue, parseKey, stampSchema, syncedFields,
   type SettingStore, type Stamp, type SyncView, type SyncWrite,
 } from "../shared/settings-sync";
 import { atomic } from "./overseer";
@@ -29,8 +29,8 @@ const choiceSchema = z.object({ hostId: z.string(), at: z.number(), by: z.string
 /** What the app last told this copy about the other hosts (for `settings_hosts`). */
 export const syncSummarySchema = z.object({
   at: z.number(),
-  hosts: z.array(z.object({ id: z.string(), label: z.string(), online: z.boolean(), synced: z.boolean(), here: z.boolean() })).max(32),
-  differ: z.array(z.object({ key: z.string(), setting: z.string(), values: z.array(z.object({ host: z.string(), hostId: z.string(), value: z.string() })) })).max(200),
+  hosts: z.array(z.object({ id: z.string(), label: z.string(), online: z.boolean(), synced: z.boolean(), here: z.boolean() })).max(SYNC_HOSTS_MAX),
+  differ: z.array(z.object({ key: z.string(), setting: z.string(), values: z.array(z.object({ host: z.string(), hostId: z.string(), value: z.string() })) })).max(SYNC_DIFFER_MAX),
 });
 export type SyncSummary = z.infer<typeof syncSummarySchema>;
 const fileSchema = z.object({

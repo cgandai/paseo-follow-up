@@ -86,6 +86,7 @@ const EXEMPT: Record<string, string> = {
   "server/memory.ts": "heartbeat.json's memory field (under 1 KB), once a minute",
   "server/onboarding.ts": "onboarding flags (bytes), on the developer's click",
   "server/overseer.ts": "overseer.json (bytes) on lifecycle changes; the digest is derived output written on change",
+  "server/settings-sync.ts": "settings-sync.json (invariant 481): one small stamp per synced setting (a hash, a time, a host), saved whole when a stamp changes, which is when a setting changed; no mutation copies a collection",
   "server/plugin-move.ts": "the one-time 1.x move record",
   "server/pr-workflow.ts": "Settings → PR workflow (bytes), on the developer's change",
   "server/priorities.ts": "the ranker's output (≈12 KB), once per ranking run",

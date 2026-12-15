@@ -48,7 +48,8 @@ test("panel-sections-fold: every element the panel lays out is a folded section 
 });
 
 test("panel-sections-fold: every Card in the client is a folded section or an error or empty state", async () => {
-  const notSections = new Set(["Can't reach Follow-up", "Nothing to show here"]);
+  // Not sections: error and empty states, and one-time notices that leave once acted on (a fold would only hide the ask).
+  const notSections = new Set(["Can't reach Follow-up", "Nothing to show here", /* invariant 481's first-meeting card */ "Settings differ between hosts"]);
   for (const file of (await readdir(join(root, "client"))).filter(f => f.endsWith(".tsx"))) {
     const src = await source(`client/${file}`);
     for (const m of src.matchAll(/<Card\s[^]*?>/g)) {

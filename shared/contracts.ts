@@ -5,7 +5,7 @@ import { approvalActInput, approvalActOutput } from "./approvals";
 import { FEATURE_CATEGORIES, FEATURE_IDS, type FeatureCategory, type FeatureId } from "./features.mjs";
 import { workspaceBundleSchema } from "./workspace-transfer";
 import { fleetFactsSchema, fleetRecordSchema, outboxItemSchema } from "./assistant-host";
-import { syncViewSchema, syncWriteSchema } from "./settings-sync";
+import { SYNC_DIFFER_MAX, SYNC_HOSTS_MAX, syncViewSchema, syncWriteSchema } from "./settings-sync";
 import { queueViewSchema } from "./queue";
 import { QUESTION_REF } from "./outside-run";
 import type { Turn } from "./turn";
@@ -397,8 +397,8 @@ export const assistantHostRpc = defineRpc({ name: "follow.assistant-host", input
 // (the hosts, what still differs) for settings_hosts. use_host_settings is the first-meeting card's choice.
 const syncSummaryInput = z.object({
   at: z.number(),
-  hosts: z.array(z.object({ id: z.string().max(200), label: z.string().max(200), online: z.boolean(), synced: z.boolean(), here: z.boolean() })).max(32),
-  differ: z.array(z.object({ key: z.string().max(300), setting: z.string().max(300), values: z.array(z.object({ host: z.string().max(200), hostId: z.string().max(200), value: z.string().max(200) })).max(32) })).max(200),
+  hosts: z.array(z.object({ id: z.string().max(200), label: z.string().max(200), online: z.boolean(), synced: z.boolean(), here: z.boolean() })).max(SYNC_HOSTS_MAX),
+  differ: z.array(z.object({ key: z.string().max(300), setting: z.string().max(300), values: z.array(z.object({ host: z.string().max(200), hostId: z.string().max(200), value: z.string().max(200) })).max(SYNC_HOSTS_MAX) })).max(SYNC_DIFFER_MAX),
 });
 export const settingsSyncRpc = defineRpc({ name: "follow.settings-sync", input: z.object({}), output: syncViewSchema });
 export const settingsSyncApplyRpc = defineRpc({ name: "follow.settings-sync-apply", input: z.object({ fields: z.record(z.string().max(300), syncWriteSchema), summary: syncSummaryInput.optional(), doneChoice: z.number().optional() }), output: z.object({ written: z.array(z.string()) }) });

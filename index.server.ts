@@ -132,6 +132,7 @@ import { PrWorkflowStore } from "./server/pr-workflow";
 import { anyNoReview, commandName, handsMergeBack, reviewRules } from "./shared/pr-workflow";
 import { applyChange, configReviewRules, emptyPrWorkflowConfig, mergeMethodFor, noReviewRepos } from "./shared/workflows";
 import { gitProjectRepo } from "./server/daemon";
+import { cacheAge } from "./shared/cache-age";
 import { gitlabHosts, glabSetupStatus } from "./server/gitlab-hosts";
 import { batchArchive, pruneUnsent } from "./server/batch-archive";
 import { statusCheck } from "./server/status-check";
@@ -218,6 +219,8 @@ const MAIN_WORK = new Set(["follow.sync", "follow.register-pr", "follow.obligati
 
 /** RPCs that may change a setting (invariant 481): the settings sync stamps right after one succeeds. */
 const SETTINGS_TOUCH = /^follow\.(set-|save-reviewers$|agent-act$|overseer-act$|run-action$)/;
+/** How long the projects' repositories read for settings sync are reused (they change only when a project is added). */
+const PROJECT_REPOS_MS = 60_000;
 
 export default function contribute(server: PluginServerContext) {
   // Report an issue's "recent warnings and errors": this worker's own [follow-up] console lines, in memory only.
@@ -2752,15 +2755,15 @@ export default function contribute(server: PluginServerContext) {
   // the copies that differ (follow.settings-sync-apply). Workers never reach each other.
   let reposAt = 0, reposRead: Promise<{ repoOf: Map<string, string>; idsOf: Map<string, string[]> }> | null = null;
   const projectRepos = () => {
-    if (!reposRead || Date.now() - reposAt > 60_000) {
+    if (!reposRead || cacheAge(Date.now(), reposAt) > PROJECT_REPOS_MS) {
       reposAt = Date.now();
+      // Dispatch's own project read (one gitProjectRepo reader, a-source-names-its-own-repo-and-holder).
       reposRead = (async () => {
         const repoOf = new Map<string, string>(), idsOf = new Map<string, string[]>();
-        for (const p of await gateway.directory.projects(60_000).catch(() => [])) {
-          const repo = await gitProjectRepo({ kind: p.projectKind, key: p.projectKey, path: p.projectRootPath }).catch(() => null);
-          if (!repo) continue;
-          const key = repoKey(repo);
-          repoOf.set(p.projectId, key); idsOf.set(key, [...idsOf.get(key) ?? [], p.projectId]);
+        for (const p of await dispatchProjects().catch(() => [])) {
+          if (!p.repo) continue;
+          const key = repoKey(p.repo);
+          repoOf.set(p.id, key); idsOf.set(key, [...idsOf.get(key) ?? [], p.id]);
         }
         return { repoOf, idsOf };
       })();

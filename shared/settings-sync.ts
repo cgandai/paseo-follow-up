@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { NEW_NAME, NEW_OF } from "./new-name";
 
 /**
  * your-settings-are-the-same-on-every-host (AGENTS.md invariant 481). With Follow-up on two hosts or more, the
@@ -14,6 +15,10 @@ import { z } from "zod";
  */
 
 export const SETTINGS_SYNC_CONTRACT = 1;
+/** Hosts one app can hold: Paseo's host list is a handful; a summary or a field's values never name more. */
+export const SYNC_HOSTS_MAX = 32;
+/** Settings that can differ at once: every synced field of every store, with room to spare. */
+export const SYNC_DIFFER_MAX = 200;
 
 /**
  * - `yours`: the same on every host.
@@ -224,7 +229,7 @@ const FIELD_WORDS: Record<string, string> = {
   "display.home_sort": "Home's order", "display.sidebar_sort": "The sidebar's order", "display.home_view": "How Home's list is arranged",
   "display.home_active": "Home's Active filter", "display.sidebar_active": "The sidebar's Active filter", "display.language": "Language",
   "display.open_workspace_on": "Opening from the sidebar and Home", "display.header_button_opens": "What the header button opens",
-  "display.search_shortcut": "Search from anywhere", "display.new_shortcut": "Dispatch from anywhere", "display.notices_seen": "Notices you closed",
+  "display.search_shortcut": "Search from anywhere", "display.new_shortcut": `${NEW_NAME} from anywhere`, "display.notices_seen": "Notices you closed",
   "display.home_detail_fraction": "Home's right pane width", "display.catch_up_rail_fraction": "Catch up's queue width",
   "display.enable_ranker": "AI priority", "display.enable_overseer": "Assistant", "display.enable_trust_bypass": "Approve prompts in Bypass",
   "display.enable_summaries": "Summaries", "display.enable_cards": "Agent cards", "display.enable_chat_cards": "Cards in chats",
@@ -232,10 +237,10 @@ const FIELD_WORDS: Record<string, string> = {
   "state.activeWindowDays": "Active window", "state.maxAutoSends": "Repairs at once", "state.projectDefaults": "Following",
   "agents.enable_wait": "Wait for background jobs", "agents.enable_outside_runs": "Show Progress runs",
   "prWorkflow.workflows": "Workflows", "prWorkflow.rule": "Workflow for new repositories", "prWorkflow.repos": "Workflow",
-  "reviewers.defaults": "Default reviewers", "reviewers.repos": "Reviewers", "dispatch.actions": "Dispatch's actions", "dispatch.noTeam": "Issues with no team rule",
+  "reviewers.defaults": "Default reviewers", "reviewers.repos": "Reviewers", "dispatch.actions": `${NEW_OF} actions`, "dispatch.noTeam": "Issues with no team rule",
   "dispatch.rules": "Team rule", "dispatch.bases": "Base branch", "updates.mode": "Updates", "updates.channel": "Update channel", "updates.enable_whats_new": "What's new",
 };
-const ROLE_WORDS: Record<string, string> = { about: "Summaries", overseer: "Assistant", recovery: "Recovery", ranker: "AI priority", dispatch: "Dispatch" };
+const ROLE_WORDS: Record<string, string> = { about: "Summaries", overseer: "Assistant", recovery: "Recovery", ranker: "AI priority", dispatch: NEW_NAME };
 const humanize = (s: string) => { const w = s.replace(/^enable_/, "").replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase(); return w.charAt(0).toUpperCase() + w.slice(1); };
 
 /** A field in plain words: "Chats & display · Home's order", "Agents · Assistant", "Pull requests · Workflow · example/app". */

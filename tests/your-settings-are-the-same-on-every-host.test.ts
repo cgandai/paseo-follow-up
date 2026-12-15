@@ -4,7 +4,7 @@
 // (dev-box, laptop, example/app, acme/api).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { tempDir } from "./support/store-temp-dir";
+import { tempDir, trackPersistence } from "./support/store-temp-dir";
 import {
   SETTING_SCOPE, firstMeeting, hashValue, meetingLine, planCatchUp, syncedLine, fieldWords, kindOf,
   type SyncCopy, type SyncView,
@@ -125,8 +125,7 @@ async function host(t: { after(fn: () => void): void }, id: string, label: strin
     documentAdapter("display", doc, DISPLAY_DEFAULTS),
     mapStoreAdapter("reviewers", { read: rev.read as never, mutate: rev.mutate as never, defaults: { defaults: [] }, maps: ["repos"] }),
   ];
-  const sync = new SettingsSync({ directory: dir, adapters, here: () => id, tracked: async () => (label === "dev-box" ? 4 : 1), now: () => clock.now });
-  t.after(() => sync.flush());
+  const sync = trackPersistence(dir, new SettingsSync({ directory: dir, adapters, here: () => id, tracked: async () => (label === "dev-box" ? 4 : 1), now: () => clock.now }));
   // The copy the app holds: its RPCs run this host's handlers, as each host's own copy does.
   const rpc = (async (contract: { name: string }, input: any) => {
     if (contract.name === contracts.settingsSyncRpc.name) return sync.view();
