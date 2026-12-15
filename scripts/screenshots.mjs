@@ -14867,7 +14867,7 @@ async function prsDraftsShots({ shoot, call }) {
       await facts(page, `prd-pane-${size}-${theme}`);
     }, { noWide: true });
     await shoot(`prd-chip-${size}-${theme}`, vp, theme, async page => {
-      await page.setViewportSize(vp); await openHome(page); const row = visible(page.getByText("Usage dashboard", { exact: true })); await row.waitFor({ timeout: 60_000 }); await row.evaluate(el => el.scrollIntoView({ block: "center" })); await page.waitForTimeout(1200);
+      await page.setViewportSize(vp); await openHome(page); await visible(page.getByText("Usage dashboard", { exact: true })).waitFor({ timeout: 60_000 }); await page.evaluate(() => { const el = [...document.querySelectorAll("div,span")].find(e => e.childElementCount === 0 && e.textContent === "Usage dashboard" && e.getBoundingClientRect().left > window.innerWidth * 0.22); el?.scrollIntoView({ block: "center" }); }); await page.waitForTimeout(1200);
       await facts(page, `prd-chip-${size}-${theme}`);
     }, { noWide: true });
     if (size !== "phone") await shoot(`prd-hover-${size}-${theme}`, vp, theme, async page => {
