@@ -559,7 +559,7 @@ test("scale budget: the gates' budgets are repo constants, never read from CI at
   const b = await import("../scripts/scale-budget.mjs");
   assert.equal(b.REALISTIC_PEAK_BUDGET_MB, 348);
   assert.equal(b.REALISTIC_CPU_BUDGET_PCT, 3.44);
-  assert.equal(b.REALISTIC_IDLE_BUDGET_MB, 248.8);
+  assert.equal(b.REALISTIC_IDLE_BUDGET_MB, 254.1);
   assert.equal(b.peakBudgetMb("realistic"), 348); assert.equal(b.cpuBudgetPct("realistic"), 3.44);
   const src = await readFile("scripts/scale-budget.mjs", "utf8");
   assert.doesNotMatch(src, /^\s*import\b|\bimport\(|\brequire\(|readFile|execFile|fetch\(/m, "scale-budget.mjs is pure: no imports, no reads, no network");
