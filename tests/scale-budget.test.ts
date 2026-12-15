@@ -639,6 +639,7 @@ test("idle phase: a settle inside the window or SETTLE_CLEAR_MS before it puts t
   assert.equal(idleInPhase([], 90), true, "no settle");
   assert.equal(idleInPhase([{ s: -clear - 1, dropMb: 41 }], 90), true, "long enough before");
   assert.equal(idleInPhase([{ s: -clear + 10, dropMb: 44 }], 90), false, "RSS still climbing back");
+  assert.equal(idleInPhase([{ s: -clear, dropMb: 76 }], 90), true, "a window started SETTLE_CLEAR_MS after a settle (phasedWindowStart) is in phase");
   assert.equal(idleInPhase([{ s: 30, dropMb: 52 }], 90), false, "inside the window");
   assert.equal(idleInPhase(undefined, 90), null, "a line without settles can't say");
 });
