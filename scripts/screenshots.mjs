@@ -362,6 +362,9 @@ function pulls() {
     // done-check only (a-done-check-is-never-a-send): the finished workspace's one PR, merged.
     ...(only.includes("done-check") ? { 482: { title: "ACME-534: Loyalty points on gift card orders", state: "MERGED", author: "dana", checks: [ok("test"), ok("lint")] } } : {}),
     ...(only.includes("pointer-ask") ? { 8840: { title: "ACME-812: Billing export", state: "OPEN", author: "dana", reviewers: ["ravi"], checks: [ok("test"), ok("lint")] }, 8841: { title: "ACME-813: Invoice reminder emails", state: "OPEN", author: "dana", approved: true, reviewed: ["ravi"], checks: [ok("test"), ok("lint")] } } : {}),
+    // assistant-cards only: the card's PRs, so a click's fresh read (PrActions.executeInbox) finds each one complete.
+    ...(only.includes("assistant-cards") ? Object.fromEntries([[2241, "app"], [2243, "app"], [2246, "app"], [2248, "app"], [2250, "app"], [412, "web"], [415, "web"], [417, "web"]]
+      .map(([number, r]) => [number, { repo: `example/${r}`, title: `Change ${number}`, head: `7d1e${number}a`, state: "OPEN", author: "kai-dev", checks: [ok("test"), ok("lint"), ok("build")] }])) : {}),
     ...(only.includes("question-links") ? { 8811: { title: "Cap retries for forked builds", state: "OPEN", author: "dana", reviewers: ["ravi"], checks: [] } } : {}),
     ...(only.includes("pr-now") ? Object.fromEntries([8801, 8802, 8803, 8804].map(number => [number, { repo: number > 8802 ? "acme/widgets" : "example/app", title: number % 2 ? "Review the retry cap" : "Check the retry cap", state: "OPEN", author: "dana", reviewers: ["ravi"], checks: [number % 2 ? ok("test") : running("test"), ok("lint")] }])) : {}),
   };
@@ -400,6 +403,14 @@ if (process.argv[2] === "pr" && process.argv[3] === "merge") setTimeout(() => {
   if (d[n] && !process.argv.includes("--auto") && !process.argv.includes("--disable-auto")) { d[n].state = "MERGED"; d[n].mergedAt = new Date().toISOString(); require("fs").writeFileSync(${JSON.stringify(file)}, JSON.stringify(d)); }
   process.exit(0);
 }, 6000);
+// gh api --method DELETE …/requested_reviewers (assistant-cards' Undo): the named reviewers leave the PR, as on GitHub.
+else if (process.argv[2] === "api" && process.argv.includes("DELETE") && /pulls\\/\\d+\\/requested_reviewers$/.test(process.argv.find(a => a.includes("requested_reviewers")) || "")) {
+  const n = Number(/pulls\\/(\\d+)\\//.exec(process.argv.find(a => a.includes("requested_reviewers")))[1]);
+  const gone = process.argv.filter(a => a.startsWith("reviewers[]=")).map(a => a.slice(12));
+  const now = JSON.parse(require("fs").readFileSync(${JSON.stringify(file)}, "utf8"));
+  if (now[n]) { now[n].reviewers = (now[n].reviewers ?? []).filter(r => !gone.includes(typeof r === "string" ? r : r.login)); require("fs").writeFileSync(${JSON.stringify(file)}, JSON.stringify(now)); }
+  console.log("{}"); process.exit(0);
+}
 // gh api POST …/requested_reviewers (reviewers-click): GitHub answers after a beat, so the shots catch "Requesting…",
 // then the PR shows the reviewers. Five run at once, so each re-reads the file and adds only its own PR's reviewers.
 else if (process.argv[2] === "api" && process.argv.includes("POST") && /pulls\\/\\d+\\/requested_reviewers$/.test(process.argv.find(a => a.includes("requested_reviewers")) || "")) setTimeout(() => {
@@ -407,7 +418,8 @@ else if (process.argv[2] === "api" && process.argv.includes("POST") && /pulls\\/
   const now = JSON.parse(require("fs").readFileSync(${JSON.stringify(file)}, "utf8"));
   if (now[n]) { now[n].reviewers = process.argv.filter(a => a.startsWith("reviewers[]=")).map(a => a.slice(12)); require("fs").writeFileSync(${JSON.stringify(file)}, JSON.stringify(now)); }
   console.log("{}"); process.exit(0);
-}, 3500);
+// assistant-cards' PRs answer faster: eight at once under load would pass the client's RPC timeout at 3.5 s each.
+}, /pulls\\/(2241|2243|2246|2248|2250|412|415|417)\\//.test(process.argv.find(a => a.includes("requested_reviewers")) || "") ? 1200 : 3500);
 // rerun-checks (invariant 476): a commit's check runs as GitHub's REST lists them, and a rerun marks its PR's failed
 // checks running again, as GitHub does once it queues them.
 else if (process.argv[2] === "api" && /\\/commits\\/[0-9a-f]+\\/check-runs/.test(process.argv[3] || "")) {
@@ -17648,16 +17660,39 @@ async function assistantCardsShots({ shoot, call, home }) {
     await visible(page.getByText(AFTER_Q)).waitFor({ timeout: 60_000 });
   };
   const cardEl = page => visible(page.getByTestId("follow-up-prs-card"));
+  // The chat sticks to its end and re-pins a scrollIntoView, so move it with the wheel over the chat column, as a person
+  // would, until the target's top sits at `top` (CSS px).
+  const wheelTo = async (page, target, top) => {
+    const vp = page.viewportSize();
+    await page.mouse.move(vp.width > 700 ? Math.round(vp.width * 0.62) : Math.round(vp.width / 2), Math.round(vp.height * 0.45));
+    for (let i = 0; i < 60; i++) {
+      const b = await target.boundingBox().catch(() => null);
+      if (b && Math.abs(b.y - top) < 24) break;
+      await page.mouse.wheel(0, b ? Math.max(-400, Math.min(400, b.y - top)) : -400); await page.waitForTimeout(150);
+    }
+  };
   const showCard = async page => {
     await cardEl(page).waitFor({ timeout: 60_000 });
     await visible(page.getByText("example/app#2241", { exact: false })).waitFor({ timeout: 1000 }).catch(() => undefined);
     await visible(page.getByRole("button", { name: /^Add Ana, Ben to all/ })).waitFor({ timeout: 60_000 });
-    await cardEl(page).evaluate(el => el.scrollIntoView({ block: "center" }));
+    await wheelTo(page, cardEl(page), 110);
     await page.mouse.move(0, 0); await page.waitForTimeout(600);
   };
   const note = async (page, name) => {
     const text = await cardEl(page).innerText().catch(() => "");
-    results.push({ shot: name, overflow: await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1), text });
+    // What to box on the render (CSS px): the card, its buttons, the rows whose words say a click or a live change.
+    const boxes = await page.evaluate(() => {
+      const card = [...document.querySelectorAll('[data-testid="follow-up-prs-card"]')].find(e => e.offsetParent);
+      if (!card) return [];
+      const r = e => { const b = e.getBoundingClientRect(); return { x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.width), h: Math.round(b.height) }; };
+      const out = [{ what: "card", ...r(card) }];
+      for (const b of card.querySelectorAll('[role="button"]')) { const t = b.textContent ?? ""; if (/Add|Retry|Pick|Request/.test(t)) out.push({ what: `button:${t}`, ...r(b) }); }
+      for (const t of card.querySelectorAll("div,span")) if (t.children.length === 0 && /^(Requested|Merged$|.* asked$|\+\d)/.test(t.textContent ?? "")) out.push({ what: `word:${t.textContent}`, ...r(t) });
+      const toast = [...document.querySelectorAll('[role="button"]')].find(e => e.textContent === "Undo" && e.offsetParent);
+      if (toast) out.push({ what: "undo", ...r(toast.parentElement ?? toast) });
+      return out;
+    });
+    results.push({ shot: name, overflow: await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1), text, boxes });
   };
   const undo = async page => { const u = visible(page.getByRole("button", { name: "Undo" })); if (await u.isVisible().catch(() => false)) await u.click(); await page.waitForTimeout(5000); };
   const SIZES = [["1440", { width: 1440, height: 900 }], ["390", PHONE]];
@@ -17665,27 +17700,40 @@ async function assistantCardsShots({ shoot, call, home }) {
     const o = { noWide: true };
     await shoot(`ac-5-before-${size}-${theme}`, vp, theme, async page => {
       await chat(page, vp);
-      await visible(page.getByText(/^Eight PRs are ready/)).evaluate(el => el.scrollIntoView({ block: "start" }));
-      await page.mouse.move(0, 0); await page.waitForTimeout(600);
+      // Scroll up to today's answer (the plain list and its decision card), as a person would.
+      await wheelTo(page, page.getByText(BEFORE_Q, { exact: true }).first(), 90);
+      await page.mouse.move(0, vp.height - 5); await page.waitForTimeout(600);
     }, o);
     await shoot(`ac-1-answer-${size}-${theme}`, vp, theme, async page => { await chat(page, vp); await showCard(page); await note(page, `answer-${size}-${theme}`); }, o);
-    await shoot(`ac-2-row-click-${size}-${theme}`, vp, theme, async page => {
+    // A click's state is taken mid-drive (shoot.now), then its own toast's Undo puts the card back, so the next shot
+    // and the next theme start from the same card (the toast lives only in the page that clicked).
+    const undoHere = async (page, want) => {
+      await page.waitForFunction(() => !/Requesting/.test(document.querySelector('[data-testid="follow-up-prs-card"]')?.textContent ?? ""), null, { timeout: 60_000 });
+      await visible(page.getByRole("button", { name: "Undo" })).click({ timeout: 30_000 });
+      await page.waitForFunction(n => (document.querySelector('[data-testid="follow-up-prs-card"]')?.textContent?.match(/Requested Ana, Ben/g)?.length ?? 0) === n, want, { timeout: 60_000 }).catch(() => undefined);
+      // Back to the card the next shot expects, or this shot fails here rather than the next one far away.
+      await visible(page.getByRole("button", { name: /^Add Ana, Ben to all/ })).waitFor({ timeout: 60_000 });
+      await page.waitForTimeout(800);
+    };
+    await shoot(`ac-2b-undone-${size}-${theme}`, vp, theme, async page => {
       await chat(page, vp); await showCard(page);
       await visible(page.getByRole("button", { name: "Add Ana, Ben", exact: true })).click();
       await visible(page.getByText("Requested Ana, Ben", { exact: true })).waitFor({ timeout: 30_000 });
-      await visible(page.getByRole("button", { name: "Undo" })).waitFor({ timeout: 30_000 }).catch(() => undefined);
+      await visible(page.getByRole("button", { name: "Undo" })).waitFor({ timeout: 30_000 });
       await page.mouse.move(0, 0); await page.waitForTimeout(300);
       await note(page, `row-click-${size}-${theme}`);
+      await shoot.now(`ac-2-row-click-${size}-${theme}`, page, theme);
+      await undoHere(page, 0);
     }, o);
-    await shoot(`ac-2b-undone-${size}-${theme}`, vp, theme, async page => { await chat(page, vp); await undo(page); await showCard(page); }, { noWide: true });
-    await shoot(`ac-3-bulk-${size}-${theme}`, vp, theme, async page => {
+    await shoot(`ac-3b-undone-${size}-${theme}`, vp, theme, async page => {
       await chat(page, vp); await showCard(page);
       await visible(page.getByRole("button", { name: /^Add Ana, Ben to all/ })).click();
-      await page.waitForFunction(() => (document.querySelector('[data-testid="follow-up-prs-card"]')?.textContent?.match(/Requested Ana, Ben/g)?.length ?? 0) >= 7, null, { timeout: 30_000 });
-      await visible(page.getByRole("button", { name: "Undo" })).waitFor({ timeout: 30_000 }).catch(() => undefined);
+      await page.waitForFunction(() => (document.querySelector('[data-testid="follow-up-prs-card"]')?.textContent?.match(/Requested Ana, Ben/g)?.length ?? 0) >= 7, null, { timeout: 60_000 });
+      await visible(page.getByRole("button", { name: "Undo" })).waitFor({ timeout: 30_000 });
       await page.mouse.move(0, 0); await page.waitForTimeout(300);
       await note(page, `bulk-${size}-${theme}`);
-      await undo(page);
+      await shoot.now(`ac-3-bulk-${size}-${theme}`, page, theme);
+      await undoHere(page, 0);
     }, o);
     PRS_FIXTURE.later = true; await call("follow.pr-inbox", { fresh: true, wait: true });
     await shoot(`ac-4-later-${size}-${theme}`, vp, theme, async page => {

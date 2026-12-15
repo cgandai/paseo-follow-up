@@ -58,7 +58,7 @@ export function PrsCard({ title, blocks, theme, compact, deps }: { title: string
       push: (message, onUndo, waiting) => pushToast("success", message, undoAction(onUndo), { durationMs: waiting ? UNDO_WAIT_MS : UNDO_MS, keep: true }),
       update: (id, message, onUndo) => { updateToast(id, "success", message, undoAction(onUndo), { durationMs: UNDO_MS, keep: true }); },
       dismiss: dismissToast,
-      run: (a, k) => { void batch({ action: a, keys: k }).then(() => cache.invalidateQueries({ queryKey: PRS_KEY })); },
+      run: (a, k, who) => { void batch({ action: a, keys: k, ...(who?.length ? { reviewers: who } : {}) }).then(() => cache.invalidateQueries({ queryKey: PRS_KEY })); },
     });
     batch({ action: "add_reviewers", keys, ...(reviewers?.length ? { reviewers } : {}) }).then(async r => {
       undo?.settle(r.results);
