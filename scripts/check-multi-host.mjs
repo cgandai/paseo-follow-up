@@ -485,21 +485,27 @@ try {
   };
   const recordsOn = async h => (await call(h, "follow.dispatch-records", {}).catch(e => ({ records: [], error: String(e.message) }))).records?.map(r => ({ title: r.title ?? r.source?.title ?? null, state: r.state ?? r.status ?? null })) ?? null;
   const dispatchSteps = async () => {
-    await step("11a-host-row", "Dispatch on Home (host A): the Host row with both hosts", async () => ({ opened: await openDispatch(), ...(await hostRow()) }));
-    await step("11b-pick-b", "Pick host-b: the dialog's project and preview come from B", async () => {
-      await page.getByTestId(`follow-up-new-host-${hosts.b.serverId}`).filter({ visible: true }).first().click({ timeout: 8000 }); await settle(4000);
-      return hostRow();
-    });
-    await step("11c-start-on-b", "Describe a task and Start: the workspace is created on host B", async () => {
-      await page.getByPlaceholder("Describe the task, or paste a link").filter({ visible: true }).first().fill("Acme: add a CSV export for invoices"); await settle(4000);
-      await page.keyboard.press("ControlOrMeta+Enter"); await settle(8000);
-      return { onB: await recordsOn(hosts.b), onA: await recordsOn(hosts.a) };
+    // The Host row is part of the preview, so it shows once there is a source: type the task first.
+    const describe = async () => { await page.getByPlaceholder("Describe the task, or paste a link").filter({ visible: true }).first().fill("Acme: add a CSV export for invoices"); await settle(4000);
+      // On a phone the preview is the next step: tap the source row to open it.
+      if ((page.viewportSize()?.width ?? 1440) < 600) { await page.getByRole("button", { name: /^Start from your words/ }).filter({ visible: true }).first().click({ timeout: 8000 }).catch(() => {}); await settle(3000); } };
+    const pickHostChip = async h => { await page.getByTestId(`follow-up-new-host-${h.serverId}`).filter({ visible: true }).first().click({ timeout: 8000 }); await settle(4000); };
+    await step("11a-host-row", "Dispatch on Home (host A), a task typed: the Host row with both hosts and why one is picked", async () => { const opened = await openDispatch(); await describe(); return { opened, ...(await hostRow()) }; });
+    await step("11a2-pick-a", "Pick host-a: the projects are A's", async () => { await pickHostChip(hosts.a); return hostRow(); });
+    await step("11b-pick-b", "Pick host-b: the dialog's projects and preview come from B", async () => { await pickHostChip(hosts.b); return hostRow(); });
+    await step("11c-start-on-b", "Pick B's project and Start: the workspace is created on host B", async () => {
+      const project = page.getByRole("button", { name: /^Start in acme-b-0/ }).filter({ visible: true }).first();
+      const picked = await project.click({ timeout: 8000 }).then(() => true, () => false); await settle(5000);
+      const go = page.getByRole("button", { name: /^Create PR/ }).filter({ visible: true }).first();
+      const started = await go.click({ timeout: 8000 }).then(() => true, () => false);
+      const onB = await waitUntil("B's dispatch record", async () => { const r = await recordsOn(hosts.b); return r?.length ? r : null; }, { baseMs: 30_000 }).catch(() => []);
+      return { picked, started, onB, onA: await recordsOn(hosts.a) };
     });
     // What the agent tools say: dispatch's dry run on A names both hosts (follow.agent-act, the tool's own path).
     await step("11d-agent-dry-run", "dispatch's dry run on host A with host: host-b", async () => ({ dryRun: await call(hosts.a, "follow.agent-act", { agentId: hosts.a.workspaces[0].agentId, tool: "dispatch", args: { source: "Acme: add a CSV export for invoices", host: "host-b" } }).catch(e => ({ error: String(e.message) })) }));
     for (const [size, viewport] of [["1440", { width: 1440, height: 1000 }], ["2560", { width: 2560, height: 1440 }], ["phone", { width: 390, height: 844 }]]) for (const scheme of ["light", "dark"]) {
       await page.setViewportSize(viewport); await page.emulateMedia({ colorScheme: scheme });
-      await step(`11r-${size}-${scheme}`, `Dispatch's Host row at ${size}, ${scheme}`, async () => ({ opened: await openDispatch(), ...(await hostRow()) }));
+      await step(`11r-${size}-${scheme}`, `Dispatch's Host row at ${size}, ${scheme}`, async () => { const opened = await openDispatch(); await describe(); return { opened, ...(await hostRow()) }; });
     }
     await page.setViewportSize(VIEWPORT); await page.emulateMedia({ colorScheme: "light" });
   };

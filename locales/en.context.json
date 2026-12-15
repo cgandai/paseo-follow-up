@@ -114,7 +114,7 @@
       "context": "Small muted tag after a host's name on its chip in Dispatch's Host row: that host's Follow-up is too old."
     },
     "dispatch.host.whyPicked": {
-      "text": "Picked here",
+      "text": "Your pick",
       "context": "Beside Dispatch's Host chips after the developer picked a host in this dialog."
     },
     "dispatch.host.whyAsked": {

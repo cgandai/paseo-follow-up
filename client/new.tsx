@@ -287,7 +287,7 @@ function HostRow({ options, chosen, why, moved, onPick, c, compact, tr }: { opti
     <View testID="follow-up-new-host" style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
       {options.map(o => {
         const on = o.hostId === chosen; const reason = hostReason(o, tr); const tag = hostTag(o, tr); const off = o.state !== "ready";
-        return <Pressable key={o.hostId} testID={`follow-up-new-host-${o.hostId}`} accessibilityRole="radio" accessibilityState={{ checked: on, disabled: off }} accessibilityLabel={reason ?? tr("dispatch.host.chipLabel", { host: o.label })}
+        return <Pressable key={o.hostId} testID={`follow-up-new-host-${o.hostId}`} accessibilityRole="radio" aria-checked={on} aria-disabled={off} accessibilityState={{ checked: on, disabled: off }} accessibilityLabel={reason ?? tr("dispatch.host.chipLabel", { host: o.label })}
           disabled={off} onPress={() => onPick(o.hostId)}
           style={(s: Hover) => ({ flexDirection: "row", alignItems: "center", gap: 6, minHeight: compact ? 44 : 30, paddingHorizontal: 10, borderRadius: 6, borderWidth: 1, borderStyle: off ? "dashed" : "solid",
             borderColor: on ? c.accent : c.border, backgroundColor: off ? "transparent" : s.pressed ? c.surface2 : s.hovered || on ? c.surface1 : c.surface0, maxWidth: "100%", ...focusRing(c, s.focused) })}>
@@ -499,9 +499,10 @@ export function NewDialog({ request, theme, layout, navigation, onClose, openSet
   useEffect(() => {
     if (!multi) return;
     let done = false;
-    const tracked = Object.fromEntries(hostCopies.map(x => [x.hostId, x.sources.live.all().length]));
     const settle = (last: string | null) => {
       if (done) return; done = true;
+      // Counted when the default is decided, not at mount: a copy's live list may still be loading then (it read 0).
+      const tracked = Object.fromEntries(hostCopies.map(x => [x.hostId, x.sources.live.all().length]));
       const d = defaultDispatchHost(hostOptions, { asked: request.hostId, last, tracked, here });
       setHost(h => h ?? (d ? { hostId: d.hostId, why: d.why } : null)); setHostSettled(true);
     };

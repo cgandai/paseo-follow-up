@@ -20,7 +20,7 @@ export default texts({
         "Small muted tag after a host's name on its chip in Dispatch's Host row: Follow-up isn't installed there."],
       olderTag: ["older Follow-up",
         "Small muted tag after a host's name on its chip in Dispatch's Host row: that host's Follow-up is too old."],
-      whyPicked: ["Picked here",
+      whyPicked: ["Your pick",
         "Beside Dispatch's Host chips after the developer picked a host in this dialog."],
       whyAsked: ["Where you started from",
         "Beside Dispatch's Host chips: the host was chosen because the dialog was opened for it (a retry, or a workspace on that host)."],
