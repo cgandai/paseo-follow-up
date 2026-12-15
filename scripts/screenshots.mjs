@@ -2657,6 +2657,11 @@ async function seed({ call, home }) {
       if (only.includes("pr-now")) await git("remote", "add", "origin", `https://github.com/example/${name}.git`); await fs.writeFile(join(repos[name], "README.md"), `# example/${name}\n`);
       await git("add", "."); await git("-c", "user.name=Dana", "-c", "user.email=dana@example.com", "commit", "-q", "-m", "init");
     }
+    // --parity-review: "app" has its own icon (an invented mark), so Paseo 0.21's ProjectIcon shows a real one beside
+    // "web"'s lettered square (invariant 480). The folder is fixed and shared, so every other run removes it again.
+    const favicon = join(repos[name], "favicon.svg");
+    if (name === "app" && argv.includes("--parity-review")) await fs.writeFile(favicon, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#2f7d6d"/><path d="M9 22 16 8l7 14z" fill="#f4efe2"/></svg>\n');
+    else await fs.rm(favicon, { force: true });
     // New's projects name their repository (example/<name>), as a real checkout does, so words can name a project by
     // owner/repo (the-words-name-the-project: "app" and "web" alone are too generic to drive the guess).
     if (only.includes("new")) {
@@ -3849,6 +3854,13 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
       await page.getByRole("menuitem", { name: /^Project/ }).first().click();
       await view.getByRole("button", { name: /^Display: grouping Project/ }).first().waitFor({ timeout: 15000 });
     });
+    // Grouped by project, each project head draws Paseo's icon for it (invariant 480): Home, the sidebar view and phones.
+    const projectHead = async page => { await page.getByRole("button", { name: /^app, \d+\. Collapse/ }).first().waitFor({ timeout: 30000 }); };
+    for (const scheme of ["light", "dark"]) {
+      await shoot(`parity-project-icons-home-${scheme}`, DESKTOP, scheme, async page => { await openHome(page); await projectHead(page); });
+      await shoot(`parity-project-icons-sidebar-${scheme}`, SIDEBAR, scheme, async page => { await parityView(page); await projectHead(page); });
+      await shoot(`parity-project-icons-phone-${scheme}`, PHONE, scheme, async page => { await openHome(page); await page.setViewportSize(PHONE); await projectHead(page); });
+    }
     await actPlanned(call, caller, "set_display", { values: { home_view: { grouping: "status" } } });
     await shoot("parity-phone-dark", PHONE, "dark", async page => {
       await openHome(page);

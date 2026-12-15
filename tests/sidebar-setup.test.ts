@@ -17,7 +17,7 @@ test("sidebar setup: shown only on a Paseo with sidebar views, while Follow-up i
 test("sidebar setup: names the place as Paseo's settings say it, with a picture of that spot", () => {
   assert.equal(SIDEBAR_SETUP_PLACE, "Settings → Sidebar → View → Follow-up: Needs you");
   // The option's label is the view's registered title.
-  assert.match(read("index.client.tsx"), /addSidebarView\(\{ id: "needs-you", title: "Follow-up: Needs you"/);
+  assert.match(read("index.client.tsx"), /addSidebarView\(\{ id: "needs-you", title: textNow\(\)\("app\.index\.followUpNeedsYou"\)/);
   for (const uri of [SIDEBAR_SETUP_IMAGE.light, SIDEBAR_SETUP_IMAGE.dark]) assert.match(uri, /^https:\/\/raw\.githubusercontent\.com\/tomgrin10\/paseo-follow-up\/main\/docs\/screenshots\/follow-up-sidebar-setup-(light|dark)\.png$/);
   assert.ok(SIDEBAR_SETUP_IMAGE.width > 0 && SIDEBAR_SETUP_IMAGE.height > 0 && SIDEBAR_SETUP_IMAGE.alt.length > 20);
 });
@@ -26,7 +26,7 @@ test("sidebar setup: SidebarSetup (setup's In your sidebar page and Settings) re
   const rows = read("client/sidebar-rows.tsx");
   const shared = rows.slice(rows.indexOf("export function SidebarSetup("));
   assert.match(shared, /sidebarSetupShown\(\{ offered: useSidebarViewOffered\(\), chosen: useSidebarViewActive\(\) \}\)/);
-  assert.match(shared, /Or make Follow-up the whole sidebar/);
+  assert.match(shared, /tr\("app\.sidebarRows\.orMakeFollowUpTheWholeSidebar"\)/);
   assert.match(shared, /<SidebarPicture /, "shows where to pick it in Paseo");
   // Offered is set where the view registers, so a Paseo without addSidebarView never shows the group.
   assert.match(read("index.client.tsx"), /if \(views\) \{ markSidebarViewOffered\(\);/);
