@@ -44,6 +44,7 @@ export function PickSearch({ c, compact, value, onChange, onKey, count }: {
 }) {
   const tr = useText();
   const field = useRef<Focusable>(null);
+  const [focused, setFocused] = useState(false);
   useEffect(() => { if (Platform.OS === "web") setTimeout(() => field.current?.focus?.(), 0); }, []);
   const key = (e: KeyPress) => {
     const k = e.nativeEvent.key;
@@ -53,9 +54,9 @@ export function PickSearch({ c, compact, value, onChange, onKey, count }: {
     if (onKey(k)) { e.preventDefault?.(); e.stopPropagation?.(); }
   };
   return <View style={{ gap: 4, paddingHorizontal: 4, paddingTop: 4, paddingBottom: 6 }}>
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: compact ? 44 : 32, paddingHorizontal: 8, borderRadius: 6, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface0 }}>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: compact ? 44 : 32, paddingHorizontal: 8, borderRadius: 6, borderWidth: 1, borderColor: focused ? c.accent : c.border, backgroundColor: c.surface0 }}>
       <Icon name="Search" size={13} color={c.foregroundMuted} />
-      <Field ref={field as never} value={value} onChangeText={onChange} onKeyPress={key as never} accessibilityLabel={tr("common.pick.searchLabel")} placeholder={tr("common.pick.search")} placeholderTextColor={c.foregroundMuted}
+      <Field ref={field as never} value={value} onChangeText={onChange} onKeyPress={key as never} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} accessibilityLabel={tr("common.pick.searchLabel")} placeholder={tr("common.pick.search")} placeholderTextColor={c.foregroundMuted}
         autoCapitalize="none" autoCorrect={false} blurOnSubmit={false} returnKeyType="done"
         // A phone's Done key (no key events there) picks the highlighted row; on the web Enter came through onKeyPress.
         onSubmitEditing={() => { if (Platform.OS !== "web") onKey("Enter"); }}
