@@ -8,6 +8,7 @@ import { checkedApi } from "./support/checked-graphql";
 import { batchResults, undoToast } from "../shared/pr-undo";
 import { PrInbox, type PrInboxDeps } from "../server/pr-inbox";
 import { NOW } from "./support/inbox-pr";
+import { until } from "./support/until";
 
 // a-page-batch-replies-once-queued: the page's batch replies before GitHub has answered any write, and the rows and
 // the Undo toast follow the server's outcomes. 2026-12-15: under load, "Add reviewers to all 8" at ~3.5 s per PR ran
@@ -34,12 +35,9 @@ function deps(dir: string, gate: Promise<void>, acts: unknown[][]): PrInboxDeps 
 }
 
 const settle = async (inbox: PrInbox, id: string, keys: string[]) => {
-  for (let i = 0; i < 200; i++) {
-    const r = batchResults((await inbox.read({})).outcomes, id, keys);
-    if (r) return r;
-    await new Promise(res => setTimeout(res, 5));
-  }
-  throw new Error("the batch never settled");
+  let r: ReturnType<typeof batchResults> = null;
+  await until(async () => !!(r = batchResults((await inbox.read({})).outcomes, id, keys)), "the batch to settle");
+  return r!;
 };
 
 test("a-page-batch-replies-once-queued: Add reviewers to all replies before GitHub answers; outcomes carry the batch and whom it asked", async t => {
@@ -49,10 +47,11 @@ test("a-page-batch-replies-once-queued: Add reviewers to all replies before GitH
   let open!: () => void; const gate = new Promise<void>(res => { open = res; });
   const acts: unknown[][] = [];
   const inbox = trackPersistence(dir, new PrInbox(deps(dir, gate, acts)));
-  const reply = await Promise.race([
-    inbox.batch("add_reviewers", KEYS, undefined, { ack: true }),
-    new Promise<null>(res => setTimeout(() => res(null), 2000)),
-  ]);
+  // The gate stays shut: a reply that waited on GitHub's writes would never come.
+  const got: { reply?: Awaited<ReturnType<PrInbox["batch"]>> } = {};
+  void inbox.batch("add_reviewers", KEYS, undefined, { ack: true }).then(r => { got.reply = r; });
+  await until(() => !!got.reply, "the reply while GitHub's writes are still held");
+  const reply = got.reply!;
   assert.ok(reply, "the reply never waits on GitHub's writes");
   assert.ok(reply.batch, "the reply names its batch");
   assert.deepEqual(reply.results.map(r => [r.key, r.state]), KEYS.map(k => [k, "running"]));
