@@ -17,7 +17,7 @@ import { engineBar, hostDictationHook, insertDictated, micView, type UseHostDict
 export const hostDictation = (): UseHostDictation | null => hostDictationHook(pluginClient);
 
 /**
- * The paseo-dictation engine (invariant 473): `available` is whether this app can record at all (the web mic; phones
+ * The paseo-dictation engine (invariant 482): `available` is whether this app can record at all (the web mic; phones
  * have none for plugins yet), `open` replaces the mic in tests. `answered` is the last check's answer, so a key handler
  * (Catch up's V) knows without a hook.
  */
@@ -90,7 +90,7 @@ export function DictationField({ theme, compact, field, onText, disabled = false
 }) {
   const engine = useEngine();
   const use = hostDictation();
-  // The local engine first: one model on the host, every recording saved before it's transcribed (invariant 473).
+  // The local engine first: one model on the host, every recording saved before it's transcribed (invariant 482).
   if (engine) return <EngineMic theme={theme} compact={compact} field={field} onText={onText} disabled={disabled} keyHint={keyHint} hideMic={hideMic} />;
   return use ? <Mic use={use} theme={theme} compact={compact} field={field} onText={onText} disabled={disabled} keyHint={keyHint} hideMic={hideMic} /> : <>{field(null)}</>;
 }
@@ -117,7 +117,7 @@ function MicButton({ theme, compact, label, state, disabled, onPress, small = fa
 }
 
 /**
- * The paseo-dictation engine in a box (invariant 473): the plugin's composer mic, in Follow-up's field. The mic in the
+ * The paseo-dictation engine in a box (invariant 482): the plugin's composer mic, in Follow-up's field. The mic in the
  * corner starts; while recording a bar under the field shows the time and the words so far, with × (Esc) to cancel
  * and Done to stop and put the text in. Slow is "Still transcribing, your recording is saved"; a failure keeps the
  * recording with Retry and Download. Leaving the box mid-recording stops it, never drops it.
@@ -157,7 +157,7 @@ function useEngineBox(onText: (text: string) => void, keyHint: boolean, compact:
 }
 
 /**
- * The paseo-dictation engine in a box (invariant 473): the plugin's composer mic, in Follow-up's field. The mic in the
+ * The paseo-dictation engine in a box (invariant 482): the plugin's composer mic, in Follow-up's field. The mic in the
  * corner starts; while recording a bar under the field shows the time and the words so far, with × (Esc) to cancel
  * and Done to stop and put the text in. Slow is "Still transcribing, your recording is saved"; a failure keeps the
  * recording with Retry and Download. Leaving the box mid-recording stops it, never drops it.
@@ -179,7 +179,7 @@ function EngineMic({ theme, compact, field, onText, disabled, keyHint, hideMic }
 
 /**
  * The mic for a composer row that lays out its own controls (the reply box, the Assistant's box, Home's Ask): `button`
- * goes in the row beside Add image and Send, `bar` under the composer. Both null without the engine (invariant 473).
+ * goes in the row beside Add image and Send, `bar` under the composer. Both null without the engine (invariant 482).
  */
 export function useComposerDictation({ theme, compact, onText, disabled = false }: { theme: Theme; compact: boolean; onText: (text: string) => void; disabled?: boolean }): { button: ReactNode; bar: ReactNode } {
   const engine = useEngine();
@@ -275,7 +275,7 @@ function Mic({ use, theme, compact, field, onText, disabled, keyHint, hideMic }:
 }
 
 /**
- * A `Field` with the mic (invariant 473): every box whose words reach an agent or a person is one of these, or draws
+ * A `Field` with the mic (invariant 482): every box whose words reach an agent or a person is one of these, or draws
  * `DictationField` itself when it has controls of its own in the corner. The dictated words go in at the caret within
  * `maxLength`, through the box's own `onChangeText`, never sent.
  */

@@ -1,4 +1,4 @@
-// dictation-boxes-use-the-local-engine (AGENTS.md invariant 473). With the paseo-dictation plugin installed, a box
+// dictation-boxes-use-the-local-engine (AGENTS.md invariant 482). With the paseo-dictation plugin installed, a box
 // dictates through its engine: a live bar with the time and the words so far, Done puts the text in at the caret,
 // × cancels, a failure keeps the recording with Retry and Download. Without the plugin there's no mic and no error.
 // These render the real QuestionBody and ReplyBox under the native stand-in, with a fake mic and fake worker replies.

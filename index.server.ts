@@ -1088,7 +1088,7 @@ export default function contribute(server: PluginServerContext) {
   handle(rpc.agentCommandsRpc, ({ agentId, fresh }) => agentCommands.answer(agentId, { fresh }));
   // Other plugins' asks (docs/needs-you.md#other-plugins): another plugin's server replaces its set; the row's button and
   // alert_action run its action; agents read every live item.
-  // Dictation in Follow-up's boxes through the paseo-dictation plugin's local engine (invariant 473): the app records,
+  // Dictation in Follow-up's boxes through the paseo-dictation plugin's local engine (invariant 482): the app records,
   // the worker relays each part to that plugin's socket. No mic unless the check says "ok".
   const engineLink = new EngineLink(engineSocketPath(paseoHome));
   handle(rpc.dictationCheckRpc, ({}) => engineLink.check());

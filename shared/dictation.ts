@@ -75,7 +75,7 @@ export function insertDictated(words: string, text: string, selection?: { start:
 }
 
 /**
- * The paseo-dictation plugin's engine (dictation-boxes-use-the-local-engine, invariant 473). Follow-up's boxes dictate
+ * The paseo-dictation plugin's engine (dictation-boxes-use-the-local-engine, invariant 482). Follow-up's boxes dictate
  * through that plugin's local socket when it's installed: one speech model in memory, every recording on disk before
  * it's transcribed. The client records; the worker relays (server/dictation-engine.ts). Local only, never a cloud.
  */

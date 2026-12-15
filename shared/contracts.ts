@@ -720,7 +720,7 @@ export const workspaceMovedRpc = defineRpc({ name: "follow.workspace-moved", inp
   output: z.object({ tasks: z.number() }) });
 
 /**
- * Dictation in Follow-up's boxes through the paseo-dictation plugin's local engine (invariant 473, server/dictation-engine.ts).
+ * Dictation in Follow-up's boxes through the paseo-dictation plugin's local engine (invariant 482, server/dictation-engine.ts).
  * `follow.dictation-check` says whether the engine answers (the kit's ok / absent / unknown): only "ok" shows a mic.
  * `follow.dictation` relays one socket op. The developer's only: dictating needs their microphone, and the dictation
  * plugin's own agent tools already cover Retry, Download and Delete of a saved recording.

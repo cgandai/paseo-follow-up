@@ -1,4 +1,4 @@
-// The paseo-dictation plugin's engine socket, seen from Follow-up's worker (invariant 473,
+// The paseo-dictation plugin's engine socket, seen from Follow-up's worker (invariant 482,
 // dictation-boxes-use-the-local-engine). Follow-up's boxes record in the app; this relays each part to the one engine
 // on this host, so there's one speech model in memory and every part is on disk before it's transcribed. The contract
 // is that plugin's docs/socket.md. Local only: a unix socket under PASEO_HOME, never a network call.

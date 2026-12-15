@@ -1,4 +1,4 @@
-// dictation-boxes-use-the-local-engine (AGENTS.md invariant 473): Follow-up's boxes dictate through the paseo-dictation
+// dictation-boxes-use-the-local-engine (AGENTS.md invariant 482): Follow-up's boxes dictate through the paseo-dictation
 // plugin's engine socket. The check is the kit's ok / absent / unknown: only a live engine new enough shows a mic, and
 // nothing errors when the plugin is absent. Ops are relayed as that plugin's docs/socket.md says.
 import test from "node:test";

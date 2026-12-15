@@ -1,5 +1,5 @@
 // Copied from the paseo-dictation plugin (shared/audio.ts, socket version 2), so Follow-up's boxes record exactly what
-// its engine expects: 16 kHz mono PCM16, cut at a pause after 6 s or at 10 s (invariant 473). Keep in step with that
+// its engine expects: 16 kHz mono PCM16, cut at a pause after 6 s or at 10 s (invariant 482). Keep in step with that
 // file; the engine-only helpers (WAV, silence) stay there. No Paseo, DOM or node: imports.
 
 export const SAMPLE_RATE = 16_000;

@@ -64,7 +64,7 @@ function fields(): { file: string; key: string }[] {
     const s = readFileSync(`client/${file}`, "utf8");
     // Every field is client/field.tsx's Field, under the name the file imports it as (new.tsx has a Field of its own).
     const name = s.match(/import \{ Field(?: as (\w+))? \} from "\.\/field"/);
-    // A field with the mic (client/dictation.tsx's DictatedField, invariant 473) is that Field too.
+    // A field with the mic (client/dictation.tsx's DictatedField, invariant 482) is that Field too.
     const dictated = /import \{[^}]*\bDictatedField\b[^}]*\} from "\.\/dictation"/.test(s);
     if (!name && !dictated) continue;
     const tags = [...(name ? [name[1] ?? "Field"] : []), ...(dictated ? ["DictatedField"] : [])];

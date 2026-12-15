@@ -1,4 +1,4 @@
-// Dictation in Follow-up's boxes through the paseo-dictation plugin's engine (invariant 473,
+// Dictation in Follow-up's boxes through the paseo-dictation plugin's engine (invariant 482,
 // dictation-boxes-use-the-local-engine). The app records 16 kHz parts, keeps each one in the browser until the worker
 // says the engine has it on disk, and the worker relays them to that plugin's socket (server/dictation-engine.ts). The
 // mic, the browser copy and the session follow that plugin's own client (client/web.ts, client/session.ts there), so a

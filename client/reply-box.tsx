@@ -55,7 +55,7 @@ export function ReplyBox({ theme, compact, agentName, onSend, placeholder = "Ans
   const size = compact ? REPLY_LINES.phone : REPLY_LINES.desktop;
   const grow = useGrowHeight(value, { min: size.min, max: size.max, pad: compact ? 26 : 12, resizable: !compact, remember: "reply" });
   const [sending, setSending] = useState(false);
-  // The mic (invariant 473): dictated words go in at the caret, never sent; the bar sits under the composer.
+  // The mic (invariant 482): dictated words go in at the caret, never sent; the bar sits under the composer.
   const caret = useCaret();
   const valueRef = useRef(value); valueRef.current = value;
   const mic = useComposerDictation({ theme, compact, disabled: sending, onText: said => setValue(caret.insert(valueRef.current, said, 100_000)) });

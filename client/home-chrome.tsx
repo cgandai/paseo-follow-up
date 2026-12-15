@@ -223,7 +223,7 @@ export function SearchField({ theme, omnibox, dense, onEnter, anywhereKey, sideb
   const chip = badge ?? (anywhereKey || "/");
   const chipTitle = badge ? homeSearchChipTitle(ANY_KEY, sidebarView) : anywhereKey ? homeSearchChipTitle(anywhereKey, sidebarView) : "/ focuses the search";
   // The bar stays one line: a paste or drop lands here, and Home draws the thumbnails on their own line under it.
-  // Asking the Assistant takes the mic (invariant 473): the words go at the end of the ask; the bar floats under the bar.
+  // Asking the Assistant takes the mic (invariant 482): the words go at the end of the ask; the bar floats under the bar.
   const queryNow = useRef(query); queryNow.current = query;
   const mic = useComposerDictation({ theme, compact: dense, onText: said => setQuery(insertDictated(queryNow.current, said, null, 2000).words) });
   if (askOn) return <View style={{ flex: 1, minWidth: 0 }}><ImageField model={omnibox.images} theme={theme} compact={dense} row={false} attach="inline" style={{ flex: 1, minWidth: 0 }}><QueryField theme={theme} onLayoutQuery={omnibox.setPhysical} value={query} onChange={setQuery} placeholder={placeholder} icon="Search" dense={dense} inputRef={inputRef} onLayout={omnibox.onSearchLayout} slashHint={chip}
