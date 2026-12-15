@@ -87,7 +87,7 @@ const hovered = (s: unknown) => !!(s as { hovered?: boolean }).hovered;
 const focused = (s: unknown) => (s as { focused?: boolean }).focused;
 
 /** The page's outcome words take the actions a row shows; Undo's two (draft, auto_merge_off) read as their opposite's. */
-const OUTCOME_ACTION: Record<string, Action | undefined> = { approve: "approve", merge: "merge", add_reviewers: "add_reviewers", auto_merge: "auto_merge", ready: "ready", send_fix: "send_fix" };
+const OUTCOME_ACTION: Record<string, Action | undefined> = { approve: "approve", merge: "merge", add_reviewers: "add_reviewers", auto_merge: "auto_merge", ready: "ready", send_fix: "send_fix", rerun_checks: "rerun_checks" };
 function toOutcome(key: string, o: PrInboxView["outcomes"][string]): Outcome | null {
   const action = OUTCOME_ACTION[o.action];
   if (!action) return null;
@@ -1115,7 +1115,7 @@ function BatchBar({ ctx, onClear }: { ctx: RowCtx; onClear: () => void }) {
     {/* A phone keeps the count and Clear on one line and the actions on the next, so Clear never wraps alone. */}
     {(() => {
       const count = <Text style={{ color: c.foreground, fontSize: compact ? 14 : 13, fontWeight: "600", fontVariant: ["tabular-nums"], marginRight: 4 }}>{`${selected.length} selected`}</Text>;
-      const buttons = actions.map((a, i) => <SmallButton key={a.action} theme={theme} compact={compact} title={a.label} kind={i === 0 ? "primary" : "secondary"} icon={a.action === "merge" ? "GitMerge" : a.action === "approve" ? "Check" : a.action === "add_reviewers" ? "UserPlus" : a.action === "send_fix" ? "Send" : "Clock"}
+      const buttons = actions.map((a, i) => <SmallButton key={a.action} theme={theme} compact={compact} title={a.label} kind={i === 0 ? "primary" : "secondary"} icon={a.action === "merge" ? "GitMerge" : a.action === "approve" ? "Check" : a.action === "add_reviewers" ? "UserPlus" : a.action === "send_fix" ? "Send" : a.action === "rerun_checks" ? "RotateCcw" : "Clock"}
         disabled={!a.keys.length} onPress={() => { ctx.act(a.action, a.keys); onClear(); }} />);
       const clear = <Button theme={theme} compact={compact} kind="ghost" title="Clear" onPress={onClear} />;
       if (compact) return <>

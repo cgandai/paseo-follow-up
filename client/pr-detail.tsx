@@ -12,14 +12,16 @@ import { ReviewerPicker } from "./reviewers";
 import { RichText } from "./rich-text";
 import { PrImagesContext } from "./text-image";
 import { ReviewBodyView, ReviewDescription } from "./pr-review";
-import { changeNoun, forgeOf, parsePrKey } from "../shared/forge";
+import { changeNoun, forgeOf, parsePrKey, refOf } from "../shared/forge";
+import { AddCheckToRepairs } from "./check-actions";
+import { RERUN_DONE, RERUN_LABEL, RERUN_RUNNING } from "../shared/rerun-checks";
 import { prDetailRpc, prImageRpc, prPatchRpc, prThreadRpc } from "../shared/contracts";
 import { Field } from "./field";
 import { useKept } from "./kept";
 import { useAvatar } from "./face";
 import {
   age, ago, bodyMarkdown, conversation, conversationCount, REVIEW_STATE_WORDS, type SubmittedReview, initials, threadRefusal, threadWhere, fileName, patchLines, patchGutter, gutterDigits, hangingIndent, PATCH_LINES,
-  canAddReviewers, checksInOrder, checksUrl, checksWords, foldedFacts, issueRef, reviewerName, paneFacts,
+  canAddReviewers, checksInOrder, checksUrl, checksWords, foldedFacts, issueRef, reviewerName, paneFacts, refuseWhy,
   type BatchKind, type FoldedFact, type Outcome, type PrCheck, type PrIssue, type Row, type Tone,
   type InboxPr, type PrDetail, type PrFile, type PatchLine, type Reviewer, type ReviewThread, type ThreadAction,
   issueStateWord, issueTone, limitLine, mergeWhenReadyShown, reviewerStateWord,
@@ -723,6 +725,19 @@ function ChecksFacts({ ctx, row, detail, compact }: { ctx: FactsCtx; row: Row; d
       <View style={{ flex: ck.passed / total, backgroundColor: c.statusSuccess }} /><View style={{ flex: ck.failed / total, backgroundColor: c.statusDanger }} /><View style={{ flex: ck.running / total, backgroundColor: withAlpha(c.foregroundMuted, 0.5) }} />
     </View>
     <Text style={t.meta}>{checksWords(ck)}</Text>
+    {/* Each failing optional check of a tracked PR with Add to repairs (invariant 222), as on the workspace sheet. */}
+    {!ctx.readOnly && p.workspace && p.optionalChecks?.failed.map(check => <View key={check} style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+      <Icon name="CircleX" size={13} color={warnInk(c)} />
+      <Text style={[t.meta, { flex: 1, minWidth: 140, color: c.foreground }]}>{check}<Text style={{ color: c.foregroundMuted }}> · optional</Text></Text>
+      <AddCheckToRepairs workspaceId={p.workspace!} prKey={row.key} prRef={refOf(p.repo, p.number)} check={check} added={p.optionalChecks!.added.includes(check)} theme={theme} compact={compact} />
+    </View>)}
+    {/* Rerun failed checks (invariant 473): the page's own pr_batch action, the same server path as every surface's. */}
+    {!ctx.readOnly && refuseWhy("rerun_checks", row) === null && <View style={{ alignSelf: "flex-start" }}>
+      <SmallButton theme={theme} compact={compact} title={ctx.outcomes[row.key]?.action === "rerun_checks" ? ctx.outcomes[row.key]!.phase === "running" ? RERUN_RUNNING : ctx.outcomes[row.key]!.phase === "done" ? RERUN_DONE : RERUN_LABEL : RERUN_LABEL}
+        icon={ctx.outcomes[row.key]?.action === "rerun_checks" && ctx.outcomes[row.key]!.phase === "done" ? "Check" : "RotateCcw"}
+        spinning={ctx.outcomes[row.key]?.action === "rerun_checks" && ctx.outcomes[row.key]!.phase === "running"}
+        disabled={ctx.outcomes[row.key]?.action === "rerun_checks" && ctx.outcomes[row.key]!.phase !== "failed"} onPress={() => ctx.act("rerun_checks", [row.key])} />
+    </View>}
     {all && listed && <View accessibilityLabel="Every check" style={{ gap: 2 }}>
       {paged.shown.map((k, i) => <Pressable key={`${k.name}-${(paged.info?.from ?? 0) + i}`} accessibilityRole={k.url ? "link" : undefined} disabled={!k.url} onPress={() => k.url && ctx.openLink(k.url)}
         accessibilityLabel={`${k.name}, ${k.state}`}
