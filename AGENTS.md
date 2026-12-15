@@ -107,7 +107,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Outside runs: another plugin's run (Progress first) read-only, its asks and stuck items, answers to it, the run line and bookkeeping turns; the pill rule, the notice and Settings words | `shared/outside-run.ts`, `shared/progress-run.mjs`, `server/outside-runs/index.ts`, `server/outside-runs/progress.ts`, `server/outside-runs/turn-print.ts`, `server/outside-answers.ts`, `scripts/scale-progress.mjs` | [outside-runs](docs/outside-runs.md), [progress](docs/progress.md) (the developer's page) |
 | Agent tools and agent parity; agent requests to install or start outside code (Approve/Decline in Needs you) | `server/mcp.mjs`, `server/rpc-bridge.ts`, `server/approvals.ts`, `shared/approvals.ts`, `server/native-tools.ts`, `server/session-mcp.ts`, `server/agent-mcp.ts`, `server/mcp-registrations.ts`, `server/scopes.ts`, `server/agent-actions.ts`, `server/agent-parity.ts`, `shared/plan-change.ts`, `shared/actor.ts`, `shared/chat.ts` | [rpcs-and-tools](docs/rpcs-and-tools.md) |
 | Provider hooks, static text in the system prompt, what each provider gets, turn-end checks without a hook, another plugin's ask; what Follow-up says to agents and the one turn-end decision; whether Codex runs the hooks | `server/agent-hooks.ts`, `server/codex-hooks.ts`, `server/agent-hook.mjs`, `server/session-prompt.ts`, `shared/provider-support.ts`, `server/session-capabilities.ts`, `server/turn-end.ts`, `shared/ask-shape.ts`, `shared/agent-text.mjs`, `shared/turn-checks.mjs`, `scripts/inline.mjs` | [hooks](docs/hooks.md) |
-| Wait for checks (one message when a PR's checks finish; the polling nudge); only the newest run of each check counts (invariant 497) | `shared/check-watch.ts`, `server/check-watches.ts`, `server/wait-for-checks.ts`, `shared/latest-checks.ts` | [wait-for-checks](docs/wait-for-checks.md) |
+| Wait for checks (one message when a PR's checks finish; the polling nudge); only the newest run of each check counts (invariant 497); a cancelled check is never failed (invariant INVNUM) | `shared/check-watch.ts`, `server/check-watches.ts`, `server/wait-for-checks.ts`, `shared/latest-checks.ts` | [wait-for-checks](docs/wait-for-checks.md) |
 | Wait for background jobs | `server/wait.ts`, `server/host-features.ts`, `server/wait-jobs.ts`, `server/wait-runner.sh`, `shared/wait.ts` | [wait](docs/wait.md) |
 | Feature switches: one switch per big feature (the registry, the worker's gates, the screens' hooks and the header switch) | `shared/features.mjs`, `shared/features.d.mts`, `server/features.ts`, `client/features.tsx` | [settings](docs/settings.md#feature-switches) |
 | Onboarding, release notes and What's new, display settings, trust bypass | `server/onboarding.ts`, `shared/sidebar-setup.ts`, `shared/sidebar-hosts.ts`, `shared/settings-hosts.ts`, `client/settings-host.tsx`, `server/release-notes.ts`, `server/trust-bypass.ts`, `shared/onboarding.ts`, `shared/setup-popup.ts`, `shared/changelog.ts`, `shared/version.ts`, `shared/display.ts`, `client/display-store.ts`, `shared/header-press.ts`, `shared/settings-nav.ts`, `shared/settings-search.mjs`, `shared/settings-index.mjs` (generated), `client/settings-search.tsx`, `client/settings-reveal.ts` | [settings](docs/settings.md), [search](docs/settings.md#search) |
@@ -5638,6 +5638,15 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `dir: ""`, every local run rewrote a tracked `pr-inbox-cache.json` at the repository root, and it was committed by
    accident twice; the file is no longer tracked and deliberately not ignored, so a new leak fails the check. Guarded by
    `tests/pr-inbox-dir.test.ts` and CI's "Tests leave the working tree clean" step.
+INVNUM. **A cancelled check is never a failed one** (`a-cancelled-check-never-failed`). Every reader of a head's checks
+   judges each check's newest run (invariant 497) by one rule, `checkVerdict` (`shared/latest-checks.ts`): the checks
+   notice and `wait_for_checks` (`parsePr`), rows and chips, the Pull requests page's rows and facts, and GitLab's
+   `checksOf`. CANCELLED or STALE (GitLab `canceled`) is never a failure: it counts as nothing reported, so a required
+   check is still awaited and any other is left out. SKIPPED and NEUTRAL are reported, never failed. Rerun failed checks
+   is offered only when a check failed, so a cancelled one alone never offers it. 2026-12-15: a PR opened with a label
+   had its push run cancelled by the label run; before the newer run listed its jobs the notice said "3 checks failed"
+   for three cancelled checks, and after it passed a cancelled push-only job would still have read as failed. Guarded by
+   `tests/cancelled-checks.test.ts` ([docs/wait-for-checks.md](docs/wait-for-checks.md)).
 
 ## Bugs
 

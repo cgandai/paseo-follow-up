@@ -1,4 +1,4 @@
-import { latestChecks } from "../shared/latest-checks";
+import { checkVerdict, latestChecks } from "../shared/latest-checks";
 import { readFile } from "node:fs/promises";
 import type { RerunTarget } from "./pr-actions";
 import { withGithub } from "./github-usage";
@@ -143,9 +143,9 @@ export function factsOf(pr: Node): Pick<PrDetail, "assignees" | "checks" | "chec
   const nodes = latestChecks<Node>(rollup?.nodes ?? []);
   const dropped = (rollup?.nodes?.length ?? 0) - nodes.length;
   const checks: PrCheck[] = nodes.map((c: Node) => {
-    const state = c.__typename === "StatusContext" ? c.state : c.status !== "COMPLETED" ? "PENDING" : c.conclusion;
-    const kind: PrCheck["state"] = state === "PENDING" || state === "EXPECTED" || state === "QUEUED" || state === "IN_PROGRESS" || state === "WAITING" || state === "REQUESTED" ? "running"
-      : FAILED.has(state) ? "failed" : state === "SKIPPED" || state === "NEUTRAL" ? "skipped" : "passed";
+    // A cancelled run shows with the skipped ones: never failed (invariant INVNUM).
+    const verdict = checkVerdict(c);
+    const kind: PrCheck["state"] = verdict === "cancelled" ? "skipped" : verdict;
     const url = c.detailsUrl ?? c.targetUrl;
     return { name: String(c.name ?? c.context ?? "check"), state: kind, url: typeof url === "string" && /^https:\/\//.test(url) ? url : null };
   });
@@ -175,7 +175,6 @@ export function searchVariables(customs: readonly { filter: string }[], since: n
   };
 }
 
-const FAILED = new Set(["FAILURE", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE", "ERROR"]);
 const keyOf = (n: Node) => n?.repository?.nameWithOwner && n?.number ? prKeyOf(n.repository.nameWithOwner, n.number) : null;
 const ms = (s: unknown) => typeof s === "string" ? Date.parse(s) || 0 : 0;
 
@@ -186,11 +185,12 @@ export function parsePrNode(n: Node, logins: readonly string[], requested: Reado
   const commit = n.commits?.nodes?.[0]?.commit;
   const contexts: Node[] = latestChecks<Node>(commit?.statusCheckRollup?.contexts?.nodes ?? []);
   let passed = 0, failed = 0, running = 0; const failedNames: string[] = [];
+  // One rule for every reader (`checkVerdict`, invariant INVNUM): a cancelled run counts as nothing, never as failed.
   for (const c of contexts) {
-    const state = c.__typename === "StatusContext" ? c.state : c.status !== "COMPLETED" ? "PENDING" : c.conclusion;
-    if (state === "PENDING" || state === "EXPECTED" || state === "QUEUED" || state === "IN_PROGRESS") running++;
-    else if (FAILED.has(state)) { failed++; failedNames.push(c.name ?? c.context ?? "check"); }
-    else passed++;
+    const verdict = checkVerdict(c);
+    if (verdict === "running") running++;
+    else if (verdict === "failed") { failed++; failedNames.push(c.name ?? c.context ?? "check"); }
+    else if (verdict !== "cancelled") passed++;
   }
   const author = n.author?.login ?? "ghost";
   const reviewers: Reviewer[] = [];

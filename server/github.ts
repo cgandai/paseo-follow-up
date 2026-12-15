@@ -1,4 +1,4 @@
-import { latestChecks } from "../shared/latest-checks";
+import { checkVerdict, latestChecks } from "../shared/latest-checks";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import type { Graphite } from "./graphite";
@@ -67,9 +67,9 @@ export function parsePr(pr: Node, trunk: string, observedAt: string, required: s
   const checksHead: string | null = pr.commits.nodes[0]?.commit.oid ?? null;
   const foreign = !!checksHead && checksHead !== pr.headRefOid;
   const contexts = foreign ? undefined : pr.commits.nodes[0]?.commit.statusCheckRollup?.contexts;
-  const failed = new Set(["FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE"]);
   const requiredSet = new Set(required);
   // Only the newest run of each check decides it (invariant 497): a stale or superseded run on the same head is dropped.
+  // Each one is then judged by the one rule (`checkVerdict`, invariant INVNUM): a cancelled run is never a failure.
   const checks = latestChecks<Node>(contexts?.nodes ?? []);
   const seen = new Set<string>();
   const failedChecks: string[] = [];
@@ -79,16 +79,18 @@ export function parsePr(pr: Node, trunk: string, observedAt: string, required: s
   let checksSeen = 0;
   for (const c of checks) {
     const name = c.name ?? c.context;
-    const conclusion = c.conclusion ?? c.state;
-    if (!["SKIPPED", "NEUTRAL"].includes(conclusion)) checksSeen++;
-    if ((c.status && c.status !== "COMPLETED") || (!c.status && ["PENDING", "EXPECTED"].includes(conclusion))) checksRunning = true;
+    const verdict = checkVerdict(c);
+    // Cancelled: nothing reported (a required one is still awaited below); skipped: reported, not counted as seen.
+    if (verdict === "cancelled") continue;
+    if (verdict !== "skipped") checksSeen++;
+    if (verdict === "running") checksRunning = true;
     if (!requiredSet.has(name)) {
-      if ((!c.status || c.status === "COMPLETED") && failed.has(conclusion)) otherFailedChecks.push(name);
+      if (verdict === "failed") otherFailedChecks.push(name);
       continue;
     }
     seen.add(name);
-    if ((c.status && c.status !== "COMPLETED") || !conclusion || conclusion === "PENDING") checksPending = true;
-    else if (failed.has(conclusion)) failedChecks.push(name);
+    if (verdict === "running") checksPending = true;
+    else if (verdict === "failed") failedChecks.push(name);
   }
   if ([...requiredSet].some(name => !seen.has(name))) checksPending = true;
   if (foreign) { checksPending = true; checksRunning = true; }

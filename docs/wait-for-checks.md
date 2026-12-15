@@ -77,6 +77,12 @@ and the developer decides when those go out.
   finished one), so the older run's failure, or its cancellation by the newer run, never ends a wait while the newer
   one is queued. The Pull requests page, Rerun failed checks and GitLab's jobs read through the same helper. Guarded by
   `tests/superseded-runs.test.ts`.
+- **A cancelled check is never a failed one** (`a-cancelled-check-never-failed`, invariant INVNUM). Each check's newest
+  run is judged by one rule (`checkVerdict`, `shared/latest-checks.ts`): CANCELLED or STALE (GitLab: `canceled`) counts
+  as nothing reported, so a required one is still awaited and any other is left out; SKIPPED and NEUTRAL are reported
+  and never failed. A newer run that cancels an older one leaves the older run's jobs cancelled, including a job only
+  the older event runs, and before the newer run lists its own jobs every check reads cancelled. Neither ends a wait.
+  Guarded by `tests/cancelled-checks.test.ts`.
 - **The tool call owns its own verdict.** While the call answers, its watches are `answering` and passes skip them, so a
   verdict in the reply isn't also messaged. A worker that stops mid-call clears the flag on load.
 
