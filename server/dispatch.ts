@@ -11,8 +11,8 @@ import { actorBy } from "../shared/actor";
 import {
   ACTIONS_MAX, KIND_WORD, LIST_SHOWN, RECORDS_MAX, UNDO_WINDOW_MS, actionsFor, baseReason, branchFor, dispatchFileSchema, dispatchRecordSchema,
   effectiveActions, emptyDispatchFile, linearSource, parseSource, recentRecords, renderAction, resolveWhere, retryDelay, textHash, titleFor,
-  undoable, usesBody, validateAction, builtinAction, BUILTIN_IDS,
-  type ActionAgent, type BuiltinId, type DispatchPlan, type ExistingWorkspace, type SourceRoute, type DispatchAction, type DispatchFile, type DispatchRecord, type DispatchSource, type Where, type WhereProject,
+  undoable, usesBody, validateAction, builtinAction,
+  type ActionAgent, type DispatchPlan, type ExistingWorkspace, type SourceRoute, type DispatchAction, type DispatchFile, type DispatchRecord, type DispatchSource, type WhereProject,
 } from "../shared/dispatch";
 import type { LinearIssue } from "../shared/linear-issues";
 import { resolveAgentPick, type Catalog } from "../shared/agent-settings";
@@ -496,4 +496,3 @@ export type ActionChange =
   | { op: "delete"; id: string }
   | { op: "reset-all" };
 export type SettingsChange = { rules?: Record<string, string | null>; bases?: Record<string, string | null>; noTeam?: "last" | "ask" };
-export const isBuiltinId = (id: string): id is BuiltinId => (BUILTIN_IDS as readonly string[]).includes(id);

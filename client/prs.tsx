@@ -960,7 +960,7 @@ function WideRow({ ctx, row, first, grid, section }: { ctx: RowCtx; row: Row; fi
       <View style={{ width: LEAD_W }}><Lead ctx={{ ...ctx, selecting: ctx.selecting || hw.shown }} row={row} size={22} /></View>
       <View style={{ flex: 1, minWidth: 0, maxWidth: grid.titleMax, gap: 1 }}>
         <Text numberOfLines={1} style={{ color: merged ? c.foregroundMuted : c.foreground, fontSize: 13, lineHeight: 18, fontWeight: row.unread ? "600" : "500" }}>{p.title}</Text>
-        <View style={{ flexDirection: "row", alignItems: "center", minWidth: 0, height: 16 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", minWidth: 0, minHeight: 16 }}>
           {!!word.text && <Text numberOfLines={1} style={{ flexShrink: 0, color: toneInk(c, word.tone), fontSize: 12, lineHeight: 16, fontWeight: o && !failed ? "600" : "400" }}>{word.text}</Text>}
           {row.stack && <MetaPart theme={theme} lead={!!word.text}><Icon name="Layers" size={12} color={c.foregroundMuted} /><Text style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 16, fontVariant: ["tabular-nums"] }}>{`${row.stack.at}/${row.stack.of}`}</Text></MetaPart>}
           {p.threads.total > 0 && <MetaPart theme={theme} lead={!!word.text || !!row.stack} label={threadsWords(p)}><Icon name="MessageSquare" size={12} color={toneInk(c, threadsTone(p))} /><Text style={{ color: toneInk(c, threadsTone(p)), fontSize: 12, lineHeight: 16, fontVariant: ["tabular-nums"] }}>{threadsShort(p)}</Text></MetaPart>}

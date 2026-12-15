@@ -13,6 +13,7 @@ import { View } from "react-native";
 import { useRoutedRpc as useRpc } from "./fleet";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { Pressable, Text } from "./text";
+import { scaleSize, useTypeScale } from "./type-scale";
 import { answerQuestionRpc } from "../shared/contracts";
 import { READ_FAILED, READ_WORD } from "../shared/read";
 import { useReadAnswer } from "./your-questions";
@@ -163,6 +164,8 @@ export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, ancho
    */
   above: number }) {
   const c = theme.colors;
+  // The letter disc and the width estimates follow the type scale with the text (invariant 479).
+  const ratio = useTypeScale();
   const peekOpen = usePeekOpen();
   const h = useHeldChip(heldKey(s));
   const [width, setWidth] = useState(lineWidth[layout]);
@@ -215,9 +218,9 @@ export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, ancho
   }
   // Until the line is measured, the per-layout cap; then what really fits. Read is always on the line (its width is
   // reserved first), so every option's whole label and consequence is one step away whatever the row shows.
-  const disc = height - 8;
+  const discLine = height - 8, disc = scaleSize(discLine, ratio);
   // A conservative average glyph width, so a label promised 24 characters really shows them.
-  const charPx = size * 0.64;
+  const charPx = scaleSize(size, ratio) * 0.64;
   const chrome = 3 + disc + 5 + (touch ? 12 : 9) + 2;
   const readPx = (touch ? 12 : 9) * 2 + size + 5 + 4 * charPx;
   // Until the line is measured nothing is drawn in it (an estimate would be drawn invisible, then redrawn): the line
@@ -261,7 +264,7 @@ export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, ancho
               border too, and it says so in words. Never coloured: it informs, it isn't the loudest thing on the row. */}
           {/* One text, no box around it: the disc is the text's own fill (overflow hidden rounds it on iOS too). flexShrink 0:
               a cut label must never squeeze the disc (a Text shrinks where a View didn't). */}
-          <Text style={{ flexShrink: 0, width: disc, height: disc, lineHeight: disc, borderRadius: disc / 2, overflow: "hidden", textAlign: "center",
+          <Text style={{ flexShrink: 0, width: disc, height: disc, lineHeight: discLine, borderRadius: disc / 2, overflow: "hidden", textAlign: "center",
             backgroundColor: chip.recommended ? withAlpha(c.foreground, 0.14) : c.surface2, color: c.foreground, fontSize: size - 1, fontWeight: "600" }}>{chip.letter}</Text>
           <Text ref={((n: unknown) => { own!.text.current = n; }) as never} numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: c.foreground, fontSize: size }}>{chip.label}</Text>
           {/* The card's own mark (a thumb, as in "Recommended"): one vocabulary on both, never a colour. */}

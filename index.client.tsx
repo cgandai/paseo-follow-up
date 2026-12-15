@@ -45,6 +45,7 @@ import { createLiveStore, headerIcon, sidebarItem } from "./client/live";
 import { FOLLOW_UP_ICON } from "./client/follow-up-icon";
 import { contributeFollowUpPill } from "./client/pill";
 import { contributeRowBadges } from "./client/row-badges";
+import { withTypeScale } from "./client/type-scale";
 import { LargeRedirect, LARGE_SCREEN } from "./client/large";
 import { bindDismissInbox } from "./client/dismiss";
 import { createInboxStore } from "./client/inbox-store";
@@ -103,7 +104,9 @@ export default function contribute(host: PluginClientContext) {
   const endLastKnown = startLastKnownClient();
   // follow-up.state's presence marker (docs/workspace-state.md): there exactly while this bundle is loaded.
   const endPresence = announceWorkspaceState();
-  const visibility = withButtonVisibility(host);
+  // text-follows-paseo-sizes (invariant 479): every Component registered below draws at Paseo's Interface size.
+  const scaled = withTypeScale(host);
+  const visibility = withButtonVisibility(scaled);
   const client = visibility.client;
   const openPanel = (workspaceId: string) => client.openPanel(VIEW, { workspaceId, location: "workspace" });
   // Beside a chat the view docks in the side panel instead (invariant 135, rowOpenSteps).
@@ -291,7 +294,7 @@ export default function contribute(host: PluginClientContext) {
     } }),
     contributeFollowUpPill(client, { inbox, live: store, openPanel, openNext }),
     // Paseo 0.17.1+: Done on sidebar workspace rows, in place of the worker's Done label (client/row-badges.tsx).
-    contributeRowBadges(host, store),
+    contributeRowBadges(scaled, store),
     contributeInboxCommands(client, inbox, openNext),
     contributeBrief(client, briefDeps),
     // Today's message's card in the Overseer's chat: a tap opens the Overseer panel (which marks it read).
@@ -356,7 +359,7 @@ export default function contribute(host: PluginClientContext) {
     new: { key: newKey, title: textNow()("app.index.followUp3", { action: NEW_NAME }), keywords: NEW_KEYWORDS, run: openNewAnywhere, on: () => featureOnNow("dispatch"), follow: on => followFeature("dispatch", on) },
   }) : installSearchShortcut(client, searchKey, { screenId: OVERVIEW, focus: extras.searchFocus, filter: extras.filterStep }, { key: newKey, open: openNewAnywhere }));
   // Phase 2: only on hosts with the sidebar-view API (Paseo main after 2026-11-07).
-  const views = sidebarViewHost(host);
+  const views = sidebarViewHost(scaled);
   // Setup offers "Use Follow-up as your sidebar" only once the view is registered (invariant 289).
   if (views) { markSidebarViewOffered();
     const sidebar = inboxSidebarView(sources, openOverseer, openPanel, dockSide, searchKey);

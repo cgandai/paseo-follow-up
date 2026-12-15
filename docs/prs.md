@@ -931,8 +931,6 @@ task waits with "Deploy check not set up for owner/repo" without firing, errorin
   `BROWSER_BATCH` (50) PRs, a bound the extension enforces too. `BrowserBridge.request` splits a longer list into
   consecutive commands and merges the results; a write that stops after changing earlier batches reads `uncertain`.
   PR numbers in a result say the first few and "+N more" (`prRefs`), so a result never outgrows its 2000-char text.
-- **Checks:** `scripts/check-browser-controls.mjs` with `scripts/browser-control-fixture.mjs` and
-  `scripts/browser-control-preload.cjs`.
 
 ### Setting it up
 
