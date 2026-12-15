@@ -102,14 +102,14 @@ const onPageHide = (keep: () => void): (() => void) => {
 const LEGACY_SETTINGS_SCREENS = [LEGACY_SETTINGS_SCREEN, "project-settings", "display-settings"];
 
 export default function contribute(host: PluginClientContext) {
-  // The phone app's own recorder, when Paseo gives plugins one (proposed in getpaseo/paseo#13375): boxes get a mic there.
-  detectHostRecorder(host);
   // a-client-restart-never-blanks-follow-up (invariant 213): counted before any store recalls what the last client kept.
   const endLastKnown = startLastKnownClient();
   // follow-up.state's presence marker (docs/workspace-state.md): there exactly while this bundle is loaded.
   const endPresence = announceWorkspaceState();
   // text-follows-paseo-sizes (invariant 479): every Component registered below draws at Paseo's Interface size.
   const scaled = withTypeScale(host);
+  // The phone app's own recorder, when Paseo gives plugins one (proposed in getpaseo/paseo#13375): boxes get a mic there.
+  detectHostRecorder(scaled);
   const visibility = withButtonVisibility(scaled);
   const client = visibility.client;
   const openPanel = (workspaceId: string) => client.openPanel(VIEW, { workspaceId, location: "workspace" });

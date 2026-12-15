@@ -11,6 +11,7 @@ import { testQueryClient } from "./support/query-client";
 import { questionSchema, type Question } from "../shared/questions";
 import { engineBar } from "../shared/dictation";
 import { clock, workspace } from "./fixtures";
+import { until } from "./support/until.ts";
 const createElement = (type: unknown, props: unknown, ...kids: unknown[]) => ce(type as never, props as never, ...(kids as never[]));
 
 register("./support/native/hooks.mjs", import.meta.url);
@@ -294,7 +295,7 @@ test("parts a reload left on this device go to the host once a box can reach it;
     if (input.op === "get") return { recording: { id: (input as { id: string }).id, state: transcribed ? "done" : "transcribing", text: "the old note", pending: 0 } };
     return { recording: { id: (input as { id: string }).id, state: "recording", text: "", pending: 0 } };
   });
-  for (let i = 0; i < 200 && !toasts.length; i++) await new Promise(res => setTimeout(res, 5));
+  await until(() => toasts.length > 0, "the toast for the old recording");
   assert.deepEqual(sent.slice(0, 4), ["start", "chunk 0", "chunk 1", "finish"], "sent in order, then finished");
   assert.equal(stored.length, 0, "dropped from this device once the host has them");
   assert.deepEqual(toasts, ["the old note"]);
