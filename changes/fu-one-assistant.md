@@ -1,0 +1,3 @@
+- With Follow-up on two hosts or more there is one Assistant, on one host (its header names it). Only that host writes today's message and runs Compass, AI priority and PR statistics, so nothing runs twice.
+- The Assistant still sees every host's workspaces, and a message it sends to an agent on another host goes out the next time the app sees that host.
+- If both hosts already had an Assistant, the one with your sources set up stays and the other stops; its history is kept.
