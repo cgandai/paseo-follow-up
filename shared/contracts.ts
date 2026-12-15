@@ -5,6 +5,7 @@ import { approvalActInput, approvalActOutput } from "./approvals";
 import { FEATURE_CATEGORIES, FEATURE_IDS, type FeatureCategory, type FeatureId } from "./features.mjs";
 import { workspaceBundleSchema } from "./workspace-transfer";
 import { fleetFactsSchema, fleetRecordSchema, outboxItemSchema } from "./assistant-host";
+import { syncViewSchema, syncWriteSchema } from "./settings-sync";
 import { queueViewSchema } from "./queue";
 import { QUESTION_REF } from "./outside-run";
 import type { Turn } from "./turn";
@@ -391,6 +392,31 @@ export const assistantHostViewSchema = z.object({
   line: z.string().nullable(),
 });
 export const assistantHostRpc = defineRpc({ name: "follow.assistant-host", input: z.object({}), output: assistantHostViewSchema });
+// your-settings-are-the-same-on-every-host (invariant 481, shared/settings-sync.ts): the app reads each copy's synced
+// fields with their stamps, writes each field's newest value to the copies that differ, and hands each copy what it saw
+// (the hosts, what still differs) for settings_hosts. use_host_settings is the first-meeting card's choice.
+const syncSummaryInput = z.object({
+  at: z.number(),
+  hosts: z.array(z.object({ id: z.string().max(200), label: z.string().max(200), online: z.boolean(), synced: z.boolean(), here: z.boolean() })).max(32),
+  differ: z.array(z.object({ key: z.string().max(300), setting: z.string().max(300), values: z.array(z.object({ host: z.string().max(200), hostId: z.string().max(200), value: z.string().max(200) })).max(32) })).max(200),
+});
+export const settingsSyncRpc = defineRpc({ name: "follow.settings-sync", input: z.object({}), output: syncViewSchema });
+export const settingsSyncApplyRpc = defineRpc({ name: "follow.settings-sync-apply", input: z.object({ fields: z.record(z.string().max(300), syncWriteSchema), summary: syncSummaryInput.optional(), doneChoice: z.number().optional() }), output: z.object({ written: z.array(z.string()) }) });
+export const settingsHostsViewSchema = z.object({
+  /** False with one host (or before the app has seen two): settings are this host's alone. */
+  multiHost: z.boolean(),
+  hosts: z.array(z.object({ label: z.string(), here: z.boolean(), online: z.boolean(), synced: z.boolean() })),
+  /** Settings set differently on two hosts from before they kept them the same: they wait for use_host_settings or the card. */
+  differ: z.array(z.object({ setting: z.string(), values: z.array(z.object({ host: z.string(), value: z.string() })) })),
+  /** A choice waiting for the app to carry it out (the next time it sees every host). */
+  pending: z.object({ host: z.string(), at: z.string() }).nullable(),
+  /** As of when the app last saw every host. */
+  asOf: z.string().nullable(),
+  line: z.string(),
+});
+export const settingsHostsRpc = defineRpc({ name: "follow.settings-hosts", input: z.object({}), output: settingsHostsViewSchema });
+export const settingsUseHostRpc = defineRpc({ name: "follow.settings-use-host", input: z.strictObject({ host: z.string().trim().min(1).max(200) }), output: settingsHostsViewSchema });
+
 /** Whether a field's recipient takes pasted images (server/image-support.ts), asked once per target when the first image is added. */
 /**
  * An image Paseo attached to a message, for its thumbnail in agent text (client/text-image.tsx): only a Paseo attachment
@@ -737,7 +763,9 @@ export const prStatsFeed = subscription("follow.pr-stats-feed", z.object({ repo:
   repo: z.string(), state: z.enum(["on", "paused", "off"]), lastSyncAt: z.number().nullable(), records: z.number().int(), coveredTo: z.number().nullable(),
   waiting: statsStatusSchema.shape.waiting, error: statsStatusSchema.shape.error,
 }));
-export const FEEDS = [workspacesFeed, inboxFeed, homeFeed, displayFeed, prStatsFeed] as const;
+/** Each copy's synced settings with their stamps (invariant 481), pushed when one moves: the app catches up without polling. */
+export const settingsFeed = subscription("follow.settings-feed", z.object({}), syncViewSchema);
+export const FEEDS = [workspacesFeed, inboxFeed, homeFeed, displayFeed, prStatsFeed, settingsFeed] as const;
 /**
  * Moving a workspace's Follow-up state to another host (shared/workspace-transfer.ts). Another plugin that moves or
  * copies workspaces (Transfer) calls these on each host's worker: export on the source, import on the destination after

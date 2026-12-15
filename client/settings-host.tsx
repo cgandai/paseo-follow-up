@@ -1,4 +1,5 @@
 import * as sdk from "@getpaseo/plugin/client";
+import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { useCallback, useEffect, useReducer, useSyncExternalStore } from "react";
 import { View } from "react-native";
 import { Pressable, Text } from "./text";
@@ -8,6 +9,9 @@ import type { SidebarHost } from "../shared/sidebar-hosts";
 import type { SettingsCategory } from "../shared/settings-nav";
 import { assistantHereLine } from "../shared/assistant-host";
 import { useAssistantFleet, useAssistantHostLabel, useAssistantNotice, type AssistantCopy } from "./assistant-host";
+import { syncedLine } from "../shared/settings-sync";
+import { useSettingsSync, useSettingsSyncState, type SettingsSyncCopy } from "./settings-sync";
+import { SettingsMeetingCard } from "./settings-meeting";
 
 /**
  * settings-name-their-host (AGENTS.md invariant 453). Each host runs its own copy of Follow-up, and each copy's
@@ -25,6 +29,8 @@ export type SettingsCopy = {
   open(category?: SettingsCategory): void;
   /** This copy's own client, bound to its host (one-assistant-on-one-host: the app tells each copy where the Assistant is). */
   rpc?: AssistantCopy["rpc"];
+  /** This copy's whole client, for its settings feed (your-settings-are-the-same-on-every-host, invariant 481). */
+  client?: PluginClientContext;
 };
 type Registry = { copies: Map<string, SettingsCopy>; listeners: Set<() => void>; version: number; next: number };
 const registry = (): Registry =>
@@ -70,19 +76,29 @@ export function SettingsHostBar({ own, host, category, theme, compact }: { own: 
   useAssistantFleet(all, copies);
   const assistantLabel = useAssistantHostLabel();
   const notice = useAssistantNotice();
+  // your-settings-are-the-same-on-every-host (invariant 481): Settings keeps every host's settings the same while it is
+  // open, and says so in place of "each host has its own" once two copies or more keep them the same.
+  const syncCopies: SettingsSyncCopy[] = hosts.flatMap(h => { const r = registry().copies.get(h.key); return r?.rpc ? [{ hostId: h.host.serverId, label: h.host.label.trim() || h.host.serverId, online: h.host.status === "online", rpc: r.rpc, ...(r.client ? { client: r.client } : {}) }] : []; });
+  useSettingsSync(syncCopies);
+  const sync = useSettingsSyncState();
+  const same = syncedLine({ synced: sync.synced.map(h => h.label), older: sync.older.map(h => h.label), offline: sync.synced.filter(h => !h.online).map(h => h.label) });
   if (!line) return null;
   const c = theme.colors; const t = text(c, compact);
   const open = (key: string) => registry().copies.get(key)?.open(category ?? undefined);
+  // Synced: one line for every host; only a host on an older Follow-up keeps its own settings and its link.
+  const olderIds = new Set(sync.older.map(h => h.hostId));
+  const links = same && sync.synced.length >= 2 ? line.others.filter(o => olderIds.has(o.serverId)) : line.others;
   return <View testID="follow-up-settings-host" style={{ gap: 2, paddingHorizontal: compact ? 0 : 5, maxWidth: 680 }}>
-    <Text accessibilityRole="header" style={t.label}>{line.title}</Text>
+    <Text accessibilityRole="header" style={t.label}>{same && sync.synced.length >= 2 ? same.title : line.title}</Text>
     <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 12 }}>
-      <Text style={t.meta}>{line.line}</Text>
-      {line.others.map(o => <Pressable key={o.serverId} testID={`follow-up-settings-host-${o.serverId}`} accessibilityRole="link" hitSlop={6} onPress={() => open(o.key)}
+      {same && sync.synced.length >= 2 ? same.lines.map((l, i) => <Text key={i} testID={i === 0 ? "follow-up-settings-same" : undefined} style={[t.meta, { width: "100%" }]}>{l}</Text>) : <Text style={t.meta}>{line.line}</Text>}
+      {links.map(o => <Pressable key={o.serverId} testID={`follow-up-settings-host-${o.serverId}`} accessibilityRole="link" hitSlop={6} onPress={() => open(o.key)}
         style={(s: { hovered?: boolean; pressed?: boolean; focused?: boolean }) => ({ alignSelf: "flex-start", minHeight: compact ? 44 : 28, justifyContent: "center", ...focusRing(s.focused, c) })}>
         <Text style={[t.body, { color: c.accent, fontWeight: "500" }]}>{otherHostLink(o)} →</Text>
       </Pressable>)}
     </View>
     {assistantLabel && <Text testID="follow-up-settings-assistant" style={t.meta}>{assistantHereLine(assistantLabel)}</Text>}
     {notice && <Text testID="follow-up-settings-assistant-notice" style={[t.meta, { color: c.foreground }]}>{notice}</Text>}
+    <SettingsMeetingCard theme={theme} compact={compact} inset={false} />
   </View>;
 }

@@ -110,6 +110,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Wait for checks (one message when a PR's checks finish; the polling nudge) | `shared/check-watch.ts`, `server/check-watches.ts`, `server/wait-for-checks.ts` | [wait-for-checks](docs/wait-for-checks.md) |
 | Wait for background jobs | `server/wait.ts`, `server/host-features.ts`, `server/wait-jobs.ts`, `server/wait-runner.sh`, `shared/wait.ts` | [wait](docs/wait.md) |
 | Feature switches: one switch per big feature (the registry, the worker's gates, the screens' hooks and the header switch) | `shared/features.mjs`, `shared/features.d.mts`, `server/features.ts`, `client/features.tsx` | [settings](docs/settings.md#feature-switches) |
+| Your settings the same on every host (invariant 481: the scope table, the stamps, the app's catch-up, the first-meeting card) | `shared/settings-sync.ts`, `server/settings-sync.ts`, `client/settings-sync.ts`, `client/settings-meeting.tsx` | [settings](docs/settings.md#the-same-on-every-host) |
 | Onboarding, release notes and What's new, display settings, trust bypass | `server/onboarding.ts`, `shared/sidebar-setup.ts`, `shared/sidebar-hosts.ts`, `shared/settings-hosts.ts`, `client/settings-host.tsx`, `server/release-notes.ts`, `server/trust-bypass.ts`, `shared/onboarding.ts`, `shared/setup-popup.ts`, `shared/changelog.ts`, `shared/version.ts`, `shared/display.ts`, `client/display-store.ts`, `shared/header-press.ts`, `shared/settings-nav.ts`, `shared/settings-search.mjs`, `shared/settings-index.mjs` (generated), `client/settings-search.tsx`, `client/settings-reveal.ts` | [settings](docs/settings.md), [search](docs/settings.md#search) |
 | Translations: Follow-up's own Language setting, the one text layer, the translators' export | `shared/i18n.ts`, `client/i18n.tsx`, `scripts/i18n-export.ts`, `locales/` | [translations](docs/translations.md) |
 | Self-update (check, install, watchdog, rollback), 2.0's move from 1.x | `server/plugin-move.ts`, `server/data-move.ts`, `shared/plugin-move.ts`, `shared/legacy.ts`, `server/updater.ts`, `server/update-registry.ts`, `server/update-provenance.ts`, `server/update-watchdog.mjs`, `server/updates.ts`, `shared/updates.ts`, `shared/update-policy.ts`, `client/updates.tsx` | [updates](docs/updates.md) |
@@ -5314,7 +5315,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    registered on the page placed on its host (`followUpHosts`, `shared/settings-hosts.ts`, over
    `assignHostSections`), this copy always on the host its screen was given; a host without a copy gets no link. With
    one host nothing is drawn. 2026-12-14, the developer: a teammate with Follow-up on a laptop and a VM couldn't tell
-   whose settings were on screen ("each host had separate plugin configs"). Settings sync is not this rule. Guarded by
+   whose settings were on screen ("each host had separate plugin configs"). Once two copies or more keep settings the
+   same (invariant 481) the line says so instead, and only a host on an older Follow-up keeps its link. Guarded by
    `tests/settings-name-their-host.test.ts` and `scripts/check-multi-host.mjs` (step 7).
 457. **A split pane fits its column** (`a-split-pane-fits-its-column`). Every column of Home's split (the list and the
    detail pane, which holds the Assistant or the selected item) draws inside itself at every width, the side panel's
@@ -5484,6 +5486,29 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    Settings' host line says what runs there. No Move (Q287 = A). 2026-12-14, the developer: a teammate with Follow-up
    on a laptop and a VM had an Assistant, a brief, Compass reads and PR statistics on each. Guarded by
    `tests/one-assistant-on-one-host.test.ts` and `scripts/check-multi-host.mjs --assistant`.
+481. **Your settings are the same on every host** (`your-settings-are-the-same-on-every-host`). With Follow-up on two
+   hosts or more, the developer's settings are the same on every host, automatically: no Sync button. Every stored
+   settings field has a kind in one table (`SETTING_SCOPE`, `shared/settings-sync.ts`): yours (the same everywhere),
+   per project (the same everywhere, keyed by the repository, so `example/app` cloned on two hosts is one choice),
+   per workspace or the machine's (never copied), one-host (runs with the Assistant, invariant 478) or a record; a
+   store that gains a field with no kind fails the test. Each worker stamps a field when its value changes (a hash per
+   field in `settings-sync.json`, `server/settings-sync.ts`: every way a setting changes counts, the screen, an agent's
+   tool, a hand edit), at once after an RPC that may change one and within a minute otherwise while two hosts share
+   Follow-up. Workers never reach each other, so the app, whenever Settings or the merged Home is on screen, reads every
+   copy's fields with their stamps (`follow.settings-feed`, pushed on change, so an idle app polls nothing) and writes
+   each field's newest value to the copies that differ (`planCatchUp`, `client/settings-sync.ts`,
+   `follow.settings-sync-apply`): per field, so a sort changed on laptop and a model changed on dev-box both survive;
+   the written field keeps its stamp, and equal stamps on different values are left alone, so nothing ping-pongs. A
+   host still on the default takes yours silently. Fields set differently before stamps existed wait for one choice
+   (the first meeting): Settings and Home show one card, "dev-box and laptop have different Follow-up settings (N
+   differ). Use dev-box's everywhere · Use laptop's · See what differs", the host with most tracked workspaces first,
+   and nothing is copied until a host is picked (by the card or an agent's `use_host_settings`; `settings_hosts`
+   reads what differs). A copy without the sync (an older Follow-up) is never written and keeps its own link; an
+   offline host catches up when it is back; a project another host lacks stays on the host that has it. Settings' top
+   line says "Follow-up on dev-box and laptop. Settings are the same on both; a host is named where one differs."
+   2026-12-14, the developer: a teammate with Follow-up on a laptop and a VM had separate settings on each and asked
+   for a sync option; Q287 = A, settings sync on their own. Guarded by
+   `tests/your-settings-are-the-same-on-every-host.test.ts` and `scripts/check-multi-host.mjs --settings`.
 
 ## Bugs
 
