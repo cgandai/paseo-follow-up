@@ -1,4 +1,5 @@
 import { linearKeyMatches } from "../shared/about";
+import { withGithub } from "./github-usage";
 import { randomBytes } from "node:crypto";
 import { readFile as fsReadFile, stat as fsStat } from "node:fs/promises";
 import { basename, isAbsolute, join } from "node:path";
@@ -471,7 +472,7 @@ export class Compass {
       const fresh = cursor?.status === "ok" && now - Date.parse(cursor.readAt) < COMPASS.trackerEveryMs;
       if (fresh && trigger !== "manual" && trigger !== "agent" && trigger !== "added") return 0;
       const q = ref.scope === "label" ? `labels=${encodeURIComponent(ref.value)}` : `milestone=${ref.value}`;
-      const raw = await this.d.github.rest(ref.repo, `repos/${ref.repo}/issues?state=open&per_page=50&${q}`);
+      const raw = await withGithub({ path: "compass" }, () => this.d.github!.rest(ref.repo, `repos/${ref.repo}/issues?state=open&per_page=50&${q}`));
       const list = (Array.isArray(raw) ? raw : []) as { number?: unknown; title?: unknown; html_url?: unknown; updated_at?: unknown; pull_request?: unknown; milestone?: { due_on?: unknown } | null }[];
       items = list.filter(i => !i.pull_request && typeof i.number === "number" && typeof i.title === "string").map(i => {
         const key = prKeyOf(ref.repo, i.number as number);
@@ -606,7 +607,7 @@ export class Compass {
       const want = (name: string) => !(repo ? repo[2] ?? "" : q).trim() || name.toLowerCase().includes((repo ? repo[2] ?? "" : q).trim().toLowerCase());
       if (repo) {
         if (!this.d.github) return { results: [], error: READER_MISSING.tracker };
-        const [labels, milestones] = await Promise.all([this.d.github.rest(repo[1], `repos/${repo[1]}/labels?per_page=100`), this.d.github.rest(repo[1], `repos/${repo[1]}/milestones?state=open&per_page=50`)]);
+        const [labels, milestones] = await Promise.all([withGithub({ path: "compass" }, () => this.d.github!.rest(repo[1], `repos/${repo[1]}/labels?per_page=100`)), withGithub({ path: "compass" }, () => this.d.github!.rest(repo[1], `repos/${repo[1]}/milestones?state=open&per_page=50`))]);
         const out: { id: string; name: string; place: Place; detail: string }[] = [];
         for (const l of (Array.isArray(labels) ? labels : []) as { name?: unknown }[]) if (typeof l.name === "string" && want(l.name)) out.push({ id: `github:${repo[1]}:label:${l.name}`, name: l.name, place: { kind: "tracker", scope: "label", id: `github:${repo[1]}:label:${l.name}`, name: l.name }, detail: `Label in ${repo[1]}` });
         for (const m of (Array.isArray(milestones) ? milestones : []) as { number?: unknown; title?: unknown }[]) if (typeof m.number === "number" && typeof m.title === "string" && want(m.title)) out.push({ id: `github:${repo[1]}:milestone:${m.number}`, name: m.title, place: { kind: "tracker", scope: "milestone", id: `github:${repo[1]}:milestone:${m.number}`, name: m.title }, detail: `Milestone in ${repo[1]}` });

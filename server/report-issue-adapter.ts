@@ -1,4 +1,5 @@
 import { Reporter, environment, manualIssueLink, type Diagnostics, type DiagnosticsSection, type ReportKind, type ReportPluginConfig } from "./report-issue";
+import { withGithub } from "./github-usage";
 import type { LogRing } from "./report-issue/diagnostics";
 import { reportPrompt as kitReportPrompt } from "./report-issue/session";
 import type { RestSend } from "./github-api";
@@ -222,7 +223,7 @@ function workspaceTexts(w: Workspace): string[] {
 export function followUpReportConfig(d: FollowUpReportDeps): ReportPluginConfig {
   return {
     name: "Follow-up", repo: REPORT_REPO, toolName: `follow_${REPORT_TOOL}`, assetsFolder: "follow-up",
-    github: { request: (method, path, body) => d.github.send(REPORT_REPO, method, path, body) },
+    github: { request: (method, path, body) => withGithub({ path: "issue-reports" }, () => d.github.send(REPORT_REPO, method, path, body)) },
     diagnostics: async (): Promise<Diagnostics> => {
       const [versions, env, state] = await Promise.all([versionsSection(d), environment({ clis: [["Paseo CLI", "paseo", ["--version"]], ["Claude Code", "claude", ["--version"]], ["Codex", "codex", ["--version"]], ["Graphite", "gt", ["--version"]]] }), stateSection(d)]);
       return { sections: [versions, env, state], logs: d.logs.recent(20) };

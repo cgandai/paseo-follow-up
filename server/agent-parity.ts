@@ -107,6 +107,7 @@ export const RPC_TOOLS: readonly RpcTool[] = [
   { name: "set_pr_sections", rpc: "follow.set-pr-sections", kind: "planned", before: { rpc: "follow.pr-sections" }, input: prSectionsSchema.extend(confirm).strict() },
   { name: "pr_stats", rpc: "follow.pr-stats", kind: "read", input: prStatsInputSchema },
   { name: "usage_stats", rpc: "follow.usage-stats", kind: "read", input: z.strictObject({ period: z.enum(USAGE_PERIODS) }) },
+  { name: "github_usage", rpc: "follow.github-usage", kind: "read", input: none },
   { name: "pr_stats_settings", rpc: "follow.pr-stats-settings", kind: "read", input: z.strictObject({ repo: statsRepoName.optional(), estimate: z.boolean().optional() }) },
   { name: "set_pr_stats", rpc: "follow.set-pr-stats", kind: "planned", before: { rpc: "follow.pr-stats-settings", input: a => ({ ...(a.repo ? { repo: a.repo } : {}), estimate: a.enable === true }) }, input: setPrStatsInputSchema.extend(confirm) },
   // Settings → Pull requests → Reviewer lists

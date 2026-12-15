@@ -6,6 +6,8 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { GithubOffError } from "../shared/github-setup";
 import { githubSetup, type GithubSetup } from "./github-setup";
+import { githubContext, githubUsage, type GithubUsage } from "./github-usage";
+import { bucketKey } from "../shared/github-usage";
 
 const exec = promisify(execFile);
 type Node = Record<string, any>;
@@ -161,7 +163,10 @@ export function bucketOf(url: string): string {
   return "core";
 }
 const limitError = (resetAt: number, status: number) => Object.assign(new Error("GitHub API rate limit exceeded"), { status, rateLimited: true, resetAt });
-export function httpApi(o: { setup?: Pick<GithubSetup, "current" | "invalidate"> | null; tokens?: TokenSource; accountToken?: (account: string | null) => Promise<string>; status?: () => Promise<string>; env?: NodeJS.ProcessEnv; request?: typeof fetch; base?: string; timeoutMs?: number; now?: () => number; log?: (line: string) => void } = {}): GithubApi & AccountReads & RestSend & OwnerToken {
+/** Conditional REST reads (invariant 439): kept answers per (token, URL), at most this many and this large. */
+export const ETAG_ENTRIES = 200;
+export const ETAG_TEXT_MAX = 512 * 1024;
+export function httpApi(o: { usage?: GithubUsage; setup?: Pick<GithubSetup, "current" | "invalidate"> | null; tokens?: TokenSource; accountToken?: (account: string | null) => Promise<string>; status?: () => Promise<string>; env?: NodeJS.ProcessEnv; request?: typeof fetch; base?: string; timeoutMs?: number; now?: () => number; log?: (line: string) => void } = {}): GithubApi & AccountReads & RestSend & OwnerToken {
   const tokens = o.tokens ?? ghTokens();
   const accountToken = o.accountToken ?? ghAccountToken();
   const request = o.request ?? fetch;
@@ -230,34 +235,64 @@ export function httpApi(o: { setup?: Pick<GithubSetup, "current" | "invalidate">
     for (const [k, v] of resting) if (v <= now()) resting.delete(k);
     resting.set(`${secret}|${bucket}`, at);
   };
+  // Invariant 439: every request is counted (path, bucket, account), each bucket's headers are kept, a REST GET is
+  // conditional (an unchanged answer is a free 304), and a request waits when its bucket's tier holds its priority.
+  // Resolved per request: the worker attaches its counter after the client may already exist.
+  const usage = { get: () => o.usage ?? githubUsage() };
+  const etags = new Map<string, { etag: string; text: string }>();
+  const labels = new Map<string, string>();
+  const accountOf = (secret: string, key: string) => {
+    const login = key.startsWith("@") ? key.slice(1) : "";
+    if (login) { labels.set(secret, login); return login; }
+    return labels.get(secret) ?? (key.startsWith("@") ? "active account" : key);
+  };
   const call = async (key: string, label: string, url: string, init: { method: string; body?: string }, retried = false, raw = false): Promise<unknown> => {
     const secret = await token(key);
     const bucket = bucketOf(url);
+    const { path, priority } = githubContext();
+    const account = accountOf(secret, key);
+    const kind = bucketKey(bucket);
     const until = restingUntil(secret, bucket);
-    if (until > now()) throw limitError(until, 0);
+    if (until > now()) { usage.get().record({ path, bucket: kind, account, outcome: "held" }); throw limitError(until, 0); }
+    const holding = usage.get().held(account, kind, priority);
+    if (holding) { usage.get().record({ path, bucket: kind, account, outcome: "held" }); throw Object.assign(limitError(holding.resetAt, 0), { held: true }); }
     const slot = await acquire(secret); let released = false;
     const release = () => { if (!released) { released = true; slot(); } };
     const abort = new AbortController(); const timer = setTimeout(() => abort.abort(), o.timeoutMs ?? 25_000);
-    let status = 0;
+    let status = 0; let counted = false;
+    const count = (outcome: "ok" | "not-modified" | "failed", units?: number) => { if (!counted) { counted = true; usage.get().record({ path, bucket: kind, account, outcome, ...(units === undefined ? {} : { units }) }); } };
+    const conditional = init.method === "GET" && !raw ? `${secret}|${url}` : null;
+    const known = conditional ? etags.get(conditional) : undefined;
     try {
-      const response = await request(url, { ...init, signal: abort.signal, headers: { authorization: `bearer ${secret}`, accept: "application/vnd.github+json", "content-type": "application/json", "user-agent": "paseo-follow-up", "x-github-api-version": "2022-11-28" } });
+      const response = await request(url, { ...init, signal: abort.signal, headers: { authorization: `bearer ${secret}`, accept: "application/vnd.github+json", "content-type": "application/json", "user-agent": "paseo-follow-up", "x-github-api-version": "2022-11-28", ...(known ? { "if-none-match": known.etag } : {}) } });
       status = response.status;
-      if (response.status === 401 && !retried) { cache.delete(key); release(); clearTimeout(timer); return call(key, label, url, init, true, raw); }
+      const header = (name: string) => response.headers?.get(name) ?? null;
+      const limitHeader = Number(header("x-ratelimit-limit")), leftHeader = header("x-ratelimit-remaining"), resetHeader = Number(header("x-ratelimit-reset"));
+      if (limitHeader > 0 && leftHeader !== null) usage.get().noteBudget(account, header("x-ratelimit-resource") ?? bucket, limitHeader, Number(leftHeader), resetHeader * 1000 || now() + 3_600_000);
+      if (response.status === 401 && !retried) { counted = true; cache.delete(key); release(); clearTimeout(timer); return call(key, label, url, init, true, raw); }
+      if (response.status === 304 && known) { count("not-modified"); etags.delete(conditional!); etags.set(conditional!, known); return JSON.parse(known.text); }
       const text = await response.text();
       if (text.length > LIMIT) throw new Error("GitHub response exceeds the read limit");
-      if (raw) { let data: unknown = null; try { data = text ? JSON.parse(text) : null; } catch { data = text; } return { status: response.status, data }; }
+      if (raw) { count(response.ok ? "ok" : "failed"); let data: unknown = null; try { data = text ? JSON.parse(text) : null; } catch { data = text; } return { status: response.status, data }; }
       if (response.status === 401) { setup?.invalidate(); throw new GithubAuthError("GitHub refused the token (HTTP 401)"); }
       const reset = () => Number(response.headers?.get("x-ratelimit-reset")) * 1000 || now() + Number(response.headers?.get("retry-after") || 60) * 1000;
       if ((response.status === 403 || response.status === 429) && (response.headers?.get("x-ratelimit-remaining") === "0" || response.headers?.get("retry-after"))) {
         const at = reset(); const spent = response.headers?.get("x-ratelimit-remaining") === "0";
         rest(secret, spent ? bucket : "*", at); if (spent) rest(secret, response.headers?.get("x-ratelimit-resource") ?? bucket, at);
+        usage.get().noteHold(account, spent ? bucketKey(response.headers?.get("x-ratelimit-resource") ?? bucket) : kind, at, spent ? "spent" : "secondary");
         throw limitError(at, response.status);
       }
       if (!response.ok) throw Object.assign(new Error(`GitHub HTTP ${response.status}`), { status: response.status });
-      const body = JSON.parse(text) as { errors?: { type?: string }[] } | null;
-      if (body?.errors?.some(e => LIMIT_TYPES.has(e?.type ?? ""))) { const at = reset(); rest(secret, bucket, at); throw limitError(at, response.status); }
+      const body = JSON.parse(text) as { errors?: { type?: string }[]; data?: { rateLimit?: { cost?: unknown } } } | null;
+      if (body?.errors?.some(e => LIMIT_TYPES.has(e?.type ?? ""))) { const at = reset(); rest(secret, bucket, at); usage.get().noteHold(account, kind, at, "spent"); throw limitError(at, response.status); }
+      const cost = body?.data?.rateLimit?.cost;
+      count("ok", typeof cost === "number" ? cost : undefined);
+      const tag = header("etag");
+      if (conditional && tag && text.length <= ETAG_TEXT_MAX) { etags.delete(conditional); etags.set(conditional, { etag: tag, text }); if (etags.size > ETAG_ENTRIES) etags.delete(etags.keys().next().value!); }
       return body;
     } catch (error) {
+      // A request that reached GitHub counts as one failed call; one that never got an answer (a timeout, no network) charged nothing.
+      count("failed", status ? undefined : 0);
       const e = error as { message?: string; rateLimited?: boolean; resetAt?: number; logged?: boolean };
       // A 401 retry's failure was logged by the retry.
       if (e && typeof e === "object" && !e.logged && status !== 404) { e.logged = true; log(`[follow-up] GitHub read failed: ${label} HTTP ${status || "none"}: ${e?.message ?? String(error)}${e?.rateLimited && e.resetAt ? ` (rate limit; resting until ${new Date(e.resetAt).toISOString().slice(11, 16)} UTC)` : ""}`); }

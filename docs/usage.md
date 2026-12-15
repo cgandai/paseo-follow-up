@@ -44,3 +44,8 @@ Every row of the usage record (`usage.jsonl`, invariant 203): Follow-up's own jo
 with the window cost, its part of the meter. Home draws "Follow-up: about 17 of the 62%" (or "Follow-up 1.2M tokens
 in 5h") after the meters and opens the page on a click. No read of its own: it rides the meters' value, so it moves
 when they do (invariant 18). Nothing is drawn before Follow-up used a model in the window.
+
+## GitHub
+
+What Follow-up spent of each GitHub account's limits, per path, from `follow.github-usage` (agents: `github_usage`).
+The data, its priorities and its warnings are invariant 439 ([prs.md](prs.md#github-usage)).
