@@ -3,6 +3,14 @@ import { texts } from "./define";
 
 export default texts({
   settings: {
+    assistantHost: {
+      "runsOn": ["The Assistant, today's message, Compass, AI priority and PR statistics run on {{host}}.",
+        "Settings, the host line on top of every screen, with Follow-up on two hosts or more. {{host}} is the host the one Assistant and its once-a-day jobs run on."],
+      "stepped": ["{{stopped}}'s Assistant stopped; {{kept}}'s now covers every host.",
+        "Settings' host line, shown for three days after two hosts each had an Assistant. {{stopped}} is the host whose Assistant stepped aside (its history is kept), {{kept}} the host whose Assistant now serves every host."],
+      "replaced": ["{{gone}} no longer has Follow-up; the Assistant and today's message now run on {{now}}.",
+        "Settings' host line, shown for three days after the Assistant's host lost Follow-up. {{gone}} is that host, {{now}} the host the Assistant moved to."],
+    },
     questions: {
       "agentsAskDecisionsTheyCanTMake": ["Agents ask decisions they can't make themselves in Follow-up, with lettered options and a recommendation. The mode tells the agent what to do until you answer, and applies to questions asked from now on. Big questions, ones that would reach outside this computer or that most of the work depends on, always wait.",
         "Settings → Agents → With your agents. Help popover paragraph explaining the question modes and when an agent must wait for an answer."],

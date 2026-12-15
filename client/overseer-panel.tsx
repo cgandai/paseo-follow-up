@@ -6,6 +6,7 @@
 //
 // Invariant 339 the-panel-says-each-thing-once: no Needs-you row here (Needs you is beside it; the message's Catch up
 // covers it), and no workspace twice (shared/overseer-panel.ts whatsMoving).
+import { useText } from "./i18n";
 import { isInvite } from "../shared/source-setup";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { View, type LayoutChangeEvent } from "react-native";
@@ -68,6 +69,7 @@ export function OverseerPanel(props: OverseerPanelProps) {
   const c = theme.colors; const t = text(c, compact);
   const toast = useToast();
   const hostLabel = useAssistantHostLabel();
+  const tr = useText();
   const { inbox, extras } = deps.sources;
   const [width, setWidth] = useState(0);
   const onLayout = useCallback((e: LayoutChangeEvent) => setWidth(Math.round(e.nativeEvent.layout.width)), []);
@@ -151,7 +153,7 @@ export function OverseerPanel(props: OverseerPanelProps) {
       <Icon name="MessagesSquare" size={16} color={c.foreground} />
       <Text accessibilityRole="header" style={[t.title, { fontSize: compact ? 17 : 16 }]}>Assistant</Text>
       {/* one-assistant-on-one-host (invariant 478): with two hosts or more, the host it lives on ("on dev-box"). */}
-      <Text testID="follow-up-assistant-host" numberOfLines={1} style={[t.meta, { flex: 1, minWidth: 0 }]}>{assistantMeta(hostLabel, agentModel ?? configured ?? null)}</Text>
+      <Text testID="follow-up-assistant-host" numberOfLines={1} style={[t.meta, { flex: 1, minWidth: 0 }]}>{assistantMeta(hostLabel, agentModel ?? configured ?? null, tr)}</Text>
       {openFull && (compact
         ? <IconButton theme={theme} compact icon="PanelRightOpen" label="Open full" onPress={openFull} />
         : <Button theme={theme} icon="PanelRightOpen" iconAlign="end" title="Open full" accessibilityHint="Opens the Assistant's whole chat" onPress={openFull} />)}

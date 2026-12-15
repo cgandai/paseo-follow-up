@@ -356,6 +356,12 @@ try {
     const meta = page.getByTestId("follow-up-assistant-host").filter({ visible: true }).first();
     return { header: await meta.innerText({ timeout: 5000 }).then(t => t.trim(), () => null), onHost: Object.values(hosts).find(h => page.url().includes(h.serverId))?.name ?? null };
   };
+  // Whose list draws each project group named like the Assistant's ("overseer-home"): Follow-up's sidebar view
+  // (plugin-sidebar-view) or Paseo's own workspace tree (sidebar-nav-scroll), with the rows each group holds.
+  const projectGroups = async () => page.evaluate(() => [...document.querySelectorAll("*")]
+    .filter(e => e.childElementCount === 0 && e.textContent?.trim() === "overseer-home" && e.offsetParent !== null)
+    .map(e => ({ inFollowUpView: !!e.closest('[data-testid="plugin-sidebar-view"]'), inPaseoTree: !!e.closest('[data-testid="sidebar-nav-scroll"]'),
+      testIds: (() => { const ids = []; for (let n = e.parentElement; n && ids.length < 6; n = n.parentElement) { const id = n.getAttribute("data-testid"); if (id) ids.push(id); } return ids; })() })));
   const assistantSettings = async serverId => {
     const r = await goSettings(serverId, "projects");
     const line = await page.getByTestId("follow-up-settings-assistant").filter({ visible: true }).first().innerText({ timeout: 5000 }).catch(() => null);
@@ -379,7 +385,7 @@ try {
     for (const [size, viewport] of [["phone", { width: 390, height: 844 }], ["1440", { width: 1440, height: 1000 }], ["2560", { width: 2560, height: 1440 }]]) {
       for (const scheme of ["light", "dark"]) {
         await page.setViewportSize(viewport); await page.emulateMedia({ colorScheme: scheme });
-        await step(`8r-panel-${size}-${scheme}`, `The Assistant from host B's route at ${size}, ${scheme}`, async () => openAssistant(hosts.b.serverId));
+        await step(`8r-panel-${size}-${scheme}`, `The Assistant from host B's route at ${size}, ${scheme}`, async () => ({ ...(await openAssistant(hosts.b.serverId)), groups: await projectGroups() }));
         await step(`8r-settings-${size}-${scheme}`, `Settings on host B at ${size}, ${scheme}`, async () => assistantSettings(hosts.b.serverId));
       }
     }

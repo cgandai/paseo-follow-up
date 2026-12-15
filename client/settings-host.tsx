@@ -1,3 +1,4 @@
+import { useText } from "./i18n";
 import * as sdk from "@getpaseo/plugin/client";
 import { useCallback, useEffect, useReducer, useSyncExternalStore } from "react";
 import { View } from "react-native";
@@ -69,6 +70,7 @@ export function SettingsHostBar({ own, host, category, theme, compact }: { own: 
   const copies: AssistantCopy[] = hosts.flatMap(h => { const rpc = registry().copies.get(h.key)?.rpc; return rpc ? [{ hostId: h.host.serverId, label: h.host.label.trim() || h.host.serverId, online: h.host.status === "online", key: h.key, rpc }] : []; });
   useAssistantFleet(all, copies);
   const assistantLabel = useAssistantHostLabel();
+  const tr = useText();
   const notice = useAssistantNotice();
   if (!line) return null;
   const c = theme.colors; const t = text(c, compact);
@@ -82,7 +84,7 @@ export function SettingsHostBar({ own, host, category, theme, compact }: { own: 
         <Text style={[t.body, { color: c.accent, fontWeight: "500" }]}>{otherHostLink(o)} →</Text>
       </Pressable>)}
     </View>
-    {assistantLabel && <Text testID="follow-up-settings-assistant" style={t.meta}>{assistantHereLine(assistantLabel)}</Text>}
+    {assistantLabel && <Text testID="follow-up-settings-assistant" style={t.meta}>{assistantHereLine(assistantLabel, tr)}</Text>}
     {notice && <Text testID="follow-up-settings-assistant-notice" style={[t.meta, { color: c.foreground }]}>{notice}</Text>}
   </View>;
 }
