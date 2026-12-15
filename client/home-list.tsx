@@ -11,6 +11,7 @@ import {type Badge, type HomeGroupId, type HomeModel, type Workstream, blocksOn,
 import { ASK_KEY, excerpt, FIELD_LABEL, type OmniboxItem, type Range, type RowHit, type SearchHit, sameHit } from "../shared/search";
 import { AskRow } from "./home-chrome";
 import { PriorityLine } from "./priority-line";
+import { QuotaHintLine } from "./quota-hint";
 import { age, wakeLabel, wakeShort } from "../shared/inbox";
 import { headlineColor, mergedColor, readable, runningColor, tint, toneColor, withAlpha, type Colors } from "./theme";
 import { useMinute } from "./home-data";
@@ -609,6 +610,7 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
         {s.word && leads(s.group) ? <Text style={{ color, fontWeight: "600" }}>{s.word}</Text> : null}{s.word && leads(s.group) && s.line ? " · " : ""}{line}
       </Text></Marked>}
       {!!why && <PriorityLine reason={why.reason} source={why.source} c={c} size={12} lines={2} />}
+      {!why && s.quotaHint && <QuotaHintLine hint={s.quotaHint} c={c} size={12} lines={3} />}
       {/* a-phone-row-says-what-the-desktop-row-says (invariant 342): the rail's own chips, badges and the PR, as text. A
           compact sidebar row (dense and touch) keeps the PR alone, like the sidebar's rows everywhere. */}
       {(() => { const meta = metaChips(rail, dense ? "dense" : "touch"); return (detail?.meta || meta.length > 0) && <MetaLine d={detail} chips={meta} c={c} touch dim={older} />; })()}
@@ -626,9 +628,10 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
       </Text></Marked>}
       {/* Three lines at most, like Paseo's rows plus Follow-up's line: the reason line stays on Home and in the workspace view. */}
       {!detail && !!why && <PriorityLine reason={why.reason} source={why.source} c={c} size={11} lines={2} />}
+      {!detail && !why && s.quotaHint && <QuotaHintLine hint={s.quotaHint} c={c} size={11} lines={2} />}
       {detail?.meta && <MetaLine d={detail} chips={metaChips(rail, "dense")} c={c} touch={false} dim={older} />}
       {chips && <ChipLine s={s} theme={theme} layout="dense" onChip={onChip!} anchor={anchor} top={4} above={18 + (via || s.word || s.line || s.lead ? 17 : 0)} hover={!touch} />}
-    </View> : <View style={{ flex: 1, minWidth: 0, gap: 1, paddingVertical: why || detail?.meta ? 4 : 0, ...(chips ? { paddingTop: 6, paddingBottom: 5 } : {}) }}><View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+    </View> : <View style={{ flex: 1, minWidth: 0, gap: 1, paddingVertical: why || detail?.meta || s.quotaHint ? 4 : 0, ...(chips ? { paddingTop: 6, paddingBottom: 5 } : {}) }}><View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
       {/* The title keeps its width (up to 55 %) and the chips yield; beside Send now, which can't, it shrinks. It also
           gives way last, once the line is at its floor and the rail is down to "+N", so nothing runs onto the time. Its
           title never flex-shrinks (beside Send now it does): its max-width is the room the rest of the row leaves
@@ -659,6 +662,7 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
       {readChip && <ReadPill c={c} label={`Mark read: ${titleText}`} onPress={() => onChip!(s, readChip)} />}
     </View>{detail?.meta && <View style={{ paddingRight: 40 }}><MetaLine d={detail} chips={[]} c={c} touch={false} dim={older} /></View>}
       {!!why && <View style={{ paddingRight: 40 }}><PriorityLine reason={why.reason} source={why.source} c={c} /></View>}
+      {!why && s.quotaHint && <View style={{ paddingRight: 40 }}><QuotaHintLine hint={s.quotaHint} c={c} lines={2} /></View>}
       {chips && !readChip && <ChipLine s={s} theme={theme} layout="wide" onChip={onChip!} anchor={anchor} top={4} above={16 + (detail?.meta ? 17 : 0)} hover={!touch} />}</View>}
     {!touch && !dense && showTime && <RowTime s={s} c={c} size={12} top={chips ? 7 : 0} />}
   </Pressable>;
