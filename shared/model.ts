@@ -70,6 +70,11 @@ export const snapshotSchema = z.object({
     /** Who started the thread (login), `own`: the developer did, `answered`: its newest comment is the developer's (invariant 382). */
     by: z.string().optional(), own: z.boolean().optional(), answered: z.boolean().optional() })),
   failedChecks: z.array(z.string()), otherFailedChecks: z.array(z.string()).optional(), checksPending: z.boolean(),
+  /**
+   * Required checks whose newest run was cancelled, with no newer run of them (invariant 855): a timeout-minutes limit or
+   * a hand-cancel. Never failed and never awaited: its own final state, which Rerun failed checks offers to run again.
+   */
+  cancelledChecks: z.array(z.string()).optional(),
   /** Any check still running, required or not (a non-required one can still fail). Drives polling cadence (shared/poll.ts). */
   checksRunning: z.boolean().optional(),
   /**
