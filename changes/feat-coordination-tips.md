@@ -1,2 +1,1 @@
-- When an agent hands a task to another agent and that agent goes quiet, Follow-up now notices. The agent doing the task is reminded to report back, and if it stays quiet for 30 minutes the main agent is told.
-- When a workspace's open tasks grow, the main agent gets one short tip on splitting the work. Turn it off in Settings → Agents → Coordination tips.
+- When an agent hands off a task and the agent doing it goes quiet, Follow-up reminds it to report and, after 30 minutes, tells the main agent; growing task lists get one tip on splitting the work (Settings → Agents → Coordination tips).
