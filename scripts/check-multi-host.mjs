@@ -337,6 +337,13 @@ try {
   // 8. one-assistant-on-one-host (invariant 478).
   const readJson = async (h, file) => JSON.parse(await fs.readFile(join(h.home, "plugin-data", "follow-up", file), "utf8").catch(() => "null"));
   const openAssistant = async serverId => {
+    // Follow-up's own route to the Assistant (a one-shot request, invariant 452), never Paseo's sidebar row for the
+    // Assistant's workspace, which opens its chat; the click below is only the fallback.
+    await page.goto(`${ORIGIN}/h/${serverId}/plugin/follow-up/surface/follow-up?param.item=overseer`); await closeSheets(); await settle(6000);
+    if (await page.getByTestId("follow-up-assistant-host").filter({ visible: true }).count()) {
+      const meta = page.getByTestId("follow-up-assistant-host").filter({ visible: true }).first();
+      return { header: (await meta.innerText()).trim(), onHost: Object.values(hosts).find(h => page.url().includes(h.serverId))?.name ?? null };
+    }
     await goHome(serverId); await openDrawer();
     // Follow-up's own Assistant row (Home's list, right of Paseo's sidebar on desktop; the drawer's sidebar view on a
     // phone), never Paseo's sidebar row for the Assistant's workspace, which opens its chat.
