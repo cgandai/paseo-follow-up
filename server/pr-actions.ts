@@ -244,9 +244,10 @@ export class PrActions {
     try {
       const out = await this.github.rerunFailed({ repo: t.repo, number: t.number }, t.head, t.failedNames);
       const words = rerunResultText(t.repo, t.number, out);
-      return { state: "submitted", result: out.refused.length ? `${words} GitHub refused ${out.refused.join("; ")}.` : words };
+      const forge = onGitlab(t.repo) ? "GitLab" : "GitHub";
+      return { state: "submitted", result: out.refused.length ? `${words} ${forge} refused ${out.refused.join("; ")}.` : words };
     } catch (error) {
-      return { state: error instanceof GithubWriteError && error.uncertain ? "uncertain" : "failed", result: error instanceof Error ? errorText(plainError(error)) : "GitHub did not confirm the rerun." };
+      return { state: error instanceof GithubWriteError && error.uncertain ? "uncertain" : "failed", result: error instanceof Error ? errorText(plainError(error)) : `${onGitlab(t.repo) ? "GitLab" : "GitHub"} did not confirm the rerun.` };
     }
   }
   /**
