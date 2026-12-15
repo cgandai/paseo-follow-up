@@ -105,17 +105,16 @@ const imageGlyphs = (r: { root: { findAll(f: (n: Node) => boolean): Node[] } }) 
 const pictures = (r: { root: { findAll(f: (n: Node) => boolean): Node[] } }) => r.root.findAll(n => typeof n.type === "string" && typeof n.props?.source?.uri === "string");
 const words = (r: { toJSON(): unknown }) => JSON.stringify(r.toJSON());
 
-test("in the pane a linked button and a badge draw inline at the text's height; the link still opens", async () => {
+test("in the pane a linked button and a badge draw inline (the badge at the text's height); the link still opens", async () => {
   const button = imageDataUrl(BUTTON_PNG); const badge = imageDataUrl(new TextEncoder().encode(BADGE_SVG));
   const r = await draw(`${bodyMarkdown(SUMMARY)}\n\n${INLINE}`, { [FIX]: button, [BADGE]: badge });
   const pics = pictures(r);
   assert.deepEqual(pics.map(n => n.props.source.uri), [button, badge]);
-  for (const n of pics) {
-    const s = [n.props.style].flat(5).reduce((a, b) => ({ ...a, ...(b ?? {}) }), {}) as { height?: number; width?: number };
-    assert.ok(s.height !== undefined && s.height <= 20, `a badge sits at text height (${s.height})`);
-  }
-  const btn = [pics[0]!.props.style].flat(5).reduce((a, b) => ({ ...a, ...(b ?? {}) }), {}) as { height: number; width: number };
-  assert.equal(Math.round(btn.width / btn.height * 100), Math.round(240 / 64 * 100), "its shape kept");
+  const size = (n: Node) => [n.props.style].flat(5).reduce((a, b) => ({ ...a, ...(b ?? {}) }), {}) as { height: number; width: number };
+  const [btn, bdg] = pics.map(size);
+  assert.equal(btn!.height, 32, "a 2x button draws at half its pixels, so its words read");
+  assert.equal(Math.round(btn!.width / btn!.height * 100), Math.round(240 / 64 * 100), "its shape kept");
+  assert.ok(bdg!.height <= 20, `a badge sits at text height (${bdg!.height})`);
   assert.ok(r.root.findAll(n => n.props?.accessibilityRole === "link" && /Fix with Acme/.test(String(n.props.accessibilityLabel ?? ""))).length > 0, "the button is its link");
   assert.equal(imageGlyphs(r).length, 0, "no image glyph");
 });
@@ -127,4 +126,17 @@ test("an image the daemon couldn't read is its alt text, a link when it sat in o
   assert.match(words(r), /Fix with Acme/);
   assert.match(words(r), /High severity/);
   assert.ok(r.root.findAll(n => n.props?.accessibilityRole === "link" && /Fix with Acme/.test(String(n.props.accessibilityLabel ?? ""))).length > 0, "the button's words open its link");
+});
+
+test("two size classes inline: a badge stays at the line, a button draws at half its pixels up to 32 px", async () => {
+  register("./support/native/hooks.mjs", import.meta.url);
+  const { inlineHeight, BADGE_H, BUTTON_MAX_H } = await import("../client/text-image");
+  assert.equal(inlineHeight(20), BADGE_H, "a shields badge keeps its 20 px");
+  assert.equal(inlineHeight(20, 18), 18, "within a shorter line");
+  assert.equal(inlineHeight(14), 14, "never past its own pixels");
+  assert.equal(inlineHeight(28), BADGE_H, "a tall badge (28 px) at half is under the line: the line's height");
+  assert.equal(inlineHeight(48), 24);
+  assert.equal(inlineHeight(64), BUTTON_MAX_H, "a 2x button (64 px) at half");
+  assert.equal(inlineHeight(64, 18), BUTTON_MAX_H, "the line never shrinks a button");
+  assert.equal(inlineHeight(200), BUTTON_MAX_H, "a big linked image stops at 32");
 });

@@ -41,6 +41,18 @@ export const PrImagesContext = createContext<Record<string, string> | null>(null
 export const BADGE_MAX_H = 48;
 /** A badge is drawn at most this tall, the body text's line. */
 export const BADGE_H = 20;
+/** An inline image taller than BADGE_H (a bot's button, drawn at 2x for sharp screens) is drawn at most this tall. */
+export const BUTTON_MAX_H = 32;
+/**
+ * An inline image's drawn height, from its own pixels: a badge (up to BADGE_H) at its own height, within the line;
+ * anything taller (a button) at half its pixels, between BADGE_H and BUTTON_MAX_H, so its own words stay readable.
+ * 2026-12-15 render review: a 236×64 "Fix with …" button capped to the 20 px line drew its words about 7 px tall.
+ */
+export function inlineHeight(natural: number, line?: number): number {
+  if (!(natural > 0)) return BADGE_H;
+  if (natural <= BADGE_H) return Math.max(1, Math.min(natural, line ?? BADGE_H));
+  return Math.min(BUTTON_MAX_H, Math.max(BADGE_H, Math.round(natural / 2)));
+}
 export type PrPicture = { data: string; width: number; height: number; badge: boolean };
 /** What the pane holds for an image source as written (or the data URL the description already carries), or null. */
 export function prPicture(shown: Record<string, string> | null, src: string): PrPicture | null {
@@ -55,14 +67,14 @@ export function prPicture(shown: Record<string, string> | null, src: string): Pr
 export const isBadge = (shown: Record<string, string> | null, src: string | undefined) => !!src && !!prPicture(shown, src)?.badge;
 
 /**
- * A badge inline in its text: at most BADGE_H (or the line) tall at its own shape, never past its own pixels. It is
+ * A badge inline in its text, at `inlineHeight` (a badge within the line, a button at half its pixels) and its own shape. It is
  * part of whatever holds it (a link opens the link; its alt names it for a reader). One that doesn't draw (the phone
  * app has no SVG decoder) becomes its alt text in place.
  */
 export function InlinePicture({ picture, alt, lineHeight }: { picture: PrPicture; alt: string; lineHeight?: number }) {
   const [failed, setFailed] = useState(false);
   if (failed) return <>{alt}</>;
-  const height = Math.max(1, Math.min(picture.height || BADGE_H, BADGE_H, lineHeight ?? BADGE_H));
+  const height = inlineHeight(picture.height, lineHeight);
   const width = picture.width && picture.height ? Math.round(height * picture.width / picture.height) : height * 4;
   return <Image source={{ uri: picture.data }} accessibilityLabel={alt} accessibilityIgnoresInvertColors onError={() => setFailed(true)} resizeMode="contain"
     style={{ width, height, ...(Platform.OS === "web" ? { display: "inline-flex", verticalAlign: "middle", marginVertical: -2 } as object : null) }} />;

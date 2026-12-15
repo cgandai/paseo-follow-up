@@ -14748,7 +14748,7 @@ async function prsImagesShots({ shoot, call }) {
 /**
  * comment-images (invariant 490, every-comment-image-renders): #2210's Conversation, a review bot's summary with its
  * linked buttons and an inline comment with a severity badge, at 1440 and 390, light and dark. Checks every image
- * draws from a data URL, small ones at the text's height, no image glyph and no sideways scroll. Writes comment-images.json.
+ * draws from a data URL, a badge at the text's height and a button at half its pixels (up to 32 px), no image glyph and no sideways scroll. Writes comment-images.json.
  */
 async function commentImagesShots({ shoot, call }) {
   const results = [];
@@ -14775,7 +14775,7 @@ async function commentImagesShots({ shoot, call }) {
         return { images: imgs.map(i => ({ type: i.src.slice(5, i.src.indexOf(";")), h: Math.round(i.getBoundingClientRect().height), w: Math.round(i.getBoundingClientRect().width) })),
           linked: imgs.filter(i => i.closest("a[href]")).length, overflow: document.documentElement.scrollWidth > window.innerWidth + 1 };
       });
-      results.push({ shot: `comment-images-${size}-${theme}`, ...s, ok: s.images.length >= 3 && s.images.every(i => i.h <= 24) && s.images.some(i => i.type === "image/svg+xml") && s.linked >= 2 && !s.overflow });
+      results.push({ shot: `comment-images-${size}-${theme}`, ...s, ok: s.images.length >= 3 && s.images.every(i => i.h <= 32) && s.images.some(i => i.type === "image/svg+xml" && i.h <= 24) && s.images.filter(i => i.w > 60 && i.h >= 28).length >= 2 && s.linked >= 2 && !s.overflow });
     });
   }
   await fs.writeFile(join(out, "comment-images.json"), JSON.stringify(results, null, 2));

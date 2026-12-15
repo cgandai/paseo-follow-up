@@ -5524,8 +5524,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    passes it: drawing elements only, no event attribute, script, foreign content, DOCTYPE or entity, and every
    reference inside the file or an inline raster; it travels as a data URL like any other image and no token reaches
    the client. A badge (at most `BADGE_MAX_H` pixels tall, read from the bytes by `dataImageSize`) sits inline at the
-   text's height (`InlinePicture`, `client/text-image.tsx`), inside its link when it has one; a bigger image keeps
-   invariant 443's fitting. An HTML `<a>` around an image stays its link (`bodyMarkdown`: `[![alt](src)](href)`), and
+   text's height (`InlinePicture`, `client/text-image.tsx`), inside its link when it has one; an inline image taller
+   than `BADGE_H` (a bot's button, drawn at 2x) draws at half its pixels up to `BUTTON_MAX_H` (`inlineHeight`), so its
+   own words read; a bigger image keeps invariant 443's fitting. An HTML `<a>` around an image stays its link (`bodyMarkdown`: `[![alt](src)](href)`), and
    pairing skips images inside HTML comments and reads an `<img>`'s `&amp;` as GitHub's canonical address. An image the
    daemon can't read is its alt text, a link to where it lives or the link it sat in, never an image glyph, which reads
    in the pane as a broken image; outside the pane agent text keeps its chip (invariant 185). 2026-12-15, the
