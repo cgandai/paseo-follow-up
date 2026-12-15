@@ -6222,7 +6222,9 @@ async function seedPrStats(dir) {
 /** pr-stats only: the page from Home's icon (and ⌘K), its sort, a person, and each state, both sizes and themes. */
 /**
  * Invariant 412 in a render: on the desktop stats table every column header spans its cell's bar and number in every
- * person row (within 1 px), and its label starts where the bar starts. Throws with each column that drifts.
+ * person row (within 1 px), and its label starts where the bar starts. Each column reads as one
+ * (`a-stats-column-reads-as-one`): a number's text starts within the gap after its bar, and the space from its end to
+ * the next column's bar is wider than that gap. Throws with each column that drifts.
  */
 async function statsHeaderAligned(page, name) {
   const { heads, bad } = await page.evaluate(() => {
@@ -6238,6 +6240,23 @@ async function statsHeaderAligned(page, name) {
       const off = cells.find(r => Math.abs(r.left - head.left) > 1 || Math.abs(r.right - head.right) > 1);
       if (off) bad.push(`${key}: header ${Math.round(head.left)}-${Math.round(head.right)}, cell ${Math.round(off.left)}-${Math.round(off.right)}`);
       else if (Math.abs(label.left - head.left) > 1) bad.push(`${key}: label starts at ${Math.round(label.left)}, bar at ${Math.round(head.left)}`);
+    }
+    // One column reads as one: the number's glyphs sit right after its bar, and farther from the next column's bar.
+    const KEYS = ["opened", "merged", "wait", "reviews", "turnaround"];
+    const glyphs = el => { const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let n, r = null;
+      while ((n = w.nextNode())) if (n.textContent.trim()) { const g = document.createRange(); g.selectNodeContents(n); const b = g.getBoundingClientRect(); if (b.width > 0) r = r ? { left: Math.min(r.left, b.left), right: Math.max(r.right, b.right) } : { left: b.left, right: b.right }; }
+      return r; };
+    for (const [i, key] of KEYS.entries()) {
+      const cells = [...document.querySelectorAll(`[data-testid="pst-cell-${key}"]`)].filter(el => el.getBoundingClientRect().width > 0);
+      const next = KEYS[i + 1] ? [...document.querySelectorAll(`[data-testid="pst-cell-${KEYS[i + 1]}"]`)].filter(el => el.getBoundingClientRect().width > 0) : [];
+      cells.forEach((cell, row) => {
+        const bar = cell.firstElementChild?.getBoundingClientRect(); const num = glyphs(cell.lastElementChild ?? cell);
+        if (!bar || !num) return;
+        const inside = num.left - bar.right;
+        if (inside > 12) bad.push(`${key} row ${row}: number ${Math.round(inside)} px after its bar`);
+        const nb = next[row]?.getBoundingClientRect();
+        if (nb && nb.left - num.right <= inside + 8) bad.push(`${key} row ${row}: ${Math.round(nb.left - num.right)} px to the next bar, ${Math.round(inside)} px to its own`);
+      });
     }
     return { heads, bad };
   });
