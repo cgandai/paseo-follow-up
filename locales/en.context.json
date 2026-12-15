@@ -161,6 +161,30 @@
       "text": "Follow-up: Later (tomorrow 09:00)",
       "context": "Command palette (⌘K) item that puts the current agent off until tomorrow 09:00."
     },
+    "prs.steady.movedHint": {
+      "text": "The list just changed under the pointer. Nothing was done: click again.",
+      "context": "Pull requests page. Warning toast when a click landed on a row that had just moved (another PR may have been under the pointer), so the click was ignored."
+    },
+    "prs.steady.oneUpdate": {
+      "text": "1 update",
+      "context": "Pull requests page. Small pill over the top of the list while the pointer holds the list still: one PR's place changed in the latest read. Pressing it shows the new order."
+    },
+    "prs.steady.updates": {
+      "text": "{{count}} updates",
+      "context": "Pull requests page. Same pill, several PRs changed place. {{count}} is the number of PRs."
+    },
+    "prs.steady.showUpdates": {
+      "text": "Show {{updates}}",
+      "context": "Pull requests page. Screen-reader label of the updates pill. {{updates}} is the pill's words, such as \"3 updates\"."
+    },
+    "prs.steady.check": {
+      "text": "Check",
+      "context": "Pull requests page. Row button after a merge the forge never confirmed (it may have gone through): opens the PR to look. Replaces Retry there."
+    },
+    "prs.steady.notConfirmed": {
+      "text": "{{verb}} not confirmed: {{reason}}",
+      "context": "Pull requests page. Line under a row whose action the forge never confirmed. {{verb}} is the action (Merge), {{reason}} what the forge said."
+    },
     "settings.questions.agentsAskDecisionsTheyCanTMake": {
       "text": "Agents ask decisions they can't make themselves in Follow-up, with lettered options and a recommendation. The mode tells the agent what to do until you answer, and applies to questions asked from now on. Big questions, ones that would reach outside this computer or that most of the work depends on, always wait.",
       "context": "Settings → Agents → With your agents. Help popover paragraph explaining the question modes and when an agent must wait for an answer."
