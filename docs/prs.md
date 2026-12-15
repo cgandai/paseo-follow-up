@@ -478,7 +478,7 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   ("All repositories" or the one picked, a folder and a chevron). A press opens a menu, All repositories first, then
   each repository with the current one checked; a pick narrows the list and closes the menu. The Stats view's
   repository picker is the same component (`RepoMenu`, `client/repo-menu.tsx`), without All.
-  Past eight repositories the menu opens with a search field at its top, focused (invariant 852, `PickSearch` and
+  Past eight repositories the menu opens with a search field at its top, focused (invariant 866, `PickSearch` and
   `usePickList` in `client/pick-list.tsx`, the rules in `shared/pick-list.ts`): typing keeps the repositories whose
   name holds the words (owner or repository, any case), All repositories always first; the arrows move the highlight,
   Enter picks it, Escape clears the words and then closes. The rows scroll inside the menu, under the field. The pick

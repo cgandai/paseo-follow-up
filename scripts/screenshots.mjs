@@ -13795,7 +13795,7 @@ function prsSearchReply(variables = {}) {
     // No reviewers.
     node({ repo: "example/web", n: 330, title: "Empty state for the invoices list", hours: 9, add: 64, del: 5, files: 3 }),
     // rerun-checks only (invariant 476): #2301, tracked, its required lint and optional docs-preview failing.
-    // repo-search (invariant 852): one PR asked of kai-dev in each of 14 more invented repositories, 16 in the menu.
+    // repo-search (invariant 866): one PR asked of kai-dev in each of 14 more invented repositories, 16 in the menu.
     ...(only.includes("repo-search") ? REPO_SEARCH_REPOS.map((repo, k) => node({ repo, n: 2400 + k, title: REPO_SEARCH_TITLES[k], hours: 1 + k / 3, head: `kai/tidy-${k}`, asked: [kai] })) : []),
     ...(only.includes("rerun-checks") ? [node({ n: 2301, title: "Add CSV exports to the invoices page", hours: 1.5, head: "kai/invoice-csv", asked: [dana], checks: [check("test"), check("lint", "FAILURE"), check("docs-preview", "FAILURE")], add: 182, del: 14, files: 6 })] : []),
     // prs-reviewers only: two more with nobody asked, one on a repository with no one to suggest.
@@ -15957,7 +15957,7 @@ function prHoverPulls() {
 const REPO_SEARCH_TITLES = ["Tidy the landing page header", "Fix a broken docs link", "Pin the base image", "Larger tap targets on settings", "Footer copy update", "Faster lint in CI", "Round totals on invoices", "Debounce the search box", "Cache the portal menu", "Shorter help text", "Weekly report totals", "Ledger export dates", "Seed data for the lab", "Paginate the list endpoint"];
 const REPO_SEARCH_REPOS = ["acme/web", "acme/docs", "acme/infra", "acme/mobile", "contoso/site", "contoso/tools", "fabrikam/billing", "fabrikam/search", "globex/portal", "globex/cli", "initech/reports", "initech/ledger", "umbrella/lab", "example/api"];
 /**
- * repo-search (invariant 852, a-long-list-is-searchable): the Pull requests page's repository menu with 16
+ * repo-search (invariant 866, a-long-list-is-searchable): the Pull requests page's repository menu with 16
  * repositories, at 1440 and 390, light and dark: opened (the search field on top and focused, All repositories first,
  * the rows scrolling inside the menu and the menu inside the window), and with "acme" typed. Then the keys (1440 light):
  * typing "web", ArrowDown and Enter pick the second match (the menu lists repositories by name); Escape clears a query, then closes; and the pick is still there after a

@@ -19,7 +19,7 @@ type Hover = { hovered?: boolean; pressed?: boolean };
 
 /**
  * A tappable list of choices under a control (More's actions; New's pickers). Past SEARCH_ABOVE choices a search field
- * sits on top (invariant 852, `PickSearch`): typing filters by the choice's words, the arrows and Enter pick, Escape
+ * sits on top (invariant 866, `PickSearch`): typing filters by the choice's words, the arrows and Enter pick, Escape
  * clears, then closes (`onClose`).
  */
 export function Choices<T extends string>({ items, onPick, onClose, c, compact }: { items: { id: T; label: string; hint?: string; on?: boolean }[]; onPick: (id: T) => void; onClose?: () => void; c: Colors; compact: boolean }) {

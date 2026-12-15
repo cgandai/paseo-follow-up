@@ -1,4 +1,4 @@
-// Type-to-filter for a long pick list (invariant 852, `a-long-list-is-searchable`): one hook and one field that the
+// Type-to-filter for a long pick list (invariant 866, `a-long-list-is-searchable`): one hook and one field that the
 // Pull requests page's repository menu (`RepoMenu`) and Dispatch's pickers (`Choices`) share. Past SEARCH_ABOVE rows
 // a search field sits at the top, focused when the list opens; it matches the row's words (owner or repository name,
 // case-insensitive), the arrows and Enter pick, and Escape clears the query, then closes. The query is never saved.

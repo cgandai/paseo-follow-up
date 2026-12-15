@@ -1,5 +1,5 @@
 /**
- * Type-to-filter for a long pick list (invariant 852, `a-long-list-is-searchable`): the Pull requests page's repository
+ * Type-to-filter for a long pick list (invariant 866, `a-long-list-is-searchable`): the Pull requests page's repository
  * menu and Dispatch's pickers (`RepoMenu`, `Choices`). Pure: which rows a query shows and what a key does.
  */
 import { moveFocus } from "./row-menu";

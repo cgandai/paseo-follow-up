@@ -1,4 +1,4 @@
-// Invariant 852 (`a-long-list-is-searchable`): a pick list longer than SEARCH_ABOVE rows (the Pull requests page's
+// Invariant 866 (`a-long-list-is-searchable`): a pick list longer than SEARCH_ABOVE rows (the Pull requests page's
 // repository menu, Dispatch's project and model lists) has a search field at its top, focused when it opens; it
 // matches the row's words case-insensitively (owner or repository name), the arrows and Enter pick, Escape clears the
 // query and then closes, and "All repositories" stays first. 2026-12-15, the developer, on the repository filter with a
