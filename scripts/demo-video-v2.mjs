@@ -1,7 +1,7 @@
 // Records the take for Follow-up's demo video v2 from its shot list; the edit (video/, a Remotion project) plays the
 // same shots. `npm run video:v2:take -- --as-version <stable>` through ~/paseo-harness/tools/harness-slot, then
 // `node render.mjs` in video/ (docs/testing.md "Demo video v2").
-// v1 (scripts/demo-video.mjs) bakes its cursor and caption band into the frames. v2 records the bare app instead, twice
+// v1 (retired) baked its cursor and caption band into the frames. v2 records the bare app instead, twice
 // as sharp (1280×800 CSS px at 2×, so the 1.6× pane framing stays crisp), and logs what the edit needs: every pointer
 // position, each press, the beats, the Follow-up pane's box and the shot list (each shot's start and the UI boxes it
 // frames). Writes, to --out (default video/public/take/):

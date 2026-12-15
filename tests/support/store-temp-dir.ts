@@ -1,4 +1,5 @@
-import { rmSync as removeSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync as removeSync } from "node:fs";
+import { after } from "node:test";
 import { mkdtemp, realpath, rm as remove } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -13,6 +14,16 @@ export async function tempDir(t: { after(fn: () => Promise<void> | void): void }
   // Resolved, so paths a test builds match the ones code under test resolves (macOS: /var is /private/var).
   const directory = await realpath(await mkdtemp(join(tmpdir(), prefix)));
   t.after(() => rm(directory, { recursive: true, force: true }));
+  return directory;
+}
+/**
+ * A temp directory for a whole test file, made at once (for sync fixture builders with no `t`), removed after the file's
+ * tests through `rmSync`. Code under test that saves files gets one of these, never "" (invariant 498: "" joins to the
+ * working directory, the repository).
+ */
+export function fileTempDir(prefix: string): string {
+  const directory = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
+  after(() => rmSync(directory, { recursive: true, force: true }));
   return directory;
 }
 /** Retries rm gives a directory a late write landed in (ENOTEMPTY, EBUSY, EPERM), 20 ms apart. */
