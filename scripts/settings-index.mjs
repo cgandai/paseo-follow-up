@@ -1,5 +1,5 @@
 import { createRequire } from "node:module";
-import { existsSync, readFileSync, writeFileSync, realpathSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync, realpathSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { featureById } from "../shared/features.mjs";
@@ -102,21 +102,32 @@ export function buildSettingsIndex(root = ROOT) {
     while (node && (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression?.(node) || ts.isTypeAssertionExpression?.(node))) node = node.expression;
     return node;
   };
-  /** EN (shared/i18n.ts) as a nested object of strings, for `t("a.b")`. */
-  let en;
+  /** UI text (shared/text/<area>.ts, each key `[English, note]`), for `t("a.b")`: the English of a key. */
+  let areas;
   const enText = key => {
-    if (en === undefined) {
-      const hit = lookup(load(resolve(root, "shared/i18n.ts")), "EN");
-      en = hit ? hit : null;
+    if (areas === undefined) {
+      areas = [];
+      const dir = resolve(root, "shared/text");
+      for (const name of existsSync(dir) ? readdirSync(dir) : []) {
+        if (!name.endsWith(".ts") || name === "define.ts") continue;
+        const file = load(resolve(dir, name));
+        const visit = n => {
+          if (ts.isExportAssignment(n) && ts.isCallExpression(strip(n.expression)) && strip(n.expression).arguments[0]) areas.push(strip(strip(n.expression).arguments[0]));
+          else ts.forEachChild(n, visit);
+        };
+        visit(file.sf);
+      }
     }
-    if (!en) return null;
-    let node = strip(en.node);
-    for (const part of key.split(".")) {
-      if (!node || !ts.isObjectLiteralExpression(node)) return null;
-      const prop = node.properties.find(p => ts.isPropertyAssignment(p) && (p.name.text ?? p.name.getText()) === part);
-      node = prop ? strip(prop.initializer) : null;
+    for (const area of areas) {
+      let node = area;
+      for (const part of key.split(".")) {
+        if (!node || !ts.isObjectLiteralExpression(node)) { node = null; break; }
+        const prop = node.properties.find(p => ts.isPropertyAssignment(p) && (p.name.text ?? p.name.getText()) === part);
+        node = prop ? strip(prop.initializer) : null;
+      }
+      if (node && ts.isArrayLiteralExpression(node) && node.elements[0] && ts.isStringLiteralLike(node.elements[0])) return node.elements[0].text;
     }
-    return node && ts.isStringLiteralLike(node) ? node.text : null;
+    return null;
   };
   /**
    * A static string, or the strings a ternary can show; null when the value is data. `env` holds the names the
@@ -158,7 +169,7 @@ export function buildSettingsIndex(root = ROOT) {
       }
       return [...new Set(out)];
     }
-    if (ts.isCallExpression(expr) && ts.isIdentifier(expr.expression) && expr.expression.text === "t" && expr.arguments[0] && ts.isStringLiteralLike(expr.arguments[0])) {
+    if (ts.isCallExpression(expr) && ts.isIdentifier(expr.expression) && (expr.expression.text === "t" || expr.expression.text === "tr") && expr.arguments[0] && ts.isStringLiteralLike(expr.arguments[0])) {
       const v = enText(expr.arguments[0].text);
       return v ? [v] : null;
     }
