@@ -552,7 +552,7 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   selection offers Send fix N and sends each workspace's message once however many of its PRs were picked. `pr_batch`
   `send_fix` is the agent's path, with the dry run and confirm; `pr_inbox` rows show `repair`. Refusals: someone
   else's PR, "not in a workspace", "no fix queued". No Undo: a sent message can't be taken back.
-- **A page batch replies once queued** (`a-page-batch-replies-once-queued`): the page sends `follow.pr-batch` with
+- **A page batch replies once queued** (invariant 871, `a-page-batch-replies-once-queued`): the page sends `follow.pr-batch` with
   `ack: true`, so the reply comes as soon as the batch is planned: each PR's outcome reads `running` with the batch's id
   (`batch`), the writes run after the reply, one batch after another (`PrInbox.batches`), and each outcome keeps whom an
   add asked (`reviewers`). The page reads again every 1.5 s while any outcome runs (`prsRefetchMs`) and settles the batch,
