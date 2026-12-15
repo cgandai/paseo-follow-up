@@ -15686,11 +15686,21 @@ async function rerunChecksShots({ shoot }) {
       });
     }
   }
-  await shoot("rerun-checks-home-1440-light", { width: 1440, height: 900 }, "light", async page => {
-    await openHome(page); await openHomeRow(page, "CSV exports for invoices"); await page.waitForTimeout(2500);
-    const card = await page.getByRole("button", { name: /^Rerun failed checks on #2301/ }).filter({ visible: true }).count();
-    results.push({ shot: "rerun-checks-home-1440-light", card, ok: card >= 1 && !(await overflow(page)) });
-  });
+  // Home's Needs-you send row (invariant 314): Send first, Rerun in the row's second-button slot, since #2301 is the
+  // workspace's one PR with failing checks (onlyFailingPr). Records both boxes so the order is checked and boxed: on a
+  // phone the send row keeps its buttons full width under the text, so Rerun wraps under Send.
+  for (const [size, vp] of SIZES) {
+    await shoot(`rerun-checks-home-${size}-light`, vp, "light", async page => {
+      await page.setViewportSize(vp); await openHome(page); await openHomeRow(page, "CSV exports for invoices"); await page.waitForTimeout(2500);
+      const rerunBtn = page.getByRole("button", { name: /^Rerun failed checks on #2301/ }).filter({ visible: true });
+      const card = await rerunBtn.count();
+      const rerunBox = card ? await rerunBtn.first().boundingBox() : null;
+      const sendBtn = page.getByRole("button", { name: /^Send/ }).filter({ visible: true });
+      let sendBox = null;
+      for (const b of await sendBtn.all()) { const box = await b.boundingBox(); if (box && rerunBox && ((Math.abs(box.y - rerunBox.y) < 60 && box.x < rerunBox.x) || (box.y < rerunBox.y && rerunBox.y - box.y < 200))) sendBox = box; }
+      results.push({ shot: `rerun-checks-home-${size}-light`, card, sendBox, rerunBox, sendFirst: !!sendBox, ok: card >= 1 && !!sendBox && !(await overflow(page)) });
+    });
+  }
   await shoot("rerun-checks-clicked-1440-light", { width: 1440, height: 900 }, "light", async page => {
     await openPane(page, { width: 1440, height: 900 });
     const button = visible(page.getByRole("button", { name: "Rerun failed checks" }));
