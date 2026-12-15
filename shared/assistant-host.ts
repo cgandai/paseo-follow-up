@@ -178,7 +178,6 @@ export const assistantHeader = (label: string | null) => (label ? `Assistant · 
 export const assistantMeta = (label: string | null, model: string | null) => [label ? `on ${label}` : null, model || null].filter(Boolean).join(" · ");
 /** The once line after two Assistants met (shown for `RETIRED_LINE_MS`). */
 export const RETIRED_LINE_MS = 3 * 24 * 3600_000;
-export const retiredLine = (stopped: string, kept: string) => `${stopped}'s Assistant stopped; ${kept}'s now covers both.`;
-export const replacedLine = (gone: string, now: string) => `${gone} no longer has Follow-up; the Assistant and brief now run on ${now}.`;
+export const retiredLine = (stopped: string, kept: string) => `${stopped}'s Assistant stopped; ${kept}'s now covers every host.`;
+export const replacedLine = (gone: string, now: string) => `${gone} no longer has Follow-up; the Assistant and today's message now run on ${now}.`;
 export const assistantHereLine = (label: string) => `The Assistant, today's message, Compass, AI priority and PR statistics run on ${label}.`;
-export const briefOfflineLine = (label: string, at: string | null) => `${label} is offline; the brief is from ${at ?? "earlier"}.`;

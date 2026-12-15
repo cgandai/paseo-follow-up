@@ -186,8 +186,9 @@ test("the app chooses, tells both copies, and routes the Assistant's RPCs to its
   await brief({});
   assert.deepEqual(local, []);
   assert.ok(calls.some(c => c.name === "dev-box:follow.daily-message"));
-  await routed(contracts.listRpc, async () => { local.push("list"); return null; })({});
-  assert.deepEqual(local, ["list"]);
+  const stayed: string[] = [];
+  await routed(contracts.listRpc, async () => { stayed.push("list"); return null as never; })({} as never);
+  assert.deepEqual(stayed, ["list"]);
   // Settled again: nothing to tell.
   calls.length = 0;
   await settleAssistantHost(all, [dev, lap], NOW + 1000);
