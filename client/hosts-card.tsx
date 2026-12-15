@@ -73,9 +73,9 @@ export function HostsCard({ hosts, ownId, assistantId, title, lines, notice, the
   const act = (row: HostRow) => {
     const h = hosts.find(x => x.hostId === row.hostId); const f = facts.find(x => x.hostId === row.hostId);
     if (!h?.rpc || !f?.view || !target) return;
-    const p = f.view.phase;
     const anyway = row.action === "update-anyway";
-    const version = anyway && p.kind === "waiting" ? p.version : target;
+    // Every host lands on one version: Update now installs the target too, not an older one the host was waiting on.
+    const version = target;
     setBusy(row.hostId);
     install(h, version, anyway)
       .then(() => toast.show(tr("settings.hosts.sent", { host: h.label, target: version }), { variant: "success" }))
@@ -102,7 +102,7 @@ export function HostsCard({ hosts, ownId, assistantId, title, lines, notice, the
         style={{ flexDirection: compact ? "column" : "row", alignItems: compact ? "stretch" : "center", gap: compact ? 8 : 12, paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: i ? 1 : 0, borderTopColor: c.border }}>
         <View style={{ flex: compact ? undefined : 1, minWidth: 0, gap: 2 }}>
           <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: 8 }}>
-            <Text style={[t.label, r.tone === "muted" && !r.tags.length ? { color: c.foregroundMuted } : null]}>{r.label}</Text>
+            <Text style={t.label}>{r.label}</Text>
             {/* Tags read as one quiet run after the name ("· You're here · The Assistant runs here"), never louder than it. */}
             {r.tags.length > 0 && <Text testID={`follow-up-hosts-tags-${r.hostId}`} style={t.meta}>{r.tags.map(tag => `· ${tag}`).join(" ")}</Text>}
           </View>

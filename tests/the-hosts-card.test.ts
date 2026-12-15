@@ -114,3 +114,14 @@ test("install_update { host } installs here only; another host is refused with h
     assert.equal((await new HostsSeenStore(dir).read())?.hosts[1]?.label, "laptop");
   } finally { HostsSeenStore.reset(); }
 });
+
+test("with the other host offline (its copy gone), General still draws the card from what this host last saw", async () => {
+  const { seenFleetLine } = await import("../shared/hosts-card");
+  const hosts = [host("dev-box", { here: true }), host("laptop", { view: view("2.8.0") }), host("tablet-box", { copy: false, view: null })];
+  const seen = hostsSeen(hosts, hosts.map(h => hostRow(h, "2.9.0", NOW, english, "notify")), "2.9.0", "dev-box", NOW);
+  const line = seenFleetLine(seen)!;
+  assert.equal(line.title, "Follow-up on dev-box and laptop");
+  assert.ok(line.lines.some(l => l.startsWith("laptop is offline")));
+  assert.equal(seenFleetLine({ ...seen, hosts: seen.hosts.slice(0, 1) }), null);
+  assert.equal(seenFleetLine(null), null);
+});

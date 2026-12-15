@@ -2,6 +2,7 @@ import type { Tr } from "./i18n";
 import { compareVersions } from "./version";
 import { selfUpdates, sentence, type UpdatesView } from "./updates";
 import { cacheAge } from "./cache-age";
+import { syncedLine } from "./settings-sync";
 
 /**
  * the-hosts-card-updates-every-host-to-one-version (AGENTS.md invariant 493). With Follow-up on two hosts or more,
@@ -127,6 +128,16 @@ export function hostsSeen(hosts: readonly HostFacts[], rows: readonly HostRow[],
 export function lastSeenOf(seen: HostsSeen | null | undefined, hostId: string): { version: string; at: number } | null {
   const h = seen?.hosts.find(x => x.id === hostId);
   return h?.version && h.seenAt != null ? { version: h.version, at: h.seenAt } : null;
+}
+
+/**
+ * The card's title when only this host's copy is on the page (the other went offline and its copy left): from what
+ * this host last saw, the hosts with Follow-up, or null when it knew of fewer than two.
+ */
+export function seenFleetLine(seen: HostsSeen | null): { title: string; lines: string[] } | null {
+  const fu = (seen?.hosts ?? []).filter(h => h.followUp);
+  if (fu.length < 2) return null;
+  return syncedLine({ synced: fu.map(h => h.label), older: [], offline: fu.filter(h => !h.here).map(h => h.label) });
 }
 
 /** How long a summary answers for the fleet before `updates_status` calls it old. */
