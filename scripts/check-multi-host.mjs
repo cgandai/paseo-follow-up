@@ -14,7 +14,7 @@
 // --settings: only step 7 (settings-name-their-host, invariant 453): Follow-up's settings on each host's route, the
 //   "Settings for host-a" line and its link to the other host's settings (both, landing on the same tab), none with one
 //   host; then shots of that screen at 390x844, 1024x768, 1440, 1920 and 2560, light and dark (7r-<size>-<scheme>).
-// --assistant: one-assistant-on-one-host (invariant 455). Both hosts start an Assistant before the page opens (A's
+// --assistant: one-assistant-on-one-host (invariant 478). Both hosts start an Assistant before the page opens (A's
 //   first, so A's is the one that stays); the app chooses A, tells both, and B's steps aside. Then: Home on B's route
 //   with the Assistant panel ("on host-a"), Settings on B (what runs on host-a, the one-time line), and after the
 //   courier's minute what A holds from B (follow.assistant-host); then those two screens at 1440, 2560 and the phone,
@@ -334,18 +334,16 @@ try {
   // with Paseo's host picker (it carries the params), restarts that host (the screen waits, then mounts again), and
   // clicks the Assistant. Each step records whether Dispatch's dialog is open (one-shot-route-requests-act-once).
   const REPRO = arg("--repro");
-  // 8. one-assistant-on-one-host (invariant 455).
+  // 8. one-assistant-on-one-host (invariant 478).
   const readJson = async (h, file) => JSON.parse(await fs.readFile(join(h.home, "plugin-data", "follow-up", file), "utf8").catch(() => "null"));
   const openAssistant = async serverId => {
     await goHome(serverId); await openDrawer();
     // Follow-up's own Assistant row (Home's list, right of Paseo's sidebar on desktop; the drawer's sidebar view on a
     // phone), never Paseo's sidebar row for the Assistant's workspace, which opens its chat.
-    const side = await sidebarRegion();
     const rows = page.getByText("Assistant", { exact: true }).filter({ visible: true });
     for (let i = 0; i < await rows.count(); i++) {
-      const box = await rows.nth(i).boundingBox().catch(() => null);
-      const inView = await rows.nth(i).evaluate(e => !!e.closest('[data-testid="plugin-sidebar-view"]')).catch(() => false);
-      if (box && (inView || box.x > side.right)) { await rows.nth(i).click({ timeout: 15_000 }).catch(() => {}); break; }
+      const ours = await rows.nth(i).evaluate(e => !!e.closest('[data-testid="plugin-sidebar-view"]') || !e.closest('[data-testid="sidebar-nav-scroll"]')).catch(() => false);
+      if (ours) { await rows.nth(i).click({ timeout: 15_000 }).catch(() => {}); break; }
     }
     await settle(5000);
     const meta = page.getByTestId("follow-up-assistant-host").filter({ visible: true }).first();

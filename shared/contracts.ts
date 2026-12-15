@@ -361,7 +361,7 @@ export const overseerStatusSchema = z.object({ enabled: z.boolean(), agentId: z.
 export const overseerStatusRpc = defineRpc({ name: "follow.overseer-status", input: z.object({}), output: overseerStatusSchema });
 export const overseerStartRpc = defineRpc({ name: "follow.overseer-start", input: z.object({}), output: overseerStatusSchema });
 export const overseerAskRpc = defineRpc({ name: "follow.overseer-ask", input: z.strictObject({ text: z.string().trim().min(1).max(2000), images: imageUploadsSchema.optional() }), output: overseerStatusSchema });
-// one-assistant-on-one-host (invariant 455, shared/assistant-host.ts): the app reads every copy's facts, chooses the
+// one-assistant-on-one-host (invariant 478, shared/assistant-host.ts): the app reads every copy's facts, chooses the
 // Assistant's host, tells every copy, and carries the other hosts' rows (and the Assistant's queued sends) between them.
 export const fleetFactsRpc = defineRpc({ name: "follow.fleet-facts", input: z.object({}), output: fleetFactsSchema });
 export const setFleetRpc = defineRpc({ name: "follow.set-fleet", input: fleetRecordSchema, output: z.object({ runsHere: z.boolean(), retired: z.boolean() }) });

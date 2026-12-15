@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { WorkstreamRow } from "./overseer";
 
 /**
- * one-assistant-on-one-host (AGENTS.md invariant 455). With two hosts or more running Follow-up, there is one Assistant,
+ * one-assistant-on-one-host (AGENTS.md invariant 478). With two hosts or more running Follow-up, there is one Assistant,
  * on one host, and that host alone runs the jobs that exist once for the developer: the Assistant itself, the daily
  * message and the morning round (the Linear queue, the brief's sources, Compass), the ranker, the Pull requests page's
  * warm reads and PR statistics. Workers never talk to each other (only the app sees every host), so the app chooses the

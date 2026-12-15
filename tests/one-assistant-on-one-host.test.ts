@@ -1,4 +1,4 @@
-// one-assistant-on-one-host (AGENTS.md invariant 455). 2026-12-14, the developer: a teammate runs Follow-up on a laptop
+// one-assistant-on-one-host (AGENTS.md invariant 478). 2026-12-14, the developer: a teammate runs Follow-up on a laptop
 // and a VM, and each host ran its own Assistant, daily message, Compass reads, ranker and PR statistics. Q287 = A: one
 // Assistant, on one host, named with its host; that host alone runs the one-host jobs; the app (the only thing that
 // sees every host) chooses it, tells every copy, routes the one-host RPCs there and carries the other hosts' rows to

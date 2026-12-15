@@ -459,7 +459,7 @@ export default function contribute(server: PluginServerContext) {
   // without a turn. No per-agent observer, poll or timeline read is added.
   // The day's chat card in the Overseer's chat (server/daily-message.ts DayTimeline): the same rule, its own pending card.
   const dailyMessageStore = new DailyMessageStore(directory);
-  // one-assistant-on-one-host (invariant 455, server/fleet.ts): what the app told this worker about the fleet. Never
+  // one-assistant-on-one-host (invariant 478, server/fleet.ts): what the app told this worker about the fleet. Never
   // told (one host, an older app), this worker runs everything; told another host has the Assistant, it skips the
   // one-host jobs below (the Assistant, the morning round, the daily message, the ranker, PR statistics, the PR warm).
   const fleet = new FleetStore({ directory });
@@ -1659,7 +1659,7 @@ export default function contribute(server: PluginServerContext) {
   const PRS_WARM_MS = 10 * 60_000, PRS_WARM_DELAY_MS = 60_000;
   let prsWarmTimer: ReturnType<typeof setTimeout> | null = null;
   const warmPrs = async () => {
-    if (!oneHost()) { /* the Assistant's host keeps the PR page warm (invariant 455) */ }
+    if (!oneHost()) { /* the Assistant's host keeps the PR page warm (invariant 478) */ }
     else if (!stopped && !loadError && governor.allowsBackground() && await gate("prs:read")) await jobRuns().track("open-prs", async () => (await prInbox()).warm(), () => Date.now() + PRS_WARM_MS).catch(() => undefined);
     else if (!governor.allowsBackground()) jobRuns().hold("open-prs", "memory", Date.now() + PRS_WARM_MS);
     if (!stopped) prsWarmTimer = setTimeout(() => void warmPrs(), PRS_WARM_MS);
@@ -2451,7 +2451,7 @@ export default function contribute(server: PluginServerContext) {
     onNewDay: m => { void briefClock().then(c => dayTimeline.sink(m, c.timeZone)).catch(() => undefined); },
     onChange: () => feeds.home(), log: line => console.warn(line),
   });
-  // one-assistant-on-one-host (invariant 455): the app's side of the fleet. Facts for its choice, the choice itself
+  // one-assistant-on-one-host (invariant 478): the app's side of the fleet. Facts for its choice, the choice itself
   // (this host's own Assistant steps aside when another host's is chosen: archived, its daily messages kept), the
   // courier's rows both ways and the Assistant's sends queued for another host.
   handle(rpc.fleetFactsRpc, async () => {

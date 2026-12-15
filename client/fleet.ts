@@ -46,7 +46,7 @@ export type FleetSources = HomeSources & {
   openView(workspaceId: string): void;
   dockSide(workspaceId: string): void;
   lead: FleetCopy;
-  /** The copy on the Assistant's host (one-assistant-on-one-host, invariant 455); the lead until the app has chosen. */
+  /** The copy on the Assistant's host (one-assistant-on-one-host, invariant 478); the lead until the app has chosen. */
   assistant: FleetCopy;
   /** The Assistant's host's label (the panel's "Assistant · on dev-box"), null until chosen. */
   assistantLabel: string | null;
@@ -173,7 +173,7 @@ export function createFleetSources(lead: FleetCopy, given: readonly FleetCopy[],
   const activities = () => copies.map(c => extrasOf(c).agentActivity?.() ?? null);
   const agentActivity = byIdentity(activities, () => { const all = activities(); return all.every(a => !a) ? null : Object.assign({}, ...all.map(a => a ?? {})) as Readonly<Record<string, string>>; });
   const ownerOfQuestion = (id: string) => copies.find(c => (extrasOf(c).context?.() ?? []).some(r => r.id === id)) ?? lead;
-  // The Assistant and its one-host jobs (one-assistant-on-one-host, invariant 455): the Assistant's host's copy, whatever
+  // The Assistant and its one-host jobs (one-assistant-on-one-host, invariant 478): the Assistant's host's copy, whatever
   // route is on screen. Until the app has chosen, the lead's, as before.
   const ax = assistant.sources.extras;
   const fromAssistant = Object.fromEntries((["overseer", "day", "seenDay", "startOverseer", "askOverseer", "restartOverseer", "priorities", "rank", "rankNow", "queue", "refreshQueue", "compass", "prStatsOn"] as const)
@@ -224,7 +224,7 @@ export function fleetNavigation<N extends Nav>(nav: N, fleet: FleetSources | nul
   };
 }
 export function ownerRpcFor(input: unknown, contract?: unknown): PluginClientContext["rpc"] | null {
-  // The Assistant and its one-host jobs go to the Assistant's host from any route (invariant 455), fleet drawn or not.
+  // The Assistant and its one-host jobs go to the Assistant's host from any route (invariant 478), fleet drawn or not.
   const name = contractName(contract);
   if (name && ONE_HOST_RPCS.has(name)) { const rpc = assistantRpc(); if (rpc) return rpc; }
   if (!router || !input || typeof input !== "object") return null;

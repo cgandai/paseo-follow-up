@@ -4,7 +4,7 @@ import { chooseAssistantHost, COURIER_MIN_MS, needsTelling, replacedLine, RETIRE
 import { fleetDeliverRpc, fleetFactsRpc, fleetOutboxAckRpc, fleetRowsOutRpc, fleetRowsRpc, setFleetRpc } from "../shared/contracts";
 
 /**
- * one-assistant-on-one-host (invariant 455), the app's side. Only the app sees every host, so it chooses the
+ * one-assistant-on-one-host (invariant 478), the app's side. Only the app sees every host, so it chooses the
  * Assistant's host (`chooseAssistantHost`), tells every copy (`follow.set-fleet`), and while it is open carries the
  * other hosts' rows to that host at most once a minute (`follow.fleet-rows`), delivering the Assistant's sends queued
  * for another host through that host's own copy (`follow.fleet-deliver`, its own message queue). The choice is kept on

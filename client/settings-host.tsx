@@ -63,7 +63,7 @@ export function useFollowUpHosts(own: { key: string; hostId: string }) {
 export function SettingsHostBar({ own, host, category, theme, compact }: { own: string; host: { id: string; label: string } | undefined; category: SettingsCategory | null; theme: Theme; compact: boolean }) {
   const hosts = useFollowUpHosts({ key: own, hostId: host?.id ?? "" });
   const line = host ? settingsHostLine({ serverId: host.id, label: host.label }, hosts) : null;
-  // one-assistant-on-one-host (invariant 455): Settings knows the fleet too, so it keeps the choice current and says
+  // one-assistant-on-one-host (invariant 478): Settings knows the fleet too, so it keeps the choice current and says
   // where the Assistant and its jobs run (their settings save there, from any host's screen).
   const all = (sdk as unknown as RefSdk).useHosts?.() ?? NO_HOSTS;
   const copies: AssistantCopy[] = hosts.flatMap(h => { const rpc = registry().copies.get(h.key)?.rpc; return rpc ? [{ hostId: h.host.serverId, label: h.host.label.trim() || h.host.serverId, online: h.host.status === "online", key: h.key, rpc }] : []; });

@@ -104,7 +104,7 @@ export type OverseerDeps = {
   /** Paseo's update_agent (name only), for the agent an older version titled "Overseer". Absent: the agent keeps it. */
   renameAgent?: (agentId: string, name: string) => Promise<void>;
   /**
-   * one-assistant-on-one-host (invariant 455, server/fleet.ts): with two hosts or more, the label of the host the
+   * one-assistant-on-one-host (invariant 478, server/fleet.ts): with two hosts or more, the label of the host the
    * Assistant lives on when that isn't this one (null here or with one host), the other hosts' rows the app carried
    * here, and the queue for a send to an agent on another host. Absent (tests, one host): this host's alone.
    */

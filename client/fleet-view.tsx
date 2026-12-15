@@ -200,7 +200,7 @@ export function FleetCore({ hosts, own, openView: ownView, dockSide: ownDock, ch
   const plain = useMemo<PlainWorkspace[]>(() => [...live, ...stale.flatMap(h => lastRows.get(h.serverId)!.map(workspace => ({ hostId: h.serverId, workspace })))], [live, staleKey]);
   const copyKey = copies.map(c => `${c.key}@${c.hostId}`).join("|");
   const hostKey = hosts.map(h => `${h.serverId}:${h.status}:${h.label}`).join("|");
-  // one-assistant-on-one-host (invariant 455): the app chooses the Assistant's host and tells every copy; the merged
+  // one-assistant-on-one-host (invariant 478): the app chooses the Assistant's host and tells every copy; the merged
   // sources take the Assistant and its jobs from that host's copy.
   const assistantCopies = useMemo<AssistantCopy[]>(() => copies.filter(c => c.hostId).map(c => ({ hostId: c.hostId, label: c.label, online: c.online, key: c.key, rpc: c.rpc,
     subscribe: (l: () => void) => { const a = c.sources.live.subscribe(l), b = c.sources.inbox.subscribe(l); return () => { a(); b(); }; } })), [copyKey, hostKey]); // eslint-disable-line react-hooks/exhaustive-deps

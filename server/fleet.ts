@@ -7,7 +7,7 @@ import type { WorkstreamRow } from "../shared/overseer";
 import { atomic } from "./overseer";
 
 /**
- * one-assistant-on-one-host (invariant 455). What the app told this worker about the fleet (`fleet.json`): which host
+ * one-assistant-on-one-host (invariant 478). What the app told this worker about the fleet (`fleet.json`): which host
  * the Assistant lives on and which host this is. The worker never learns it any other way (workers can't reach each
  * other), so with no record it runs everything, as before. Also kept here: the other hosts' rows the app carries to
  * the Assistant's host (`fleet-rows.json`) and the Assistant's sends queued for another host (in `fleet.json`).

@@ -355,7 +355,7 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.rank-now": { tools: ["rerank_priorities"] },
   "follow.usage": { tools: ["usage"] },
   "follow.overseer-status": { tools: ["overseer_status"] },
-  // one-assistant-on-one-host (invariant 455): the app keeping its hosts in step. No person presses anything here.
+  // one-assistant-on-one-host (invariant 478): the app keeping its hosts in step. No person presses anything here.
   "follow.fleet-facts": { exempt: "The app reads each host's facts to choose the Assistant's host; assistant_host tells an agent the choice." },
   "follow.set-fleet": { exempt: "The app tells each host where the Assistant lives; it follows from which hosts have Follow-up, not from a click (there is no Move)." },
   "follow.fleet-rows-out": { exempt: "The app reads a host's rows to carry them to the Assistant's host; an agent reads workstreams." },

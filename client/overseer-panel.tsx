@@ -150,7 +150,7 @@ export function OverseerPanel(props: OverseerPanelProps) {
       {onBack && <IconButton theme={theme} compact={compact} icon="ChevronLeft" label="Back to Home" onPress={onBack} />}
       <Icon name="MessagesSquare" size={16} color={c.foreground} />
       <Text accessibilityRole="header" style={[t.title, { fontSize: compact ? 17 : 16 }]}>Assistant</Text>
-      {/* one-assistant-on-one-host (invariant 455): with two hosts or more, the host it lives on ("on dev-box"). */}
+      {/* one-assistant-on-one-host (invariant 478): with two hosts or more, the host it lives on ("on dev-box"). */}
       <Text testID="follow-up-assistant-host" numberOfLines={1} style={[t.meta, { flex: 1, minWidth: 0 }]}>{assistantMeta(hostLabel, agentModel ?? configured ?? null)}</Text>
       {openFull && (compact
         ? <IconButton theme={theme} compact icon="PanelRightOpen" label="Open full" onPress={openFull} />
