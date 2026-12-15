@@ -40,6 +40,8 @@ export function createPaseoWorkspaces(client: PluginClientContext, hooks: { onAd
   let version = 0;
   let stopped = false;
   let release: (() => Promise<void>) | null = null;
+  /** Paseo's whole listing arrived (kept rows don't count). */
+  let listedAll = false;
   const listeners = new Set<() => void>();
   let pending: ReturnType<typeof setTimeout> | null = null;
   // Coalesce bursts (a page load, many updates) into one emit so Home rebuilds once.
@@ -73,11 +75,13 @@ export function createPaseoWorkspaces(client: PluginClientContext, hooks: { onAd
     }
     recalled.cancel();
     if (!stopped) for (const id of [...seeded]) { seeded.delete(id); remove(id); }
+    listedAll = true; emit();
   })().catch(() => undefined);
   return {
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     version: () => version,
     all: () => [...map.values()],
+    listed: () => listedAll,
     get: (id: string) => map.get(id),
     async stop() { stopped = true; offKeep(); recalled.cancel(); if (pending) clearTimeout(pending); listeners.clear(); unsubscribe(); await release?.(); },
   };

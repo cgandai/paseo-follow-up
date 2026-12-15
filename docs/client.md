@@ -729,7 +729,18 @@ Paseo's phone app has no web storage; there they live in Follow-up's device sett
 loads it into an in-memory copy and saves it on each keep. Until it has loaded, `recallLastKnown(name, schema, late)`
 returns nothing and calls `late` once it arrives, unless the store's own data came first (the store cancels), and a
 keep never saves over the document before it was read. Keys carry their version (`follow-up:last-known:v2:`); 2.9's
-sessionStorage keys are removed on start. Records older than three days are not drawn.
+sessionStorage keys are removed on start. Records older than three days are not drawn. A host is a single-user
+daemon, so records kept per host are kept per developer; a host change removes the other host's records.
+
+The sidebar view keeps what it drew, not its inputs: at 171 workspaces the tracked list is 2.3 MB of JSON, over every
+cap, while the drawn rows are a few hundred bytes each. `client/kept-sidebar.ts` registers a `sidebar` record holding
+the last live model (`shared/kept-sidebar.ts`: its groups and counts, no Maps), tagged with the plugin version. At
+read time the record is checked against this copy's version and the fields a row draws and a tap reads; anything else
+is dropped silently. `useSidebarModel` draws the kept model until the stores behind the live one have each heard from
+the worker or Paseo (`live.heard()`, `inbox.heard()`, `paseo.listed()`; a kept record never counts, and on a fleet
+every online host must answer), or `KEPT_SIDEBAR_MAX_WAIT_MS` passed, then swaps to the live model in one render.
+A kept row opens its workspace on a tap (it carries the key and ids); its row menu, chips and question peeks show
+once the live model draws.
 `tests/last-known.test.ts` restarts the real stores against a fake host; `scripts/screenshots.mjs --only restart` measures each
 surface's blank frames after a plugin reload and, on 0.19.0 to 0.20.2, a popstate restart; on 0.20.3 and later it checks
 that a popstate stops no client and blanks no surface.

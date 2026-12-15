@@ -35,6 +35,8 @@ const NO_ROWS = Object.freeze([]) as unknown as InboxRow[];
  */
 export function createInboxStore(client: PluginClientContext) {
   let data: List | null = null;
+  /** The worker answered at least once (a kept list doesn't count). */
+  let heard = false;
   /** `view()`'s cache; reset whenever `data` or the review modes change. */
   let shown: { rows: InboxRow[]; overseer: InboxRow | null } | null = null;
   let offlineSince: number | null = null;
@@ -76,7 +78,7 @@ export function createInboxStore(client: PluginClientContext) {
   const apply = (next: List) => {
       // Nothing changed since the answer this store holds: keep it, and only re-render if we were offline.
       if (next.unchanged && data) { if (offlineSince !== null || failures) { offlineSince = null; failures = 0; emit(); } return; }
-      data = next; offlineSince = null; failures = 0; shown = null;
+      data = next; heard = true; offlineSince = null; failures = 0; shown = null;
       // The worker's copy has moved on from a brief answered here (answered, or a newer one): nothing left to hold.
       if (answering.size) answering = new Map([...answering].filter(([id, at]) => next.rows.some(r => r.agentId === id && r.brief?.state === "open" && r.brief.at === at)));
       if (restoring.size) restoring = new Map([...restoring].filter(([id, h]) => next.rows.some(r => r.agentId === id && r.signedOffAt === h.signedOffAt)));
@@ -171,6 +173,7 @@ export function createInboxStore(client: PluginClientContext) {
     version: () => version,
     enabled: () => enabled && (data?.enabled ?? true),
     data: () => data,
+    heard: () => heard,
     // One empty list, never a fresh [] per call: readers memoize on it (Catch up's deck re-dealt every render).
     rows: () => (enabled && data?.enabled ? view().rows : NO_ROWS),
     /**

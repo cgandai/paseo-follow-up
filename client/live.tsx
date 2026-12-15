@@ -171,6 +171,8 @@ export function createLiveStore(client: PluginClientContext) {
     version: () => version,
     get: (id: string) => { const w = workspaces.get(id); return w && view(w); },
     all: () => [...workspaces.values()].map(view),
+    /** The worker answered at least once (a kept list from the last client doesn't count): kept-sidebar.ts swaps then. */
+    heard: () => revision !== undefined,
     archived: () => archived,
     /** After an action: the feed pushes the change by itself; polling hosts read at once. */
     refresh: () => { if (pushed()) return; if (timer) clearTimeout(timer); void poll(); },
