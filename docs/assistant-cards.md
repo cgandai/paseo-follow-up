@@ -80,6 +80,15 @@ Assistant row, Home's row, the daily card) does `navigation.openAgent(assistant)
 | The conversation column (a redraw of the chat, its decision card, the reply box) | Gone: Paseo's own timeline and composer. Cards, setup cards and the decision card already draw there as timeline items |
 | Home's detail pane with nothing selected | Stays the panel without the conversation, plus "Open the Assistant" |
 
+**Built in round 2.** `openOverseer` (the sidebar's Assistant row, the day card, setup's entry points) and the
+panel's Open full now run `openAssistantChat` (index.client.tsx): `layout.open({ panelId: "follow-up-assistant" },
+{ placement })`, then the chat through Home's `open` relay. The panel is `client/assistant-side.tsx`: the Assistant
+panel with `chat={false}` (no conversation, no reply box, no Open full). Where Paseo has no layout API or doesn't
+know the workspace yet, the old full-width panel opens. On a phone the card's bulk button sits under its header
+(above the fold, not under the composer), and its Undo toast lifts above Paseo's composer (`composerTop` in
+`client/toasts.tsx`, the lowest text field's box when no Follow-up dock marks itself). A phone opens the chat full
+screen; the header's Follow-up button in the Assistant's workspace toggles the panel as the Explorer overlay.
+
 **Phone.** Paseo has no splits on a phone: `beside` lands in the main pane. The chat opens full screen and the panel
 is the workspace's Explorer overlay (`placement: { type: "explorer" }`), opened from the chat header's Follow-up
 button; today's message stays one tap away.

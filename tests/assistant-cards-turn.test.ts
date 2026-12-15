@@ -76,7 +76,7 @@ test("a finish that asks nothing draws no card in a quiet chat; an ask still doe
   for (const kind of ["unknown", "done"]) { current = brief(`b:${kind}`, kind); await t.sink("assistant", current); }
   assert.deepEqual(sent, []);
   current = brief("b:decision", "decision"); await t.sink("assistant", current);
-  assert.deepEqual(sent.map(b => b.id), ["b:decision"]);
+  assert.deepEqual((sent as Brief[]).map(b => b.id), ["b:decision"]);
   current = brief("b:other", "unknown"); await t.sink("main", current);
-  assert.deepEqual(sent.map(b => b.id), ["b:decision", "b:other"], "other chats keep the card");
+  assert.deepEqual((sent as Brief[]).map(b => b.id), ["b:decision", "b:other"], "other chats keep the card");
 });

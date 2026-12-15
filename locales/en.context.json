@@ -13,6 +13,10 @@
       "text": "Follow-up side panel",
       "context": "Title of the Follow-up panel docked beside a workspace's chat."
     },
+    "app.index.assistantPanel": {
+      "text": "Today",
+      "context": "Title of the panel beside the Assistant's chat: today's message and what's moving."
+    },
     "app.index.followUpOpenForThisWorkspace": {
       "text": "Follow-up: open for this workspace",
       "context": "Command Center action that opens this workspace's Follow-up tab."

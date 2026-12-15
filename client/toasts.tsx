@@ -36,11 +36,33 @@ let hostTop = 0;
  * it, in thumb reach, never over the screen's heading (a toast at the top covered "WEB-17 Saved search filters").
  */
 export const TOAST_ANCHOR = "follow-up-toast-anchor";
+type AnchorEl = { getBoundingClientRect(): { top: number; height: number }; parentElement: AnchorEl | null };
 function anchorTop(): number {
-  const doc = (globalThis as { document?: { getElementById(id: string): { getBoundingClientRect(): { top: number; height: number } } | null } }).document;
+  const doc = (globalThis as { document?: { getElementById(id: string): AnchorEl | null; querySelectorAll(sel: string): ArrayLike<AnchorEl> } }).document;
   if (Platform.OS !== "web" || !doc) return 0;
   const box = doc.getElementById(TOAST_ANCHOR)?.getBoundingClientRect();
-  return box && box.height > 0 ? box.top : 0;
+  if (box && box.height > 0) return box.top;
+  return composerTop(doc);
+}
+/**
+ * No Follow-up dock on screen (a toast from a card in Paseo's chat, docs/assistant-cards.md): the host's composer is
+ * the dock. Its box is the lowest text field's, grown to the box around it while that stays in the bottom half and
+ * under 240 px tall (the composer card with its buttons); 0 when there is none.
+ */
+function composerTop(doc: { querySelectorAll(sel: string): ArrayLike<AnchorEl> }): number {
+  const height = (globalThis as { innerHeight?: number }).innerHeight ?? 0;
+  if (!height) return 0;
+  let field: AnchorEl | null = null; let top = 0;
+  for (const el of Array.from(doc.querySelectorAll("textarea"))) {
+    const b = el.getBoundingClientRect();
+    if (b.height > 0 && b.top > height / 2 && b.top < height && b.top > top) { field = el; top = b.top; }
+  }
+  for (let el = field?.parentElement ?? null; el; el = el.parentElement) {
+    const b = el.getBoundingClientRect();
+    if (b.height > 240 || b.top < height / 2) break;
+    top = Math.min(top, b.top);
+  }
+  return field ? top : 0;
 }
 function hostToastBottom(): number {
   type Box = { top: number; bottom: number; height: number };

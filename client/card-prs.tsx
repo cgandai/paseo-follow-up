@@ -84,13 +84,17 @@ export function PrsCard({ title, blocks, theme, compact, deps, card }: { title: 
       </View>
       {!compact && <Pressable accessibilityRole="link" onPress={openAll} hitSlop={6}><Text style={{ color: c.foreground, fontSize: 12, fontWeight: "500" }}>{tr("cards.prs.openAll")}</Text></Pressable>}
     </View>
+    {/* Phone: the bulk button under the header, so it shows above the fold instead of under the composer. */}
+    {compact && views.map((view, i) => view.all && <View key={`all${i}`} style={{ paddingHorizontal: 14, paddingTop: 4, paddingBottom: 4 }}>
+      <SmallButton theme={theme} compact kind="primary" icon="UserPlus" title={view.all.label} onPress={() => act(view.all!.keys)} />
+    </View>)}
     {views.map((view, i) => <View key={i}>
       {view.groups.map(g => <View key={g.repo}>
         <Text style={{ ...label(11), paddingHorizontal: compact ? 14 : 12, paddingTop: 8, paddingBottom: 2, fontWeight: "600", letterSpacing: 0.4, textTransform: "uppercase" }}>{`${g.repo} · ${g.rows.length}`}</Text>
         {g.rows.map(r => <PrsRow key={r.key} row={r} theme={theme} compact={compact} onOpen={() => deps.openPrs({ item: r.key, n: String(Date.now()) })} onPress={() => r.state === "pick" ? deps.openPrs({ item: r.key, n: String(Date.now()) }) : act([r.key])} />)}
       </View>)}
       {!!view.more && <Text style={{ ...label(12), paddingHorizontal: compact ? 14 : 12, paddingTop: 8 }}>{view.more}</Text>}
-      {view.all && <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 12, paddingHorizontal: compact ? 14 : 12, paddingTop: 10 }}>
+      {!compact && view.all && <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 12, paddingHorizontal: 12, paddingTop: 10 }}>
         <SmallButton theme={theme} compact={compact} kind="primary" icon="UserPlus" title={view.all.label} onPress={() => act(view.all!.keys)} />
       </View>}
     </View>)}
