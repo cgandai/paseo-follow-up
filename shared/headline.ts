@@ -6,7 +6,7 @@ import type { NeedItem } from "./attention";
 import { FINISH_ASK, FINISH_WORD } from "./status";
 import { briefAsks, briefCardShown, NO_ASK_LINE, OFFLINE_FINISH, reviewersBriefPr, type BriefKind } from "./brief";
 import { age, displayReason, reasonRank, type InboxRow, type Reason, type ReasonEntry } from "./inbox";
-import { refOf, prRef, REF_SOURCE, refsIn, parsePrKey } from "./forge";
+import { prRef, REF_SOURCE, refsIn, parsePrKey } from "./forge";
 
 /**
  * One precedence for "what does this agent need from you", shared by the composer pill, the brief card's
@@ -34,7 +34,6 @@ export const HEADLINE_TONE: Record<HeadlineKey, HeadlineTone> = {
   permission: "warning", error: "danger", paused: "warning", blocked: "danger", decision: "warning", question: "warning", action: "warning",
   repairs: "warning", finish: "warning", merge: "merged", reviewers: "warning", review: "warning", finished: "accent", flagged: "warning", pr_closed: "muted", pr_merged: "merged",
 };
-export const headlineRank = (key: HeadlineKey) => HEADLINE_KEYS.indexOf(key);
 
 /** The brief card's kind, as a headline key. */
 export function briefKey(kind: BriefKind): HeadlineKey {

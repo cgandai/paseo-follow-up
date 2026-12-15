@@ -1,5 +1,5 @@
 import { WATCH_DEFAULT_MS, parsePrRef } from "../shared/check-watch";
-import { forgeOf, repoOfKey, refOf, fullRefOf, prKeyOf } from "../shared/forge";
+import { forgeOf, repoOfKey, fullRefOf, prKeyOf } from "../shared/forge";
 import type { State, Workspace } from "../shared/model";
 import type { CheckWatches } from "./check-watches";
 import { githubOffText, type GithubOff } from "../shared/github-setup";
