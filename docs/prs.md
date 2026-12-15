@@ -566,7 +566,12 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   add asked (`reviewers`). The page reads again every 1.5 s while any outcome runs (`prsRefetchMs`) and settles the batch,
   its rows and its Undo toast, from those outcomes (`batchResults`, `shared/pr-undo.ts`), never from a reply that waited
   on GitHub. The reply's `running` goes into the page's read at once (`queuedOutcomes`), a running outcome doesn't expire,
-  and the worker's stop closes the queue (`PrInbox.close`): PRs that didn't start read failed (`STOPPED_BEFORE`). An
+  and the worker's stop closes the queue (`PrInbox.close`): PRs that didn't start read failed (`STOPPED_BEFORE`). Every
+  planned PR ends settled: a skipped stacked PR reads failed and a sweep at the batch's end fails anything left running.
+  Replies and reads carry the worker's `boot`; a queued batch read under another boot (restart, kill, a write held past
+  the stop) settles its unanswered PRs as uncertain (`RESTARTED_BEFORE_ANSWER`), which the page keeps on the row as
+  unconfirmed; a same-boot read without the batch waits (`QUEUED_KEEP_MS`); an earlier batch never overwrites a later
+  batch's outcome on the same PR (`PrInbox.claims`). An
   agent's `pr_batch` passes no `ack` and still waits for the answers. 2026-12-15: under load, Add reviewers to
   all 8 at ~3.5 s per PR ran past the plugin RPC timeout, and every row read "Not requested: Plugin RPC timed out" while
   the worker asked them all.

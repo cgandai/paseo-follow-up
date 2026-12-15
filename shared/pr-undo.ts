@@ -54,13 +54,26 @@ const undoable = (action: BatchKind, key: string) => action !== "approve" || for
  * PRs still runs, else one result per key, the shape the waiting reply gave. A PR a later batch took over counts as
  * uncertain: this batch's own outcome is gone, so its Undo offers nothing for it.
  */
-export function batchResults(outcomes: Readonly<Record<string, { state: string; result: string; batch?: string; reviewers?: string[] }>>, batch: string, keys: readonly string[]): BatchResult[] | null {
+export const RESTARTED_BEFORE_ANSWER = "Follow-up restarted before GitHub answered";
+export const NO_ANSWER_KEPT = "Follow-up no longer has GitHub's answer";
+/**
+ * `boot`: the worker's boot the batch was queued under and the one this read came from. Same boot, a PR with no outcome
+ * is a read from before the batch (a refresh in flight): wait, never settle on it. Another boot (a restart, a kill, a
+ * write held past the stop's deadline): every PR not settled reads uncertain, RESTARTED_BEFORE_ANSWER. `stale`: waited
+ * so long (past the server's 10-minute keep) that a missing outcome can't come back: uncertain too.
+ */
+export function batchResults(outcomes: Readonly<Record<string, { state: string; result: string; batch?: string; reviewers?: string[] }>>, batch: string, keys: readonly string[], o: { queued?: string; read?: string; stale?: boolean } = {}): BatchResult[] | null {
+  const restarted = !!o.queued && !!o.read && o.queued !== o.read;
   const out: BatchResult[] = [];
   for (const key of keys) {
-    const o = outcomes[key];
-    if (!o || o.batch !== batch) { out.push({ key, state: "uncertain", result: "" }); continue; }
-    if (o.state === "running") return null;
-    out.push({ key, state: o.state, result: o.result, ...(o.reviewers?.length ? { reviewers: o.reviewers } : {}) });
+    const x = outcomes[key];
+    if (restarted && (!x || x.batch !== batch || x.state === "running")) { out.push({ key, state: "uncertain", result: RESTARTED_BEFORE_ANSWER }); continue; }
+    if (!x && o.queued && !o.stale) return null;
+    // Gone after the wait: the page shows it unconfirmed. Taken over by a later batch (""): that batch's row speaks.
+    if (!x) { out.push({ key, state: "uncertain", result: o.queued ? NO_ANSWER_KEPT : "" }); continue; }
+    if (x.batch !== batch) { out.push({ key, state: "uncertain", result: "" }); continue; }
+    if (x.state === "running") return null;
+    out.push({ key, state: x.state, result: x.result, ...(x.reviewers?.length ? { reviewers: x.reviewers } : {}) });
   }
   return out;
 }

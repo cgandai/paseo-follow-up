@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { checkVerdict, latestChecks } from "../shared/latest-checks";
 import { readFile } from "node:fs/promises";
 import type { RerunTarget } from "./pr-actions";
@@ -709,7 +710,7 @@ export class PrInbox {
     for (const [k, w] of this.writes) if (cacheAge(this.now(), w.at) > WRITE_KEEP_MS) this.writes.delete(k);
     // A merge the forge never confirmed is settled by the read: the PR merged means it went through, never "failed".
     for (const [k, o] of this.outcomes) if (o.action === "merge" && o.state === "uncertain" && c?.prs.some(p => prKey(p) === k && p.state === "MERGED")) this.outcomes.set(k, { ...o, state: "submitted", result: "" });
-    return { prs: c?.prs ?? [], logins: c?.logins ?? [], seen, sections, customKeys: c?.customKeys ?? {}, customErrors: c?.customErrors ?? {}, at: c?.at ?? null, error: c?.error ?? null, waitUntil: c?.waitUntil ?? null, outcomes: Object.fromEntries(this.outcomes), reading: !!this.inflight };
+    return { prs: c?.prs ?? [], logins: c?.logins ?? [], seen, sections, customKeys: c?.customKeys ?? {}, customErrors: c?.customErrors ?? {}, at: c?.at ?? null, error: c?.error ?? null, waitUntil: c?.waitUntil ?? null, outcomes: Object.fromEntries(this.outcomes), reading: !!this.inflight, boot: this.boot };
   }
 
   /** A row as the developer's sent review left it, until GitHub's search shows a review as new (or WRITE_KEEP_MS). */
@@ -763,7 +764,7 @@ export class PrInbox {
    * "running" with the batch's id, the writes run after the reply, one batch after another, and the rows and the Undo
    * follow the outcomes (a-page-batch-replies-once-queued). Without it (an agent's pr_batch) it waits for the answers.
    */
-  async batch(action: BatchKind, keys: readonly string[], reviewers?: string[], o: { ack?: boolean } = {}): Promise<{ results: { key: string; state: string; result: string; reviewers?: string[] }[]; refused: BatchPlan["refused"]; batch: string }> {
+  async batch(action: BatchKind, keys: readonly string[], reviewers?: string[], o: { ack?: boolean } = {}): Promise<{ results: { key: string; state: string; result: string; reviewers?: string[] }[]; refused: BatchPlan["refused"]; batch: string; boot: string }> {
     if (!BATCH_ACTIONS.includes(action)) throw new Error(`Unknown action ${action}.`);
     if (reviewers?.length && action !== "add_reviewers" && action !== "remove_reviewers") throw new Error("Reviewers go only with add_reviewers or remove_reviewers.");
     if (action === "remove_reviewers" && !reviewers?.length) throw new Error("remove_reviewers takes reviewers: the logins whose review request to take back.");
@@ -771,7 +772,8 @@ export class PrInbox {
     const inbox = buildInbox({ ...inboxInputOf(v, this.now()), prs: this.withWrites(v.prs) });
     const plan = batchPlan(action, keys, inbox, reviewers);
     const batch = `b${++this.batchSeq}-${this.now()}`;
-    if (!o.ack) return { ...(await this.runBatch(action, plan, inbox, reviewers, batch)), batch };
+    for (const r of plan.runs) this.claims.set(r.key, batch);
+    if (!o.ack) return { ...(await this.runBatch(action, plan, inbox, reviewers, batch)), batch, boot: this.boot };
     for (const r of plan.runs) this.outcomes.set(r.key, { batch, action, state: "running", result: "", at: this.now() });
     const run = this.batches.then(() => this.runBatch(action, plan, inbox, reviewers, batch)).then(() => undefined, (e: unknown) => {
       // A batch that throws as a whole: each PR still running says why, so no row spins for good.
@@ -779,11 +781,19 @@ export class PrInbox {
       for (const r of plan.runs) if (this.outcomes.get(r.key)?.batch === batch && this.outcomes.get(r.key)?.state === "running") this.outcomes.set(r.key, { batch, action, state: "failed", result: why, at: this.now() });
     });
     this.batches = run;
-    return { results: plan.runs.map(r => ({ key: r.key, state: "running", result: "" })), refused: plan.refused, batch };
+    return { results: plan.runs.map(r => ({ key: r.key, state: "running", result: "" })), refused: plan.refused, batch, boot: this.boot };
   }
 
   /** The page's queued batches run one after another (a-page-batch-replies-once-queued); close() waits for them. */
   private batches: Promise<void> = Promise.resolve();
+  /**
+   * This worker's boot: on every read and batch reply. Outcomes live in memory, so a page that queued under another
+   * boot (a restart, a kill, a write held past the stop's deadline) settles what it waits on as unconfirmed.
+   */
+  readonly boot = randomUUID().slice(0, 8);
+  /** The batch each PR's outcome belongs to: the latest that claimed it. An earlier batch never writes over a later one's. */
+  private claims = new Map<string, string>();
+  private put(key: string, batch: string, o: Outcome) { if (this.claims.get(key) === batch) this.outcomes.set(key, o); }
   private batchSeq = 0;
 
   private async runBatch(action: BatchKind, plan: BatchPlan, inbox: ReturnType<typeof buildInbox>, reviewers: string[] | undefined, batch: string): Promise<{ results: { key: string; state: string; result: string; reviewers?: string[] }[]; refused: BatchPlan["refused"] }> {
@@ -798,38 +808,43 @@ export class PrInbox {
       // was sent for these; the page reads failed with the reason, and the Undo offers nothing for them.
       if (this.closing) {
         for (const r of plan.runs) if (this.outcomes.get(r.key)?.batch === batch && this.outcomes.get(r.key)?.state === "running" && !results.some(x => x.key === r.key)) {
-          this.outcomes.set(r.key, { batch, action, state: "failed", result: STOPPED_BEFORE, at: this.now() });
+          this.put(r.key, batch, { batch, action, state: "failed", result: STOPPED_BEFORE, at: this.now() });
           results.push({ key: r.key, state: "failed", result: STOPPED_BEFORE });
         }
         break;
       }
       if (action === "send_fix") {
         const workspace = await this.d.workspaceOf(run.key).catch(() => null);
-        this.outcomes.set(run.key, { batch, action, state: "running", result: "", at: this.now() });
+        this.put(run.key, batch, { batch, action, state: "running", result: "", at: this.now() });
         const out = !workspace ? { state: "failed" as const, result: "This PR isn't in a tracked workspace." }
           : sentFix.get(workspace) ?? await (this.d.sendFix ? this.d.sendFix(workspace) : Promise.reject(new Error("Sending a fix isn't available here.")))
             .catch((e: unknown) => ({ state: "failed" as const, result: e instanceof Error ? e.message : String(e) }));
         if (workspace) sentFix.set(workspace, out);
-        this.outcomes.set(run.key, { batch, action, state: out.state, result: out.result, at: this.now() });
+        this.put(run.key, batch, { batch, action, state: out.state, result: out.result, at: this.now() });
         results.push({ key: run.key, state: out.state, result: out.result });
         continue;
       }
       if (action === "rerun_checks") {
         // One PR at a time, at the head the row showed: the rule and the GitHub calls are PrActions.rerunChecks's.
         const p = inbox.rows.get(run.key)!.pr;
-        this.outcomes.set(run.key, { batch, action, state: "running", result: "", at: this.now() });
+        this.put(run.key, batch, { batch, action, state: "running", result: "", at: this.now() });
         const out = await (this.d.rerunChecks ? this.d.rerunChecks(pageRerunTarget(run.key, run.head, p)) : Promise.reject(new Error("Rerunning checks isn't available here.")))
           .catch((e: unknown) => ({ state: "failed" as const, result: e instanceof Error ? e.message : String(e) }));
-        this.outcomes.set(run.key, { batch, action, state: out.state, result: out.result, at: this.now() });
+        this.put(run.key, batch, { batch, action, state: out.state, result: out.result, at: this.now() });
         results.push({ key: run.key, state: out.state, result: out.result });
         continue;
       }
       const stack = inbox.stacks.get(run.key)?.id ?? run.key;
-      if (failedStacks.has(stack)) { results.push({ key: run.key, state: "failed", result: "Skipped: a PR below it failed." }); continue; }
+      if (failedStacks.has(stack)) {
+        const result = "Skipped: a PR below it failed.";
+        this.put(run.key, batch, { batch, action, state: "failed", result, at: this.now() });
+        results.push({ key: run.key, state: "failed", result });
+        continue;
+      }
       const chain = action === "merge" ? plan.runs.filter(r => (inbox.stacks.get(r.key)?.id ?? r.key) === stack) : [run];
       const prs = chain.map((r, i) => asPr(r.key, i ? chain[i - 1]!.key : null));
       const heads = Object.fromEntries(chain.map(r => [r.key, r.head]));
-      for (const r of chain) this.outcomes.set(r.key, { batch, action, state: "running", result: "", at: this.now() });
+      for (const r of chain) this.put(r.key, batch, { batch, action, state: "running", result: "", at: this.now() });
       const workspace = await this.d.workspaceOf(run.key).catch(() => null);
       // Add reviewers asks the run's own people: the pick, else this PR's preset (invariant 395), never one list for all.
       const logins = action === "add_reviewers" ? run.reviewers : action === "remove_reviewers" ? reviewers : undefined;
@@ -843,12 +858,23 @@ export class PrInbox {
         mergeAsked({ [repoKey(parsePrKey(run.key)?.repo ?? "")]: record });
       }
       for (const r of chain) {
-        this.outcomes.set(r.key, { batch, action, state: out.state, result: out.result, at: this.now(), ...(action === "add_reviewers" && out.state === "submitted" && who.length ? { reviewers: who } : {}) });
+        this.put(r.key, batch, { batch, action, state: out.state, result: out.result, at: this.now(), ...(action === "add_reviewers" && out.state === "submitted" && who.length ? { reviewers: who } : {}) });
         results.push({ key: r.key, state: out.state, result: out.result, ...(action === "add_reviewers" && out.state === "submitted" && who.length ? { reviewers: who } : {}) });
         const slot = writeSlot(action);
         if (slot && out.state === "submitted") this.writes.set(`${r.key}|${slot}`, { key: r.key, action, reviewers: who, at: this.now() });
       }
       if (out.state !== "submitted") failedStacks.add(stack);
+    }
+    // Every PR this batch marked running ends settled (a-page-batch-replies-once-queued): a path that answered without
+    // its outcome takes the answer it gave, and one that gave none reads failed. Never a row that runs for good.
+    for (const r of plan.runs) {
+      const o = this.outcomes.get(r.key);
+      if (o?.batch !== batch || o.state !== "running") continue;
+      const given = results.find(x => x.key === r.key);
+      const result = given?.result || "Follow-up didn't get to this, so nothing was sent. Try again.";
+      const state = given && given.state !== "running" ? given.state as "submitted" | "failed" | "uncertain" : "failed";
+      this.put(r.key, batch, { batch, action, state, result, at: this.now() });
+      if (!given) results.push({ key: r.key, state, result });
     }
     // Read again on the next ask, keeping the last read's time on screen (never "Not read yet" after an action).
     if (this.cache) this.cache = { ...this.cache, stale: true };

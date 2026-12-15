@@ -100,6 +100,8 @@ const hovered = (s: unknown) => !!(s as { hovered?: boolean }).hovered;
 const focused = (s: unknown) => (s as { focused?: boolean }).focused;
 
 /** The page's outcome words take the actions a row shows; Undo's two (draft, auto_merge_off) read as their opposite's. */
+/** How long a queued batch waits for an outcome that is missing from a same-boot read: past the server's 10-minute keep. */
+const QUEUED_KEEP_MS = 11 * 60_000;
 const OUTCOME_ACTION: Record<string, Action | undefined> = { approve: "approve", merge: "merge", add_reviewers: "add_reviewers", auto_merge: "auto_merge", ready: "ready", send_fix: "send_fix", rerun_checks: "rerun_checks" };
 function toOutcome(key: string, o: PrInboxView["outcomes"][string]): Outcome | null {
   const action = OUTCOME_ACTION[o.action];
@@ -198,10 +200,15 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   /** The logins Pick reviewers… last asked per PR, so Retry asks the same people (never the saved list in their place). */
   const pickedLogins = useRef<Record<string, string[]>>({});
   /** Batches queued on the worker, settled from the outcomes each read brings (a-page-batch-replies-once-queued). */
-  const queued = useRef(new Map<string, { keys: string[]; done: (results: BatchResult[]) => void }>());
+  // Each knows the worker's boot it was queued under: a read from the same boot that lacks it is older than the batch
+  // (wait), one from another boot means the worker restarted (unconfirmed). Past the server's keep, unconfirmed too.
+  const queued = useRef(new Map<string, { keys: string[]; boot?: string; at: number; done: (results: BatchResult[]) => void }>());
   useEffect(() => {
     if (!v) return;
-    for (const [id, q] of queued.current) { const r = batchResults(v.outcomes, id, q.keys); if (r) { queued.current.delete(id); q.done(r); } }
+    for (const [id, q] of queued.current) {
+      const r = batchResults(v.outcomes, id, q.keys, { queued: q.boot, read: v.boot, stale: Date.now() - q.at > QUEUED_KEEP_MS });
+      if (r) { queued.current.delete(id); q.done(r); }
+    }
   }, [v]);
   const act = (action: BatchKind, keys: string[], reviewers?: string[], undoing = false) => {
     if (action === "add_reviewers") for (const k of keys) { if (reviewers?.length) pickedLogins.current[k] = reviewers; else delete pickedLogins.current[k]; }
@@ -221,7 +228,14 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
       if (r.refused.length) toast.show(r.refused.length === 1 ? r.refused[0]!.why : `${r.refused.length} weren't changed: ${r.refused[0]!.why}`, { variant: "warning" });
       // Queued: the reply came before GitHub's answers. The rows keep "running" until the outcomes settle the batch.
       if (r.batch && r.results.some(x => x.state === "running")) {
-        queued.current.set(r.batch, { keys: r.results.map(x => x.key), done: results => { undo?.settle(results); clear(); } });
+        queued.current.set(r.batch, { keys: r.results.map(x => x.key), boot: r.boot, at: Date.now(), done: results => {
+          undo?.settle(results);
+          clear();
+          // Unconfirmed stays on its row (warning, Check), never cleared to nothing: the worker's own outcome is gone (a
+          // restart, or past its keep). A PR a later batch took over (no reason) shows that batch's own outcome.
+          const unsure = results.filter(x => x.state === "uncertain" && x.result);
+          if (unsure.length) setPending(p => ({ ...p, ...Object.fromEntries(unsure.flatMap(x => { const o = toOutcome(x.key, { action, state: "uncertain", result: x.result, at: Date.now() }); return o ? [[x.key, o]] : []; })) }));
+        } });
         // The reply's "running" goes into the page's read at once: a read started before the batch, or a local edit
         // of the read (markSeen, sections), would otherwise lack it and settle the batch as unconfirmed.
         await cache.cancelQueries({ queryKey: PRS_KEY });
