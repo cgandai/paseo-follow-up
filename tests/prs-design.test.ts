@@ -66,7 +66,7 @@ test("a-gear-lands-on-its-settings: the page's gear opens its own settings, per 
   const prs = src.slice(src.indexOf("const PrsScreen"), src.indexOf("const Prs = "));
   assert.ok(!/openSettings: \(\) => openSettings\("following"\)/.test(prs), "never Following's top");
   assert.match(prs, /openSettingAt\(PRS_SETTINGS\.stats/);
-  assert.match(prs, /params\.view === "stats" \? PRS_SETTINGS\.stats : PRS_SETTINGS\.list/);
+  assert.match(prs, /view === "stats" \? PRS_SETTINGS\.stats : PRS_SETTINGS\.list/);
   const { openSettingAt, pendingFor } = await import("../client/settings-reveal");
   const opened: string[] = []; const unfolded: string[] = [];
   openSettingAt(PRS_SETTINGS.list, c => opened.push(c), f => unfolded.push(f));
@@ -101,7 +101,7 @@ test("one-repository-for-list-and-stats: one repository with no All is named, no
 
 test("one-repository-for-list-and-stats: one kept repository, the header's picker in both views, the sections column in Stats", async () => {
   const src = await readFile(join(root, "client/prs.tsx"), "utf8");
-  assert.match(src, /useKept<string \| null>\("prs:repo"/, "one selection, kept across the views' screens");
+  assert.match(src, /useViewChoice<string \| null>\("prs_repo"/, "one selection, kept across the views' screens and saved (invariant 500)");
   assert.match(src, /useInboxRead\(on\)/, "Stats reads the list too, for its column");
   const stats = src.slice(src.indexOf('if (view === "stats") {'), src.indexOf("if (!on) return"));
   assert.match(stats, /<SectionsColumn /, "Stats keeps the sections column, so the header holds its place");

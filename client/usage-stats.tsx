@@ -1,4 +1,5 @@
 import { useText } from "./i18n";
+import { useViewChoice } from "./view-choice";
 import { useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { useRpc } from "@getpaseo/plugin/client";
@@ -28,7 +29,8 @@ export function UsagePage({ theme, compact, period: initial, deps }: { theme: Th
   const tr = useText();
   const c = theme.colors; const t = text(c, compact); const sp = space(compact);
   const read = useRpc(usageStatsRpc);
-  const [period, setPeriod] = useState<UsagePeriod>(PERIODS.includes(initial as UsagePeriod) ? initial as UsagePeriod : "window");
+  // Saved per developer (invariant 500); a link's own period applies to its visit only.
+  const [period, setPeriod] = useViewChoice<UsagePeriod>("usage_period", "window", initial);
   const query = useQuery({ queryKey: keyOf(period), queryFn: () => read({ period }), placeholderData: prev => prev, staleTime: 30_000, refetchInterval: 60_000 });
   const s = query.data;
   const since = s && s.period === period ? recordedWords(s) : null;
