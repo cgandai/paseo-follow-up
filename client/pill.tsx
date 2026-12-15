@@ -114,7 +114,7 @@ export function contributeFollowUpPill(client: PluginClientContext, deps: Deps) 
       const label = !undo ? state.headline.label : state.label === "Later" ? tr("moves.laterStatus") : state.label === "Marked read" ? tr("moves.signedOff") : state.label;
       // The tooltip (and accessible name) says whose pill it is and what kind of ask. On phones the host shows it as the
       // sheet's title right above the popover, which carries the ask itself in full, so the title doesn't repeat it.
-      const title = undo ? `Follow-up · ${state.label === "Done" ? "Done" : tr(UNDO_TITLE[recent?.kind ?? "sign_off"] ?? "moves.signedOff")}` : `Follow-up · ${state.headline.label}`;
+      const title = tr("app.pill.title", { label: undo ? state.label === "Done" ? tr("app.pill.done") : tr(UNDO_TITLE[recent?.kind ?? "sign_off"] ?? "moves.signedOff") : state.headline.label });
       const key = `${state.mode}|${label}|${title}`;
       // Always a popover, Undo included: Paseo 0.16 draws a chevron on popover pills, so switching kinds for the undo
       // window made the chevron and the pill's width jump (tests/pill-popover.test.ts).
@@ -199,12 +199,12 @@ export function PillPopover(props: PluginButtonContentProps & { deps: Deps; Canv
 
   // 3. The workspace's own items, only when there are some: above Sign off while they are the ask (askFirst), else below it.
   const workspaceSection = w && (asking || items.length > 0) && <View style={{ gap: 8, paddingTop: flagged && !askFirst ? 12 : 0, borderTopWidth: flagged && !askFirst ? 1 : 0, borderTopColor: c.border }}>
-    {count.section && <Text style={touch ? t.section : [t.small, { fontWeight: "600" }]}>In this workspace · {todoLabel(items)}</Text>}
+    {count.section && <Text style={touch ? t.section : [t.small, { fontWeight: "600" }]}>{tr("app.pill.inWorkspace", { todos: todoLabel(items) })}</Text>}
     {asking
       ? <QuestionStepper workspace={w} theme={props.theme} compact={touch} bodyMaxHeight={touch ? undefined : 200} onDetails={setQuestion} onAnswered={() => deps.live.refresh()} />
       : <NeedsYouList workspace={w} theme={props.theme} compact={touch} flush untitled={echoed}
         actions={{ after: () => deps.live.refresh(), openPr: (key, intent) => setSheet({ key, intent }), openQuestion: setQuestion }} />}
-    {asking && items.some(i => i.kind !== "question" && !echoed.has(i.key)) && <Text numberOfLines={2} style={t.small}>Also: {items.filter(i => i.kind !== "question" && !echoed.has(i.key)).map(i => i.title).join(" · ")}</Text>}
+    {asking && items.some(i => i.kind !== "question" && !echoed.has(i.key)) && <Text numberOfLines={2} style={t.small}>{tr("app.pill.also", { items: items.filter(i => i.kind !== "question" && !echoed.has(i.key)).map(i => i.title).join(" · ") })}</Text>}
     {full && <PrSheet workspace={full} prKey={sheet?.key ?? null} intent={sheet?.intent ?? null} theme={props.theme} compact={touch} browserReady={browser.data?.ready ?? false} onClose={() => { setSheet(null); deps.live.refresh(); }} />}
     {full && <QuestionSheet workspace={full} questionId={question} theme={props.theme} compact={touch} onClose={() => { setQuestion(null); deps.live.refresh(); }} />}
   </View>;
@@ -214,10 +214,10 @@ export function PillPopover(props: PluginButtonContentProps & { deps: Deps; Canv
   if (state?.mode === "undo") return <Canvas testID="follow-up-pill-popover"><View style={{ width: 380, maxWidth: "100%", gap: 10, marginTop: touch ? -12 : 0 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
       <Icon name="Check" size={14} color={c.foregroundMuted} />
-      <Text style={t.meta}>{doneWindow ? "Done. The agent hears it in a few seconds." : "Marked read. It leaves the list in a few seconds."}</Text>
+      <Text style={t.meta}>{doneWindow ? tr("app.pill.doneUndo") : tr("app.pill.readUndo")}</Text>
     </View>
     <View style={{ flexDirection: "row" }}>
-      <Button theme={props.theme} compact={touch} grow={touch} kind="secondary" icon="Undo2" title="Undo" accessibilityHint={doneWindow ? "Keeps the ask open; nothing is sent" : "Puts this agent back in Needs you"}
+      <Button theme={props.theme} compact={touch} grow={touch} kind="secondary" icon="Undo2" title={tr("app.pill.undo")} accessibilityHint={doneWindow ? tr("app.pill.undoDoneHint") : tr("app.pill.undoReadHint")}
         onPress={() => done(() => void deps.inbox.undo([agentId]))} />
     </View>
   </View></Canvas>;
@@ -226,11 +226,11 @@ export function PillPopover(props: PluginButtonContentProps & { deps: Deps; Canv
   // as before (the host's gap is 8).
   const footer = <View style={{ width: 380, maxWidth: "100%", marginTop: props.raw ? 0 : 4 }}>
     <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 2, rowGap: 0, marginHorizontal: -6, paddingTop: 8, borderTopWidth: 1, borderTopColor: withAlpha(c.border, 0.8) }}>
-      {flagged && running && <FooterLink theme={props.theme} compact={touch} icon="BellOff" title="Read & mute this turn" onPress={() => done(() => void deps.inbox.signOff([agentId], { muteTurn: true }))} />}
-      {row && <FooterLink theme={props.theme} compact={touch} icon={row.enable_finish_flags ? "BellMinus" : "Bell"} title={row.enable_finish_flags ? "Don't flag finishes" : "Flag finishes again"}
-        hint="Permission prompts and errors still flag this agent" onPress={() => void deps.inbox.setFinishFlags(agentId, !row.enable_finish_flags)} />}
+      {flagged && running && <FooterLink theme={props.theme} compact={touch} icon="BellOff" title={tr("app.pill.readMute")} onPress={() => done(() => void deps.inbox.signOff([agentId], { muteTurn: true }))} />}
+      {row && <FooterLink theme={props.theme} compact={touch} icon={row.enable_finish_flags ? "BellMinus" : "Bell"} title={row.enable_finish_flags ? tr("app.pill.muteFinishes") : tr("app.pill.unmuteFinishes")}
+        hint={tr("app.pill.finishesHint")} onPress={() => void deps.inbox.setFinishFlags(agentId, !row.enable_finish_flags)} />}
       <View style={{ flex: 1 }} />
-      <FooterLink theme={props.theme} compact={touch} icon="PanelRight" title="Open Follow-up" onPress={() => done(() => deps.openPanel(props.workspaceId))} />
+      <FooterLink theme={props.theme} compact={touch} icon="PanelRight" title={tr("app.pill.open")} onPress={() => done(() => deps.openPanel(props.workspaceId))} />
     </View>
   </View>;
 
@@ -241,16 +241,16 @@ export function PillPopover(props: PluginButtonContentProps & { deps: Deps; Canv
         <Icon name={HEADLINE_ICON[headline.key]} size={14} color={tone} />
         {/* Phones: the host's sheet title already says "Follow-up · <label>", so the meta line doesn't repeat it. */}
         {touch
-          ? <Text style={t.small}>{main ? "Main agent" : "This agent"}{count.meta && countText ? ` · ${countText} in this workspace` : ""}</Text>
+          ? <Text style={t.small}>{main ? tr("app.pill.mainAgent") : tr("app.pill.thisAgent")}{count.meta && countText ? tr("app.pill.countInWorkspace", { todos: countText }) : ""}</Text>
           : <>
             <Text style={{ color: tone, fontSize: 12, lineHeight: 16, fontWeight: "600" }}>{headline.label}</Text>
-            {count.meta && !!countText && <Text style={t.small}>· {countText} in this workspace</Text>}
+            {count.meta && !!countText && <Text style={t.small}>{tr("app.pill.countInWorkspaceDesktop", { todos: countText })}</Text>}
           </>}
       </View>
       {/* say-it-once: a question headline that isn't the brief's own decision (those leave the stepper) is the stepper's
           first card below, so its line isn't said twice. */}
       {!(asking && headline.key === "question" && !asked.size) && <Text numberOfLines={touch ? 3 : 2} style={touch ? t.ask : { color: c.foreground, fontSize: 14, lineHeight: 20, fontWeight: "600" }}>{headline.line}</Text>}
-    </View> : <Text style={t.meta}>Nothing needs you here right now.</Text>}
+    </View> : <Text style={t.meta}>{tr("app.pill.nothing")}</Text>}
 
     {askFirst && workspaceSection}
 
@@ -270,7 +270,7 @@ export function PillPopover(props: PluginButtonContentProps & { deps: Deps; Canv
     </View>}
 
     {!askFirst && workspaceSection}
-    {main && !w && query.error && <Text style={t.meta}>Couldn't read Follow-up: {errorText(query.error)}</Text>}
+    {main && !w && query.error && <Text style={t.meta}>{tr("app.pill.readFailed", { error: errorText(query.error) })}</Text>}
 
   </View></Canvas>;
 }
