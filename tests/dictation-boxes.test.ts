@@ -14,7 +14,7 @@ import { clock, workspace } from "./fixtures";
 const createElement = (type: unknown, props: unknown, ...kids: unknown[]) => ce(type as never, props as never, ...(kids as never[]));
 
 register("./support/native/hooks.mjs", import.meta.url);
-type Node = { type: unknown; props: Record<string, any> };
+type Node = { type: unknown; props: Record<string, any>; findAll(f: (n: Node) => boolean): Node[] };
 const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => { root: { findAll(f: (n: Node) => boolean): Node[] }; unmount(): void }; act: (f: () => Promise<void> | void) => Promise<void> };
 const { QuestionBody } = await import("../client/questions");
 const { ReplyBox } = await import("../client/reply-box");
@@ -179,7 +179,7 @@ test("the bar's words: live, saving, slow, failed", () => {
 test("a dictated field's place goes on its column, so a field beside Send can't be pushed wide by the bar's words", async () => {
   const { splitPlace } = await import("../client/dictation");
   const { wrap, own } = splitPlace({ flex: 1, minHeight: 44, paddingHorizontal: 10, borderWidth: 1 });
-  assert.deepEqual(wrap, { flex: 1, minWidth: 0 });
+  assert.deepEqual(wrap, { flex: 1, minWidth: 0, minHeight: 44 }, "the column keeps the field's minHeight; heights only, so it still shrinks sideways beside Send");
   assert.deepEqual(own, { minHeight: 44, paddingHorizontal: 10, borderWidth: 1, flexGrow: 1, flexShrink: 1, flexBasis: "auto" },
     "the field fills the column and gives up height when the column gets less, never the bar (Report an issue on a phone)");
   // A field with nothing about its place keeps its style as it was, and its column none.
@@ -199,7 +199,18 @@ test("a field that fills its sheet gives up height to the bar, never the other w
   assert.equal(flat(bar.props.style).flexShrink, 0, "the bar keeps its height");
   const input = c.root().findAll(n => typeof n.props.onChangeText === "function" && n.props.style !== undefined).at(-1)!;
   assert.equal(flat(input.props.style).flexShrink, 1, "the field is what shrinks");
+  // ...but never below its own minHeight, and its column never gets less than the field plus the bar, so a sheet too
+  // short for them grows and scrolls instead of drawing the field under the bar (the keyboard-up render: field gone).
+  const column = () => root.findAll(n => typeof n.type === "string" && flat(n.props.style).flex === 1 && "minHeight" in flat(n.props.style))[0];
+  assert.ok(column(), "the field's column");
+  assert.equal(flat(column().props.style).minHeight, 72, "the field's minHeight before the bar is measured");
+  const measured = root.findAll(n => typeof n.props.onLayout === "function" && n.findAll(m => m.props.accessibilityLiveRegion === "polite").length > 0).at(-1)!;
+  await act(async () => { measured.props.onLayout({ nativeEvent: { layout: { height: 88 } } }); });
+  assert.equal(flat(column().props.style).minHeight, 72 + 88 + 6, "the field, the gap and the bar");
+  const box = root.findAll(n => typeof n.type === "string" && flat(n.props.style).position === "relative" && flat(n.props.style).flexShrink === 1)[0];
+  assert.equal(flat(box?.props.style).minHeight, 72, "the field's own box keeps its minHeight while it gives way to the bar");
   await c.press(/Cancel dictation/);
+  assert.equal(flat(column().props.style).minHeight, 72, "the bar's room goes when the bar does");
   await c.unmount();
 });
 

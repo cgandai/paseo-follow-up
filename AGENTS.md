@@ -5688,7 +5688,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    or no way to record (no web mic, and no phone-app recorder for plugins): no mic and no error (`follow.dictation-check`, the kit's ok / absent / unknown). Local only:
    no cloud speech, no network call with audio. A field's place in its parent goes on its column (`splitPlace`); a field
    that grows (`flex: 1`) is the part that gives up height, the bar never shrinks, so the bar can't spill over the next
-   line and lose Done's taps (Report an issue on a phone). 2026-12-15, the developer (Q281 = A, Q280: "Always local"): Follow-up's
+   line and lose Done's taps (Report an issue on a phone). The field never goes below its own minHeight and its column
+   never below the field plus the measured bar (`useColumnMin`, heights only), so a parent too short for both grows
+   and scrolls instead of drawing the field under the bar (Report an issue's body is a `minHeight`, steady until then). 2026-12-15, the developer (Q281 = A, Q280: "Always local"): Follow-up's
    text boxes dictate through the dictation plugin's engine. Guarded by `tests/dictation-engine.test.ts` and
    `tests/dictation-boxes.test.ts`.
 
