@@ -59,7 +59,7 @@ Converting an area:
    an English string word for word (a sentence split around a component, or a plural, is fine; check those by hand).
    Source-reading tests that matched a literal (`title="Undo"`) now match its key.
 5. Lower the file's count in the baseline (0 when done; leave the line, so parallel conversions don't touch the same
-   lines), and run `npm run i18n:export`.
+   lines), and run `npm run i18n:export` to check the locale files (its English output is never committed).
 6. A shared/ module whose text the UI shows can opt into the guard by listing it in the baseline.
 
 The app area now includes surface registrations, workspace headers, sidebar controls, toasts, shared interface
@@ -71,5 +71,6 @@ behavior survives translated labels. The sidebar badge keeps its English agreeme
 
 `npm run i18n:export` (`scripts/i18n-export.ts`) writes `locales/en.json` (English in the resource shape a translation
 copies) and `locales/en.context.json` (every string with its note), then checks every `locales/<code>.json` has only
-keys English has, with the same placeholders. A missing key is fine: it shows in English. Shipping a language means
+keys English has, with the same placeholders. Both English files are generated and gitignored: run the export to get
+them; `shared/text/` is the only committed English (two PRs adding strings used to conflict in both files). A missing key is fine: it shows in English. Shipping a language means
 adding its file to `LOCALES` and its own name to `LANGUAGE_NAMES`.
