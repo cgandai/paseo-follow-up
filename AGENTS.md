@@ -1703,7 +1703,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `workspaceInstructions`); an ACP agent, which Paseo gives no plugin system prompt, gets the same text as the
    `follow_session_instructions` tool it is told to read first (`instructionsTool`), and nothing claims a system prompt
    it never received. ACP is decided from Paseo's config (`isAcp`, the `extends` chain), never from a list of ids alone;
-   on Paseo 0.21+ the session's own capabilities decide instead (invariant 474).
+   on Paseo 0.21+ the session's own capabilities decide instead (invariant 484).
    The Stop hook's checks (sync, `needs_you`, due tasks) run from Paseo's turn-end event for every provider without the
    hook (`server/turn-end.ts`): one queued message, only when something is due, never for the turn that message
    started (told from its prompt, so it holds across a worker restart), only to the agent whose turn just ended; the
@@ -5471,7 +5471,19 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    stays at none, no file gains any, and the count only goes down. 2026-12-15, the developer: step 3 of issue #461,
    every UI string behind a key and the English file posted for translators. Guarded by `tests/i18n-guard.test.ts`
    and `tests/i18n.test.ts` ([docs/translations.md](docs/translations.md#converting-text-and-the-guard)).
-474. **Paseo says what a session takes** (`paseo-says-what-a-session-takes`). On Paseo 0.21+ each session's own
+474. **The idle reading waits out a settle** (`idle-reading-waits-out-a-settle`). A HeapSettler settle drops RSS
+   37-67 MB and RSS climbs back over ~150 s, so a window a settle cuts into or follows closely reads low and noisy
+   (2026-12-15, 147 CI readings: settle inside the window median 221 SD 10.8; last settle 0-150 s before 236 SD 7.2;
+   over 150 s before or none 240 SD 5-6.6). `scale-check`'s plain idle phase (no `--mix`, no `--burst`) restarts its
+   window `SETTLE_CLEAR_MS` (150 s) after the last settle it sees (heartbeat settle times, or an RSS drop of
+   `SETTLE_DROP_MB` under the recent max, `settleDrops`), at most `IDLE_EXTRA_WINDOWS` (2) times
+   (`phasedWindowStart`), judges only the window's samples, and `scale-diag` says whether the window was clean
+   (`idleInPhase`, `idleWindows`, `idleWaitS`). `scale-readings` derives the budget from in-phase readings only
+   (`scaleDiagReadings` `inPhase`; readings without the field count), idle drift too; the peak's drift reads every reading. Out-of-
+   phase noise had forced the sensitivity pins down to 70 % and ±7 MB (#800); in-phase readings restore 75 % at +20,
+   85 % / 90 % per image at +25 / +30 and ±6 MB drift steps. Guarded by `tests/scale-budget.test.ts`.
+
+484. **Paseo says what a session takes** (`paseo-says-what-a-session-takes`). On Paseo 0.21+ each session's own
    `agent.open.before` capabilities (`openCapabilities`, `shared/provider-support.ts`) decide how Follow-up's
    instructions reach it: `appendSystemPrompt` true puts them in the system prompt (no `hostSupports` question; a
    Codex older than 0.121 is still asked), false puts them in `follow_session_instructions`, and with no plugin tools
@@ -5487,18 +5499,6 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    the hook on a changed one. 2026-12-15 (the Paseo 0.21 review, items 3 and 8): the ACP list was a guess per id, and
    a provider's tool policy (#12531) could silently hide `needs_you` from an agent told to call it. Guarded by
    `tests/open-capabilities.test.ts` (each 0.21 path, and the older host's fallback).
-
-474. **The idle reading waits out a settle** (`idle-reading-waits-out-a-settle`). A HeapSettler settle drops RSS
-   37-67 MB and RSS climbs back over ~150 s, so a window a settle cuts into or follows closely reads low and noisy
-   (2026-12-15, 147 CI readings: settle inside the window median 221 SD 10.8; last settle 0-150 s before 236 SD 7.2;
-   over 150 s before or none 240 SD 5-6.6). `scale-check`'s plain idle phase (no `--mix`, no `--burst`) restarts its
-   window `SETTLE_CLEAR_MS` (150 s) after the last settle it sees (heartbeat settle times, or an RSS drop of
-   `SETTLE_DROP_MB` under the recent max, `settleDrops`), at most `IDLE_EXTRA_WINDOWS` (2) times
-   (`phasedWindowStart`), judges only the window's samples, and `scale-diag` says whether the window was clean
-   (`idleInPhase`, `idleWindows`, `idleWaitS`). `scale-readings` derives the budget from in-phase readings only
-   (`scaleDiagReadings` `inPhase`; readings without the field count), idle drift too; the peak's drift reads every reading. Out-of-
-   phase noise had forced the sensitivity pins down to 70 % and ±7 MB (#800); in-phase readings restore 75 % at +20,
-   85 % / 90 % per image at +25 / +30 and ±6 MB drift steps. Guarded by `tests/scale-budget.test.ts`.
 
 ## Bugs
 
