@@ -218,6 +218,7 @@ function prChecks(s: Pr["snapshot"]): ChipChecks | null {
     : s.failedChecks?.length ? { text: `✗ ${s.failedChecks.length}`, tone: "danger", spoken: plural(s.failedChecks.length, "failed check") }
     : checksState(s) === "running" ? { text: PR_CHECKING_WORD, tone: "muted" }
     : checksState(s) === "not-started" ? { text: CHECKS_NOT_STARTED.toLowerCase(), tone: "muted" }
+    : checksState(s) === "cancelled" ? { text: `⊘ ${s.cancelledChecks!.length}`, tone: "warning", spoken: plural(s.cancelledChecks!.length, "cancelled check") }
     : s.draft ? { text: "draft", tone: "muted" }
     : threadsToCount(s).length ? { text: plural(threadsToCount(s).length, "thread"), tone: "warning" }
     : { text: "✓", tone: "success", spoken: "checks passed" };

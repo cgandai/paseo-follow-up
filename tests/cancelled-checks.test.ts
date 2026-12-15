@@ -4,12 +4,16 @@ import { checkVerdict } from "../shared/latest-checks";
 import { parsePr } from "../server/github";
 import { factsOf, parsePrNode } from "../server/pr-inbox";
 import { checksOf } from "../server/gitlab";
-import { watchVerdict, type CheckWatch, type WatchedPr } from "../shared/check-watch";
+import { watchVerdict, WATCH_CANCELLED_SETTLE_MS, type CheckWatch, type WatchedPr } from "../shared/check-watch";
+import { checksState } from "../shared/pr-status";
+import { refuseWhy, mergeState, type Row } from "../shared/pr-inbox";
 
 // Invariant 855 (`a-cancelled-check-never-failed`): a cancelled run is not a failure. A PR opened with a label gets two
 // workflow runs on one head; the newer one cancels the older (CI's `concurrency`), whose jobs all end CANCELLED,
 // including a job only the older event runs. Before the newer run's jobs exist, every check reads CANCELLED, and the
 // checks notice said "3 checks failed: build, smoke, nightly" while build and smoke were about to queue again.
+// A required check whose newest run was cancelled with nothing newer (a timeout-minutes limit or a hand-cancel) is its
+// own final state: not failed, not awaited; "1 check cancelled", Rerun offered, and wait_for_checks ends on it.
 // Every repository, check name and number here is invented.
 
 const HEAD = "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c";
@@ -48,38 +52,59 @@ test("checkVerdict: one rule for every reader; cancelled, skipped and stale are 
   assert.equal(checkVerdict({ __typename: "StatusContext", context: "ci/deploy", state: "ERROR" }), "failed");
 });
 
-test("parsePr: checks a newer run cancelled never read as failed, before or after the newer run queues", () => {
-  for (const runs of [cancelledOnly, withNewer]) {
-    const s = snap(runs);
-    assert.deepEqual(s.failedChecks, []);
-    assert.deepEqual(s.otherFailedChecks, []);
-    assert.equal(s.checksPending, true, "a required check whose newest run was cancelled hasn't reported");
-  }
-  assert.equal(snap(cancelledOnly).checksSeen, 0, "a cancelled run is nothing reported on the head");
-  assert.equal(snap(withNewer).checksRunning, true);
+test("parsePr: superseded cancels and non-required cancels stay silent; a required one with nothing newer is cancelled", () => {
+  const before = snap(cancelledOnly);
+  assert.deepEqual(before.failedChecks, []);
+  assert.deepEqual(before.otherFailedChecks, []);
+  assert.deepEqual(before.cancelledChecks, ["build"], "required, nothing newer listed: cancelled (smoke, nightly not required: silent)");
+  assert.equal(before.checksPending, false, "cancelled is not awaited");
+  const after = snap(withNewer);
+  assert.deepEqual(after.failedChecks, []);
+  assert.equal(after.cancelledChecks, undefined, "a newer run of build exists: its cancel is superseded and silent");
+  assert.equal(after.checksRunning, true);
+  assert.equal(checksState(before), "cancelled");
+  assert.equal(checksState(after), "running");
 });
 
-test("wait_for_checks never ends on cancelled runs", () => {
-  const watch = { id: "w2", agentId: "agent-2", workspaceId: "ws-2", prKey: "acme/app#62", url: "", createdAt: "2026-04-07T08:00:00Z", until: "2026-04-07T09:00:00Z", answering: false, runningHead: null } as CheckWatch;
-  const watched = (runs: Run[]): WatchedPr => ({ key: "acme/app#62", repo: "acme/app", number: 62, error: null, snapshot: snap(runs) });
-  const now = Date.parse("2026-04-07T08:01:30Z");
-  assert.equal(watchVerdict(watch, watched(cancelledOnly), now).fire, null, "every run cancelled, the newer one not listed yet");
-  assert.equal(watchVerdict(watch, watched(withNewer), now).fire, null, "the newer run queued");
+const watch = { id: "w2", agentId: "agent-2", workspaceId: "ws-2", prKey: "acme/app#62", url: "", createdAt: "2026-04-07T08:00:00Z", until: "2026-04-07T09:00:00Z", answering: false, runningHead: null } as CheckWatch;
+const watched = (runs: Run[]): WatchedPr => ({ key: "acme/app#62", repo: "acme/app", number: 62, error: null, snapshot: snap(runs) });
+const now = Date.parse("2026-04-07T08:05:00Z");
+
+test("wait_for_checks: never 'failed' on cancelled runs; waits while a newer run may still list its jobs", () => {
+  assert.equal(watchVerdict(watch, watched(cancelledOnly), now, now - 30_000).fire, null, "every run cancelled seconds ago: the newer run may not be listed yet");
+  assert.equal(watchVerdict(watch, watched(withNewer), now, now - WATCH_CANCELLED_SETTLE_MS).fire, null, "the newer run queued");
   const done = [...cancelledOnly, { ...fresh("build", 7290), status: "COMPLETED", conclusion: "SUCCESS", startedAt: "2026-04-07T08:00:40Z" }, { ...fresh("smoke", 7291), status: "COMPLETED", conclusion: "SUCCESS", startedAt: "2026-04-07T08:00:41Z" }];
   const fire = watchVerdict({ ...watch, runningHead: HEAD }, watched(done), now).fire;
   assert.equal(fire?.kind, "passed", "the older event's own cancelled job (nightly) never fails the newer run");
 });
 
-test("the Pull requests page: rows and facts never count a cancelled run as failed", () => {
-  const row = parsePrNode(prNode(cancelledOnly), ["alice"], new Set())!;
-  assert.equal(row.checks.failed, 0);
-  assert.notEqual(row.checks.state, "failed");
-  assert.deepEqual(row.checks.failedNames, []);
-  assert.deepEqual(factsOf(prNode(cancelledOnly)).checks.map(c => c.state), ["skipped", "skipped", "skipped"]);
+test("wait_for_checks ends on a required check cancelled with nothing newer (a timeout or a hand-cancel)", () => {
+  const timedOut = [{ ...old("build", 7301), startedAt: "2026-04-07T07:15:00Z" }, { name: "lint", status: "COMPLETED", conclusion: "SUCCESS", databaseId: 7302, startedAt: "2026-04-07T07:15:01Z" }];
+  const fire = watchVerdict({ ...watch, runningHead: HEAD }, watched(timedOut), now, now - WATCH_CANCELLED_SETTLE_MS).fire;
+  assert.equal(fire?.kind, "cancelled");
+  assert.match(fire!.text, /1 check cancelled on 0f1e2d3: build/);
+  assert.doesNotMatch(fire!.text, /failed/);
+  assert.match(fire!.text, /rerun_checks/);
+  assert.equal(fire!.head, HEAD);
 });
 
-test("GitLab: a canceled job is not a failed one", () => {
-  const out = checksOf({ sha: HEAD, head_pipeline: { id: 11, sha: HEAD, status: "canceled" } }, [{ id: 601, name: "build", status: "canceled", allow_failure: false }]);
+test("the Pull requests page: never failed; a tracked PR's cancelled required check offers Rerun", () => {
+  const pr = parsePrNode(prNode(cancelledOnly), ["alice"], new Set())!;
+  assert.equal(pr.checks.failed, 0);
+  assert.notEqual(pr.checks.state, "failed");
+  assert.deepEqual(pr.checks.failedNames, []);
+  assert.deepEqual(factsOf(prNode(cancelledOnly)).checks.map(c => c.state), ["skipped", "skipped", "skipped"]);
+  const row = (checks: typeof pr.checks) => ({ pr: { ...pr, checks, canMerge: true }, mine: true, section: "waiting" }) as unknown as Row;
+  assert.equal(refuseWhy("rerun_checks", row(pr.checks)), "no failed checks", "the search alone knows no required checks: nothing to offer");
+  const tracked = row({ ...pr.checks, cancelledNames: ["build"] });
+  assert.equal(refuseWhy("rerun_checks", tracked), null, "the workspace's read named it: Rerun is offered");
+  assert.deepEqual(mergeState(tracked), { text: "1 check cancelled", tone: "warning" });
+});
+
+test("GitLab: a canceled job is not a failed one; a required one is cancelled, an allowed-to-fail one silent", () => {
+  const out = checksOf({ sha: HEAD, head_pipeline: { id: 11, sha: HEAD, status: "canceled" } }, [{ id: 601, name: "build", status: "canceled", allow_failure: false }, { id: 602, name: "perf", status: "canceled", allow_failure: true }]);
   assert.deepEqual(out.failedChecks, []);
   assert.deepEqual(out.otherFailedChecks, []);
+  assert.deepEqual(out.cancelledChecks, ["build"]);
+  assert.equal(out.checksPending, false);
 });

@@ -1061,7 +1061,7 @@ function checksLine(p: Pr): string | null {
   const failed = [...s.failedChecks, ...(s.otherFailedChecks ?? [])];
   if (failed.length) return `Failed: ${failed.join(", ")}`;
   const state = checksState(s);
-  return state === "running" ? "Checks running" : state === "not-started" ? "Checks haven't started" : "Checks passed";
+  return state === "running" ? "Checks running" : state === "not-started" ? "Checks haven't started" : state === "cancelled" ? `Cancelled: ${s.cancelledChecks!.join(", ")}` : "Checks passed";
 }
 
 /**

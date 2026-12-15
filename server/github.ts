@@ -74,14 +74,19 @@ export function parsePr(pr: Node, trunk: string, observedAt: string, required: s
   const seen = new Set<string>();
   const failedChecks: string[] = [];
   const otherFailedChecks: string[] = [];
+  const cancelledChecks: string[] = [];
   let checksPending = false;
   let checksRunning = false;
   let checksSeen = 0;
   for (const c of checks) {
     const name = c.name ?? c.context;
     const verdict = checkVerdict(c);
-    // Cancelled: nothing reported (a required one is still awaited below); skipped: reported, not counted as seen.
-    if (verdict === "cancelled") continue;
+    // Cancelled with no newer run (latestChecks kept the newest): a required one is its own final state, any other is
+    // left out. Skipped: reported, not counted as seen.
+    if (verdict === "cancelled") {
+      if (requiredSet.has(name) && !seen.has(name)) { seen.add(name); cancelledChecks.push(name); checksSeen++; }
+      continue;
+    }
     if (verdict !== "skipped") checksSeen++;
     if (verdict === "running") checksRunning = true;
     if (!requiredSet.has(name)) {
@@ -109,7 +114,7 @@ export function parsePr(pr: Node, trunk: string, observedAt: string, required: s
     mergeWhenReady: "unknown",
     threads: threads.nodes.filter((t: Node) => !t.isResolved).map((t: Node) => threadOf(t, observedAt)),
     ...(typeof pr.viewerDidAuthor === "boolean" ? { mine: pr.viewerDidAuthor } : {}),
-    failedChecks, otherFailedChecks, checksPending, checksRunning, ...(checksHead ? { checksHead } : {}), checksSeen,
+    failedChecks, otherFailedChecks, ...(cancelledChecks.length ? { cancelledChecks } : {}), checksPending, checksRunning, ...(checksHead ? { checksHead } : {}), checksSeen,
     complete: !threads.pageInfo.hasNextPage && !contexts?.pageInfo.hasNextPage && (pr.state !== "OPEN" || pr.mergeable !== "UNKNOWN"), observedAt,
     ...(typeof pr.mergeStateStatus === "string" ? { mergeStateStatus: pr.mergeStateStatus } : {}),
     ...(typeof pr.isInMergeQueue === "boolean" ? { inMergeQueue: pr.isInMergeQueue } : {}),

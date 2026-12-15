@@ -38,6 +38,8 @@ import { ownAsked, type LastAsked } from "../shared/reviewer-preset";
  */
 
 type Node = Record<string, any>;
+/** A tracked PR's checks from its workspace's stored read: failed ones, and required ones cancelled with nothing newer (invariant 855). */
+export type TrackedChecks = { head: string; failed: string[]; cancelled?: string[] };
 export type AccountApi = { accounts(): Promise<string[]>; graphqlAs?(account: string | null, query: string, variables: Record<string, unknown>): Promise<Node> };
 /** `rest` reads a REST path (a patch page, invariant 331); the real one is server/github-api.ts's. */
 export type RepoApi = { graphql(repo: string, query: string, variables: Record<string, string>): Promise<Node>; rest?(repo: string, path: string): Promise<unknown> };
@@ -292,7 +294,7 @@ export type PrInboxDeps = {
    * optional). GitLab's list says nothing about pipelines, so a tracked GitLab MR's row takes its checks from here
    * (no extra call), and Rerun failed checks (invariant 476) can be offered on it.
    */
-  trackedChecks?: (workspace: string, key: string) => { head: string; failed: string[] } | null | Promise<{ head: string; failed: string[] } | null>;
+  trackedChecks?: (workspace: string, key: string) => TrackedChecks | null | Promise<TrackedChecks | null>;
   /** Rerun failed checks (invariant 476): `PrActions.rerunChecks`, the one path every surface reaches. */
   rerunChecks?: (t: RerunTarget) => Promise<{ state: "submitted" | "failed" | "uncertain"; result: string }>;
   /**
@@ -671,10 +673,14 @@ export class PrInbox {
    * list carries no pipeline, so without this the row never knows a job failed. A read on another head says nothing.
    */
   private async withTrackedChecks(p: InboxPr, workspace: string, key: string): Promise<InboxPr> {
-    if (!this.d.trackedChecks || forgeOf(p.repo) !== "gitlab" || p.checks.failed > 0) return p;
+    if (!this.d.trackedChecks || p.checks.failed > 0) return p;
+    const gitlab = forgeOf(p.repo) === "gitlab";
+    // The page's search knows no required checks: a cancelled one is named only from the workspace's read (invariant 855).
+    if (!gitlab && p.checks.state === "running") return p;
     const t = await Promise.resolve(this.d.trackedChecks(workspace, key)).catch(() => null);
-    if (!t?.failed.length || !t.head || t.head !== p.headSha) return p;
-    return { ...p, checks: { ...p.checks, state: "failed", failed: t.failed.length, failedNames: t.failed } };
+    if (!t?.head || t.head !== p.headSha) return p;
+    if (gitlab && t.failed.length) return { ...p, checks: { ...p.checks, state: "failed", failed: t.failed.length, failedNames: t.failed } };
+    return t.cancelled?.length ? { ...p, checks: { ...p.checks, cancelledNames: t.cancelled } } : p;
   }
   /** Whom Add reviewers asks (invariant 395): the saved lists and the newest record of a request per repository. */
   private async whom(): Promise<Pick<PrInboxView, "reviewers" | "lastAsked">> {

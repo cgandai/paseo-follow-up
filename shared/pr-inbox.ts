@@ -49,7 +49,9 @@ export const inboxPrSchema = z.object({
    * past the reviewed commit, asked the reviewer again, or replied on each of their threads. It then waits on them.
    */
   answered: z.enum(["pushed", "re-requested", "replied"]).optional(),
-  checks: z.object({ state: z.enum(["passed", "failed", "running", "none"]), passed: z.number(), failed: z.number(), running: z.number(), failedNames: z.array(z.string()) }),
+  checks: z.object({ state: z.enum(["passed", "failed", "running", "none"]), passed: z.number(), failed: z.number(), running: z.number(), failedNames: z.array(z.string()),
+    /** A tracked PR's required checks cancelled with nothing newer, from its workspace's read on this head (invariant 855): Rerun runs them. */
+    cancelledNames: z.array(z.string()).optional() }),
   mergeable: z.enum(["clean", "conflicts", "behind", "blocked"]),
   /** GitHub's words for what blocks it, when it is blocked ("Needs 1 more approval"). */
   blockedBy: z.string().optional(),
@@ -840,7 +842,7 @@ export function refuseWhy(action: BatchKind, r: Row, picked?: readonly string[])
       return p.repair ? null : "no fix queued";
     case "rerun_checks":
       // One rule for every surface (invariant 476): anyone's PR, given write access to its repository.
-      return rerunBlock({ repo: p.repo, state: p.state, failed: p.checks.failed, head: p.headSha, canWrite: p.canMerge });
+      return rerunBlock({ repo: p.repo, state: p.state, failed: p.checks.failed + (p.checks.cancelledNames?.length ?? 0), head: p.headSha, canWrite: p.canMerge });
     case "remove_reviewers":
       if (!r.mine) return theirs;
       return p.reviewers.some(x => x.state === "waiting") ? null : "no review requests";
@@ -919,6 +921,7 @@ export function mergeState(r: Row): { text: string; tone: Tone } {
   if (p.draft) return { text: "Draft", tone: "muted" };
   if (p.mergeable === "conflicts") return { text: "Conflicts with the base branch", tone: "danger" };
   if (p.checks.state === "failed") return { text: `${p.checks.failed} check${p.checks.failed === 1 ? "" : "s"} failed`, tone: "danger" };
+  if (p.checks.state !== "running" && p.checks.cancelledNames?.length) return { text: `${p.checks.cancelledNames.length} check${p.checks.cancelledNames.length === 1 ? "" : "s"} cancelled`, tone: "warning" };
   if (p.decision === "changes") return p.answered ? { text: waitingOnWords(reviewerOf(p, "changes") ?? ""), tone: "muted" } : { text: reviewWords(p, r.me), tone: "warning" };
   if (!p.canMerge) return { text: "Waits on its maintainers", tone: "muted" };
   if (reviewBlocks(p)) return { text: reviewWords(p, r.me), tone: "muted" };

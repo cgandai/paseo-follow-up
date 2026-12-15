@@ -1,1 +1,2 @@
 - Cancelled checks no longer show as failed. When a newer CI run cancels an older one on the same commit, Follow-up waits for the newer run instead of telling you "3 checks failed", and a job only the older run had no longer fails the PR.
+- A required check cancelled and not run again (a time limit, a manual cancel) reads "Check cancelled" with Rerun one click away, and waiting agents hear about it.
