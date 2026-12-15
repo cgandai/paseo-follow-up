@@ -1597,6 +1597,14 @@ export default function contribute(server: PluginServerContext) {
     await prWorkflow.mutate(config => applyChange(config, input, reviewRules().logins));
     // A changed workflow changes readiness and merge: check the PRs again now rather than on the next poll.
     void engine.nudge();
+    // A changed merge queue setting is applied by a full read (invariant 491): the workspaces with an open PR in that
+    // repository read it fresh, one after another, so their rows and Merge buttons follow it now, not when a probe
+    // next lets a full read through. A click in Settings; nothing else asks.
+    if (input.mergeQueue !== undefined && input.repo) {
+      const key = repoKey(input.repo);
+      const ids = (await store.snapshot()).workspaces.filter(w => w.prs.some(p => repoKey(p.repo) === key && p.snapshot?.state === "OPEN")).map(w => w.id);
+      void ids.reduce((done, workspaceId) => done.then(() => engine.tick({ workspaceId })).catch(() => undefined), Promise.resolve()).then(() => feeds.readsNow(), () => undefined);
+    }
     return prWorkflowView();
   });
   // PR statistics: reads load a repository's records for that read only; writes save stats.json behind the reply.
@@ -1679,7 +1687,7 @@ export default function contribute(server: PluginServerContext) {
     // Graphite label only where the repository ships through Graphite.
     queueFor: async (repo, found) => {
       const setting = prWorkflow.queueSetting(repo);
-      if (setting) return resolveQueue({ setting, graphite: false });
+      if (setting) return resolveQueue({ setting, githubQueue: found.kind === "github", graphite: false });
       if (found.kind !== "graphite") return found;
       return await prWorkflow.workflow(repo).catch(() => "github") === "graphite" ? found : NO_QUEUE;
     },

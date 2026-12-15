@@ -59,6 +59,10 @@ export function graphiteLabelOf(labels: readonly RepoLabel[] | null | undefined)
  * together (Graphite's docs), so one repository has at most one.
  */
 export function resolveQueue(o: { setting?: MergeQueueSetting | null; githubQueue?: boolean; labels?: readonly RepoLabel[] | null; graphite: boolean }): RepoQueue {
+  // GitHub enforces its own queue: a merge into that repository goes through it whatever is saved here (`gh pr merge`
+  // enqueues; only an admin bypass skips it), so "No queue" can't turn it off, and a merge is never recorded as done
+  // when GitHub only queued it.
+  if (o.githubQueue && o.setting?.kind === "none") return { kind: "github", label: null, from: "github" };
   if (o.setting) return o.setting.kind === "graphite" ? { kind: "graphite", label: o.setting.label, from: "setting" } : { kind: o.setting.kind, label: null, from: "setting" };
   if (o.githubQueue) return { kind: "github", label: null, from: "github" };
   const label = o.graphite ? graphiteLabelOf(o.labels) : null;
@@ -147,7 +151,6 @@ export function queueButton(count: number, t: Tr = english): string {
   return count > 1 ? t("prs.queue.addCount", { count }) : t("prs.queue.add");
 }
 
-/** The Settings line for a repository: "Merge queue: Graphite, label merge-queue", with how it's known. */
 /**
  * Whether Settings draws a repository's Merge queue line: only where a queue was found or the developer set one, so a
  * long list of repositories without queues stays one row each ("Set merge queue…" opens it elsewhere).
@@ -155,6 +158,7 @@ export function queueButton(count: number, t: Tr = english): string {
 export const queueLineShown = (row: { queue: RepoQueue | null; queueSetting: MergeQueueSetting | null }): boolean =>
   !!row.queueSetting || !!row.queue && row.queue.kind !== "none";
 
+/** The Settings line for a repository: "Merge queue: Graphite, label merge-queue", with how it's known. */
 export function queueSettingsLine(q: RepoQueue, t: Tr = english): { text: string; from: string } {
   const text = q.kind === "graphite" ? t("prs.queue.settings.graphite", { label: q.label ?? GRAPHITE_DEFAULT_LABEL }) : q.kind === "github" ? t("prs.queue.settings.github") : t("prs.queue.settings.none");
   const from = q.from === "setting" ? t("prs.queue.settings.fromSetting") : q.from === "github" ? t("prs.queue.settings.fromGithub") : q.from === "label" ? t("prs.queue.settings.fromLabel") : t("prs.queue.settings.fromNone");

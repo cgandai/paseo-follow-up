@@ -1,5 +1,5 @@
 import { access, constants, readFile, stat } from "node:fs/promises";
-import { resolveQueue, type MergeQueueSetting, type RepoQueue } from "../shared/merge-queue";
+import { NO_QUEUE, resolveQueue, type MergeQueueSetting, type RepoQueue } from "../shared/merge-queue";
 import { delimiter, isAbsolute, join, resolve } from "node:path";
 import { homedir } from "node:os";
 import { graphiteAuthToken } from "./graphite";
@@ -228,11 +228,12 @@ export class PrWorkflowStore {
     for (const repo of [...new Set([...repos].map(repoKey))].sort()) {
       const d = await this.detect(repo, fresh, false);
       const { workflow, from } = workflowFor(config, repo);
+      const effective = resolveWorkflow(workflow.ship, d.workflow);
       rows.push({
-        repo, workflow: workflow.id, workflowFrom: from, setting: workflow.ship, inherits: from !== "repo", detected: d.workflow, effective: resolveWorkflow(workflow.ship, d.workflow),
+        repo, workflow: workflow.id, workflowFrom: from, setting: workflow.ship, inherits: from !== "repo", detected: d.workflow, effective,
         reason: d.reason, path: d.path, mergeMethod: workflow.mergeMethod, reviewFix: workflow.reviewFix, reviewComments: workflow.reviewComments, review: workflow.review,
         deploy: config.repos[repo]?.deploy ?? null, github: github(repo), canMerge: canMerge(repo),
-        queueSetting: config.repos[repo]?.mergeQueue ?? null, queue: config.repos[repo]?.mergeQueue ? resolveQueue({ setting: config.repos[repo]!.mergeQueue, graphite: false }) : queue(repo),
+        queueSetting: config.repos[repo]?.mergeQueue ?? null, queue: settingsQueue(config.repos[repo]?.mergeQueue ?? null, queue(repo), !!github(repo)?.mergeQueue, effective === "graphite"),
       });
     }
     // A workflow's count: the known repositories on it, picked or by the rule.
@@ -240,4 +241,19 @@ export class PrWorkflowStore {
     const other = workflowById(config, config.rule.other);
     return { gt: { installed: machine.gtInstalled, signedIn: machine.signedIn }, workflows, rule: { ...config.rule }, logins: [...reviewRules().logins], default: other.ship, reviewFix: other.reviewFix, reviewComments: other.reviewComments, repos: rows };
   }
+}
+
+/**
+ * The Merge queue a Settings row shows (invariant 491), from the same rule the reads use (`resolveQueue`). `found` is
+ * the queue a PR read resolved: one an override since cleared resolved isn't detection, and a Graphite label counts
+ * only where the repository ships through Graphite. GitHub's own queue, which a "No queue" setting can't turn off,
+ * comes from GitHub's merge settings or a read that found it.
+ */
+export function settingsQueue(setting: MergeQueueSetting | null, found: RepoQueue | null, githubSays: boolean, graphite: boolean): RepoQueue | null {
+  const detected = found && found.from !== "setting" ? found : null;
+  const githubQueue = githubSays || detected?.kind === "github";
+  if (setting) return resolveQueue({ setting, githubQueue, graphite: false });
+  if (githubQueue) return resolveQueue({ githubQueue, graphite: false });
+  if (detected?.kind === "graphite" && !graphite) return NO_QUEUE;
+  return detected;
 }

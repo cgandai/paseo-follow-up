@@ -7,6 +7,7 @@
  * Input is the search result of every GitHub account, already flattened into `InboxPr`s (server/pr-inbox.ts).
  * Nothing here reads GitHub.
  */
+import { english } from "./i18n";
 import { RERUN_DONE, RERUN_RUNNING, RERUN_SHORT, rerunBlock } from "./rerun-checks";
 import { z } from "zod";
 import { PAGE } from "./paged";
@@ -490,7 +491,7 @@ export const canAsk = (p: Pick<InboxPr, "canMerge" | "canRequest">) => p.canRequ
 export const ONLY_MAINTAINERS_ASK = "Only maintainers can add reviewers here";
 /** A tracked PR whose repair is queued: one click sends it to the workspace's main agent (invariant 397). */
 const SEND_FIX = { action: "send_fix" as const, label: "Send fix" };
-function primaryOf(section: SectionId, p: InboxPr, n: number, asks = true): { action: Action; label: string } | null {
+function primaryOf(section: SectionId, p: InboxPr, n: number, asks = true, bottom: InboxPr = p): { action: Action; label: string } | null {
   // An action the forge can't take here is absent (FORGE_ACTIONS): Approve reads Open, Ready for review nothing.
   if (section === "review" && !forgeActs(p.repo, "approve")) return { action: "open", label: "Open" };
   if (section === "drafts" && !forgeActs(p.repo, "ready")) return null;
@@ -498,7 +499,9 @@ function primaryOf(section: SectionId, p: InboxPr, n: number, asks = true): { ac
     case "review": return { action: "approve", label: "Approve" };
     case "returned": return p.workspace && p.repair ? SEND_FIX : { action: "open", label: "Open" };
     // A queued repository's Merge adds to its queue and says so (invariant 491), the scope still in the label.
-    case "ready": return n === 0 ? null : { action: "merge", label: p.queue && p.queue.kind !== "none" ? queueButton(n) : n > 1 ? `Merge ${n}` : "Merge" };
+    // GitHub's queue takes the stack's base only, the rest after it lands, so the label names that PR; Graphite's takes
+    // the whole stack at once.
+    case "ready": return n === 0 ? null : { action: "merge", label: p.queue?.kind === "github" && n > 1 ? english("prs.queue.addPr", { pr: refOf(bottom.repo, bottom.number) }) : p.queue && p.queue.kind !== "none" ? queueButton(n) : n > 1 ? `Merge ${n}` : "Merge" };
     // Nobody to suggest: the same button opens the picker (invariant 395), never a click that fails.
     case "noreviewers": return canAsk(p) ? { action: "add_reviewers", label: asks ? "Add reviewers" : "Pick reviewers…" } : null;
     case "waiting": return p.workspace && p.repair && p.checks.state === "failed" ? SEND_FIX : p.draft ? null : { action: "auto_merge", label: p.autoMerge ? "Auto-merge on" : "Auto-merge" };
@@ -553,7 +556,7 @@ export function buildInbox({ prs, logins, now, seen = {}, repo = null, sections:
     const preset = mineOf(p, logins) && p.state === "OPEN" && !p.draft && !p.reviewers.length && canAsk(p) ? reviewerPreset({ pr: p, prs, logins, config: reviewers, lastAsked }) : null;
     const word = section === "noreviewers" && !parent ? { text: !canAsk(p) ? ONLY_MAINTAINERS_ASK : preset ? presetWords(preset) : NO_PRESET, tone: "muted" as const } : wordOf(p, section, parent, now, logins);
     const reviewing = p.state === "OPEN" ? reviews[key] ?? 0 : 0;
-    const first = primaryOf(section, p, n, !!preset);
+    const first = primaryOf(section, p, n, !!preset, n > 1 ? open[0] : p);
     // Written comments go with the review (invariant 385): the row's Approve reads Submit review · N.
     const primary = first?.action === "approve" && reviewing ? { action: "approve" as const, label: submitLabel(reviewing) } : first;
     rows.set(key, {

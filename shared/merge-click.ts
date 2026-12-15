@@ -49,7 +49,7 @@ export function mergeScope(w: Pick<Workspace, "prs">, prKey: string): MergeScope
   if (q.kind === "graphite" && q.label) return { prs: rows, queue: true, graphite: true, label: prs.length > 1 ? queueButton(prs.length) : english("prs.queue.addPr", { pr: first }),
     a11y: prs.length > 1 ? `Add ${prs.length} ${noun.many} to the merge queue on Graphite, in order: ${list(numbers)}` : `Add ${noun.one} ${first} to the merge queue on Graphite`,
     detail: prs.length > 1 ? `Queues ${list(numbers)} in order` : null };
-  const queue = forgeMerges(prs.at(-1)!.snapshot) && q.kind === "github";
+  const queue = q.kind === "github"; // whatever the workflow: Merge goes through GitHub then (mergeRoute)
   if (queue) return { prs: rows, queue, label: `Add ${first} to merge queue`,
     a11y: prs.length > 1 ? `Add ${noun.one} ${first} to the merge queue, the first of ${list(numbers)}` : `Add ${noun.one} ${first} to the merge queue`,
     detail: prs.length > 1 ? `${first} goes in first; merge ${list(numbers.slice(1))} after it lands` : null };

@@ -31,7 +31,7 @@ export default texts(() => ({
       add: ["Add to merge queue",
         "Merge button on a PR whose repository merges through a merge queue (Graphite's or GitHub's): one click adds the PR to that queue instead of merging it."],
       addCount: ["Add {{count}} to merge queue",
-        "The same button on a stacked PR: adds it and the {{count}} PRs counted with it (the ones below it in its stack) to the queue."],
+        "The same button on a stacked PR: adds the whole stack to the queue. {{count}} is how many PRs that is in total, the clicked PR and the ones below it."],
       addPr: ["Add {{pr}} to merge queue",
         "The same button where it names the PR, e.g. in a workspace's PR sheet. {{pr}} is the PR's reference, e.g. \"#12\"."],
       adding: ["Queueing…",

@@ -650,7 +650,10 @@ export class PrInbox {
     if (c) mergeAsked(ownAsked(c.prs, c.logins));
     const v = this.viewSync(c, await this.seen(), await this.sections());
     const reviews = await this.reviewCounts();
-    return { ...v, prs: await this.withQueues(await this.withRepairs(v.prs)), ...await this.whom(), ...Object.keys(reviews).length ? { reviews } : {} };
+    const prs = await this.withQueues(await this.withRepairs(v.prs));
+    // Settled again on the resolved rows: an override's label (a Graphite queue named "ship-it") is known only now.
+    this.settleOutcomes(prs);
+    return { ...v, prs, outcomes: Object.fromEntries(this.outcomes), ...await this.whom(), ...Object.keys(reviews).length ? { reviews } : {} };
   }
   private async reviewCounts(): Promise<Record<string, number>> {
     if (!this.d.reviews) return {};
@@ -708,13 +711,26 @@ export class PrInbox {
     for (const record of [askedNow(), this.asked]) for (const [repo, a] of Object.entries(record)) if (!lastAsked[repo] || lastAsked[repo]!.at <= a.at) lastAsked[repo] = a;
     return { reviewers: reviewerConfig(), lastAsked };
   }
+  /**
+   * A merge the forge never confirmed, settled by what the rows say: merged is merged, and in the merge queue
+   * (invariant 491) is the merge going ahead, said as "Added to merge queue" (`queued`). `prs` are rows with their queue resolved where the caller has it (`view`), so the outcome and
+   * the row's word read the same facts.
+   */
+  private settleOutcomes(prs: readonly InboxPr[]) {
+    for (const [k, o] of this.outcomes) {
+      if (o.action !== "merge" || o.state !== "uncertain") continue;
+      const p = prs.find(p => prKey(p) === k);
+      if (!p) continue;
+      if (p.state === "MERGED") this.outcomes.set(k, { ...o, state: "submitted", result: "" });
+      else if (inQueue(inboxQueueState(p, this.now()))) this.outcomes.set(k, { ...o, state: "submitted", result: "", queued: true });
+    }
+  }
   private viewSync(c: Cache | null, seen: Record<string, number>, sections: PrSections): PrInboxView {
     for (const [k, o] of this.outcomes) if (cacheAge(this.now(), o.at) > 10 * 60_000) this.outcomes.delete(k);
     for (const [k, w] of this.writes) if (cacheAge(this.now(), w.at) > WRITE_KEEP_MS) this.writes.delete(k);
     // A merge the forge never confirmed is settled by the read: the PR merged means it went through, never "failed".
     // In the merge queue (invariant 491) settles it the same way: the merge is going ahead.
-    const queued = (k: string) => !!c?.prs.some(p => prKey(p) === k && inQueue(inboxQueueState(p, this.now())));
-    for (const [k, o] of this.outcomes) if (o.action === "merge" && o.state === "uncertain" && c?.prs.some(p => prKey(p) === k && p.state === "MERGED") || o.action === "merge" && o.state === "uncertain" && queued(k)) this.outcomes.set(k, { ...o, state: "submitted", result: "" });
+    this.settleOutcomes(c?.prs ?? []);
     return { prs: c?.prs ?? [], logins: c?.logins ?? [], seen, sections, customKeys: c?.customKeys ?? {}, customErrors: c?.customErrors ?? {}, at: c?.at ?? null, error: c?.error ?? null, waitUntil: c?.waitUntil ?? null, outcomes: Object.fromEntries(this.outcomes), reading: !!this.inflight };
   }
 
@@ -861,12 +877,12 @@ export class PrInbox {
     // The caller's head wins (invariant 377): the workspace can see a push the list hasn't read yet.
     // Invariant 443: GitHub's signature on a private image lasts 300 s, so a read holding one is kept only SIGNED_FRESH_MS.
     const signedFresh = !kept || cacheAge(this.now(), kept.at) < SIGNED_FRESH_MS || !Object.values(kept.value.images).some(signedImage);
-    if (kept && signedFresh && (!o.head || kept.head === o.head) && (known ? kept.head === known.headSha && kept.updatedAt === known.updatedAt && (settled || fresh) : fresh)) return { ...kept.value, linked: await this.linkedOf(key, kept.branch, kept.closing) };
+    if (kept && signedFresh && (!o.head || kept.head === o.head) && (known ? kept.head === known.headSha && kept.updatedAt === known.updatedAt && (settled || fresh) : fresh)) return this.queuedDetail({ ...kept.value, linked: await this.linkedOf(key, kept.branch, kept.closing) });
     let reply: Node;
     try { reply = await withGithub({ path: "pr-details" }, () => this.d.repoApi.graphql(ref.repo, detailQuery(ref.number), ref.vars)); } catch (error) {
       // Invariant 438: a limit never blanks a read the pane has; it shows the last one and when GitHub resets.
       const e = error as { rateLimited?: boolean; resetAt?: number } | null;
-      if (kept && e?.rateLimited) return { ...kept.value, linked: await this.linkedOf(key, kept.branch, kept.closing), ...(e.resetAt ? { limitedUntil: e.resetAt } : {}) };
+      if (kept && e?.rateLimited) return this.queuedDetail({ ...kept.value, linked: await this.linkedOf(key, kept.branch, kept.closing), ...(e.resetAt ? { limitedUntil: e.resetAt } : {}) });
       throw error;
     }
     const pr = reply?.data?.repository?.pullRequest;
@@ -886,7 +902,16 @@ export class PrInbox {
       ...(typeof pr.title === "string" ? { title: pr.title } : {}), ...(state ? { state } : {}), ...(row ? { pr: row } : {}) };
     this.details.set(key, { head: String(pr.headRefOid ?? ""), updatedAt: known?.updatedAt ?? 0, at: this.now(), value, branch, closing, pending: pendingOf(pr) });
     if (this.details.size > 50) this.details.delete(this.details.keys().next().value!);
-    return value;
+    return this.queuedDetail(value);
+  }
+  /**
+   * The pane's row with its repository's queue resolved like the list's (`withQueues`, invariant 491), on every return,
+   * kept ones included, so a PR opened by its link reads the developer's setting: the cache keeps the read's raw facts.
+   */
+  private async queuedDetail<T extends { pr?: InboxPr }>(value: T): Promise<T> {
+    if (!value.pr) return value;
+    const [pr] = await this.withQueues([value.pr]);
+    return pr === value.pr ? value : { ...value, pr };
   }
   /**
    * The pane's Linked (invariant 376): the issues the PR closes, its branch's Linear keys and its workspace's linked

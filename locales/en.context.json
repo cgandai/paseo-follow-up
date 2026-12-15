@@ -1127,7 +1127,7 @@
     },
     "prs.queue.addCount": {
       "text": "Add {{count}} to merge queue",
-      "context": "The same button on a stacked PR: adds it and the {{count}} PRs counted with it (the ones below it in its stack) to the queue."
+      "context": "The same button on a stacked PR: adds the whole stack to the queue. {{count}} is how many PRs that is in total, the clicked PR and the ones below it."
     },
     "prs.queue.addPr": {
       "text": "Add {{pr}} to merge queue",

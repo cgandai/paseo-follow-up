@@ -453,6 +453,14 @@ every snapshot and Pull requests page row as `queue` {kind `none` | `github` | `
 - **Leaving.** Remove from merge queue (`pr_dequeue`, `pr_batch` `dequeue`): Graphite's label taken off, or GitHub's
   `dequeuePullRequest`. Fast-track (`pr_fast_track`, `pr_batch` `fast_track`) on GitHub; on Graphite the menu item opens
   the PR on Graphite (`pr_fast_track_graphite`), whose queue dialog is the only place it fast-tracks.
+- **One route** (`mergeRoute`, `server/pr-actions.ts`): Graphite's label, else the forge, which is also how GitHub's
+  queue is entered whatever the shipping workflow, else Graphite's merge. The button, the plan, the dispatch, the
+  pending line and the check that settles an unconfirmed merge all read it. A queued read settles one in either
+  workflow and says "Added to merge queue". GitHub's queue takes a stack's base first, so its button names that PR.
+- **No queue can't turn off GitHub's.** GitHub enforces its own queue (`gh pr merge` enqueues), so a saved No queue on
+  such a repository resolves to GitHub's (`resolveQueue`), and a queued merge is never recorded as merged.
+- **A changed setting reads at once.** Saving a repository's override reads its workspaces' PRs fresh, so rows and
+  buttons follow it; the page resolves every row and pane by the setting at read time (`withQueues`).
 - **Settings.** A repository's Merge queue line (what was found and from where, and the override) shows only where a
   queue was found or the developer set one (`RepoRow`, `client/shipping.tsx`). Elsewhere the repository's workflow
   menu ends with "Set merge queue…", which opens the line, so many repositories without a queue stay one row each.

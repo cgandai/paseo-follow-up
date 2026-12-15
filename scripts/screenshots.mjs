@@ -15949,6 +15949,10 @@ async function prsQueueShots({ shoot: shootAny, call }) {
     });
   }
   PRS_FIXTURE.queue = false;
+  // Later sets merge example/app's PRs plainly ("Merge #250"): the override goes with the set, and a fresh read of the
+  // repository's PRs carries the cleared setting into their snapshots before the next set runs.
+  await call("follow.set-pr-workflow", { repo: "example/app", mergeQueue: null });
+  await call("follow.refresh", {}).catch(() => {});
   await fs.writeFile(join(out, "prs-queue.json"), JSON.stringify(results, null, 2));
   log(`prs-queue: ${results.length} shots, ${results.filter(r => r.error || r.overflow).length} with an error or overflow`);
 }
