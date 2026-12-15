@@ -10,7 +10,7 @@ import { PressScale, Spinner } from "./motion";
 import { withAlpha } from "./theme";
 import { pushToast } from "./toast-store";
 import { useText, textNow } from "./i18n";
-import { EngineSession, hasWebMic, openWebMic, type EngineView, type OpenMic } from "./dictation-engine";
+import { EngineSession, canRecord, openMic, type EngineView, type OpenMic } from "./dictation-engine";
 import { dictationCheckRpc, dictationRpc } from "../shared/contracts";
 import { engineBar, hostDictationHook, insertDictated, micView, type UseHostDictation } from "../shared/dictation";
 
@@ -18,14 +18,14 @@ import { engineBar, hostDictationHook, insertDictated, micView, type UseHostDict
 export const hostDictation = (): UseHostDictation | null => hostDictationHook(pluginClient);
 
 /**
- * The paseo-dictation engine (invariant 482): `available` is whether this app can record at all (the web mic; phones
- * have none for plugins yet), `open` replaces the mic in tests. `answered` is the last check's answer, so a key handler
+ * The paseo-dictation engine (invariant 482): `available` is whether this app can record at all (the web mic, or the
+ * phone app's own recorder when Paseo offers it to plugins), `open` replaces the mic in tests. `answered` is the last check's answer, so a key handler
  * (Catch up's V) knows without a hook.
  */
-export const engineMic: { available(): boolean; open?: OpenMic; answered: boolean } = { available: hasWebMic, answered: false };
+export const engineMic: { available(): boolean; open?: OpenMic; answered: boolean } = { available: canRecord, answered: false };
 /** One dictation at a time for the whole app (one mic); the box that starts it owns it. */
 export const engineSession = new EngineSession({
-  openMic: (onAudio, onLevel) => (engineMic.open ?? openWebMic)(onAudio, onLevel),
+  openMic: (onAudio, onLevel, onEnded) => (engineMic.open ?? openMic)(onAudio, onLevel, onEnded),
   orphaned: () => pushToast("info", textNow()("app.dictation.orphaned")),
 });
 /** Does this box get a mic now, from either source? For key handlers and key sheets (Catch up's V). */
@@ -144,6 +144,8 @@ function useEngineBox(onText: (text: string) => void, keyHint: boolean, compact:
   const latest = useRef(onText); latest.current = onText;
   if (mine) { session.api = api as never; session.insert = said => latest.current(said); }
   useEffect(() => () => session.release(me), [me]);
+  // The engine answers here: send what an earlier page left on this device (a reload, a dropped connection).
+  useEffect(() => { session.connect(api as never); }, [api]);
   const live = mine && (view.phase === "recording" || view.phase === "starting");
   // Esc cancels while recording, before the card or dialog around the box sees it.
   useEffect(() => {

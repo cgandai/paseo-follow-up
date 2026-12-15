@@ -202,3 +202,88 @@ test("a field that fills its sheet gives up height to the bar, never the other w
   await c.press(/Cancel dictation/);
   await c.unmount();
 });
+
+// a-dictation-mic-can-end-on-its-own, a-dropped-connection-never-loses-a-recording (invariant 507): the recorder is
+// paseo-dictation's own (client/dictation-kit/, its tests copied beside it); these check Follow-up's layer over it.
+const speech = () => new Float32Array(16_000).map((_, i) => Math.sin(i / 3) * 0.5);
+
+test("a phone that locks mid-recording keeps what was said: the bar says why, then the text lands in the field", async () => {
+  let ended: ((problem: string | null) => void) | null = null;
+  engineMic.open = async (onAudio, _onLevel, onEnded) => { feed = onAudio; ended = onEnded; return { stop: () => { micStopped++; } }; };
+  let done = false;
+  engine.finish = id => ({ id, state: "transcribing", text: "", pending: 1 });
+  engine.get = id => done ? { id, state: "done", text: "retry twice", pending: 0 } : { id, state: "transcribing", text: "", pending: 1 };
+  const { MIC_TAKEN } = await import("../client/dictation-kit/session");
+  const c = await card();
+  await c.press(/^Dictate$/);
+  await act(() => { for (let s = 0; s < 3; s++) feed!(speech(), 16_000); });
+  await act(async () => { ended!(MIC_TAKEN); });
+  await settle(50);
+  assert.equal(micStopped, 1, "the mic is closed");
+  assert.ok(c.texts().includes(MIC_TAKEN), "the bar says the screen locked and what was said is kept");
+  assert.ok(ops().includes("finish") && !ops().includes("cancel"), "stopped and transcribed, never dropped");
+  done = true;
+  await settle(1_100);
+  assert.equal(c.field().props.value, "retry twice");
+  await c.unmount();
+});
+
+test("a mic that ends before anything was said is an error, never Listening over a dead mic", async () => {
+  let ended: ((problem: string | null) => void) | null = null;
+  engineMic.open = async (onAudio, _onLevel, onEnded) => { feed = onAudio; ended = onEnded; return { stop: () => { micStopped++; } }; };
+  const c = await card();
+  await c.press(/^Dictate$/);
+  await act(async () => { ended!(null); });
+  await settle();
+  assert.ok(!c.texts().includes("Listening…"));
+  assert.ok(c.texts().some(t => /stopped sending sound/.test(t)), "says the mic went quiet");
+  assert.ok(ops().includes("cancel"), "nothing to keep");
+  await c.unmount();
+});
+
+test("Done while the host can't be reached keeps asking: saved on this device, never failed", async () => {
+  let refusals = 1;
+  const reply = rpc.reply;
+  rpc.reply = (name, input) => {
+    if (name === "follow.dictation" && input.op === "finish" && refusals-- > 0) throw new Error("connection lost");
+    return reply(name, input);
+  };
+  const c = await card();
+  await c.press(/^Dictate$/);
+  await act(() => { for (let s = 0; s < 3; s++) feed!(speech(), 16_000); });
+  await c.press(/^Done: stop and put the text in$/);
+  assert.ok(c.texts().includes("Saved on this device. It goes to your host when you're back online."));
+  assert.ok(!c.texts().includes("Couldn't transcribe. Your recording is saved."), "not a failure");
+  await settle(700);
+  assert.equal(c.field().props.value, "retry twice then email the customer", "asked again and the text landed");
+  await c.unmount();
+});
+
+test("parts a reload left on this device go to the host once a box can reach it; a toast says where the text is", async () => {
+  const { EngineSession } = await import("../client/dictation-engine");
+  type Part = { host: string; id: string; seq: number; pcm: Uint8Array; final: boolean };
+  const stored: Part[] = [0, 1].map(seq => ({ host: "follow-up", id: "fuold000001", seq, pcm: new Uint8Array(3_200), final: seq === 1 }));
+  const sent: string[] = [];
+  const toasts: string[] = [];
+  const session = new EngineSession({
+    pollMs: 5, uploadBackoffMs: () => 1, orphaned: text => toasts.push(text),
+    mirror: {
+      async put(part) { stored.push(part as Part); },
+      async drop(part) { const i = stored.findIndex(p => p.id === part.id && p.seq === part.seq); if (i >= 0) stored.splice(i, 1); },
+      async pending(host) { return stored.filter(p => p.host === host); },
+    },
+  });
+  let transcribed = false;
+  session.connect(async input => {
+    sent.push(input.op === "chunk" ? `chunk ${input.seq}` : input.op);
+    if (input.op === "chunk") return { seq: input.seq };
+    if (input.op === "retry") { transcribed = true; return { recording: { id: input.id, state: "transcribing", text: "", pending: 2 } }; }
+    if (input.op === "get") return { recording: { id: (input as { id: string }).id, state: transcribed ? "done" : "transcribing", text: "the old note", pending: 0 } };
+    return { recording: { id: (input as { id: string }).id, state: "recording", text: "", pending: 0 } };
+  });
+  for (let i = 0; i < 200 && !toasts.length; i++) await new Promise(res => setTimeout(res, 5));
+  assert.deepEqual(sent.slice(0, 4), ["start", "chunk 0", "chunk 1", "retry"], "sent in order, then transcribed");
+  assert.equal(stored.length, 0, "dropped from this device once the host has them");
+  assert.deepEqual(toasts, ["the old note"]);
+  assert.equal(sent.includes("inserted"), false, "its box is gone, so it stays in the dictation plugin's Settings");
+});

@@ -69,6 +69,7 @@ import { openReportSheet, ReportSheetHost, setReportFallback } from "./client/re
 import { openRename, RenameHost } from "./client/rename";
 import { setReportError } from "./client/toast-store";
 import { contextAskRpc } from "./shared/contracts";
+import { detectHostRecorder } from "./client/dictation-engine";
 import { runAction } from "./client/toast-store";
 import { KeyboardRoom } from "./client/keyboard";
 import { ToastHost } from "./client/toasts";
@@ -101,6 +102,8 @@ const onPageHide = (keep: () => void): (() => void) => {
 const LEGACY_SETTINGS_SCREENS = [LEGACY_SETTINGS_SCREEN, "project-settings", "display-settings"];
 
 export default function contribute(host: PluginClientContext) {
+  // The phone app's own recorder, when Paseo gives plugins one (proposed in getpaseo/paseo#13375): boxes get a mic there.
+  detectHostRecorder(host);
   // a-client-restart-never-blanks-follow-up (invariant 213): counted before any store recalls what the last client kept.
   const endLastKnown = startLastKnownClient();
   // follow-up.state's presence marker (docs/workspace-state.md): there exactly while this bundle is loaded.
