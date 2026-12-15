@@ -101,12 +101,12 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | What agents show in the workspace view (cards: `show_card`, blocks, media, freshness, the spec card) | `shared/cards.ts`, `server/cards.ts`, `shared/card-view.ts`, `shared/card-md.ts`, `client/shown-cards.tsx`, `client/card-blocks.tsx`, `client/card-data.ts`, `client/card-viewer.tsx`, `client/card-link.tsx`, `client/spec-card-chip.tsx`, `client/before-after.tsx` | [cards](docs/cards.md) |
 | Linked items (Linear issues, Slack threads, docs a workspace is about) | `server/linked.ts`, `shared/linked.ts`, `shared/linked-extract.ts`, `shared/linked-display.ts`, `client/linked.tsx`, `client/brand-icons.ts` | [linked-items](docs/linked-items.md) |
 | Overseer, priority ranker, AI jobs, Settings → Agents | `server/overseer.ts`, `server/overseer-prompt.md`, `server/ranker.ts`, `server/priorities.ts`, `server/ai-jobs.ts`, `server/job-guard.ts`, `server/agent-settings.ts`, `shared/overseer.ts`, `shared/ranker.ts`, `shared/priorities.ts`, `shared/agent-settings.ts` | [ai-roles](docs/ai-roles.md) |
-| PR workflow (Graphite or GitHub), PR actions, reviewers, deployments, Send to Paseo; repositories, PR keys and URLs on GitHub and GitLab (`shared/forge.ts`, invariant 334); reading GitLab merge requests (invariant 335); acting on them through glab (invariant 336) | `shared/forge.ts`, `server/gitlab-hosts.ts`, `server/gitlab.ts`, `server/pr-workflow.ts`, `server/github.ts`, `server/github-api.ts`, `server/read-backoff.ts`, `server/github-usage.ts`, `shared/github-usage.ts` (what each GitHub request cost, invariant 439), `shared/poll.ts`, `server/graphite.ts`, `server/pr-actions.ts`, `server/browser-bridge.ts`, `server/reviewer-config.ts`, `server/deployments.ts`, `server/deployment-anchor.ts`, `shared/pr-workflow.ts`, `shared/workflows.ts`, `shared/pr-actions.ts`, `shared/reviewers.ts`, `shared/reviewers-click.ts`, `shared/keep-in-place.ts`, `client/reviewers-button.tsx`, `server/github-setup.ts`, `shared/github-setup.ts`, `server/send-to-paseo.ts`, `shared/send-to-paseo.ts`, `client/send-to-paseo.tsx`, `scripts/send-to-paseo-stub.ts` | [prs](docs/prs.md) |
+| PR workflow (Graphite or GitHub), PR actions, reviewers, deployments, Send to Paseo; repositories, PR keys and URLs on GitHub and GitLab (`shared/forge.ts`, invariant 334); reading GitLab merge requests (invariant 335); acting on them through glab (invariant 336) | `shared/forge.ts`, `server/gitlab-hosts.ts`, `server/gitlab.ts`, `server/pr-workflow.ts`, `server/github.ts`, `server/github-api.ts`, `server/read-backoff.ts`, `server/github-usage.ts`, `shared/github-usage.ts` (what each GitHub request cost, invariant 439), `shared/poll.ts`, `server/graphite.ts`, `server/pr-actions.ts`, `server/browser-bridge.ts`, `server/reviewer-config.ts`, `server/deployments.ts`, `server/deployment-anchor.ts`, `shared/pr-workflow.ts`, `shared/workflows.ts`, `shared/pr-actions.ts`, `shared/reviewers.ts`, `shared/rerun-checks.ts` and `client/check-actions.tsx` (Rerun failed checks and Add to repairs, invariant 476), `shared/reviewers-click.ts`, `shared/keep-in-place.ts`, `client/reviewers-button.tsx`, `server/github-setup.ts`, `shared/github-setup.ts`, `server/send-to-paseo.ts`, `shared/send-to-paseo.ts`, `client/send-to-paseo.tsx`, `scripts/send-to-paseo-stub.ts` | [prs](docs/prs.md) |
 | The Pull requests page: every open PR the developer is on, in sections by what each needs, its sidebar row, the pane with the description, row and batch actions without a workspace (`pr_inbox`, `pr_detail`, `pr_batch`, `set_pr_sections`, `pr_send_to_agent`), its keys (invariant 370), its row menu (invariant 371), Undo (invariant 372), Add reviewers in one click and in bulk (invariant 395), Send fix for a tracked PR (invariant 397), custom sections and each card's gear (invariant 375), the pane's facts column (invariant 376), the one PR detail the pane and the workspace PR sheet draw (invariant 377), its search (invariant 379), an approved PR leaving Needs your review (invariant 399) | `shared/pr-inbox.ts`, `server/pr-inbox.ts`, `client/prs.tsx`, `client/repo-menu.tsx` (the page's repository menu, invariant 421), `client/pr-detail.tsx`, `shared/pr-link.ts`, `client/pr-link.tsx` and `client/pr-link-seam.tsx` (every PR link's hover preview and its press to the PR's page, invariants 461, 462), `shared/avatars.ts`, `server/avatars.ts`, `client/face.tsx` (faces, invariant 393), `shared/pr-subject.ts`, `client/prs-entry.tsx`, `shared/prs-keys.ts`, `shared/pr-menu.ts`, `shared/pr-undo.ts`, `shared/pr-sections.ts`, `shared/reviewer-preset.ts`, `server/pr-send-fix.ts`; reviews written on the description (invariants 384, 385, `pr_review`), boxes on its images and sent reviews read back (invariant 386; `client/image-viewer.tsx`'s drawing mode, `shared/image-fit.ts`): `shared/pr-review.ts`, `server/pr-review.ts`, `client/pr-review.tsx`; the same review on a GitLab merge request as draft notes, Approve there with Undo, and its description images (invariants 409, 410, 411): `server/gitlab-review.ts`, `server/png-box.ts` (a box drawn into a PNG, Node's zlib only); every image in a PR's words read by the daemon and fitted in the pane (invariant 443): `server/pr-images.ts`; the files as a list or tree, their filter and the patch's colours and changed words (invariant 434): `shared/file-tree.ts`, `shared/highlight.ts` (worker only) | [prs](docs/prs.md#the-pull-requests-page) |
 | PR statistics (records, store, sync, the GitHub budget gate, metrics, settings, tools and the page) | `shared/pr-stats-records.ts`, `shared/pr-stats.ts`, `shared/pr-stats-settings.ts`, `shared/pr-stats-page.ts`, `shared/workweek.ts`, `server/pr-stats.ts`, `client/pr-stats-settings.tsx`, `client/pr-stats.tsx`, `server/pr-stats-gate.ts`, `server/pr-stats-store.ts`, `server/pr-stats-sync.ts` | [pr-stats](docs/pr-stats.md) |
 | Outside runs: another plugin's run (Progress first) read-only, its asks and stuck items, answers to it, the run line and bookkeeping turns; the pill rule, the notice and Settings words | `shared/outside-run.ts`, `shared/progress-run.mjs`, `server/outside-runs/index.ts`, `server/outside-runs/progress.ts`, `server/outside-runs/turn-print.ts`, `server/outside-answers.ts`, `scripts/scale-progress.mjs` | [outside-runs](docs/outside-runs.md), [progress](docs/progress.md) (the developer's page) |
 | Agent tools and agent parity; agent requests to install or start outside code (Approve/Decline in Needs you) | `server/mcp.mjs`, `server/rpc-bridge.ts`, `server/approvals.ts`, `shared/approvals.ts`, `server/native-tools.ts`, `server/session-mcp.ts`, `server/agent-mcp.ts`, `server/mcp-registrations.ts`, `server/scopes.ts`, `server/agent-actions.ts`, `server/agent-parity.ts`, `shared/plan-change.ts`, `shared/actor.ts`, `shared/chat.ts` | [rpcs-and-tools](docs/rpcs-and-tools.md) |
-| Provider hooks, static text in the system prompt, what each provider gets, turn-end checks without a hook, another plugin's ask; what Follow-up says to agents and the one turn-end decision; whether Codex runs the hooks | `server/agent-hooks.ts`, `server/codex-hooks.ts`, `server/agent-hook.mjs`, `server/session-prompt.ts`, `shared/provider-support.ts`, `server/turn-end.ts`, `shared/ask-shape.ts`, `shared/agent-text.mjs`, `shared/turn-checks.mjs`, `scripts/inline.mjs` | [hooks](docs/hooks.md) |
+| Provider hooks, static text in the system prompt, what each provider gets, turn-end checks without a hook, another plugin's ask; what Follow-up says to agents and the one turn-end decision; whether Codex runs the hooks | `server/agent-hooks.ts`, `server/codex-hooks.ts`, `server/agent-hook.mjs`, `server/session-prompt.ts`, `shared/provider-support.ts`, `server/session-capabilities.ts`, `server/turn-end.ts`, `shared/ask-shape.ts`, `shared/agent-text.mjs`, `shared/turn-checks.mjs`, `scripts/inline.mjs` | [hooks](docs/hooks.md) |
 | Wait for checks (one message when a PR's checks finish; the polling nudge) | `shared/check-watch.ts`, `server/check-watches.ts`, `server/wait-for-checks.ts` | [wait-for-checks](docs/wait-for-checks.md) |
 | Wait for background jobs | `server/wait.ts`, `server/host-features.ts`, `server/wait-jobs.ts`, `server/wait-runner.sh`, `shared/wait.ts` | [wait](docs/wait.md) |
 | Feature switches: one switch per big feature (the registry, the worker's gates, the screens' hooks and the header switch) | `shared/features.mjs`, `shared/features.d.mts`, `server/features.ts`, `client/features.tsx` | [settings](docs/settings.md#feature-switches) |
@@ -1702,7 +1702,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    without Follow-up's hook gets all of the hook's SessionStart text in its system prompt on Paseo 0.17 (`hooklessParts`,
    `workspaceInstructions`); an ACP agent, which Paseo gives no plugin system prompt, gets the same text as the
    `follow_session_instructions` tool it is told to read first (`instructionsTool`), and nothing claims a system prompt
-   it never received. ACP is decided from Paseo's config (`isAcp`, the `extends` chain), never from a list of ids alone.
+   it never received. ACP is decided from Paseo's config (`isAcp`, the `extends` chain), never from a list of ids alone;
+   on Paseo 0.21+ the session's own capabilities decide instead (invariant 484).
    The Stop hook's checks (sync, `needs_you`, due tasks) run from Paseo's turn-end event for every provider without the
    hook (`server/turn-end.ts`): one queued message, only when something is due, never for the turn that message
    started (told from its prompt, so it holds across a worker restart), only to the agent whose turn just ended; the
@@ -5462,7 +5463,6 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    easily know what sources the daily brief is generated from, and also ... what sources are currently live for the
    assistant itself", and "seeing the evidence of the stuff displayed in the morning brief, and having an easy way to
    get to them was really nice too". Guarded by `tests/brief-sources-shown.test.ts` and `tests/native-render.test.ts`.
-
 473. **UI text is never written into the code** (`ui-text-comes-from-keys`). Every word Follow-up's UI shows comes
    from a key in `shared/text/<area>.ts` (one file per area, each key `[English, note]`, all registered in `AREAS` in
    `shared/i18n.ts`) through `useText()`, a `t` parameter or `textNow()`, so a translation can reach it (invariant
@@ -5471,7 +5471,6 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    stays at none, no file gains any, and the count only goes down. 2026-12-15, the developer: step 3 of issue #461,
    every UI string behind a key and the English file posted for translators. Guarded by `tests/i18n-guard.test.ts`
    and `tests/i18n.test.ts` ([docs/translations.md](docs/translations.md#converting-text-and-the-guard)).
-
 474. **The idle reading waits out a settle** (`idle-reading-waits-out-a-settle`). A HeapSettler settle drops RSS
    37-67 MB and RSS climbs back over ~150 s, so a window a settle cuts into or follows closely reads low and noisy
    (2026-12-15, 147 CI readings: settle inside the window median 221 SD 10.8; last settle 0-150 s before 236 SD 7.2;
@@ -5483,6 +5482,42 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (`scaleDiagReadings` `inPhase`; readings without the field count), idle drift too; the peak's drift reads every reading. Out-of-
    phase noise had forced the sensitivity pins down to 70 % and ±7 MB (#800); in-phase readings restore 75 % at +20,
    85 % / 90 % per image at +25 / +30 and ±6 MB drift steps. Guarded by `tests/scale-budget.test.ts`.
+
+476. **Rerun failed checks is one action** (`rerun-failed-checks-is-one-action`). Rerunning a PR's failed checks is
+   built once and every surface draws it: the Pull requests page (the pane's Checks block, the row menu and the batch
+   bar's Rerun checks N, through `pr_batch` `rerun_checks`), the workspace PR sheet and reader (Home's pane and the side
+   panel, beside the red check line: `RerunChecksButton`, `client/check-actions.tsx`), and Needs you's card about a
+   tracked PR whose checks fail (`useRerun`, drawn from the PR's live snapshot, so nothing new is stored on the brief and
+   it leaves the card when the checks pass). Agents call `rerun_checks` (tracked PRs by key) or `pr_batch` `rerun_checks`,
+   each a dry run and a confirm, audited like the other PR actions. One rule offers it (`rerunBlock`,
+   `shared/rerun-checks.ts`: open, on GitHub, a known head, a failing check, and write access where the read knows it),
+   and one server path runs it (`PrActions.rerunChecks`, `server/pr-actions.ts`), which asks the rule again, shares a
+   click in flight and answers a second click at the same head inside `RERUN_HOLD_MS` from the first, with no second
+   request. Its GitHub calls (`Github.rerunFailed`) are one read of the head's latest check runs, then GitHub Actions'
+   rerun-failed-jobs once per failed workflow run and a check-suite rerequest once per other app's failed suite; a commit
+   status has no rerun on GitHub, so the result names it ("rerun it where it runs"). Every request is counted under PR
+   actions at its caller's priority (invariant 439: a click is a click, an agent's call the agent's). GitLab is refused
+   with why until Follow-up retries pipelines. 2026-12-15 (the PR actions audit, Q3): rerunning a failed check meant
+   leaving Follow-up for GitHub from every surface. Q2 of the same audit: the page's pane offers Add to repairs beside a
+   tracked PR's failing optional check (`optionalChecks` on the row, invariant 222), the same button as the sheet's
+   (`AddCheckToRepairs`). Guarded by `tests/rerun-checks.test.ts`.
+
+484. **Paseo says what a session takes** (`paseo-says-what-a-session-takes`). On Paseo 0.21+ each session's own
+   `agent.open.before` capabilities (`openCapabilities`, `shared/provider-support.ts`) decide how Follow-up's
+   instructions reach it: `appendSystemPrompt` true puts them in the system prompt (no `hostSupports` question; a
+   Codex older than 0.121 is still asked), false puts them in `follow_session_instructions`, and with no plugin tools
+   (`tools` false) or that tool in `disabledTools` the first turn-end message carries them. `ACP_PROVIDERS`, Paseo's
+   config (`isAcp`) and the host check are only the fallback for a host that sends none. **A tool policy that blocks
+   Follow-up is said plainly** (`a-blocked-tool-is-said-plainly`): Follow-up's own tools on that session (the ones it
+   attached, never another plugin's) that the developer's Paseo tool policy blocks are named to the agent in its
+   system prompt, or in the instructions tool where there is none (`blockedToolsInstruction`), so it tells the
+   developer instead of calling a tool it doesn't have; and to the developer in Settings → Agents' notes under the rows
+   (`blockedToolsNote`, from what the last session on each provider said: `SessionCapabilities`,
+   `provider-capabilities.json`), which the `agent_settings` tool returns as `notes` (agent parity). **Capabilities
+   never leave changed**: a session-open result carries no `capabilities` (`withoutCapabilities`), since Paseo fails
+   the hook on a changed one. 2026-12-15 (the Paseo 0.21 review, items 3 and 8): the ACP list was a guess per id, and
+   a provider's tool policy (#12531) could silently hide `needs_you` from an agent told to call it. Guarded by
+   `tests/open-capabilities.test.ts` (each 0.21 path, and the older host's fallback).
 
 486. **Loading is never static text** (`loading-is-never-static-text`). A client loading state draws the content's
    shape with the shared loading set in `client/motion.tsx` (`Skeleton`, `SkeletonText`, `SkeletonRows`,

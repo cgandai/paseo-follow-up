@@ -14,6 +14,7 @@ import { WAIT_HOST_NOTE, WAIT_NOT_ATTACHED, waitNote, waitSwitchCopy } from "../
 import { hasSame, isJobRole, type AgentRole, type AgentSettingsView, type SavedRole } from "../shared/agent-settings";
 import { NO_PROMPT_MODE, SETTINGS_ORDER, isReset, resetEntry } from "../shared/job-rows";
 import { providerNotes } from "../shared/provider-support";
+import { useText } from "./i18n";
 import { NAME_CHARS, NAME_WORDS } from "../shared/rename";
 import { JobRows, agentSettingsKey, useAgentSettings, type JobExtra } from "./job-rows";
 import { Button, errorText, text, type Theme } from "./kit";
@@ -38,7 +39,8 @@ export function AgentSettings({ theme, compact }: Pick<PluginSurfaceProps, "them
   const data = query.data;
   // One block under the rows: what works on other providers, what needs Claude Code or Codex and what to do, then what
   // Paseo doesn't have (an-agent-on-any-provider-gets-follow-up; AI priority says its own case on its row).
-  const notes = data?.catalog ? providerNotes(data.catalog.providers, data.roles.find(r => r.role === "about")?.provider ?? null) : null;
+  const tr = useText();
+  const notes = data?.catalog ? providerNotes(data.catalog.providers, data.roles.find(r => r.role === "about")?.provider ?? null, tr) : null;
   const more: JobExtra = {
     // The toggle names what's inside, so nobody opens it to find out.
     label: r => r.role === "ranker" ? "Schedule, limits and reset" : isJobRole(r.role) ? "Limits and reset" : r.same ? null : "Permissions and reset",
