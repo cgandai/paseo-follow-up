@@ -53,8 +53,9 @@ export default function contribute(server: PluginServerContext) {
             }
             // scripts/screenshots.mjs: fixture-scripts.json maps a prompt to a list of steps, so the chat shows a natural
             // prompt. { item } emits a timeline item, { rpc, input } calls a Follow-up RPC as this agent, { permission }
-            // asks for a permission and waits for the answer, { hold: true } leaves the turn running.
-            const scripts = JSON.parse(await readFile(join(process.env.PASEO_HOME!, "fixture-scripts.json"), "utf8").catch(() => "{}")) as Record<string, { item?: Record<string, unknown>; rpc?: string; input?: Record<string, unknown>; permission?: { kind?: string; name: string; title: string; input: Record<string, unknown> }; hold?: boolean; gate?: string }[]>;
+            // asks for a permission and waits for the answer, { hold: true } leaves the turn running, { fail } ends it as
+            // failed with exactly that error text (a provider's usage-limit stop, invariant 494).
+            const scripts = JSON.parse(await readFile(join(process.env.PASEO_HOME!, "fixture-scripts.json"), "utf8").catch(() => "{}")) as Record<string, { item?: Record<string, unknown>; rpc?: string; input?: Record<string, unknown>; permission?: { kind?: string; name: string; title: string; input: Record<string, unknown> }; hold?: boolean; gate?: string; fail?: string }[]>;
             // "agent:<id>" scripts any other prompt to that one agent (a repair batch whose text the screenshots can't know).
             const steps = scripts[text] ?? scripts[`agent:${sessions.get(input.sessionId)!.PASEO_AGENT_ID}`];
             if (steps) {
@@ -79,6 +80,7 @@ export default function contribute(server: PluginServerContext) {
                     await new Promise<void>(resolve => { permissions.set(permissionId, resolve); emit({ type: "session.permission", sessionId: input.sessionId, request: { id: permissionId, kind: (ask.kind ?? "tool") as "tool", name: ask.name, title: ask.title, input: ask.input as never } }); });
                   }
                   if (step.hold) return;
+                  if (step.fail) throw new Error(step.fail);
                   // { gate: name }: marks fixture-gated-<name> and waits for fixture-gate-<name>, so a script can move
                   // the clock while the turn is still open (screenshots: a turn that worked for minutes, not 0 s).
                   if (step.gate) {
