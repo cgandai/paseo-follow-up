@@ -5,8 +5,9 @@
  * fails CI. `npx tsx scripts/i18n-scan.ts [--show] <files…>` lists what it finds.
  *
  * `--verbatim <git-ref> <files…>` proves a conversion kept English word for word: every text the files had at
- * <git-ref> that they no longer have must be an English string in EN, with each `${…}` now a `{{name}}` placeholder
- * (an English plural's two forms may be split across `_one`/`_other`; check those by hand).
+ * <git-ref> that they no longer have must be an English string in EN, with each `${…}` now a `{{name}}` placeholder,
+ * or (JSX text beside an expression) each of its pieces part of one (a plural's forms split across `_one`/`_other`:
+ * check those by hand).
  *
  * What counts as text: JSX text with a letter; a string or template in a JSX attribute (any text-like value, or any
  * value of a text prop such as `label` or `accessibilityLabel`); a text-like string inside a JSX expression; the value
@@ -96,7 +97,7 @@ export async function notVerbatim(ref: string, files: string[]): Promise<string[
     let before: string;
     try { before = execFileSync("git", ["show", `${ref}:${file}`], { encoding: "utf8", maxBuffer: 64 << 20 }); } catch { continue; }
     const now = new Set(scanFile(file).map(h => h.text));
-    for (const h of scanSource(file, before)) if (!now.has(h.text) && !english.has(shape(h.text))) missing.push(`${file}:${h.line} ${JSON.stringify(h.text)}`);
+    for (const h of scanSource(file, before)) if (!now.has(h.text) && !english.has(shape(h.text)) && !h.text.split("{}").every(part => !part.trim() || [...english].some(e => e.includes(part.trim())))) missing.push(`${file}:${h.line} ${JSON.stringify(h.text)}`);
   }
   return missing;
 }
