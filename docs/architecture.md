@@ -182,6 +182,11 @@ and at most `TURN_READ_CAP` entries, and the engine's and the inbox's handlers s
     agent's status reads it here, never from a copy of its own (invariant 276).
   - A dirty directory re-reads at most once a minute; a clean one, every 10 minutes.
   - Before anything that could load an agent, re-read that one agent.
+- `server/plugin-list.ts` (`PluginList`) is the one read of Paseo's plugin list (`plugin.list`): the Progress owner
+  check, Send to Paseo's setup card and Follow-up's own install row share it, joined while in flight and cached for
+  `PLUGIN_LIST_TTL_MS` (5 min); Check again and an install's read-back read fresh. Invariant 501
+  (`idle-daemon-reads-are-shared`): every idle-time daemon read has one owner per kind (this, or `DaemonDirectory`),
+  so the idle worker stays well under `test:scale`'s 2 requests a minute.
 - **Per-tick I/O** (2026-11-12: a live worker read ~49 MB/min, ~38 MB of it two other plugins' files re-read per
   workspace per tick, and opened a daemon WebSocket per workspace per tick, 96/min):
   - `server/shared-file.ts` (`readSharedJson`): Session Guard's `state.json` and Smart Session's `compactions.json` are
