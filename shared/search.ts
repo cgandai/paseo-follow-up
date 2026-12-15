@@ -3,7 +3,7 @@ import { queryTokens, tokenize, tokenMatch, withinOneEdit, type Token } from "./
 import type { HomeGroupId, HomeModel, PaseoWorkspaceLite } from "./home";
 import type { ArchivedListWorkspace, ListWorkspace as Workspace } from "./list";
 import { linkedSearchText, type LinkedSearchItem } from "./linked-display";
-import { refOf, prRef, bareRef } from "./forge";
+import { prRef, bareRef } from "./forge";
 
 /**
  * Home's omnibox search (1.3.0-beta.2). Pure and client-side: the index is built once per model change and every

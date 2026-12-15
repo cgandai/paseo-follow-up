@@ -16,7 +16,6 @@ import { reconcileSubmittedStacks } from "./submissions";
 import { applyDiscovery, interruptionHold, startsWithAutoSend, type DiscoveredWorkspace } from "./discovery";
 import { ACTIVE_SCOPE_MIGRATION, followsByDefault, migrateActiveScope, turnAutoSendOn } from "../shared/settings";
 import { replyRecorded } from "../shared/communication";
-import { DeliveryDeferred, ConversationGone } from "./delivery";
 import type { CheckWatches } from "./check-watches";
 import type { ScheduledTasks } from "./scheduled-tasks";
 import type { MessageQueue, Resolution, Target } from "./message-queue";

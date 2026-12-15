@@ -1,10 +1,9 @@
 import { prState } from "../shared/finished";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import { withGithub } from "./github-usage";
 import { SUMMARIES_PER_HOUR, type UsageTrigger } from "../shared/usage-record";
 import { isGithubOff } from "../shared/github-setup";
 import { guardedProvider } from "../shared/agent-settings";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { JsonFileStore } from "./json-file-store";
 import { liveRun, mcpproxyText, sourceDirectory } from "./source-tools";

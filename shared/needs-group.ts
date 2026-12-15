@@ -46,7 +46,6 @@ export const GROUPS: { [K in Member["kind"]]?: GroupRule<K> } = {
 export const WAITING_KINDS: ReadonlySet<NeedItem["kind"]> = new Set(["person"]);
 export const waitsOnOthers = (i: NeedItem) => WAITING_KINDS.has(i.kind);
 
-export type NeedGroup = Extract<NeedItem, { kind: "group" }>;
 
 /**
  * The developer's Needs you from a workspace's items (after Dismiss): alike items folded into one row where the first
