@@ -13,7 +13,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import ts from "typescript-5";
-import { EN } from "../shared/i18n";
+import { englishText } from "../shared/i18n";
 
 const root = new URL("../", import.meta.url);
 
@@ -33,7 +33,7 @@ const READER_PROPS = /^(accessibilityLabel|accessibilityHint|aria-label)$/;
 const LOADING_SET = /^(Spinner|Skeleton|SkeletonText|SkeletonRows|SettingsSkeleton|StatsSkeleton)$/;
 
 const enText = (key: string): string | undefined => {
-  let at: unknown = EN;
+  let at: unknown = englishText();
   for (const part of key.split(".")) at = at && typeof at === "object" ? (at as Record<string, unknown>)[part] : undefined;
   return typeof at === "string" ? at : undefined;
 };

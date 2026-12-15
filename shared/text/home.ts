@@ -1,7 +1,7 @@
 /** Home: its chrome, the list, search, the brief and Catch up (client/home*.tsx, brief*.tsx, catch-up.tsx). */
 import { texts } from "./define";
 
-export default texts({
+export default texts(() => ({
   home: {
     quota: {
       resets: ["Waiting for provider quota · resets {{time}}", "Home, a row under Waiting on others: the agent's last turn stopped at its provider's usage limit (Claude, Codex). {{time}} is when the limit resets, a clock time, with a weekday when it isn't today."],
@@ -12,4 +12,4 @@ export default texts({
       hintReadme: ["About Smart Session", "Home, a link after the Smart Session line when that plugin isn't installed: opens its page on GitHub."],
     },
   },
-});
+}));
