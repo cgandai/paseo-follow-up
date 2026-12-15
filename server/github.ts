@@ -277,7 +277,7 @@ export class Github {
    * The GitLab module for a write on a GitLab merge request (`glab api …/merge`, `glab mr update`), loaded on demand like its reader
    * (invariant 335): every write funnels through here, so pr-actions never imports GitLab code. Tests replace it.
    */
-  gitlabWriter: () => Promise<Pick<Gitlab, "merge" | "autoMerge" | "retarget" | "requestReviewers" | "removeReviewers" | "approve" | "unapprove" | "readNow" | "bytesNow" | "writeOn">> = () => this.gitlabLoad ??= import("./gitlab").then(m => new m.Gitlab(undefined, this.now, this.budgets));
+  gitlabWriter: () => Promise<Pick<Gitlab, "merge" | "autoMerge" | "retarget" | "requestReviewers" | "removeReviewers" | "approve" | "unapprove" | "retryPipeline" | "readNow" | "bytesNow" | "writeOn">> = () => this.gitlabLoad ??= import("./gitlab").then(m => new m.Gitlab(undefined, this.now, this.budgets));
   /**
    * Merge one PR in a plain-GitHub repository, or a GitLab merge request. `method` null: GitHub's squash default; on
    * GitLab, no strategy flag, so the project's own squash setting applies.
@@ -315,10 +315,13 @@ export class Github {
    * Rerun failed checks on one commit (invariant 476): one read of the commit's latest check runs, then GitHub Actions'
    * rerun-failed-jobs once per failed workflow run and a check-suite rerequest once per other app's failed suite. A
    * commit status (the old statuses API) has no rerun on GitHub, so its names come back for the caller to say so. Every
-   * request is counted under PR actions at the caller's priority (invariant 439): a click stays a click.
+   * request is counted under PR actions at the caller's priority (invariant 439): a click stays a click. On GitLab it is
+   * the head pipeline's retry instead (Gitlab.retryPipeline), counted against the host's own pace.
    */
   async rerunFailed(pr: Pick<Pr, "repo" | "number">, head: string, failedNames: readonly string[] = []): Promise<{ reran: string[]; external: string[]; statuses: string[]; refused: string[] }> {
-    if (forgeOf(pr.repo) === "gitlab") throw new Error("Follow-up can't rerun GitLab pipelines yet.");
+    if (!/^[0-9a-f]{7,64}$/i.test(head)) throw new Error("This PR's latest commit isn't read yet. Refresh first.");
+    // GitLab: one read of the MR, then its head pipeline's retry (Gitlab.retryPipeline), through glab.
+    if (forgeOf(pr.repo) === "gitlab") return (await this.gitlabWriter()).retryPipeline(pr, head, failedNames);
     if (!/^[0-9a-f]{7,64}$/i.test(head)) throw new Error("This PR's latest commit isn't read yet. Refresh first.");
     type Run = { name?: string; status?: string; conclusion?: string | null; details_url?: string | null; app?: { slug?: string } | null; check_suite?: { id?: number } | null };
     const read = await withGithub({ path: "pr-actions" }, () => this.api.rest(pr.repo, `repos/${pr.repo}/commits/${head}/check-runs?filter=latest&per_page=100`)) as { check_runs?: Run[] };
