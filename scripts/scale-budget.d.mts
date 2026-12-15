@@ -38,6 +38,7 @@ export function idleDriftVerdict(readingsMb: readonly number[], opts?: { p50Mb?:
 export function scaleDiagReadings(logText: string): { idleMb: number; peakMb: number | null; cpu: string | null; image: string | null; cpuPct?: number; inPhase?: boolean }[];
 export function runAttempts(run: { run_attempt?: number | string } | null | undefined): number[];
 export function isProbeBranch(branch: string | null | undefined): boolean;
+export function runCountsForReadings(run: { status?: string | null; conclusion?: string | null; head_branch?: string | null } | null | undefined): boolean;
 export function settlesAround(settles: { at: number; beforeMb?: number; afterMb?: number }[] | null | undefined, window: { from: number; to: number } | null | undefined): { s: number; dropMb: number }[];
 export const MIN_READINGS: number;
 export const REALISTIC_IDLE_BUDGET_MB: number;

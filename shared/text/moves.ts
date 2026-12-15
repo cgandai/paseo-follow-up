@@ -1,7 +1,7 @@
 /** The moves on an agent that needs the developer: Read, Read & next, Later and its times, and their ⌘K items. */
 import { texts } from "./define";
 
-export default texts({
+export default texts(() => ({
   moves: {
     signOff: ["Read",
       "Button. Marks the agent's update or flag read and clears it (the developer read it and has nothing to add). Shown on the composer pill, Home's pane and phone dock, Catch up and the row menu."],
@@ -48,4 +48,4 @@ export default texts({
     laterTomorrow: ["Follow-up: Later (tomorrow 09:00)",
       "Command palette (⌘K) item that puts the current agent off until tomorrow 09:00."],
   },
-});
+}));
