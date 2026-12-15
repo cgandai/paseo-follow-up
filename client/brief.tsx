@@ -1,5 +1,5 @@
 import { PrHover, pressLink } from "./pr-link";
-import { useRerun } from "./check-actions";
+import { onlyFailingPr, useRerun } from "./check-actions";
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useChatCardsOn } from "./display-store";
 import { useKept } from "./kept";
@@ -455,8 +455,10 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
   const browser = useQuery({ queryKey: browserKey, queryFn: () => browserRead({}), enabled: !!sheet, staleTime: 0, refetchOnMount: "always" });
   // Rerun failed checks (invariant 473): a card about a tracked PR whose checks fail offers it beside its moves, read
   // from the PR's live state, so it leaves the card the moment the checks pass (nothing is stored on the brief).
+  // A card that names no PR ("1 repair ready") speaks for the workspace's only open PR with failing checks, if one.
   const rerunKey = b.factsPr ?? b.moves.find(m => m.prKey)?.prKey ?? null;
-  const rerun = useRerun(row.workspaceId ?? null, (rerunKey && workspace?.prs.find(p => p.key === rerunKey)) || null);
+  const rerunPr = rerunKey ? workspace?.prs.find(p => p.key === rerunKey) ?? null : onlyFailingPr(workspace?.prs);
+  const rerun = useRerun(row.workspaceId ?? null, rerunPr);
   // Send again on an undelivered answer: the same answerId, so the server resends that answer and never a second one.
   const resend = () => {
     // Only a send in flight blocks it: a resolved card is never "actionable", but its undelivered answer can go again.

@@ -18,6 +18,12 @@ export function rerunFailed(pr: Pick<RerunPr, "snapshot">): string[] {
   return [...pr.snapshot?.failedChecks ?? [], ...pr.snapshot?.otherFailedChecks ?? []];
 }
 
+/** The workspace's only open PR with failing checks, or null: what a card that names no PR offers Rerun for. */
+export function onlyFailingPr<P extends RerunPr>(prs: readonly P[] | undefined): P | null {
+  const failing = (prs ?? []).filter(p => p.snapshot?.state === "OPEN" && rerunFailed(p).length > 0);
+  return failing.length === 1 ? failing[0] : null;
+}
+
 /**
  * Rerun failed checks on a tracked PR (invariant 473, `rerun-failed-checks-is-one-action`): the one client hook every
  * workspace surface draws (the PR sheet and the reader on Home and in the panel, Needs you's card), sending
