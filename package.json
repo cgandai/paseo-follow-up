@@ -59,8 +59,8 @@
   "devDependencies": {
     "@babel/core": "7.29.17",
     "@babel/plugin-transform-block-scoping": "7.29.17",
-    "@getpaseo/client": "0.16.0-beta.1",
-    "@getpaseo/plugin": "0.16.0-beta.1",
+    "@getpaseo/client": "0.21.1",
+    "@getpaseo/plugin": "0.21.1",
     "@tanstack/react-query": "^5.108.2",
     "@types/node": "^24.19.2",
     "@types/react": "~19.2.0",
@@ -71,7 +71,7 @@
     "tsx": "^4.20.0",
     "typescript": "^7.0.2",
     "typescript-5": "npm:typescript@^5.9.3",
-    "zod": "^4.6.7"
+    "zod": "4.4.3"
   },
   "allowScripts": {
     "esbuild": false,
