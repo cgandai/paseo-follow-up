@@ -2668,6 +2668,11 @@ async function seed({ call, home }) {
       if (only.includes("pr-now")) await git("remote", "add", "origin", `https://github.com/example/${name}.git`); await fs.writeFile(join(repos[name], "README.md"), `# example/${name}\n`);
       await git("add", "."); await git("-c", "user.name=Dana", "-c", "user.email=dana@example.com", "commit", "-q", "-m", "init");
     }
+    // --parity-review: "app" has its own icon (an invented mark), so Paseo 0.21's ProjectIcon shows a real one beside
+    // "web"'s lettered square (invariant 480). The folder is fixed and shared, so every other run removes it again.
+    const favicon = join(repos[name], "favicon.svg");
+    if (name === "app" && argv.includes("--parity-review")) await fs.writeFile(favicon, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#2f7d6d"/><path d="M9 22 16 8l7 14z" fill="#f4efe2"/></svg>\n');
+    else await fs.rm(favicon, { force: true });
     // New's projects name their repository (example/<name>), as a real checkout does, so words can name a project by
     // owner/repo (the-words-name-the-project: "app" and "web" alone are too generic to drive the guess).
     if (only.includes("new")) {
@@ -3857,6 +3862,13 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
       await page.getByRole("menuitem", { name: /^Project/ }).first().click();
       await view.getByRole("button", { name: /^Display: grouping Project/ }).first().waitFor({ timeout: 15000 });
     });
+    // Grouped by project, each project head draws Paseo's icon for it (invariant 480): Home, the sidebar view and phones.
+    const projectHead = async page => { await page.getByRole("button", { name: /^app, \d+\. Collapse/ }).first().waitFor({ timeout: 30000 }); };
+    for (const scheme of ["light", "dark"]) {
+      await shoot(`parity-project-icons-home-${scheme}`, DESKTOP, scheme, async page => { await openHome(page); await projectHead(page); });
+      await shoot(`parity-project-icons-sidebar-${scheme}`, SIDEBAR, scheme, async page => { await parityView(page); await projectHead(page); });
+      await shoot(`parity-project-icons-phone-${scheme}`, PHONE, scheme, async page => { await openHome(page); await page.setViewportSize(PHONE); await projectHead(page); });
+    }
     await actPlanned(call, caller, "set_display", { values: { home_view: { grouping: "status" } } });
     await shoot("parity-phone-dark", PHONE, "dark", async page => {
       await openHome(page);
@@ -14295,6 +14307,8 @@ function prsHandle({ path, body }) {
  * because the host differs. The merge requests the developer ("kai.d") is on, every string invented.
  */
 const PRS_GL = arg("--prs-gitlab", "mixed");
+/** --gl-rerun (with --only prs-gitlab --prs-gitlab only): Rerun failed checks on a tracked GitLab MR, !57 (invariant 476). */
+const GL_RERUN = argv.includes("--gl-rerun");
 // !61's description carries one of the project's uploads (invariant 411): the fake glab serves this PNG for it (written
 // on the first shot, from PRS_IMAGE_SVG), answers the boxed PNG's upload, and logs every body glab sends to GL_LOG.
 const GL_SECRET = "0f1e2d3c4b5a69788796a5b4c3d2e1f0";
@@ -14322,7 +14336,9 @@ function prsGlFixture() {
     [`${host} projects/platform%2Fweb%2Fapp`]: { id: 4242, default_branch: "main", path_with_namespace: "platform/web/app", permissions: { project_access: { access_level: 40 }, group_access: null } },
     [`${host} user`]: { username: u, name: "Kai Doe" },
     [`${host} ${open}&author_username=${u}&per_page=100`]: authored,
-    [`${host} ${open}&reviewer_username=${u}&per_page=100`]: [mr(61, { title: "Retry webhook deliveries on 5xx", branch: "feat/webhook-retry", reviewers: [u], body: GL_BODY_61 })],
+    [`${host} ${open}&reviewer_username=${u}&per_page=100`]: [mr(61, { title: "Retry webhook deliveries on 5xx", branch: "feat/webhook-retry", reviewers: [u], body: GL_BODY_61 }),
+      // --gl-rerun: !57, tracked in "Payload signatures", at the head its workspace read (its unit job failed).
+      ...GL_RERUN ? [{ ...mr(57, { title: "Sign webhook payloads", branch: "feat/webhook-sign", reviewers: [u], status: "ci_must_pass" }), sha: "57b2d11" }] : []],
     [`${host} ${open}&assignee_username=${u}&per_page=100`]: [authored[0]],
     [`${host} merge_requests?scope=all&state=merged&author_username=${u}&updated_after=${day}&per_page=100`]: [mr(60, { mine: true, state: "merged", title: "Log export failures with the job id", branch: "fix/export-log", status: "mergeable" })],
     [`${host} ${open}&approved_by_usernames%5B%5D=${u}&per_page=100`]: [],
@@ -14337,7 +14353,47 @@ function prsGlFixture() {
     [`${host} version`]: { version: "19.6.2-ee" },
   };
 }
+/**
+ * --gl-rerun: Rerun failed checks on a tracked GitLab MR (invariant 476). !57's unit job failed; the Pull requests page
+ * takes its failed jobs from the workspace's read (GitLab's list carries no pipeline) and shows Rerun on its pane, and
+ * the workspace sheet shows it beside the failed checks. 1440 light and phone dark. Records Rerun's box for the red box.
+ */
+async function glRerunShots({ shoot, call }) {
+  const results = [];
+  const KEY = `${GL_REPO}#57`, TITLE = "Sign webhook payloads";
+  const url = params => `${ORIGIN.replace(/\/$/, "")}/h/${SERVER_ID}/plugin/follow-up/surface/prs?${new URLSearchParams({ ...Object.fromEntries(Object.entries(params).map(([k, v]) => [`param.${k}`, v])), "param.n": String(Date.now()) })}`;
+  const visible = l => l.filter({ visible: true }).first();
+  const overflow = page => page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+  const rerunBox = async page => { const b = page.getByRole("button", { name: /Rerun failed checks/ }).filter({ visible: true }); return (await b.count()) ? await b.first().boundingBox() : null; };
+  for (const [size, vp, theme] of [["1440", { width: 1440, height: 900 }, "light"], ["390", PHONE, "dark"]]) {
+    await shoot(`gl-rerun-page-${size}-${theme}`, vp, theme, async page => {
+      await page.setViewportSize(vp); await openHome(page);
+      // The page's read lands !57's failed jobs once the engine has read the workspace's MR: retry a few times.
+      let box = null;
+      for (let i = 0; i < 12 && !box; i++) {
+        await page.goto(url(size === "390" ? { item: KEY } : {}));
+        await visible(page.getByText(TITLE)).waitFor({ timeout: 60_000 });
+        if (size !== "390") await visible(page.getByRole("button", { name: new RegExp(TITLE) })).click().catch(() => {});
+        await page.waitForTimeout(1500);
+        box = await rerunBox(page);
+        if (!box) { await call("follow.pr-inbox", { fresh: true, wait: true }).catch(() => {}); await page.waitForTimeout(2500); }
+      }
+      results.push({ shot: `gl-rerun-page-${size}-${theme}`, box, ok: !!box && !(await overflow(page)) });
+    });
+    await shoot(`gl-rerun-sheet-${size}-${theme}`, vp, theme, async page => {
+      await openHome(page); await page.setViewportSize(vp); await openHomeRow(page, "Payload signatures");
+      await visible(page.getByRole("button", { name: /^(?:Pull|Merge) request !?57: / })).click({ timeout: 90_000 });
+      await visible(page.getByText("Open on GitLab")).waitFor({ timeout: 60_000 }); await page.waitForTimeout(800);
+      const box = await rerunBox(page);
+      results.push({ shot: `gl-rerun-sheet-${size}-${theme}`, box, ok: !!box && !(await overflow(page)) });
+    });
+  }
+  await fs.writeFile(join(out, "gl-rerun.json"), JSON.stringify(results, null, 2));
+  if (results.some(r => !r.ok)) console.error(`screenshots: gl-rerun: ${JSON.stringify(results.filter(r => !r.ok))}`);
+}
+
 async function prsGitlabShots({ shoot, call }) {
+  if (GL_RERUN) return glRerunShots({ shoot, call });
   const results = [];
   const tag = PRS_GL === "only" ? "only" : "mixed";
   const url = (params = {}) => `${ORIGIN.replace(/\/$/, "")}/h/${SERVER_ID}/plugin/follow-up/surface/prs?${new URLSearchParams({ ...Object.fromEntries(Object.entries(params).map(([k, v]) => [`param.${k}`, v])), "param.n": String(Date.now()) })}`;

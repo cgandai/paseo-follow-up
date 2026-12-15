@@ -1639,6 +1639,13 @@ export default function contribute(server: PluginServerContext) {
       const failed = p?.snapshot?.state === "OPEN" ? (p.snapshot.otherFailedChecks ?? []).slice(0, 50) : [];
       return failed.length ? { failed, added: (p!.repairChecks ?? []).filter(c => failed.includes(c)) } : null;
     },
+    // A tracked PR's failed checks from its workspace's stored read: a GitLab row's only source of them (invariant 476).
+    trackedChecks: async (workspaceId, key) => {
+      const p = (await store.snapshot()).workspaces.find(x => x.id === workspaceId)?.prs.find(x => x.key === key);
+      const s = p?.snapshot;
+      if (!s || s.state !== "OPEN" || !s.head) return null;
+      return { head: s.head, failed: [...s.failedChecks ?? [], ...s.otherFailedChecks ?? []].slice(0, 50) };
+    },
     // Rerun failed checks (invariant 476): the page's row, pane, batch bar and pr_batch reach the same action.
     rerunChecks: t => actions.rerunChecks(t),
     sendFix: async workspaceId => {
