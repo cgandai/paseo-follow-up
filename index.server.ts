@@ -155,7 +155,8 @@ import { hostAtLeast, hostFeature, ROW_BADGES_SINCE, type ServerInfo } from "./s
 import { WorkspaceStatePublisher } from "./server/workspace-state";
 import { workspaceStates as statesOf, WORKSPACE_STATE_KEY } from "./shared/workspace-state";
 import { CHANGED_INSTRUCTIONS_HEADER, CODEX_PROMPT_MIN, atLeast, changedInstructions, codexVersion, promptRecordPath, withSystemPrompt, type BridgeTexts, type PromptDeps, type PromptRecord } from "./server/session-prompt";
-import { baseProvider, isAcp, providerKinds, setProviderKinds } from "./shared/provider-support";
+import { baseProvider, isAcp, providerKinds, providerNotes, setProviderKinds } from "./shared/provider-support";
+import { SessionCapabilities, withoutCapabilities } from "./server/session-capabilities";
 import { ReportWorkspaces, reportPlace } from "./server/report-send";
 type ServerInfoClient = { getLastServerInfoMessage?: () => ServerInfo };
 import { inboxAnswer } from "./server/etag";
@@ -1937,14 +1938,19 @@ export default function contribute(server: PluginServerContext) {
   // Reading a role never waits on Paseo (an-ack-never-waits-on-the-disk's rule for RPCs: overseer-status, Compass): with
   // no catalog yet it starts one read in the background (cached ten minutes) and keeps the default meanwhile. Never polled.
   agentSettings.catalog = async () => { const last = providerCatalog.peek(); if (!last && api) void providerCatalog.read().catch(() => undefined); return last; };
+  // What the last session on each provider said it takes (Paseo 0.21+), for Settings → Agents and agent_settings.
+  const seenCapabilities = new SessionCapabilities(join(directory, "provider-capabilities.json"));
   const agentSettingsView = async (catalog: boolean, fresh = false): Promise<AgentSettingsView> => {
     // The catalog first, so the roles show what runs (a default on a provider Paseo lacks moves: runnableRole).
     const cat = catalog ? await providerCatalog.read(fresh) : null;
     const [{ invalid }, roles] = await Promise.all([agentSettings.load(), agentSettings.all()]);
-    // Which providers are ACP comes from Paseo's config (a generic ACP agent has the developer's own id): Settings' line.
+    // Which providers read Follow-up's instructions from a tool: what their last session said (Paseo 0.21+), else
+    // Paseo's config (a generic ACP agent has the developer's own id). And what their Paseo tool policy blocks.
     const config = cat ? await paseoConfig() as Parameters<typeof isAcp>[1] : null;
-    const shown = cat ? { ...cat, providers: cat.providers.map(p => ({ ...p, acp: isAcp(p.id, config), base: baseProvider(p.id) })) } : null;
-    return { roles: Object.values(roles).map(r => ({ ...r, summary: roleSummary(r, labelsFor(r, cat)) })), invalid, catalog: shown, wait: await currentWait(), outsideRuns: await outsideRuns.status() };
+    const shown = cat ? { ...cat, providers: cat.providers.map(p => ({ ...p, ...seenCapabilities.row(p.id, config), base: baseProvider(p.id) })) } : null;
+    // The same lines Settings draws under the rows, for the agent_settings tool (agent parity).
+    const notes = shown ? providerNotes(shown.providers, roles.about.provider) : undefined;
+    return { notes, roles: Object.values(roles).map(r => ({ ...r, summary: roleSummary(r, labelsFor(r, cat)) })), invalid, catalog: shown, wait: await currentWait(), outsideRuns: await outsideRuns.status() };
   };
   // What's new and Settings → General. Follow-up's own install comes from Paseo's plugin list, read once per worker.
   const versions = new VersionsStore(directory);
@@ -3229,6 +3235,7 @@ export default function contribute(server: PluginServerContext) {
   handle(rpc.onboardingChecksRpc, async ({ fresh }, { paseo }) => { await requireReady(); seen(paseo); return readiness.run(!!fresh); });
 
   type SessionOpen = (input: { request: PluginSessionOpenRequest }, context: PluginHookContext) => Promise<PluginSessionOpenRequest | void>;
+
   // Paseo 0.16 background agents (another plugin's helpers) get no root treatment: no tools, no Wait, no needs_you or
   // Stop-hook nudge. The flag is only in the agent snapshot, so session open reads it once per agent.
   let saveBackground: () => Promise<void> = async () => {};
@@ -3275,7 +3282,11 @@ export default function contribute(server: PluginServerContext) {
     const request = (await handler(input, context)) ?? input.request;
     // The job register's Wait jobs row: each session Wait sets up, and why one failed.
     const opened = await wait.open(request, { background }).then(r => { jobRuns().ok("waits"); return r; }, error => { jobRuns().fail("waits", error); throw error; });
-    return withSystemPrompt(opened, promptDeps, { background });
+    // The tools Follow-up attached to this session (its own and Wait's), for what Paseo 0.21's tool policy blocks.
+    const before = new Set((input.request.tools ?? []).map(t => t.name));
+    const ours = (opened.tools ?? []).map(t => t.name).filter(name => !before.has(name));
+    if (!background && opened.purpose === "interactive") seenCapabilities.record(opened.provider, input.request, ours);
+    return withoutCapabilities(await withSystemPrompt({ ...opened, capabilities: input.request.capabilities }, promptDeps, { background, ours }));
   };
   /** When each agent's current turn started, for the usage record's Follow-up-started turns (removed at its end). */
   const turnStarts = new Map<string, number>();

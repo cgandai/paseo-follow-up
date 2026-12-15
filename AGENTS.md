@@ -106,7 +106,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | PR statistics (records, store, sync, the GitHub budget gate, metrics, settings, tools and the page) | `shared/pr-stats-records.ts`, `shared/pr-stats.ts`, `shared/pr-stats-settings.ts`, `shared/pr-stats-page.ts`, `shared/workweek.ts`, `server/pr-stats.ts`, `client/pr-stats-settings.tsx`, `client/pr-stats.tsx`, `server/pr-stats-gate.ts`, `server/pr-stats-store.ts`, `server/pr-stats-sync.ts` | [pr-stats](docs/pr-stats.md) |
 | Outside runs: another plugin's run (Progress first) read-only, its asks and stuck items, answers to it, the run line and bookkeeping turns; the pill rule, the notice and Settings words | `shared/outside-run.ts`, `shared/progress-run.mjs`, `server/outside-runs/index.ts`, `server/outside-runs/progress.ts`, `server/outside-runs/turn-print.ts`, `server/outside-answers.ts`, `scripts/scale-progress.mjs` | [outside-runs](docs/outside-runs.md), [progress](docs/progress.md) (the developer's page) |
 | Agent tools and agent parity; agent requests to install or start outside code (Approve/Decline in Needs you) | `server/mcp.mjs`, `server/rpc-bridge.ts`, `server/approvals.ts`, `shared/approvals.ts`, `server/native-tools.ts`, `server/session-mcp.ts`, `server/agent-mcp.ts`, `server/mcp-registrations.ts`, `server/scopes.ts`, `server/agent-actions.ts`, `server/agent-parity.ts`, `shared/plan-change.ts`, `shared/actor.ts`, `shared/chat.ts` | [rpcs-and-tools](docs/rpcs-and-tools.md) |
-| Provider hooks, static text in the system prompt, what each provider gets, turn-end checks without a hook, another plugin's ask; what Follow-up says to agents and the one turn-end decision; whether Codex runs the hooks | `server/agent-hooks.ts`, `server/codex-hooks.ts`, `server/agent-hook.mjs`, `server/session-prompt.ts`, `shared/provider-support.ts`, `server/turn-end.ts`, `shared/ask-shape.ts`, `shared/agent-text.mjs`, `shared/turn-checks.mjs`, `scripts/inline.mjs` | [hooks](docs/hooks.md) |
+| Provider hooks, static text in the system prompt, what each provider gets, turn-end checks without a hook, another plugin's ask; what Follow-up says to agents and the one turn-end decision; whether Codex runs the hooks | `server/agent-hooks.ts`, `server/codex-hooks.ts`, `server/agent-hook.mjs`, `server/session-prompt.ts`, `shared/provider-support.ts`, `server/session-capabilities.ts`, `server/turn-end.ts`, `shared/ask-shape.ts`, `shared/agent-text.mjs`, `shared/turn-checks.mjs`, `scripts/inline.mjs` | [hooks](docs/hooks.md) |
 | Wait for checks (one message when a PR's checks finish; the polling nudge) | `shared/check-watch.ts`, `server/check-watches.ts`, `server/wait-for-checks.ts` | [wait-for-checks](docs/wait-for-checks.md) |
 | Wait for background jobs | `server/wait.ts`, `server/host-features.ts`, `server/wait-jobs.ts`, `server/wait-runner.sh`, `shared/wait.ts` | [wait](docs/wait.md) |
 | Feature switches: one switch per big feature (the registry, the worker's gates, the screens' hooks and the header switch) | `shared/features.mjs`, `shared/features.d.mts`, `server/features.ts`, `client/features.tsx` | [settings](docs/settings.md#feature-switches) |
@@ -1702,7 +1702,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    without Follow-up's hook gets all of the hook's SessionStart text in its system prompt on Paseo 0.17 (`hooklessParts`,
    `workspaceInstructions`); an ACP agent, which Paseo gives no plugin system prompt, gets the same text as the
    `follow_session_instructions` tool it is told to read first (`instructionsTool`), and nothing claims a system prompt
-   it never received. ACP is decided from Paseo's config (`isAcp`, the `extends` chain), never from a list of ids alone.
+   it never received. ACP is decided from Paseo's config (`isAcp`, the `extends` chain), never from a list of ids alone;
+   on Paseo 0.21+ the session's own capabilities decide instead (invariant 484).
    The Stop hook's checks (sync, `needs_you`, due tasks) run from Paseo's turn-end event for every provider without the
    hook (`server/turn-end.ts`): one queued message, only when something is due, never for the turn that message
    started (told from its prompt, so it holds across a worker restart), only to the agent whose turn just ended; the
@@ -5462,7 +5463,6 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    easily know what sources the daily brief is generated from, and also ... what sources are currently live for the
    assistant itself", and "seeing the evidence of the stuff displayed in the morning brief, and having an easy way to
    get to them was really nice too". Guarded by `tests/brief-sources-shown.test.ts` and `tests/native-render.test.ts`.
-
 473. **UI text is never written into the code** (`ui-text-comes-from-keys`). Every word Follow-up's UI shows comes
    from a key in `shared/text/<area>.ts` (one file per area, each key `[English, note]`, all registered in `AREAS` in
    `shared/i18n.ts`) through `useText()`, a `t` parameter or `textNow()`, so a translation can reach it (invariant
@@ -5471,7 +5471,6 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    stays at none, no file gains any, and the count only goes down. 2026-12-15, the developer: step 3 of issue #461,
    every UI string behind a key and the English file posted for translators. Guarded by `tests/i18n-guard.test.ts`
    and `tests/i18n.test.ts` ([docs/translations.md](docs/translations.md#converting-text-and-the-guard)).
-
 474. **The idle reading waits out a settle** (`idle-reading-waits-out-a-settle`). A HeapSettler settle drops RSS
    37-67 MB and RSS climbs back over ~150 s, so a window a settle cuts into or follows closely reads low and noisy
    (2026-12-15, 147 CI readings: settle inside the window median 221 SD 10.8; last settle 0-150 s before 236 SD 7.2;
@@ -5505,6 +5504,23 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    Settings' host line says what runs there. No Move (Q287 = A). 2026-12-14, the developer: a teammate with Follow-up
    on a laptop and a VM had an Assistant, a brief, Compass reads and PR statistics on each. Guarded by
    `tests/one-assistant-on-one-host.test.ts` and `scripts/check-multi-host.mjs --assistant`.
+
+484. **Paseo says what a session takes** (`paseo-says-what-a-session-takes`). On Paseo 0.21+ each session's own
+   `agent.open.before` capabilities (`openCapabilities`, `shared/provider-support.ts`) decide how Follow-up's
+   instructions reach it: `appendSystemPrompt` true puts them in the system prompt (no `hostSupports` question; a
+   Codex older than 0.121 is still asked), false puts them in `follow_session_instructions`, and with no plugin tools
+   (`tools` false) or that tool in `disabledTools` the first turn-end message carries them. `ACP_PROVIDERS`, Paseo's
+   config (`isAcp`) and the host check are only the fallback for a host that sends none. **A tool policy that blocks
+   Follow-up is said plainly** (`a-blocked-tool-is-said-plainly`): Follow-up's own tools on that session (the ones it
+   attached, never another plugin's) that the developer's Paseo tool policy blocks are named to the agent in its
+   system prompt, or in the instructions tool where there is none (`blockedToolsInstruction`), so it tells the
+   developer instead of calling a tool it doesn't have; and to the developer in Settings → Agents' notes under the rows
+   (`blockedToolsNote`, from what the last session on each provider said: `SessionCapabilities`,
+   `provider-capabilities.json`), which the `agent_settings` tool returns as `notes` (agent parity). **Capabilities
+   never leave changed**: a session-open result carries no `capabilities` (`withoutCapabilities`), since Paseo fails
+   the hook on a changed one. 2026-12-15 (the Paseo 0.21 review, items 3 and 8): the ACP list was a guess per id, and
+   a provider's tool policy (#12531) could silently hide `needs_you` from an agent told to call it. Guarded by
+   `tests/open-capabilities.test.ts` (each 0.21 path, and the older host's fallback).
 
 ## Bugs
 
