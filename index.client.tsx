@@ -1,4 +1,5 @@
 import { textNow } from "./client/i18n";
+import { afterFirstPaint } from "./shared/first-paint";
 import { setOpenActivity } from "./client/activity-link";
 import { featureOnNow, followFeature } from "./client/features";
 import { LEGACY_SETTINGS_SCREEN } from "./shared/legacy";
@@ -125,7 +126,8 @@ export default function contribute(host: PluginClientContext) {
     client.rpc(clientTimeZoneRpc, { timeZone }).then(r => { if (!r.ok) throw new Error("rejected"); })
       .catch(() => { if (attempt < 4) setTimeout(() => reportTimeZone(attempt + 1), [5_000, 30_000, 120_000, 600_000][attempt]); });
   };
-  reportTimeZone();
+  // Not in the first frame's task (a-phone-open-paints-first): the report reads nothing the first frame draws.
+  const offTimeZone = afterFirstPaint(() => reportTimeZone());
   // A part of the workspace view a boundary left out is reported to the daemon (invariant 266, server/client-drops.ts).
   setDropSender(drop => client.rpc(clientDropRpc, drop));
   const openOverview = () => client.openScreen({ screenId: OVERVIEW });
@@ -389,7 +391,7 @@ export default function contribute(host: PluginClientContext) {
 
   return async () => {
     // First, while every store still holds its values (invariant 213): the next client draws them on its first frame.
-    keepLastKnown(); offPageHide(); offHidden(); endLastKnown(); endPresence();
+    keepLastKnown(); offPageHide(); offHidden(); offTimeZone(); endLastKnown(); endPresence();
     setReportFallback(null); setReportError(null); setNewFallback(null);
     stopped = true;
     offActivity(); visibility.dispose(); removeDisplay(); removeCatchUpRow(); offSettle(); store.stop(); inbox.stop();
