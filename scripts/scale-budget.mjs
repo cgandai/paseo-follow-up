@@ -209,7 +209,7 @@ export const SETTLE_DROP_SAMPLES = 6;
 /** In phase: no settle (`s`, seconds from the window's start) from SETTLE_CLEAR_MS before it to its end; null unknown. */
 export function idleInPhase(settles, windowS) {
   if (!Array.isArray(settles)) return null;
-  return !settles.some(x => Number.isFinite(x?.s) && x.s >= -SETTLE_CLEAR_MS / 1000 && x.s <= windowS);
+  return !settles.some(x => Number.isFinite(x?.s) && x.s > -SETTLE_CLEAR_MS / 1000 && x.s <= windowS);
 }
 /** Where the idle window starts: SETTLE_CLEAR_MS after the latest settle, never before `startMs`. */
 export function phasedWindowStart(startMs, settleAts) {
