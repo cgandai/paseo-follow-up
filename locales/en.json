@@ -21,6 +21,15 @@
       "countInWorkspaceDesktop": "· {{todos}} in this workspace",
       "nothing": "Nothing needs you here right now.",
       "readFailed": "Couldn't read Follow-up: {{error}}"
+    },
+    "usageHosts": {
+      "every": "Every host: {{parts}}",
+      "part": "{{host}} {{tokens}}",
+      "offline": "{{host}} is offline, so its use isn't counted.",
+      "unread": "Couldn't read {{host}}'s use, so it isn't counted.",
+      "unseen": "{{host}} isn't counted: open Follow-up activity in the app to read it.",
+      "onHost": "on {{host}}",
+      "thisHost": "{{title}} · {{host}}"
     }
   },
   "cards": {},

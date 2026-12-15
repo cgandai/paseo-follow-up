@@ -400,7 +400,7 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   if (params.view === "activity" || params.view === "usage" || params.view === "log") return <View style={{ flex: 1 }}>
     <ActivityPage key={params.n ?? "activity"} theme={theme} compact={compact} period={params.period ?? (params.view === "log" ? "today" : undefined)}
       section={params.section ?? (params.view === "usage" ? "ai" : params.view === "log" ? "did" : undefined)}
-      deps={{ onHome: deps.openHome, openSettings: deps.openSettings, log: (since, small) => useActivityLog(deps.sources, since, theme, small, key => { setSelected(key); deps.openHome(); }, deps.openHome) }} />
+      deps={{ onHome: deps.openHome, openSettings: deps.openSettings, fleet: deps.fleet ?? null, log: (since, small) => useActivityLog(deps.sources, since, theme, small, key => { setSelected(key); deps.openHome(); }, deps.openHome) }} />
     {updateSheets}
   </View>;
   if (params.view === "queue") return <View style={{ flex: 1 }}>

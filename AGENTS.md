@@ -116,7 +116,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Translations: Follow-up's own Language setting, the one text layer (one file of text per area), the translators' export, the hardcoded-text guard | `shared/i18n.ts`, `shared/text/`, `client/i18n.tsx`, `scripts/i18n-export.ts`, `scripts/i18n-scan.ts`, `locales/` | [translations](docs/translations.md) |
 | Self-update (check, install, watchdog, rollback), 2.0's move from 1.x | `server/plugin-move.ts`, `server/data-move.ts`, `shared/plugin-move.ts`, `shared/legacy.ts`, `server/updater.ts`, `server/update-registry.ts`, `server/update-provenance.ts`, `server/update-watchdog.mjs`, `server/updates.ts`, `shared/updates.ts`, `shared/update-policy.ts`, `client/updates.tsx` | [updates](docs/updates.md) |
 | Resource governor, never waking agents, worker memory, usage meters; the usage record and Follow-up's own model budget (invariant 203) | `server/governor.ts`, `server/memory.ts`, `server/agent-load.ts`, `server/usage.ts`, `shared/agent-load.ts`, `shared/resources.ts`, `shared/usage.ts`, `shared/usage-record.ts`, `server/usage-record.ts`, `server/turn-usage.ts` | [resources](docs/resources.md) |
-| Follow-up's usage page: its own model use by feature, the one cheaper setting per heavy line, Home's meter link, `usage_stats` | `shared/usage-stats.ts`, `client/usage-stats.tsx` | [usage](docs/usage.md) |
+| Follow-up's usage page: its own model use by feature, the one cheaper setting per heavy line, Home's meter link, `usage_stats`; summed over every host (invariant 508) | `shared/usage-stats.ts`, `shared/usage-fleet.ts`, `client/usage-stats.tsx` | [usage](docs/usage.md) |
 | Follow-up activity: the page that absorbs the usage page and the log (headline, Right now, jobs, what it did, what it cost), the job register, Home's Activity button and the links into it, `activity` and `retry_job` | `shared/activity-page.ts`, `server/job-runs.ts`, `client/activity.tsx`, `client/activity-link.tsx` | [usage](docs/usage.md#activity) |
 | The workspace view (Home's pane, side panel, tab), its agent card and section hints; the reply box's `/` list; the new view (index and reader, beta) | `client/view-r.tsx`, `client/view-r-header.tsx`, `shared/view-r.ts`, `shared/overview-board.ts`, `shared/overview-waits.ts`, `client/send-hold.ts`, `shared/question-layout.ts`, `client/option-list.tsx`, `shared/option-rows.ts`, `client/panel.tsx`, `client/card-boundary.tsx`, `client/agent-card.tsx`, `client/agent-live.tsx`, `client/reply-box.tsx`, `client/hint.tsx`, `client/tab-showing.ts`, `shared/tab-showing.ts`, `shared/workspace-layout.ts`, `client/large.tsx`, `client/slash-commands.tsx`, `client/float-over.ts`, `shared/agent-commands.ts`, `server/agent-commands.ts` | [client](docs/client.md#the-workspace-view) |
 | The Chat section's body (steady height, read-back, Show more) and the reply box's draft (shared with the agent's composer) and growing height | `shared/turn-clamp.ts`, `client/composers.ts`, `shared/composer-text.ts`, `client/draft-text.ts`, `client/reply-draft.ts`, `shared/reply-draft.ts`, `client/grow.ts`, `shared/grow.ts` | [client](docs/client.md#chat-section), [client](docs/client.md#the-reply-draft) |
@@ -5594,6 +5594,17 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    an unknown host is refused. With one host nothing changes. 2026-12-14, the developer: "I want an option to choose
    host in the dispatch screen (when multiple hosts)"; Q287 = A. Guarded by `tests/dispatch-starts-on-the-chosen-host.test.ts`
    and `scripts/check-multi-host.mjs --dispatch`.
+508. **The usage page sums every host** (`the-usage-page-sums-every-host`). With Follow-up on two hosts or more,
+   Follow-up activity's AI part (headline, tile, What it did, When, every line) counts every host's model use: the
+   page reads each host's own use through its own copy (`follow.usage-stats` `scope: "host"`) and the mounted copy's
+   Activity read merges them (`hosts`, `mergeUsageStats`, `shared/usage-fleet.ts`). Recording and budget guards stay
+   per host (invariant 203); the period, bars, meter and switches are the mounted host's; the 5-hour share counts only
+   the hosts on its meter account. A host that isn't counted (offline, unread, not seen lately) is named with why,
+   never summed as zero; a line's split by host is in its hover, Auto-send's workspaces name their host and write to
+   it, and GitHub and Machine name the one host they're about. Agents' `usage_stats` and `activity` sum the other hosts
+   as the page last handed them over (`follow.usage-seen`, fresh for `USAGE_SEEN_MS`); workers never call each other.
+   One host: unchanged. 2026-12-15, Q287 = A ("usage summed across hosts"). Guarded by `tests/usage-fleet.test.ts`
+   (the summed page equals one page over both hosts' records, every period) and `scripts/check-multi-host.mjs --usage`.
 
 ## Bugs
 

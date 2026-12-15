@@ -27,6 +27,10 @@
 //   shows the Hosts card with B behind and Update; then B waiting for its agents; then B stopped (its version when last
 //   seen); then what updates_status tells an agent on A; then the card at 1440, 2560 and the phone, light and dark
 //   (10r-<size>-<scheme>). Nothing is installed.
+// --usage: the-usage-page-sums-every-host (invariant 508). Each host's usage record is seeded with invented calls; Follow-up
+//   activity on host A at AI sums both (the "Every host" line, each line's split), host B's agent read (usage_stats)
+//   sums them once the page handed them over, and with B stopped the page names it as not counted. Renders at 1440,
+//   2560 and phone, light and dark.
 // --dispatch: dispatch-starts-on-the-chosen-host (invariant 505). Dispatch on Home (host A) with its Host row; pick
 //   host-b; Start a task from words, read back from B's dispatch records (and none on A); dispatch's dry run on A
 //   with host "host-b"; then the dialog at 1440, 2560 and the phone, light and dark (11r-<size>-<scheme>).
@@ -510,7 +514,38 @@ try {
     await page.setViewportSize(VIEWPORT); await page.emulateMedia({ colorScheme: "light" });
   };
 
-  if (argv.includes("--hosts-card")) {
+  // 12. the-usage-page-sums-every-host (invariant 508): invented calls in each host's usage record, summed on the page.
+  const usageSteps = async () => {
+    const now = Date.now();
+    const rec = (o) => JSON.stringify({ v: 1, at: new Date(now - o.min * 60_000).toISOString(), kind: o.kind ?? "job", name: o.name, trigger: o.trigger ?? "background", provider: "claude",
+      model: o.model ?? "claude-haiku-4-5", workspaceId: o.ws ?? null, ok: true, reason: null, inputTokens: o.tokens, cachedInputTokens: 0, outputTokens: Math.round(o.tokens / 10), costUsd: o.cost ?? o.tokens / 1e6, durationMs: 1200 });
+    const seed = {
+      a: [{ name: "about", min: 20, tokens: 30_000 }, { name: "about", min: 70, tokens: 26_000 }, { name: "rank", min: 50, tokens: 90_000 },
+        { name: "auto-send", kind: "agent-turn", ws: hosts.a.workspaces[0]?.workspaceId, min: 15, tokens: 420_000, model: "claude-sonnet-4-5", cost: 1.4 }],
+      b: [{ name: "auto-send", kind: "agent-turn", ws: hosts.b.workspaces[0]?.workspaceId, min: 35, tokens: 610_000, model: "claude-sonnet-4-5", cost: 2.1 },
+        { name: "compass-extract", min: 80, tokens: 120_000, model: "claude-sonnet-4-5" }, { name: "about", min: 40, tokens: 18_000 }],
+    };
+    for (const name of ["a", "b"]) await fs.writeFile(join(hosts[name].home, "plugin-data", "follow-up", "usage.jsonl"), seed[name].map(rec).join("\n") + "\n");
+    const openUsage = async () => { await page.goto(`${homeUrl(ORIGIN, hosts.a.serverId)}?param.view=activity&param.section=ai&param.period=today&param.n=${Date.now()}`); await closeSheets(); await settle(8000); };
+    const aiText = async () => (await page.getByTestId("activity-ai").filter({ visible: true }).first().innerText({ timeout: 10_000 }).catch(() => "")).replace(/\s+/g, " ").slice(0, 600);
+    const hostsLine = async () => (await page.getByTestId("usage-hosts").filter({ visible: true }).first().innerText({ timeout: 5000 }).catch(() => null));
+    const agentRead = async h => { const r = await call(h, "follow.agent-act", { agentId: h.workspaces[0].agentId, tool: "usage_stats", args: { period: "today" } }).catch(e => ({ error: String(e.message) }));
+      const s = r?.result ?? r?.output ?? r; return { tokens: s?.tokens ?? null, calls: s?.calls ?? null, hosts: s?.hosts?.map(x => ({ label: x.label, counted: x.counted, reason: x.reason, tokens: x.tokens })) ?? null, error: s?.error ?? null }; };
+    await step("12a-usage-every-host", "Follow-up activity on host A at AI: every host summed", async () => { await openUsage(); return { hostsLine: await hostsLine(), ai: await aiText() }; });
+    await step("12b-agent-read-b", "usage_stats on host B after the page handed the numbers over", async () => ({ b: await agentRead(hosts.b), a: await agentRead(hosts.a) }));
+    for (const [size, viewport] of [["1440", { width: 1440, height: 1000 }], ["2560", { width: 2560, height: 1440 }], ["phone", { width: 390, height: 844 }]]) for (const scheme of ["light", "dark"]) {
+      await page.setViewportSize(viewport); await page.emulateMedia({ colorScheme: scheme });
+      await step(`12r-${size}-${scheme}`, `Follow-up activity's AI over both hosts at ${size}, ${scheme}`, async () => { await openUsage(); return { hostsLine: await hostsLine() }; });
+    }
+    await page.setViewportSize(VIEWPORT); await page.emulateMedia({ colorScheme: "light" });
+    await stopDaemon(hosts.b);
+    await step("12c-usage-b-stopped", "Follow-up activity on host A with host B stopped: B named, not counted", async () => { await openUsage(); return { hostsLine: await hostsLine(), ai: await aiText() }; });
+  };
+
+  if (argv.includes("--usage")) {
+    if (mode !== "both") throw new Error("--usage needs --follow-up both");
+    await usageSteps();
+  } else if (argv.includes("--hosts-card")) {
     if (mode !== "both") throw new Error("--hosts-card needs --follow-up both");
     await hostsCardSteps();
   } else if (argv.includes("--dispatch")) {

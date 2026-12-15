@@ -49,6 +49,7 @@ import { reviewModeSchema } from "./pr-workflow";
 import { prWorkflowViewSchema, setPrWorkflowInputSchema } from "./workflows";
 import { setUpdatesInputSchema, updatesViewSchema } from "./updates";
 import { hostsSeenSchema } from "./hosts-seen";
+import { usageHostsSchema, usageSeenSchema } from "./usage-fleet";
 import { releaseNotesViewSchema } from "./changelog";
 import { SCALE } from "./scale";
 import { IMAGE_TYPES, imageSupportSchema, imageTargetSchema, imageUploadsSchema } from "./images";
@@ -215,10 +216,17 @@ export const renameStatusRpc = defineRpc({ name: "follow.rename-status", input: 
 export const renameWorkspaceRpc = defineRpc({ name: "follow.rename-workspace", input: z.object({ workspaceId: idSchema, title: z.string().max(300).optional(), undo: z.boolean().optional() }), output: renameResultSchema });
 /** Follow-up's own model use for a period (shared/usage-stats.ts, docs/usage.md); agents read it as `usage_stats`. */
 /** Follow-up activity, the whole page (shared/activity-page.ts, docs/usage.md#activity); agents read it as `activity`. */
-export const pluginActivityRpc = defineRpc({ name: "follow.plugin-activity", input: z.object({ period: z.enum(USAGE_PERIODS) }), output: activityPageSchema });
+/**
+ * `scope: "host"`: this host's own use only (what the app reads from each host). `hosts`: every host as the app read
+ * them, this one marked `here`, summed into the page (the-usage-page-sums-every-host, invariant 508). Neither: this
+ * host's use plus what the app last handed it of the others (an agent's read).
+ */
+export const pluginActivityRpc = defineRpc({ name: "follow.plugin-activity", input: z.object({ period: z.enum(USAGE_PERIODS), scope: z.enum(["host", "every"]).optional(), hosts: usageHostsSchema.optional() }), output: activityPageSchema });
 /** Runs one background job's pass now (the page's Retry on a failing job); agents do the same with `activity` `retry`. */
 export const retryJobRpc = defineRpc({ name: "follow.retry-job", input: z.object({ job: z.enum(JOB_IDS) }), output: z.object({ ok: z.boolean(), message: z.string() }) });
-export const usageStatsRpc = defineRpc({ name: "follow.usage-stats", input: z.object({ period: z.enum(USAGE_PERIODS) }), output: usageStatsSchema });
+export const usageStatsRpc = defineRpc({ name: "follow.usage-stats", input: z.object({ period: z.enum(USAGE_PERIODS), scope: z.enum(["host", "every"]).optional() }), output: usageStatsSchema });
+/** The usage page hands each host every other host's own use (invariant 508), so an agent's read there sums them too. */
+export const usageSeenRpc = defineRpc({ name: "follow.usage-seen", input: usageSeenSchema, output: z.object({ ok: z.boolean() }) });
 /** Follow-up's GitHub requests (shared/github-usage.ts, invariant 439, docs/usage.md#github); agents read it as the `activity` tool's cost.github. */
 export const githubUsageRpc = defineRpc({ name: "follow.github-usage", input: z.object({}), output: githubUsageSchema });
 export const usageRpc = defineRpc({ name: "follow.usage", input: z.object({}), output: usageSchema });

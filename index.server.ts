@@ -1,4 +1,5 @@
-import { machineCostOf, ownWindow, usageStats, type MeterWindow } from "./shared/usage-stats";
+import { machineCostOf, ownWindow, usageStats, type MeterWindow, type UsagePeriod, type UsageStats } from "./shared/usage-stats";
+import { mergeUsageStats, seenParts, type UsageHostInput, type UsageSeen } from "./shared/usage-fleet";
 import { githubUsage, ingestCommands, withGithub } from "./server/github-usage";
 import { jobRuns } from "./server/job-runs";
 import { activityTone, followUpActivity, type JobId } from "./shared/activity-page";
@@ -3027,12 +3028,33 @@ export default function contribute(server: PluginServerContext) {
       ctx: { overseerModel: roles.overseer.model, rankerCadence: roles.ranker.cadenceMinutes, summariesCap: roles.about.dailyCap, saved, compassCadence: cadence, on,
         enable_auto_sends_default: follow.enable_auto_sends_default, workspaces: Object.fromEntries(follow.workspaces.filter(w => w.enable_tracking).map(w => [w.id, { title: w.title, enable_auto_sends: w.enable_auto_sends }])) } });
   };
-  handle(rpc.usageStatsRpc, async ({ period }) => usageStatsFor(period));
+  // the-usage-page-sums-every-host (invariant 508): this host's own use, summed with every other host's. From the page,
+  // the hosts it just read (`hosts`); from an agent, what the page last handed this host (`follow.usage-seen`, kept in
+  // memory: a restart forgets it until the page is open again, and the read says which hosts it couldn't count).
+  const usageSeen = new Map<UsagePeriod, UsageSeen>();
+  const keepSeen = (seen: UsageSeen) => {
+    const was = usageSeen.get(seen.period);
+    // The receiving host's own entry is read live, never kept.
+    if (!was || Date.parse(seen.at) >= Date.parse(was.at)) usageSeen.set(seen.period, { ...seen, hosts: seen.hosts.map(h => h.here ? { ...h, stats: null } : h) });
+  };
+  const everyHost = async (period: UsagePeriod, scope: "host" | "every" | undefined, hosts: readonly UsageHostInput[] | undefined): Promise<UsageStats> => {
+    const own = await usageStatsFor(period);
+    if (scope === "host") return own;
+    if (hosts?.some(h => h.here)) {
+      keepSeen({ period, at: new Date().toISOString(), hosts: [...hosts] });
+      return mergeUsageStats(hosts.map(h => ({ ...h, stats: h.here ? own : h.stats, reason: h.here ? null : h.reason, seenAt: null })));
+    }
+    const seen = seenParts(usageSeen.get(period) ?? null, period, Date.now());
+    if (!seen.others.length) return own;
+    return mergeUsageStats([{ hostId: seen.here?.hostId ?? "", label: seen.here?.label ?? "", here: true, stats: own, reason: null, seenAt: null }, ...seen.others]);
+  };
+  handle(rpc.usageStatsRpc, async ({ period, scope }) => everyHost(period, scope, undefined));
+  handle(rpc.usageSeenRpc, async input => { keepSeen(input); return { ok: true }; });
   // Follow-up activity (shared/activity-page.ts, docs/usage.md#activity): the job register, the governor, the AI and
   // GitHub models as they are, and the period's log. One read the developer starts: nothing new is fetched.
-  handle(rpc.pluginActivityRpc, async ({ period }) => {
+  handle(rpc.pluginActivityRpc, async ({ period, scope, hosts }) => {
     await ingestCommands(join(directory, "hook-state"), githubUsage()).catch(() => 0);
-    const [ai, states, state] = await Promise.all([usageStatsFor(period), features.states(), store.snapshot()]);
+    const [ai, states, state] = await Promise.all([everyHost(period, scope, hosts), features.states(), store.snapshot()]);
     const now = Date.now();
     const from = Date.parse(ai.from);
     const tracked = state.workspaces.filter(w => w.enable_tracking && !w.archived);
