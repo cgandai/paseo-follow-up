@@ -103,7 +103,8 @@ export function HostsCard({ hosts, ownId, assistantId, title, lines, notice, the
         <View style={{ flex: compact ? undefined : 1, minWidth: 0, gap: 2 }}>
           <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: 8 }}>
             <Text style={[t.label, r.tone === "muted" && !r.tags.length ? { color: c.foregroundMuted } : null]}>{r.label}</Text>
-            {r.tags.map(tag => <Text key={tag} style={[t.small, { color: tag === tr("settings.hosts.offline") ? c.foregroundMuted : c.foreground }]}>{tag}</Text>)}
+            {/* Tags read as one quiet run after the name ("· You're here · The Assistant runs here"), never louder than it. */}
+            {r.tags.length > 0 && <Text testID={`follow-up-hosts-tags-${r.hostId}`} style={t.meta}>{r.tags.map(tag => `· ${tag}`).join(" ")}</Text>}
           </View>
           <Text testID={`follow-up-hosts-line-${r.hostId}`} style={[t.meta, r.tone === "warning" ? { color: c.statusWarning } : null]}>{r.line}</Text>
           {!!r.hint && <Text style={t.small}>{r.hint}</Text>}
