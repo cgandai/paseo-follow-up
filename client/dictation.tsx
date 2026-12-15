@@ -78,6 +78,14 @@ const MIC = { desktop: 32, phone: 36 } as const;
 export type FieldPad = { paddingRight: number; minHeight?: number } | null;
 
 /**
+ * A column that grows in its parent (`flex: 1`) may be given less height than its field and bar need (a sheet on a
+ * phone): the field gives up the room, the bar never does. Without this the column stayed at the field's height and the
+ * bar spilled over the next line, which then took Done's clicks (Report an issue on a phone, 2026-12-15).
+ */
+const FILL = { flexGrow: 1, flexShrink: 1, flexBasis: "auto" } as const;
+const grows = (wrap?: ViewStyle) => !!wrap && ("flex" in wrap || "flexGrow" in wrap);
+
+/**
  * A text field with Paseo's dictation inside it (dictated-text-lands-in-the-field). The mic sits in the field's
  * bottom-right corner, where the words are being written, never on its own; tap to start, tap to stop, and the words
  * land through `onText` in the field's own state, editable, never sent. `field(pad)` draws the field: `pad` is the
@@ -173,7 +181,7 @@ function EngineMic({ theme, compact, field, onText, disabled, keyHint, hideMic, 
   const size = compact ? MIC.phone : MIC.desktop;
   const show = !hideMic || box.mine;
   return <View style={[{ gap: 6 }, wrap]}>
-    <View style={{ position: "relative" }}>
+    <View style={[{ position: "relative" }, grows(wrap) ? FILL : null]}>
       {field(show ? { paddingRight: size + 12, ...(compact ? { minHeight: size + 12 } : {}) } : null)}
       {show && <View style={{ position: "absolute", right: 6, bottom: 6 }}><MicButton theme={theme} compact={compact} label={box.label} state={box.state} disabled={disabled || box.state === "busy" || box.state === "off"} onPress={box.press} /></View>}
     </View>
@@ -215,7 +223,7 @@ function EngineBar({ view, theme, compact, session }: { view: EngineView; theme:
   const tone = bar.tone === "live" ? c.statusDanger : bar.tone === "warning" ? c.statusWarning : bar.tone === "danger" ? c.statusDanger : null;
   // A narrow box (the side panel, a phone) wraps the actions under the words, never squeezes the words to nothing:
   // the words ask for BAR_WORDS_MIN before the actions may share their line.
-  return <View accessibilityLiveRegion="polite" style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8, rowGap: 2, minHeight: compact ? 44 : 32, paddingLeft: 8, paddingRight: 2, paddingVertical: 2, borderRadius: 8,
+  return <View accessibilityLiveRegion="polite" style={{ flexShrink: 0, flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8, rowGap: 2, minHeight: compact ? 44 : 32, paddingLeft: 8, paddingRight: 2, paddingVertical: 2, borderRadius: 8,
     backgroundColor: tone ? withAlpha(tone, 0.08) : c.surface1, borderWidth: 1, borderColor: tone ? withAlpha(tone, 0.28) : c.border }}>
     {bar.tone === "live" ? <RecordingDot theme={theme} level={view.level} />
       : bar.tone === "muted" ? <Spinner color={c.foregroundMuted} size={12} label={tr("app.dictation.transcribing")} />
@@ -271,11 +279,11 @@ function Mic({ use, theme, compact, field, onText, disabled, keyHint, hideMic, w
     </PressScale>
   </View>;
   return <View style={[{ gap: 6 }, wrap]}>
-    <View style={{ position: "relative" }}>
+    <View style={[{ position: "relative" }, grows(wrap) ? FILL : null]}>
       {field(hideMic ? null : { paddingRight: size + 12, ...(compact ? { minHeight: size + 12 } : {}) })}
       {!hideMic && button}
     </View>
-    {view.line && <View accessibilityLiveRegion="polite" style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 18 }}>
+    {view.line && <View accessibilityLiveRegion="polite" style={{ flexShrink: 0, flexDirection: "row", alignItems: "center", gap: 6, minHeight: 18 }}>
       {live ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.statusDanger, opacity: 0.75 + 0.25 * Math.min(1, Math.max(0, d.volume) * 3) }} />
         : view.state === "transcribing" ? null
         : <Icon name={view.state === "unavailable" ? "MicOff" : "CircleAlert"} size={12} color={lineColor} />}
@@ -300,6 +308,8 @@ export function splitPlace(style: unknown): { wrap?: ViewStyle; own: unknown } {
   for (const [k, v] of Object.entries(flat)) ((PLACE_KEYS as readonly string[]).includes(k) ? wrap : own)[k] = v;
   if (!Object.keys(wrap).length) return { own: style };
   if (("flex" in wrap || "flexGrow" in wrap || "flexShrink" in wrap) && !("minWidth" in wrap)) wrap.minWidth = 0;
+  // The field fills its growing column, and is the part that gives up height when the column gets less (FILL).
+  if (grows(wrap as ViewStyle)) Object.assign(own, FILL);
   return { wrap: wrap as ViewStyle, own };
 }
 
