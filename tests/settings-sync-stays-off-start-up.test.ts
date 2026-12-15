@@ -9,7 +9,7 @@ import { builtSchemas } from "../shared/lazy-schema";
 import "../shared/contracts";
 import "../shared/settings-sync";
 import { SettingsSync, type SyncAdapter } from "../server/settings-sync";
-import { tempDir } from "./support/store-temp-dir";
+import { tempDir, trackPersistence } from "./support/store-temp-dir";
 
 test("settings-sync-stays-off-start-up: importing the sync's modules builds no schema", () => {
   assert.equal(builtSchemas(), 0, "a top-level z.object in shared/settings-sync.ts, server/settings-sync.ts or its contracts: wrap it in lazySchema");
@@ -19,8 +19,8 @@ test("settings-sync-stays-off-start-up: SettingsSync reads no store until the ap
   const dir = await tempDir(t, "settings-sync-start-");
   let reads = 0;
   const adapter: SyncAdapter = { store: "display", families: ["display"], read: async () => { reads++; return { "display.home_sort": "recent" }; }, write: async () => [] } as unknown as SyncAdapter;
-  const sync = new SettingsSync({ directory: dir, adapters: [adapter], here: () => "dev-box", tracked: async () => 0 });
-  await new Promise(r => setTimeout(r, 20));
+  const sync = trackPersistence(dir, new SettingsSync({ directory: dir, adapters: [adapter], here: () => "dev-box", tracked: async () => 0 }));
+  await sync.flush(); // any observation queued at construction would have run by now
   assert.equal(reads, 0, "constructing it reads nothing");
   const view = await sync.view();
   assert.ok(reads > 0 && view.fields["display.home_sort"], "the app's first read observes, then answers");
@@ -40,7 +40,7 @@ test("settings-sync-stays-off-start-up: a change made while the worker was down 
   let clock = 1_000;
   const store: Record<string, unknown> = { "display.home_sort": "priority" };
   const adapter = { store: "display", families: ["display"], read: async () => ({ ...store }), write: async (w: Record<string, unknown>) => { Object.assign(store, w); return []; } } as unknown as SyncAdapter;
-  const start = () => new SettingsSync({ directory: dir, adapters: [adapter], here: () => "dev-box", tracked: async () => 0, now: () => clock });
+  const start = () => trackPersistence(dir, new SettingsSync({ directory: dir, adapters: [adapter], here: () => "dev-box", tracked: async () => 0, now: () => clock }));
   // A first run: the baseline, then a change at 2_000 the worker saw.
   const first = start();
   await first.observe(); clock = 2_000; store["display.home_sort"] = "recent"; await first.observe(); await first.flush();
