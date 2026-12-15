@@ -1,14 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
-import { register } from "node:module";
 import { createElement } from "react";
+import { act, create } from "./support/render";
 
 // open-work-survives-a-view-rebuild: Paseo rebuilds Follow-up's view when the window crosses 768 px (a rotate, a
 // resize), so every component mounts again. What the developer has open or typed must come back.
-register("./support/native/hooks.mjs", import.meta.url);
-const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => { unmount(): void }; act: (f: () => Promise<void> | void) => Promise<void> };
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const { useKept, forgetKept } = await import("../client/kept");
 
 type Seen = { value: unknown; set: (v: unknown) => void };

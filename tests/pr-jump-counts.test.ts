@@ -2,18 +2,12 @@
 // reviews or resolved threads never reads "Conversation 0" (it matches the Conversation heading's own count).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { register } from "node:module";
-import { createElement as ce } from "react";
 import type { PrDetail } from "../shared/pr-inbox";
-const createElement = (type: unknown, props: unknown, ...kids: unknown[]) => ce(type as never, props as never, ...(kids as never[]));
+import { act, colors, create, createElement } from "./support/render";
 
-register("./support/native/hooks.mjs", import.meta.url);
 type Node = { type: unknown; props: Record<string, any>; children: unknown[] };
 type Rendered = { root: Node & { findAll(f: (n: Node) => boolean): Node[] }; unmount(): void };
-const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => Rendered; act: (f: () => Promise<void> | void) => Promise<void> };
 const { AnchorLine } = await import("../client/pr-detail");
-const colors = new Proxy({}, { get: () => "#888888" });
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 // Invented: a fictional repository, people and words.
 const AT = Date.parse("2026-01-01T09:00:00Z");
