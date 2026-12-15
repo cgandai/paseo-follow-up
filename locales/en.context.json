@@ -993,6 +993,10 @@
       "text": "Couldn't read Follow-up: {{error}}",
       "context": "Error line in the pill's popover when Follow-up's data couldn't be read. {{error}} is the error's text."
     },
+    "common.retry": {
+      "text": "Retry",
+      "context": "Button. Reads or sends again what just failed (a pull request that couldn't be read, its description)."
+    },
     "home.assistant.onHost": {
       "text": "on {{host}}",
       "context": "The Assistant panel's header, beside the title \"Assistant\", with Follow-up on two hosts or more. {{host}} is the name of the host the one Assistant runs on (for example \"dev-box\"); the model it runs on follows after a dot."

@@ -306,7 +306,9 @@
     }
   },
   "cards": {},
-  "common": {},
+  "common": {
+    "retry": "Retry"
+  },
   "compass": {},
   "dispatch": {},
   "home": {
