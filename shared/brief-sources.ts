@@ -288,7 +288,7 @@ export const briefSourceSchema = z.object({
   health: z.enum(SOURCE_HEALTH),
   /**
    * The server's own health, whatever the brief does with it: whether the Assistant can read it now (the header row,
-   * invariant 450). A source off in the brief whose server is fine is live. Absent on rows saved before 2.8.1.
+   * invariant 472). A source off in the brief whose server is fine is live. Absent on rows saved before 2.8.1.
    */
   live: z.enum(SOURCE_HEALTH).optional(),
   /** One short line: why it isn't ok, or what it read. */

@@ -348,13 +348,15 @@ export function keyIntent(k: { key: string; meta: boolean; ctrl: boolean; alt: b
 }
 
 /**
- * What is queued or sent for one PR, in a few plain words ("Restack queued", "Conflict fix and checks fix queued"):
+ * What is queued or sent for one PR, in a few plain words ("Restack queued", "Conflict fix and checks fix queued",
+ * "Restack waiting since 16:09" once its settle minute is over and it still waits, `waiting`):
  * the stack reader's and All's line under a PR. The instruction the agent gets reads in full only in the PR's reader.
  */
 const TASK_WORD: Record<string, string> = { conflict: "conflict fix", review: "review fix", checks: "checks fix", restack: "restack", obligation: "task", inventory: "cleanup", completion: "finish check" };
-export function queuedWords(tasks: readonly { kind: string; sent: boolean }[]): string | null {
+export function queuedWords(tasks: readonly { kind: string; sent: boolean }[], waiting?: string | null): string | null {
   const group = (sent: boolean) => [...new Set(tasks.filter(x => x.sent === sent).map(x => TASK_WORD[x.kind] ?? "repair"))];
-  const parts = [[group(true), "with the agent"], [group(false), "queued"]] as const;
+  // Invariant 463: a queued fix past its settle minute that still waits says since when ("Restack waiting since 16:09").
+  const parts = [[group(true), "with the agent"], [group(false), waiting || "queued"]] as const;
   const s = parts.filter(([w]) => w.length).map(([w, tail]) => `${w.length > 1 ? `${w.slice(0, -1).join(", ")} and ${w.at(-1)}` : w[0]} ${tail}`).join(" · ");
   return s ? s[0]!.toUpperCase() + s.slice(1) : null;
 }

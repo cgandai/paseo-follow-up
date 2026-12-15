@@ -1,7 +1,7 @@
 import type { PluginSvgIcon } from "@getpaseo/plugin/client";
 
 /**
- * Brand marks for linked items and sources (the brief and the Assistant's header row, invariant 450), from the npm
+ * Brand marks for linked items and sources (the brief and the Assistant's header row, invariant 472), from the npm
  * package simple-icons 13.21.0 (CC0-1.0, https://simpleicons.org), each path copied verbatim. One path each, monochrome:
  * `fill="currentColor"` lets the host `Icon` colour them with its `color` prop, so they follow the theme. Each is well
  * under PLUGIN_SVG_ICON_MAX_BYTES (tests/linked-ui.test.ts checks with the SDK's own validator). Generic kinds (doc, link)

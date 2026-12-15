@@ -1,1 +1,0 @@
-- A pull request on a host Follow-up can't read now shows as merged or closed once the agent records it, instead of staying open in lists and counts.

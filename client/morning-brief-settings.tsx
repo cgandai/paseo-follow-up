@@ -213,7 +213,7 @@ function SourceRow({ row, first, busy, checking, previewing, sweepAt, detail, on
     <Text style={[t.meta, { color: c.accent, fontWeight: "600" }]}>{title}</Text>
   </Pressable>;
   return <View style={{ flexDirection: "row", gap: 10, alignItems: "flex-start", padding: compact ? 14 : 12, borderTopWidth: first ? 0 : 1, borderTopColor: c.border }}>
-    {/* The source's mark, the same face the Assistant's header row and the brief draw (invariant 450). */}
+    {/* The source's mark, the same face the Assistant's header row and the brief draw (invariant 472). */}
     <View style={{ paddingTop: compact ? 3 : 2 }}><SourceMark theme={theme} face={sourceFace(row)} state={row.on ? row.health : "off"} size={compact ? 16 : 14} /></View>
     <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
       <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: 6 }}>

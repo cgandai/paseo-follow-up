@@ -617,6 +617,23 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   on (invariant 328; off, it shows its status as before), keyed by the PR's head and newest thread
   (`subjectOfWorkspacePr`, `shared/pr-subject.ts`), the same read, cache and budget as the pane's. A GitLab merge
   request shows its description only, as in the pane.
+- **PR links: a preview on hover, the page on a press** (invariants 461, 462; `shared/pr-link.ts`, `client/pr-link.tsx`, `client/pr-link-seam.tsx`).
+  Every PR link in Follow-up goes through one wrapper: RichText's links (a PR URL, `owner/repo#N`, a tracked "#N"),
+  Needs you's icon link and Open #N, a row's PR chip, a brief's links and Open PR, a workspace's PR resource lines and
+  PR statistics' rows, an agent card's links and ref chips, and a linked item that is a PR. The workspace's PR sheet has
+  Open in Pull requests (feature on), which opens the same PR's page there; Back returns to the workspace. Resting on one (or focusing it) opens a popover with the PR as this page shows it: repository and
+  number with Open full page and the forge's icon, title and line, state, then `PrDetailBody` with the page's facts,
+  read-only. It reads only once open, through the pane's read (`useDescription`), so it shares the pane's cache: a PR
+  previewed and then opened draws its detail at once. A plain press (feature on) opens the PR here; a PR the list holds
+  opens in the list's pane, any other full width (`LinkedPane`), drawn at once from its key with Open on GitHub (or
+  Graphite, when the pressed link was Graphite's, invariant 23's rule) in its head, then the pane itself once the read
+  is in. The description's one request also carries the PR's title, state and list row (`ROW_FIELDS`, `rowNode`,
+  `PrDetail.pr`), still 1 point. The loading body's reserved row shows the forge button after 3 s, or at once on a
+  failed read. Cmd/Ctrl/Shift-click and the middle button open the browser. On touch, a tap is the press and a
+  long-press opens the preview as a sheet (on a phone browser through the link's own touch events, since a web Text has
+  no long-press, and the click after it is swallowed). The popover takes the link's font (it portals outside the app's
+  root) and hands focus back after a hover open without scrolling. `client/pr-link-seam.tsx` is how kit, RichText and
+  KeyboardRoom reach it without an import cycle (invariant 357). Feature off: links open the browser as before and nothing previews.
 - **Reviews on the description** (invariants 384, 385; `shared/pr-review.ts`, `server/pr-review.ts`,
   `client/pr-review.tsx`): on a GitHub PR, select text in the description (the pane and the workspace PR sheet, one
   `PrDetailBody`) and a **Comment** button shows at the end of the selection; `C` does the same. The composer opens under
@@ -731,6 +748,10 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   "Workspace · <name>" on its second line, and the field says how many it found. Esc clears
   and closes it. `pr_inbox` takes the same `query`. A custom section's PRs also stay in their built-in sections; the
   gear's Edit filter… says so under the filter.
+- **Waiting on you** (`waitingFor` in `shared/home.ts`, the pane's `WaitingLine`): when the workspace that owns the PR
+  waits on the developer, the pane's actions row names its Needs-you item beside Open workspace, Home's own word and
+  line ("Question · …"), and a press opens that item on Home. Phone: the line sits under the dock's state. It reads
+  Home's shared model (`useHomeModel`), so it costs no read of its own; a workspace that waits on nothing shows no line.
 - **Send to an agent** (the menu and the pane's actions row, "Send to agent" in a phone's dock, where a tracked PR shows Open workspace instead): opens
   Dispatch's form with the PR's link as the source and "Fix review comments" (the developer's own with unresolved
   threads or changes requested), "Work on this PR" (the developer's own with nothing to fix) or "Review this PR"

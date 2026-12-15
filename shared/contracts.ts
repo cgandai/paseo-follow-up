@@ -532,7 +532,17 @@ export const reportPlaceRpc = defineRpc({ name: "follow.report-issue-place", inp
 export const reportSendRpc = defineRpc({ name: "follow.report-issue-send", input: z.object({ kind: reportKindSchema, text: z.string().max(8000), error: z.string().max(2000).nullable().optional(), fromWorkspaceId: z.string().max(200).nullable().optional(), /** The workspace the report is about (its subject, structure only). */ workspaceId: z.string().max(200).nullable().optional() }),
   output: z.object({ reportId: z.string(), agentId: idSchema, workspaceId: idSchema, title: z.string() }) });
 /** Reports that ended and haven't been shown (the toast with the issue's link), and how many are still open; `seen` marks shown ones. */
-const reportOutcomeSchema = z.object({ id: z.string(), kind: reportKindSchema, title: z.string(), state: z.enum(["filed", "link", "cancelled", "failed"]), url: z.string().nullable(), issueTitle: z.string().nullable(), reason: z.string().nullable() });
+const reportOutcomeSchema = z.object({ id: z.string(), kind: reportKindSchema, title: z.string(), state: z.enum(["filed", "link", "delivered", "cancelled", "failed"]), url: z.string().nullable(), issueTitle: z.string().nullable(), reason: z.string().nullable(),
+  /** A delivered report: the workspace on this host it went to (invariant 470). */
+  where: z.string().nullable().optional() });
+/**
+ * Settings → General → Developer (invariant 470): where Follow-up's reports go, GitHub issues (null) or a followed
+ * workspace on this host. `available` false: the chosen workspace is no longer followed or was archived, so reports go
+ * to GitHub until another is picked.
+ */
+const reportDestinationSchema = z.object({ workspaceId: idSchema.nullable(), title: z.string().nullable(), available: z.boolean(), workspaces: z.array(z.object({ id: idSchema, title: z.string() })) });
+export const reportDestinationRpc = defineRpc({ name: "follow.report-destination", input: z.object({}), output: reportDestinationSchema });
+export const setReportDestinationRpc = defineRpc({ name: "follow.set-report-destination", input: z.object({ workspaceId: idSchema.nullable() }), output: reportDestinationSchema });
 export const reportOutcomesRpc = defineRpc({ name: "follow.report-issue-outcomes", input: z.object({ seen: z.array(z.string().max(100)).max(50).optional() }),
   output: z.object({ outcomes: z.array(reportOutcomeSchema), open: z.number() }) });
 /** Open on GitHub (no agent to send to): a prefilled new-issue link carrying the redacted versions block. */

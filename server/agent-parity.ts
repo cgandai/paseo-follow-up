@@ -67,6 +67,9 @@ export const RPC_TOOLS: readonly RpcTool[] = [
     input: z.strictObject({ enable_follow_every: z.boolean().optional(), enable_auto_sends_default: z.boolean().optional(), activeWindowDays: z.number().int().min(1).max(60).optional(),
       maxAutoSends: z.number().int().min(1).max(10).optional(),
       workspace: z.strictObject({ workspaceId: id, follow: z.boolean().optional(), enable_auto_sends: z.boolean().optional() }).optional(), ...confirm }) },
+  // Settings → General → Developer: where Follow-up's reports go (invariant 470)
+  { name: "set_report_destination", rpc: "follow.set-report-destination", kind: "planned", before: { rpc: "follow.report-destination" },
+    input: z.strictObject({ workspaceId: id.nullable().optional(), ...confirm }), toRpc: a => ({ workspaceId: a.workspaceId ?? null }) },
   { name: "project_settings", rpc: "follow.project-settings", kind: "read", input: none },
   { name: "set_project_tracking", rpc: "follow.set-project-tracking", kind: "planned", before: { rpc: "follow.project-settings" },
     input: z.strictObject({ projectId: id.optional(), enable_default_tracking: z.boolean().optional(), ...confirm }) },
@@ -298,6 +301,8 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.set-up-send-to-paseo": { tools: ["set_up_send_to_paseo"] },
   "follow.follow-settings": { tools: ["follow_settings"] },
   "follow.set-follow-settings": { tools: ["set_follow_settings"] },
+  "follow.report-destination": { tools: ["set_report_destination"], note: "its dry run shows the current destination as before" },
+  "follow.set-report-destination": { tools: ["set_report_destination"] },
   "follow.project-settings": { tools: ["project_settings"] },
   "follow.set-project-tracking": { tools: ["set_project_tracking"] },
   "follow.pr-workflow": { tools: ["pr_workflow", "agent_settings"] },

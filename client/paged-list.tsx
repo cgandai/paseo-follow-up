@@ -16,7 +16,7 @@ import { PAGE, foldHides, pageInfo, pageLabel, pageSpoken, type PageInfo } from 
  */
 export type Paged<T> = { shown: T[]; footer: ReactNode; info: PageInfo | null };
 
-export function usePagedList<T>({ items, open = true, onToggle, searching = false, resetKey = "", follow, preview = PAGE.preview, size = PAGE.size, theme, compact, icon = "List", noun }: {
+export function usePagedList<T>({ items, open = true, onToggle, searching = false, resetKey = "", follow, preview = PAGE.preview, size = PAGE.size, theme, compact, icon = "List", noun, showAll }: {
   items: readonly T[];
   /**
    * The list's own fold state ("Show all" pressed) and its toggle. Without `onToggle` the list has no fold of its own
@@ -32,6 +32,8 @@ export function usePagedList<T>({ items, open = true, onToggle, searching = fals
   preview?: number; size?: number; theme: Theme; compact: boolean; icon?: string;
   /** What a row is, for the spoken pager ("questions"). */
   noun?: string;
+  /** The fold's words when "Show all N" isn't the clearest ("See all 109 changes", the release notes' full list). */
+  showAll?: string;
 }): Paged<T> {
   // A list drawn again (the Pull requests page's list moving into the pane's split) opens on the followed row's page.
   const [state, setState] = useState(() => ({ key: resetKey, page: follow !== undefined && follow >= 0 ? Math.floor(follow / size) : 0 }));
@@ -41,7 +43,7 @@ export function usePagedList<T>({ items, open = true, onToggle, searching = fals
   // Two rows or fewer past the preview show in place: no fold, no Show all (invariant 425).
   const folds = !!onToggle && !searching && foldHides(items.length, preview);
   if (folds && !open) {
-    const footer = items.length > preview ? <FoldRow theme={theme} compact={compact} open={false} onPress={onToggle!} icon={icon} iconColor={c.foregroundMuted} label={`Show all ${items.length}`} /> : null;
+    const footer = items.length > preview ? <FoldRow theme={theme} compact={compact} open={false} onPress={onToggle!} icon={icon} iconColor={c.foregroundMuted} label={showAll ?? `Show all ${items.length}`} /> : null;
     return { shown: items.slice(0, preview), footer, info: null };
   }
   const info = pageInfo(items.length, page, size);
@@ -63,7 +65,8 @@ export function Pager({ theme, compact, info, onPage: setPage, onLess, noun, bus
   const arrow = (iconName: string, label: string, to: number, enabled: boolean) => <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !enabled }} aria-disabled={!enabled}
     disabled={!enabled} onPress={() => onPage(to)} hitSlop={compact ? 0 : 4}
     style={state => ({ width: size, height: size, borderRadius: 6, alignItems: "center", justifyContent: "center", opacity: enabled ? 1 : 0.35,
-      backgroundColor: state.pressed ? c.surface2 : (state as { hovered?: boolean }).hovered && enabled ? c.surface1 : "transparent", ...focusRing((state as { focused?: boolean }).focused, c) })}>
+      // A disabled arrow draws no ring (the last page's Next keeps focus after the press that reached it).
+      backgroundColor: state.pressed ? c.surface2 : (state as { hovered?: boolean }).hovered && enabled ? c.surface1 : "transparent", ...focusRing(enabled && (state as { focused?: boolean }).focused, c) })}>
     <Icon name={iconName} size={15} color={c.foregroundMuted} />
   </Pressable>;
   const spoken = `${pageSpoken(info)}${noun ? ` ${noun}` : ""}, page ${info.page + 1} of ${info.pages}`;
