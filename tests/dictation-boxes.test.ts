@@ -18,7 +18,7 @@ type Node = { type: unknown; props: Record<string, any> };
 const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => { root: { findAll(f: (n: Node) => boolean): Node[] }; unmount(): void }; act: (f: () => Promise<void> | void) => Promise<void> };
 const { QuestionBody } = await import("../client/questions");
 const { ReplyBox } = await import("../client/reply-box");
-const { engineMic, engineSession } = await import("../client/dictation");
+const { engineMic, engineSession, forgetEngineCheck } = await import("../client/dictation");
 const { forgetDrafts } = await import("../client/question-draft");
 const { forgetKept } = await import("../client/kept");
 const { rpcCalls, rpc } = await import("./support/native/plugin-client.mjs" as string) as {
@@ -46,7 +46,7 @@ const defaultReply = rpc.reply;
 beforeEach(() => {
   forgetKept(); forgetDrafts();
   rpcCalls.length = 0; feed = null; micStopped = 0;
-  engineSession.dismiss();
+  engineSession.dismiss(); forgetEngineCheck();
   engine = {
     check: "ok",
     finish: id => ({ id, state: "done", text: "retry twice then email the customer", pending: 0 }),

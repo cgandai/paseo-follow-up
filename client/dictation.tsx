@@ -4,7 +4,6 @@ import { Platform, View } from "react-native";
 import * as pluginClient from "@getpaseo/plugin/client";
 import { useRpc } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
-import { useQuery } from "@tanstack/react-query";
 import { Text } from "./text";
 import { Button, IconButton, text, type Theme } from "./kit";
 import { PressScale, Spinner } from "./motion";
@@ -31,15 +30,33 @@ export const engineSession = new EngineSession({
 /** Does this box get a mic now, from either source? For key handlers and key sheets (Catch up's V). */
 export const dictationOn = (): boolean => !!hostDictation() || (engineMic.answered && engineMic.available());
 
-/** Whether the engine answers on this host: asked once a minute at most, only where the app can record. */
+/**
+ * Whether the engine answers on this host: asked once a minute at most, only where the app can record. A module-level
+ * answer (no QueryClient needed), shared by every box on screen.
+ */
+const check = { state: null as "ok" | "absent" | "unknown" | null, at: 0, asking: false, listeners: new Set<() => void>() };
+const CHECK_MS = 60_000;
+function askEngine(ask: (input: Record<string, never>) => Promise<{ state: "ok" | "absent" | "unknown" }>) {
+  if (check.asking || (check.state !== null && Date.now() - check.at < CHECK_MS)) return;
+  check.asking = true;
+  void ask({}).then(r => r.state, () => "unknown" as const).then(state => {
+    check.asking = false; check.at = Date.now();
+    const changed = state !== check.state;
+    check.state = state;
+    if (changed) for (const l of check.listeners) l();
+  });
+}
 function useEngine(): boolean {
-  const check = useRpc(dictationCheckRpc);
+  const ask = useRpc(dictationCheckRpc);
   const can = engineMic.available();
-  const q = useQuery({ queryKey: ["follow-up", "dictation-check"], queryFn: () => check({}), enabled: can, staleTime: 60_000, retry: false, refetchOnWindowFocus: false });
-  const ok = can && q.data?.state === "ok";
+  const state = useSyncExternalStore(l => { check.listeners.add(l); return () => { check.listeners.delete(l); }; }, () => check.state, () => check.state);
+  useEffect(() => { if (can) askEngine(ask as never); }, [can, ask]);
+  const ok = can && state === "ok";
   engineMic.answered = ok;
   return ok;
 }
+/** Tests: forget the last answer. */
+export function forgetEngineCheck() { check.state = null; check.at = 0; check.asking = false; }
 
 /** The caret of a field, for inserting dictated words where the developer was writing. */
 export function useCaret() {
