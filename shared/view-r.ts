@@ -9,7 +9,7 @@ import { briefKey, flagAt, flagHeadline, isNewsOnly, HEADLINE_ICON, HEADLINE_TON
 import type { BriefKind } from "./brief";
 import type { Question } from "./questions";
 import { ANSWERED_TASK } from "./task-status";
-import { finishedAgent, finishedPr, finishedTask } from "./finished";
+import { finishedAgent, finishedPr, finishedTask, prState } from "./finished";
 import type { LinkedViewItem } from "./linked";
 import type { SpecSource } from "./spec";
 import type { ContextRequest } from "./catch-up";
@@ -234,7 +234,7 @@ export function taskWord(status: string, waiting: boolean, answered: boolean): s
  */
 export function prTally(w: Pick<Workspace, "prs">): { open: number; merged: number; closed: number; total: number } {
   const open = w.prs.filter(p => !finishedPr(p)).length;
-  const closed = w.prs.filter(p => finishedPr(p) && p.snapshot?.state === "CLOSED").length;
+  const closed = w.prs.filter(p => prState(p) === "CLOSED").length;
   return { open, merged: w.prs.length - open - closed, closed, total: w.prs.length };
 }
 /** The tally in words: "14 open, 3 merged", "14 open, 3 merged, 1 closed", "All 17 merged", "No PRs registered yet". */
@@ -266,9 +266,10 @@ export function sectionSummary(s: IndexSection, w: Workspace, now: number, ctx: 
       const unhandled = open.some(p => shownTone(p, w, now) === "danger");
       const look = open.filter(p => prTone(p) === "warning").length;
       const approved = open.filter(p => prTone(p) === "approved").length;
-      const state = fix ? `${fix} to fix` : look ? `${plural(look, "needs", "need")} a look` : approved ? `${approved} approved` : open.length ? "in review" : w.prs.length ? "all merged" : null;
-      // Open PRs only (invariant 271): a merged or closed PR is settled (finishedPr), behind "Show all N".
+      // Open PRs only (invariant 271): a merged or closed PR is settled (finishedPr), behind "Show all N". A live PR no
+      // read can see (a host Follow-up can't read) is open with its status unknown, never "all merged" (invariant 442).
       const live = prTally(w).open;
+      const state = fix ? `${fix} to fix` : look ? `${plural(look, "needs", "need")} a look` : approved ? `${approved} approved` : open.length ? "in review" : live ? "status unknown" : w.prs.length ? "all merged" : null;
       return { count: live, state, tone: unhandled ? "danger" : fix ? "plain" : look ? "warning" : "plain", ...(w.prs.length > live ? { all: w.prs.length } : {}) };
     }
     case "agents": {
@@ -347,13 +348,15 @@ export function keyIntent(k: { key: string; meta: boolean; ctrl: boolean; alt: b
 }
 
 /**
- * What is queued or sent for one PR, in a few plain words ("Restack queued", "Conflict fix and checks fix queued"):
+ * What is queued or sent for one PR, in a few plain words ("Restack queued", "Conflict fix and checks fix queued",
+ * "Restack waiting since 16:09" once its settle minute is over and it still waits, `waiting`):
  * the stack reader's and All's line under a PR. The instruction the agent gets reads in full only in the PR's reader.
  */
 const TASK_WORD: Record<string, string> = { conflict: "conflict fix", review: "review fix", checks: "checks fix", restack: "restack", obligation: "task", inventory: "cleanup", completion: "finish check" };
-export function queuedWords(tasks: readonly { kind: string; sent: boolean }[]): string | null {
+export function queuedWords(tasks: readonly { kind: string; sent: boolean }[], waiting?: string | null): string | null {
   const group = (sent: boolean) => [...new Set(tasks.filter(x => x.sent === sent).map(x => TASK_WORD[x.kind] ?? "repair"))];
-  const parts = [[group(true), "with the agent"], [group(false), "queued"]] as const;
+  // Invariant 463: a queued fix past its settle minute that still waits says since when ("Restack waiting since 16:09").
+  const parts = [[group(true), "with the agent"], [group(false), waiting || "queued"]] as const;
   const s = parts.filter(([w]) => w.length).map(([w, tail]) => `${w.length > 1 ? `${w.slice(0, -1).join(", ")} and ${w.at(-1)}` : w[0]} ${tail}`).join(" · ");
   return s ? s[0]!.toUpperCase() + s.slice(1) : null;
 }

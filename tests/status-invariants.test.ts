@@ -310,3 +310,16 @@ test("fixture (2026-12-10, report 1): an answered change request on the develope
   assert.ok(!ids.includes("an-answered-change-request-waits-on-the-reviewer"), ids.join(", "));
   assert.ok(!ids.includes("own-comments-are-never-fix-work"), ids.join(", "));
 });
+
+test("fixture (2026-12-14, a restack held by the hourly pace): a-merged-parent-restacks-at-once and a-held-send-says-since-when hold for a paced restack", () => {
+  const parent = pr({ key: "acme/app#41", number: 41, snapshot: snapshot({ state: "MERGED" }) });
+  const child = pr({ key: "acme/app#42", number: 42, parent: "acme/app#41", snapshot: snapshot({ base: "b41" }) });
+  const restack: Batch = { id: "b", messageId: "m", tasks: [{ key: "restack:acme/app#42", kind: "restack", target: "acme/app#42", title: "Reconcile stack parent after acme/app#41 merged", fingerprint: "f" }], state: "pending", createdAt: new Date(clock).toISOString(), sentAt: null, settledAt: null, attempts: 1, result: "", recipientAgentId: null, contextPath: null, activityAt: null, acknowledgmentError: null, recoveryHandoffs: [] };
+  const w = workspace({ enable_auto_sends: true, prs: [parent, child], batches: [restack], sendWait: "paced" });
+  const now = clock + 10 * 60_000;
+  assert.deepEqual(violations(w, now).filter(v => ["a-merged-parent-restacks-at-once", "a-held-send-says-since-when"].includes(v.id)), []);
+  // The same paced wait for a conflict repair is held, and its line says since when.
+  const conflict = workspace({ enable_auto_sends: true, prs: [pr({ snapshot: snapshot({ conflict: true }) })], sendWait: "paced",
+    batches: [{ ...restack, tasks: [{ key: "conflict:example/app#1", kind: "conflict", target: "example/app#1", title: "Resolve merge conflicts on example/app#1", fingerprint: "f" }] }] });
+  assert.deepEqual(violations(conflict, now).filter(v => v.id === "a-held-send-says-since-when"), []);
+});

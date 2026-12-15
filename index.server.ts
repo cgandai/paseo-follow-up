@@ -53,6 +53,7 @@ import { activityPage, agentView, boundHistory } from "./shared/history";
 import * as rpc from "./shared/contracts";
 import { LogRing } from "./server/report-issue/diagnostics";
 import { followUpReporter } from "./server/report-issue-adapter";
+import { reportDestinationView, reportTarget } from "./server/report-local";
 import { githubApi } from "./server/github-api";
 import { githubSetup } from "./server/github-setup";
 import { GithubOffError, githubOffText } from "./shared/github-setup";
@@ -1181,7 +1182,7 @@ export default function contribute(server: PluginServerContext) {
       return w;
     });
   });
-  handle(rpc.registerPrRpc, async ({ agentId, repo: givenRepo, number: givenNumber, url, stack, parentNumber, disposition, agentMerges }, { paseo }) => {
+  handle(rpc.registerPrRpc, async ({ agentId, repo: givenRepo, number: givenNumber, url, stack, parentNumber, disposition, state: recorded, agentMerges }, { paseo }) => {
     // A pasted link names the PR: GitHub's and Graphite's PR pages, or a GitLab merge request on any host.
     const linked = url ? prOfUrl(url) : null;
     if (url && !linked) throw new Error("That link isn't a GitHub pull request or a GitLab merge request. Give its URL, or repo and number.");
@@ -1193,7 +1194,7 @@ export default function contribute(server: PluginServerContext) {
     let registered = prKeyOf(repo, number);
     const result = await store.mutate(state => {
       const w = agentWorkspace(state, agentId, "write", workspaceId, "pr");
-      const { altered, key } = registerPr(w, agentId, { repo, number, stack, parentNumber, disposition, agentMerges });
+      const { altered, key } = registerPr(w, agentId, { repo, number, stack, parentNumber, disposition, state: recorded, agentMerges });
       registered = key;
       if (altered) changed(w); return w;
     });
@@ -1668,7 +1669,7 @@ export default function contribute(server: PluginServerContext) {
   let prInboxKept: import("./server/pr-inbox").PrInbox | null = null;
   handle(rpc.prInboxRpc, async ({ fresh, wait }) => { await requireReady(); return (await prInbox()).read({ fresh, wait }); });
   handle(rpc.prInboxBadgeRpc, async () => { await requireReady(); return (await prInbox()).badge(); });
-  handle(rpc.prDetailRpc, async ({ key, after, filesAfter, head }) => { await requireReady(); const p = await prInbox(); return after ? { key, body: "", images: {}, ...await p.threadsPage(key, after) } : filesAfter ? { key, body: "", images: {}, ...await p.filesPage(key, filesAfter) } : { ...await p.detail(key, { head }), review: await (await prReviews()).view(key) }; });
+  handle(rpc.prDetailRpc, async ({ key, after, filesAfter, head }) => { await requireReady(); const p = await prInbox(); return after ? { key, body: "", ...await p.threadsPage(key, after) } : filesAfter ? { key, body: "", images: {}, ...await p.filesPage(key, filesAfter) } : { ...await p.detail(key, { head }), review: await (await prReviews()).view(key) }; });
   handle(rpc.prReviewRpc, async ({ key }) => { await requireReady(); await prInbox(); return (await prReviews()).view(key); });
   handle(rpc.prReviewPlanRpc, async (input, context) => { await requireReady(); await prInbox(); return (await prReviews()).plan(input, actorOf(context)); });
   handle(rpc.prReviewActRpc, async (input, context) => { await requireReady(); await prInbox(); return (await prReviews()).act(input, actorOf(context)); });
@@ -2000,7 +2001,9 @@ export default function contribute(server: PluginServerContext) {
     onChecked: r => r.ok ? jobRuns().ok("updates", r.nextAt) : jobRuns().fail("updates", r.error, r.nextAt),
     spawn: async job => {
       if (await installerAlive()) return false;
-      await startWatchdog({ ...job, pluginId: (await selfInstall()).id ?? PLUGIN_ID }, job.to);
+      // A registry install switches to npm (invariant 468): the installer needs the package and where its settings live.
+      const switching = job.registry !== undefined ? { packageName: "paseo-follow-up", settingsRoot: join(paseoHome, "plugin-settings") } : {};
+      await startWatchdog({ ...job, ...switching, pluginId: (await selfInstall()).id ?? PLUGIN_ID }, job.to);
       return true;
     },
     log: message => console.warn(message),
@@ -2666,12 +2669,17 @@ export default function contribute(server: PluginServerContext) {
   void ready.then(async () => { const doc = await displayBridge.read(); const next = followUpRowMigration(doc.values); if (next) await displayBridge.write(doc.revision, next); })
     .catch(e => console.warn(`[follow-up] display: couldn't move showSidebar yet (${e instanceof Error ? e.message : e}); readers take either name`));
   // Report an issue's workspaces (server/report-send.ts): one per report, archived once it's filed, cancelled or failed.
+  // Whether reports go to a workspace on this host now (invariant 470): kept current on every store change, so a
+  // report agent's prompt (built synchronously) says so.
+  let reportLocal = false;
+  void ready.then(async () => { reportLocal = !!reportTarget(await store.snapshot()); }).catch(() => undefined);
   const reportWorkspaces = new ReportWorkspaces({
     path: join(directory, "reports.json"),
     rows: () => gateway.directory.read().catch(() => null), multiplicity: hostMultiplicity,
     provider: async () => ({ provider: await providerModel(api as unknown as OverseerPaseo, (await agentSettings.role("overseer").catch(() => null))?.provider?.split("/")[0] ?? "claude") }),
     track: workspaceId => engine.activate(workspaceId),
     paseo: async () => api as never,
+    local: () => reportLocal,
   });
   void ready.then(() => reportWorkspaces.sweep()).catch(() => undefined);
   // A dismissed report question is Don't file it (invariant 263): checked on every store change, and once more when a
@@ -2683,9 +2691,11 @@ export default function contribute(server: PluginServerContext) {
     reportTimer = setTimeout(() => { reportTimer = null; void store.snapshot().then(state => reportQuestions(state.workspaces)).catch(() => undefined); }, ms);
   };
   const changedBeforeReports = store.onChanged;
-  store.onChanged = async state => { await changedBeforeReports(state); reportQuestions(state.workspaces); };
+  store.onChanged = async state => { await changedBeforeReports(state); reportQuestions(state.workspaces); reportLocal = !!reportTarget(state); };
   // Report an issue (server/report-issue/, adapter server/report-issue-adapter.ts): reads only while a report is prepared.
   const reportKit = followUpReporter({
+    // Reports to a workspace on this host (server/report-local.ts, invariants 470 and 471).
+    local: { dir: directory, snapshot: () => store.snapshot(), mutateWorkspace: (id, fn) => store.mutateWorkspace(id, fn), nudge: workspaceId => void engine.nudge(workspaceId) },
     session: { of: caller => reportWorkspaces.sessionOf(caller), end: (caller, outcome) => reportWorkspaces.end(caller, outcome) },
     github: githubApi(), updates: () => updatesView(), call: (method, input) => rpcBridge.call(method, input ?? {}), snapshot: () => store.snapshot(),
     resources: () => governor.current(), serverInfo: () => withDaemon(async client => (client as ServerInfoClient).getLastServerInfoMessage?.() as never), logs: logRing,
@@ -2769,7 +2779,19 @@ export default function contribute(server: PluginServerContext) {
   handle(rpc.reportSendRpc, async (input, { paseo }) => { seen(paseo); return reportWorkspaces.start({ kind: input.kind, text: input.text, error: input.error, fromWorkspaceId: input.fromWorkspaceId ?? input.workspaceId ?? null, subjectId: input.workspaceId ?? null }); });
   handle(rpc.reportOutcomesRpc, async ({ seen: shown }) => {
     if (shown?.length) await reportWorkspaces.seen(shown);
-    return { outcomes: (await reportWorkspaces.outcomes()).map(r => ({ id: r.id, kind: r.kind, title: r.title, state: r.state as "filed", url: r.url, issueTitle: r.issueTitle, reason: r.reason })), open: await reportWorkspaces.openCount() };
+    return { outcomes: (await reportWorkspaces.outcomes()).map(r => ({ id: r.id, kind: r.kind, title: r.title, state: r.state, url: r.url, issueTitle: r.issueTitle, reason: r.reason, where: r.where })), open: await reportWorkspaces.openCount() };
+  });
+  // Settings → General → Developer (invariant 470): where reports go. set_report_destination is the same handler, planned.
+  handle(rpc.reportDestinationRpc, async () => { await requireReady(); return reportDestinationView(await store.snapshot()); });
+  handle(rpc.setReportDestinationRpc, async ({ workspaceId }) => {
+    await requireReady();
+    await store.mutate(state => {
+      if (workspaceId === null) { delete state.reportWorkspaceId; return; }
+      const w = state.workspaces.find(x => x.id === workspaceId);
+      if (!w || !w.enable_tracking || w.archived) throw new Error("Pick a workspace Follow-up follows: reports become tasks there.");
+      state.reportWorkspaceId = workspaceId;
+    });
+    return reportDestinationView(await store.snapshot());
   });
   handle(rpc.reportLinkRpc, async ({ kind, text }) => ({ url: (await reportKit.manualLink(kind, text)).url }));
   // Provider limits are non-essential: at critical memory only the VM meter is served.

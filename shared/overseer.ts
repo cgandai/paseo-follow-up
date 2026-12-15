@@ -1,3 +1,4 @@
+import { prState } from "./finished";
 import { checksState } from "./pr-status";
 import { searchRows } from "./search";
 import { sendingOf, type Sending } from "./sending";
@@ -157,7 +158,7 @@ function resting(r: WorkstreamRow, w: Workspace | undefined, now: number, window
 }
 
 function rowOf(s: Workstream, w: Workspace | undefined, p: PaseoWorkspaceLite | undefined, status: string | null): WorkstreamRow {
-  const prs = (w?.prs ?? []).map(pr => ({ key: pr.key, number: pr.number, state: pr.snapshot?.state ?? "unknown", checks: prChecks(pr), threads: pr.snapshot?.threads?.length ?? 0, url: pr.snapshot?.url ?? null }));
+  const prs = (w?.prs ?? []).map(pr => ({ key: pr.key, number: pr.number, state: prState(pr) ?? "unknown", checks: prChecks(pr), threads: pr.snapshot?.threads?.length ?? 0, url: pr.snapshot?.url ?? null }));
   const needs = s.group === "needs";
   return {
     workspaceId: s.workspaceId!, key: s.key, title: s.title, project: s.project, branch: p?.branch ?? null, group: s.group,

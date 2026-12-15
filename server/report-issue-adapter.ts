@@ -12,6 +12,7 @@ import { finishedAgent } from "../shared/finished";
 import { PAGE, TOOL_BUDGET } from "../shared/paged";
 import { httpStatusOf } from "./http-status";
 import { fullRefOf } from "../shared/forge";
+import { deliverLocalReport, reportTarget, type ReportLocalDeps } from "./report-local";
 
 /**
  * Follow-up's adapter for the shared Report-an-issue module (server/report-issue/): its repository, its tool name,
@@ -38,6 +39,8 @@ export type FollowUpReportDeps = {
   agents?: (workspaceId: string) => Promise<ReportAgent[]>;
   /** Report workspaces (server/report-send.ts): their agents ask through the question card and end the report. */
   session?: ReportPluginConfig["session"];
+  /** Reports to a workspace on this host (Settings → General → Developer, server/report-local.ts). */
+  local?: ReportLocalDeps;
   now?: () => number;
 };
 
@@ -228,6 +231,8 @@ export function followUpReportConfig(d: FollowUpReportDeps): ReportPluginConfig 
     redaction: () => redaction(d),
     subject: { param: "workspace_id", read: id => workspaceSubject(d, id) },
     ...(d.session ? { session: d.session } : {}),
+    // While a workspace is set, reports go there instead of GitHub (invariant 470); read on every call.
+    ...(d.local ? { local: { target: async () => reportTarget(await d.local!.snapshot()), deliver: report => deliverLocalReport(d.local!, report) } } : {}),
     now: d.now,
   };
 }
@@ -246,7 +251,7 @@ export function followUpReporter(d: FollowUpReportDeps) {
  * What a report agent starts with: the kit's `reportPrompt` in Follow-up's words. `session`: it runs in a report
  * workspace of its own, where the developer isn't watching, so it asks through the question card.
  */
-export function reportPrompt(kind: ReportKind, text: string, error?: string | null, workspaceId?: string | null, o: { session?: boolean } = {}): string {
+export function reportPrompt(kind: ReportKind, text: string, error?: string | null, workspaceId?: string | null, o: { session?: boolean; local?: boolean } = {}): string {
   return kitReportPrompt(REPORT_PROMPT_NAMES, kind, text, error, workspaceId, o);
 }
 const REPORT_PROMPT_NAMES = { name: "Follow-up", toolName: `follow_${REPORT_TOOL}`, askTool: "follow_ask_question", subject: { param: "workspace_id", noun: "workspace" } };

@@ -1,4 +1,6 @@
-import { createElement as h, useEffect, useState } from "react";
+import { createElement as h, useEffect, useRef, useState } from "react";
+import { prLinkText, usePrLinkSeam } from "./pr-link-seam";
+import { prLinkOf } from "../shared/pr-link";
 import { Image, Platform, View, type ViewStyle } from "react-native";
 import { Icon, ScrollView, copyText } from "@getpaseo/plugin/client/ui";
 import { useRpc } from "@getpaseo/plugin/client";
@@ -76,6 +78,9 @@ function Runs({ runs, ctx, style }: { runs: Run[]; ctx: BlockCtx; style: object 
     const s = { fontWeight: r.bold ? "600" as const : undefined, fontStyle: r.italic ? "italic" as const : undefined };
     if (r.code) return <Text key={i} style={{ fontFamily: mono, fontSize: 12, backgroundColor: c.surface2, color: c.foreground }}>{` ${r.text} `}</Text>;
     if (r.file) return <FileRun key={i} file={r.file} colors={c} codeSize={12} style={s}>{r.text}</FileRun>;
+    // A PR's link previews it and opens it in Pull requests (invariants 461, 462), through the one wrapper.
+    const PrText = r.url && prLinkOf(r.url) ? prLinkText() : null;
+    if (r.url && PrText) return <PrText key={i} url={r.url} linkColor={c.foreground} open={u => open(u, ctx)}>{r.text}</PrText>;
     // A link shows where it goes: its own words, then the address in muted text, before anyone taps it.
     if (r.url) return <Text key={i} accessibilityRole="link" accessibilityHint={`Opens ${shownAddress(r.url)} in your browser`} onPress={() => open(r.url!, ctx)}
       style={[s, { color: c.foreground, textDecorationLine: "underline" }]}>{r.text}{r.text !== r.url ? <Text style={{ color: c.foregroundMuted, textDecorationLine: "none" }}>{` (${shownAddress(r.url)})`}</Text> : null}</Text>;
@@ -400,11 +405,14 @@ function Ref({ value, ctx }: { value: string; ctx: BlockCtx }) {
   const c = ctx.theme.colors;
   const url = /^https?:\/\//.test(value) ? value : null;
   const shown = url ? shownAddress(url) : value;
-  return <Pressable accessibilityRole={url ? "link" : "button"} accessibilityLabel={url ? `Open ${shown}` : `Copy ${value}`} accessibilityHint={url ? "Opens in your browser" : "Copies it, to open in your editor"} hitSlop={ctx.compact ? 6 : 3}
-    onPress={() => { if (url) open(url, ctx); else void copyText(value).then(() => notice(`Copied ${value}`), () => undefined); }}
+  const node = useRef<unknown>(null);
+  const pr = usePrLinkSeam(url, node, () => url && open(url, ctx));
+  return <><Pressable ref={node as never} accessibilityRole={url ? "link" : "button"} accessibilityLabel={url ? `Open ${shown}` : `Copy ${value}`} accessibilityHint={pr ? "Opens it in Pull requests; hover to preview" : url ? "Opens in your browser" : "Copies it, to open in your editor"} hitSlop={ctx.compact ? 6 : 3}
+    onLongPress={pr?.onLongPress}
+    onPress={e => { if (pr) pr.onPress(e); else if (url) open(url, ctx); else void copyText(value).then(() => notice(`Copied ${value}`), () => undefined); }}
     style={s => ({ paddingHorizontal: 5, paddingVertical: ctx.compact ? 4 : 1, borderRadius: 4, backgroundColor: s.pressed ? c.surface2 : (s as { hovered?: boolean }).hovered ? withAlpha(c.foreground, 0.12) : c.surface2, maxWidth: "100%" })}>
     <Text numberOfLines={1} style={{ fontFamily: mono, fontSize: 11, lineHeight: 15, color: c.foregroundMuted, textDecorationLine: url ? "underline" : "none" }}>{shown}</Text>
-  </Pressable>;
+  </Pressable>{pr?.preview}</>;
 }
 
 /** "Waits for you: Q9": a question id in an item's detail opens that question. */

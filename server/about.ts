@@ -1,3 +1,4 @@
+import { prState } from "../shared/finished";
 import { createHash, randomUUID } from "node:crypto";
 import { withGithub } from "./github-usage";
 import { SUMMARIES_PER_HOUR, type UsageTrigger } from "../shared/usage-record";
@@ -170,7 +171,7 @@ export async function collectInputs(w: Workspace, ctx: AboutContext): Promise<Ab
   return {
     workspaceId: w.id, title: w.title, goal: w.goal, branches, firstMessages, source: history.source,
     tail: tail.lines, subagents: subagents.slice(0, LIMITS.subagents).map(s => clip(s, 120)),
-    prs: w.prs.slice(0, LIMITS.prs).map(p => ({ key: p.key, title: p.snapshot?.title ?? "", state: p.snapshot?.state ?? "" })),
+    prs: w.prs.slice(0, LIMITS.prs).map(p => ({ key: p.key, title: p.snapshot?.title ?? "", state: prState(p) ?? "" })),
     linkTexts: [w.title, w.goal, ...branches, ...w.prs.map(p => p.snapshot?.title ?? ""), ...tail.raw, w.spec?.url ?? ""],
   };
 }

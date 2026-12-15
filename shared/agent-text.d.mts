@@ -4,6 +4,7 @@ export const TOOL_NAMES: string[];
 export function named(text: string, isNative: boolean): string;
 export const detachedNotice: string;
 export const quietInstruction: string;
+export const REPORT_LINE: string;
 export const stopReason: string;
 export function stillOpenLine(ids: readonly string[]): string;
 export const nudgeReason: string;

@@ -12,6 +12,8 @@ import { actionsHost, installAnywhereActions, SEARCH_KEYWORDS } from "./client/a
 import { requestSearch } from "./client/search-focus";
 import { contributeNewRow } from "./client/new-entry";
 import { contributeCatchUpRow } from "./client/sidebar-rows";
+import { bindOpenPrPage } from "./client/pr-link";
+import { linkParams } from "./shared/pr-link";
 import { contributePrsRow, prsEntryShown, prsNoun, PRS_SCREEN, subscribePrsNoun, subscribePrsOffered } from "./client/prs-entry";
 import { PrsPage } from "./client/prs";
 import { openSettingAt } from "./client/settings-reveal";
@@ -19,6 +21,7 @@ import { openFold } from "./client/fold";
 import { PRS_SETTINGS } from "./shared/settings-nav";
 import { NEW_ICON, NEW_NAME, OLD_NAMES } from "./shared/new-name";
 import { closeNew, newShowing, openNew, setNewFallback, type NewRequest } from "./client/new";
+import { newOneShot } from "./client/one-shot";
 import { withButtonVisibility } from "./client/button-visibility";
 import { type PluginClientContext, type PluginButtonRegistration, type PluginScreenProps, type PluginSurfaceProps, type PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
 import { FollowSettings } from "./client/settings";
@@ -28,7 +31,8 @@ import { setOpenUsage } from "./client/agents";
 import { StatsPage, type StatsParams, type StatsRepoLink } from "./client/pr-stats";
 import { MODE } from "./shared/catch-up";
 import { FollowPanel } from "./client/panel";
-import { createPaseoWorkspaces } from "./client/home-data";
+import { createPaseoWorkspaces, useHomeModel } from "./client/home-data";
+import { waitingFor } from "./shared/home";
 import { createHomeExtras } from "./client/home-view";
 import { setContextSource } from "./client/more-context";
 import { contributeChat } from "./client/chat";
@@ -56,6 +60,7 @@ import { registerOpenOverseer } from "./client/source-setup";
 import { clientDropRpc, clientTimeZoneRpc, setOnboardingRpc } from "./shared/contracts";
 import { setDropSender } from "./client/drop-report";
 import { createSettings } from "./client/settings-screens";
+import { registerSettingsCopy } from "./client/settings-host";
 import type { SettingsCategory } from "./shared/settings-nav";
 import { openReportSheet, ReportSheetHost, setReportFallback } from "./client/report-issue";
 import { openRename, RenameHost } from "./client/rename";
@@ -133,14 +138,14 @@ export default function contribute(host: PluginClientContext) {
   setOpenUsage(() => openUsage());
   // "Set up Follow-up again" (Settings and ⌘K): restart the flow on the server, then open Home, which shows it.
   // `resume`: setup is already in progress, so open it where it was left instead of from the top.
-  const openSetup = (resume = false) => { void (resume ? Promise.resolve() : client.rpc(setOnboardingRpc, { action: "restart" }).catch(() => undefined)).then(() => client.openScreen({ screenId: OVERVIEW, params: { setup: String(Date.now()) } })); };
+  const openSetup = (resume = false) => { void (resume ? Promise.resolve() : client.rpc(setOnboardingRpc, { action: "restart" }).catch(() => undefined)).then(() => client.openScreen({ screenId: OVERVIEW, params: { setup: newOneShot() } })); };
   // Report an issue (docs/report-issue.md): the sheet lives on Home, the panel and Settings; with none on screen, Home opens
   // and its host shows the request already waiting.
   setReportFallback(() => client.openScreen({ screenId: OVERVIEW }));
   setReportError((message, at) => openReportSheet({ kind: "bug", error: message, at }));
   // Every navigable surface registers the host's browser for loopback links (client/open-link.ts).
   const reportHost = (props: PluginSurfaceProps | PluginWorkspacePanelProps) => <><KeptHost id={props.host?.id} /><LinkBrowser navigation={props.navigation} serverId={props.host?.id} /><ReportSheetHost theme={props.theme} layout={props.layout} openAgent={props.navigation ? agentId => props.navigation!.openAgent({ agentId }) : undefined} /><RenameHost theme={props.theme} compact={props.layout.compact} /></>;
-  const Settings = (props: PluginSurfaceProps & { category?: SettingsCategory }) => <KeyboardRoom compact={props.layout.compact}><FollowSettings {...props} openUsage={() => openUsage()} openSetup={openSetup} openReport={() => openReportSheet()} openSettings={category => openSettings(category)} />{reportHost(props)}</KeyboardRoom>;
+  const Settings = (props: PluginSurfaceProps & { category?: SettingsCategory }) => <KeyboardRoom compact={props.layout.compact} theme={props.theme}><FollowSettings {...props} openUsage={() => openUsage()} openSetup={openSetup} openReport={() => openReportSheet()} openSettings={category => openSettings(category)} settingsCopy={settingsCopy.key} />{reportHost(props)}</KeyboardRoom>;
   // Paseo 0.16: one settings screen per category (its own tabs); 0.15: one screen with Follow-up's tabs (client/settings-screens.ts).
   const settings = createSettings(client, Settings);
   const openSettings = settings.open;
@@ -175,16 +180,17 @@ export default function contribute(host: PluginClientContext) {
   // screen (a chat in front, or only a Home Paseo keeps mounted behind), the request waits and Home opens with `new`
   // set, whose host shows it (new-opens-where-you-are). The key toggles it.
   const newKey = createNewKey();
-  let newToken = 0;
-  const homeWithNew = (r: NewRequest) => ({ screenId: OVERVIEW, params: { new: String(++newToken), ...(r.source ? { source: r.source } : {}), ...(r.note ? { note: r.note } : {}) } });
+  const homeWithNew = (r: NewRequest) => ({ screenId: OVERVIEW, params: { new: newOneShot(), ...(r.source ? { source: r.source } : {}), ...(r.note ? { note: r.note } : {}) } });
   setNewFallback(r => client.openScreen(homeWithNew(r)));
   const enterNew = (openScreen: (t: { screenId: string; params?: Record<string, string> }) => void) => openNew({}, { navigate: r => openScreen(homeWithNew(r)) });
   const openNewAnywhere = () => { if (newShowing()) { closeNew(); return; } enterNew(t => client.openScreen(t)); };
   const sources = { inbox, live: store, paseo: paseoWorkspaces, extras };
+  // settings-name-their-host (invariant 453): with two hosts or more, each settings screen names its host and links
+  // to the others' settings, which each host's own copy opens (client/settings-host.tsx).
+  const settingsCopy = registerSettingsCopy({ workspaceIds: () => sources.paseo.all().map(w => w.id), subscribe: sources.paseo.subscribe, knownHost: notedHost, open: category => openSettings(category) });
   const offActivity = extras.onActivity(() => { inbox.nudge(); store.nudge(); });
   // "Sign off & next" from a pill or ⌘K: the screen relays it to the host's navigation.
-  let nextToken = 0;
-  const openNext = (from: string | null) => client.openScreen({ screenId: OVERVIEW, params: { next: String(++nextToken), ...(from ? { from } : {}) } });
+  const openNext = (from: string | null) => client.openScreen({ screenId: OVERVIEW, params: { next: newOneShot(), ...(from ? { from } : {}) } });
 
   // Follow-up's language (invariant 199): the host's for Same as Paseo, read where no hook can (⌘K, the row menu).
   // `client.i18n` is the plugin's translation runtime (the one useTranslation reads); its `subscribe` is how a running
@@ -195,7 +201,7 @@ export default function contribute(host: PluginClientContext) {
   const removeCatchUpRow = contributeCatchUpRow(client, sources, OVERVIEW, () => openCatchUp());
   const briefDeps: BriefDeps = {
     signOff: agentId => void inbox.signOff([agentId]), openNext,
-    openAgent: agentId => client.openScreen({ screenId: OVERVIEW, params: { next: String(++nextToken), open: agentId } }),
+    openAgent: agentId => client.openScreen({ screenId: OVERVIEW, params: { next: newOneShot(), open: agentId } }),
     workspace: id => store.get(id), openPanel, row: agentId => inbox.rows().find(r => r.agentId === agentId) ?? null,
     noteDone: (agentId, cancel) => inbox.noteDone(agentId, cancel), endDone: agentId => inbox.endDone(agentId),
     holdAnswered: agentId => inbox.holdAnswered(agentId),
@@ -206,21 +212,26 @@ export default function contribute(host: PluginClientContext) {
   const homeDeps = { sources, openSettings, openPanel, dockSide, openLog, openActivity, openQueue, openCatchUp, openStats, openPrs, openUsage, openHome: openOverview, openGroup, openItem, briefDeps, searchKey, newKey };
   // The Pull requests page (client/prs.tsx): its list, or Stats under its header switch.
   const PrsScreen = (props: PluginScreenProps) => {
+    // Home's model (shared across its readers): a PR's workspace that waits on the developer names its item in the pane.
+    const home = useHomeModel(sources);
     const params = (props.params ?? {}) as Record<string, string | undefined>;
     const compact = props.layout.compact;
     const stats = params.view === "stats" ? (link: StatsRepoLink) => <StatsPage key={params.n ?? "stats"} embedded link={link} theme={props.theme} compact={compact} params={{ repo: params.repo, period: params.period, person: params.person, sort: params.sort }}
       deps={{ onHome: () => openPrs(), openSettings: () => openSettingAt(PRS_SETTINGS.stats, openSettings, openFold), openStats }} /> : undefined;
-    return <PrsPage theme={props.theme} compact={compact} params={{ item: params.item, view: params.view, repo: params.repo }} stats={stats}
-      deps={{ openPr: key => openPrs({ item: key }), openSettings: () => openSettingAt(params.view === "stats" ? PRS_SETTINGS.stats : PRS_SETTINGS.list, openSettings, openFold), onView: v => v === "stats" ? openStats() : openPrs(), openWorkspace: openPanel }} />;
+    return <PrsPage theme={props.theme} compact={compact} params={{ item: params.item, view: params.view, repo: params.repo, from: params.from, n: params.n, via: params.via }} stats={stats}
+      deps={{ openPr: key => openPrs({ item: key }), openSettings: () => openSettingAt(params.view === "stats" ? PRS_SETTINGS.stats : PRS_SETTINGS.list, openSettings, openFold), onView: v => v === "stats" ? openStats() : openPrs(), openWorkspace: openPanel,
+        waitingFor: id => { const w = waitingFor(home, id); return w ? { word: w.word, line: w.line, open: () => openItem(w.key) } : null; } }} />;
   };
-  const Prs = (props: PluginScreenProps) => <KeyboardRoom compact={props.layout.compact}><PrsScreen {...props} />{reportHost(props)}</KeyboardRoom>;
-  const Overview = (props: PluginScreenProps) => <KeyboardRoom compact={props.layout.compact}><FollowHome {...props} deps={homeDeps} />{reportHost(props)}</KeyboardRoom>;
-  const Panel = (props: PluginWorkspacePanelProps) => <KeyboardRoom compact={props.layout.compact}><FollowPanel {...props} place="panel" openSettings={openSettings} openOverview={openOverview} openView={openPanel} dockSide={dockSide} inbox={inbox} live={store} briefDeps={briefDeps} sources={sources} />{reportHost(props)}</KeyboardRoom>;
-  const ViewTab = (props: PluginWorkspacePanelProps) => <KeyboardRoom compact={props.layout.compact}><FollowPanel {...props} place="tab" openSettings={openSettings} openOverview={openOverview} dockSide={dockSide} inbox={inbox} live={store} briefDeps={briefDeps} sources={sources} />{reportHost(props)}</KeyboardRoom>;
-  const Large = (props: PluginScreenProps) => <KeyboardRoom compact={props.layout.compact}><LargeRedirect {...props} openView={openPanel} /></KeyboardRoom>;
+  const Prs = (props: PluginScreenProps) => <KeyboardRoom compact={props.layout.compact} theme={props.theme}><PrsScreen {...props} />{reportHost(props)}</KeyboardRoom>;
+  const Overview = (props: PluginScreenProps) => <KeyboardRoom compact={props.layout.compact} theme={props.theme}><FollowHome {...props} deps={homeDeps} />{reportHost(props)}</KeyboardRoom>;
+  const Panel = (props: PluginWorkspacePanelProps) => <KeyboardRoom compact={props.layout.compact} theme={props.theme}><FollowPanel {...props} place="panel" openSettings={openSettings} openOverview={openOverview} openView={openPanel} dockSide={dockSide} inbox={inbox} live={store} briefDeps={briefDeps} sources={sources} />{reportHost(props)}</KeyboardRoom>;
+  const ViewTab = (props: PluginWorkspacePanelProps) => <KeyboardRoom compact={props.layout.compact} theme={props.theme}><FollowPanel {...props} place="tab" openSettings={openSettings} openOverview={openOverview} dockSide={dockSide} inbox={inbox} live={store} briefDeps={briefDeps} sources={sources} />{reportHost(props)}</KeyboardRoom>;
+  const Large = (props: PluginScreenProps) => <KeyboardRoom compact={props.layout.compact} theme={props.theme}><LargeRedirect {...props} openView={openPanel} /></KeyboardRoom>;
   // A card an agent shows, on its own screen (client/shown-cards.tsx): Open large, and a phone's tap on a question's card row.
-  const CardLarge = (props: PluginScreenProps) => <KeyboardRoom compact={props.layout.compact}><CardScreen {...props} live={store} /><ToastHost theme={props.theme} compact={props.layout.compact} /></KeyboardRoom>;
+  const CardLarge = (props: PluginScreenProps) => <KeyboardRoom compact={props.layout.compact} theme={props.theme}><CardScreen {...props} live={store} /><ToastHost theme={props.theme} compact={props.layout.compact} /></KeyboardRoom>;
   bindOpenLarge((workspaceId, card) => client.openScreen({ screenId: CARD_SCREEN, params: { workspaceId, card } }));
+  // A PR link's press opens its page in Pull requests (invariant 462): the PR and that it came from a link.
+  bindOpenPrPage(target => client.openScreen({ screenId: PRS_SCREEN, params: linkParams(target, Date.now()) }));
   const removers: (() => unknown)[] = [
     registerOpenOverseer(openOverseer),
     client.addScreen({ id: OVERVIEW, title: "Follow-up", Component: Overview }),
@@ -228,8 +239,9 @@ export default function contribute(host: PluginClientContext) {
     client.addScreen({ id: LARGE_SCREEN, title: params => store.get(params.workspaceId ?? "")?.title ?? "Follow-up", Component: Large }),
     client.addScreen({ id: CARD_SCREEN, title: params => { const w = store.get(params.workspaceId ?? ""); return (w && "shownCards" in w ? w.shownCards?.find(x => x.id === params.card)?.title : null) ?? "Follow-up"; }, Component: CardLarge }),
     () => bindOpenLarge(null),
+    () => bindOpenPrPage(null),
     ...LEGACY_SETTINGS_SCREENS.map(id => client.addScreen({ id, title: "Follow-up settings", Component: Settings })),
-    settings.remove,
+    settings.remove, settingsCopy.remove,
     client.addWorkspacePanel({ id: PANEL, title: "Follow-up side panel", icon: FOLLOW_UP_ICON, locations: ["explorer", "workspace"], Component: Panel }),
     client.addWorkspacePanel({ id: VIEW, title: "Follow-up", icon: FOLLOW_UP_ICON, locations: ["workspace"], Component: ViewTab }),
     client.addCommandCenterItem({ id: "open-follow-up", title: "Follow-up: open for this workspace", icon: FOLLOW_UP_ICON, keywords: ["PR", "stack", "repairs", "done", "archive", "expand", "full screen", "larger view"], context: "workspace", onSelect({ openPanel }) { openPanel(VIEW, { location: "workspace" }); } }),
@@ -264,7 +276,7 @@ export default function contribute(host: PluginClientContext) {
     client.addSlashCommand({ name: "follow-up", description: "Open this workspace's PRs and remaining work", argumentHint: "", context: "agent", onSubmit({ openPanel }) { openPanel(VIEW, { location: "workspace" }); } }),
     contributeChat(client),
     // Agents and workspaces an agent creates: a card that opens them, relayed through Home (timeline items get no navigation).
-    contributeCreated(client, { watchAgent: hasFeeds(client) ? extras.watchAgent : null, openAgent: briefDeps.openAgent, openWorkspace: workspaceId => client.openScreen({ screenId: OVERVIEW, params: { next: String(++nextToken), openWorkspace: workspaceId } }) }),
+    contributeCreated(client, { watchAgent: hasFeeds(client) ? extras.watchAgent : null, openAgent: briefDeps.openAgent, openWorkspace: workspaceId => client.openScreen({ screenId: OVERVIEW, params: { next: newOneShot(), openWorkspace: workspaceId } }) }),
     // A card shown, a question asked, a question asked in chat: a card that opens it (client/moments.tsx). The view
     // opens docked beside the chat unless Display enable_dock_beside_chat is off or it's a phone (no side panel), else
     // the tab. The new workspace view (Display enable_workspace_view_beta on): the reader at the question's or card's row (client/view-at.ts).
@@ -289,7 +301,7 @@ export default function contribute(host: PluginClientContext) {
   let removeAsk: (() => unknown) | null = null;
   const syncAsk = () => {
     const on = !!extras.overseer()?.enabled;
-    if (on && !removeAsk) removeAsk = client.addCommandCenterItem({ id: "follow-up-ask-overseer", title: "Follow-up: Ask the Assistant", icon: "MessagesSquare", keywords: ["assistant", "overseer", "ask", "route", "tell", "delegate", "assign", "which agent"], context: "global", onSelect({ openScreen }) { openScreen({ screenId: OVERVIEW, params: { ask: String(Date.now()) } }); } });
+    if (on && !removeAsk) removeAsk = client.addCommandCenterItem({ id: "follow-up-ask-overseer", title: "Follow-up: Ask the Assistant", icon: "MessagesSquare", keywords: ["assistant", "overseer", "ask", "route", "tell", "delegate", "assign", "which agent"], context: "global", onSelect({ openScreen }) { openScreen({ screenId: OVERVIEW, params: { ask: newOneShot() } }); } });
     else if (!on && removeAsk) { void removeAsk(); removeAsk = null; }
   };
   removers.push(extras.subscribe(syncAsk), () => removeAsk?.());

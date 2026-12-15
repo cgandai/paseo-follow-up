@@ -3,6 +3,7 @@ import { promisify } from "node:util";
 import { fitArgs, matchServers, parseReadTools, parseUpstreams, recipe, selfIdFrom, toolFor, type Matched, type ReadTool, type RecipeId, type Upstream } from "../shared/brief-sources";
 import { cacheAge } from "../shared/cache-age";
 import { isWriteShaped } from "../shared/source-hosts";
+import { shapeArgs, ToolArgsError } from "../shared/tool-args";
 import type { UsageTrigger } from "../shared/usage-record";
 import type { AgentReader, ListScope } from "./source-hosts";
 
@@ -128,12 +129,13 @@ export class SourceDirectory {
     if (!toolFor(d.matched, id, role) && cacheAge(this.now(), d.at) >= MISS_REDISCOVER_MS) d = await this.discover(true).catch(() => d);
     return toolFor(d.matched, id, role, allowed);
   }
-  /** The tool's inputs, so a call carries only what it takes. */
-  async props(qualified: string): Promise<string[]> {
+  /** The tool's schema as discovery listed it (null when it isn't listed). */
+  async schema(qualified: string): Promise<ReadTool | null> {
     const at = qualified.indexOf(":");
-    const t = (await this.discover()).tools.find(x => x.server === qualified.slice(0, at) && x.name === qualified.slice(at + 1));
-    return t?.props ?? [];
+    return (await this.discover()).tools.find(x => x.server === qualified.slice(0, at) && x.name === qualified.slice(at + 1)) ?? null;
   }
+  /** The tool's inputs, so a call carries only what it takes. */
+  async props(qualified: string): Promise<string[]> { return (await this.schema(qualified))?.props ?? []; }
   /** The developer's own chat id, from the chat server's tool descriptions. */
   async selfId(allowed?: (server: string) => boolean): Promise<string | null> {
     const d = await this.discover();
@@ -145,10 +147,11 @@ export class SourceDirectory {
   /** The read tools one server has (Ask's planner sees these). */
   async serverTools(server: string): Promise<ReadTool[]> { return (await this.discover()).tools.filter(t => t.server === server); }
 
-  /** One read of `server`'s tool by name, through `tool-read`, only if it's in the read list. Arguments as given (Ask checked them). */
+  /** One read of `server`'s tool by name, through `tool-read`, only if it's in the read list, its arguments shaped to its schema (invariant 441). */
   async callTool(server: string, tool: string, args: Record<string, unknown>, opts: { reason: string; timeoutMs: number; trigger?: UsageTrigger }): Promise<string> {
-    if (!(await this.serverTools(server)).some(t => t.name === tool)) throw new Error(`${tool} isn't one of ${server}'s read tools.`);
-    return this.read(`${server}:${tool}`, args, opts);
+    const t = (await this.serverTools(server)).find(x => x.name === tool);
+    if (!t) throw new Error(`${tool} isn't one of ${server}'s read tools.`);
+    return this.read(`${server}:${tool}`, shapeArgs(t, args), opts);
   }
 
   private async read(tool: string, json: Record<string, unknown>, opts: { reason: string; timeoutMs: number; fresh?: boolean; trigger?: UsageTrigger }): Promise<string> {
@@ -156,7 +159,10 @@ export class SourceDirectory {
     // A name with a write shape is refused on every host, even when a recipe names it (sources-are-read-only).
     if (isWriteShaped(tool.slice(at + 1))) throw new Error(`${tool.slice(at + 1)} changes things, so Follow-up never calls it.`);
     if (this.found?.host === "agent" && this.agent) return this.agent.read(tool.slice(0, at), tool.slice(at + 1), json, opts);
-    return mcpproxyText(await this.run("mcpproxy", ["call", "tool-read", `--tool-name=${tool}`, `--json_args=${JSON.stringify(json)}`, `--reason=Follow-up: ${opts.reason}`, "--log-level=error", "-o", "json"], opts.timeoutMs));
+    let stdout: string;
+    try { stdout = await this.run("mcpproxy", ["call", "tool-read", `--tool-name=${tool}`, `--json_args=${JSON.stringify(json)}`, `--reason=Follow-up: ${opts.reason}`, "--log-level=error", "-o", "json"], opts.timeoutMs); }
+    catch (e) { throw readFailure(e, opts.timeoutMs); }
+    return mcpproxyText(stdout);
   }
 
   /**
@@ -166,9 +172,37 @@ export class SourceDirectory {
   async call(id: RecipeId, role: string, args: Record<string, unknown>, opts: { reason: string; timeoutMs: number; allowed?: (server: string) => boolean; fit?: boolean; fresh?: boolean; trigger?: UsageTrigger }): Promise<string> {
     const tool = await this.tool(id, role, opts.allowed);
     if (!tool) throw new NoSourceError(id, role);
-    const json = opts.fit === false ? args : fitArgs(await this.props(tool), args);
+    // Every recipe read is shaped to the tool's own schema and checked before it runs (invariant 441). A tool discovery
+    // didn't list (none in practice) keeps the old rule: nothing unless the caller names its inputs.
+    const schema = await this.schema(tool);
+    const json = schema ? shapeArgs(schema, args, { fit: opts.fit }) : opts.fit === false ? args : fitArgs([], args);
     return this.read(tool, json, opts);
   }
+}
+
+/** A read that failed: a plain reason for the developer and agents, and the whole message behind it (`detail`, for Details). */
+export class SourceReadError extends Error {
+  constructor(message: string, readonly detail: string | null) { super(message); this.name = "SourceReadError"; }
+}
+
+const firstLine = (s: string) => s.split("\n").map(l => l.trim()).find(l => l && !/^Command failed:/.test(l)) ?? "";
+/**
+ * Why a `tool-read` run failed, in plain words: the tool's own error when mcpproxy printed one, else its stderr's first
+ * line, never the command line (`Command failed: mcpproxy call tool-read …`, which execFile puts first). The whole
+ * message stays in `detail`.
+ */
+export function readFailure(e: unknown, timeoutMs: number): Error {
+  if (e instanceof ToolArgsError || e instanceof SourceReadError) return e;
+  const err = (e ?? {}) as { message?: unknown; stdout?: unknown; stderr?: unknown; killed?: unknown; signal?: unknown; code?: unknown };
+  const message = typeof err.message === "string" ? err.message : String(e);
+  if (err.code === "ENOENT") return e as Error;
+  const detail = message.slice(0, 4000);
+  if (err.killed === true || err.signal === "SIGTERM") return new SourceReadError(`It didn't answer within ${Math.round(timeoutMs / 1000)} s.`, detail);
+  const stdout = typeof err.stdout === "string" ? err.stdout : "";
+  try { mcpproxyText(stdout); } catch (t) { const m = (t as Error).message; if (m && m !== "mcpproxy returned no result") return new SourceReadError(firstLine(m).slice(0, 200), detail); }
+  const stderr = typeof err.stderr === "string" ? firstLine(err.stderr) : "";
+  const reason = (stderr || firstLine(message) || "The read failed.").replace(/^(error|Error):\s*/, "");
+  return new SourceReadError(reason.slice(0, 200), detail);
 }
 
 /** One directory per `run` (the live one is shared by every reader in the worker, so discovery happens once). */

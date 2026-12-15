@@ -31,7 +31,7 @@ import { BriefCard, type BriefDeps } from "./brief";
 import { SummaryLine } from "./about";
 import { ReferencesLine } from "./linked";
 import { WhyItMatters } from "./why-it-matters";
-import { bottomGap, bottomInset, Button, focusSoon, IconButton, space, text, type Theme } from "./kit";
+import { bottomGap, bottomInset, Button, focusSoon, IconButton, space, text, WholeOrNone, type Theme } from "./kit";
 import { CardBoundary } from "./card-boundary";
 import { DispatchRows, NewHost, openNew, useNewOpen } from "./new";
 import { OverseerPanel } from "./overseer-panel";
@@ -57,6 +57,7 @@ import { LayoutNotice } from "./layout-notice";
 import { homeViewFiltered, type ActiveWindow } from "../shared/home-arrange";
 import { filteredModel, filterKeeps, filterName, filteredWorkspaces, unfiltered } from "../shared/filters";
 import { useArranged, useHomeCounts, useHomeModel, useTick, type HomeSources } from "./home-data";
+import { takeOneShot, useOneShot } from "./one-shot";
 import { laterLabel, useInbox, UndoBar, useNextRelay, useSidebarViewActive } from "./inbox";
 import { livePeekQuestion, useRowChipActions, type ChipRow } from "./row-chips";
 import { Setup, SetupOffer, useOnboarding } from "./onboarding";
@@ -163,7 +164,8 @@ export function FollowHome(props: PluginScreenProps & { deps: HomeDeps }) {
   const onboarding = useOnboarding();
   // Opened from "Set up again": read the flow's state afresh.
   const { refetch } = onboarding;
-  useEffect(() => { if (props.params?.setup) { reopenSetup(); void refetch(); } }, [props.params?.setup, refetch]);
+  // One-shot (invariant 452): a remount with the same route (another host, a reconnect, a reload) never reopens it.
+  useOneShot("setup", props.params?.setup, () => { reopenSetup(); void refetch(); });
   // home-covers-every-host (invariant 401): with two hosts or more, Home, its counts and the Catch up it draws read every
   // host's copy merged (client/fleet-view.tsx); with one host, this copy's own sources, exactly as before.
   return <>
@@ -321,7 +323,9 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   // It never navigates again: the request already brought Home here (new-opens-where-you-are).
   // Dispatch off (invariant 242): no + Dispatch, no empty-state button, no host for the dialog.
   const dispatchOn = useFeatureOn("dispatch");
-  useEffect(() => { if (params.new && dispatchOn) openNew({ ...(params.source ? { source: params.source } : {}), ...(params.note ? { note: params.note } : {}) }, { navigate: null }); }, [params.new]); // eslint-disable-line react-hooks/exhaustive-deps
+  // One-shot (one-shot-route-requests-act-once, invariant 452): `new` opens Dispatch on the mount that first sees it,
+  // never when Paseo mounts Home again with the same route (its host picker, a host reconnecting, a reload).
+  useOneShot("new", params.new, () => { if (dispatchOn) openNew({ ...(params.source ? { source: params.source } : {}), ...(params.note ? { note: params.note } : {}) }, { navigate: null }); });
   const keyLabel = useSyncExternalStore(deps.newKey?.subscribe ?? noSubscribe, deps.newKey?.label ?? noLabel, deps.newKey?.label ?? noLabel);
   // Paseo 0.20: Paseo's badge names New's key (keys-are-paseo-actions-on-0-20), which follows Settings → Shortcuts.
   const newBadge = useKeyBadge(NEW_ACTION);
@@ -339,7 +343,7 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   const newHost = dispatchOn ? <NewHost theme={theme} layout={layout} navigation={navigation} openSettings={() => deps.openSettings()} /> : null;
   const [replyFocus, setReplyFocus] = useState(0);
   useEffect(() => {
-    if (!params.ask) return;
+    if (!takeOneShot("ask", params.ask)) return;
     if (overseerStatus && !overseerStatus.enabled) { toast.show("The Assistant is off. Turn it on in Follow-up settings."); return; }
     setSelected(OVERSEER_KEY); setReplyFocus(n => n + 1);
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -531,12 +535,12 @@ function ListHeader({ theme, compact, onSettings, onKeys, onStats, onPrs, onNew,
   const c = theme.colors;
   return <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16 }}>
     {/* Home first, the version second: a muted caption on the title's line, never a control beside the cog. */}
-    <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 4 }}>
-      <Text accessibilityRole="header" style={{ color: c.foreground, fontSize: compact ? 17 : 15, fontWeight: "600" }}>Home</Text>
-      <VersionMark theme={theme} touch={compact} openSettings={onSettings} />
-    </View>
+    {/* a-split-pane-fits-its-column, a-button-never-cuts-a-word: "Home" never gives way; in a narrow list the version
+        goes first, whole (never "v…"), and its slot takes the row's free room so the controls stay at the end. */}
+    <Text accessibilityRole="header" numberOfLines={1} style={{ color: c.foreground, fontSize: compact ? 17 : 15, fontWeight: "600", flexShrink: 0 }}>Home</Text>
+    <WholeOrNone grow={1} style={{ marginLeft: -4 }}><VersionMark theme={theme} touch={compact} openSettings={onSettings} /></WholeOrNone>
     {/* New first, then the other header controls. */}
-    {onNew && <Button theme={theme} compact={compact} kind="secondary" icon={NEW_ICON} title={NEW_NAME} keyHint={newLabel ?? undefined} keyBadge={newBadge} accessibilityLabel={newLabel ? `${NEW_NAME} (${newLabel})` : `${NEW_NAME}`} onPress={onNew} />}
+    {onNew && <Button theme={theme} compact={compact} kind="secondary" icon={NEW_ICON} title={NEW_NAME} iconAlign="end" keyHint={newLabel ?? undefined} keyBadge={newBadge} accessibilityLabel={newLabel ? `${NEW_NAME} (${newLabel})` : `${NEW_NAME}`} onPress={onNew} />}
     {/* The keys sheet's way in for the mouse (S from the keyboard); desktop web, where the keys are. */}
     {onKeys && Platform.OS === "web" && <IconButton theme={theme} compact={compact} icon="Keyboard" label="Keys (S)" tooltip onPress={onKeys} />}
     {/* Shown once a repository has PR statistics (docs/pr-stats.md#where-it-opens-from). */}
@@ -700,7 +704,7 @@ function DetailPane({ s, model, theme, compact, deps, openFull, signOffNext, ask
       {onBack && <IconButton theme={theme} compact icon="ChevronLeft" label="Back to Home" onPress={onBack} />}
       <Icon name={s.icon} size={16} color={color} />
       <Text accessibilityRole="header" numberOfLines={2} style={[t.title, { flex: 1, fontSize: 16 }]}><RichText plain>{s.title}</RichText>{s.agent ? <Text style={{ color: c.foregroundMuted, fontWeight: "400" }}>{` › ${s.agent}`}</Text> : null}{hostName ? <Text testID="follow-up-detail-host" style={{ color: c.foregroundMuted, fontWeight: "400" }}>{` · on ${hostName}`}</Text> : null}</Text>
-      <Button theme={theme} compact={compact} icon="PanelRightOpen" title="Open full" keyHint="↵" accessibilityHint="Opens the agent's chat and docks this list beside it (Enter)" onPress={() => openFull(s)} />
+      <Button theme={theme} compact={compact} icon="PanelRightOpen" title="Open full" iconAlign="end" keyHint="↵" accessibilityHint="Opens the agent's chat and docks this list beside it (Enter)" onPress={() => openFull(s)} />
     </View>
     {s.workspaceId && w && <SummaryLine key={s.workspaceId} workspace={w} theme={theme} compact={false} />}
     {s.workspaceId && w && <ReferencesLine key={`refs:${s.workspaceId}`} workspace={w} theme={theme} compact={false} />}

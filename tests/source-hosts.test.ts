@@ -140,7 +140,7 @@ let input = ""; process.stdin.on("data", d => input += d); process.stdin.on("end
     const loaded = []; const reply = { tools: [] };
     for (const [server, list] of Object.entries(tools)) if (input.includes(prefix(server))) for (const t of list) {
       loaded.push(prefix(server) + t.name);
-      reply.tools.push({ name: prefix(server) + t.name, description: t.name.replace(/_/g, " "), inputs: t.inputs.map(i => ({ name: i, type: "string", required: false })) });
+      reply.tools.push({ name: prefix(server) + t.name, description: t.name.replace(/_/g, " "), inputs: t.inputs.map(i => ({ name: i, type: i === "limit" ? "integer" : i === "keywords" ? "array" : "string", ...(i === "keywords" ? { items: "string" } : {}), required: false })) });
     }
     emit({ type: "assistant", message: { content: [{ type: "tool_use", id: "t0", name: "ToolSearch", input: {} }] } });
     emit({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "t0", content: [] }] }, tool_use_result: { matches: loaded } });

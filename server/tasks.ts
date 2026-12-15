@@ -1,4 +1,4 @@
-import { finishedTask } from "../shared/finished";
+import { finishedTask, recordedSettled } from "../shared/finished";
 import { BATCH_PREFIX, RECOVERY_TITLE } from "../shared/legacy";
 import { createHash } from "node:crypto";
 import type { Task, Workspace, Batch } from "../shared/model";
@@ -8,6 +8,7 @@ import { clientEntry, paseoHome } from "./daemon";
 import { join } from "node:path";
 import { communicationReady } from "../shared/communication";
 import { taskSchedule } from "../shared/task-trigger";
+import { reportLine } from "./report-local";
 import { stackRoot } from "../shared/pr-actions";
 import { reachedDependency } from "../shared/task-due";
 import { isWorkspaceRoot, type WorkspaceAgent } from "./workspace-agent";
@@ -76,7 +77,7 @@ export function tasksFor(w: Workspace, now = Date.now(), wording: TaskWording = 
   }
   if ((w.prs.length || followUpObligations(w).length || w.inventory && w.inventory.syncedRevision >= w.inventory.revision) && !w.completion && !w.declaration && !w.runtimeBusy &&
       // Merged is permanent and a deploy is latched, so a status or probe hiccup never flips this (no create/cancel churn).
-      w.prs.every(pr => pr.snapshot?.complete && settled(pr) && deployState(pr, now) !== "not-deployed") &&
+      w.prs.every(pr => recordedSettled(pr) || pr.snapshot?.complete && settled(pr) && deployState(pr, now) !== "not-deployed") &&
       followUpObligations(w).every(o => finishedTask(o)))
     add("completion", w.id, "Verify the workspace is finished and declare Done", [w.prs.map(pr => [pr.key, pr.snapshot?.head, pr.disposition]), w.obligations.map(o => [o.id, o.revision, o.status])]);
   return tasks;
@@ -127,7 +128,9 @@ export function messageText(w: Workspace, batch: Pick<Batch, "tasks">): string {
     const part = personPart({ batches: before }, t.key);
     // Its own sentence after the item, quoted: inside the update's parentheses it read three colons deep, after "fix".
     const update = taskUpdate(before, t);
-    return `${i + 1}. ${t.title}${update ? ` (${update})` : ""}${part ? `. Leave this part for a person: "${part.text.replace(/\s+/g, " ").trim()}"` : ""}`;
+    // A plugin report (invariant 470): the task's own title stays short; the message says where its record is and that it's private.
+    const report = t.kind === "obligation" ? reportLine(w.obligations.find(o => o.id === t.target)) : null;
+    return `${i + 1}. ${t.title}${update ? ` (${update})` : ""}${report ? `: ${report}` : ""}${part ? `. Leave this part for a person: "${part.text.replace(/\s+/g, " ").trim()}"` : ""}`;
   }).join("\n");
 }
 

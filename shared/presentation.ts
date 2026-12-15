@@ -1,4 +1,5 @@
 import { settled, statusKnown } from "./model";
+import { recordedSettled } from "./finished";
 import type { ListPr as Pr } from "./list";
 import { deployed } from "./follow-up";
 
@@ -33,7 +34,7 @@ import { forgeOf, prUrl, refOf, changeNoun } from "./forge";
 import { viaGraphite } from "./pr-actions";
 export function settledForDisplay(pr: Pr): boolean {
   // A closed PR never deploys, so only a merged one waits for its deploy check.
-  return statusKnown(pr) && settled(pr) && (pr.snapshot.state === "CLOSED" || !pr.snapshot.deployment?.environment || deployed(pr));
+  return recordedSettled(pr) || statusKnown(pr) && settled(pr) && (pr.snapshot.state === "CLOSED" || !pr.snapshot.deployment?.environment || deployed(pr));
 }
 /** The quiet line a known PR gets when its latest read failed: when its status was last read. Null otherwise. */
 export function staleHint(pr: Pr, ago: (iso: string) => string): string | null {
