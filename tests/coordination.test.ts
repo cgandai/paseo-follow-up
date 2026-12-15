@@ -6,7 +6,8 @@ import { dueByAgent } from "../shared/task-due";
 import { isAgentReport, pickOwnerLines, turnEndDecision } from "../shared/turn-checks.mjs";
 import { updateObligation } from "../server/obligations";
 import { ownerScopes, scopes } from "../server/scopes";
-import { featureById, featureOn } from "../shared/features.mjs";
+import { FEATURE_IDS, featureById, featureOn } from "../shared/features.mjs";
+import { actionTools, tools } from "../server/mcp.mjs";
 import { parseAgentSettings } from "../shared/agent-settings";
 import type { Obligation, State } from "../shared/model";
 import { clock, workspace } from "./fixtures";
@@ -119,4 +120,12 @@ test("quiet-hand-offs-are-said-at-the-source: the owner line at a turn end, capp
   assert.equal(isAgentReport("Bash", { command: "paseo send --no-wait 1234 \"done: PR open\"" }), true);
   assert.equal(isAgentReport("Bash", { command: "npm test" }), false);
   assert.equal(isAgentReport("Read", { file_path: "/tmp/x" }), false);
+});
+
+test("set_feature offers every registered switch, coordination included", () => {
+  const all = [...tools, ...actionTools] as unknown as [string, string, string, Record<string, { enum?: string[] }>][];
+  const tool = all.find(t => t[0] === "set_feature");
+  assert.ok(tool, "set_feature is a tool");
+  assert.deepEqual([...(tool[3].id.enum ?? [])].sort(), [...FEATURE_IDS].sort());
+  assert.ok(FEATURE_IDS.includes("coordination"));
 });
