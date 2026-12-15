@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { PagedRows, usePagedList } from "./paged-list";
 import { PAGE } from "../shared/paged";
 import { View } from "react-native";
+import { AfterDelay, Skeleton, skeletonColor } from "./motion";
 import { Pressable, Text } from "./text";
 import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, SettingsAction, SettingsCard, useToast } from "@getpaseo/plugin/client/ui";
@@ -87,7 +88,12 @@ function AddReviewer({ repo, theme, compact, taken, onAdd }: { repo: string | nu
     </View>
     {!!q && !valid(q, repo) && <Text style={[t.small, { color: c.statusWarning }]}>{gitlab ? "Use a GitLab username like jane.doe." : "Use a GitHub login like octocat, or a team as org/team."}</Text>}
     {gitlab && focused && !q && <Text style={t.small}>Suggestions aren't on GitLab yet. Type a username.</Text>}
-    {open && suggestions.isFetching && !suggestions.data && <Text style={t.small}>Loading collaborators…</Text>}
+    {/* Invariant 819: the suggestions' rows in skeleton while they're read, never a static line. */}
+    {open && suggestions.isFetching && !suggestions.data && <AfterDelay><View accessible accessibilityLabel="Reading collaborators" style={{ borderRadius: 6, borderWidth: 1, borderColor: c.border, overflow: "hidden" }}>
+      {(["38%", "52%", "30%"] as const).map((w, i) => <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: compact ? 44 : 30, paddingHorizontal: 10, borderTopWidth: i ? 1 : 0, borderTopColor: c.border }}>
+        <Skeleton width={12} height={12} radius={6} color={skeletonColor(c)} /><Skeleton width={w} height={9} color={skeletonColor(c)} />
+      </View>)}
+    </View></AfterDelay>}
     {open && suggestions.data?.error && <Text style={t.small}>{suggestions.data.error}</Text>}
     {open && matches.length > 0 && <View style={{ borderRadius: 6, borderWidth: 1, borderColor: c.border, overflow: "hidden" }}>
       {matches.map((s, i) => <Pressable key={s.login} accessibilityRole="button" accessibilityLabel={`Add ${s.name ?? s.login}`} onPress={() => add({ login: s.login, name: s.kind === "team" ? s.name : null })}
