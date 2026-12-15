@@ -579,7 +579,9 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   the description, the sent reviews and the thread comments loads through `follow.pr-image` as a data URL and is drawn
   fitted to the column (invariant 443, `server/pr-images.ts`): GitHub's signed attachments, its camo proxy for any other
   host, other https hosts a read paired (public addresses only) and GitLab uploads (invariant 411); at most 5 MB, image
-  bytes, `IMAGES_MAX` a PR. One that can't be read is a link chip (invariant 185). Files come in a later release.
+  bytes, `IMAGES_MAX` a PR. Review bots' badges draw too (invariant 490): a safe SVG (`safeSvg`) loads like any image,
+  a small image sits inline at the text's height inside its link, and an `<a>` around an image keeps its link. One that
+  can't be read is its alt text as a link, never an image glyph. Files come in a later release.
 - **Facts** (invariant 376): beside the description on a wide pane (720 px and over), a 280 px column: Status (the
   merge words and Merge when ready, on the developer's own PR, or someone else's only while it is on so it can be
   turned off: `mergeWhenReadyShown`), Checks (a pass/fail/running bar, the failed by name, View all: up to 100 checks in

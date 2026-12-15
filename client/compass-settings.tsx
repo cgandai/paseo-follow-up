@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { useRoutedRpc } from "./fleet";
 import { openLinkQuietly } from "./open-link";
 import { ActivityIndicator, Platform, View } from "react-native";
-import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, SettingsSection, SettingsSelect, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pressable, Text } from "./text";
@@ -51,11 +51,11 @@ const whoName = (w: Who) => w.kind === "person" ? w.person.name : w.kind === "pe
 
 /** Settings → Compass's one read: the sources, their notes, the plan and the inputs (`follow.compass`, as `compass` reads it). */
 export function useCompassView<T = View_>() {
-  const read = useRpc(compassRpc);
+  const read = useRoutedRpc(compassRpc);
   return useQuery({ queryKey: compassKey, queryFn: async () => await read({}) as T, refetchInterval: q => (q.state.data as View_ | undefined)?.running ? 2_000 : 30_000 });
 }
 function useCompassChange() {
-  const write = useRpc(setCompassRpc); const cache = useQueryClient(); const toast = useToast();
+  const write = useRoutedRpc(setCompassRpc); const cache = useQueryClient(); const toast = useToast();
   return useMutation({
     mutationFn: async (input: CompassChange) => await write(input) as View_,
     onSuccess: value => cache.setQueryData(compassKey, value),
@@ -72,7 +72,7 @@ function useCompassChange() {
  */
 export function CompassSection({ theme, compact, after }: { theme: Theme; compact: boolean; after?: ReactNode }) {
   const c = theme.colors; const t = text(c, compact);
-  const readNow = useRpc(readCompassRpc);
+  const readNow = useRoutedRpc(readCompassRpc);
   const cache = useQueryClient(); const toast = useToast();
   const query = useCompassView();
   const change = useCompassChange();
@@ -391,7 +391,7 @@ const FIND_COPY: Record<FindKind, { label: string; placeholder: string }> = {
  */
 function FindPicker({ kind, onPick, onCancel, theme, compact }: { kind: FindKind; onPick: (f: Found) => void; onCancel: () => void; theme: Theme; compact: boolean }) {
   const c = theme.colors; const t = text(c, compact);
-  const find = useRpc(compassFindRpc);
+  const find = useRoutedRpc(compassFindRpc);
   const file = kind === "file"; const auto = kind === "calendars";
   const [q, setQ] = useState(""); const [debounced, setDebounced] = useState(auto ? "calendar" : "");
   useEffect(() => { if (file || auto) return; const id = setTimeout(() => setDebounced(q.trim()), 350); return () => clearTimeout(id); }, [q, file, auto]);

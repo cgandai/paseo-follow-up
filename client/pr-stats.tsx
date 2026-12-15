@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useRoutedRpc } from "./fleet";
 import { useKept } from "./kept";
 import { useViewChoice } from "./view-choice";
 import { PagedRows } from "./paged-list";
 import { Platform, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
 import { AfterDelay, Skeleton, SkeletonText, Spinner, skeletonColor } from "./motion";
 import * as PluginClient from "@getpaseo/plugin/client";
-import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, Modal, ScrollView } from "@getpaseo/plugin/client/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { prStatsFeed, prStatsRpc } from "../shared/contracts";
@@ -51,7 +51,7 @@ export type StatsRepoLink = { repo: string | null; onRepo: (repo: string) => voi
 
 export function StatsPage({ theme, compact, params, deps, embedded = false, link }: { theme: Theme; compact: boolean; params: StatsParams; deps: StatsDeps; embedded?: boolean; link?: StatsRepoLink }) {
   const c = theme.colors; const t = text(c, compact); const sp = space(compact);
-  const read = useRpc(prStatsRpc); const cache = useQueryClient();
+  const read = useRoutedRpc(prStatsRpc); const cache = useQueryClient();
   // Repository, period and sort are saved per developer (invariant 500); a link's own apply to its visit only.
   const [ownRepo, setOwnRepo] = useViewChoice<string | null>("prs_repo", null, link ? null : params.repo);
   // The page's repository, when it's one Stats reads (a list filter on a repository without stats reads the default).
@@ -288,7 +288,7 @@ function DesktopTable({ theme, rows, max, sort, onSort, onPerson }: { theme: The
         return <View key={col.key} style={{ width: g.col, flexShrink: 0, paddingLeft: g.lead }}>
           <View testID={`pst-cell-${col.key}`} style={{ width: g.span, flexDirection: "row", alignItems: "center", gap: STATS_TABLE.gap }}>
             {cell.value !== null ? <Bar theme={theme} value={cell.value} max={max[col.key]} width={g.bar} /> : <View style={{ width: g.bar }} />}
-            <Hover text={cell.hover}><Text numberOfLines={1} style={[t.body, { width: STATS_TABLE.num, textAlign: "right", fontVariant: ["tabular-nums"], color: cell.value === null ? c.foregroundMuted : c.foreground }]}>{cell.text}</Text></Hover>
+            <Hover text={cell.hover}><Text numberOfLines={1} style={[t.body, { width: STATS_TABLE.num, textAlign: "left", fontVariant: ["tabular-nums"], color: cell.value === null ? c.foregroundMuted : c.foreground }]}>{cell.text}</Text></Hover>
           </View>
         </View>;
       })}
@@ -352,7 +352,7 @@ const tooFew = (n: number) => n ? `- (${n} so far; it needs 3)` : "- (none yet)"
 
 function PersonLoader({ theme, compact, repo, period, login }: { theme: Theme; compact: boolean; repo: string; period: Period; login: string }) {
   const c = theme.colors; const t = text(c, compact);
-  const read = useRpc(prStatsRpc);
+  const read = useRoutedRpc(prStatsRpc);
   const query = useQuery({ queryKey: prStatsKey(repo, period, login), queryFn: () => read({ repo, period, person: login }), staleTime: 60_000 });
   if (query.error) return <Text accessibilityRole="alert" style={[t.body, { color: c.statusDanger }]}>{errorText(query.error)}</Text>;
   if (!query.data) return <AfterDelay><SkeletonText lines={3} lineHeight={compact ? 20 : 18} color={skeletonColor(c)} widths={["54%", "80%", "66%"]} label={`Reading ${login}'s PRs`} /></AfterDelay>;

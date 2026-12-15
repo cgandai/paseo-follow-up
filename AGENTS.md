@@ -82,7 +82,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 
 | Subsystem | Files | Doc |
 | --- | --- | --- |
-| Worker entry, RPC wiring, session attach, teardown | `index.server.ts`, `shared/contracts.ts`, `server/feeds.ts`, `server/rpc-timing.ts`, `server/teardown.ts`, `server/daemon.ts`, `server/shared-file.ts`, `server/directory.ts`, `server/request-trace.ts`, `server/store.ts`, `server/cow.ts`, `server/json-file-store.ts`, `server/write-behind.ts`, `server/list-cache.ts`, `shared/list.ts`, `server/etag.ts` | [architecture](docs/architecture.md) |
+| Worker entry, RPC wiring, session attach, teardown | `index.server.ts`, `shared/contracts.ts`, `server/feeds.ts`, `server/rpc-timing.ts`, `server/teardown.ts`, `server/daemon.ts`, `server/shared-file.ts`, `server/directory.ts`, `server/plugin-list.ts`, `server/request-trace.ts`, `server/store.ts`, `server/cow.ts`, `server/json-file-store.ts`, `server/write-behind.ts`, `server/list-cache.ts`, `shared/list.ts`, `server/etag.ts` | [architecture](docs/architecture.md) |
 | Discovery, ownership, main agent | `server/discovery.ts`, `server/turn-events.ts`, `server/workspace-agent.ts`, `server/background-agents.ts`, `server/submissions.ts`, `server/register-pr.ts`, `server/pr-owner.ts`, `shared/pr-ownership.ts`, `server/exclusions.ts`, `server/history-cache.ts`, `server/recovery-handoff.ts`, `server/recovery-config.ts`, `shared/settings.ts`, `shared/reopen.ts` | [workspaces](docs/workspaces.md) |
 | Batches, repairs, tasks, questions, spec, Done, status invariants | `server/engine.ts`, `shared/status.ts`, `shared/send-decision.ts`, `shared/task-rows.ts`, `shared/send-words.ts`, `shared/task-status.ts`, `shared/status-invariants.ts`, `shared/spin.ts`, `server/status-check.ts`, `server/tasks.ts`, `server/obligations.ts`, `server/batch-archive.ts`, `server/questions.ts`, `server/spec.ts`, `server/delivery.ts`, `server/message-queue.ts`, `shared/queue.ts`, `server/session-guard.ts`, `shared/follow-up.ts`, `shared/model.ts`, `shared/questions.ts`, `shared/put-in-chat.ts`, `shared/spec.ts`, `shared/task-trigger.ts`, `server/scheduled-tasks.ts`, `shared/task-due.ts`, `shared/task-view.ts`, `shared/task-dup.ts`, `shared/communication.ts`, `shared/activity.ts` | [workspaces](docs/workspaces.md) |
 | What each agent is working on now (the agent line on the panel and Home rows; sync_workspace `milestone`, `workspace_now`); what a PR's checks are doing (`checksState`) | `shared/now.ts`, `shared/pr-status.ts`, `client/now-lines.tsx` | [workspaces](docs/workspaces.md#what-each-agent-is-working-on) |
@@ -100,7 +100,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Compass: the one place for priority inputs (Settings → Compass: its sources and the built-in inputs, each with a role), the sources that set the developer's priorities (who, places, roles, reading notes, glossary), their reads, notes and matching, plans on arrival; pinned context on screen (the panel's Why it matters, Home's reason line, Catch up's line) | `shared/compass.ts`, `server/compass.ts`, `client/compass-settings.tsx`, `client/why-it-matters.tsx`, `client/priority-line.tsx` | [compass](docs/compass.md) |
 | What agents show in the workspace view (cards: `show_card`, blocks, media, freshness, the spec card) | `shared/cards.ts`, `server/cards.ts`, `shared/card-view.ts`, `shared/card-md.ts`, `client/shown-cards.tsx`, `client/card-blocks.tsx`, `client/card-data.ts`, `client/card-viewer.tsx`, `client/card-link.tsx`, `client/spec-card-chip.tsx`, `client/before-after.tsx` | [cards](docs/cards.md) |
 | Linked items (Linear issues, Slack threads, docs a workspace is about) | `server/linked.ts`, `shared/linked.ts`, `shared/linked-extract.ts`, `shared/linked-display.ts`, `client/linked.tsx`, `client/brand-icons.ts` | [linked-items](docs/linked-items.md) |
-| Overseer, priority ranker, AI jobs, Settings → Agents | `server/overseer.ts`, `server/overseer-prompt.md`, `server/ranker.ts`, `server/priorities.ts`, `server/ai-jobs.ts`, `server/job-guard.ts`, `server/agent-settings.ts`, `shared/overseer.ts`, `shared/ranker.ts`, `shared/priorities.ts`, `shared/agent-settings.ts` | [ai-roles](docs/ai-roles.md) |
+| Overseer, priority ranker, AI jobs, Settings → Agents; one Assistant across hosts (invariant 478: `shared/assistant-host.ts`, `server/fleet.ts`, `client/assistant-host.ts`) | `shared/assistant-host.ts`, `server/fleet.ts`, `client/assistant-host.ts`, `server/overseer.ts`, `server/overseer-prompt.md`, `server/ranker.ts`, `server/priorities.ts`, `server/ai-jobs.ts`, `server/job-guard.ts`, `server/agent-settings.ts`, `shared/overseer.ts`, `shared/ranker.ts`, `shared/priorities.ts`, `shared/agent-settings.ts` | [ai-roles](docs/ai-roles.md) |
 | PR workflow (Graphite or GitHub), PR actions, reviewers, deployments, Send to Paseo; repositories, PR keys and URLs on GitHub and GitLab (`shared/forge.ts`, invariant 334); reading GitLab merge requests (invariant 335); acting on them through glab (invariant 336) | `shared/forge.ts`, `server/gitlab-hosts.ts`, `server/gitlab.ts`, `server/pr-workflow.ts`, `server/github.ts`, `server/github-api.ts`, `server/read-backoff.ts`, `server/github-usage.ts`, `shared/github-usage.ts` (what each GitHub request cost, invariant 439), `shared/poll.ts`, `server/graphite.ts`, `server/pr-actions.ts`, `server/browser-bridge.ts`, `server/reviewer-config.ts`, `server/deployments.ts`, `server/deployment-anchor.ts`, `shared/pr-workflow.ts`, `shared/workflows.ts`, `shared/pr-actions.ts`, `shared/reviewers.ts`, `shared/rerun-checks.ts` and `client/check-actions.tsx` (Rerun failed checks and Add to repairs, invariant 476), `shared/reviewers-click.ts`, `shared/keep-in-place.ts`, `client/reviewers-button.tsx`, `server/github-setup.ts`, `shared/github-setup.ts`, `server/send-to-paseo.ts`, `shared/send-to-paseo.ts`, `client/send-to-paseo.tsx`, `scripts/send-to-paseo-stub.ts` | [prs](docs/prs.md) |
 | The Pull requests page: every open PR the developer is on, in sections by what each needs, its sidebar row, the pane with the description, row and batch actions without a workspace (`pr_inbox`, `pr_detail`, `pr_batch`, `set_pr_sections`, `pr_send_to_agent`), its keys (invariant 370), its row menu (invariant 371), Undo (invariant 372), Add reviewers in one click and in bulk (invariant 395), Send fix for a tracked PR (invariant 397), custom sections and each card's gear (invariant 375), the pane's facts column (invariant 376), the one PR detail the pane and the workspace PR sheet draw (invariant 377), its search (invariant 379), an approved PR leaving Needs your review (invariant 399) | `shared/pr-inbox.ts`, `server/pr-inbox.ts`, `client/prs.tsx`, `client/prs-skeleton.tsx` (its loading shapes, invariant 483), `client/repo-menu.tsx` (the page's repository menu, invariant 421), `client/pr-detail.tsx`, `shared/pr-link.ts`, `client/pr-link.tsx` and `client/pr-link-seam.tsx` (every PR link's hover preview and its press to the PR's page, invariants 461, 462), `shared/avatars.ts`, `server/avatars.ts`, `client/face.tsx` (faces, invariant 393), `shared/pr-subject.ts`, `client/prs-entry.tsx`, `shared/steady-rows.ts` and `client/steady-rows.ts` (rows never move under the pointer, invariant 489), `shared/prs-keys.ts`, `shared/pr-menu.ts`, `shared/pr-undo.ts`, `shared/pr-sections.ts`, `shared/reviewer-preset.ts`, `server/pr-send-fix.ts`; reviews written on the description (invariants 384, 385, `pr_review`), boxes on its images and sent reviews read back (invariant 386; `client/image-viewer.tsx`'s drawing mode, `shared/image-fit.ts`): `shared/pr-review.ts`, `server/pr-review.ts`, `client/pr-review.tsx`; the same review on a GitLab merge request as draft notes, Approve there with Undo, and its description images (invariants 409, 410, 411): `server/gitlab-review.ts`, `server/png-box.ts` (a box drawn into a PNG, Node's zlib only); every image in a PR's words read by the daemon and fitted in the pane (invariant 443): `server/pr-images.ts`; the files as a list or tree, their filter and the patch's colours and changed words (invariant 434): `shared/file-tree.ts`, `shared/highlight.ts` (worker only) | [prs](docs/prs.md#the-pull-requests-page) |
 | PR statistics (records, store, sync, the GitHub budget gate, metrics, settings, tools and the page) | `shared/pr-stats-records.ts`, `shared/pr-stats.ts`, `shared/pr-stats-settings.ts`, `shared/pr-stats-page.ts`, `shared/workweek.ts`, `server/pr-stats.ts`, `client/pr-stats-settings.tsx`, `client/pr-stats.tsx`, `server/pr-stats-gate.ts`, `server/pr-stats-store.ts`, `server/pr-stats-sync.ts` | [pr-stats](docs/pr-stats.md) |
@@ -235,6 +235,13 @@ These are product rules. Each has tests, and breaking one is a bug even when the
      The send phase's bound comes from the worker's send schedule (`SETTLE_MS`, `POLL_IDLE_MS`, `NO_PROGRESS_CAP`) plus
      a named margin, timed from the worker loading the seed, never a literal that equals a normal run's length.
      Guarded by `tests/scale-budget.test.ts`.
+   - **Text tables load on first use** (`text-tables-load-on-first-use`): every `shared/text/<area>.ts` table is
+     `texts(() => ({ ... }))`, built the first time a string is looked up (`englishText()`, `textNotes()`, `english`),
+     never when a module loads. The worker imports `shared/i18n.ts` for the few strings it shows on request (the tool
+     policy note, the row menu, the Language check), so its start evaluates no UI text. 2026-12-15: two text-only
+     merges (#798, #806) and the import that made i18n a lazy-init module in the worker (#797) moved CI's judged peak
+     from ~335 to ~345 MB, and peak-follows-main failed on main. Guarded by `tests/text-tables-lazy.test.ts` and
+     `test:scale`.
    - **A tick copies the state at most once** (`a-tick-copies-the-state-at-most-once`): per-workspace writes copy one
      workspace, a tick saves and runs `onChanged` once (`Store.batch`), an untouched workspace isn't copied or
      re-checked, and a save validates only changed workspaces. Per-tick work never scales with workspaces × agents.
@@ -4895,9 +4902,14 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    table's header row and every person row take their column widths from one geometry, `statsColumns`
    (`shared/pr-stats-page.ts`): per stat column a lead, the bar, a gap and the number, the person column taking what's
    left. Each header's box is its cells' bar and number, and its label starts where the bar starts; no column is sized
-   by flex. A table too narrow for every column at its smallest is drawn as the phone's list, never overflowing.
+   by flex. **A column reads as one** (`a-stats-column-reads-as-one`): the number starts right after its bar
+   (left-aligned, `gap`), so the space between columns, the lead plus what the number leaves of its box, is always
+   wider than the space inside one. 2026-12-15, the developer: "In this table, the division between the column is not
+   clear"; right-aligned numbers ended a short lead before the next column's bar, so "2" sat closer to the next bar than
+   to its own. A table too narrow for every column at its smallest is drawn as the phone's list, never overflowing.
    Guarded by `tests/pr-stats-header.test.ts` and the render check `statsHeaderAligned` in `scripts/screenshots.mjs`
-   (`--only pr-stats-header`, and the `prs` flow's `prs-stats` shots): within 1 px at 1440, 1920 and 2560.
+   (`--only pr-stats-header`, and the `prs` flow's `prs-stats` shots): within 1 px at 1440, 1920 and 2560, and each
+   number's glyphs nearer its own bar than the next.
 413. **The sidebar list ends above the footer** (`the-sidebar-list-ends-above-the-footer`). The sidebar view's list ends
    inside its frame, so its last row sits above whatever Paseo draws at the sidebar's bottom (its footer, plugin rows in
    it) on a phone and in the panel. `FrameGuard` (`client/sidebar-view.tsx`) floors only a collapsed frame (under
@@ -5378,8 +5390,11 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    picker or Refresh: those are the page's). Text selects, the body scrolls inside it (`overscrollBehavior: contain`),
    and it stays while the pointer or focus is in the link or the popover, through DOM enter and leave (invariant 287)
    and the document's pointer (invariant 151's rule), with the peek's grace; leave, Esc or a click outside closes it,
-   one open app-wide. It sits under the link, or above it near the bottom edge, inside the window with its height capped
-   to that side's room (`previewPlace`). It draws in a Follow-up Layer whose page-wide shield lets the pointer through,
+   one open app-wide. It opens on the side with the most room for its full size (`previewPlace`): beside the column the
+   link sits in (the card or block holding it, `columnOf`) when the whole width fits there, on the side with more room, so the text being read stays clear;
+   else beside the link, under it or above it, whichever shows most of it (under first on a tie); always inside the
+   window, never over the link, its height capped to the room (2026-12-15, the developer: a chat card's link opened it
+   below, over the side panel, with room beside it). It draws in a Follow-up Layer whose page-wide shield lets the pointer through,
    and a hover gives focus back where it was. Open full page opens the PR in Pull requests; the forge's icon opens it on
    GitHub (or Graphite, GitLab). Touch: long-press opens the same body as a sheet. Its read is the page's
    (`useDescription`: one `follow.pr-detail`, its cache and budget, invariants 328, 329, 331), made only once the preview
@@ -5516,6 +5531,28 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    that resolves to `undefined` closes the subscription at once, on every host. 2026-12-15, the Paseo 0.21 review
    (item 9). Guarded by `tests/subscription.test.ts` and `tests/feeds.test.ts`.
 
+478. **One Assistant, on one host** (`one-assistant-on-one-host`). With Follow-up on two hosts or more there is one
+   Assistant, and its host alone runs the jobs that exist once for the developer: the Assistant (its periodic
+   recreation included), the morning round (the Linear queue, the brief's sources, Compass), the daily message, the
+   ranker, PR statistics and the Pull requests page's warm read. Workers never reach each other, so the app chooses
+   (`chooseAssistantHost`, `shared/assistant-host.ts`): the newest choice any copy holds stands while its host has
+   Follow-up, online or asleep (nothing takes over on its own; only a host online without a copy, or one Paseo no
+   longer lists, gives it up, with one notice); two Assistants meeting keep the one whose sources are set up, else the
+   one started first; a fresh fleet takes the host with most tracked workspaces; nothing is chosen while an online copy
+   hasn't answered. The app tells every copy (`follow.set-fleet`, `client/assistant-host.ts`); a copy told another host
+   has it archives its own Assistant (its files stay) and gates every one-host job on `oneHost()` (`server/fleet.ts`);
+   a copy never told (one host, an older app) runs everything, as before. Every client call of a one-host RPC goes
+   through `useRoutedRpc`, which sends a contract in `ONE_HOST_RPCS` to the Assistant's host from any route (the
+   choice lives on `globalThis`, shared by every copy), and the merged sources take the Assistant, today's message,
+   priorities, the queue and Compass from that host's copy. While the app is open it carries the other hosts' rows to
+   the Assistant's host on change, at most once a minute and never while hidden (`follow.fleet-rows`), so
+   `workstreams`, `route_candidates` and the ranker read every host, each row naming its host; `send_to_agent` to
+   another host's agent is queued and goes onto that host's own message queue (invariant 36) the next time the app sees
+   both, or is dropped after a day and listed by `assistant_host`. The panel's header names the host ("on dev-box"),
+   Settings' host line says what runs there. No Move (Q287 = A). 2026-12-14, the developer: a teammate with Follow-up
+   on a laptop and a VM had an Assistant, a brief, Compass reads and PR statistics on each. Guarded by
+   `tests/one-assistant-on-one-host.test.ts` and `scripts/check-multi-host.mjs --assistant`.
+
 479. **Text follows Paseo's sizes** (`text-follows-paseo-sizes`). Follow-up's written font sizes follow Paseo's
    Settings → Appearance → Interface size through one type scale (`client/type-scale.tsx`): the ratio is Paseo 0.21's
    `theme.fontSize.base` over the platform's default (14 on web and desktop, 15 in the phone app, Paseo's
@@ -5606,15 +5643,22 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    waits 30 s (`GRAPHITE_TIMEOUT_MS`), not the status read's 8. 2026-12-15, the developer: right after the page
    loaded, the worker's cached list re-sorted when the fresh search landed and a Merge click merged the wrong PR, whose
    row then read "Merge failed: Graphite did not confirm the request". Guarded by `tests/steady-rows.test.ts`.
-500. **A view choice is kept** (`view-choices-are-kept`). A view choice the developer makes on Follow-up's pages (the
-   Pull requests page's repository and List / Stats tab, PR stats' period and sort, Follow-up activity's period) is saved
-   per developer on the host, in Display `view_choices` (`shared/view-choices.ts`), and survives a reload, an update and
-   another device; a link's params apply to that visit only and never overwrite it, and a saved repository with no open
-   PRs reads as all repositories. Every such control goes through one hook, `useViewChoice` (`client/view-choice.ts`),
-   never `useState` or `useKept`, and an agent reads and sets them with display_settings and set_display (planned).
-   2026-12-15, the developer: "save my preferences in the PRs page, sorting options, repo, stuff like that ... I'm
-   changing it to the same stuff over and over": the repository was kept in memory only, and the periods and the sort
-   reset on every open. Guarded by `tests/view-choices.test.ts`.
+490. **Every comment image renders** (`every-comment-image-renders`). Every image in a PR's words (invariant 443),
+   review bots' badges included, is drawn in the pane: PNG, JPEG, GIF, WebP and SVG, from GitHub's signed hosts, its
+   camo proxy, another https host a read paired, or GitLab. An SVG is drawn only when `safeSvg` (`shared/images.ts`)
+   passes it: drawing elements only, no event attribute, script, foreign content, DOCTYPE or entity, and every
+   reference inside the file or an inline raster; it travels as a data URL like any other image and no token reaches
+   the client. A badge (at most `BADGE_MAX_H` pixels tall, read from the bytes by `dataImageSize`) sits inline at the
+   text's height (`InlinePicture`, `client/text-image.tsx`), inside its link when it has one; an inline image taller
+   than `BADGE_H` (a bot's button, drawn at 2x) draws at half its pixels up to `BUTTON_MAX_H` (`inlineHeight`), so its
+   own words read; a bigger image keeps invariant 443's fitting. An HTML `<a>` around an image stays its link
+   (`bodyMarkdown`: `[![alt](src)](href)`), and
+   pairing skips images inside HTML comments and reads an `<img>`'s `&amp;` as GitHub's canonical address. An image the
+   daemon can't read is its alt text, a link to where it lives or the link it sat in, never an image glyph, which reads
+   in the pane as a broken image; outside the pane agent text keeps its chip (invariant 185). 2026-12-15, the
+   developer: "also images in comments are still not loading": a bot's summary drew its linked "Fix with …" button as
+   an image glyph and its alt (the `<a>` was dropped), and an inline comment's severity badge, an SVG, was refused as
+   "not an image". Guarded by `tests/comment-images.test.ts`.
 
 494. **A quota stop waits** (`a-quota-stop-waits`). A turn a provider's renewable usage limit stopped is waiting, not
    an ask: a failed turn whose text is Claude's or Codex's own usage-limit stop (`quotaStop`, `shared/quota-stop.ts`)
@@ -5624,7 +5668,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (`quotaHold`). A permission, a question or a sign-in or billing ask in the same workspace still shows in Needs you;
    a generic rate limit, an empty credit balance or spent extra usage stays an ordinary error. The failed turn stays
    one click away, its recovery unchanged. While Session Guard doesn't protect that agent a quiet line points to Smart
-   Session's Pause at the limit. 2026-12-15 (issue #743): several workspaces hitting one allowance filled Needs you
+   Session's Pause at the limit, once per group: on the group's first quota row of each kind (`quotaHintOnce`,
+   `shared/list-entries.ts`), so two stopped rows never repeat the same two lines. 2026-12-15 (issue #743): several workspaces hitting one allowance filled Needs you
    and Catch up with error cards nobody could act on before the reset. Guarded by `tests/quota-stop.test.ts`
    ([docs/needs-you.md](docs/needs-you.md#home)).
 
@@ -5636,10 +5681,13 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `checksOf`) keeps one entry per check first, the newest by id, then start time (a queued run beats a finished
    one), then list order (`latestChecks`, `shared/latest-checks.ts`); a commit status and a check run never replace
    each other. The probe's check counts still include old runs: they only decide whether to read in full. Follow-up's
-   own CI cancels a PR's older run (`concurrency` in `.github/workflows/ci.yml`, pull requests only; push runs on
-   main and `release/**` are never cancelled). 2026-12-15: six PRs opened with a label each had a failed release-note
-   check from the unlabeled run, and `wait_for_checks` reported "1 check failed: verify" while the real run was still
-   queued. Guarded by `tests/superseded-runs.test.ts`.
+   own CI cancels a PR's older run (`concurrency` in `.github/workflows/ci.yml`); push runs on main and `release/**`
+   share one group per branch, so a started run always finishes and a newer push replaces only the run still queued
+   (`superseded-push-runs-never-queue`), and `--drift` never counts such a cancelled run (`runCountsForReadings`).
+   2026-12-15: six PRs opened with a label each had a failed release-note check from the unlabeled run, and
+   `wait_for_checks` reported "1 check failed: verify" while the real run was still queued. The same day a group per
+   push run kept 37 main runs queued on a 20-runner pool, and a v* tag's publish waited up to 21 min behind them.
+   Guarded by `tests/superseded-runs.test.ts` and `tests/scale-budget.test.ts`.
 498. **A test run leaves the tree clean** (`a-test-run-leaves-the-tree-clean`). Tests write only under temp dirs
    (`tempDir`, or `fileTempDir` for a whole file's sync fixtures, `tests/support/store-temp-dir.ts`), never the
    checkout. A class that saves files refuses a data dir that isn't absolute where it is made (`PrInbox`: "" joins to
@@ -5648,6 +5696,36 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `dir: ""`, every local run rewrote a tracked `pr-inbox-cache.json` at the repository root, and it was committed by
    accident twice; the file is no longer tracked and deliberately not ignored, so a new leak fails the check. Guarded by
    `tests/pr-inbox-dir.test.ts` and CI's "Tests leave the working tree clean" step.
+501. **Idle daemon reads are shared** (`idle-daemon-reads-are-shared`): one cached read per kind, so the idle worker
+   stays well under its request budget (`test:scale`'s 2 a minute; aim at 1 or less); a new idle poll must go through
+   it. Paseo's agent, workspace and project lists are `DaemonDirectory`'s (`server/directory.ts`); its plugin list is
+   `PluginList`'s (`server/plugin-list.ts`, cached `PLUGIN_LIST_TTL_MS`, concurrent readers join one read, a failed
+   read isn't cached and a read that lands late never replaces a newer one). A reader that needs it current (Check
+   again, an install's read-back) asks `fresh`; nothing calls the daemon's list methods anywhere else in the worker.
+   2026-12-15: four callers read the plugin list on their own and the Progress owner check did so once a minute, ~1
+   `plugin.list` a minute, so idle readings sat at the budget's edge (1.8, 2.0) and a client-only PR failed at 2.4.
+   Guarded by `tests/idle-requests.test.ts` (30 simulated idle minutes of the worker's readers counted per request
+   type, and a sweep of the worker's sources for list reads outside their owner) and `test:scale`.
+
+506. **A stopped job keeps its own exit** (`a-stopped-job-keeps-its-own-exit`). A Wait job stopped by TERM, INT or
+   HUP writes the exit its command returned, never the runner's interrupted `wait`. Under a time limit the runner waits
+   on timeout(1) in the background; a stop interrupts that wait (128+n) and the trap forwards TERM, so the runner waits
+   again until a wait ends with no trap during it (`job_trapped`, `server/wait-runner.sh`). Whether a job finished is
+   never read from `kill -0`: dash reaps a finished child by itself at the next command boundary, so a job that exits
+   right after the interruption is already gone while `wait` still returns the status dash kept. 2026-12-15 (CI, a
+   docs-only PR): SIGINT to the launcher, receipt 130 instead of 143 after 102 ms, about 1 run in 150 under load.
+   Guarded by `tests/wait-jobs.test.ts` (a preload holds the runner's forwarding `kill()` until the job has exited, so
+   it is always reaped first).
+
+500. **A view choice is kept** (`view-choices-are-kept`). A view choice the developer makes on Follow-up's pages (the
+   Pull requests page's repository and List / Stats tab, PR stats' period and sort, Follow-up activity's period) is saved
+   per developer on the host, in Display `view_choices` (`shared/view-choices.ts`), and survives a reload, an update and
+   another device; a link's params apply to that visit only and never overwrite it, and a saved repository with no open
+   PRs reads as all repositories. Every such control goes through one hook, `useViewChoice` (`client/view-choice.ts`),
+   never `useState` or `useKept`, and an agent reads and sets them with display_settings and set_display (planned).
+   2026-12-15, the developer: "save my preferences in the PRs page, sorting options, repo, stuff like that ... I'm
+   changing it to the same stuff over and over": the repository was kept in memory only, and the periods and the sort
+   reset on every open. Guarded by `tests/view-choices.test.ts`.
 
 ## Bugs
 

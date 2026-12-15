@@ -32,6 +32,15 @@ test("412: each column is a fixed lead, then its bar, a gap and the number: the 
   assert.equal(statsColumns(2560).bar, STATS_TABLE.barMax);
 });
 
+test("412: a column reads as one: the space between columns is wider than any space inside one", () => {
+  // The number starts right after its bar (left-aligned), so between columns is the lead plus what the number leaves of
+  // its box; inside one it's only the gap. Even the widest number we draw ("12d 23h", ~56 px) leaves the lead whole.
+  assert.ok(STATS_TABLE.lead >= 3 * STATS_TABLE.gap, `lead ${STATS_TABLE.lead} isn't clearly wider than gap ${STATS_TABLE.gap}`);
+  const src = readFileSync(new URL("../client/pr-stats.tsx", import.meta.url), "utf8");
+  const table = src.slice(src.indexOf("function DesktopTable"), src.indexOf("function PhoneTable"));
+  assert.match(table, /width: STATS_TABLE\.num, textAlign: "left"/, "the number isn't left-aligned after its bar");
+});
+
 test("412: the desktop table's header and its cells read the same geometry", () => {
   const src = readFileSync(new URL("../client/pr-stats.tsx", import.meta.url), "utf8");
   const table = src.slice(src.indexOf("function DesktopTable"), src.indexOf("function PhoneTable"));

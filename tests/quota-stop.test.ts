@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { quotaHintOf, quotaResetsAt, quotaStop } from "../shared/quota-stop";
 import { newEntry, reduce, type InboxRow } from "../shared/inbox";
 import { buildHome, quotaLine } from "../shared/home";
+import { listEntries, quotaHintOnce } from "../shared/list-entries";
 import { deckCards, needsSource } from "../shared/catch-up";
 import { needsYou } from "../shared/attention";
 import { FAILED_TURN_HOLD, quotaHold, summary, type Workspace } from "../shared/model";
@@ -154,6 +155,22 @@ test("494: Home lists a quota stop under Waiting on others; Needs you and Catch 
   assert.deepEqual(model.groups.find(g => g.id === "needs")?.items.map(i => i.key), ["agent:q3"], "only the permission counts in Needs you");
   const deck = deckCards({ model, ...needsSource(rows, () => undefined, NOW) });
   assert.deepEqual(deck.map(c => c.s.key), ["agent:q3"], "Catch up deals no quota card");
+});
+
+test("494: the Smart Session line shows once per group, on its first quota row", () => {
+  const quota = { provider: "claude" as const, resetsAt: iso(110), hint: "readme" as const };
+  const rows = [NOW_ROW("q1", { quota, lastActivityAt: iso(-9) }), NOW_ROW("q2", { quota: { ...quota, resetsAt: null }, lastActivityAt: iso(-7) }), NOW_ROW("q3", { quota, lastActivityAt: iso(-3) })];
+  const model = buildHome({ now: NOW, rows, tracked: [], paseo: [] });
+  const drawn = listEntries({ model, closed: new Set(), openProjects: new Set(), pages: {}, results: null, hits: null, filter: null, overseer: false, touch: false, afterNeeds: false })
+    .flatMap(e => e.type === "row" && e.s.group === "waiting" ? [e.s] : []);
+  assert.equal(drawn.length, 3);
+  assert.deepEqual(drawn.map(s => s.quotaHint ?? null), ["readme", null, null], "one line for the group, on its first row");
+  assert.equal(new Set(drawn.map(s => s.sig)).size, 3);
+  assert.notEqual(drawn[1].sig, model.byKey.get(drawn[1].key)!.sig, "a row that drops the line redraws");
+  // A different place (installed, not protecting this agent) is its own line.
+  const mixed = buildHome({ now: NOW, rows: [...rows, NOW_ROW("q4", { quota: { ...quota, hint: "settings" } })], tracked: [], paseo: [] });
+  const kinds = quotaHintOnce(mixed.groups.flatMap(g => g.items.map(s => ({ type: "row" as const, key: s.key, s })))).flatMap(e => e.type === "row" && e.s.quotaHint ? [e.s.quotaHint] : []);
+  assert.deepEqual(kinds.sort(), ["readme", "settings"]);
 });
 
 test("494: the quota line says when the limit resets, or that it has", () => {
