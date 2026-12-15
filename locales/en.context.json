@@ -161,6 +161,30 @@
       "text": "Follow-up: Later (tomorrow 09:00)",
       "context": "Command palette (⌘K) item that puts the current agent off until tomorrow 09:00."
     },
+    "settings.sync.title": {
+      "text": "Settings differ between hosts",
+      "context": "Title of the one-time card shown when two hosts with Follow-up were set up differently before their settings were kept the same (Settings and Home)."
+    },
+    "settings.sync.waiting": {
+      "text": "Waiting for every host to be online to use your pick; nothing changes until then.",
+      "context": "The same card after a host was picked while another host is offline."
+    },
+    "settings.sync.hide": {
+      "text": "Hide what differs",
+      "context": "Button on the card that folds the list of settings that differ."
+    },
+    "settings.sync.show": {
+      "text": "See what differs ({{count}})",
+      "context": "Button on the card that opens the list of settings that differ. {{count}} is how many differ."
+    },
+    "settings.sync.hideHint": {
+      "text": "Hides the list",
+      "context": "Screen-reader hint for the Hide what differs button."
+    },
+    "settings.sync.showHint": {
+      "text": "Shows each setting and every host's value",
+      "context": "Screen-reader hint for the See what differs button."
+    },
     "settings.language.title": {
       "text": "Language",
       "context": "Settings section title (Settings → General)."

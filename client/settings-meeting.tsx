@@ -4,6 +4,7 @@ import { Text } from "./text";
 import { Button, Card, errorText, text, type Theme } from "./kit";
 import { MEETING_DETAIL, differWords, fieldWords, keepSettings, meetingLine, offerReason } from "../shared/settings-sync";
 import { chooseSettingsHost, useSettingsSyncState } from "./settings-sync";
+import { useText } from "./i18n";
 
 /**
  * The first meeting (your-settings-are-the-same-on-every-host, invariant 481): two hosts whose settings were set
@@ -13,6 +14,7 @@ import { chooseSettingsHost, useSettingsSyncState } from "./settings-sync";
  */
 export function SettingsMeetingCard({ theme, compact, inset = true }: { theme: Theme; compact: boolean; inset?: boolean }) {
   const state = useSettingsSyncState();
+  const tr = useText();
   // A short list is the decision's evidence: open by default; a long one opens on See what differs.
   const [opened, setOpen] = useState<boolean | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -24,10 +26,10 @@ export function SettingsMeetingCard({ theme, compact, inset = true }: { theme: T
   const [first, second] = state.offer;
   const reason = first && second && first.tracked > second.tracked ? offerReason(first.label) : null;
   const pick = (hostId: string) => { setBusy(hostId); setError(null); void chooseSettingsHost(hostId).catch(e => setError(errorText(e))).finally(() => setBusy(null)); };
-  return <Card theme={theme} icon="Settings" title="Settings differ between hosts" tone="attention" compact={compact} style={inset ? undefined : { marginHorizontal: 0 }}>
+  return <Card theme={theme} icon="Settings" title={tr("settings.sync.title")} tone="attention" compact={compact} style={inset ? undefined : { marginHorizontal: 0 }}>
     <View testID="follow-up-settings-meeting" style={{ paddingHorizontal: compact ? 14 : 12, paddingBottom: 12, gap: 8 }}>
       <Text style={t.body}>{meetingLine(labels, state.unsettled.length)}</Text>
-      <Text style={t.meta}>{state.pending ? "Waiting for every host to be online to use your pick; nothing changes until then." : MEETING_DETAIL}</Text>
+      <Text style={t.meta}>{state.pending ? tr("settings.sync.waiting") : MEETING_DETAIL}</Text>
       {open && <View testID="follow-up-settings-meeting-list" style={{ gap: 6 }}>
         {state.unsettled.map(d => { const words = differWords(d.values.map(v => v.value)); return <View key={d.key} style={{ gap: 2 }}>
           <Text style={[t.body, { color: c.foreground }]}>{fieldWords(d.key)}</Text>
@@ -41,7 +43,7 @@ export function SettingsMeetingCard({ theme, compact, inset = true }: { theme: T
         {state.offer.map((o, i) => <Button key={o.hostId} testID={`follow-up-settings-use-${o.hostId}`} theme={theme} compact={compact} kind={i === 0 ? "primary" : "secondary"} grow={compact}
           title={keepSettings(o.label)} loading={busy === o.hostId} disabled={!!busy || state.pending} onPress={() => pick(o.hostId)} />)}
         {state.unsettled.length > 3 && <Button testID="follow-up-settings-meeting-details" theme={theme} compact={compact} kind="ghost" icon={open ? "ChevronUp" : "ChevronDown"}
-          title={open ? "Hide what differs" : `See what differs (${state.unsettled.length})`} accessibilityHint={open ? "Hides the list" : "Shows each setting and every host's value"} onPress={() => setOpen(!open)} />}
+          title={open ? tr("settings.sync.hide") : tr("settings.sync.show", { count: state.unsettled.length })} accessibilityHint={open ? tr("settings.sync.hideHint") : tr("settings.sync.showHint")} onPress={() => setOpen(!open)} />}
       </View>
       {!!reason && <Text style={t.meta}>{reason}</Text>}
       {!!error && <Text style={[t.meta, { color: c.statusWarning }]}>{error}</Text>}

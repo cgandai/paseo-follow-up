@@ -58,6 +58,14 @@
   "onboarding": {},
   "prs": {},
   "settings": {
+    "sync": {
+      "title": "Settings differ between hosts",
+      "waiting": "Waiting for every host to be online to use your pick; nothing changes until then.",
+      "hide": "Hide what differs",
+      "show": "See what differs ({{count}})",
+      "hideHint": "Hides the list",
+      "showHint": "Shows each setting and every host's value"
+    },
     "language": {
       "title": "Language",
       "label": "Show Follow-up in",
