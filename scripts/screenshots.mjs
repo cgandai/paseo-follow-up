@@ -8520,7 +8520,7 @@ async function dictationBoxesShots({ shoot, call, seeded, home }) {
   };
   const bar = page => page.locator('[aria-live="polite"]').filter({ hasText: /Retry twice|Couldn't transcribe/ }).filter({ visible: true }).last();
   /** Start the mic, wait for the live words and two seconds on the clock; for failed, press Done and wait for Retry. */
-  const record = async (page, mic, state) => {
+  const record = async (page, mic, state, real = false) => {
     DB_ENGINE.mode = state;
     await mic.scrollIntoViewIfNeeded();
     await mic.click();
@@ -8531,7 +8531,8 @@ async function dictationBoxesShots({ shoot, call, seeded, home }) {
       await bar(page).getByText("Couldn't transcribe. Your recording is saved.").waitFor({ timeout: 30_000 });
     }
     // The box and its bar in the middle of the frame, not on its edge.
-    await bar(page).evaluate(el => el.scrollIntoView({ block: "center" }));
+    // (Not for a "real" tap: there the app decides what stays in view.)
+    if (!real) await bar(page).evaluate(el => el.scrollIntoView({ block: "center" }));
     // The shot keeps the box's focus as a person's tap leaves it (the shoot helper blurs by default).
     page.keepPointer = true; page.keepFocus = true; await page.mouse.move(1, 1);
   };
@@ -8605,7 +8606,15 @@ async function dictationBoxesShots({ shoot, call, seeded, home }) {
         const mic = await micOf(page, field);
         // The on-screen keyboard is up while the box has the caret: the visible height shrinks to the keyboard's top.
         if (s.keyboard) { await page.setViewportSize(s.keyboard); await field.focus().catch(() => undefined); await page.waitForTimeout(300); }
-        await record(page, mic, state);
+        await record(page, mic, state, !!s.keyboard);
+        // The keyboard stays up only while something editable has focus: if the mic put it away, the screen gets its
+        // height back (and the shot says so).
+        let kb = null;
+        if (s.keyboard) {
+          const editing = await page.evaluate(() => { const a = document.activeElement; return !!a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.isContentEditable); });
+          if (!editing) { await page.setViewportSize(s.size); await page.waitForTimeout(400); }
+          kb = editing ? "info: keyboard stayed up (an editable field kept focus)" : "info: keyboard went away when the mic started";
+        }
         await mark(page, `follow-up-${name}`, mic);
         // A blur mid-recording (a tap elsewhere, the keyboard going down): the box must keep its bar and words.
         if (s.blur) { await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur()); await page.waitForTimeout(400); }
@@ -8614,6 +8623,9 @@ async function dictationBoxesShots({ shoot, call, seeded, home }) {
         const fb = await field.boundingBox().catch(() => null), bb = await bar(page).boundingBox().catch(() => null);
         const pad = await field.evaluate(el => parseFloat(getComputedStyle(el).paddingLeft) || 0).catch(() => 0);
         if (fb && bb) found.push(`info: bar starts ${Math.round(bb.x - fb.x)} px in from the field's edge; the field's words start ${Math.round(pad)} px in`);
+        if (kb) found.push(kb);
+        const fv = await field.boundingBox().catch(() => null), vh = page.viewportSize().height;
+        if (s.keyboard && (!fv || fv.y + fv.height < 0 || fv.y > vh)) found.push("the field is out of view");
         checks[`follow-up-${name}`] = found;
       }, { noWide: true, scale: s.size.width >= 1920 ? 1 : 2 });
     }
@@ -8793,6 +8805,8 @@ async function dictationBoxesShots({ shoot, call, seeded, home }) {
           if (!await page.locator("[data-dictate]").filter({ visible: true }).count()) found.push("no mic once focused");
           const disp = page.getByRole("button", { name: /^Dispatch( \(.+\))?$/ }).filter({ visible: true });
           if (await disp.count()) found.push("the icon buttons still show once focused");
+          const pill = await f.evaluate(el => { for (let n = el.parentElement; n; n = n.parentElement) { const cs = getComputedStyle(n); if (parseFloat(cs.borderLeftWidth) > 0) { const r = n.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right)]; } } return null; });
+          if (pill) found.push(`info: the pill runs x ${pill[0]}..${pill[1]} of ${page.viewportSize().width}`);
           if (b && b.width < 180) found.push(`focused input only ${Math.round(b.width)} px wide (doesn't take the row)`);
         }
         const row = f.locator("xpath=ancestor::*[.//button or .//*[@role='button']][1]");
