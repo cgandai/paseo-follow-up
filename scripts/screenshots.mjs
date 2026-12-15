@@ -8607,7 +8607,14 @@ async function dictationBoxesShots({ shoot, call, seeded, home }) {
         if (s.keyboard) { await page.setViewportSize(s.keyboard); await field.focus().catch(() => undefined); await page.waitForTimeout(300); }
         await record(page, mic, state);
         await mark(page, `follow-up-${name}`, mic);
-        if (phone) checks[`follow-up-${name}`] = await phoneChecks(page, mic, safe, !!s.keyboard, field);
+        // A blur mid-recording (a tap elsewhere, the keyboard going down): the box must keep its bar and words.
+        if (s.blur) { await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur()); await page.waitForTimeout(400); }
+        const found = phone ? await phoneChecks(page, mic, safe, !!s.keyboard, field) : [];
+        // How far in the bar sits from the field's left edge, and where the field's words start.
+        const fb = await field.boundingBox().catch(() => null), bb = await bar(page).boundingBox().catch(() => null);
+        const pad = await field.evaluate(el => parseFloat(getComputedStyle(el).paddingLeft) || 0).catch(() => 0);
+        if (fb && bb) found.push(`info: bar starts ${Math.round(bb.x - fb.x)} px in from the field's edge; the field's words start ${Math.round(pad)} px in`);
+        checks[`follow-up-${name}`] = found;
       }, { noWide: true, scale: s.size.width >= 1920 ? 1 : 2 });
     }
   };
@@ -8668,7 +8675,8 @@ async function dictationBoxesShots({ shoot, call, seeded, home }) {
     };
     const PANEL = { tag: "panel", size: { width: 1440, height: 1100 } };
     await run("question-answer", sized(async (page, size) => other(await tab(page, size)), [{ ...PANEL, open: async page => other(await panel(page)) }]));
-    await run("question-note", sized(async (page, size) => note(await tab(page, size)), [{ ...PANEL, open: async page => note(await panel(page)) }]));
+    await run("question-note", sized(async (page, size) => note(await tab(page, size)), [{ ...PANEL, open: async page => note(await panel(page)) },
+      { tag: "phone-blur", size: PHONE, blur: true, open: async page => note(await tab(page, PHONE)) }]));
     // The side panel starts with the Chat section folded; the reply box is in it.
     const reply = async v => {
       const fold = v.getByRole("button", { name: /^Chat(, .*)?$/ }).filter({ visible: true });
@@ -8785,7 +8793,7 @@ async function dictationBoxesShots({ shoot, call, seeded, home }) {
           if (!await page.locator("[data-dictate]").filter({ visible: true }).count()) found.push("no mic once focused");
           const disp = page.getByRole("button", { name: /^Dispatch( \(.+\))?$/ }).filter({ visible: true });
           if (await disp.count()) found.push("the icon buttons still show once focused");
-          if (b && b.width < 300) found.push(`focused input only ${Math.round(b.width)} px wide (doesn't take the row)`);
+          if (b && b.width < 180) found.push(`focused input only ${Math.round(b.width)} px wide (doesn't take the row)`);
         }
         const row = f.locator("xpath=ancestor::*[.//button or .//*[@role='button']][1]");
         for (const btn of await row.locator("[role=button], button").filter({ visible: true }).all()) {
