@@ -6,7 +6,7 @@ import { LAST_KNOWN_MAX_AGE_MS, LAST_KNOWN_MAX_CHARS, LAST_KNOWN_MAX_TOTAL_CHARS
  * `keepLastKnown()` writes every store's value when the client stops, the page hides or the app goes to the
  * background, never on a feed push. `recallLastKnown()` hands one store's value to the next client's first frame.
  *
- * a-phone-open-draws-the-last-sidebar (invariant 870): where the records live. Web and desktop: localStorage, read
+ * a-phone-open-draws-the-last-sidebar (invariant 873): where the records live. Web and desktop: localStorage, read
  * synchronously, so the first frame draws them. The phone (no localStorage): Follow-up's device settings document,
  * which only a mounted surface can read (client/kept-sync.ts); until it has loaded, `recallLastKnown` holds the store's
  * `late` callback and calls it once the document arrives, unless the store's own data came first (it cancels).

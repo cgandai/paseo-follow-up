@@ -146,7 +146,7 @@ function useViewSyncLive() {
 /** Mount once per Follow-up surface. On 0.15 (no device settings) it does nothing. */
 export const useViewSync: () => void = viewDocumentExpected ? useViewSyncLive : () => undefined;
 
-/** useViewSync as a component, for surfaces that mount it beside their body; it also reads the phone's last-known records (invariant 870). */
+/** useViewSync as a component, for surfaces that mount it beside their body; it also reads the phone's last-known records (invariant 873). */
 export function ViewSync() { useViewSync(); useKeptDevice(); return null; }
 
 /** Re-render on any view-state change (the document arriving, or a write). */

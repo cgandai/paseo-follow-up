@@ -8,7 +8,7 @@ import type { z } from "zod";
  * busy host). Each store now keeps its last state when the client stops or the app goes to the background, and the
  * next client draws from it on its first frame; the feeds' first events then replace it.
  *
- * a-phone-open-draws-the-last-sidebar (invariant 870): the records outlive the app, not just the tab. They used to live in
+ * a-phone-open-draws-the-last-sidebar (invariant 873): the records outlive the app, not just the tab. They used to live in
  * sessionStorage, which Paseo's phone app (React Native) doesn't have, so every phone open started with an empty
  * sidebar until the worker answered, and a new browser tab did too. They now live in persistent device storage:
  * localStorage on web and desktop, and Follow-up's device settings document (`follow-up-last-known`, Paseo's native

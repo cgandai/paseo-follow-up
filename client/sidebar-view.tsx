@@ -87,7 +87,7 @@ export function inboxSidebarView(own: HomeSources, openOverseer: () => void, own
     const sources = src?.sources ?? own, openView = src?.openView ?? ownView, dockSide = src?.dockSide ?? ownDock;
     const refs = sdk as unknown as RefSdk;
     useSidebarViewMounted();
-    // a-phone-open-draws-the-last-sidebar (invariant 870): on the phone the kept rows load from the device document here.
+    // a-phone-open-draws-the-last-sidebar (invariant 873): on the phone the kept rows load from the device document here.
     useKeptDevice();
     // The search key's label: its first press lands in the filter (the-search-key-tries-the-sidebar-filter-first).
     const keyLabel = useSyncExternalStore(searchKey?.subscribe ?? noSubscribe, searchKey?.label ?? noLabel, searchKey?.label ?? noLabel);

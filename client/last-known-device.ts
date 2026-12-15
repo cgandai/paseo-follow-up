@@ -5,7 +5,7 @@ import { z } from "zod";
 import { expectDeviceRecords, loadDeviceRecords, setDeviceSaver } from "./last-known";
 
 /**
- * a-phone-open-draws-the-last-sidebar (invariant 870): where the phone keeps the last-known records. Paseo's phone app
+ * a-phone-open-draws-the-last-sidebar (invariant 873): where the phone keeps the last-known records. Paseo's phone app
  * has no localStorage or sessionStorage; the only storage a plugin gets there that outlives the app is a device settings
  * document (`scope: "device"`, Paseo 0.16+), which Paseo keeps in the app's native storage (AsyncStorage) and which
  * only a mounted surface can read or save (`useSettings`). Mounted by the sidebar view and every surface that mounts

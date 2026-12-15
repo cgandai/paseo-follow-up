@@ -155,7 +155,7 @@ export function createHomeExtras(client: PluginClientContext) {
     context = kept.context ?? []; dispatches = kept.dispatches ?? []; prStatsOn = kept.prStats ?? false;
     queue = kept.queue ?? NO_QUEUE; alerts = kept.alerts ?? []; compass = kept.compass ?? {}; if (kept.usage) usage = kept.usage;
   };
-  // On the phone the records arrive a moment later (invariant 870): drawn then, unless the feed answered first.
+  // On the phone the records arrive a moment later (invariant 873): drawn then, unless the feed answered first.
   const recalled = recallLastKnown("home", keptHome, kept => { if (stopped || heard) return; heard = true; seedKept(kept); emit(); });
   let heard = !!recalled.value;
   if (recalled.value) seedKept(recalled.value);

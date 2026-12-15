@@ -52,7 +52,7 @@ import { bindDismissInbox } from "./client/dismiss";
 import { createInboxStore } from "./client/inbox-store";
 import { keepLastKnown, noteLastKnownHost, notedHost, startLastKnownClient } from "./client/last-known";
 import { appVisible, onVisibilityChange } from "./client/visibility";
-// Before any store recalls: on the phone the last-known records live in the device document (invariant 870).
+// Before any store recalls: on the phone the last-known records live in the device document (invariant 873).
 import "./client/last-known-device";
 import { contributeInboxCommands, markSidebarViewOffered } from "./client/inbox";
 import { setAppLocaleSource } from "./client/i18n";
@@ -380,7 +380,7 @@ export default function contribute(host: PluginClientContext) {
   }
 
   const offPageHide = onPageHide(() => keepLastKnown());
-  // a-phone-open-draws-the-last-sidebar (invariant 870): a phone app is closed from the background, where no client
+  // a-phone-open-draws-the-last-sidebar (invariant 873): a phone app is closed from the background, where no client
   // stop or pagehide runs, so the stores are kept each time the app leaves the foreground (no write on a feed push).
   const offHidden = onVisibilityChange(() => { if (!appVisible()) keepLastKnown(); });
 

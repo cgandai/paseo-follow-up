@@ -48,7 +48,7 @@ export function createPaseoWorkspaces(client: PluginClientContext, hooks: { onAd
   const remove = (id: string) => { if (map.delete(id)) emit(); hooks.onRemove?.(id); };
   // a-client-restart-never-blanks-follow-up (invariant 213): the last client's rows draw the first frame and register
   // their header buttons at once; a kept row the first whole listing doesn't name is removed then.
-  // On the phone the records arrive a moment later (invariant 870): seeded then, unless the listing finished first.
+  // On the phone the records arrive a moment later (invariant 873): seeded then, unless the listing finished first.
   const seeded = new Set<string>();
   const seed = (kept: PaseoWorkspaceLite[]) => { for (const w of kept) if (!map.has(w.id)) { map.set(w.id, w); seeded.add(w.id); hooks.onAdd?.(w.id); } };
   const recalled = recallLastKnown("paseo", keptLite, v => { if (stopped) return; seed(v as PaseoWorkspaceLite[]); emit(); });

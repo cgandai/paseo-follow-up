@@ -152,7 +152,7 @@ test("switching hosts in one page never draws the last host's list, Needs you or
 });
 
 /**
- * a-phone-open-draws-the-last-sidebar (invariant 870). The records outlive the tab and the app: a new browser tab or a
+ * a-phone-open-draws-the-last-sidebar (invariant 873). The records outlive the tab and the app: a new browser tab or a
  * phone open (no sessionStorage there at all) draws the last sidebar on its first frame, then the feeds replace it.
  */
 const feedRows = (host: ReturnType<typeof fakeHost>) => {

@@ -217,7 +217,7 @@ export function contributeDisplay(client: PluginClientContext, item: PluginSideb
   let disposed = false;
   let pending = false;
   let generation = 0;
-  /** A read or the feed answered: a late kept record (the phone, invariant 870) no longer applies. */
+  /** A read or the feed answered: a late kept record (the phone, invariant 873) no longer applies. */
   let answered = false;
   const update = (values: Display) => { generation += 1; sidebar.set(followUpRowOn(values)); };
   const offUpdate = subscribeDisplay(update);
@@ -248,7 +248,7 @@ export function contributeDisplay(client: PluginClientContext, item: PluginSideb
   // The feed went down (the worker restarted): read now and poll until it is back.
   // a-client-restart-never-blanks-follow-up (invariant 213): the last client's Display document draws the first frame
   // (the header button and pill wait on these values); the feed's first event replaces it.
-  // On the phone the records arrive a moment later (invariant 870): applied then, unless a read or the feed came first.
+  // On the phone the records arrive a moment later (invariant 873): applied then, unless a read or the feed came first.
   const recalled = recallLastKnown("display", displayFeed.event, kept => { if (!answered) apply(kept); });
   if (recalled.value) apply(recalled.value);
   const offKeep = registerLastKnown("display", displayDoc);

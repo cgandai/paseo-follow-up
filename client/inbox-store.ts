@@ -56,7 +56,7 @@ export function createInboxStore(client: PluginClientContext) {
 
   // a-client-restart-never-blanks-follow-up (invariant 213): the last client's rows draw the first frame. Kept without
   // its etag, so the first read is never answered "unchanged" against it; the feed's first event replaces it.
-  // On the phone the records arrive a moment later (invariant 870): drawn then, unless the worker answered first.
+  // On the phone the records arrive a moment later (invariant 873): drawn then, unless the worker answered first.
   const seedKept = (kept: List) => { data = { ...kept, etag: undefined }; setHandedBackPrs(kept.handedBack ?? []); };
   const recalled = recallLastKnown("inbox", inboxListRpc.output, kept => { if (stopped || data) return; seedKept(kept); emit(); });
   if (recalled.value) seedKept(recalled.value);
