@@ -14,7 +14,7 @@ const baseline = JSON.parse(readFileSync(new URL("tests/i18n-baseline.json", roo
 /** Client files that hold no UI text: maps of why a component may scroll or sit in a pane, for reviewers. */
 const NOT_UI = new Set(["client/scroll-allowlist.ts", "client/pane-allowlist.ts"]);
 /**
- * The paseo-dictation recorder, copied unchanged (client/dictation-kit/README.md, invariant 507): its English is
+ * The paseo-dictation recorder, copied unchanged (client/dictation-kit/README.md, invariant 860): its English is
  * translated where it's shown (`engineWords`, client/dictation-engine.ts), and the next test checks every string here
  * is. Only this folder, never a file Follow-up writes.
  */

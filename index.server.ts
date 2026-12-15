@@ -79,6 +79,9 @@ import { nextMessageInfo } from "./shared/task-rows";
 import { sendingOf } from "./shared/sending";
 import { Github } from "./server/github";
 import { PrStats } from "./server/pr-stats";
+import { FleetStore } from "./server/fleet";
+import { SCALE } from "./shared/scale";
+import { ASSISTANT_FLEET_CONTRACT, assistantHereLine } from "./shared/assistant-host";
 import { pendingRepair, repairOf } from "./server/pr-send-fix";
 import { sendItems } from "./shared/send-words";
 import { ReviewerConfigStore, ReviewerSuggestions, lastAskedFromHistory } from "./server/reviewer-config";
@@ -87,7 +90,8 @@ import { Graphite } from "./server/graphite";
 import { BrowserBridge } from "./server/browser-bridge";
 import { PrActions } from "./server/pr-actions";
 import { AgentActions, AGENT_TOOLS, controlAndSend, type AgentTool } from "./server/agent-actions";
-import { SendToPaseoSetup, installSource, serverIdFrom } from "./server/send-to-paseo";
+import { SendToPaseoSetup, installSource, serverIdFrom, CACHE_MS as SEND_CACHE_MS } from "./server/send-to-paseo";
+import { PluginList, type DaemonPluginRow } from "./server/plugin-list";
 import type { PluginRow } from "./shared/send-to-paseo";
 import { PaseoGateway, paseoHome, clientEntry, daemonOptions, daemonPasswords, closeConnections, sessionGuardOwnsInterruption, compactionJustDelivered } from "./server/daemon";
 import { mcpSource } from "./server/mcp-source";
@@ -339,6 +343,8 @@ export default function contribute(server: PluginServerContext) {
   const agentSettings = new AgentSettingsStore(directory);
   // Outside runs (docs/outside-runs.md): another plugin's run per workspace, read on the engine's own tick, behind the
   // one switch Settings → Agents → "Show Progress runs" (agents.json enable_outside_runs; absent means on).
+  // Paseo's plugin list: one cached read every reader shares (idle-daemon-reads-are-shared, server/plugin-list.ts).
+  const pluginList = new PluginList<DaemonPluginRow>(() => withDaemon(async c => c.listPlugins ? await c.listPlugins() as DaemonPluginRow[] : null));
   const outsideRuns = new OutsideRuns();
   gateway.outsideRuns = outsideRuns;
   // A run file path that appears, moves or goes isn't store state: rewrite scopes.json for it (coalesced per tick), so
@@ -347,7 +353,7 @@ export default function contribute(server: PluginServerContext) {
   outsideRuns.onFileChanged = () => { scopesSoon ??= setTimeout(() => { scopesSoon = null; void store.snapshot().then(writeScopes).catch(() => undefined); }, 50); };
   // Whether the owner is installed and enabled (Paseo's plugin list, at most once a minute on the tick): its own pill
   // decides what Follow-up's pill leaves out, and an uninstalled owner's runs show nowhere.
-  outsideRuns.listPlugins = () => withDaemon(async c => c.listPlugins ? await c.listPlugins() as { id: string; enabled?: boolean; status?: string }[] : null);
+  outsideRuns.listPlugins = () => pluginList.read();
   gateway.recoveryRole = () => agentSettings.role("recovery");
   // The main agent's own background job holds its repairs only while Wait for background jobs is on (Q96 = A).
   gateway.waitForJobs = () => gate("wait:run");
@@ -461,6 +467,11 @@ export default function contribute(server: PluginServerContext) {
   // without a turn. No per-agent observer, poll or timeline read is added.
   // The day's chat card in the Overseer's chat (server/daily-message.ts DayTimeline): the same rule, its own pending card.
   const dailyMessageStore = new DailyMessageStore(directory);
+  // one-assistant-on-one-host (invariant 478, server/fleet.ts): what the app told this worker about the fleet. Never
+  // told (one host, an older app), this worker runs everything; told another host has the Assistant, it skips the
+  // one-host jobs below (the Assistant, the morning round, the daily message, the ranker, PR statistics, the PR warm).
+  const fleet = new FleetStore({ directory });
+  const oneHost = () => fleet.runsHere();
   let dailyMessages: DailyMessages | null = null;
   const dayTimeline = new DayTimeline({
     overseer: async () => (await overseer?.state())?.agentId ?? null,
@@ -707,15 +718,15 @@ export default function contribute(server: PluginServerContext) {
     try { await writeBriefState().catch(() => undefined); await alerts.prune().catch(() => undefined); await inbox.tick(); await inbox.reconcilePermissions(); await inbox.observeGuard(); await inbox.observeFollowUp(await store.snapshot()); inboxError = null; }
     catch (error) { inboxError = error instanceof Error ? error.message : "The Needs-you inbox couldn't update."; }
     // The Overseer's digest backstop (it is built when its turn starts: agent.turn_started below) and its recreation if it was archived. Never blocks the inbox.
-    if (overseer) { await overseer.backstopDigest().catch(() => undefined); if (api) await overseer.ensure(api as unknown as OverseerPaseo, { periodic: true }).catch(() => undefined); }
+    if (overseer && oneHost()) { await overseer.backstopDigest().catch(() => undefined); if (api) await overseer.ensure(api as unknown as OverseerPaseo, { periodic: true }).catch(() => undefined); }
     // The ranker's scheduled run (window, cadence, cap and the governor are its own checks). Never awaited: it can take minutes.
-    if (ranker) void ranker.tick().then(r => { if (r) jobRuns().ok("ranker"); }, error => jobRuns().fail("ranker", error));
+    if (ranker && oneHost()) void ranker.tick().then(r => { if (r) jobRuns().ok("ranker"); }, error => jobRuns().fail("ranker", error));
     // The Morning brief's sweep, once a workday at its time (the-brief-has-one-timer: this loop, no timer of its own).
     // Compass off (invariant 242): none of the three runs, so nothing is read and no model is called.
     // The morning round (a-morning-is-one-read): the sweep, the sources check, Compass's read and the daily message's
     // chat read start together, so the agent reader gathers them into one turn; the message is built once they're back.
     const round: Promise<unknown>[] = [];
-    if (await gate("compass:read")) {
+    if (oneHost() && await gate("compass:read")) {
       if (linearQueue) round.push(linearQueue.tick().then(r => { if (r) jobRuns().ok("morning"); }, error => jobRuns().fail("morning", error)));
       // The brief's sources: the host is asked again once a workday after the sweep time (same loop, same rule).
       if (briefSources) round.push(briefSources.tick().catch(() => undefined));
@@ -723,7 +734,7 @@ export default function contribute(server: PluginServerContext) {
       if (compass) round.push(compass.tick().then(r => { if (r) { if (r.ok) jobRuns().ok("compass"); else jobRuns().fail("compass", r.error ?? "A source didn't answer"); } }, error => jobRuns().fail("compass", error)));
     }
     // The day's message: once a workday after the same time, with or without sources (zero sources: no reads, no model).
-    if (dailyMessages) void dailyMessages.tick(round).catch(() => undefined);
+    if (dailyMessages && oneHost()) void dailyMessages.tick(round).catch(() => undefined);
     // Wake-ups, the Overseer's status and the directory's titles move with this tick; the feeds diff, so a quiet tick
     // pushes nothing.
     feeds.inbox(); feeds.home();
@@ -856,6 +867,7 @@ export default function contribute(server: PluginServerContext) {
   const ready = (async () => {
     // Getting started: fresh or existing is decided from what's on disk before anything below writes state.
     await onboarding.init().catch(() => undefined);
+    await fleet.load();
     // The store releases its own claim (invariant 380); stop never reads a release start-up may not have handed back yet.
     await store.lock({ onWait: pid => { waiting = `Waiting for the previous Follow-up worker to exit${pid ? ` (pid ${pid})` : ""}.`; } });
     waiting = null;
@@ -977,7 +989,7 @@ export default function contribute(server: PluginServerContext) {
     await jobRuns().track("pr-check", () => engine.tick({ background: true }), () => Date.now() + TICK_MS).catch(() => undefined);
     feeds.workspaces();
     // Due PR-stats syncs ride this loop (no timer of their own) and are never awaited here.
-    prStats.tick();
+    if (oneHost()) prStats.tick();
     // Startup is done once the first tick is: release what it grew, then return what each later burst grows
     // (memory-returns-after-a-burst, server/memory.ts) and report the worker's memory in heartbeat.json.
     if (!compacted) { compacted = true; compactHeap(); if (!stopped) memoryWatch = watchMemory({ heartbeatFile: join(directory, "heartbeat.json") }); }
@@ -1488,7 +1500,7 @@ export default function contribute(server: PluginServerContext) {
   handle(rpc.browserStatusRpc, async () => { await requireReady(); return browser.status(); });
   // Send to Paseo's setup card and Settings section (invariant 260): read on demand, never on a timer.
   const sendToPaseo = new SendToPaseoSetup({
-    listPlugins: () => withDaemon(async c => c.listPlugins ? await c.listPlugins() as PluginRow[] : null),
+    listPlugins: fresh => pluginList.read(fresh ? { fresh: true } : { maxAgeMs: SEND_CACHE_MS }) as Promise<readonly PluginRow[] | null>,
     invoke: (id, method, input) => withDaemon(c => c.invokePluginRpc(id, method, input)),
     install: source => withDaemon(async c => {
       const d = c as unknown as { installPluginSource?: (i: { source: string }) => Promise<unknown>; installDirectoryPlugin?: (path: string) => Promise<unknown> };
@@ -1686,7 +1698,8 @@ export default function contribute(server: PluginServerContext) {
   const PRS_WARM_MS = 10 * 60_000, PRS_WARM_DELAY_MS = 60_000;
   let prsWarmTimer: ReturnType<typeof setTimeout> | null = null;
   const warmPrs = async () => {
-    if (!stopped && !loadError && governor.allowsBackground() && await gate("prs:read")) await jobRuns().track("open-prs", async () => (await prInbox()).warm(), () => Date.now() + PRS_WARM_MS).catch(() => undefined);
+    if (!oneHost()) { /* the Assistant's host keeps the PR page warm (invariant 478) */ }
+    else if (!stopped && !loadError && governor.allowsBackground() && await gate("prs:read")) await jobRuns().track("open-prs", async () => (await prInbox()).warm(), () => Date.now() + PRS_WARM_MS).catch(() => undefined);
     else if (!governor.allowsBackground()) jobRuns().hold("open-prs", "memory", Date.now() + PRS_WARM_MS);
     if (!stopped) prsWarmTimer = setTimeout(() => void warmPrs(), PRS_WARM_MS);
   };
@@ -1751,7 +1764,8 @@ export default function contribute(server: PluginServerContext) {
     return { view: parseHomeView((settings as { home_view?: unknown }).home_view), facts: (id: string) => byId.get(id) };
   };
   const overseerOn = () => gate("overseer:run");
-  overseer = new Overseer({ directory, store, inbox, titles: renameDaemon(withDaemon as never, () => gateway.directory.markDirty()), renameAgent: (agentId, name) => withDaemon(c => c.updateAgent(agentId, { name })), enqueue: enqueueMessage, sources: senderSources, priorities: priorityStore, workspaces: paseoWorkspaces, enabled: overseerOn, linearTeams: async () => knownTeams(await linkedStore.read()), catalog: () => providerCatalog.read(), paseoHome, tight: async () => !governor.allowsBackground(),
+  overseer = new Overseer({ directory, store, inbox,
+    fleet: { elsewhere: () => oneHost() ? null : fleet.record()?.assistantLabel || fleet.record()?.assistantHost || null, merged: rows => fleet.merged(rows), hostOfAgent: id => fleet.hostOfAgent(id) as never, queue: (host, agentId, text, by) => fleet.queue(host, agentId, text, by) }, titles: renameDaemon(withDaemon as never, () => gateway.directory.markDirty()), renameAgent: (agentId, name) => withDaemon(c => c.updateAgent(agentId, { name })), enqueue: enqueueMessage, sources: senderSources, priorities: priorityStore, workspaces: paseoWorkspaces, enabled: overseerOn, linearTeams: async () => knownTeams(await linkedStore.read()), catalog: () => providerCatalog.read(), paseoHome, tight: async () => !governor.allowsBackground(),
     windowMs: async () => activeWindowMs(await store.snapshot()), agent: () => agentSettings.role("overseer"),
     // Compass's digest block (compass-without-the-overseer): built only with the digest, only when a note is live.
     filters: async () => filterOf((await filtersNow()).view)?.name ?? null,
@@ -1979,7 +1993,7 @@ export default function contribute(server: PluginServerContext) {
   const versions = new VersionsStore(directory);
   const updatesStore = new UpdatesStore(directory);
   let self: Promise<SelfInstall & { name: string | null; notes: ReleaseNote[]; releases: string | null }> | null = null;
-  const selfInstall = () => self ??= withDaemon(async c => describeSelf(await c.listPlugins?.() ?? [])).then(async row => {
+  const selfInstall = () => self ??= pluginList.read().then(rows => describeSelf((rows ?? []) as unknown as Parameters<typeof describeSelf>[0])).then(async row => {
     const pkg = row.path ? await readPackage(row.path) : { version: null, name: null, notes: [], releases: null };
     const version = pkg.version ?? row.version;
     if (!version) throw new Error("Paseo's plugin list doesn't show Follow-up's version yet.");
@@ -2480,6 +2494,61 @@ export default function contribute(server: PluginServerContext) {
     tight: () => !governor.allowsBackground(),
     onNewDay: m => { void briefClock().then(c => dayTimeline.sink(m, c.timeZone)).catch(() => undefined); },
     onChange: () => feeds.home(), log: line => console.warn(line),
+  });
+  // one-assistant-on-one-host (invariant 478): the app's side of the fleet. Facts for its choice, the choice itself
+  // (this host's own Assistant steps aside when another host's is chosen: archived, its daily messages kept), the
+  // courier's rows both ways and the Assistant's sends queued for another host.
+  handle(rpc.fleetFactsRpc, async () => {
+    await requireReady(); await fleet.load();
+    const s = await overseer!.state();
+    const on = await overseerOn().catch(() => true);
+    const sources = anySourceOn((await morningBriefStore.read().catch(() => null))?.sources.on ?? {});
+    return { contract: ASSISTANT_FLEET_CONTRACT, assistant: s.agentId && on && oneHost() ? { agentId: s.agentId, workspaceId: s.workspaceId, startedAt: s.startedAt } : null,
+      sourcesSetUp: sources, tracked: (await store.snapshot()).workspaces.filter(w => w.enable_tracking).length, fleet: fleet.record(), retired: fleet.retired() };
+  });
+  handle(rpc.setFleetRpc, async (input, { paseo }) => {
+    await requireReady(); seen(paseo);
+    const before = oneHost();
+    const { runsHere } = await fleet.set(input);
+    let retired = false;
+    // Stepped aside: archive this host's Assistant (its overseer.json and daily messages stay, so it comes back, handed
+    // its last steps, if this host is ever the Assistant's again).
+    if (before && !runsHere) {
+      retired = await overseer!.stepAside(paseo as unknown as OverseerPaseo);
+      if (retired) await fleet.noteRetired(input);
+    }
+    if (runsHere !== before) feeds.home();
+    return { runsHere, retired };
+  });
+  handle(rpc.fleetRowsOutRpc, async () => { await requireReady(); return { rows: (await overseer!.ownWorkstreams()).slice(0, SCALE.workspaces) }; });
+  handle(rpc.fleetRowsRpc, async ({ hosts }) => {
+    await requireReady();
+    if (!oneHost()) return { outbox: [] };
+    await fleet.setRows(hosts as never);
+    return { outbox: await fleet.due() };
+  });
+  handle(rpc.fleetDeliverRpc, async ({ id, agentId, text, by }) => {
+    await requireReady();
+    if (!gateway.directory.cached(agentId)) throw new Error(`No agent ${agentId} on this host.`);
+    await inbox.noteDelivery(agentId, id, by);
+    enqueueMessage(agentId, text, id, by);
+    return { queued: true };
+  });
+  handle(rpc.fleetOutboxAckRpc, async ({ delivered, failed }) => { await requireReady(); await fleet.ack(delivered, failed ?? []); return { ok: true }; });
+  handle(rpc.assistantHostRpc, async () => {
+    await requireReady(); await fleet.load();
+    const r = fleet.record();
+    const multiHost = fleet.multiHost();
+    const hereLabel = r?.hosts.find(h => h.id === r.here)?.label ?? "this host";
+    const iso = (n: number) => new Date(n).toISOString();
+    return {
+      multiHost, host: r && multiHost ? { id: r.assistantHost, label: r.assistantLabel } : null, here: oneHost(), hosts: multiHost ? r!.hosts : [],
+      retired: fleet.retiredLine(hereLabel),
+      rows: fleet.hostRows().map(h => ({ host: h.label, count: h.rows.length, at: iso(h.at) })),
+      queued: fleet.outbox().map(i => ({ host: i.hostLabel, agentId: i.agentId, at: iso(i.at) })),
+      expired: fleet.expired().map(i => ({ host: i.hostLabel, agentId: i.agentId, text: i.text.slice(0, 300), at: iso(i.at) })),
+      line: multiHost && r ? assistantHereLine(r.assistantLabel) : null,
+    };
   });
   // Settings → Compass and `compass`: every priority input in one view (one-place-for-priority-inputs): the Compass
   // sources, the built-in and mcpproxy inputs, this week's plan, and the brief's clock.

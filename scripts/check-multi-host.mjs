@@ -14,6 +14,11 @@
 // --settings: only step 7 (settings-name-their-host, invariant 453): Follow-up's settings on each host's route, the
 //   "Settings for host-a" line and its link to the other host's settings (both, landing on the same tab), none with one
 //   host; then shots of that screen at 390x844, 1024x768, 1440, 1920 and 2560, light and dark (7r-<size>-<scheme>).
+// --assistant: one-assistant-on-one-host (invariant 478). Both hosts start an Assistant before the page opens (A's
+//   first, so A's is the one that stays); the app chooses A, tells both, and B's steps aside. Then: Home on B's route
+//   with the Assistant panel ("on host-a"), Settings on B (what runs on host-a, the one-time line), and after the
+//   courier's minute what A holds from B (follow.assistant-host); then those two screens at 1440, 2560 and the phone,
+//   light and dark (8r-<screen>-<size>-<scheme>).
 // Shots: <out>/<mode>-<step>.png at 1440x1000, light. Prints one JSON summary (also <out>/<mode>-summary.json): per
 // surface, which seeded workspace titles it lists, by host, and any error text or console errors seen.
 // It reports what the app shows; it asserts only that the harness itself came up.
@@ -133,7 +138,8 @@ try {
     const acme = { extends: "acp", label: "Acme ACP", description: "A fictional ACP agent (harness only)", command: [process.execPath, join(bin, "fake-acp-agent.mjs")], env: { FAKE_ACP_RECORD: join(dir, "acp-record.jsonl") } };
     // The page is served by A; B accepts it as a browser origin.
     await fs.writeFile(join(home, "config.json"), JSON.stringify(harnessConfig({ port, webUi: name === "a", providers: { [PROVIDER]: acme }, cors: pageOrigins(ports.a) })));
-    const env = harnessEnv(dir, { home, set: { PASEO_DAEMON_URL: url, PASEO_RELAY_ENABLED: "false", ...(name === "a" ? { PASEO_WEB_UI_ENABLED: "true" } : {}) } });
+    // --assistant: the Assistant runs on the fictional ACP agent (FOLLOW_UP_OVERSEER_PROVIDER, harness only).
+    const env = harnessEnv(dir, { home, set: { PASEO_DAEMON_URL: url, PASEO_RELAY_ENABLED: "false", ...(name === "a" ? { PASEO_WEB_UI_ENABLED: "true" } : {}), ...(argv.includes("--assistant") ? { FOLLOW_UP_OVERSEER_PROVIDER: `${PROVIDER}/acme-1` } : {}) } });
     const cli = async (...args) => JSON.parse((await exec("paseo", ["--home", home, "--json", ...args], { env, timeout: 600_000, maxBuffer: 8 << 20 })).stdout);
     const h = hosts[name] = { name, dir, home, port, url, env, cli, logFile: join(dir, "daemon.log"), followUp: withFollowUp.includes(name) };
     await startDaemon(h);
@@ -165,6 +171,8 @@ try {
     }
     summary.hosts[name].serverId = h.serverId;
   }
+  // --assistant: two Assistants before the app has met both hosts (A's first: the one started first stays).
+  if (argv.includes("--assistant")) for (const name of ["a", "b"]) { await call(hosts[name], "follow.overseer-start", {}); await sleep(1500); }
   log("seeded", JSON.stringify(Object.fromEntries(Object.entries(hosts).map(([n, h]) => [n, h.workspaces.map(w => w.title)]))));
 
   // The page: served by A, with both hosts in its registry before the app's first script.
@@ -327,7 +335,68 @@ try {
   // keeps the client mounted across the reconnect, getpaseo/paseo#12827, older hosts mount it again), and
   // clicks the Assistant. Each step records whether Dispatch's dialog is open (one-shot-route-requests-act-once).
   const REPRO = arg("--repro");
-  if (argv.includes("--settings")) {
+  // 8. one-assistant-on-one-host (invariant 478).
+  const readJson = async (h, file) => JSON.parse(await fs.readFile(join(h.home, "plugin-data", "follow-up", file), "utf8").catch(() => "null"));
+  const openAssistant = async serverId => {
+    // Follow-up's own route to the Assistant (a one-shot request, invariant 452), never Paseo's sidebar row for the
+    // Assistant's workspace, which opens its chat; the click below is only the fallback.
+    await page.goto(`${ORIGIN}/h/${serverId}/plugin/follow-up/surface/follow-up?param.item=overseer`); await closeSheets(); await settle(6000);
+    if (await page.getByTestId("follow-up-assistant-host").filter({ visible: true }).count()) {
+      const meta = page.getByTestId("follow-up-assistant-host").filter({ visible: true }).first();
+      return { header: (await meta.innerText()).trim(), onHost: Object.values(hosts).find(h => page.url().includes(h.serverId))?.name ?? null };
+    }
+    await goHome(serverId); await openDrawer();
+    // Follow-up's own Assistant row (Home's list, right of Paseo's sidebar on desktop; the drawer's sidebar view on a
+    // phone), never Paseo's sidebar row for the Assistant's workspace, which opens its chat.
+    const rows = page.getByText("Assistant", { exact: true }).filter({ visible: true });
+    for (let i = 0; i < await rows.count(); i++) {
+      const ours = await rows.nth(i).evaluate(e => !!e.closest('[data-testid="plugin-sidebar-view"]') || !e.closest('[data-testid="sidebar-nav-scroll"]')).catch(() => false);
+      if (ours) { await rows.nth(i).click({ timeout: 15_000 }).catch(() => {}); break; }
+    }
+    await settle(5000);
+    const meta = page.getByTestId("follow-up-assistant-host").filter({ visible: true }).first();
+    return { header: await meta.innerText({ timeout: 5000 }).then(t => t.trim(), () => null), onHost: Object.values(hosts).find(h => page.url().includes(h.serverId))?.name ?? null };
+  };
+  // Whose list draws each project group named like the Assistant's ("overseer-home"): Follow-up's sidebar view
+  // (plugin-sidebar-view) or Paseo's own workspace tree (sidebar-nav-scroll), with the rows each group holds.
+  const projectGroups = async () => page.evaluate(() => [...document.querySelectorAll("*")]
+    .filter(e => e.childElementCount === 0 && e.textContent?.trim() === "overseer-home" && e.offsetParent !== null)
+    .map(e => ({ inFollowUpView: !!e.closest('[data-testid="plugin-sidebar-view"]'), inPaseoTree: !!e.closest('[data-testid="sidebar-nav-scroll"]'),
+      testIds: (() => { const ids = []; for (let n = e.parentElement; n && ids.length < 6; n = n.parentElement) { const id = n.getAttribute("data-testid"); if (id) ids.push(id); } return ids; })() })));
+  const assistantSettings = async serverId => {
+    const r = await goSettings(serverId, "projects");
+    const line = await page.getByTestId("follow-up-settings-assistant").filter({ visible: true }).first().innerText({ timeout: 5000 }).catch(() => null);
+    const notice = await page.getByTestId("follow-up-settings-assistant-notice").filter({ visible: true }).first().innerText({ timeout: 2000 }).catch(() => null);
+    return { ...r, assistantLine: line, notice };
+  };
+  const fleetFiles = async () => ({
+    fleetA: (await readJson(hosts.a, "fleet.json"))?.record ?? null, fleetB: (await readJson(hosts.b, "fleet.json"))?.record ?? null,
+    retiredB: (await readJson(hosts.b, "fleet.json"))?.retired ?? null,
+    overseerB: await call(hosts.b, "follow.overseer-status", {}).then(s => ({ agentId: s.agentId, workspaceId: s.workspaceId }), e => String(e.message)),
+  });
+  const assistantSteps = async () => {
+    await step("8a-assistant-on-b-route", "Home on host B's route, the Assistant opened: the panel says it lives on host-a", async () => ({ ...(await openAssistant(hosts.b.serverId)), ...(await fleetFiles()) }));
+    await step("8b-settings-on-b", "Settings on host B: what runs on host-a, and that B's own Assistant stopped", async () => assistantSettings(hosts.b.serverId));
+    await step("8c-courier", "After the courier's minute: host A holds host B's rows (follow.assistant-host on A)", async () => {
+      await goHome(hosts.a.serverId); await settle(70_000);
+      const view = await call(hosts.a, "follow.assistant-host", {}).catch(e => String(e.message));
+      const onB = await call(hosts.b, "follow.assistant-host", {}).catch(e => String(e.message));
+      return { onA: view, onB };
+    });
+    for (const [size, viewport] of [["phone", { width: 390, height: 844 }], ["1440", { width: 1440, height: 1000 }], ["2560", { width: 2560, height: 1440 }]]) {
+      for (const scheme of ["light", "dark"]) {
+        await page.setViewportSize(viewport); await page.emulateMedia({ colorScheme: scheme });
+        await step(`8r-panel-${size}-${scheme}`, `The Assistant from host B's route at ${size}, ${scheme}`, async () => ({ ...(await openAssistant(hosts.b.serverId)), groups: await projectGroups() }));
+        await step(`8r-settings-${size}-${scheme}`, `Settings on host B at ${size}, ${scheme}`, async () => assistantSettings(hosts.b.serverId));
+      }
+    }
+    await page.setViewportSize(VIEWPORT); await page.emulateMedia({ colorScheme: "light" });
+  };
+
+  if (argv.includes("--assistant")) {
+    if (mode !== "both") throw new Error("--assistant needs --follow-up both");
+    await assistantSteps();
+  } else if (argv.includes("--settings")) {
     await settingsSteps();
   } else if (REPRO === "dispatch") {
     const dialog = () => page.getByRole("dialog", { name: "Dispatch" }).filter({ visible: true });

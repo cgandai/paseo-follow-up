@@ -215,7 +215,7 @@ test("a field that fills its sheet gives up height to the bar, never the other w
   await c.unmount();
 });
 
-// a-dictation-mic-can-end-on-its-own, a-dropped-connection-never-loses-a-recording (invariant 507): the recorder is
+// a-dictation-mic-can-end-on-its-own, a-dropped-connection-never-loses-a-recording (invariant 860): the recorder is
 // paseo-dictation's own (client/dictation-kit/, its tests copied beside it); these check Follow-up's layer over it.
 const speech = () => new Float32Array(16_000).map((_, i) => Math.sin(i / 3) * 0.5);
 

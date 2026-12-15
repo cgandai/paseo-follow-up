@@ -346,6 +346,9 @@
   "compass": {},
   "dispatch": {},
   "home": {
+    "assistant": {
+      "onHost": "on {{host}}"
+    },
     "quota": {
       "resets": "Waiting for provider quota · resets {{time}}",
       "unknown": "Waiting for provider quota · reset time unknown",
@@ -412,6 +415,11 @@
     }
   },
   "settings": {
+    "assistantHost": {
+      "runsOn": "The Assistant, today's message, Compass, AI priority and PR statistics run on {{host}}.",
+      "stepped": "{{stopped}}'s Assistant stopped; {{kept}}'s now covers every host.",
+      "replaced": "{{gone}} no longer has Follow-up; the Assistant and today's message now run on {{now}}."
+    },
     "questions": {
       "agentsAskDecisionsTheyCanTMake": "Agents ask decisions they can't make themselves in Follow-up, with lettered options and a recommendation. The mode tells the agent what to do until you answer, and applies to questions asked from now on. Big questions, ones that would reach outside this computer or that most of the work depends on, always wait.",
       "withYourAgents": "With your agents",
