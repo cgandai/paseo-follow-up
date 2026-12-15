@@ -14,6 +14,7 @@ import { displayValues } from "./display-store";
 import { rowOpenSteps } from "../shared/display";
 import { dockBesideChat, runOpenSteps } from "./open-steps";
 import { Text } from "./text";
+import { useKeptDevice } from "./last-known-device";
 import { UndoBar, useInbox, useSidebarViewMounted } from "./inbox";
 import { livePeekQuestion, useRowChipActions, type ChipRow } from "./row-chips";
 import { PeekHost } from "./turn-view";
@@ -86,6 +87,8 @@ export function inboxSidebarView(own: HomeSources, openOverseer: () => void, own
     const sources = src?.sources ?? own, openView = src?.openView ?? ownView, dockSide = src?.dockSide ?? ownDock;
     const refs = sdk as unknown as RefSdk;
     useSidebarViewMounted();
+    // a-phone-open-draws-the-last-sidebar (invariant 870): on the phone the kept rows load from the device document here.
+    useKeptDevice();
     // The search key's label: its first press lands in the filter (the-search-key-tries-the-sidebar-filter-first).
     const keyLabel = useSyncExternalStore(searchKey?.subscribe ?? noSubscribe, searchKey?.label ?? noLabel, searchKey?.label ?? noLabel);
     // The sidebar keeps its own order (`sidebar_sort`): the shared model re-sorted, never rebuilt (resortHome).

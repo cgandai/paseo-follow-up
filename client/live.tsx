@@ -83,8 +83,9 @@ export function createLiveStore(client: PluginClientContext) {
   };
   // a-client-restart-never-blanks-follow-up (invariant 213): the last client's list draws the first frame. No revision,
   // so the feed's first event (or the first read) replaces it whole; nothing is settled against it.
-  const kept = recallLastKnown("workspaces", z.array(listEntrySchema));
-  if (kept) hold(new Map(kept.map(w => [w.id, w])));
+  // On the phone the records arrive a moment later (invariant 870): drawn then, unless the worker answered first.
+  const recalled = recallLastKnown("workspaces", z.array(listEntrySchema), kept => { if (stopped || revision !== undefined || all.size) return; hold(new Map(kept.map(w => [w.id, w]))); emit(); });
+  if (recalled.value) hold(new Map(recalled.value.map(w => [w.id, w])));
   const offKeep = registerLastKnown("workspaces", () => all.size ? [...all.values()] : null);
   /**
    * a-change-sends-only-what-changed (invariant 253): each entry as the worker last sent it (bare, before stamps and
@@ -181,7 +182,7 @@ export function createLiveStore(client: PluginClientContext) {
     revisionOf: (id: string): number | undefined => bases.get(id)?.at,
     /** Read the list whole once (an action found its row already gone). */
     resync,
-    stop() { stopped = true; offKeep(); offPending(); offRemovals(); shown = new Map(); opened.delete(accept); resyncs.delete(resync); feed?.stop(); offVisible(); if (timer) clearTimeout(timer); if (nudged) clearTimeout(nudged); listeners.clear(); },
+    stop() { stopped = true; offKeep(); recalled.cancel(); offPending(); offRemovals(); shown = new Map(); opened.delete(accept); resyncs.delete(resync); feed?.stop(); offVisible(); if (timer) clearTimeout(timer); if (nudged) clearTimeout(nudged); listeners.clear(); },
   };
 }
 export type LiveStore = ReturnType<typeof createLiveStore>;

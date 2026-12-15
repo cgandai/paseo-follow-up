@@ -56,8 +56,10 @@ export function createInboxStore(client: PluginClientContext) {
 
   // a-client-restart-never-blanks-follow-up (invariant 213): the last client's rows draw the first frame. Kept without
   // its etag, so the first read is never answered "unchanged" against it; the feed's first event replaces it.
-  const kept = recallLastKnown("inbox", inboxListRpc.output);
-  if (kept) { data = { ...kept, etag: undefined }; setHandedBackPrs(kept.handedBack ?? []); }
+  // On the phone the records arrive a moment later (invariant 870): drawn then, unless the worker answered first.
+  const seedKept = (kept: List) => { data = { ...kept, etag: undefined }; setHandedBackPrs(kept.handedBack ?? []); };
+  const recalled = recallLastKnown("inbox", inboxListRpc.output, kept => { if (stopped || data) return; seedKept(kept); emit(); });
+  if (recalled.value) seedKept(recalled.value);
   const offKeep = registerLastKnown("inbox", () => data ? { ...data, etag: undefined, unchanged: undefined } : null);
 
   let feed: Feed | null = null;
@@ -185,7 +187,7 @@ export function createInboxStore(client: PluginClientContext) {
     clearRecent() { recent = null; emit(); },
     refresh,
     nudge,
-    stop() { stopped = true; offKeep(); feed?.stop(); offVisible(); offNoReview(); if (timer) clearTimeout(timer); if (nudged) clearTimeout(nudged); listeners.clear(); unsubscribe(); },
+    stop() { stopped = true; offKeep(); recalled.cancel(); feed?.stop(); offVisible(); offNoReview(); if (timer) clearTimeout(timer); if (nudged) clearTimeout(nudged); listeners.clear(); unsubscribe(); },
 
     /**
      * Dismiss an agent's ask (dismissing-anything-in-needs-you-sends-the-agent-nothing): it leaves Needs you at once and

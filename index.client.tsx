@@ -51,6 +51,9 @@ import { LargeRedirect, LARGE_SCREEN } from "./client/large";
 import { bindDismissInbox } from "./client/dismiss";
 import { createInboxStore } from "./client/inbox-store";
 import { keepLastKnown, noteLastKnownHost, notedHost, startLastKnownClient } from "./client/last-known";
+import { appVisible, onVisibilityChange } from "./client/visibility";
+// Before any store recalls: on the phone the last-known records live in the device document (invariant 870).
+import "./client/last-known-device";
 import { contributeInboxCommands, markSidebarViewOffered } from "./client/inbox";
 import { setAppLocaleSource } from "./client/i18n";
 import type { BriefDeps } from "./client/brief";
@@ -377,10 +380,13 @@ export default function contribute(host: PluginClientContext) {
   }
 
   const offPageHide = onPageHide(() => keepLastKnown());
+  // a-phone-open-draws-the-last-sidebar (invariant 870): a phone app is closed from the background, where no client
+  // stop or pagehide runs, so the stores are kept each time the app leaves the foreground (no write on a feed push).
+  const offHidden = onVisibilityChange(() => { if (!appVisible()) keepLastKnown(); });
 
   return async () => {
     // First, while every store still holds its values (invariant 213): the next client draws them on its first frame.
-    keepLastKnown(); offPageHide(); endLastKnown(); endPresence();
+    keepLastKnown(); offPageHide(); offHidden(); endLastKnown(); endPresence();
     setReportFallback(null); setReportError(null); setNewFallback(null);
     stopped = true;
     offActivity(); visibility.dispose(); removeDisplay(); removeCatchUpRow(); offSettle(); store.stop(); inbox.stop();

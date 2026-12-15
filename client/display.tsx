@@ -217,6 +217,8 @@ export function contributeDisplay(client: PluginClientContext, item: PluginSideb
   let disposed = false;
   let pending = false;
   let generation = 0;
+  /** A read or the feed answered: a late kept record (the phone, invariant 870) no longer applies. */
+  let answered = false;
   const update = (values: Display) => { generation += 1; sidebar.set(followUpRowOn(values)); };
   const offUpdate = subscribeDisplay(update);
   const refresh = async () => {
@@ -225,7 +227,7 @@ export function contributeDisplay(client: PluginClientContext, item: PluginSideb
     const currentGeneration = generation;
     try {
       const result = await sharedRead("settings.display.read", () => client.rpc(displayRpc.read, {}));
-      if (generation === currentGeneration) apply(result);
+      if (generation === currentGeneration) { answered = true; apply(result); }
     } catch {
       // Retain the last valid preference through temporary disconnects.
     } finally { pending = false; }
@@ -246,14 +248,15 @@ export function contributeDisplay(client: PluginClientContext, item: PluginSideb
   // The feed went down (the worker restarted): read now and poll until it is back.
   // a-client-restart-never-blanks-follow-up (invariant 213): the last client's Display document draws the first frame
   // (the header button and pill wait on these values); the feed's first event replaces it.
-  const kept = recallLastKnown("display", displayFeed.event);
-  if (kept) apply(kept);
+  // On the phone the records arrive a moment later (invariant 870): applied then, unless a read or the feed came first.
+  const recalled = recallLastKnown("display", displayFeed.event, kept => { if (!answered) apply(kept); });
+  if (recalled.value) apply(recalled.value);
   const offKeep = registerLastKnown("display", displayDoc);
-  const feed = openFeed(client, displayFeed, {}, { event: doc => { generation += 1; apply(doc); }, down: pollDisplay, up: stopPoll });
+  const feed = openFeed(client, displayFeed, {}, { event: doc => { generation += 1; answered = true; apply(doc); }, down: pollDisplay, up: stopPoll });
   if (!feed) pollDisplay();
   const offVisible = onVisible(() => { if (!feed?.live) void refresh(); });
   return () => {
-    disposed = true; offKeep(); feed?.stop();
+    disposed = true; offKeep(); recalled.cancel(); feed?.stop();
     if (timer) clearInterval(timer); offVisible();
     offUpdate(); forgetDisplayDoc();
     sidebar.dispose();
