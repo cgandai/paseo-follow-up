@@ -47,7 +47,7 @@ import { questionRefForAgent, questionSpoken } from "../shared/question-title";
 import { DisplaySplit } from "./display-split";
 import { PermissionBlock, useAgentLive } from "./agent-live";
 import { DockedPane } from "./docked-pane";
-import { dictationOn } from "./dictation";
+import { dictationOn, DictatedField } from "./dictation";
 import { ownsKey, surfaceVisible } from "../shared/list-keys";
 import { useReducedMotion } from "./motion";
 import { PRIMARY_FORM } from "./dock";
@@ -494,7 +494,7 @@ function CardViewBody({ card, w, theme, compact, deps, navigation, gone, more, s
         <View style={{ marginTop: compact ? -4 : -1, marginRight: -5 }}><QuestionDismissX workspaceId={ws.id} questionId={q.id} theme={theme} compact={compact} onDismissed={onDone} dismiss={dismiss} /></View>
       </View>
       <QuestionBody key={q.id} workspace={ws} question={q} theme={theme} compact={compact} inline={false} dismissAt="host"
-        openAgent={id => navigation?.openAgent({ agentId: id })} onAnswered={onDone} onSendReady={setReady} dictate moreContext={false} />
+        openAgent={id => navigation?.openAgent({ agentId: id })} onAnswered={onDone} onSendReady={setReady} dictate="key" moreContext={false} />
     </View>
     : card.kind === "item" && card.item && full
     ? <View style={{ borderRadius: 10, borderWidth: 1, borderColor: withAlpha(c.statusWarning, 0.45), overflow: "hidden" }}>
@@ -700,7 +700,7 @@ function NoteRow({ theme, compact, agentId }: { theme: Theme; compact: boolean; 
     void agent.handle?.send(words.trim(), images ? { images } : undefined); setWords(""); img.clear();
   };
   return <ImageField model={img} theme={theme} compact={compact}><View {...PRIMARY_FORM} style={{ flexDirection: "row", alignItems: "flex-end", gap: 8 }}>
-    <Field accessibilityLabel="Tell the agent something" placeholder="Tell the agent something" placeholderTextColor={c.foregroundMuted} value={words} onChangeText={setWords} multiline
+    <DictatedField theme={theme} compact={compact} accessibilityLabel="Tell the agent something" placeholder="Tell the agent something" placeholderTextColor={c.foregroundMuted} value={words} onChangeText={setWords} multiline
       style={{ flex: 1, minHeight: compact ? 44 : 36, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 6, borderWidth: 1, borderColor: c.border, color: c.foreground, backgroundColor: c.surface0 }} />
     <IconButton theme={theme} compact={compact} icon="Send" label="Send to the agent" tooltip={!compact} disabled={!words.trim() || !!img.blocked} onPress={send} />
   </View></ImageField>;

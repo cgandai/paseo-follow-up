@@ -15,6 +15,7 @@ import { Spinner } from "./motion";
 import { tint, type Theme } from "./theme";
 import { createHostSlot } from "./host-slot";
 import { Field } from "./field";
+import { DictatedField } from "./dictation";
 
 /**
  * Report an issue: the small sheet behind Settings → General → Report an issue, ⌘K, /report-issue, the row menu and
@@ -151,7 +152,7 @@ export function ReportSheet({ request, theme, layout, openAgent, onClose }: { re
         style={{ flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", minHeight: compact ? 44 : 0 }}>
         <Icon name="Plus" size={14} color={c.foregroundMuted} /><Text style={t.meta}>Include {aboutName}</Text>
       </Pressable> : null}
-      <Field value={words} onChangeText={setWords} multiline autoFocus={!compact} placeholder={placeholder} placeholderTextColor={c.foregroundMuted} accessibilityLabel="Describe it"
+      <DictatedField theme={theme} compact={compact} value={words} onChangeText={setWords} multiline autoFocus={!compact} placeholder={placeholder} placeholderTextColor={c.foregroundMuted} accessibilityLabel="Describe it"
         style={{ flex: 1, minHeight: 72, borderWidth: 1, borderColor: c.border, borderRadius: 8, backgroundColor: c.surface0, paddingHorizontal: 12, paddingVertical: 10, color: c.foreground, fontSize: compact ? 14 : 13, lineHeight: compact ? 20 : 18, textAlignVertical: "top" }} />
       {phase.kind === "failed" ? <Text accessibilityRole="alert" numberOfLines={3} style={{ color: c.statusDanger, fontSize: 12, lineHeight: 17 }}>Not sent: {phase.message}</Text>
         : <View style={{ flexDirection: "row", gap: 8 }}>
