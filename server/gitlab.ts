@@ -171,6 +171,9 @@ export function glabApproveArgs(repo: string, iid: number, head: string | null):
   return ["api", "--method", "POST", ...(head === null ? [] : ["-f", `sha=${head}`]), ...call.args.slice(1)];
 }
 /** What GitLab's 409 on a pinned approve means, in the page's words. */
+/** Rerun failed checks on GitLab: a push since the developer looked, or no pipeline on the head to retry. */
+export const GITLAB_RETRY_PUSHED_SINCE = "New commits on it since you looked, so no pipeline was retried. Look again first.";
+export const GITLAB_NO_PIPELINE_TO_RETRY = "Its latest commit has no pipeline on GitLab to retry.";
 export const GITLAB_PUSHED_SINCE = "New commits on it since you looked, so nothing was approved. Look again first.";
 /** What a rate-limited write says: GitLab refused it before doing anything, so it's certain. */
 export const gitlabRateLimited = (nothing: string) => `GitLab is rate-limiting requests right now; ${nothing}. Try again in a minute.`;
@@ -410,6 +413,29 @@ export class Gitlab {
     // glab has no flag to cancel it: the REST call GitLab's own button makes.
     const call = glabArgs(gitlabParts(pr.repo).host, gitlabMrApi(pr.repo, pr.number, "/cancel_merge_when_pipeline_succeeds"), {});
     await this.write(pr.repo, ["api", "--method", "POST", ...call.args.slice(1)], fallback);
+  }
+  /**
+   * Rerun failed checks on GitLab (invariant 476): one read of the MR, then GitLab's retry of its head pipeline, which
+   * runs that pipeline's failed and canceled jobs again (`POST …/pipelines/:id/retry`). Pinned to the head the
+   * developer saw: a push since, or a head pipeline on another commit, is refused with nothing retried. During the
+   * host's pause no call goes out (gitlab-pause-spares-actions). `failedNames`: the jobs the snapshot read as failed,
+   * for the result's words.
+   */
+  async retryPipeline(pr: Pick<Pr, "repo" | "number">, head: string, failedNames: readonly string[] = []): Promise<{ reran: string[]; external: string[]; statuses: string[]; refused: string[] }> {
+    const host = gitlabParts(pr.repo).host;
+    const uncertain = "GitLab did not confirm the pipeline retry. Check its pipeline before trying again.";
+    if (this.paused(host)) throw new GithubWriteError(gitlabRateLimited("nothing was retried"), false);
+    const mr = await this.call(pr.repo, gitlabMrApi(pr.repo, pr.number)).catch(error => {
+      if (rateLimited(error)) throw this.writeFailed(pr.repo, error, uncertain, "nothing was retried");
+      return null;
+    }) as Node | null;
+    if (!mr) throw new GithubWriteError("Couldn't read the merge request from GitLab, so nothing was retried. Try again.", false);
+    if (typeof mr.sha === "string" && mr.sha !== head) throw new GithubWriteError(GITLAB_RETRY_PUSHED_SINCE, false);
+    const pipeline = mr.head_pipeline;
+    if (!pipeline?.id || (typeof pipeline.sha === "string" && pipeline.sha !== head)) throw new GithubWriteError(GITLAB_NO_PIPELINE_TO_RETRY, false);
+    const call = glabArgs(host, gitlabProjectApi(pr.repo, `/pipelines/${Number(pipeline.id)}/retry`), {});
+    await this.write(pr.repo, ["api", "--method", "POST", ...call.args.slice(1)], uncertain, "nothing was retried");
+    return { reran: [...failedNames], external: [], statuses: [], refused: [] };
   }
   /** Point a stacked MR at a new target branch after its parent merged, when GitLab didn't already. */
   async retarget(pr: Pick<Pr, "repo" | "number">, base: string): Promise<void> {

@@ -424,6 +424,36 @@ the cold start's spawns and compares).
 - **Agents** use `merge`, `enable_merge_when_ready` and `disable_merge_when_ready`, which plan and then confirm.
 - **Interrupted sends.** A reload mid-send marks the action `uncertain`.
 
+### Rerun failed checks
+
+One action, built once (invariant 476): the PR sheet and reader (Home's pane, the side panel), Needs you's card about a
+tracked PR with failing checks, and the Pull requests page (pane, row menu, batch bar) all offer **Rerun failed
+checks**, by one rule (`rerunBlock`, `shared/rerun-checks.ts`) and through one server path (`PrActions.rerunChecks`).
+Agents call `rerun_checks` (tracked PRs) or `pr_batch` `rerun_checks` (the page), each a dry run, then a confirm.
+
+- **What it sends GitHub** (`Github.rerunFailed`): one read of the head commit's latest check runs, then
+  `actions/runs/{id}/rerun-failed-jobs` once per failed GitHub Actions run (only its failed jobs run again) and
+  `check-suites/{id}/rerequest` once per other app's failed suite. A failed commit status can't be rerun from GitHub's
+  API; the result names it. All of it is counted under "Merges, reviews and other actions" at the caller's priority.
+- **What it sends GitLab** (`Gitlab.retryPipeline`): one read of the merge request, then GitLab's retry of its head
+  pipeline (`POST projects/:id/pipelines/:pipeline_id/retry`, through glab), which runs that pipeline's failed and
+  canceled jobs again. It is pinned to the head Follow-up showed: after a push, or when the head has no pipeline (or
+  only an older commit's), nothing is retried and the result says why. Both calls count against the GitLab host's own
+  pace; while the host is rate-limited, no call goes out.
+- **GitLab on the Pull requests page:** GitLab's list carries no pipeline, so a tracked merge request's row takes its
+  failed jobs from its workspace's last read of it, on the same head only (no extra call). An untracked one shows no
+  failed jobs there, so the page doesn't offer Rerun on it; its workspace sheet does once it's tracked.
+- **Double clicks:** a click in flight is shared, and a second one at the same head within two minutes answers from
+  the first without asking GitHub again. After a rerun, the button reads "Checks rerunning" until the PR's head or its
+  failing checks change; the next read shows the checks running.
+- **On Needs you's cards:** a card that names a PR offers it for that PR; one that names none (a repair batch's "Send
+  1 repair", a brief like "1 repair ready") offers it beside Send only while exactly one open PR in the workspace has
+  failing checks (`onlyFailingPr`, `client/check-actions.tsx`), so it never guesses between two.
+- **Not offered:** a closed PR, one whose checks pass, a head Follow-up hasn't read, a repository the developer can't
+  write to (the page knows from its read).
+- **Add to repairs on the page:** the pane lists a tracked PR's failing optional checks (not required to merge) with
+  Add to repairs beside each, the same `follow.control` write as the workspace sheet (invariant 222).
+
 ## The Pull requests page
 
 Since 2.8 Follow-up has a page of its own for pull requests: screen `prs`, opened from its sidebar row ("Follow-up: Pull requests",
@@ -435,6 +465,12 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
 - **What it lists.** Every open PR the developer authored, reviewed, is assigned or is asked to review (themselves or a team), plus
   their PRs merged in the last 24 hours, read with one GitHub search per signed-in account (`server/pr-inbox.ts`,
   `graphqlAs`). Not only tracked workspaces' PRs: a colleague's PR waiting on the developer's review is here too.
+- **Rows hold still under the pointer** (invariant 489). The page draws the worker's last list at once and the fresh
+  search a moment later; while the pointer is over the list, that read changes no row's place (`shared/steady-rows.ts`,
+  `client/steady-rows.ts`), and a quiet "N updates" pill over the list's top, or the pointer leaving, shows the new
+  order. A press on a row that moved in the last 500 ms, or on another PR than the one under the pointer when the press
+  began, does nothing and says so. A merge Graphite never confirmed reads "Merge not confirmed" with Check, never
+  "failed" with Retry, until a read shows it merged.
 - **The pane's width** (invariant 423). The pane opens at half the page and grows to the wide pane (its facts
   column) only while the list keeps 560 px for its titles and row facts (`prPaneFraction`, `shared/split.ts`): about
   560 px in a 1440 window, 800 in a 1920 one and 1120 in a 2560 one, the same however you got there, until you drag it.
@@ -910,8 +946,6 @@ task waits with "Deploy check not set up for owner/repo" without firing, errorin
   `BROWSER_BATCH` (50) PRs, a bound the extension enforces too. `BrowserBridge.request` splits a longer list into
   consecutive commands and merges the results; a write that stops after changing earlier batches reads `uncertain`.
   PR numbers in a result say the first few and "+N more" (`prRefs`), so a result never outgrows its 2000-char text.
-- **Checks:** `scripts/check-browser-controls.mjs` with `scripts/browser-control-fixture.mjs` and
-  `scripts/browser-control-preload.cjs`.
 
 ### Setting it up
 

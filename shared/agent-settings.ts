@@ -1,4 +1,4 @@
-import { GUARDED_PHRASE, guardedProvider } from "./provider-support";
+import { guardedProvider } from "./provider-support";
 import { z } from "zod";
 import { waitStatusSchema } from "./wait";
 import { NEW_NAME, NEW_WORK } from "./new-name";
@@ -31,9 +31,6 @@ export const isJobRole = (role: AgentRole) => role === "about" || role === "rank
  * On any other a job that reads words someone else wrote doesn't run (a-job-that-reads-outside-content-can-only-read).
  */
 export { guardedProvider };
-/** The one line a refused job leaves (Settings → Agents, the source, the job's error). */
-export const unguardedJobWhy = (providerLabel: string, what: string) =>
-  `${what} doesn't run on ${providerLabel}: it reads words other people wrote, and ${providerLabel} can't promise Follow-up a job with no tools. Pick ${GUARDED_PHRASE} in Settings → Agents.`;
 /**
  * A job whose whole work reads words other people wrote (AI priority), so it runs only on a guarded provider: it's never
  * recommended on any other, and with no guarded provider available its row says so and shows it off.
@@ -160,11 +157,7 @@ export function resolveRole(file: AgentSettingsFile | null | undefined, role: Ag
   return out;
 }
 
-export const resolveAll = (file: AgentSettingsFile | null | undefined): Record<AgentRole, RoleConfig> =>
-  Object.fromEntries(AGENT_ROLES.map(r => [r, resolveRole(file, r)])) as Record<AgentRole, RoleConfig>;
 
-/** The "provider/model" string Paseo's agent create takes; null model: let the caller pick the provider's default. */
-export const providerModelId = (c: Pick<RoleConfig, "provider" | "model">) => c.model ? `${c.provider}/${c.model}` : null;
 
 const PROVIDER_NAMES: Record<string, string> = { claude: "Claude", codex: "Codex", opencode: "OpenCode", copilot: "Copilot" };
 const titleWord = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -206,7 +199,7 @@ export const roleConfigSchema = z.object({
 });
 const catalogModelSchema = z.object({ id: z.string(), label: z.string(), isDefault: z.boolean(), description: z.string().optional(), thinking: z.array(z.object({ id: z.string(), label: z.string(), isDefault: z.boolean() })) });
 export const catalogSchema = z.object({
-  providers: z.array(z.object({ id: z.string(), label: z.string(), available: z.boolean(), reason: z.string().nullable(), models: z.array(catalogModelSchema), modes: z.array(z.object({ id: z.string(), label: z.string() })), defaultMode: z.string().nullable(), acp: z.boolean().optional(), base: z.string().optional() })),
+  providers: z.array(z.object({ id: z.string(), label: z.string(), available: z.boolean(), reason: z.string().nullable(), models: z.array(catalogModelSchema), modes: z.array(z.object({ id: z.string(), label: z.string() })), defaultMode: z.string().nullable(), acp: z.boolean().optional(), base: z.string().optional(), blockedTools: z.union([z.array(z.string()), z.literal("all")]).optional() })),
   error: z.string().nullable(), fetchedAt: z.string().nullable(),
 });
 /** Settings → Agents: every role as used, which saved entries were invalid, and (when asked) the live catalog. */
@@ -214,6 +207,11 @@ export const agentSettingsViewSchema = z.object({
   roles: z.array(roleConfigSchema.extend({ summary: z.string() })),
   invalid: z.array(z.enum(AGENT_ROLES)),
   catalog: catalogSchema.nullable(),
+  /**
+   * The lines Settings → Agents draws under the rows (shared/provider-support.ts providerNotes): what a provider can't
+   * do, and what Paseo's tool policy blocks there. Only with the catalog; optional so an older worker's reply parses.
+   */
+  notes: z.array(z.string()).optional(),
   /** Wait for background jobs; optional so an older worker's reply still parses. */
   wait: waitStatusSchema.optional(),
   /**

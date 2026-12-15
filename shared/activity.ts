@@ -7,14 +7,13 @@ import { shortRefs } from "./attention";
 import { forgeMerges, prRefs } from "./pr-actions";
 import { answerLabel, answerStatus, closedLine } from "./questions";
 import { runActivity } from "./outside-run";
-import { numberOfKey, refOf, prRef } from "./forge";
+import { refOf, prRef } from "./forge";
 
 export type ActivityTone = "merged" | "success" | "warning" | "danger" | "muted";
 export type Activity = { key: string; at: string; icon: string; tone: ActivityTone; text: string; detail: string | null; took: string | null;
   /** A question's number: its row's text is the title, and the number is drawn muted after it (QuestionTitle, invariant 274). */
   number?: string };
 
-const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 /** "12m", "1h 05m", "3d": how long something took, for the activity log. */
 export function duration(from: string | null | undefined, to: string | null | undefined): string | null {
   const ms = Date.parse(to ?? "") - Date.parse(from ?? "");

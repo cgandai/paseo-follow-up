@@ -5,20 +5,17 @@
 // strict native stand-in; fixtures are fictional. Since setup-never-shows-twice (invariant 244) Close is the host's.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { register } from "node:module";
 import { readFileSync } from "node:fs";
-import { Fragment, createElement as ce } from "react";
+import { Fragment } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { testQueryClient } from "./support/query-client";
 import { ONBOARDING_ACTIONS, type OnboardingView } from "../shared/onboarding";
 import { whatsNew, type ReleaseNote } from "../shared/changelog";
 import { SETUP_CLOSED_KEY, finishSetupLine, setupOwner, setupPopup } from "../shared/setup-popup";
-const createElement = (type: unknown, props: unknown, ...kids: unknown[]) => ce(type as never, props as never, ...(kids as never[]));
+import { act, create, createElement, theme } from "./support/render";
 
-register("./support/native/hooks.mjs", import.meta.url);
 type Node = { type: unknown; props: Record<string, unknown> };
 type Root = { root: { findAll(f: (n: Node) => boolean): Node[] }; unmount(): void };
-const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown, o?: unknown) => Root; act: (f: () => Promise<void> | void) => Promise<void> };
 const { rpc, rpcCalls } = await import("./support/native/plugin-client.mjs" as string) as { rpc: { reply: (name: string, input: unknown) => unknown }; rpcCalls: { name: string; input: unknown }[] };
 const { SetupGate, FinishSetupLine, resetSetupSession } = await import("../client/setup-gate");
 const { deviceStorage, setViewStatus } = await import("../shared/settings-nav");
@@ -79,9 +76,6 @@ test("every surface that can pop What's new can pop setup", () => {
 
 // ---------- the gate, rendered ----------
 
-const colors = new Proxy({}, { get: () => "#888888" });
-const theme = new Proxy({ colors }, { get: (t, k) => (k in t ? t[k as keyof typeof t] : colors) }) as never;
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let current = view();
 rpc.reply = (name: string, input: unknown) => {
   if (name === "follow.onboarding") return current;

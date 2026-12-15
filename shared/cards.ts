@@ -15,8 +15,6 @@ export const CARD_LIMITS = {
   undoMs: 10 * 60_000,
 } as const;
 
-export const BLOCK_TYPES = ["text", "media", "table", "facts", "list", "chart", "files", "code"] as const;
-export type BlockType = typeof BLOCK_TYPES[number];
 export const ITEM_STATES = ["done", "running", "failed", "warning", "todo", "skipped"] as const;
 export type ItemState = typeof ITEM_STATES[number];
 export const TONES = ["good", "bad", "warn", "neutral"] as const;
@@ -145,15 +143,6 @@ export function cardAsInput(card: Pick<Card, "id" | "title" | "blocks">): { id: 
 /** Refusals name the limit and what to do, so the agent can fix the call. */
 export const capRefusal = () => `${CARD_LIMITS.cards} cards. Remove one to add another (show_card {id, remove: true}).`;
 
-/** Every media and file path a show reads, for the copy step. */
-export function mediaPaths(blocks: readonly BlockInput[]): string[] {
-  const out: string[] = [];
-  for (const b of blocks) {
-    if (b.type === "media") for (const i of b.items) { out.push(i.src); if (i.before) out.push(i.before); }
-    if (b.type === "files") for (const i of b.items) if (i.path) out.push(i.path);
-  }
-  return out;
-}
 
 const rowKey = (row: unknown) => JSON.stringify(row);
 /** Which rows/items of a table or list differ from the previous version of the same block (by position, then content). */
