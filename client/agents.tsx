@@ -6,7 +6,7 @@ import { Pressable, Text } from "./text";
 import { OUTSIDE_RUNS_GUIDE, runsSettingsCopy } from "../shared/outside-run";
 import { outsideRunsKey, useOutsideRuns } from "./updates";
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
-import { useRpc } from "@getpaseo/plugin/client";
+import { useRoutedRpc as useRpc } from "./fleet";
 import { openLink } from "./open-link";
 import { SettingsAction, SettingsCard, SettingsSection, SettingsSelect, SettingsSwitch, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";

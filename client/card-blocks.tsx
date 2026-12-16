@@ -3,7 +3,7 @@ import { prLinkText, usePrLinkSeam } from "./pr-link-seam";
 import { prLinkOf } from "../shared/pr-link";
 import { Image, Platform, View, type ViewStyle } from "react-native";
 import { Icon, ScrollView, copyText } from "@getpaseo/plugin/client/ui";
-import { useRpc } from "@getpaseo/plugin/client";
+import { useRoutedRpc as useRpc } from "./fleet";
 import { openLink } from "./open-link";
 import { Pressable, Text } from "./text";
 import { Spinner } from "./motion";

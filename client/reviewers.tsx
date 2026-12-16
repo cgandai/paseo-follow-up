@@ -4,7 +4,7 @@ import { PAGE } from "../shared/paged";
 import { View } from "react-native";
 import { AfterDelay, Skeleton, skeletonColor } from "./motion";
 import { Pressable, Text } from "./text";
-import { useRpc } from "@getpaseo/plugin/client";
+import { useRoutedRpc as useRpc } from "./fleet";
 import { useText } from "./i18n";
 import { Icon, SettingsAction, SettingsCard, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";

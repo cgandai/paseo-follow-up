@@ -7,7 +7,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useGrowHeight } from "./grow";
 import { Platform, View, useWindowDimensions, type ViewStyle } from "react-native";
 import { Pressable, Text } from "./text";
-import { useRpc, type PluginHostProps } from "@getpaseo/plugin/client";
+import { type PluginHostProps } from "@getpaseo/plugin/client";
+import { useRoutedRpc as useRpc } from "./fleet";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { BRAND_ICONS } from "./brand-icons";
 import { ScrollView } from "./keyboard";
