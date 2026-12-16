@@ -44,10 +44,8 @@ const report = { paseo: null, why: null, cards: null, shots: [] };
 try {
   await fs.copyFile("scripts/fake-acp-agent.mjs", join(bin, "fake-acp-agent.mjs"));
   const acme = { extends: "acp", label: LABEL, description: "A fictional ACP agent (harness only)", command: [process.execPath, join(bin, "fake-acp-agent.mjs")], env: { FAKE_ACP_RECORD: join(root, "acp-record.jsonl") } };
-  const config = harnessConfig({ port, mcp: true, webUi: true, providers: { [PROVIDER]: acme } });
-  // The host's Enable tools off, as Paseo's Settings → host → Agent tools writes it.
-  config.daemon.tools = { enabled: false };
-  await fs.writeFile(join(home, "config.json"), JSON.stringify(config));
+  // The host's Enable tools off, as Paseo's Settings → host → Agent tools writes it (daemon.tools.enabled: false).
+  await fs.writeFile(join(home, "config.json"), JSON.stringify(harnessConfig({ port, mcp: true, webUi: true, providers: { [PROVIDER]: acme }, tools: { enabled: false } })));
   const packed = JSON.parse((await exec("npm", ["pack", "--json", "--pack-destination", root], { timeout: 120_000 })).stdout)[0];
   await exec("tar", ["-xzf", join(root, packed.filename), "--strip-components=1", "-C", plugin]);
   const env = harnessEnv(root, { home, set: { PASEO_DAEMON_URL: url, PASEO_RELAY_ENABLED: "false", PASEO_WEB_UI_ENABLED: "true" } });
