@@ -23,7 +23,7 @@ export const stopReason = "Silently complete this workspace's sidebar bookkeepin
 export const nudgeReason = "Before you stop, call needs_you once with what the developer has to do next: a decision with options (or questions=[\"Q18\"] for one that is already an open question), an action only they can take, or kind=done (\"Nothing needed\" plus what you finished), which means nothing for the developer and won't flag you. Then stop; don't repeat your reply.";
 /**
  * ask_question's reply for a new question (server/questions.ts): how to point at it if the turn stops on it, as the
- * duplicate reply says. The turn's open questions are its ask even without the call (invariant 849), so this only keeps
+ * duplicate reply says. The turn's open questions are its ask even without the call (invariant 905), so this only keeps
  * the agent from restating the question in needs_you's own words.
  */
 export const askedPointLine = (id) => `If you stop to wait on it, end the turn with needs_you questions=["${id}"], not a restatement.`;

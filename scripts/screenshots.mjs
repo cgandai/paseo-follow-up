@@ -1806,7 +1806,7 @@ const PTR_STATES = [
 ];
 
 /**
- * turn-questions only (invariant 849, a-turn-s-questions-are-its-ask): a main agent answers the turn-end check by asking
+ * turn-questions only (invariant 905, a-turn-s-questions-are-its-ask): a main agent answers the turn-end check by asking
  * Q1 with ask_question and ends its turn without needs_you. Before the fix the chat collapsed to "Finished · Waiting on
  * your answer to Q1"; after it the turn's brief is Q1 and the chat draws the question card. Run on main's code with
  * `--turn-questions-before` to name the shots `before-tq-*`. All data fictional.
@@ -9903,7 +9903,7 @@ async function pointerAskShots({ shoot }) {
 }
 
 /**
- * turn-questions (invariant 849): the agent's chat at its turn's end, desktop light and dark. After the fix the brief card
+ * turn-questions (invariant 905): the agent's chat at its turn's end, desktop light and dark. After the fix the brief card
  * is Q1's question block; before it, one collapsed "Waiting on your answer to Q1" line. Fails when the page overflows.
  */
 async function turnQuestionsShots({ shoot }) {

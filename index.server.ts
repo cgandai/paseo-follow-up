@@ -554,7 +554,7 @@ export default function contribute(server: PluginServerContext) {
         return prStates((await store.snapshot()).workspaces.find(w => w.enable_tracking && !w.archived && (w.mainAgentId === agentId || w.prs.some(p => p.registeredAgentId === agentId))));
       },
       async workspaceId(agentId) { return (await trackedMain(agentId))?.id ?? null; },
-      // Invariant 849: a turn that asked questions and ended without needs_you has them as its ask.
+      // Invariant 905: a turn that asked questions and ended without needs_you has them as its ask.
       async turnQuestions(agentId, since, turnId) {
         const w = await trackedMain(agentId);
         return w ? turnQuestionsRecord(w, agentId, since, Date.now(), turnId) : null;

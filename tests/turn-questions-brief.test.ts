@@ -1,4 +1,4 @@
-// Invariant 849, a-turn-s-questions-are-its-ask. An agent answered Follow-up's turn-end check by asking Q1 with
+// invariant 905, a-turn-s-questions-are-its-ask. An agent answered Follow-up's turn-end check by asking Q1 with
 // ask_question and ended the turn without needs_you. The turn's brief fell back to "No ask stated" (source none), which
 // never links questions, so the chat drew one collapsed line, "Finished · Waiting on your answer to Q1", instead of the
 // question card. A turn that asked questions still open at its end now has them as its ask, as needs_you questions=[...]

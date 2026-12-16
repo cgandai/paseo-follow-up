@@ -274,7 +274,7 @@ export type BriefHost = {
   /** The newest valid needs_you call this agent made, if any. */
   call(agentId: string): Promise<NeedsYouRecord | null>;
   /**
-   * Invariant 849: the questions this agent asked since `since` (its turn's start) that are still open, as the needs_you
+   * invariant 905: the questions this agent asked since `since` (its turn's start) that are still open, as the needs_you
    * record `questions: [...]` would make. Read only when the turn made no needs_you call. Null when there are none.
    */
   turnQuestions?(agentId: string, since: number, turnId: string | null): Promise<NeedsYouRecord | null>;
@@ -471,7 +471,7 @@ export class Inbox {
 
   /**
    * The sources every brief has: the agent's needs_you for this turn and its PR state. A turn that made no needs_you
-   * call but asked questions that are still open has those questions as its ask (invariant 849,
+   * call but asked questions that are still open has those questions as its ask (invariant 905,
    * a-turn-s-questions-are-its-ask), so whatever brief the turn would otherwise get (the fallback, a PR card) links
    * them and the chat draws the question card. `questionIds` is the record's, for the brief's links.
    */

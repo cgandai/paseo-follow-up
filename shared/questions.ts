@@ -606,7 +606,7 @@ export function pointedQuestions<Q extends Pick<Question, "id" | "answer" | "clo
 }
 
 /**
- * Invariant 849 (a-turn-s-questions-are-its-ask): the questions one agent asked since its turn started that are still
+ * invariant 905 (a-turn-s-questions-are-its-ask): the questions one agent asked since its turn started that are still
  * open. A turn that ends without needs_you has them as its ask (server/questions.ts turnQuestionsRecord).
  */
 export function turnQuestions<Q extends Pick<Question, "askedBy" | "askedAt" | "answer" | "closed">>(questions: readonly Q[], agentId: string, since: number): Q[] {

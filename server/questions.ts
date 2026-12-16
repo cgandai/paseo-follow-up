@@ -268,7 +268,7 @@ export function decisionOf(q: Question): NeedsYouDecision {
 }
 
 /**
- * Invariant 849 (a-turn-s-questions-are-its-ask): the brief a turn makes when it ended without needs_you but asked
+ * invariant 905 (a-turn-s-questions-are-its-ask): the brief a turn makes when it ended without needs_you but asked
  * questions that are still open. Those questions are the turn's ask, recorded as needs_you questions=[...] would be:
  * kind decision, one decision per question, named by the question (foldedAsk). Only this agent's questions asked at or
  * after `since` (the turn's start) count; an older open question already has its own brief. Null when there are none.
