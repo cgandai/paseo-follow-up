@@ -22,7 +22,7 @@ export default {
  * its edge (a table's own scroller aside), every folded card fits its height budget. Writes cards.json.
  */
 async function cardsShots({ shoot, call, seeded }) {
-  const { CARD_STATES, DESKTOP, PHONE, cardSpecs, clockFile, fail, log, openChat, openHome, out, setDaemonClock, writeCardFixtures } = kit;
+  const { CARD_STATES, DESKTOP, PHONE, actPlanned, argv, cardSpecs, clockFile, fail, log, openChat, openHome, out, setDaemonClock, writeCardFixtures } = kit;
   // `--only cards` seeds every CARD_STATES workspace (others take only the first): name a missing one, never a TypeError.
   const seededCard = key => seeded.workspaces.find(w => w.key === key) ?? (() => { throw new Error(`cards: the seed has no ${key} workspace`); })();
   const checkout = seededCard("cards-checkout");
@@ -154,6 +154,67 @@ async function cardsShots({ shoot, call, seeded }) {
     const b = await card(page, "perf").boundingBox();
     return { x: b.x - 12, y: Math.max(0, b.y - 12), width: b.width + 24, height: Math.min(900 - Math.max(0, b.y - 12), b.height + 24) };
   }, { scale: 2 });
+  // `--only cards --shot card-scrollbar` (invariant 834, a-scrollbar-never-flips-a-layout): scrollbars that take space
+  // (a styled 15 px bar, as on Windows or macOS with a mouse), the new view's reader with a card of 8 images, at window
+  // heights stepped through the range where the card's grid sits at the reader's edge. At each height it counts how
+  // often the card's laid-out width changes in 700 ms with nothing touched; any height past 2 fails. Writes
+  // card-scrollbar.json, the worst height's card and 8 frames of it 60 ms apart (card-scrollbar-frame-N).
+  if (!argv.includes("--shot") || new RegExp(argv[argv.indexOf("--shot") + 1]).test("card-scrollbar")) {
+    const GRID8 = { id: "grid8", title: "Settings page, before and after", blocks: [
+      { type: "text", md: "Eight screenshots of the new settings page. The last two are the narrow window." },
+      { type: "media", layout: "grid", items: Array.from({ length: 8 }, (_, i) => ({ src: `ui/after-${i + 1}.png`, label: `Screen ${i + 1}` })) }] };
+    await call("follow.show", { agentId: checkout.agentId, ...GRID8 });
+    await actPlanned(call, checkout.agentId, "set_display", { values: { enable_workspace_view_beta: true } });
+    const BAR_CSS = "::-webkit-scrollbar{width:15px;height:15px;background:rgba(128,128,128,.12)} ::-webkit-scrollbar-thumb{background:rgba(128,128,128,.55);border-radius:7px}";
+    const bypass = { init: () => { try { localStorage.setItem("@paseo:plugin-execution-approval-bypass", "true"); } catch { /* none */ } } };
+    const WIDTH = Number(process.env.CARD_SCROLLBAR_WIDTH ?? 1320);
+    const sweep = []; let worst = null;
+    try {
+      await shoot("card-scrollbar", { width: WIDTH, height: 900 }, "dark", async page => {
+        await openChat(page, spec.title, spec.prompt);
+        await page.addStyleTag({ content: BAR_CSS });
+        await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+        const index = page.locator('[data-testid="follow-up-index"]').filter({ visible: true }).first();
+        await index.waitFor({ timeout: 60_000 });
+        // CARD_SCROLLBAR_VIEW=overview: the card on the overview board (its columns) instead of the reader.
+        if (process.env.CARD_SCROLLBAR_VIEW !== "overview") await index.getByRole("button", { name: /Settings page, before and after/ }).filter({ visible: true }).first().click({ timeout: 30_000 });
+        await card(page, "grid8").waitFor({ timeout: 60_000 }); await page.waitForTimeout(1500);
+        const flips = () => page.evaluate(() => new Promise(done => {
+          const el = [...document.querySelectorAll('[data-shown-card="grid8"]')].find(e => e.checkVisibility());
+          if (!el) return done(-1);
+          let n = 0; const mo = new MutationObserver(() => n++); mo.observe(el, { attributes: true, attributeFilter: ["data-laid-out"] });
+          setTimeout(() => { mo.disconnect(); done(n); }, 700);
+        }));
+        const from = Number(process.env.CARD_SCROLLBAR_FROM ?? 480), to = Number(process.env.CARD_SCROLLBAR_TO ?? 1300), step = Number(process.env.CARD_SCROLLBAR_STEP ?? 3);
+        for (let h = from; h <= to; h += step) {
+          await page.setViewportSize({ width: WIDTH, height: h }); await page.waitForTimeout(150);
+          const n = await flips();
+          // Where the card's scroll view stands: its bar's room, whether it overflows, the card's laid-out width.
+          const at = await page.evaluate(() => {
+            const el = [...document.querySelectorAll('[data-shown-card="grid8"]')].find(e => e.checkVisibility());
+            let sc = el?.parentElement; while (sc && !/auto|scroll/.test(getComputedStyle(sc).overflowY)) sc = sc.parentElement;
+            return sc ? { gutter: sc.offsetWidth - sc.clientWidth, overflows: sc.scrollHeight > sc.clientHeight, laidOut: Number(el.dataset.laidOut), card: Math.round(el.getBoundingClientRect().width) } : null;
+          });
+          sweep.push({ height: h, flips: n, ...at });
+          if (n > (worst?.flips ?? 0)) worst = { height: h, flips: n };
+        }
+        const at = Number(process.env.CARD_SCROLLBAR_AT ?? worst?.height ?? 900);
+        await page.setViewportSize({ width: WIDTH, height: at }); await page.waitForTimeout(400);
+        const box = await card(page, "grid8").boundingBox();
+        const clip = { x: Math.max(0, box.x - 8), y: Math.max(0, box.y - 8), width: Math.min(WIDTH - Math.max(0, box.x - 8), box.width + 40), height: Math.min(at - Math.max(0, box.y - 8), box.height + 16) };
+        for (let i = 0; i < 8; i++) { await fs.writeFile(join(out, `card-scrollbar-frame-${i + 1}.png`), await page.screenshot({ clip })); await page.waitForTimeout(60); }
+        await page.setViewportSize({ width: WIDTH, height: at });
+        return { x: 0, y: 0, width: WIDTH, height: at };
+      }, bypass);
+    } finally {
+      await actPlanned(call, checkout.agentId, "set_display", { values: { enable_workspace_view_beta: false } });
+      await call("follow.card-act", { workspaceId: (await call("follow.list", {})).workspaces.find(w => w.title === spec.title).id, id: "grid8", action: "remove" }).catch(() => undefined);
+    }
+    const bad = sweep.filter(s => s.flips > 2);
+    await fs.writeFile(join(out, "card-scrollbar.json"), JSON.stringify({ width: WIDTH, worst, flickering: bad, sweep }, null, 2));
+    log(`card-scrollbar: ${sweep.length} heights, worst ${JSON.stringify(worst)}, ${bad.length} flickering`);
+    if (bad.length && !process.env.CARD_SCROLLBAR_REPORT_ONLY) fail(`card-scrollbar: the card's width flips at ${bad.length} window heights (worst ${worst.flips} times in 700 ms at ${worst.height}px)`);
+  }
   const IDS = ["renders", "queue", "perf", "matrix", "migrate", "findings", "report", "limits", "notes"];
   const viewerResults = []; let reopenViewer = async () => {};
   /** The open viewer: topmost at its four corners and centre, covering the window, its Previous/Next at the bottom. */

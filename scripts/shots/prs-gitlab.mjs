@@ -17,7 +17,7 @@ export default {
 };
 
 /**
- * --gl-rerun: Rerun failed checks on a tracked GitLab MR (invariant 476). !57's unit job failed; the Pull requests page
+ * --gl-rerun: Rerun failed checks on a tracked GitLab MR (invariant 834). !57's unit job failed; the Pull requests page
  * takes its failed jobs from the workspace's read (GitLab's list carries no pipeline) and shows Rerun on its pane, and
  * the workspace sheet shows it beside the failed checks. 1440 light and phone dark. Records Rerun's box for the red box.
  */

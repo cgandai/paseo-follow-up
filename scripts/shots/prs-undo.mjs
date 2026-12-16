@@ -18,12 +18,21 @@ async function prsUndoShots({ shoot, call }) {
   const results = [];
   const url = () => `${kit.ORIGIN.replace(/\/$/, "")}/h/${kit.SERVER_ID}/plugin/follow-up/surface/prs?param.n=${Date.now()}`;
   const visible = l => l.filter({ visible: true }).first();
+  // Each shot starts from the page as seeded: auto-merge off on both rows. The shot before may still be turning it on
+  // (its toast shows as the request goes out), so an off that lands first is overtaken: read the rows and repeat
+  // until both say off.
+  const settled = page => page.evaluate(() => [...document.querySelectorAll('[data-pr-key="example/app#2207"], [data-pr-key="example/web#334"]')].every(el => !/Auto-merge on|Turning on/.test(el.innerText)));
   const open = async (page, vp) => {
-    await page.setViewportSize(vp); await openHome(page); await page.goto(url());
-    await visible(page.getByText("Rename the billing contact field")).waitFor({ timeout: 60_000 });
-    await page.waitForTimeout(600);
+    await page.setViewportSize(vp); await openHome(page);
+    for (let i = 0; ; i++) {
+      await page.goto(url());
+      await visible(page.getByText("Rename the billing contact field")).waitFor({ timeout: 60_000 });
+      await page.waitForTimeout(600);
+      if (await settled(page)) break;
+      if (i === 8) throw new Error("prs-undo: auto-merge never settled off on #2207 and #334");
+      await page.waitForTimeout(1500); await reset();
+    }
   };
-  // Each shot starts from the page as seeded: auto-merge off again on both rows (the Undo the toast offers).
   const reset = async () => { for (const key of ["example/app#2207", "example/web#334"]) await call("follow.pr-batch", { action: "auto_merge_off", keys: [key] }).catch(() => undefined); };
   const toastText = page => page.evaluate(() => [...document.querySelectorAll("[data-testid^='follow-up-toast'], [role='alert'], [role='status']")].map(el => el.innerText).join("\n"));
   const waitToast = async (page, re) => { for (let i = 0; i < 60; i++) { const t = await toastText(page); if (re.test(t)) return t; await page.waitForTimeout(500); } return await toastText(page); };
@@ -34,8 +43,16 @@ async function prsUndoShots({ shoot, call }) {
       await shoot(`prs-undo-row-${size}-${theme}`, vp, theme, async page => {
         await reset(); await open(page, vp);
         const row = page.locator('[data-pr-key="example/app#2207"]').first();
-        await row.scrollIntoViewIfNeeded(); await row.hover();
-        await visible(row.getByRole("button", { name: /^Auto-merge/ })).click();
+        await row.scrollIntoViewIfNeeded();
+        // A phone has no hover: Waiting on others' Auto-merge is in the row menu there (docs/prs.md, invariant 327).
+        if (phone) {
+          // A long press opens the row menu as a sheet (as prs-menu-phone does); its item is pressed once the sheet is in.
+          const box = await row.boundingBox();
+          await page.mouse.move(box.x + 120, box.y + box.height / 2); await page.mouse.down(); await page.waitForTimeout(900); await page.mouse.up();
+          await page.waitForTimeout(700);
+          await visible(page.getByRole("menuitem", { name: /^Auto-merge/ })).click();
+        }
+        else { await row.hover(); await visible(row.getByRole("button", { name: /^Auto-merge/ })).click(); }
         const text = await waitToast(page, /Auto-merge on for #2207/);
         const undo = await page.getByRole("button", { name: /^Undo/ }).filter({ visible: true }).count();
         results.push({ shot: `prs-undo-row-${size}-${theme}`, text, undo, ok: /Auto-merge on for #2207/.test(text) && undo >= 1 && !(await overflow(page)) });

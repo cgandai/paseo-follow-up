@@ -15,7 +15,7 @@ export default {
 };
 
 /**
- * rerun-checks (invariant 476, rerun-failed-checks-is-one-action; Q2 of the PR actions audit): #2301 is tracked, its
+ * rerun-checks (invariant 834, rerun-failed-checks-is-one-action; Q2 of the PR actions audit): #2301 is tracked, its
  * required lint and optional docs-preview fail. The Pull requests pane (Checks: docs-preview with Add to repairs, Rerun
  * failed checks) at 1440, 2560 and 390; Home with the workspace open (its Needs-you card and PR list) and the workspace
  * PR sheet (the red line with Rerun failed checks, the optional one with Add to repairs) at 1440, 2560 and 390, light and
@@ -39,7 +39,7 @@ async function rerunChecksShots({ shoot }) {
       if (await page.getByText("docs-preview").filter({ visible: true }).count()) break;
       await page.waitForTimeout(2000); await page.goto(url()); await visible(page.getByText(TITLE)).waitFor({ timeout: 60_000 });
     }
-    // Rerun failed checks sits beside the head's "2 checks failed" (invariant 476); the Checks fact opens to list each
+    // Rerun failed checks sits beside the head's "2 checks failed" (invariant 834); the Checks fact opens to list each
     // failing optional check with Add to repairs.
     if (!(await page.getByRole("button", { name: /^Add docs-preview to the repairs/ }).filter({ visible: true }).count())) { await visible(page.getByRole("button", { name: /^Checks: / })).click().catch(() => {}); await page.waitForTimeout(500); }
     await page.waitForTimeout(600);

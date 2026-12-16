@@ -11,10 +11,6 @@ export default {
   run: ({ shoot, call }) => prsPolishShots({ shoot, call }),
 };
 
-/**
- * prs-polish (invariant 447): the pane's sections as tabs (at its top, then scrolled to Conversation with its tab picked,
- * and a tab hovered), the page's List | Stats and the files' List | Tree, at 1440, 2560, a 860 panel and a phone.
- */
 async function prsPolishShots({ shoot, call }) {
   const { PHONE, openHome } = kit;
   const url = (params = {}) => `${kit.ORIGIN.replace(/\/$/, "")}/h/${kit.SERVER_ID}/plugin/follow-up/surface/prs?${new URLSearchParams({ ...Object.fromEntries(Object.entries(params).map(([k, v]) => [`param.${k}`, v])), "param.n": String(Date.now()) })}`;
