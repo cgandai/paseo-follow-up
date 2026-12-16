@@ -41,7 +41,7 @@ import { ContextRequests, contextRecipient, questionRecipient } from "./server/c
 import { agentQuestionPrompt, noteQuestionNext, questionHistory, questionsByWorkspace, questionTask } from "./shared/your-questions";
 import { agentContextPrompt, contextFor, deckCards, needsSource, type ContextVia } from "./shared/catch-up";
 import { buildHome, followUpLog, lastWorkdayEnd, raisedLeads } from "./shared/home";
-import { arrangeHome, parseHomeView } from "./shared/home-arrange";
+import { arrangeHome, needsNow, parseHomeView } from "./shared/home-arrange";
 import { filterOf } from "./shared/filters";
 import { workspaceNow } from "./shared/now";
 import { needsYou } from "./shared/attention";
@@ -124,7 +124,7 @@ import { updateObligation, waiveTask } from "./server/obligations";
 import { Inbox, INBOX_WRITE_MS, type GuardPause } from "./server/inbox";
 import { BriefTimeline } from "./server/brief-timeline";
 import { DailyMessages, DailyMessageStore, DayTimeline, type MessageGround } from "./server/daily-message";
-import { ASK_CANDIDATES_MAX, DAY_CARD_KIND, DAY_CARD_VERSION, askReplySchema, chatLabel, daySignal, sourceErrorLine } from "./shared/daily-message";
+import { ASK_CANDIDATES_MAX, DAY_CARD_KIND, DAY_CARD_VERSION, askReplySchema, chatLabel, daySignal, liveDay, sourceErrorLine, withNeeds } from "./shared/daily-message";
 import { sinceBlock } from "./shared/brief-since";
 import { zoned } from "./shared/linear-queue";
 import { daemonDirectory, guardPath } from "./server/inbox-directory";
@@ -1980,11 +1980,24 @@ export default function contribute(server: PluginServerContext) {
     }) };
   });
   // The daily message (invariant 323): the file the row, the card and daily_message read; opened marks it host-wide.
-  handle(rpc.dailyMessageRpc, async () => {
+  // An agent (daily_message) reads the headline and title as the app draws them (#884, invariant 884): the stored words
+  // plus what waits on the developer now (`liveDay`, the pill's number from `needsNow`). The app reads the stored words
+  // and adds its own count, every host's (invariant 402), where it draws them.
+  handle(rpc.dailyMessageRpc, async (_input, context) => {
     await requireReady();
     const [file, clock] = await Promise.all([dailyMessageStore.read(), briefClock()]);
-    return { message: file.message, signal: daySignal(file.message, file.seenAt, Date.now(), clock.timeZone), seenAt: file.seenAt, timeZone: clock.timeZone, running: !!dailyMessages?.isRunning(), lastRegenAt: file.lastRegenAt };
+    const signal = daySignal(file.message, file.seenAt, Date.now(), clock.timeZone);
+    const needs = actorOf(context).kind === "agent" && file.message ? await homeNeedsNow() : 0;
+    return { message: file.message && liveDay(file.message, needs), signal: signal && { ...signal, line: withNeeds(signal.line, needs) }, seenAt: file.seenAt, timeZone: clock.timeZone, running: !!dailyMessages?.isRunning(), lastRegenAt: file.lastRegenAt };
   });
+  // The Needs-you number the pill shows (useHomeCounts: Display's arrangement, raised issues in Needs you), built when read.
+  const homeNeedsNow = async (): Promise<number> => {
+    const [state, list, paseoList, priorities, settings, context, queue] = await Promise.all([store.snapshot(), inbox.list(), paseoWorkspaces(), priorityStore.read(), inboxSettings(), contextRequests.list(), nobodyOnIt().catch(() => undefined)]);
+    const raised = raisedLeads(countedAlerts(await homeAlerts().catch(() => [])), queue?.needs ?? []);
+    const model = buildHome({ rows: list.rows, tracked: state.workspaces.filter(w => w.enable_tracking), paseo: paseoList, now: Date.now(), sort: (settings as { home_sort?: SortMode }).home_sort, priorities, questions: context, raised: raised.length });
+    const byPaseo = new Map(paseoList.map(w => [w.id, w]));
+    return needsNow(model, parseHomeView((settings as { home_view?: unknown }).home_view), id => byPaseo.get(id));
+  };
   // The row's signal on the home feed: today's title, the dot, and whether a build runs (its key moves with each).
   const daySignalNow = async () => {
     const [file, clock] = await Promise.all([dailyMessageStore.read(), briefClock()]);
