@@ -34,6 +34,11 @@
 // --dispatch: dispatch-starts-on-the-chosen-host (invariant 505). Dispatch on Home (host A) with its Host row; pick
 //   host-b; Start a task from words, read back from B's dispatch records (and none on A); dispatch's dry run on A
 //   with host "host-b"; then the dialog at 1440, 2560 and the phone, light and dark (11r-<size>-<scheme>).
+// --last-known: a-restart-with-two-hosts-draws-every-host (amends invariant 213). Home on host A until both hosts'
+//   rows show and each copy knows its host; then both hosts' Follow-up workers are paused (SIGSTOP on this run's own
+//   daemons' worker processes, so no feed or RPC answers) and the page reloads: Home and host B's side panel must draw
+//   each host's kept rows and asks from what the last page kept (the storage keys are recorded). Renders at 1440, the
+//   phone and host B's side panel, light and dark (13r-<surface>-<size>-<scheme>); then the workers resume.
 // Shots: <out>/<mode>-<step>.png at 1440x1000, light. Prints one JSON summary (also <out>/<mode>-summary.json): per
 // surface, which seeded workspace titles it lists, by host, and any error text or console errors seen.
 // It reports what the app shows; it asserts only that the harness itself came up.
@@ -549,7 +554,49 @@ try {
     await step("12c-usage-b-stopped", "Follow-up activity on host A with host B stopped: B named, not counted", async () => { await openUsage(); return { hostsLine: await hostsLine(), ai: await aiText() }; });
   };
 
-  if (argv.includes("--usage")) {
+  // --last-known: what a reload draws while neither host's Follow-up worker can answer.
+  const workerPids = async h => {
+    // This run's own daemon's descendants that run a plugin worker: only processes this script started.
+    const kids = async pid => { const out = []; const list = await fs.readFile(`/proc/${pid}/task/${pid}/children`, "utf8").catch(() => "");
+      for (const c of list.trim().split(/\s+/).filter(Boolean).map(Number)) { out.push(c, ...(await kids(c))); } return out; };
+    const all = await kids(h.daemon.pid);
+    const found = [];
+    for (const pid of all) { const cmd = (await fs.readFile(`/proc/${pid}/cmdline`, "utf8").catch(() => "")).replace(/\0/g, " "); if (/follow-up/.test(cmd)) found.push({ pid, cmd: cmd.slice(0, 160) }); }
+    return found;
+  };
+  const pauseWorkers = async (signal) => { const done = {}; for (const h of Object.values(hosts)) { const ws = await workerPids(h); for (const w of ws) { try { process.kill(w.pid, signal); } catch {} } done[h.name] = ws.length; } return done; };
+  const keptKeys = async () => page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith("follow-up:last-known:")).sort());
+  const lastKnownSteps = async () => {
+    await step("13a-home-live", "Home on host A with both hosts answered", async () => {
+      await goHome(hosts.a.serverId);
+      const both = await waitUntil("both hosts' rows on Home", async () => { const r = await homeList(); return r.home?.a?.length && r.home?.b?.length ? r : null; }, { baseMs: 90_000 }).catch(() => null);
+      const here = {}; for (const h of Object.values(hosts)) here[h.name] = (await call(h, "follow.fleet-facts", {}).catch(() => null))?.fleet?.here === h.serverId;
+      return { ...(both ?? (await homeList())), hereKnown: here };
+    });
+    let paused = null;
+    try {
+      await step("13b-home-after-reload", "Reload with both workers paused: Home draws both hosts' kept rows", async () => {
+        paused = await pauseWorkers("SIGSTOP");
+        await page.reload(); await closeSheets(); await settle(8000);
+        return { paused, ...(await homeList()), kept: await keptKeys() };
+      });
+      const [bWs] = hosts.b.workspaces;
+      const panelB = async () => { await page.goto(`${ORIGIN}/h/${hosts.b.serverId}/workspace/${bWs.workspaceId}`); await closeSheets(); await settle(6000); return openSidePanel(); };
+      await step("13c-panel-b-after-reload", "Host B's side panel with both workers paused", async () => ({ ...(await panelB()), listed: await listedIn(page, { left: 0, right: VIEWPORT.width }) }));
+      for (const [size, viewport] of [["1440", { width: 1440, height: 1000 }], ["phone", { width: 390, height: 844 }]]) for (const scheme of ["light", "dark"]) {
+        await page.setViewportSize(viewport); await page.emulateMedia({ colorScheme: scheme });
+        await step(`13r-home-${size}-${scheme}`, `Home after a reload, workers paused, ${size}, ${scheme}`, async () => { await page.goto(homeUrl(ORIGIN, hosts.a.serverId)); await closeSheets(); await settle(6000); return await homeList(); });
+        if (size === "1440") await step(`13r-panel-${size}-${scheme}`, `Host B's side panel after a reload, workers paused, ${scheme}`, async () => ({ ...(await panelB()) }));
+      }
+      await page.setViewportSize(VIEWPORT); await page.emulateMedia({ colorScheme: "light" });
+    } finally { await pauseWorkers("SIGCONT"); }
+    await step("13d-home-resumed", "Workers resumed: Home from the feeds again", async () => { await goHome(hosts.a.serverId); await settle(8000); return await homeList(); });
+  };
+
+  if (argv.includes("--last-known")) {
+    if (mode !== "both") throw new Error("--last-known needs --follow-up both");
+    await lastKnownSteps();
+  } else if (argv.includes("--usage")) {
     if (mode !== "both") throw new Error("--usage needs --follow-up both");
     await usageSteps();
   } else if (argv.includes("--hosts-card")) {

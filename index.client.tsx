@@ -53,7 +53,7 @@ import { withTypeScale } from "./client/type-scale";
 import { LargeRedirect, LARGE_SCREEN } from "./client/large";
 import { bindDismissInbox } from "./client/dismiss";
 import { createInboxStore } from "./client/inbox-store";
-import { keepLastKnown, noteLastKnownHost, notedHost, startLastKnownClient } from "./client/last-known";
+import { keepLastKnown, needsFleetHost, noteFleetHost, noteLastKnownHost, notedHost, startLastKnownClient } from "./client/last-known";
 import { appVisible, onVisibilityChange } from "./client/visibility";
 // Before any store recalls: on the phone the last-known records live in the device document (invariant 873).
 import "./client/last-known-device";
@@ -67,7 +67,7 @@ import { FLEET_CONTRACT } from "./shared/sidebar-hosts";
 import { contributeBrief } from "./client/brief";
 import { contributeDayCard } from "./client/daily-message";
 import { registerOpenAssistantChat, registerOpenOverseer } from "./client/source-setup";
-import { clientDropRpc, clientTimeZoneRpc, setOnboardingRpc } from "./shared/contracts";
+import { clientDropRpc, clientTimeZoneRpc, fleetFactsRpc, setOnboardingRpc } from "./shared/contracts";
 import { setDropSender } from "./client/drop-report";
 import { createSettings } from "./client/settings-screens";
 import { registerSettingsCopy } from "./client/settings-host";
@@ -428,12 +428,15 @@ export default function contribute(host: PluginClientContext) {
     // Paseo mounts one copy's view; every copy (one per host) offers its rows to its one list (one-list-covers-every-host).
     // Its fleet entry (one-list-covers-every-host): its stores and its own host's actions, so the mounted view's one list
     // acts on this host's rows through this copy.
-    removers.push(registerSidebarSection({ workspaceIds: () => sources.paseo.all().map(w => w.id), subscribe: sources.paseo.subscribe, knownHost: notedHost, Body: sidebar.Body,
+    removers.push(registerSidebarSection({ workspaceIds: () => sources.paseo.all().map(w => w.id), subscribe: sources.paseo.subscribe, knownHost: notedHost, noteHost: noteFleetHost, Body: sidebar.Body,
       contract: FLEET_CONTRACT, fleet: { sources, rpc: client.rpc.bind(client) as typeof client.rpc, paseo: client.paseo, client, openView: openPanel, dockSide },
       // The newest copy on the page draws the whole view (version handoff).
       version: OWN_VERSION, View: sidebar }));
   }
 
+  // a-restart-with-two-hosts-draws-every-host: with several hosts this copy asks its worker which host it is (the
+  // app told it, `follow.set-fleet`), so its stores draw its own host's kept records. One host: no call.
+  if (needsFleetHost()) client.rpc(fleetFactsRpc, {}).then(f => noteFleetHost(f.fleet?.here)).catch(() => undefined);
   const offPageHide = onPageHide(() => keepLastKnown());
   // a-phone-open-draws-the-last-sidebar (invariant 873): a phone app is closed from the background, where no client
   // stop or pagehide runs, so the stores are kept each time the app leaves the foreground (no write on a feed push).

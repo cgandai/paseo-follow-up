@@ -27,6 +27,8 @@ export type Stores = {
   keepLastKnown(now?: number): void;
   clearLastKnown(): void;
   noteLastKnownHost(id: string | null | undefined): void;
+  noteFleetHost(id: string | null | undefined): void;
+  needsFleetHost(): boolean;
   expectDeviceRecords(on: boolean): void;
   loadDeviceRecords(records: Record<string, string>): void;
   setDeviceSaver(save: ((records: Record<string, string>) => void) | null): void;
@@ -57,13 +59,25 @@ const deep = new Proxy(function Stub() { return null; }, { get: (_t, k) => k ===
 for (const name of ${JSON.stringify([...names])}) exports[name] = special[name] ?? deep;`);
     const out = join(dir, "stores.mjs");
     await build({
-      stdin: { contents: `export { createLiveStore, acceptWorkspace } from "./client/live"; export { createInboxStore } from "./client/inbox-store"; export { createHomeExtras } from "./client/home-view"; export { contributeDisplay } from "./client/display"; export { contributeNewRow } from "./client/new-entry"; export { contributeCatchUpRow } from "./client/sidebar-rows"; export { contributePrsRow, prsEntryShown, prsOffered, notePrsOffered } from "./client/prs-entry"; export { resetSharedReads } from "./client/shared-read"; export { startLastKnownClient, keepLastKnown, clearLastKnown, noteLastKnownHost, expectDeviceRecords, loadDeviceRecords, setDeviceSaver, resetDeviceRecords } from "./client/last-known"; export { createPaseoWorkspaces } from "./client/home-data"; export { registerKeptSidebar, noteBuiltSidebar, resetKeptSidebar, storesFilled } from "./client/kept-sidebar";`, resolveDir: root, loader: "ts" },
+      stdin: { contents: `export { createLiveStore, acceptWorkspace } from "./client/live"; export { createInboxStore } from "./client/inbox-store"; export { createHomeExtras } from "./client/home-view"; export { contributeDisplay } from "./client/display"; export { contributeNewRow } from "./client/new-entry"; export { contributeCatchUpRow } from "./client/sidebar-rows"; export { contributePrsRow, prsEntryShown, prsOffered, notePrsOffered } from "./client/prs-entry"; export { resetSharedReads } from "./client/shared-read"; export { startLastKnownClient, keepLastKnown, clearLastKnown, noteLastKnownHost, noteFleetHost, needsFleetHost, expectDeviceRecords, loadDeviceRecords, setDeviceSaver, resetDeviceRecords } from "./client/last-known"; export { createPaseoWorkspaces } from "./client/home-data"; export { registerKeptSidebar, noteBuiltSidebar, resetKeptSidebar, storesFilled } from "./client/kept-sidebar";`, resolveDir: root, loader: "ts" },
       bundle: true, format: "esm", platform: "node", outfile: out, logLevel: "silent", jsx: "automatic",
       alias: { "react-native": stub, "@getpaseo/plugin/client/ui": stub, "@getpaseo/plugin/client": stub },
       external: ["react", "react/*", "zod", "@tanstack/*", "@getpaseo/plugin", "lucide-react-native"],
     });
+    bundledFile = out;
     return import(`${pathToFileURL(out).href}?t=${Date.now()}`) as Promise<Stores>;
   })();
+}
+
+let bundledFile: string | null = null;
+let copies = 0;
+/**
+ * Another host's copy of the same bundle: Paseo evaluates each host's client bundle on its own, so every copy has its
+ * own module state and shares only `globalThis` (one-list-covers-every-host, invariant 356).
+ */
+export async function bundleStoresCopy(): Promise<Stores> {
+  await bundleStores();
+  return import(`${pathToFileURL(bundledFile!).href}?copy=${++copies}&t=${Date.now()}`) as Promise<Stores>;
 }
 
 /** Minimal answers per RPC; the stores tolerate anything else, and every call counts. */
