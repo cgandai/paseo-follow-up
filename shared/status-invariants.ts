@@ -1,4 +1,5 @@
 import { realPrError } from "./pr-error";
+import { carriesBriefWords, joinedAsks } from "./one-ask";
 import { boundHistory } from "./history";
 import { leadsWithQuestionNumber } from "./question-title";
 import { questionFields } from "./section-search";
@@ -1012,6 +1013,22 @@ export const INVARIANTS: Invariant[] = [
         if (!taskCardsFor(brief, w.questions ?? [], null).includes(q)) return `a brief restating ${q.id} wouldn't point at it`;
         const block = needsYouBlock(items, { questionIds: [q.id], kind: "action" }, w.questions);
         if (block.cards.some(c => c.kind === "brief")) return `a brief pointing at ${q.id} still draws its own card`;
+      }
+      return null;
+    },
+  },
+  {
+    id: "one-needs-you-item-per-ask",
+    why: "2026-12-16, the developer: \"Why are you mixing multiple \"Needs you\" into one? … make sure this doesn't happen not only here, but in other places as well\". A question card in the Needs you panel also showed a needs_you call's context about a different ask (add app scopes, sign in again) and the question's options again. A card shows only its own fields, a needs_you holds one ask (joinedAsks), and every other thing the developer must do is its own item (shared/one-ask.ts).",
+    check(w, now) {
+      const items = liveNeedItems(w, now);
+      for (const q of (w.questions ?? []).filter(isOpen)) {
+        const brief = { questionIds: [q.id], kind: "decision", source: "agent" };
+        const block = needsYouBlock(items, brief, w.questions);
+        if (block.cards.some(c => c.kind === "question" && "brief" in c)) return `${q.id}'s card carries the brief that points at it`;
+        if (block.foldedInto) return `an agent's brief pointing at ${q.id} rides on ${block.foldedInto}`;
+        if (carriesBriefWords({ kind: "question" }, { source: "followup" })) return "a question card would carry a brief's words";
+        if (joinedAsks(`Answer ${q.id} in the panel; merge the release PR after`).length < 2) return "a joined ask reads as one ask";
       }
       return null;
     },
