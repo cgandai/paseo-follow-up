@@ -8373,9 +8373,11 @@ async function reviewersClickShots({ shoot }) {
   // Invariant 320 (alike asks are one row): the five PRs' "add Ravi and Mina" asks are one Needs-you card with one
   // button, "Add to 5 PRs". One click asks on all five; the workspace's PR list keeps its order while they go out.
   const TALL = { width: DESKTOP.width, height: 1100 };
-  // The card's button reads "Add to 5 PRs" (then "Asked"); its accessible name is the card's title.
-  const CARD = "Add Ravi and Mina as reviewers on 5 PRs";
-  const button = page => page.getByRole("button", { name: CARD, exact: true }).filter({ visible: true }).first();
+  // The card's button reads "Add to N PRs" (then "Asked"); its accessible name is the card's title. N is read, not
+  // assumed: another set in the same run may hold some of these numbers in its own fixture.
+  const button = page => page.getByRole("button", { name: /^Add Ravi and Mina as reviewers on \d+ PRs$/ }).filter({ visible: true }).first();
+  // The panel redraws as its reads land, so the button can be replaced between finding and scrolling to it.
+  const settle = async page => { for (let i = 0; ; i++) { try { await button(page).scrollIntoViewIfNeeded({ timeout: 5_000 }); return; } catch (e) { if (i === 5) throw e; await page.waitForTimeout(500); } } };
   const order = async page => page.evaluate(() => [...document.body.innerText.matchAll(/example\/app#(\d+)/g)].map(m => Number(m[1])).filter((n, i, a) => a.indexOf(n) === i));
   const open = { panel: async (page, w) => { await page.setViewportSize(TALL); await openChat(page, w.title, w.prompt); await page.getByRole("button", { name: "Follow-up", exact: true }).last().click(); },
     phone: async (page, w) => { await openHome(page); await page.setViewportSize(PHONE); await openHomeRow(page, w.title); } };
@@ -8384,7 +8386,7 @@ async function reviewersClickShots({ shoot }) {
     await shoot(`rc-${size}-${theme}`, size === "panel" ? TALL : PHONE, theme, async page => {
       await open[size](page, w);
       await button(page).waitFor({ timeout: 60_000 });
-      await button(page).scrollIntoViewIfNeeded();
+      await settle(page);
       await shoot.now(`rc-before-${size}-${theme}`, page, theme);
       const before = await order(page);
       await button(page).click();
