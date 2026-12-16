@@ -1,4 +1,4 @@
-// A hidden sidebar view does no work (`a-hidden-sidebar-does-no-work`, invariant 926). Paseo keeps the sidebar view
+// A hidden sidebar view does no work (`a-hidden-sidebar-does-no-work`, invariant 949). Paseo keeps the sidebar view
 // mounted while the phone's drawer or a collapsed sidebar is closed, so a live list would redraw every update nobody
 // can see. While the view is off screen its content is held: React's `Activity` in "hidden" mode keeps the tree and
 // its state but releases its store subscriptions, so updates draw nothing; when the view shows again, the

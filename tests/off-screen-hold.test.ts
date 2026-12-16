@@ -1,4 +1,4 @@
-// a-hidden-sidebar-does-no-work (invariant 926): Follow-up's sidebar view is held while it is off screen (the host's
+// a-hidden-sidebar-does-no-work (invariant 949): Follow-up's sidebar view is held while it is off screen (the host's
 // `visible: false`, or on web an IntersectionObserver that can't see it), and draws as before where neither tells.
 import test from "node:test";
 import assert from "node:assert/strict";
