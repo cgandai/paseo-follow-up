@@ -602,6 +602,8 @@ export default texts(() => ({
         "Dictation bar's reason when the dictation plugin's engine failed without saying why."],
       offline: ["Saved on this device. It goes to your host when you're back online.",
         "Dictation bar while the connection to the host is down: the recording is kept on this phone or computer and sent later by itself."],
+      unsaved: ["Couldn't save on this device. Keep this page open until you're back online.",
+        "Dictation bar while the connection to the host is down and this phone or computer couldn't store the recording either (no browser storage): closing the page would lose what isn't sent yet."],
       notConnected: ["Follow-up isn't connected to its host.",
         "Dictation error when no box can reach the host right now; the recording is kept and sent once it can."],
       micWentQuiet: ["The mic stopped sending sound, so the recording stopped there. What you said is kept.",
