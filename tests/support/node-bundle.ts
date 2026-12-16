@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
-import { mkdir, readdir, rm, stat, utimes } from "node:fs/promises";
+import { mkdir, readdir, stat, utimes } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { build, type BuildOptions } from "esbuild";
 import { writeFileAtomic, type WriteStep } from "../../server/atomic-write.ts";
+import { rm } from "./store-temp-dir.ts";
 
 /**
  * Client code bundled for Node under node_modules/.cache (`a-shared-file-is-written-whole`). Every test file runs in

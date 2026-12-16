@@ -1,11 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
+import { readdir, readFile, utimes, writeFile } from "node:fs/promises";
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { bundleForNode, KEYED_KEEP_MS, writeKeyed } from "./support/node-bundle.ts";
+import { tempDir as storeTempDir } from "./support/store-temp-dir.ts";
 
 /**
  * A shared file is written whole (`a-shared-file-is-written-whole`). Test files run in parallel `node --test`
@@ -20,7 +20,7 @@ const options = (stub: string) => ({
   bundle: true, format: "esm" as const, platform: "node" as const, logLevel: "silent" as const, alias: { "react-native": stub },
 });
 const load = async (path: string) => (await import(`${pathToFileURL(path).href}?t=${Date.now()}-${Math.random()}`)) as { os: string };
-const tempDir = async (t: { after(fn: () => Promise<void>): void }) => { const d = await mkdtemp(join(tmpdir(), "follow-up-cache-")); t.after(() => rm(d, { recursive: true, force: true })); return d; };
+const tempDir = (t: { after(fn: () => Promise<void> | void): void }) => storeTempDir(t, "follow-up-cache-");
 
 test("a-shared-file-is-written-whole: a stub another process is half-way through writing is never bundled", async t => {
   const dir = await tempDir(t);
