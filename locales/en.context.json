@@ -2658,7 +2658,7 @@
       "context": "Heading of setup's last step and of its section in Settings → General: other Paseo plugins Follow-up recommends."
     },
     "onboarding.worksWell.lead": {
-      "text": "Optional: two Paseo plugins that make Follow-up nicer to use. Follow-up works the same without them.",
+      "text": "Optional: Paseo plugins that make Follow-up nicer to use. Follow-up works the same without them.",
       "context": "Line under the Works well with heading."
     },
     "onboarding.worksWell.navigatorLine": {

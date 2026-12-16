@@ -6,7 +6,7 @@ export const SETTINGS_INDEX_CATEGORIES = [{"id":"general","title":"General"},{"i
 export const SETTINGS_INDEX = [
   {"id":"general.setup","kind":"section","category":"general","section":null,"label":"Setup","hint":null,"options":[],"folds":[]},
   {"id":"general.setup.continue-setup","kind":"action","category":"general","section":"Setup","label":"Continue setup","also":["Set up Follow-up again"],"hint":"In progress. Says what Follow-up adds, checks GitHub and your agents, and asks what it may do on its own. About two minutes.","options":[],"folds":[]},
-  {"id":"general.works-well-with","kind":"section","category":"general","section":null,"label":"Works well with","hint":"Optional: two Paseo plugins that make Follow-up nicer to use. Follow-up works the same without them.","options":[],"folds":[]},
+  {"id":"general.works-well-with","kind":"section","category":"general","section":null,"label":"Works well with","hint":"Optional: Paseo plugins that make Follow-up nicer to use. Follow-up works the same without them.","options":[],"folds":[]},
   {"id":"general.language","kind":"section","category":"general","section":null,"label":"Language","hint":null,"options":[],"folds":[]},
   {"id":"general.language.show-follow-up-in","kind":"select","category":"general","section":"Language","label":"Show Follow-up in","hint":"Changes only Follow-up's screens, not the rest of Paseo. Text not translated yet shows in English.","options":[],"folds":[]},
   {"id":"general.updates","kind":"section","category":"general","section":null,"label":"Updates","hint":null,"options":[],"folds":[]},

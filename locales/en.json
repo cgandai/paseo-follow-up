@@ -773,7 +773,7 @@
   "onboarding": {
     "worksWell": {
       "title": "Works well with",
-      "lead": "Optional: two Paseo plugins that make Follow-up nicer to use. Follow-up works the same without them.",
+      "lead": "Optional: Paseo plugins that make Follow-up nicer to use. Follow-up works the same without them.",
       "navigatorLine": "Back and forward between Follow-up's pages, pull requests and workspaces, from arrows at the top of the sidebar, your mouse's side buttons or the keyboard.",
       "smartSessionLine": "Long-running main agents save their task state and compact at a safe point, so they keep their place. Its Session Guard pauses them at your plan's limit and resumes them after the reset.",
       "install": "Install",

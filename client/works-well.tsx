@@ -29,7 +29,7 @@ export function useWorksWell() {
   const read = useRpc(worksWellRpc);
   return useQuery({
     queryKey: worksWellKey, queryFn: () => read({}), staleTime: 0, refetchOnWindowFocus: true, retry: false,
-    refetchInterval: q => (q.state.data as WorksWellView | undefined)?.plugins.some(p => p.state === "installing") ? POLL_MS : false,
+    refetchInterval: q => (q.state.data as WorksWellView | undefined)?.plugins?.some(p => p.state === "installing") ? POLL_MS : false,
   });
 }
 
@@ -40,7 +40,7 @@ function useInstalledHere(view: WorksWellView | undefined): Set<string> {
   return seen.current;
 }
 
-function Card({ theme, compact, plugin, canInstall, first, busy, onInstall }: { theme: Theme; compact: boolean; plugin: WorksWellPlugin; canInstall: boolean; first: boolean; busy: boolean; onInstall: () => void }) {
+function PluginCard({ theme, compact, plugin, canInstall, first, busy, onInstall }: { theme: Theme; compact: boolean; plugin: WorksWellPlugin; canInstall: boolean; first: boolean; busy: boolean; onInstall: () => void }) {
   const c = theme.colors; const t = text(c, compact); const tr = useText(); const toast = useToast();
   const info = recommendedById(plugin.id);
   const line = worksWellLine(plugin, tr);
@@ -96,7 +96,7 @@ export function WorksWellList({ theme, compact }: { theme: Theme; compact: boole
   if (state.error) return <Text accessibilityRole="alert" style={[t.meta, { color: c.statusDanger }]}>{errorText(state.error)}</Text>;
   if (!cards.length) return null;
   return <View style={{ ...raised(c), borderRadius: 10, backgroundColor: c.surface1, overflow: "hidden" }}>
-    {cards.map((p, i) => <Card key={p.id} theme={theme} compact={compact} plugin={p} canInstall={!!state.data?.canInstall} first={i === 0}
+    {cards.map((p, i) => <PluginCard key={p.id} theme={theme} compact={compact} plugin={p} canInstall={!!state.data?.canInstall} first={i === 0}
       busy={install.isPending && install.variables === p.id} onInstall={() => install.mutate(p.id)} />)}
   </View>;
 }
