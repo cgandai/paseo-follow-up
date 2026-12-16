@@ -82,17 +82,22 @@ test("works-well: the list polls while an install runs, and briefly while the pl
 function service(rows: { id: string }[] | null = [{ id: "follow-up" }]) {
   const calls: string[] = [];
   let list = rows;
+  // Set: Paseo's install holds until the test releases it (an event, never a fixed wait).
+  let gate: Promise<void> | null = null;
   const ww = new WorksWell({
     listPlugins: async fresh => { calls.push(fresh ? "list:fresh" : "list"); if (!list) throw new Error("daemon away"); return list; },
-    install: async source => { calls.push(`install:${source}`); await new Promise(r => setTimeout(r, 20)); list = [...(list ?? []), { id: WORKS_WELL.find(p => p.source === source)!.id }]; },
+    install: async source => { calls.push(`install:${source}`); await gate; list = [...(list ?? []), { id: WORKS_WELL.find(p => p.source === source)!.id }]; },
   });
-  return { ww, calls, setRows: (r: { id: string }[] | null) => { list = r; } };
+  const hold = () => { let release!: () => void; gate = new Promise<void>(r => { release = r; }); return release; };
+  return { ww, calls, hold, setRows: (r: { id: string }[] | null) => { list = r; } };
 }
 
 test("works-well service: Install goes through Paseo's plugin install with the plugin's npm source, answers at once, reads back", async () => {
-  const { ww, calls } = service();
+  const { ww, calls, hold } = service();
+  const release = hold();
   const first = await ww.install("smart-session");
   assert.equal(stateOf(first, "smart-session"), "installing");
+  release();
   await ww.settled();
   assert.ok(calls.includes("install:npm:paseo-smart-session"));
   const after = await ww.view();
