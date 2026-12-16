@@ -111,7 +111,7 @@ import { AgentHooks } from "./server/agent-hooks";
 import { CodexHooks } from "./server/codex-hooks";
 import { withSessionMcp } from "./server/session-mcp";
 import { attachableTools, nativeTools, nativeToolsAvailable, PREFIX, type Invoke, type Live } from "./server/native-tools";
-import { openFlags, restartNotice, sessionToolsPath, sessionToolsRecord } from "./server/session-tools";
+import { openFlags, restartNotice, sessionToolsPath, sessionToolsRecord, sweepSessionFiles } from "./server/session-tools";
 import { sessionToolsFor } from "./shared/turn-checks.mjs";
 import { compact, teach } from "./server/mcp.mjs";
 import { listsTasks } from "./shared/task-dup";
@@ -1038,7 +1038,11 @@ export default function contribute(server: PluginServerContext) {
   void loop();
   // works-without-github: learn whether GitHub is on once the worker is up, so GitHub actions answer from a known state.
   void (async () => { await ready; if (!stopped && !loadError) void githubSetup().current().catch(() => undefined); })();
-  void (async () => { await ready; if (stopped || loadError) return; void inbox.refreshDirectory().catch(() => undefined); if (governor.allowsExtras()) void usage.refresh(); await inbox.start().catch(error => { inboxError = error instanceof Error ? error.message : String(error); }); void inboxLoop(); })();
+  void (async () => { await ready; if (stopped || loadError) return; void inbox.refreshDirectory().catch(() => undefined).then(async () => {
+    // Invariant 921: a gone agent's session records (native-, tools-<agent>.json) are swept once per worker start, from the directory read just made.
+    const rows = await gateway.directory.read().catch(() => null);
+    await sweepSessionFiles(join(directory, "hook-state"), rows ? new Set(rows.agents.filter(r => !r.agent.archivedAt).map(r => r.agent.id)) : null).catch(() => undefined);
+  }); if (governor.allowsExtras()) void usage.refresh(); await inbox.start().catch(error => { inboxError = error instanceof Error ? error.message : String(error); }); void inboxLoop(); })();
   const changed = (w: Workspace) => { w.completion = null; w.declaration = null; w.updatedAt = new Date().toISOString(); };
 
   /**

@@ -95,3 +95,23 @@ test("class guard: what each role can call is a subset of what the session has, 
   assert.ok(!sessionToolsFor(blocked, "main")!.includes("needs_you"));
   assert.deepEqual(sessionToolsFor(sessionToolsRecord(openFlags({ recovery: false, root: true, overseer: false, inbox: true, mainBrief: true }), true, "all"), "main"), []);
 });
+
+test("a session's tool record goes when its agent does: native-<agent>.json and tools-<agent>.json are swept", async () => {
+  const { mkdtemp, writeFile, readdir, utimes, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { sweepSessionFiles, SESSION_FILE_TTL_MS } = await import("../server/session-tools");
+  const dir = await mkdtemp(join(tmpdir(), "fu-session-files-"));
+  try {
+    const now = Date.now();
+    const old = (now - SESSION_FILE_TTL_MS - 60_000) / 1000;
+    const files = ["native-gone.json", "tools-gone.json", "native-live.json", "tools-live.json", "tools-fresh.json", "sync-gone.json", "task-nudges-w1.json"];
+    for (const f of files) { await writeFile(join(dir, f), "{}"); if (f !== "tools-fresh.json") await utimes(join(dir, f), old, old); }
+    // "live" is listed; "gone" isn't (archived or deleted); "fresh" isn't listed yet but its file is new (a first session).
+    const removed = await sweepSessionFiles(dir, new Set(["live"]), now);
+    assert.deepEqual(removed.sort(), ["native-gone.json", "tools-gone.json"]);
+    assert.deepEqual((await readdir(dir)).sort(), ["native-live.json", "sync-gone.json", "task-nudges-w1.json", "tools-fresh.json", "tools-live.json"]);
+    // Unknown is not off (invariant 7): no list, nothing removed.
+    assert.deepEqual(await sweepSessionFiles(dir, null, now + 10 * SESSION_FILE_TTL_MS), []);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});

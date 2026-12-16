@@ -1,3 +1,5 @@
+import { readdir, stat, unlink } from "node:fs/promises";
+import { join } from "node:path";
 import { availableTools, attachableTools, PREFIX, type SessionFlags } from "./native-tools";
 import { actionTools } from "./mcp.mjs";
 import type { SessionToolsRecord } from "../shared/turn-checks.mjs";
@@ -67,4 +69,28 @@ export function restartNotice(record: SessionToolsRecord | null, live: { role: "
   const role: RecordRole = live.role ?? "untracked";
   const fresh = sessionToolsRecord(openFlags({ recovery: false, root: true, overseer: false, inbox: live.inbox, mainBrief: live.inbox, off: live.off }), true);
   return restartLine(missingForRole(record, role, fresh.byRole[role] ?? []));
+}
+
+/** The per-session records session_open writes for an agent (which worker attached its tools; what each role can call). */
+export const SESSION_FILE = /^(?:native|tools)-([\w-]+)\.json$/;
+/** A record younger than this is kept even for an agent Paseo doesn't list yet (an agent's first session: invariant 118). */
+export const SESSION_FILE_TTL_MS = 24 * 60 * 60_000;
+/**
+ * Removes the session records of agents Paseo no longer lists as live (archived or deleted), once they are older than
+ * a day; a session that opens again writes its record anew. `listed` null (the list couldn't be read): nothing is
+ * removed (invariant 7). Returns the names removed.
+ */
+export async function sweepSessionFiles(hookState: string, listed: ReadonlySet<string> | null, now = Date.now()): Promise<string[]> {
+  if (!listed) return [];
+  const names = await readdir(hookState).catch(() => [] as string[]);
+  const removed: string[] = [];
+  for (const name of names) {
+    const id = SESSION_FILE.exec(name)?.[1];
+    if (!id || listed.has(id)) continue;
+    const path = join(hookState, name);
+    const info = await stat(path).catch(() => null);
+    if (!info || now - info.mtimeMs < SESSION_FILE_TTL_MS) continue;
+    if (await unlink(path).then(() => true, () => false)) removed.push(name);
+  }
+  return removed;
 }
