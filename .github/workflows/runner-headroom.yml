@@ -4,7 +4,7 @@ name: Runner headroom
 # its owner. The workflows cap Follow-up at about half of them (tests/runner-headroom.test.ts); this watch says when that
 # isn't enough: a job in another of the owner's repositories queued over 15 minutes opens (or updates) one issue labelled
 # runner-headroom here, which notifies the owner, and closes it once nothing waits. scripts/runner-headroom.mjs reads only
-# public data: one repository list, then the queued and in-progress runs of repositories pushed in the last 14 days.
+# public data: one repository list, then the queued and in-progress runs of repositories pushed in the last 60 days (GitHub turns scheduled workflows off after 60 idle days).
 # 2026-12-16 17:33Z: Follow-up held 15 runners and 36 queued runs, and another repository's fix waited about an hour.
 on:
   schedule:

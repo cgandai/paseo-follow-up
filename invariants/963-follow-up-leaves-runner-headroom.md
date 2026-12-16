@@ -22,7 +22,7 @@ which the merge captain adds. A skipped job never reports under a required check
 
 `runner-headroom.yml` checks every 15 minutes, reading only public data. When a job in another of the owner's
 repositories has queued over 15 minutes, it opens or updates one issue labelled `runner-headroom`, which notifies the
-owner, and closes it once nothing waits.
+owner, and closes it once nothing waits and every watched repository was read (a failed read keeps an open alert open).
 
 2026-12-16 17:33Z: Follow-up held 15 runners with 36 runs queued across 41 open PRs, and another repository's fix waited
 about an hour for a runner. That day Follow-up held all 20 runners for 56 minutes in total. Of its runner time, PR

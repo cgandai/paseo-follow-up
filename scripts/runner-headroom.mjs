@@ -12,8 +12,10 @@ import { fileURLToPath } from "node:url";
 
 export const LIMIT_MIN = 15;
 export const LABEL = "runner-headroom";
-/** Repositories pushed in this window are watched; an idle repository has nothing queued. */
-export const ACTIVE_DAYS = 14;
+/** Repositories pushed in this window are watched. GitHub turns a repository's scheduled workflows off after 60 days
+ * without activity, so every scheduled run is in it; the one wait it can't see is a run started by hand
+ * (workflow_dispatch) in a repository idle longer than that, which costs ~3x the reads per tick to cover. */
+export const ACTIVE_DAYS = 60;
 
 /**
  * Jobs queued longer than limitMin, in repositories other than `self`. `jobs` are GitHub job objects plus `repo`
@@ -44,7 +46,7 @@ export function alertBody(waiting, ownRunning, ownQueued, checkedAt) {
   ].join("\n");
 }
 
-async function main() {
+export async function main() {
   const token = process.env.GITHUB_TOKEN;
   const self = process.env.GITHUB_REPOSITORY;
   if (!token || !self) throw new Error("GITHUB_TOKEN and GITHUB_REPOSITORY are required");
@@ -57,12 +59,22 @@ async function main() {
     if (!res.ok) throw new Error(`${init.method ?? "GET"} ${path}: ${res.status} ${await res.text()}`);
     return res.status === 204 ? null : res.json();
   };
+  /** Every page of a list (`key` names the array in an object reply), so a long list never hides a queued job. */
+  const all = async (path, key) => {
+    const out = [];
+    for (let page = 1; ; page++) {
+      const reply = await api(`${path}${path.includes("?") ? "&" : "?"}per_page=100&page=${page}`);
+      const items = key ? reply[key] : reply;
+      out.push(...items);
+      if (items.length < 100) return out;
+    }
+  };
   const now = Date.now();
-  const repos = (await api(`users/${owner}/repos?type=owner&sort=pushed&per_page=100`))
+  const repos = (await all(`users/${owner}/repos?type=owner&sort=pushed`))
     .filter(r => !r.archived && Date.parse(r.pushed_at) > now - ACTIVE_DAYS * 86400000)
     .map(r => r.full_name);
-  const jobs = [];
-  let ownRunning = 0, ownQueued = 0;
+  // Keyed by repository and job id: a run read as queued and again as in progress counts once, at its latest state.
+  const seen = new Map();
   const unread = [];
   for (const repo of repos) {
     // One repository that can't be read (gone, made private mid-tick) never hides the others.
@@ -70,17 +82,16 @@ async function main() {
   }
   async function readRepo(repo) {
     for (const status of ["queued", "in_progress"]) {
-      const { workflow_runs: runs } = await api(`repos/${repo}/actions/runs?status=${status}&per_page=50`);
+      const runs = await all(`repos/${repo}/actions/runs?status=${status}`, "workflow_runs");
       for (const run of runs) {
         // A queued run's jobs are queued; an in-progress run may still have a job waiting for a runner.
-        const { jobs: list } = await api(`repos/${repo}/actions/runs/${run.id}/jobs?filter=latest&per_page=100`);
-        for (const j of list) {
-          jobs.push({ ...j, repo });
-          if (repo === self) { if (j.status === "in_progress") ownRunning++; else if (j.status === "queued") ownQueued++; }
-        }
+        for (const j of await all(`repos/${repo}/actions/runs/${run.id}/jobs?filter=latest`, "jobs")) seen.set(`${repo}#${j.id}`, { ...j, repo });
       }
     }
   }
+  const jobs = [...seen.values()];
+  const own = jobs.filter(j => j.repo === self);
+  const ownRunning = own.filter(j => j.status === "in_progress").length, ownQueued = own.filter(j => j.status === "queued").length;
   const waiting = queuedTooLong(jobs, now, self);
   const open = await api(`repos/${self}/issues?labels=${LABEL}&state=open&per_page=1`);
   const checkedAt = new Date(now).toISOString().slice(0, 16) + "Z";
@@ -90,6 +101,9 @@ async function main() {
     if (open.length) await api(`repos/${self}/issues/${open[0].number}`, { method: "PATCH", body: JSON.stringify({ title, body }) });
     else await api(`repos/${self}/issues`, { method: "POST", body: JSON.stringify({ title, body, labels: [LABEL] }) });
     console.log(`::warning::${title} (Follow-up: ${ownRunning} running, ${ownQueued} queued)`);
+  } else if (unread.length) {
+    // An incomplete scan never says all clear: an open alert stays open until every repository was read.
+    console.log(`No wait over ${LIMIT_MIN} min in the repositories read; ${unread.length} unread (${unread.join(", ")}), so an open alert stays open.`);
   } else {
     if (open.length) {
       await api(`repos/${self}/issues/${open[0].number}/comments`, { method: "POST", body: JSON.stringify({ body: `Nothing waits over ${LIMIT_MIN} minutes now (checked ${checkedAt}).` }) });

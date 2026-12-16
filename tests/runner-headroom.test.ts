@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { alertBody, LIMIT_MIN, queuedTooLong } from "../scripts/runner-headroom.mjs";
+import { alertBody, LIMIT_MIN, main, queuedTooLong } from "../scripts/runner-headroom.mjs";
 
 // follow-up-leaves-runner-headroom (2026-12-16): Follow-up's CI shares the account's 20 concurrent jobs with every other
 // repository of its owner. At 17:33Z it held 15 runners with 36 runs queued, and another repository's fix waited about an
@@ -106,4 +106,50 @@ test("follow-up-leaves-runner-headroom: the watch reports other repositories' jo
   const body = alertBody(waiting, 9, 3, "2026-12-16T17:40Z");
   assert.match(body, /\| acme\/app \| build \| 62 min \|/);
   assert.match(body, /Follow-up at that moment: 9 jobs running, 3 queued\./);
+});
+
+/** A fake GitHub for one watch tick: `routes` maps a path prefix (no query) to its reply; writes are recorded. */
+async function tick(routes: Record<string, (q: URLSearchParams) => unknown>) {
+  const writes: string[] = [];
+  const realFetch = globalThis.fetch, env = { ...process.env }, log = console.log;
+  process.env.GITHUB_TOKEN = "t"; process.env.GITHUB_REPOSITORY = "acme/follow-up";
+  console.log = () => {};
+  globalThis.fetch = (async (url: string, init: { method?: string } = {}) => {
+    const u = new URL(url), path = u.pathname.slice(1);
+    if (init.method && init.method !== "GET") { writes.push(`${init.method} ${path}`); return new Response("{}", { status: 200 }); }
+    const route = Object.keys(routes).find(k => path === k);
+    if (!route) return new Response("nope", { status: 404 });
+    return new Response(JSON.stringify(routes[route](u.searchParams)), { status: 200 });
+  }) as typeof fetch;
+  try { await main(); } finally { globalThis.fetch = realFetch; process.env = env; console.log = log; }
+  return writes;
+}
+const ago = (min: number) => new Date(Date.now() - min * 60000).toISOString();
+const repo = (name: string) => ({ full_name: name, archived: false, pushed_at: ago(60) });
+
+test("follow-up-leaves-runner-headroom: the watch reads every page, so a queued job on page two still alerts", async () => {
+  const jobs = [...Array(100)].map((_, i) => ({ id: i, status: "in_progress", created_at: ago(30), name: `leg ${i}`, html_url: "u" }));
+  const writes = await tick({
+    "users/acme/repos": () => [repo("acme/follow-up"), repo("acme/other")],
+    "repos/acme/follow-up/actions/runs": () => ({ workflow_runs: [] }),
+    "repos/acme/other/actions/runs": q => ({ workflow_runs: q.get("status") === "in_progress" ? [{ id: 7 }] : [] }),
+    "repos/acme/other/actions/runs/7/jobs": q => ({ jobs: (q.get("page") ?? "1") === "1" ? jobs : [{ id: 100, status: "queued", created_at: ago(20), name: "macos", html_url: "u" }] }),
+    "repos/acme/follow-up/issues": () => [],
+  });
+  assert.deepEqual(writes, ["POST repos/acme/follow-up/issues"]);
+});
+
+test("follow-up-leaves-runner-headroom: an open alert stays open while a repository can't be read", async () => {
+  const writes = await tick({
+    "users/acme/repos": () => [repo("acme/follow-up"), repo("acme/gone")],
+    "repos/acme/follow-up/actions/runs": () => ({ workflow_runs: [] }),
+    "repos/acme/follow-up/issues": () => [{ number: 3 }],
+  });
+  assert.deepEqual(writes, [], "no all-clear comment, no close");
+  const cleared = await tick({
+    "users/acme/repos": () => [repo("acme/follow-up")],
+    "repos/acme/follow-up/actions/runs": () => ({ workflow_runs: [] }),
+    "repos/acme/follow-up/issues": () => [{ number: 3 }],
+  });
+  assert.deepEqual(cleared, ["POST repos/acme/follow-up/issues/3/comments", "PATCH repos/acme/follow-up/issues/3"]);
 });
