@@ -74,6 +74,7 @@ import { useShownCards } from "./shown-cards";
 import { useReportTabShowing, useTabShowing } from "./tab-showing";
 import { RaiseSlot } from "./float-over";
 import { STABLE_GUTTER } from "./scroll-gutter";
+import { lazySchema } from "../shared/lazy-schema";
 
 export { overviewKey, workspaceKey };
 
@@ -429,7 +430,7 @@ export function useSessionFolds(workspaceId: string): Folds {
   return { isOpen: key => open.includes(key), toggle: key => { const next = open.includes(key) ? open.filter(k => k !== key) : [...open, key]; sessionFolds.set(workspaceId, next); setOpen(next); } };
 }
 
-const folds = z.object({ open: z.array(z.string()) });
+const folds = lazySchema(() => z.object({ open: z.array(z.string()) }));
 
 /** A card's slot in the layout: measured, and placed by shared/workspace-layout.ts. */
 function Slot({ id, onHeight, children }: { id: string; onHeight: (id: string, h: number) => void; children: ReactNode }) {

@@ -1,0 +1,1 @@
+- Follow-up starts faster in the Paseo app, most of all on phones: it now prepares each of its data checks the first time it needs one, instead of all of them while it loads.

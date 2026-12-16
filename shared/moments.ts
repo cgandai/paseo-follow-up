@@ -4,6 +4,7 @@ import { featuresOff } from "./agent-text.mjs";
 import { answerLine, questionLine } from "./your-questions";
 import type { ContextRequest } from "./catch-up";
 import type { ListQuestion } from "./list";
+import { lazySchema } from "./lazy-schema";
 
 /**
  * Follow-up's own moments in an agent's chat, as compact cards like the created card (shared/created.ts): a card the
@@ -14,14 +15,14 @@ import type { ListQuestion } from "./list";
 export const MOMENT_KIND = "follow-moment";
 export const MOMENT_VERSION = 1;
 
-export const momentCardSchema = z.discriminatedUnion("kind", [
+export const momentCardSchema = lazySchema(() => z.discriminatedUnion("kind", [
   /** show_card: the first show of each card in a chat. */
   z.object({ kind: z.literal("card"), workspaceId: z.string().nullable(), id: z.string(), title: z.string() }),
   /** ask_question: the question the agent asked the developer. */
   z.object({ kind: z.literal("question"), workspaceId: z.string().nullable(), id: z.string(), title: z.string() }),
   /** note_question: the developer's chat question, kept on Your questions with its answer. */
   z.object({ kind: z.literal("chat-question"), requestId: z.string(), question: z.string() }),
-]);
+]));
 export type MomentCard = z.infer<typeof momentCardSchema>;
 
 /** The tools whose finished call is a moment card, and the Display switch that turns each one's card off (#457). */

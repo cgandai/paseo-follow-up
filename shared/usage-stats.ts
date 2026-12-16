@@ -2,6 +2,7 @@ import { z } from "zod";
 import { ROLE_COST, ROLE_INFO, type AgentRole, type SavedRole } from "./agent-settings";
 import type { FeatureId } from "./features.mjs";
 import { AUTO_TURNS_PER_HOUR, MODEL_CEILING, type UsageRow } from "./usage-record";
+import { lazySchema } from "./lazy-schema";
 
 /**
  * Follow-up's own model use (docs/usage.md): the page's model and its words, from the usage
@@ -116,7 +117,7 @@ export type FeatureLine = {
 export type Bucket = { from: string; tokens: number; top: Feature | null };
 export type LimitShare = { account: string; windowPct: number; ourPct: number; resetsAt: string | null; ourCostUsd: number; machineCostUsd: number; uncosted: number };
 
-export const usageStatsSchema = z.object({
+export const usageStatsSchema = lazySchema(() => z.object({
   period: z.enum(PERIODS),
   from: z.string(), to: z.string(),
   tokens: z.number(), calls: z.number(), costUsd: z.number().nullable(),
@@ -140,7 +141,7 @@ export const usageStatsSchema = z.object({
   /** Today only: today's tokens over the average full day before it; null until 3 full days are recorded. */
   vsAverage: z.number().nullable(),
   autoTurnsPerHour: z.number(),
-});
+}));
 export type UsageStats = z.infer<typeof usageStatsSchema>;
 
 const HOUR = 3600_000, DAY = 24 * HOUR;
@@ -263,7 +264,7 @@ export function limitShare(records: readonly UsageRecord[], now: number, window:
 }
 
 /** Home's meter line: Follow-up's tokens in the current 5-hour window and, with Smart Session's window cost, its part. */
-export const ownWindowSchema = z.object({ tokens: z.number(), calls: z.number(), ourPct: z.number().nullable(), windowPct: z.number().nullable() });
+export const ownWindowSchema = lazySchema(() => z.object({ tokens: z.number(), calls: z.number(), ourPct: z.number().nullable(), windowPct: z.number().nullable() }));
 export type OwnWindow = z.infer<typeof ownWindowSchema>;
 export function ownWindow(records: readonly UsageRecord[], now: number, window: MeterWindow | null, machineWindowCostUsd: number | null): OwnWindow {
   const w = periodRange("window", now, window?.resetsAt ?? null);
