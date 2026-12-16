@@ -5,10 +5,8 @@
 // for the cards' heights. Until the view is measured and placed, its cards are drawn but take no click.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
-import { build } from "esbuild";
 import { createElement } from "react";
 import * as React from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -16,6 +14,7 @@ import { testQueryClient } from "./support/query-client";
 import { workspace, pr, snapshot, clock } from "./fixtures";
 import { obligationSchema } from "../shared/model";
 import { questionSchema } from "../shared/questions";
+import { importNodeBundle } from "./support/node-bundle.ts";
 
 const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => { unmount(): void }; act: (f: () => Promise<void> | void) => Promise<void> };
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -27,7 +26,6 @@ type ViewModule = { WorkspaceView: (p: Record<string, unknown>) => unknown; publ
 async function bundleView(): Promise<ViewModule> {
   const dir = join(root, "node_modules", ".cache", "follow-panel-held");
   await mkdir(dir, { recursive: true });
-  const stub = join(dir, "stub.cjs");
   // Named exports are listed (esbuild's CommonJS interop copies own keys), read from the client's own imports.
   const names = new Set<string>();
   for (const f of (await readdir(join(root, "client"))).filter(f => /\.tsx?$/.test(f))) {
@@ -35,7 +33,7 @@ async function bundleView(): Promise<ViewModule> {
     for (const m of src.matchAll(/import\s*(?:type\s*)?\{([^}]*)\}\s*from\s*"(react-native|@getpaseo\/plugin\/client(?:\/ui)?)"/g)) for (const n of m[1]!.split(",")) { const name = n.trim().replace(/^type\s+/, "").split(/\s+as\s+/)[0]; if (name) names.add(name); }
   }
   (globalThis as { __panelHeldReact?: unknown }).__panelHeldReact = React;
-  await writeFile(stub, `const R = globalThis.__panelHeldReact;
+  const stubSource = `const R = globalThis.__panelHeldReact;
 const probe = globalThis.__panelHeldProbe;
 const pass = p => R.createElement(R.Fragment, null, typeof p.children === "function" ? p.children({}) : p.children ?? null);
 // A component draws its children; anything else (Easing.bezier, Animated.Value…) is an inert value of any shape.
@@ -56,15 +54,13 @@ const Text = p => { if (R.useContext(Inert)) probe.inert++; else probe.texts++; 
 const FlatList = p => R.createElement(R.Fragment, null, ...(p.data ?? []).map((item, index) => R.createElement(R.Fragment, { key: p.keyExtractor ? p.keyExtractor(item, index) : index }, p.renderItem({ item, index }))));
 const special = { View, Text, FlatList, useWindowDimensions: () => ({ width: 1280, height: 800, scale: 1, fontScale: 1 }), Platform: { OS: "web", select: o => o.web ?? o.default }, StyleSheet: { create: s => s, hairlineWidth: 1, flatten: s => s }, AppState: { currentState: "active", addEventListener: () => ({ remove() {} }) }, AccessibilityInfo: { isReduceMotionEnabled: async () => false, addEventListener: () => ({ remove() {} }) },
   useRpc: () => async () => ({}), useToast: () => ({ show() {}, error() {} }), useTabState: (_k, init) => R.useState(init), useAgent: () => null, useSubscription: () => undefined };
-for (const name of ${JSON.stringify([...names])}) exports[name] = special[name] ?? deep;`);
-  const out = join(dir, "view.mjs");
-  await build({
+for (const name of ${JSON.stringify([...names])}) exports[name] = special[name] ?? deep;`;
+  return importNodeBundle<ViewModule>({ dir, name: "view", stub: stubSource, options: stub => ({
     stdin: { contents: `export { WorkspaceView } from "./client/panel"; export { publishDisplay } from "./client/display-store";`, resolveDir: root, loader: "ts" },
-    bundle: true, format: "esm", platform: "node", outfile: out, logLevel: "silent", jsx: "automatic",
+    bundle: true, format: "esm", platform: "node", logLevel: "silent", jsx: "automatic",
     alias: { "react-native": stub, "@getpaseo/plugin/client/ui": stub, "@getpaseo/plugin/client": stub },
     external: ["react", "react/*", "zod", "@tanstack/*", "@getpaseo/plugin", "lucide-react-native"],
-  });
-  return import(`${pathToFileURL(out).href}?t=${Date.now()}`) as Promise<ViewModule>;
+  }) });
 }
 
 const at = new Date(clock).toISOString();

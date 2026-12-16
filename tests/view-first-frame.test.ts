@@ -14,10 +14,8 @@ import { liveLine, needsYou } from "../shared/attention";
 import { taskViewRows } from "../shared/task-view";
 import { messageStrip, repairRows } from "../shared/task-rows";
 import { liveSizedWorkspace } from "./support/live-seed";
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
-import { build } from "esbuild";
 import { createElement } from "react";
 import * as React from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -26,6 +24,7 @@ const { create, act } = await import("react-test-renderer" as string) as { creat
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 import { bigHistory } from "./support/big-history";
+import { importNodeBundle } from "./support/node-bundle.ts";
 
 const now = clock + 60 * 60_000;
 const first = (w: Workspace) => provisionalWorkspace(listEntry(w) as ListWorkspace);
@@ -69,14 +68,13 @@ type ViewModule = { PanelBody: (p: Record<string, unknown>) => unknown; TasksCar
 async function bundle(): Promise<ViewModule> {
   const dir = join(root, "node_modules", ".cache", "follow-view-first-frame");
   await mkdir(dir, { recursive: true });
-  const stub = join(dir, "stub.cjs");
   const names = new Set<string>();
   for (const f of (await readdir(join(root, "client"))).filter(f => /\.tsx?$/.test(f))) {
     const src = await readFile(join(root, "client", f), "utf8");
     for (const m of src.matchAll(/import\s*(?:type\s*)?\{([^}]*)\}\s*from\s*"(react-native|@getpaseo\/plugin\/client(?:\/ui)?)"/g)) for (const n of m[1]!.split(",")) { const name = n.trim().replace(/^type\s+/, "").split(/\s+as\s+/)[0]; if (name) names.add(name); }
   }
   (globalThis as { __firstFrameReact?: unknown }).__firstFrameReact = React;
-  await writeFile(stub, `const R = globalThis.__firstFrameReact;
+  const stubSource = `const R = globalThis.__firstFrameReact;
 const host = () => globalThis.__firstFrameHost;
 const pass = p => R.createElement(R.Fragment, null, typeof p.children === "function" ? p.children({}) : p.children ?? null);
 const statics = new Set(["prototype", "$$typeof", "defaultProps", "displayName", "contextType", "contextTypes", "childContextTypes", "getDerivedStateFromProps", "propTypes", "compare", "render", "type", "then"]);
@@ -86,15 +84,13 @@ const View = R.forwardRef((p, _ref) => pass(p));
 const FlatList = p => R.createElement(R.Fragment, null, ...(p.data ?? []).map((item, index) => R.createElement(R.Fragment, { key: p.keyExtractor ? p.keyExtractor(item, index) : index }, p.renderItem({ item, index }))));
 const special = { View, FlatList, useWindowDimensions: () => ({ width: 1280, height: 800, scale: 1, fontScale: 1 }), Platform: { OS: "web", select: o => o.web ?? o.default }, StyleSheet: { create: s => s, hairlineWidth: 1, flatten: s => s }, AppState: { currentState: "active", addEventListener: () => ({ remove() {} }) }, AccessibilityInfo: { isReduceMotionEnabled: async () => false, addEventListener: () => ({ remove() {} }) },
   useRpc: c => async () => { host().calls.push(c.name); const a = host().answers[c.name]; return typeof a === "function" ? a() : a ?? {}; }, useToast: () => ({ show() {}, error() {} }), useTabState: (_k, _schema, init) => R.useState(init), useAgent: () => null, useSubscription: () => undefined };
-for (const name of ${JSON.stringify([...names])}) exports[name] = special[name] ?? deep;`);
-  const out = join(dir, "panel.mjs");
-  await build({
+for (const name of ${JSON.stringify([...names])}) exports[name] = special[name] ?? deep;`;
+  return importNodeBundle<ViewModule>({ dir, name: "panel", stub: stubSource, options: stub => ({
     stdin: { contents: `export { PanelBody } from "./client/panel"; export { TasksCard, NotNeededSheet } from "./client/tasks"; export { DetailPending } from "./client/workspace-data"; export { writeOpen, PANEL_FOLDS } from "./shared/settings-nav";`, resolveDir: root, loader: "ts" },
-    bundle: true, format: "esm", platform: "node", outfile: out, logLevel: "silent", jsx: "automatic",
+    bundle: true, format: "esm", platform: "node", logLevel: "silent", jsx: "automatic",
     alias: { "react-native": stub, "@getpaseo/plugin/client/ui": stub, "@getpaseo/plugin/client": stub },
     external: ["react", "react/*", "zod", "@tanstack/*", "@getpaseo/plugin", "lucide-react-native"],
-  });
-  return import(`${pathToFileURL(out).href}?t=${Date.now()}`) as Promise<ViewModule>;
+  }) });
 }
 
 
