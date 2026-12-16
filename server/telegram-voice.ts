@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { ChunkCutter, floatToPcm16, SAMPLE_RATE } from "../client/dictation-kit/audio";
+import { ChunkCutter, floatToPcm16, SAMPLE_RATE } from "./dictation-audio";
 import { engineRecording, type EngineRecording } from "../shared/dictation";
 import type { EngineLink } from "./dictation-engine";
 import { OggError, OggOpusDemuxer } from "./ogg-demux";

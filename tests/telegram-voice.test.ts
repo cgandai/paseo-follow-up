@@ -170,3 +170,11 @@ test("voice: the engine socket transcriber speaks the dictation plugin's contrac
   assert.ok(chunks.length >= 2 && chunks.every((c, i) => c.recording === "rec-9" && c.seq === i && typeof c.pcm === "string"));
   assert.deepEqual(seen.find(r => r.op === "finish"), { ...seen.find(r => r.op === "finish"), recording: "rec-9", total: chunks.length });
 });
+
+test("voice: the worker's audio helpers are client/dictation-kit/audio.ts word for word, and no server file imports client/", async () => {
+  const { readFile, readdir } = await import("node:fs/promises");
+  const body = (t: string) => t.split("\n").filter(l => !l.startsWith("//")).join("\n");
+  assert.equal(body(await readFile("server/dictation-audio.ts", "utf8")), body(await readFile("client/dictation-kit/audio.ts", "utf8")));
+  const files = ["index.server.ts", ...(await readdir("server", { recursive: true })).filter(f => /\.(ts|mjs)$/.test(f)).map(f => `server/${f}`)];
+  for (const f of files) assert.doesNotMatch(await readFile(f, "utf8"), /from "(\.\.\/)+client\/|from "\.\/client\//, `${f} imports client/ (Paseo's server bundle refuses it)`);
+});
