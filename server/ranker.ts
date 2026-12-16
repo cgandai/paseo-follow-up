@@ -3,7 +3,6 @@ import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { promisify } from "node:util";
 import { readFile } from "node:fs/promises";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 import { mkdir } from "node:fs/promises";
@@ -65,7 +64,6 @@ export type RankSources = {
   planning(url: string): Promise<RankPlanning | null>;
 };
 
-const str = (v: unknown) => typeof v === "string" && v.trim() ? v.trim() : null;
 
 /** The Morning brief's queue as the ranker reads it: an issue with its change since the last workday. */
 export function rankIssue(i: QueueIssue & { change: string | null }): RankIssue {

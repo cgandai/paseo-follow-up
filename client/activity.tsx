@@ -1,4 +1,6 @@
+import { StatsSkeleton } from "./page-skeleton";
 import { monoFamily } from "./rich-text";
+import { useViewChoice } from "./view-choice";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, Platform, View, type LayoutChangeEvent } from "react-native";
 import { useRpc } from "@getpaseo/plugin/client";
@@ -20,6 +22,7 @@ import { Spinner } from "./motion";
 import { Pressable, Text } from "./text";
 import { withAlpha } from "./theme";
 import { AiUsage, amber } from "./usage-stats";
+import { STABLE_GUTTER } from "./scroll-gutter";
 
 /**
  * Follow-up activity (docs/usage.md#activity), Home's view `activity`: what Follow-up is doing behind the scenes. One
@@ -87,7 +90,8 @@ function useHandOver(fleet: FleetSources | null | undefined, period: UsagePeriod
 export function ActivityPage({ theme, compact, period: initial, section, deps }: { theme: Theme; compact: boolean; period?: string; section?: string; deps: ActivityDeps }) {
   const c = theme.colors; const t = text(c, compact); const sp = space(compact);
   const read = useRpc(pluginActivityRpc);
-  const [period, setPeriod] = useState<UsagePeriod>(PERIODS.includes(initial as UsagePeriod) ? initial as UsagePeriod : "window");
+  // Saved per developer (invariant 500); a link's own period applies to its visit only.
+  const [period, setPeriod] = useViewChoice<UsagePeriod>("usage_period", "window", initial);
   const every = useEveryHost(deps.fleet, period);
   const hostsKey = every.hosts?.map(h => `${h.hostId}:${h.reason}:${h.stats?.tokens}:${h.stats?.calls}`).join("|") ?? "";
   // The page's own read from the mounted host: with several hosts it carries the others' own use, summed there.
@@ -122,14 +126,14 @@ export function ActivityPage({ theme, compact, period: initial, section, deps }:
       {!compact && <IconButton theme={theme} icon="Settings" label="Follow-up settings" tooltip onPress={() => deps.openSettings()} />}
     </View>
   </View>;
-  const body = query.isPending ? <ActivityIndicator accessibilityLabel="Loading Follow-up activity" color={c.foregroundMuted} style={{ alignSelf: "flex-start", marginTop: 12 }} />
+  const body = query.isPending ? <StatsSkeleton c={c} compact={compact} label="Loading Follow-up activity" />
     : query.error && !p ? <View style={{ gap: 10 }}>
       <Text accessibilityRole="alert" style={[t.body, { color: c.statusDanger }]}>{`Couldn't read Follow-up's activity: ${errorText(query.error)}`}</Text>
       <Button theme={theme} compact={compact} title="Try again" onPress={() => void query.refetch()} />
     </View>
     : p ? <Body theme={theme} compact={compact} p={p} cols={cols} width={width} deps={deps} jump={jump} anchor={anchor} /> : null;
   return <View style={{ flex: 1, backgroundColor: c.surface0 }} onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}>
-    <ScrollView ref={scroll as never} style={{ flex: 1 }} contentContainerStyle={{ padding: compact ? sp.gutter : 28, paddingBottom: 56, gap: compact ? 18 : 22, width: "100%" }}>
+    <ScrollView ref={scroll as never} style={[STABLE_GUTTER, { flex: 1 }]} contentContainerStyle={{ padding: compact ? sp.gutter : 28, paddingBottom: 56, gap: compact ? 18 : 22, width: "100%" }}>
       <View testID="follow-up-activity" style={{ gap: compact ? 18 : 22 }}>
         {header}
         {body}

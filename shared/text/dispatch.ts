@@ -1,7 +1,7 @@
 /** Dispatch: starting work from an issue, a PR, a link or words (client/new*.tsx, action-row.tsx). */
 import { texts } from "./define";
 
-export default texts({
+export default texts(() => ({
   dispatch: {
     host: {
       label: ["Host",
@@ -35,5 +35,9 @@ export default texts({
       moved: ["{{project}} is only on {{host}}",
         "Line under Dispatch's Host row after picking a project only another host has: the Host chip moved with it."],
     },
+    actions: {
+      "readingThePlan": ["Reading the plan",
+        "Dispatch, the action row. Screen-reader label on the button-shaped placeholders while the plan for the picked work is still being read; the buttons replace them."],
+    },
   },
-});
+}));

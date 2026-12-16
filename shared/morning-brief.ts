@@ -3,6 +3,7 @@ import { type Clock, BRIEF_SETTINGS_DEFAULT, QUEUE_STATE_TYPES, SINCE_MODES, WEE
 import { ASK, askCallSchema, askItemSchema } from "./ask";
 import { COMPASS, compassChangeSchema, compassSettingsSchema, emptyCompass, type CompassSettings, type CompassSource, type Place } from "./compass";
 import { sourcesChangeSchema } from "./brief-sources";
+import { mcpEndpointSchema } from "./http-mcp";
 
 /**
  * Settings → Compass (docs/morning-brief.md#settings, docs/compass.md): the brief's own settings (sweep time, since,
@@ -79,13 +80,15 @@ export const morningBriefFileSchema = z.object({
     plans: z.record(z.string(), z.object({ at: z.string(), hash: z.string(), calls: z.array(askCallSchema).max(ASK.calls) })).default({}),
     /** Ask: each source's last ask, a preview or a morning's: its items, the reads it ran, or why it failed. */
     asked: z.record(z.string(), z.object({ at: z.string(), preview: z.boolean(), items: z.array(askItemSchema).max(ASK.items), calls: z.array(askCallSchema).max(ASK.calls), error: z.string().max(300).nullable() })).default({}),
-  }).default({ on: {}, checkedAt: null, reads: {}, plans: {}, asked: {} }),
+    /** The MCP endpoint sources are read from first (shared/http-mcp.ts): a URL, a key file path (never the key) and the key's header. */
+    endpoint: mcpEndpointSchema.nullable().default(null),
+  }).default({ on: {}, checkedAt: null, reads: {}, plans: {}, asked: {}, endpoint: null }),
   /** Compass (shared/compass.ts): the sources that set the developer's priorities, their reading notes, the glossary. */
   compass: compassSettingsSchema.default(emptyCompass),
 });
 export type MorningBriefFile = z.infer<typeof morningBriefFileSchema>;
 export const emptyMorningBrief = (): MorningBriefFile => ({
-  version: 1, queue: { ...BRIEF_SETTINGS_DEFAULT }, plan: planSettingsSchema.parse({}), found: null, previous: null, importedAt: null, sources: { on: {}, checkedAt: null, reads: {}, plans: {}, asked: {} }, compass: emptyCompass(),
+  version: 1, queue: { ...BRIEF_SETTINGS_DEFAULT }, plan: planSettingsSchema.parse({}), found: null, previous: null, importedAt: null, sources: { on: {}, checkedAt: null, reads: {}, plans: {}, asked: {}, endpoint: null }, compass: emptyCompass(),
 });
 
 /** A claude.ai artifact link without a query string or fragment, so no share key travels. */
@@ -173,7 +176,6 @@ export const compassSetSchema = compassChangeSchema.extend({
   inputs: sourcesChangeSchema.optional(),
   queue: queueChangeSchema.pick({ states: true, chatHours: true, calendarDays: true }).optional(),
 });
-export type CompassSet = z.infer<typeof compassSetSchema>;
 
 /** The plan settings after a change, or why the change is refused. A pasted link must be a claude.ai artifact. */
 export function applyPlanChange(p: PlanSettings, c: PlanChange, now: number): { ok: true; plan: PlanSettings } | { ok: false; error: string } {
@@ -202,26 +204,7 @@ function replyText(text: string): string {
   return text;
 }
 const ARTIFACT = /https:\/\/claude\.ai\/(?:code\/)?artifact\/[\w-]+(?:[?#][^\s)>\]|]*)?/;
-const WHEN = /(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})(?::\d{2})?/;
 
-/**
- * The newest message in a search reply (sorted newest first) that links a claude.ai artifact: the link (canonical),
- * when it was posted and in which channel, when the reply says. Null: none links one.
- */
-export function findArtifactLink(text: string): { url: string; postedAt: string | null; where: string | null } | null {
-  const body = replyText(text);
-  const entries = body.split(/\n(?=\s*(?:\d+\.|#{1,4}\s|[-*]\s))/);
-  for (const e of entries) {
-    const m = ARTIFACT.exec(e);
-    const url = m && canonicalArtifactUrl(m[0]);
-    if (!url) continue;
-    const w = WHEN.exec(e);
-    const at = w ? Date.parse(`${w[1]}T${w[2]}:00Z`) : NaN;
-    const where = /(?:^|\s)#([\w][\w.-]{0,79})/.exec(e)?.[1] ?? null;
-    return { url, postedAt: Number.isNaN(at) ? null : new Date(at).toISOString(), where };
-  }
-  return null;
-}
 
 /** People or channels from a chat search reply: id and name, at most 10. Ids look like U…/W… (people) and C…/G… (channels). */
 export function parseChatRefs(text: string, kind: "people" | "channels"): ChatRef[] {

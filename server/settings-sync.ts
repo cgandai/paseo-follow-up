@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
+import { lazySchema } from "../shared/lazy-schema";
 import {
   SETTINGS_SYNC_CONTRACT, SYNC_DIFFER_MAX, SYNC_HOSTS_MAX, canonical, familyOf, fieldKey, hashValue, parseKey, stampSchema, syncedFields,
   type SettingStore, type Stamp, type SyncView, type SyncWrite,
@@ -25,22 +26,22 @@ export type SyncAdapter = {
   write(values: Record<string, unknown>): Promise<string[] | void>;
 };
 
-const choiceSchema = z.object({ hostId: z.string(), at: z.number(), by: z.string().max(200) });
+const choiceSchema = lazySchema(() => z.object({ hostId: z.string(), at: z.number(), by: z.string().max(200) }));
 /** What the app last told this copy about the other hosts (for `settings_hosts`). */
-export const syncSummarySchema = z.object({
+export const syncSummarySchema = lazySchema(() => z.object({
   at: z.number(),
   hosts: z.array(z.object({ id: z.string(), label: z.string(), online: z.boolean(), synced: z.boolean(), here: z.boolean() })).max(SYNC_HOSTS_MAX),
   differ: z.array(z.object({ key: z.string(), setting: z.string(), values: z.array(z.object({ host: z.string(), hostId: z.string(), value: z.string() })) })).max(SYNC_DIFFER_MAX),
-});
+}));
 export type SyncSummary = z.infer<typeof syncSummarySchema>;
-const fileSchema = z.object({
+const fileSchema = lazySchema(() => z.object({
   version: z.literal(1),
   /** False until the first observation: fields seen then are stamped `at: 0` (saved before stamps existed). */
   baselined: z.boolean(),
   fields: z.record(z.string(), stampSchema),
   choice: choiceSchema.nullable(),
   summary: syncSummarySchema.nullable(),
-});
+}));
 type SyncFile = z.infer<typeof fileSchema>;
 const EMPTY: SyncFile = { version: 1, baselined: false, fields: {}, choice: null, summary: null };
 

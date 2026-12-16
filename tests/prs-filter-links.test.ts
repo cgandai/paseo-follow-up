@@ -11,11 +11,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { register } from "node:module";
 import { createElement as ce } from "react";
 import { parseInline, parseMarkdown, type MdSpan } from "../shared/markdown";
 import { bodyMarkdown } from "../shared/pr-inbox";
 import { inline } from "../shared/card-md";
+import { act, create } from "./support/render";
 
 const URL_ = "https://review-bot.example.com/open?action=fix-all&repo=example%2Fapp&pr=4107&token=c2FtcGxl";
 const BADGE = "https://review-bot.example.com/badges/fix-all.svg";
@@ -108,13 +108,10 @@ test("422: unmatched link brackets parse in linear time, and an inner link still
 
 // ---------- 422: RichText draws one link, no thumbnail, no raw marks ----------
 
-register("./support/native/hooks.mjs", import.meta.url);
 type Node = { type: unknown; props: Record<string, unknown>; children: (Node | string)[] };
 type Renderer = { root: { findAll(f: (n: Node) => boolean): Node[] }; toJSON(): unknown; unmount(): void };
-const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => Renderer; act: (f: () => Promise<void>) => Promise<void> };
 const { RichText } = await import("../client/rich-text");
 const colors = new Proxy({}, { get: () => "#888888" }) as never;
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const textOf = (j: unknown): string => typeof j === "string" ? j : Array.isArray(j) ? j.map(textOf).join("") : j && typeof j === "object" ? ((j as { children?: unknown[] }).children ?? []).map(textOf).join("") : "";
 async function render(el: unknown) { let r: Renderer | undefined; await act(async () => { r = create(el); }); return r!; }
 

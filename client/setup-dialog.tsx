@@ -116,7 +116,7 @@ export function WelcomeBody({ theme, compact, name }: { theme: Theme; compact: b
   const c = theme.colors; const t = text(c, compact);
   return <View style={{ gap: compact ? 20 : 24 }}>
     <View style={{ alignItems: "center", gap: 14 }}>
-      <View style={[{ borderRadius: 16 }, isLight(c) ? { shadowColor: "#000", shadowOpacity: 0.18, shadowRadius: 16, shadowOffset: { width: 0, height: 6 } } : { borderWidth: 1, borderColor: withAlpha("#ffffff", 0.08) }]}>
+      <View style={[{ borderRadius: 16 }, isLight(c) ? { shadowColor: "#000", shadowOpacity: 0.18, shadowRadius: 16, shadowOffset: { width: 0, height: 6 } } : { borderWidth: 1, borderColor: c.border }]}>
         <FollowUpTile size={compact ? 56 : 60} />
       </View>
       <View style={{ alignItems: "center", gap: 6 }}>

@@ -1,5 +1,7 @@
 import { cacheAge } from "./cache-age";
+import { english, type Tr } from "./i18n";
 import { z } from "zod";
+import { lazySchema } from "./lazy-schema";
 import type { WorkstreamRow } from "./overseer";
 import { dispatchInputSchema } from "./dispatch";
 
@@ -22,7 +24,7 @@ export const FLEET_HOSTS_MAX = 32;
 export const OUTBOX_MAX = 200;
 
 /** What the app reads from each copy before choosing (`follow.fleet-facts`). */
-export const fleetRecordSchema = z.object({
+export const fleetRecordSchema = lazySchema(() => z.object({
   assistantHost: z.string().min(1).max(200),
   assistantLabel: z.string().max(200),
   /** The host this copy is on, as the app placed it (Paseo's server id). */
@@ -30,10 +32,10 @@ export const fleetRecordSchema = z.object({
   hosts: z.array(z.object({ id: z.string().min(1).max(200), label: z.string().max(200) })).max(FLEET_HOSTS_MAX),
   /** When the app made this choice (ms). The newest choice any copy holds is the fleet's. */
   at: z.number(),
-});
+}));
 export type FleetRecord = z.infer<typeof fleetRecordSchema>;
 
-export const fleetFactsSchema = z.object({
+export const fleetFactsSchema = lazySchema(() => z.object({
   contract: z.number().int(),
   /** This host's Assistant, if it has one that is not stepped aside. */
   assistant: z.object({ agentId: z.string(), workspaceId: z.string().nullable(), startedAt: z.string().nullable() }).nullable(),
@@ -45,7 +47,7 @@ export const fleetFactsSchema = z.object({
   fleet: fleetRecordSchema.nullable(),
   /** When this host's own Assistant stepped aside for another host's, and for which (the one-time line). */
   retired: z.object({ at: z.number(), for: z.string(), forLabel: z.string() }).nullable(),
-});
+}));
 export type FleetFacts = z.infer<typeof fleetFactsSchema>;
 
 export type HostCandidate = {
@@ -167,7 +169,7 @@ export function withHostRows(own: readonly WorkstreamRow[], others: readonly Hos
   return [...mine, ...theirs].sort((a, b) => Number(a.dormant) - Number(b.dormant));
 }
 
-export const outboxItemSchema = z.object({
+export const outboxItemSchema = lazySchema(() => z.object({
   id: z.string(), hostId: z.string(), hostLabel: z.string(), agentId: z.string(), text: z.string(), at: z.number(),
   by: z.enum(["developer"]).optional(),
   /**
@@ -176,7 +178,7 @@ export const outboxItemSchema = z.object({
    * `text` names the work. Pasted images never queue (they stay on the host they were pasted on).
    */
   dispatch: dispatchInputSchema.omit({ images: true }).optional(),
-});
+}));
 export type OutboxItem = z.infer<typeof outboxItemSchema>;
 /** Due items go out; expired ones are dropped and reported back to the Assistant. */
 export function splitOutbox(items: readonly OutboxItem[], now: number): { due: OutboxItem[]; expired: OutboxItem[] } {
@@ -185,12 +187,10 @@ export function splitOutbox(items: readonly OutboxItem[], now: number): { due: O
   return { due, expired };
 }
 
-/** The Assistant panel's header with two hosts or more ("Assistant · on dev-box"); one host: just "Assistant". */
-export const assistantHeader = (label: string | null) => (label ? `Assistant · on ${label}` : "Assistant");
 /** The line beside the panel's "Assistant" title: its host first (two hosts or more), then what it runs on. */
-export const assistantMeta = (label: string | null, model: string | null) => [label ? `on ${label}` : null, model || null].filter(Boolean).join(" · ");
+export const assistantMeta = (label: string | null, model: string | null, t: Tr = english) => [label ? t("home.assistant.onHost", { host: label }) : null, model || null].filter(Boolean).join(" · ");
 /** The once line after two Assistants met (shown for `RETIRED_LINE_MS`). */
 export const RETIRED_LINE_MS = 3 * 24 * 3600_000;
-export const retiredLine = (stopped: string, kept: string) => `${stopped}'s Assistant stopped; ${kept}'s now covers every host.`;
-export const replacedLine = (gone: string, now: string) => `${gone} no longer has Follow-up; the Assistant and today's message now run on ${now}.`;
-export const assistantHereLine = (label: string) => `The Assistant, today's message, Compass, AI priority and PR statistics run on ${label}.`;
+export const retiredLine = (stopped: string, kept: string, t: Tr = english) => t("settings.assistantHost.stepped", { stopped, kept });
+export const replacedLine = (gone: string, now: string, t: Tr = english) => t("settings.assistantHost.replaced", { gone, now });
+export const assistantHereLine = (label: string, t: Tr = english) => t("settings.assistantHost.runsOn", { host: label });
