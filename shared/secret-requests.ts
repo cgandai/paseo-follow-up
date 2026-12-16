@@ -73,23 +73,29 @@ export function secretRequestIdOf(id: string): string | null {
 
 const clip = (s: string, n: number) => s.length > n ? `${s.slice(0, n - 1)}…` : s;
 
-/** The row's second line: why, who asked when it was a contributor, and where the value goes. */
-export function secretRowDetail(r: Pick<SecretRequest, "why" | "askedBy" | "agentTitle" | "kind">, host: string | null): string {
-  const who = r.askedBy === "contributor" ? ` Asked by ${r.agentTitle ?? "a contributor"}.` : "";
+/** Where a request's value goes: this host by name and the store's folder as the row shows it (`~/.paseo/secrets`). */
+export type SecretWhere = { host: string; root: string };
+
+/**
+ * The row's second line: who asked (every row, main agent or contributor), their why, and where the value goes: the
+ * store's folder, a new folder Write draws its name for (so `…`), the file named after the secret, and the host by name.
+ */
+export function secretRowDetail(r: Pick<SecretRequest, "why" | "askedBy" | "agentTitle" | "kind" | "name">, where: SecretWhere): string {
+  // Who asked, after the why: an agent's title is often a sentence of its own, so it reads as a name only after one.
+  const who = r.askedBy === "main" ? " Asked by the main agent." : ` Asked by ${r.agentTitle ?? "a contributor"}.`;
   const kind = r.kind === "pem" ? " PEM." : r.kind === "json" ? " JSON." : "";
-  const where = `Saved to a file${host ? ` on ${host}` : ""}. The agent never sees the value.`;
-  const fixed = `${who}${kind} ${where}`;
+  const fixed = `${who}${kind} Saved to ${where.root}/…/${r.name} on ${where.host}. The agent never sees the value.`;
   const why = clip(r.why.replace(/\s+/g, " ").trim(), 240 - fixed.length - 2);
   // The why is the agent's own words, often without a full stop; the fixed sentences follow it.
   return `${why}${/[.!?…]$/.test(why) ? "" : "."}${fixed}`.slice(0, 240);
 }
 
 /** An open request as its Needs-you row (a Follow-up-owned alert with a masked field). */
-export function secretRow(r: SecretRequest, host: string | null) {
+export function secretRow(r: SecretRequest, where: SecretWhere) {
   return {
     key: secretRowKey(r.id), workspaceId: r.workspaceId, agentId: r.agentId,
     title: clip(r.label ? `${r.name} · ${r.label}` : r.name, 120),
-    detail: secretRowDetail(r, host), severity: "warning" as const,
+    detail: secretRowDetail(r, where), severity: "warning" as const,
     action: { label: "Write", plugin: SECRET_SOURCE, rpc: SECRET_WRITE_RPC, input: { request: r.id },
       field: { name: "value", label: r.name, placeholder: r.label ? `Paste ${r.label}` : `Paste ${r.name}`, secret: true, submitLabel: "Write" } },
   };

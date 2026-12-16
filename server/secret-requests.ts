@@ -34,7 +34,8 @@ export type SecretRequestsDeps = {
   tell(agentId: string, text: string): void;
   /** The rows changed: publish them. */
   changed(): void;
-  host(): string | null;
+  /** This host by name (Paseo's label for it, else the machine's name): every row says where its file goes. */
+  host(): string;
   now?: () => number;
   home?: string;
 };
@@ -78,8 +79,8 @@ export class SecretRequests {
   /** The open requests as Needs-you rows. */
   async rows() {
     await this.load();
-    const host = this.d.host();
-    return this.requests.filter(r => r.state === "open").map(r => secretRow(r, host));
+    const where = { host: this.d.host(), root: shownPath(this.d.store.root, this.d.home ?? homedir()) };
+    return this.requests.filter(r => r.state === "open").map(r => secretRow(r, where));
   }
 
   /**

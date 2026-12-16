@@ -69,7 +69,7 @@ async function setup(t: { after(fn: () => Promise<void> | void): void }) {
     directory: data, store: secrets, guard: null, lifetime: async () => lifetime,
     tell: (agentId, text) => told.push({ agentId, text }),
     changed: () => void publish(),
-    host: () => "dev-box",
+    host: () => "dev-box", home: dir,
   });
   const publish = async () => alerts.set({ source: SECRET_SOURCE, ttlMs: ALERT_TTL.max, items: await requests.rows() });
   const callPlugin = (async (plugin: string, method: string) => { others.push(`${plugin}:${method}`); return { status: "ok", value: {} }; }) as CallPluginFn;
@@ -103,10 +103,14 @@ test("each secret is one Needs-you row with a masked field and Write, on every s
   assert.equal(row.action?.plugin, SECRET_SOURCE);
   assert.equal(row.action?.field?.secret, true);
   assert.equal(row.action?.field?.submitLabel, "Write");
-  assert.match(row.detail!, /Run the payment tests against test mode\. Saved to a file on dev-box\. The agent never sees the value\./);
+  // Every row names who asked, the file it will be (the store's folder, a new folder, the secret's name) and the host.
+  assert.equal(row.detail, "Run the payment tests against test mode. Asked by the main agent. Saved to ~/paseo/secrets/…/STRIPE_SECRET_KEY on dev-box. The agent never sees the value.");
   // A phone draws a field row with its button under the title, never inline where the field squeezes the title out.
   const needsYouSource = readFileSync(new URL("../client/needs-you.tsx", import.meta.url), "utf8");
   assert.match(readFileSync(new URL("../client/alert-press.tsx", import.meta.url), "utf8"), /<View style=\{\{ flexShrink: 0 \}\}>\{button\(press, busy, shape\)\}<\/View>/);
+  // The row's line shows whole (who asked, where it goes): no line clamp on a secret row, on any surface.
+  assert.match(readFileSync(new URL("../client/alert-rows.tsx", import.meta.url), "utf8"), /numberOfLines=\{secret \? undefined : 2\}/);
+  assert.match(needsYouSource, /item\.kind === "alert" && item\.field\?\.secret \? undefined : 3/);
   assert.match(needsYouSource, /const inline = compact[^\n]*!\(item\.kind === "alert" && \(item\.failed \|\| item\.field\)\)/);
   // The workspace's Needs you (Home, panel, pill and phone all read it) has the row with its field.
   const items = needsYou(s.workspaces.workspaces[0]!, clock).filter(i => i.kind === "alert");
@@ -116,7 +120,7 @@ test("each secret is one Needs-you row with a masked field and Write, on every s
   assert.deepEqual((await s.requests.ask(s.main, { why: "again", secrets: [{ name: "STRIPE_SECRET_KEY" }] })).open, ["STRIPE_SECRET_KEY"]);
   await s.requests.ask(s.helper, { why: "Build the docs preview", secrets: [{ name: "DOCS_TOKEN" }] });
   await s.settle();
-  assert.match((await s.rows()).find(r => r.title === "DOCS_TOKEN")!.detail!, /Asked by Docs helper\./);
+  assert.match((await s.rows()).find(r => r.title === "DOCS_TOKEN")!.detail!, /^Build the docs preview\. Asked by Docs helper\. Saved to ~\/paseo\/secrets\/…\/DOCS_TOKEN on dev-box\./);
 });
 
 test("a-secret-value-goes-only-to-its-file: Write puts the canary in its 0600 file and nowhere else", async t => {

@@ -964,8 +964,10 @@ An agent that needs a secret the developer has (an API key, a token, a password,
 
 - **One row per secret.** Each secret in the ask is one Follow-up row in the agent's workspace's Needs you, so it shows
   wherever Needs you does (Home, the pill above the composer, the side panel, the phone and the PR page): the name (and
-  its label), why, who asked when it was a contributor, and the line "Saved to a file on dev-box. The agent never sees
-  the value." (the host only with more than one). The row is the same field another plugin's row can carry
+  its label), why, who asked ("the main agent", or a contributor by title), and where the value goes, whole (never cut): "Saved to
+  ~/.paseo/secrets/…/STRIPE_SECRET_KEY on dev-box. The agent never sees the value." The folder is the store's (the same
+  as Attach Secrets), `…` is the new folder Write makes for it, and the host is always named (Paseo's label, else the
+  machine's name), so a fleet's rows say which host gets the file. The row is the same field another plugin's row can carry
   ([one input](#other-plugins)): masked, then **Write**. The rows ride `Alerts` under the source `follow-up`, which
   `follow.attention-set` refuses from any other plugin, and are sent again every 10 minutes.
 - **Write.** The press goes through `follow.alert-act` like any row's button, to the host that shows the row (the

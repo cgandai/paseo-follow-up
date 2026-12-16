@@ -54,6 +54,7 @@ import { DISMISSED_ASK_NOTE, isTimeZone, sameAsk } from "./shared/inbox";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
+import { hostname } from "node:os";
 import { activityPage, agentView, boundHistory } from "./shared/history";
 import * as rpc from "./shared/contracts";
 import { LogRing } from "./server/report-issue/diagnostics";
@@ -630,7 +631,7 @@ export default function contribute(server: PluginServerContext) {
     lifetime: async () => { try { const s = await questionSettings.read(); return secretLifetimeOf(s.status === "ready" ? (s.values as { secret_lifetime?: unknown }).secret_lifetime : undefined); } catch { return secretLifetimeOf(undefined); } },
     tell: (agentId, text) => enqueueMessage(agentId, text, randomUUID()),
     changed: () => void publishSecretRows(),
-    host: () => fleet.multiHost() ? fleet.record()?.hosts.find(h => h.id === fleet.record()?.here)?.label ?? null : null,
+    host: () => fleet.record()?.hosts.find(h => h.id === fleet.record()?.here)?.label ?? hostname(),
   });
   // Follow-up's own rows ride the alerts it holds for other plugins, under the source "follow-up", which no other
   // plugin may send (follow.attention-set refuses it). Sent again well inside the longest row lifetime.
