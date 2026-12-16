@@ -20,6 +20,7 @@ const AGENT_BOUND: Record<string, string> = {
   "home-chrome.tsx|{fullPlaceholder(placeholder)}": "QueryField: Home's search asks the Assistant (SearchField wraps it); the sidebar filter reuses it",
 };
 const NOT_AGENT_BOUND: Record<string, string> = {
+  "alert-press.tsx|{f.label}": "another plugin's row field: its value goes to that plugin's own RPC for one press and is never kept or sent to an agent (a secret, shared/alerts.ts)",
   "pr-review.tsx|\"The quoted text\"": "a review comment's quote: sent to GitHub in the developer's review, never to an agent",
   "pr-review.tsx|\"Your comment\"": "a review comment on the PR's description: sent to GitHub as the developer's review, never to an agent",
   "pr-review.tsx|\"Edit your comment\"": "editing a pending review comment: sent to GitHub, never to an agent",
