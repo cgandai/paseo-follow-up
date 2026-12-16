@@ -84,7 +84,7 @@ export function atLabel(t: TaskTrigger, now: number, timeZone?: string): string 
 export const notSetUpEvidence = (repo: string) => `Deploy check not set up for ${repo}.`;
 const timestamp = (value?: string | null) => value && Number.isFinite(Date.parse(value)) ? Date.parse(value) : null;
 const timestampIso = (value?: string | null) => { const t = timestamp(value); return t === null ? null : new Date(t).toISOString(); };
-export function taskSchedule(o: Obligation, w: Workspace, now = Date.now()): { ready: boolean; dueAt: string | null; label: string } {
+export function taskSchedule(o: Obligation, w: Workspace, now = Date.now()): { ready: boolean; dueAt: string | null; label: string; closed?: true } {
   const t = o.trigger;
   // due-by-fact: with no developer timing a task says what moves it ("Due · #231 merged", "After #232 merges",
   // "Re-check Nov 25", "Stale · …"); it is never "Manual".
@@ -101,7 +101,7 @@ export function taskSchedule(o: Obligation, w: Workspace, now = Date.now()): { r
   // closed-prs-are-settled: a PR closed unmerged never merges or deploys, so the task comes due now (as taskDue says
   // for a task without a trigger) instead of reading "After merge" for good. The agent decides what it means.
   const closed = prs.find(p => p && !realPrError(p.error) && p.snapshot?.complete && p.snapshot.state === "CLOSED");
-  if (closed) return { ready: true, dueAt: timestampIso(closed.snapshot!.closedAt), label: `${refOf(closed.repo, closed.number)} closed unmerged` };
+  if (closed) return { ready: true, dueAt: timestampIso(closed.snapshot!.closedAt), label: `${refOf(closed.repo, closed.number)} closed unmerged`, closed: true };
   if (prs.some(p => !p || realPrError(p.error) || !p.snapshot?.complete || p.snapshot.state !== "MERGED" || t.event === "deploy" && !deployed(p, now))) return { ready: false, dueAt: null, label };
   const times = (prs as Pr[]).map(p => t.event === "merge" ? timestamp(p.snapshot?.mergedAt) : p.deploymentAnchor?.mergeCommit === p.snapshot?.mergeCommit ? timestamp(p.deploymentAnchor?.at) : null);
   if (times.some(t => t === null)) return { ready: t.delayDays === 0, dueAt: null, label };
