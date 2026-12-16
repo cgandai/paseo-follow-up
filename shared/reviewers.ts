@@ -150,6 +150,15 @@ export function askedFor(repo: string, author: string | null | undefined, config
   return recent.length ? { reviewers: recent, source: "recent", ...(r!.key ? { key: r!.key } : {}) } : { reviewers: [], source: "none" };
 }
 
+/**
+ * Whom the reviewer picker starts with, checked: the repository's saved (or default) list, else whom Follow-up suggests
+ * (`askedFor`, or the Pull requests page's `reviewerPreset`). One picker on every surface (the page's Reviewers, the
+ * panel's PR sheet), so both open on the same people (pr-page-offers-what-the-panels-offer).
+ */
+export function pickerStart(saved: readonly ReviewerEntry[], suggested: readonly ReviewerEntry[] | undefined): ReviewerEntry[] {
+  return saved.length ? [...saved] : [...suggested ?? []];
+}
+
 export function noReviewers(pr: Pr): boolean {
   const s = pr.snapshot;
   return !realPrError(pr.error) && !!s?.complete && s.state === "OPEN" && !!s.reviewers?.complete && !s.reviewers.requested.length && !s.reviewers.teams.length && !s.reviewers.reviewed.length;

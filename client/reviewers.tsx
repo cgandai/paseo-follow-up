@@ -10,7 +10,7 @@ import { Icon, SettingsAction, SettingsCard, useToast } from "@getpaseo/plugin/c
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { reviewerSettingsRpc, reviewerSuggestionsRpc, saveReviewersRpc } from "../shared/contracts";
 import { forgeOf, isGithubRepo } from "../shared/forge";
-import { DEFAULT_LIST, MAX_REVIEWERS, isTeam, reviewerLoginFits, resolveReviewers, mergeAsked, reviewerConfig, reviewerLabel, sameLogin, setReviewerConfig, type ReviewerEntry } from "../shared/reviewers";
+import { DEFAULT_LIST, MAX_REVIEWERS, isTeam, reviewerLoginFits, resolveReviewers, mergeAsked, reviewerConfig, reviewerLabel, sameLogin, setReviewerConfig, pickerStart, type ReviewerEntry } from "../shared/reviewers";
 import { noReviewReposVersion, onNoReviewRepos, setNoReviewRepos, setReviewRules, type ReviewRules } from "../shared/pr-workflow";
 import { Button, Switch, errorText, text, type Theme, SubmitScope } from "./kit";
 import { Disclosure } from "./settings-shell";
@@ -213,8 +213,10 @@ function DefaultRepos({ repos, defaults, theme, compact, first }: { repos: strin
  * The picker in the PR sheet: check who to ask on this PR only; "Remember for <repo>" also saves them as its list.
  * The author is listed but can't be picked.
  */
-export function ReviewerPicker({ repo, author, theme, compact, busy, onCancel, onRequest }: {
+export function ReviewerPicker({ repo, author, theme, compact, busy, onCancel, onRequest, suggested }: {
   repo: string; author: string | null; theme: Theme; compact: boolean; busy: boolean;
+  /** Whom Follow-up suggests when the repository has no saved list (`askedFor`, the page's `reviewerPreset`): checked at the start. */
+  suggested?: readonly ReviewerEntry[];
   onCancel: () => void; onRequest: (reviewers: ReviewerEntry[], remember: boolean) => void;
 }) {
   const c = theme.colors; const t = text(c);
@@ -225,7 +227,7 @@ export function ReviewerPicker({ repo, author, theme, compact, busy, onCancel, o
   const [checked, setChecked] = useState<string[]>([]);
   const [remember, setRemember] = useState(false);
   const [init, setInit] = useState(false);
-  useEffect(() => { if (config && !init) { setOptions(saved); setChecked(saved.filter(r => !isAuthor(r)).map(r => r.login.toLowerCase())); setRemember(!saved.length); setInit(true); } }, [config]);
+  useEffect(() => { if (config && !init) { const start = pickerStart(saved, suggested); setOptions(start); setChecked(start.filter(r => !isAuthor(r)).map(r => r.login.toLowerCase())); setRemember(!saved.length); setInit(true); } }, [config]);
   const isAuthor = (r: ReviewerEntry) => !!author && !isTeam(r.login) && sameLogin(r.login, author);
   const picked = options.filter(r => checked.includes(r.login.toLowerCase()) && !isAuthor(r));
   const toggle = (r: ReviewerEntry) => setChecked(v => v.includes(r.login.toLowerCase()) ? v.filter(x => x !== r.login.toLowerCase()) : [...v, r.login.toLowerCase()]);
