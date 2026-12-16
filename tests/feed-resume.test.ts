@@ -9,7 +9,7 @@ import { workspace } from "./fixtures";
 import { bundleStores, fakeHost, settle } from "./client-stores";
 
 /**
- * Invariant 0000, a-feed-resumes-from-its-revision. The worker has answered "what changed since revision R" since
+ * Invariant 888, a-feed-resumes-from-its-revision. The worker has answered "what changed since revision R" since
  * 1.3.0-beta.4 (server/list-cache.ts), but the client subscribed to the workspaces feed with no revision, and the same
  * input went out again on every resubscribe and on Paseo's replay after a websocket reconnect: each one resent the
  * whole list (readout #8, 2026-12-15: 435 KB phone / 627 KB Mac per reconnect, resync done 3-5 s after the new socket).

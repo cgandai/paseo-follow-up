@@ -726,7 +726,7 @@ older than its list copy, and `useWorkspace` reads again when the list copy chan
 `detailBehind`), never by `updatedAt`. A press on a row that is already gone reads every list whole (`resyncLists` in
 `client/live-copies.ts`) and says so in a toast.
 
-**A feed resumes from its revision** (invariant 0000, `a-feed-resumes-from-its-revision`, `tests/feed-resume.test.ts`).
+**A feed resumes from its revision** (invariant 888, `a-feed-resumes-from-its-revision`, `tests/feed-resume.test.ts`).
 The workspaces feed's input names the revision the live store holds (`since`), kept current on the one input object.
 Follow-up's own resubscribe (`openFeed`) and Paseo's replay after a websocket reconnect both send that object, so the
 worker answers with what changed since instead of the whole list; a worker that restarted (or another host) can't diff

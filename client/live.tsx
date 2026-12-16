@@ -99,7 +99,7 @@ export function createLiveStore(client: PluginClientContext) {
   /** The worker answered this store at least once (a kept list from the last client doesn't count). */
   let heard = false;
   /**
-   * a-feed-resumes-from-its-revision (invariant 0000): the feed's input names the revision this store holds, kept
+   * a-feed-resumes-from-its-revision (invariant 888): the feed's input names the revision this store holds, kept
    * current on the one object. Follow-up's own resubscribe (client/feeds.ts) and Paseo's replay after a websocket
    * reconnect both send this object, so the worker answers with what changed since instead of the whole list
    * (readout #8: a reconnect resent ~0.4-0.6 MB). A worker that restarted, or another host, has no such revision and
