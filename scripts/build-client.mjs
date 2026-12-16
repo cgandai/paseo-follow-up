@@ -67,6 +67,9 @@ export async function buildClientEntry() {
     entryPoints: [`${root}index.client.tsx`], absWorkingDir: root, bundle: true, format: "esm", jsx: "automatic", platform: "neutral",
     target: "es2020", mainFields: ["module", "main"], external: CLIENT_EXTERNALS, write: false, logLevel: "silent", legalComments: "none",
     minifyIdentifiers: true,
+    // The packed client trusts its own worker's list without the shadow parse (shared/list-trust.ts, invariant 898);
+    // tests and directory installs (dev) keep it.
+    define: { FOLLOW_UP_SHADOW_PARSE: "false" },
   });
   const lowered = await babel.transformAsync(bundled.outputFiles[0].text, {
     babelrc: false, configFile: false, sourceType: "module", compact: false, comments: false,
