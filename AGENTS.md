@@ -203,7 +203,10 @@ up-to-date image is always to hand. It stays out of the npm package; the README'
   `scripts/shots/index.mjs`), never a line in `scripts/screenshots.mjs`: the script loads every scene file by name, so
   two PRs that add scenes touch different files. The scene lists its shared setup as `traits` (read with `wants()`),
   adds its own workspaces with `states()`, and takes the script's helpers from `kit`. `tests/screenshot-scenes.test.ts`
-  checks the names, the traits and that every helper a scene uses is in `kit`.
+  checks the names, the traits and that every helper a scene uses is in `kit`. A scene that needs a newer Paseo than
+  harness-slot's default 0.15.4 says so with `paseo: 16` in its export (e.g. it opens Paseo's sidebar view), so the
+  preflight refuses an older CLI instead of its shots timing out; a phone shot narrows the page itself (`capture`
+  fails a phone shot drawn at desktop width).
 - `npm run shots:gallery` (`scripts/gallery-shots.sh`, through the harness slot) re-shoots the whole gallery;
   `-- --shot '^gallery-(home|pill)-'` re-shoots some surfaces. Details in [docs/testing.md](docs/testing.md#screenshots).
 
