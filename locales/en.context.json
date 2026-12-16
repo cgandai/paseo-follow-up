@@ -989,9 +989,153 @@
       "text": "Couldn't read Follow-up: {{error}}",
       "context": "Error line in the pill's popover when Follow-up's data couldn't be read. {{error}} is the error's text."
     },
+    "app.dictation.dictate": {
+      "text": "Dictate",
+      "context": "Screen-reader label and tooltip on the mic button in a text box: starts dictating into that box."
+    },
+    "app.dictation.dictateKey": {
+      "text": "Dictate (V)",
+      "context": "The mic button's label where the V key also starts dictating (Catch up)."
+    },
+    "app.dictation.done": {
+      "text": "Done",
+      "context": "Button in the dictation bar under a box: stops recording and puts the transcribed words in the box."
+    },
+    "app.dictation.doneLabel": {
+      "text": "Done: stop and put the text in",
+      "context": "Screen-reader label on the mic button and on Done while recording."
+    },
+    "app.dictation.doneLabelKey": {
+      "text": "Done: stop and put the text in (V)",
+      "context": "Screen-reader label on the mic button while recording, where V also stops it (Catch up)."
+    },
+    "app.dictation.transcribingWhatYouSaid": {
+      "text": "Transcribing what you said",
+      "context": "Screen-reader label on the mic button while the recording is being turned into text."
+    },
+    "app.dictation.elsewhere": {
+      "text": "Dictating in another box",
+      "context": "Label on a mic button that can't start because another box is recording; one recording at a time."
+    },
+    "app.dictation.transcribing": {
+      "text": "Transcribing",
+      "context": "Screen-reader label on the spinner in the dictation bar while the words are being transcribed."
+    },
+    "app.dictation.cancel": {
+      "text": "Cancel dictation (Esc)",
+      "context": "Tooltip on × in the dictation bar while recording: drops the recording. Esc does the same."
+    },
+    "app.dictation.retry": {
+      "text": "Retry",
+      "context": "Button in the dictation bar after transcribing failed: transcribes the saved recording again."
+    },
+    "app.dictation.retryLabel": {
+      "text": "Retry transcribing your saved recording",
+      "context": "Screen-reader label on Retry in the dictation bar."
+    },
+    "app.dictation.download": {
+      "text": "Download",
+      "context": "Button in the dictation bar after transcribing failed: saves the recording as a .wav file."
+    },
+    "app.dictation.downloadLabel": {
+      "text": "Download the recording (.wav)",
+      "context": "Screen-reader label and tooltip on Download in the dictation bar."
+    },
+    "app.dictation.close": {
+      "text": "Close",
+      "context": "Tooltip on × that closes the dictation bar."
+    },
+    "app.dictation.closeFailed": {
+      "text": "Close (the recording stays in Settings → Dictation)",
+      "context": "Tooltip on × that closes the dictation bar after a failure: the recording is kept in the dictation plugin's Settings."
+    },
+    "app.dictation.startingMic": {
+      "text": "Starting the mic…",
+      "context": "Dictation bar while the microphone is opening."
+    },
+    "app.dictation.listening": {
+      "text": "Listening…",
+      "context": "Dictation bar while recording, before any words are transcribed."
+    },
+    "app.dictation.stillTranscribing": {
+      "text": "Still transcribing, your recording is saved",
+      "context": "Dictation bar after Done while the words are still being transcribed; the audio is already saved."
+    },
+    "app.dictation.stillTranscribingParts": {
+      "text": "Still transcribing, your recording is saved · {{parts}} parts left",
+      "context": "Same as above with how many parts of the recording are left. {{parts}} is 2 or more."
+    },
+    "app.dictation.saving": {
+      "text": "Saving your recording…",
+      "context": "Dictation bar after Done while the last audio is still being saved."
+    },
+    "app.dictation.failed": {
+      "text": "Couldn't transcribe. Your recording is saved.",
+      "context": "Dictation bar when transcribing failed; Retry and Download follow."
+    },
+    "app.dictation.didntStart": {
+      "text": "Dictation didn't start.",
+      "context": "Dictation bar when recording couldn't begin and no reason is known."
+    },
+    "app.dictation.engineFailed": {
+      "text": "The engine couldn't transcribe it.",
+      "context": "Dictation bar's reason when the dictation plugin's engine failed without saying why."
+    },
+    "app.dictation.errorSaved": {
+      "text": "{{error}} Your recording is saved.",
+      "context": "Dictation bar when finishing failed. {{error}} is the error's text."
+    },
+    "app.dictation.orphaned": {
+      "text": "Your dictation finished after its box closed. It's saved in Settings → Dictation.",
+      "context": "Toast when dictated words arrive after the box they were for closed."
+    },
     "common.retry": {
       "text": "Retry",
       "context": "Button. Reads or sends again what just failed (a pull request that couldn't be read, its description)."
+    },
+    "compass.endpoint.title": {
+      "text": "MCP endpoint",
+      "context": "Fold title in Settings → Sources → Connections for one MCP server address Follow-up reads its sources from first. Keep MCP as is."
+    },
+    "compass.endpoint.off": {
+      "text": "Not set. Sources are read through your MCP servers as usual.",
+      "context": "Line under the MCP endpoint fold when no endpoint is set."
+    },
+    "compass.endpoint.readsThrough_one": {
+      "text": "Reads go through the endpoint · {{count}} read since Follow-up started",
+      "context": "Line when the MCP endpoint served the sources; count is how many reads went through it."
+    },
+    "compass.endpoint.readsThrough_other": {
+      "text": "Reads go through the endpoint · {{count}} reads since Follow-up started",
+      "context": "Plural of the line when the MCP endpoint served the sources."
+    },
+    "compass.endpoint.url": {
+      "text": "Endpoint URL",
+      "context": "Label of the field for the MCP endpoint's address, like http://127.0.0.1:8080/mcp."
+    },
+    "compass.endpoint.keyFile": {
+      "text": "Key file",
+      "context": "Label of the field for the path of a file that holds the endpoint's key. The key itself is never typed here."
+    },
+    "compass.endpoint.keyFileHint": {
+      "text": "A file only you can read (chmod 600) holding the key. Follow-up reads it when it connects and never stores or shows the key.",
+      "context": "Hint under the Key file field."
+    },
+    "compass.endpoint.header": {
+      "text": "Key header",
+      "context": "Label of the field for the HTTP header the key is sent in, like Authorization or X-API-Key."
+    },
+    "compass.endpoint.headerHint": {
+      "text": "Authorization sends Bearer and the key; any other header sends the key as it is.",
+      "context": "Hint under the Key header field."
+    },
+    "compass.endpoint.save": {
+      "text": "Save and check",
+      "context": "Button that saves the MCP endpoint and asks it for its tools at once."
+    },
+    "compass.endpoint.stop": {
+      "text": "Stop using it",
+      "context": "Button that removes the MCP endpoint setting; sources are then read the usual way."
     },
     "dispatch.actions.readingThePlan": {
       "text": "Reading the plan",
@@ -1544,6 +1688,10 @@
     "settings.agents.claudeCodeInBypassAndCodexIn": {
       "text": "Claude Code in Bypass and Codex in Full access still stop on some tool prompts. Follow-up approves those while the agent is in that mode, and logs each one. Agents in any other mode still ask, and questions and plan approvals still come to you.",
       "context": "Settings → Agents. Hint under the automatic-prompt-approval switch explaining eligible modes, logging, and prompts that still reach the developer."
+    },
+    "settings.reviewers.loadingReviewers": {
+      "text": "Loading reviewers",
+      "context": "Settings → Pull requests → Reviewer lists. Screen-reader label on the placeholder card while the reviewer lists load; the lists replace it."
     },
     "settings.reviewers.reviewerLists": {
       "text": "Reviewer lists",
@@ -2143,7 +2291,7 @@
     },
     "settings.stats.loadingPRStatisticsSettings": {
       "text": "Loading PR statistics settings",
-      "context": "Settings → Pull requests → PR statistics. Screen-reader label on the spinner while PR-statistics preferences load."
+      "context": "Settings → Pull requests → PR statistics. Screen-reader label on the placeholder card while PR-statistics preferences load; the real settings replace it."
     },
     "settings.stats.couldnTLoadPRStatistics": {
       "text": "Couldn't load PR statistics",
@@ -2470,8 +2618,8 @@
       "context": "Settings → Pull requests → PR statistics. Primary button label in the consent sheet; pressing enables this repository's PR-statistics reads."
     },
     "settings.stats.countingPRsChangedInTheLast90": {
-      "text": "Counting PRs changed in the last 90 days…",
-      "context": "Settings → Pull requests → PR statistics. Loading sentence in the consent sheet while estimating the initial number of PRs to read."
+      "text": "Counting PRs changed in the last 90 days",
+      "context": "Settings → Pull requests → PR statistics. Screen-reader label on the placeholder lines in the consent sheet while the number of PRs to read is estimated; the estimate replaces them."
     },
     "settings.stats.stillCountingYouCanTurnStatsOn": {
       "text": "Still counting. You can turn stats on now; they show their progress here.",

@@ -520,7 +520,8 @@ export const setPrSectionsRpc = defineRpc({ name: "follow.set-pr-sections", inpu
 /** Pick reviewers… (invariant 371): add_reviewers asks these logins (or org/team) instead of the saved list. */
 const batchReviewers = z.array(reviewerLoginSchema).min(1).max(MAX_REVIEWERS).optional();
 export const prBatchPlanRpc = defineRpc({ name: "follow.pr-batch-plan", input: z.object({ action: batchKindSchema, keys: z.array(prKeyInput).min(1).max(BATCH_KEYS_MAX), reviewers: batchReviewers }), output: z.object({ action: batchKindSchema, runs: z.array(z.object({ key: z.string(), head: z.string(), reviewers: z.array(z.string()).optional() })), refused: z.array(refusalSchema), first: z.array(z.string()) }) });
-export const prBatchRpc = defineRpc({ name: "follow.pr-batch", input: z.object({ action: batchKindSchema, keys: z.array(prKeyInput).min(1).max(BATCH_KEYS_MAX), reviewers: batchReviewers }), output: z.object({ results: z.array(z.object({ key: z.string(), state: z.string(), result: z.string(), reviewers: z.array(z.string()).optional() })), refused: z.array(refusalSchema) }) });
+/** ack: reply once queued; the rows and the Undo then follow follow.pr-inbox's outcomes for `batch` (a-page-batch-replies-once-queued). */
+export const prBatchRpc = defineRpc({ name: "follow.pr-batch", input: z.object({ action: batchKindSchema, keys: z.array(prKeyInput).min(1).max(BATCH_KEYS_MAX), reviewers: batchReviewers, ack: z.boolean().optional() }), output: z.object({ results: z.array(z.object({ key: z.string(), state: z.string(), result: z.string(), reviewers: z.array(z.string()).optional() })), refused: z.array(refusalSchema), batch: z.string().optional(), boot: z.string().optional() }) });
 
 // PR statistics (docs/pr-stats.md): the model the page and pr_stats read, Settings → PR statistics, and its writes.
 export const prStatsRpc = defineRpc({ name: "follow.pr-stats", input: prStatsInputSchema, output: prStatsOutputSchema });
@@ -755,3 +756,30 @@ export const workspaceImportRpc = defineRpc({ name: "follow.workspace-import", i
   output: z.object({ tasks: z.number(), prs: z.number(), links: z.number(), tracked: z.boolean() }) });
 export const workspaceMovedRpc = defineRpc({ name: "follow.workspace-moved", input: z.strictObject({ workspaceId: idSchema, host: z.string().trim().min(1).max(120) }),
   output: z.object({ tasks: z.number() }) });
+
+/**
+ * Dictation in Follow-up's boxes through the paseo-dictation plugin's local engine (invariant 482, server/dictation-engine.ts).
+ * `follow.dictation-check` says whether the engine answers (the kit's ok / absent / unknown): only "ok" shows a mic.
+ * `follow.dictation` relays one socket op. The developer's only: dictating needs their microphone, and the dictation
+ * plugin's own agent tools already cover Retry, Download and Delete of a saved recording.
+ */
+const dictationId = z.string().regex(/^[A-Za-z0-9_-]{6,64}$/);
+export const dictationCheckRpc = defineRpc({ name: "follow.dictation-check", input: z.object({}),
+  output: z.object({ state: z.enum(["ok", "absent", "unknown"]), version: z.number().nullable() }) });
+const dictationRecordingSchema = z.object({ id: z.string(), state: z.enum(["recording", "transcribing", "done", "failed", "cancelled"]), text: z.string(), pending: z.number(), error: z.string().optional() });
+export const dictationRpc = defineRpc({ name: "follow.dictation",
+  input: z.discriminatedUnion("op", [
+    z.object({ op: z.literal("start"), id: dictationId }),
+    z.object({ op: z.literal("chunk"), id: dictationId, seq: z.number().int().min(0).max(9999), pcm: z.string().max(2_000_000) }),
+    z.object({ op: z.literal("finish"), id: dictationId, total: z.number().int().min(0).max(10000) }),
+    z.object({ op: z.enum(["cancel", "retry", "inserted", "get", "wav"]), id: dictationId }),
+    z.object({ op: z.literal("warm") }),
+  ]),
+  output: z.object({
+    recording: dictationRecordingSchema.nullable().optional(),
+    seq: z.number().optional(),
+    /** `wav`: the whole recording as a base64 .wav, and a file name for it. */
+    wav: z.string().optional(), name: z.string().optional(),
+    /** `warm`: why the model couldn't load, or null. */
+    problem: z.string().nullable().optional(),
+  }) });
