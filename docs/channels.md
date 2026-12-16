@@ -58,8 +58,31 @@ bot, or opens `https://t.me/<bot>?start=<code>`, and whoever sends it in a priva
 same handler as each button: `connect` (it takes the secret's path, and the agent never reads the file), `pair`,
 `unpair` and `disconnect`.
 
+### Voice notes
+
+A voice note becomes text through the same engine as Follow-up's dictation boxes: the paseo-dictation plugin's engine
+socket (`server/dictation-engine.ts`, invariant 482). The developer's model, cloud key and saved vocabulary apply,
+and a part the cloud returns empty falls back to the local model there (`server/telegram-voice.ts`,
+`transcribeVoice`, `engineTranscriber`; the recording's source is `follow-up-telegram`).
+
+- **Decoding.** Telegram sends OGG/Opus, and the engine takes 16 kHz PCM16 parts. Follow-up demuxes the Ogg itself
+  (`server/ogg-demux.ts`: streaming, CRC-checked, first logical stream only, OpusHead read first) and decodes with
+  `opus-decoder` (libopus in WASM, MIT), straight to 16 kHz. It's Follow-up's one runtime dependency
+  (THIRD_PARTY_NOTICES.md). `ogg-opus-decoder` was turned down because its Ogg parser, `codec-parser`, is LGPL.
+- **Streamed.** The note downloads (`getFile`, then the file's path) and decodes packet by packet as bytes arrive.
+  Samples go into the dictation kit's `ChunkCutter` half a second at a time and leave as 6-10 s parts cut at pauses.
+  A note of any length holds about one part in memory, never its whole PCM or its whole file (a 20-minute note
+  stays under 25 MB in tests/telegram-voice.test.ts). Telegram serves files up to 20 MB (`VOICE_MAX_BYTES`), about
+  80 minutes of voice.
+- **Resident only while used.** The `opus-decoder` module is imported on the first voice note. One decoder
+  (`DecoderPool`) serves note after note, one at a time and reset between notes, and is freed after
+  `DECODER_IDLE_MS` (60 s) with nothing to decode, so no WASM memory sits between notes.
+- **Unreadable notes.** A file that isn't OGG/Opus, is damaged, or holds no audio raises `UnreadableVoice`
+  ("Couldn't read that voice note"). Its engine recording is cancelled. It's an answer, not a retry: the developer
+  is told, and the update leaves the journal.
+
 ### Tests
 
 `tests/support/fake-telegram.ts` is a local fake of the Bot API on 127.0.0.1. It serves `getMe`, a real long-polling
-`getUpdates` that answers early when a test pushes an update, and `sendMessage`. It can also fail calls on purpose.
+`getUpdates` that answers early when a test pushes an update, and `sendMessage`. It can also fail calls on purpose and serve files (`addFile`) for `getFile` and the download. `tests/support/ogg.ts` builds real OGG/Opus notes of any length without an encoder (each packet a 20 ms frame of silence). `tests/support/fake-dictation.ts` is a fake engine that counts the parts it gets.
 Tests and CI never call the real API. Every name and number in them is invented.
