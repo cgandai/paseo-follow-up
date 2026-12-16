@@ -2,3 +2,5 @@ export interface Scene { file: string; names: string[]; review: boolean; traits:
 export const DIR: string;
 export function loadScenes(dir?: string): Promise<Scene[]>;
 export function traitsFor(scene: Scene, name: string): string[];
+export const NARROWS_SEED: string[];
+export function seedConflict(only: string[], traitsOf: (name: string) => string[]): string | null;

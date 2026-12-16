@@ -20,6 +20,13 @@ export default {
  * nothing connected. The fake mcpproxy's servers are renamed to product names so known products show their marks; a
  * fifth server (warehouse) has no recipe and shows a generic icon. Every string and number is invented.
  */
+/**
+ * Today's headline as the page draws it: the stored headline, then what still waits on the developer now ("· 2 need
+ * you", `withNeeds` in shared/daily-message.ts, #884, invariant 904), which the seeded workspaces add.
+ * tests/scene-fixtures.test.ts checks it against `withNeeds` itself.
+ */
+export const drawnHeadline = line => new RegExp(`^${line.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?: · \\d+ needs? you)?$`);
+
 async function briefDesignShots({ shoot, call, home }) {
   const { DESKTOP, PHONE, openHome, scrollsSideways, until } = kit;
   const visible = l => l.filter({ visible: true }).first();
@@ -94,16 +101,16 @@ async function briefDesignShots({ shoot, call, home }) {
   const open = (m, extra, size = null) => async page => {
     const vp = size ?? { ...DESKTOP };
     if (vp.width >= 1900) {
-      // The full-width Assistant page (`view=overseer`): Open full, then the day's card in its chat.
+      // The full-width Assistant page: Open full opens the Assistant's real chat with today's message in the panel
+      // beside it (client/assistant-side.tsx, since bbd8b7aea). There is no chat card to open any more.
       await openHome(page); await page.setViewportSize(vp);
       await visible(page.getByRole("button", { name: "Open full" })).click();
-      const card = visible(page.getByRole("link", { name: /Open today's message$/ }));
-      await card.waitFor({ timeout: 60_000 }); await card.click();
     } else if (vp.width >= 1200) {
       if (await sidebarOn(page)) { await openHome(page); await page.getByTestId("plugin-sidebar-view").getByRole("button", { name: /^Assistant\. / }).first().click(); }
       else { await openHome(page); await visible(page.getByRole("button", { name: /^Assistant\. / })).click(); }
     } else { await openHome(page); await page.setViewportSize(vp); await visible(page.getByRole("button", { name: /^Assistant\. / })).click(); }
-    await visible(page.getByText(m.headline, { exact: true })).waitFor({ timeout: 60_000 });
+    // The headline as drawn (drawnHeadline): matching the stored one exactly timed out once workspaces needed you.
+    await visible(page.getByText(drawnHeadline(m.headline))).waitFor({ timeout: 60_000 });
     await visible(page.getByTestId("follow-up-source-row")).waitFor({ timeout: 60_000 });
     await page.waitForTimeout(900);
     await extra?.(page);

@@ -48,7 +48,7 @@ import { openHome as openHomeAt, homeRow, openHomeRow, homeUrl, openCatchUp } fr
 import { seedOrder, seedClock } from "./seed-order.mjs";
 import { launchBrowser } from "./harness-browser.mjs";
 import { isNodesRead, isPageSearch, nodesReply, rememberSearch } from "./split-search-stub.mjs";
-import { loadScenes, traitsFor } from "./shots/index.mjs";
+import { loadScenes, seedConflict, traitsFor } from "./shots/index.mjs";
 
 const exec = promisify(execFile);
 const argv = process.argv.slice(2);
@@ -166,6 +166,7 @@ const sendAgentNote = (client, agentId, helper, body, messageId) => PASEO_MARKS
   : client.sendMessage(agentId, `<paseo-system kind="agent-message" source-agent-id="${helper.agentId}" source-agent-title="${helper.title}">\n${body}\n</paseo-system>`, { messageId });
 if (only.includes("sidebar") && only.some(n => n !== "sidebar")) fail("shoot --only sidebar on its own, with HARNESS_PASEO=0.16");
 if (only.includes("feeds") && only.length > 1) fail("run --only feeds on its own (npm run test:feeds)");
+{ const conflict = seedConflict(only, n => INLINE_TRAITS[n] ?? traitsOfScene(n)); if (conflict) fail(conflict); }
 // Every selection keeps its strongest lower bound; a new Paseo minor must not fail by its number alone.
 const needs016 = [
   "sidebar", "own-sort", "sidebar-setup", "restart", "notes-after-update", "cards", "instant-remove",

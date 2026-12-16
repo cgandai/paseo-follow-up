@@ -17,6 +17,24 @@ import { fileURLToPath } from "node:url";
 
 export const DIR = fileURLToPath(new URL(".", import.meta.url));
 
+/**
+ * Traits that empty the shared seed down to their own few workspaces (`wants(trait)` in scripts/screenshots.mjs runs
+ * `specs.splice(0, specs.length, ...)`). In a run with other names they drop those names' workspaces too, and the
+ * other scenes then fail on missing rows (2026-12-16: brief-design's trait left prs-gitlab with no GitLab merge
+ * requests and restart with an empty Home). tests/scene-fixtures.test.ts keeps this list in step with the script.
+ */
+export const NARROWS_SEED = ["seed-audit-billing-email"];
+
+/**
+ * Why a run of `only` can't share one seed, or null. `traitsOf(name)` gives a name's traits (a scene file's or the
+ * script's inline ones). A name with a seed-narrowing trait runs on its own.
+ */
+export function seedConflict(only, traitsOf) {
+  if (only.length < 2) return null;
+  const narrow = only.filter(n => traitsOf(n).some(t => NARROWS_SEED.includes(t)));
+  return narrow.length ? `${narrow[0]} narrows the shared seed to its own workspaces; run it on its own, not with ${only.filter(n => n !== narrow[0]).join(", ")}` : null;
+}
+
 /** The traits a scene asks for when it runs under `name`. */
 export const traitsFor = (scene, name) => Array.isArray(scene.traits) ? scene.traits : scene.traits?.[name] ?? [];
 
