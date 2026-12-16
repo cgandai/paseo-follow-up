@@ -530,6 +530,7 @@
       "claudeCodeInBypassAndCodexIn": "Claude Code in Bypass and Codex in Full access still stop on some tool prompts. Follow-up approves those while the agent is in that mode, and logs each one. Agents in any other mode still ask, and questions and plan approvals still come to you."
     },
     "reviewers": {
+      "loadingReviewers": "Loading reviewers",
       "reviewerLists": "Reviewer lists",
       "whoAddReviewersAsksOnAPR": "Who Add reviewers asks on a PR: a list per repository, or the default for every repository without one. A login is a GitHub user (octocat) or a team (org/team). Teammates each keep their own lists."
     },
@@ -781,7 +782,7 @@
       "deployRobotRelease": "deploy-robot, release-*",
       "turnOnPRStatsFor": "Turn on PR stats for {{repo}}?",
       "turnOn": "Turn on",
-      "countingPRsChangedInTheLast90": "Counting PRs changed in the last 90 days…",
+      "countingPRsChangedInTheLast90": "Counting PRs changed in the last 90 days",
       "stillCountingYouCanTurnStatsOn": "Still counting. You can turn stats on now; they show their progress here.",
       "about": "About ",
       "pRs": "{{prTotal}} PRs",
