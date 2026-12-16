@@ -1,4 +1,4 @@
-import { readdir, stat, unlink } from "node:fs/promises";
+import { readFile, readdir, stat, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { availableTools, attachableTools, PREFIX, type SessionFlags } from "./native-tools";
 import { actionTools } from "./mcp.mjs";
@@ -92,5 +92,15 @@ export async function sweepSessionFiles(hookState: string, listed: ReadonlySet<s
     if (!info || now - info.mtimeMs < SESSION_FILE_TTL_MS) continue;
     if (await unlink(path).then(() => true, () => false)) removed.push(name);
   }
+  // Setup's "Seen on N agents so far" counts native records (server/onboarding.ts nativeAgentCount): the agents swept
+  // here still count, so the sweep never lowers it.
+  const native = removed.filter(n => n.startsWith("native-")).length;
+  if (native) await writeFile(join(hookState, SWEPT_NATIVE), JSON.stringify({ count: await sweptNativeCount(hookState) + native }), { mode: 0o600 }).catch(() => undefined);
   return removed;
+}
+/** How many native records the sweep removed so far (`hook-state/swept-native.json`); a name SESSION_FILE never matches. */
+export const SWEPT_NATIVE = "swept-native.json";
+export async function sweptNativeCount(hookState: string): Promise<number> {
+  const raw = await readFile(join(hookState, SWEPT_NATIVE), "utf8").then(t => JSON.parse(t) as { count?: unknown }, () => null);
+  return typeof raw?.count === "number" && Number.isFinite(raw.count) && raw.count > 0 ? Math.floor(raw.count) : 0;
 }

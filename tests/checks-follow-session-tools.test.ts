@@ -110,8 +110,31 @@ test("a session's tool record goes when its agent does: native-<agent>.json and 
     // "live" is listed; "gone" isn't (archived or deleted); "fresh" isn't listed yet but its file is new (a first session).
     const removed = await sweepSessionFiles(dir, new Set(["live"]), now);
     assert.deepEqual(removed.sort(), ["native-gone.json", "tools-gone.json"]);
-    assert.deepEqual((await readdir(dir)).sort(), ["native-live.json", "sync-gone.json", "task-nudges-w1.json", "tools-fresh.json", "tools-live.json"]);
+    assert.deepEqual((await readdir(dir)).sort(), ["native-live.json", "swept-native.json", "sync-gone.json", "task-nudges-w1.json", "tools-fresh.json", "tools-live.json"]);
     // Unknown is not off (invariant 7): no list, nothing removed.
     assert.deepEqual(await sweepSessionFiles(dir, null, now + 10 * SESSION_FILE_TTL_MS), []);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test("the sweep never lowers 'Seen on N agents so far': a swept agent still counts, and the OK row stays", async () => {
+  const { mkdtemp, mkdir, writeFile, utimes, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { sweepSessionFiles, SESSION_FILE_TTL_MS } = await import("../server/session-tools");
+  const { nativeAgentCount } = await import("../server/onboarding");
+  const { toolsCheck } = await import("../shared/onboarding");
+  const dir = await mkdtemp(join(tmpdir(), "fu-native-count-"));
+  try {
+    const hook = join(dir, "hook-state"); await mkdir(hook);
+    const old = (Date.now() - SESSION_FILE_TTL_MS - 60_000) / 1000;
+    for (const id of ["a", "b", "c"]) { await writeFile(join(hook, `native-${id}.json`), "{}"); await utimes(join(hook, `native-${id}.json`), old, old); }
+    assert.equal(await nativeAgentCount(dir), 3);
+    await sweepSessionFiles(hook, new Set(["c"]));
+    assert.equal(await nativeAgentCount(dir), 3, "two swept, still three seen");
+    await sweepSessionFiles(hook, new Set());
+    assert.equal(await nativeAgentCount(dir), 3, "every file swept, still three seen");
+    const row = toolsCheck({ config: null, nativeAgents: await nativeAgentCount(dir), hookError: null }).find(r => r.id === "tools");
+    assert.equal(row?.state, "ok");
+    assert.match(row?.detail ?? "", /Seen on 3 agents so far/);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });

@@ -4,7 +4,7 @@
    (`index.server.ts`) records what each role can call in that session, after Paseo's tool policy
    (`hook-state/tools-<agent>.json`, `server/session-tools.ts`); `turnEndDecision` (`shared/turn-checks.mjs`) says a
    part only when the session has the tool it names (`PART_TOOLS`), for the worker's turn-end event and the Stop hook
-   alike. A gone agent's records (`tools-<agent>.json`, `native-<agent>.json`) are swept at worker start once a day old (`sweepSessionFiles`). A root contributor's session gets `needs_you` attached while the inbox is on, so being made main needs no new
+   alike. A gone agent's records (`tools-<agent>.json`, `native-<agent>.json`) are swept at worker start once a day old (`sweepSessionFiles`); setup's "Seen on N agents so far" adds the swept count it keeps (`swept-native.json`), so the sweep never lowers it or drops that row. A root contributor's session gets `needs_you` attached while the inbox is on, so being made main needs no new
    session; when a role change lists tools the session still lacks, its notice says which and that they arrive with
    the next session. 2026-12-16 (#854): a contributor made main mid-session was asked by the turn-end check to call
    `follow_needs_you`, which its session didn't have; the agent stopped and the inbox showed "It didn't say what it
