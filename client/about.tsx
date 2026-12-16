@@ -2,7 +2,7 @@ import { useText } from "./i18n";
 import { useEffect, useRef, useState } from "react";
 import { Animated, Easing, Platform, View } from "react-native";
 import { Text } from "./text";
-import { useRpc } from "@getpaseo/plugin/client";
+import { useRoutedRpc as useRpc } from "./fleet";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { workspaceAboutRpc } from "../shared/contracts";
 import { pendingPollMs, shortFooter, summaryDisplay, summaryLine, type AboutView } from "../shared/about";

@@ -6,7 +6,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { PagedRows } from "./paged-list";
 import { Platform, View } from "react-native";
 import { Pressable, Text } from "./text";
-import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
 import { dispatchActionsRpc, dispatchRpc, linearQueueRpc, sweepQueueRpc } from "../shared/contracts";
 import { changeChip, openedLine, queueRowMeta, sinceBlock, type SinceChange, type SinceLine } from "../shared/brief-since";
@@ -71,7 +70,7 @@ function useQueueView(input: { open?: boolean; filter?: Filter }) {
 
 /** New's configured actions (Settings → New), read once per mount: the brief's lines show the first two. */
 function useActions() {
-  const read = useRpc(dispatchActionsRpc);
+  const read = useRoutedRpc(dispatchActionsRpc);
   // Dispatch off (invariant 242): no actions on a line, and nothing read for them.
   const on = useFeatureOn("dispatch");
   const [actions, setActions] = useState<DispatchAction[]>([]);
@@ -83,7 +82,7 @@ const ICON_TONE = (l: SinceLine, c: Colors) => l.warn ? c.statusWarning : c.fore
 
 /** A Since line's actions (Q9): New's first two, bordered (Catch up stays the one filled button), and ⋯ for New itself. */
 function LineActions({ source, actions, c, compact, onStarted }: { source: string; actions: DispatchAction[]; c: Colors; compact: boolean; onStarted: () => void }) {
-  const send = useRpc(dispatchRpc);
+  const send = useRoutedRpc(dispatchRpc);
   const toast = useToast();
   const [busy, setBusy] = useState<string | null>(null);
   const start = async (a: DispatchAction) => {

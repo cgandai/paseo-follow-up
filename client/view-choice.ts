@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { useRpc } from "@getpaseo/plugin/client";
+import { useRoutedRpc as useRpc } from "./fleet";
 import { useToast } from "@getpaseo/plugin/client/ui";
 import { displayRpc, writeDisplay, type DisplayClient } from "../shared/display";
 import { mergeViewChoices, shownChoice, viewChoice, type ViewChoiceKey } from "../shared/view-choices";
