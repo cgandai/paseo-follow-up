@@ -16,7 +16,8 @@
 import { useEffect, useMemo, useState, useSyncExternalStore, type ComponentType } from "react";
 import { View } from "react-native";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRpc, type PluginClientContext, type PluginComposerPillPopoverProps } from "@getpaseo/plugin/client";
+import type { PluginClientContext, PluginComposerPillPopoverProps } from "@getpaseo/plugin/client";
+import { useRoutedRpc as useRpc } from "./fleet";
 import { ComposerPill, Icon } from "@getpaseo/plugin/client/ui";
 import { agentTreeRpc } from "../shared/contracts";
 import { age, agentsPillOfferShown, capRows, countStates, firstSentence, leadState, MAX_INDENT, ROWS_ABOVE_MOVES, PILL_MARK, pillLabel, pillSegments, pillTitle, stateOf, treeAgentOf, treeHeading, treeRows, withAsk, type TreeRow, type TreeState } from "../shared/agent-tree";
