@@ -520,8 +520,6 @@ export default texts(() => ({
         "Status word in the pill's tooltip right after the developer pressed Done on an ask (with Undo beside it)."],
       inWorkspace: ["In this workspace · {{todos}}",
         "Section header in the pill's popover over the workspace's own to-dos. {{todos}} is a count like \"3 to-dos\"."],
-      also: ["Also: {{items}}",
-        "Line under a question in the pill's popover listing the workspace's other to-dos. {{items}} is their titles joined by \" · \"."],
       doneUndo: ["Done. The agent hears it in a few seconds.",
         "Status in the pill's popover during the few seconds after Done, while Undo can still take it back."],
       readUndo: ["Marked read. It leaves the list in a few seconds.",
