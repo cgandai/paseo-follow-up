@@ -6964,6 +6964,8 @@ function prsSearchReply(variables = {}) {
     node({ n: 2222, title: "Check roles in the admin routes", hours: 3, base: "kai/roles-2", head: "kai/roles-3", asked: [dana], checks: [check("test", "RUNNING"), check("lint")], add: 96, del: 40, files: 7 }),
     // No reviewers.
     node({ repo: "example/web", n: 330, title: "Empty state for the invoices list", hours: 9, add: 64, del: 5, files: 3 }),
+    // repo-search (invariant 866): one PR asked of kai-dev in each of 14 more invented repositories, 16 in the menu.
+    ...(only.includes("repo-search") ? REPO_SEARCH_REPOS.map((repo, k) => node({ repo, n: 2400 + k, title: REPO_SEARCH_TITLES[k], hours: 1 + k / 3, head: `kai/tidy-${k}`, asked: [kai] })) : []),
     // rerun-checks only (invariant 834): #2301, tracked, its required lint and optional docs-preview failing.
     ...(only.includes("rerun-checks") ? [node({ n: 2301, title: "Add CSV exports to the invoices page", hours: 1.5, head: "kai/invoice-csv", asked: [dana], checks: [check("test"), check("lint", "FAILURE"), check("docs-preview", "FAILURE")], add: 182, del: 14, files: 6 })] : []),
     // prs-reviewers only: two more with nobody asked, one on a repository with no one to suggest.
@@ -7489,6 +7491,9 @@ function prHoverPulls() {
   const green = ["test", "lint"].map(name => ({ __typename: "CheckRun", name, status: "COMPLETED", conclusion: "SUCCESS" }));
   return { 2210: { repo: "example/app", title: "Retry failed webhook deliveries with backoff", state: "OPEN", author: "dana-l", reviewers: ["ravi-k"], checks: green } };
 }
+/** repo-search: one open PR in each of 14 more invented repositories, so the page's repository menu lists 16. */
+const REPO_SEARCH_TITLES = ["Tidy the landing page header", "Fix a broken docs link", "Pin the base image", "Larger tap targets on settings", "Footer copy update", "Faster lint in CI", "Round totals on invoices", "Debounce the search box", "Cache the portal menu", "Shorter help text", "Weekly report totals", "Ledger export dates", "Seed data for the lab", "Paginate the list endpoint"];
+const REPO_SEARCH_REPOS = ["acme/web", "acme/docs", "acme/infra", "acme/mobile", "contoso/site", "contoso/tools", "fabrikam/billing", "fabrikam/search", "globex/portal", "globex/cli", "initech/reports", "initech/ledger", "umbrella/lab", "example/api"];
 /** rerun-checks: #2301 as the fake gh reads it: required lint fails, optional docs-preview fails, test passes. */
 function rerunChecksPulls() {
   const run = (name, conclusion) => ({ __typename: "CheckRun", name, status: "COMPLETED", conclusion });
