@@ -1,4 +1,4 @@
-// Invariant TBD (`a-gesture-window-times-with-a-monotonic-clock`). 2026-12-16: the Pull requests page's row buttons and
+// Invariant 883 (`a-gesture-window-times-with-a-monotonic-clock`). 2026-12-16: the Pull requests page's row buttons and
 // checkboxes did nothing in the harness, which freezes Date.now (Playwright's setFixedTime). Invariant 489's guard timed
 // "moved within 500 ms" with Date.now, so a row that moved once stayed "just moved" for good and every press was
 // refused. Its pointerdown check never ran either: react-native-web dropped the `onPointerDownCapture` prop.
