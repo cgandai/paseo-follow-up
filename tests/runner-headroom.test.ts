@@ -1,0 +1,100 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import { alertBody, LIMIT_MIN, queuedTooLong } from "../scripts/runner-headroom.mjs";
+
+// follow-up-leaves-runner-headroom (2026-12-16): Follow-up's CI shares the account's 20 concurrent jobs with every other
+// repository of its owner. At 17:33Z it held 15 runners with 36 runs queued, and another repository's fix waited about an
+// hour. Every job that holds a runner for minutes takes a slot from a fixed set (job-level concurrency, `queue: max`),
+// so Follow-up never runs more than CAP jobs at once, and a scheduled watch reports any other repository's wait.
+const ACCOUNT_LIMIT = 20;
+const CAP = ACCOUNT_LIMIT / 2;
+const wf = (name: string) => readFileSync(`.github/workflows/${name}`, "utf8");
+const workflows = readdirSync(".github/workflows").filter(f => f.endsWith(".yml"));
+/** Each job's id and its body (two-space job ids under `jobs:`). */
+const jobs = (yaml: string) => [...(yaml.split(/^jobs:\n/m)[1] ?? "").matchAll(/^  ([\w-]+):\n((?:(?: {4}.*)?\n)*)/gm)].map(([, id, body]) => ({ id, body }));
+const jobGroup = (body: string) => body.match(/^ {4}concurrency:\n {6}group: (.+)\n {6}queue: max$/m)?.[1] ?? null;
+const SLOT = "(endsWith(github.run_id, '0') || endsWith(github.run_id, '5')) && 'a' || (endsWith(github.run_id, '1') || endsWith(github.run_id, '6')) && 'b' || (endsWith(github.run_id, '2') || endsWith(github.run_id, '7')) && 'c' || (endsWith(github.run_id, '3') || endsWith(github.run_id, '8')) && 'd' || 'e'";
+const PR_SLOTS = 5;
+const PROBE_SLOTS = 2;
+
+test("follow-up-leaves-runner-headroom: every PR job that holds a runner for minutes takes one of five slots", () => {
+  for (const [file, id] of [["ci.yml", "verify"], ["scale-live.yml", "live"]]) {
+    const job = jobs(wf(file)).find(j => j.id === id);
+    assert.ok(job, `${file} has job ${id}`);
+    const group = jobGroup(job.body);
+    assert.ok(group, `${file} ${id}: job-level concurrency with queue: max`);
+    assert.ok(group.includes(`format('follow-up-pr-runner-{0}', ${SLOT})`), `${file} ${id}: a PR run takes a follow-up-pr-runner slot`);
+    assert.match(group, /\|\| format\('[\w-]+-\{0\}', github\.run_id\) \}\}$/, `${file} ${id}: a push run takes no PR slot`);
+  }
+  // The slot comes from the run id's last digit: ten digits, five slots, two digits each.
+  const pairs = [...SLOT.matchAll(/endsWith\(github\.run_id, '(\d)'\) \|\| endsWith\(github\.run_id, '(\d)'\)\) && '(\w)'/g)].map(m => [m[1], m[2], m[3]]);
+  assert.equal(pairs.length, PR_SLOTS - 1);
+  assert.deepEqual(new Set(pairs.flatMap(p => [p[0], p[1]])).size, 8, "the last slot takes the two digits left");
+  assert.equal(new Set([...pairs.map(p => p[2]), "e"]).size, PR_SLOTS);
+});
+
+test("follow-up-leaves-runner-headroom: probes and planted runs share two slots", () => {
+  for (const file of ["scale-probe.yml", "scale-planted.yml"]) {
+    const [job] = jobs(wf(file));
+    assert.equal(jobGroup(job.body), "follow-up-probe-runner-${{ contains(fromJSON('[1, 3]'), matrix.n) && 'a' || 'b' }}", file);
+    assert.match(job.body, /max-parallel: 2$/m, `${file}: at most two legs at once`);
+  }
+});
+
+test("follow-up-leaves-runner-headroom: Follow-up's jobs at once stay at half the account's limit", () => {
+  // Everything else that can run at once, by how it is bounded: push runs one per branch per workflow (main), the
+  // publish workflow one at a time, and the seconds-long checks (release-note, the watch) not counted.
+  const push = ["ci.yml", "scale-live.yml"].filter(f => /^concurrency:\n\s+group: .*format\('push-\{0\}', github\.ref\)/m.test(wf(f))).length;
+  assert.equal(push, 2, "main's CI and Scale live each run one at a time");
+  assert.match(wf("publish-npm.yml"), /^concurrency:\n\s+group: npm-publish-\$\{\{ github\.repository \}\}\n\s+cancel-in-progress: false$/m, "one publish at a time");
+  const publish = 1;
+  assert.ok(PR_SLOTS + PROBE_SLOTS + push + publish <= CAP, `${PR_SLOTS} + ${PROBE_SLOTS} + ${push} + ${publish} jobs at once, at most ${CAP}`);
+  // A new workflow that holds runners must take a slot or be counted here.
+  const known = ["ci.yml", "scale-live.yml", "scale-probe.yml", "scale-planted.yml", "publish-npm.yml", "release-note.yml", "runner-headroom.yml"];
+  assert.deepEqual(workflows.filter(f => !known.includes(f)), [], "an uncounted workflow");
+});
+
+test("follow-up-leaves-runner-headroom: a draft takes the least; the full checks run once it is ready", () => {
+  const ci = wf("ci.yml");
+  assert.match(ci, /^ {6}QUICK: \$\{\{ github\.event_name == 'pull_request' && github\.event\.pull_request\.draft \}\}$/m);
+  for (const step of ["run: npm install --global", "run: npm run verify\n", "node scripts/scale-paired.mjs", "run: npm run test:install"]) {
+    const at = ci.indexOf(step);
+    assert.ok(at > 0, step);
+    const start = ci.lastIndexOf("\n      - ", at), end = ci.indexOf("\n      - ", at);
+    const block = ci.slice(start, end < 0 ? undefined : end);
+    assert.match(block, /if: env\.QUICK != 'true'/, `${step.trim()} is skipped on a draft`);
+  }
+  // The quick verify is the full one without test:scale.
+  const scripts = JSON.parse(readFileSync("package.json", "utf8")).scripts;
+  assert.equal(scripts["verify:quick"], scripts.verify.replace(" && npm run test:scale", ""));
+});
+
+test("follow-up-leaves-runner-headroom: the watch is read-only but for its issue, pinned and on a schedule", () => {
+  const watch = wf("runner-headroom.yml");
+  assert.match(watch, /^ {2}schedule:\n\s+- cron: /m);
+  assert.match(watch, /^permissions:\n  contents: read\n  actions: read\n  issues: write\n\n/m);
+  for (const file of workflows) {
+    const yaml = wf(file);
+    assert.ok(!/pull_request_target/.test(yaml.replace(/^\s*#.*$/gm, "")), `${file}: no pull_request_target`);
+    for (const [, ref] of yaml.matchAll(/uses: [\w./-]+@(\S+)/g)) assert.match(ref, /^[0-9a-f]{40}$/, `${file}: actions pinned by sha`);
+  }
+});
+
+test("follow-up-leaves-runner-headroom: the watch reports other repositories' jobs queued past the limit", () => {
+  const now = Date.parse("2026-12-16T17:40:00Z");
+  const ago = (min: number) => new Date(now - min * 60000).toISOString();
+  const job = (repo: string, status: string, min: number) => ({ repo, status, created_at: ago(min), name: "build", html_url: `https://github.com/${repo}/actions/runs/1/job/2` });
+  const waiting = queuedTooLong([
+    job("acme/app", "queued", 62),
+    job("acme/app", "in_progress", 90),
+    job("acme/tool", "queued", LIMIT_MIN - 1),
+    job("acme/self", "queued", 120),
+    job("acme/site", "queued", LIMIT_MIN),
+    job("acme/site", "waiting", 40),
+  ], now, "acme/self");
+  assert.deepEqual(waiting.map(w => [w.repo, w.minutes]), [["acme/app", 62], ["acme/site", LIMIT_MIN]], "longest first; own, running, waiting-on-approval and under-limit jobs left out");
+  const body = alertBody(waiting, 9, 3, "2026-12-16T17:40Z");
+  assert.match(body, /\| acme\/app \| build \| 62 min \|/);
+  assert.match(body, /Follow-up at that moment: 9 jobs running, 3 queued\./);
+});

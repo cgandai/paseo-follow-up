@@ -4,7 +4,9 @@ on:
   pull_request:
     # No labeled/unlabeled/edited: a label never changes what verify tests, so it never re-runs it
     # (release-note-check-runs-alone). The release note check reads labels in its own workflow, release-note.yml.
-    types: [opened, synchronize, reopened]
+    # ready_for_review: a draft runs only the quick verify (follow-up-leaves-runner-headroom), so the full one runs once
+    # the PR is ready.
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     # release/vX.Y.Z: a stable hotfix's branch gets the same checks before its tag (docs/releasing.md "Stable hotfix").
     branches: [main, "release/**"]
@@ -25,6 +27,18 @@ concurrency:
 
 jobs:
   verify:
+    # follow-up-leaves-runner-headroom: a draft runs the quick verify (typecheck, notes, unit tests, native and trust
+    # checks; no test:scale, no test:install), under a name that is not the required check's; the full verify runs on
+    # ready_for_review and every push after it. 2026-12-16: 196 draft pushes held runners for a full verify each.
+    name: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft && 'verify (draft, quick)' || 'verify' }}
+    # One of Follow-up's five PR runner slots (a FIFO queue each), so PR CI never holds more than half the account's
+    # 20 concurrent jobs. Expressions have no arithmetic: the run id's last digit picks the slot. Push runs take no slot
+    # (their workflow-level group already holds one per branch).
+    concurrency:
+      group: ${{ github.event_name == 'pull_request' && format('follow-up-pr-runner-{0}', (endsWith(github.run_id, '0') || endsWith(github.run_id, '5')) && 'a' || (endsWith(github.run_id, '1') || endsWith(github.run_id, '6')) && 'b' || (endsWith(github.run_id, '2') || endsWith(github.run_id, '7')) && 'c' || (endsWith(github.run_id, '3') || endsWith(github.run_id, '8')) && 'd' || 'e') || format('ci-verify-{0}', github.run_id) }}
+      queue: max
+    env:
+      QUICK: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     # About twice a normal run (~21 min, 2026-12-06): a hung test fails in minutes, not after GitHub's 6 h. Plus ~30 min
     # for the same-runner pairs, which only a run over the idle or peak budget pays for (over-budget-is-paired).
@@ -46,14 +60,20 @@ jobs:
       # The same CLIs and checks as the publish workflow: a PR passes exactly the gate a release must pass
       # (tests/publish-gate.test.ts). 2026-11-11: test:install ran only at publish, and v2.0.0-rc.3 failed there.
       - name: Install CLIs for isolated integration checks
+        if: env.QUICK != 'true'
         run: npm install --global @getpaseo/cli@0.15.2 @anthropic-ai/claude-code@2.1.300 @openai/codex@0.162.1
       # over-budget-is-paired: an idle or peak reading over its budget is written to this file instead of failing verify,
       # and the next step judges it once on this runner against the PR's base (scripts/scale-paired.mjs). Any other verdict
       # fails here as before. The publish workflow sets no file, so a release's gate stays the plain budget.
+      - name: Quick verify (draft)
+        if: env.QUICK == 'true'
+        run: npm run verify:quick
       - run: npm run verify
         env:
           SCALE_PAIRED_FALLBACK: ${{ runner.temp }}/scale-over-budget.json
+        if: env.QUICK != 'true'
       - name: Over budget, judged once against the PR's base on this runner
+        if: env.QUICK != 'true'
         env:
           READING: ${{ runner.temp }}/scale-over-budget.json
           # A push's base is the branch's tip before it (scale-budget.mjs pairedBase); empty on pull_request.
@@ -61,7 +81,8 @@ jobs:
         run: |
           if [ ! -f "$READING" ]; then echo "idle and peak within budget: nothing to pair"; exit 0; fi
           node scripts/scale-paired.mjs "$READING"
-      - run: npm run test:install
+      - if: env.QUICK != 'true'
+        run: npm run test:install
       # a-test-run-leaves-the-tree-clean (invariant 498): a test that writes into the checkout (a data dir of "", a
       # tracked fixture rewritten) fails here instead of reaching a commit. Ignored outputs (.gitignore) don't count.
       - name: Tests leave the working tree clean
