@@ -92,6 +92,27 @@ test("the card goes into the agent's chat once it is loaded, once per agent, nev
   await again.flush();
 });
 
+test("chat cards turned off while an agent loads: its card is not appended and nothing waits", async t => {
+  const dir = await tempDir(t, "tools-off-cards-");
+  const appended: string[] = [];
+  let on = true;
+  const deps = {
+    // The setting turns off while the agent's load is being read.
+    loaded: async () => { on = false; return { status: "running" }; },
+    append: async (id: string) => { appended.push(id); },
+    enabled: async () => on,
+  };
+  const cards = trackPersistence(dir, new ToolsOffCards(join(dir, "tools-off-cards.json"), deps));
+  const card: ToolsOffCard = { provider: "pi", label: "Pi", why: noMcp, key: toolsOffKey("pi", noMcp) };
+  await cards.offer("a1", card);
+  assert.deepEqual(appended, []);
+  assert.equal(cards.has("a1"), false);
+  on = true;
+  await cards.changed();
+  assert.deepEqual(appended, [], "dropped, not left waiting");
+  await cards.flush();
+});
+
 test("two long provider ids that share a beginning get their own keys, each within 60 characters", () => {
   const all: ToolsOffWhy = { reasons: ["host", "provider", "no-mcp", "daemon"], sure: false };
   const a = toolsOffKey("custom-provider-for-development-team-a", all);
