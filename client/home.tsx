@@ -13,7 +13,7 @@ import { ImageAttachmentsRow } from "./image-attach";
 import { dropUnsent, keepUnsent, OVERSEER_ASK_KEY, unsent } from "./unsent-images";
 import { Pressable, Text } from "./text";
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
-import { fleetNavigation, setFleetRouter, useRoutedRpc as useRpc } from "./fleet";
+import { fleetNavigation, setFleetRouter, useRoutedRpc as useRpc, type FleetSources } from "./fleet";
 import { FleetFoot, WithFleet, type FleetView } from "./fleet-view";
 import { Icon, Modal, useToast } from "@getpaseo/plugin/client/ui";
 import { ScrollView } from "./keyboard";
@@ -53,6 +53,7 @@ import { Age, BadgeView, glyphColor, HomeList, OVERSEER_KEY, PrChipView, PrSumma
 import { overseerRowState } from "../shared/overseer";
 import type { OmniboxItem } from "../shared/search";
 import { DisplayMenu, FilterLine, ListTop, SearchField, StatusStrip, UsageMeters, useOmnibox, useSlashToFocus } from "./home-chrome";
+import { SettingsMeetingCard } from "./settings-meeting";
 import { LayoutNotice } from "./layout-notice";
 import { homeViewFiltered, type ActiveWindow } from "../shared/home-arrange";
 import { filteredModel, filterKeeps, filterName, filteredWorkspaces, unfiltered } from "../shared/filters";
@@ -107,6 +108,8 @@ export const HOME_SCREEN = "follow-up";
 
 export type HomeDeps = {
   sources: HomeSources;
+  /** Every host merged (two hosts or more), for Dispatch's Host row (invariant 505); absent with one host. */
+  fleet?: FleetSources | null;
   /** Follow-up's settings, on a category when given (the setup flow's deep links). */
   openSettings(category?: string): void;
   /** Opens the workspace view as a tab in the main area (`follow-up-view`). */
@@ -183,7 +186,7 @@ function FleetHome({ f, ...props }: PluginScreenProps & { deps: HomeDeps; onboar
   const fleetDeps = useMemo<HomeDeps>(() => {
     if (!fleet) return deps;
     const inbox = f.sources.inbox;
-    return { ...deps, sources: f.sources, openPanel: f.openView, dockSide: f.dockSide, hostLines: f.lines,
+    return { ...deps, fleet, sources: f.sources, openPanel: f.openView, dockSide: f.dockSide, hostLines: f.lines,
       hostLabel: s => (s.workspaceId ? fleet.hostLabelOf(s.workspaceId) : null) || (s.agentId ? fleet.ownerOfAgent(s.agentId)?.label || null : null),
       briefDeps: { ...deps.briefDeps, signOff: agentId => void inbox.signOff([agentId]), workspace: id => f.sources.live.get(id), openPanel: f.openView,
         row: agentId => inbox.rows().find(r => r.agentId === agentId) ?? null, noteDone: (agentId, cancel) => inbox.noteDone(agentId, cancel),
@@ -342,7 +345,7 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   // settles it (a no-op where the home feed pushes dispatches).
   useEffect(() => onDispatchSettled(() => deps.sources.extras.refreshDispatches()), []); // eslint-disable-line react-hooks/exhaustive-deps
   const dispatchRows = <DispatchRows records={dispatches} theme={theme} compact={compact} navigation={navigation} />;
-  const newHost = dispatchOn ? <NewHost theme={theme} layout={layout} navigation={navigation} openSettings={() => deps.openSettings()} /> : null;
+  const newHost = dispatchOn ? <NewHost theme={theme} layout={layout} navigation={navigation} fleet={deps.fleet ?? null} openSettings={() => deps.openSettings()} /> : null;
   const [replyFocus, setReplyFocus] = useState(0);
   useEffect(() => {
     if (!takeOneShot("ask", params.ask)) return;
@@ -399,7 +402,7 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   if (params.view === "activity" || params.view === "usage" || params.view === "log") return <View style={{ flex: 1 }}>
     <ActivityPage key={params.n ?? "activity"} theme={theme} compact={compact} period={params.period ?? (params.view === "log" ? "today" : undefined)}
       section={params.section ?? (params.view === "usage" ? "ai" : params.view === "log" ? "did" : undefined)}
-      deps={{ onHome: deps.openHome, openSettings: deps.openSettings, log: (since, small) => useActivityLog(deps.sources, since, theme, small, key => { setSelected(key); deps.openHome(); }, deps.openHome) }} />
+      deps={{ onHome: deps.openHome, openSettings: deps.openSettings, fleet: deps.fleet ?? null, log: (since, small) => useActivityLog(deps.sources, since, theme, small, key => { setSelected(key); deps.openHome(); }, deps.openHome) }} />
     {updateSheets}
   </View>;
   if (params.view === "queue") return <View style={{ flex: 1 }}>
@@ -485,6 +488,7 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
       {!compact && !omnibox.results && <StatusStrip theme={theme} model={model} counts={stripCounts} filter={filter} onFilter={setFilter} touch={compact} dense={compact} />}
       {!compact && !omnibox.results && <UsageMeters theme={theme} sources={deps.sources} dense={compact} hold={!!model.hold} onUsage={deps.openUsage} onMachine={deps.openActivity ? () => deps.openActivity!("machine") : undefined} />}
       {!compact && !omnibox.results && <><SetupOffer theme={theme} compact={compact} view={props.onboarding} /><FinishSetupLine theme={theme} compact={compact} /></>}
+      {!compact && !omnibox.results && <SettingsMeetingCard theme={theme} compact={false} />}
     </ListTop>}
     // Phones: only the search row stays pinned; the status chips and the setup offer scroll away with the list, so a
     // scrolled list keeps the screen instead of sitting under a 250px block.
@@ -494,6 +498,7 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
       <StatusStrip theme={theme} model={model} counts={stripCounts} filter={filter} onFilter={setFilter} touch dense />
       {model.needs > 0 && deps.openCatchUp && <View style={{ paddingHorizontal: 16 }}><CatchUpButton theme={theme} compact count={deckSize} onPress={deps.openCatchUp} /></View>}
       {updateNotice}
+      <SettingsMeetingCard theme={theme} compact />
       {model.needs === 0 && <><SetupOffer theme={theme} compact view={props.onboarding} /><FinishSetupLine theme={theme} compact /></>}
     </View> : updateNotice} />;
 
