@@ -141,6 +141,8 @@ export const RPC_TOOLS: readonly RpcTool[] = [
   { name: "usage", rpc: "follow.usage", kind: "read", input: none },
   { name: "overseer_status", rpc: "follow.overseer-status", kind: "read", input: none },
   { name: "assistant_host", rpc: "follow.assistant-host", kind: "read", input: none },
+  { name: "settings_hosts", rpc: "follow.settings-hosts", kind: "read", input: none },
+  { name: "use_host_settings", rpc: "follow.settings-use-host", kind: "planned", before: { rpc: "follow.settings-hosts" }, input: z.strictObject({ host: id, ...confirm }), toRpc: a => ({ host: a.host }) },
   { name: "overseer_start", rpc: "follow.overseer-start", kind: "planned", before: { rpc: "follow.overseer-status" }, input: z.strictObject({ ...confirm }) },
   { name: "overseer_restart", rpc: "follow.overseer-restart", kind: "planned", before: { rpc: "follow.overseer-status" }, input: z.strictObject({ ...confirm }) },
   { name: "overseer_ask", rpc: "follow.overseer-ask", kind: "planned", input: z.strictObject({ text: z.string().trim().min(1).max(2000).optional(), images: imagePaths, ...confirm }) },
@@ -357,6 +359,10 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.usage": { tools: ["usage"] },
   "follow.overseer-status": { tools: ["overseer_status"] },
   // one-assistant-on-one-host (invariant 478): the app keeping its hosts in step. No person presses anything here.
+  // your-settings-are-the-same-on-every-host (invariant 481): the app keeping every host's settings the same.
+  "follow.settings-sync": { exempt: "The app reads each host's settings with their stamps to keep them the same; settings_hosts tells an agent what differs." },
+  "follow.settings-sync-apply": { exempt: "The app writes each setting's newest value to the hosts that differ; it follows from a change, not a click. use_host_settings is the one choice a person makes." },
+  "follow.settings-use-host": { tools: ["use_host_settings"] },
   "follow.fleet-facts": { exempt: "The app reads each host's facts to choose the Assistant's host; assistant_host tells an agent the choice." },
   "follow.set-fleet": { exempt: "The app tells each host where the Assistant lives; it follows from which hosts have Follow-up, not from a click (there is no Move)." },
   "follow.fleet-rows-out": { exempt: "The app reads a host's rows to carry them to the Assistant's host; an agent reads workstreams." },
@@ -407,6 +413,8 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.report-issue-place": { tools: ["report_send"], note: "report_send's dry run reads where the report's workspace would open, as the sheet does." },
   "follow.report-issue-outcomes": { exempt: "The sheet's toast of a report workspace's outcome (and marking it shown); the report agent gets the link from report_issue itself, and report_send's caller can read the workspace like any other." },
   "follow.report-issue-send": { tools: ["report_send", "report_issue"], note: "report_send opens a workspace for the report, as the sheet's Send does; an agent reporting for itself calls report_issue directly." },
+  "follow.dictation-check": { exempt: "Whether a box draws a mic (invariant 482): the paseo-dictation plugin's own dictation_status tool tells an agent about its engine." },
+  "follow.dictation": { exempt: "Dictating needs the developer's microphone (invariant 482). Retry, Download and Delete of a saved recording are the paseo-dictation plugin's own agent tools (dictation_retry, dictation_export_audio, dictation_delete)." },
   "follow.agent-titles": { exempt: "Agent titles for Home's search, read-only; an agent lists agents with Paseo's own list_agents." },
   "follow.created-items": { tools: ["workspace_status"], note: "Read-only live facts for the chat's created-agent / created-workspace cards; an agent reads them through workspace_status and Paseo's own list_agents." },
   "follow.report-issue-link": { tools: ["report_issue"], note: "Open on GitHub with no agent to send to; report_issue's confirm returns the same prefilled link without GitHub auth." },

@@ -121,7 +121,7 @@ still controls focus. `tests/move-testids.test.ts` pins the strings, every rende
 | `client/image-attach.tsx` | Pasted images ([Pasted images](#pasted-images)): `useImageAttachments`, `ImageField`, `ImageAttachmentsRow`, `useImagePaste`. The one component every agent-bound field uses. |
 | `client/more-context.tsx` | More context for every question surface ([needs-you.md](needs-you.md#more-context)): `MorePanel`, `MoveResult` and `ContextAnswer` (Catch up's), and `QuestionMoreContext`, the quiet link `QuestionBody` draws on an open question outside Catch up. Reads the asks from one store, Home's extras (`setContextSource`, set in `index.client.tsx`). |
 | `client/motion.tsx`, `client/settings-skeleton.tsx`, `client/page-skeleton.tsx` | The shared loading set ([Loading states](#loading-states), invariant 819): `Skeleton`, `SkeletonText`, `SkeletonRows`, `AfterDelay`, `skeletonColor`, `Spinner`; `SettingsSkeleton` (a settings card still being read) and `StatsSkeleton` (Activity and Usage still being read). |
-| `client/last-known.ts`, `shared/last-known.ts` | What each store kept when the client stopped, drawn by the next client on its first frame ([A client restart](#a-client-restart), invariant 213). |
+| `client/last-known.ts`, `shared/last-known.ts`, `client/last-known-device.ts` | What each store kept when the client stopped or the app went to the background, drawn by the next client on its first frame; on the phone, from the device document ([A client restart](#a-client-restart), invariants 213 and 873). |
 | `client/feeds.ts` | `openFeed`, `hasFeeds`: the stores subscribe to the worker's feeds on Paseo 0.16 (resubscribing after a worker restart) and poll on 0.15. See [Feeds](#feeds). |
 | `client/shared-read.ts` | `sharedRead`: a read the client's modules make together at mount (the Display document on Paseo 0.15, the usage meters) goes out once; a caller joins the read in flight or, for `freshMs`, reuses its answer (one-read-per-key-at-mount, invariant 142). On Paseo 0.16 the feeds' first events are the documents, so Home's order and the search shortcut read none, and each feed is subscribed once: Home's order follows the Display store's feed (`followDisplayDoc`, `client/display-store.ts`). |
 | `client/home-list.tsx`, `shared/list-entries.ts` | The one virtualised list, used by Home and the sidebar view; `listEntries` builds what it draws, in order. A desktop row's badges and PR chip sit in `ChipRail`, which yields (shrinks, drops the last chip in `railChips`' red-amber-green-grey order, truncates) before the time column moves (invariant `row-chips-never-cover-the-time`, `tests/row-chips.test.ts`). A red chip (Conflict, failed checks) never folds: the rail holds its width (`railHolds`, capped by the room the row leaves, `holdsCss`) and the line gives way first (invariant `a-red-chip-never-folds`, `tests/red-chip-never-folds.test.ts`). A phone row draws the same chips as text in its meta line, badges and the PR in the rail's order, from `metaChips` (`shared/home.ts`); the sidebar view's one-line rows keep the PR alone (invariant `a-phone-row-says-what-the-desktop-row-says`, `tests/phone-row-says-the-rail.test.ts`). A row draws again only when what it shows moved: `Row` compares its search hit by value (`sameHit`), the result pick is one stable callback, and `ChipRail` and the time are memoised on the row's `sig`, so a key in the search redraws only rows whose highlight moved (invariant `typing-never-redraws-unchanged-rows`, `tests/search-rows.test.ts`). |
@@ -187,7 +187,7 @@ still controls focus. `tests/move-testids.test.ts` pins the strings, every rende
 | `client/docked-pane.tsx`, `client/dock.ts` | `DockedPane`: a scrolling pane with a bar docked under it (Home's detail pane, the Assistant's pane, setup, Catch up's card). On a phone, while a field in the pane has focus or the keyboard is up, the dock drops its extras (`dockYields`), the pane stops above a keyboard that overlays the page (`keyboardOverlap`), and the focused field's primary form, the field with its Send marked `PRIMARY_FORM`, scrolls into view (`revealFocused`), again when the keyboard or the dock changes size. Native scrolls the focused input clear of the keyboard with room for its Send. Invariant `a-focused-field-and-its-send-stay-in-view`, `tests/dock-in-view.test.ts`. The dock is at most a share of the pane (`dockMaxHeight`: 60 %, 85 % while its own field has focus) and scrolls on its own when taller, so a question docked under its card (`CardScreen`, a card opened from a question on a phone) reaches its last option and Send; no dock caps its own height (invariant `a-docked-half-scrolls-on-its-own`, `tests/dock-scrolls.test.ts`, `--only split-scroll`). |
 | `client/field.tsx`, `client/keyboard.tsx` | The phone keyboard never covers the field you type in (invariant `the-keyboard-never-covers-a-field`). Paseo moves its own composer and positions fields in its sheets, but its app draws edge to edge, so a plugin's screens and panels get no room from the keyboard on iOS or Android. `Field` is the one text field (the SDK's `TextInput`, so sheets still position it) and reports focus to the nearest `KeyboardRoom`. Every surface (Home and the Assistant, the workspace view in the panel and its tab, every settings screen) and `DockedPane` is a `KeyboardRoom`: it reads the keyboard once for the whole client (`useKeyboard`: native `endCoordinates.screenY`, web the visual viewport), pads its bottom by what the keyboard covers of it (`roomOverlap`, so a host that already moved it leaves nothing), then brings the focused field into view: on the web `revealFocused`, on native `revealPlan` (`client/dock.ts`) scrolls the field's `ScrollView` (this file's, which knows its offset; a docked pane keeps room for Send) and lifts the room by what scrolling can't cover. Guarded by `tests/keyboard-field.test.ts`. |
 | `client/field.tsx`, `shared/placeholder-fit.ts` | A placeholder never wraps (invariant 153, `a-placeholder-never-wraps`). Android draws a one-line field's hint as wrapping text, and the web clips it mid-word, so `Field` measures its text room on layout and shows the longest of its wordings that fits the drawn font (`fitPlaceholder`: a conservative Roboto estimate times the system font scale on a phone, canvas `measureText` on the web), else the shortest cut after a whole word with "…" (never inside a word), else none. `placeholder` takes one string or wordings longest first (`QueryField` passes them through; Home's are `searchPlaceholder`). The field is named by its full wording whatever the width shows; on a phone it shows its shortest wording until its width is known. Multi-line fields are left alone. Guarded by `tests/placeholder-fit.test.ts`. |
-| `client/split.tsx`, `shared/split.ts`, `client/pane-allowlist.ts` | `ResizableSplit`: a pane beside a flexible side with a draggable divider (11 px hit area, col-resize cursor, hover and drag highlight, a grip), keyboard moves (arrows 2 %, Shift 10 %, Home and End to the ends, Enter or double-click resets) and a separator role; the width updates locally per frame and commits once on release. `shared/split.ts` holds its clamping. Home's list and right pane use it, saving `home_detail_fraction`. Phones keep their stacked layout. Layouts allowed to stay fixed are in `client/pane-allowlist.ts` with a reason (invariant `side-panes-are-resizable`, `tests/side-panes.test.ts`). Every column draws inside itself even when the split is narrower than both minimums (about 230 px for the pane in an 860 window): the kit's `Button` is at most its container's width and shrinks with an ellipsis in a tight row (invariant `a-split-pane-fits-its-column`, `tests/split-pane-fits.test.ts`, `--only pane-width`). |
+| `client/split.tsx`, `shared/split.ts`, `client/pane-allowlist.ts` | `ResizableSplit`: a pane beside a flexible side with a draggable divider (11 px hit area, col-resize cursor, hover and drag highlight, a grip), keyboard moves (arrows 2 %, Shift 10 %, Home and End to the ends, Enter or double-click resets) and a separator role; the width updates locally per frame and commits once on release. `shared/split.ts` holds its clamping. Home's list and right pane use it, saving `home_detail_fraction`. Phones keep their stacked layout. Layouts allowed to stay fixed are in `client/pane-allowlist.ts` with a reason (invariant `side-panes-are-resizable`, `tests/side-panes.test.ts`). Every column draws inside itself even when the split is narrower than both minimums (about 230 px for the pane in an 860 window): the kit's `Button` is at most its container's width and shrinks with an ellipsis in a tight row (invariant `a-split-pane-fits-its-column`, `tests/split-pane-fits.test.ts`, `--only pane-width`). Before its first measure the side pane is its share as a percentage (`firstWidth`), so the first frame never jumps (invariant 874.2). |
 | `client/search-key.ts`, `shared/search-key.ts` | Search from anywhere: one capture-phase `keydown` listener (web and desktop) that opens Home with the cursor in its search, or only moves the cursor when Home is on screen; the key (⌘⇧K / Ctrl+Shift+K by default) is the Display field `search_shortcut`, read at start and from the Display feed. `shared/search-key.ts` holds the presets, the exact-modifier matcher, the labels each platform prints and `PASEO_BOUND`, Paseo's own combos, which no preset may take. The ⌘K "Follow-up: Search" row and Home's search chip name the key (`createSearchKey`). Where the caret lands is `client/search-focus.ts` and `shared/search-focus.ts`: one owner holds a search request until the developer acts (the request's own key, repeating or with a modifier pressed alone, is not an act; characters typed before the caret lands become the query) and gives it to the Home search on screen (AGENTS.md invariant 116, `every-search-request-lands-in-the-visible-search`). With Follow-up's sidebar view on screen the key's first stop is its filter (`createFilterStep`, `useFilterStepField`); a second press goes on to Home's search with the filter's text (AGENTS.md invariant 190, `the-search-key-tries-the-sidebar-filter-first`). Dispatch from anywhere (`new_shortcut`, `createNewKey`) is matched by the same listener ([dispatch.md](dispatch.md#the-dialog)). |
 | `client/anywhere-actions.ts`, `client/key-badge.tsx` | Paseo 0.20+ (`addAction` and `addKeybinding` on the client): Search and New from anywhere are Paseo actions instead of the listener (AGENTS.md invariant 33, `keys-are-paseo-actions-on-0-20`). `installAnywhereActions` registers each with its ⌘K row and a keybinding whose default is the Display pick; the developer changes the key in Paseo's Settings → Shortcuts. `useKeyBadge` draws Paseo's `<Shortcut>` badge wherever Follow-up names the key, and is null on older Paseo, where the labels stay. |
 | `client/scroll-allowlist.ts` | The React Native ScrollView/FlatList imports allowed to stay native, each with why it never renders inside a host sheet or popover; every other scroll view is the kit's (invariant `sheet-content-scrolls-with-the-sheet`, `tests/sheet-scroll.test.ts`). |
@@ -634,8 +634,7 @@ one set in `client/motion.tsx`, so every wait looks alike:
 
 `tests/loading-indicators.test.ts` reads every client file and fails on a loading word ending in "…" or "..." rendered
 as text (JSX text, a string in JSX, a text property, or a text key whose English is one), a Button or Btn title swapped
-for an "-ing…" word, and React Native's bare `ActivityIndicator` outside `motion.tsx`. The Pull requests page is covered
-since #807; `client/pr-stats-settings.tsx` and `client/reviewers.tsx` stay exempt by name until they are converted.
+for an "-ing…" word, and React Native's bare `ActivityIndicator` outside `motion.tsx`. It exempts no file.
 
 ## Paged lists
 
@@ -726,6 +725,30 @@ lands after a newer one. `follow.get` names the list revision it was read at: th
 older than its list copy, and `useWorkspace` reads again when the list copy changed at a later revision (`revisionOf`,
 `detailBehind`), never by `updatedAt`. A press on a row that is already gone reads every list whole (`resyncLists` in
 `client/live-copies.ts`) and says so in a toast.
+## Paseo's lists at open
+
+The client never lists a Paseo directory whole when the app opens (invariant 881,
+`paseo-lists-come-from-the-host`). Home's agent subscription opens with a one-agent page (`AGENT_FIRST_PAGE`,
+invariant 253) and Paseo's workspace list (`createPaseoWorkspaces`, `client/home-data.ts`) with a one-row page
+(`PASEO_FIRST_PAGE`): a subscription's updates cover every entry its filter matches, on that page or not, and Paseo's SDK
+hands a plugin's `subscribe` listener only the updates of the plugin's own subscription, so the subscription stays.
+Which workspaces exist comes from Paseo's replica-backed client state, read through the public `useWorkspaces` (0.21+;
+`usePluginClientStateSource` is the host's, not exported to plugins). Every Follow-up surface, the Needs-you sidebar view, the
+sidebar item and the header button render `HostWorkspaces`. Its `where` records each snapshot, since the hook returns refs only, and the
+first surface inside the host's state provider hands them to the list (`adopt`), filtered to this client's host.
+Outside that provider Paseo's hook throws: a boundary draws nothing there and another surface hands the state over. The
+last client's rows still draw first (invariant 213; on the phone they arrive a moment later, invariant 873), and a
+kept row the state doesn't name is removed then. That hand-over, or a whole listing, is what `listed()` reports to the
+kept sidebar. The
+snapshot draws a row whole (name, project, branch, labels, pin, background; activity from the last prompt or status
+change). What it lacks is read only when a surface needs it, never at open: one row's archive facts when its row menu
+opens (`details`, one `refresh()`), and every row's PR when search opens (`whole`, one paged listing). So a phone,
+which keeps nothing between opens, lists nothing either. A host without `useWorkspaces` predates client state and
+lists every workspace once at a surface's mount. A first open with nothing kept and no surface on screen lists once
+after `PASEO_LIST_FALLBACK_MS`, so its header buttons register. `tests/paseo-lists.test.ts` holds every
+client listing to the known sites and checks the paths above; `tests/paseo-lists-surface.test.ts` renders the bridge
+inside and outside the provider and on an older host.
+
 ## A client restart
 
 Paseo stops and starts a plugin's client on a plugin reload and, on Paseo 0.19.0 to 0.20.2's web app, on every popstate
@@ -738,11 +761,40 @@ client's stores start before any feed answers, so each draws what the last clien
 Home's feed values (`home`), the Display document (`display`, which the header button and pill wait on) and Paseo's
 workspace list (`paseo`, which registers the header buttons at once; a kept row the first whole listing doesn't name
 is removed then). Each store registers what it keeps (`registerLastKnown`) and recalls it once (`recallLastKnown`);
-`keepLastKnown` writes them to sessionStorage when the client stops, first in its cleanup, and on `pagehide`, never on
-a push. The feeds' first events replace what was drawn, and nothing is settled against a kept value. A record is
-bounded (`LAST_KNOWN_MAX_CHARS` per store), dropped when older than `LAST_KNOWN_MAX_AGE_MS`, when its format or shape
+`keepLastKnown` writes them when the client stops, first in its cleanup, on `pagehide`, and each time the app leaves
+the foreground, never on a push. The feeds' first events replace what was drawn, and nothing is settled against a kept value. A record is
+bounded (`LAST_KNOWN_MAX_CHARS` per store, `LAST_KNOWN_MAX_TOTAL_CHARS` in all), dropped when older than `LAST_KNOWN_MAX_AGE_MS`, when its format or shape
 changed, and when two Follow-up clients are alive on one page (two hosts), since they can't tell their records apart.
-Storage that throws keeps nothing and draws as before. Each record names the host whose client kept it (the `host.id` a mounted surface was given, else the `/h/<serverId>/` route when the client started), and a client that knows its host draws only records kept for it, so switching hosts in one page (the desktop app) never draws one host's lists under another; with no host known on either side, one host per page is assumed.
+Storage that throws keeps nothing and draws as before. Each record names the host whose client kept it (the `host.id` a mounted surface was given, else the `/h/<serverId>/` route when the client started), and a client that knows its host draws only records kept for it, so switching hosts in one page (the desktop app) never draws one host's lists under another; with no host known on either side, one host per page is assumed. Once a host keeps something, every record kept for another host is removed (one host's records at a time).
+
+### A phone open (invariant 873)
+
+The records outlive the app, not just the tab (`a-phone-open-draws-the-last-sidebar`). Web and desktop keep them in
+localStorage, read synchronously, so a new tab or the next morning's launch draws the last sidebar on its first frame.
+Paseo's phone app has no web storage; there they live in Follow-up's device settings document `follow-up-last-known`
+(Paseo keeps device documents in the app's native storage), which only a mounted surface can read:
+`client/last-known-device.ts`'s `useKeptDevice`, mounted by the sidebar view and every surface that mounts `ViewSync`,
+loads it into an in-memory copy and saves it on each keep. Until it has loaded, `recallLastKnown(name, schema, late)`
+returns nothing and calls `late` once it arrives, unless the store's own data came first (the store cancels), and a
+keep never saves over the document before it was read. Keys carry their version (`follow-up:last-known:v2:`); 2.9's
+sessionStorage keys are removed on start. Records older than three days are not drawn. A host is a single-user
+daemon, so records kept per host are kept per developer; a host change removes the other host's records.
+
+The sidebar view keeps what it drew, not its inputs: at 171 workspaces the tracked list is 2.3 MB of JSON, over every
+cap, while the drawn rows are a few hundred bytes each. `client/kept-sidebar.ts` registers a `sidebar` record holding
+the last live model (`shared/kept-sidebar.ts`: its groups and counts, no Maps), tagged with the plugin version. At
+read time the record is checked against this copy's version and the fields a row draws and a tap reads; anything else
+is dropped silently. `useSidebarModel` draws the kept model until the stores behind the live one have each heard from
+the worker or Paseo (`live.heard()`, `inbox.heard()`, `paseo.listed()`; a kept record never counts, and on a fleet
+every online host must answer), or `KEPT_SIDEBAR_MAX_WAIT_MS` passed, then swaps to the live model in one render.
+A kept row opens its workspace on a tap (it carries the key and ids); its row menu, chips and question peeks show
+once the live model draws.
+
+The first frame after Follow-up loads is one long task on a phone: Paseo decodes and compiles the bundle, the client
+starts, and the sidebar renders, with nothing painted in between (about 1.9 s at 4x CPU on 171 workspaces). It carries
+only what that frame shows (`shared/first-paint.ts`): on a touch layout the list's first commit draws
+`FIRST_DRAW_ROWS.touch` rows (a phone shows about five) and the rest come in its next batches below the fold, and work
+the frame never reads, such as the timezone report, runs `afterFirstPaint` (invariant 885, `a-phone-open-paints-first`). `tests/first-paint.test.ts`.
 `tests/last-known.test.ts` restarts the real stores against a fake host; `scripts/screenshots.mjs --only restart` measures each
 surface's blank frames after a plugin reload and, on 0.19.0 to 0.20.2, a popstate restart; on 0.20.3 and later it checks
 that a popstate stops no client and blanks no surface.

@@ -20,6 +20,7 @@ import { DeliveryGlyph } from "./messages";
 import { Field } from "./field";
 import { DialogFrame } from "./dialog-frame";
 import { numberOfKey, prRef } from "../shared/forge";
+import { DictatedField } from "./dictation";
 
 // The agent's tasks, as the developer sees them (invariant tasks-are-the-agent-s, shared/task-view.ts): one collapsed
 // line by default, a row per open task saying what moves it, stale and due first, finished tasks in Activity.
@@ -265,7 +266,7 @@ function NotNeededBody({ o, w, theme, compact, onClose }: { o: Obligation; w: Wo
       : changedSince ? <Text style={[t.meta, { color: c.foreground }]}>The agent updated this task while this was open. Your reason is kept, and Mark not needed applies to the task as it is now.</Text> : null}
     <View style={{ gap: 6 }}>
       <Text style={t.label}>Why isn't it needed?</Text>
-      <Field accessibilityLabel={`Why ${o.title} isn't needed`} value={reason} onChangeText={setReason} placeholder="Done another way" maxLength={500} autoFocus
+      <DictatedField theme={theme} compact={compact} accessibilityLabel={`Why ${o.title} isn't needed`} value={reason} onChangeText={setReason} placeholder="Done another way" maxLength={500} autoFocus
         style={{ minHeight: compact ? 44 : 36, paddingHorizontal: 10, borderRadius: 6, borderWidth: 1, borderColor: c.border, color: c.foreground, backgroundColor: c.surface1, fontSize: 13 }} />
       <Text style={t.meta}>Kept in Activity.</Text>
     </View>

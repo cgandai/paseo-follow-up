@@ -1,5 +1,6 @@
 import { useText } from "./i18n";
 import * as sdk from "@getpaseo/plugin/client";
+import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { useCallback, useEffect, useReducer, useSyncExternalStore } from "react";
 import { View } from "react-native";
 import { Pressable, Text } from "./text";
@@ -9,6 +10,9 @@ import type { SidebarHost } from "../shared/sidebar-hosts";
 import type { SettingsCategory } from "../shared/settings-nav";
 import { assistantHereLine } from "../shared/assistant-host";
 import { useAssistantFleet, useAssistantHostLabel, useAssistantNotice, type AssistantCopy } from "./assistant-host";
+import { syncedLine } from "../shared/settings-sync";
+import { useSettingsSync, useSettingsSyncState, type SettingsSyncCopy } from "./settings-sync";
+import { SettingsMeetingCard } from "./settings-meeting";
 
 /**
  * settings-name-their-host (AGENTS.md invariant 453). Each host runs its own copy of Follow-up, and each copy's
@@ -26,6 +30,8 @@ export type SettingsCopy = {
   open(category?: SettingsCategory): void;
   /** This copy's own client, bound to its host (one-assistant-on-one-host: the app tells each copy where the Assistant is). */
   rpc?: AssistantCopy["rpc"];
+  /** This copy's whole client, for its settings feed (your-settings-are-the-same-on-every-host, invariant 481). */
+  client?: PluginClientContext;
 };
 type Registry = { copies: Map<string, SettingsCopy>; listeners: Set<() => void>; version: number; next: number };
 const registry = (): Registry =>
@@ -72,19 +78,36 @@ export function SettingsHostBar({ own, host, category, theme, compact }: { own: 
   const assistantLabel = useAssistantHostLabel();
   const tr = useText();
   const notice = useAssistantNotice();
+  // your-settings-are-the-same-on-every-host (invariant 481): Settings keeps every host's settings the same while it is
+  // open, and says so in place of "each host has its own" once two copies or more keep them the same.
+  const syncCopies: SettingsSyncCopy[] = hosts.flatMap(h => { const r = registry().copies.get(h.key); return r?.rpc ? [{ hostId: h.host.serverId, label: h.host.label.trim() || h.host.serverId, online: h.host.status === "online", rpc: r.rpc, ...(r.client ? { client: r.client } : {}) }] : []; });
+  useSettingsSync(syncCopies);
+  const sync = useSettingsSyncState();
+  const sl = syncedLine({ synced: sync.synced.map(h => h.label), older: sync.older.map(h => h.label), offline: sync.synced.filter(h => !h.online).map(h => h.label) }, tr);
+  const synced = sl && sync.synced.length >= 2 ? sl : null;
+  // The first meeting: the hosts still differ, and the card below says so and what to do; the line is the title only
+  // (never "each host has its own", which the card's next sentence contradicts, nor a link to go edit the other).
+  const meeting = !!synced && sync.unsettled.length > 0;
   if (!line) return null;
   const c = theme.colors; const t = text(c, compact);
   const open = (key: string) => registry().copies.get(key)?.open(category ?? undefined);
-  return <View testID="follow-up-settings-host" style={{ gap: 2, paddingHorizontal: compact ? 0 : 5, maxWidth: 680 }}>
-    <Text accessibilityRole="header" style={t.label}>{line.title}</Text>
+  // Synced: one line for every host; only a host on an older Follow-up keeps its own settings and its link.
+  const olderIds = new Set(sync.older.map(h => h.hostId));
+  const links = synced ? line.others.filter(o => olderIds.has(o.serverId)) : line.others;
+  const lines = meeting ? synced!.notes : synced ? synced.lines : null;
+  return <View style={{ gap: 10 }}>
+  <View testID="follow-up-settings-host" style={{ gap: 2, paddingHorizontal: compact ? 0 : 5, maxWidth: 680 }}>
+    <Text accessibilityRole="header" style={t.label}>{synced ? synced.title : line.title}</Text>
     <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 12 }}>
-      <Text style={t.meta}>{line.line}</Text>
-      {line.others.map(o => <Pressable key={o.serverId} testID={`follow-up-settings-host-${o.serverId}`} accessibilityRole="link" hitSlop={6} onPress={() => open(o.key)}
+      {lines ? lines.map((l, i) => <Text key={i} testID={l.startsWith("Settings are the same") ? "follow-up-settings-same" : undefined} style={[t.meta, { width: "100%" }]}>{l}</Text>) : <Text style={t.meta}>{line.line}</Text>}
+      {links.map(o => <Pressable key={o.serverId} testID={`follow-up-settings-host-${o.serverId}`} accessibilityRole="link" hitSlop={6} onPress={() => open(o.key)}
         style={(s: { hovered?: boolean; pressed?: boolean; focused?: boolean }) => ({ alignSelf: "flex-start", minHeight: compact ? 44 : 28, justifyContent: "center", ...focusRing(s.focused, c) })}>
         <Text style={[t.body, { color: c.accent, fontWeight: "500" }]}>{otherHostLink(o)} →</Text>
       </Pressable>)}
     </View>
     {assistantLabel && <Text testID="follow-up-settings-assistant" style={t.meta}>{assistantHereLine(assistantLabel, tr)}</Text>}
     {notice && <Text testID="follow-up-settings-assistant-notice" style={[t.meta, { color: c.foreground }]}>{notice}</Text>}
+  </View>
+    <SettingsMeetingCard theme={theme} compact={compact} inset={false} />
   </View>;
 }
