@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Image, Platform, View, type StyleProp, type TextStyle } from "react-native";
-import { useRpc } from "@getpaseo/plugin/client";
+import { useRoutedRpc as useRpc } from "./fleet";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { Pressable, Text } from "./text";
 import { inkOn, isLight, withAlpha, type Colors } from "./theme";

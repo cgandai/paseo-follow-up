@@ -10,6 +10,8 @@ let kit;
 
 export default {
   names: ["gallery", "frames", "i18n"],
+  // Opens Paseo's sidebar view (Settings > Sidebar > Default view), which Paseo 0.15 doesn't draw.
+  paseo: 16,
   review: true,
   traits: { gallery: ["linear-new-issues", "overseer-provider"], frames: ["linear-new-issues", "overseer-provider"] },
   init: k => { kit = k; },
