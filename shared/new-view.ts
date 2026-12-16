@@ -1,5 +1,5 @@
 import type { CompassPick } from "./dispatch";
-import { KIND_WORD, UNDO_WINDOW_MS, parseSource, undoable, type DispatchPlan, type DispatchRecord, type DispatchSources, type SourceKind, type SourceRoute } from "./dispatch";
+import { UNDO_WINDOW_MS, parseSource, undoable, type DispatchPlan, type DispatchRecord, type DispatchSources, type SourceKind, type SourceRoute } from "./dispatch";
 import type { LinearIssue } from "./linear-issues";
 import { NEW_WORK } from "./new-name";
 
@@ -342,9 +342,6 @@ export function keyTarget(t: FocusLike): { editing: boolean; control: boolean; l
   const control = !field && !editing && (CONTROL_TAGS.has(tag) || CONTROL_ROLES.has(role));
   return { editing, control, lines: field && !!t?.value?.includes("\n") };
 }
-
-/** The KIND_WORD for a source, for screen-reader labels. */
-export const kindWord = (kind: SourceKind) => KIND_WORD[kind];
 
 /**
  * The "which project" note: a heading, then the reason without the heading's question (resolveWhere's reasons start

@@ -5,7 +5,7 @@ import { WithFleet } from "./fleet-view";
 import { Animated, Easing, Image, View } from "react-native";
 import { useSettings } from "@getpaseo/plugin/client";
 import type { PluginClientContext, PluginSidebarItemProps } from "@getpaseo/plugin/client";
-import { Icon, SettingsCard, SettingsSwitch, SidebarRow } from "@getpaseo/plugin/client/ui";
+import { Icon, SettingsCard, SettingsSwitch } from "@getpaseo/plugin/client/ui";
 import { Pressable, Text } from "./text";
 import { displayPreferences, followUpRowOn } from "../shared/display";
 import { displayValues } from "./display-store";
@@ -107,11 +107,6 @@ export const rowHints = (tr: Tr = english) => ({
   prs: tr("app.sidebarRows.yourPullRequestsInOnePlaceWith"),
   prsOff: tr("app.sidebarRows.isOffInSettingsFollowing"),
 } as const);
-/** English metadata retained for callers that do not render a live component. */
-export const ROW_HINTS = rowHints();
-
-export const SIDEBAR_ROWS_INFO = english("app.sidebarRows.info");
-export const SIDEBAR_ROWS_PASEO = english("app.sidebarRows.paseoOrder");
 
 /** One row of the picture: slides open and fades in when switched on, folds away when off. */
 /** `marked`: a Follow-up row other than Follow-up's own, drawn with the sidebar's mark (invariant 429). */
