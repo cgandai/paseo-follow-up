@@ -17,7 +17,7 @@ import { EMPTY_SNAPSHOT, type RegistrySnapshot } from "../server/update-registry
 import { run } from "../server/update-watchdog.mjs";
 import type { UpdatesFile } from "../server/updates";
 import type { InstallKind } from "../shared/changelog";
-import { REINSTALL_COMMAND, copyCommand, generalSummary, needsLook, selfUpdates, sourceLine, statusCopy, updatesDisabledHint, type UpdatesView } from "../shared/updates";
+import { REINSTALL_COMMAND, copyCommand, generalSummary, selfUpdates, sourceLine, statusCopy, updatesDisabledHint, type UpdatesView } from "../shared/updates";
 
 const INTEGRITY = "sha512-kM/c8bZm2HxcQQMwaiSMYCyjq+HTquHiLEbam/EyTedfZ9H+os1VcSNtQecqKxvKA/LyO+rOzm8ShRSOSy/QVQ==";
 const REGISTRY = { url: "https://plugins.example.test", id: "acme/follow-up" };
@@ -106,7 +106,6 @@ test("468: the registry install's status card is the npm one, and one line says 
   const card = statusCopy(view("registry"), 0);
   assert.deepEqual([card.title, card.primary], ["Update available: 3.1.0", "install"]);
   assert.equal(generalSummary(view("registry")), "Update available · 3.1.0");
-  assert.equal(needsLook(view("registry")), true);
   const line = sourceLine(view("registry"));
   assert.match(line ?? "", /Paseo's plugin list/);
   assert.match(line ?? "", /npm/);
@@ -127,7 +126,6 @@ test("469: an install that can't update itself says why and how, and never 'mana
     assert.doesNotMatch(card.title + card.detail, /managed by your checkout/);
     assert.match(updatesDisabledHint(view(kind)), /npm or from Paseo's plugin list/, kind);
     assert.doesNotMatch(generalSummary(view(kind)), /checkout/);
-    assert.equal(needsLook(view(kind)), false);
   }
   assert.match(REINSTALL_COMMAND, /^paseo plugin remove follow-up && paseo plugin install npm:paseo-follow-up$/);
 });

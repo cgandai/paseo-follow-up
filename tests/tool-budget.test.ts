@@ -70,7 +70,7 @@ test("no role lists the action long tail; every action stays callable by the rol
     assert.ok(list.includes("find_action") && list.includes("run_action"), `${role} has the lookup`);
     assert.deepEqual(names(callableTools(...ROLES[role])).filter(n => actionTools.some(t => t[0] === n)).sort(), names(actionTools).sort(), `${role} may still run every action`);
   }
-  assert.deepEqual(names(callableTools(...ROLES.contributor)).filter(n => actionTools.some(t => t[0] === n)).sort(), ["make_main_agent", "report_issue", "request_secrets"]);
+  assert.deepEqual(names(callableTools(...ROLES.contributor)).filter(n => actionTools.some(t => t[0] === n)).sort(), ["agent_tree", "make_main_agent", "report_issue", "request_secrets"]);
   assert.deepEqual(names(callableTools(...ROLES.recovery)).filter(n => actionTools.some(t => t[0] === n) || n.endsWith("_action")), []);
   assert.ok(names(listed("contributor")).includes("run_action"), "a contributor reaches report_issue through the lookup");
   // Native: a session lists what its role could list for its lifetime; calls re-check the current role.
@@ -91,9 +91,10 @@ test("find_action finds by words, gives schemas by name and lists everything wit
   const all = findActions({}, callable);
   assert.equal(all.actions.length, actionTools.length);
   // 20,500 (was 20,000; 2026-12-14, invariant 470): set_report_destination took the list from 19,983 to ~20,090.
-  // 20,900 (2026-12-16, secret requests): request_secrets took it to ~20,670; an action, so it costs no role's list.
-  assert.ok(JSON.stringify(all).length < 20_900, "the whole list stays a few thousand tokens");
-  assert.equal(findActions({}, callableTools(...ROLES.contributor)).actions.length, 3, "a contributor sees only its own three");
+  // 21,100 (2026-12-16): agent_tree took the list from ~20,420 to ~20,610 (the-agents-pill-counts-the-whole-tree);
+  // request_secrets (secret requests) adds ~250; an action, so it costs no role's list.
+  assert.ok(JSON.stringify(all).length < 21_100, "the whole list stays a few thousand tokens");
+  assert.equal(findActions({}, callableTools(...ROLES.contributor)).actions.length, 4, "a contributor sees only its own four");
 });
 
 test("run_action errors name the action and say how to find it", () => {

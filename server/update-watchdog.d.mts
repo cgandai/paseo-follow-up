@@ -13,3 +13,7 @@ export type MoveOutcome = "moved" | "move-failed" | "move-rolled-back" | "move-r
 export declare function registrySources(registry: { url: string; id: string }): string[];
 export declare function runMove(job: MoveJob, io?: { connect?: () => Promise<unknown>; now?: () => number; sleep?: (ms: number) => Promise<void>; copySettings?: () => Promise<void> }): Promise<MoveOutcome>;
 export declare function jobClientOptions(job: { daemon: Record<string, unknown>; clientEntry: string; auth?: DaemonAuthInput }, clientId: string): Record<string, unknown>;
+/** updates-replace-only-npm-installs: whether Paseo's row is an npm install (plain, or a registry's npm pin), the only kind the installer may replace. */
+export declare function fromNpm(row: { installation?: { identity?: { kind?: string } } } | null | undefined): boolean;
+/** The terminal reason when the installer finds a local, Git or unknown install and leaves it alone. */
+export declare function leftAlone(row: { source?: string; installation?: { identity?: { kind?: string } } }): string;

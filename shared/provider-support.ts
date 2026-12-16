@@ -70,9 +70,12 @@ export function openCapabilities(request: { capabilities?: unknown }): OpenCapab
 /**
  * Which of Follow-up's tools (`ours`, the names it attached to this session) Paseo won't give the session: "all" when
  * the session gets no plugin tools at all, the names the tool policy disables otherwise; empty when nothing is blocked.
+ * `stdio`: Follow-up attached its stdio MCP bridge instead (Paseo's tools off in the config), which reaches the session
+ * only when it takes MCP servers, so a session that says it takes none gets none of Follow-up's tools.
  */
-export function blockedTools(caps: OpenCapabilities | null, ours: readonly string[]): string[] | "all" {
-  if (!caps || !ours.length) return [];
+export function blockedTools(caps: OpenCapabilities | null, ours: readonly string[], stdio = false): string[] | "all" {
+  if (!caps) return [];
+  if (!ours.length) return stdio && caps.mcpServers === false ? "all" : [];
   if (!caps.tools) return "all";
   return ours.filter(name => caps.disabledTools.includes(name));
 }

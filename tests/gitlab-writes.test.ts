@@ -1,4 +1,5 @@
 import test from "node:test";
+import { SourceDirectory } from "../server/source-tools";
 import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -388,7 +389,7 @@ test("the Summary reads a linked GitLab MR through glab, never GitHub REST", asy
   const log = join(dir, "calls.log");
   const { liveSources } = await import("../server/about");
   const rest: string[] = [];
-  const sources = liveSources(async () => { throw new Error("mcpproxy not needed"); }, { rest: async (_repo: string, path: string) => { rest.push(path); return null; } }, async () => glabApi(env(log)));
+  const sources = liveSources(new SourceDirectory(async () => { throw new Error("mcpproxy not needed"); }), { rest: async (_repo: string, path: string) => { rest.push(path); return null; } }, async () => glabApi(env(log)));
   const open = await sources.pr(REPO, 18);
   assert.equal(open?.title, "Add retry to the export job");
   assert.equal(open?.state, "OPEN");

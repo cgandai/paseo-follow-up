@@ -164,8 +164,6 @@ export function fitChips(chips: readonly RowChip[], width: number, o: FitOpts): 
   return out;
 }
 
-/** How many lettered chips a layout shows before the rest fold onto Read, until the line's width is known. */
-export const CHIP_CAP = { wide: 4, touch: 3, dense: 2 } as const;
 /** How wide one option's label may get before it ends in "…" (the full label is in the card, one step away on Read). */
 /**
  * The space between a chip line's two lines (`chip-lines-read-as-one-block`), one value for every surface that draws
@@ -201,14 +199,6 @@ export function chipLineTop(layout: keyof typeof CHIP_HEIGHT, above: number, bas
 }
 export const CHIP_LABEL_MAX = { wide: 168, touch: 150, dense: 104 } as const;
 
-/** Before the line is measured: every pick up to the cap in letter order, the recommended one always among them, then Read. */
-export function visibleChips(chips: readonly RowChip[], cap: number): RowChip[] {
-  const picks = chips.filter((c): c is Pick => c.kind === "pick");
-  if (picks.length <= cap) return [...chips];
-  const rec = picks.findIndex(p => p.recommended);
-  const shown = rec >= cap ? [...picks.slice(0, cap - 1), picks[rec]!] : picks.slice(0, cap);
-  return [...shown, ...(chips.some(c => c.kind === "read") ? [{ kind: "read" as const, hidden: picks.length - shown.length }] : [])];
-}
 
 /** The spoken name of a chip, and the toast's words for what it does. */
 export function chipSpoken(c: RowChip, target: RowChips["target"], t: Tr = english): string {

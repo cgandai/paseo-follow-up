@@ -28,10 +28,29 @@ export function registerBrowser(navigation: unknown, serverId?: string): () => v
   return () => { const i = browsers.indexOf(entry); if (i >= 0) browsers.splice(i, 1); };
 }
 
-/** Renders nothing: keeps a mounted surface's browser registered while it is on screen. */
+/** Renders nothing: keeps a mounted surface's browser (and its agent opener) registered while it is on screen. */
 export function LinkBrowser({ navigation, serverId }: { navigation: unknown; serverId?: string }): null {
   useEffect(() => registerBrowser(navigation, serverId), [navigation, serverId]);
+  useEffect(() => registerAgentOpener(navigation), [navigation]);
   return null;
+}
+
+type OpenAgent = (input: { agentId: string }) => void;
+const agentOpeners: OpenAgent[] = [];
+/** Registers a surface's `navigation.openAgent` (popovers get no navigation; the agents tree opens rows through it). */
+export function registerAgentOpener(navigation: unknown): () => void {
+  const open = (navigation as { openAgent?: unknown } | null | undefined)?.openAgent;
+  if (typeof open !== "function") return () => undefined;
+  const entry = open as OpenAgent;
+  agentOpeners.push(entry);
+  return () => { const i = agentOpeners.indexOf(entry); if (i >= 0) agentOpeners.splice(i, 1); };
+}
+/** Opens the agent's own chat in Paseo, as Paseo's pill does; false when no mounted surface can (the caller falls back). */
+export function openAgentChat(agentId: string): boolean {
+  const open = agentOpeners[agentOpeners.length - 1];
+  if (!open) return false;
+  open({ agentId });
+  return true;
 }
 
 /** Opens `url`: Paseo's browser for a loopback link in a workspace when the host has one, else the system browser. */
