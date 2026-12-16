@@ -129,7 +129,9 @@ test("the hook stays silent for a listed background agent: no context, no Stop-h
   const save = backgroundAgentsFile(directory, () => agents.ids);
   await agents.check("helper", async () => ({ background: true })); await save();
   await fire("helper", { hook_event_name: "UserPromptSubmit", prompt: "classify this" });
+  await fire("helper", { hook_event_name: "PostToolUse", tool_name: "Edit", tool_input: { file_path: "labels.txt" } });
   assert.equal(await fire("helper", { hook_event_name: "Stop" }), "", "no needs_you nudge, so no extra model turn");
   await fire("root", { hook_event_name: "UserPromptSubmit", prompt: "do it" });
+  await fire("root", { hook_event_name: "PostToolUse", tool_name: "Edit", tool_input: { file_path: "notes.txt" } });
   assert.ok(stopSaid(await fire("root", { hook_event_name: "Stop" })), "a root agent still gets it");
 });

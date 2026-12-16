@@ -4,7 +4,7 @@ import type { AskItem } from "../shared/ask";
 import type { AskPlan, AskResult } from "./ask";
 import { clockFor, isWorkday, zoned } from "../shared/linear-queue";
 import type { MorningBriefStore } from "./morning-brief";
-import { LIST_RANK, type SourceDirectory } from "./source-tools";
+import { endpointUpstreams, LIST_RANK, type SourceDirectory } from "./source-tools";
 import type { ListScope } from "./source-hosts";
 import { readKeyFile } from "./http-mcp";
 import { mcpEndpointProblem, type McpEndpoint } from "../shared/http-mcp";
@@ -50,6 +50,8 @@ const oneLine = (e: unknown) => String((e as Error)?.message ?? e).split("\n")[0
  */
 export class BriefSources {
   private upstreamList: Upstream[] | null = null;
+  /** When the host last listed its servers (the check that set `upstreamList`). */
+  private listedAt: string | null = null;
   private checking: Promise<void> | null = null;
   private checkingList: ListScope = "none";
   private lastError: string | null = null;
@@ -78,9 +80,12 @@ export class BriefSources {
     const run: Promise<void> = (async () => {
       await before?.catch(() => undefined);
       try {
-        const [, upstreams] = await Promise.all([this.d.tools.discover("always", { list, renew: opts.renew }), this.d.tools.upstreams(true)]);
-        // The agent reader's notes (listed, not yet, failed) are written by the discovery, so read the list after it.
-        this.upstreamList = this.d.tools.host() === "agent" ? await this.d.tools.upstreams() : upstreams; this.lastError = null;
+        // The servers' list is read after the discovery, from the host it chose: read alongside it, the list could come
+        // from the discovery before (another host's names), and a server that host doesn't name read "no longer list it"
+        // until the next check. The agent reader's notes (listed, not yet, failed) are written by the discovery too.
+        await this.d.tools.discover("always", { list, renew: opts.renew });
+        this.upstreamList = await this.d.tools.upstreams(this.d.tools.host() !== "agent"); this.lastError = null;
+        this.listedAt = new Date(this.now()).toISOString();
       } catch (e) {
         this.lastError = this.d.tools.host() === "agent" ? `Couldn't list your MCP servers: ${oneLine(e)}` : `mcpproxy couldn't list its servers: ${oneLine(e)}`;
         this.d.log?.(`[follow-up] morning brief: ${this.lastError}`);
@@ -113,7 +118,9 @@ export class BriefSources {
     const linear = serving("linear");
     if (linear) newer(sourceId(linear), sweep);
     for (const [id, r] of Object.entries(file.sources.reads)) newer(id, r);
-    return briefSources({ upstreams: this.upstreamList ?? [], matched, on: file.sources.on, reads, github: { accounts, off: this.githubOff }, asked: file.sources.asked, now: this.now(), defaultsOff });
+    // The MCP endpoint's servers are the ones its discovery named, so its list is never older than what it matched.
+    const upstreams = discovery?.host === "http" ? endpointUpstreams(discovery.tools) : this.upstreamList ?? [];
+    return briefSources({ upstreams, listedAt: discovery?.host === "http" ? null : this.listedAt, matched, on: file.sources.on, reads, github: { accounts, off: this.githubOff }, asked: file.sources.asked, now: this.now(), defaultsOff });
   }
 
   /** The card's rows. `check` (Settings opening) asks the host again after replying; so does a first read. Viewing never spends: neither runs a listing turn. */

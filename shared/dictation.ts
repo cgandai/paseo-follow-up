@@ -84,8 +84,6 @@ export function insertDictated(words: string, text: string, selection?: { start:
 export const ENGINE_SOCKET_VERSION = 2;
 /** Shown in the dictation plugin's Settings next to each recording. */
 export const ENGINE_SOURCE = "follow-up";
-/** Recording ids are made by the client, so each part can be kept in the browser before the engine answers. */
-export const ENGINE_RECORDING_ID = /^[A-Za-z0-9_-]{6,64}$/;
 
 export type EngineRecordingState = "recording" | "transcribing" | "done" | "failed" | "cancelled";
 export type EngineRecording = { id: string; state: EngineRecordingState; text: string; pending: number; error?: string };
