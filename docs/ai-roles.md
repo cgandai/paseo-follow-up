@@ -227,7 +227,7 @@ One long-lived agent the developer talks to about all workspaces. It routes asks
     link, else the newest a Compass source with Posts the plan shared (or last week's).
 - **Prompt size.** The role's `maxPromptChars` defaults to 120k characters: at real sizes (2026-12-16) the larger
   queue and chat window came to about 75k, 1.3× the earlier input. Over the cap, resting workstreams and list tails go first.
-- **Replies are kept item by item** (invariant `ranker-reply-kept-item-by-item`). `parseJsonReply` repairs almost-JSON
+- **Replies are kept item by item** (invariant 957, `ranker-reply-kept-item-by-item`). `parseJsonReply` repairs almost-JSON
   (a stray closer, a trailing comma, a cut-off end; `repairJson`). `rankReplySchema` keeps every item with a workspace id and a
   score (text numbers read as numbers, held to 0–100) and counts the rest in `invalid`, which goes to the log. A reply
   that still isn't JSON, or whose every item was bad, is asked once more (`rank-retry`); a second failure fails the run.
