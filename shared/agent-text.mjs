@@ -135,9 +135,10 @@ export const checksLineBoth = "To wait for CI after pushing, call wait_for_check
  */
 export const triggerNote = "Trigger: an update keeps the trigger fields you leave out; trigger=null removes it. delayDays counts from the last dependency event; deploy timing starts at the first verified serving observation. An at trigger goes out once, Auto-send on or off, even after you unload; archiving the workspace or this agent cancels it. Auto-send controls delivery, never timing or production permissions.";
 export const communicationNote = "Reply: read the thread first. Without the developer's authorization nothing is queued, and Auto-send never authorizes a post. Record replyUrl once sent; a draft isn't sent, so use blocked while posting is unavailable or uncertain. Send the final update from a verify-and-reply task after deployment. A reply request doesn't authorize repairs, migrations or other production writes. Updates keep these fields.";
+export const touchesNote = "Touches: the paths or globs the task edits (a trailing / covers a folder). Tasks whose files overlap, counting their open PRs' files, are one group. An update that leaves it out keeps them; [] clears them.";
 /** The reply note for an update_obligation call: the rules of the fields it set. */
 export function fieldNotes(input) {
-  return [input?.trigger ? triggerNote : null, input?.communication ? communicationNote : null].filter(Boolean);
+  return [input?.trigger ? triggerNote : null, input?.communication ? communicationNote : null, input?.touches ? touchesNote : null].filter(Boolean);
 }
 /**
  * Coordination tips (docs/coordination.md, the "coordination" switch in shared/features.mjs): one note in
@@ -145,9 +146,11 @@ export function fieldNotes(input) {
  * never in the session text (agent-text-has-one-home). The bands' sizes are data in shared/coordination.ts.
  */
 export const BAND_NOTES = {
-  team: "Coordination: this workspace now has several open tasks. Start one agent per independent group of tasks (up to 3), each owning its tasks (workingAgentId); keep edits to shared files with yourself or one agent. Brief each with the goal, its boundaries and what to send back. The developer's own instructions win.",
-  coordinators: "Coordination: this workspace now has many open tasks. Give each area a coordinator in its own workspace that owns that area's tasks and PRs and runs its own agents, at most one level below it; their reports stop there. You keep the goal, the developer's questions, merges and Done. The developer's own instructions win.",
+  team: "Coordination: this workspace's open tasks now split into several groups that touch different files. Start one agent per group (up to 3), each owning its tasks (workingAgentId, touches); keep edits to shared files with yourself or one agent. Brief each with the goal, its boundaries and what to send back. The developer's own instructions win.",
+  coordinators: "Coordination: this workspace's open tasks now split into many groups that touch different files. Give each area a coordinator in its own workspace that owns that area's tasks and PRs and runs its own agents, at most one level below it; their reports stop there; record each task's files with touches. You keep the goal, the developer's questions, merges and Done. The developer's own instructions win.",
 };
+/** A hot file in update_obligation's reply (coordination-lanes-follow-files): `where` is "4 open PRs and 2 tasks". Coordination tips on. */
+export const hotFileLine = (path, where) => `${path} is in ${where}: give its edits to one owner, or land them in one PR after the rest.`;
 /**
  * Quiet hand-offs (docs/coordination.md): the Stop-hook line for an agent that owns another agent's task and ended a
  * turn that did work without updating it or messaging anyone, and the main agent's line when the owner went quiet.
