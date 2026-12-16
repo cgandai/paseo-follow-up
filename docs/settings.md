@@ -306,8 +306,8 @@ First, pick where it lives:
   Navigator (`paseo-switcher`) and Smart Session (`smart-session`), `WORKS_WELL` in `shared/works-well.ts`. One card per
   plugin that isn't installed: its icon and name, what it adds with Follow-up (worded from its own README), its state
   (`absent`, `installing`, `installed`, `unknown`: an unreadable plugin list is never absent) and Install, which is
-  Paseo's own plugin install of its npm package (`installPluginSource`, the path Send to Paseo's Install takes), or the
-  `paseo plugin install` command where this Paseo can't. A plugin already installed when the list opened never shows;
+  Paseo's own plugin install of its npm package (`installPluginSource`, the path Send to Paseo's Install takes), or, only
+  where this Paseo can't, the `paseo plugin install npm:<package>` command. No state line for a plain absent card. A plugin already installed when the list opened never shows;
   one installed from it reads Installed until the page closes (`worksWellCards`). The step is in the list only while
   one plugin isn't installed (`setupSteps`), so setup counts 1 of 5, or 1 of 4 when both are there; a saved `works`
   step whose page left resumes on Send to Paseo (`stepOn`). Settings' section goes the same way. The worker reads

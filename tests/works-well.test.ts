@@ -17,6 +17,12 @@ const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.ur
 const base = { installing: new Set<string>(), errors: {}, canInstall: true, now: NOW };
 const stateOf = (view: WorksWellView, id: string) => view.plugins.find(p => p.id === id)!.state;
 
+test("works-well: one command form for every plugin, the npm source Install sends", () => {
+  // Paseo's plugin install takes npm:<pkg> (and a bare npm name); npm:<pkg> is what Install sends and plugin ls prints.
+  for (const p of WORKS_WELL) assert.equal(p.command, `paseo plugin install ${p.source}`, p.name);
+  for (const p of WORKS_WELL) assert.equal(p.source, `npm:${p.pkg}`, p.name);
+});
+
 test("works-well: the two plugins, by their real ids and npm packages", () => {
   assert.deepEqual(WORKS_WELL.map(p => [p.id, p.name, p.source]), [["paseo-switcher", "Navigator", "npm:paseo-switcher"], ["smart-session", "Smart Session", "npm:paseo-smart-session"]]);
 });
@@ -34,6 +40,7 @@ test("works-well: each detected state; an unreadable list is unknown, never abse
   const failed = worksWellState({ ...base, rows: [], errors: { "smart-session": "npm said no" } });
   assert.deepEqual(worksWellLine(failed.plugins[1]), { tone: "warning", text: "The install didn't finish: npm said no" });
   assert.deepEqual(worksWellLine(one.plugins[0]), { tone: "success", text: "Installed" });
+  assert.equal(worksWellLine(none.plugins[0]), null, "every card shown is not installed: no 'Not installed' line");
 });
 
 test("works-well: a card per plugin not installed; one already installed never shows, one installed here reads Installed", () => {
@@ -131,4 +138,15 @@ test("works-well: one component in setup and Settings → General; nothing on Ho
   const mcp = read("server/mcp.mjs");
   assert.match(mcp, /\["recommended_plugins", /);
   assert.match(mcp, /\["install_recommended", "[^"]*" \+ ask \+ approve/);
+});
+
+test("works-well: the command shows only where one-click install is unavailable; the optional line is said once, in the intro", () => {
+  const card = read("client/works-well.tsx");
+  assert.equal((card.match(/info\.command/g) ?? []).length > 0, true);
+  const [withInstall, withoutInstall] = card.split(/\n\s*: <View/);
+  assert.doesNotMatch(withInstall.slice(withInstall.indexOf("canInstall")), /info\.command/, "no command beside a working Install");
+  assert.match(withoutInstall, /info\.command/);
+  const setup = read("client/onboarding.tsx");
+  assert.doesNotMatch(setup, /worksWell\.skipLine/, "the footer doesn't repeat the intro");
+  assert.match(read("shared/text/onboarding.ts"), /lead: \["Optional: [^"]*Follow-up works the same without them\./);
 });

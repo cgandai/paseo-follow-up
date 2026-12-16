@@ -781,7 +781,6 @@
       "source": "Source",
       "sourceLabel": "{{name}}'s source on GitHub",
       "checkAgain": "Check again",
-      "orRun": "Or run {{command}} on the computer running Paseo.",
       "runCommand": "Run this on the computer running Paseo:",
       "copy": "Copy {{command}}",
       "copied": "Copied",
@@ -789,10 +788,8 @@
       "checking": "Checking which plugins are installed",
       "installed": "Installed",
       "installing": "Installing…",
-      "notInstalled": "Not installed",
       "unknown": "Couldn't read Paseo's plugin list",
-      "failed": "The install didn't finish: {{error}}",
-      "skipLine": "Optional: Follow-up works the same without them."
+      "failed": "The install didn't finish: {{error}}"
     }
   },
   "prs": {

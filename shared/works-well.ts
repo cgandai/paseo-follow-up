@@ -34,7 +34,7 @@ export type Recommended = {
 export const WORKS_WELL: readonly Recommended[] = [
   {
     id: "paseo-switcher", name: "Navigator", source: "npm:paseo-switcher", pkg: "paseo-switcher",
-    command: "paseo plugin install paseo-switcher", url: "https://github.com/tomgrin10/paseo-switcher",
+    command: "paseo plugin install npm:paseo-switcher", url: "https://github.com/tomgrin10/paseo-switcher",
     image: "https://raw.githubusercontent.com/tomgrin10/paseo-switcher/main/assets/icon.png", icon: "History",
     lineKey: "onboarding.worksWell.navigatorLine",
   },
@@ -96,13 +96,13 @@ export function worksWellCards(view: WorksWellView | null | undefined, installed
 /** Setup shows its Works well with step unless every recommended plugin is known to be installed. */
 export const worksWellStepShown = (view: WorksWellView | null | undefined): boolean => !view?.plugins || view.plugins.some(p => p.state !== "installed");
 
-/** The status line each card leads with, plainly. */
-export function worksWellLine(p: Pick<WorksWellPlugin, "state" | "detail">, t: Tr = english): { tone: "success" | "warning" | "muted"; text: string } {
+/** The status line under a card, plainly; none for a plain absent one (every card shown is not installed). */
+export function worksWellLine(p: Pick<WorksWellPlugin, "state" | "detail">, t: Tr = english): { tone: "success" | "warning" | "muted"; text: string } | null {
   switch (p.state) {
     case "installed": return { tone: "success", text: t("onboarding.worksWell.installed") };
     case "installing": return { tone: "muted", text: t("onboarding.worksWell.installing") };
     case "unknown": return { tone: "muted", text: t("onboarding.worksWell.unknown") };
-    case "absent": return p.detail ? { tone: "warning", text: t("onboarding.worksWell.failed", { error: p.detail }) } : { tone: "muted", text: t("onboarding.worksWell.notInstalled") };
+    case "absent": return p.detail ? { tone: "warning", text: t("onboarding.worksWell.failed", { error: p.detail }) } : null;
     // A reply this version doesn't know (an older worker mid-update): never a crash.
     default: return { tone: "muted", text: t("onboarding.worksWell.installing") };
   }

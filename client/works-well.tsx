@@ -44,7 +44,7 @@ function PluginCard({ theme, compact, plugin, canInstall, first, busy, onInstall
   const c = theme.colors; const t = text(c, compact); const tr = useText(); const toast = useToast();
   const info = recommendedById(plugin.id);
   const line = worksWellLine(plugin, tr);
-  const color = line.tone === "success" ? c.statusSuccess : line.tone === "warning" ? c.statusWarning : c.foregroundMuted;
+  const color = line?.tone === "success" ? c.statusSuccess : line?.tone === "warning" ? c.statusWarning : c.foregroundMuted;
   const spinning = plugin.state === "installing";
   const copy = (command: string) => { void copyText(command).then(() => toast.show(tr("onboarding.worksWell.copied"), { variant: "success" }), () => toast.error(tr("onboarding.worksWell.copyFailed"))); };
   return <View style={{ flexDirection: "row", gap: 12, paddingHorizontal: compact ? 14 : 16, paddingVertical: 14, borderTopWidth: first ? 0 : 1, borderTopColor: c.border }}>
@@ -57,19 +57,16 @@ function PluginCard({ theme, compact, plugin, canInstall, first, busy, onInstall
         <Text style={t.label}>{plugin.name}</Text>
         <Text style={t.meta}>{info ? tr(info.lineKey) : plugin.line}</Text>
       </View>
-      <View accessibilityLiveRegion="polite" style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+      {line && <View accessibilityLiveRegion="polite" style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
         {spinning ? <Spinner color={c.foregroundMuted} size={14} /> : <Icon name={line.tone === "success" ? "CircleCheck" : line.tone === "warning" ? "CircleAlert" : "CircleDashed"} size={14} color={color} />}
         <Text style={[t.meta, { flex: 1, color: line.tone === "success" ? c.foreground : t.meta.color }]}>{line.text}</Text>
-      </View>
+      </View>}
       {plugin.state === "absent" && info && (canInstall
-        ? <View style={{ gap: 6 }}>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+        ? <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
             <Button theme={theme} compact={compact} kind="secondary" icon="Download" title={tr("onboarding.worksWell.install")} loading={busy}
               accessibilityLabel={`${tr("onboarding.worksWell.install")} ${plugin.name}`} accessibilityHint={tr("onboarding.worksWell.installHint", { name: plugin.name })} onPress={onInstall} />
             <Button theme={theme} compact={compact} kind="ghost" icon="ExternalLink" title={tr("onboarding.worksWell.source")} accessibilityLabel={tr("onboarding.worksWell.sourceLabel", { name: plugin.name })}
               onPress={() => { void openLink(info.url).catch(() => undefined); }} />
-          </View>
-          <Text style={t.meta}>{tr("onboarding.worksWell.orRun", { command: info.command })}</Text>
         </View>
         : <View style={{ gap: 4 }}>
           <Text style={t.meta}>{tr("onboarding.worksWell.runCommand")}</Text>

@@ -2689,10 +2689,6 @@
       "text": "Check again",
       "context": "Button that reads Paseo's plugin list again."
     },
-    "onboarding.worksWell.orRun": {
-      "text": "Or run {{command}} on the computer running Paseo.",
-      "context": "Under Install: the terminal command that does the same. {{command}} is the command."
-    },
     "onboarding.worksWell.runCommand": {
       "text": "Run this on the computer running Paseo:",
       "context": "Shown instead of Install when this Paseo can't install plugins for Follow-up."
@@ -2721,10 +2717,6 @@
       "text": "Installing…",
       "context": "A recommended plugin's state while Paseo installs it."
     },
-    "onboarding.worksWell.notInstalled": {
-      "text": "Not installed",
-      "context": "A recommended plugin's state: not in Paseo's plugin list."
-    },
     "onboarding.worksWell.unknown": {
       "text": "Couldn't read Paseo's plugin list",
       "context": "A recommended plugin's state when Paseo's plugin list couldn't be read."
@@ -2732,10 +2724,6 @@
     "onboarding.worksWell.failed": {
       "text": "The install didn't finish: {{error}}",
       "context": "A recommended plugin's state after a failed install. {{error}} is Paseo's message."
-    },
-    "onboarding.worksWell.skipLine": {
-      "text": "Optional: Follow-up works the same without them.",
-      "context": "Beside Finish on setup's last step: moving on installs nothing."
     },
     "prs.draftMark": {
       "text": "Draft",

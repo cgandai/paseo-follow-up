@@ -14,7 +14,6 @@ export default texts(() => ({
       source: ["Source", "Button that opens a recommended plugin's source on GitHub."],
       sourceLabel: ["{{name}}'s source on GitHub", "Accessibility label of the Source button. {{name}} is the plugin's name."],
       checkAgain: ["Check again", "Button that reads Paseo's plugin list again."],
-      orRun: ["Or run {{command}} on the computer running Paseo.", "Under Install: the terminal command that does the same. {{command}} is the command."],
       runCommand: ["Run this on the computer running Paseo:", "Shown instead of Install when this Paseo can't install plugins for Follow-up."],
       copy: ["Copy {{command}}", "Accessibility label of the button that copies the install command."],
       copied: ["Copied", "Toast after the install command was copied."],
@@ -22,10 +21,8 @@ export default texts(() => ({
       checking: ["Checking which plugins are installed", "Accessibility label of the loading shape while the plugin list is read."],
       installed: ["Installed", "A recommended plugin's state: it is in Paseo's plugin list."],
       installing: ["Installing…", "A recommended plugin's state while Paseo installs it."],
-      notInstalled: ["Not installed", "A recommended plugin's state: not in Paseo's plugin list."],
       unknown: ["Couldn't read Paseo's plugin list", "A recommended plugin's state when Paseo's plugin list couldn't be read."],
       failed: ["The install didn't finish: {{error}}", "A recommended plugin's state after a failed install. {{error}} is Paseo's message."],
-      skipLine: ["Optional: Follow-up works the same without them.", "Beside Finish on setup's last step: moving on installs nothing."],
     },
   },
 }));

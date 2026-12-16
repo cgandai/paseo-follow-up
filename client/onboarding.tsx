@@ -155,11 +155,10 @@ export function Setup({ theme, compact, view, deps, open = true }: { theme: Them
   </SetupShell>;
   return <SetupShell theme={theme} compact={compact} open={open} page={{ kind: "step", index: index - 1, count: steps.length - 1 }} onClose={closeUi} scrollRef={scroll}
     footer={<>
-      {/* The last step's Finish already leaves; its one plain line says what skipping it means. */}
+      {/* The last step's Finish already leaves; its intro already says it's optional. */}
       {!last && skipLink}
       <View style={{ flex: 1 }} />
       {step === "send" && !compact && send.data?.state !== "working" && <Text style={[t.meta, { flexShrink: 1, textAlign: "right", marginRight: 4 }]}>{SEND_SKIP_LINE}</Text>}
-      {step === "works" && !compact && <Text style={[t.meta, { flexShrink: 1, textAlign: "right", marginRight: 4 }]}>{tr("onboarding.worksWell.skipLine")}</Text>}
       {compact ? <IconButton theme={theme} compact icon="ChevronLeft" label="Back" onPress={() => go(steps[index - 1])} />
         : <Button theme={theme} kind="ghost" icon="ChevronLeft" title="Back" onPress={() => go(steps[index - 1])} />}
       <Button theme={theme} compact={compact} grow={compact} kind="primary" icon={last ? "Check" : undefined}
@@ -176,7 +175,6 @@ export function Setup({ theme, compact, view, deps, open = true }: { theme: Them
         : step === "sidebar" ? <SidebarSetup theme={theme} compact={compact} />
         : step === "works" ? <WorksWellList theme={theme} compact={compact} />
         : <SendStep theme={theme} compact={compact} />}
-      {step === "works" && compact && <Text style={t.meta}>{tr("onboarding.worksWell.skipLine")}</Text>}
       {step === "send" && compact && send.data?.state !== "working" && <Text style={t.meta}>{SEND_SKIP_LINE}</Text>}
     </StepFade>
   </SetupShell>;
