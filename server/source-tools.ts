@@ -54,7 +54,6 @@ export class NoSourceError extends Error {
 
 /** The host that served a discovery. */
 export type HostKind = "http" | "mcpproxy" | "agent";
-export const HOST_KINDS: readonly HostKind[] = ["http", "mcpproxy", "agent"];
 /** Which host served the last discovery, the reads each host served since the worker started (counts, no data), and the endpoint's last error. */
 export type HostStats = { served: HostKind | null; reads: Record<HostKind, number>; endpointError: string | null };
 const missingCommand = (e: unknown) => (e as { code?: unknown })?.code === "ENOENT";

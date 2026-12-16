@@ -3,7 +3,6 @@ import { useViewChoice } from "./view-choice";
 import { useState } from "react";
 import { ownerRpcFor, useRoutedRpc } from "./fleet";
 import { View } from "react-native";
-import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { setAgentSettingRpc, setCompassRpc, setFeatureRpc, setFollowSettingsRpc, usageStatsRpc } from "../shared/contracts";
@@ -31,7 +30,7 @@ const refresh = (cache: ReturnType<typeof useQueryClient>, p: UsagePeriod) => Pr
 export function UsagePage({ theme, compact, period: initial, deps }: { theme: Theme; compact: boolean; period?: string; deps: UsageDeps }) {
   const tr = useText();
   const c = theme.colors; const t = text(c, compact); const sp = space(compact);
-  const read = useRpc(usageStatsRpc);
+  const read = useRoutedRpc(usageStatsRpc);
   // Saved per developer (invariant 500); a link's own period applies to its visit only.
   const [period, setPeriod] = useViewChoice<UsagePeriod>("usage_period", "window", initial);
   const query = useQuery({ queryKey: keyOf(period), queryFn: () => read({ period }), placeholderData: prev => prev, staleTime: 30_000, refetchInterval: 60_000 });
@@ -238,7 +237,7 @@ function OffLine({ theme, compact, f, words, period }: { theme: Theme; compact: 
  */
 function FeatureSwitch({ theme, compact, f, period }: { theme: Theme; compact: boolean; f: FeatureLine; period: UsagePeriod }) {
   const tr = useText();
-  const setFeature = useRpc(setFeatureRpc); const follow = useRpc(setFollowSettingsRpc); const cache = useQueryClient(); const toast = useToast();
+  const setFeature = useRoutedRpc(setFeatureRpc); const follow = useRoutedRpc(setFollowSettingsRpc); const cache = useQueryClient(); const toast = useToast();
   const [local, setLocal] = useState<boolean | null>(null);
   const sw = f.switch;
   if (!sw) return null;
@@ -261,7 +260,7 @@ function FeatureSwitch({ theme, compact, f, period }: { theme: Theme; compact: b
 function TipBlock({ theme, compact, f, period }: { theme: Theme; compact: boolean; f: FeatureLine; period: UsagePeriod }) {
   const tr = useText();
   const c = theme.colors; const t = text(c, compact);
-  const write = useRpc(setAgentSettingRpc); const follow = followFor(useRpc(setFollowSettingsRpc)); const compass = useRoutedRpc(setCompassRpc); const cache = useQueryClient(); const toast = useToast();
+  const write = useRoutedRpc(setAgentSettingRpc); const follow = followFor(useRoutedRpc(setFollowSettingsRpc)); const compass = useRoutedRpc(setCompassRpc); const cache = useQueryClient(); const toast = useToast();
   const [applied, setApplied] = useState<TipAction | null>(null);
   const [busy, setBusy] = useState(false);
   const tip = f.tip!;
@@ -354,7 +353,7 @@ function Idle({ theme, compact, s, deps }: { theme: Theme; compact: boolean; s: 
 function AutoSendWorkspaces({ theme, compact, f, period }: { theme: Theme; compact: boolean; f: FeatureLine; period: UsagePeriod }) {
   const tr = useText();
   const c = theme.colors; const t = text(c, compact);
-  const follow = followFor(useRpc(setFollowSettingsRpc)); const cache = useQueryClient(); const toast = useToast();
+  const follow = followFor(useRoutedRpc(setFollowSettingsRpc)); const cache = useQueryClient(); const toast = useToast();
   const [local, setLocal] = useState<Record<string, boolean>>({});
   const [all, setAll] = useState(false);
   // Every list pages (invariant 63): four first, then Show all N, a page at a time.

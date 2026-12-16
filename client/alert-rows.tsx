@@ -1,7 +1,7 @@
 import { useText } from "./i18n";
 import { useMemo, useState } from "react";
 import { View } from "react-native";
-import { useRpc } from "@getpaseo/plugin/client";
+import { useRoutedRpc as useRpc } from "./fleet";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { alertActRpc, approvalActRpc } from "../shared/contracts";
 import { approvalIdOf } from "../shared/approvals";
