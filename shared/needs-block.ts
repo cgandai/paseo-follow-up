@@ -35,7 +35,8 @@ export function needsYouBlock(items: readonly NeedItem[], brief: BlockBrief | nu
   const linked = brief ? brief.questionIds.filter((id, i, all) => open.includes(id) && all.indexOf(id) === i) : [];
   // Every question the brief points at is answered or withdrawn: the brief is resolving (briefQuestionsEvent), so the
   // answered question never comes back as the brief's own card while the server catches up.
-  const resolving = !!brief?.questionIds.length && brief.questionIds.every(id => questions.some(q => q.id === id && (q.answer || q.closed)));
+  // A question the list no longer carries is settled (a-list-carries-live-work keeps every open one).
+  const resolving = !!brief?.questionIds.length && brief.questionIds.every(id => { const q = questions.find(x => x.id === id); return !q || !!q.answer || !!q.closed; });
   const reviewersPr = brief?.kind ? reviewersBriefPr(brief as { kind: string }) : null;
   const repairPrs = brief ? repairBriefPrs(brief) : null;
   // A reviewers row folded into a group (alike-asks-are-one-row) takes the brief with it: the group asks that PR too.

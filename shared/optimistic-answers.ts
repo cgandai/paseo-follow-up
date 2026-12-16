@@ -62,16 +62,20 @@ export function settledAnswers(w: { id: string; questions: readonly Q[] }, pendi
  */
 /** A sent answer not yet failed: the optimistic "sending" and the queue states before a failure. */
 const ON_ITS_WAY = new Set<string>(["sending", "queued", "retrying", "sent"]);
-export function withSettledBrief<R extends { agentId?: string; brief?: { state: string; questionIds?: string[] } | null; needs?: { since: string } | null; snooze?: unknown }>(row: R, w: { mainAgentId?: string | null; questions: readonly (Q & { askedBy?: string | null })[] } | undefined): R {
+export function withSettledBrief<R extends { agentId?: string; brief?: { state: string; questionIds?: string[] } | null; needs?: { since: string } | null; snooze?: unknown }>(row: R, w: { mainAgentId?: string | null; questions: readonly (Q & { askedBy?: string | null })[]; settledQuestions?: readonly { id: string; askedBy?: string | null; answer: { sentAt?: string } | null; closed: unknown }[] } | undefined): R {
   if (!w?.questions) return row;
   // An answer on its way to this agent (Send) is the developer's message once delivered: the flag it answers clears.
   const toThisAgent = (q: Q & { askedBy?: string | null }) => (q.askedBy ?? w.mainAgentId) === row.agentId;
-  const answering = row.needs && w.questions.some(q => !!q.answer && ON_ITS_WAY.has(q.answer.delivery.state) && toThisAgent(q) && Date.parse(q.answer.delivery.at ?? q.answer.at) >= Date.parse(row.needs!.since));
+  const answering = row.needs && (w.questions.some(q => !!q.answer && ON_ITS_WAY.has(q.answer.delivery.state) && toThisAgent(q) && Date.parse(q.answer.delivery.at ?? q.answer.at) >= Date.parse(row.needs!.since))
+    // a-list-carries-live-work: a delivered answer has left the list; its link form keeps when it went and to whom.
+    || !!w.settledQuestions?.some(q => !!q.answer?.sentAt && (q.askedBy ?? w.mainAgentId) === row.agentId && Date.parse(q.answer.sentAt) >= Date.parse(row.needs!.since)));
   const cleared = answering ? { ...row, needs: null, snooze: null } : row;
   const b = row.brief;
   if (b?.state !== "open" || !b.questionIds?.length) return cleared;
-  const asked = b.questionIds.map(id => w.questions.find(x => x.id === id));
-  if (!asked.every(q => !!q && (!!q.answer || !!q.closed))) return cleared;
+  // a-list-carries-live-work: a question that left the list is settled (the list keeps every unfinished one): its link
+  // form says how it ended, and one the list doesn't carry at all (an older worker's history cap) is settled too.
+  const asked = b.questionIds.map(id => w.questions.find(x => x.id === id) ?? w.settledQuestions?.find(x => x.id === id) ?? null);
+  if (!asked.every(q => !q || !!q.answer || !!q.closed)) return cleared;
   const sent = asked.some(q => !!q?.answer);
   return { ...cleared, brief: { ...b, state: "answered" }, ...(sent ? { needs: null, snooze: null } : {}) };
 }

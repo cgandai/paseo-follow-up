@@ -407,7 +407,7 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
   const workspace = row.workspaceId ? deps.workspace(row.workspaceId) : undefined;
   const merges = useMergeButtons(workspace);
   const asks = useReviewerButtons(workspace);
-  const checked = shownBrief(row, live.data, workspace?.questions ?? []);
+  const checked = shownBrief(row, live.data, workspace?.questions ?? [], workspace?.settledQuestions ?? []);
   // The check itself failed (or there's no agent to ask): don't leave a dead card. The server still validates every
   // action against the stored brief, and a moot refusal reconciles, so acting on the row is safe.
   const unverifiable = live.isError || !agentId;
@@ -447,7 +447,12 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
   useDrafts(b.decisions.map(d => draftKeyOf(b, where, d.id)));
   const { picks, words, notes, notesOpen } = cardDrafts(b, where);
   // A brief that's no longer open, or a decision whose question was answered, withdrawn or removed: its draft goes.
-  const settled = b.state !== "open" ? b.decisions.map(d => d.id) : b.decisions.filter(d => { const q = workspace?.questions.find(x => x.id === d.id && b.questionIds.includes(d.id)); return !!q && !isOpen(q); }).map(d => d.id);
+  const settled = b.state !== "open" ? b.decisions.map(d => d.id) : b.decisions.filter(d => {
+    // A brief's question the list no longer carries is settled (a-list-carries-live-work keeps every open one).
+    if (!workspace || !b.questionIds.includes(d.id)) return false;
+    const q = workspace.questions.find(x => x.id === d.id);
+    return !q || !isOpen(q);
+  }).map(d => d.id);
   useEffect(() => { for (const id of settled) clearDraft(draftKeyOf(b, where, id)); }, [settled.join(","), b.id, row.workspaceId, agentId]);
   const keyOf = (decisionId: string) => draftKeyOf(b, where, decisionId);
   // Picking the picked letter again clears it, so a decision can be skipped on a multi-decision card.

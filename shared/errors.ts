@@ -11,7 +11,7 @@ export const isSchemaError = (error: unknown): boolean => schemaIssues(error) !=
  * The worker has no such RPC (an older Follow-up): the plugin process answers "Unknown RPC method: <name>". Only this
  * lets a caller fall back to what an older worker sends; a timeout or any other failure is a failure.
  */
-export const isUnknownRpc = (error: unknown, method: string): boolean =>
+export const isMissingMethod = (error: unknown, method: string): boolean =>
   (error instanceof Error ? error.message : typeof error === "string" ? error : "").includes(`Unknown RPC method: ${method}`);
 function issueText(i: Issue): string {
   const where = Array.isArray(i.path) && i.path.length ? i.path.map(String).join(".") : "the request";

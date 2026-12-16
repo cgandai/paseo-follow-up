@@ -54,6 +54,8 @@ export type SettledPr = z.infer<typeof settledPrSchema>;
 export const settledTaskSchema = lazySchema(() => z.object({ id: z.string(), title: z.string(), status: z.enum(["pending", "waiting", "working", "blocked", "done", "waived"]),
   finishedAt: z.string().optional(), movedTo: z.object({ host: z.string(), at: z.string() }).optional() }));
 export type SettledTask = z.infer<typeof settledTaskSchema>;
+/** An answer on its way to its agent (shared/optimistic-answers.ts withSettledBrief's ON_ITS_WAY). */
+const ON_ITS_WAY = new Set<string>(["sending", "queued", "retrying", "sent"]);
 /** Lines a link form carries (the chat card's first line, shared/moments.ts firstLine). */
 export const LINK_LINE = 160;
 /**
@@ -61,15 +63,17 @@ export const LINK_LINE = 160;
  * choice and its label, who answered, the answer's first line, or why it closed), so the card needs no read.
  */
 export const settledQuestionSchema = lazySchema(() => z.object({ id: z.string(), title: z.string(), options: z.array(z.object({ letter: z.string(), label: z.string() })),
-  answer: z.object({ choice: z.string(), by: z.enum(["developer", "agent"]), agentTitle: z.string().nullable().optional(), words: z.string().optional() }).nullable(),
+  /** Who asked (the answer goes to them) and, for an answer on its way, when it went: the asker's flag clears with it (withSettledBrief). */
+  askedBy: z.string().nullable().optional(),
+  answer: z.object({ choice: z.string(), by: z.enum(["developer", "agent"]), agentTitle: z.string().nullable().optional(), words: z.string().optional(), sentAt: z.string().optional() }).nullable(),
   closed: z.object({ reason: z.string(), dismissed: z.boolean().optional() }).nullable() }));
 export type SettledQuestion = z.infer<typeof settledQuestionSchema>;
 
 type Snap = { state: string; head?: string; complete?: boolean; title?: string; url?: string; prWorkflow?: "graphite" | "github" | "gitlab"; mergedAt?: string | null; deployment?: { state: string } | null } | null | undefined;
 type P = { key: string; repo: string; number: number; stack: string; parent: string | null; snapshot?: Snap; recordedState?: "OPEN" | "MERGED" | "CLOSED" | null };
 type T = { id: string; title: string; status: SettledTask["status"]; movedTo?: { host: string; at: string }; finishedAt?: string; afterPrs: readonly string[]; category?: "follow_up" | "pr_lifecycle"; communication?: Communication | null };
-type Q = { id: string; title: string; taskId?: string | null; prKey?: string | null; options?: readonly { letter: string; label: string }[];
-  answer?: { choice: string; words?: string; by: "developer" | "agent"; agentTitle?: string | null } | null; closed?: { reason: string; dismissed?: boolean } | null } & Parameters<typeof finishedQuestion>[0];
+type Q = { id: string; title: string; taskId?: string | null; prKey?: string | null; options?: readonly { letter: string; label: string }[]; askedBy?: string | null;
+  answer?: { choice: string; words?: string; at: string; by: "developer" | "agent"; agentTitle?: string | null; delivery: { state: string; at?: string | null } } | null; closed?: { reason: string; dismissed?: boolean } | null } & Parameters<typeof finishedQuestion>[0];
 type B = { state: string; settledAt: string | null; sentAt: string | null; movedOn?: unknown; inProgress?: boolean | null; tasks: readonly { key: string; kind: string }[] };
 type A = { state: string; prs: readonly string[]; kind?: string; heads?: Readonly<Record<string, string>> };
 type W = { heldTasks?: readonly { task: { key: string } }[] | null; prs: readonly P[]; obligations: readonly T[]; questions: readonly Q[]; batches: readonly B[]; prActions: readonly A[]; settled?: SettledCounts; settledPrs?: SettledPr[]; settledTasks?: SettledTask[]; settledQuestions?: SettledQuestion[] };
@@ -177,7 +181,9 @@ export function liteHistory<X extends W>(w: X): X & Lite {
   const settledQuestions = [...w.settledQuestions ?? [], ...w.questions.filter(q => !keptQuestions.has(q)).map((q): SettledQuestion => ({ id: q.id, title: q.title,
     // Only the chosen option: the card names it ("A · West").
     options: (q.options ?? []).filter(o => o.letter === q.answer?.choice).map(o => ({ letter: o.letter, label: o.label })),
-    answer: q.answer ? { choice: q.answer.choice, by: q.answer.by, ...(q.answer.agentTitle !== undefined ? { agentTitle: q.answer.agentTitle } : {}), ...(q.answer.words ? { words: line(q.answer.words) } : {}) } : null,
+    ...(q.askedBy !== undefined ? { askedBy: q.askedBy } : {}),
+    answer: q.answer ? { choice: q.answer.choice, by: q.answer.by, ...(q.answer.agentTitle !== undefined ? { agentTitle: q.answer.agentTitle } : {}), ...(q.answer.words ? { words: line(q.answer.words) } : {}),
+      ...(ON_ITS_WAY.has(q.answer.delivery.state) ? { sentAt: q.answer.delivery.at ?? q.answer.at } : {}) } : null,
     closed: q.closed ? { reason: line(q.closed.reason), ...(q.closed.dismissed !== undefined ? { dismissed: q.closed.dismissed } : {}) } : null }))];
   return { ...w, prs, obligations, questions, batches, prActions, settled, settledPrs, ...(settledTasks.length ? { settledTasks } : {}), ...(settledQuestions.length ? { settledQuestions } : {}) };
 }

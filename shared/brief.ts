@@ -641,7 +641,9 @@ export const newAnswerId = (): string => `a${Date.now().toString(36)}-${Math.ran
  *  - every question it points at is answered: answered, even if the stored brief hasn't caught up.
  * Decisions backed by a stored question show that question's live, full text and its recorded answer.
  */
-export function shownBrief(row: Brief, live: { brief: Brief | null } | undefined, questions: readonly (Pick<Question, "id" | "question" | "options" | "answer"> & { closed?: Question["closed"] })[] = []): { brief: Brief; actionable: boolean } {
+export function shownBrief(row: Brief, live: { brief: Brief | null } | undefined, questions: readonly (Pick<Question, "id" | "question" | "options" | "answer"> & { closed?: Question["closed"] })[] = [],
+  /** The questions the list carries only in link form (shared/lite-list.ts): read for how each ended, never for its options. */
+  settled: readonly { id: string; answer: unknown; closed: unknown }[] = []): { brief: Brief; actionable: boolean } {
   const mine = wholeBrief(live?.brief?.id === row.id ? live.brief! : row);
   const byId = new Map(questions.map(q => [q.id, q]));
   const decisions = mine.decisions.map(d => {
@@ -657,8 +659,10 @@ export function shownBrief(row: Brief, live: { brief: Brief | null } | undefined
   const openLinked = new Set(brief.questionIds.filter(id => { const q = byId.get(id); return !!q && !q.answer && !q.closed; }));
   if (brief.state === "answered" && shouldReopen(brief, openLinked)) brief = { ...brief, state: "open", outcome: null, outcomeAt: null };
   if (brief.state === "open") {
-    const linked = brief.questionIds.filter(id => byId.has(id));
-    const allAnswered = linked.length > 0 && linked.length === brief.questionIds.length && linked.every(id => byId.get(id)!.answer);
+    const settledById = new Map(settled.map(q => [q.id, q]));
+    const ended = (id: string) => byId.get(id) ?? settledById.get(id);
+    const linked = brief.questionIds.filter(id => !!ended(id));
+    const allAnswered = linked.length > 0 && linked.length === brief.questionIds.length && linked.every(id => !!ended(id)!.answer);
     const elsewhere = !!live && live.brief?.id !== row.id;
     if (allAnswered) brief = { ...brief, state: "answered", outcome: answeredOutcome(decisions), outcomeAt: brief.outcomeAt ?? null };
     else if (elsewhere) brief = { ...brief, state: "superseded", outcome: live!.brief ? RESOLVED.replaced : RESOLVED.movedOn, outcomeAt: brief.outcomeAt ?? null };

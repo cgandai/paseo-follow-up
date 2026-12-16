@@ -19,6 +19,8 @@ import { taskSummary } from "../shared/task-view";
 import { followUpObligations, lifecycleOnly } from "../shared/follow-up";
 import { finishedTask } from "../shared/finished";
 import { momentView } from "../shared/moments";
+import { withSettledBrief } from "../shared/optimistic-answers";
+import type { InboxRow } from "../shared/inbox";
 import { doneBadge, waitingBadge } from "../shared/row-badges";
 import { homeSearchDocs } from "../shared/search";
 import { repairRows, messageStrip } from "../shared/task-rows";
@@ -104,16 +106,36 @@ const RULES: Record<string, () => Workspace> = {
   "two repositories' #24 are two search hits": () => workspace({ id: "ws-repos", prs: [open(24), merged(24, { key: "example/web#24", repo: "example/web", stack: "web" }), merged(23, { stack: "z" })] }),
 };
 
+/**
+ * Inbox rows for the workspaces: the main agent's row with an open brief over every question the workspace asked, and
+ * one over its newest question alone (shared/optimistic-answers.ts withSettledBrief resolves each from the list).
+ */
+function rowsFor(ws: readonly Workspace[]): InboxRow[] {
+  const at = new Date(clock - 3_600_000).toISOString();
+  return ws.flatMap(w => {
+    const ids = w.questions.map(q => q.id);
+    const row = (agentId: string, questionIds: string[]): InboxRow => ({ agentId, workspaceId: w.id, title: "Main", workspaceTitle: w.title, multiRoot: false, status: "idle", delegatedFrom: null, resumesAt: null,
+      lastActivityAt: at, needs: { reasons: [{ reason: "finished", at, detail: "Asks", dedupeKey: "finished" }], since: at }, snooze: null, signedOffAt: null, undoable: false, seq: 1, muteTurn: false,
+      enable_finish_flags: true, brief: { kind: "decision", source: "agent", state: "open", ask: "Which one?", questionIds, at } } as InboxRow);
+    return ids.length ? [row(w.mainAgentId ?? `agent-${w.id}`, ids), row(`helper-${w.id}`, ids.slice(-1))] : [];
+  });
+}
+
 function sameSurfaces(name: string, ws: Workspace[]) {
   const full = ws.map(whole), small = ws.map(lite);
+  const rows = rowsFor(ws);
   for (const now of NOWS) {
-    const home = (es: ListWorkspace[]) => buildHome({ rows: [], tracked: es, paseo: es.map(e => ({ id: e.id, name: e.title })) as never, now });
+    const home = (es: ListWorkspace[]) => buildHome({ rows, tracked: es, paseo: es.map(e => ({ id: e.id, name: e.title })) as never, now });
     const a = home(full), b = home(small);
     assert.deepEqual(J(b), J(a), `${name}: Home's model (sidebar, rows, chips, groups)`);
     const docs = (es: ListWorkspace[], m: ReturnType<typeof home>) => homeSearchDocs({ model: m, paseo: [], tracked: es }).map(d => ({ ...d, fields: d.fields.map(f => `${f.field}:${f.text}`).sort() }));
     assert.deepEqual(J(docs(small, b)), J(docs(full, a)), `${name}: Home search`);
     full.forEach((f, i) => {
       const l = small[i]!;
+      // Against every question the workspace holds: the older whole list's history cap (30) left a brief over an old
+      // question unresolved, which the link forms fix.
+      const every = splitReadStamps(listForm(ws[i]!)).bare as ListWorkspace;
+      for (const r of rows.filter(r => r.workspaceId === f.id)) assert.deepEqual(J(withSettledBrief(r, l)), J(withSettledBrief(r, every)), `${name} ${f.id} ${r.agentId}: the brief resolves as the whole workspace resolves it`);
       assert.deepEqual(J(prChip(l)), J(prChip(f)), `${name} ${f.id}: the row's PR chip`);
       assert.deepEqual(J(summary(l, now)), J(summary(f, now)), `${name} ${f.id}: the status`);
       assert.deepEqual(J(completionGate(l, now).blockers), J(completionGate(f, now).blockers), `${name} ${f.id}: the Done gate`);
