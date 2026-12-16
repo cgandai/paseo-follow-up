@@ -24,6 +24,11 @@ jobs:
     # "release-note" (as scale-live.yml's, tests/scale-live-ready.test.ts), so a draft never shows a passing release-note.
     name: ${{ github.event.pull_request.draft && 'release-note (not on drafts)' || 'release-note' }}
     if: ${{ !github.event.pull_request.draft }}
+    # follow-up-leaves-runner-headroom: the seconds-long checks (release-note, the runner-headroom watch) share one slot,
+    # so Follow-up never holds more than its ten long-job slots plus this one (tests/runner-headroom.test.ts).
+    concurrency:
+      group: follow-up-short-runner
+      queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

@@ -24,6 +24,11 @@ concurrency:
 
 jobs:
   watch:
+    # follow-up-leaves-runner-headroom: the seconds-long checks (release-note, the runner-headroom watch) share one slot,
+    # so Follow-up never holds more than its ten long-job slots plus this one (tests/runner-headroom.test.ts).
+    concurrency:
+      group: follow-up-short-runner
+      queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

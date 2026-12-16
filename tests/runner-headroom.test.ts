@@ -44,12 +44,19 @@ test("follow-up-leaves-runner-headroom: probes and planted runs share two slots"
 
 test("follow-up-leaves-runner-headroom: Follow-up's jobs at once stay at half the account's limit", () => {
   // Everything else that can run at once, by how it is bounded: push runs one per branch per workflow (main), the
-  // publish workflow one at a time, and the seconds-long checks (release-note, the watch) not counted.
+  // publish workflow one at a time, and the seconds-long checks (release-note, the watch) in one shared slot.
   const push = ["ci.yml", "scale-live.yml"].filter(f => /^concurrency:\n\s+group: .*format\('push-\{0\}', github\.ref\)/m.test(wf(f))).length;
   assert.equal(push, 2, "main's CI and Scale live each run one at a time");
   assert.match(wf("publish-npm.yml"), /^concurrency:\n\s+group: npm-publish-\$\{\{ github\.repository \}\}\n\s+cancel-in-progress: false$/m, "one publish at a time");
   const publish = 1;
-  assert.ok(PR_SLOTS + PROBE_SLOTS + push + publish <= CAP, `${PR_SLOTS} + ${PROBE_SLOTS} + ${push} + ${publish} jobs at once, at most ${CAP}`);
+  for (const file of ["release-note.yml", "runner-headroom.yml"]) {
+    for (const job of jobs(wf(file))) assert.equal(jobGroup(job.body), "follow-up-short-runner", `${file} ${job.id}: the shared short slot`);
+  }
+  const SHORT_SLOTS = 1;
+  assert.ok(PR_SLOTS + PROBE_SLOTS + push + publish <= CAP, `${PR_SLOTS} + ${PROBE_SLOTS} + ${push} + ${publish} long jobs at once, at most ${CAP}`);
+  // Follow-up runs only Linux jobs, so the rest of the account (at least 9 of 20) stays free for other repositories, macOS included.
+  assert.ok(PR_SLOTS + PROBE_SLOTS + push + publish + SHORT_SLOTS <= CAP + 1, "at most half the account plus one seconds-long slot");
+  for (const file of workflows) assert.doesNotMatch(wf(file), /runs-on:.*macos/, `${file}: no macOS runner (the account's macOS jobs belong to other repositories)`);
   // A new workflow that holds runners must take a slot or be counted here.
   const known = ["ci.yml", "scale-live.yml", "scale-probe.yml", "scale-planted.yml", "publish-npm.yml", "release-note.yml", "runner-headroom.yml"];
   assert.deepEqual(workflows.filter(f => !known.includes(f)), [], "an uncounted workflow");

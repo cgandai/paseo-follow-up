@@ -7,7 +7,9 @@ more than half of them at once:
   instead of cancelling them. The slot comes from the run id's last digit, because expressions have no arithmetic.
 - `scale-probe` and `scale-planted` legs share two slots, `follow-up-probe-runner-{a,b}`.
 - Main and release pushes run one CI and one Scale live per branch, and publish runs one at a time.
-- The seconds-long checks (release-note, the watch) are not counted.
+- The seconds-long checks (release-note, the watch) share one slot, `follow-up-short-runner`. So Follow-up holds at
+  most 11 of the account's 20 runners, all of them Linux, and never a macOS runner. The other repositories' jobs, macOS
+  included, always have at least 9.
 
 A new workflow that holds runners takes a slot or is counted. A draft takes the least:
 - the quick verify (`npm run verify:quick`: no `test:scale`, no CLIs, no `test:install`), under the check name
