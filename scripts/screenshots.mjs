@@ -415,8 +415,13 @@ else if (process.argv[2] === "api" && process.argv.includes("DELETE") && /pulls\
 // gh api POST …/requested_reviewers (reviewers-click): GitHub answers after a beat, so the shots catch "Requesting…",
 // then the PR shows the reviewers. Five run at once, so each re-reads the file and adds only its own PR's reviewers.
 // assistant-cards' states card: #2262's ask is refused (the failed row with Retry), as GitHub refuses a non-collaborator.
+// assistant-cards' states card: #430's ask gets no answer from GitHub (a dropped connection, no HTTP status), so Follow-up
+// can't tell whether it went through: the unconfirmed row with Check.
+else if (process.argv[2] === "api" && process.argv.includes("POST") && /repos\\/example\\/web\\/pulls\\/430\\/requested_reviewers$/.test(process.argv.find(a => a.includes("requested_reviewers")) || "")) setTimeout(() => {
+  process.stderr.write("Post \\"https://api.github.com/repos/example/web/pulls/430/requested_reviewers\\": net/http: TLS handshake timeout"); process.exit(1);
+}, 800);
 else if (process.argv[2] === "api" && process.argv.includes("POST") && /pulls\\/2262\\/requested_reviewers$/.test(process.argv.find(a => a.includes("requested_reviewers")) || "")) setTimeout(() => {
-  process.stderr.write("Reviews may only be requested from collaborators. One or more of the users or teams you specified is not a collaborator of the example/app repository."); process.exit(1);
+  process.stderr.write("Reviews may only be requested from collaborators. One or more of the users or teams you specified is not a collaborator of the example/app repository. (HTTP 422)"); process.exit(1);
 }, 800);
 else if (process.argv[2] === "api" && process.argv.includes("POST") && /pulls\\/\\d+\\/requested_reviewers$/.test(process.argv.find(a => a.includes("requested_reviewers")) || "")) setTimeout(() => {
   const n = Number(/pulls\\/(\\d+)\\//.exec(process.argv.find(a => a.includes("requested_reviewers")))[1]);
@@ -19069,23 +19074,18 @@ async function assistantCardsShots({ shoot, call, home, cli }) {
       await page.waitForTimeout(1500);
     }, o);
   }
-  // A press whose write may have gone through (CodeRabbit on #868): #2264's slow ask, then the worker restarts before
-  // GitHub answers. The new boot's read settles it unconfirmed: "Not confirmed: …" and a Check that opens the PR, never
-  // Retry. Its reviewers come off after each shot, so the next one starts on the same card.
-  const reset2264 = async () => { await call("follow.pr-batch", { action: "remove_reviewers", keys: ["example/app#2264"], reviewers: ["ana-p", "ben-i", "cy-r"] }).catch(() => undefined); await new Promise(r => setTimeout(r, 2000)); await call("follow.pr-inbox", { fresh: true, wait: true }).catch(() => undefined); };
+  // A press whose write may have gone through (CodeRabbit on #868): #430's ask gets no answer from GitHub (the fake
+  // drops the connection), so the row says "Not confirmed: …" with a Check that opens the PR, never Retry. The outcome
+  // stays on the worker, so a later shot's card may already show it: press only while the Add is there.
   for (const theme of ["light", "dark"]) for (const [size, vp] of SIZES) {
     await shoot(`ac-7c-unconfirmed-${size}-${theme}`, vp, theme, async page => {
       await showRest(page, vp);
-      await visible(page.getByRole("button", { name: "Ask Ana Park, Ben Ito and Cy Reed to review #2264", exact: true })).click();
-      await visible(page.getByText("Requesting…", { exact: true })).first().waitFor({ timeout: 30_000 });
-      await cli("plugin", "reload", "follow-up");
-      for (let i = 0; i < 60; i++) { try { await call("follow.pr-sections", {}); break; } catch { await new Promise(r => setTimeout(r, 500)); } }
-      await visible(page.getByText(/^Not confirmed: /)).waitFor({ timeout: 90_000 });
-      await page.keyboard.press("Escape").catch(() => undefined);
+      const add = visible(page.getByRole("button", { name: "Ask Ana Park to review #430", exact: true }));
+      if (await add.count()) await add.click();
+      await visible(page.getByText(/^Not confirmed: /)).waitFor({ timeout: 60_000 });
       await page.mouse.move(0, 0); await page.waitForTimeout(800);
       await noteRest(page, `unconfirmed-${size}-${theme}`);
     }, { noWide: true });
-    await reset2264();
   }
 await fs.writeFile(join(out, "assistant-cards.json"), JSON.stringify(results, null, 2));
 }
