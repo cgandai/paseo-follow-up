@@ -35,10 +35,34 @@ export type TransportStatus = {
 export const TRANSPORT_OFF: TransportStatus = { state: "off", failures: 0, lastError: null, lastOkAt: null, retryInMs: null };
 
 /** The Telegram channel as Settings and agents see it: never the token (docs/channels.md#settings-and-tools). */
+export const REDACTION_PATTERN_MAX = 200;
+/**
+ * Patterns that can backtrack catastrophically (ReDoS): a quantified group whose body is itself quantified or has
+ * alternatives (`(a+)+`, `(a|aa)*`, `(\w+\s?)*`), or a backreference. Refused when a rule is set; the worker also
+ * runs each rule under a time limit (server/telegram.ts), since no static check catches every case.
+ */
+export function riskyPattern(pattern: string): boolean {
+  if (/\\[1-9]|\\k</.test(pattern)) return true;
+  // Find each group's body (innermost first is enough: nesting repeats the test outward) followed by a quantifier.
+  const plain = pattern.replace(/\\./g, "x").replace(/\[(?:[^\]\\]|\\.)*\]/g, "x");
+  const stack: number[] = [];
+  for (let i = 0; i < plain.length; i++) {
+    if (plain[i] === "(") stack.push(i);
+    else if (plain[i] === ")" && stack.length) {
+      const open = stack.pop()!;
+      const body = plain.slice(open + 1, i).replace(/^\?[:=!]|^\?<[=!]|^\?<\w+>/, "");
+      const quantified = /^(?:[*+]|\{\d*,?\d*\})/.test(plain.slice(i + 1));
+      if (quantified && (/[*+]|\{\d*,\d*\}|\{\d+,\}/.test(body) || body.includes("|"))) return true;
+    }
+  }
+  return false;
+}
+
 /** One redaction rule: a JavaScript regular expression (always global), and what replaces each match. */
 export const REDACTION_RULES_MAX = 20;
 export const redactionRuleSchema = lazySchema(() => z.strictObject({
-  pattern: z.string().min(1).max(200).refine(p => { try { new RegExp(p, "g"); return true; } catch { return false; } }, "Not a valid regular expression."),
+  pattern: z.string().min(1).max(REDACTION_PATTERN_MAX).refine(p => { try { new RegExp(p, "g"); return true; } catch { return false; } }, "Not a valid regular expression.")
+    .refine(p => !riskyPattern(p), "That pattern can take exponential time (a repeated group that repeats inside, or a backreference). Write it without nesting, e.g. ACME-\\d+."),
   ignoreCase: z.boolean().optional(),
   replace: z.string().max(80).default("[redacted]"),
 }));
@@ -47,11 +71,6 @@ export const redactionSchema = lazySchema(() => z.object({ enable_redaction: z.b
 export type Redaction = { enable_redaction: boolean; rules: RedactionRule[] };
 export const REDACTION_OFF: Redaction = { enable_redaction: false, rules: [] };
 
-/** Outgoing text after the rules (only while the setting is on). The bot token is cut out separately, always. */
-export function applyRedaction(text: string, r: Redaction): string {
-  if (!r.enable_redaction) return text;
-  return r.rules.reduce((t, rule) => t.replace(new RegExp(rule.pattern, rule.ignoreCase ? "gi" : "g"), rule.replace), text);
-}
 
 export const telegramStatusSchema = lazySchema(() => z.object({
   connected: z.boolean(),

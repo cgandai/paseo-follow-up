@@ -143,7 +143,12 @@ The developer chose (Q315, 2026-12-16): the Assistant's words go to Telegram eve
 
 - **Off by default.** `telegram/settings.json` keeps `{ enable_redaction, rules }`, kept through disconnect and a bot
   change. Each rule is a JavaScript regular expression (always global; `ignoreCase` optional, checked when it's set)
-  and its `replace` (default `[redacted]`), at most 20 rules (`applyRedaction` in `shared/channel.ts`).
+  and its `replace` (default `[redacted]`), at most 20 rules, each pattern at most 200 characters.
+- **A pattern can't stall the worker.** Setting a rule refuses a pattern that doesn't compile, is too long, or can
+  backtrack exponentially: a quantified group that repeats inside or has alternatives (`(a+)+`, `(a|aa)*`), or a
+  backreference (`riskyPattern` in `shared/channel.ts`). No static check catches everything, so each rule also runs
+  in its own `vm` context with a 50 ms limit (`redactWithin` in `server/telegram.ts`). A rule that runs out of time,
+  or throws, drops that message (fail closed) and logs which way it failed, never the words.
 - **The token is cut out always**, whether redaction is on or not (`TelegramChannel.outgoing`). The worker reads no
   other secret.
 - **Agent parity.** `telegram_status` shows the setting. `telegram_act` action `redaction` (planned, audited) turns

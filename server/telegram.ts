@@ -1,10 +1,11 @@
 import { createHash, randomInt, timingSafeEqual } from "node:crypto";
+import { runInNewContext } from "node:vm";
 import { lstat, readFile, realpath, rm } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
 import { writeFileAtomic } from "./atomic-write";
 import { botKey, TelegramPoller } from "./telegram-poller";
 import { redact, telegramApi, TELEGRAM_API, type TelegramApi, type TgMessage, type TgUpdate } from "./telegram-api";
-import { applyRedaction, REDACTION_OFF, redactionSchema, type Redaction, type TransportStatus } from "../shared/channel";
+import { REDACTION_OFF, redactionSchema, type Redaction, type TransportStatus } from "../shared/channel";
 import { englishText } from "../shared/i18n";
 
 /**
@@ -21,6 +22,14 @@ import { englishText } from "../shared/i18n";
 export const TOKEN_FILE = "token";
 /** The redaction setting (docs/channels.md#redaction). Kept through disconnect and a bot change: it's the developer's choice, not the bot's. */
 export const SETTINGS_FILE = "settings.json";
+/** How long one redaction rule may run on one message before the message is dropped (a ReDoS can't stall the worker). */
+export const RULE_TIMEOUT_MS = 50;
+
+/** The rules, each in a fresh context with a time limit (V8 interrupts a backtracking regex at the timeout). */
+export function redactWithin(text: string, r: Redaction, timeoutMs = RULE_TIMEOUT_MS): string {
+  if (!r.enable_redaction) return text;
+  return r.rules.reduce((t, rule) => runInNewContext("t.replace(new RegExp(p, f), w)", { t, p: rule.pattern, f: rule.ignoreCase ? "gi" : "g", w: rule.replace }, { timeout: timeoutMs }) as string, text);
+}
 const PAIRING_FILE = "pairing.json";
 const OFFSET_FILE = "offset.json";
 const JOURNAL_FILE = "inbox.json";
@@ -157,9 +166,14 @@ export class TelegramChannel {
    * Every text the line sends, last (the inbound path's `filter`): the bot token is always cut out, and the rules
    * apply while redaction is on. What the Assistant says otherwise goes as written (Q315: everywhere, no exclusions).
    */
-  async outgoing(text: string): Promise<string> {
+  async outgoing(text: string): Promise<string | null> {
     const token = await this.token();
-    return applyRedaction(token ? redact(text, token) : text, await this.redaction());
+    const plain = token ? redact(text, token) : text;
+    try { return redactWithin(plain, await this.redaction()); } catch (error) {
+      // Fail closed: a rule that ran too long (or threw) means the words weren't checked, so they aren't sent.
+      this.o.log?.(`telegram: a redaction rule failed (${String((error as Error)?.message ?? error).slice(0, 120)}); that message wasn't sent`);
+      return null;
+    }
   }
   /** The live code, in memory only (the file keeps its hash). Gone after a restart: Pair again makes a new one. */
   private shown: string | null = null;
