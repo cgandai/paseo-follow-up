@@ -60,7 +60,7 @@ export const root = await mkdtemp(join(tmpdir(), "follow-guidance-"));
 export const out = resolve(arg("--out", join(root, "evidence")));
 export const home = join(root, "paseo"); const userHome = join(root, "user"); const packedDirectory = join(root, "plugin"); const bin = join(root, "bin");
 await Promise.all([home, userHome, packedDirectory, bin, out].map(path => mkdir(path, { recursive: true })));
-export const hookLog = join(out, "hooks.jsonl"); const codexLog = join(out, "codex-rpc.jsonl");
+export const hookLog = join(out, "hooks.jsonl"); export const codexLog = join(out, "codex-rpc.jsonl");
 export const original = { ...process.env };
 export const port = await freePort();
 export const url = `ws://127.0.0.1:${port}/ws`;
