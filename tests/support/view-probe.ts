@@ -29,8 +29,11 @@ export async function bundleView(root: string, tag: string): Promise<{ Workspace
   return bundleClient(root, tag, `export { WorkspaceView } from "./client/panel";\nexport * as display from "./client/display-store";`) as never;
 }
 
-/** Any client entry bundled the same way (Home's list cost, tests/home-cost.test.ts). */
-export async function bundleClient(root: string, tag: string, entry: string): Promise<Record<string, unknown>> {
+/**
+ * Any client entry bundled the same way (Home's list cost, tests/home-cost.test.ts). `extra` is stub code run in its own
+ * block before the exports are listed: it can replace entries of `special` (a test's own View, useRpc...).
+ */
+export async function bundleClient(root: string, tag: string, entry: string, extra = ""): Promise<Record<string, unknown>> {
   const dir = join(root, "node_modules", ".cache", tag);
   await mkdir(dir, { recursive: true });
   const stub = join(dir, "stub.cjs");
@@ -66,6 +69,7 @@ const special = { View, Text, ActivityIndicator, Icon, TextInput, FlatList, Pres
   // One handle for every render: a fresh one per call changes every effect that depends on it, and today's view loops.
   usePaseo: () => paseo,
   useToast: () => ({ show() {}, error() {} }), useTabState: (_k, _s, init) => R.useState(init), useAgent: () => null, useSubscription: () => undefined };
+{ ${extra} }
 for (const name of ${JSON.stringify([...names])}) exports[name] = special[name] ?? deep;`);
   const out = join(dir, "view.mjs");
   await build({
