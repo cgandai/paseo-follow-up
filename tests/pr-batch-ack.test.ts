@@ -171,7 +171,7 @@ test("a-page-batch-replies-once-queued: a write held past the stop's deadline se
   withReviewers(t);
   const held = new Promise<void>(() => undefined); // GitHub never answers this write
   const acts: unknown[][] = [];
-  const before = new PrInbox(deps(dir, held, acts));
+  const before = trackPersistence(dir, new PrInbox(deps(dir, held, acts)));
   const reply = await before.batch("add_reviewers", KEYS, undefined, { ack: true });
   await until(() => acts.length === 1, "the first write to start");
   await before.close(20); // the stop's deadline passes with the write still held
@@ -186,7 +186,7 @@ test("a-page-batch-replies-once-queued: a write held past the stop's deadline se
 test("a-page-batch-replies-once-queued: a restart with no stop at all (a kill) settles as unconfirmed too", async t => {
   const dir = await tempDir(t, "pr-batch-ack-");
   withReviewers(t);
-  const killed = new PrInbox(deps(dir, new Promise<void>(() => undefined), []));
+  const killed = trackPersistence(dir, new PrInbox(deps(dir, new Promise<void>(() => undefined), [])));
   const reply = await killed.batch("add_reviewers", KEYS, undefined, { ack: true });
   const after = trackPersistence(dir, new PrInbox(deps(dir, Promise.resolve(), [])));
   const view = await after.read({});

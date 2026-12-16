@@ -34,7 +34,7 @@ test("a-page-batch-replies-once-queued: after a write held past the stop and a r
   const saved = reviewerConfig(); t.after(() => setReviewerConfig(saved));
   setReviewerConfig({ ...emptyReviewerConfig(), repos: { "example/app": [{ login: "rin-q", name: null }] } });
   const acts: unknown[][] = [];
-  const before = new PrInbox(deps(dir, new Promise<void>(() => undefined), acts));
+  const before = trackPersistence(dir, new PrInbox(deps(dir, new Promise<void>(() => undefined), acts)));
   const reply = await before.batch("add_reviewers", [KEY], undefined, { ack: true });
   await until(() => acts.length === 1, "the write to start");
   await before.close(20); // the deadline passes with GitHub's answer still out
