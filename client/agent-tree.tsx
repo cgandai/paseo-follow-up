@@ -132,7 +132,7 @@ export function AgentTreeSection({ agentId, workspaceId, theme, compact, close, 
     {tree.data && !agents.length && <Text style={t.meta}>{tr("app.agentTree.empty")}</Text>}
     <View>{shown.map(r => <TreeRowView key={r.key} r={r} theme={theme} compact={compact} now={now}
       onOpen={id => { close(); deps.openAgent(id); }} onUnfold={k => setOpen(prev => new Set([...prev, k]))} />)}
-      {hidden > 0 && <Pressable testID="follow-up-agent-tree-show-all" accessibilityRole="button" onPress={() => setAll(true)}
+      {hidden > 0 && <Pressable testID="follow-up-agent-tree-show-all" accessibilityRole="button" accessibilityState={{ expanded: all }} onPress={() => setAll(true)}
         style={(s: { pressed: boolean; hovered?: boolean }) => ({ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 6, minHeight: compact ? 44 : 26, borderRadius: 6, backgroundColor: s.hovered || s.pressed ? c.surface2 : "transparent" })}>
         <Icon name="ChevronDown" size={13} color={c.foregroundMuted} />
         <Text style={t.meta}>{held.length
