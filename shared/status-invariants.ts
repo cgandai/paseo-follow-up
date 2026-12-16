@@ -1579,9 +1579,9 @@ export function reviewersBriefViolations(row: Pick<InboxRow, "agentId" | "needs"
   const item = pr ? items.find((i): i is Extract<NeedItem, { kind: "reviewers" }> => i.kind === "reviewers" && i.prKey === pr) : undefined;
   if (!b || !item) return [];
   const out: { id: string; detail: string }[] = [];
-  const block = needsYouBlock(items, { questionIds: b.questionIds ?? [], kind: b.kind, prKey: pr! });
+  const block = needsYouBlock(items, { questionIds: b.questionIds ?? [], kind: b.kind, prKey: pr! }, null);
   if (block.cards.some(c => c.kind === "brief")) out.push({ id, detail: `${row.agentId}'s Needs you draws the reviewers brief beside ${prRef(item.prKey)}'s row` });
-  if (block.count !== needsYouBlock(items, null).count) out.push({ id, detail: `${row.agentId}'s Needs you counts ${block.count} for ${needsYouBlock(items, null).count} asks` });
+  if (block.count !== needsYouBlock(items, null, null).count) out.push({ id, detail: `${row.agentId}'s Needs you counts ${block.count} for ${needsYouBlock(items, null, null).count} asks` });
   if (item.suggested.length && item.title !== b.ask) out.push({ id, detail: `${prRef(item.prKey)}'s row reads "${item.title}", the brief "${b.ask}"` });
   return out;
 }
@@ -1598,9 +1598,9 @@ export function doneBriefViolations(row: Pick<InboxRow, "agentId" | "needs" | "s
   const b = row.brief;
   if (b?.state !== "open" || b.kind !== "done") return [];
   const out: { id: string; detail: string }[] = [];
-  const block = needsYouBlock(items, briefAsks(b, row) ? { questionIds: b.questionIds ?? [], kind: b.kind, prKey: b.prKey } : null);
+  const block = needsYouBlock(items, briefAsks(b, row) ? { questionIds: b.questionIds ?? [], kind: b.kind, prKey: b.prKey } : null, null);
   if (block.cards.some(c => c.kind === "brief")) out.push({ id, detail: `${row.agentId}'s Needs you draws its done brief as an ask` });
-  if (block.count !== needsYouBlock(items, null).count) out.push({ id, detail: `${row.agentId}'s Needs you counts ${block.count} for ${needsYouBlock(items, null).count} real asks` });
+  if (block.count !== needsYouBlock(items, null, null).count) out.push({ id, detail: `${row.agentId}'s Needs you counts ${block.count} for ${needsYouBlock(items, null, null).count} real asks` });
   const h = flagHeadline(row, now, items);
   if (h && h.key !== "finished" && b.source !== "none" && h.line === b.ask) out.push({ id, detail: `${row.agentId}'s ${h.label} headline reads the done brief's "${b.ask.slice(0, 40)}"` });
   return out;

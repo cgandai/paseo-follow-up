@@ -20,6 +20,7 @@ import { followUpObligations, lifecycleOnly } from "../shared/follow-up";
 import { finishedTask } from "../shared/finished";
 import { momentView } from "../shared/moments";
 import { withSettledBrief } from "../shared/optimistic-answers";
+import { needsYouBlock } from "../shared/needs-block";
 import type { InboxRow } from "../shared/inbox";
 import { doneBadge, waitingBadge } from "../shared/row-badges";
 import { homeSearchDocs } from "../shared/search";
@@ -227,4 +228,23 @@ test("a-list-carries-live-work: version skew, a newer client reads an older work
   // The Activity page's log: with no follow.log, the client's own copy holds every batch an older worker sent.
   const since = clock - 365 * 86_400_000;
   assert.deepEqual(followUpLog(wire, since), followUpLog(ws.map(w => boundHistory(w)), since));
+});
+
+test("a-list-carries-live-work: a brief whose question hasn't reached the list yet stays an open ask", () => {
+  // The worker stores Q9 and writes the brief in one pass, but the inbox feed and the workspaces feed push on their own:
+  // the inbox row can land first. On a lite entry every settled question is in settledQuestions, so Q9 in neither list
+  // is on its way, not settled. Only an entry without link forms (an older worker's history cap) can have dropped one.
+  const w = workspace({ id: "wks_weir", mainAgentId: "agent-main", questions: [] });
+  const entry = lite(w);
+  assert.ok(entry.settled, "a lite entry");
+  const row = { workspaceId: "wks_weir", agentId: "agent-main", needs: null, snooze: null, brief: { state: "open", questionIds: ["Q9"] } } as unknown as InboxRow;
+  assert.equal(withSettledBrief(row, entry).brief?.state, "open", "lite: the new ask stays open until its question arrives");
+  assert.equal(withSettledBrief(row, { ...entry, settledQuestions: [{ id: "Q9", title: "Pick a weir", options: [], answer: null, closed: { reason: "Withdrawn" } }] } as never).brief?.state, "answered", "lite: one that ended is in settledQuestions");
+  const older = { ...entry, settled: undefined, settledQuestions: undefined };
+  assert.equal(withSettledBrief(row, older as never).brief?.state, "answered", "an older worker's whole list: missing is its history cap");
+  // The Needs-you block reads the same rule, and a caller with no question data (the status checks) sees every brief.
+  const brief = { questionIds: ["Q9"], kind: "decision" };
+  assert.deepEqual(needsYouBlock([], brief, entry).cards.map(c => c.kind), ["brief"], "lite: the brief card shows");
+  assert.deepEqual(needsYouBlock([], brief, older as never).cards.map(c => c.kind), [], "older worker: resolving");
+  assert.deepEqual(needsYouBlock([], brief, null).cards.map(c => c.kind), ["brief"], "no question data: nothing has ended");
 });

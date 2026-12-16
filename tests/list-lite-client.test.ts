@@ -125,4 +125,14 @@ test("a-list-carries-live-work: one hung or failing host never blocks the Activi
   // Every host failing is a failed read, never an empty log.
   const none = createFleetSources(broken as never, [broken] as never, hosts.slice(2) as never, []);
   await assert.rejects((none.live as unknown as { log(since: number): Promise<unknown[]> }).log(SINCE), /socket closed/);
+  // A host known to be offline isn't asked at all: the read answers at once, without its timeout.
+  let asked = 0;
+  const away = { ...copy("copy-away", "srv-away", [listEntry(busy("wks_w1", "Weir survey")) as ListWorkspace], () => { asked++; return new Promise<{ workspaceId: string }[]>(() => undefined); }), online: false };
+  const mixed = createFleetSources(alpha as never, [alpha, away] as never, [{ serverId: "srv-alpha", label: "box-0", status: "online" }, { serverId: "srv-away", label: "box-9", status: "offline" }] as never, []);
+  let done = false;
+  const quick = (mixed.live as unknown as { log(since: number): Promise<{ key: string }[]> }).log(SINCE).then(r => { done = true; return r; });
+  for (let i = 0; i < 10; i++) await Promise.resolve();
+  assert.equal(asked, 0, "the offline host isn't asked");
+  assert.ok(done, "no wait on the offline host");
+  assert.deepEqual((await quick).map(l => l.key), alphaLines.map(l => l.key));
 });

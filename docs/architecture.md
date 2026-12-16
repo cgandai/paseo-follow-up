@@ -137,7 +137,9 @@ Answers that the client polls are kept small:
   state), settled tasks (`settledTasks`: id, title, status, finish time, move) and settled questions
   (`settledQuestions`: title, chosen option, who answered, the answer's first line, why it closed). Search, a brief's
   "#N" links, the chip's "+N", chat question cards, brief resolution and the view's first frame (`provisionalWorkspace`
-  rebuilds settled PRs and tasks) read them; a question missing from both counts as settled. Settled history is one
+  rebuilds settled PRs and tasks) read them. A lite entry always carries `settled`, zeros included: on it a question
+  missing from both lists hasn't arrived yet (a new brief's inbox row can land before the list patch) and stays open;
+  only an entry without link forms (an older worker) counts a missing one as settled (`askEnded`, `shared/ask-ended.ts`). Settled history is one
   read away: `follow.get` (the workspace view), `follow.activity` (its Activity card), `follow.log` (the Activity
   page's What it did rows, each host's own, filtered by `workspaceIds` before its line cap, 10 s per host, one slow
   host never blocks the rest), and agent tools on the worker. 2026-12-16, on the live store: ~3.0 MB became ~1.6 MB.

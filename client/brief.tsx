@@ -46,6 +46,7 @@ import { clearPendingAnswer, confirmPendingAnswer, failPendingAnswer, markSentHe
 import { DictatedField } from "./dictation";
 import type { Theme } from "./theme";
 import { NoteLink } from "./note-link";
+import { askEnded } from "../shared/ask-ended";
 
 /**
  * The brief card (design §2): the ask in one line, decisions as option rows, only the context needed, and the one
@@ -464,10 +465,11 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
   const { picks, words, notes, notesOpen } = cardDrafts(b, where);
   // A brief that's no longer open, or a decision whose question was answered, withdrawn or removed: its draft goes.
   const settled = b.state !== "open" ? b.decisions.map(d => d.id) : b.decisions.filter(d => {
-    // A brief's question the list no longer carries is settled (a-list-carries-live-work keeps every open one).
+    // A question in the list reads isOpen; one that left it reads askEnded (link form: ended; in neither list on a lite
+    // entry: not here yet, so its typed draft stays).
     if (!workspace || !b.questionIds.includes(d.id)) return false;
     const q = workspace.questions.find(x => x.id === d.id);
-    return !q || !isOpen(q);
+    return q ? !isOpen(q) : askEnded(workspace, d.id);
   }).map(d => d.id);
   useEffect(() => { for (const id of settled) clearDraft(draftKeyOf(b, where, id)); }, [settled.join(","), b.id, row.workspaceId, agentId]);
   const keyOf = (decisionId: string) => draftKeyOf(b, where, decisionId);

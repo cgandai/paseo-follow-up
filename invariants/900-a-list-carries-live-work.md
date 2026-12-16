@@ -6,7 +6,9 @@
    messages that may still hold their tasks, the newest completed messages behind the workspace view's done repairs,
    and a submitted merge on an open PR's current head. Settled PRs, tasks and questions go out in link forms
    (`settledPrs`, `settledTasks`, `settledQuestions`) that search, "#N" links, the chip's "+N", chat question cards,
-   brief resolution and the view's first frame read. Every rule is time-independent, so no reader of a clock or
+   brief resolution and the view's first frame read. A lite entry always carries `settled` (zeros included), so a reader
+   tells it from an older worker's whole list: on a lite entry a question in neither list hasn't arrived yet and stays
+   open; only a list without link forms can have dropped a settled one (`shared/ask-ended.ts`). Every rule is time-independent, so no reader of a clock or
    window (`recentlySubmitted`, finished-this-week counts) draws differently: equality holds at +0, +10, +29 and +31 s as well
    as hours and days later. Every list surface (Home's model, search, the PR chip, the status,
    the Done gate, the live line, the row badges, Needs you, "#N" links) and the workspace view's first frame

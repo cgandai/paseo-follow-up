@@ -152,8 +152,9 @@ export function createFleetSources(lead: FleetCopy, given: readonly FleetCopy[],
     resync: () => copies.forEach(c => c.sources.live.resync()),
     // a-list-carries-live-work: each host's own log (follow.log); a copy without log() (an older Follow-up) sends
     // every batch in its list, so its own copy answers. Each host on its own clock: one offline or hung host drops out
-    // after LOG_HOST_TIMEOUT_MS and the others still show; only when every host fails does the read fail.
-    log: (since: number, workspaceIds?: readonly string[]) => Promise.allSettled(copies.map(c => withTimeout(c.sources.live.log?.(since, workspaceIds)
+    // after LOG_HOST_TIMEOUT_MS and the others still show; only when every host fails does the read fail. A host known
+    // to be offline isn't asked (as heard skips it), so the page never waits LOG_HOST_TIMEOUT_MS on it.
+    log: (since: number, workspaceIds?: readonly string[]) => Promise.allSettled(copies.filter(c => c.online).map(c => withTimeout(c.sources.live.log?.(since, workspaceIds)
       ?? Promise.resolve(followUpLog(c.sources.live.all(), since).filter(l => !workspaceIds || workspaceIds.includes(l.workspaceId))), LOG_HOST_TIMEOUT_MS, `${c.key}: follow.log`)))
       .then(parts => {
         const got = parts.flatMap(p => p.status === "fulfilled" ? [p.value] : []);

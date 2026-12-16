@@ -166,7 +166,9 @@ export function liteHistory<X extends W>(w: X): X & Lite {
     || !p.snapshot?.complete && !recordedSettled(p);
   const prs = w.prs.filter(keep);
   const cut = { prs: w.prs.length - prs.length, tasks: w.obligations.length - obligations.length, questions: w.questions.length - questions.length, batches: w.batches.length - batches.length, prActions: w.prActions.length - prActions.length };
-  if (!cut.prs && !cut.tasks && !cut.questions && !cut.batches && !cut.prActions) return w as X & Lite;
+  // A lite entry always carries `settled`, zeros included: it is how a reader tells a lite entry (every settled question
+  // in settledQuestions, so a missing one hasn't arrived yet) from an older worker's whole list (shared/ask-ended.ts).
+  if (!cut.prs && !cut.tasks && !cut.questions && !cut.batches && !cut.prActions) return (w.settled ? w : { ...w, settled: { prs: 0, tasks: 0, questions: 0, batches: 0, prActions: 0 } }) as X & Lite;
   const was = w.settled;
   const settled = { prs: cut.prs + (was?.prs ?? 0), tasks: cut.tasks + (was?.tasks ?? 0), questions: cut.questions + (was?.questions ?? 0), batches: cut.batches + (was?.batches ?? 0), prActions: cut.prActions + (was?.prActions ?? 0) };
   const settledPrs = [...w.settledPrs ?? [], ...w.prs.filter(p => !keep(p)).map((p): SettledPr => ({ key: p.key, repo: p.repo, number: p.number, stack: p.stack,

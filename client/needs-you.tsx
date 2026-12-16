@@ -288,7 +288,8 @@ export function NeedsYouBlock({ workspace: w, theme, compact, actions, now, brie
   const live = ungroupedNeeds(w, now);
   const flat = useHeldNeeds(w.id, live);
   const all = groupNeeds(flat);
-  const block = needsYouBlock(all, brief && briefCard ? brief : null, allQuestions(w));
+  // The open row's copy may be the lite list form: its link forms say which questions ended (askEnded).
+  const block = needsYouBlock(all, brief && briefCard ? brief : null, { ...w, questions: allQuestions(w) });
   // The count is the rows still open or still in flight; a row whose every member is held with its request done is
   // drawn as a receipt, not counted. Mid-run the number matches the rows on screen; once every held row is done the card says so.
   const liveKeys = new Set(live.map(i => i.key));
