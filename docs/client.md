@@ -7,7 +7,7 @@
 - **Workspace panels:** `PANEL` (`follow-up`, the right side panel) and `VIEW` (`follow-up-view`, the workspace view
   as a main-area tab). Both draw the workspace view (invariant 135).
 - **Header button:** one per workspace.
-- **Sidebar rows** ([below](#sidebar-rows)): Follow-up (Home, with a gear that opens Settings), Catch up, Dispatch and Pull requests, each optional.
+- **Sidebar rows** ([below](#sidebar-rows)): Follow-up (Home, with a gear that opens Settings), Catch up, Dispatch and Pull requests, each optional; or [one row](#one-row) with the others as buttons.
 - **Command Center items:** open (the view tab), open in the side panel, spec, Home, Search, Done while you were away, settings, Set up
   again, and Ask the Assistant.
 - **Slash command:** `/follow-up`.
@@ -1180,3 +1180,28 @@ Follow-up adds up to four rows at the top of Paseo's sidebar (invariants 332, 33
   picture of the sidebar draws the same mark.
 - **One row is lit at a time** (`followUpRowActive`): Catch up is Home's screen with `view: "catchup"`, so while the
   Catch up row is on that view lights Catch up's row only; with it off, Follow-up's row stays lit for Catch up.
+- **Every count comes from one function** (`sidebarBadges`): the four rows and the one row's buttons draw the same
+  numbers, so they can't disagree.
+
+### One row
+
+Display `enable_one_sidebar_row` (off by default; `one-sidebar-row`, `client/one-row.tsx`) swaps the four items for
+one. Follow-up's own item (`follow-up-overview`, the same id, so Paseo keeps its place and its per-device hide) draws
+`OneSidebarRow`; Catch up's, Dispatch's and Pull requests' items are unregistered (`rowRegistered`), so Paseo's Show
+menu and Settings → Sidebar list one Follow-up item instead of four.
+
+- **The buttons** sit in the row's trailing slot (`SidebarRow`'s `trailing`, which presses on its own): one per row
+  that is on, in the four rows' order (Catch up, Dispatch, Pull requests), then Settings (`oneRowButtons`). Each row's switch and feature still decide: Dispatch
+  off, or the Pull requests page not offered, takes its button. Each keeps its row's icon (`ROW_ICONS`).
+- **Counts** sit on the button's corner, so the row never changes width: Catch up's Needs-you count (amber) and Pull
+  requests' Needs your review (muted, amber once one waited over a day). With no Catch up button the count sits on the
+  row, as in four rows (invariant 333).
+- **What's open is lit** (`oneRowLit`): Dispatch while it is open, Pull requests while its page is on screen, Catch up
+  for Home's Catch up view, else the row for Home. Settings is Paseo's screen, which a plugin is never told about, so
+  its button is never lit.
+- **Names:** each button's name is its accessible label (with its count), its hover title on desktop web (hover also shows it in place of the row's name at once), and on a
+  long-press it replaces the row's name for `ONE_ROW_NAME_MS` (a phone has no hover).
+- **Size:** 28 px buttons on desktop, 44 pt targets on a phone, four of them beside Follow-up's name in the drawer.
+- **Host API:** `addSidebarHeaderItem` with Follow-up's own `Component`, `SidebarRow`'s `trailing` slot and the
+  item's `openScreen` and `currentScreen`, all in Paseo's plugin types since 0.15. Nothing here needs a newer Paseo,
+  and nothing reaches into Paseo's own sidebar settings, which a plugin can't read or change.

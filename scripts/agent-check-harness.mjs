@@ -8,7 +8,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { createRequire } from "node:module";
 import { access, mkdtemp, mkdir, writeFile, readFile, readdir, rm, realpath, copyFile, cp } from "node:fs/promises";
-import { join, dirname, delimiter, resolve } from "node:path";
+import { join, delimiter, resolve } from "node:path";
 import { tmpdir, homedir } from "node:os";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { freePort } from "./free-port.mjs";
@@ -40,27 +40,16 @@ export const claudeDir = claudeDirFor(codexOnly ? null : claudeLoginOrExit("agen
 export const codexLogin = withCodex && !rendersDir && await exists(join(harnessCodexLogin, "auth.json"));
 
 await harness();
-export let cli;
-for (const directory of (process.env.PATH ?? "").split(delimiter)) { try { cli = await realpath(join(directory, "paseo")); break; } catch {} }
-if (!cli) throw new Error("The installed Paseo CLI is required");
+export const { cli, requireInstalled, load, createPaseoDaemon, BUILTIN_PROVIDER_IDS, DaemonClient, serverRoot, ClaudeAgentClient, query, pino } = await import("./installed-paseo.mjs");
 export let realCodex = null;
 for (const directory of (process.env.PATH ?? "").split(delimiter)) { try { realCodex = await realpath(join(directory, "codex")); break; } catch {} }
-export const requireInstalled = createRequire(cli);
-export const load = async name => import(pathToFileURL(requireInstalled.resolve(name)).href);
-export const { createPaseoDaemon } = await load("@getpaseo/server");
-export const { BUILTIN_PROVIDER_IDS } = await load("@getpaseo/protocol/provider-manifest");
-export const { DaemonClient } = await load("@getpaseo/client/internal/daemon-client");
-export const serverRoot = dirname(requireInstalled.resolve("@getpaseo/server"));
-export const { ClaudeAgentClient } = await import(pathToFileURL(join(serverRoot, "agent/providers/claude/agent.js")).href);
-export const { query } = await load("@anthropic-ai/claude-agent-sdk");
-export const { default: pino } = await load("pino");
 export const paseoVersion = (await exec("paseo", ["--version"], { timeout: 30000 })).stdout.trim();
 
 export const root = await mkdtemp(join(tmpdir(), "follow-guidance-"));
 export const out = resolve(arg("--out", join(root, "evidence")));
 export const home = join(root, "paseo"); const userHome = join(root, "user"); const packedDirectory = join(root, "plugin"); const bin = join(root, "bin");
 await Promise.all([home, userHome, packedDirectory, bin, out].map(path => mkdir(path, { recursive: true })));
-export const hookLog = join(out, "hooks.jsonl"); const codexLog = join(out, "codex-rpc.jsonl");
+export const hookLog = join(out, "hooks.jsonl"); export const codexLog = join(out, "codex-rpc.jsonl");
 export const original = { ...process.env };
 export const port = await freePort();
 export const url = `ws://127.0.0.1:${port}/ws`;

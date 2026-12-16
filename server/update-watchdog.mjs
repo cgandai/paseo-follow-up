@@ -39,6 +39,21 @@ export function probation({ now, appliedAt, to, plugin, heartbeat, probationMs =
   return elapsed >= probationMs ? { verdict: "ok" } : { verdict: "wait" };
 }
 
+/**
+ * updates-replace-only-npm-installs: the installer replaces only an install that came from npm (directly, or a plugin
+ * registry's npm pin). A local folder, a linked checkout, a dev build or a Git checkout is the developer's, and stays.
+ * Paseo's row is read again before every step that changes the install, because the developer can swap it at any time.
+ * @param {{ installation?: { identity?: { kind?: string } } } | null | undefined} row
+ */
+export const fromNpm = row => row?.installation?.identity?.kind === "npm";
+/** @param {{ source?: string; installation?: { identity?: { kind?: string } } }} row */
+const installedFrom = row => {
+  const kind = row?.installation?.identity?.kind ?? row?.source;
+  return kind === "git" ? "a Git checkout" : kind === "directory" ? "a local folder" : "a source Follow-up can't tell";
+};
+/** The terminal reason when the installer finds someone else's install. */
+export const leftAlone = row => `Follow-up is now installed from ${installedFrom(row)}, so the installer left it alone.`;
+
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 // The `ws` package beside Paseo's client, so a socket listener is reached too (daemon-clients-reach-every-listener).
 function socketOptions(clientEntry) {
@@ -123,7 +138,9 @@ export async function run(job, io = {}) {
   const ownRow = async () => (await retry(c => c.listPlugins())).find(p => p.id === job.pluginId) ?? null;
   /** Remove whatever runs under the id (if anything), with its settings put back for the next install. */
   const clear = async () => {
-    if (await ownRow().catch(() => null)) await retry(c => c.removePlugin(job.pluginId));
+    const row = await ownRow().catch(() => null);
+    if (row && !fromNpm(row)) throw new Error(leftAlone(row));
+    if (row) await retry(c => c.removePlugin(job.pluginId));
     await restoreSettings();
   };
   const installSource = source => retry(c => c.installPluginSource({ source }));
@@ -154,6 +171,7 @@ export async function run(job, io = {}) {
     try {
       const rows = await (await daemon()).listPlugins();
       const row = rows.find(p => p.id === job.pluginId);
+      if (row && !fromNpm(row)) return { local: row };
       plugin = row ? { status: row.status, version: row.installation?.currentRevision ?? null, error: row.error ?? null } : { status: "missing", version: null, error: null };
     } catch {
       await drop();
@@ -162,16 +180,24 @@ export async function run(job, io = {}) {
     const heartbeat = await readFile(join(job.directory, "heartbeat.json"), "utf8").then(JSON.parse, () => null);
     return { plugin, heartbeat };
   };
+  /** Someone else's install under the id: log it as the end and touch nothing. */
+  const leave = async row => { await log({ event: "failed", reason: leftAlone(row) }); return "failed"; };
   const rollback = async reason => {
+    const row = await ownRow().catch(() => null);
+    if (row && !fromNpm(row)) return leave(row);
     await log({ event: "rolling-back", reason });
     let failed = null;
     if (switching) failed = await switchBack();
     else { try { failed = await install(job.from, null); } catch (e) { failed = clip(e?.message ?? e); await drop(); } }
     if (failed) await log({ event: "rollback-failed", reason: `${reason} Going back to ${job.from} failed too: ${failed}` });
     else await log({ event: "rolled-back", reason });
+    return "rolled-back";
   };
 
   try {
+    // The job was decided on an earlier look at Paseo's list: look again before changing anything.
+    const before = await ownRow().catch(() => null);
+    if (before && !fromNpm(before)) return await leave(before);
     await log({ event: "installing", pid: process.pid, ...(switching ? { switch: "registry-to-npm" } : {}) });
     // The new worker can report in before apply returns, so probation counts from before the install started.
     const appliedAt = now();
@@ -179,7 +205,7 @@ export async function run(job, io = {}) {
       const state = { removed: false };
       let outcome;
       try { outcome = await switchInstall(state); } catch (e) { outcome = { failed: clip(e?.message ?? e) || "Paseo couldn't install it." }; await drop(); }
-      if (outcome?.rollback) { await rollback(outcome.rollback); return "rolled-back"; }
+      if (outcome?.rollback) return rollback(outcome.rollback);
       if (outcome?.failed) {
         // Nothing went in. If the old install was already removed, put it back before saying so.
         const back = state.removed ? await switchBack() : null;
@@ -195,10 +221,11 @@ export async function run(job, io = {}) {
     for (;;) {
       await wait(timing.watchEveryMs ?? WATCH_EVERY_MS);
       const seen = await observe();
-      if (!seen) { if (now() - appliedAt >= (timing.loadTimeoutMs ?? LOAD_TIMEOUT_MS) * 2) { await rollback("Paseo stopped answering after the update."); return "rolled-back"; } continue; }
+      if (!seen) { if (now() - appliedAt >= (timing.loadTimeoutMs ?? LOAD_TIMEOUT_MS) * 2) return rollback("Paseo stopped answering after the update."); continue; }
+      if (seen.local) return leave(seen.local);
       const verdict = probation({ now: now(), appliedAt, to: job.to, ...seen, ...timing });
       if (verdict.verdict === "ok") { await log({ event: "updated", ...(switching ? { reason: "Now installed from npm, so updates come straight from npm. Settings and data kept." } : {}) }); return "updated"; }
-      if (verdict.verdict === "rollback") { await rollback(verdict.reason); return "rolled-back"; }
+      if (verdict.verdict === "rollback") return rollback(verdict.reason);
     }
   } finally {
     await drop();
@@ -251,12 +278,18 @@ export async function runMove(job, io = {}) {
     try {
       const rows = await (await daemon()).listPlugins();
       const row = rows.find(p => p.id === job.newId);
+      if (row && !fromNpm(row)) return { local: row };
       plugin = row ? { status: row.status, version: row.installation?.currentRevision ?? null, error: row.error ?? null } : { status: "missing", version: null, error: null };
     } catch { await drop(); return null; }
     const heartbeat = await readFile(join(job.directory, "heartbeat.json"), "utf8").then(JSON.parse, () => null);
     return { plugin, heartbeat };
   };
+  const rowOf = async id => (await retry(c => c.listPlugins())).find(p => p.id === id) ?? null;
+  /** The developer's own install under either id: stop, touch nothing (no second worker next to it either). */
+  const leave = async row => { await log({ event: "move-failed", reason: leftAlone(row) }); return "move-failed"; };
   const rollback = async reason => {
+    const mine = await rowOf(job.newId).catch(() => null);
+    if (mine && !fromNpm(mine)) return leave(mine);
     await log({ event: "move-rolling-back", reason });
     let failed = null;
     try { await retry(c => c.removePlugin(job.newId)).catch(() => undefined); await retry(c => c.enablePlugin(job.oldId)); }
@@ -268,6 +301,8 @@ export async function runMove(job, io = {}) {
     return failed ? "move-rollback-failed" : "move-rolled-back";
   };
   try {
+    const old = await rowOf(job.oldId).catch(() => null);
+    if (old && !fromNpm(old)) return await leave(old);
     await log({ event: "moving", pid: process.pid, oldId: job.oldId, newId: job.newId });
     try { await copySettings(); } catch (e) { await log({ event: "move-failed", reason: `Couldn't copy Follow-up's settings: ${clip(e?.message ?? e)}` }); return "move-failed"; }
     try { await retry(c => c.disablePlugin(job.oldId)); } catch (e) { await log({ event: "move-failed", reason: `Couldn't disable ${job.oldId}: ${clip(e?.message ?? e)}` }); return "move-failed"; }
@@ -295,6 +330,7 @@ export async function runMove(job, io = {}) {
       await wait(timing.watchEveryMs ?? WATCH_EVERY_MS);
       const seen = await observe();
       if (!seen) { if (now() - appliedAt >= (timing.loadTimeoutMs ?? LOAD_TIMEOUT_MS) * 2) return await rollback("Paseo stopped answering after the move."); continue; }
+      if (seen.local) return await leave(seen.local);
       const verdict = probation({ now: now(), appliedAt, to, ...seen, ...timing });
       if (verdict.verdict === "rollback") return await rollback(verdict.reason);
       if (verdict.verdict === "ok") break;

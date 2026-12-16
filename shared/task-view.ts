@@ -106,10 +106,6 @@ export function summaryParts(s: TaskSummary): { neutral: string; stale: string |
   return { neutral: parts.join(" · "), stale: s.stale ? `${s.stale} stale` : null };
 }
 
-/** The footer: where finished tasks went. Null when none finished. */
-export function finishedLine(s: TaskSummary): string | null {
-  return finishedParts(s)?.text ?? null;
-}
 
 /** The footer in two parts, so "in Activity" can be a link to the card where finished tasks are. */
 export function finishedParts(s: TaskSummary): { count: string; place: string; text: string } | null {

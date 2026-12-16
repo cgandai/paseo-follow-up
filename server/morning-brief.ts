@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { JsonFileStore } from "./json-file-store";
-import { liveRun, sourceDirectory, type SourceDirectory } from "./source-tools";
+import { sourceDirectory, type SourceDirectory } from "./source-tools";
 import { clockFor, type BriefSettings, type Clock } from "../shared/linear-queue";
 import {
   applyPlanChange, applyQueueChange, canonicalArtifactUrl, effectivePlan, emptyMorningBrief, morningBriefFileSchema, moveToCompass, planSources,
@@ -23,8 +23,6 @@ export class MorningBriefStore extends JsonFileStore<MorningBriefFile> {
   }
 }
 
-type Run = (command: string, args: string[], timeoutMs: number) => Promise<string>;
-const runFile: Run = liveRun;
 
 /**
  * The chat search the one-time move resolves names with (and `brief_chat_search`, an alias of compass_find): read-only calls through the source directory, 20 s each, to whichever
@@ -36,8 +34,8 @@ export type ChatSearch = {
   people(query: string): Promise<string>;
   channels(query: string): Promise<string>;
 };
-export function mcpproxyChat(run: Run = runFile, opts: { tools?: SourceDirectory; allowed?: () => Promise<((server: string) => boolean) | undefined> } = {}): ChatSearch {
-  const tools = opts.tools ?? sourceDirectory(run);
+export function mcpproxyChat(opts: { tools?: SourceDirectory; allowed?: () => Promise<((server: string) => boolean) | undefined> } = {}): ChatSearch {
+  const tools = opts.tools ?? sourceDirectory();
   const call = async (role: string, args: Record<string, unknown>, reason: string) => tools.call("chat", role, args, { reason, timeoutMs: 20_000, allowed: await opts.allowed?.() });
   const words = (q: string) => q.trim().split(/\s+/).filter(Boolean).slice(0, 4);
   return {
