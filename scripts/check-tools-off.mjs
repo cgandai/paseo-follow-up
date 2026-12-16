@@ -44,10 +44,8 @@ const report = { paseo: null, why: null, cards: null, shots: [] };
 try {
   await fs.copyFile("scripts/fake-acp-agent.mjs", join(bin, "fake-acp-agent.mjs"));
   const acme = { extends: "acp", label: LABEL, description: "A fictional ACP agent (harness only)", command: [process.execPath, join(bin, "fake-acp-agent.mjs")], env: { FAKE_ACP_RECORD: join(root, "acp-record.jsonl") } };
-  const config = harnessConfig({ port, mcp: true, webUi: true, providers: { [PROVIDER]: acme } });
-  // The host's Enable tools off, as Paseo's Settings → host → Agent tools writes it.
-  config.daemon.tools = { enabled: false };
-  await fs.writeFile(join(home, "config.json"), JSON.stringify(config));
+  // The host's Enable tools off, as Paseo's Settings → host → Agent tools writes it (daemon.tools.enabled: false).
+  await fs.writeFile(join(home, "config.json"), JSON.stringify(harnessConfig({ port, mcp: true, webUi: true, providers: { [PROVIDER]: acme }, tools: { enabled: false } })));
   const packed = JSON.parse((await exec("npm", ["pack", "--json", "--pack-destination", root], { timeout: 120_000 })).stdout)[0];
   await exec("tar", ["-xzf", join(root, packed.filename), "--strip-components=1", "-C", plugin]);
   const env = harnessEnv(root, { home, set: { PASEO_DAEMON_URL: url, PASEO_RELAY_ENABLED: "false", PASEO_WEB_UI_ENABLED: "true" } });
@@ -99,7 +97,8 @@ try {
       throw new Error(`shot ${name}: ${error.message}`);
     } finally { await context.close(); }
   };
-  const notice = page => page.getByRole("summary").filter({ hasText: NOTICE }).first();
+  // The notice's frame: the deepest element holding its title and its Read button.
+  const notice = page => page.locator("div").filter({ has: page.getByText(NOTICE, { exact: true }) }).filter({ has: page.getByRole("button", { name: /^Read: / }) }).last();
   const card = page => page.getByTestId("follow-up-tools-off-card").filter({ visible: true }).first();
   // A deep link opened before the app connected to the host lands elsewhere: wait for the app, then retry the address.
   const openChat = async page => {
@@ -107,10 +106,10 @@ try {
     for (let i = 0; i < 3; i++) { await page.goto(chatUrl); if (await card(page).waitFor({ timeout: 15_000 }).then(() => true, () => false)) return card(page); }
     await card(page).waitFor(); return card(page);
   };
-  const home = async page => { await openHome(page, { origin: ORIGIN, serverId: SERVER_ID }); await notice(page).waitFor(); return notice(page); };
+  const homeNotice = async page => { await openHome(page, { origin: ORIGIN, serverId: SERVER_ID }); await notice(page).waitFor(); return notice(page); };
   for (const scheme of ["light", "dark"]) {
-    await shoot(`home-1440-${scheme}`, DESKTOP, scheme, home);
-    await shoot(`home-phone-${scheme}`, PHONE, scheme, home);
+    await shoot(`home-1440-${scheme}`, DESKTOP, scheme, homeNotice);
+    await shoot(`home-phone-${scheme}`, PHONE, scheme, homeNotice);
     await shoot(`chat-1440-${scheme}`, DESKTOP, scheme, openChat);
     // Follow-up's panel beside the chat: its header button (the default opens the side panel).
     await shoot(`chat-panel-${scheme}`, DESKTOP, scheme, async page => {
