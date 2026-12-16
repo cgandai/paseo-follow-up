@@ -1,4 +1,4 @@
-// Invariant NNN, overlay-takes-clicks-where-it-draws (client/raise-over.tsx). 2026-12-16, the render checker: in a
+// Invariant 899, overlay-takes-clicks-where-it-draws (client/raise-over.tsx). 2026-12-16, the render checker: in a
 // PR's Description, the floating Comment button over selected text couldn't be clicked where it overlapped
 // Conversation's header ("<div> intercepts pointer events"): on the web each section is its own stacking context, so
 // the later section won the hit test though the button painted on top. An overlay out of its section raises it.

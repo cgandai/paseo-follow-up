@@ -1,4 +1,4 @@
-// overlay-takes-clicks-where-it-draws (invariant NNN): on the web every React Native view is its own stacking
+// overlay-takes-clicks-where-it-draws (invariant 899): on the web every React Native view is its own stacking
 // context (position relative, z-index 0), so something drawn past its section's edge (a floating button, a list)
 // paints over the sections after it but the later section still wins the click there. A section that holds such an
 // overlay is a Raisable: the overlay calls RaiseSlot with true while it's out, and the section rises over the ones
