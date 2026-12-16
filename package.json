@@ -24,6 +24,7 @@
     "scripts/inline.mjs"
   ],
   "scripts": {
+    "pretypecheck": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test --test-timeout=180000 --import ./tests/hermetic-env.mjs tests/*.test.ts",
     "verify": "npm run typecheck && npm run check:notes && npm test && node --test button-visibility.test.mjs && npm run test:scale && npm run test:native && npm run test:trust",
