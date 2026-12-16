@@ -27,7 +27,7 @@ export type Stores = {
   keepLastKnown(now?: number): void;
   clearLastKnown(): void;
   noteLastKnownHost(id: string | null | undefined): void;
-  createPaseoWorkspaces(client: never, hooks?: { onAdd?: (id: string) => void; onRemove?: (id: string) => void }): { stop(): Promise<void>; all(): { id: string; name: string; pr?: { title: string } | null }[]; adopt(state: unknown, hostId?: string | null): () => void };
+  createPaseoWorkspaces(client: never, hooks?: { onAdd?: (id: string) => void; onRemove?: (id: string) => void }): { stop(): Promise<void>; all(): { id: string; name: string; pr?: { title: string } | null }[]; adopt(state: unknown, hostId?: string | null): () => void; details(id: string): void; whole(): void };
 };
 
 let bundled: Promise<Stores> | null = null;

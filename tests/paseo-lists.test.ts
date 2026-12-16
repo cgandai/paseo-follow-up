@@ -77,7 +77,7 @@ test("paseo-lists-come-from-the-host: no client module lists a Paseo directory o
   assert.deepEqual(found.filter(x => !allowed.has(x)), [], "a new Paseo listing: open it with a one-row page and read the host's client state instead");
 });
 
-test("paseo-lists-come-from-the-host: a kept row the host's state doesn't name is removed; a new one is added, and its details land later in one read", { timeout: 60_000 }, async () => {
+test("paseo-lists-come-from-the-host: a kept row the host's state doesn't name is removed; a new one draws from the state; details are read only when a surface asks", { timeout: 60_000 }, async () => {
   const stores = await bundleStores();
   const g = globalThis as { sessionStorage?: Storage };
   const before = g.sessionStorage;
@@ -92,7 +92,7 @@ test("paseo-lists-come-from-the-host: a kept row the host's state doesn't name i
     let end = stores.startLastKnownClient();
     const one = stores.createPaseoWorkspaces(first.client);
     one.adopt(hostState([{ id: "ws-0", title: "Lantern 0" }, { id: "ws-gone", title: "Old kiln" }]));
-    mock.timers.tick(100); await settle();
+    one.whole(); mock.timers.tick(100); await settle();
     stores.keepLastKnown(); await one.stop(); end();
 
     const second = paseoHost(all);
@@ -106,34 +106,35 @@ test("paseo-lists-come-from-the-host: a kept row the host's state doesn't name i
     assert.deepEqual(ws.all().map(w => w.id).sort(), ["ws-0", "ws-1", "ws-2"], "the host's state decides which rows exist");
     assert.deepEqual([...buttons].sort(), ["ws-0", "ws-1", "ws-2"], "and the header buttons follow");
     assert.equal(ws.all().find(w => w.id === "ws-0")?.pr?.title, "Fix lantern 0", "a kept row keeps its details");
-    assert.equal(ws.all().find(w => w.id === "ws-2")?.pr ?? null, null, "a new row starts from the state alone");
-    assert.deepEqual(second.refreshed, [], "no detail read during the open");
-    mock.timers.tick(10_000); await settle(); mock.timers.tick(100); await settle();
-    assert.deepEqual(second.refreshed.sort(), ["ws-1", "ws-2"], "one read for each row without details, after the open");
+    assert.equal(ws.all().find(w => w.id === "ws-2")?.name, "Lantern 2", "a new row draws from the state");
+    mock.timers.tick(60_000); await settle();
+    assert.deepEqual(second.refreshed, [], "no detail read on its own, at open or later");
+    assert.equal(second.calls.filter(c => c.kind === "workspaces" && c.limit !== 1).length, 0, "and no listing");
+    ws.details("ws-2"); ws.details("ws-2"); ws.details("ws-0");
+    await settle(); mock.timers.tick(100); await settle();
+    assert.deepEqual(second.refreshed, ["ws-2"], "a row menu reads its own row once; a row with details reads nothing");
     assert.equal(ws.all().find(w => w.id === "ws-2")?.pr?.title, "Fix lantern 2");
-    assert.equal(second.calls.filter(c => c.kind === "workspaces" && c.limit !== 1).length, 0, "never a whole listing");
+    ws.whole(); await settle();
+    assert.equal(second.calls.filter(c => c.kind === "workspaces" && !c.subscribe).length, 1, "search reads the rest once");
     await ws.stop(); end();
   } finally { mock.timers.reset(); g.sessionStorage = before; }
 });
 
-test("paseo-lists-come-from-the-host: many rows without details are read in one listing; an older host lists at the surface's mount; a first open with no surface lists after the open", { timeout: 60_000 }, async () => {
+test("paseo-lists-come-from-the-host: a phone open with nothing kept lists nothing; an older host lists at the surface's mount; a first open with no surface lists after the open", { timeout: 60_000 }, async () => {
   const stores = await bundleStores();
   mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: NOW });
   try {
     stores.clearLastKnown();
     const whole = (calls: Call[]) => calls.filter(c => c.kind === "workspaces" && !c.subscribe).length;
 
-    // Fresh client, 30 workspaces from the state: past PASEO_DETAIL_MAX, one paged listing instead of 30 reads.
-    let h = paseoHost(rows(30));
+    // Android keeps nothing between opens (sessionStorage): 171 rows come from the state, and nothing is listed.
+    let h = paseoHost(rows(171));
     let ws = stores.createPaseoWorkspaces(h.client);
-    ws.adopt(hostState(rows(30)));
-    mock.timers.tick(100); await settle();
-    assert.equal(whole(h.calls), 0, "nothing listed during the open");
-    mock.timers.tick(10_000); await settle();
+    ws.adopt(hostState(rows(171)));
+    mock.timers.tick(60_000); await settle();
+    assert.equal(whole(h.calls), 0, "no listing at open or after");
     assert.equal(h.refreshed.length, 0);
-    assert.equal(whole(h.calls), 1, "one listing fills the details");
-    mock.timers.tick(100); await settle();
-    assert.equal(ws.all().find(w => w.id === "ws-29")?.pr?.title, "Fix lantern 29");
+    assert.equal(ws.all().length, 171);
     await ws.stop();
 
     // A surface outside the host's state provider hands over nothing; an older host (no state at all) lists once.
@@ -144,7 +145,7 @@ test("paseo-lists-come-from-the-host: many rows without details are read in one 
     assert.equal(whole(h.calls), 0, "a surface without the host's state waits for another");
     ws.adopt(null);
     await settle(); mock.timers.tick(100); await settle();
-    assert.equal(whole(h.calls), 1, "a host before 0.21 lists every workspace once");
+    assert.equal(whole(h.calls), 1, "a host before client state lists every workspace once");
     assert.equal(ws.all().length, 5);
     await ws.stop();
 

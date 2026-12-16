@@ -733,14 +733,20 @@ The client never lists a Paseo directory whole when the app opens (invariant 881
 invariant 253) and Paseo's workspace list (`createPaseoWorkspaces`, `client/home-data.ts`) with a one-row page
 (`PASEO_FIRST_PAGE`): a subscription's updates cover every entry its filter matches, on that page or not, and Paseo's SDK
 hands a plugin's `subscribe` listener only the updates of the plugin's own subscription, so the subscription stays.
-Which workspaces exist comes from Paseo's replica-backed client state (`usePluginClientStateSource`, 0.21+): every
-Follow-up surface, the sidebar item and the header button render `useHostWorkspaces`, and the first one mounted hands
-the state to the list (`adopt`), filtered to this client's host. The last client's rows still draw first (invariant 213);
-a kept row the state doesn't name is removed then. A row the state names without its details (its PR, git facts) gets
-them `PASEO_DETAIL_DELAY_MS` after the open, one `refresh()` per row, or one paged listing past `PASEO_DETAIL_MAX`. A host
-without client state lists every workspace once at a surface's mount, as before; a first open with nothing kept and no
-surface on screen lists once after the delay, so its header buttons register. `tests/paseo-lists.test.ts` holds every
-client listing to the known sites and checks the paths above.
+Which workspaces exist comes from Paseo's replica-backed client state, read through the public `useWorkspaces` (0.21+;
+`usePluginClientStateSource` is the host's, not exported to plugins). Every Follow-up surface, the sidebar item and the
+header button render `HostWorkspaces`. Its `where` records each snapshot, since the hook returns refs only, and the
+first surface inside the host's state provider hands them to the list (`adopt`), filtered to this client's host.
+Outside that provider Paseo's hook throws: a boundary draws nothing there and another surface hands the state over. The
+last client's rows still draw first (invariant 213), and a kept row the state doesn't name is removed then. The
+snapshot draws a row whole (name, project, branch, labels, pin, background; activity from the last prompt or status
+change). What it lacks is read only when a surface needs it, never at open: one row's archive facts when its row menu
+opens (`details`, one `refresh()`), and every row's PR when search opens (`whole`, one paged listing). So a phone,
+which keeps nothing between opens, lists nothing either. A host without `useWorkspaces` predates client state and
+lists every workspace once at a surface's mount. A first open with nothing kept and no surface on screen lists once
+after `PASEO_LIST_FALLBACK_MS`, so its header buttons register. `tests/paseo-lists.test.ts` holds every
+client listing to the known sites and checks the paths above; `tests/paseo-lists-surface.test.ts` renders the bridge
+inside and outside the provider and on an older host.
 
 ## A client restart
 
