@@ -7,7 +7,7 @@ import { createHash, randomUUID } from "node:crypto";
 // One place for Follow-up's words and the one turn-end decision (shared/agent-text.mjs, shared/turn-checks.mjs).
 // scripts/build.mjs inlines both into hook-source.ts, so the copy in the data directory still imports nothing else.
 import { featuresOff, named, detachedNotice, quietInstruction, stopReason, nudgeReason, syncBookkeeping, syncCall, checksLineFor, pollNudge, pollNudgeGitlab, workspaceText, demotedNotice, needsYouInstruction, actionInstruction, overseerInstruction, waitInstruction, backgroundWorkInstruction, runLineChange, stillOpenLine } from "../shared/agent-text.mjs";
-import { isAskInput, isAgentReport, ownerBlock, readOnlyCall, pickNudges, turnEndDecision, dueBlock, bookkeepingTurn, treeFingerprint, runStat, TREE_GIT_TIMEOUT_MS } from "../shared/turn-checks.mjs";
+import { isAskInput, isAgentReport, ownerBlock, readOnlyCall, pickNudges, turnEndDecision, sessionToolsFor, dueBlock, bookkeepingTurn, treeFingerprint, runStat, TREE_GIT_TIMEOUT_MS } from "../shared/turn-checks.mjs";
 import { ProgressLog, progressLines, reduceProgressRun } from "../shared/progress-run.mjs";
 
 /** Set by the worker's prelude (shared/legacy.ts withRuntimePrelude); absent when a test imports this file. */
@@ -193,7 +193,7 @@ function waitExtras() {
  * (sync-only-after-a-changing-turn: measured at two extra requests per such turn). A root agent is one launched with FOLLOW_UP_BRIEF (a tracked main, or a root agent outside any tracked
  * workspace); a turn whose start the hook never saw (no UserPromptSubmit) is not nudged.
  */
-export function stopDecision({ workspace, contributor, root, brief, agentId, turn, synced, called, settled = null, due, receipt, now, askedRun = false, bookkeeping = false, treeMoved = false, replied = null, owner = null, ownerReceipt = {}, rollup = null, rollupSaid = null }) {
+export function stopDecision({ workspace, contributor, root, brief, agentId, turn, synced, called, settled = null, due, receipt, now, askedRun = false, bookkeeping = false, treeMoved = false, replied = null, owner = null, ownerReceipt = {}, rollup = null, rollupSaid = null, tools = null }) {
   const startedAt = turn?.startedAt ?? 0;
   return turnEndDecision({
     trigger: "hook", role: workspace ? (contributor ? "contributor" : "main") : null, root: root && !!startedAt && !turn?.stopped,
@@ -208,6 +208,8 @@ export function stopDecision({ workspace, contributor, root, brief, agentId, tur
     ownerTasks: owner?.tasks ?? [], ownerDue: owner?.due ?? [], ownerReceipt, startedAt,
     reported: !!(turn?.reportedAt && turn.reportedAt >= startedAt),
     rollup, rollupSaid,
+    // Invariant 854: what this session can call now (hook-state/tools-<agent>.json, its role now); null: not recorded.
+    tools,
   });
 }
 /**
@@ -441,7 +443,7 @@ async function main() {
   // pr-events-go-to-the-pr-owner: the receipt holds each PR's state this agent last heard (the worker adds what its watch told).
   const rollupPath = rollup && /^[\w-]+$/.test(agentId) ? join(directory, "hook-state", `rollup-${agentId}.json`) : null;
   const rollupSaid = rollupPath ? (await json(rollupPath).catch(() => null))?.prs ?? null : null;
-  const decision = stopDecision({ workspace, contributor, root: !!provider, brief, agentId, turn, synced, called, settled, due: receiptPath ? due : [], receipt: receiptPath && due.length ? await json(receiptPath).catch(() => ({})) : {}, now: Date.now(), askedRun, bookkeeping, treeMoved, replied, owner: ownerPath ? owner : null, ownerReceipt, rollup: rollupPath ? rollup : null, rollupSaid });
+  const decision = stopDecision({ workspace, contributor, root: !!provider, brief, agentId, turn, synced, called, settled, due: receiptPath ? due : [], receipt: receiptPath && due.length ? await json(receiptPath).catch(() => ({})) : {}, now: Date.now(), askedRun, bookkeeping, treeMoved, replied, owner: ownerPath ? owner : null, ownerReceipt, rollup: rollupPath ? rollup : null, rollupSaid, tools: /^[\w-]+$/.test(agentId) ? sessionToolsFor(await json(join(directory, "hook-state", `tools-${agentId}.json`)).catch(() => null), workspace ? (contributor ? "contributor" : "main") : null) : null });
   if (!decision.any) return;
   if (decision.receipt) await save(receiptPath, decision.receipt).catch(() => undefined);
   if (decision.owner?.receipt && ownerPath) await save(ownerPath, decision.owner.receipt).catch(() => undefined);

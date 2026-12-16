@@ -39,6 +39,11 @@ export type TurnEndFacts = {
   ownerReceipt?: OwnerReceipt;
   /** The turn told another agent where work stands (isAgentReport). */
   reported?: boolean;
+  /**
+   * Invariant 854: the Follow-up tools this session can call now (sessionToolsFor); a part whose tool isn't here is
+   * never said. Null or absent: not recorded, the role alone decides.
+   */
+  tools?: readonly string[] | null;
   /** When the turn started (ms); 0 when the hook never saw it. */
   startedAt?: number;
   /** pr-events-go-to-the-pr-owner: the main agent's roll-up (scopes.json) and the key it last heard. */
@@ -55,6 +60,11 @@ export function isAgentReport(tool: unknown, input: unknown): boolean;
 export function pickOwnerLines(tasks: readonly OwnedLine[], receipt: OwnerLineReceipt, startedAt: number, now: number): { lines: string[]; receipt: OwnerLineReceipt };
 export function ownerBlock(owner: OwnerDecision, native: boolean): string;
 export function turnEndDecision(f: TurnEndFacts): TurnEndDecision;
+export type TurnPart = "sync" | "nudge" | "due" | "stillOpen";
+export const PART_TOOLS: Readonly<Record<TurnPart, string>>;
+export function hasPartTool(tools: readonly string[] | null | undefined, part: TurnPart): boolean;
+export type SessionToolsRecord = { byRole: Partial<Record<"main" | "contributor" | "recovery" | "untracked", string[]>> };
+export function sessionToolsFor(record: unknown, role: "main" | "contributor" | "recovery" | null): string[] | null;
 export function dueBlock(lines: readonly string[], native: boolean): string;
 export function turnEndMessage(d: TurnEndDecision, native?: boolean): string;
 export function statusPaths(text: string | null | undefined): string[];

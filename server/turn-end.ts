@@ -65,6 +65,11 @@ export type TurnEndInput = {
    * (the worker's facts: the reply note and the workspace's questions); the turn-end message names them.
    */
   stillOpen?: readonly string[];
+  /**
+   * Invariant 854: the Follow-up tools this session can call now (its record at open, for its role now:
+   * shared/turn-checks.mjs sessionToolsFor); a check never asks for one it lacks. Null or absent: not recorded.
+   */
+  tools?: readonly string[] | null;
 };
 
 /** What leads a turn-end message that carries the session's instructions (TurnEndInput.instructions). */
@@ -110,7 +115,7 @@ export function turnEndCheck(i: TurnEndInput): { text: string | null; receipt: N
     changed: changedSomething(i.items), synced: i.syncedAt !== null && i.syncedAt >= since,
     // An open outside ask from this agent counts as asked on every turn (one-decision-one-card).
     needsYouCalled: i.needsYouAt !== null && i.needsYouAt >= since, askedElsewhere: askedElsewhere(i.items) || !!(i.entry.run?.open && i.entry.run.asks.length), bookkeeping: i.bookkeeping === true,
-    due: i.entry.due ?? [], receipt: i.receipt, now: i.now, stillOpen: i.stillOpen ?? [],
+    due: i.entry.due ?? [], receipt: i.receipt, now: i.now, stillOpen: i.stillOpen ?? [], tools: i.tools ?? null,
   });
   const told = i.instructions ? `${INSTRUCTIONS_LEAD}\n\n${i.instructions}` : null;
   if (!d.any) return told ? { text: `${TURN_END_PREFIX} nothing is due now; stop without repeating your reply.\n\n${told}`, receipt: null } : { text: null, receipt: null };

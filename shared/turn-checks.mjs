@@ -242,13 +242,15 @@ export function pickOwnerLines(tasks, receipt, startedAt, now) {
 
 export function turnEndDecision(f) {
   const tracked = f.role === "main" || f.role === "contributor";
-  const sync = tracked && f.changed && !f.synced && !f.bookkeeping;
+  // checks-ask-only-for-tools-the-session-has (invariant 854): each part is said only to a session that can call its tool.
+  const can = part => hasPartTool(f.tools, part);
+  const sync = tracked && f.changed && !f.synced && !f.bookkeeping && can("sync");
   const nudge = f.role !== "contributor" && f.role !== "recovery" && f.root && f.nudgeOn && !f.needsYouCalled && !f.askedElsewhere && !f.bookkeeping
-    && (f.trigger === "hook" || f.developerTurn === true);
-  const picked = tracked && f.due?.length ? pickNudges(f.due, f.receipt ?? {}, f.now) : { lines: [], receipt: null };
+    && (f.trigger === "hook" || f.developerTurn === true) && can("nudge");
+  const picked = tracked && f.due?.length && can("due") ? pickNudges(f.due, f.receipt ?? {}, f.now) : { lines: [], receipt: null };
   // no-record-answer-loop (invariant 432): "card" is the card the developer wrote to; a turn that called needs_you
   // replaced it, so there is nothing left to record. Stored questions outlive the card and stay named (invariant 280).
-  const stillOpen = f.role !== "contributor" && f.role !== "recovery" && (f.role === "main" || f.root) && Array.isArray(f.stillOpen) ? f.stillOpen.filter(id => id !== "card" || !f.needsYouCalled) : [];
+  const stillOpen = f.role !== "contributor" && f.role !== "recovery" && (f.role === "main" || f.root) && can("stillOpen") && Array.isArray(f.stillOpen) ? f.stillOpen.filter(id => id !== "card" || !f.needsYouCalled) : [];
   // coordination: an agent that owns tasks handed to it, after a turn that did work and told nobody where they stand.
   const owns = (f.ownerTasks?.length || f.ownerDue?.length) && f.changed && !f.reported && !f.bookkeeping && f.startedAt > 0;
   const lines = owns && f.ownerTasks?.length ? pickOwnerLines(f.ownerTasks, f.ownerReceipt?.lines ?? {}, f.startedAt, f.now) : { lines: [], receipt: null };
@@ -259,6 +261,25 @@ export function turnEndDecision(f) {
   const said = f.rollupSaid && typeof f.rollupSaid === "object" ? f.rollupSaid : {};
   const rollup = f.role === "main" && f.rollup?.line && Object.entries(f.rollup.prs ?? {}).some(([k, v]) => said[k] !== v) ? f.rollup.line : null;
   return { sync, nudge, due: picked.lines, receipt: picked.lines.length ? picked.receipt : null, stillOpen, owner, rollup, any: sync || nudge || picked.lines.length > 0 || stillOpen.length > 0 || ownerAny || !!rollup };
+}
+
+/**
+ * Invariant 854, checks-ask-only-for-tools-the-session-has: the Follow-up tool each turn-end part asks the agent to
+ * call. A session's tools are fixed when it opens, while its role (and the inbox, and Display switches) can change
+ * mid-session, so a part goes only to a session that has its tool (`tools`, from hook-state/tools-<agent>.json,
+ * server/session-tools.ts). A part that names a Follow-up tool has an entry here (tests/checks-follow-session-tools.test.ts).
+ */
+export const PART_TOOLS = Object.freeze({ sync: "sync_workspace", nudge: "needs_you", due: "update_obligation", stillOpen: "record_answer" });
+/** Whether a session with these tools can do this part; `tools` null or absent: not recorded (an older session), the role decides. */
+export const hasPartTool = (tools, part) => !Array.isArray(tools) || tools.includes(PART_TOOLS[part]);
+/**
+ * The Follow-up tools a session can call now: its record's list for the role it has now (null: not recorded). `role`:
+ * "main", "contributor", "recovery", or null for a root agent outside any tracked workspace ("untracked").
+ */
+export function sessionToolsFor(record, role) {
+  const byRole = record && typeof record === "object" ? record.byRole : null;
+  const list = byRole && typeof byRole === "object" ? byRole[role ?? "untracked"] : null;
+  return Array.isArray(list) ? list.filter(n => typeof n === "string") : null;
 }
 
 /** The owner lines and the owned tasks that came due, as one block (coordination). */
