@@ -2,7 +2,7 @@ import { useState } from "react";
 import { View } from "react-native";
 import { Pressable, Text } from "./text";
 import { Icon, Modal, useToast } from "@getpaseo/plugin/client/ui";
-import { useRpc } from "@getpaseo/plugin/client";
+import { useRoutedRpc as useRpc } from "./fleet";
 import { useQueryClient } from "@tanstack/react-query";
 import type { Obligation, Workspace } from "../shared/model";
 import { atChoices, atProblem, clockLabel, DIDNT_GO_OUT, localTimeText, parseLocalTime, TRIGGER_HELP, type TaskTrigger } from "../shared/task-trigger";

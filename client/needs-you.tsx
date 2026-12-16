@@ -10,7 +10,7 @@ import { View, type StyleProp, type ViewStyle } from "react-native";
 import { Pressable, Text } from "./text";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { Spinner } from "./motion";
-import { useRpc } from "@getpaseo/plugin/client";
+import { useRoutedRpc as useRpc } from "./fleet";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { resyncLists } from "./live-copies";
 import { AlertAction } from "./alert-press";

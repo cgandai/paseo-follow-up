@@ -39,7 +39,7 @@ import { Dimensions } from "react-native";
 import { createPaseoWorkspaces, useHomeModel, HostWorkspaces, type PaseoWorkspaces } from "./client/home-data";
 import { waitingFor, waitingForPr } from "./shared/home";
 import { createHomeExtras } from "./client/home-view";
-import { setContextSource } from "./client/more-context";
+import { setContextSource } from "./client/context-source";
 import { contributeChat } from "./client/chat";
 import { contributeCreated } from "./client/created";
 import { contributeMoments } from "./client/moments";
