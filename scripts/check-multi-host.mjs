@@ -31,6 +31,11 @@
 //   activity on host A at AI sums both (the "Every host" line, each line's split), host B's agent read (usage_stats)
 //   sums them once the page handed them over, and with B stopped the page names it as not counted. Renders at 1440,
 //   2560 and phone, light and dark.
+// --read-answer: row-actions-go-to-the-rows-host (invariant 903, issue 882). Host B gets an answered, unread question
+//   (follow.note-question with an answer: an answer in its chat); Home on host A lists it, Read is clicked there, and
+//   B's context.json is read back (readAt set, and no "Couldn't mark it read" on screen). Then the same flow at 1440
+//   and the phone, light and dark (13r-<size>-<scheme>-<before|after>), each on a fresh answer. `--pack` runs another
+//   build (main, to see the bug).
 // --dispatch: dispatch-starts-on-the-chosen-host (invariant 505). Dispatch on Home (host A) with its Host row; pick
 //   host-b; Start a task from words, read back from B's dispatch records (and none on A); dispatch's dry run on A
 //   with host "host-b"; then the dialog at 1440, 2560 and the phone, light and dark (11r-<size>-<scheme>).
@@ -593,9 +598,56 @@ try {
     await step("13d-home-resumed", "Workers resumed: Home from the feeds again", async () => { await goHome(hosts.a.serverId); await settle(8000); return await homeList(); });
   };
 
+  // --read-answer (invariant 903): Read on another host's answer, from Home on host A.
+  const readAnswerSteps = async () => {
+    // B's second workspace: no open question there, so its row's ask is the answer (one row per workspace, invariant 279).
+    const bWs = hosts.b.workspaces[1];
+    const contextOnB = async () => JSON.parse(await fs.readFile(join(hosts.b.home, "plugin-data", "follow-up", "context.json"), "utf8").catch(() => "null"));
+    const asks = ["Which bucket should the invoice exports go to?", "Should the export keep the old column order?", "Is the nightly export run in UTC?", "Do refunds go in the same file?", "Should an empty month still write a file?"];
+    let n = 0;
+    const seedAnswer = async () => {
+      const question = asks[n++ % asks.length];
+      const out = await call(hosts.b, "follow.note-question", { agentId: bWs.agentId, question, answer: "The private exports bucket in the staging account. The public one is read-only." });
+      return { question, id: out?.requestId ?? null };
+    };
+    // The Read on the answer's row: hover the row (its chips show on hover), then the visible Read nearest below its text.
+    // The Read chip on the answer's row in Home's list (not Paseo's sidebar, which lists the same title further left).
+    const readOn = async () => {
+      const titles = page.getByText(bWs.title, { exact: true }).filter({ visible: true });
+      await titles.first().waitFor({ timeout: 20_000 });
+      const rows = await titles.evaluateAll(els => els.map(e => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y + r.height / 2 }; }));
+      const at = rows.sort((a, b) => b.x - a.x)[0];
+      const reads = page.getByText("Read", { exact: true }).filter({ visible: true });
+      const boxes = await reads.evaluateAll(els => els.map(e => { const r = e.getBoundingClientRect(); return { y: r.y + r.height / 2, x: r.x + r.width / 2 }; }));
+      const pick = boxes.map((b, i) => ({ ...b, i, d: Math.abs(b.y - at.y) })).filter(b => b.y > at.y - 20 && b.d < 140).sort((a, b) => a.d - b.d)[0];
+      if (!pick) return { clicked: false, reads: boxes.length, rowAt: at };
+      await reads.nth(pick.i).click({ timeout: 5000 });
+      await settle(1500);
+      return { clicked: true, reads: boxes.length, buttonAt: pick, rowAt: at };
+    };
+    const after = async id => {
+      const failed = await page.getByText(/Couldn.t mark it read/).filter({ visible: true }).allInnerTexts().catch(() => []);
+      const landed = await waitUntil("readAt on host B", async () => (await contextOnB())?.requests?.find(r => r.id === id)?.readAt ?? null, { baseMs: 15_000 }).catch(() => null);
+      return { readAtOnB: landed, failedToast: failed.map(t => t.replace(/\s+/g, " ").slice(0, 160)) };
+    };
+    let seeded = await seedAnswer();
+    await step("13a-answer-row", "Home on host A: host B's answered question, unread", async () => { await goHome(hosts.a.serverId); return { ...seeded, row: (await page.getByText(bWs.title, { exact: true }).filter({ visible: true }).count()), readButtons: await page.getByRole("button", { name: /^Read\b/ }).filter({ visible: true }).count() }; });
+    await step("13b-read", "Read clicked on host A's Home: marked read on host B", async () => ({ ...(await readOn()), ...(await after(seeded.id)) }));
+    for (const [size, viewport] of [["1440", { width: 1440, height: 1000 }], ["phone", { width: 390, height: 844 }]]) for (const scheme of ["light", "dark"]) {
+      await page.setViewportSize(viewport); await page.emulateMedia({ colorScheme: scheme });
+      seeded = await seedAnswer();
+      await step(`13r-${size}-${scheme}-before`, `Host B's answer on host A's Home at ${size}, ${scheme}`, async () => { await goHome(hosts.a.serverId); return { question: seeded.question, row: (await page.getByText(bWs.title, { exact: true }).filter({ visible: true }).count()), readButtons: await page.getByRole("button", { name: /^Read\b/ }).filter({ visible: true }).count() }; });
+      await step(`13r-${size}-${scheme}-after`, `After Read at ${size}, ${scheme}`, async () => ({ ...(await readOn()), ...(await after(seeded.id)) }));
+    }
+    await page.setViewportSize(VIEWPORT); await page.emulateMedia({ colorScheme: "light" });
+  };
+
   if (argv.includes("--last-known")) {
     if (mode !== "both") throw new Error("--last-known needs --follow-up both");
     await lastKnownSteps();
+  } else if (argv.includes("--read-answer")) {
+    if (mode !== "both") throw new Error("--read-answer needs --follow-up both");
+    await readAnswerSteps();
   } else if (argv.includes("--usage")) {
     if (mode !== "both") throw new Error("--usage needs --follow-up both");
     await usageSteps();
