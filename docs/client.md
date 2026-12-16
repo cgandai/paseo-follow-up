@@ -107,6 +107,10 @@ still controls focus. `tests/move-testids.test.ts` pins the strings, every rende
   reason in the test: Merge and merge-when-ready, which re-check the stack and can ask again.
 - **The composer pill is always a popover**, Undo included (Paseo 0.16 draws a chevron on popover pills;
   `tests/pill-popover.test.ts`).
+- **The composer pill registers only for composers on screen** on Paseo 0.20+ (`pill-registers-only-agents-on-screen`):
+  one pill item (`addComposerPillItem`) draws nothing and reports each agent composer the host shows, and the pill is
+  registered only for those agents; older hosts register one per agent with something to show
+  (`client/visible-agents.ts`, `tests/pill-on-screen.test.ts`).
 
 ## Files
 
@@ -163,6 +167,7 @@ still controls focus. `tests/move-testids.test.ts` pins the strings, every rende
 | `client/brief.tsx` | The brief card in agent timelines. |
 | `client/question-draft.ts`, `shared/question-draft.ts` | The one store of answers in progress (invariant 205): the pick, the words and the open note per question (or per brief-only decision), read by every surface that draws the question, kept in memory and this device's localStorage, cleared on Send. |
 | `client/pill.tsx` | The composer pill. |
+| `client/visible-agents.ts` | The agent composers on screen, from one pill item (Paseo 0.20+), so the pill registers only for those. |
 | `client/chat.tsx` | Compact rows for Follow-up's tool calls, batch cards and Done cards in chats (recognised by `shared/chat.ts`). |
 | `client/live.tsx`, `client/workspace-data.ts`, `shared/list.ts` | The shared workspace poll (diffed `follow.list`, list forms only) and the per-workspace full read (`follow.get`). Opening a workspace reads it once: the check it asks for (`follow.refresh`) reaches the view as a list change (one re-read) or as read stamps over the copy it holds (`newerReadStamps`), and new reviewer lists redraw that copy, never a read (invariant `opening-reads-the-workspace-once`, `tests/panel-open-reads.test.ts`). |
 | `client/visibility.ts` | Foreground detection; hidden means no polling. |
