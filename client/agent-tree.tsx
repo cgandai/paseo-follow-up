@@ -1,5 +1,5 @@
 /**
- * The agents pill's tree (docs/client.md#the-agents-pill, invariant `the-agents-pill-counts-the-whole-tree`): every
+ * The agents pill's tree (docs/client.md#the-agents-pill, invariant 907 `the-agents-pill-counts-the-whole-tree`): every
  * agent under a chat, at every depth, with its state, age and one line on what it is doing.
  *
  * Two ways in, one pill per chat:
@@ -191,12 +191,19 @@ export function archiveAgent(client: PluginClientContext): ((agentId: string) =>
  * that registers one tells them apart (an older host takes it as a plain item that draws nothing, removed at once).
  */
 export function replacesSupported(client: PluginClientContext): boolean {
+  if (renderPreview()) return true;
   const host = client as unknown as { replaceablePills?: readonly string[]; addComposerPillItem?: (item: Record<string, unknown>) => () => void | Promise<void> };
   if (Array.isArray(host.replaceablePills)) return host.replaceablePills.includes("subagents");
   if (typeof host.addComposerPillItem !== "function") return false;
   try { const off = host.addComposerPillItem({ id: `${AGENTS_ITEM_ID}-probe`, title: textNow()("app.index.followUp"), Component: () => null, replaces: "follow-up-probe" }); void off(); return false; }
   catch { return true; }
 }
+
+/**
+ * Render-only (scripts/screenshots.mjs `agent-tree`): draw the stand-in as a plain pill item, as a Paseo that took the
+ * pick would in the subagents slot, on a harness Paseo that predates `replaces`. Never set outside the harness.
+ */
+const renderPreview = () => { try { return globalThis.localStorage?.getItem("follow-up:agents-pill-preview") === "1"; } catch { return false; } };
 
 /** The agents Paseo mounted Follow-up's replacement on: Follow-up's own pill steps aside there. */
 export interface Replaced { has(agentId: string): boolean; subscribe(listener: () => void): () => void; ever(): boolean }
@@ -236,7 +243,7 @@ export function contributeAgentsPillItem(client: PluginClientContext, deps: Item
   }
 
   const off = (client as unknown as { addComposerPillItem: (item: Record<string, unknown>) => () => void | Promise<void> })
-    .addComposerPillItem({ id: AGENTS_ITEM_ID, title: textNow()("app.index.followUp"), Component: AgentsPill, replaces: "subagents" });
+    .addComposerPillItem({ id: AGENTS_ITEM_ID, title: textNow()("app.index.followUp"), Component: AgentsPill, ...(renderPreview() ? {} : { replaces: "subagents" }) });
   return {
     replaced: { has: id => mounted.has(id), subscribe(l) { listeners.add(l); return () => { listeners.delete(l); }; }, ever: () => picked },
     dispose() { void off(); listeners.clear(); mounted.clear(); offer.set({ offered: false, picked: false }); },
