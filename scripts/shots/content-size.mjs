@@ -38,6 +38,10 @@ async function shots({ shoot }) {
   const { PHONE, arg, openHome } = kit;
   const tag = arg("--content-size-tag", "after");
   const ready = async page => {
+    // Park the pointer off the list (no hover preview), then unfold the background so its code block shows.
+    await page.mouse.move(2, 2);
+    const more = page.getByText("More", { exact: true }).filter({ visible: true }).first();
+    await more.waitFor({ timeout: 60_000 }); await more.click(); await page.mouse.move(2, 2);
     const code = page.getByText("npm run export:ledger", { exact: false }).filter({ visible: true }).first();
     await code.waitFor({ timeout: 60_000 }); await code.scrollIntoViewIfNeeded(); await page.waitForTimeout(600);
     if (await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)) throw new Error("content-size scrolls sideways");
