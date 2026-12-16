@@ -428,7 +428,7 @@ waiting one, and a waiting one says what moves it ("Check alert emails in stagin
     moves the workspace's open tasks into a bigger band (`bandNote`: Team from 3, Coordinators from 6, data in
     `COORDINATION.bands`); Solo, a move down and a move within a band say nothing. Each tip ends "The developer's own
     instructions win." Off drops the tip only.
-  - **The main agent's load** (invariant `the-main-agents-load-is-counted`, `server/turn-load.ts`). The inbox's
+  - **The main agent's load** (invariant 886, `the-main-agents-load-is-counted`, `server/turn-load.ts`). The inbox's
     `turnStarted` already classifies what started each root turn; `TurnLoad` keeps the last hour of those starts per
     agent in memory (at most 200, nothing on the tick, an agent with an empty hour is dropped) by source (`loadSource`):
     **developer** (their message or a decision they clicked), **agents** (another agent's message or a child's report),
