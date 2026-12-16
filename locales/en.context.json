@@ -1089,6 +1089,10 @@
       "text": "Saved on this device. It goes to your host when you're back online.",
       "context": "Dictation bar while the connection to the host is down: the recording is kept on this phone or computer and sent later by itself."
     },
+    "app.dictation.unsaved": {
+      "text": "Couldn't save on this device. Keep this page open until you're back online.",
+      "context": "Dictation bar while the connection to the host is down and this phone or computer couldn't store the recording either (no browser storage): closing the page would lose what isn't sent yet."
+    },
     "app.dictation.notConnected": {
       "text": "Follow-up isn't connected to its host.",
       "context": "Dictation error when no box can reach the host right now; the recording is kept and sent once it can."
@@ -1228,6 +1232,66 @@
     "compass.endpoint.stop": {
       "text": "Stop using it",
       "context": "Button that removes the MCP endpoint setting; sources are then read the usual way."
+    },
+    "dispatch.host.label": {
+      "text": "Host",
+      "context": "Dispatch's Host row label (shown only when Follow-up runs on two hosts or more): the machine the new workspace and its agent start on."
+    },
+    "dispatch.host.chipLabel": {
+      "text": "Host: {{host}}",
+      "context": "Screen-reader label of a host chip in Dispatch's Host row. {{host}} is the host's name as Paseo labels it."
+    },
+    "dispatch.host.offline": {
+      "text": "{{host}} is offline",
+      "context": "A muted host chip's reason in Dispatch's Host row: the host can't take work now."
+    },
+    "dispatch.host.none": {
+      "text": "{{host}} has no Follow-up",
+      "context": "A muted host chip's reason in Dispatch's Host row: Follow-up isn't installed on that host."
+    },
+    "dispatch.host.older": {
+      "text": "{{host}} runs an older Follow-up",
+      "context": "A muted host chip's reason in Dispatch's Host row: that host's Follow-up predates several hosts."
+    },
+    "dispatch.host.offlineTag": {
+      "text": "offline",
+      "context": "Small muted tag after a host's name on its chip in Dispatch's Host row: the host is offline."
+    },
+    "dispatch.host.noneTag": {
+      "text": "no Follow-up",
+      "context": "Small muted tag after a host's name on its chip in Dispatch's Host row: Follow-up isn't installed there."
+    },
+    "dispatch.host.olderTag": {
+      "text": "older Follow-up",
+      "context": "Small muted tag after a host's name on its chip in Dispatch's Host row: that host's Follow-up is too old."
+    },
+    "dispatch.host.whyPicked": {
+      "text": "Your pick",
+      "context": "Beside Dispatch's Host chips after the developer picked a host in this dialog."
+    },
+    "dispatch.host.whyAsked": {
+      "text": "Where you started from",
+      "context": "Beside Dispatch's Host chips: the host was chosen because the dialog was opened for it (a retry, or a workspace on that host)."
+    },
+    "dispatch.host.whyLast": {
+      "text": "Where you started work last",
+      "context": "Beside Dispatch's Host chips: the host the developer last started work on."
+    },
+    "dispatch.host.whyMost": {
+      "text": "Most of your workspaces are here",
+      "context": "Beside Dispatch's Host chips: the host with most of the developer's tracked workspaces."
+    },
+    "dispatch.host.whyHere": {
+      "text": "This host",
+      "context": "Beside Dispatch's Host chips: the host whose Home opened Dispatch."
+    },
+    "dispatch.host.on": {
+      "text": "on {{host}}",
+      "context": "Inserted into Dispatch's summary line after the project (\"app on dev-box from main\"), and as a tag on a project only another host has."
+    },
+    "dispatch.host.moved": {
+      "text": "{{project}} is only on {{host}}",
+      "context": "Line under Dispatch's Host row after picking a project only another host has: the Host chip moved with it."
     },
     "dispatch.actions.readingThePlan": {
       "text": "Reading the plan",
