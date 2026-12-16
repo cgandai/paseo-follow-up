@@ -22,7 +22,8 @@ import { EndpointUnreachable, type HttpMcpHost } from "./http-mcp";
  * and Codex list, read through one guarded turn per call). Which one serves is decided by each discovery: mcpproxy
  * missing from PATH (ENOENT) hands it to the agent reader; mcpproxy installed but down is mcpproxy's error, as before,
  * so nothing is read twice. Reads go to the host that served the discovery, and each host's reads are counted
- * (`hostStats`), so source health can show which one served them.
+ * (`hostStats`), so source health can show which one served them. The worker has one directory (`sourceDirectory()`), so
+ * every reader shares this chain, its discovery and its counts (one-source-host-chain).
  *
  * Discovery is one `mcpproxy tools list --risk read` call (or the agent reader's lists), made the first time a reader needs a tool and again when
  * asked (Settings → Morning brief opening, Check sources again, the morning run): never on its own timer. It heals
@@ -43,7 +44,7 @@ export function mcpproxyText(stdout: string): string {
 
 export type Run = (command: string, args: string[], timeoutMs: number) => Promise<string>;
 const exec = promisify(execFile);
-/** The live run every reader defaults to, so they share one directory (one discovery). */
+/** The live run the worker's one directory spawns the mcpproxy CLI with. */
 export const liveRun: Run = async (command, args, timeout) => (await exec(command, args, { timeout, maxBuffer: 8 * 1024 * 1024 })).stdout;
 
 /** The error a reader gets when no server has a recipe's tools. Its wording reads as "not set up" to the readers' checks. */
@@ -308,10 +309,12 @@ export function httpFailure(e: unknown, timeoutMs: number): Error {
   return new SourceReadError(message, message);
 }
 
-/** One directory per `run` (the live one is shared by every reader in the worker, so discovery happens once). */
-const directories = new WeakMap<Run, SourceDirectory>();
-export function sourceDirectory(run: Run = liveRun): SourceDirectory {
-  let d = directories.get(run);
-  if (!d) { d = new SourceDirectory(run); directories.set(run, d); }
-  return d;
-}
+/**
+ * The worker's one source directory, its one host chain (one-source-host-chain): the MCP endpoint, then mcpproxy, then
+ * the agent reader, set once by the worker, with one discovery and one read count. Every outside read in the worker goes
+ * through it; nothing builds a directory of its own (a second one had no endpoint and no agent reader, so it always
+ * shelled out to mcpproxy, and its reads never reached `hosts.reads`). Readers take a `SourceDirectory` (tests hand
+ * them one over a fake `run`), never a run of their own.
+ */
+let shared: SourceDirectory | null = null;
+export function sourceDirectory(): SourceDirectory { return shared ??= new SourceDirectory(liveRun); }

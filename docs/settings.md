@@ -19,6 +19,10 @@
 - **The Follow-up sidebar row** is the Display field `enable_follow_up_sidebar_row` (2.9; 2.8 called it `showSidebar`).
   The host moves a saved `showSidebar` to the new name once, on start (`followUpRowMigration`), every reader goes
   through `followUpRowOn`, and `set_display` still takes `showSidebar` for a release.
+- **One sidebar row** is the Display field `enable_one_sidebar_row` (off by default, one of yours in settings sync):
+  Follow-up's row with the other rows as buttons ([client.md](client.md#one-row)). Settings → Chats & display → In the
+  sidebar's One row switch writes it, disabled while Follow-up's row is off; `set_display` sets it with
+  `{ values: { enable_one_sidebar_row: true } }`.
 - **Booleans** use positive `enable_` names. Fields only ever gain defaults, so documents saved by older versions
   keep parsing.
 - **Home's order** is the Display field `home_sort` (absent until first chosen, read as Priority), and **the sidebar

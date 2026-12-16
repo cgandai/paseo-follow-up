@@ -148,11 +148,27 @@ export type NeedsYouRecord = { at: number; turnId: string | null; call: NeedsYou
  * Validates a needs_you call the way ask_question is validated (§7.1). Throws with a message the agent can act on.
  * `resolvePr` maps a PR reference to a registered PR key, or throws.
  */
+/** The longest ask a Needs-you item shows: one line. */
+export const ASK_MAX = 120;
+/**
+ * needs-you-done-ask-is-cut: a kind=done ask asks nothing of the developer, so one over ASK_MAX is cut at a word and
+ * marked with "…", never refused. Agents wrote "Nothing needed. <a summary>" at 140-160 characters, and the schema's
+ * refusal (with its whole input schema) cost a retry of about 6k weighted tokens a session.
+ */
+export function cutAsk(ask: string): string {
+  if (ask.length <= ASK_MAX) return ask;
+  const head = ask.slice(0, ASK_MAX - 1);
+  const space = head.lastIndexOf(" ");
+  return `${(space > ASK_MAX / 2 ? head.slice(0, space) : head).replace(/[\s,.;:–-]+$/, "")}…`;
+}
+
 export function validateNeedsYou(input: NeedsYouCall, resolvePr: (ref: string) => string): NeedsYouCall {
-  const ask = input.ask?.trim() ?? "";
-  if (!ask) throw new Error("ask is required: one line with what the developer does next.");
-  if (ask.length > 120) throw new Error("Keep ask to one line of at most 120 characters.");
+  const said = input.ask?.trim() ?? "";
+  if (!said) throw new Error("ask is required: one line with what the developer does next.");
   if (!NEEDS_YOU_KINDS.includes(input.kind)) throw new Error(`kind must be one of ${NEEDS_YOU_KINDS.join(", ")}.`);
+  // The schema takes up to 1000 so a long ask never comes back with the schema; only a done ask is cut (cutAsk).
+  if (said.length > ASK_MAX && input.kind !== "done") throw new Error(`Keep ask to one line of at most ${ASK_MAX} characters.`);
+  const ask = input.kind === "done" ? cutAsk(said) : said;
   // one-needs-you-item-per-ask: one ask per call; every other thing the developer must do is its own item.
   const asks = joinedAsks(ask, input.kind);
   if (asks.length > 1) throw new Error(joinedAskError(asks));
