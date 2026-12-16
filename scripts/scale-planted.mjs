@@ -32,8 +32,8 @@ if (has("start")) {
   const rows = plantedTable(logs.map(plantedRuns), { idleBudgetMb: REALISTIC_IDLE_BUDGET_MB, peakBudgetMb: REALISTIC_PEAK_BUDGET_MB });
   const pct = x => (x === null ? "-" : `${Math.round(x * 100)} %`);
   console.log(`Budgets: idle ${REALISTIC_IDLE_BUDGET_MB} MB (paired limit ${PAIRED_IDLE_LIMIT_MB}), peak ${REALISTIC_PEAK_BUDGET_MB} MB (paired limit ${PAIRED_PEAK_LIMIT_MB}).\n`);
-  console.log("| planted | leg | runs | over budget | step confirmed by pairs | caught (both) |\n| --- | --- | --- | --- | --- | --- |");
-  for (const r of rows) console.log(`| +${r.mb} MB | ${r.leg} | ${r.runs} | ${pct(r.overRate)} | ${pct(r.confirmedRate)} | ${pct(r.caughtRate)} |`);
+  console.log("| planted | leg | runs | over budget | step confirmed | confirmed by | caught (both) |\n| --- | --- | --- | --- | --- | --- | --- |");
+  for (const r of rows) console.log(`| ${r.mb ? `+${r.mb} MB` : "plain (caught = false alarm)"} | ${r.leg} | ${r.runs} | ${pct(r.overRate)} | ${pct(r.confirmedRate)} | ${r.by ?? "-"} | ${pct(r.caughtRate)} |`);
 } else {
   console.error("usage: scale-planted.mjs --start [--sha <sha>] | --verdict --run <id>"); process.exitCode = 2;
 }

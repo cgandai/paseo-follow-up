@@ -15,10 +15,10 @@ const pooledSd = (key: "idleMb" | "peakMb") => {
   for (const job of jobs) { const v = plainOf(job).map(r => r[key]); const m = v.reduce((n, x) => n + x, 0) / v.length; ss += v.reduce((n, x) => n + (x - m) ** 2, 0); df += v.length - 1; }
   return Math.sqrt(ss / df);
 };
-/** A round as the fallback reads it: verify's head, then base, base, head. */
+/** A round as the fallback reads it: base, head, base, head, all fresh. */
 const round = (h1: Partial<Run>, b1: Partial<Run>, b2: Partial<Run>, h2: Partial<Run>, step = 0) => [
-  { tree: "head" as const, idleMb: h1.idleMb! + step, peakMb: h1.peakMb! + step, inPhase: true },
   { tree: "base" as const, idleMb: b1.idleMb, peakMb: b1.peakMb, inPhase: true },
+  { tree: "head" as const, idleMb: h1.idleMb! + step, peakMb: h1.peakMb! + step, inPhase: true },
   { tree: "base" as const, idleMb: b2.idleMb, peakMb: b2.peakMb, inPhase: true },
   { tree: "head" as const, idleMb: h2.idleMb! + step, peakMb: h2.peakMb! + step, inPhase: true },
 ];
@@ -75,8 +75,7 @@ test("scale paired: too few pairs never passes an over-budget reading; one round
   assert.equal(b.pairedVerdict(r.map((x, i) => (i === 2 ? { ...x, inPhase: false } : x)), { leg: "peak" }).state, "noise", "a settle doesn't move the peak");
   assert.equal(b.pairedVerdict(r.map((x, i) => (i === 3 ? { ...x, peakMb: null } : x)), { leg: "peak" }).over, true);
   assert.equal(b.pairedVerdict([], { leg: "idle" }).over, true);
-  assert.deepEqual(b.pairOrder({ headUsable: true }), ["base", "base", "head"]);
-  assert.deepEqual(b.pairOrder({ headUsable: false }), ["head", "base", "base", "head"]);
+  assert.deepEqual(b.pairOrder(), ["base", "head", "base", "head"]);
 });
 
 test("scale paired: the check says the budget, the measured value and the paired step in plain words", () => {
@@ -182,4 +181,52 @@ test("scale paired: the base is never the commit itself, on a PR merge ref, a ma
   assert.match(ci, /PAIRED_BEFORE: \$\{\{ github\.event\.before \}\}/);
   const paired = await readFile("scripts/scale-paired.mjs", "utf8");
   assert.ok(paired.indexOf("if (error)") > 0 && paired.indexOf("if (error)") < paired.indexOf('git("worktree", "add"'), "the guard runs before the base is built");
+});
+
+test("scale paired: verify's over-budget head, picked for reading high, never enters the round's mean", () => {
+  // 2026-12-16, #929's planted run on c45082638: a plain run (no change) read idle 233 on 9V74 against a 231 budget, and
+  // that job's other plain run read 224. The round ran because 233 was high, so reusing it biased the step toward a
+  // failure (233 - 224 alone is 9, over the 6.9 limit). The round reads base, head, base, head fresh and judges only those.
+  const tree = { idleMb: 224, peakMb: 243, inPhase: true };
+  assert.deepEqual(b.pairOrder(), ["base", "head", "base", "head"]);
+  const reads = b.pairOrder().map(t => ({ tree: t, ...tree }));
+  const readings = b.roundReadings({ idleMb: 233, peakMb: 260, inPhase: true }, reads);
+  assert.equal(readings.length, 4, "only the round's own four reads");
+  for (const leg of ["idle", "peak"] as const) {
+    const v = b.pairedVerdict(readings, { leg });
+    assert.equal(v.stepMb, 0, `${leg}: the high head reading is not in the mean`);
+    assert.equal(v.over, false);
+  }
+  // A real step still reads in the fresh heads.
+  const stepped = b.roundReadings({ idleMb: 240, peakMb: 255, inPhase: true }, reads.map(r => (r.tree === "head" ? { ...r, idleMb: r.idleMb + 10, peakMb: r.peakMb + 10 } : r)));
+  for (const leg of ["idle", "peak"] as const) assert.equal(b.pairedVerdict(stepped, { leg }).over, true, `${leg}: +10 confirmed`);
+});
+
+test("scale planted: +10 and plain are judged through the round itself, so a plain run picked for reading high is no false alarm", async () => {
+  // #929's planted run on c45082638, the 9V74 job: plain read 233 against 231, its other plain 224.
+  const diag = (idle: number, peak: number) => `scale-diag ${JSON.stringify({ idleMedianMb: idle, judgedPeakMb: peak, idleInPhase: true, youngCapMb: 8 })}`;
+  const log = [
+    "PLANTED-RUN 0", diag(233, 242), "PLANTED-RUN 10", diag(236, 252), "PLANTED-RUN 15", diag(251, 259), "PLANTED-RUN 20", diag(246, 261),
+    "PLANTED-ROUND base 0", diag(224, 241), "PLANTED-ROUND head 10", diag(235, 251), "PLANTED-ROUND head 0", diag(225, 242),
+    "PLANTED-ROUND base 0", diag(225, 240), "PLANTED-ROUND head 10", diag(236, 252), "PLANTED-ROUND head 0", diag(224, 241),
+  ].join("\n");
+  const job = b.plantedRuns(log);
+  assert.deepEqual(job.map(r => [r.role, r.mb]), [["verify", 0], ["verify", 10], ["verify", 15], ["verify", 20], ["base", 0], ["head", 10], ["head", 0], ["base", 0], ["head", 10], ["head", 0]]);
+  const rows = b.plantedTable([job], { idleBudgetMb: b.REALISTIC_IDLE_BUDGET_MB, peakBudgetMb: b.REALISTIC_PEAK_BUDGET_MB });
+  const row = (mb: number, leg: string) => rows.find(r => r.mb === mb && r.leg === leg)!;
+  assert.equal(row(0, "idle").overRate, 1, "the plain verify reading is over the idle budget");
+  assert.equal(row(0, "idle").by, "round");
+  assert.equal(row(0, "idle").caughtRate, 0, "and the round, plain against plain, reads noise: no false alarm");
+  for (const leg of ["idle", "peak"] as const) {
+    assert.equal(row(10, leg).by, "round");
+    assert.equal(row(10, leg).caughtRate, 1, `+10 ${leg}: over budget and confirmed by the round`);
+  }
+  assert.equal(row(15, "idle").by, "plain runs", "sizes without a round keep the stand-in");
+  // The workflow runs exactly that: verify-style readings, then the round in pairOrder, +10 and plain interleaved.
+  const wf = await readFile(".github/workflows/scale-planted.yml", "utf8");
+  assert.match(wf, /for mb in 0 10 15 20; do echo "PLANTED-RUN \$mb"/);
+  const steps = [...wf.matchAll(/"(base|head) (\d+)"/g)].map(m => [m[1], Number(m[2])]);
+  assert.deepEqual(steps.filter(([, mb]) => mb === b.ROUND_MB || mb === 0).length, 6);
+  assert.deepEqual(steps.filter(([t, mb]) => t === "base" || mb === b.ROUND_MB).map(([t]) => t), b.pairOrder());
+  assert.deepEqual(steps.filter(([t, mb]) => t === "base" || (t === "head" && mb === 0)).map(([t]) => t), b.pairOrder());
 });

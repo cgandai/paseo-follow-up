@@ -514,8 +514,8 @@ const fmt = x => (x === null || x === undefined ? "-" : `${x >= 0 ? "+" : ""}${x
  * before it fails. Under the young-generation cap (CI_YOUNG_CAP_MB) one runner reads a tree within a few MB, but runners
  * differ by more (2026-12-16: same-runner SD 2.4 MB idle against 3.2 across runners), so budgets tight enough to catch a
  * +10 MB step (p50 + 2 SD) leave about one run in thirty over on runner level alone. For those runs only, the job checks
- * out the PR's base (the merge ref's first parent), builds it, and reads both trees on this runner, base, base, head
- * after verify's own head reading, so it has PAIRS head/base pairs, one head-first and one base-first. Only a leg that
+ * out the PR's base (the merge ref's first parent), builds it, and reads both trees on this runner, base, head, base,
+ * head, all fresh (pairOrder: verify's own reading is left out), so it has PAIRS base/head pairs. Only a leg that
  * was over is judged, and only once (no retries): over when the mean head - base step is over its PAIRED_*_LIMIT_MB,
  * or when the round couldn't read PAIRS pairs (an over-budget reading never passes unconfirmed).
  *
@@ -531,12 +531,21 @@ export const CI_SAME_RUNNER_IDLE_SD_MB = 2.31;
 export const CI_SAME_RUNNER_PEAK_SD_MB = 1.43;
 export const PAIRED_IDLE_LIMIT_MB = Math.round(PAIR_SDS * CI_SAME_RUNNER_IDLE_SD_MB * 10) / 10;
 export const PAIRED_PEAK_LIMIT_MB = Math.round(PAIR_SDS * CI_SAME_RUNNER_PEAK_SD_MB * 10) / 10;
-/** The order the round reads the trees in, after verify's head: base, base, head. Out of phase, verify's idle doesn't pair. */
-export function pairOrder({ headUsable }) {
-  return headUsable === false ? ["head", "base", "base", "head"] : ["base", "base", "head"];
+/**
+ * The order the round reads the trees in: base, head, base, head, every one read fresh on this runner. Verify's own head
+ * reading started the round because it was over budget, so it was picked for reading high; kept in the mean it would
+ * bias the step toward a failure (#929's planted run: a plain run read 233 against 231 and its job's other plain run
+ * 224, 9 MB apart on one tree). It is never one of the pairs, whatever its phase.
+ */
+export function pairOrder() {
+  return ["base", "head", "base", "head"];
+}
+/** The readings the round judges, given verify's over-budget reading (`first`) and the round's reads: only the reads (pairOrder says why). */
+export function roundReadings(first, reads) {
+  return [...reads];
 }
 /**
- * One leg's paired verdict over readings in the order they ran ({ tree, idleMb, peakMb, inPhase }), verify's head first.
+ * One leg's paired verdict over the round's readings in the order they ran ({ tree, idleMb, peakMb, inPhase }).
  * Pairs are consecutive head/base readings; for idle, an out-of-phase reading is dropped before pairing (a settle moves
  * it ~40 MB). Fewer than PAIRS pairs: incomplete, which fails.
  */
@@ -554,40 +563,64 @@ export function pairedVerdict(readings, { leg, limitMb = leg === "peak" ? PAIRED
   return { leg, state: stepMb > limitMb ? "step" : "noise", pairs: diffs.length, diffsMb: diffs, stepMb, limitMb, over: stepMb > limitMb };
 }
 /**
- * planted-steps-are-caught (scripts/scale-planted.mjs, .github/workflows/scale-planted.yml): each job runs test:scale on
- * one runner plain, then with PLANTED_MB held by every plugin process (scale-check --retain-mb), then plain again. A
- * planted run is caught on a leg when it is over that leg's budget AND its step over the job's own plain runs (the
- * same-runner round's stand-in) is over the paired limit. Rerun it whenever a budget is re-derived; the PR that moves a
- * budget carries its table.
+ * planted-steps-are-caught (scripts/scale-planted.mjs, .github/workflows/scale-planted.yml): each job reads test:scale on
+ * one runner the way verify would, plain and with PLANTED_MB held by every plugin process (scale-check --retain-mb),
+ * then runs the same-runner round as CI does (pairOrder: base, head, base, head, all fresh) for +ROUND_MB against plain
+ * and for plain against plain. A reading is caught on a leg when it is over that leg's budget AND the round confirms the
+ * step (pairedVerdict over the job's round reads); plain caught is a false alarm. A size the job ran no round for (+15,
+ * +20) is judged by the stand-in, its step over the job's verify-style plain reading. Rerun it whenever a budget is
+ * re-derived; the PR that moves a budget carries its table.
+ *   2026-12-16 (#929 review): the table judged every size by that stand-in, which reuses the over-budget reading itself,
+ * the bias the round no longer has; +10 and plain now go through the round itself.
  */
 export const PLANTED_MB = Object.freeze([10, 15, 20]);
-/** One planted job's log as its runs: the scale-diag reading after each `PLANTED-RUN <mb>` marker (0 = plain). */
+/** The planted size the job runs the full round for (plain runs it too). */
+export const ROUND_MB = 10;
+/**
+ * One planted job's log as its runs: the scale-diag reading after each `PLANTED-RUN <mb>` marker (a verify-style
+ * reading, 0 = plain; role "verify") or `PLANTED-ROUND <base|head> <mb>` marker (a round read; role "base" or "head").
+ */
 export function plantedRuns(logText) {
-  const out = []; let mb = null;
+  const out = []; let at = null;
   for (const line of logText.split("\n")) {
-    const m = /PLANTED-RUN (\d+)\s*$/.exec(line);
-    if (m) { mb = Number(m[1]); continue; }
-    if (mb === null) continue;
-    const [r] = scaleDiagReadings(line);
-    if (r) { out.push({ mb, ...r }); mb = null; }
+    const v = /PLANTED-RUN (\d+)\s*$/.exec(line);
+    if (v) { at = { mb: Number(v[1]), role: "verify" }; continue; }
+    const r = /PLANTED-ROUND (base|head) (\d+)\s*$/.exec(line);
+    if (r) { at = { mb: Number(r[2]), role: r[1] }; continue; }
+    if (at === null) continue;
+    const [d] = scaleDiagReadings(line);
+    if (d) { out.push({ ...at, ...d }); at = null; }
   }
   return out;
 }
-/** The catch rates over every planted job's runs: per planted size and leg, the share over budget, confirmed by the pairs, and both. */
+/**
+ * The catch rates over every planted job's runs: per size (0 = plain, whose catches are false alarms) and leg, the share
+ * of verify-style readings over budget, the share whose step is confirmed (by the job's round when it ran one for that
+ * size, `by: "round"`, else by the stand-in, `by: "plain runs"`), and both.
+ */
 export function plantedTable(jobs, { idleBudgetMb, peakBudgetMb, idleLimitMb = PAIRED_IDLE_LIMIT_MB, peakLimitMb = PAIRED_PEAK_LIMIT_MB } = {}) {
   const rows = [];
-  for (const mb of PLANTED_MB) for (const [leg, key, budgetMb, limitMb] of [["idle", "idleMb", idleBudgetMb, idleLimitMb], ["peak", "peakMb", peakBudgetMb, peakLimitMb]]) {
-    let runs = 0, over = 0, confirmed = 0, caught = 0;
+  const role = r => r.role ?? "verify";
+  for (const mb of [0, ...PLANTED_MB]) for (const [leg, key, budgetMb, limitMb] of [["idle", "idleMb", idleBudgetMb, idleLimitMb], ["peak", "peakMb", peakBudgetMb, peakLimitMb]]) {
+    let runs = 0, over = 0, confirmed = 0, caught = 0; const by = new Set();
     for (const job of jobs) {
-      const plain = job.filter(r => r.mb === 0 && typeof r[key] === "number" && !(leg === "idle" && r.inPhase === false)).map(r => r[key]);
-      for (const r of job.filter(r => r.mb === mb && typeof r[key] === "number" && !(leg === "idle" && r.inPhase === false))) {
+      const usable = r => typeof r[key] === "number" && !(leg === "idle" && r.inPhase === false);
+      const round = job.filter(r => role(r) === "base" || (role(r) === "head" && r.mb === mb));
+      const hasRound = round.some(r => role(r) === "head");
+      const roundOver = hasRound ? pairedVerdict(round.map(r => ({ tree: r.role, idleMb: r.idleMb, peakMb: r.peakMb, inPhase: r.inPhase })), { leg, limitMb }).over : null;
+      const plain = job.filter(r => role(r) === "verify" && r.mb === 0 && usable(r)).map(r => r[key]);
+      if (!hasRound && mb === 0) continue;
+      for (const r of job.filter(r => role(r) === "verify" && r.mb === mb && usable(r))) {
         runs++;
-        const isOver = r[key] > budgetMb; const step = plain.length ? r[key] - plain.reduce((n, x) => n + x, 0) / plain.length : null;
-        const isConfirmed = step !== null && step > limitMb;
+        const isOver = r[key] > budgetMb;
+        let isConfirmed;
+        if (hasRound) { isConfirmed = roundOver; by.add("round"); }
+        else { const step = plain.length ? r[key] - plain.reduce((n, x) => n + x, 0) / plain.length : null; isConfirmed = step !== null && step > limitMb; by.add("plain runs"); }
         if (isOver) over++; if (isConfirmed) confirmed++; if (isOver && isConfirmed) caught++;
       }
     }
-    rows.push({ mb, leg, runs, overRate: runs ? over / runs : null, confirmedRate: runs ? confirmed / runs : null, caughtRate: runs ? caught / runs : null });
+    if (mb === 0 && runs === 0) continue;
+    rows.push({ mb, leg, runs, by: [...by].join(", ") || null, overRate: runs ? over / runs : null, confirmedRate: runs ? confirmed / runs : null, caughtRate: runs ? caught / runs : null });
   }
   return rows;
 }
