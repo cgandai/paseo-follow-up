@@ -58,3 +58,9 @@ test("a phone's dock reads whole: what the ⋯ menu has (Pick others… is its P
 test("Reviewers folded says Nobody asked yet once: the line says it, the opened block doesn't repeat it", () => {
   assert.match(src("client/pr-detail.tsx"), /: folded \? null : <Text style=\{t\.meta\}>Nobody asked yet<\/Text>/);
 });
+
+test("the picker's save switch reads one way in every state: Remember these reviewers for <repo>, no '(no list yet)'", () => {
+  const picker = src("client/reviewers.tsx");
+  assert.match(picker, /label=\{`Remember these reviewers for \$\{repo\}`\}/);
+  assert.doesNotMatch(picker, /no list yet/);
+});

@@ -210,7 +210,7 @@ function DefaultRepos({ repos, defaults, theme, compact, first }: { repos: strin
 }
 
 /**
- * The picker in the PR sheet: check who to ask on this PR only; "Remember for <repo>" also saves them as its list.
+ * The picker in the PR sheet: check who to ask on this PR only; "Remember these reviewers for <repo>" also saves them as its list.
  * The author is listed but can't be picked.
  */
 export function ReviewerPicker({ repo, author, theme, compact, busy, onCancel, onRequest, suggested }: {
@@ -250,7 +250,7 @@ export function ReviewerPicker({ repo, author, theme, compact, busy, onCancel, o
     })}
     {options.length < MAX_REVIEWERS && <AddReviewer repo={repo} theme={theme} compact={compact} taken={[...options.map(r => r.login), ...(author ? [author] : [])]}
       onAdd={r => { setOptions(v => [...v, r]); setChecked(v => [...v, r.login.toLowerCase()]); }} />}
-    {picked.length > 0 && !sameAsSaved && <Switch theme={theme} compact={compact} label={saved.length ? `Remember for ${repo}` : `Remember for ${repo} (no list yet)`} value={remember} onChange={setRemember}
+    {picked.length > 0 && !sameAsSaved && <Switch theme={theme} compact={compact} label={`Remember these reviewers for ${repo}`} value={remember} onChange={setRemember}
       hint="Saves the checked reviewers as this repository's list." />}
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
       <Button shortcut theme={theme} compact={compact} kind="primary" icon="UserPlus" loading={busy} disabled={!picked.length || busy}
