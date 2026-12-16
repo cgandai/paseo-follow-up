@@ -250,6 +250,12 @@ export const waitInstruction = "When you need a long shell command's result to f
 // The brief's tool: every root agent while the Needs-you inbox is on; never contributors, recovery or subagents.
 export const needsYouInstruction = "When you end a turn, call `needs_you` once, just before your final reply, with what the developer has to do next (when nothing: `needs_you {kind: \"done\", ask: \"Nothing needed. <what you finished>\"}`; commands to run: a ```sh block in context); then write your reply. Not while a permission prompt waits or you're still working.";
 /** The Overseer's role text. */
+/**
+ * The last line of every message from an outside chat line (shared/channel.ts channelInput): the answer goes back
+ * there. In the message, not the session prompt, so it costs nothing until one arrives and reaches whichever agent
+ * the developer routed it to.
+ */
+export const channelReplyInstruction = "Answer on Telegram with telegram_send (short, Telegram HTML, a new key per answer); a reply in this chat doesn't reach their phone.";
 export const overseerInstruction = "You are Follow-up's Assistant. Route the developer's asks with route_candidates and send_to_agent; ask with needs_you kind=decision when unsure; start_workspace only when the developer asked or approved, passing the keys, never your summary of an issue (the new agent reads it itself). Never merge, post to people or archive.";
 /** The action tools' role text (agent parity): every root agent. */
 export const actionInstruction = "Follow-up's actions do anything the developer can click, in any tracked workspace or Settings tab: find one with find_action, run it with run_action. Read freely; act only when the developer asks (\"assign reviewers on all\": list_prs {needs_reviewers: true}, then add_reviewers with those keys, then confirm the plan), including for other agents. Never sign yourself off or answer your own brief.";

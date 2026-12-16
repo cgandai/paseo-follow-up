@@ -233,6 +233,8 @@ export const RPC_TOOLS: readonly RpcTool[] = [
   { name: "telegram_status", rpc: "follow.telegram-status", kind: "read", input: none },
   { name: "telegram_act", rpc: "follow.telegram-act", kind: "planned", before: { rpc: "follow.telegram-status" },
     input: z.strictObject({ action: z.enum(["connect", "pair", "unpair", "disconnect"]).optional(), secret_file: z.string().trim().min(1).max(4096).optional(), who: z.string().trim().min(1).max(80).optional(), ...confirm }) },
+  // An agent's message to the developer (audited like every write; once per key, so a retry never sends twice).
+  { name: "telegram_send", rpc: "follow.telegram-send", kind: "write", input: z.strictObject({ text: z.string().trim().min(1).max(4096), key: z.string().trim().min(1).max(120), to: z.string().trim().min(1).max(80).optional() }) },
   // What's new: the installed version, the one before it and when, and every shipped note (newest first)
 // The notes since the version this host updated from in full; older ones (they only grow) as the newest few and a count.
   { name: "release_notes", rpc: "follow.release-notes", kind: "read", input: z.strictObject({ ...pageInput }), toRpc: () => ({}),

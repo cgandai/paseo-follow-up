@@ -4,7 +4,7 @@ import { writeFileAtomic } from "./atomic-write";
 import { backoffMs, channelInput, type ChannelItem, type ChannelTarget } from "../shared/channel";
 import { UnreadableVoice, type VoiceResult } from "./telegram-voice";
 import type { InboundMessage, InboundPress } from "./telegram";
-import type { SendOptions, TelegramApi } from "./telegram-api";
+import { TelegramError, type SendOptions, type TelegramApi } from "./telegram-api";
 
 /**
  * A paired developer's messages, into Follow-up (docs/channels.md#inbound): collected, transcribed, routed, delivered
@@ -53,12 +53,17 @@ type Item = ChannelItem & {
 };
 type Chat = { chatId: number; name: string; items: Item[]; to: ChannelTarget | null; lastAt: number };
 type Thread = { chatId: number; messageId: number; target: ChannelTarget };
-type State = { version: 1; chats: Chat[]; seen: number[]; delivered: string[]; threads: Thread[] };
+type Sent = { key: string; chatId: number; messageId: number };
+type State = { version: 1; chats: Chat[]; seen: number[]; delivered: string[]; threads: Thread[]; sent: Sent[] };
+/** What an agent's send did (telegram_send): sent (or already sent under that key), or dropped by the filter. */
+export type ReplyResult = { sent: boolean; messageId: number | null; duplicate?: true; filtered?: true; plain?: true };
 
 export const QUIET_MS = 30_000;
 const SEEN_KEPT = 1000;
 const DELIVERED_KEPT = 200;
 const THREADS_KEPT = 500;
+const SENT_KEPT = 500;
+const untag = (html: string) => html.replace(/<[^>]*>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, "\"").replace(/&amp;/g, "&");
 const VOICE_TRIES = 4;
 const ACK = { received: "👀", transcribing: "✍", delivered: "👍" } as const;
 const ASSISTANT: ChannelTarget = { kind: "assistant" };
@@ -135,6 +140,39 @@ export class TelegramInbound {
     if (!done) return;
     await this.o.withApi(api => api.answerCallbackQuery(p.id)).catch(() => undefined);
     if (p.data.startsWith("to:")) await this.route(p.chatId, p.name, p.data.slice(3));
+  }
+
+  /**
+   * An agent's message to the developer (telegram_send, docs/channels.md#outbound): HTML, through the filter hook, at
+   * most once per `key` (a repeated call returns the first send). A reply to it goes back to `target`. Telegram
+   * refusing the HTML sends the same words as plain text instead. A failed send throws, so the caller can try again.
+   */
+  async reply(chatId: number, text: string, key: string, target: ChannelTarget): Promise<ReplyResult> {
+    return this.locked(async () => {
+      const s = await this.read();
+      const done = s.sent.find(x => x.key === key);
+      if (done) return { sent: true, messageId: done.messageId, duplicate: true as const };
+      const kept = this.o.filter ? this.o.filter(text) : text;
+      if (kept === null) return { sent: false, messageId: null, filtered: true as const };
+      const once = (body: string, html: boolean) => this.o.withApi(api => api.sendMessage(chatId, body, { ...(html ? { parse_mode: "HTML" as const } : {}), link_preview_options: { is_disabled: true } }));
+      let plain = false;
+      let message;
+      try { message = await once(kept, true); } catch (error) {
+        if (!(error instanceof TelegramError) || error.status !== 400 || !/parse entities/i.test(error.description)) throw error;
+        plain = true; message = await once(untag(kept), false);
+      }
+      if (!message) throw new Error("Telegram isn't connected.");
+      s.sent = [...s.sent, { key, chatId, messageId: message.message_id }].slice(-SENT_KEPT);
+      s.threads = [...s.threads.filter(t => !(t.chatId === chatId && t.messageId === message.message_id)), { chatId, messageId: message.message_id, target }].slice(-THREADS_KEPT);
+      await this.save();
+      return { sent: true, messageId: message.message_id, ...(plain ? { plain: true as const } : {}) };
+    });
+  }
+
+  /** The chat the developer wrote from last (where a reply goes by default), or null before any message. */
+  async lastChat(): Promise<number | null> {
+    const s = await this.read();
+    return [...s.chats].sort((a, b) => b.lastAt - a.lastAt)[0]?.chatId ?? null;
   }
 
   /** Remember that a message the bot sent is about `target`: a reply to it goes there. */
@@ -338,9 +376,9 @@ export class TelegramInbound {
     if (this.state) return this.state;
     try {
       const s = JSON.parse(await readFile(join(this.o.directory, "inbound.json"), "utf8")) as State;
-      if (s?.version === 1 && Array.isArray(s.chats)) { this.state = { ...s, seen: s.seen ?? [], delivered: s.delivered ?? [], threads: s.threads ?? [] }; return this.state; }
+      if (s?.version === 1 && Array.isArray(s.chats)) { this.state = { ...s, seen: s.seen ?? [], delivered: s.delivered ?? [], threads: s.threads ?? [], sent: s.sent ?? [] }; return this.state; }
     } catch { /* none yet */ }
-    this.state = { version: 1, chats: [], seen: [], delivered: [], threads: [] };
+    this.state = { version: 1, chats: [], seen: [], delivered: [], threads: [], sent: [] };
     return this.state;
   }
   private async save(): Promise<void> {

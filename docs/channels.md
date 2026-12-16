@@ -97,7 +97,8 @@ message and button press from the poller's journal.
 - **A stream of thoughts is one input.** Messages, text and voice mixed, collect per chat until it's been quiet for
   `QUIET_MS` (30 s) and no voice note is still being transcribed. Then they go as ONE message
   (`channelInput` in `shared/channel.ts`: a "Telegram, from <name> (N messages, M voice notes):" line, then each
-  message in order, a voice note as `[voice m:ss] <transcript>`), so the receiver answers once. `/send` sends now.
+  message in order, a voice note as `[voice m:ss] <transcript>`, and a last line, `channelReplyInstruction` in
+  `shared/agent-text.mjs`, saying to answer with `telegram_send`), so the receiver answers once. `/send` sends now.
 - **Acks.** Each message gets a reaction as soon as it's saved: 👀, or ✍ for a voice note while it's transcribed.
   It gets 👍 once its batch is delivered. A voice note's transcript comes back as a reply under it, in an expandable
   quote. An unreadable note gets "Couldn't read that voice note" and stays out of the batch.
@@ -115,6 +116,24 @@ message and button press from the poller's journal.
 - **Outgoing words pass one hook.** Every text the inbound path sends to Telegram (acks are reactions, so they
   carry none) goes through `filter`, a neutral hook that can change or drop it. What it allows is the data-scope
   decision (docs/data-access.md), so nothing is set here.
+
+### Outbound
+
+An agent answers the developer with `telegram_send` (`follow.telegram-send`, `TelegramInbound.reply`). It's an
+action every acting agent can run (`run_action`), and the Assistant lists it directly (`OVERSEER_ACTIONS` in
+`server/mcp.mjs`). The reply hint rides each delivered message rather than the session prompt, so it costs nothing
+until a message arrives and reaches whichever agent the developer routed to.
+
+- **HTML.** The text is Telegram HTML, sent with `parse_mode: "HTML"` and link previews off. When Telegram refuses
+  the markup ("can't parse entities"), the same words go as plain text and the result says `plain`.
+- **Once per key.** The agent passes its own `key`; the worker keys it by sender (`agent:<id>:<key>`) and keeps the
+  last 500 sends in `inbound.json`. The same key again returns the first send (`duplicate`) and sends nothing. A
+  failed send throws and records nothing, so the agent can call again with the same key.
+- **Who gets it.** `to` is a paired person's name; without it, whoever wrote last, else the only paired person.
+- **Replies come back.** The sent message is remembered with its sender as the target, so the developer's reply to
+  it goes to that agent (the Assistant's to the Assistant).
+- **Audited and the same hook.** It's a `write` tool, so every send is in the agent's activity, and the text goes
+  through the same `filter` hook as everything else the line sends.
 
 ### Tests
 
