@@ -1,4 +1,5 @@
 import { cacheAge } from "../shared/cache-age";
+import { textNow } from "./i18n";
 import { useEffect, useSyncExternalStore } from "react";
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { chooseAssistantHost, COURIER_MIN_MS, FLEET_HOSTS_MAX, needsTelling, replacedLine, RETIRED_LINE_MS, retiredLine, type AssistantChoice, type FleetFacts, type HostCandidate } from "../shared/assistant-host";
@@ -62,9 +63,10 @@ function sub(listener: () => void) { const s = shared(); s.listeners.add(listene
 /** The one line: the Assistant moved because its host left (edge 21), or a host's own stepped aside (fresh). */
 function noticeOf(choice: AssistantChoice | null, candidates: readonly HostCandidate[], now: number): string | null {
   if (!choice) return null;
-  if (choice.replaced) return replacedLine(choice.replaced.label, choice.label);
+  const t = textNow();
+  if (choice.replaced) return replacedLine(choice.replaced.label, choice.label, t);
   const stepped = candidates.find(c => c.facts?.retired && cacheAge(now, c.facts.retired.at) < RETIRED_LINE_MS);
-  return stepped ? retiredLine(stepped.label, stepped.facts!.retired!.forLabel) : null;
+  return stepped ? retiredLine(stepped.label, stepped.facts!.retired!.forLabel, t) : null;
 }
 
 /** Tests only: forget the page's choice. */

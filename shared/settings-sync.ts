@@ -1,5 +1,7 @@
 import { z } from "zod";
+import { lazySchema } from "./lazy-schema";
 import { NEW_NAME, NEW_OF } from "./new-name";
+import { english, englishText, type TextKey, type Tr } from "./i18n";
 
 /**
  * your-settings-are-the-same-on-every-host (AGENTS.md invariant 481). With Follow-up on two hosts or more, the
@@ -38,12 +40,14 @@ export const SETTING_SCOPE = {
   display: {
     enable_header_button: "yours", enable_follow_up_sidebar_row: "yours", showSidebar: "record", enable_composer_pill: "yours",
     enable_inbox: "yours", enable_inbox_pr_closed: "yours", enable_brief_nudge: "yours", enable_overseer: "yours", enable_ranker: "yours",
-    enable_trust_bypass: "yours", home_sort: "yours", sidebar_sort: "yours", home_active: "yours", sidebar_active: "yours",
+    enable_trust_bypass: "yours", home_sort: "yours", view_choices: "yours", sidebar_sort: "yours", home_active: "yours", sidebar_active: "yours",
     notices_seen: "yours", home_view: "yours", home_detail_fraction: "yours", catch_up_rail_fraction: "yours", search_shortcut: "yours",
     new_shortcut: "yours", enable_new_sidebar_row: "yours", enable_catch_up_sidebar_row: "yours", enable_dispatch: "yours",
     enable_compass: "yours", enable_prs: "yours", enable_prs_sidebar_row: "yours", prs_files_view: "yours", open_workspace_on: "yours",
     header_button_opens: "yours", enable_dock_beside_chat: "yours", enable_cards: "yours", enable_chat_questions: "yours",
     enable_summaries: "yours", enable_chat_cards: "yours", enable_workspace_view_beta: "yours", language: "yours",
+    // An agent's use_sidebar_view (invariant 801): a one-time request each open client acts on, not a preference.
+    sidebar_view_request: "record",
   },
   /** Paseo host settings document `questions` (shared/questions.ts). */
   questions: { mode: "yours" },
@@ -107,19 +111,19 @@ export function hashValue(value: unknown): string {
 }
 
 /** When and where a field last changed. `at` 0: saved before stamps existed (or never changed since). */
-export const stampSchema = z.object({ h: z.string().max(40), at: z.number(), host: z.string().max(200).nullable() });
+export const stampSchema = lazySchema(() => z.object({ h: z.string().max(40), at: z.number(), host: z.string().max(200).nullable() }));
 export type Stamp = z.infer<typeof stampSchema>;
 
 /** One field as a copy reports it: its value (null: unset), its stamp, and whether it holds the default. */
-export const syncFieldSchema = z.object({ value: z.unknown(), at: z.number(), host: z.string().max(200).nullable(), unset: z.boolean().optional() });
+export const syncFieldSchema = lazySchema(() => z.object({ value: z.unknown(), at: z.number(), host: z.string().max(200).nullable(), unset: z.boolean().optional() }));
 export type SyncField = z.infer<typeof syncFieldSchema>;
 
 /** A field as the app writes it: the value with the stamp it carries from where it changed. */
-export const syncWriteSchema = z.object({ value: z.unknown(), at: z.number(), host: z.string().max(200).nullable() });
+export const syncWriteSchema = lazySchema(() => z.object({ value: z.unknown(), at: z.number(), host: z.string().max(200).nullable() }));
 export type SyncWrite = z.infer<typeof syncWriteSchema>;
 
 /** What the app reads from each copy (`follow.settings-sync`, also pushed by `follow.settings-feed`). */
-export const syncViewSchema = z.object({
+export const syncViewSchema = lazySchema(() => z.object({
   contract: z.number().int(),
   fields: z.record(z.string(), syncFieldSchema),
   /** The families this copy can take; a key outside them is never written there (an older Follow-up). */
@@ -128,7 +132,7 @@ export const syncViewSchema = z.object({
   tracked: z.number().int(),
   /** An agent's `use_host_settings` waiting for the app: use this host's settings everywhere. */
   choice: z.object({ hostId: z.string(), at: z.number(), by: z.string().max(200) }).nullable(),
-});
+}));
 export type SyncView = z.infer<typeof syncViewSchema>;
 
 export type SyncCopy = { hostId: string; label: string; view: SyncView };
@@ -220,76 +224,64 @@ export function firstMeeting(copies: readonly SyncCopy[], unsettled: readonly Di
 export const offerOrder = (copies: readonly SyncCopy[]) => copies.map((c, i) => ({ c, i })).sort((a, b) => b.c.view.tracked - a.c.view.tracked || a.i - b.i).map(x => x.c);
 
 // ---------- words ----------
+// Every word here comes from the text layer (shared/text/settings.ts, settings.sync.*); each helper takes a Tr, English
+// by default (the agent tools' lines), so the card and top line read in the developer's language.
 
-const STORE_WORDS: Record<SettingStore, string> = {
-  display: "Chats & display", questions: "Agents", state: "Following", agents: "Agents", prWorkflow: "Pull requests", reviewers: "Pull requests",
-  dispatch: "New work", updates: "General", oneHost: "", machine: "",
-};
-const FIELD_WORDS: Record<string, string> = {
-  "display.home_sort": "Home's order", "display.sidebar_sort": "The sidebar's order", "display.home_view": "How Home's list is arranged",
-  "display.home_active": "Home's Active filter", "display.sidebar_active": "The sidebar's Active filter", "display.language": "Language",
-  "display.open_workspace_on": "Opening from the sidebar and Home", "display.header_button_opens": "What the header button opens",
-  "display.search_shortcut": "Search from anywhere", "display.new_shortcut": `${NEW_NAME} from anywhere`, "display.notices_seen": "Notices you closed",
-  "display.home_detail_fraction": "Home's right pane width", "display.catch_up_rail_fraction": "Catch up's queue width",
-  "display.enable_ranker": "AI priority", "display.enable_overseer": "Assistant", "display.enable_trust_bypass": "Approve prompts in Bypass",
-  "display.enable_summaries": "Summaries", "display.enable_cards": "Agent cards", "display.enable_chat_cards": "Cards in chats",
-  "questions.mode": "While a question is open", "state.enable_follow_every": "Follow every workspace", "state.enable_auto_sends_default": "Auto-send for new workspaces",
-  "state.activeWindowDays": "Active window", "state.maxAutoSends": "Repairs at once", "state.projectDefaults": "Following",
-  "agents.enable_wait": "Wait for background jobs", "agents.enable_outside_runs": "Show Progress runs",
-  "prWorkflow.workflows": "Workflows", "prWorkflow.rule": "Workflow for new repositories", "prWorkflow.repos": "Workflow",
-  "reviewers.defaults": "Default reviewers", "reviewers.repos": "Reviewers", "dispatch.actions": `${NEW_OF} actions`, "dispatch.noTeam": "Issues with no team rule",
-  "dispatch.rules": "Team rule", "dispatch.bases": "Base branch", "updates.mode": "Updates", "updates.channel": "Update channel", "updates.enable_whats_new": "What's new",
-};
-const ROLE_WORDS: Record<string, string> = { about: "Summaries", overseer: "Assistant", recovery: "Recovery", ranker: "AI priority", dispatch: NEW_NAME };
+const FIELD_STORES: readonly SettingStore[] = ["display", "questions", "state", "agents", "prWorkflow", "reviewers", "dispatch", "updates"];
+const DISPATCH = { dispatch: NEW_NAME, dispatchPossessive: NEW_OF };
 const humanize = (s: string) => { const w = s.replace(/^enable_/, "").replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase(); return w.charAt(0).toUpperCase() + w.slice(1); };
+const has = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
+// Read lazily: the English text is built on first use (shared/i18n.ts englishText).
+const FIELDS = () => englishText().settings.sync.field as Record<string, Record<string, string>>;
+const ROLES = () => englishText().settings.sync.role as Record<string, string>;
 
 /** A field in plain words: "Chats & display · Home's order", "Agents · Assistant", "Pull requests · Workflow · example/app". */
-export function fieldWords(key: string): string {
+export function fieldWords(key: string, t: Tr = english): string {
   const p = parseKey(key);
   if (!p) return key;
-  const base = `${p.store}.${p.field}`;
-  const name = p.store === "agents" && p.field === "roles" && p.part ? ROLE_WORDS[p.part] ?? humanize(p.part) : FIELD_WORDS[base] ?? humanize(p.field);
-  const part = p.part && !(p.store === "agents" && p.field === "roles") ? ` · ${p.part}` : "";
-  return `${STORE_WORDS[p.store]} · ${name}${part}`;
+  const store = FIELD_STORES.includes(p.store) ? t(`settings.sync.store.${p.store}` as TextKey) : "";
+  const roles = p.store === "agents" && p.field === "roles";
+  const name = roles && p.part ? (has(ROLES(), p.part) ? t(`settings.sync.role.${p.part}` as TextKey, DISPATCH) : humanize(p.part))
+    : FIELDS()[p.store] && has(FIELDS()[p.store]!, p.field) ? t(`settings.sync.field.${p.store}.${p.field}` as TextKey, DISPATCH) : humanize(p.field);
+  const part = p.part && !roles ? ` · ${p.part}` : "";
+  return `${store} · ${name}${part}`;
 }
-/** A value in a few words: on/off, the word itself, or "set" for a structure. */
-export function valueWords(value: unknown): string {
-  if (value === null || value === undefined) return "default";
-  if (typeof value === "boolean") return value ? "on" : "off";
+/** A value in a few words: on/off, the word itself, or "custom" for a structure. */
+export function valueWords(value: unknown, t: Tr = english): string {
+  if (value === null || value === undefined) return t("settings.sync.value.default");
+  if (typeof value === "boolean") return value ? t("settings.sync.value.on") : t("settings.sync.value.off");
   if (typeof value === "string" || typeof value === "number") return String(value).slice(0, 40);
   // A list of plain words or of people (reviewers: { login, name }) reads as its first names, so a difference says what.
   if (Array.isArray(value)) {
     const names = value.map(v => typeof v === "string" ? v : v && typeof v === "object" ? String((v as { name?: unknown; login?: unknown }).name || (v as { login?: unknown }).login || "") : "").filter(Boolean);
-    if (!value.length) return "none";
-    if (names.length === value.length) { const shown = names.slice(0, 3).join(", "); return (value.length > 3 ? `${shown} +${value.length - 3}` : shown).slice(0, 60); }
+    if (!value.length) return t("settings.sync.value.none");
+    if (names.length === value.length) { const shown = names.slice(0, 3).join(", "); return (value.length > 3 ? t("settings.sync.value.more", { shown, count: value.length - 3 }) : shown).slice(0, 60); }
   }
-  return "custom";
+  return t("settings.sync.value.custom");
 }
 
-const listOf = (labels: readonly string[]) => labels.length <= 1 ? labels.join("") : labels.length === 2 ? `${labels[0]} and ${labels[1]}` : `${labels.slice(0, -1).join(", ")} and ${labels.at(-1)}`;
+const listOf = (labels: readonly string[], t: Tr) => labels.length <= 1 ? labels.join("") : labels.length === 2 ? t("settings.sync.both", { a: labels[0]!, b: labels[1]! }) : t("settings.sync.many", { rest: labels.slice(0, -1).join(", "), last: labels.at(-1)! });
 
 /**
  * Settings' top line with two hosts or more that have Follow-up (one host: none). `synced` are the hosts whose copy
  * keeps settings the same; `older` run a Follow-up without it; `offline` are synced hosts Paseo can't reach now.
+ * `same` is the "the same on both" sentence (null with fewer than two synced), `notes` the per-host lines after it.
  */
-export function syncedLine(o: { synced: readonly string[]; older: readonly string[]; offline: readonly string[] }): { title: string; lines: string[] } | null {
+export function syncedLine(o: { synced: readonly string[]; older: readonly string[]; offline: readonly string[] }, t: Tr = english): { title: string; same: string | null; notes: string[]; lines: string[] } | null {
   if (o.synced.length + o.older.length < 2) return null;
   const all = [...o.synced, ...o.older];
-  const both = all.length === 2 ? "both" : `all ${all.length}`;
-  const lines: string[] = [];
-  if (o.synced.length >= 2) lines.push(o.older.length ? `Settings are the same on ${listOf(o.synced)}.` : `Settings are the same on ${both}.`);
-  for (const h of o.older) lines.push(`${h} runs an older Follow-up: update it to keep its settings the same.`);
-  for (const h of o.offline) lines.push(`${h} is offline; it gets your changes when it's back.`);
-  return { title: `Follow-up on ${listOf(all)}`, lines };
+  const same = o.synced.length < 2 ? null : o.older.length ? t("settings.sync.sameOn", { hosts: listOf(o.synced, t) })
+    : all.length === 2 ? t("settings.sync.sameOnBoth") : t("settings.sync.sameOnAll", { count: all.length });
+  const notes = [...o.older.map(host => t("settings.sync.older", { host })), ...o.offline.map(host => t("settings.sync.offline", { host }))];
+  return { title: t("settings.sync.title2", { hosts: listOf(all, t) }), same, notes, lines: same ? [same, ...notes] : notes };
 }
 
 /** The first-meeting card's line: "dev-box and laptop have 6 settings set differently." */
-export const meetingLine = (labels: readonly string[], count: number) =>
-  `${listOf(labels)} have ${count} setting${count === 1 ? "" : "s"} set differently.`;
+export const meetingLine = (labels: readonly string[], count: number, t: Tr = english) => t("settings.sync.meeting", { hosts: listOf(labels, t), count });
 /** Each host's button on the card, worded the same for every host. */
-export const keepSettings = (label: string) => `Keep ${label}'s settings`;
-export const MEETING_DETAIL = "Pick which host's settings to keep; the other hosts take them. From then on a change on any host reaches the rest.";
+export const keepSettings = (label: string, t: Tr = english) => t("settings.sync.keep", { host: label });
+export const meetingDetail = (t: Tr = english) => t("settings.sync.detail");
 /** Why the first button is first: the host that follows the most workspaces. */
-export const offerReason = (label: string) => `${label} follows the most workspaces.`;
+export const offerReason = (label: string, t: Tr = english) => t("settings.sync.reason", { host: label });
 /** See what differs: each host's value, or "set differently" where the words would read the same. */
-export const differWords = (values: readonly unknown[]): string[] => { const words = values.map(valueWords); return new Set(words).size < words.length ? words.map(() => "set differently") : words; };
+export const differWords = (values: readonly unknown[], t: Tr = english): string[] => { const words = values.map(v => valueWords(v, t)); return new Set(words).size < words.length ? words.map(() => t("settings.sync.differently")) : words; };

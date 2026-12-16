@@ -6,16 +6,13 @@
 // and a popup that opens by itself waits while a host overlay is up.
 import test, { mock } from "node:test";
 import assert from "node:assert/strict";
-import { register } from "node:module";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createElement } from "react";
+import { act, create } from "./support/render";
 
-register("./support/native/hooks.mjs", import.meta.url);
-const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => { unmount(): void }; act: (f: () => Promise<void> | void) => Promise<void> };
 const { Platform } = await import("./support/native/react-native.mjs" as string) as { Platform: { OS: string } };
 const { holdLayer, yieldsFocus, hostOverlayUp, useHostOverlayClear, OVERLAY_POLL_MS } = await import("../client/layer");
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 /** A small DOM: elements in a tree, focus with capture-phase "focus" then "focusin" from the window down. */
 type Listener = { type: string; f: (e: Ev) => void; capture: boolean };

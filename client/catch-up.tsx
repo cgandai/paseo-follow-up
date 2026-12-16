@@ -20,13 +20,11 @@ import { ImageField, useImageAttachments } from "./image-attach";
 import type { ImageUpload } from "../shared/images";
 import { useQuery } from "@tanstack/react-query";
 import { inboxBriefRpc } from "../shared/contracts";
-import { needsYou } from "../shared/attention";
 import { liveBrief } from "../shared/brief";
 import { age, snoozeUntil } from "../shared/inbox";
 import { laterChoices } from "../shared/row-menu";
 import { CATCH_UP_RAIL_DEFAULT, CATCH_UP_RAIL_MAX, CATCH_UP_RAIL_MIN } from "../shared/display";
 import { CATCH_UP_KEYS, MODE, catchUpKey, contextFor, keyLabel, deckCards, groupOf, needsSource, park, prevPos, applySwipe, swipeLock, swipeOutcome, settle as settleCard, startSession, statsOf, sync, type ContextRequest, type DeckCard, type Outcome, type Session } from "../shared/catch-up";
-import type { Workspace } from "../shared/model";
 import type { ListWorkspace } from "../shared/list";
 import { bottomInset, Button, errorText, focusSoon, IconButton, SubmitScope, text, type Theme } from "./kit";
 import { glyphColor } from "./home-list";
@@ -47,16 +45,17 @@ import { questionRefForAgent, questionSpoken } from "../shared/question-title";
 import { DisplaySplit } from "./display-split";
 import { PermissionBlock, useAgentLive } from "./agent-live";
 import { DockedPane } from "./docked-pane";
-import { hostDictation } from "./dictation";
+import { dictationOn, DictatedField } from "./dictation";
 import { ownsKey, surfaceVisible } from "../shared/list-keys";
 import { useReducedMotion } from "./motion";
 import { PRIMARY_FORM } from "./dock";
 import { MorePanel, MoveResult, ContextAnswer } from "./more-context";
 import { AnswerActions, AnswerView, ReplyForm, useQuestionActs, useReadAnswer } from "./your-questions";
 import { READ_WORD } from "../shared/read";
-import { questionLine, questionsByWorkspace } from "../shared/your-questions";
+import { questionsByWorkspace } from "../shared/your-questions";
 import { Field } from "./field";
 import { CardBoundary } from "./card-boundary";
+import { STABLE_GUTTER } from "./scroll-gutter";
 
 export { MorePanel, MoveResult, ContextAnswer };
 
@@ -218,7 +217,7 @@ export function CatchUp({ theme, compact, deps, navigation, onExit }: { theme: T
         // V: the card's mic (DictationField). No field open yet: Something else opens one first. Focus stays on the
         // mic, so V again stops it (in the field, V would be a letter).
         case "dictate": {
-          if (!hostDictation()) return;
+          if (!dictationOn()) return;
           const mic = () => inCard('[data-dictate] [role="button"]') ?? inCard('[data-dictate][role="button"]');
           const hit = (m: El | null) => { m?.click?.(); m?.focus?.(); };
           if (mic()) { hit(mic()); break; }
@@ -342,7 +341,7 @@ export function CatchUp({ theme, compact, deps, navigation, onExit }: { theme: T
       sameWorkspace={session.order.filter(k => cardOf(k)?.s.key === card.s.key)}
       onDone={() => settle("done")} onSkip={skip} onBack={session.pos > 0 ? back : undefined} onLater={() => settle("later")} /></DismissReveal.Provider>;
 
-  const rail = <ScrollView {...({ dataSet: { catchUpRail: "1" } } as object)} contentContainerStyle={{ paddingVertical: 8 }}>
+  const rail = <ScrollView style={STABLE_GUTTER} {...({ dataSet: { catchUpRail: "1" } } as object)} contentContainerStyle={{ paddingVertical: 8 }}>
     {railPage.shown.map((k, at) => {
       const i = (railPage.info?.from ?? 0) + at;
       const x = cardOf(k); if (!x) return null;
@@ -494,7 +493,7 @@ function CardViewBody({ card, w, theme, compact, deps, navigation, gone, more, s
         <View style={{ marginTop: compact ? -4 : -1, marginRight: -5 }}><QuestionDismissX workspaceId={ws.id} questionId={q.id} theme={theme} compact={compact} onDismissed={onDone} dismiss={dismiss} /></View>
       </View>
       <QuestionBody key={q.id} workspace={ws} question={q} theme={theme} compact={compact} inline={false} dismissAt="host"
-        openAgent={id => navigation?.openAgent({ agentId: id })} onAnswered={onDone} onSendReady={setReady} dictate moreContext={false} />
+        openAgent={id => navigation?.openAgent({ agentId: id })} onAnswered={onDone} onSendReady={setReady} dictate="key" moreContext={false} />
     </View>
     : card.kind === "item" && card.item && full
     ? <View style={{ borderRadius: 10, borderWidth: 1, borderColor: withAlpha(c.statusWarning, 0.45), overflow: "hidden" }}>
@@ -598,7 +597,7 @@ export function Finished({ theme, compact, stats, empty, onHome, onSkipped, filt
   const icon = caughtUp ? "Check" : stats.waiting ? "Hourglass" : "CornerUpRight";
   const tone = caughtUp ? c.statusSuccess : stats.waiting ? c.statusWarning : c.foregroundMuted;
   const line = [stats.done && `${stats.done} done`, stats.skipped && `${stats.skipped} skipped`, stats.later && `${stats.later} for later`, stats.gone && `${stats.gone} handled elsewhere`].filter(Boolean).join(" · ");
-  return <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: "center", alignItems: "center", padding: 24, gap: 14 }}>
+  return <ScrollView style={STABLE_GUTTER} contentContainerStyle={{ flexGrow: 1, justifyContent: "center", alignItems: "center", padding: 24, gap: 14 }}>
     <View style={{ width: 56, height: 56, borderRadius: 28, alignItems: "center", justifyContent: "center", backgroundColor: tint(tone, c) }}>
       <Icon name={icon} size={28} color={tone} />
     </View>
@@ -630,7 +629,7 @@ export function KeysSheet({ theme, onClose, label = "Catch up keys", sections: g
     win.addEventListener?.("keydown", key);
     return () => win.removeEventListener?.("keydown", key);
   }, [onClose]);
-  const dictation = !!hostDictation();
+  const dictation = dictationOn();
   const sections = given ?? catchUpSections(dictation);
   const c = theme.colors; const t = text(c, false);
   const row = (k: KeySection["keys"][number], i: number) => <View key={`${k.key}-${i}`} style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>
@@ -700,7 +699,7 @@ function NoteRow({ theme, compact, agentId }: { theme: Theme; compact: boolean; 
     void agent.handle?.send(words.trim(), images ? { images } : undefined); setWords(""); img.clear();
   };
   return <ImageField model={img} theme={theme} compact={compact}><View {...PRIMARY_FORM} style={{ flexDirection: "row", alignItems: "flex-end", gap: 8 }}>
-    <Field accessibilityLabel="Tell the agent something" placeholder="Tell the agent something" placeholderTextColor={c.foregroundMuted} value={words} onChangeText={setWords} multiline
+    <DictatedField theme={theme} compact={compact} accessibilityLabel="Tell the agent something" placeholder="Tell the agent something" placeholderTextColor={c.foregroundMuted} value={words} onChangeText={setWords} multiline
       style={{ flex: 1, minHeight: compact ? 44 : 36, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 6, borderWidth: 1, borderColor: c.border, color: c.foreground, backgroundColor: c.surface0 }} />
     <IconButton theme={theme} compact={compact} icon="Send" label="Send to the agent" tooltip={!compact} disabled={!words.trim() || !!img.blocked} onPress={send} />
   </View></ImageField>;

@@ -16,6 +16,7 @@ import { AgentApprovals } from "./server/approvals";
 import { rpcBridge as makeRpcBridge } from "./server/rpc-bridge";
 import { realpathNearest } from "./server/write-through";
 import { pluginCaller } from "./server/call-plugin/index";
+import { EngineLink, engineSocketPath, relayDictation } from "./server/dictation-engine";
 import { parseAlertId } from "./shared/alerts";
 import { WriteHealth } from "./server/write-behind";
 import { actorBy, actorOf, type Actor } from "./shared/actor";
@@ -34,6 +35,7 @@ import { cardContents, cardSummary, freshness, type AgentNow } from "./shared/ca
 import type { PluginServerContext, PluginHandlerContext, PluginHookContext, PluginSessionOpenRequest } from "@getpaseo/plugin/server";
 import type { PluginRpcContract, PluginSubscriptionContract } from "@getpaseo/plugin";
 import { ValueFeed, WorkspacesFeed } from "./server/feeds";
+import { subscription, type Cleanup } from "./server/subscription";
 import { ContextRequests, contextRecipient, questionRecipient } from "./server/context-requests";
 import { agentQuestionPrompt, noteQuestionNext, questionHistory, questionsByWorkspace, questionTask } from "./shared/your-questions";
 import { agentContextPrompt, contextFor, deckCards, needsSource, type ContextVia } from "./shared/catch-up";
@@ -60,6 +62,7 @@ import { GithubOffError, githubOffText } from "./shared/github-setup";
 import { browserRepositories, browserWorkspaces, prClaims, prOwner } from "./server/pr-owner";
 import { bundleCounts, exportBundle, importLinks, importWorkspace, markMoved, parseBundle } from "./shared/workspace-transfer";
 import { type Workspace } from "./shared/model";
+import { bandNote, openTasks } from "./shared/coordination";
 import { createdItems } from "./server/created-items";
 import { registerPr } from "./server/register-pr";
 import { isWorkspaceRoot } from "./server/workspace-agent";
@@ -69,6 +72,7 @@ import { Store } from "./server/store";
 import { PriorityStore } from "./server/priorities";
 import { freshPriorities } from "./shared/priorities";
 import { UsageReader } from "./server/usage";
+import { quotaHintOf } from "./shared/quota-stop";
 import { Engine, agentWorkspace, findWorkspace } from "./server/engine";
 import { turnStarted, turnEnded, agentTrackedWorkspace, settleFromChat } from "./server/turn-events";
 import { TurnTimeline } from "./server/turn-timeline";
@@ -89,7 +93,8 @@ import { Graphite } from "./server/graphite";
 import { BrowserBridge } from "./server/browser-bridge";
 import { PrActions } from "./server/pr-actions";
 import { AgentActions, AGENT_TOOLS, controlAndSend, type AgentTool } from "./server/agent-actions";
-import { SendToPaseoSetup, installSource, serverIdFrom } from "./server/send-to-paseo";
+import { SendToPaseoSetup, installSource, serverIdFrom, CACHE_MS as SEND_CACHE_MS } from "./server/send-to-paseo";
+import { PluginList, type DaemonPluginRow } from "./server/plugin-list";
 import type { PluginRow } from "./shared/send-to-paseo";
 import { PaseoGateway, paseoHome, clientEntry, daemonOptions, daemonPasswords, closeConnections, sessionGuardOwnsInterruption, compactionJustDelivered } from "./server/daemon";
 import { mcpSource } from "./server/mcp-source";
@@ -185,6 +190,7 @@ import { heardWords, nobodyNeeds } from "./shared/nobody";
 import { COMPASS } from "./shared/compass";
 import { liveRun, NoSourceError, sourceDirectory } from "./server/source-tools";
 import { AgentReader, SourceToolsStore } from "./server/source-hosts";
+import { HttpMcpHost } from "./server/http-mcp";
 import { anySourceOn, SourceSetup, SourceSetupStore } from "./server/source-setup";
 import { countedAlerts, INVITE_KEY } from "./shared/source-setup";
 import { AboutService, AboutStore, liveSources, rootHistory, type AboutContext } from "./server/about";
@@ -352,6 +358,8 @@ export default function contribute(server: PluginServerContext) {
   const agentSettings = new AgentSettingsStore(directory);
   // Outside runs (docs/outside-runs.md): another plugin's run per workspace, read on the engine's own tick, behind the
   // one switch Settings → Agents → "Show Progress runs" (agents.json enable_outside_runs; absent means on).
+  // Paseo's plugin list: one cached read every reader shares (idle-daemon-reads-are-shared, server/plugin-list.ts).
+  const pluginList = new PluginList<DaemonPluginRow>(() => withDaemon(async c => c.listPlugins ? await c.listPlugins() as DaemonPluginRow[] : null));
   const outsideRuns = new OutsideRuns();
   gateway.outsideRuns = outsideRuns;
   // A run file path that appears, moves or goes isn't store state: rewrite scopes.json for it (coalesced per tick), so
@@ -360,7 +368,7 @@ export default function contribute(server: PluginServerContext) {
   outsideRuns.onFileChanged = () => { scopesSoon ??= setTimeout(() => { scopesSoon = null; void store.snapshot().then(writeScopes).catch(() => undefined); }, 50); };
   // Whether the owner is installed and enabled (Paseo's plugin list, at most once a minute on the tick): its own pill
   // decides what Follow-up's pill leaves out, and an uninstalled owner's runs show nowhere.
-  outsideRuns.listPlugins = () => withDaemon(async c => c.listPlugins ? await c.listPlugins() as { id: string; enabled?: boolean; status?: string }[] : null);
+  outsideRuns.listPlugins = () => pluginList.read();
   gateway.recoveryRole = () => agentSettings.role("recovery");
   // The main agent's own background job holds its repairs only while Wait for background jobs is on (Q96 = A).
   gateway.waitForJobs = () => gate("wait:run");
@@ -449,7 +457,7 @@ export default function contribute(server: PluginServerContext) {
     agents: async () => (await agentSettings.load()).file as unknown as Record<string, unknown>,
     install: () => onboarding.init().then(f => f.install, () => null),
     writeDisplay: async (field, value) => { const now = await displayBridge.read(); await displayBridge.write(now.revision, { ...now.values, [field]: value }); },
-    writeAgents: async (field, value) => { if (field === "enable_wait") await agentSettings.setWait(value); else if (field === "enable_outside_runs") await agentSettings.setOutsideRuns(value); else throw new Error(`No agents.json switch ${field}.`); },
+    writeAgents: async (field, value) => { if (field === "enable_wait") await agentSettings.setWait(value); else if (field === "enable_outside_runs") await agentSettings.setOutsideRuns(value); else if (field === "enable_coordination_tips") await agentSettings.setCoordinationTips(value); else throw new Error(`No agents.json switch ${field}.`); },
   });
   const gate = (id: string) => features.gate(id).catch(() => true);
   // Progress runs: the engine's reader keeps its own copy of the switch, set here and on every set-feature.
@@ -493,6 +501,8 @@ export default function contribute(server: PluginServerContext) {
     enabled: async () => (await inboxSettings()).enable_chat_cards !== false,
   });
   gateway.directory.onAgentsChanged = () => { void briefTimeline.changed(); void dayTimeline.changed(); };
+  // heartbeat.json's `directory`: whether a re-read is owed, written when it flips (the-idle-window-starts-with-a-clean-directory).
+  gateway.directory.onPending = pending => { void writeHeartbeat(join(directory, "heartbeat.json"), { directory: { pending, at: Date.now() } }).catch(() => undefined); };
   let catalogKicked = false;
   const seen = (paseo: PaseoApi) => {
     api = paseo;
@@ -574,6 +584,9 @@ export default function contribute(server: PluginServerContext) {
     },
     directory: inboxDirectory,
     sources: senderSources,
+    // Invariant 494: a quota stop's reset time, and whether Session Guard protects the agent (the row's hint line).
+    usage: () => usage.read(),
+    quotaHint: async agentId => quotaHintOf(await callPlugin("smart-session", "smart-session.guard.agent", { agentId })),
     guard: async () => {
       try { const state = JSON.parse(await readFile(guardPath(paseoHome), "utf8")); return state?.version === 1 && Array.isArray(state.pauses) ? state.pauses as GuardPause[] : null; }
       catch { return null; }
@@ -1110,6 +1123,11 @@ export default function contribute(server: PluginServerContext) {
   handle(rpc.agentCommandsRpc, ({ agentId, fresh }) => agentCommands.answer(agentId, { fresh }));
   // Other plugins' asks (docs/needs-you.md#other-plugins): another plugin's server replaces its set; the row's button and
   // alert_action run its action; agents read every live item.
+  // Dictation in Follow-up's boxes through the paseo-dictation plugin's local engine (invariant 482): the app records,
+  // the worker relays each part to that plugin's socket. No mic unless the check says "ok".
+  const engineLink = new EngineLink(engineSocketPath(paseoHome));
+  handle(rpc.dictationCheckRpc, ({}) => engineLink.check());
+  handle(rpc.dictationRpc, input => relayDictation(engineLink, input));
   handle(rpc.attentionSetRpc, async input => { await requireReady(); return alerts.set(input); });
   handle(rpc.alertsRpc, async () => { await requireReady(); return alerts.list(); });
   handle(rpc.alertActRpc, async ({ id }) => {
@@ -1237,6 +1255,8 @@ export default function contribute(server: PluginServerContext) {
   handle(rpc.obligationRpc, async ({ agentId, workingAgentId, ...input }, { paseo }) => {
     await requireReady();
     const workspaceId = await callerWorkspaceId(agentId, paseo);
+    // Coordination tips (docs/coordination.md): asked before the write, so the mutation stays synchronous.
+    const tips = await gate("coordination:note");
     // A named worker must be an agent Paseo knows (directory metadata; nothing is loaded).
     if (workingAgentId && workingAgentId !== agentId && !(gateway.directory.cached(workingAgentId) ?? (await gateway.directory.read({ fresh: "agents" })).agents.find(r => r.agent.id === workingAgentId)?.agent)) throw new Error("workingAgentId isn't an agent Paseo knows. Pass the id of the agent doing the task, or leave it out to record yourself.");
     const result = await store.mutate(state => {
@@ -1244,12 +1264,14 @@ export default function contribute(server: PluginServerContext) {
       // A refusal is taught with one valid call (errors-teach-with-an-example), except one that lists the workspace's
       // tasks by id (an unknown id, a similar open task): its lines are the fix.
       let obligation: ReturnType<typeof updateObligation>;
+      const openBefore = openTasks(w).length;
       try { obligation = updateObligation(w, { ...input, caller: agentId, workingAgentId }); }
       catch (error) { throw listsTasks(error) ? error : new Error(teach("update_obligation", (error as Error).message)); }
       syncTaskQuestions(w, Date.now());
       // one-decision-one-card: say so when the blocked task is already asked (or answered) as a question.
       // The rules of the fields this call set (trigger, communication) come with its reply (agent-text-has-one-home).
-      const note = [coverNote(w, obligation.id), ...agentText.fieldNotes(input)].filter(Boolean).join(" ");
+      // A write that moves the open tasks into a bigger band carries one coordination tip, once (coordination-tips-say-it-once).
+      const note = [coverNote(w, obligation.id), ...agentText.fieldNotes(input), tips ? bandNote(openBefore, openTasks(w).length) : null].filter(Boolean).join(" ");
       changed(w); return { ...w, updatedObligationId: obligation.id, ...(note ? { note } : {}) };
     });
     void engine.nudge(result.id); return result;
@@ -1499,7 +1521,7 @@ export default function contribute(server: PluginServerContext) {
   handle(rpc.browserStatusRpc, async () => { await requireReady(); return browser.status(); });
   // Send to Paseo's setup card and Settings section (invariant 260): read on demand, never on a timer.
   const sendToPaseo = new SendToPaseoSetup({
-    listPlugins: () => withDaemon(async c => c.listPlugins ? await c.listPlugins() as PluginRow[] : null),
+    listPlugins: fresh => pluginList.read(fresh ? { fresh: true } : { maxAgeMs: SEND_CACHE_MS }) as Promise<readonly PluginRow[] | null>,
     invoke: (id, method, input) => withDaemon(c => c.invokePluginRpc(id, method, input)),
     install: source => withDaemon(async c => {
       const d = c as unknown as { installPluginSource?: (i: { source: string }) => Promise<unknown>; installDirectoryPlugin?: (path: string) => Promise<unknown> };
@@ -1657,6 +1679,13 @@ export default function contribute(server: PluginServerContext) {
       const failed = p?.snapshot?.state === "OPEN" ? (p.snapshot.otherFailedChecks ?? []).slice(0, 50) : [];
       return failed.length ? { failed, added: (p!.repairChecks ?? []).filter(c => failed.includes(c)) } : null;
     },
+    // A tracked PR's failed checks from its workspace's stored read: a GitLab row's only source of them (invariant 476).
+    trackedChecks: async (workspaceId, key) => {
+      const p = (await store.snapshot()).workspaces.find(x => x.id === workspaceId)?.prs.find(x => x.key === key);
+      const s = p?.snapshot;
+      if (!s || s.state !== "OPEN" || !s.head) return null;
+      return { head: s.head, failed: [...s.failedChecks ?? [], ...s.otherFailedChecks ?? []].slice(0, 50), cancelled: (s.cancelledChecks ?? []).slice(0, 50) };
+    },
     // Rerun failed checks (invariant 476): the page's row, pane, batch bar and pr_batch reach the same action.
     rerunChecks: t => actions.rerunChecks(t),
     sendFix: async workspaceId => {
@@ -1731,7 +1760,7 @@ export default function contribute(server: PluginServerContext) {
   handle(rpc.prSectionsRpc, async () => (await prInbox()).sections());
   handle(rpc.setPrSectionsRpc, async input => (await prInbox()).setSections(input));
   handle(rpc.prBatchPlanRpc, async ({ action, keys, reviewers }) => { await requireReady(); return (await prInbox()).plan(action, keys, reviewers); });
-  handle(rpc.prBatchRpc, async ({ action, keys, reviewers }) => { await requireReady(); return (await prInbox()).batch(action, keys, reviewers); });
+  handle(rpc.prBatchRpc, async ({ action, keys, reviewers, ack }) => { await requireReady(); return (await prInbox()).batch(action, keys, reviewers, { ack }); });
   handle(rpc.reviewerSettingsRpc, async () => { await requireReady(); return reviewerSettings(); });
   handle(rpc.saveReviewersRpc, async ({ repo, reviewers }) => { await requireReady(); await reviewerStore.save(repo, reviewers); return reviewerSettings(); });
   handle(rpc.reviewerSuggestionsRpc, async ({ repo }) => { const off = githubOffNow(); if (off) return { suggestions: [], error: `${githubOffText(off, "Suggesting reviewers")} Until then, type a login or org/team.` }; await requireReady(); return reviewerSuggestions.suggest(repo); });
@@ -1985,7 +2014,7 @@ export default function contribute(server: PluginServerContext) {
   const versions = new VersionsStore(directory);
   const updatesStore = new UpdatesStore(directory);
   let self: Promise<SelfInstall & { name: string | null; notes: ReleaseNote[]; releases: string | null }> | null = null;
-  const selfInstall = () => self ??= withDaemon(async c => describeSelf(await c.listPlugins?.() ?? [])).then(async row => {
+  const selfInstall = () => self ??= pluginList.read().then(rows => describeSelf((rows ?? []) as unknown as Parameters<typeof describeSelf>[0])).then(async row => {
     const pkg = row.path ? await readPackage(row.path) : { version: null, name: null, notes: [], releases: null };
     const version = pkg.version ?? row.version;
     if (!version) throw new Error("Paseo's plugin list doesn't show Follow-up's version yet.");
@@ -2365,6 +2394,8 @@ export default function contribute(server: PluginServerContext) {
     wanted: async () => new Set(Object.entries((await morningBriefStore.read()).sources.on).filter(([id, on]) => on && id.startsWith("mcp:")).map(([id]) => id.slice(4))),
   });
   sourceDirectory().useAgent(agentReader);
+  // The MCP endpoint the developer set (server/http-mcp.ts): tried before mcpproxy and the agent reader, in this worker.
+  sourceDirectory().useHttp(new HttpMcpHost(async () => (await morningBriefStore.read()).sources.endpoint ?? null));
   // The brief's sources (server/brief-sources.ts): what the host has, the switches, each source's health, Retry.
   briefSources = new BriefSources({
     store: morningBriefStore, tools: sourceDirectory(), deviceZone: () => clientTimeZone,
@@ -2860,7 +2891,9 @@ export default function contribute(server: PluginServerContext) {
     await settingsSync.choose(pick.id, actorOf(context).kind === "agent" ? `agent:${(actorOf(context) as { agentId?: string }).agentId ?? ""}` : "developer");
     return settingsHostsView();
   });
-  void ready.then(() => settingsSync.observe()).catch(() => undefined);
+  // No observation at start-up: it reads every settings store (and Paseo's projects), and a cold start's peak is the
+  // worker's tightest budget. The app's first read or write observes first (view, apply), an RPC that may change a
+  // setting observes 500 ms later, and with two hosts the minute's beat does (settings-sync-stays-off-start-up).
   // Report an issue's workspaces (server/report-send.ts): one per report, archived once it's filed, cancelled or failed.
   // Whether reports go to a workspace on this host now (invariant 470): kept current on every store change, so a
   // report agent's prompt (built synchronously) says so.
@@ -3179,16 +3212,18 @@ export default function contribute(server: PluginServerContext) {
   ranker!.onRunChange = feeds.home;
   let displayOff: (() => void) | null = null;
   try { if (typeof (displaySettings as { subscribe?: unknown }).subscribe === "function") displayOff = displaySettings.subscribe(() => void displayFeed.changed()); } catch { /* 0.15: polled */ }
-  // Straight to the host, never into `handlers` (see handle above). The handler returns at once: a returned promise
-  // would close the subscription when it settles.
-  const serve = <I extends ZodType, E extends ZodType>(contract: PluginSubscriptionContract<I, E>, run: (input: zOutput<I>, push: (event: unknown) => Promise<void>, signal: AbortSignal) => void) => {
-    try { server.handle(contract, (input, context) => { run(input, context.push as (event: unknown) => Promise<void>, context.signal); }); } catch { /* A 0.15 host: no subscriptions. */ }
+  // Straight to the host, never into `handlers` (see handle above). Every feed goes through `subscription`
+  // (server/subscription.ts, invariant 477): a synchronous handler that returns its cleanup, also run on abort for hosts
+  // before 0.21, which ignore the return value.
+  const serve = <I extends ZodType, E extends ZodType>(contract: PluginSubscriptionContract<I, E>, run: (input: zOutput<I>, push: (event: unknown) => Promise<void>) => Cleanup) => {
+    const handler = subscription(run);
+    try { server.handle(contract, (input, context) => handler(input, { push: context.push as (event: unknown) => Promise<void>, signal: context.signal })); } catch { /* A 0.15 host: no subscriptions. */ }
   };
-  serve(rpc.workspacesFeed, (input, push, signal) => workspacesFeed.serve(input.since, push, signal, { patch: input.patch }));
-  serve(rpc.inboxFeed, (_input, push, signal) => inboxFeed.serve(push, signal));
-  serve(rpc.homeFeed, (_input, push, signal) => homeFeed.serve(push, signal));
-  serve(rpc.displayFeed, (_input, push, signal) => displayFeed.serve(push, signal));
-  serve(rpc.settingsFeed, (_input, push, signal) => settingsFeed.serve(push, signal));
+  serve(rpc.workspacesFeed, (input, push) => workspacesFeed.serve(input.since, push, { patch: input.patch }));
+  serve(rpc.inboxFeed, (_input, push) => inboxFeed.serve(push));
+  serve(rpc.homeFeed, (_input, push) => homeFeed.serve(push));
+  serve(rpc.displayFeed, (_input, push) => displayFeed.serve(push));
+  serve(rpc.settingsFeed, (_input, push) => settingsFeed.serve(push));
   // The PR stats page (docs/pr-stats.md): one feed per repository on screen. While a subscriber is open the repository
   // syncs every 5 minutes instead of hourly; a run's end or a settings write pushes its status, and the page re-reads.
   const statsFeeds = new Map<string, ValueFeed<Awaited<ReturnType<typeof prStats.feedState>>>>();
@@ -3196,7 +3231,7 @@ export default function contribute(server: PluginServerContext) {
     if (repo === null) { for (const feed of statsFeeds.values()) void feed.changed(); } else void statsFeeds.get(repo)?.changed();
     feeds.home();
   };
-  serve(rpc.prStatsFeed, (input, push, signal) => {
+  serve(rpc.prStatsFeed, (input, push) => {
     const repo = input.repo;
     let feed = statsFeeds.get(repo);
     if (!feed) {
@@ -3205,7 +3240,7 @@ export default function contribute(server: PluginServerContext) {
         onFirst: () => { release = prStats.watching(repo); }, onLast: () => { release?.(); release = null; if (statsFeeds.get(repo) === made) statsFeeds.delete(repo); } });
       statsFeeds.set(repo, feed = made);
     }
-    feed.serve(push, signal);
+    return feed.serve(push);
   });
   handle(rpc.needsYouRpc, async ({ agentId, ...input }, { paseo }) => {
     await requireReady(); seen(paseo);
@@ -3587,7 +3622,8 @@ export default function contribute(server: PluginServerContext) {
     // One deadline for every wait (worker-stop-never-waits-on-a-stuck-pass, server/teardown.ts): start-up and the work
     // in flight may be stuck on a daemon or CLI that never answers. Work that ends inside the deadline is saved; what
     // outlives it can't write, because the store closes before the lock is released.
-    await stopWorker({ files: [contextRequests, checkWatches, reviewerStore, agentSettings, prWorkflow, queue, prStats, alerts, prInboxFile, githubUsage(), jobRuns()], ready, hooks: hooksStarted ? () => agentHooks.stop() : undefined, actions, closeConnections, engine, store, inbox: inbox.store, unlock: async () => store.releaseLock() });
+    engineLink.close();
+    await stopWorker({ prs: prInboxKept ?? undefined, files: [contextRequests, checkWatches, reviewerStore, agentSettings, prWorkflow, queue, prStats, alerts, prInboxFile, githubUsage(), jobRuns()], ready, hooks: hooksStarted ? () => agentHooks.stop() : undefined, actions, closeConnections, engine, store, inbox: inbox.store, unlock: async () => store.releaseLock() });
   })();
   return stop;
 }

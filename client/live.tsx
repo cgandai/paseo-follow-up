@@ -1,3 +1,4 @@
+import { useText } from "./i18n";
 import { useSyncExternalStore } from "react";
 import { WithFleet } from "./fleet-view";
 import { ChatAnswersSeen } from "./chat-seen";
@@ -11,7 +12,7 @@ import { applyEntryPatch, isArchivedEntry, sameJson, listEntry, listEntrySchema,
 import type { Workspace } from "../shared/model";
 import { activeNeeds, needsYou } from "../shared/attention";
 import { useSidebarViewActive } from "./inbox";
-import { useHomeCounts, type HomeSources } from "./home-data";
+import { useHomeCounts, HostWorkspaces, type HomeSources, type PaseoWorkspaces } from "./home-data";
 import { CountBadge, SidebarGear, useDisplayNow } from "./sidebar-rows";
 import { catchUpRowOn, followUpRowActive } from "../shared/sidebar-rows";
 import { onVisible, whileVisible } from "./visibility";
@@ -82,8 +83,9 @@ export function createLiveStore(client: PluginClientContext) {
   };
   // a-client-restart-never-blanks-follow-up (invariant 213): the last client's list draws the first frame. No revision,
   // so the feed's first event (or the first read) replaces it whole; nothing is settled against it.
-  const kept = recallLastKnown("workspaces", z.array(listEntrySchema));
-  if (kept) hold(new Map(kept.map(w => [w.id, w])));
+  // On the phone the records arrive a moment later (invariant 873): drawn then, unless the worker answered first.
+  const recalled = recallLastKnown("workspaces", z.array(listEntrySchema), kept => { if (stopped || revision !== undefined || all.size) return; hold(new Map(kept.map(w => [w.id, w]))); emit(); });
+  if (recalled.value) hold(new Map(recalled.value.map(w => [w.id, w])));
   const offKeep = registerLastKnown("workspaces", () => all.size ? [...all.values()] : null);
   /**
    * a-change-sends-only-what-changed (invariant 253): each entry as the worker last sent it (bare, before stamps and
@@ -169,6 +171,8 @@ export function createLiveStore(client: PluginClientContext) {
     version: () => version,
     get: (id: string) => { const w = workspaces.get(id); return w && view(w); },
     all: () => [...workspaces.values()].map(view),
+    /** The worker answered at least once (a kept list from the last client doesn't count): kept-sidebar.ts swaps then. */
+    heard: () => revision !== undefined,
     archived: () => archived,
     /** After an action: the feed pushes the change by itself; polling hosts read at once. */
     refresh: () => { if (pushed()) return; if (timer) clearTimeout(timer); void poll(); },
@@ -180,7 +184,7 @@ export function createLiveStore(client: PluginClientContext) {
     revisionOf: (id: string): number | undefined => bases.get(id)?.at,
     /** Read the list whole once (an action found its row already gone). */
     resync,
-    stop() { stopped = true; offKeep(); offPending(); offRemovals(); shown = new Map(); opened.delete(accept); resyncs.delete(resync); feed?.stop(); offVisible(); if (timer) clearTimeout(timer); if (nudged) clearTimeout(nudged); listeners.clear(); },
+    stop() { stopped = true; offKeep(); recalled.cancel(); offPending(); offRemovals(); shown = new Map(); opened.delete(accept); resyncs.delete(resync); feed?.stop(); offVisible(); if (timer) clearTimeout(timer); if (nudged) clearTimeout(nudged); listeners.clear(); },
   };
 }
 export type LiveStore = ReturnType<typeof createLiveStore>;
@@ -191,14 +195,16 @@ export function useLive<T>(store: LiveStore, select: () => T): T {
 }
 
 /** The header button's icon: Follow-up's mark. While the workspace needs you, its end dot turns into the warning dot. */
-export function headerIcon(store: LiveStore) {
+export function headerIcon(store: LiveStore, paseo?: () => PaseoWorkspaces | undefined) {
   return function HeaderIcon(props: PluginButtonIconProps) {
+    const tr = useText();
     const need = useLive(store, () => { const w = store.get(props.workspaceId); return w ? activeNeeds(w).length : 0; });
     return <View style={{ width: props.size, height: props.size }}>
       <Icon icon={FOLLOW_UP_ICON} size={props.size} color={props.color} />
       {/* On screen whenever this workspace's chats are: a chat answer that lands in view counts as read (client/chat-seen.tsx). */}
       <ChatAnswersSeen workspaceId={props.workspaceId} />
-      {need > 0 && <View testID="follow-up-need-dot" accessibilityLabel={`${need} need you`} style={{ position: "absolute", ...needDotBox(props.size), width: NEED_DOT, height: NEED_DOT, borderRadius: NEED_DOT / 2, backgroundColor: props.theme.colors.statusWarning }} />}
+      <HostWorkspaces paseo={paseo?.()} />
+      {need > 0 && <View testID="follow-up-need-dot" accessibilityLabel={tr("app.live.needYou", { count: need })} style={{ position: "absolute", ...needDotBox(props.size), width: NEED_DOT, height: NEED_DOT, borderRadius: NEED_DOT / 2, backgroundColor: props.theme.colors.statusWarning }} />}
     </View>;
   };
 }
@@ -213,9 +219,10 @@ export function sidebarItem(sources: HomeSources, screenId: string, links: { ope
   // With two hosts or more the count is every host's (one-needs-you-number-fleet-wide, invariant 402).
   const noOpen = () => undefined;
   return function FollowSidebarItem(props: PluginSidebarItemProps) {
-    return <WithFleet own={sources} openView={noOpen} dockSide={noOpen}>{f => <FollowSidebarRow {...props} counted={f.sources} />}</WithFleet>;
+    return <><HostWorkspaces paseo={sources.paseo} /><WithFleet own={sources} openView={noOpen} dockSide={noOpen}>{f => <FollowSidebarRow {...props} counted={f.sources} />}</WithFleet></>;
   };
   function FollowSidebarRow({ currentScreen, openScreen, theme, layout, counted }: PluginSidebarItemProps & { counted: HomeSources }) {
+    const tr = useText();
     // The same count as Home's status strip, group header and brief line (useHomeCounts, invariant 249).
     const count = useHomeCounts(counted).needs;
     const inSidebarView = useSidebarViewActive();
@@ -225,7 +232,7 @@ export function sidebarItem(sources: HomeSources, screenId: string, links: { ope
     // What's new and setup's popup mount here too (the sidebar is always there), so they show even if you live in agent chats.
     return <><ViewSync /><WhatsNewGate surface="sidebar" theme={theme} compact={layout.compact} /><SetupGate surface="sidebar" theme={theme} compact={layout.compact} deps={{ openSettings: links.openSettings, openHome: () => openScreen({ screenId }) }} /><ToastHost theme={theme} compact={layout.compact} /><SidebarRow icon={FOLLOW_UP_ICON} active={followUpRowActive(currentScreen, screenId, catchUpRowOn(display))} onPress={() => openScreen({ screenId, params: { section: "needs" } })}
       trailing={<View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-        {shown && <CountBadge theme={theme} count={count} label={`${count} need${count === 1 ? "s" : ""} you`} />}
+        {shown && <CountBadge theme={theme} count={count} label={tr("app.live.sidebarNeed", { count })} />}
         {links.openSettings && <SidebarGear theme={theme} compact={layout.compact} onPress={() => links.openSettings?.()} />}
       </View>} /></>;
   }

@@ -1,3 +1,4 @@
+import { useText } from "./i18n";
 import * as sdk from "@getpaseo/plugin/client";
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { useCallback, useEffect, useReducer, useSyncExternalStore } from "react";
@@ -81,13 +82,14 @@ export function SettingsHostBar({ own, host, category, theme, compact }: { own: 
   const copies: AssistantCopy[] = hosts.flatMap(h => { const rpc = registry().copies.get(h.key)?.rpc; return rpc ? [{ hostId: h.host.serverId, label: h.host.label.trim() || h.host.serverId, online: h.host.status === "online", key: h.key, rpc }] : []; });
   useAssistantFleet(all, copies);
   const assistantLabel = useAssistantHostLabel();
+  const tr = useText();
   const notice = useAssistantNotice();
   // your-settings-are-the-same-on-every-host (invariant 481): Settings keeps every host's settings the same while it is
   // open, and says so in place of "each host has its own" once two copies or more keep them the same.
   const syncCopies: SettingsSyncCopy[] = hosts.flatMap(h => { const r = registry().copies.get(h.key); return r?.rpc ? [{ hostId: h.host.serverId, label: h.host.label.trim() || h.host.serverId, online: h.host.status === "online", rpc: r.rpc, ...(r.client ? { client: r.client } : {}) }] : []; });
   useSettingsSync(syncCopies);
   const sync = useSettingsSyncState();
-  const sl = syncedLine({ synced: sync.synced.map(h => h.label), older: sync.older.map(h => h.label), offline: sync.synced.filter(h => !h.online).map(h => h.label) });
+  const sl = syncedLine({ synced: sync.synced.map(h => h.label), older: sync.older.map(h => h.label), offline: sync.synced.filter(h => !h.online).map(h => h.label) }, tr);
   const synced = sl && sync.synced.length >= 2 ? sl : null;
   // The first meeting: the hosts still differ, and the card below says so and what to do; the line is the title only
   // (never "each host has its own", which the card's next sentence contradicts, nor a link to go edit the other).
@@ -103,7 +105,7 @@ export function SettingsHostBar({ own, host, category, theme, compact }: { own: 
   const olderIds = new Set(sync.older.map(h => h.hostId));
   const others = line?.others ?? [];
   const links = synced ? others.filter(o => olderIds.has(o.serverId)) : others;
-  const lines = meeting ? synced!.lines.filter(l => !l.startsWith("Settings are the same")) : synced ? synced.lines : null;
+  const lines = meeting ? synced!.notes : synced ? synced.lines : null;
   const linkRow = links.map(o => <Pressable key={o.serverId} testID={`follow-up-settings-host-${o.serverId}`} accessibilityRole="link" hitSlop={6} onPress={() => open(o.key)}
     style={(s: { hovered?: boolean; pressed?: boolean; focused?: boolean }) => ({ alignSelf: "flex-start", minHeight: compact ? 44 : 28, justifyContent: "center", ...focusRing(s.focused, c) })}>
     <Text style={[t.body, { color: c.accent, fontWeight: "500" }]}>{otherHostLink(o)} →</Text>
@@ -114,7 +116,7 @@ export function SettingsHostBar({ own, host, category, theme, compact }: { own: 
     const placed = new Map(hosts.map(h => [h.host.serverId, h.key]));
     const cardHosts: CardHost[] = all.map(h => { const key = placed.get(h.serverId); return { hostId: h.serverId, label: h.label.trim() || h.serverId, online: h.status === "online", rpc: key ? registry().copies.get(key)?.rpc ?? null : null }; });
     const head = synced ?? (line ? { title: line.title, lines: [line.line] } : seenOnly!);
-    const shown = (meeting ? head.lines.filter(l => !l.startsWith("Settings are the same")) : head.lines).map(l => ({ text: l, same: l.startsWith("Settings are the same") }));
+    const shown = (meeting && synced ? synced.notes : head.lines).map(l => ({ text: l, same: !!synced?.same && l === synced.same }));
     return <View style={{ gap: 10 }}>
       <HostsCard hosts={cardHosts} ownId={host.id} assistantId={assistantLabel ? assistantChoice()?.hostId ?? null : null} title={head.title} lines={shown} notice={notice} theme={theme} compact={compact} />
       {links.length > 0 && <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 12, paddingHorizontal: compact ? 0 : 5 }}>{linkRow}</View>}
@@ -126,10 +128,10 @@ export function SettingsHostBar({ own, host, category, theme, compact }: { own: 
   <View testID="follow-up-settings-host" style={{ gap: 2, paddingHorizontal: compact ? 0 : 5, maxWidth: 680 }}>
     <Text accessibilityRole="header" style={t.label}>{synced ? synced.title : line.title}</Text>
     <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 12 }}>
-      {lines ? lines.map((l, i) => <Text key={i} testID={l.startsWith("Settings are the same") ? "follow-up-settings-same" : undefined} style={[t.meta, { width: "100%" }]}>{l}</Text>) : <Text style={t.meta}>{line.line}</Text>}
+      {lines ? lines.map((l, i) => <Text key={i} testID={synced?.same && l === synced.same ? "follow-up-settings-same" : undefined} style={[t.meta, { width: "100%" }]}>{l}</Text>) : <Text style={t.meta}>{line.line}</Text>}
       {linkRow}
     </View>
-    {assistantLabel && <Text testID="follow-up-settings-assistant" style={t.meta}>{assistantHereLine(assistantLabel)}</Text>}
+    {assistantLabel && <Text testID="follow-up-settings-assistant" style={t.meta}>{assistantHereLine(assistantLabel, tr)}</Text>}
     {notice && <Text testID="follow-up-settings-assistant-notice" style={[t.meta, { color: c.foreground }]}>{notice}</Text>}
   </View>
     <SettingsMeetingCard theme={theme} compact={compact} inset={false} />

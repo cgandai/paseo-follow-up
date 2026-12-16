@@ -33,8 +33,6 @@ export function onVisibilityChange(changed: () => void): () => void {
 export function whileVisible(ms: number, run: () => void): ReturnType<typeof setTimeout> | null {
   return appVisible() ? setTimeout(run, ms) : null;
 }
-/** The poll interval for now: `visibleMs` in the foreground, `hiddenMs` otherwise. */
-export const pollDelay = (visibleMs: number, hiddenMs: number): number => appVisible() ? visibleMs : hiddenMs;
 
 type FocusDoc = Doc & { hasFocus?: () => boolean };
 type Win = { addEventListener(type: string, fn: () => void): void; removeEventListener(type: string, fn: () => void): void };

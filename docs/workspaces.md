@@ -401,6 +401,50 @@ waiting one, and a waiting one says what moves it ("Check alert emails in stagin
   panel's live line spins on a task only while its agent runs, and otherwise reads "<task> · <the row's words>"; the
   summary says "Agent handling" (Home's Agent working) only for a running agent, never for the stored status alone.
 
+- **Coordination** (`shared/coordination.ts`; the design and its research: docs/coordination.md, from #846). Every
+  `update_obligation` write stamps the task's `updatedAt`, whatever changed (the revision moves only for structural
+  changes). A task is **handed off** when it is open, not blocked on the developer, and its `workingAgentId` isn't the
+  main agent (`handedOff`). Invariant `quiet-hand-offs-are-said-at-the-source`:
+  - **At the source.** `ownerScopes` (`server/scopes.ts`) writes `scopes.json` `owners`: every agent that owns a task in
+    a workspace it isn't main or contributor of (a coordinator in its own workspace, an untracked agent the main
+    agent started; contributors of the task's workspace are listed too, for the line), with those tasks
+    (`ownedByAgent`) and their due entries (`dueByAgent` now lists the recorded agent wherever it works). The Stop hook
+    names, at most 3 a turn and each at most twice for the same last update (`pickOwnerLines`), the owned tasks nobody
+    updated since the turn started, after a turn that did work and didn't tell another agent where things stand
+    (`isAgentReport`: `update_obligation`, Paseo's `send_agent_prompt`, a `paseo send` shell call, `SendMessage`,
+    `send_to_agent`): "Task <id> "<title>" was handed to you and is still open: before you stop, tell the agent that
+    handed it to you where it stands …". Owned due tasks come under `ownerDueHeader` (report, don't close: only the
+    main agent writes its tasks, invariant 4). Its receipt is `hook-state/owner-nudges-<agent>.json`. Only agents the
+    hook already serves hear it (tracked, or a root agent with the brief nudge or native tools); providers without the
+    hook don't yet.
+  - **The backstop.** `quietHandoffs` adds to the main agent's due list a handed-off task whose owner Paseo lists as
+    idle, closed or archived (`taskAgents`, metadata only) and which nobody updated for
+    `COORDINATION.handoffQuietMinutes` (30): "Hand-off quiet: task <id> "<title>": Copy pass is idle and hasn't
+    updated it in 30 min. Ask it where the task stands, or take the task back." It rides `pickNudges` like any due
+    task (3 a turn, twice, once a day) and never wakes an agent. A task already due by its own fact says that instead;
+    a task with no `updatedAt` (before 2.9) or an owner whose state isn't known says nothing.
+  - **Tips** (invariant `coordination-tips-say-it-once`, the Coordination tips switch, `coordination:note`).
+    `update_obligation`'s reply `note` carries one tip (`BAND_NOTES` in `shared/agent-text.mjs`) only on the write that
+    moves the workspace's open tasks into a bigger band (`bandNote`: Team from 3, Coordinators from 6, data in
+    `COORDINATION.bands`); Solo, a move down and a move within a band say nothing. Each tip ends "The developer's own
+    instructions win." Off drops the tip only.
+  - **PR routing** (invariant `pr-events-go-to-the-pr-owner`, docs/coordination.md question 1 = A). A workspace's
+    **coordinators** (`coordinatorsOf`) are the main agents of other active workspaces (tracked, not archived, not
+    dormant, the last read found them neither gone nor `MAIN_UNAVAILABLE`) that own one of its open handed-off tasks,
+    with the hand-off one way. An open PR of the workspace that exactly one coordinator also registered in its own
+    workspace is **routed** (`prRoutes`, recorded each engine pass as `Workspace.prRoutes`): that workspace repairs it
+    (its own batches), this one's `tasksFor` yields no conflict, review, checks or restack task for it, and
+    `wait_for_checks` from this workspace adds a watch for the coordinator, in its workspace, beside the caller's own
+    (an agent that asked to be told is told: it ended its turn and nothing else would wake it). The caller's message
+    names the owner (`routedVerdictText`: "… With Docs coordinator, who gets the repair; merges are yours."). A PR two
+    coordinators registered stays (never route by recency), and so does every other shared PR (a stack, a review
+    workspace). The main agent gets one roll-up line at its Stop hook (`rollupOf`, `scopes.json` `rollup` on its
+    entry): "Coordinators' PRs: 3 green (…), 1 failing (with Docs coordinator), 2 running. Merges are yours.",
+    said when a PR's green or failing state differs from the one the agent last heard (receipt
+    `hook-state/rollup-<agent>.json` `prs`, which the worker also writes when the agent's own watch told it), never for
+    running alone. Merges stay with the main agent. These are facts: Coordination tips off changes none of it.
+    Providers without the hook don't hear the roll-up yet.
+  Guarded by `tests/coordination.test.ts` and `tests/pr-routing.test.ts` (invariant 876).
 - **Writing tasks.** `update_obligation` writes tasks (`server/obligations.ts`). `afterPrs` uses `owner/repo#number`
   keys. `title` is for a new task; an update by id keeps the stored title unless it passes a new one (invariant 256,
   `title-kept-by-id`). A refusal ends with one valid call, unless it already names the tasks by id (`tasksListed`).

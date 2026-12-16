@@ -6,7 +6,7 @@ import type { ListPr as Pr, ListWorkspace as Workspace } from "./list";
 import { agentMergesKey } from "./pr-workflow";
 import { reviewersAsk } from "./reviewers";
 import { ANSWER_PREFIX, OTHER_LABEL, answerLabel, answerTitle, isOther, type Question } from "./questions";
-import { numberOfKey, refOf, prRef, refsIn } from "./forge";
+import { numberOfKey, prRef, refsIn } from "./forge";
 
 /**
  * The brief: "what you need to do", appended as one card at the end of an agent's timeline when it needs
@@ -450,17 +450,6 @@ export type BriefEvent =
   /** Every PR the agent's open Review or Action links has ended (askExpired): that ask closes. */
   | { type: "ask_ended"; briefId: string };
 
-/** A bare letter, or an option's label, as the developer's message counts as picking it (§2 Keyboard). */
-export function matchOption(b: Pick<Brief, "decisions">, text: string | null): { decision: BriefDecision; letter: string } | null {
-  const t = (text ?? "").trim().replace(/[.!]$/, "");
-  if (!t) return null;
-  for (const d of b.decisions) {
-    if (d.chosen) continue;
-    const o = d.options.find(o => o.letter === t.toUpperCase() && t.length === 1 || o.label.toLowerCase() === t.toLowerCase());
-    if (o) return { decision: d, letter: o.letter };
-  }
-  return null;
-}
 
 /**
  * One lifecycle step. Returns the brief to store and every version to (re-)append, oldest first.
@@ -624,8 +613,6 @@ export function nothingNeededLine(ask: string): string {
 
 // ---------- one source of truth: the card follows its questions (1.4.0-beta.25) ----------
 
-/** Outcomes only the developer produces: a reply, an option pick, sign-off. Anything else never closes a card. */
-export const developerClosed = (b: Pick<Brief, "state" | "outcome">) => b.state === "signed" || b.state === "answered" && /^You (replied|picked)\b/.test(b.outcome ?? "");
 /**
  * Whether an agent's current brief (the newest) must be shown open: it links questions that are still open on the
  * server, and nothing the developer did on the card closed it. Before 1.4.0-beta.25 a turn started by another agent (or
