@@ -1,7 +1,7 @@
 import { useText } from "./i18n";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Platform, View } from "react-native";
-import { useRpc } from "@getpaseo/plugin/client";
+import { useRoutedRpc as useRpc } from "./fleet";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { agentCommandsRpc } from "../shared/contracts";
 import { activeSlash, arrowOnScreen, filterCommands, listPlacement, listKey, nextIndex, offeredCommands, pickCommand, type AgentCommand, type CommandSource } from "../shared/agent-commands";

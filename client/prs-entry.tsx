@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
-import { useRpc, type PluginClientContext, type PluginSidebarItemProps } from "@getpaseo/plugin/client";
+import { type PluginClientContext, type PluginSidebarItemProps } from "@getpaseo/plugin/client";
+import { useRoutedRpc as useRpc } from "./fleet";
 import { SettingsSection } from "@getpaseo/plugin/client/ui";
 import { OwnedSidebarRow } from "./sidebar-mark";
 import { text, type Theme } from "./kit";
