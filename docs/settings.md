@@ -245,7 +245,7 @@ It calls `follow.turn-on-tools`, which flips the switch through Paseo's own conf
 agent: Paseo picks a session's tools when it opens. The provider's switch flips on one press; the host's Enable tools
 reaches every provider on the host, so it shows that in a confirm line first. A provider that can't take tools, or a
 reason Follow-up only guesses, gets no button. Agents ask through `turn_on_paseo_tools`, planned, and its confirm only
-files an Approve/Decline row in Needs you (`OUTSIDE_CODE` in `shared/approvals.ts`, invariant 310): only a person's
+files an Approve/Decline row in Needs you (`OUTSIDE_CODE` in `shared/approvals.ts`, invariant 310; invariant 918): only a person's
 press changes Paseo's settings.
 
 ## Search

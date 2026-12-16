@@ -11,7 +11,7 @@ import { turnOnToolsRpc } from "../shared/contracts";
 import { until } from "./support/until";
 
 /**
- * Turn on Paseo's tools (invariant in invariants/, tools-turn-on-waits-for-a-person). 2026-12-16: a developer whose
+ * Invariant 918 (tools-turn-on-waits-for-a-person). 2026-12-16: a developer whose
  * agents got none of Follow-up's tools asked whether Follow-up could just fix it. It can, through Paseo's own config
  * API (the plugin SDK's `paseo.config.patch`, the call Paseo's Settings toggle makes), but only when a person presses
  * it: the developer's button runs it, and an agent's confirm only files an Approve/Decline row in Needs you.
