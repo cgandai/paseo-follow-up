@@ -511,6 +511,8 @@ function currentWork(w) {
     ...(w.githubOff ? { githubOff: w.githubOff } : {}),
     excludedStacks: w.excludedStacks.map(s => ({ name: s.name, reason: s.reason, prs: s.prs.map(p => p.key) })), ...(w.prWorkflow ? { prWorkflow: w.prWorkflow } : {}),
     // Finished items left out of prs, obligations, questions and batches: how many, and how to page them.
+    // The main agent's load (coordination): turns started in the last hour by source, hand-offs waiting, the threshold.
+    ...(w.load ? { load: w.load } : {}),
     ...(w.history ? { history: w.history } : {}), ...(w.live ? { live: w.live } : {}), detail: "summary" };
 }
 function compact(tool, input, result) {

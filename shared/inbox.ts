@@ -661,6 +661,12 @@ export const inboxRowSchema = z.object({
    * ("Waiting for provider quota · resets 15:40"), never Needs you or Catch up. `hint`: the quiet Smart Session line.
    */
   quota: z.object({ provider: z.enum(["claude", "codex"]), resetsAt: z.string().nullable(), hint: z.enum(["none", "settings", "readme"]) }).nullable().optional(),
+  /**
+   * The main agent's load (docs/coordination.md section 3), only while its agent-started turns in the last hour are at
+   * or above `threshold`: those turns' start times and the rest's (ms). The line counts them on its own clock, so the
+   * phrase leaves on time with no new read.
+   */
+  load: z.object({ threshold: z.number(), agents: z.array(z.number()).max(200), other: z.array(z.number()).max(200) }).optional(),
 });
 export type InboxRow = z.infer<typeof inboxRowSchema>;
 

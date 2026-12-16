@@ -65,6 +65,9 @@ import { type Workspace } from "./shared/model";
 import { bandNote, openTasks } from "./shared/coordination";
 import { createdItems } from "./server/created-items";
 import { registerPr } from "./server/register-pr";
+import { TurnLoad } from "./server/turn-load";
+import { handoffsWaiting } from "./shared/coordination";
+import { loadLine } from "./shared/agent-text.mjs";
 import { isWorkspaceRoot } from "./server/workspace-agent";
 import { BackgroundAgents, backgroundAgentsFile } from "./server/background-agents";
 import { mayEnroll, recordedRecoveryAgent } from "./server/tasks";
@@ -512,8 +515,11 @@ export default function contribute(server: PluginServerContext) {
   let polledAt = 0;
   // Who sent a message (server/inbox-classifier.ts): the inbox and the Overseer's new-workspace gate read one ledger.
   const senderSources = fileSources(paseoHome, async () => (await inbox.store.snapshot()).ledger);
+  // The main agent's load (docs/coordination.md section 3): fed by the inbox's turn-start classification, read on demand.
+  const turnLoad = new TurnLoad();
   const inbox: Inbox = new Inbox(directory, {
     writeMs: INBOX_WRITE_MS,
+    load: turnLoad, loadThreshold: () => agentSettings.agentMessagesPerHour(),
     enabled: inboxSettings,
     overseer: async () => (await overseer?.state())?.agentId ?? null,
     // Declared further down (it needs the write-health and plugin caller): read only once requests run.
@@ -1159,6 +1165,15 @@ export default function contribute(server: PluginServerContext) {
     if (!w) return { ...empty, error: "This workspace isn't followed." };
     return { ...activityPage(w, { tab, query, offset, limit }), error: null };
   });
+  /**
+   * workspace_status `load` (coordination section 3): the main agent's turns started in the last hour by source, and the
+   * hand-offs waiting. Facts, so Coordination tips off keeps them. `lastHour` is null while the Needs-you inbox is off:
+   * the turns are counted where it classifies them, and unknown is not none.
+   */
+  const mainLoad = async (w: Workspace) => ({
+    lastHour: (await inboxSettings().catch(() => null))?.enable_inbox ? turnLoad.counts(w.mainAgentId) : null,
+    handoffsWaiting: handoffsWaiting(w), agentMessagesPerHour: await agentSettings.agentMessagesPerHour(),
+  });
   handle(rpc.syncWorkspaceRpc, async ({ agentId, summary, milestone }, { paseo }) => {
     await requireReady();
     const workspaceId = await callerWorkspaceId(agentId, paseo, false);
@@ -1175,7 +1190,11 @@ export default function contribute(server: PluginServerContext) {
     });
     await agentHooks.confirm(w.id, agentId, summary);
     const due = await agentHooks.dueFor(w, agentId);
-    return { workspaceId: w.id, synced: true as const, ...(due ? { due } : {}) };
+    // The load advice (coordination section 3): the main agent's agent-started turns this hour at or above the
+    // threshold, at most once an hour, and only while Coordination tips is on (the counts stay in workspace_status).
+    const load = w.mainAgentId === agentId ? turnLoad.counts(agentId) : null;
+    const advice = load && load.agents >= await agentSettings.agentMessagesPerHour() && await gate("coordination:load") && turnLoad.advise(agentId) ? loadLine(load.agents, load.total) : null;
+    return { workspaceId: w.id, synced: true as const, ...(due ? { due } : {}), ...(advice ? { coordination: advice } : {}) };
   });
   handle(rpc.workspaceNowRpc, async ({ agentId }, { paseo }) => {
     await requireReady();
@@ -1187,7 +1206,7 @@ export default function contribute(server: PluginServerContext) {
     return { workspaceId: w.id, agents: workspaceNow(w, rows, Date.now()) };
   });
   // Finished items are a count plus the newest few, paged by history/offset/limit (shared/history.ts agentView), summary and full alike.
-  handle(rpc.agentStatusRpc, async ({ agentId, detail, history, live, offset, limit }, { paseo }) => { await requireReady(); const workspaceId = await callerWorkspaceId(agentId, paseo); const w = agentWorkspace(await store.snapshot(), agentId, "read", workspaceId, "pr"); return agentView(w, { kind: history, live, offset, limit }, { dismissed: dismissedNeeds(w, Date.now()), dismissedAsk: await inbox.dismissedAsk(agentId), prWorkflow: prWorkflow.agentWorkflow(workspaceRepo(w), touchedRepos(w)), nextMessageInfo: nextMessageInfo(w, Date.now()), sending: sendingOf(w, Date.now(), { held: !governor.allowsBackground() }), cards: (await cards.list(w.id)).cards.map(c => ({ id: c.id, title: c.title, updatedAt: c.updatedAt, by: c.by })) }, detail === "full" ? undefined : view => compact("workspace_status", {}, view)); });
+  handle(rpc.agentStatusRpc, async ({ agentId, detail, history, live, offset, limit }, { paseo }) => { await requireReady(); const workspaceId = await callerWorkspaceId(agentId, paseo); const w = agentWorkspace(await store.snapshot(), agentId, "read", workspaceId, "pr"); return agentView(w, { kind: history, live, offset, limit }, { dismissed: dismissedNeeds(w, Date.now()), dismissedAsk: await inbox.dismissedAsk(agentId), prWorkflow: prWorkflow.agentWorkflow(workspaceRepo(w), touchedRepos(w)), nextMessageInfo: nextMessageInfo(w, Date.now()), sending: sendingOf(w, Date.now(), { held: !governor.allowsBackground() }), cards: (await cards.list(w.id)).cards.map(c => ({ id: c.id, title: c.title, updatedAt: c.updatedAt, by: c.by })), load: await mainLoad(w) }, detail === "full" ? undefined : view => compact("workspace_status", {}, view)); });
   handle(rpc.activateRpc, async ({ workspaceId }) => { await requireReady(); return engine.activate(workspaceId); });
   handle(rpc.sendRpc, async ({ workspaceId, batchId }) => { await requireReady(); return engine.sendPending(workspaceId, batchId); });
   handle(rpc.recoverRpc, async ({ workspaceId }) => { await requireReady(); return engine.startRecovery(workspaceId); });
@@ -1995,7 +2014,7 @@ export default function contribute(server: PluginServerContext) {
     const shown = cat ? { ...cat, providers: cat.providers.map(p => ({ ...p, ...seenCapabilities.row(p.id, config), base: baseProvider(p.id) })) } : null;
     // The same lines Settings draws under the rows, for the agent_settings tool (agent parity).
     const notes = shown ? providerNotes(shown.providers, roles.about.provider) : undefined;
-    return { notes, roles: Object.values(roles).map(r => ({ ...r, summary: roleSummary(r, labelsFor(r, cat)) })), invalid, catalog: shown, wait: await currentWait(), outsideRuns: await outsideRuns.status() };
+    return { notes, roles: Object.values(roles).map(r => ({ ...r, summary: roleSummary(r, labelsFor(r, cat)) })), invalid, catalog: shown, wait: await currentWait(), outsideRuns: await outsideRuns.status(), agentMessagesPerHour: await agentSettings.agentMessagesPerHour() };
   };
   // What's new and Settings → General. Follow-up's own install comes from Paseo's plugin list, read once per worker.
   const versions = new VersionsStore(directory);
@@ -2108,7 +2127,12 @@ export default function contribute(server: PluginServerContext) {
   handle(rpc.retryMoveRpc, async () => { await pluginMove.retry(); return updatesView(); });
   handle(rpc.dismissUpdateNoticeRpc, async ({ id }) => { await updater.dismiss(id); return updatesView(); });
   handle(rpc.agentSettingsRpc, async ({ catalog, fresh }, { paseo }) => { await requireReady(); seen(paseo); return agentSettingsView(!!catalog, !!fresh); });
-  handle(rpc.setAgentSettingRpc, async ({ role, entry }, { paseo }) => { await requireReady(); seen(paseo); await agentSettings.save(role, entry); return agentSettingsView(true); });
+  handle(rpc.setAgentSettingRpc, async ({ role, entry, agent_messages_per_hour: perHour }, { paseo }) => {
+    await requireReady(); seen(paseo);
+    if (role && entry !== undefined) await agentSettings.save(role, entry);
+    if (perHour !== undefined) await agentSettings.setAgentMessagesPerHour(perHour);
+    return agentSettingsView(true);
+  });
   // The developer's timezone, reported by their Follow-up client: an agent's "tonight"/"tomorrow" snooze resolves in it,
   // not on this host's clock (often UTC). Kept across restarts; the last client to report wins.
   // A part of the workspace view a client's boundary left out (invariant 266): appended to client-drops.jsonl, capped.

@@ -22,7 +22,7 @@ import { sendingSchema } from "./sending";
 import { usageSchema } from "./usage";
 import { aboutViewSchema } from "./about";
 import { LINKED_KINDS, linkedItemSchema } from "./linked";
-import { AGENT_ROLES, agentSettingsViewSchema, savedRoleSchema } from "./agent-settings";
+import { AGENT_ROLES, agentMessagesPerHourSchema, agentSettingsViewSchema, savedRoleSchema } from "./agent-settings";
 import { prStatsInputSchema, prStatsOutputSchema, setPrStatsInputSchema, statsRepoName, statsSettingsViewSchema, statsStatusSchema } from "./pr-stats-settings";
 import { defineRpc, type PluginSubscriptionContract } from "@getpaseo/plugin";
 import { reviewActSchema, reviewPlanSchema, reviewResultSchema, reviewViewSchema } from "./pr-review";
@@ -92,7 +92,9 @@ export const agentStatusRpc = defineRpc({ name: "follow.agent-status", input: z.
   /** Home's Sending row for this workspace (shared/sending.ts): queued or sent, when and why, and whether Send now (send_repairs) would go through. */
   sending: sendingSchema.nullable().optional(),
   /** What this workspace's agents show the developer (show_card): id, title, when, the question pointing at it. Their text is data. */
-  cards: z.array(z.object({ id: z.string(), title: z.string(), updatedAt: z.string(), by: z.string() })).optional() }) });
+  cards: z.array(z.object({ id: z.string(), title: z.string(), updatedAt: z.string(), by: z.string() })).optional(),
+  /** The main agent's load (docs/coordination.md section 3): its turns started in the last hour by source (null while the Needs-you inbox is off), the hand-offs waiting, the threshold. */
+  load: z.object({ lastHour: z.object({ developer: z.number(), agents: z.number(), followUp: z.number(), other: z.number(), total: z.number() }).nullable(), handoffsWaiting: z.number(), agentMessagesPerHour: z.number() }).optional() }) });
 /**
  * The peek's turn for an agent that isn't loaded: its last turn read from the transcript on disk (shared/turn.ts), never
  * through the daemon, so it never wakes the agent (invariant 1). A loaded agent's peek reads its live timeline itself.
@@ -112,12 +114,13 @@ export const agentCommandsRpc = defineRpc({ name: "follow.agent-commands", input
     pending: z.boolean().optional() }) });
 export const syncWorkspaceRpc = defineRpc({ name: "follow.sync", input: z.strictObject({ agentId: idSchema, summary: z.string().trim().min(1).max(1000),
   /** What the caller is working on toward the goal (shared/now.ts). Omitted keeps the last one; null clears it. */
-  milestone: milestoneInputSchema.optional() }), output: z.object({ workspaceId: idSchema, synced: z.literal(true), /** The caller's due tasks, said here so its turn ends with no Stop block (invariant 246). */ due: z.string().optional() }) });
+  milestone: milestoneInputSchema.optional() }), output: z.object({ workspaceId: idSchema, synced: z.literal(true), /** The caller's due tasks, said here so its turn ends with no Stop block (invariant 246). */ due: z.string().optional(),
+  /** The load advice (docs/coordination.md section 3): at most once an hour, Coordination tips on. */ coordination: z.string().optional() }) });
 const nowLineSchema = z.object({
   agentId: idSchema, role: z.enum(["main", "contributor"]),
   work: z.object({ text: z.string(), source: z.enum(NOW_SOURCES), done: z.array(z.string()), next: z.array(z.string()), position: z.object({ at: z.number().int(), of: z.number().int() }).nullable() }).nullable(),
   state: z.object({ kind: z.string(), text: z.string(), since: z.string().nullable() }),
-  waitingOn: z.string().nullable(), needs: z.string().nullable(),
+  waitingOn: z.string().nullable(), needs: z.string().nullable(), load: z.string().optional(),
 });
 /** workspace_now: every agent's line in the caller's workspace, as the panel and Home draw it (shared/now.ts). */
 export const workspaceNowRpc = defineRpc({ name: "follow.workspace-now", input: z.strictObject({ agentId: idSchema }), output: z.object({ workspaceId: idSchema, agents: z.array(nowLineSchema) }) });
@@ -457,7 +460,9 @@ export const overseerActRpc = defineRpc({ name: "follow.overseer-act", input: z.
 export const overseerRestartRpc = defineRpc({ name: "follow.overseer-restart", input: z.object({}), output: overseerStatusSchema });
 /** Settings → Agents. `catalog` asks for Paseo's provider list (cached ten minutes; `fresh` re-reads it). */
 export const agentSettingsRpc = defineRpc({ name: "follow.agent-settings", input: z.object({ catalog: z.boolean().optional(), fresh: z.boolean().optional() }), output: agentSettingsViewSchema });
-export const setAgentSettingRpc = defineRpc({ name: "follow.set-agent-setting", input: z.strictObject({ role: z.enum(AGENT_ROLES), entry: savedRoleSchema.nullable() }), output: agentSettingsViewSchema });
+/** A role's saved entry, or the load threshold (`agent_messages_per_hour`, null for the default), or both. */
+export const setAgentSettingRpc = defineRpc({ name: "follow.set-agent-setting", input: z.strictObject({ role: z.enum(AGENT_ROLES).optional(), entry: savedRoleSchema.nullable().optional(), agent_messages_per_hour: agentMessagesPerHourSchema.nullable().optional() })
+  .refine(i => i.role ? i.entry !== undefined : i.entry === undefined && i.agent_messages_per_hour !== undefined, { message: "Give role with entry, or agent_messages_per_hour." }), output: agentSettingsViewSchema });
 /** Settings → Agents → Wait for background jobs (1.4.0-beta.24). Applies to sessions opened afterwards. */
 export const setWaitRpc = defineRpc({ name: "follow.set-wait", input: z.strictObject({ enable_wait: z.boolean() }), output: agentSettingsViewSchema });
 /** Settings → Agents → "Show Progress runs" (agents.json `enable_outside_runs`, docs/outside-runs.md). */

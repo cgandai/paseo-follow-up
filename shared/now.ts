@@ -1,3 +1,4 @@
+import { LOAD, loadPhrase } from "./coordination";
 import { z } from "zod";
 import { checksState, prRowStatus, prReference } from "./pr-status";
 import type { ListPr } from "./list";
@@ -104,6 +105,8 @@ export type Now = {
   waitingOn: string | null;
   /** What it needs from the developer (a permission, an answer). */
   needs: string | null;
+  /** The main agent only, at or above the threshold: "20 messages in the last hour · 14 from agents" (coordination section 3). */
+  load?: string;
 };
 
 const prRef = (key: string, prs: NowWorkspace["prs"]) => { const pr = prs.find(p => p.key === key); return pr ? `${refOf(pr.repo, pr.number)}` : keyRef(key); };
@@ -252,7 +255,7 @@ export function workspaceAgents(w: Pick<NowWorkspace, "mainAgentId" | "contribut
 }
 
 /** The inbox row's fields the line reads: the worker's rows and the client's copy of them are the same. */
-export type NowRow = Pick<InboxRow, "agentId" | "title" | "status" | "turnStartedAt" | "lastActivityAt" | "needs" | "backgroundWork">;
+export type NowRow = Pick<InboxRow, "agentId" | "title" | "status" | "turnStartedAt" | "lastActivityAt" | "needs" | "backgroundWork"> & Partial<Pick<InboxRow, "load">>;
 const RUNNING = new Set(["running", "initializing"]);
 const CLOSED = new Set(["closed", "archived"]);
 
@@ -280,5 +283,18 @@ export function agentFacts(w: Pick<NowWorkspace, "taskAgents" | "mainClosedSince
 /** Every agent's line in a workspace, main agent first: what the panel draws and what workspace_now returns. */
 export function workspaceNow(w: NowWorkspace & { mainBusy?: string | null }, rows: readonly NowRow[], now: number): Now[] {
   const byId = new Map(rows.map(r => [r.agentId, r]));
-  return workspaceAgents(w).map(({ agentId, role }) => nowOf(w, agentFacts(w, agentId, role, byId.get(agentId)), now));
+  return workspaceAgents(w).map(({ agentId, role }) => {
+    const row = byId.get(agentId);
+    const n = nowOf(w, agentFacts(w, agentId, role, row), now);
+    const load = role === "main" ? rowLoad(row, now) : null;
+    return load ? { ...n, load } : n;
+  });
+}
+/** The developer's load phrase from the row's turn times, on this clock: it leaves once the hour moves past them. */
+function rowLoad(row: NowRow | undefined, now: number): string | null {
+  const l = row?.load;
+  if (!l) return null;
+  const inHour = (at: number) => at <= now && now - at < LOAD.windowMs;
+  const agents = l.agents.filter(inHour).length;
+  return loadPhrase({ agents, total: agents + l.other.filter(inHour).length }, l.threshold);
 }
