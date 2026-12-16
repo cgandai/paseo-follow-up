@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { View } from "react-native";
-import { useRpc, useSettings, type PluginClientContext, type PluginTimelineItemProps } from "@getpaseo/plugin/client";
+import { useSettings, type PluginClientContext, type PluginTimelineItemProps } from "@getpaseo/plugin/client";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
 import { agentSettingsRpc } from "../shared/contracts";
@@ -10,6 +10,7 @@ import type { SettingsCategory } from "../shared/settings-nav";
 import { TOOLS_OFF_KIND, TOOLS_OFF_VERSION, toolsOffCardSchema, toolsOffCardView, toolsOffNotice, type ToolsOffCard } from "../shared/tools-off";
 import { Button, errorText, type Theme } from "./kit";
 import { TimelineCard } from "./timeline-card";
+import { useRoutedRpc } from "./fleet";
 import { Text } from "./text";
 import { RunNoticeView } from "./updates";
 import { useChatCardsOn } from "./display-store";
@@ -23,7 +24,7 @@ import { useText } from "./i18n";
 export const toolsOffQueryKey = ["follow-up", "tools-off"];
 
 function useToolsOff() {
-  const read = useRpc(agentSettingsRpc);
+  const read = useRoutedRpc(agentSettingsRpc);
   return useQuery({ queryKey: toolsOffQueryKey, queryFn: async () => (await read({ catalog: false })).toolsOff ?? [], staleTime: 60_000, refetchInterval: 60_000 });
 }
 /**

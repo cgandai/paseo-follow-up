@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from "react";
-import { useRpc } from "@getpaseo/plugin/client";
+import { useRoutedRpc as useRpc } from "./fleet";
 import { avatarsRpc } from "../shared/contracts";
 import { AvatarLoader, avatarKey } from "../shared/avatars";
 
