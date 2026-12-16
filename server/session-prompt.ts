@@ -130,7 +130,9 @@ export type PromptDeps = {
 };
 /** The agent's line for what Paseo blocks on this session, with why when it gets none (tools-blocked-says-why). */
 async function blockedLine(request: OpenRequest, deps: PromptDeps, caps: OpenCapabilities | null, ours: readonly string[]): Promise<string | null> {
-  const blocked = blockedTools(caps, ours);
+  // Follow-up's stdio bridge instead of tools (Paseo's tools off in the config) reaches it only with MCP servers.
+  const stdio = !!(request as { mcpServers?: Record<string, unknown> }).mcpServers?.["follow-up"];
+  const blocked = blockedTools(caps, ours, stdio);
   if (blocked !== "all") return blockedToolsInstruction(blocked);
   const config = await (deps.config?.() ?? Promise.resolve(null)).catch(() => null);
   return blockedToolsInstruction(blocked, { why: toolsOffWhy(request.provider, caps, config), provider: request.provider, label: deps.label?.(request.provider) ?? request.provider });
