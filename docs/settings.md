@@ -202,6 +202,25 @@ follow the Display feed, so a switch flipped anywhere takes effect live without 
   (`compass.tick()`, `linearQueue.tick()`, `briefSources!.set(`, the dispatch retry's kick…) has its gate in the 8
   lines above it, no unregistered gate is called, off refuses and on resumes.
 
+## When agents get no Follow-up tools
+
+Paseo decides per session whether an agent gets plugin tools (Paseo 0.21+ says so in each session's capabilities).
+When a session gets none, the agent's system prompt (or its instructions tool) and the note in Settings → Agents say
+why, with the fix, in the same words (`shared/provider-support.ts` `toolsOffWhy` and `toolsOffText`, text keys
+`settings.toolPolicy.why.*`). Follow-up tells the reasons apart from Paseo's `config.json` and the session:
+
+| Reason | How Follow-up knows | Fix it names |
+| --- | --- | --- |
+| The host's Enable tools is off | `daemon.tools.enabled: false` (or the legacy `daemon.mcp.enabled` / `injectIntoAgents: false`) | Paseo Settings → this host → Agent tools → Enable tools |
+| Paseo tools are off for that provider | `agents.providers.<id>.paseoTools.enabled: false` (exact id) | Remove it, or set it to true, in `~/.paseo/config.json` |
+| The provider takes no MCP servers | the session's `mcpServers` is false | Pi: update to 0.99 or later, or install pi-mcp-adapter; others: use a provider that takes them |
+| Paseo's agent tools server isn't running | nothing else explains it | Restart Paseo's daemon |
+
+Several can hold at once; each is listed in that order. When nothing Follow-up can read says which (the config can't
+be read, or an older host doesn't say whether the session takes MCP), the note lists every reason it couldn't rule out,
+numbered in the order to check them. Paseo picks a session's tools when it opens, so every fix ends with starting a
+new agent.
+
 ## Search
 
 One field on top of every settings category ("Search all settings", `client/settings-search.tsx`) searches every

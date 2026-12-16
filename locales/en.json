@@ -1362,7 +1362,15 @@
       "sameAsPaseoNow": "Same as Paseo ({{language}})"
     },
     "toolPolicy": {
-      "all": "Paseo's tool settings for {{provider}} turn plugin tools off, so agents on {{provider}} get none of Follow-up's tools (needs_you, Wait and the action tools). Turn Paseo tools on for {{provider}} in Paseo's provider settings to use them there.",
+      "all": "Agents on {{provider}} get none of Follow-up's tools (needs_you, Wait and the action tools). {{why}}",
+      "why": {
+        "host": "Paseo's Enable tools is off on this host. Turn it on in Paseo: Settings → this host → Agent tools → Enable tools, then start a new agent.",
+        "provider": "Paseo tools are off for {{provider}} in Paseo's config. In ~/.paseo/config.json remove \"enabled\": false under agents.providers.{{id}}.paseoTools (or set it to true), then start a new agent.",
+        "noMcpPi": "{{provider}} has no way to take plugin tools here: it takes MCP servers only from Pi 0.99 on, or with pi-mcp-adapter. Update Pi to 0.99 or later, or install pi-mcp-adapter, then start a new agent.",
+        "noMcp": "{{provider}} takes no MCP servers, which is how Paseo gives agents plugin tools. Run the agents that need Follow-up's tools on a provider that takes them, such as Claude Code or Codex.",
+        "daemon": "Paseo's agent tools server isn't running on this host. Restart Paseo's daemon, then start a new agent.",
+        "unsure": "Paseo doesn't say which of these it is; check them in this order:"
+      },
       "one": "Paseo's tool policy for {{provider}} blocks a Follow-up tool: {{tools}}, so agents on {{provider}} can't call it. Allow it in Paseo's provider settings for {{provider}}.",
       "many": "Paseo's tool policy for {{provider}} blocks {{count}} Follow-up tools: {{tools}}, so agents on {{provider}} can't call them. Allow them in Paseo's provider settings for {{provider}}."
     }

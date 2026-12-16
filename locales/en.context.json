@@ -4690,8 +4690,32 @@
       "context": "The same choice when the app's language is known. {{language}} is that language in its own name, e.g. \"Français\"."
     },
     "settings.toolPolicy.all": {
-      "text": "Paseo's tool settings for {{provider}} turn plugin tools off, so agents on {{provider}} get none of Follow-up's tools (needs_you, Wait and the action tools). Turn Paseo tools on for {{provider}} in Paseo's provider settings to use them there.",
-      "context": "Settings → Agents note under the helper rows when Paseo gives a provider's agents no plugin tools. {{provider}} is a provider's name (\"Codex\"); needs_you and Wait are names, keep them."
+      "text": "Agents on {{provider}} get none of Follow-up's tools (needs_you, Wait and the action tools). {{why}}",
+      "context": "Settings → Agents note under the helper rows when Paseo gives a provider's agents no plugin tools. {{provider}} is a provider's name (\"Codex\"); needs_you and Wait are names, keep them. {{why}} is one of the settings.toolPolicy.why lines."
+    },
+    "settings.toolPolicy.why.host": {
+      "text": "Paseo's Enable tools is off on this host. Turn it on in Paseo: Settings → this host → Agent tools → Enable tools, then start a new agent.",
+      "context": "Why a provider's agents get no plugin tools: the host's Enable tools switch in Paseo is off. Settings, Agent tools and Enable tools are Paseo's own labels; use Paseo's translation of them."
+    },
+    "settings.toolPolicy.why.provider": {
+      "text": "Paseo tools are off for {{provider}} in Paseo's config. In ~/.paseo/config.json remove \"enabled\": false under agents.providers.{{id}}.paseoTools (or set it to true), then start a new agent.",
+      "context": "Why: Paseo's config turns its tools off for this provider. {{id}} is the provider's id in the config (\"pi\"); keep the path, the file name and \"enabled\": false as they are."
+    },
+    "settings.toolPolicy.why.noMcpPi": {
+      "text": "{{provider}} has no way to take plugin tools here: it takes MCP servers only from Pi 0.99 on, or with pi-mcp-adapter. Update Pi to 0.99 or later, or install pi-mcp-adapter, then start a new agent.",
+      "context": "Why: this Pi can't take MCP servers, which is how Paseo gives agents plugin tools. Pi and pi-mcp-adapter are names; keep 0.99 as is."
+    },
+    "settings.toolPolicy.why.noMcp": {
+      "text": "{{provider}} takes no MCP servers, which is how Paseo gives agents plugin tools. Run the agents that need Follow-up's tools on a provider that takes them, such as Claude Code or Codex.",
+      "context": "Why: the provider can't take MCP servers. Claude Code and Codex are names."
+    },
+    "settings.toolPolicy.why.daemon": {
+      "text": "Paseo's agent tools server isn't running on this host. Restart Paseo's daemon, then start a new agent.",
+      "context": "Why (a guess Follow-up can't confirm): Paseo's endpoint that serves tools to agents didn't start."
+    },
+    "settings.toolPolicy.why.unsure": {
+      "text": "Paseo doesn't say which of these it is; check them in this order:",
+      "context": "Leads a numbered list of possible reasons when Follow-up can't tell which one applies."
     },
     "settings.toolPolicy.one": {
       "text": "Paseo's tool policy for {{provider}} blocks a Follow-up tool: {{tools}}, so agents on {{provider}} can't call it. Allow it in Paseo's provider settings for {{provider}}.",
