@@ -59,7 +59,9 @@ async function line(t: { after(fn: () => unknown): void }, over: Partial<Inbound
 }
 
 test("inbound: a stream of thoughts (text and voice) is acked one by one and delivered as ONE input", async t => {
-  const { fake, delivered } = await line(t);
+  // A quiet time well above a loaded runner's gap between two polled messages (CI split a 150 ms one in two):
+  // the batch is what's under test, not the timer.
+  const { fake, delivered } = await line(t, { quietMs: 1_000 });
   const a = fake.push(text("ship the checkout fix today"));
   const id = fake.addFile(oggOpus(25));
   const b = fake.push(voice(id, 25));
