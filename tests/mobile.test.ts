@@ -8,7 +8,7 @@ import { sameText } from "../shared/home";
 const source = (path: string) => readFile(resolve(path), "utf8");
 
 test("sameText: the headline and a question's detail count as one sentence", () => {
-  const line = "Needs Initech input and a product decision; out of scope for #1366/#1369";
+  const line = "Needs Initech input and a product decision; out of scope for #115/#116";
   assert.ok(sameText(line, `${line}.`));
   assert.ok(sameText(`  ${line.toUpperCase()} `, line));
   assert.ok(sameText("Waiting on   review", "waiting on review!"));

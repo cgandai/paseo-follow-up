@@ -1,4 +1,4 @@
-# test:scale under the young-generation cap (--young-cap 8), main merged to v2.9.0-beta.8 (#919 head eabc3c336), 2026-12-16:
+# test:scale under the young-generation cap (--young-cap 8), main merged to v2.9.0-beta.8 (#919 head 761939803), 2026-12-16:
 # scale-probe runs 49784023576, 49791560944, 49799880158 (branch probe/young-cap-readings: each job ran test:scale four
 # times on one runner, the second with a planted +10 MB, scale-check --retain-mb 10). One run a line: run job kind idleMb
 # inPhase judgedPeakMb image coldPeaksMb(comma).
