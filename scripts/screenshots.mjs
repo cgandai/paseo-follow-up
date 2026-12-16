@@ -10071,7 +10071,7 @@ async function coordinationLoadShots({ shoot, seeded, home }) {
     await until(`${spec.title} answered note ${i + 1}`, async () => (await client.fetchAgent(w.agentId)).agent?.status === "idle"
       && (await client.fetchAgentTimeline(w.agentId, { projection: "canonical", limit: 200 })).entries.filter(e => e.item.type === "assistant_message").length > before, { tries: 240, every: 250 });
   }
-  const phrase = /messages in the last hour · 13 from agents/;
+  const phrase = /messages\sin\sthe\slast\shour\s·\s13\sfrom\sagents/; // \s: the phrase keeps its parts whole with no-break spaces
   const TALL = { width: DESKTOP.width, height: 1000 };
   for (const theme of ["light", "dark"]) {
     for (const [vp, suffix] of [[TALL, "desktop"], [PHONE, "phone"]]) {
