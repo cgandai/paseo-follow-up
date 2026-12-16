@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { lazySchema } from "./lazy-schema";
 import { finishedBatch, finishedPr, finishedPrAction, finishedQuestion, finishedTask, prState, recordedSettled } from "./finished";
 import { isRepair } from "./send-words";
 import { recoveryBatch } from "./follow-up";
@@ -33,15 +34,15 @@ import { replyRecorded, type Communication } from "./communication";
  * Every other settled PR goes in `settledPrs` (settledPrSchema): search still finds a merged PR by title, a brief's "#N"
  * still links it, the chip still counts it, and the view's first frame still draws it. Other settled items leave only their count in `settled`.
  */
-export const settledCountsSchema = z.object({ prs: z.number(), tasks: z.number(), questions: z.number(), batches: z.number(), prActions: z.number() });
+export const settledCountsSchema = lazySchema(() => z.object({ prs: z.number(), tasks: z.number(), questions: z.number(), batches: z.number(), prActions: z.number() }));
 export type SettledCounts = z.infer<typeof settledCountsSchema>;
 /**
  * A settled PR the list carries only to find, link and count it: search (number, title, stack), "#N" links in a brief
  * (prLink), and the workspace view's first frame (provisionalWorkspace rebuilds it, so the PR count, the stack folds and
  * "N PRs shipped" read as the full read will). Its checks, deploy and reviews wait for the read.
  */
-export const settledPrSchema = z.object({ key: z.string(), repo: z.string(), number: z.number(), stack: z.string(), parent: z.string().nullable(), state: z.enum(["MERGED", "CLOSED"]),
-  snapshot: z.object({ title: z.string(), url: z.string().optional(), prWorkflow: z.enum(["graphite", "github", "gitlab"]).optional() }).nullable() });
+export const settledPrSchema = lazySchema(() => z.object({ key: z.string(), repo: z.string(), number: z.number(), stack: z.string(), parent: z.string().nullable(), state: z.enum(["MERGED", "CLOSED"]),
+  snapshot: z.object({ title: z.string(), url: z.string().optional(), prWorkflow: z.enum(["graphite", "github", "gitlab"]).optional() }).nullable() }));
 export type SettledPr = z.infer<typeof settledPrSchema>;
 
 type Snap = { state: string; complete?: boolean; title?: string; url?: string; prWorkflow?: "graphite" | "github" | "gitlab"; mergedAt?: string | null; deployment?: { state: string } | null } | null | undefined;
