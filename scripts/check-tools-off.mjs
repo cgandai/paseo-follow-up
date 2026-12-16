@@ -99,7 +99,8 @@ try {
       throw new Error(`shot ${name}: ${error.message}`);
     } finally { await context.close(); }
   };
-  const notice = page => page.getByRole("summary").filter({ hasText: NOTICE }).first();
+  // The notice's frame: the deepest element holding its title and its Read button.
+  const notice = page => page.locator("div").filter({ has: page.getByText(NOTICE, { exact: true }) }).filter({ has: page.getByRole("button", { name: /^Read: / }) }).last();
   const card = page => page.getByTestId("follow-up-tools-off-card").filter({ visible: true }).first();
   // A deep link opened before the app connected to the host lands elsewhere: wait for the app, then retry the address.
   const openChat = async page => {
