@@ -8,7 +8,7 @@
    an error, never a "Listening…" over a dead mic. Every part is on this device (IndexedDB, Follow-up's own database)
    before it's sent: a hidden page turns what's only in memory into a part (`persist`), Done while the host can't be
    reached keeps asking instead of failing (`offline`, "Saved on this device", but only when every part was kept; a part
-   this device couldn't store says to keep the page open, `unsaved`), Cancel drops this device's copies, and
+   this device couldn't store says to keep the page open, `unsaved`, and that outranks every other note), Cancel drops this device's copies, and
    parts an earlier page left (a reload, a crash) go to the host once a box can reach it and again when the browser is
    back online (`connect`, `recover`); their text waits in the dictation plugin's Settings, and a toast says so. Where
    there's no web mic, the phone app's own recorder (`recordAudio` on the client context, proposed in

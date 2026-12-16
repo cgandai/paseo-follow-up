@@ -106,16 +106,20 @@ export function engineRecording(raw: unknown): EngineRecording | null {
 /** What the engine bar under a box says and offers, from the session's view (pure, so it's tested without a host). */
 export type EngineBarView = { tone: "live" | "muted" | "warning" | "danger"; clock: string | null; words: string; actions: ("cancel" | "done" | "retry" | "download" | "dismiss")[] };
 export function engineBar(v: { phase: string; text: string; seconds: number; pending: number; saved: boolean; message: string | null; ended?: string | null; offline?: boolean; unsaved?: boolean }, t: Tr = english): EngineBarView {
-  // Offline: the parts wait on this device, unless it couldn't keep one; then it never says "Saved on this device".
-  const offline = () => t(v.unsaved ? "app.dictation.unsaved" : "app.dictation.offline");
+  // A part this device couldn't keep, with the host out of reach, is the one thing a reload can lose: that warning
+  // outranks every other note (a mic that ended on its own says "What you said is kept"), and "Saved on this device"
+  // shows only when every part was kept.
+  const unsaved = !!(v.offline && v.unsaved) && (v.phase === "starting" || v.phase === "recording" || v.phase === "transcribing");
+  const lost = t("app.dictation.unsaved");
   if (v.phase === "starting" || v.phase === "recording") {
-    const words = v.message ?? (v.offline ? offline() : v.text ? tail(v.text) : v.phase === "starting" ? t("app.dictation.startingMic") : t("app.dictation.listening"));
+    const words = unsaved ? lost : v.message ?? (v.offline ? t("app.dictation.offline") : v.text ? tail(v.text) : v.phase === "starting" ? t("app.dictation.startingMic") : t("app.dictation.listening"));
     return { tone: "live", clock: clock(v.seconds), words, actions: ["cancel", "done"] };
   }
   if (v.phase === "transcribing") {
     // Why the mic stopped on its own comes first (it already says what was said is kept); then a dropped connection.
+    if (unsaved) return { tone: "warning", clock: null, words: lost, actions: [] };
     if (v.ended) return { tone: "warning", clock: null, words: v.ended, actions: [] };
-    const words = v.offline ? offline() : !v.saved ? t("app.dictation.saving") : v.pending > 1 ? t("app.dictation.stillTranscribingParts", { parts: v.pending }) : t("app.dictation.stillTranscribing");
+    const words = v.offline ? t("app.dictation.offline") : !v.saved ? t("app.dictation.saving") : v.pending > 1 ? t("app.dictation.stillTranscribingParts", { parts: v.pending }) : t("app.dictation.stillTranscribing");
     return { tone: "muted", clock: null, words, actions: [] };
   }
   if (v.phase === "failed") return { tone: "warning", clock: null, words: t("app.dictation.failed"), actions: ["retry", "download", "dismiss"] };
