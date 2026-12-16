@@ -2,7 +2,7 @@ import { checksState } from "./pr-status";
 import { z } from "zod";
 import { idSchema, textSchema } from "./model";
 import type { ListPr as Pr, ListSnapshot as Snapshot, ListWorkspace as Workspace } from "./list";
-import { findPr, forgeOf, githubRepoSchema, refOf, prRef, sameRepo } from "./forge";
+import { findPr, forgeOf, githubRepoSchema, prRef, sameRepo } from "./forge";
 
 export const prActionKind = z.enum(["merge", "enable_mwr", "disable_mwr"]);
 export const actionPrSchema = z.object({ key: idSchema, repo: z.string(), number: z.number(), title: z.string(), head: z.string(), parent: idSchema.nullable(), base: z.string(), trunk: z.string(), blockers: z.array(z.string()) });
@@ -198,6 +198,8 @@ export function mergeBlockers(pr: Pr): string[] {
   if (github ? !githubApproved(s) : s.reviewDecision !== "APPROVED") blockers.push(github && s.reviewDecision === "CHANGES_REQUESTED" ? "Requested changes" : "A missing approval");
   if (s.conflict) blockers.push("Merge conflicts");
   if (s.failedChecks?.length) blockers.push("Failed required checks");
+  // Not failed, but GitHub still blocks the merge until it runs again (invariant 855).
+  if (s.cancelledChecks?.length) blockers.push("Cancelled required checks");
   if (s.checksPending) blockers.push(checksState(s) === "not-started" ? "Required checks yet to start" : "Pending required checks");
   if (github) { if (s.inMergeQueue) blockers.push("Already in the merge queue"); const g = githubBlocker(s); if (g) blockers.push(g); }
   else if (!graphiteReady(s.graphiteMergeStatus)) blockers.push(graphiteBlocker(s.graphiteMergeStatus));

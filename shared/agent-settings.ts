@@ -1,4 +1,4 @@
-import { GUARDED_PHRASE, guardedProvider } from "./provider-support";
+import { guardedProvider } from "./provider-support";
 import { z } from "zod";
 import { waitStatusSchema } from "./wait";
 import { NEW_NAME, NEW_WORK } from "./new-name";
@@ -31,9 +31,6 @@ export const isJobRole = (role: AgentRole) => role === "about" || role === "rank
  * On any other a job that reads words someone else wrote doesn't run (a-job-that-reads-outside-content-can-only-read).
  */
 export { guardedProvider };
-/** The one line a refused job leaves (Settings → Agents, the source, the job's error). */
-export const unguardedJobWhy = (providerLabel: string, what: string) =>
-  `${what} doesn't run on ${providerLabel}: it reads words other people wrote, and ${providerLabel} can't promise Follow-up a job with no tools. Pick ${GUARDED_PHRASE} in Settings → Agents.`;
 /**
  * A job whose whole work reads words other people wrote (AI priority), so it runs only on a guarded provider: it's never
  * recommended on any other, and with no guarded provider available its row says so and shows it off.
@@ -62,7 +59,8 @@ export const savedRoleSchema = z.object({
 export type SavedRole = z.infer<typeof savedRoleSchema>;
 /** `enable_wait`: Wait for background jobs (shared/wait.ts); absent means on. */
 /** `enable_outside_runs`: Show Progress runs (docs/outside-runs.md); absent means on. */
-export type AgentSettingsFile = { version: 1; roles: Partial<Record<AgentRole, SavedRole>>; enable_wait?: boolean; enable_outside_runs?: boolean };
+/** `enable_coordination_tips`: Coordination tips (docs/coordination.md); absent means on. */
+export type AgentSettingsFile = { version: 1; roles: Partial<Record<AgentRole, SavedRole>>; enable_wait?: boolean; enable_outside_runs?: boolean; enable_coordination_tips?: boolean };
 export const EMPTY_AGENT_SETTINGS: AgentSettingsFile = { version: 1, roles: {} };
 
 /** A role as used: every field filled in. `model: null` is the provider's default (for the Overseer: the newest Opus). */
@@ -134,7 +132,8 @@ export function parseAgentSettings(raw: unknown): { file: AgentSettingsFile; inv
   }
   const wait = raw && typeof raw === "object" ? (raw as { enable_wait?: unknown }).enable_wait : undefined;
   const outside = raw && typeof raw === "object" ? (raw as { enable_outside_runs?: unknown }).enable_outside_runs : undefined;
-  return { file: { version: 1, roles, ...(typeof wait === "boolean" ? { enable_wait: wait } : {}), ...(typeof outside === "boolean" ? { enable_outside_runs: outside } : {}) }, invalid };
+  const tips = raw && typeof raw === "object" ? (raw as { enable_coordination_tips?: unknown }).enable_coordination_tips : undefined;
+  return { file: { version: 1, roles, ...(typeof wait === "boolean" ? { enable_wait: wait } : {}), ...(typeof outside === "boolean" ? { enable_outside_runs: outside } : {}), ...(typeof tips === "boolean" ? { enable_coordination_tips: tips } : {}) }, invalid };
 }
 
 /** The role as used. A provider that changed without a model drops the old model, thinking and mode. */
@@ -160,11 +159,7 @@ export function resolveRole(file: AgentSettingsFile | null | undefined, role: Ag
   return out;
 }
 
-export const resolveAll = (file: AgentSettingsFile | null | undefined): Record<AgentRole, RoleConfig> =>
-  Object.fromEntries(AGENT_ROLES.map(r => [r, resolveRole(file, r)])) as Record<AgentRole, RoleConfig>;
 
-/** The "provider/model" string Paseo's agent create takes; null model: let the caller pick the provider's default. */
-export const providerModelId = (c: Pick<RoleConfig, "provider" | "model">) => c.model ? `${c.provider}/${c.model}` : null;
 
 const PROVIDER_NAMES: Record<string, string> = { claude: "Claude", codex: "Codex", opencode: "OpenCode", copilot: "Copilot" };
 const titleWord = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

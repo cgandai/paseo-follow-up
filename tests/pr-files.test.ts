@@ -1,9 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { tempDir, trackPersistence } from "./support/store-temp-dir";
+import { tempDir, trackPersistence, fileTempDir } from "./support/store-temp-dir";
 import { checkedApi } from "./support/checked-graphql";
 import { PrInbox, detailQuery, type PrInboxDeps } from "../server/pr-inbox";
 import { filesForAgent, patchForAgent, patchLines, patchGutter, gutterDigits, hangingIndent, fileName, prDetailSchema, FILES_PAGE, PATCH_LINES, AGENT_PATCH_CHARS } from "../shared/pr-inbox";
+/** PrInbox saves under its data dir; never the working directory (invariant 498). */
+const DIR = fileTempDir("pr-files-");
 
 // Invented data only: the pane's changed files and their patches (invariant 331).
 const NOW = Date.parse("2026-03-10T12:00:00Z");
@@ -22,7 +24,7 @@ const restFile = (filename: string, patch?: string) => ({ filename, status: "mod
 type Call = { kind: "graphql" | "rest"; query: string; variables?: Record<string, string> };
 function deps(o: { calls: Call[]; head?: () => string; files?: unknown[]; more?: boolean; pages?: Record<number, unknown[]> }): PrInboxDeps {
   return {
-    dir: "", now: () => NOW, on: () => true, workspaceOf: async () => null,
+    dir: DIR, now: () => NOW, on: () => true, workspaceOf: async () => null,
     api: { accounts: async () => ["kai-dev"] },
     act: async () => ({ state: "submitted", result: "ok" }),
     repoApi: checkedApi({

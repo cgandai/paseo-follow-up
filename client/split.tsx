@@ -1,3 +1,4 @@
+import { useText } from "./i18n";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { PanResponder, Platform, View, type LayoutChangeEvent } from "react-native";
 import { withAlpha } from "./theme";
@@ -43,7 +44,16 @@ const STEP = 0.02;
 const BIG_STEP = 0.1;
 const HIT = 11;
 
+/**
+ * a-split-draws-its-share-from-the-first-frame (invariant 874.2): before the split has measured itself (`total` is 0
+ * until its first onLayout) the side pane is its share as a percentage of the split, not paneBounds(0)'s 0 px. A
+ * 0 px first frame then jumped to the measured width and pushed the main side over: the Pull requests page's deep
+ * link shifted by 0.145 (cold) and 0.70 (warm) at its first paint (#874).
+ */
+export const firstWidth = (fraction: number): `${number}%` => `${Math.round(fraction * 1000) / 10}%`;
+
 export function ResizableSplit({ theme, main, side, fraction, defaultFraction, minSide, minMain, range, onCommit, label, testID, sideTestID, mainTestID }: SplitProps) {
+  const tr = useText();
   const c = theme.colors;
   const [total, setTotal] = useState(0);
   const [live, setLive] = useState<number | null>(null);
@@ -132,10 +142,10 @@ export function ResizableSplit({ theme, main, side, fraction, defaultFraction, m
   const web = Platform.OS === "web";
   const a11y = web
     ? { role: "separator", "aria-orientation": "vertical", "aria-label": label, "aria-valuenow": percent, "aria-valuemin": total ? Math.round((minW / total) * 100) : 0, "aria-valuemax": total ? Math.round((maxW / total) * 100) : 100,
-      "aria-valuetext": `${percent}% of the width`, tabIndex: 0, onKeyDown, onFocus: (e: { target?: { matches?(selector: string): boolean } }) => setFocus(!!e.target?.matches?.(":focus-visible")), onBlur: () => setFocus(false),
-      onMouseEnter: () => setHover(true), onMouseLeave: () => setHover(false), onDoubleClick: reset, title: "Drag to resize · ← → move it · Enter or double-click resets" }
-    : { accessible: true, accessibilityRole: "adjustable", accessibilityLabel: label, accessibilityValue: { text: `${percent}% of the width` },
-      accessibilityActions: [{ name: "increment" }, { name: "decrement" }, { name: "activate", label: "Reset" }],
+      "aria-valuetext": tr("app.split.ofTheWidth", { percent }), tabIndex: 0, onKeyDown, onFocus: (e: { target?: { matches?(selector: string): boolean } }) => setFocus(!!e.target?.matches?.(":focus-visible")), onBlur: () => setFocus(false),
+      onMouseEnter: () => setHover(true), onMouseLeave: () => setHover(false), onDoubleClick: reset, title: tr("app.split.dragToResizeMoveItEnterOr") }
+    : { accessible: true, accessibilityRole: "adjustable", accessibilityLabel: label, accessibilityValue: { text: tr("app.split.ofTheWidth", { percent: percent }) },
+      accessibilityActions: [{ name: "increment" }, { name: "decrement" }, { name: "activate", label: tr("app.split.reset") }],
       onAccessibilityAction: (e: { nativeEvent: { actionName: string } }) => { const n = e.nativeEvent.actionName; if (n === "increment") step(1, false); else if (n === "decrement") step(-1, false); else if (n === "activate") reset(); } };
 
   // At rest the divider is the side pane's own 1px border and no grip is drawn: two views fewer on every render of a
@@ -145,7 +155,7 @@ export function ResizableSplit({ theme, main, side, fraction, defaultFraction, m
   // after the main pane so they sit on top of it.
   return <View testID={testID} onLayout={(e: LayoutChangeEvent) => setTotal(e.nativeEvent.layout.width)} style={{ flex: 1, flexDirection: "row", minWidth: 0 }}>
     <View testID={mainTestID} style={{ flex: 1, minWidth: 0, minHeight: 0 }}>{main}</View>
-    <View testID={sideTestID ?? (testID ? `${testID}-side` : undefined)} style={{ width, minWidth: 0, ...(rest ? { borderLeftWidth: 1, borderLeftColor: c.border } : null) }}>
+    <View testID={sideTestID ?? (testID ? `${testID}-side` : undefined)} style={{ width: total ? width : firstWidth(chosen), minWidth: 0, ...(rest ? { borderLeftWidth: 1, borderLeftColor: c.border } : null) }}>
       {side}
       {/* A 2px line straddles the edge (-1..+1); the hit area is centred on it, so the line sits in its middle. */}
       {!rest && <View pointerEvents="none" style={{ position: "absolute", top: 0, bottom: 0, left: lineWidth === 2 ? -1 : 0, width: lineWidth, backgroundColor: lineColor, zIndex: 3 }} />}

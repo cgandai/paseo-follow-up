@@ -22,7 +22,6 @@ export { interruptionHold };
 export const MAIN_CHANGE_COOLDOWN_MS = 30 * 60_000;
 export const MAIN_RECLAIM_MS = 2 * 60 * 60_000;
 export const MAIN_IDLE_MS = 24 * 60 * 60_000;
-export const MAIN_NOTICE_MS = 24 * 60 * 60_000;
 export type MainChange = NonNullable<Workspace["mainHistory"]>[number];
 
 /** The newest change of main agent, if any. */

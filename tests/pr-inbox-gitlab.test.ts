@@ -2,12 +2,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tempDir, trackPersistence } from "./support/store-temp-dir";
+import { tempDir, trackPersistence, fileTempDir } from "./support/store-temp-dir";
 import { checkedApi } from "./support/checked-graphql";
 import { PrInbox, type PrInboxDeps } from "../server/pr-inbox";
 import { glabApi, listMine, mineQueries, parseMrRow } from "../server/gitlab";
 import { FORGE_ACTIONS, LISTED_FORGES, buildInbox, forgeActs, pageNoun, paneFacts, refuseWhy, refusedLine, rowLabel, statusGlyphs, type InboxPr } from "../shared/pr-inbox";
 import { prRef, prUrl } from "../shared/forge";
+/** PrInbox saves under its data dir; never the working directory (invariant 498). */
+const DIR = fileTempDir("pr-inbox-gitlab-");
 
 // gitlab-mrs-on-the-pr-page (invariant 347): the Pull requests page lists the GitLab merge requests the developer is on,
 // read through glab (a fake: FOLLOW_UP_GLAB_BIN), beside GitHub's PRs. Invented data only; no GitLab is reached.
@@ -47,7 +49,7 @@ const env = (file: string, log?: string) => ({ ...process.env, FOLLOW_UP_GLAB_BI
 
 test("gitlab-mrs-on-the-pr-page: the page lists GitLab too, and GitLab's merge requests act only where GitLab can", () => {
   assert.deepEqual(LISTED_FORGES, ["github", "gitlab"]);
-  assert.deepEqual([...FORGE_ACTIONS.gitlab].sort(), ["add_reviewers", "approve", "auto_merge", "auto_merge_off", "merge", "remove_reviewers", "send_fix", "unapprove"]);
+  assert.deepEqual([...FORGE_ACTIONS.gitlab].sort(), ["add_reviewers", "approve", "auto_merge", "auto_merge_off", "merge", "remove_reviewers", "rerun_checks", "send_fix", "unapprove"]);
   assert.equal(forgeActs(REPO, "approve"), true, "Approve goes through glab, pinned to the head (invariant 409)");
   assert.equal(forgeActs(REPO, "ready"), false);
   assert.equal(forgeActs(REPO, "merge"), true);
@@ -86,7 +88,7 @@ test("listMine reads the merge requests the developer is on, once each, through 
 
 function deps(o: Partial<PrInboxDeps> = {}): PrInboxDeps {
   return {
-    dir: "", now: () => NOW, on: () => true, workspaceOf: async () => null,
+    dir: DIR, now: () => NOW, on: () => true, workspaceOf: async () => null,
     repoApi: checkedApi({ graphql: async () => { throw new Error("no GitHub read expected"); } }),
     api: checkedApi({ accounts: async () => [], graphqlAs: async () => ({ data: { viewer: { login: "kai-dev" }, rateLimit: { remaining: 4990, limit: 5000, cost: 2, resetAt: "2026-03-10T13:00:00Z" }, open: { nodes: [] }, merged: { nodes: [] }, requested: { nodes: [] } } }) }),
     act: async () => ({ state: "submitted", result: "ok" }),
@@ -177,4 +179,26 @@ test("an MR row's unknown slots are blank: no dash for checks or review it didn'
   assert.equal(statusGlyphs(asked)[1]!.unknown, undefined);
   const gh = { ...asked, repo: "example/app", url: "https://github.com/example/app/pull/45", decision: "none" as const };
   assert.ok(statusGlyphs(gh).every(x => !x.unknown));
+});
+
+test("a tracked GitLab MR's row takes its failed jobs from the workspace's read on the same head, so Rerun failed checks is offered (invariant 476)", async t => {
+  const dir = await tempDir(t, "gl-inbox-rerun-");
+  const canMerge = new Map([[REPO, true]]);
+  const row = (n: number): InboxPr => parseMrRow(mrNode(n, { reviewers: [{ username: ME, name: "Kai D" }] }), HOST, ME, new Set(), canMerge)!;
+  let tracked: { head: string; failed: string[] } | null = { head: "sha-41", failed: ["unit", "flaky-e2e"] };
+  const asked: string[] = [];
+  const inbox = trackPersistence(dir, new PrInbox(deps({ dir, listable: () => false, workspaceOf: async key => key === `${REPO}#41` ? "ws-lab" : null,
+    trackedChecks: (workspace, key) => { asked.push(`${workspace} ${key}`); return tracked; },
+    gitlab: { hosts: () => [HOST], list: async () => ({ login: ME, prs: [row(41), row(42)], bodies: {} }) } })));
+  const view = await inbox.read({ wait: true });
+  const of = (n: number) => view.prs.find(p => p.number === n)!;
+  assert.deepEqual(of(41).checks, { state: "failed", passed: 0, failed: 2, running: 0, failedNames: ["unit", "flaky-e2e"] });
+  assert.equal(of(42).checks.failed, 0, "an untracked MR keeps what GitLab's list says");
+  assert.deepEqual(asked, [`ws-lab ${REPO}#41`], "only the tracked MR is asked, from the stored read (no GitLab call)");
+  const built = buildInbox({ prs: view.prs, logins: [ME], now: NOW });
+  assert.equal(refuseWhy("rerun_checks", built.rows.get(`${REPO}#41`)!), null, "Rerun failed checks is offered on it");
+  assert.match(refuseWhy("rerun_checks", built.rows.get(`${REPO}#42`)!)!, /no failed checks/);
+  // The workspace read another head: it says nothing about this one.
+  tracked = { head: "sha-older", failed: ["unit"] };
+  assert.equal((await inbox.read({ wait: true, fresh: true })).prs.find(p => p.number === 41)!.checks.failed, 0);
 });

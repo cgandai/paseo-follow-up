@@ -4,6 +4,7 @@ import { githubUsageSchema } from "./github-usage";
 import { approvalActInput, approvalActOutput } from "./approvals";
 import { FEATURE_CATEGORIES, FEATURE_IDS, type FeatureCategory, type FeatureId } from "./features.mjs";
 import { workspaceBundleSchema } from "./workspace-transfer";
+import { lazySchema } from "./lazy-schema";
 import { FLEET_HOSTS_MAX, fleetFactsSchema, fleetRecordSchema, OUTBOX_MAX, outboxItemSchema } from "./assistant-host";
 import { SYNC_DIFFER_MAX, SYNC_HOSTS_MAX, syncViewSchema, syncWriteSchema } from "./settings-sync";
 import { queueViewSchema } from "./queue";
@@ -370,16 +371,16 @@ export const overseerStartRpc = defineRpc({ name: "follow.overseer-start", input
 export const overseerAskRpc = defineRpc({ name: "follow.overseer-ask", input: z.strictObject({ text: z.string().trim().min(1).max(2000), images: imageUploadsSchema.optional() }), output: overseerStatusSchema });
 // one-assistant-on-one-host (invariant 478, shared/assistant-host.ts): the app reads every copy's facts, chooses the
 // Assistant's host, tells every copy, and carries the other hosts' rows (and the Assistant's queued sends) between them.
-export const fleetFactsRpc = defineRpc({ name: "follow.fleet-facts", input: z.object({}), output: fleetFactsSchema });
-export const setFleetRpc = defineRpc({ name: "follow.set-fleet", input: fleetRecordSchema, output: z.object({ runsHere: z.boolean(), retired: z.boolean() }) });
-const courierRowSchema = z.object({ workspaceId: z.string().min(1).max(200) }).passthrough();
-export const fleetRowsOutRpc = defineRpc({ name: "follow.fleet-rows-out", input: z.object({}), output: z.object({ rows: z.array(courierRowSchema).max(SCALE.workspaces) }) });
-export const fleetRowsRpc = defineRpc({ name: "follow.fleet-rows", input: z.object({ hosts: z.array(z.object({ hostId: z.string().min(1).max(200), label: z.string().max(200), at: z.number(), rows: z.array(courierRowSchema).max(SCALE.workspaces) })).max(FLEET_HOSTS_MAX) }),
-  output: z.object({ outbox: z.array(outboxItemSchema) }) });
+export const fleetFactsRpc = defineRpc({ name: "follow.fleet-facts", input: lazySchema(() => z.object({})), output: fleetFactsSchema });
+export const setFleetRpc = defineRpc({ name: "follow.set-fleet", input: fleetRecordSchema, output: lazySchema(() => z.object({ runsHere: z.boolean(), retired: z.boolean() })) });
+const courierRowSchema = lazySchema(() => z.object({ workspaceId: z.string().min(1).max(200) }).passthrough());
+export const fleetRowsOutRpc = defineRpc({ name: "follow.fleet-rows-out", input: lazySchema(() => z.object({})), output: lazySchema(() => z.object({ rows: z.array(courierRowSchema).max(SCALE.workspaces) })) });
+export const fleetRowsRpc = defineRpc({ name: "follow.fleet-rows", input: lazySchema(() => z.object({ hosts: z.array(z.object({ hostId: z.string().min(1).max(200), label: z.string().max(200), at: z.number(), rows: z.array(courierRowSchema).max(SCALE.workspaces) })).max(FLEET_HOSTS_MAX) })),
+  output: lazySchema(() => z.object({ outbox: z.array(outboxItemSchema) })) });
 /** The owning host's side of a queued send: put on its own message queue (invariant 36), like the Assistant's forwards. */
-export const fleetDeliverRpc = defineRpc({ name: "follow.fleet-deliver", input: z.object({ id: z.string().min(1).max(100), agentId: idSchema, text: z.string().min(1).max(20_000), by: z.enum(["developer"]).optional() }), output: z.object({ queued: z.boolean() }) });
-export const fleetOutboxAckRpc = defineRpc({ name: "follow.fleet-outbox-ack", input: z.object({ delivered: z.array(z.string()).max(OUTBOX_MAX), failed: z.array(z.object({ id: z.string(), error: z.string().max(500) })).max(OUTBOX_MAX).optional() }), output: z.object({ ok: z.boolean() }) });
-export const assistantHostViewSchema = z.object({
+export const fleetDeliverRpc = defineRpc({ name: "follow.fleet-deliver", input: lazySchema(() => z.object({ id: z.string().min(1).max(100), agentId: idSchema, text: z.string().min(1).max(20_000), by: z.enum(["developer"]).optional() })), output: lazySchema(() => z.object({ queued: z.boolean() })) });
+export const fleetOutboxAckRpc = defineRpc({ name: "follow.fleet-outbox-ack", input: lazySchema(() => z.object({ delivered: z.array(z.string()).max(OUTBOX_MAX), failed: z.array(z.object({ id: z.string(), error: z.string().max(500) })).max(OUTBOX_MAX).optional() })), output: lazySchema(() => z.object({ ok: z.boolean() })) });
+export const assistantHostViewSchema = lazySchema(() => z.object({
   /** False with one host (or an app that never told this copy): everything runs here, as before. */
   multiHost: z.boolean(),
   host: z.object({ id: z.string(), label: z.string() }).nullable(),
@@ -396,19 +397,19 @@ export const assistantHostViewSchema = z.object({
   expired: z.array(z.object({ host: z.string(), agentId: z.string(), text: z.string(), at: z.string() })),
   /** What runs there, in one line ("The Assistant, today's message, ... run on dev-box."), or null with one host. */
   line: z.string().nullable(),
-});
-export const assistantHostRpc = defineRpc({ name: "follow.assistant-host", input: z.object({}), output: assistantHostViewSchema });
+}));
+export const assistantHostRpc = defineRpc({ name: "follow.assistant-host", input: lazySchema(() => z.object({})), output: assistantHostViewSchema });
 // your-settings-are-the-same-on-every-host (invariant 481, shared/settings-sync.ts): the app reads each copy's synced
 // fields with their stamps, writes each field's newest value to the copies that differ, and hands each copy what it saw
 // (the hosts, what still differs) for settings_hosts. use_host_settings is the first-meeting card's choice.
-const syncSummaryInput = z.object({
+const syncSummaryInput = lazySchema(() => z.object({
   at: z.number(),
   hosts: z.array(z.object({ id: z.string().max(200), label: z.string().max(200), online: z.boolean(), synced: z.boolean(), here: z.boolean() })).max(SYNC_HOSTS_MAX),
   differ: z.array(z.object({ key: z.string().max(300), setting: z.string().max(300), values: z.array(z.object({ host: z.string().max(200), hostId: z.string().max(200), value: z.string().max(200) })).max(SYNC_HOSTS_MAX) })).max(SYNC_DIFFER_MAX),
-});
-export const settingsSyncRpc = defineRpc({ name: "follow.settings-sync", input: z.object({}), output: syncViewSchema });
-export const settingsSyncApplyRpc = defineRpc({ name: "follow.settings-sync-apply", input: z.object({ fields: z.record(z.string().max(300), syncWriteSchema), summary: syncSummaryInput.optional(), doneChoice: z.number().optional() }), output: z.object({ written: z.array(z.string()) }) });
-export const settingsHostsViewSchema = z.object({
+}));
+export const settingsSyncRpc = defineRpc({ name: "follow.settings-sync", input: lazySchema(() => z.object({})), output: syncViewSchema });
+export const settingsSyncApplyRpc = defineRpc({ name: "follow.settings-sync-apply", input: lazySchema(() => z.object({ fields: z.record(z.string().max(300), syncWriteSchema), summary: syncSummaryInput.optional(), doneChoice: z.number().optional() })), output: lazySchema(() => z.object({ written: z.array(z.string()) })) });
+export const settingsHostsViewSchema = lazySchema(() => z.object({
   /** False with one host (or before the app has seen two): settings are this host's alone. */
   multiHost: z.boolean(),
   hosts: z.array(z.object({ label: z.string(), here: z.boolean(), online: z.boolean(), synced: z.boolean() })),
@@ -419,9 +420,9 @@ export const settingsHostsViewSchema = z.object({
   /** As of when the app last saw every host. */
   asOf: z.string().nullable(),
   line: z.string(),
-});
-export const settingsHostsRpc = defineRpc({ name: "follow.settings-hosts", input: z.object({}), output: settingsHostsViewSchema });
-export const settingsUseHostRpc = defineRpc({ name: "follow.settings-use-host", input: z.strictObject({ host: z.string().trim().min(1).max(200) }), output: settingsHostsViewSchema });
+}));
+export const settingsHostsRpc = defineRpc({ name: "follow.settings-hosts", input: lazySchema(() => z.object({})), output: settingsHostsViewSchema });
+export const settingsUseHostRpc = defineRpc({ name: "follow.settings-use-host", input: lazySchema(() => z.strictObject({ host: z.string().trim().min(1).max(200) })), output: settingsHostsViewSchema });
 
 /** Whether a field's recipient takes pasted images (server/image-support.ts), asked once per target when the first image is added. */
 /**
@@ -546,7 +547,8 @@ export const setPrSectionsRpc = defineRpc({ name: "follow.set-pr-sections", inpu
 /** Pick reviewers… (invariant 371): add_reviewers asks these logins (or org/team) instead of the saved list. */
 const batchReviewers = z.array(reviewerLoginSchema).min(1).max(MAX_REVIEWERS).optional();
 export const prBatchPlanRpc = defineRpc({ name: "follow.pr-batch-plan", input: z.object({ action: batchKindSchema, keys: z.array(prKeyInput).min(1).max(BATCH_KEYS_MAX), reviewers: batchReviewers }), output: z.object({ action: batchKindSchema, runs: z.array(z.object({ key: z.string(), head: z.string(), reviewers: z.array(z.string()).optional() })), refused: z.array(refusalSchema), first: z.array(z.string()) }) });
-export const prBatchRpc = defineRpc({ name: "follow.pr-batch", input: z.object({ action: batchKindSchema, keys: z.array(prKeyInput).min(1).max(BATCH_KEYS_MAX), reviewers: batchReviewers }), output: z.object({ results: z.array(z.object({ key: z.string(), state: z.string(), result: z.string(), reviewers: z.array(z.string()).optional() })), refused: z.array(refusalSchema) }) });
+/** ack: reply once queued; the rows and the Undo then follow follow.pr-inbox's outcomes for `batch` (a-page-batch-replies-once-queued). */
+export const prBatchRpc = defineRpc({ name: "follow.pr-batch", input: z.object({ action: batchKindSchema, keys: z.array(prKeyInput).min(1).max(BATCH_KEYS_MAX), reviewers: batchReviewers, ack: z.boolean().optional() }), output: z.object({ results: z.array(z.object({ key: z.string(), state: z.string(), result: z.string(), reviewers: z.array(z.string()).optional() })), refused: z.array(refusalSchema), batch: z.string().optional(), boot: z.string().optional() }) });
 
 // PR statistics (docs/pr-stats.md): the model the page and pr_stats read, Settings → PR statistics, and its writes.
 export const prStatsRpc = defineRpc({ name: "follow.pr-stats", input: prStatsInputSchema, output: prStatsOutputSchema });
@@ -785,3 +787,30 @@ export const workspaceImportRpc = defineRpc({ name: "follow.workspace-import", i
   output: z.object({ tasks: z.number(), prs: z.number(), links: z.number(), tracked: z.boolean() }) });
 export const workspaceMovedRpc = defineRpc({ name: "follow.workspace-moved", input: z.strictObject({ workspaceId: idSchema, host: z.string().trim().min(1).max(120) }),
   output: z.object({ tasks: z.number() }) });
+
+/**
+ * Dictation in Follow-up's boxes through the paseo-dictation plugin's local engine (invariant 482, server/dictation-engine.ts).
+ * `follow.dictation-check` says whether the engine answers (the kit's ok / absent / unknown): only "ok" shows a mic.
+ * `follow.dictation` relays one socket op. The developer's only: dictating needs their microphone, and the dictation
+ * plugin's own agent tools already cover Retry, Download and Delete of a saved recording.
+ */
+const dictationId = z.string().regex(/^[A-Za-z0-9_-]{6,64}$/);
+export const dictationCheckRpc = defineRpc({ name: "follow.dictation-check", input: z.object({}),
+  output: z.object({ state: z.enum(["ok", "absent", "unknown"]), version: z.number().nullable() }) });
+const dictationRecordingSchema = z.object({ id: z.string(), state: z.enum(["recording", "transcribing", "done", "failed", "cancelled"]), text: z.string(), pending: z.number(), error: z.string().optional() });
+export const dictationRpc = defineRpc({ name: "follow.dictation",
+  input: z.discriminatedUnion("op", [
+    z.object({ op: z.literal("start"), id: dictationId }),
+    z.object({ op: z.literal("chunk"), id: dictationId, seq: z.number().int().min(0).max(9999), pcm: z.string().max(2_000_000) }),
+    z.object({ op: z.literal("finish"), id: dictationId, total: z.number().int().min(0).max(10000) }),
+    z.object({ op: z.enum(["cancel", "retry", "inserted", "get", "wav"]), id: dictationId }),
+    z.object({ op: z.literal("warm") }),
+  ]),
+  output: z.object({
+    recording: dictationRecordingSchema.nullable().optional(),
+    seq: z.number().optional(),
+    /** `wav`: the whole recording as a base64 .wav, and a file name for it. */
+    wav: z.string().optional(), name: z.string().optional(),
+    /** `warm`: why the model couldn't load, or null. */
+    problem: z.string().nullable().optional(),
+  }) });

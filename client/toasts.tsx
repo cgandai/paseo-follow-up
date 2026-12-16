@@ -1,3 +1,4 @@
+import { useText } from "./i18n";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { AppRegistry, Platform, View } from "react-native";
 import { Pressable, Text } from "./text";
@@ -151,9 +152,10 @@ function ToastStack({ theme, compact }: { theme: Theme; compact: boolean }) {
 }
 
 function ToastView({ item, theme, compact }: { item: ToastItem; theme: Theme; compact: boolean }) {
+  const tr = useText();
   const c = theme.colors;
   const tone = item.tone === "error" ? c.statusDanger : item.tone === "warning" ? c.statusWarning : item.tone === "success" ? c.statusSuccess : c.foregroundMuted;
-  const opens = item.actions.some(a => a.label === "Open");
+  const opens = item.actions.some(a => (a.kind === "open" || a.label === "Open"));
   const icon = item.tone === "error" ? "CircleAlert" : item.tone === "warning" ? "TriangleAlert" : item.tone === "success" ? "CircleCheck" : "Info";
   // pointerEvents="auto": the web layer and the stack are pointer-transparent (pointer-events is inherited), so the
   // toast itself must take clicks back, or Undo, Retry and Open can't be pressed.
@@ -172,13 +174,13 @@ function ToastView({ item, theme, compact }: { item: ToastItem; theme: Theme; co
       {/* With Open the message is one short line and the reason waits behind Open, so it may clamp; otherwise it is the
           only copy of the reason and shows in full. */}
       <Text style={{ flexShrink: 1, color: c.foreground, fontSize: 14, lineHeight: 20 }} numberOfLines={opens ? 2 : undefined}>{item.message}</Text>
-      {item.actions.map(a => <Pressable key={a.label} accessibilityRole="button" accessibilityLabel={`${a.label}${a.label === "Undo" ? undoKeyHint() : ""}: ${item.message}`} hitSlop={8}
+      {item.actions.map(a => <Pressable key={a.label} accessibilityRole="button" accessibilityLabel={`${a.label}${(a.kind === "undo" || a.label === "Undo") ? undoKeyHint() : ""}: ${item.message}`} hitSlop={8}
         onPress={() => { dismissToast(item.id); a.onPress(); }}
         // Desktop matches the host toast's height (no 24 px floor); phones keep 36 px and use hitSlop instead of padding.
         style={(s: { pressed: boolean; hovered?: boolean }) => ({ minHeight: compact ? 36 : 20, paddingHorizontal: compact ? 4 : 8, borderRadius: 8, justifyContent: "center", backgroundColor: s.pressed || s.hovered ? c.surface2 : "transparent" })}>
         <Text style={{ color: c.foreground, fontSize: 13, lineHeight: 18, fontWeight: "600" }}>{a.label}</Text>
       </Pressable>)}
-      {item.sticky && <Pressable accessibilityRole="button" accessibilityLabel="Dismiss" hitSlop={compact ? 10 : 6} onPress={() => dismissToast(item.id)}
+      {item.sticky && <Pressable accessibilityRole="button" accessibilityLabel={tr("app.toasts.dismiss")} hitSlop={compact ? 10 : 6} onPress={() => dismissToast(item.id)}
         style={(s: { pressed: boolean; hovered?: boolean }) => ({ padding: compact ? 6 : 4, minWidth: compact ? 28 : 24, minHeight: compact ? 28 : 24, alignItems: "center", justifyContent: "center", borderRadius: 8, backgroundColor: s.pressed || s.hovered ? c.surface2 : "transparent" })}>
         <Icon name="X" size={14} color={c.foregroundMuted} />
       </Pressable>}
