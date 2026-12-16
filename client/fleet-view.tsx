@@ -7,7 +7,7 @@ import { createFleetSources, setFleetRouter, type FleetCopy, type FleetSources, 
 import { assistantChoice, useAssistantFleet, useAssistantHostLabel, type AssistantCopy } from "./assistant-host";
 import { Text } from "./text";
 import type { PaseoWorkspaceLite } from "../shared/home";
-import type { HomeSources } from "./home-data";
+import { useHomeCounts, type HomeSources } from "./home-data";
 import type { SidebarViewProps } from "./sidebar-view";
 import type { Theme } from "./theme";
 
@@ -141,6 +141,19 @@ export function WithFleet({ own, openView, dockSide, children }: { own: HomeSour
   const hosts = useFleetHosts();
   const single = useMemo<FleetView>(() => ({ sources: own, openView, dockSide, fleet: null, lines: [] }), [own, openView, dockSide]);
   return hosts.length > 1 ? <FleetCore hosts={hosts} own={own} openView={openView} dockSide={dockSide}>{children}</FleetCore> : <>{children(single)}</>;
+}
+
+/**
+ * The pill's Needs-you number over every host (invariants 249, 402: `useHomeCounts(...).needs` of the merged sources),
+ * for a surface that draws it outside a merged list: today's headline clause on the Assistant's side panel and its
+ * day card (#884).
+ */
+export function FleetNeeds({ own, children }: { own: HomeSources; children: (needs: number) => ReactNode }) {
+  return <WithFleet own={own} openView={noFleetOpen} dockSide={noFleetOpen}>{f => <NeedsOf sources={f.sources}>{children}</NeedsOf>}</WithFleet>;
+}
+const noFleetOpen = () => undefined;
+function NeedsOf({ sources, children }: { sources: HomeSources; children: (needs: number) => ReactNode }) {
+  return <>{children(useHomeCounts(sources).needs)}</>;
 }
 
 /** The foot lines under a merged list: a host down, a host on an older Follow-up (only when they show rows). */

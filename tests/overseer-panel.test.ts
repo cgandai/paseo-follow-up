@@ -106,7 +106,7 @@ test("the sidebar's Assistant row and the chat card open the real chat with the 
   assert.match(client, /\{ placement: \{ type: "beside" \}, intent: "background" \}/, "the panel goes beside the chat without taking focus");
   const side = await src("client/assistant-side.tsx");
   assert.match(side, /<OverseerPanel\b[^>]*chat=\{false\}/, "beside the chat: no second conversation");
-  assert.match(client, /contributeDayCard\(client, \{ openOverseer \}\)/);
+  assert.match(client, /contributeDayCard\(client, \{ openOverseer, sources \}\)/);
   assert.match(client, /inboxSidebarView\(sources, openOverseer,/);
 });
 

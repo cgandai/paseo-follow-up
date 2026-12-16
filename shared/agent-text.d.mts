@@ -8,6 +8,7 @@ export const REPORT_LINE: string;
 export const stopReason: string;
 export function stillOpenLine(ids: readonly string[]): string;
 export const nudgeReason: string;
+export const askedPointLine: (id: string) => string;
 export const turnEndPrefix: string;
 export const dueHeader: string;
 export const syncBookkeeping: string;
