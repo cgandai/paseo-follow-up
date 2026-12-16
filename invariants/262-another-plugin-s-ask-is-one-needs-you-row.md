@@ -24,6 +24,17 @@
      refuses anything else). "Couldn't ask" is never "done": a failure (`absent`, `unknown`) stays on the row in the
      plugin's name until it sends the item again with something new or clears it. Agents press it with `alert_action`
      (planned, `follow.alerts` lists every live item) and remove one with `dismiss_item`.
+   - **A link, one input, a told Remove.** `opens: "link"`: the RPC answers `{ url }`, only `https` opens (in a
+     browser tab, a tab opened in the click follows the link when it comes), and `alert_action` returns the url as
+     text; a missing or non-https link fails on the row like any button. `field`: one input on the row, its value
+     merged into the input under `field.name` for that one press. The button says what it does: empty, the action
+     (`action.label`, the link icon, opens the link); with text, `field.submitLabel` (else "Submit"), no link icon,
+     submits the field, and Enter submits too (`pressShape`, `tests/alert-press.test.ts`). Every field value is a secret, masked or not:
+     never kept (the item, `attention.json`, inbox, history, timeline, push, Catch up), never logged, never in a
+     result, an error or a failure text (`withoutValue`, `(hidden)` in the dry run). `dismissRpc`: Remove (the row's or
+     `dismiss_item`) calls it on the source; without it, Remove says it only hides the row. 2026-12-16, after a
+     sign-in was approved through a text item: "Can we actually integrate the plugin with follow-up somehow so it
+     shows up in needs you nicely?" Guarded by `tests/attention-link-field.test.ts`.
    2026-12-05, the attention-inbox proposal (idea 1): five plugins flagged must-act items five ways (a pill on every
    composer, a chat card, a list row, a red dot, a toast); Tom: "everything the plugins need the user for, it makes
    sense will go through follow-up". Guarded by `tests/attention-set.test.ts` and the status invariant of the same id.

@@ -19,7 +19,8 @@ export function describeSelf(rows: readonly PluginRow[]): Omit<SelfInstall, "ver
   const row = ownRow(rows);
   if (!row) return { id: null, path: null, version: null, installKind: "unknown", status: null, error: null, registry: null };
   const identity = row.installation?.identity;
-  const installKind: InstallKind = identity?.registry ? "registry" : identity?.kind === "npm" ? "npm" : identity?.kind === "git" || row.source === "git" ? "git" : identity?.kind === "directory" || row.source === "directory" ? "directory" : "unknown";
+  // Only an npm identity is npm (updates-replace-only-npm-installs): a registry entry backed by Git is a Git install.
+  const installKind: InstallKind = identity?.registry && identity.kind === "npm" ? "registry" : identity?.kind === "npm" ? "npm" : identity?.kind === "git" || row.source === "git" ? "git" : identity?.kind === "directory" || row.source === "directory" ? "directory" : "unknown";
   const reg = identity?.registry as { url?: unknown; id?: unknown } | null | undefined;
   const registry = reg && typeof reg.url === "string" && typeof reg.id === "string" ? { url: reg.url, id: reg.id } : null;
   return { id: row.id, path: row.path, version: row.installation?.currentRevision ?? null, installKind, status: row.status ?? null, error: row.error ?? null, registry };

@@ -169,7 +169,7 @@ export function dueByAgent(w: Workspace, now: number, limit = 5): Record<string,
     const owners = new Set([w.mainAgentId, ...(o.workingAgentId ? [o.workingAgentId] : [])]);
     for (const a of owners) (out[a] ??= []).push(entry);
   }
-  for (const h of quietHandoffs(w)) if (!due.has(h.id)) (out[w.mainAgentId] ??= []).push(h);
+  for (const h of quietHandoffs(w, now)) if (!due.has(h.id)) (out[w.mainAgentId] ??= []).push(h);
   for (const a of Object.keys(out)) out[a] = out[a].sort((x, y) => x.dueAt.localeCompare(y.dueAt)).slice(0, limit);
   return out;
 }

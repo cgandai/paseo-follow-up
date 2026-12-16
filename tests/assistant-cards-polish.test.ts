@@ -9,23 +9,12 @@ import { emptyReviewerConfig, type ReviewerConfig } from "../shared/reviewers";
 import { askedMessage, prsRow, prsView, removedToast } from "../shared/card-prs";
 import { undoFlow, undoToast } from "../shared/pr-undo";
 import { composerBox, toastPlace } from "../client/toast-place";
+import { pr as basePr } from "./support/inbox-pr";
 
 const NOW = Date.parse("2026-03-10T12:00:00Z");
 const H = 3_600_000;
 const ME = ["kai-dev"];
-function pr(o: Partial<InboxPr> & { number: number }): InboxPr {
-  const repo = o.repo ?? "example/app";
-  return {
-    repo, title: `Change ${o.number}`, url: `https://github.com/${repo}/pull/${o.number}`,
-    author: { login: "kai-dev", name: "Kai Doe" }, state: "OPEN", draft: false,
-    baseRef: "main", headRef: `branch-${o.number}`, headSha: `sha${o.number}`,
-    pushedAt: NOW - 5 * H, updatedAt: NOW - 3 * H, additions: 10, deletions: 2, files: 1,
-    threads: { resolved: 0, total: 0, fromOthers: false }, reviewers: [], requested: null, yourReview: null,
-    decision: "required", checks: { state: "passed", passed: 3, failed: 0, running: 0, failedNames: [] },
-    mergeable: "blocked", canMerge: true, autoMerge: false, inQueue: false,
-    ...o,
-  };
-}
+const pr = (o: Partial<InboxPr> & { number: number }): InboxPr => basePr({ mergeable: "blocked", ...o });
 const cfg = (patch: Partial<ReviewerConfig> = {}): ReviewerConfig => ({ ...emptyReviewerConfig(), ...patch });
 const people = cfg({ defaults: [{ login: "ana-p", name: "Ana Park" }, { login: "ben-i", name: "Ben Ito" }] });
 const keys = ["example/app#11", "example/app#12", "example/web#7"];
