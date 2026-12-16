@@ -140,7 +140,7 @@ function PrsRow({ row, theme, compact, onOpen, onPress }: { row: PrsRowView; the
       </Text>
     </Pressable>
     {/* A phone row keeps its title's width: the action is its icon, its words the accessible name (the bulk button keeps its label). */}
-    {row.button && <SmallButton theme={theme} compact={compact} iconOnly={compact} title={row.button.label} accessibilityLabel={row.button.a11y} height={compact ? undefined : 32} icon={row.state === "failed" ? "RotateCcw" : "UserPlus"} onPress={onPress} />}
+    {row.button && <SmallButton theme={theme} compact={compact} iconOnly={compact} title={row.button.label} accessibilityLabel={row.button.a11y} height={compact ? undefined : 32} icon={row.state === "failed" ? "RotateCcw" : row.state === "pick" ? "ArrowUpRight" : "UserPlus"} onPress={onPress} />}
     {row.state === "running" && <SmallButton theme={theme} compact={compact} iconOnly={compact} title={tr("cards.prs.requesting")} height={compact ? undefined : 32} spinning disabled onPress={() => undefined} />}
     {/* A phone row keeps its trailing slot when the button goes, so its title never reflows and the rows under it never move. */}
     {compact && !row.button && row.state !== "running" && <View style={{ width: 44, height: 44 }} />}

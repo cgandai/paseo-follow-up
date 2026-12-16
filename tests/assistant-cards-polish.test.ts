@@ -147,3 +147,8 @@ test("P2-1: on desktop only Paseo's own scroll button lifts a card's toast, neve
   assert.match(toasts, /composerNear\(doc, false\)/, "the desktop composer box skips the guess");
   assert.match(toasts, /if \(out < top \|\| !guess\) return out;/);
 });
+
+test("a pick row's button opens the Pull requests page, so it never wears Add's icon", async () => {
+  const src = await readFile("client/card-prs.tsx", "utf8");
+  assert.match(src, /row\.state === "pick" \? "ArrowUpRight" : "UserPlus"/);
+});
