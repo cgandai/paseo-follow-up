@@ -705,7 +705,7 @@ and the queue keeps it on the item (`receipt`, shown by `queue_list`), the batch
 the agent's current turn ends." for a held message, "Sent" plus "The agent's turn was stopped so it could read it." for
 a steer that fell back to interrupt (`deliveryStatus`, `receiptNote` in `shared/queue.ts`). Paseo 0.17.1 and older
 answer nothing, and nothing changes. A harness on an older host can render the wording with
-`FOLLOW_UP_HARNESS_RECEIPT` (`check-message-queue.mjs --receipt`), honoured only under the temp dir.
+`FOLLOW_UP_HARNESS_RECEIPT` (a receipt as JSON in the harness daemon's env), honoured only under the temp dir.
 
 - **One message per agent.** Everything due for one agent goes as one envelope, answers first (Q and brief answers,
   then forwards, reports and turn-end checks, then repairs; `envelopeRank`), each part with its own

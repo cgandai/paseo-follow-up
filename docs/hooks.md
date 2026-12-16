@@ -59,7 +59,7 @@ gets "Stop hook feedback" and the hook worked as designed. So:
   "block"`, the only way its Stop hook continues a turn; Codex turns it into a hidden hook prompt Paseo doesn't draw.
 - **Never twice in one turn**: the turn marker's `stopped`, as before.
 
-Measured on the harness's agent runs (`scripts/check-agent-guidance.mjs` hook logs): see the PR.
+Measured on the harness's agent runs (the hook logs of `scripts/agent-check-harness.mjs`): see the PR.
 
 ## Session text in the system prompt (Paseo 0.17)
 

@@ -685,8 +685,7 @@ can only return plugin items, so a transformed call always leaves the group and 
   (`show_card`, `ask_question`, `note_question`; [below](#follow-up-s-moments-in-the-chat)).
 - **A new tool is routine** unless it's such a moment.
 - **A repeated `declare_done`** for the same workspace and summary draws one card.
-- **Tests and screenshots:** `tests/chat-grouping.test.ts`. `scripts/check-chat-grouping.mjs` renders a synthetic
-  mixed turn in an isolated daemon for screenshots; run it through the harness slot.
+- **Tests:** `tests/chat-grouping.test.ts`.
 
 ## Feeds
 
