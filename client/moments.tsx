@@ -11,7 +11,6 @@ import { useCardsOn, useNewView, subscribeDisplay } from "./display-store";
 import { useContextStore } from "./more-context";
 import { AnswerText } from "./your-questions";
 import { unreadAnswer } from "../shared/your-questions";
-import { useWorkspace } from "./workspace-data";
 import { View } from "react-native";
 import { useLive, type LiveStore } from "./live";
 import { timelineSupported } from "./created";
@@ -56,15 +55,13 @@ function MomentCardView({ item, theme, layout, deps }: PluginTimelineItemProps<M
   const [expanded, setExpanded] = useState(false);
   const workspaceId = card.kind === "chat-question" ? null : card.workspaceId;
   const workspace = useLive(deps.store, () => workspaceId ? deps.store.get(workspaceId) ?? null : null);
-  // a-list-carries-live-work: an answered or withdrawn question has left the list; its card reads the workspace once
-  // (follow.get, shared with the view's read) to say how it ended.
-  const settledQuestion = card.kind === "question" && !!workspace && !workspace.questions.some(q => q.id === card.id) && !!workspace.settled?.questions;
-  const whole = useWorkspace(deps.store, settledQuestion ? workspaceId ?? "" : "", { enabled: settledQuestion }).workspace;
+  // a-list-carries-live-work: a question that has left the list is in its settledQuestions link form, which says how it
+  // ended, so the card reads nothing (momentView).
   if ((card.kind === "card" && !cardsOn) || (card.kind === "chat-question" && !chatOn)) return null;
   // A card of Follow-up objects draws in place, live (docs/assistant-cards.md), instead of a link to the workspace view.
   if (card.kind === "card" && card.prs?.length) return <PrsCard title={card.title} blocks={card.prs as PrsBlock[]} theme={theme} compact={layout.compact} deps={{ openPrs: deps.openPrs }} {...(card.workspaceId ? {} : { card: card.id })} />;
   const request = card.kind === "chat-question" ? requests.find(r => r.id === card.requestId) ?? null : null;
-  const live: MomentLive = card.kind === "chat-question" ? { request, newView } : { workspace: (settledQuestion && whole ? whole : workspace) as MomentLive["workspace"], newView };
+  const live: MomentLive = card.kind === "chat-question" ? { request, newView } : { workspace: workspace as MomentLive["workspace"], newView };
   const view = momentView(card, live);
   const tone = view.tone === "warning" ? c.statusWarning : view.tone === "success" ? c.statusSuccess : c.foregroundMuted;
   const workspaceOf = card.kind === "chat-question" ? request?.workspaceId : card.workspaceId;

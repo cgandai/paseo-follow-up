@@ -6,6 +6,7 @@ import { recoveryBatch } from "./follow-up";
 import { IN_PROGRESS_MAX_MS } from "./send-decision";
 import { prUrl } from "./forge";
 import { replyRecorded, type Communication } from "./communication";
+import { lifecycleOnly } from "./follow-up";
 
 /**
  * a-list-carries-live-work (invariant 900). follow.list and the workspaces feed carry each workspace's live work in
@@ -31,8 +32,13 @@ import { replyRecorded, type Communication } from "./communication";
  *   every live question, batch, task and PR action.
  * - the newest completed messages behind the view's DONE_REPAIRS done repairs, and in-progress ones that may still hold
  *   their tasks;
+ * - a merge submitted on an open PR's current head: Merge stays hidden while it lands (shared/attention.ts mergeReady's
+ *   30 s window, which is a clock: the rule keeps every such merge, whatever the time).
  * Every other settled PR goes in `settledPrs` (settledPrSchema): search still finds a merged PR by title, a brief's "#N"
- * still links it, the chip still counts it, and the view's first frame still draws it. Other settled items leave only their count in `settled`.
+ * still links it, the chip still counts it, and the view's first frame still draws it. A settled task goes in
+ * `settledTasks` (the view's first frame counts it: "N tasks done", the Tasks card's finished and this week, "Show all
+ * N"), a settled question in `settledQuestions` (its chat card says how it ended without a read). Other settled items
+ * leave only their count in `settled`.
  */
 export const settledCountsSchema = lazySchema(() => z.object({ prs: z.number(), tasks: z.number(), questions: z.number(), batches: z.number(), prActions: z.number() }));
 export type SettledCounts = z.infer<typeof settledCountsSchema>;
@@ -44,14 +50,30 @@ export type SettledCounts = z.infer<typeof settledCountsSchema>;
 export const settledPrSchema = lazySchema(() => z.object({ key: z.string(), repo: z.string(), number: z.number(), stack: z.string(), parent: z.string().nullable(), state: z.enum(["MERGED", "CLOSED"]),
   snapshot: z.object({ title: z.string(), url: z.string().optional(), prWorkflow: z.enum(["graphite", "github", "gitlab"]).optional() }).nullable() }));
 export type SettledPr = z.infer<typeof settledPrSchema>;
+/** A settled task in link form: the view's first frame counts and titles it (provisionalWorkspace rebuilds it). */
+export const settledTaskSchema = lazySchema(() => z.object({ id: z.string(), title: z.string(), status: z.enum(["pending", "waiting", "working", "blocked", "done", "waived"]),
+  finishedAt: z.string().optional(), movedTo: z.object({ host: z.string(), at: z.string() }).optional() }));
+export type SettledTask = z.infer<typeof settledTaskSchema>;
+/** Lines a link form carries (the chat card's first line, shared/moments.ts firstLine). */
+export const LINK_LINE = 160;
+/**
+ * A settled question in link form: what its chat card says about how it ended (shared/moments.ts momentView: the
+ * choice and its label, who answered, the answer's first line, or why it closed), so the card needs no read.
+ */
+export const settledQuestionSchema = lazySchema(() => z.object({ id: z.string(), title: z.string(), options: z.array(z.object({ letter: z.string(), label: z.string() })),
+  answer: z.object({ choice: z.string(), by: z.enum(["developer", "agent"]), agentTitle: z.string().nullable().optional(), words: z.string().optional() }).nullable(),
+  closed: z.object({ reason: z.string(), dismissed: z.boolean().optional() }).nullable() }));
+export type SettledQuestion = z.infer<typeof settledQuestionSchema>;
 
-type Snap = { state: string; complete?: boolean; title?: string; url?: string; prWorkflow?: "graphite" | "github" | "gitlab"; mergedAt?: string | null; deployment?: { state: string } | null } | null | undefined;
+type Snap = { state: string; head?: string; complete?: boolean; title?: string; url?: string; prWorkflow?: "graphite" | "github" | "gitlab"; mergedAt?: string | null; deployment?: { state: string } | null } | null | undefined;
 type P = { key: string; repo: string; number: number; stack: string; parent: string | null; snapshot?: Snap; recordedState?: "OPEN" | "MERGED" | "CLOSED" | null };
-type T = { id: string; status: string; movedTo?: unknown; afterPrs?: readonly string[]; communication?: Communication | null };
-type Q = { id: string; taskId?: string | null; prKey?: string | null; answer?: unknown; closed?: unknown } & Parameters<typeof finishedQuestion>[0];
+type T = { id: string; title: string; status: SettledTask["status"]; movedTo?: { host: string; at: string }; finishedAt?: string; afterPrs: readonly string[]; category?: "follow_up" | "pr_lifecycle"; communication?: Communication | null };
+type Q = { id: string; title: string; taskId?: string | null; prKey?: string | null; options?: readonly { letter: string; label: string }[];
+  answer?: { choice: string; words?: string; by: "developer" | "agent"; agentTitle?: string | null } | null; closed?: { reason: string; dismissed?: boolean } | null } & Parameters<typeof finishedQuestion>[0];
 type B = { state: string; settledAt: string | null; sentAt: string | null; movedOn?: unknown; inProgress?: boolean | null; tasks: readonly { key: string; kind: string }[] };
-type A = { state: string; prs: readonly string[] };
-type W = { heldTasks?: readonly { task: { key: string } }[] | null; prs: readonly P[]; obligations: readonly T[]; questions: readonly Q[]; batches: readonly B[]; prActions: readonly A[]; settled?: SettledCounts; settledPrs?: SettledPr[] };
+type A = { state: string; prs: readonly string[]; kind?: string; heads?: Readonly<Record<string, string>> };
+type W = { heldTasks?: readonly { task: { key: string } }[] | null; prs: readonly P[]; obligations: readonly T[]; questions: readonly Q[]; batches: readonly B[]; prActions: readonly A[]; settled?: SettledCounts; settledPrs?: SettledPr[]; settledTasks?: SettledTask[]; settledQuestions?: SettledQuestion[] };
+type Lite = { settled?: SettledCounts; settledPrs?: SettledPr[]; settledTasks?: SettledTask[]; settledQuestions?: SettledQuestion[] };
 
 /**
  * Each PR's parent read once (a-check-costs-linear-in-its-workspace): the in-workspace parent of each PR, and the last
@@ -112,7 +134,7 @@ const deployPending = (p: P) => p.snapshot?.state === "MERGED" && (p.snapshot.de
  * The workspace with only what the lists draw (rules above) and the count of what it left out. Pure and idempotent:
  * an entry already lite keeps its counts. Unchanged (same object) when nothing is settled.
  */
-export function liteHistory<X extends W>(w: X): X & { settled?: SettledCounts; settledPrs?: SettledPr[] } {
+export function liteHistory<X extends W>(w: X): X & Lite {
   const liveTasks = w.obligations.filter(o => !finishedTask(o));
   const covers = new Set(liveTasks.flatMap(o => [(o as { coveredBy?: string }).coveredBy, ...w.questions.filter(q => q.taskId === o.id).map(q => q.id)]).filter((x): x is string => !!x));
   // A live task reads its question even once it's answered or closed (shared/questions.ts taskQuestion, waitsOnDeveloper).
@@ -122,8 +144,10 @@ export function liteHistory<X extends W>(w: X): X & { settled?: SettledCounts; s
   const holding = holdingBatches(w.batches);
   const doneMessages = doneRepairBatches(w.batches, holding, w.heldTasks ?? []);
   const batches = w.batches.filter(b => !finishedBatch(b) || b.state === "blocked" && !b.movedOn || holding.has(b) || doneMessages.has(b));
-  // An uncertain PR action still asks the developer to check it (completionGate), though nothing more will be sent.
-  const prActions = w.prActions.filter(a => !finishedPrAction(a) || a.state === "uncertain");
+  // An uncertain PR action still asks the developer to check it (completionGate), though nothing more will be sent. A
+  // merge submitted on an open PR's current head hides Merge for 30 s (mergeReady): kept whatever the time.
+  const onOpenHead = (a: A) => a.kind === "merge" && a.state === "submitted" && w.prs.some(p => p.snapshot?.state === "OPEN" && !!a.heads && a.heads[p.key] !== undefined && a.heads[p.key] === p.snapshot.head);
+  const prActions = w.prActions.filter(a => !finishedPrAction(a) || a.state === "uncertain" || onOpenHead(a));
   const keptTaskIds = new Set(questions.map(q => q.taskId).filter((x): x is string => !!x));
   const obligations = w.obligations.filter(o => !finishedTask(o) || keptTaskIds.has(o.id) || o.status === "done" && !!o.communication && !replyRecorded(o.communication));
   const named = new Set<string>([...liveTasks.flatMap(o => o.afterPrs ?? []), ...questions.map(q => q.prKey).filter((x): x is string => !!x), ...prActions.flatMap(a => a.prs)]);
@@ -138,14 +162,24 @@ export function liteHistory<X extends W>(w: X): X & { settled?: SettledCounts; s
     || !p.snapshot?.complete && !recordedSettled(p);
   const prs = w.prs.filter(keep);
   const cut = { prs: w.prs.length - prs.length, tasks: w.obligations.length - obligations.length, questions: w.questions.length - questions.length, batches: w.batches.length - batches.length, prActions: w.prActions.length - prActions.length };
-  if (!cut.prs && !cut.tasks && !cut.questions && !cut.batches && !cut.prActions) return w as X & { settled?: SettledCounts; settledPrs?: SettledPr[] };
+  if (!cut.prs && !cut.tasks && !cut.questions && !cut.batches && !cut.prActions) return w as X & Lite;
   const was = w.settled;
   const settled = { prs: cut.prs + (was?.prs ?? 0), tasks: cut.tasks + (was?.tasks ?? 0), questions: cut.questions + (was?.questions ?? 0), batches: cut.batches + (was?.batches ?? 0), prActions: cut.prActions + (was?.prActions ?? 0) };
   const settledPrs = [...w.settledPrs ?? [], ...w.prs.filter(p => !keep(p)).map((p): SettledPr => ({ key: p.key, repo: p.repo, number: p.number, stack: p.stack,
     parent: p.parent, state: prState(p) === "CLOSED" ? "CLOSED" : "MERGED",
     // The url only when it isn't the one prUrl gives (every GitHub PR's is).
     snapshot: p.snapshot ? { title: p.snapshot.title ?? "", ...(p.snapshot.url && p.snapshot.url !== prUrl(p.repo, p.number) ? { url: p.snapshot.url } : {}), ...(p.snapshot.prWorkflow ? { prWorkflow: p.snapshot.prWorkflow } : {}) } : null }))];
-  return { ...w, prs, obligations, questions, batches, prActions, settled, settledPrs };
+  const keptTasks = new Set(obligations), keptQuestions = new Set(questions);
+  const settledTasks = [...w.settledTasks ?? [], ...w.obligations.filter(o => !keptTasks.has(o) && !lifecycleOnly(o)).map((o): SettledTask => ({ id: o.id, title: o.title, status: o.status,
+    ...(o.finishedAt ? { finishedAt: o.finishedAt } : {}), ...(o.movedTo ? { movedTo: { host: o.movedTo.host, at: o.movedTo.at } } : {}) }))];
+  // shared/your-questions.ts questionLine, which the card applies again (idempotent): the first line, cut at LINK_LINE.
+  const line = (s: string | undefined) => { const l = (s ?? "").split("\n")[0]!.trim(); return l.length > LINK_LINE ? `${l.slice(0, LINK_LINE - 1)}…` : l; };
+  const settledQuestions = [...w.settledQuestions ?? [], ...w.questions.filter(q => !keptQuestions.has(q)).map((q): SettledQuestion => ({ id: q.id, title: q.title,
+    // Only the chosen option: the card names it ("A · West").
+    options: (q.options ?? []).filter(o => o.letter === q.answer?.choice).map(o => ({ letter: o.letter, label: o.label })),
+    answer: q.answer ? { choice: q.answer.choice, by: q.answer.by, ...(q.answer.agentTitle !== undefined ? { agentTitle: q.answer.agentTitle } : {}), ...(q.answer.words ? { words: line(q.answer.words) } : {}) } : null,
+    closed: q.closed ? { reason: line(q.closed.reason), ...(q.closed.dismissed !== undefined ? { dismissed: q.closed.dismissed } : {}) } : null }))];
+  return { ...w, prs, obligations, questions, batches, prActions, settled, settledPrs, ...(settledTasks.length ? { settledTasks } : {}), ...(settledQuestions.length ? { settledQuestions } : {}) };
 }
 
 /** How many PRs the workspace has, the ones the list left out counted too (the chip's "+N"). */

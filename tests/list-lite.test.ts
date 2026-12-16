@@ -14,7 +14,11 @@ import { listEntry, listEntrySchema, listForm, provisionalWorkspace, splitReadSt
 import { listWorkspaceSchema } from "../shared/list";
 import { boundHistory } from "../shared/history";
 import { buildHome, prChip, followUpLog } from "../shared/home";
-import { liveLine, needsYou, headline, stackBar } from "../shared/attention";
+import { liveLine, needsYou, headline, stackBar, mergeReady } from "../shared/attention";
+import { taskSummary } from "../shared/task-view";
+import { followUpObligations, lifecycleOnly } from "../shared/follow-up";
+import { finishedTask } from "../shared/finished";
+import { momentView } from "../shared/moments";
 import { doneBadge, waitingBadge } from "../shared/row-badges";
 import { homeSearchDocs } from "../shared/search";
 import { repairRows, messageStrip } from "../shared/task-rows";
@@ -28,7 +32,9 @@ const J = (v: unknown) => JSON.parse(JSON.stringify(v, (_k, x) => x instanceof M
 /** What a worker before this change sent: the whole list form, settled history capped at 30 per kind. */
 const whole = (w: Workspace) => splitReadStamps(listForm(boundHistory(w))).bare as ListWorkspace;
 const lite = (w: Workspace) => splitReadStamps(listEntry(w)).bare as ListWorkspace;
-const NOWS = [clock + 60_000, clock + 3 * 3_600_000, clock + 9 * 86_400_000];
+// Short clocks too: a reader with a window (mergeReady's 30 s after a submitted merge) must draw the same inside it,
+// at its edge and past it, from fixtures whose actions are fresh at `clock`.
+const NOWS = [clock, clock + 10_000, clock + 29_000, clock + 31_000, clock + 60_000, clock + 3 * 3_600_000, clock + 9 * 86_400_000];
 
 let seeded: Promise<State> | null = null;
 /** test:scale's live-sized seed (synthetic names only), 60 workspaces. */
@@ -79,6 +85,22 @@ const RULES: Record<string, () => Workspace> = {
     batches: Array.from({ length: 40 }, (_, i) => batch(`b${i}`, "completed", 1000 - i * 10, [{ key: `r${i}`, kind: "checks" }, { key: `r${i}x`, kind: "review" }])) as never }),
   "a live task after a merged PR waits on its deploy": () => workspace({ id: "ws-after", prs: [merged(45, {}, { deployment: { state: "unknown", environment: "production", observedAt: iso(0), commits: [], evidence: "" } as never }), merged(44, { stack: "v" }), merged(46, { stack: "u" })],
     obligations: [task("t1", "pending", { afterPrs: ["example/app#45"] })] as never }),
+  "a merge just submitted keeps Merge hidden for its 30 s, and a stale or settled action leaves": () => workspace({ id: "ws-submitted",
+    prs: [open(110, { snapshot: snapshot({ url: "https://github.com/example/app/pull/110", title: "Open change 110", head: "h110", reviewDecision: "APPROVED" }) } as never),
+      open(111, { stack: "s", snapshot: snapshot({ url: "https://github.com/example/app/pull/111", title: "Open change 111", head: "h111b", reviewDecision: "APPROVED" }) } as never),
+      open(112, { stack: "t", snapshot: snapshot({ url: "https://github.com/example/app/pull/112", title: "Open change 112", head: "h112", reviewDecision: "APPROVED" }) } as never), merged(109, { stack: "m" })],
+    prActions: [
+      { id: "pa-fresh", kind: "merge", prs: ["example/app#110"], heads: { "example/app#110": "h110" }, createdAt: new Date(clock).toISOString(), state: "submitted", result: "", merge: "queued" },
+      { id: "pa-stale-head", kind: "merge", prs: ["example/app#111"], heads: { "example/app#111": "h111a" }, createdAt: new Date(clock).toISOString(), state: "submitted", result: "", merge: "queued" },
+      { id: "pa-sending", kind: "merge", prs: ["example/app#112"], heads: { "example/app#112": "h112" }, createdAt: new Date(clock).toISOString(), state: "sending", result: "" },
+      { id: "pa-old", kind: "merge", prs: ["example/app#109"], heads: { "example/app#109": "h109" }, createdAt: iso(900), state: "submitted", result: "", merge: "merged" },
+    ] as never }),
+  "settled tasks and questions: the view's counts and the chat cards read their link forms": () => workspace({ id: "ws-settled", prs: [open(120)],
+    obligations: [task("t1", "pending"), task("t2", "done", { finishedAt: iso(30) }), task("t3", "waived", { finishedAt: iso(20 * 1440) }), task("t4", "done"),
+      task("t5", "done", { finishedAt: iso(60), afterPrs: ["example/app#120"], title: "Merge example/app#120" }), task("t6", "working", { movedTo: { host: "other-box", at: iso(5) } })] as never,
+    questions: [q("Q1", { answer: answered(300) }), q("Q2", { answer: { ...answered(200), choice: "B", by: "agent", agentId: "agent-2", agentTitle: "Reviewer", words: "East first\nthen the rest" } }),
+      q("Q3", { closed: { at: iso(30), reason: "Asked again\nwith more detail", by: null, dismissed: false } }), q("Q4", { closed: { at: iso(40), reason: "Not needed", by: "developer", dismissed: true } }),
+      q("Q5", { answer: { ...answered(100), words: "x".repeat(400) } }), q("Q6")] as never }),
   "two repositories' #24 are two search hits": () => workspace({ id: "ws-repos", prs: [open(24), merged(24, { key: "example/web#24", repo: "example/web", stack: "web" }), merged(23, { stack: "z" })] }),
 };
 
@@ -99,6 +121,7 @@ function sameSurfaces(name: string, ws: Workspace[]) {
       assert.deepEqual(J(doneBadge(l as never, now)), J(doneBadge(f as never, now)), `${name} ${f.id}: the done badge`);
       assert.deepEqual(J(waitingBadge(l as never, now, "UTC")), J(waitingBadge(f as never, now, "UTC")), `${name} ${f.id}: the waiting badge`);
       assert.deepEqual(J(needsYou(l, now)), J(needsYou(f, now)), `${name} ${f.id}: Needs you`);
+      for (const p of l.prs) assert.equal(mergeReady(p, l, now), mergeReady(f.prs.find(x => x.key === p.key)!, f, now), `${name} ${f.id} ${p.key}: Merge at +${(now - clock) / 1000} s`);
       for (const n of f.prs.map(p => p.number)) assert.equal(prLinksByNumber(linkablePrs(l)).get(n)?.url, prLinksByNumber(f.prs).get(n)?.url, `${name} ${f.id}: "#${n}" links where it did`);
     });
   }
@@ -123,8 +146,15 @@ for (const [name, make] of Object.entries(RULES)) {
       assert.deepEqual(taskViewRows(first, first.taskAgents ?? {}, now).map(r => [r.o.id, r.kind, r.meta]), taskViewRows(read, read.taskAgents ?? {}, now).map(r => [r.o.id, r.kind, r.meta]), `${name}: the task rows`);
       assert.deepEqual(J(headline(first, now)), J(headline(read, now)), `${name}: the headline`);
       assert.deepEqual(J(stackBar(first, now)), J(stackBar(read, now)), `${name}: the stack bar`);
+      assert.deepEqual(J(taskSummary(first, now)), J(taskSummary(read, now)), `${name}: the Tasks card's counts (finished, this week)`);
     }
     assert.equal(first.prs.length, read.prs.length, `${name}: every PR is in the first frame`);
+    assert.deepEqual(followUpObligations(first).map(o => [o.id, finishedTask(o)]).sort(), followUpObligations(read).map(o => [o.id, finishedTask(o)]).sort(), `${name}: every task is in the first frame ("N tasks done", "Show all N")`);
+    // Chat cards (shared/moments.ts): a question that left the list says how it ended from its link form, no read.
+    for (const x of w.questions) {
+      const card = { kind: "question" as const, workspaceId: w.id, id: x.id, title: x.title };
+      assert.deepEqual(momentView(card, { workspace: l }), momentView(card, { workspace: whole(w) }), `${name} ${x.id}: its chat card`);
+    }
   });
 }
 function workspaceSchema(w: Workspace): Workspace { return stateSchema.shape.workspaces.element.parse(w) as Workspace; }
@@ -133,7 +163,9 @@ test("a-list-carries-live-work: the lite list is a fraction of the whole one on 
   const state = await seed();
   const ws = state.workspaces.filter(w => w.enable_tracking && !w.archived);
   const full = JSON.stringify(ws.map(whole)).length, small = JSON.stringify(ws.map(lite)).length;
-  assert.ok(small < full * 0.6, `lite ${Math.round(small / 1024)} KB vs whole ${Math.round(full / 1024)} KB`);
+  // Settled tasks and questions travel in link form (titles, how each ended), so on this seed, heavy in both, the lite
+  // list is about two thirds of the whole one; on the live store, about half.
+  assert.ok(small < full * 0.72, `lite ${Math.round(small / 1024)} KB vs whole ${Math.round(full / 1024)} KB`);
   for (const w of ws) {
     const l = lite(w);
     const s = l.settled ?? { prs: 0, tasks: 0, questions: 0, batches: 0, prActions: 0 };
@@ -141,6 +173,8 @@ test("a-list-carries-live-work: the lite list is a fraction of the whole one on 
     assert.equal((l.settledPrs ?? []).length, s.prs, `${w.id}: every PR left out has its link form`);
     assert.equal(l.obligations.length + s.tasks, w.obligations.length);
     assert.equal(l.questions.length + s.questions, w.questions.length);
+    assert.equal((l.settledQuestions ?? []).length, s.questions, `${w.id}: every question left out has its link form`);
+    assert.equal((l.settledTasks ?? []).length, w.obligations.filter(o => !l.obligations.some(k => k.id === o.id) && !lifecycleOnly(o)).length, `${w.id}: every follow-up task left out has its link form`);
     assert.equal(l.batches.length + s.batches, w.batches.length);
     assert.equal(l.prActions.length + s.prActions, w.prActions.length);
     assert.deepEqual(liteHistory(l as never), l, `${w.id}: cutting a lite entry again changes nothing`);
@@ -150,7 +184,7 @@ test("a-list-carries-live-work: the lite list is a fraction of the whole one on 
 test("a-list-carries-live-work: version skew, an older client reads a lite list", async () => {
   // The client before this change: its schema has neither field. Parsing strips them and every row still draws; the
   // chip then counts only the PRs it got ("+N" shorter), the one thing it loses.
-  const older = listWorkspaceSchema.omit({ settled: true, settledPrs: true });
+  const older = listWorkspaceSchema.omit({ settled: true, settledPrs: true, settledTasks: true, settledQuestions: true });
   const state = await seed();
   const ws = state.workspaces.filter(w => w.enable_tracking && !w.archived);
   const parsed = ws.map(w => older.parse(JSON.parse(JSON.stringify(lite(w)))) as ListWorkspace);

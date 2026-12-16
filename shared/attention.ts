@@ -662,17 +662,18 @@ export function liveLine(w: Workspace, now = Date.now()): { icon: LiveIcon; text
   // PR is still in review). Stale says so: the agent was told twice and didn't answer.
   const owed = owedTask(w, now);
   if (owed) return { icon: "waiting", text: `${owed.stale ? "Stale" : "Due"}: ${owed.o.title}`, since: null };
-  const working = followUpObligations(w).find(o => o.status === "working");
+  // A task moved to another host is finished here (finishedTask): never this line.
+  const working = followUpObligations(w).find(o => o.status === "working" && !o.movedTo);
   if (working) return { icon: "waiting", text: `${working.title} · ${workingLine(working, w.taskAgents ?? {}).text}`, since: null };
   // A wait the agent declared (a waiting task: a release, a reload window, a detached job) says what it waits on. The
   // waiting icon, Home's Waiting group and the brief's "Waiting on others" already say it waits, so the line doesn't.
   // With what moves it ("· after #232 merges"), so the line never reads as if that task were happening now.
   // A wait with its own check-back time names the time (the soonest one): "Registry publish · checks back 12:15".
-  const timed = followUpObligations(w).filter(o => o.status === "waiting" && o.enable_follow_up && pendingAt(o.trigger)).sort((a, b) => a.trigger!.at!.localeCompare(b.trigger!.at!))[0];
+  const timed = followUpObligations(w).filter(o => o.status === "waiting" && !o.movedTo && o.enable_follow_up && pendingAt(o.trigger)).sort((a, b) => a.trigger!.at!.localeCompare(b.trigger!.at!))[0];
   // A running agent recorded on it comes first (waitingOn, a-waiting-task-names-its-blocker).
   const named = (o: typeof timed, moves: string | null) => { const on = waitingOn(o!, w, w.taskAgents ?? {}, moves)?.text ?? moves; return { icon: "waiting" as const, text: on ? `${o!.title} · ${on[0].toLowerCase()}${on.slice(1)}` : o!.title, since: null }; };
   if (timed) return named(timed, `Checks back ${clockLabel(timed.trigger!.at!, now)}`);
-  const waiting = followUpObligations(w).find(o => o.status === "waiting");
+  const waiting = followUpObligations(w).find(o => o.status === "waiting" && !o.movedTo);
   if (waiting) { const d = taskDue(waiting, w, now); return named(waiting, d && !d.due && !titleSaysTrigger(waiting.title, d.label) ? d.label : null); }
   // GitHub off (works-without-github): nothing is retrying and the statuses below are from before, so the line says
   // why, in the Pull requests card's words (githubOffLine), never "retrying".
