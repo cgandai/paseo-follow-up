@@ -1067,6 +1067,13 @@ button. A click still opens the chat.
   `TURN_ROWS` rows; `fitTurn` cuts it further for narrow surfaces. `client/turn-view.tsx` `TurnView` draws only the
   rows, so the peek and the workspace view's Chat section share them; `useTurn` reads it (live when loaded, the saved
   transcript through `follow.agent-turn` when not) and `turnSource` writes "Saved chat · last active 3h ago".
+- **A note from another agent is its own turn** (invariant `a-note-from-another-agent-is-its-own-turn`). A turn starts
+  at a message in either shape (`itemStep`, `shared/home.ts`): the developer's or a marked note (a user message with
+  Paseo's trailing `<paseo-message kind="agent-message" …/>`), or Paseo's live projection of a note, an `agent_message`
+  tool call. Either one is a "From <agent>" row and ends the reply before it, so the agent's replies on either side
+  are never joined; only streamed chunks of one reply are. The projected shape has one recogniser,
+  `isAgentNote` (`shared/message-sender.ts`), which the inbox classifier, the turn-timeline cursor, Home's tail and
+  linked-item extraction also ask. Guarded by `tests/agent-note-turns.test.ts`.
 - **Timeline already on screen.** `shared/peek.ts` `timelineOnScreen` is the one predicate: an agent marked by a
   surface (`useMarkTimelineOnScreen` in `client/on-screen.tsx`: Home's detail pane for its selected row, the
   workspace view for its selected agent) or the chat beside the caller. Such a line has no peek.
