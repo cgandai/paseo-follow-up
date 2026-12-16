@@ -292,7 +292,7 @@ Tests: `tests/agent-hooks.test.ts` and `tests/hook-native.test.ts` (the hook is 
 `FOLLOW_UP_HOOK_IMPORT=1`, so `main()` doesn't run), plus `tests/session-mcp.test.ts`.
 A test that spawns the hook or the bridge builds the child's environment with `hookEnv({...})`
 (`tests/support/hook-env.ts`), never by spreading `process.env`. That environment is the parent's minus every
-`FOLLOW_UP_*`, `FOLLOW_THROUGH_*` and `PASEO_*` variable, then the test's own. Run from an agent's shell, a spread
+`FOLLOW_UP_*` and `PASEO_*` variable (and the legacy prefix), then the test's own. Run from an agent's shell, a spread
 handed the hook that agent's `FOLLOW_UP_SYSTEM_PROMPT` or `PASEO_HOME`, or a `FOLLOW_UP_HOOK_IMPORT=1` that another test
 had set, and the hook did nothing. `tests/hook-env.test.ts` guards it.
 

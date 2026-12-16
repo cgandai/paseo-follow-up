@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { AGENT_ENV, hookEnv } from "./support/hook-env";
+import { LEGACY_ENV_PREFIX } from "../shared/legacy";
 
 // hook-tests-start-from-a-clean-env (tests/support/hook-env.ts): a spawned agent hook or stdio bridge gets
 // process.env minus every Follow-up and Paseo variable, then the test's own. Fictional data only.
@@ -23,7 +24,8 @@ test("hook-env guard: no test spawns the agent hook or the bridge with process.e
 });
 
 test("hookEnv drops an agent shell's Follow-up and Paseo variables and keeps the rest", () => {
-  const set = { FOLLOW_UP_SYSTEM_PROMPT: "an agent's prompt", FOLLOW_UP_BACKGROUND_WORK: "1", FOLLOW_UP_HOOK_IMPORT: "1", FOLLOW_THROUGH_BRIEF: "claude", PASEO_AGENT_ID: "agent-z9", PASEO_HOME: "/fixture/paseo", HOOK_ENV_KEEP: "kept" };
+  const set: Record<string, string> = { FOLLOW_UP_SYSTEM_PROMPT: "an agent's prompt", FOLLOW_UP_BACKGROUND_WORK: "1", FOLLOW_UP_HOOK_IMPORT: "1", PASEO_AGENT_ID: "agent-z9", PASEO_HOME: "/fixture/paseo", HOOK_ENV_KEEP: "kept" };
+  set[`${LEGACY_ENV_PREFIX}BRIEF`] = "claude";
   const saved = Object.fromEntries(Object.keys(set).map(k => [k, process.env[k]]));
   Object.assign(process.env, set);
   try {
