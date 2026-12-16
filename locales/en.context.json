@@ -2653,6 +2653,90 @@
       "text": "About {{detail}}{{context}}",
       "context": "Context line beneath a question linking its pull request. detail is the PR reference and context is the optional PR title."
     },
+    "onboarding.worksWell.title": {
+      "text": "Works well with",
+      "context": "Heading of setup's last step and of its section in Settings → General: other Paseo plugins Follow-up recommends."
+    },
+    "onboarding.worksWell.lead": {
+      "text": "Optional: two Paseo plugins that make Follow-up nicer to use. Follow-up works the same without them.",
+      "context": "Line under the Works well with heading."
+    },
+    "onboarding.worksWell.navigatorLine": {
+      "text": "Back and forward between Follow-up's pages, pull requests and workspaces, from arrows at the top of the sidebar, your mouse's side buttons or the keyboard.",
+      "context": "What the Navigator plugin adds when used with Follow-up."
+    },
+    "onboarding.worksWell.smartSessionLine": {
+      "text": "Long-running main agents save their task state and compact at a safe point, so they keep their place. Its Session Guard pauses them at your plan's limit and resumes them after the reset.",
+      "context": "What the Smart Session plugin adds when used with Follow-up. Session Guard is a feature name in that plugin."
+    },
+    "onboarding.worksWell.install": {
+      "text": "Install",
+      "context": "Button on a recommended plugin's card: Paseo installs it from npm."
+    },
+    "onboarding.worksWell.installHint": {
+      "text": "Paseo installs {{name}} from npm and starts it. No restart.",
+      "context": "Accessibility hint of a recommended plugin's Install button. {{name}} is the plugin's name."
+    },
+    "onboarding.worksWell.source": {
+      "text": "Source",
+      "context": "Button that opens a recommended plugin's source on GitHub."
+    },
+    "onboarding.worksWell.sourceLabel": {
+      "text": "{{name}}'s source on GitHub",
+      "context": "Accessibility label of the Source button. {{name}} is the plugin's name."
+    },
+    "onboarding.worksWell.checkAgain": {
+      "text": "Check again",
+      "context": "Button that reads Paseo's plugin list again."
+    },
+    "onboarding.worksWell.orRun": {
+      "text": "Or run {{command}} on the computer running Paseo.",
+      "context": "Under Install: the terminal command that does the same. {{command}} is the command."
+    },
+    "onboarding.worksWell.runCommand": {
+      "text": "Run this on the computer running Paseo:",
+      "context": "Shown instead of Install when this Paseo can't install plugins for Follow-up."
+    },
+    "onboarding.worksWell.copy": {
+      "text": "Copy {{command}}",
+      "context": "Accessibility label of the button that copies the install command."
+    },
+    "onboarding.worksWell.copied": {
+      "text": "Copied",
+      "context": "Toast after the install command was copied."
+    },
+    "onboarding.worksWell.copyFailed": {
+      "text": "Couldn't copy here",
+      "context": "Toast when copying the command failed."
+    },
+    "onboarding.worksWell.checking": {
+      "text": "Checking which plugins are installed",
+      "context": "Accessibility label of the loading shape while the plugin list is read."
+    },
+    "onboarding.worksWell.installed": {
+      "text": "Installed",
+      "context": "A recommended plugin's state: it is in Paseo's plugin list."
+    },
+    "onboarding.worksWell.installing": {
+      "text": "Installing…",
+      "context": "A recommended plugin's state while Paseo installs it."
+    },
+    "onboarding.worksWell.notInstalled": {
+      "text": "Not installed",
+      "context": "A recommended plugin's state: not in Paseo's plugin list."
+    },
+    "onboarding.worksWell.unknown": {
+      "text": "Couldn't read Paseo's plugin list",
+      "context": "A recommended plugin's state when Paseo's plugin list couldn't be read."
+    },
+    "onboarding.worksWell.failed": {
+      "text": "The install didn't finish: {{error}}",
+      "context": "A recommended plugin's state after a failed install. {{error}} is Paseo's message."
+    },
+    "onboarding.worksWell.skipLine": {
+      "text": "Optional: Follow-up works the same without them.",
+      "context": "Beside Finish on setup's last step: moving on installs nothing."
+    },
     "prs.draftMark": {
       "text": "Draft",
       "context": "Muted label beside the draft pull request icon, wherever a draft PR shows: its row on the Pull requests page, its page's header, the hover preview of a PR link, and the PR chip on a workspace row. GitHub's own word for a PR not ready for review."

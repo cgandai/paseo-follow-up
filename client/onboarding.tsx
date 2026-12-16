@@ -22,6 +22,9 @@ import { DoneBody, FooterLink, SETUP_TITLE, SetupShell, WelcomeBody, type DoneFa
 import { closeSetup, setupSession, useSetupSession } from "./setup-ui";
 import { SendToPaseoCard, useSendToPaseo } from "./send-to-paseo";
 import { SidebarSetup } from "./sidebar-rows";
+import { WorksWellList, useWorksWell } from "./works-well";
+import { setupSteps, stepOn } from "../shared/works-well";
+import { textNow, useText } from "./i18n";
 
 /**
  * Getting started: the steps that take a fresh install to a configured Follow-up. Shown in Home's place while the
@@ -53,6 +56,8 @@ export const TITLES: Record<OnboardingStep, string> = {
   choose: "What Follow-up may do on its own",
   sidebar: "In your sidebar",
   send: "Send to Paseo",
+  // A key (invariant 473), read when shown: Home's Finish setup line names it too.
+  get works() { return textNow()("onboarding.worksWell.title"); },
 };
 /** One line under each page's title: what the page is for. */
 const LEADS: Record<Exclude<OnboardingStep, "intro">, string> = {
@@ -60,6 +65,7 @@ const LEADS: Record<Exclude<OnboardingStep, "intro">, string> = {
   choose: "Each choice saves at once, and each says what it costs. Settings has them all, with the rest.",
   sidebar: "What Follow-up adds to Paseo's sidebar. Each switch saves at once; Settings → Chats & display has the same.",
   send: "Optional: see Follow-up on your pull requests in Chrome.",
+  works: "",
 };
 
 /**
@@ -77,8 +83,11 @@ export function Setup({ theme, compact, view, deps, open = true }: { theme: Them
   const checks = useChecks();
   const updates = useUpdatesView();
   const writeUpdates = useRpc(setUpdatesRpc);
-  const steps = ONBOARDING_STEPS;
-  const step = saved;
+  // Works well with, the last step, only while a recommended plugin isn't installed (shared/works-well.ts).
+  const works = useWorksWell();
+  const tr = useText();
+  const steps = setupSteps(works.data);
+  const step = stepOn(steps, saved);
   const index = steps.indexOf(step);
   const move = useMutation({
     mutationFn: (input: Parameters<typeof act>[0]) => act(input),
@@ -147,9 +156,10 @@ export function Setup({ theme, compact, view, deps, open = true }: { theme: Them
   return <SetupShell theme={theme} compact={compact} open={open} page={{ kind: "step", index: index - 1, count: steps.length - 1 }} onClose={closeUi} scrollRef={scroll}
     footer={<>
       {/* The last step's Finish already leaves; its one plain line says what skipping it means. */}
-      {step !== "send" && skipLink}
+      {!last && skipLink}
       <View style={{ flex: 1 }} />
       {step === "send" && !compact && send.data?.state !== "working" && <Text style={[t.meta, { flexShrink: 1, textAlign: "right", marginRight: 4 }]}>{SEND_SKIP_LINE}</Text>}
+      {step === "works" && !compact && <Text style={[t.meta, { flexShrink: 1, textAlign: "right", marginRight: 4 }]}>{tr("onboarding.worksWell.skipLine")}</Text>}
       {compact ? <IconButton theme={theme} compact icon="ChevronLeft" label="Back" onPress={() => go(steps[index - 1])} />
         : <Button theme={theme} kind="ghost" icon="ChevronLeft" title="Back" onPress={() => go(steps[index - 1])} />}
       <Button theme={theme} compact={compact} grow={compact} kind="primary" icon={last ? "Check" : undefined}
@@ -159,12 +169,14 @@ export function Setup({ theme, compact, view, deps, open = true }: { theme: Them
     <StepFade key={step} style={{ gap: compact ? 14 : 16 }}>
       <View style={{ gap: 6 }}>
         <Text accessibilityRole="header" style={{ color: c.foreground, fontSize: 20, lineHeight: 26, fontWeight: "600" }}>{TITLES[step]}</Text>
-        <Text style={[t.body, { color: c.foregroundMuted }]}>{LEADS[step as Exclude<OnboardingStep, "intro">]}</Text>
+        <Text style={[t.body, { color: c.foregroundMuted }]}>{step === "works" ? tr("onboarding.worksWell.lead") : LEADS[step as Exclude<OnboardingStep, "intro">]}</Text>
       </View>
       {step === "connect" ? <ChecksStep theme={theme} compact={compact} checks={checks} deps={deps} />
         : step === "choose" ? <ChooseStep theme={theme} compact={compact} held={view.holdsAutoSends} install={view.install} updates={updates} />
         : step === "sidebar" ? <SidebarSetup theme={theme} compact={compact} />
+        : step === "works" ? <WorksWellList theme={theme} compact={compact} />
         : <SendStep theme={theme} compact={compact} />}
+      {step === "works" && compact && <Text style={t.meta}>{tr("onboarding.worksWell.skipLine")}</Text>}
       {step === "send" && compact && send.data?.state !== "working" && <Text style={t.meta}>{SEND_SKIP_LINE}</Text>}
     </StepFade>
   </SetupShell>;

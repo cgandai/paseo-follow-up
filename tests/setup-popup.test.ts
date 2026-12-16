@@ -86,6 +86,7 @@ rpc.reply = (name: string, input: unknown) => {
     if (action === "start") current = { ...current, closed: false };
     return current;
   }
+  if (name === "follow.works-well") return { plugins: [{ id: "paseo-switcher", name: "Navigator", line: "", state: "absent", detail: null }, { id: "smart-session", name: "Smart Session", line: "", state: "absent", detail: null }], canInstall: true, checkedAt: "2026-11-26T10:00:00.000Z" };
   if (name === "follow.onboarding-checks") return { checks: [], checkedAt: "2026-11-26T10:00:00.000Z" };
   if (name === "follow.pr-workflow") return { repos: [] };
   if (name === "follow.agent-settings") return { roles: [], invalid: [], catalog: null };
@@ -122,7 +123,7 @@ test("Close keeps the step and tells the host (every device); Finish setup reope
   const gate = await mount(createElement(Fragment, null, createElement(SetupGate, { surface: "home", theme, compact: desktop }), createElement(FinishSetupLine, { theme, compact: desktop })));
   const line = gate;
   assert.equal(dialogs(gate), 1);
-  assert.match(progress(gate) ?? "", /^Step 1 of 4$/, "opens on the saved step");
+  assert.match(progress(gate) ?? "", /^Step 1 of 5$/, "opens on the saved step");
   const before = rpcCalls.filter(c => c.name === "follow.set-onboarding").length;
   await act(async () => { (pressable(gate, "Close")!.props.onPress as () => void)(); }); await tick();
   assert.equal(dialogs(gate), 0, "Close puts it away");
@@ -132,7 +133,7 @@ test("Close keeps the step and tells the host (every device); Finish setup reope
   assert.ok(open, "Home shows Finish setup");
   await act(async () => { (open!.props.onPress as () => void)(); }); await tick();
   assert.equal(dialogs(gate), 1, "Finish setup opens the popup again");
-  assert.match(progress(gate) ?? "", /^Step 1 of 4$/, "on the step it was left on");
+  assert.match(progress(gate) ?? "", /^Step 1 of 5$/, "on the step it was left on");
   // Connect moves Back (to the welcome page) and on to Choose, both through set-onboarding.
   await act(async () => { (pressable(gate, "Back")!.props.onPress as () => void)(); }); await tick();
   assert.deepEqual(rpcCalls.filter(c => c.name === "follow.set-onboarding").at(-1)?.input, { action: "step", step: current.step }, "a move is the same set-onboarding step agents send");

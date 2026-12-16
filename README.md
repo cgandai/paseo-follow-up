@@ -227,6 +227,19 @@ click Install or approve an agent's request.
   <img alt="Send to Paseo open on a GitHub pull request: a Workspace for this PR section with Follow-up's icon, the workspace webhook-retries marked Needs you · Merge ready · agent idle and an Open button, and below it a box to send the agent an instruction" src="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-send-to-paseo-light.png">
 </picture>
 
+## Works well with
+
+Follow-up works fully on its own. Two more Paseo plugins make it nicer to use, and setup's last page (also in
+Settings → General) installs either with one click through Paseo's own plugin install:
+
+- [Navigator](https://paseo.sh/plugins/tomgrin10/switcher): back and forward between Follow-up's pages, pull requests
+  and workspaces, from arrows at the top of the sidebar, your mouse's side buttons or the keyboard.
+- [Smart Session](https://paseo.sh/plugins/tomgrin10/smart-session): long-running main agents save their task state and
+  compact at a safe point, so they keep their place; its Session Guard pauses them at your plan's limit and resumes
+  them after the reset.
+
+A plugin you already have doesn't show, and nothing asks again.
+
 ## Docs
 
 - [Using Follow-up](docs/guide.md): setup, Home, Catch up, the Assistant, the panel, the pill, settings, helper agents,
