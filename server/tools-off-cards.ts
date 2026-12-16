@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { writeFile } from "node:fs/promises";
+import { writeFileAtomic } from "./atomic-write";
 import { isLoaded, type LoadSignals } from "./agent-load";
 import type { ToolsOffCard } from "../shared/tools-off";
 
@@ -15,6 +15,8 @@ export class ToolsOffCards {
   private pending = new Map<string, ToolsOffCard>();
   private carded: string[] = [];
   private running: Promise<void> | null = null;
+  /** A notification that came during a pass: one more pass after it, for agents that pass's snapshot missed. */
+  private again = false;
   private writing: Promise<void> = Promise.resolve();
   constructor(private file: string | null, private o: {
     loaded(id: string): Promise<LoadSignals | null>;
@@ -37,7 +39,9 @@ export class ToolsOffCards {
   /** Agents changed (one may be loaded now): append what waits. */
   changed(): Promise<void> {
     if (!this.pending.size) return Promise.resolve();
-    return this.running ??= this.deliver().finally(() => { this.running = null; });
+    if (this.running) { this.again = true; return this.running; }
+    const pass = async () => { do { this.again = false; await this.deliver(); } while (this.again && this.pending.size); };
+    return this.running = pass().finally(() => { this.running = null; });
   }
   private async deliver(): Promise<void> {
     // Cards in chats off (off-means-fully-off): nothing is appended, and nothing waits for later.
@@ -49,7 +53,7 @@ export class ToolsOffCards {
         this.pending.delete(agentId);
         this.carded = [...this.carded.filter(id => id !== agentId), agentId].slice(-CARDED_MAX);
         const file = this.file;
-        if (file) this.writing = this.writing.then(() => writeFile(file, JSON.stringify({ carded: this.carded }), { mode: 0o600 })).catch(() => undefined);
+        if (file) this.writing = this.writing.then(() => writeFileAtomic(file, JSON.stringify({ carded: this.carded }), { mode: 0o600 })).catch(() => undefined);
       } catch { /* not loaded after all, or no session yet: the next directory update tries again */ }
     }
   }

@@ -134,14 +134,24 @@ try {
   const context = await browser.newContext({ viewport: DESKTOP, colorScheme: "light" });
   const page = await context.newPage(); page.setDefaultTimeout(45_000);
   await page.goto(ORIGIN); await openChat(page);
+  // The tools-off cards in this agent's timeline (not the carded list, which keeps each agent once).
+  const timelineCards = async () => (await client.fetchAgentTimeline(agent.id, { projection: "canonical", limit: 200 })).entries.filter(e => JSON.stringify(e.item).includes("follow-tools-off")).length;
+  const before = await timelineCards();
   await card(page).getByRole("button", { name: /^Read: / }).click();
   await card(page).waitFor({ state: "detached" }).catch(() => card(page).waitFor({ state: "hidden" }));
+  // Home's reads done: the server still lists the provider (so only Read keeps the notice away), and Home has drawn
+  // its Updates row (the same screen state the notice renders in), then it stays without the notice for a while.
+  assert.ok((await call("follow.agent-settings", {})).toolsOff?.some(r => r.provider === PROVIDER), "the provider is still listed");
   await openHome(page, { origin: ORIGIN, serverId: SERVER_ID });
-  await page.waitForTimeout(2000);
-  assert.equal(await notice(page).count(), 0, "Got it on the card closed Home's notice too");
+  await page.getByText("Acme checkout fixes", { exact: true }).filter({ visible: true }).first().waitFor();
+  for (let i = 0; i < 6; i++) { assert.equal(await notice(page).count(), 0, "Got it on the card closed Home's notice too"); await page.waitForTimeout(500); }
   await context.close();
-  report.cards = JSON.parse(await fs.readFile(cardsFile, "utf8")).carded.filter(id => id === agent.id).length;
-  assert.equal(report.cards, 1, "one card for the agent");
+  // Another turn after Read: still one card.
+  await client.sendAgentMessage(agent.id, "Once more.").catch(() => {});
+  await new Promise(r => setTimeout(r, 3000));
+  report.cards = { before, after: await timelineCards() };
+  assert.equal(before, 1, "one card for the agent");
+  assert.equal(report.cards.after, 1, "still one card after the session went on");
   await fs.writeFile(join(out, "tools-off.json"), JSON.stringify(report, null, 2) + "\n");
   console.log(JSON.stringify(report, null, 2));
 } catch (error) {
@@ -151,7 +161,8 @@ try {
 } finally {
   await browser?.close().catch(() => {});
   await client?.close().catch(() => {});
-  if (daemon && daemon.exitCode === null) { daemon.kill("SIGTERM"); await new Promise(r => daemon.once("exit", r)); }
+  // Still running (neither an exit code nor a signal yet): listen first, then stop it.
+  if (daemon && daemon.exitCode === null && daemon.signalCode === null) { const exited = new Promise(r => daemon.once("exit", r)); daemon.kill("SIGTERM"); await exited; }
   if (process.exitCode) console.error(`kept ${root} (daemon.log)`); else await fs.rm(root, { recursive: true, force: true });
 }
 process.exit(process.exitCode ?? 0);

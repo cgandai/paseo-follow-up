@@ -21,10 +21,17 @@ export type ToolsOffRow = z.infer<typeof toolsOffRowSchema>;
 export const toolsOffCardSchema = lazySchema(() => z.object({ provider: z.string(), label: z.string(), why: toolsOffWhySchema, key: z.string() }));
 export type ToolsOffCard = z.infer<typeof toolsOffCardSchema>;
 
-/** `notices_seen` keys are at most 60 characters: the provider id is cut, the reasons are kept. */
+/** FNV-1a, 32-bit, as 8 hex digits: the same on the daemon and in the app (no crypto API either side lacks). */
+const fnv1a = (text: string) => { let h = 0x811c9dc5; for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193); return (h >>> 0).toString(16).padStart(8, "0"); };
+/**
+ * `notices_seen` keys are at most 60 characters, the reasons always whole. A provider id that doesn't fit is cut and
+ * ends in a digest of the whole id, so two ids that share a beginning never share a key (a short id stays as it is).
+ */
 export function toolsOffKey(provider: string, why: ToolsOffWhy): string {
   const tail = `:${why.reasons.join("+")}`;
-  return `tools-off:${provider.slice(0, 60 - "tools-off:".length - tail.length)}${tail}`;
+  const room = 60 - "tools-off:".length - tail.length;
+  const id = provider.length <= room ? provider : `${provider.slice(0, room - 9)}~${fnv1a(provider)}`;
+  return `tools-off:${id}${tail}`;
 }
 
 /** Home's notice: the newest provider whose key isn't in `notices_seen`, or null. */
