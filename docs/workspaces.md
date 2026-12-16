@@ -475,7 +475,7 @@ waiting one, and a waiting one says what moves it ("Check alert emails in stagin
     `hook-state/rollup-<agent>.json` `prs`, which the worker also writes when the agent's own watch told it), never for
     running alone. Merges stay with the main agent. These are facts: Coordination tips off changes none of it.
     Providers without the hook don't hear the roll-up yet.
-  Guarded by `tests/coordination.test.ts`, `tests/pr-routing.test.ts` (invariant 876), `tests/coordination-load.test.ts` (invariant 886) and `tests/coordination-lanes.test.ts`.
+  Guarded by `tests/coordination.test.ts`, `tests/pr-routing.test.ts` (invariant 876), `tests/coordination-load.test.ts` (invariant 886) and `tests/coordination-lanes.test.ts` (invariant 934).
 - **Writing tasks.** `update_obligation` writes tasks (`server/obligations.ts`). `afterPrs` uses `owner/repo#number`
   keys. `title` is for a new task; an update by id keeps the stored title unless it passes a new one (invariant 256,
   `title-kept-by-id`). A refusal ends with one valid call, unless it already names the tasks by id (`tasksListed`).
