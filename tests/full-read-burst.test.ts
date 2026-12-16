@@ -6,7 +6,7 @@ import { pr, snapshot } from "./fixtures";
 import { checkedApi } from "./support/checked-graphql";
 
 /**
- * Invariant `a-full-read-never-bursts`. 2026-12-16 live: opening one workspace that tracked hundreds of PRs (most of
+ * Invariant 961 (`a-full-read-never-bursts`). 2026-12-16 live: opening one workspace that tracked hundreds of PRs (most of
  * them merged) sent a Refresh that read every one of them in full at once, close to half a counter in two minutes,
  * several times a day; one of GitHub's counters for the account ran out. Invented repository, numbers and costs only.
  */
