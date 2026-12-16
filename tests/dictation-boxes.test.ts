@@ -307,7 +307,7 @@ test("a phone's mic puts the keyboard away when dictation starts; a desktop's le
   } finally { rn.Keyboard.dismiss = orig; }
 });
 
-// a-live-bar-stays-above-the-dock (invariant NNN): on a phone the mic puts the keyboard away, so nothing has focus while
+// a-live-bar-stays-above-the-dock (invariant 887): on a phone the mic puts the keyboard away, so nothing has focus while
 // recording and the focused-field reveal never runs. Report an issue's Done sat under its Start report dock until you
 // scrolled (2026-12-16). The bar scrolls itself into view whenever it appears or grows, in any scroll view, any dock.
 test("a live bar scrolls itself into view when it appears or grows, with the 16 px gap, so a dock never covers Done", async () => {

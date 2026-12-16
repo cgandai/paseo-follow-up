@@ -35,7 +35,7 @@ export function revealFocused(field: DockNode | null | undefined): DockNode | nu
 }
 
 /**
- * a-live-bar-stays-above-the-dock (invariant NNN): a dictation bar scrolls itself into view when it appears or grows,
+ * a-live-bar-stays-above-the-dock (invariant 887): a dictation bar scrolls itself into view when it appears or grows,
  * the least distance that shows it all with the 16 px gap, so its Done and × never sit under a sheet's dock. Revealing
  * the focused field doesn't cover it: on a phone the mic puts the keyboard away, so nothing has focus while recording
  * (Report an issue on a phone, 2026-12-16: Done under Start report until you scrolled). False when the node can't
