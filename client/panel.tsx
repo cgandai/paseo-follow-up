@@ -470,7 +470,8 @@ function Columns({ cards, columns, keep }: { cards: readonly PanelCard[]; column
   const where = placeCards(cards, columns, heights, kept);
   // Remember the placement only once it was placed from real heights (or the wait ran out).
   if (show) KEPT_PLACEMENT.set(keep, where);
-  return <View style={{ flexDirection: "row", alignItems: "flex-start", opacity: show ? 1 : 0 }}>
+  // Hidden until placed, and no click lands on it meanwhile (content-you-cannot-see-takes-no-click).
+  return <View pointerEvents={show ? "auto" : "none"} style={{ flexDirection: "row", alignItems: "flex-start", opacity: show ? 1 : 0 }}>
     {Array.from({ length: columns }, (_, col) => <View key={col} style={{ flex: columns === 2 ? (col === 0 ? AGENT_SHARE : 1 - AGENT_SHARE) : 1, minWidth: 0 }}>
       {cards.filter(x => where[x.key] === col).map(x => <Slot key={x.key} id={x.key} onHeight={onHeight}>{x.node}</Slot>)}
     </View>)}
@@ -542,6 +543,8 @@ function WorkspaceViewBody({ theme, layout, workspace: w, navigation, loadError,
   const compact = layout.compact;
   const [width, setWidth] = useState(0);
   const lay = layoutFor(compact ? 0 : width);
+  // Not measured yet: a wide view would draw one column now and its columns a frame later (see `held` below).
+  const held = !compact && width === 0;
   // The tasks footer's "in Activity" link scrolls here (showActivity).
   const scrollRef = useRef<unknown>(null);
   const logRef = useRef<View>(null);
@@ -659,7 +662,12 @@ function WorkspaceViewBody({ theme, layout, workspace: w, navigation, loadError,
     <PeekHost where={place === "panel" ? "panel" : "main"} theme={theme} compact={compact} openAgent={openAgent} names={agentName} enabled={place === "panel"}>
     <DockedPane compact={compact} scrollRef={scrollRef as never} header={!compact || place !== "panel" ? top : undefined} dock={dock} style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 20 }}>
       {header}
-      {multi ? <Columns cards={cards} columns={lay.columns} keep={`${w.id}:${lay.tier}`} /> : one}
+      {/* content-you-cannot-see-takes-no-click (invariant NNN): until the wide view knows its width it draws one column,
+          then the columns, a new tree; so the first is held, unseen and unclickable, and no click lands on a card that
+          is about to mount again. */}
+      <View pointerEvents={held ? "none" : "auto"} style={held ? { opacity: 0 } : undefined}>
+        {multi ? <Columns cards={cards} columns={lay.columns} keep={`${w.id}:${lay.tier}`} /> : one}
+      </View>
     </DockedPane>
     </PeekHost>
     {guard("pr-sheet", <PrSheet workspace={w} prKey={detailPending ? null : sheet?.key ?? null} intent={sheet?.intent ?? null} theme={theme} compact={compact} browserReady={browser.data?.ready ?? false} onClose={() => setSheet(null)} />)}
