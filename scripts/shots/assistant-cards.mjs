@@ -219,23 +219,18 @@ async function assistantCardsShots({ shoot, call, home, cli }) {
       await page.waitForTimeout(1500);
     }, o);
   }
-  // A press whose write may have gone through (CodeRabbit on #868): #2264's slow ask, then the worker restarts before
-  // GitHub answers. The new boot's read settles it unconfirmed: "Not confirmed: …" and a Check that opens the PR, never
-  // Retry. Its reviewers come off after each shot, so the next one starts on the same card.
-  const reset2264 = async () => { await call("follow.pr-batch", { action: "remove_reviewers", keys: ["example/app#2264"], reviewers: ["ana-p", "ben-i", "cy-r"] }).catch(() => undefined); await new Promise(r => setTimeout(r, 2000)); await call("follow.pr-inbox", { fresh: true, wait: true }).catch(() => undefined); };
+  // A press whose write may have gone through (CodeRabbit on #868): #430's ask gets no answer from GitHub (the fake
+  // drops the connection), so the row says "Not confirmed: …" with a Check that opens the PR, never Retry. The outcome
+  // stays on the worker, so a later shot's card may already show it: press only while the Add is there.
   for (const theme of ["light", "dark"]) for (const [size, vp] of SIZES) {
     await shoot(`ac-7c-unconfirmed-${size}-${theme}`, vp, theme, async page => {
       await showRest(page, vp);
-      await visible(page.getByRole("button", { name: "Ask Ana Park, Ben Ito and Cy Reed to review #2264", exact: true })).click();
-      await visible(page.getByText("Requesting…", { exact: true })).first().waitFor({ timeout: 30_000 });
-      await cli("plugin", "reload", "follow-up");
-      for (let i = 0; i < 60; i++) { try { await call("follow.pr-sections", {}); break; } catch { await new Promise(r => setTimeout(r, 500)); } }
-      await visible(page.getByText(/^Not confirmed: /)).waitFor({ timeout: 90_000 });
-      await page.keyboard.press("Escape").catch(() => undefined);
+      const add = visible(page.getByRole("button", { name: "Ask Ana Park to review #430", exact: true }));
+      if (await add.count()) await add.click();
+      await visible(page.getByText(/^Not confirmed: /)).waitFor({ timeout: 60_000 });
       await page.mouse.move(0, 0); await page.waitForTimeout(800);
       await noteRest(page, `unconfirmed-${size}-${theme}`);
     }, { noWide: true });
-    await reset2264();
   }
 await fs.writeFile(join(out, "assistant-cards.json"), JSON.stringify(results, null, 2));
 }

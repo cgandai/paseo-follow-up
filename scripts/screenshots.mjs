@@ -432,8 +432,13 @@ else if (process.argv[2] === "api" && process.argv.includes("DELETE") && /pulls\
 // gh api POST …/requested_reviewers (reviewers-click): GitHub answers after a beat, so the shots catch "Requesting…",
 // then the PR shows the reviewers. Five run at once, so each re-reads the file and adds only its own PR's reviewers.
 // assistant-cards' states card: #2262's ask is refused (the failed row with Retry), as GitHub refuses a non-collaborator.
+// assistant-cards' states card: #430's ask gets no answer from GitHub (a dropped connection, no HTTP status), so Follow-up
+// can't tell whether it went through: the unconfirmed row with Check.
+else if (process.argv[2] === "api" && process.argv.includes("POST") && /repos\\/example\\/web\\/pulls\\/430\\/requested_reviewers$/.test(process.argv.find(a => a.includes("requested_reviewers")) || "")) setTimeout(() => {
+  process.stderr.write("Post \\"https://api.github.com/repos/example/web/pulls/430/requested_reviewers\\": net/http: TLS handshake timeout"); process.exit(1);
+}, 800);
 else if (process.argv[2] === "api" && process.argv.includes("POST") && /pulls\\/2262\\/requested_reviewers$/.test(process.argv.find(a => a.includes("requested_reviewers")) || "")) setTimeout(() => {
-  process.stderr.write("Reviews may only be requested from collaborators. One or more of the users or teams you specified is not a collaborator of the example/app repository."); process.exit(1);
+  process.stderr.write("Reviews may only be requested from collaborators. One or more of the users or teams you specified is not a collaborator of the example/app repository. (HTTP 422)"); process.exit(1);
 }, 800);
 else if (process.argv[2] === "api" && process.argv.includes("POST") && /pulls\\/\\d+\\/requested_reviewers$/.test(process.argv.find(a => a.includes("requested_reviewers")) || "")) setTimeout(() => {
   const n = Number(/pulls\\/(\\d+)\\//.exec(process.argv.find(a => a.includes("requested_reviewers")))[1]);
