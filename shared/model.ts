@@ -230,6 +230,11 @@ export const obligationSchema = lazySchema(() => z.object({
    * one, and the task's revision then. Two with no change since make the task stale (shared/task-due.ts).
    */
   nudged: z.object({ key: z.string(), count: z.number().int().nonnegative(), at: z.string(), revision: z.number().int().nonnegative() }).optional(),
+  /**
+   * a-hand-off-carries-its-task (shared/task-links.ts): the agents whose first prompt named this task's id, oldest first,
+   * at most TASK_LINKS_MAX. Each may call register_pr and update_obligation for this task; workspace_status lists them.
+   */
+  linked: z.array(z.object({ agentId: idSchema, title: z.string().max(200).nullable(), at: z.string() })).max(20).optional(),
 }));
 // blockedOnDeveloper and waitsOnDeveloper live in shared/questions.ts (task-due reads them too; no import cycle).
 export const taskSchema = lazySchema(() => z.object({

@@ -263,7 +263,14 @@ const ROLE_TOOLS = {
   recovery: { tools: CORE.filter(n => n !== "needs_you" && n !== "wait_for_checks" && !RECOVERY_DROPS.includes(n)), actions: [] },
   /** A root agent outside any tracked workspace: needs_you, wait_for_checks, the claim and the lookup. */
   untracked: { tools: ["needs_you", "wait_for_checks", "make_main_agent", ...LOOKUP], actions: "all" },
+  /**
+   * An agent that isn't a root agent, linked to a task by its first prompt (a-hand-off-carries-its-task): that task's
+   * PRs and updates. Served natively only (server/native-tools.ts); each call re-checks the link.
+   */
+  linked: { tools: ["register_pr", "update_obligation"], actions: [] },
 };
+/** The linked role's tools (ROLE_TOOLS.linked), in the table's order. */
+const linkedTools = () => tools.filter(t => ROLE_TOOLS.linked.tools.includes(t[0]));
 const roleOf = (recovery, contributor, briefOnly) => recovery ? "recovery" : contributor ? "contributor" : briefOnly ? "untracked" : "main";
 /** The action names a role may run (directly where listed, else through run_action); [] without the actions lease. */
 function roleActions(role, actions) {
@@ -592,7 +599,7 @@ async function call(method, input) {
 
 // The worker imports this file for the same tool tables, validation and receipts (1.4.0-beta.2: Follow-up's tools
 // served natively through Paseo's own MCP). Only a direct run is the CLI / stdio bridge.
-export { tools, actionTools, overseerTools, overseerList, SETUP_ACTIONS, OVERSEER_ACTIONS, lookupTools, ROLE_TOOLS, toolList, callableTools, roleActions, findActions, resolveAction, runTool, schemas, validate, checkArgs, teach, exampleArgs, compact, callInput, describeAction };
+export { linkedTools, tools, actionTools, overseerTools, overseerList, SETUP_ACTIONS, OVERSEER_ACTIONS, lookupTools, ROLE_TOOLS, toolList, callableTools, roleActions, findActions, resolveAction, runTool, schemas, validate, checkArgs, teach, exampleArgs, compact, callInput, describeAction };
 function isMain() {
   // 2.0's recovery shim (shared/legacy.ts) imports this file from the old data directory and asks for a bridge run.
   if (globalThis.followUpRunAsBridge === true) return true;
