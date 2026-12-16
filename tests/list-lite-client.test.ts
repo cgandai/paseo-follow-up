@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { register } from "node:module";
 import { listEntry, listForm, type ListWorkspace } from "../shared/list";
 import { boundHistory } from "../shared/history";
+import { LOG_WORKSPACE_IDS_MAX } from "../shared/contracts";
 import { buildHome, followUpLog, prChip } from "../shared/home";
 import { FLEET_CONTRACT } from "../shared/sidebar-hosts";
 import type { Workspace } from "../shared/model";
@@ -52,6 +53,15 @@ test("a-list-carries-live-work: the store reads the Activity log from follow.log
     old.push("follow.workspaces-feed", { full: true, workspaces: [whole(w)], removed: [], error: null });
     await settle();
     assert.deepEqual(await a.log(SINCE), lines, "follow.log's lines");
+    // Past LOG_WORKSPACE_IDS_MAX ids the call carries none (its schema would refuse it) and the store filters the reply.
+    const sent: unknown[] = [];
+    const liteRpc = lite.client.rpc as (c: { name: string }, i: unknown) => Promise<unknown>;
+    lite.client.rpc = async (c: { name: string }, i: unknown) => { if (c.name === "follow.log") sent.push(i); return liteRpc(c, i); };
+    const many = [...Array.from({ length: LOG_WORKSPACE_IDS_MAX }, (_, i) => `wks_other${i}`), "wks_lantern"];
+    assert.deepEqual(await (a as unknown as { log(since: number, ids: string[]): Promise<unknown[]> }).log(SINCE, many), lines, "the store filters by every id");
+    assert.deepEqual(await (a as unknown as { log(since: number, ids: string[]): Promise<unknown[]> }).log(SINCE, [...many.slice(0, -1), "wks_x"]), [], "and drops what Home doesn't show");
+    assert.ok(sent.every(i => !(i as { workspaceIds?: unknown }).workspaceIds), "no ids past the cap");
+    lite.client.rpc = liteRpc as never;
     assert.ok(followUpLog([listEntry(w) as ListWorkspace], SINCE).length < lines.length, "the lite list alone holds only some of them");
     assert.equal(b.all().length, 1);
     assert.deepEqual(await b.log(SINCE), lines, "the older worker's whole list gives the same lines");

@@ -6,7 +6,7 @@ import { View } from "react-native";
 import { Text } from "./text";
 import type { PluginButtonIconProps, PluginClientContext, PluginSidebarItemProps } from "@getpaseo/plugin/client";
 import { Icon, SidebarRow } from "@getpaseo/plugin/client/ui";
-import { logRpc } from "../shared/contracts";
+import { LOG_WORKSPACE_IDS_MAX, logRpc } from "../shared/contracts";
 import { isMissingMethod } from "../shared/errors";
 import { followUpLog, type LogLine } from "../shared/home";
 import { listRead, workspacesFeedRead, keptListRead } from "./list-read";
@@ -227,7 +227,8 @@ export function createLiveStore(client: PluginClientContext) {
      */
     // The Activity page's log from the worker (follow.log). Only an older worker without it falls back to the lines its
     // whole list carries; a timeout or any other failure rejects, so it's never kept as the answer.
-    log: (since: number, workspaceIds?: readonly string[]): Promise<LogLine[]> => client.rpc(logRpc, { since, ...(workspaceIds ? { workspaceIds: [...workspaceIds] } : {}) }).then(r => r.lines as LogLine[])
+    log: (since: number, workspaceIds?: readonly string[]): Promise<LogLine[]> => client.rpc(logRpc, { since, ...(workspaceIds && workspaceIds.length <= LOG_WORKSPACE_IDS_MAX ? { workspaceIds: [...workspaceIds] } : {}) })
+      .then(r => { const only = workspaceIds && workspaceIds.length > LOG_WORKSPACE_IDS_MAX ? new Set(workspaceIds) : undefined; return (r.lines as LogLine[]).filter(l => !only || only.has(l.workspaceId)); })
       .catch(error => { if (!isMissingMethod(error, logRpc.name)) throw error; const only = workspaceIds && new Set(workspaceIds); return followUpLog([...workspaces.values()].map(view).filter(w => !only || only.has(w.id)), since); }),
     stop() { stopped = true; offKeep(); recalled.cancel(); offPending(); offRemovals(); shown = new Map(); opened.delete(accept); resyncs.delete(resync); feed?.stop(); offVisible(); if (timer) clearTimeout(timer); if (nudged) clearTimeout(nudged); listeners.clear(); },
   };
