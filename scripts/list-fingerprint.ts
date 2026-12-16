@@ -8,7 +8,7 @@
 //   tsx scripts/list-fingerprint.ts --write  writes shared/list-fingerprint.ts (scripts/build.mjs runs this)
 // tests/list-trust.test.ts fails when the committed file is not what this computes.
 import { createHash } from "node:crypto";
-import { writeFileSync } from "node:fs";
+import { realpathSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { z } from "zod";
 import { listRpc, workspacesFeed } from "../shared/contracts";
@@ -55,7 +55,7 @@ export const renderFingerprintModule = (fingerprint: string): string =>
   + `// Don't edit; change a list schema, then run node scripts/build.mjs. tests/list-trust.test.ts checks it is current.\n`
   + `export const LIST_FINGERPRINT = ${JSON.stringify(fingerprint)};\n`;
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if ((() => { try { return !!process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); } catch { return false; } })()) {
   const fingerprint = fingerprintOf(listSchemas());
   if (process.argv.includes("--write")) writeFileSync(new URL(`../${FINGERPRINT_FILE}`, import.meta.url), renderFingerprintModule(fingerprint));
   console.log(fingerprint);
