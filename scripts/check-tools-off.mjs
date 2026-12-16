@@ -49,7 +49,8 @@ try {
   const packed = JSON.parse((await exec("npm", ["pack", "--json", "--pack-destination", root], { timeout: 120_000 })).stdout)[0];
   await exec("tar", ["-xzf", join(root, packed.filename), "--strip-components=1", "-C", plugin]);
   const env = harnessEnv(root, { home, set: { PASEO_DAEMON_URL: url, PASEO_RELAY_ENABLED: "false", PASEO_WEB_UI_ENABLED: "true" } });
-  const cli = async (...args) => JSON.parse((await exec("paseo", ["--home", home, "--json", ...args], { env, timeout: 120_000, maxBuffer: 1 << 22 })).stdout);
+  // The plugin install compiles the plugin first (over 100 s on a busy host); the CLI waiting less cancels the start.
+  const cli = async (...args) => JSON.parse((await exec("paseo", ["--home", home, "--json", ...args], { env, timeout: args[0] === "plugin" ? 600_000 : 120_000, maxBuffer: 1 << 22 })).stdout);
   report.paseo = (await exec("paseo", ["--version"], { env })).stdout.trim();
   daemon = spawnDaemon(["daemon", "run", "--home", home], { env, stdio: ["ignore", openSync(join(root, "daemon.log"), "a"), openSync(join(root, "daemon.log"), "a")] });
   await waitUntil("the isolated daemon", async () => { assert.equal(daemon.exitCode, null, "isolated daemon exited"); try { await cli("workspace", "ls"); return true; } catch { return false; } }, { baseMs: 30_000 });
