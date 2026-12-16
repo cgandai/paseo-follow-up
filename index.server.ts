@@ -1980,7 +1980,7 @@ export default function contribute(server: PluginServerContext) {
     }) };
   });
   // The daily message (invariant 323): the file the row, the card and daily_message read; opened marks it host-wide.
-  // An agent (daily_message) reads the headline and title as the app draws them (#884, invariant 884): the stored words
+  // An agent (daily_message) reads the headline and title as the app draws them (#884, invariant 904): the stored words
   // plus what waits on the developer now (`liveDay`, the pill's number from `needsNow`). The app reads the stored words
   // and adds its own count, every host's (invariant 402), where it draws them.
   handle(rpc.dailyMessageRpc, async (_input, context) => {

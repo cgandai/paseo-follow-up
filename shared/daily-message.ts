@@ -244,7 +244,7 @@ function askEvidence(a: ActionItem, chat: string | null): Evidence[] {
 }
 
 /**
- * Today's headline (or title) with what still waits on the developer (#884, invariant 884): "Nothing new since
+ * Today's headline (or title) with what still waits on the developer (#884, invariant 904): "Nothing new since
  * yesterday · 3 need you". `needs` is the pill's number (`homeCounts(...).needs`, read live: the app's
  * `useHomeCounts`, the worker's `needsNow`), in the badge's own words; 0 adds nothing. Joined where the words are drawn
  * or returned, never into the stored message, which a count would leave stale.
