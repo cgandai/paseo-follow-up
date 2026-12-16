@@ -213,3 +213,9 @@ export function rowDetail(s: Workstream, view: HomeView, facts: ((id: string) =>
  * issues in Needs you): what the sidebar's status badges and Home's strip read, so a count equals the rows its tap lists.
  */
 export const arrangedCounts = (model: Pick<HomeModel, "raised">, arranged: Pick<ArrangedHome, "byGroup">): HomeCounts => homeCounts({ groups: arranged.byGroup, raised: model.raised });
+/**
+ * The one Needs-you number for a model under Display's arrangement: what `useHomeCounts(...).needs` reads in the app (the
+ * pill, the sidebar badge, Home's strip), for a caller with no hook, such as the worker answering `daily_message`
+ * (#884). The Active window thins only rows that ask nothing, so it never moves this number.
+ */
+export const needsNow = (model: HomeModel, view: HomeView, workspaces: Parameters<typeof arrangeHome>[2]): number => arrangedCounts(model, arrangeHome(model, view, workspaces)).needs;
