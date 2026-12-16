@@ -1,7 +1,7 @@
 import { Children, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { usePrRpc } from "./prs-fleet";
 import { Image, Platform, View, type LayoutChangeEvent, type TextInput } from "react-native";
-import { useRpc } from "@getpaseo/plugin/client";
+import { useRoutedRpc as useRpc } from "./fleet";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useText } from "./i18n";

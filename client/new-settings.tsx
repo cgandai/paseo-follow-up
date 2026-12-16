@@ -6,7 +6,7 @@ import { PagedRows } from "./paged-list";
 import { NEW_ROW } from "../shared/new-name";
 import { useNewRowSetting } from "./new-entry";
 import { View } from "react-native";
-import { useRpc } from "@getpaseo/plugin/client";
+import { useRoutedRpc as useRpc } from "./fleet";
 import { Icon, SettingsAction, SettingsCard, SettingsRow, SettingsSection, SettingsSelect, SettingsSwitch, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Text } from "./text";
