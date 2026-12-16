@@ -889,10 +889,13 @@ export function nextNeeds(model: HomeModel, after: string | null): Workstream | 
 
 /**
  * The workspace's waiting Needs-you item (its first, in Home's order), for the Pull requests pane's line beside Open
- * workspace: Home's own word and line, so the ask reads the same in both places. Null when it waits on nothing.
+ * workspace: Home's own word and line, so the ask reads the same in both places; the item about the pane's own PR
+ * (`prKey`) when the workspace has one. Null when it waits on nothing.
  */
-export function waitingFor(model: Pick<HomeModel, "groups">, workspaceId: string): { key: string; word: string | null; line: string } | null {
-  const s = model.groups.find(g => g.id === "needs")?.items.find(x => x.workspaceId === workspaceId);
+export function waitingFor(model: Pick<HomeModel, "groups">, workspaceId: string, prKey?: string): { key: string; word: string | null; line: string } | null {
+  const mine = model.groups.find(g => g.id === "needs")?.items.filter(x => x.workspaceId === workspaceId) ?? [];
+  // This PR's own ask first (pr-page-offers-what-the-panels-offer): the pane of #9 never leads with #7's.
+  const s = (prKey ? mine.find(x => !!x.pr?.url && prLinkOf(x.pr.url)?.key === prKey) : undefined) ?? mine[0];
   return s ? { key: s.key, word: s.word, line: s.line } : null;
 }
 
