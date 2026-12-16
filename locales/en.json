@@ -4,6 +4,7 @@
       "followUp": "Follow-up",
       "followUpSettings": "Follow-up settings",
       "followUpSidePanel": "Follow-up side panel",
+      "assistantPanel": "Today",
       "followUpOpenForThisWorkspace": "Follow-up: open for this workspace",
       "followUpOpenInTheSidePanel": "Follow-up: open in the side panel",
       "followUpOpenTheSpec": "Follow-up: open the spec",
@@ -355,7 +356,18 @@
       "orphaned": "Your dictation finished after its box closed. It's saved in Settings → Dictation."
     }
   },
-  "cards": {},
+  "cards": {
+    "prs": {
+      "openAll": "Open all in Pull requests",
+      "count": "{{count}} pull requests",
+      "countOne": "1 pull request",
+      "reading": "Reading the pull requests",
+      "requesting": "Requesting…",
+      "openOne": "Open {{ref}} {{title}} in Pull requests, {{word}}",
+      "changed": ", changed since shown",
+      "undo": "Undo"
+    }
+  },
   "common": {
     "retry": "Retry"
   },

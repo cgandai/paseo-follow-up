@@ -13,6 +13,10 @@
       "text": "Follow-up side panel",
       "context": "Title of the Follow-up panel docked beside a workspace's chat."
     },
+    "app.index.assistantPanel": {
+      "text": "Today",
+      "context": "Title of the panel beside the Assistant's chat: today's message and what's moving."
+    },
     "app.index.followUpOpenForThisWorkspace": {
       "text": "Follow-up: open for this workspace",
       "context": "Command Center action that opens this workspace's Follow-up tab."
@@ -1176,6 +1180,38 @@
     "app.dictation.orphaned": {
       "text": "Your dictation finished after its box closed. It's saved in Settings → Dictation.",
       "context": "Toast when dictated words arrive after the box they were for closed."
+    },
+    "cards.prs.openAll": {
+      "text": "Open all in Pull requests",
+      "context": "A card of pull requests in an agent's chat (an Assistant answer): the link that opens the Pull requests page."
+    },
+    "cards.prs.count": {
+      "text": "{{count}} pull requests",
+      "context": "A card of pull requests in an agent's chat: the line under the card's title. {{count}} is how many PRs it lists (2 or more)."
+    },
+    "cards.prs.countOne": {
+      "text": "1 pull request",
+      "context": "A card of pull requests in an agent's chat: the line under the card's title when it lists one PR."
+    },
+    "cards.prs.reading": {
+      "text": "Reading the pull requests",
+      "context": "A card of pull requests in an agent's chat: the spoken name of the small spinner beside the count until the Pull requests page's first read arrives."
+    },
+    "cards.prs.requesting": {
+      "text": "Requesting…",
+      "context": "A card of pull requests in an agent's chat: a row's button while its Add reviewers request is on its way."
+    },
+    "cards.prs.openOne": {
+      "text": "Open {{ref}} {{title}} in Pull requests, {{word}}",
+      "context": "A card of pull requests in an agent's chat: the accessible name of a row's title, which opens that one PR on the Pull requests page. {{ref}} is its number (#2241), {{title}} its title, {{word}} what the row says about it now (Merged, Asked Ana, Ben)."
+    },
+    "cards.prs.changed": {
+      "text": ", changed since shown",
+      "context": "A card of pull requests in an agent's chat: added to a row's accessible name when the PR changed since the agent showed the card (the row's thin edge says the same)."
+    },
+    "cards.prs.undo": {
+      "text": "Undo",
+      "context": "A card of pull requests in an agent's chat: the toast's button that takes back the reviewers just requested."
     },
     "common.retry": {
       "text": "Retry",
