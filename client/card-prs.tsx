@@ -10,6 +10,7 @@ import { SmallButton } from "./pr-detail";
 import { PRS_KEY } from "./prs-entry";
 import { useText } from "./i18n";
 import { ToastHost } from "./toasts";
+import { Spinner } from "./motion";
 import { dismissToast, pushToast, updateToast } from "./toast-store";
 import { prBatchRpc, prInboxRpc } from "../shared/contracts";
 import { buildInbox, inboxInputOf, type Outcome, type PrInboxView } from "../shared/pr-inbox";
@@ -135,7 +136,11 @@ export function PrsCard({ title, blocks, theme, compact, deps, card }: { title: 
       <View style={{ width: compact ? 32 : 28, height: compact ? 32 : 28, borderRadius: 7, backgroundColor: c.surface2, alignItems: "center", justifyContent: "center" }}><Icon name="GitPullRequest" size={15} color={c.foregroundMuted} /></View>
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text numberOfLines={1} style={{ color: c.foreground, fontSize: compact ? 14 : 13, lineHeight: compact ? 20 : 18, fontWeight: "600" }}>{title}</Text>
-        <Text style={label(12)}>{`${count === 1 ? tr("cards.prs.countOne") : tr("cards.prs.count", { count })}${views.some(x => x.reading) ? ` · ${tr("cards.prs.reading")}` : ""}`}</Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <Text style={label(12)}>{count === 1 ? tr("cards.prs.countOne") : tr("cards.prs.count", { count })}</Text>
+          {/* Until the page's first read: the shared spinner, never static text (invariant 819). */}
+          {views.some(x => x.reading) && <Spinner color={c.foregroundMuted} size={12} label={tr("cards.prs.reading")} />}
+        </View>
       </View>
       {!compact && <SmallButton theme={theme} compact={false} icon="ArrowUpRight" title={tr("cards.prs.openAll")} height={32} onPress={openAll} />}
     </View>

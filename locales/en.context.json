@@ -1162,8 +1162,8 @@
       "context": "A card of pull requests in an agent's chat: the line under the card's title when it lists one PR."
     },
     "cards.prs.reading": {
-      "text": "Reading…",
-      "context": "A card of pull requests in an agent's chat: shown beside the count until the Pull requests page's first read arrives."
+      "text": "Reading the pull requests",
+      "context": "A card of pull requests in an agent's chat: the spoken name of the small spinner beside the count until the Pull requests page's first read arrives."
     },
     "cards.prs.requesting": {
       "text": "Requesting…",

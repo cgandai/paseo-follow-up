@@ -351,7 +351,7 @@
       "openAll": "Open all in Pull requests",
       "count": "{{count}} pull requests",
       "countOne": "1 pull request",
-      "reading": "Reading…",
+      "reading": "Reading the pull requests",
       "requesting": "Requesting…",
       "openOne": "Open {{ref}} {{title}} in Pull requests, {{word}}",
       "changed": ", changed since shown",
