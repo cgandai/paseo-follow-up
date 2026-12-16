@@ -8,7 +8,7 @@ import ts from "typescript-5";
 // renamed or dropped export breaks a script with nothing failing until someone runs it. 2026-12-16:
 // scripts/measure-tokens.mjs imported `codexLog` from scripts/agent-check-harness.mjs, which had stopped exporting it
 // (ac8430c7), and the script failed at load. This test resolves every named import between the scripts statically
-// (loading them would start daemons).
+// (loading them would start daemons). Invariant 942 (script-imports-resolve).
 
 const SCRIPTS = resolve("scripts");
 
