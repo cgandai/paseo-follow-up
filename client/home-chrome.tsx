@@ -200,7 +200,7 @@ export function QueryField({ theme, value, onChange, placeholder, icon, dense, i
       : !!value && <Pressable accessibilityRole="button" accessibilityLabel={`Clear ${fullPlaceholder(placeholder).toLowerCase()}`} hitSlop={dense ? 14 : 8} onPress={() => { onChange(""); inputRef.current?.focus(); }}>
       <Icon name="X" size={dense ? 16 : 13} color={c.foregroundMuted} />
     </Pressable>}
-    {/* field-controls-hold-still (invariant NNN): focus hides the chip but keeps its room, so the mic and Add image
+    {/* field-controls-hold-still (invariant 902): focus hides the chip but keeps its room, so the mic and Add image
         before it never move; a blur at the start of a press on them (pointerdown) used to slide them out from under it. */}
     {slashHint && typeof slashHint !== "string" && !value && !dense && Platform.OS === "web" && <View accessibilityElementsHidden importantForAccessibility="no" style={focused ? { opacity: 0 } : undefined}
       ref={node => { (node as unknown as { setAttribute?: (key: string, value: string) => void } | null)?.setAttribute?.("title", slashTitle ?? ""); }}>{slashHint}</View>}

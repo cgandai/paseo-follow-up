@@ -1,4 +1,4 @@
-// Invariant NNN, field-controls-hold-still (client/home-chrome.tsx QueryField). 2026-12-16, the render checker: at a
+// Invariant 902, field-controls-hold-still (client/home-chrome.tsx QueryField). 2026-12-16, the render checker: at a
 // desktop width, pressing the Home ask's mic started nothing. The press blurred the field, the blur brought back the
 // shortcut chip after the mic, and the mic slid ~75 px left before the mouse came up, so the click landed on the row.
 // What focus hides in a field keeps its room, so nothing in the field moves while a press on it is under way.
