@@ -17,13 +17,6 @@ import { englishText } from "../shared/i18n";
 
 const root = new URL("../", import.meta.url);
 
-/**
- * The Pull requests page's own loading states landed in #807 (invariant 483), so the guard covers it. Two PR-area files
- * #807 left as they were still show a bare ActivityIndicator or a "…" line (PR statistics' settings, the reviewers
- * editor): exempt by name until they are converted, then drop this list.
- */
-const PR_PAGE = /^client\/(pr-stats-settings|reviewers)\.tsx$/;
-
 /** A loading word with a trailing ellipsis: "Loading…", "Reading the queue...", "Paseo is still checking…". */
 export const LOADING_TEXT = /\b(loading|reading|checking|searching|fetching|counting|looking|syncing)\b[^]*?(…|\.\.\.)\s*$/i;
 /** An in-flight word a button swaps its title for: "Sending…", "Starting recovery…". */
@@ -42,7 +35,7 @@ const enText = (key: string): string | undefined => {
 function clientFiles(): string[] {
   const walk = (dir: string): string[] => readdirSync(new URL(dir, root), { withFileTypes: true }).flatMap(e =>
     e.isDirectory() ? walk(`${dir}${e.name}/`) : /\.tsx?$/.test(e.name) && !/\.d\.ts$/.test(e.name) ? [`${dir}${e.name}`] : []);
-  return walk("client/").filter(f => !PR_PAGE.test(f)).sort();
+  return walk("client/").sort();
 }
 
 /** The JSX attribute (and its element's tag) a node feeds, looking up through ternaries, `??`, `||`, parentheses. */
@@ -60,7 +53,7 @@ function owner(node: ts.Node): { attr?: string; tag?: string; prop?: string } {
 const readerOnly = (o: ReturnType<typeof owner>) => !!o.attr && (READER_PROPS.test(o.attr) || o.attr === "label" && !!o.tag && LOADING_SET.test(o.tag));
 
 /** Every way a client file renders a wait as static text, as "file:line what". */
-export function staticLoading(file: string, code: string): string[] {
+export function staticLoading(file: string, code: string, english: (key: string) => string | undefined = enText): string[] {
   const src = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true, file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
   const hits: string[] = [];
   const at = (n: ts.Node, what: string) => hits.push(`${file}:${src.getLineAndCharacterOfPosition(n.getStart(src)).line + 1} ${what}`);
@@ -70,7 +63,7 @@ export function staticLoading(file: string, code: string): string[] {
     if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateExpression(n)) {
       const text = ts.isTemplateExpression(n) ? `${n.head.text}${n.templateSpans.map(s => `{}${s.literal.text}`).join("")}` : n.text;
       const call = ts.isCallExpression(n.parent) && n.parent.expression.getText() === "tr" && n.parent.arguments[0] === n;
-      const shown = call ? enText(text) ?? "" : text;
+      const shown = call ? english(text) ?? "" : text;
       const o = owner(call ? n.parent : n);
       const inJsx = !!o.attr || jsxChild(n);
       if (LOADING_TEXT.test(shown) && !readerOnly(o) && (inJsx || call || o.prop)) at(n, `static loading text ${JSON.stringify(shown)}`);
@@ -103,19 +96,33 @@ test("loading-is-never-static-text: no client loading state renders plain text i
 });
 
 test("loading-is-never-static-text: the guard catches each way a wait shows as text", () => {
-  const found = (code: string) => staticLoading("client/x.tsx", code).map(h => h.replace(/^client\/x\.tsx:\d+ /, ""));
+  // A stand-in key, so the self-test never depends on a real key keeping its "…" (none does: see the test below).
+  const fake = (key: string) => key === "x.counting" ? "Counting PRs changed in the last 90 days…" : enText(key);
+  const found = (code: string) => staticLoading("client/x.tsx", code, fake).map(h => h.replace(/^client\/x\.tsx:\d+ /, ""));
   assert.equal(found(`const a = <Text>Loading…</Text>;`).length, 1, "JSX text");
   assert.equal(found(`const a = <View>{busy && <Text style={t.meta}>{"Checking your MCP servers…"}</Text>}</View>;`).length, 1, "a string child");
   assert.equal(found(`const a = <Text>{q.isPending ? "Reading the queue..." : rows}</Text>;`).length, 1, "a ternary child, three dots");
   assert.equal(found(`const line = { text: "Searching…" };`).length, 1, "a text property a view renders");
-  assert.equal(found(`const a = <Text>{tr("settings.stats.countingPRsChangedInTheLast90")}</Text>;`).length, 1, "a text key whose English is one");
+  assert.equal(found(`const a = <Text>{tr("x.counting")}</Text>;`).length, 1, "a text key whose English is one");
   assert.match(found(`const a = <Button title={busy ? "Sending…" : "Send"} />;`).join(), /title swapped/);
   assert.match(found(`const p = { title: busy ? "Starting recovery…" : "Run recovery" };`).join(), /title swapped/);
   assert.match(found(`import { ActivityIndicator } from "react-native";`).join(), /bare ActivityIndicator/);
   // What a screen reader hears may name the wait; the shapes stand in on screen.
   assert.deepEqual(found(`const a = <Spinner label="Loading…" />;`), []);
   assert.deepEqual(found(`const a = <View accessibilityLabel="Loading workspaces…" />;`), []);
-  assert.deepEqual(found(`const a = <SkeletonText lines={1} lineHeight={17} color={x} label={tr("settings.stats.countingPRsChangedInTheLast90")} />;`), []);
+  assert.deepEqual(found(`const a = <SkeletonText lines={1} lineHeight={17} color={x} label={tr("x.counting")} />;`), []);
   assert.deepEqual(found(`const a = <Button title="Check again" loading={busy} />;`), []);
   assert.deepEqual(found(`const a = <Text>Read 09:02</Text>;`), []);
+});
+
+test("loading-is-never-static-text: no text key's English is a loading line", () => {
+  // A key is text on screen somewhere; a loading set's label names the wait without the "…" (Tom, 2026-12-15: "no
+  // static text" anywhere, so the guard exempts no file and no key).
+  const lines: string[] = [];
+  const walk = (o: unknown, at: string): void => {
+    if (typeof o === "string") { if (LOADING_TEXT.test(o)) lines.push(`${at}: ${JSON.stringify(o)}`); return; }
+    if (o && typeof o === "object") for (const [k, v] of Object.entries(o)) walk(v, at ? `${at}.${k}` : k);
+  };
+  walk(englishText(), "");
+  assert.deepEqual(lines, [], "Name the wait without the trailing ellipsis and draw the loading set (client/motion.tsx).");
 });

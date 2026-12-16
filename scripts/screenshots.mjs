@@ -55,7 +55,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["overview-v4", "question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "not-needed", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "gitlab", "restart", "view-r", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "approvals", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "sidebar-overlap", "read-pill", "chip-clip", "pointer-ask", "split-scroll", "subagents-idle", "prs", "prs-keys", "prs-gitlab", "day-message", "overseer-panel", "overseer-panel-rows", "overseer-setup", "usage-stats", "prs-menu", "prs-markdown", "prs-images", "comment-images", "prs-undo", "prs-reviewers", "prs-sections", "header-button", "prs-facts", "prs-instant", "pr-sheet-detail", "important", "sidebar-locate", "group-alike", "sidebar-rows", "sidebar-rows-empty", "show-wide", "prs-send-fix", "prs-review", "pr-stats-header", "prs-links", "sidebar-mark", "prs-design", "prs-files-tree", "prs-limit", "prs-pane-list", "prs-polish", "pane-width", "restack-waiting", "pr-hover", "report-local", "brief-design", "activity", "tool-policy", "rerun-checks", "prs-stack-merged", "prs-dark", "quota-wait", "prs-load", "prs-drafts", "dictation-boxes", "loading"];
+const REVIEW_SHOTS = ["overview-v4", "question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "not-needed", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "gitlab", "restart", "view-r", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "approvals", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "sidebar-overlap", "read-pill", "chip-clip", "pointer-ask", "split-scroll", "subagents-idle", "prs", "prs-keys", "prs-gitlab", "day-message", "overseer-panel", "overseer-panel-rows", "overseer-setup", "usage-stats", "prs-menu", "prs-markdown", "prs-images", "comment-images", "prs-undo", "prs-reviewers", "prs-sections", "header-button", "prs-facts", "prs-instant", "pr-sheet-detail", "important", "sidebar-locate", "group-alike", "sidebar-rows", "sidebar-rows-empty", "show-wide", "prs-send-fix", "prs-review", "pr-stats-header", "prs-links", "sidebar-mark", "prs-design", "prs-files-tree", "prs-limit", "prs-pane-list", "prs-polish", "pane-width", "restack-waiting", "pr-hover", "report-local", "brief-design", "activity", "tool-policy", "rerun-checks", "prs-stack-merged", "prs-dark", "quota-wait", "prs-load", "prs-drafts", "dictation-boxes", "loading", "loading-pr"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -5335,6 +5335,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("usage-stats")) await usageStatsShots({ shoot, home, call, seeded });
   if (only.includes("activity")) await activityShots({ shoot, home, call, seeded, cli, out });
   if (only.includes("loading")) await loadingShots({ shoot, out });
+  if (only.includes("loading-pr")) await loadingPrShots({ shoot });
   if (only.includes("archive")) await archiveShots({ shoot, call });
   if (only.includes("copy-workspace")) await copyWorkspaceShots({ shoot, call, seeded });
   if (only.includes("first-frame")) await firstFrameShots({ shoot, billing, out });
@@ -5905,7 +5906,7 @@ async function restartShots({ shoot, cli, out, billing }) {
     const before = await page.evaluate(`(${SURFACES})()`);
     // A client writes its last-known record when it stops (client/last-known.ts). Cleared here, a record after the
     // trigger means the client stopped. Only where no restart is expected: a restart would then have nothing to draw.
-    if (!expectRestart) await page.evaluate(prefix => { for (const k of Object.keys(sessionStorage)) if (k.startsWith(prefix)) sessionStorage.removeItem(k); }, LAST_KNOWN_PREFIX);
+    if (!expectRestart) await page.evaluate(prefix => { for (const k of Object.keys(localStorage)) if (k.startsWith(prefix)) localStorage.removeItem(k); }, LAST_KNOWN_PREFIX);
     // The surfaces' nodes before: a restart draws new ones (a run where nothing restarted proves nothing).
     await page.evaluate(() => { for (const e of document.querySelectorAll('[aria-label^="Follow-up"], [data-testid="follow-up-home-split"]')) e.__beforeRestart = true; });
     holding = true;
@@ -5918,7 +5919,7 @@ async function restartShots({ shoot, cli, out, billing }) {
     await page.waitForTimeout(WATCH_MS);
     const frames = await page.evaluate(() => { window.__restartStop = true; return window.__restartFrames; });
     const restarted = await page.evaluate(() => [...document.querySelectorAll('[aria-label^="Follow-up"], [data-testid="follow-up-home-split"]')].some(e => !e.__beforeRestart));
-    const stopped = expectRestart ? null : await page.evaluate(prefix => Object.keys(sessionStorage).some(k => k.startsWith(prefix)), LAST_KNOWN_PREFIX);
+    const stopped = expectRestart ? null : await page.evaluate(prefix => Object.keys(localStorage).some(k => k.startsWith(prefix)), LAST_KNOWN_PREFIX);
     // Paseo's own part of a popstate restart (its root remounts, the bundle is evaluated again) draws no Follow-up at
     // all; from the frame the new client draws anything, every surface must be there within MAX_MISSING frames.
     const keys = Object.keys(before).filter(k => before[k]);
@@ -6530,6 +6531,40 @@ async function usageStatsShots({ shoot: shootAny, home, call, seeded }) {
  * Settings (General, Following, Pull requests, Agents, Sources) and Activity at 1440 and 390, light and dark; plus a
  * frame strip of Activity's skeleton breathing (motion on), in loading-strip/. Run it on main too for the before shots.
  */
+/**
+ * loading-pr (invariant 819): the two Pull requests settings that drew a bare spinner or a "…" line, held loading by
+ * withholding their reads past AfterDelay: the Settings → Pull requests category's PR statistics card,
+ * its reviewer lists and the Turn on sheet while it counts the repository's PRs. 1440 and 390, light and dark. Run it on
+ * the base commit too for the before shots.
+ */
+async function loadingPrShots({ shoot }) {
+  const holding = re => ws => {
+    const server = ws.connectToServer();
+    ws.onMessage(m => { const t = typeof m === "string" ? m : m.toString("utf8"); if (t.includes("plugin.rpc.invoke") && re.test(t)) return; server.send(m); });
+    server.onMessage(m => ws.send(m));
+  };
+  const opts = re => ({ init: ACT_TRUST, ws: holding(re) });
+  const HELD_MS = 1500;
+  const top = async (page, words) => { const el = page.getByText(words, { exact: true }).filter({ visible: true }).first(); await el.waitFor({ timeout: 30_000 }); await el.evaluate(e => e.scrollIntoView({ block: "start" })); };
+  for (const theme of ["light", "dark"]) for (const [size, vp] of [["desktop", { width: DESKTOP.width, height: 900 }], ["phone", PHONE]]) {
+    await shoot(`loading-pr-stats-${size}-${theme}`, vp, theme, async page => {
+      await page.setViewportSize(vp); await openSettingsAt(page, "reviewers", vp); await top(page, "PR statistics"); await page.waitForTimeout(HELD_MS);
+    }, opts(/follow\.pr-stats-settings"/));
+    await shoot(`loading-pr-reviewers-${size}-${theme}`, vp, theme, async page => {
+      await page.setViewportSize(vp); await openSettingsAt(page, "reviewers", vp); await top(page, "Reviewer lists"); await page.waitForTimeout(HELD_MS);
+    }, opts(/follow\.reviewer-settings"/));
+    await shoot(`loading-pr-counting-${size}-${theme}`, vp, theme, async page => {
+      await page.setViewportSize(vp); await openSettingsAt(page, "reviewers", vp); await top(page, "PR statistics");
+      await page.getByText("example/docs", { exact: true }).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
+      await page.getByLabel("Another repository, owner/repo").filter({ visible: true }).first().fill("example/mobile");
+      // The reviewer lists above have their own Add; PR statistics' is the page's last.
+      await page.getByRole("button", { name: /^Add/ }).filter({ visible: true }).last().click();
+      await page.getByText("Turn on PR stats for example/mobile?").filter({ visible: true }).first().waitFor();
+      await page.waitForTimeout(HELD_MS);
+    }, opts(/follow\.pr-stats-settings"[^]*"estimate":true/));
+  }
+}
+
 async function loadingShots({ shoot, out }) {
   const holding = re => ws => {
     const server = ws.connectToServer();
@@ -13917,6 +13952,18 @@ async function morningBriefShots({ shoot, call, home }) {
   await seedRead(A1, "Week of Mar 2", 18);
   await setSources({ compass: true, linear: true, mail: true, upstreams: { calendar: { connected: false, authenticated: false, oauth: {} } } });
   await states("sources-failing", async page => { await sourcesReady(page); await page.getByText("mcpproxy couldn't run the chat search.").first().waitFor(); await inputs(page); }, { top: true });
+  // The MCP endpoint fold, open, with an endpoint that doesn't answer: its plain-words error over the fields (the
+  // usual host still serves the rows). The key file is a throwaway 0600 file holding an invented key.
+  const endpointKey = join(home, "endpoint-key");
+  await fs.writeFile(endpointKey, "acme-shots-key\n", { mode: 0o600 });
+  await call("follow.set-brief-sources", { endpoint: { url: "http://127.0.0.1:9/mcp", keyFile: endpointKey, header: "X-API-Key" } });
+  await states("sources-endpoint", async page => {
+    await sourcesReady(page);
+    await page.getByText(/Couldn.t read through the MCP endpoint/).first().waitFor({ timeout: 30_000 });
+    await page.getByText("MCP endpoint", { exact: true }).first().click();
+    await page.getByText("Key header", { exact: true }).first().evaluate(e => e.scrollIntoView({ block: "center" }));
+  }, { top: true });
+  await call("follow.set-brief-sources", { endpoint: null });
   // A source in error links to its history on Follow-up activity (History →).
   for (const [theme, vp] of [["light", DESKTOP], ["dark", PHONE]]) {
     const key = `act-link-source-history-${vp.width < 768 ? "phone" : "desktop"}-${theme}`;
@@ -19671,8 +19718,8 @@ try {
   }
   await fs.writeFile(join(root, "clock.cjs"), CLOCK_PRELOAD);
   await writePrImages(join(root, "pr-images"));
-  await fs.writeFile(join(home, "gh-fixture.json"), JSON.stringify({ ...pulls(), ...(only.includes("pr-scale") ? prScalePulls() : {}), ...(only.includes("pr-stats-settings") ? { _statsSearch: 1840 } : {}), ...(only.includes("prs-undo") || only.includes("prs-load") ? prsUndoPulls() : {}), ...(only.includes("prs-send-fix") ? prsSendFixPulls() : {}), ...(only.includes("rerun-checks") ? rerunChecksPulls() : {}), ...((only.includes("pr-hover") || only.includes("prs-load")) ? prHoverPulls() : {}) }));
-  if (only.includes("pr-stats-settings")) await seedPrStatsSettings(join(home, "plugin-data", "follow-up"));
+  await fs.writeFile(join(home, "gh-fixture.json"), JSON.stringify({ ...pulls(), ...(only.includes("pr-scale") ? prScalePulls() : {}), ...(only.includes("pr-stats-settings") || only.includes("loading-pr") ? { _statsSearch: 1840 } : {}), ...(only.includes("prs-undo") || only.includes("prs-load") ? prsUndoPulls() : {}), ...(only.includes("prs-send-fix") ? prsSendFixPulls() : {}), ...(only.includes("rerun-checks") ? rerunChecksPulls() : {}), ...(only.includes("pr-hover") || only.includes("prs-load") ? prHoverPulls() : {}) }));
+  if (only.includes("pr-stats-settings") || only.includes("loading-pr")) await seedPrStatsSettings(join(home, "plugin-data", "follow-up"));
   if (only.includes("pr-stats") || only.includes("pr-stats-header") || only.includes("prs") || only.includes("prs-keys") || only.includes("prs-menu") || only.includes("prs-sections") || only.includes("prs-undo") || only.includes("prs-send-fix") || only.includes("prs-markdown") || only.includes("prs-images") || only.includes("comment-images") || only.includes("prs-links") || only.includes("prs-design") || only.includes("prs-pane-list") || only.includes("prs-polish") || only.includes("prs-dark") || only.includes("prs-facts") || only.includes("prs-review") || only.includes("prs-drafts") || only.includes("prs-load")) await seedPrStats(join(home, "plugin-data", "follow-up"));
   if (!variant || variant.gh) { await fs.writeFile(join(bin, "gh"), fakeGh(join(home, "gh-fixture.json"))); await fs.chmod(join(bin, "gh"), 0o700); }
   // Stand-ins Paseo finds on PATH (it only checks the binary resolves): never the host's real CLI, and they never run a model.
@@ -19720,7 +19767,7 @@ try {
   // It starts ten minutes before BASE, so the clock only ever moves forward.
   await fs.writeFile(clockFile, JSON.stringify({ fake: at(-10), real: Date.now(), rate: 1 }));
   // sending only: a fake cgroup at 10% of memory.high from the start (the governor finds its cgroup once), raised later.
-  if (only.includes("sending") || only.includes("pr-stats-settings") || only.includes("activity")) { process.env.FOLLOW_SHOTS_CGROUP = join(root, "cgroup.json"); await fs.writeFile(process.env.FOLLOW_SHOTS_CGROUP, JSON.stringify({ high: 1000, current: 100 })); }
+  if (only.includes("sending") || only.includes("pr-stats-settings") || only.includes("loading-pr") || only.includes("activity")) { process.env.FOLLOW_SHOTS_CGROUP = join(root, "cgroup.json"); await fs.writeFile(process.env.FOLLOW_SHOTS_CGROUP, JSON.stringify({ high: 1000, current: 100 })); }
   // view-r: the same file, off (no meter, nothing held) until the ov-held-* shots put the host's CPU under load.
   if (only.includes("view-r") && !process.env.FOLLOW_SHOTS_CGROUP) { process.env.FOLLOW_SHOTS_CGROUP = join(root, "cgroup.json"); await fs.writeFile(process.env.FOLLOW_SHOTS_CGROUP, JSON.stringify({ high: 1000, current: 220, on: false })); }
 
