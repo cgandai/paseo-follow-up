@@ -49,6 +49,8 @@ import { SCALE } from "../shared/scale";
 import { boundDone, newestFirst, pageInput } from "../shared/paged";
 import { boundReply } from "./bounded-reply";
 import { dispatchInputSchema } from "../shared/dispatch";
+import { hostsForDryRun, resolveDispatchHost } from "../shared/dispatch-host";
+import type { FleetRecord, OutboxItem } from "../shared/assistant-host";
 import type { DispatchInput, DispatchPlan } from "./dispatch";
 import { prKeySchema, fullRefOf } from "../shared/forge";
 import { rerunBlock } from "../shared/rerun-checks";
@@ -56,7 +58,7 @@ import type { RerunTarget } from "./pr-actions";
 import { buildInbox, type PrInboxView } from "../shared/pr-inbox";
 import { sendWords } from "../shared/pr-menu";
 
-type DispatchToolInput = Partial<Omit<DispatchInput, "images">> & { images?: string[]; dry_run?: boolean; planId?: string; confirm?: boolean };
+type DispatchToolInput = Partial<Omit<DispatchInput, "images">> & { images?: string[]; dry_run?: boolean; planId?: string; confirm?: boolean; host?: string };
 type DispatchPreview = DispatchPlan;
 
 /**
@@ -80,7 +82,7 @@ export function rowPrs(state: State, r: InboxRow, now: number): PrLink[] {
   return [...out.values()];
 }
 
-export const AGENT_TOOLS = ["make_main_agent", "list_prs", "add_reviewers", "merge", "enable_merge_when_ready", "disable_merge_when_ready", "send_repairs", "set_auto_send", "clear_hold", "retry_batch", "add_repair", "rerun_checks", "assistant_host", "track", "inbox_list", "read", "sign_off", "snooze", "snooze_workspace", "set_finish_flags", "set_priorities", "workspace_about", "agent_settings", "brief_settings", "set_brief_settings", "brief_plan", "set_brief_plan", "brief_chat_search", "brief_sources", "set_brief_sources", "compass", "compass_find", "set_compass", "read_compass", "compass_note", "why_suggested", "follow_settings", "set_follow_settings", "set_report_destination", "project_settings", "set_project_tracking", "pr_workflow", "set_pr_workflow", "pr_inbox", "pr_detail", "pr_patch", "pr_batch", "pr_reply", "pr_resolve", "pr_review", "set_pr_sections", "pr_stats", "pr_stats_settings", "set_pr_stats", "reviewer_settings", "reviewer_suggestions", "save_reviewers", "set_agent_setting", "set_wait_for_jobs", "set_outside_runs", "features", "set_feature", "onboarding_status", "onboarding_checks", "set_onboarding", "priorities", "rank_status", "rerank_priorities", "usage", "overseer_status", "overseer_start", "overseer_restart", "overseer_ask", "inbox_brief", "brief_action", "queue_list", "queue_action", "inbox_act", "answer_question", "dismiss_question", "dismiss_item", "run_recovery", "refresh", "set_workspace_spec", "set_task_trigger", "waive_task", "pr_controls", "browser_status", "send_to_paseo_status", "set_up_send_to_paseo", "alert_action", "trust_bypass_status", "release_notes", "link_items", "set_linked_items", "updates_status", "check_updates", "set_updates", "install_update", "display_settings", "set_display", "use_sidebar_view", "question_settings", "set_question_mode", "retry_move", "report_issue", "report_send", "ai_rename", "pin_workspace", "catch_up_deck", "daily_brief", "daily_message", "regenerate_day", "sources_scan", "source_test", "source_connect", "source_sign_in", "context_requests", "ask_context", "question_action", "dispatch", "linear_queue", "sweep_queue", "dispatch_sources", "dispatch_records", "dispatch_undo", "dispatch_actions", "set_dispatch_actions", "dispatch_settings", "set_dispatch_settings", "workspace_cards", "card_action", "usage_stats", "activity", "retry_job", "pr_send_to_agent", "mark_important"] as const;
+export const AGENT_TOOLS = ["make_main_agent", "list_prs", "add_reviewers", "merge", "enable_merge_when_ready", "disable_merge_when_ready", "send_repairs", "set_auto_send", "clear_hold", "retry_batch", "add_repair", "rerun_checks", "assistant_host", "settings_hosts", "use_host_settings", "track", "inbox_list", "read", "sign_off", "snooze", "snooze_workspace", "set_finish_flags", "set_priorities", "workspace_about", "agent_settings", "brief_settings", "set_brief_settings", "brief_plan", "set_brief_plan", "brief_chat_search", "brief_sources", "set_brief_sources", "compass", "compass_find", "set_compass", "read_compass", "compass_note", "why_suggested", "follow_settings", "set_follow_settings", "set_report_destination", "project_settings", "set_project_tracking", "pr_workflow", "set_pr_workflow", "pr_inbox", "pr_detail", "pr_patch", "pr_batch", "pr_reply", "pr_resolve", "pr_review", "set_pr_sections", "pr_stats", "pr_stats_settings", "set_pr_stats", "reviewer_settings", "reviewer_suggestions", "save_reviewers", "set_agent_setting", "set_wait_for_jobs", "set_outside_runs", "features", "set_feature", "onboarding_status", "onboarding_checks", "set_onboarding", "priorities", "rank_status", "rerank_priorities", "usage", "overseer_status", "overseer_start", "overseer_restart", "overseer_ask", "inbox_brief", "brief_action", "queue_list", "queue_action", "inbox_act", "answer_question", "dismiss_question", "dismiss_item", "run_recovery", "refresh", "set_workspace_spec", "set_task_trigger", "waive_task", "pr_controls", "browser_status", "send_to_paseo_status", "set_up_send_to_paseo", "alert_action", "trust_bypass_status", "release_notes", "link_items", "set_linked_items", "updates_status", "check_updates", "set_updates", "install_update", "display_settings", "set_display", "use_sidebar_view", "question_settings", "set_question_mode", "retry_move", "report_issue", "report_send", "ai_rename", "pin_workspace", "catch_up_deck", "daily_brief", "daily_message", "regenerate_day", "sources_scan", "source_test", "source_connect", "source_sign_in", "context_requests", "ask_context", "question_action", "dispatch", "linear_queue", "sweep_queue", "dispatch_sources", "dispatch_records", "dispatch_undo", "dispatch_actions", "set_dispatch_actions", "dispatch_settings", "set_dispatch_settings", "workspace_cards", "card_action", "usage_stats", "activity", "retry_job", "pr_send_to_agent", "mark_important"] as const;
 export type AgentTool = typeof AGENT_TOOLS[number];
 /** Tools that only read. */
 export const READ_ONLY_TOOLS: readonly AgentTool[] = ["list_prs", "inbox_list", "workspace_about", "agent_settings", "display_settings", "question_settings", ...RPC_TOOLS.filter(t => t.kind === "read").map(t => t.name as AgentTool)];
@@ -206,6 +208,11 @@ export async function controlAndSend(store: { mutate<T>(fn: (state: State) => T)
 
 type Result = { state: "submitted" | "failed" | "uncertain"; result: string };
 export type AgentActionDeps = {
+  /**
+   * dispatch-starts-on-the-chosen-host (invariant 505, server/fleet.ts): the hosts the app told this copy about, and the
+   * queue for a dispatch on another host, which the app starts through that host's own copy. Absent: one host.
+   */
+  fleet?: { record(): FleetRecord | null; queueDispatch(host: { hostId: string; label: string }, input: NonNullable<OutboxItem["dispatch"]>, text: string): Promise<{ id: string }> };
   /** The resource governor holds auto-sends machine-wide: queued Sending rows say they go out when it eases. */
   autoSendsHeld?: () => boolean;
   /** The developer's IANA timezone, as their Follow-up client last reported it: snooze's "tonight"/"tomorrow" use it. */
@@ -294,7 +301,7 @@ export const TOOL_INPUT = {
   /** Alias of read for one release (2.7): agents that still call it keep working. */
   sign_off: z.strictObject({ agentIds: agentIds.optional(), ...confirm }),
   snooze: z.strictObject({ agentIds: agentIds.optional(), until: z.string().trim().min(1).max(200).optional(), ...confirm }),
-  dispatch: dispatchInputSchema.partial().extend({ images: imagePaths, dry_run: z.boolean().optional(), ...confirm }),
+  dispatch: dispatchInputSchema.partial().extend({ images: imagePaths, dry_run: z.boolean().optional(), host: z.string().trim().min(1).max(200).optional(), ...confirm }),
   // The Pull requests page's Send to an agent (invariant 371): Dispatch with the PR as the source and the page's words.
   // The dry run needs key; its confirm is confirm=true and planId alone, as its plan's next line says (and as dispatch's).
   pr_send_to_agent: dispatchInputSchema.omit({ source: true }).partial().extend({ key: prKeySchema("Use owner/repo#number keys from pr_inbox.").optional(), images: imagePaths, ...confirm })
@@ -791,14 +798,20 @@ export class AgentActions {
     if (!this.d.rpc) throw new Error("dispatch isn't available in this Follow-up.");
     if (!args.source?.trim()) throw new Error("dispatch: give source (a Linear key or link, a GitHub issue or PR link, another link, or the developer's words for the work).");
     const actor = agentActor(caller, await this.d.agentTitle?.(caller).catch(() => null));
-    const { dry_run: _dry, planId: _p, confirm: _c, images: paths, ...input } = args;
+    const { dry_run: _dry, planId: _p, confirm: _c, images: paths, host, ...input } = args;
+    // dispatch-starts-on-the-chosen-host (invariant 505): `host` names where it starts; another host's is queued for it.
+    const fleet = this.d.fleet?.record() ?? null;
+    const where = resolveDispatchHost(host, fleet, tool);
+    if (where.kind === "refused") throw new Error(where.message);
+    const hosts = hostsForDryRun(fleet);
+    if (where.kind === "other") return this.planRemoteDispatch(caller, tool, where, { ...input, source: args.source }, paths, hosts);
     // The images go with the new agent's first message; checked now, named with their sizes in the plan.
     const images = await readImageFiles(paths).catch((error: unknown) => { throw new Error(`dispatch: ${error instanceof Error ? error.message : String(error)}`); });
     const plan = await this.d.rpc.call("follow.dispatch-preview", input, actor) as DispatchPreview;
     const frozen = { ...input, ...(plan.where.projectId ? { projectId: plan.where.projectId } : {}), ...(images ? { images } : {}), expectHash: plan.hash };
     const planId = plan.blockers.length ? null : this.plan(caller, tool, async () => { const out = await this.d.rpc!.call("follow.dispatch", frozen, actor); await this.note(caller, caller, tool); return out; }, 10 * 60_000);
     return {
-      dryRun: true, planId, blockers: plan.blockers,
+      dryRun: true, planId, blockers: plan.blockers, ...(hosts ? { host: hosts.default, hosts: hosts.hosts } : {}),
       source: { kind: plan.source.kind, key: plan.source.key, title: plan.source.title, read: plan.source.read, state: plan.source.state },
       action: plan.action, actions: plan.actions.map(a => a.id), project: plan.where.projectName, projectId: plan.where.projectId, why: plan.where.reason,
       ...(plan.where.how === "ambiguous" ? { candidates: plan.where.candidates } : {}),
@@ -806,6 +819,29 @@ export class AgentActions {
       ...(images ? { images: imagesPlanLine(images.map(i => ({ name: i.name, bytes: base64Bytes(i.data) }))) } : {}),
       ...(plan.existing ? { existing: plan.existing, note: `${plan.existing.title} already has this. Open it instead unless the developer wants a second workspace.` } : {}),
       next: planId ? `Only when the developer asked for this: call ${tool} with confirm=true and planId=${planId} within 10 minutes. It starts in the background; dispatch_records shows how it went, and dispatch_undo can undo it for 10 minutes.` : "Blocked: resolve the blockers (a projectId, an actionId) and run the dry run again.",
+    };
+  }
+
+  /**
+   * A dispatch on another host (invariant 505). This worker can't reach that host (only the app sees every host), so
+   * the dry run says what goes and that the host's own Dispatch resolves the rest; the confirm queues it, and the app
+   * starts it through that host's copy the next time it is open with both hosts online.
+   */
+  private async planRemoteDispatch(caller: string, tool: "dispatch" | "pr_send_to_agent", target: { hostId: string; label: string }, input: Omit<DispatchToolInput, "images" | "dry_run" | "planId" | "confirm" | "host"> & { source: string }, paths: string[] | undefined, hosts: ReturnType<typeof hostsForDryRun>) {
+    if (paths?.length) throw new Error(`${tool}: pasted images stay on this host. Start it on ${target.label} without images, or from ${target.label}'s own agents. Nothing started.`);
+    if (!this.d.fleet) throw new Error(`${tool}: this Follow-up can't queue for another host.`);
+    const queued = dispatchInputSchema.omit({ images: true }).parse(input);
+    const text = (queued.title ?? queued.source).replace(/\s+/g, " ").trim().slice(0, 200);
+    const planId = this.plan(caller, tool, async () => {
+      const item = await this.d.fleet!.queueDispatch(target, queued, text);
+      await this.note(caller, caller, tool);
+      return { queued: true, id: item.id, host: target.label, note: `Queued for ${target.label}. It starts there the next time the app is open with both hosts online (dispatch_records on ${target.label} shows it then); a queued item older than a day is dropped.` };
+    }, 10 * 60_000);
+    return {
+      dryRun: true, planId, blockers: [], host: target.label, ...(hosts ? { hosts: hosts.hosts } : {}),
+      source: queued.source, action: queued.actionId ?? null, project: queued.projectId ?? null,
+      note: `Starts on ${target.label}, not this host, so this host can't preview it: ${target.label}'s own Dispatch picks the project (projectId may be a project name), base, branch and agent from its own settings.`,
+      next: `Only when the developer asked for this: call ${tool} with confirm=true and planId=${planId} within 10 minutes. It is queued for ${target.label}.`,
     };
   }
 

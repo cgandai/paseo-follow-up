@@ -735,6 +735,31 @@ revision: bare entries, their read stamps and the revision. A client that recall
 `localStorage`) holds it as if it had just read it and subscribes from that revision; the phone's device records arrive
 after the feed has subscribed, so there it only draws the first frame. A list over the keep caps isn't kept, so a large
 host resumes only on reconnects until the list is smaller.
+
+## Paseo's lists at open
+
+The client never lists a Paseo directory whole when the app opens (invariant 881,
+`paseo-lists-come-from-the-host`). Home's agent subscription opens with a one-agent page (`AGENT_FIRST_PAGE`,
+invariant 253) and Paseo's workspace list (`createPaseoWorkspaces`, `client/home-data.ts`) with a one-row page
+(`PASEO_FIRST_PAGE`): a subscription's updates cover every entry its filter matches, on that page or not, and Paseo's SDK
+hands a plugin's `subscribe` listener only the updates of the plugin's own subscription, so the subscription stays.
+Which workspaces exist comes from Paseo's replica-backed client state, read through the public `useWorkspaces` (0.21+;
+`usePluginClientStateSource` is the host's, not exported to plugins). Every Follow-up surface, the Needs-you sidebar view, the
+sidebar item and the header button render `HostWorkspaces`. Its `where` records each snapshot, since the hook returns refs only, and the
+first surface inside the host's state provider hands them to the list (`adopt`), filtered to this client's host.
+Outside that provider Paseo's hook throws: a boundary draws nothing there and another surface hands the state over. The
+last client's rows still draw first (invariant 213; on the phone they arrive a moment later, invariant 873), and a
+kept row the state doesn't name is removed then. That hand-over, or a whole listing, is what `listed()` reports to the
+kept sidebar. The
+snapshot draws a row whole (name, project, branch, labels, pin, background; activity from the last prompt or status
+change). What it lacks is read only when a surface needs it, never at open: one row's archive facts when its row menu
+opens (`details`, one `refresh()`), and every row's PR when search opens (`whole`, one paged listing). So a phone,
+which keeps nothing between opens, lists nothing either. A host without `useWorkspaces` predates client state and
+lists every workspace once at a surface's mount. A first open with nothing kept and no surface on screen lists once
+after `PASEO_LIST_FALLBACK_MS`, so its header buttons register. `tests/paseo-lists.test.ts` holds every
+client listing to the known sites and checks the paths above; `tests/paseo-lists-surface.test.ts` renders the bridge
+inside and outside the provider and on an older host.
+
 ## A client restart
 
 Paseo stops and starts a plugin's client on a plugin reload and, on Paseo 0.19.0 to 0.20.2's web app, on every popstate
@@ -775,6 +800,12 @@ the worker or Paseo (`live.heard()`, `inbox.heard()`, `paseo.listed()`; a kept r
 every online host must answer), or `KEPT_SIDEBAR_MAX_WAIT_MS` passed, then swaps to the live model in one render.
 A kept row opens its workspace on a tap (it carries the key and ids); its row menu, chips and question peeks show
 once the live model draws.
+
+The first frame after Follow-up loads is one long task on a phone: Paseo decodes and compiles the bundle, the client
+starts, and the sidebar renders, with nothing painted in between (about 1.9 s at 4x CPU on 171 workspaces). It carries
+only what that frame shows (`shared/first-paint.ts`): on a touch layout the list's first commit draws
+`FIRST_DRAW_ROWS.touch` rows (a phone shows about five) and the rest come in its next batches below the fold, and work
+the frame never reads, such as the timezone report, runs `afterFirstPaint` (invariant 885, `a-phone-open-paints-first`). `tests/first-paint.test.ts`.
 `tests/last-known.test.ts` restarts the real stores against a fake host; `scripts/screenshots.mjs --only restart` measures each
 surface's blank frames after a plugin reload and, on 0.19.0 to 0.20.2, a popstate restart; on 0.20.3 and later it checks
 that a popstate stops no client and blanks no surface.
