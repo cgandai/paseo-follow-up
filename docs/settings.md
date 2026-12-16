@@ -301,7 +301,7 @@ First, pick where it lives:
   - Skip, on every screen size, keeps the defaults and writes nothing. Finish saves the Updates choice through
     `follow.set-updates` only when no mode is saved yet (`finishSavesUpdates`, invariant 436).
   Models, AI priority, shipping, reviewer lists, cards and the pill are Settings only.
-- **Works well with** (`works-well-with-is-optional`, invariant 911): setup's last step (`works`) and Settings →
+- **Works well with** (`works-well-with-is-optional`, invariant 917): setup's last step (`works`) and Settings →
   General show one list, `WorksWellList` (`client/works-well.tsx`), of the Paseo plugins Follow-up recommends:
   Navigator (`paseo-switcher`) and Smart Session (`smart-session`), `WORKS_WELL` in `shared/works-well.ts`. One card per
   plugin that isn't installed: its icon and name, what it adds with Follow-up (worded from its own README), its state

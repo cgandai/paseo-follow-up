@@ -5,7 +5,7 @@ import { english, type TextKey, type Tr } from "./i18n";
 import { ONBOARDING_STEPS, type OnboardingStep } from "./onboarding";
 
 /**
- * Works well with (invariant 911, `works-well-with-is-optional`): the Paseo plugins Follow-up recommends beside it,
+ * Works well with (invariant 917, `works-well-with-is-optional`): the Paseo plugins Follow-up recommends beside it,
  * Navigator and Smart Session. Setup's last step and Settings → General show the same short list, one card per plugin
  * that isn't installed: what it adds with Follow-up, its state, and Install through Paseo's own plugin install. Pure, so
  * each state, what shows and the step's place are testable; the worker reads Paseo's plugin list.

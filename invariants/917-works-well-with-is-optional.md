@@ -1,4 +1,4 @@
-911. **Works well with is optional and never nags** (`works-well-with-is-optional`). Setup's last step and Settings →
+917. **Works well with is optional and never nags** (`works-well-with-is-optional`). Setup's last step and Settings →
    General show one list (`WorksWellList`, `client/works-well.tsx`) of the Paseo plugins Follow-up recommends,
    Navigator and Smart Session (`WORKS_WELL`, `shared/works-well.ts`): one card per plugin that isn't installed, saying
    what it adds with Follow-up, its detected state (an unreadable plugin list is `unknown`, never absent), and Install.
