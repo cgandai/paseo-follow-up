@@ -1,4 +1,4 @@
-// row-actions-go-to-the-rows-host (invariant 882). With two hosts, Home's Read on an answer that lives on the second
+// row-actions-go-to-the-rows-host (invariant 903), issue 882. With two hosts, Home's Read on an answer that lives on the second
 // host went to the mounted host, which refused it ("No question ..."): the question store every answer card acts
 // through (client/more-context.tsx) was the mounted copy's own extras, set once at load, so the fleet's owner routing
 // (fleet.extras.questionAction) was never reached. The same flaw sat in every surface that called Paseo's useRpc
