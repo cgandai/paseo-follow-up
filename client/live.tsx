@@ -6,8 +6,11 @@ import { View } from "react-native";
 import { Text } from "./text";
 import type { PluginButtonIconProps, PluginClientContext, PluginSidebarItemProps } from "@getpaseo/plugin/client";
 import { Icon, SidebarRow } from "@getpaseo/plugin/client/ui";
-import { listRpc, logRpc, workspacesFeed } from "../shared/contracts";
+import { logRpc } from "../shared/contracts";
 import { followUpLog, type LogLine } from "../shared/home";
+import { listRead, workspacesFeedRead, keptListRead } from "./list-read";
+import { LIST_FINGERPRINT } from "../shared/list-fingerprint";
+import { keptListSchema, type KeptList } from "../shared/list-trust";
 import { openFeed, type Feed } from "./feeds";
 import { applyEntryPatch, isArchivedEntry, sameJson, listEntry, listEntrySchema, readStampsSchema, splitReadStamps, withReadStamps, type ArchivedListWorkspace, type EntryPatch, type ListEntry, type ListWorkspace, type ReadStamps } from "../shared/list";
 import type { Workspace } from "../shared/model";
@@ -30,14 +33,8 @@ import { settledRemovals, withPendingRemovals } from "../shared/optimistic-remov
 export { acceptWorkspace } from "./live-copies";
 import { z } from "zod";
 import { recallLastKnown, registerLastKnown } from "./last-known";
-import { lazySchema } from "../shared/lazy-schema";
 
-/**
- * The kept list (shared/last-known.ts): the worker's copy at a revision (a-feed-resumes-from-its-revision), or, from a
- * client before it, the entries as drawn. Either draws the first frame; only the first resumes the feed.
- */
-export const keptListSchema = lazySchema(() => z.union([z.array(listEntrySchema), z.object({ revision: z.number(), entries: z.array(listEntrySchema), stamps: readStampsSchema })]));
-export type KeptList = z.infer<typeof keptListSchema>;
+export { keptListSchema, type KeptList };
 type KeptStamps = z.infer<typeof readStampsSchema>;
 const keptEntries = (kept: KeptList): ListEntry[] => Array.isArray(kept) ? kept : kept.entries;
 
@@ -115,7 +112,7 @@ export function createLiveStore(client: PluginClientContext) {
   // entries and their read stamps), so the store holds it as if it had just read it, and the feed asks for what changed
   // since. One that arrives late (the phone's device records, after the feed has subscribed) or names none (an older
   // client kept it) only draws; the feed's first event replaces it whole, as before.
-  const recalled = recallLastKnown("workspaces", keptListSchema, kept => { if (stopped || heard || all.size) return; hold(new Map(keptEntries(kept).map(w => [w.id, w]))); emit(); });
+  const recalled = recallLastKnown("workspaces", keptListRead, kept => { if (stopped || heard || all.size) return; hold(new Map(keptEntries(kept).map(w => [w.id, w]))); emit(); });
   if (recalled.value) {
     const kept = recalled.value;
     if (Array.isArray(kept)) hold(new Map(kept.map(w => [w.id, w])));
@@ -128,13 +125,13 @@ export function createLiveStore(client: PluginClientContext) {
   }
   // Kept with its revision only while every held entry is the worker's copy at it (a stale patch is waiting on a resync).
   const offKeep = registerLastKnown("workspaces", (): KeptList | null => !all.size ? null
-    : revision !== undefined && bases.size === all.size ? { revision, entries: [...bases.values()].map(b => b.entry), stamps: Object.fromEntries(stamps) as KeptStamps }
+    : revision !== undefined && bases.size === all.size ? { revision, entries: [...bases.values()].map(b => b.entry), stamps: Object.fromEntries(stamps) as KeptStamps, fingerprint: LIST_FINGERPRINT }
     : [...all.values()]);
   let resyncing = false;
   const resync = () => {
     if (resyncing || stopped) return;
     resyncing = true;
-    void client.rpc(listRpc, { patch: true }).then(r => { if (!stopped) apply(r); }).catch(() => undefined).finally(() => { resyncing = false; });
+    void client.rpc(listRead, { patch: true }).then(r => { if (!stopped) apply(r); }).catch(() => undefined).finally(() => { resyncing = false; });
   };
   const apply = (result: { full?: boolean; workspaces: ListEntry[]; patches?: EntryPatch[]; removed?: string[]; revision?: number; since?: number; reads?: Record<string, ReadStamps> }) => {
       heard = true;
@@ -177,14 +174,14 @@ export function createLiveStore(client: PluginClientContext) {
   // Paseo 0.15: poll the revision diff. 0.16: the worker pushes the same diff (follow.workspaces-feed), and nothing polls.
   const poll = async () => {
     try {
-      const result = await client.rpc(listRpc, revision === undefined ? { patch: true } : { since: revision, patch: true });
+      const result = await client.rpc(listRead, revision === undefined ? { patch: true } : { since: revision, patch: true });
       if (stopped || pushed()) return;
       apply(result);
     } catch { /* Keep the last answer through restarts and disconnects. */ }
     finally { if (!stopped && !pushed()) { if (timer) clearTimeout(timer); timer = whileVisible(POLL_MS, () => void poll()); } }
   };
   // The feed went down (the worker restarted): read now and poll until it is back.
-  feed = openFeed(client, workspacesFeed, feedInput, { event: event => { if (!stopped) apply(event); }, down: () => { if (timer) clearTimeout(timer); void poll(); }, up: () => { if (timer) clearTimeout(timer); timer = null; } });
+  feed = openFeed(client, workspacesFeedRead, feedInput, { event: event => { if (!stopped) apply(event); }, down: () => { if (timer) clearTimeout(timer); void poll(); }, up: () => { if (timer) clearTimeout(timer); timer = null; } });
   // The store keeps list forms only: a read's full workspace is projected (shared/list.ts listEntry) before it's held.
   // A read names the list revision it was answered at (a-delta-feed-heals-itself): one older than the list copy never
   // replaces it, whatever its updatedAt says (an alert moves none). An older worker names none: updatedAt decides.

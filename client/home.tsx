@@ -51,6 +51,7 @@ import { DismissReveal } from "./dismiss";
 import { panelRowOpener, resolveRow } from "./panel-row";
 import { Age, BadgeView, glyphColor, HomeList, OVERSEER_KEY, PrChipView, PrSummaryText, type OverseerRowState } from "./home-list";
 import { overseerRowState } from "../shared/overseer";
+import { withNeeds } from "../shared/daily-message";
 import type { OmniboxItem } from "../shared/search";
 import { DisplayMenu, FilterLine, ListTop, SearchField, StatusStrip, UsageMeters, useOmnibox, useSlashToFocus } from "./home-chrome";
 import { SettingsMeetingCard } from "./settings-meeting";
@@ -285,7 +286,10 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   const overseerInbox = useInbox(inbox, () => inbox.overseer());
   // Today's message on the Overseer row (invariant 323): its title while idle, its dot until opened on any device.
   const daySig = useSyncExternalStore(deps.sources.extras.subscribe, deps.sources.extras.day, deps.sources.extras.day);
-  const overseer = overseerRowState(overseerStatus, overseerInbox, daySig?.line ? daySig : null);
+  // What waits on the developer, the pill's number (#884): the row's line and the message's headline carry it.
+  const pillNeeds = useHomeCounts(deps.sources, model).needs;
+  const homeTr = useText();
+  const overseer = overseerRowState(overseerStatus, overseerInbox, daySig?.line ? { ...daySig, line: withNeeds(daySig.line, pillNeeds, homeTr) } : null);
   const toast = useToast();
   // A Sending row's Send now: the developer's Send (follow.send), the same path as the Tasks strip's.
   const send = useRpc(sendRpc);
@@ -416,7 +420,7 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   // A row in the panel shows that row (client/panel-row.ts, invariant 387): in Home's detail pane beside the list, or,
   // drawn alone (`view=overseer`), on Home with it selected.
   const panelRow = panelRowOpener({ alone: params.view === "overseer", route, select: setSelected, openItem: deps.openItem ? key => deps.openItem!(key, { at: String(Date.now()) }) : null });
-  const panel = <OverseerPanel catchUp={deps.openCatchUp && deckSize > 0 ? { count: deckSize, onPress: deps.openCatchUp } : null} theme={theme} compact={compact} o={overseer} model={model} onRow={panelRow} focus={replyFocus} pending={pendingAsk}
+  const panel = <OverseerPanel catchUp={deps.openCatchUp && deckSize > 0 ? { count: deckSize, onPress: deps.openCatchUp } : null} needs={pillNeeds} theme={theme} compact={compact} o={overseer} model={model} onRow={panelRow} focus={replyFocus} pending={pendingAsk}
     agentId={overseerStatus?.agentId ?? null} agentModel={overseerStatus?.model ?? null} restartWith={overseerStatus?.restartWith ?? null} configured={overseerStatus?.configured ?? null} deps={deps} navigation={navigation} onBack={compact && !route ? () => setSelected(null) : undefined}
     opened={params.view === "overseer" || selected === OVERSEER_KEY} />;
   const detail = current

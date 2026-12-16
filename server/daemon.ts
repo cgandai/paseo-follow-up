@@ -621,7 +621,10 @@ export class PaseoGateway implements Gateway {
     for (const id of index.recoveryLabeled) recoveryIds.add(id);
     const here = index.byWorkspace.get(w.id) ?? [];
     const scoped = here.filter(agent => !agent.archivedAt && !recoveryIds.has(agent.id));
-    const guarded = this.guard.waiting(pauses, { agentIds: [w.mainAgentId, ...scoped.map(agent => agent.id)], workspaceId: w.id, excludedAgentIds: [...recoveryIds].filter((id): id is string => !!id) });
+    // Only the main agent's own pause holds the workspace (invariant 56, `a-guard-pause-holds-its-own-agent`). Another
+    // agent's pause that stopped its work keeps the workspace busy for Done; an idle one's pause holds nothing here.
+    const guarded = this.guard.waiting(pauses, { agentIds: [w.mainAgentId] });
+    const childPausedAtWork = !!this.guard.waiting(pauses, { agentIds: scoped.filter(agent => agent.id !== w.mainAgentId && !isRecovery(agent.labels)).map(agent => agent.id), workingOnly: true });
     const guardedInterruptionId = this.guard.ownsInterruption(pauses, w.mainAgentId, w.interruption)?.id;
     const context = { guardedInterruptionId, mainTurnId: turnIdOf(a.activeTurn), mainTitle: a.title?.trim() || null };
     if (guarded || !pauses && workspace?.labels?.some(label => /^(Paused|Paused by Session Guard)$/i.test(label))) return { taskAgents, ...context, guarded: true, busy: false, mainBusy: "guard", reason: "Waiting for Session Guard to resume this workspace", archived: false };
@@ -634,7 +637,7 @@ export class PaseoGateway implements Gateway {
     // it holds a repair: its turn, and its own background job while Wait for background jobs is on. Another agent in the
     // workspace (a subagent the main agent started) and provider subagents never hold a repair. 2026-11-18: a repair sat
     // pending over two hours while the main agent was idle and a subagent it started ran one task after another.
-    let busy = false; let backgroundBusy = false; let mainBusy: "turn" | "jobs" | null = null;
+    let busy = childPausedAtWork; let backgroundBusy = childPausedAtWork; let mainBusy: "turn" | "jobs" | null = null;
     const members = here.filter(agent => !recoveryIds.has(agent.id) && !isRecovery(agent.labels));
     for (const agent of members) {
       const main = agent.id === w.mainAgentId;
@@ -697,14 +700,8 @@ export class PaseoGateway implements Gateway {
       const a = listed ?? await this.directory.live(client, recipient);
       if (!a || !["idle", "closed"].includes(a.status) || a.pendingPermissions.length || a.archivedAt || a.workspaceId !== w.id) throw new DeliveryDeferred("Assigned agent is no longer idle or available; follow-up will wait.");
       let guarded: boolean;
-      try {
-        const excludedAgentIds = w.batches.filter(b => b.tasks.every(t => t.kind === "inventory")).flatMap(b => [b.recipientAgentId, ...b.recoveryHandoffs.map(h => h.fromAgentId)]).filter((id): id is string => !!id);
-        if (recipient === w.mainAgentId) {
-          const agents = (await this.directory.read({ fresh: "agents" })).agents;
-          excludedAgentIds.push(...agents.filter(row => isRecovery(row.agent.labels)).map(row => row.agent.id));
-        }
-        guarded = !!this.guard.waiting(await this.guard.read(), { agentIds: [recipient], ...(recipient === w.mainAgentId ? { workspaceId: w.id, excludedAgentIds } : {}) });
-      }
+      // The recipient's own pause only (`a-guard-pause-holds-its-own-agent`), as deliverTo and recoveryRuntime check.
+      try { guarded = !!this.guard.waiting(await this.guard.read(), { agentIds: [recipient] }); }
       catch { throw new DeliveryDeferred("Session Guard state is unavailable; follow-up will wait and retry."); }
       if (guarded) throw new DeliveryDeferred("Waiting for Session Guard to resume the assigned session.");
       if (conversationGone(a.lastError)) throw new ConversationGone(recipient, a.lastError!);

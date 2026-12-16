@@ -13,8 +13,8 @@ import type { Pr, State } from "../shared/model";
 import { clock, pr, snapshot, workspace } from "./fixtures";
 
 /**
- * a-row-that-names-a-pr-opens-it-in-one-click (2026-11-13): the Needs you row "#1630 is approved" / its title /
- * [Merge #1630] had no way to open #1630; its one button opened Follow-up's merge flow, and the link sat at the bottom
+ * a-row-that-names-a-pr-opens-it-in-one-click (2026-11-13): the Needs you row "#43 is approved" / its title /
+ * [Merge #43] had no way to open #43; its one button opened Follow-up's merge flow, and the link sat at the bottom
  * of the PR sheet. Rows carried prKey and number but no link. Now every Needs-you item about one PR carries `pr` (the
  * row draws an "Open pull request #N" link beside its action), every "#N" a surface's text names links that PR, every
  * brief about a PR has Open PR, and inbox_list hands an agent the same url.
@@ -34,10 +34,10 @@ function prItems(t: { after: (fn: () => void) => void }): { name: string; w: Ret
     assert.ok(item, `${name}: no ${kind} item drawn`);
     out.push({ name, w, item: item!, prNumber });
   };
-  pick("merge (GitHub)", workspace({ prs: [approved(1630)] }), "merge", 1630);
-  pick("reviewers", workspace({ prs: [pr({ key: "example/app#1631", number: 1631, registeredAgentId: "main-agent", snapshot: snapshot({ url: "https://github.com/example/app/pull/1631", reviewers, checksPending: true, prWorkflow: "github" }) })] }), "reviewers", 1631);
-  const task = { key: "conflict:example/app#1632", kind: "conflict", target: "example/app#1632", title: "Resolve conflicts on #1632", fingerprint: "f" };
-  pick("capped repair", workspace({ prs: [pr({ key: "example/app#1632", number: 1632, snapshot: snapshot({ url: "https://github.com/example/app/pull/1632", conflict: true, prWorkflow: "github" }) })], heldTasks: [{ task: task as never, held: "capped" }] }), "capped", 1632);
+  pick("merge (GitHub)", workspace({ prs: [approved(43)] }), "merge", 43);
+  pick("reviewers", workspace({ prs: [pr({ key: "example/app#44", number: 44, registeredAgentId: "main-agent", snapshot: snapshot({ url: "https://github.com/example/app/pull/44", reviewers, checksPending: true, prWorkflow: "github" }) })] }), "reviewers", 44);
+  const task = { key: "conflict:example/app#45", kind: "conflict", target: "example/app#45", title: "Resolve conflicts on #45", fingerprint: "f" };
+  pick("capped repair", workspace({ prs: [pr({ key: "example/app#45", number: 45, snapshot: snapshot({ url: "https://github.com/example/app/pull/45", conflict: true, prWorkflow: "github" }) })], heldTasks: [{ task: task as never, held: "capped" }] }), "capped", 45);
   pick("uncertain merge (check)", workspace({ prs: [approved(1633)], prActions: [{ id: "a", kind: "merge", prs: ["example/app#1633"], heads: {}, createdAt: at, state: "uncertain", result: "GitHub didn't answer" }] as never }), "check", 1633);
   return out;
 }
@@ -113,7 +113,7 @@ test("pr-open-link: inbox_list gives an agent each flagged PR's url (agent parit
   const needs = reduce(newEntry("main-agent"), end, at).needs;
   const state = { workspaces: [w] } as unknown as State;
   const got = rowPrs(state, { agentId: "main-agent", workspaceId: w.id, needs } as never, clock);
-  assert.deepEqual(got.map(p => [p.number, p.url]).sort((a, b) => Number(a[0]) - Number(b[0])), [[92, "https://github.com/example/app/pull/92"], [1630, "https://github.com/example/app/pull/1630"]]);
+  assert.deepEqual(got.map(p => [p.number, p.url]).sort((a, b) => Number(a[0]) - Number(b[0])), [[43, "https://github.com/example/app/pull/43"], [92, "https://github.com/example/app/pull/92"]]);
 });
 
 test("pr-open-link: the invariant holds on every PR row and names a row without its link", async t => {

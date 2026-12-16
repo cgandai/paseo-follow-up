@@ -10,7 +10,7 @@ import {
   type ConnectInput, type FoundRow, type TestOutcome,
 } from "../shared/source-setup";
 import { JsonFileStore } from "./json-file-store";
-import type { AgentReader, CliRun } from "./source-hosts";
+import { piOnly, type AgentReader, type CliRun } from "./source-hosts";
 import type { SourceDirectory } from "./source-tools";
 
 /**
@@ -143,6 +143,7 @@ export class SourceSetup {
     let row = view.sources.find(s => s.server === server);
     if (!row) throw new Error(`${server} isn't one of the servers your agent CLI lists. Run sources_scan for the names.`);
     if (row.via === "codex") return done({ ok: false, error: "Reads need Claude Code or mcpproxy." });
+    if (row.via === "pi") return done({ ok: false, error: piOnly() });
     if (row.health === "sign-in") return done({ ok: false, signIn: true });
     const reader = this.d.reader();
     if (reader && this.d.tools.host() === "agent" && row.kind === "skipped") {
@@ -208,6 +209,8 @@ export class SourceSetup {
     const reader = this.d.reader();
     const found = (await reader?.servers().catch(() => []) ?? []).find(s => s.name === server);
     if (!found) throw new Error(`${server} isn't one of the servers your agent CLI lists. Run sources_scan for the names.`);
+    // Pi signs in with `pi mcp login` in a terminal; Follow-up doesn't run it for Pi yet (its reads need Claude Code anyway).
+    if (found.host === "pi") throw new Error(`${label} is Pi's: sign in with \`pi mcp login ${server}\` in a terminal. ${piOnly()}`);
     if (found.connector) return { server, label, url: CONNECTORS_URL, paste: false, connector: true, line: `Open this on your laptop or phone and connect ${label} there.` };
     this.drop(server);
     const command = found.host === "codex" ? "codex" : this.d.claude ?? "claude";

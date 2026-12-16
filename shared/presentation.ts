@@ -20,7 +20,7 @@ export function prLink(pr: LinkPr): PrLink {
   return { key: pr.key, number: pr.number, ref: refOf(pr.repo, pr.number), url, label: `Open ${changeNoun([pr.repo]).one} ${refOf(pr.repo, pr.number)}` };
 }
 /**
- * A workspace's PRs by number, for linking a bare "#1630" in a row's text. A number two tracked repositories share is
+ * A workspace's PRs by number, for linking a bare "#43" in a row's text. A number two tracked repositories share is
  * left out: "#12" alone can't say which one it means.
  */
 export function prLinksByNumber(prs: readonly LinkPr[]): ReadonlyMap<number, PrLink> {
