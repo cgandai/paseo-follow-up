@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { View } from "react-native";
-import { useRpc } from "@getpaseo/plugin/client";
+import { useRoutedRpc as useRpc } from "./fleet";
 import { useToast } from "@getpaseo/plugin/client/ui";
 import { alertActRpc } from "../shared/contracts";
 import { pressShape, type AlertField } from "../shared/alerts";
