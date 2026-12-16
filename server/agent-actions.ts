@@ -477,7 +477,9 @@ export class AgentActions {
       return confirmedResult(t.name, was, out);
     });
     // The plan names the images by name and size, never their bytes.
-    const shown = images ? { ...(checked as Record<string, unknown>), images: images.map(i => ({ name: i.name, mimeType: i.mimeType, bytes: base64Bytes(i.data) })) } : checked;
+    const masked = t.hidden?.some(k => (checked as Record<string, unknown>)?.[k] !== undefined)
+      ? { ...(checked as Record<string, unknown>), ...Object.fromEntries(t.hidden.filter(k => (checked as Record<string, unknown>)[k] !== undefined).map(k => [k, "(hidden)"])) } : checked;
+    const shown = images ? { ...(masked as Record<string, unknown>), images: images.map(i => ({ name: i.name, mimeType: i.mimeType, bytes: base64Bytes(i.data) })) } : masked;
     return { dryRun: true, planId, tool: t.name, change: shown, ...(images ? { images: imagesPlanLine(images.map(i => ({ name: i.name, bytes: base64Bytes(i.data) }))) } : {}), ...(before !== undefined ? { before: touchedBefore(before, given) } : {}),
       next: `Only when the developer asked for this: call ${t.name} with confirm=true and planId=${planId} within 5 minutes.` };
   }
