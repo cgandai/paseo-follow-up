@@ -590,8 +590,9 @@ test("R2: the nudge decision covers called, not called, already nudged, permissi
   process.env.FOLLOW_UP_HOOK_IMPORT = "1";
   // @ts-expect-error plain JS hook, generated into hook-source.ts
   const { shouldNudge } = await import("../server/agent-hook.mjs");
-  const base = { provider: "claude", brief: { enable_inbox: true, enable_brief_nudge: true, pending: [] }, agentId: "a1", contributor: false, recovery: false, subagent: false, stopHookActive: false, turn: { startedAt: 1000, stopped: false }, called: null };
+  const base = { provider: "claude", brief: { enable_inbox: true, enable_brief_nudge: true, pending: [] }, agentId: "a1", contributor: false, recovery: false, subagent: false, stopHookActive: false, turn: { startedAt: 1000, workAt: 1500, stopped: false }, called: null };
   assert.equal(shouldNudge(base), true, "not called");
+  assert.equal(shouldNudge({ ...base, turn: { startedAt: 1000, stopped: false } }), false, "a words-only turn (needs-you-only-after-a-changing-turn)");
   assert.equal(shouldNudge({ ...base, called: { at: 2000 } }), false, "called this turn");
   assert.equal(shouldNudge({ ...base, called: { at: 500 } }), true, "a call from an earlier turn doesn't count");
   assert.equal(shouldNudge({ ...base, turn: { startedAt: 1000, stopped: true } }), false, "already nudged this turn");
@@ -626,6 +627,7 @@ async function hookHome(t: { after: (f: () => Promise<void>) => void }, brief: o
 test("R2: the installed hook nudges an untracked Claude Code root agent once per turn and never loops", async t => {
   const h = await hookHome(t, { enable_inbox: true, enable_brief_nudge: true, pending: [] });
   assert.equal(await h.fire({ hook_event_name: "UserPromptSubmit", prompt: "do it" }), "", "untracked agents get no sidebar instructions");
+  await h.fire({ hook_event_name: "PostToolUse", tool_name: "Edit", tool_input: { file_path: "notes.txt" } });
   const first = JSON.parse(await h.fire({ hook_event_name: "Stop" }));
   assert.equal(first.decision, undefined, "never a block on Claude (invariant 246)"); assert.equal(stopSaid(first), NEEDS_YOU_NUDGE);
   assert.equal(await h.fire({ hook_event_name: "Stop", stop_hook_active: true }), "", "the continuation stops");
@@ -642,6 +644,7 @@ test("invariant 203: a turn that settled its batch draws no needs_you nudge; an 
   const h = await hookHome(t, { enable_inbox: true, enable_brief_nudge: true, pending: [] });
   await writeFile(join(h.directory, "hook-state", "settled-a1.json"), JSON.stringify({ workspaceId: "w1", at: Date.now() - 60_000, outcome: "completed" }));
   await h.fire({ hook_event_name: "UserPromptSubmit", prompt: "fix the check" });
+  await h.fire({ hook_event_name: "PostToolUse", tool_name: "Edit", tool_input: { file_path: "check.txt" } });
   assert.equal(stopSaid(await h.fire({ hook_event_name: "Stop" })), NEEDS_YOU_NUDGE, "a settle from an earlier turn isn't this turn's");
   await h.fire({ hook_event_name: "UserPromptSubmit", prompt: "next repair" });
   await writeFile(join(h.directory, "hook-state", "settled-a1.json"), JSON.stringify({ workspaceId: "w1", at: Date.now() + 1, outcome: "completed" }));
@@ -651,6 +654,7 @@ test("one-turn-end-decision: the installed hook nudges an untracked Codex root a
   const h = await hookHome(t, { enable_inbox: true, enable_brief_nudge: true, pending: [] });
   const codex = { FOLLOW_UP_BRIEF: "codex", FOLLOW_UP_PROVIDER: "codex" };
   await h.fire({ hook_event_name: "UserPromptSubmit", prompt: "do it", turn_id: "t1" }, codex);
+  await h.fire({ hook_event_name: "PostToolUse", turn_id: "t1", tool_name: "Bash", tool_input: { command: "touch notes.txt" } }, codex);
   const first = JSON.parse(await h.fire({ hook_event_name: "Stop", turn_id: "t1", stop_hook_active: false, last_assistant_message: "Done." }, codex));
   assert.equal(first.decision, "block", "Codex continues only through a block (invariant 246)"); assert.equal(first.reason, NEEDS_YOU_NUDGE);
   assert.equal(await h.fire({ hook_event_name: "Stop", turn_id: "t1", stop_hook_active: true }, codex), "", "Codex's continuation stops");
@@ -729,6 +733,28 @@ test("F7 (1): an older open flag and its card stay when a later turn says nothin
   assert.deepEqual(after.needs, before.needs, "the decision flag stays");
   assert.equal(after.brief?.id, before.brief?.id, "the decision card isn't replaced");
   await s.done(); await later.done();
+});
+test("needs-you-only-after-a-changing-turn: a words-only turn keeps the still-asking card; a changed one replaces it", async () => {
+  const s = await service([agent({ id: "main" })], { calls: { main: { at: Date.parse(at(1)), turnId: "t1", call: decision } } });
+  await s.inbox.turnStarted(main, "t1");
+  await s.inbox.turnEnded(main, { kind: "completed" }, "t1");
+  const before = await s.entry();
+  assert.equal(before.brief?.kind, "decision");
+  // The developer asks a question; the agent answers in words, never nudged to call needs_you: its card still stands.
+  const words = await service([agent({ id: "main", status: "idle" })], { tails: { main: [{ type: "user_message", text: "Why the in-memory cache?" }] } });
+  await words.inbox.store.mutate(st => { st.entries.main = before; });
+  await words.inbox.turnStarted(main, "t2");
+  await words.inbox.turnEnded(main, { kind: "completed" }, "t2");
+  const kept = await words.entry();
+  assert.equal(kept.brief?.id, before.brief?.id, "the decision card isn't replaced by No ask stated");
+  assert.equal(kept.brief?.state, "open");
+  // A turn that changed something and still stated nothing gets the honest fallback, as before.
+  const work = await service([agent({ id: "main", status: "idle" })], { tails: { main: [{ type: "user_message", text: "Switch to Redis." }, { type: "tool_call", callId: "e1", name: "edit" }] } });
+  await work.inbox.store.mutate(st => { st.entries.main = before; });
+  await work.inbox.turnStarted(main, "t3");
+  await work.inbox.turnEnded(main, { kind: "completed" }, "t3");
+  assert.equal((await work.entry()).brief?.source, "none", "a changed turn's silence is news");
+  await s.done(); await words.done(); await work.done();
 });
 test("F7 (2): while Paseo shows the agent running, a plain finish adds nothing", async () => {
   const s = await service([agent({ id: "main", status: "running" })]);

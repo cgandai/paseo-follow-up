@@ -65,7 +65,7 @@ import { GithubOffError, githubOffText } from "./shared/github-setup";
 import { browserRepositories, browserWorkspaces, prClaims, prOwner } from "./server/pr-owner";
 import { bundleCounts, exportBundle, importLinks, importWorkspace, markMoved, parseBundle } from "./shared/workspace-transfer";
 import { type Workspace } from "./shared/model";
-import { bandNote, openTasks } from "./shared/coordination";
+import { bandNote, hotNote, hotWhere, lanesOf } from "./shared/coordination";
 import { createdItems } from "./server/created-items";
 import { registerPr } from "./server/register-pr";
 import { TurnLoad } from "./server/turn-load";
@@ -1199,6 +1199,14 @@ export default function contribute(server: PluginServerContext) {
     lastHour: (await inboxSettings().catch(() => null))?.enable_inbox ? turnLoad.counts(w.mainAgentId) : null,
     handoffsWaiting: handoffsWaiting(w), agentMessagesPerHour: await agentSettings.agentMessagesPerHour(),
   });
+  /**
+   * workspace_status `coordination` (coordination-lanes-follow-files): the band, the lanes (task ids, owners, the files
+   * that joined them) and the hot files. Facts, so Coordination tips off keeps them. Absent with no open task and no hot file.
+   */
+  const coordinationOf = (w: Workspace) => {
+    const { band, lanes, hot } = lanesOf(w);
+    return lanes.length || hot.length ? { coordination: { band, lanes: lanes.map(l => ({ tasks: l.tasks.map(id => id.slice(0, 8)), owners: l.owners, ...(l.shared.length ? { shared: l.shared } : {}) })), hotFiles: hot.slice(0, 10) } } : {};
+  };
   handle(rpc.syncWorkspaceRpc, async ({ agentId, summary, milestone }, { paseo }) => {
     await requireReady();
     const workspaceId = await callerWorkspaceId(agentId, paseo, false);
@@ -1231,7 +1239,7 @@ export default function contribute(server: PluginServerContext) {
     return { workspaceId: w.id, agents: workspaceNow(w, rows, Date.now()) };
   });
   // Finished items are a count plus the newest few, paged by history/offset/limit (shared/history.ts agentView), summary and full alike.
-  handle(rpc.agentStatusRpc, async ({ agentId, detail, history, live, offset, limit }, { paseo }) => { await requireReady(); const workspaceId = await callerWorkspaceId(agentId, paseo); const w = agentWorkspace(await store.snapshot(), agentId, "read", workspaceId, "pr"); return agentView(w, { kind: history, live, offset, limit }, { dismissed: dismissedNeeds(w, Date.now()), dismissedAsk: await inbox.dismissedAsk(agentId), prWorkflow: prWorkflow.agentWorkflow(workspaceRepo(w), touchedRepos(w)), nextMessageInfo: nextMessageInfo(w, Date.now()), sending: sendingOf(w, Date.now(), { held: !governor.allowsBackground() }), cards: (await cards.list(w.id)).cards.map(c => ({ id: c.id, title: c.title, updatedAt: c.updatedAt, by: c.by })), load: await mainLoad(w) }, detail === "full" ? undefined : view => compact("workspace_status", {}, view)); });
+  handle(rpc.agentStatusRpc, async ({ agentId, detail, history, live, offset, limit }, { paseo }) => { await requireReady(); const workspaceId = await callerWorkspaceId(agentId, paseo); const w = agentWorkspace(await store.snapshot(), agentId, "read", workspaceId, "pr"); return agentView(w, { kind: history, live, offset, limit }, { dismissed: dismissedNeeds(w, Date.now()), dismissedAsk: await inbox.dismissedAsk(agentId), prWorkflow: prWorkflow.agentWorkflow(workspaceRepo(w), touchedRepos(w)), nextMessageInfo: nextMessageInfo(w, Date.now()), sending: sendingOf(w, Date.now(), { held: !governor.allowsBackground() }), cards: (await cards.list(w.id)).cards.map(c => ({ id: c.id, title: c.title, updatedAt: c.updatedAt, by: c.by })), load: await mainLoad(w), ...coordinationOf(w) }, detail === "full" ? undefined : view => compact("workspace_status", {}, view)); });
   handle(rpc.activateRpc, async ({ workspaceId }) => { await requireReady(); return engine.activate(workspaceId); });
   handle(rpc.sendRpc, async ({ workspaceId, batchId }) => { await requireReady(); return engine.sendPending(workspaceId, batchId); });
   handle(rpc.recoverRpc, async ({ workspaceId }) => { await requireReady(); return engine.startRecovery(workspaceId); });
@@ -1295,14 +1303,19 @@ export default function contribute(server: PluginServerContext) {
       // A refusal is taught with one valid call (errors-teach-with-an-example), except one that lists the workspace's
       // tasks by id (an unknown id, a similar open task): its lines are the fix.
       let obligation: ReturnType<typeof updateObligation>;
-      const openBefore = openTasks(w).length;
+      // Lanes and hot files before the write (coordination-lanes-follow-files): only with tips on, nothing otherwise.
+      const before = tips ? lanesOf(w) : null;
       try { obligation = updateObligation(w, { ...input, caller: agentId, workingAgentId }); }
       catch (error) { throw listsTasks(error) ? error : new Error(teach("update_obligation", (error as Error).message)); }
       syncTaskQuestions(w, Date.now());
       // one-decision-one-card: say so when the blocked task is already asked (or answered) as a question.
       // The rules of the fields this call set (trigger, communication) come with its reply (agent-text-has-one-home).
-      // A write that moves the open tasks into a bigger band carries one coordination tip, once (coordination-tips-say-it-once).
-      const note = [coverNote(w, obligation.id), ...agentText.fieldNotes(input), tips ? bandNote(openBefore, openTasks(w).length) : null].filter(Boolean).join(" ");
+      // A write that moves the lanes into a bigger band carries one coordination tip, once (coordination-tips-say-it-once),
+      // and names a file it made hot (or, with the band tip, the hottest one).
+      const after = before ? lanesOf(w) : null;
+      const band = before && after ? bandNote(before.lanes.length, after.lanes.length) : null;
+      const hot = before && after ? hotNote(before.hot, after.hot, !!band) : null;
+      const note = [coverNote(w, obligation.id), ...agentText.fieldNotes(input), band, hot ? agentText.hotFileLine(hot.path, hotWhere(hot)) : null].filter(Boolean).join(" ");
       changed(w); return { ...w, updatedObligationId: obligation.id, ...(note ? { note } : {}) };
     });
     void engine.nudge(result.id); return result;
@@ -1599,7 +1612,7 @@ export default function contribute(server: PluginServerContext) {
     // Remember still saves while GitHub is off: the developer's choice, for when it's on.
     if (githubOffNow() && forgeOf(repoOfKey(prKey)) !== "gitlab") { if (reviewers && remember) await reviewerStore.save(repoOfKey(prKey), reviewers); await githubFirst("Adding reviewers"); }
     await requireReady();
-    // "Remember for <repo>" saves first: it's the developer's choice whatever GitHub answers.
+    // "Remember these reviewers for <repo>" saves first: it's the developer's choice whatever GitHub answers.
     if (reviewers && remember) await reviewerStore.save(repoOfKey(prKey), reviewers);
     const result = await actions.requestReviewers(workspaceId, prKey, reviewers?.map(r => r.login)); void engine.nudge(workspaceId); return result;
   });
