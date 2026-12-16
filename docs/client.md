@@ -725,6 +725,17 @@ lands after a newer one. `follow.get` names the list revision it was read at: th
 older than its list copy, and `useWorkspace` reads again when the list copy changed at a later revision (`revisionOf`,
 `detailBehind`), never by `updatedAt`. A press on a row that is already gone reads every list whole (`resyncLists` in
 `client/live-copies.ts`) and says so in a toast.
+
+**A feed resumes from its revision** (invariant 888, `a-feed-resumes-from-its-revision`, `tests/feed-resume.test.ts`).
+The workspaces feed's input names the revision the live store holds (`since`), kept current on the one input object.
+Follow-up's own resubscribe (`openFeed`) and Paseo's replay after a websocket reconnect both send that object, so the
+worker answers with what changed since instead of the whole list; a worker that restarted (or another host) can't diff
+from that revision and answers whole, as before. The kept list (`last-known`, invariant 213) is the worker's copy at a
+revision: bare entries, their read stamps and the revision. A client that recalls it at once (the web's
+`localStorage`) holds it as if it had just read it and subscribes from that revision; the phone's device records arrive
+after the feed has subscribed, so there it only draws the first frame. A list over the keep caps isn't kept, so a large
+host resumes only on reconnects until the list is smaller.
+
 ## Paseo's lists at open
 
 The client never lists a Paseo directory whole when the app opens (invariant 881,
@@ -1067,6 +1078,13 @@ button. A click still opens the chat.
   `TURN_ROWS` rows; `fitTurn` cuts it further for narrow surfaces. `client/turn-view.tsx` `TurnView` draws only the
   rows, so the peek and the workspace view's Chat section share them; `useTurn` reads it (live when loaded, the saved
   transcript through `follow.agent-turn` when not) and `turnSource` writes "Saved chat · last active 3h ago".
+- **A note from another agent is its own turn** (invariant 892, `a-note-from-another-agent-is-its-own-turn`). A turn starts
+  at a message in either shape (`itemStep`, `shared/home.ts`): the developer's or a marked note (a user message with
+  Paseo's trailing `<paseo-message kind="agent-message" …/>`), or Paseo's live projection of a note, an `agent_message`
+  tool call. Either one is a "From <agent>" row and ends the reply before it, so the agent's replies on either side
+  are never joined; only streamed chunks of one reply are. The projected shape has one recogniser,
+  `isAgentNote` (`shared/message-sender.ts`), which the inbox classifier, the turn-timeline cursor, Home's tail and
+  linked-item extraction also ask. Guarded by `tests/agent-note-turns.test.ts`.
 - **Timeline already on screen.** `shared/peek.ts` `timelineOnScreen` is the one predicate: an agent marked by a
   surface (`useMarkTimelineOnScreen` in `client/on-screen.tsx`: Home's detail pane for its selected row, the
   workspace view for its selected agent) or the chat beside the caller. Such a line has no peek.
