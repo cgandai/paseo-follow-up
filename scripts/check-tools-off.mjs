@@ -126,7 +126,7 @@ try {
       await best.click();
       if (await page.getByRole("toolbar", { name: "Status", exact: true }).filter({ visible: true }).count()) throw new Error("the header button opened Home, not the panel");
       if (!(await card(page).count())) throw new Error("the header button replaced the chat; the card is gone");
-      await page.waitForTimeout(1500);
+      await page.locator('[data-testid="follow-up-view-panel"]').filter({ visible: true }).first().waitFor({ timeout: 60_000 });
       return c;
     });
     await shoot(`chat-phone-${scheme}`, PHONE, scheme, openChat);
