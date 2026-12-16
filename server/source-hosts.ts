@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import type { ReadTool, Upstream } from "../shared/brief-sources";
 import {
-  isWriteShaped, LISTING_SYSTEM, listedTools, listingPrompt, listingReplySchema, mergeFound, parseClaudeMcpList, parseCodexMcpList, parseReaderStream, plannedResults,
+  isWriteShaped, LISTING_SYSTEM, listedTools, listingPrompt, listingReplySchema, mergeFound, parseClaudeMcpList, parseCodexMcpList, parsePiMcpConfig, parsePiMcpList, parseReaderStream, piHasMcpList, plannedResults,
   READ_SYSTEM, readPrompt, toolPrefix, type FoundServer,
 } from "../shared/source-hosts";
 import { childEnv, parseJsonReply, spawnJob, type AiJobs, type Runner } from "./ai-jobs";
@@ -12,11 +12,15 @@ import { guardFor, refusedCalls, type ToolGrant } from "./job-guard";
 import { JsonFileStore } from "./json-file-store";
 import { cacheAge } from "../shared/cache-age";
 import type { UsageTrigger } from "../shared/usage-record";
+import { englishText } from "../shared/i18n";
 
 /**
  * The agent reader (sources-need-no-proxy, docs/morning-brief.md#sources): Follow-up's outside reads on a host
- * without mcpproxy. The servers are the ones the developer's own agent CLI lists (`claude mcp list`, which includes
- * the claude.ai connectors; `codex mcp list --json`), with the CLI's own health. What tools a server has comes from one
+ * without mcpproxy. The servers are the ones the developer's own agent CLIs list, asking only the harnesses that are on
+ * in Paseo's provider settings (every one Follow-up knows while Paseo's providers aren't read yet): `claude mcp list`,
+ * which includes the claude.ai connectors; `codex mcp list --json`; `pi mcp list --json` on Pi 0.99+, else
+ * pi-mcp-adapter's own config file. Each comes with its CLI's own health. Only Claude Code's servers are read: Codex
+ * and Pi have no per-call guard Follow-up can put on a read yet, so theirs are listed with a line saying so. What tools a server has comes from one
  * guarded fast-model turn per new server (`source-list`), kept in `source-tools.json`; a read is one guarded turn
  * (`source-read`) whose result is taken from Claude Code's event stream (`tool_use_result`), never from the model's
  * words. Both turns run through the AI-jobs runner (the hourly ceiling, the usage record, the job guard): `outside`,
@@ -48,6 +52,10 @@ export const LIST_MAX_AGE_MS = 24 * 60 * 60_000;
 export const LIST_BATCH = 4;
 /** A Codex-only server: Codex has no per-call guard Follow-up can put on a read yet. */
 export const CODEX_ONLY = "Reads need Claude Code or mcpproxy.";
+/** A Pi-only server: Pi has no per-call guard Follow-up can put on a read yet. */
+export const piOnly = (): string => englishText().settings.sourceHosts.piOnly;
+/** The harnesses (Paseo provider ids) whose MCP servers the reader can list. */
+export const HARNESSES = ["claude", "codex", "pi"] as const;
 
 const readToolSchema = z.object({ server: z.string(), name: z.string(), description: z.string(), props: z.array(z.string()), required: z.array(z.string()),
   params: z.record(z.string(), z.object({ type: z.string().nullable(), description: z.string(), items: z.string().nullable().optional(), enum: z.array(z.union([z.string(), z.number(), z.boolean()])).optional() })).optional() });
@@ -80,6 +88,13 @@ export type AgentReaderDeps = {
   run: CliRun;
   /** The `claude` command (tests: a fake that writes a stream). */
   claude?: string;
+  /**
+   * The providers that are on in Paseo's provider settings (its provider snapshot, read through the SDK), or null
+   * while Paseo's providers aren't read yet: then every harness Follow-up knows is asked. Absent: every harness.
+   */
+  harnesses?: () => Promise<ReadonlySet<string> | null>;
+  /** Pi's agent folder, where pi-mcp-adapter keeps its config (PI_CODING_AGENT_DIR, else ~/.pi/agent). */
+  piAgentDir?: string;
   /** Where Claude Code keeps user-scoped servers (`~/.claude.json`), so a read can load them under `--setting-sources ""`. */
   claudeJson?: string;
   /** Claude Code's config folder (tool results it keeps on disk are removed after each turn). */
@@ -88,6 +103,13 @@ export type AgentReaderDeps = {
   /** The gather window (tests: 0 or a few ms). Default ROUND_GATHER_MS. */
   gatherMs?: number;
 };
+
+/** Pi's agent folder, as Pi and pi-mcp-adapter resolve it: PI_CODING_AGENT_DIR (a leading ~ is home), else ~/.pi/agent. */
+export function piAgentDir(env: NodeJS.ProcessEnv = process.env): string {
+  const set = env.PI_CODING_AGENT_DIR?.trim();
+  if (!set) return join(homedir(), ".pi", "agent");
+  return set === "~" ? homedir() : set.startsWith("~/") ? join(homedir(), set.slice(2)) : set;
+}
 
 const missing = (e: unknown) => (e as { code?: unknown })?.code === "ENOENT";
 const oneLine = (e: unknown) => String((e as Error)?.message ?? e).split("\n")[0].replace(/\s+/g, " ").slice(0, 200);
@@ -106,18 +128,44 @@ export class AgentReader {
   /** The servers the developer turned on: the only ones a recipe's read may use (SourceDirectory.tool). */
   wantedNow(): Promise<ReadonlySet<string>> { return this.d.wanted(); }
 
-  /** The servers both CLIs list (Claude Code's first). Neither installed: none, not an error. */
+  /** The servers every harness that's on lists (Claude Code's first). None installed: none, not an error. */
   servers(fresh = false): Promise<FoundServer[]> {
     if (this.found && !fresh && cacheAge(this.now(), this.found.at) < SERVERS_TTL_MS) return Promise.resolve(this.found.servers);
     return this.pendingServers ??= (async () => {
+      const on = await this.d.harnesses?.().catch(() => null) ?? null;
+      const asked = (id: typeof HARNESSES[number]) => !on || on.has(id);
       const ask = async (command: string, args: string[], parse: (t: string) => FoundServer[]) => {
         try { return parse(await this.d.run(command, args, 30_000)); } catch (e) { if (missing(e)) return null; throw e; }
       };
-      const [claude, codex] = await Promise.all([ask(this.d.claude ?? "claude", ["mcp", "list"], parseClaudeMcpList), ask("codex", ["mcp", "list", "--json"], parseCodexMcpList).catch(() => null)]);
-      const servers = mergeFound(claude ?? [], codex ?? []);
+      const [claude, codex, pi] = await Promise.all([
+        asked("claude") ? ask(this.d.claude ?? "claude", ["mcp", "list"], parseClaudeMcpList) : null,
+        asked("codex") ? ask("codex", ["mcp", "list", "--json"], parseCodexMcpList).catch(() => null) : null,
+        asked("pi") ? this.piServers().catch(() => null) : null,
+      ]);
+      const servers = mergeFound(claude ?? [], codex ?? [], pi ?? []);
       this.found = { at: this.now(), servers };
       return servers;
     })().finally(() => { this.pendingServers = null; });
+  }
+
+  /**
+   * Pi's servers: `pi mcp list --json` on Pi 0.99+ (it exits 1 when a server isn't connected, with the list still
+   * on stdout); an older Pi is never asked it (it would take "mcp list" as a prompt), so pi-mcp-adapter's own
+   * config file names them. Both are reads: nothing is added, changed or signed in.
+   */
+  private async piServers(): Promise<FoundServer[] | null> {
+    let version: string;
+    try { version = await this.d.run("pi", ["--version"], 15_000); } catch (e) { if (missing(e)) return null; throw e; }
+    if (piHasMcpList(version)) {
+      try { return parsePiMcpList(await this.d.run("pi", ["mcp", "list", "--json"], 30_000)); } catch (e) {
+        const stdout = (e as { stdout?: unknown })?.stdout;
+        if (typeof stdout === "string" && stdout.trim()) return parsePiMcpList(stdout);
+        throw e;
+      }
+    }
+    const dir = this.d.piAgentDir ?? piAgentDir();
+    const files = await Promise.all(["mcp-adapter.json", "mcp.json"].map(f => readFile(join(dir, f), "utf8").catch(() => "")));
+    return mergeFound(...files.map(parsePiMcpConfig));
   }
 
   /** Each server as the Sources card's health reads it, with what the reader knows about its tools. */
@@ -125,9 +173,9 @@ export class AgentReader {
     const [servers, file] = await Promise.all([this.servers(fresh), this.d.store.read()]);
     return servers.map(s => {
       const listed = file.servers[s.name];
-      const note = s.host === "codex" ? CODEX_ONLY : this.listErrors.get(s.name) ?? (listed ? (listed.tools.length ? null : "Only has tools that change things, so the brief stays away.") : FOUND_NOT_LISTED);
+      const note = s.host === "codex" ? CODEX_ONLY : s.host === "pi" ? piOnly() : this.listErrors.get(s.name) ?? (listed ? (listed.tools.length ? null : "Only has tools that change things, so the brief stays away.") : FOUND_NOT_LISTED);
       return { name: s.name, host: s.host, connector: s.connector, enabled: true, connected: s.state === "connected", authenticated: s.state !== "sign-in", oauth: s.state === "sign-in", quarantined: false,
-        action: s.state === "sign-in" ? "login" : s.state === "pending" ? "pending" : null, summary: note, tools: listed?.tools.length ?? 0, listed: s.host === "codex" || !!listed };
+        action: s.state === "sign-in" ? "login" : s.state === "pending" ? "pending" : null, summary: note, tools: listed?.tools.length ?? 0, listed: s.host !== "claude" || !!listed };
     });
   }
 
@@ -182,6 +230,7 @@ export class AgentReader {
     const s = (await this.servers()).find(x => x.name === server);
     if (!s) throw new Error(`${server} isn't listed by your agent CLI any more.`);
     if (s.host === "codex") throw new Error(CODEX_ONLY);
+    if (s.host === "pi") throw new Error(piOnly());
     const name = toolPrefix(server) + tool;
     const key = JSON.stringify([name, args]);
     const kept = this.reads.get(key);
