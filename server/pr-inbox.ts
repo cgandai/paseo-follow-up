@@ -263,7 +263,7 @@ export function parsePrNode(n: Node, logins: readonly string[], requested: Reado
     canRequest: ["TRIAGE", "WRITE", "MAINTAIN", "ADMIN"].includes(n.repository.viewerPermission),
     autoMerge: !!n.autoMergeRequest, inQueue: !!n.isInMergeQueue,
     labels: (n.labels?.nodes ?? []).map((l: Node) => String(l.name)),
-    // The merge queue (invariant 491): GitHub's, or a Graphite label candidate that `withQueues` confirms per repository.
+    // The merge queue (invariant 829): GitHub's, or a Graphite label candidate that `withQueues` confirms per repository.
     queue: resolveQueue({ githubQueue: !!n.repository?.mergeQueue?.id, labels: n.repository?.queueLabels?.nodes ?? null, graphite: true }),
     ...(n.mergeQueueEntry && typeof n.mergeQueueEntry.position === "number" ? { queueEntry: { position: n.mergeQueueEntry.position, state: String(n.mergeQueueEntry.state ?? "") } } : {}),
     ...(Array.isArray(n.queueEvents?.nodes) && n.queueEvents.nodes.length ? { queueEvents: queueEventsOf(n.queueEvents.nodes) } : {}),
@@ -316,7 +316,7 @@ export type PrInboxDeps = {
    */
   trackedChecks?: (workspace: string, key: string) => TrackedChecks | null | Promise<TrackedChecks | null>;
   /** Rerun failed checks (invariant 476): `PrActions.rerunChecks`, the one path every surface reaches. */
-  /** The merge queue a repository uses (invariant 491): the developer's setting, else `found` where it applies. */
+  /** The merge queue a repository uses (invariant 829): the developer's setting, else `found` where it applies. */
   queueFor?: (repo: string, found: RepoQueue) => RepoQueue | Promise<RepoQueue>;
   rerunChecks?: (t: RerunTarget) => Promise<{ state: "submitted" | "failed" | "uncertain"; result: string }>;
   /**
@@ -678,7 +678,7 @@ export class PrInbox {
     return counts;
   }
   /**
-   * Each row's merge queue as the worker resolves it (invariant 491): the developer's setting, else what the read found,
+   * Each row's merge queue as the worker resolves it (invariant 829): the developer's setting, else what the read found,
    * a Graphite label counting only where the repository ships through Graphite (`queueFor`).
    */
   private async withQueues(prs: InboxPr[]): Promise<InboxPr[]> {
@@ -734,7 +734,7 @@ export class PrInbox {
   }
   /**
    * A merge the forge never confirmed, settled by what the rows say: merged is merged, and in the merge queue
-   * (invariant 491) is the merge going ahead, said as "Added to merge queue" (`queued`). `prs` are rows with their queue resolved where the caller has it (`view`), so the outcome and
+   * (invariant 829) is the merge going ahead, said as "Added to merge queue" (`queued`). `prs` are rows with their queue resolved where the caller has it (`view`), so the outcome and
    * the row's word read the same facts.
    */
   private settleOutcomes(prs: readonly InboxPr[]) {
@@ -751,7 +751,7 @@ export class PrInbox {
     for (const [k, o] of this.outcomes) if (o.state !== "running" && cacheAge(this.now(), o.at) > 10 * 60_000) this.outcomes.delete(k);
     for (const [k, w] of this.writes) if (cacheAge(this.now(), w.at) > WRITE_KEEP_MS) this.writes.delete(k);
     // A merge the forge never confirmed is settled by the read: the PR merged means it went through, never "failed".
-    // In the merge queue (invariant 491) settles it the same way: the merge is going ahead.
+    // In the merge queue (invariant 829) settles it the same way: the merge is going ahead.
     this.settleOutcomes(c?.prs ?? []);
     return { prs: c?.prs ?? [], logins: c?.logins ?? [], seen, sections, customKeys: c?.customKeys ?? {}, customErrors: c?.customErrors ?? {}, at: c?.at ?? null, error: c?.error ?? null, waitUntil: c?.waitUntil ?? null, outcomes: Object.fromEntries(this.outcomes), reading: !!this.inflight, boot: this.boot };
   }
@@ -1006,7 +1006,7 @@ export class PrInbox {
     return this.queuedDetail(value);
   }
   /**
-   * The pane's row with its repository's queue resolved like the list's (`withQueues`, invariant 491), on every return,
+   * The pane's row with its repository's queue resolved like the list's (`withQueues`, invariant 829), on every return,
    * kept ones included, so a PR opened by its link reads the developer's setting: the cache keeps the read's raw facts.
    */
   private async queuedDetail<T extends { pr?: InboxPr }>(value: T): Promise<T> {
@@ -1027,7 +1027,7 @@ export class PrInbox {
    * The description and the developer's pending github.com review the pane last read (no request), for the review
    * box (server/pr-review.ts); null when nothing is kept.
    */
-  /** The last list's PRs (no read): Settings' merge queue line for a repository no tracked PR shows (invariant 491). */
+  /** The last list's PRs (no read): Settings' merge queue line for a repository no tracked PR shows (invariant 829). */
   lastPrs(): readonly InboxPr[] { return this.cache?.prs ?? []; }
   kept(key: string): { body: string; pending: PendingReview | null } | null {
     const k = this.details.get(key);

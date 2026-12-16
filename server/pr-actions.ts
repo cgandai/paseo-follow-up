@@ -35,7 +35,7 @@ function identity(prs: Pr[], landing?: string | null) { return JSON.stringify([p
 function stackIdentity(all: Pr[], target: string) { const prs = downstack(all, target); return identity(prs, prs.length ? stackLanding(all, prs[0].key) : null); }
 /** The service that ships these PRs, for messages: GitHub or GitLab when the forge merges them, else Graphite. */
 /**
- * How a Merge goes out (invariant 491), one answer for every path that sends or confirms one: Graphite's queue label,
+ * How a Merge goes out (invariant 829), one answer for every path that sends or confirms one: Graphite's queue label,
  * the forge (GitHub or GitLab, which is also how GitHub's own merge queue is entered, whatever the shipping workflow:
  * `gh pr merge` adds the PR to the queue), or Graphite's merge. The row's "Add to merge queue", the plan, the dispatch
  * and the result all follow it, so a PR that offers a queue add is never merged another way.
@@ -357,7 +357,7 @@ export class PrActions {
           if (!forgeMerges(s)) throw new Error("Turn off merge when ready in this repository's workspace, through Graphite.");
           return this.githubExecute("disable_mwr", [target]);
         case "dequeue": {
-          // Remove from merge queue (invariant 491): GitHub's dequeue, or Graphite's label taken off.
+          // Remove from merge queue (invariant 829): GitHub's dequeue, or Graphite's label taken off.
           const queue = prQueue(s);
           if (!inQueue(prQueueState(target, this.now()))) throw new Error(`${refOf(target.repo, target.number)} isn't in the merge queue.`);
           if (queue.kind === "graphite" && queue.label) {
@@ -475,7 +475,7 @@ export class PrActions {
     return { state, result, ...(state === "submitted" && merge ? { merge } : {}) };
   }
   /**
-   * Graphite's queue (invariant 491): the queue label on the stack's top PR. Graphite labels the PRs below it and
+   * Graphite's queue (invariant 829): the queue label on the stack's top PR. Graphite labels the PRs below it and
    * queues the stack as one, in order; a PR not ready yet waits with merge when ready on. GitHub's answer to the label
    * write is the confirmation (a write it refused says so; one that timed out is uncertain, never a Retry).
    */
@@ -565,7 +565,7 @@ export class PrActions {
     const github = (prs as Pr[]).some(p => forgeMerges(p.snapshot) || action.kind === "merge" && mergeRoute(p.snapshot) === "forge");
     const forge = forgeName((prs as Pr[])[0]?.snapshot);
     if (open.some(p => action.heads[p.key] !== p.snapshot!.head)) return { state: "uncertain" as const, result: `A PR revision changed. Check its ${github ? forge : "Graphite"} state before starting another action.` };
-    // In the repository's merge queue, whichever queue and whichever workflow (invariant 491), is the merge going ahead.
+    // In the repository's merge queue, whichever queue and whichever workflow (invariant 829), is the merge going ahead.
     const queued = (p: Pr) => !!p.snapshot!.inMergeQueue || inQueue(prQueueState(p, this.now()));
     // GitHub's queue takes a stack's base only (githubExecute stops after it; the rest follow once it lands), so there the
     // first open PR in stack order queued is the whole merge going ahead; Graphite's label queues every PR of the stack.

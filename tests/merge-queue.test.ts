@@ -15,13 +15,13 @@ import { Store } from "../server/store";
 import type { Pr, Snapshot } from "../shared/model";
 import { pr, snapshot, workspace } from "./fixtures";
 
-// Invariant 491 merge-uses-the-repo-merge-queue. Invented data only: repositories, people, numbers and labels are made up.
+// Invariant 829 merge-uses-the-repo-merge-queue. Invented data only: repositories, people, numbers and labels are made up.
 const NOW = Date.now();
 const H = 3_600_000;
 const GH: RepoQueue = { kind: "github", label: null, from: "github" };
 const GT: RepoQueue = { kind: "graphite", label: "merge-queue", from: "label" };
 
-test("491: detection order is the setting, then GitHub's queue, then a Graphite label on a Graphite repository", () => {
+test("829: detection order is the setting, then GitHub's queue, then a Graphite label on a Graphite repository", () => {
   assert.deepEqual(resolveQueue({ graphite: false }), NO_QUEUE);
   assert.deepEqual(resolveQueue({ githubQueue: true, graphite: true, labels: [{ name: "merge-queue" }] }), GH, "GitHub's own queue is the reliable signal");
   assert.deepEqual(resolveQueue({ graphite: true, labels: [{ name: "bug" }, { name: "merge-queue" }] }), GT);
@@ -35,7 +35,7 @@ test("491: detection order is the setting, then GitHub's queue, then a Graphite 
   assert.equal(GRAPHITE_DEFAULT_LABEL, "merge-queue");
 });
 
-test("491: queue state on GitHub reads position and merging; a removal shows its reason for three days", () => {
+test("829: queue state on GitHub reads position and merging; a removal shows its reason for three days", () => {
   assert.deepEqual(queueState({ open: true, entry: { position: 3, state: "QUEUED" } }, GH, NOW), { state: "queued", position: 3 });
   assert.deepEqual(queueState({ open: true, entry: { position: 1, state: "AWAITING_CHECKS" } }, GH, NOW), { state: "merging" });
   assert.deepEqual(queueState({ open: true, entry: { position: 4, state: "LOCKED" } }, GH, NOW), { state: "merging" });
@@ -47,7 +47,7 @@ test("491: queue state on GitHub reads position and merging; a removal shows its
   assert.equal(queueState({ open: true, entry: { position: 1, state: "QUEUED" } }, NO_QUEUE, NOW), null);
 });
 
-test("491: queue state on Graphite reads the label; Graphite taking it off is a removal, the developer taking it off is not", () => {
+test("829: queue state on Graphite reads the label; Graphite taking it off is a removal, the developer taking it off is not", () => {
   assert.deepEqual(queueState({ open: true, labels: ["Merge-Queue"] }, GT, NOW), { state: "queued", position: null });
   assert.deepEqual(queueState({ open: true, labels: ["merge-queue"], graphiteStatus: "REBASING" }, GT, NOW), { state: "merging" });
   const off = (bot: boolean) => [{ kind: "labeled" as const, at: new Date(NOW - 2 * H).toISOString(), label: "merge-queue" }, { kind: "unlabeled" as const, at: new Date(NOW - H).toISOString(), label: "merge-queue", bot }];
@@ -56,7 +56,7 @@ test("491: queue state on Graphite reads the label; Graphite taking it off is a 
   assert.deepEqual(queueState({ open: true, events: off(true), graphiteStatus: "MERGE_CONFLICTS" }, GT, NOW), { state: "removed", reason: "conflicts", at: off(true)[1].at });
 });
 
-test("491: queue words, ordinals, the button and the Settings line", () => {
+test("829: queue words, ordinals, the button and the Settings line", () => {
   assert.deepEqual(["1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd"], [1, 2, 3, 4, 11, 12, 13, 21, 22].map(n => ordinal(n)));
   assert.deepEqual(queueWords({ state: "queued", position: 3 }), { text: "Queued, 3rd", tone: "muted" });
   assert.deepEqual(queueWords({ state: "queued", position: null }), { text: "Queued", tone: "muted" });
@@ -70,7 +70,7 @@ test("491: queue words, ordinals, the button and the Settings line", () => {
   assert.notEqual(queueSettingsLine(GT).from, queueSettingsLine({ ...GT, from: "setting" }).from);
 });
 
-test("491: queueEventsOf keeps queue and label events, and who took a label off", () => {
+test("829: queueEventsOf keeps queue and label events, and who took a label off", () => {
   const events = queueEventsOf([
     { __typename: "AddedToMergeQueueEvent", createdAt: "2026-03-01T10:00:00Z" },
     { __typename: "RemovedFromMergeQueueEvent", createdAt: "2026-03-01T11:00:00Z", reason: "Failed checks" },
@@ -100,14 +100,14 @@ function inboxPr(o: Partial<InboxPr> & { number: number }): InboxPr {
 }
 const rowOf = (p: InboxPr) => buildInbox({ prs: [p], logins: ["kai-dev"], now: NOW }).rows.get(`${p.repo}#${p.number}`)!;
 
-test("491: a ready row on a queued repository says Add to merge queue; one without a queue keeps Merge", () => {
+test("829: a ready row on a queued repository says Add to merge queue; one without a queue keeps Merge", () => {
   assert.equal(rowOf(inboxPr({ number: 4201 })).primary?.label, "Merge");
   assert.equal(rowOf(inboxPr({ number: 4202, queue: GH })).primary?.label, "Add to merge queue");
   assert.equal(rowOf(inboxPr({ number: 4203, queue: GT })).primary?.label, "Add to merge queue");
   assert.equal(rowOf(inboxPr({ number: 4204, queue: NO_QUEUE })).primary?.label, "Merge");
 });
 
-test("491: a queued row sits in Merging with its place; a removed row says why; the menu offers Remove and Fast-track", () => {
+test("829: a queued row sits in Merging with its place; a removed row says why; the menu offers Remove and Fast-track", () => {
   const queued = rowOf(inboxPr({ number: 4211, queue: GH, inQueue: true, queueEntry: { position: 3, state: "QUEUED" } }));
   assert.equal(queued.section, "merging");
   assert.equal(queued.word?.text, "Queued, 3rd");
@@ -151,7 +151,7 @@ function fakeGithub(s: Snapshot) {
 }
 const target = (n: number): Pr => ({ key: `example/app#${n}`, repo: "example/app", number: n, stack: "s", parent: null, disposition: null, snapshot: null, error: null });
 
-test("491: Merge on a Graphite-queue repository adds the label to the top PR, never calls Graphite's merge", async () => {
+test("829: Merge on a Graphite-queue repository adds the label to the top PR, never calls Graphite's merge", async () => {
   const f = fakeGithub(snap({ prWorkflow: "graphite", graphiteMergeStatus: "READY_TO_MERGE", queue: GT }));
   const reply = await f.actions.inboxAct("merge", [target(4221)], {});
   assert.equal(reply.state, "submitted", reply.result);
@@ -161,7 +161,7 @@ test("491: Merge on a Graphite-queue repository adds the label to the top PR, ne
   assert.match(reply.result, /to the merge queue on Graphite/);
 });
 
-test("491: a repository without a queue keeps today's merge", async () => {
+test("829: a repository without a queue keeps today's merge", async () => {
   const f = fakeGithub(snap({ prWorkflow: "graphite", graphiteMergeStatus: "READY_TO_MERGE", queue: NO_QUEUE }));
   const reply = await f.actions.inboxAct("merge", [target(4222)], {});
   assert.equal(reply.merge, "requested", reply.result);
@@ -169,7 +169,7 @@ test("491: a repository without a queue keeps today's merge", async () => {
   assert.deepEqual(f.calls, []);
 });
 
-test("491: Remove from queue takes Graphite's label off, or dequeues on GitHub; a PR not in the queue is refused", async () => {
+test("829: Remove from queue takes Graphite's label off, or dequeues on GitHub; a PR not in the queue is refused", async () => {
   const g = fakeGithub(snap({ prWorkflow: "graphite", queue: GT, labels: ["merge-queue"] }));
   assert.equal((await g.actions.inboxAct("dequeue", [target(4231)], {})).state, "submitted");
   assert.deepEqual(g.calls, ["label -merge-queue #4231"]);
@@ -183,7 +183,7 @@ test("491: Remove from queue takes Graphite's label off, or dequeues on GitHub; 
   assert.deepEqual(out.calls, []);
 });
 
-test("491: Fast-track jumps GitHub's queue for one PR; Graphite says to use its dialog", async () => {
+test("829: Fast-track jumps GitHub's queue for one PR; Graphite says to use its dialog", async () => {
   const h = fakeGithub(snap({ prWorkflow: "github", queue: GH }));
   const reply = await h.actions.inboxAct("fast_track", [target(4241)], { "example/app#4241": "h1" });
   assert.equal(reply.state, "submitted", reply.result);
@@ -210,7 +210,7 @@ async function workspaceFixture(o: { queued: boolean; headMoved: boolean }) {
   return { actions, key: p.key, close: async () => { await actions.close(); await rm(root, { recursive: true, force: true }); } };
 }
 
-test("491: an earlier merge a fresh read shows queued settles, and the plan adds to the queue", async () => {
+test("829: an earlier merge a fresh read shows queued settles, and the plan adds to the queue", async () => {
   const f = await workspaceFixture({ queued: true, headMoved: false }); try {
     const plan = await f.actions.prepare("workspace", f.key, "merge");
     assert.ok(!plan.pending, JSON.stringify(plan));
@@ -220,7 +220,7 @@ test("491: an earlier merge a fresh read shows queued settles, and the plan adds
   } finally { await f.close(); }
 });
 
-test("491: an earlier action still in doubt says which and since when, as pending (Check), never the old Retry line", async () => {
+test("829: an earlier action still in doubt says which and since when, as pending (Check), never the old Retry line", async () => {
   const f = await workspaceFixture({ queued: false, headMoved: true }); try {
     const plan = await f.actions.prepare("workspace", f.key, "merge");
     assert.equal(plan.pending, true);
@@ -230,7 +230,7 @@ test("491: an earlier action still in doubt says which and since when, as pendin
   } finally { await f.close(); }
 });
 
-test("491: Settings draws a repository's Merge queue line only where a queue was found or set", () => {
+test("829: Settings draws a repository's Merge queue line only where a queue was found or set", () => {
   assert.equal(queueLineShown({ queue: null, queueSetting: null }), false);
   assert.equal(queueLineShown({ queue: NO_QUEUE, queueSetting: null }), false);
   assert.equal(queueLineShown({ queue: GH, queueSetting: null }), true);
@@ -238,7 +238,7 @@ test("491: Settings draws a repository's Merge queue line only where a queue was
   assert.equal(queueLineShown({ queue: NO_QUEUE, queueSetting: { kind: "none" } }), true);
 });
 
-test("491: Settings' merge queue override is saved per repository and cleared with null", () => {
+test("829: Settings' merge queue override is saved per repository and cleared with null", () => {
   const config = emptyPrWorkflowConfig();
   applyChange(config, { repo: "example/app", mergeQueue: { kind: "graphite", label: "ship-it" } });
   assert.deepEqual((config.repos as Record<string, { mergeQueue?: unknown }>)["example/app"]?.mergeQueue, { kind: "graphite", label: "ship-it" });
@@ -248,7 +248,7 @@ test("491: Settings' merge queue override is saved per repository and cleared wi
 
 // CodeRabbit on #829: the route a Merge takes is one answer (mergeRoute), and GitHub's queue goes through GitHub whatever
 // the shipping workflow, so a row that says "Add to merge queue" never merges another way.
-test("491: one merge route: a Graphite label, else the forge for GitHub's queue whatever the workflow, else Graphite", () => {
+test("829: one merge route: a Graphite label, else the forge for GitHub's queue whatever the workflow, else Graphite", () => {
   assert.equal(mergeRoute(snap({ prWorkflow: "graphite", queue: GT })), "label");
   assert.equal(mergeRoute(snap({ prWorkflow: "graphite", queue: GH })), "forge");
   assert.equal(mergeRoute(snap({ prWorkflow: "github", queue: GH })), "forge");
@@ -256,7 +256,7 @@ test("491: one merge route: a Graphite label, else the forge for GitHub's queue 
   assert.equal(mergeRoute(snap({ prWorkflow: "github", queue: NO_QUEUE })), "forge");
 });
 
-test("491: Merge on a Graphite-workflow PR whose repository has GitHub's queue adds it to GitHub's queue, never Graphite's merge", async () => {
+test("829: Merge on a Graphite-workflow PR whose repository has GitHub's queue adds it to GitHub's queue, never Graphite's merge", async () => {
   const f = fakeGithub(snap({ prWorkflow: "graphite", graphiteMergeStatus: "READY_TO_MERGE", queue: GH, repoMerge: { methods: ["squash"], preferred: "squash", autoMerge: true, mergeQueue: true } }));
   const reply = await f.actions.inboxAct("merge", [target(4231)], { "example/app#4231": "h1" });
   assert.equal(reply.state, "submitted", reply.result);
@@ -266,7 +266,7 @@ test("491: Merge on a Graphite-workflow PR whose repository has GitHub's queue a
   assert.match(reply.result, /to the merge queue/);
 });
 
-test("491: a saved No queue never turns off GitHub's enforced queue, so a queued merge is never recorded as merged", async () => {
+test("829: a saved No queue never turns off GitHub's enforced queue, so a queued merge is never recorded as merged", async () => {
   assert.deepEqual(resolveQueue({ setting: { kind: "none" }, githubQueue: true, graphite: false }), GH);
   assert.deepEqual(resolveQueue({ setting: { kind: "none" }, githubQueue: false, graphite: false }), { kind: "none", label: null, from: "setting" });
   const f = fakeGithub(snap({ prWorkflow: "github", queue: resolveQueue({ setting: { kind: "none" }, githubQueue: true, graphite: false }) }));
@@ -275,7 +275,7 @@ test("491: a saved No queue never turns off GitHub's enforced queue, so a queued
   assert.deepEqual(f.calls, ["merge #4232 queue"]);
 });
 
-test("491: Settings' queue: GitHub's queue survives No queue; a cleared override's result isn't detection; a label needs Graphite", () => {
+test("829: Settings' queue: GitHub's queue survives No queue; a cleared override's result isn't detection; a label needs Graphite", () => {
   assert.deepEqual(settingsQueue({ kind: "none" }, null, true, false), GH);
   assert.deepEqual(settingsQueue({ kind: "graphite", label: "ship-it" }, null, false, true), { kind: "graphite", label: "ship-it", from: "setting" });
   assert.equal(settingsQueue(null, { kind: "graphite", label: "ship-it", from: "setting" }, false, true), null);
@@ -284,7 +284,7 @@ test("491: Settings' queue: GitHub's queue survives No queue; a cleared override
   assert.deepEqual(settingsQueue(null, null, true, false), GH);
 });
 
-test("491: on GitHub's queue a stacked row's button names the base PR it adds; Graphite's counts the whole stack", () => {
+test("829: on GitHub's queue a stacked row's button names the base PR it adds; Graphite's counts the whole stack", () => {
   const stack = (queue: RepoQueue) => {
     const prs = [inboxPr({ number: 4241, queue }), inboxPr({ number: 4242, queue, baseRef: "branch-4241" }), inboxPr({ number: 4243, queue, baseRef: "branch-4242" })];
     return buildInbox({ prs, logins: ["kai-dev"], now: NOW }).rows.get("example/app#4243")!.primary?.label;
@@ -307,7 +307,7 @@ async function stackFixture(queue: RepoQueue, queuedNumbers: number[]) {
   return { actions, store, close: async () => { await actions.close(); await rm(root, { recursive: true, force: true }); } };
 }
 
-test("491: a stack added to GitHub's queue is confirmed by its base queued, and reads as queued", async () => {
+test("829: a stack added to GitHub's queue is confirmed by its base queued, and reads as queued", async () => {
   const f = await stackFixture(GH, [4251]); try {
     const out = await f.actions.check("workspace", "stack");
     assert.equal(out.state, "submitted", out.result);
@@ -317,7 +317,7 @@ test("491: a stack added to GitHub's queue is confirmed by its base queued, and 
   } finally { await f.close(); }
 });
 
-test("491: Graphite's label queue still needs every PR of the stack labelled to confirm", async () => {
+test("829: Graphite's label queue still needs every PR of the stack labelled to confirm", async () => {
   const label: RepoQueue = { kind: "graphite", label: "merge-queue", from: "setting" };
   const f = await stackFixture(label, [4251]); try {
     assert.equal((await f.actions.check("workspace", "stack")).state, "uncertain");
@@ -327,7 +327,7 @@ test("491: Graphite's label queue still needs every PR of the stack labelled to 
   } finally { await g.close(); }
 });
 
-test("491: a changed setting re-resolves stored snapshots from what their read found, with no extra tick", () => {
+test("829: a changed setting re-resolves stored snapshots from what their read found, with no extra tick", () => {
   const github = { queue: GH, repoMerge: { mergeQueue: true }, prWorkflow: "graphite" };
   assert.deepEqual(requeue(github, { kind: "none" }), GH, "No queue can't turn off GitHub's");
   assert.deepEqual(requeue({ queue: GT, prWorkflow: "graphite" }, { kind: "none" }), { kind: "none", label: null, from: "setting" });

@@ -430,7 +430,7 @@ the cold start's spawns and compares).
 
 ### Merge queues
 
-Invariant 491 (`shared/merge-queue.ts`). A repository's queue is resolved once per read (`resolveQueue`) and carried on
+Invariant 829 (`shared/merge-queue.ts`). A repository's queue is resolved once per read (`resolveQueue`) and carried on
 every snapshot and Pull requests page row as `queue` {kind `none` | `github` | `graphite`, label, from}:
 
 | Source | How it's read | Reliability |

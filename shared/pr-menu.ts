@@ -65,7 +65,7 @@ export function prRowMenu({ row, workspace, dispatch, noHover = false }: PrMenuI
   if (autoOff) items.push({ key: "auto", action: "pr_auto_merge", label: "Turn off auto-merge", icon: "CircleOff", arg: "auto_merge_off" });
   else if (autoOn) items.push({ key: "auto", action: "pr_auto_merge", label: "Auto-merge", icon: "GitMerge", arg: "auto_merge", hint: "Once checks and reviews pass" });
   if (s === "waiting" && !p.draft && forgeActs(p.repo, "draft")) items.push({ key: "draft", action: "pr_draft", label: "Mark as draft", icon: "FilePen" });
-  // The merge queue (invariant 491): Remove on a queued PR; Fast-track on one ready to merge (GitHub's jump, or, where
+  // The merge queue (invariant 829): Remove on a queued PR; Fast-track on one ready to merge (GitHub's jump, or, where
   // Graphite runs the queue, its own queue dialog on Graphite, the only place it offers one).
   if (refuseWhy("dequeue", row) === null) items.push({ key: "dequeue", action: "pr_dequeue", label: english("prs.queue.remove"), icon: "ListX" });
   if (refuseWhy("fast_track", row) === null) items.push({ key: "fast", action: "pr_fast_track", label: english("prs.queue.fastTrack"), icon: "Zap", hint: english("prs.queue.fastTrackHint") });

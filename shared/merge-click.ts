@@ -16,7 +16,7 @@ import { refOf, prRef, changeNoun } from "./forge";
 export type MergeScope = {
   /** The PRs the click merges, bottom of the stack first; the button's PR last. */
   prs: { key: string; number: number; head: string }[];
-  /** Graphite's queue (invariant 491): the click queues the whole stack at once. */
+  /** Graphite's queue (invariant 829): the click queues the whole stack at once. */
   graphite?: true;
   /** GitHub's merge queue: the click adds the bottom PR, and the queue merges it; the rest follow after it lands. */
   queue: boolean;
@@ -41,7 +41,7 @@ export function mergeScope(w: Pick<Workspace, "prs">, prKey: string): MergeScope
   if (!prs.length || prs.at(-1)!.key !== prKey) return null;
   const numbers = prs.map(p => refOf(p.repo, p.number));
   const noun = changeNoun(prs.map(p => p.repo));
-  // The repository's merge queue (invariant 491): GitHub's takes the stack's base and the rest after it lands;
+  // The repository's merge queue (invariant 829): GitHub's takes the stack's base and the rest after it lands;
   // Graphite's takes the whole stack at once, by its label on the top PR.
   const q = prQueue(prs.at(-1)!.snapshot);
   const rows = prs.map(p => ({ key: p.key, number: p.number, head: p.snapshot?.head ?? "" }));

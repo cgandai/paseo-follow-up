@@ -87,7 +87,7 @@ export const inboxPrSchema = lazySchema(() => z.object({
   labels: z.array(z.string()).optional(),
   assignees: z.array(z.string()).optional(),
   /**
-   * The merge queue its repository uses (invariant 491, shared/merge-queue.ts) as the worker resolved it, GitHub's
+   * The merge queue its repository uses (invariant 829, shared/merge-queue.ts) as the worker resolved it, GitHub's
    * queue entry for it, and its latest queue and label events. Absent (an older read): no queue known.
    */
   queue: repoQueueSchema.optional(),
@@ -305,7 +305,7 @@ export const FORGE_ACTIONS: Record<Forge, readonly BatchKind[]> = {
   github: BATCH_ACTIONS.filter(a => a !== "unapprove"),
   gitlab: ["merge", "approve", "unapprove", "auto_merge", "auto_merge_off", "add_reviewers", "remove_reviewers", "send_fix", "rerun_checks"],
 };
-/** Where a row's PR stands in its repository's merge queue (invariant 491), from the page's read. */
+/** Where a row's PR stands in its repository's merge queue (invariant 829), from the page's read. */
 export function inboxQueueState(p: InboxPr, now: number): QueueState | null {
   return queueState({ open: p.state === "OPEN", inMergeQueue: p.inQueue, entry: p.queueEntry, labels: p.labels, events: p.queueEvents }, p.queue, now);
 }
@@ -418,7 +418,7 @@ export type Row = {
   stack: { at: number; of: number; id: string } | null;
   /** The open PR right under it in its stack, when there is one. */
   parent: InboxPr | null;
-  /** `queue`: a merge queue word (invariant 491), which says more than its section, so narrow rows keep it. */
+  /** `queue`: a merge queue word (invariant 829), which says more than its section, so narrow rows keep it. */
   word: { text: string; tone: Tone; queue?: true };
   primary: { action: Action; label: string } | null;
   /** The primary shows at rest (else on hover). Send fix always does: it is the one thing to do there (invariant 397). */
@@ -468,7 +468,7 @@ export function wordOf(p: InboxPr, section: SectionId, parent: InboxPr | null, n
   if (p.state === "MERGED") return { text: `Merged ${ago(now - (p.mergedAt ?? now))} ago`, tone: "merged" };
   const queue = inboxQueueState(p, now);
   if (section === "merging") return queue && inQueue(queue) ? { ...queueWords(queue), queue: true } : { text: p.inQueue ? "In merge queue" : "Auto-merge on", tone: "muted" };
-  // Let go by its queue (invariant 491): said in red until it's queued again or the removal is old.
+  // Let go by its queue (invariant 829): said in red until it's queued again or the removal is old.
   if (queue?.state === "removed" && (section === "ready" || section === "waiting")) return queueWords(queue);
   if (section === "review") return p.checks.state === "failed" ? { text: "Checks failed", tone: "danger" } : { text: p.requested && p.requested !== "you" ? `via ${p.requested}` : "", tone: "warning" };
   if (section === "returned") {
@@ -533,7 +533,7 @@ function primaryOf(section: SectionId, p: InboxPr, n: number, asks = true, botto
   switch (section) {
     case "review": return { action: "approve", label: "Approve" };
     case "returned": return p.workspace && p.repair ? SEND_FIX : { action: "open", label: "Open" };
-    // A queued repository's Merge adds to its queue and says so (invariant 491), the scope still in the label.
+    // A queued repository's Merge adds to its queue and says so (invariant 829), the scope still in the label.
     // GitHub's queue takes the stack's base only, the rest after it lands, so the label names that PR; Graphite's takes
     // the whole stack at once.
     case "ready": return n === 0 ? null : { action: "merge", label: p.queue?.kind === "github" && n > 1 ? english("prs.queue.addPr", { pr: refOf(bottom.repo, bottom.number) }) : p.queue && p.queue.kind !== "none" ? queueButton(n) : n > 1 ? `Merge ${n}` : "Merge" };
@@ -827,7 +827,7 @@ const DONE: Record<Action, { text: string; tone: Tone }> = {
 export function outcomeWord(o: Outcome): { text: string; tone: Tone; running: boolean } {
   if (o.phase === "running") return { text: RUNNING[o.action], tone: "muted", running: true };
   if (o.phase === "failed") return { text: o.reason ?? "Failed", tone: "danger", running: false };
-  // A merge that went into the repository's merge queue says so, never "Merged" (invariant 491).
+  // A merge that went into the repository's merge queue says so, never "Merged" (invariant 829).
   if (o.action === "merge" && o.queued) return { text: "Added to merge queue", tone: "muted", running: false };
   return { ...DONE[o.action], running: false };
 }
@@ -904,7 +904,7 @@ export function refuseWhy(action: BatchKind, r: Row, picked?: readonly string[])
       if (!r.mine) return theirs;
       return p.reviewers.some(x => x.state === "waiting") ? null : "no review requests";
     case "dequeue":
-      // Remove from merge queue (invariant 491): the developer's own PR, in its repository's queue now.
+      // Remove from merge queue (invariant 829): the developer's own PR, in its repository's queue now.
       if (!r.mine) return theirs;
       return inQueue(inboxQueueState(p, Date.now())) ? null : "not in the merge queue";
     case "fast_track":
@@ -982,7 +982,7 @@ export const PREVIEW = PAGE.preview;
 export function mergeState(r: Row, now = Date.now()): { text: string; tone: Tone } {
   const p = r.pr;
   if (p.state === "MERGED") return { text: "Merged", tone: "merged" };
-  // Its place in the merge queue, or why the queue let it go (invariant 491): the pane head and the hover preview.
+  // Its place in the merge queue, or why the queue let it go (invariant 829): the pane head and the hover preview.
   const queue = inboxQueueState(p, now);
   if (queue) return queueWords(queue);
   // Merge N's scope takes the PRs below it, so a ready row's word says what its button does, not that it's blocked.

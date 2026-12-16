@@ -41,7 +41,7 @@ export const repoEntrySchema = lazySchema(() => z.object({
   /** Picked for this repository; absent: the rule's. */
   workflow: z.string().optional(),
   deploy: deployConfigSchema.optional(),
-  /** The merge queue the developer set for it (invariant 491); absent: detected. Per repository, like the deploy check. */
+  /** The merge queue the developer set for it (invariant 829); absent: detected. Per repository, like the deploy check. */
   mergeQueue: mergeQueueSettingSchema.optional(),
 }));
 /** `plugin-data/follow-up/pr-workflow.json`, version 2. Version 1 (fields per repository) is moved on read (`parseConfig`). */
@@ -286,7 +286,7 @@ export const repoWorkflowViewSchema = lazySchema(() => z.object({
    * repository; false: its maintainers merge (`whoMerges`), so nothing here asks for a merge or reviewers. Null until read. */
   canMerge: z.boolean().nullable().default(null),
   /**
-   * The merge queue Merge goes through (invariant 491): as resolved from the newest PR Follow-up read here (null until
+   * The merge queue Merge goes through (invariant 829): as resolved from the newest PR Follow-up read here (null until
    * one is read), and the developer's own setting (null: detect).
    */
   queue: repoQueueSchema.nullable().default(null),
@@ -340,7 +340,7 @@ export const setPrWorkflowInputSchema = lazySchema(() => z.strictObject({
   default: prWorkflowSettingSchema.optional(),
   /** The repository's deploy check; null removes it. */
   deploy: deployConfigSchema.nullable().optional(),
-  /** The repository's merge queue (invariant 491): none, github, or graphite with its label; null: detect again. */
+  /** The repository's merge queue (invariant 829): none, github, or graphite with its label; null: detect again. */
   mergeQueue: mergeQueueSettingSchema.nullable().optional(),
 }));
 export type SetPrWorkflowInput = z.infer<typeof setPrWorkflowInputSchema>;

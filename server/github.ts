@@ -163,7 +163,7 @@ export function fingerprint(pr: Node): Fingerprint | null {
 }
 
 /**
- * Where a PR stands in its repository's merge queue (invariant 491): GitHub's entry, its labels (Graphite's queue
+ * Where a PR stands in its repository's merge queue (invariant 829): GitHub's entry, its labels (Graphite's queue
  * label) and its latest queue and label events (how a removal and its reason are known). A few nodes per PR.
  */
 export const QUEUE_FIELDS = `mergeQueueEntry{position state} labels(first:30){nodes{name}}
@@ -256,7 +256,7 @@ export class Github {
   private api: GithubApi;
   /** Each repository's PR workflow; Graphite is asked only about PRs in Graphite repositories. Absent: all Graphite, as before. */
   workflow: ((repo: string) => Promise<PrWorkflow>) | null = null;
-  /** The developer's merge queue setting per repository (invariant 491); null: detect. */
+  /** The developer's merge queue setting per repository (invariant 829); null: detect. */
   queueSetting: ((repo: string) => MergeQueueSetting | null) | null = null;
   private run: (args: string[], repo: string) => Promise<string>;
   /**
@@ -323,7 +323,7 @@ export class Github {
     return this.write(autoMergeArgs(pr.number, o.enable ? { ...o, method: o.method ?? "squash" } : o), pr.repo, "GitHub did not confirm the auto-merge change. Check state before trying again.");
   }
   /**
-   * Graphite's queue (invariant 491): its documented way in is the repository's queue label. Adding it to the top
+   * Graphite's queue (invariant 829): its documented way in is the repository's queue label. Adding it to the top
    * PR queues the PR (Graphite labels the PRs below it too, and turns on merge when ready while it can't merge yet);
    * taking it off removes the PR from the queue.
    */
@@ -449,7 +449,7 @@ export class Github {
   /** Each PR's fingerprint from its last full read, and when that read was (change-first reads, shared/poll.ts). */
   private fingerprints = new Map<string, Fingerprint>();
   private fullAt = new Map<string, number>();
-  /** A setting a read applies changed (a repository's merge queue, invariant 491): its PRs' next read is a full one. */
+  /** A setting a read applies changed (a repository's merge queue, invariant 829): its PRs' next read is a full one. */
   fullReadNext(repo: string): void {
     const want = repo.trim().toLowerCase();
     for (const key of [...this.fullAt.keys()]) if (repoOfKey(key).toLowerCase() === want) this.fullAt.delete(key);
@@ -638,7 +638,7 @@ export class Github {
               snapshot.prWorkflow = "github"; snapshot.repoMerge = repoMerge(repository);
               if (open) snapshot.mergeWhenReady = data.autoMergeRequest ? "on" : "off";
             } else if (this.workflow) snapshot.prWorkflow = "graphite";
-            // The merge queue the repository uses (invariant 491): the developer's setting, GitHub's queue, or Graphite's label.
+            // The merge queue the repository uses (invariant 829): the developer's setting, GitHub's queue, or Graphite's label.
             snapshot.queue = resolveQueue({ setting: this.queueSetting?.(repo) ?? null, githubQueue: !!repository.mergeQueue?.id, labels: repository.queueLabels?.nodes ?? null, graphite: snapshot.prWorkflow === "graphite" });
             return [p, { snapshot, error: null }] as const;
           }));

@@ -69,7 +69,7 @@ export function compactPrStatus(pr: Pr): ReturnType<typeof prPresentation> {
 /** The exact status the PR list row draws, including its queue override. */
 export function prRowStatus(pr: Pr): ReturnType<typeof prPresentation> {
   const status = compactPrStatus(pr);
-  // Its place in the repository's merge queue, or why the queue let it go (invariant 491); else Graphite's own word.
+  // Its place in the repository's merge queue, or why the queue let it go (invariant 829); else Graphite's own word.
   const queue = prQueueState(pr);
   if (queue) { const w = queueWords(queue); return { label: w.text, tone: w.tone === "danger" ? "warning" : status.tone }; }
   return mergeQueued(pr) ? { ...status, label: "Queued to merge" } : status;

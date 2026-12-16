@@ -380,7 +380,7 @@ export default function contribute(server: PluginServerContext) {
   const graphite = new Graphite();
   const github = new Github(undefined, graphite, new Deployments(undefined, undefined, undefined, undefined, repo => prWorkflow.current().repos[repoKey(repo)]?.deploy));
   github.workflow = repo => prWorkflow.workflow(repo);
-  // The developer's merge queue setting per repository (invariant 491); Settings and set_pr_workflow write it.
+  // The developer's merge queue setting per repository (invariant 829); Settings and set_pr_workflow write it.
   github.queueSetting = repo => prWorkflow.queueSetting(repo);
   workspaceRepos = gateway.workspaceRepos;
   prWorkflow.paths = async () => {
@@ -1629,7 +1629,7 @@ export default function contribute(server: PluginServerContext) {
     }
     return newest;
   };
-  // The merge queue each repository resolved to on its newest read (invariant 491): a tracked PR's, else the page's.
+  // The merge queue each repository resolved to on its newest read (invariant 829): a tracked PR's, else the page's.
   const repoQueues = async () => {
     const newest = new Map<string, { at: string; value: RepoQueue }>();
     for (const w of (await store.snapshot()).workspaces) for (const p of w.prs) {
@@ -1653,7 +1653,7 @@ export default function contribute(server: PluginServerContext) {
     await prWorkflow.mutate(config => applyChange(config, input, reviewRules().logins));
     // A changed workflow changes readiness and merge: check the PRs again now rather than on the next poll.
     void engine.nudge();
-    // A changed merge queue setting (invariant 491) shows at once: the stored snapshots of that repository's PRs take the
+    // A changed merge queue setting (invariant 829) shows at once: the stored snapshots of that repository's PRs take the
     // queue the rule now gives from what their last read found, and those PRs' next read is a full one (a probe can't
     // apply a setting). No extra tick: only the timer and Refresh tick (a-turn-end-never-reads-other-workspaces-prs).
     if (input.mergeQueue !== undefined && input.repo) {
@@ -1746,7 +1746,7 @@ export default function contribute(server: PluginServerContext) {
     },
     // Rerun failed checks (invariant 476): the page's row, pane, batch bar and pr_batch reach the same action.
     rerunChecks: t => actions.rerunChecks(t),
-    // The page's merge queue per repository (invariant 491): the developer's setting, else what the read found, a
+    // The page's merge queue per repository (invariant 829): the developer's setting, else what the read found, a
     // Graphite label only where the repository ships through Graphite.
     queueFor: async (repo, found) => {
       const setting = prWorkflow.queueSetting(repo);

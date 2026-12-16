@@ -11,7 +11,7 @@ export const prActionKind = lazySchema(() => z.enum(["merge", "enable_mwr", "dis
 export const actionPrSchema = lazySchema(() => z.object({ key: idSchema, repo: z.string(), number: z.number(), title: z.string(), head: z.string(), parent: idSchema.nullable(), base: z.string(), trunk: z.string(), blockers: z.array(z.string()) }));
 /** `via` and `method` (GitHub mode; GitLab passes a method only when the repository has one saved): who merges, and with which merge method, so the confirmation can say so. */
 export const actionPlanSchema = lazySchema(() => z.object({ id: idSchema, workspaceId: idSchema, target: idSchema, kind: prActionKind, expiresAt: z.string(), prs: z.array(actionPrSchema), blockers: z.array(z.string()), via: z.enum(["graphite", "github", "gitlab"]).optional(), method: z.enum(["squash", "merge", "rebase"]).optional(), mergeQueue: z.boolean().optional(),
-  /** The merge queue the merge goes through (invariant 491), and `pending`: refused only because an earlier request is still unconfirmed. */
+  /** The merge queue the merge goes through (invariant 829), and `pending`: refused only because an earlier request is still unconfirmed. */
   queue: repoQueueSchema.optional(), pending: z.boolean().optional() }));
 export type ActionPlan = z.infer<typeof actionPlanSchema>;
 export type PrActionKind = z.infer<typeof prActionKind>;

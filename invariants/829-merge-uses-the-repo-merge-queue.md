@@ -1,4 +1,4 @@
-491. **Merge uses the repository's merge queue** (`merge-uses-the-repo-merge-queue`). On a repository with a merge queue,
+829. **Merge uses the repository's merge queue** (`merge-uses-the-repo-merge-queue`). On a repository with a merge queue,
    Merge adds to that queue and says so: "Add to merge queue" ("Add 3 to merge queue": the scope stays in the label),
    one click, no confirm. Which queue is one rule (`resolveQueue`, `shared/merge-queue.ts`): the developer's override
    (Settings → Shipping PRs → Repositories, `set_pr_workflow` `mergeQueue`), then GitHub's own queue

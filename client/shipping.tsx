@@ -106,7 +106,7 @@ const SET_QUEUE = "__queue";
 
 /**
  * One repository's row: its workflow, and its Merge queue line only where there is something to say (a queue was
- * detected or the developer set one; invariant 491). Elsewhere the workflow select ends with "Set merge queue…",
+ * detected or the developer set one; invariant 829). Elsewhere the workflow select ends with "Set merge queue…",
  * which opens the same line, so a long list of repositories without queues stays one row each.
  */
 function RepoRow({ row, first, view, theme, compact, busy, change }: { row: RepoWorkflowView; first: boolean; view: PrWorkflowView; theme: Theme; compact: boolean; busy: boolean; change: (input: { workflow?: string | null; mergeQueue?: MergeQueueSetting | null }, label: string) => void }) {
@@ -227,7 +227,7 @@ function ReviewFixSelect({ label, value, inherited, theme, compact, busy, onSave
 }
 
 /**
- * A repository's merge queue (invariant 491): what Follow-up detected and how ("Graphite, label merge-queue · found its
+ * A repository's merge queue (invariant 829): what Follow-up detected and how ("Graphite, label merge-queue · found its
  * label on GitHub"), and the developer's override when detection is wrong. Graphite's choice takes the label its queue
  * watches (Graphite → Settings → Merge queue → Merge queue label).
  */

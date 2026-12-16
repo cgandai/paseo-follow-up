@@ -4,7 +4,7 @@ import { english, type Tr } from "./i18n";
 import type { ListSnapshot } from "./list";
 
 /**
- * A repository's merge queue (invariant 491, `merge-uses-the-repo-merge-queue`): Graphite's or GitHub's, how Follow-up
+ * A repository's merge queue (invariant 829, `merge-uses-the-repo-merge-queue`): Graphite's or GitHub's, how Follow-up
  * knows it, and where one PR stands in it. Every surface that merges or shows a PR's merge reads this module, so the
  * Merge button, the row, the pane head, the hover preview, Needs you and the agent tools all agree.
  *
@@ -71,7 +71,7 @@ export function resolveQueue(o: { setting?: MergeQueueSetting | null; githubQueu
 }
 
 /**
- * A stored snapshot's queue under a changed setting, from what its last read found (invariant 491): GitHub's queue
+ * A stored snapshot's queue under a changed setting, from what its last read found (invariant 829): GitHub's queue
  * (its merge settings, or a read that found it) and a Graphite label the read guessed. A label guessed before an
  * override was saved isn't kept, so clearing that override waits for the next full read to guess it again.
  */
@@ -178,7 +178,7 @@ export function queueSettingsLine(q: RepoQueue, t: Tr = english): { text: string
 }
 
 /**
- * The merge queue a PR's repository uses (invariant 491): what the read resolved, else (a snapshot from before 2.9)
+ * The merge queue a PR's repository uses (invariant 829): what the read resolved, else (a snapshot from before 2.9)
  * GitHub's queue as the repository's merge settings report it.
  */
 export function prQueue(s: Pick<ListSnapshot, "queue" | "repoMerge"> | null | undefined): RepoQueue {

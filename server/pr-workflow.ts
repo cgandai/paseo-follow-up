@@ -218,7 +218,7 @@ export class PrWorkflowStore {
   reviewFix(repo: string | null): ReviewFix { return reviewFixFor(this.current(), repo); }
   reviewComments(repo: string | null): ReviewComments { return reviewCommentsFor(this.current(), repo); }
 
-  /** The developer's merge queue setting for a repository (invariant 491); null: detect. */
+  /** The developer's merge queue setting for a repository (invariant 829); null: detect. */
   queueSetting(repo: string): MergeQueueSetting | null { return this.current().repos[repoKey(repo)]?.mergeQueue ?? null; }
   async view(repos: Iterable<string>, fresh = false, github: (repo: string) => RepoWorkflowView["github"] = () => null, canMerge: (repo: string) => boolean | null = () => null, queue: (repo: string) => RepoQueue | null = () => null): Promise<PrWorkflowView> {
     const config = await this.read();
@@ -244,7 +244,7 @@ export class PrWorkflowStore {
 }
 
 /**
- * The Merge queue a Settings row shows (invariant 491), from the same rule the reads use (`resolveQueue`). `found` is
+ * The Merge queue a Settings row shows (invariant 829), from the same rule the reads use (`resolveQueue`). `found` is
  * the queue a PR read resolved: one an override since cleared resolved isn't detection, and a Graphite label counts
  * only where the repository ships through Graphite. GitHub's own queue, which a "No queue" setting can't turn off,
  * comes from GitHub's merge settings or a read that found it.

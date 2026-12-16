@@ -103,7 +103,7 @@ export const snapshotSchema = lazySchema(() => z.object({
   mergeStateStatus: z.string().optional(),
   inMergeQueue: z.boolean().optional(),
   /**
-   * The merge queue the PR's repository uses and where the PR stands in it (invariant 491, shared/merge-queue.ts), read
+   * The merge queue the PR's repository uses and where the PR stands in it (invariant 829, shared/merge-queue.ts), read
    * with the PR (no extra request): the resolved queue (the developer's setting, GitHub's queue, or Graphite's label
    * found on GitHub), GitHub's queue entry, the PR's labels and its latest queue and label events.
    */

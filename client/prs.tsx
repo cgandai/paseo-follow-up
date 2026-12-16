@@ -815,7 +815,7 @@ function AskAll({ ctx, section }: { ctx: RowCtx; section: Section }) {
 }
 
 // Wide columns (px). The title takes the free width; a column no visible section fills is left out (pageColumns).
-// action: the cap fits "Add 3 to merge queue" (invariant 491); actionWidth sizes the column to its widest label under it.
+// action: the cap fits "Add 3 to merge queue" (invariant 829); actionWidth sizes the column to its widest label under it.
 const COL: Partial<Record<Column, number>> = { reviewers: 72, status: 60, changes: 72, updated: 56, action: 180 };
 /** Reviewers with their names beside their faces, and the Repository column, on a roomy list (`wideLayout`). */
 const REVIEWERS_NAMED = 200; const REPO_W = 150;
