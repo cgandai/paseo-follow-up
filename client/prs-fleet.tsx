@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from "react";
-import { useRpc } from "@getpaseo/plugin/client";
+import { useRoutedRpc } from "./fleet";
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { prBatchRpc, prInboxRpc, prSeenRpc, setPrSectionsRpc } from "../shared/contracts";
 import { mergeInboxViews, mergedBoot, splitByOwner } from "../shared/prs-fleet";
@@ -96,9 +96,12 @@ export function PrsFleetRouter({ fleet, children }: { fleet: PrsFleet | null; ch
   return <RouterContext.Provider value={fleet}>{children}</RouterContext.Provider>;
 }
 
-/** `useRpc`, sent to the PR's owner while the page is merged over several hosts (inputs that name a PR `key`). */
-export function usePrRpc<C extends Parameters<typeof useRpc>[0]>(contract: C): ReturnType<typeof useRpc<RpcIn<C>, RpcOut<C>>> {
-  const plain = useRpc(contract) as unknown as (input: unknown) => Promise<unknown>;
+/**
+ * The fleet's routed `useRpc` (fleet-sources-route-to-the-owner), sent to the PR's owner while the page is merged
+ * over several hosts (inputs that name a PR `key`).
+ */
+export function usePrRpc<C extends Parameters<typeof useRoutedRpc>[0]>(contract: C): ReturnType<typeof useRoutedRpc<RpcIn<C>, RpcOut<C>>> {
+  const plain = useRoutedRpc(contract) as unknown as (input: unknown) => Promise<unknown>;
   const fleet = useContext(RouterContext);
   return useCallback((input: unknown) => {
     const key = (input as { key?: unknown } | null)?.key;
