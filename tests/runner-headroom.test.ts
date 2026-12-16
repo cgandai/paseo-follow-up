@@ -58,7 +58,9 @@ test("follow-up-leaves-runner-headroom: Follow-up's jobs at once stay at half th
 test("follow-up-leaves-runner-headroom: a draft takes the least; the full checks run once it is ready", () => {
   const ci = wf("ci.yml");
   assert.match(ci, /^ {6}QUICK: \$\{\{ github\.event_name == 'pull_request' && github\.event\.pull_request\.draft \}\}$/m);
-  for (const step of ["run: npm install --global", "run: npm run verify\n", "node scripts/scale-paired.mjs", "run: npm run test:install"]) {
+  // A draft still installs the Paseo CLI (npm test reads it), but not the Claude and Codex CLIs only test:install uses.
+  assert.match(ci, /^ {8}run: npm install --global @getpaseo\/cli@[\d.]+$/m);
+  for (const step of ["run: npm install --global @anthropic-ai", "run: npm run verify\n", "node scripts/scale-paired.mjs", "run: npm run test:install"]) {
     const at = ci.indexOf(step);
     assert.ok(at > 0, step);
     const start = ci.lastIndexOf("\n      - ", at), end = ci.indexOf("\n      - ", at);
