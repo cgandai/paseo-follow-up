@@ -1072,6 +1072,46 @@ room, so on a wrapped row a centre press can land on a chip; the title line open
 `client/`; no lint runs here): ChipLine's held-pick branch once returned before two `useRef` calls and blanked Home
 (React #300) when an option was picked.
 
+## The agents pill
+
+Invariant `the-agents-pill-counts-the-whole-tree`. One Follow-up pill per chat with subagents counts **every agent
+under it, at every depth**, in Paseo's words, marks and order (needs input, failed, working, waiting; "9 subagents"
+once nothing is happening), and opens the whole tree. Paseo's own subagents pill counts direct children only, so a
+permission prompt two levels down shows nowhere above the composer without it.
+
+- **The label** is the most urgent state within Paseo's plugin-pill cap (`PILL_LABEL_MAX`, 14 characters):
+  "2 need input" (this chat's own ask counts as one more needs input), else "4 working". On a Paseo whose
+  `ComposerPill` takes `segments`, the replacement pill draws the ask and every state with Paseo's marks ("Decision ·
+  ● 1 needs input ◌ 4 working"); an older host ignores `segments` and shows the label. The accessible name and phone
+  sheet title: "Decision 4m · Agents: 1 needs input, 4 working" (`pillTitle`).
+- **Counts cost no request**: `follow.inbox-list`'s `subagents[id].states` (`subagentCounts`, `server/inbox.ts`),
+  read from the directory snapshot the worker holds (invariant 316).
+- **Two ways in, one pill**:
+  - Default (Paseo's subagents pill on screen): Follow-up's own pill (`client/pill.tsx`) carries the tree under its ask
+    and shows only when something needs the developer: this chat's ask, or an agent anywhere below needing input
+    (`pillShown`). It never repeats counts Paseo's pill already says.
+  - On a Paseo that lets a plugin pill stand in for its subagents pill (`addComposerPillItem({ replaces: "subagents" })`,
+    feature-detected by `replacesSupported`), Follow-up offers one (`contributeAgentsPillItem`, `client/agent-tree.tsx`).
+    Paseo mounts it only where the developer picked it (Settings → Chat → Subagents pill), in the subagents slot, so a
+    mount is the pick; Follow-up's own pill steps aside in that chat (`Replaced`). Off by default; offered once: a line
+    in Settings → Chats & display → In your chats (`AgentsPillSetup`) and a dismissible line in the tree, kept per
+    developer (`agents_pill_offer`, invariant 500).
+- **The tree** (`AgentTreeSection`), right under the ask and above its moves (while moves follow, only its first `ROWS_ABOVE_MOVES` rows (3 in the desktop popover, 4 on a phone), then "Show N more", naming any live agent it holds back ("· 1 working"), with Archive finished waiting until it opens, so the moves stay on screen): "Agents · 1 needs input · 4 working" (just "Agents" on a phone, where Paseo titles the sheet with the pill's title, which already says the counts: `treeHeading`; the stand-in item's sheet is titled "Follow-up", so its heading keeps them), then each agent: Paseo's mark, its title (the name its parent gave
+  it, never an invented role), its workspace when it isn't this chat's, background work, its age, and one line on what
+  it is doing. Siblings sort by the most urgent state in their branch, then latest activity; a finished branch folds into its root, done leaves past
+  three fold into "N more done" (`treeRows`); indent stops at four levels. Archive N finished archives through Paseo's
+  client API. A row opens the agent's own chat (`openAgentChat`, `client/open-link.ts`), else Follow-up's reader.
+- **Lines** (`server/agent-tree-lines.ts`): sources 1-4 are `workOf`'s (work Follow-up sent, the stated milestone, the
+  owned task, the one open PR), so the tree, the panel and Home agree; else the first sentence of the latest reply from
+  the transcript's last 64 KB on disk, or, with no transcript on disk, from a loaded agent's own timeline tail (the
+  directory refuses an unloaded one; re-read only when its activity time moves) (lead-ins dropped, 80 characters); else
+  the state. Read only while the tree is
+  open (every 15 s), at most 60 rows, cached by file, size and mtime: a refresh is a `stat` per row. No model call and
+  never the daemon (invariant 1).
+- **Agents**: `agent_tree` reads the same tree (docs/rpcs-and-tools.md).
+- Not yet: the hover peek on a row inside the popover, a row menu (Open, Archive), and Claude Code's in-process
+  subagents (Paseo doesn't expose them to plugins).
+
 ## Agent peek
 
 Invariant 137 (`a-peek-is-bounded-and-never-wakes`). Resting the pointer on an agent's line for 350 ms, or focusing it,
