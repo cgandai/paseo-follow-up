@@ -1,6 +1,6 @@
 954. **Catch up says what it sent** (`catch-up-says-what-it-sent`). What the developer sends a card's agent from Catch up
    (a note from the card's note box, or a More context ask) goes straight to the agent that owns the card: a note to the
-   card's own agent (`noteRecipient`, never rerouted through the Assistant or the Overseer), an ask to the card's
+   card's own agent (`noteRecipient`, never rerouted through the Assistant), an ask to the card's
    workspace main agent (invariant 48). A note is recorded before it is sent (`context.json` `notes`, invariant 36) and
    rides the message queue, whose settle marks it sent or failed. The card's footer and the More context panel say the
    newest thing sent about the card in the queue's words ("Queued", "Sent · 09:41", "Failed"), from one function

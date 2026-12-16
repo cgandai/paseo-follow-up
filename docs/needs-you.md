@@ -520,7 +520,7 @@ Catch up deals Needs you one card at a time: act, next, act, next. Design and To
   which the card and the More context panel say.
 - **What was sent** (invariant 954, `catch-up-says-what-it-sent`): a card that isn't a question has a note box ("Tell the
   agent something"). The note goes straight to the card's own agent, the one that owns the item, never through the
-  Assistant or the Overseer (`follow.catch-up-note`, `noteRecipient`): recorded in `context.json` (`notes`), then sent
+  Assistant (`follow.catch-up-note`, `noteRecipient`): recorded in `context.json` (`notes`), then sent
   through the message queue (invariant 36), whose settle marks it sent. The card's footer (beside the moves on desktop,
   above the bar on phones) and the More context panel's top say the newest thing sent about the card, a note or a More
   context ask, in the queue's words: "Queued", "Sent · 09:41", "Failed" (`sentOnCard`, `sentWords`, `SentMarkLine`);
