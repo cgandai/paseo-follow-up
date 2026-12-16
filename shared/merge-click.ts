@@ -16,11 +16,11 @@ export type MergeScope = {
   prs: { key: string; number: number; head: string }[];
   /** GitHub's merge queue: the click adds the bottom PR, and the queue merges it; the rest follow after it lands. */
   queue: boolean;
-  /** The button: "Merge #1630", "Merge 3 PRs", "Add #1628 to merge queue". */
+  /** The button: "Merge #43", "Merge 3 PRs", "Add #41 to merge queue". */
   label: string;
   /** A screen reader's name for the button, with the order. */
   a11y: string;
-  /** The row's line for a stack: "Merges #1628, #1629, then #1630". Null for one PR. */
+  /** The row's line for a stack: "Merges #41, #42, then #43". Null for one PR. */
   detail: string | null;
 };
 
