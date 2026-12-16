@@ -57,6 +57,15 @@ test("harnessEnv turns dictation and voice mode off for harness daemons unless t
   assert.equal(on.PASEO_DICTATION_ENABLED, "true"); assert.equal(on.PASEO_VOICE_MODE_ENABLED, "true");
   assert.equal(harnessEnv("/tmp/follow-x", { base, strip: ["PASEO_VOICE_MODE_ENABLED"] }).PASEO_VOICE_MODE_ENABLED, undefined);
 });
+test("harness-never-launches-a-session-bus: a harness process can't autolaunch D-Bus or reach the developer's bus", () => {
+  // 2026-12-16: with no DBUS_SESSION_BUS_ADDRESS, gh's keyring lookup in a render ran dbus-launch; every run left an
+  // orphaned dbus-daemon and gnome-keyring-daemon until the user's 128 inotify instances were gone (fs.watch EMFILE).
+  for (const bus of [undefined, "autolaunch:", "unix:path=/run/user/1000/bus"]) {
+    const base: Record<string, string> = { PATH: "/bin", ...(bus ? { DBUS_SESSION_BUS_ADDRESS: bus } : {}) };
+    assert.equal(harnessEnv("/tmp/follow-x", { base }).DBUS_SESSION_BUS_ADDRESS, "disabled:", `caller's bus: ${bus ?? "none"}`);
+    assert.equal(harnessEnv("/tmp/follow-x", { base, real: ["gh"] }).DBUS_SESSION_BUS_ADDRESS, "disabled:", "a real gh gets no bus either");
+  }
+});
 test("a harness daemon never reads the real GitHub: every script that fakes gh for a daemon also serves the HTTPS reads", async () => {
   // 2026-11-11: GitHub reads moved from gh to in-process HTTPS (#116). check-install's fake gh was bypassed, the packed
   // plugin asked api.github.com for example/app and the v2.0.0-rc.3 publish failed in test:install.
