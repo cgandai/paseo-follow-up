@@ -10,7 +10,7 @@ import type { PluginCallResult } from "./call-plugin/index";
 import { usageLines, validateName, validateValue, type SecretGuard, type SecretStore } from "./secret-core/index";
 
 /**
- * Secret requests on this host (docs/needs-you.md#secret-requests, invariants 459.x): what agents asked for, as
+ * Secret requests on this host (docs/needs-you.md#secret-requests, invariants 930, 930.2): what agents asked for, as
  * names, kinds and reasons, and after Write the file's path. Never a value: `write` hands the value to the store and
  * forgets it; nothing here keeps, logs or returns it.
  *

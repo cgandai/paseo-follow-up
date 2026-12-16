@@ -15,7 +15,7 @@ import { questionPreferences } from "../shared/questions";
 import type { Workspace } from "../shared/model";
 import { clock, workspace } from "./fixtures";
 
-// a-secret-value-goes-only-to-its-file (invariant 459.x) and agents-use-secrets-by-path (459.x.2), 2026-12-16: an agent
+// a-secret-value-goes-only-to-its-file (invariant 930) and agents-use-secrets-by-path (930.2), 2026-12-16: an agent
 // asks with request_secrets, each secret is one Needs-you row with a masked field, and the value the developer pastes
 // reaches its 0600 file and nothing else. Every value here is invented; the canary is random per run.
 

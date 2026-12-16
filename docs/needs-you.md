@@ -975,7 +975,7 @@ An agent that needs a secret the developer has (an API key, a token, a password,
   (`<paseo home>/secrets/<id>/<NAME>`, 0600, atomic, the same layout as Attach Secrets) and queues the agent a message
   with the path and how to use it (`"$(cat <path>)"`, a `--*-file` flag, stdin). The row leaves Needs you. A value that
   fails its check, or a write that fails, keeps the row and says why on it, naming the secret only.
-- **The value goes only to its file** (invariant 459.x). It is in the field, the one press's input and the file:
+- **The value goes only to its file** (invariant 930). It is in the field, the one press's input and the file:
   never in a request record (`secret-requests.json` keeps names, kinds, reasons and, after Write, the path), a row, a
   reply, a log, the message queue, a push or the timeline. Errors name the secret and never quote the value.
   `alert_action` refuses a value for a secret row: a value an agent typed would have passed through its model.
@@ -987,7 +987,7 @@ An agent that needs a secret the developer has (an API key, a token, a password,
 - **Lifetime.** Settings → Agents → Secrets agents ask for (`questions.secret_lifetime`: 1 day, 7 days, 30 days by
   default, or until archive; agents read and set it with `question_settings` and `set_question_mode`). Every secret of
   a workspace is deleted when the workspace is archived, and its open requests close.
-- **The guard** (invariant 459.x.2). One guard per store root, whichever plugin holds the root's lease
+- **The guard** (invariant 930.2). One guard per store root, whichever plugin holds the root's lease
   (`SecretGuard`): it installs a Claude Code PreToolUse hook only while a live secret exists, answers it over a unix
   socket (a read tool or a shell read of a secret file is refused, with how to use it instead) and adds the core's
   rules to every session's system prompt. With Attach Secrets also on, only one of them does this. It stops

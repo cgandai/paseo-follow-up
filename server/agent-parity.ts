@@ -201,7 +201,7 @@ export const RPC_TOOLS: readonly RpcTool[] = [
   // Another plugin's Needs-you row (shared/alerts.ts): its one button, run on the plugin that sent it.
   // `value` fills the row's field (`action.field`): sent to the plugin for that one press, never shown back or kept.
   // A secret request's row (follow-up/secret:…) is the developer's to fill: an agent's value would have passed through
-  // its model, so alert_action refuses it (invariant 459.x); Remove (dismiss_item) stays an agent action.
+  // its model, so alert_action refuses it (invariant 930); Remove (dismiss_item) stays an agent action.
   { name: "alert_action", rpc: "follow.alert-act", kind: "planned", before: { rpc: "follow.alerts", input: () => ({}) }, hidden: ["value"],
     guard: a => typeof a.id === "string" && a.id.startsWith("follow-up/secret:") ? "A secret request is the developer's to fill: they paste the value in Needs you, so it never passes through an agent. Remove it with dismiss_item if it isn't needed." : null,
     input: z.strictObject({ id: z.string().min(3).max(200).optional(), value: z.string().max(4000).optional(), ...confirm }) },
