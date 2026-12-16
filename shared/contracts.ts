@@ -501,6 +501,13 @@ export const setAgentSettingRpc = defineRpc({ name: "follow.set-agent-setting", 
   .refine(i => i.role ? i.entry !== undefined : i.entry === undefined && i.agent_messages_per_hour !== undefined, { message: "Give role with entry, or agent_messages_per_hour." })), output: agentSettingsViewSchema });
 /** Settings → Agents → Wait for background jobs (1.4.0-beta.24). Applies to sessions opened afterwards. */
 export const setWaitRpc = defineRpc({ name: "follow.set-wait", input: lazySchema(() => z.strictObject({ enable_wait: z.boolean() })), output: agentSettingsViewSchema });
+/**
+ * Turn on Paseo's tools (tools-turn-on-waits-for-a-person): the person's button next to the reason an agent got none of
+ * Follow-up's tools. `turn_on` names the switches it flips (the host's Enable tools, this provider's Paseo tools); only
+ * those still off in Paseo's config are written. An agent reaches it only through a Needs-you approval (OUTSIDE_CODE).
+ */
+export const turnOnToolsRpc = defineRpc({ name: "follow.turn-on-tools", input: lazySchema(() => z.strictObject({ provider: z.string().trim().min(1).max(120), turn_on: z.array(z.enum(["host", "provider"])).min(1).max(2) })),
+  output: lazySchema(() => z.object({ changed: z.array(z.enum(["host", "provider"])), text: z.string() })) });
 /** Settings → Agents → "Show Progress runs" (agents.json `enable_outside_runs`, docs/outside-runs.md). */
 export const setOutsideRunsRpc = defineRpc({ name: "follow.set-outside-runs", input: lazySchema(() => z.strictObject({ progress: z.boolean() })), output: agentSettingsViewSchema });
 /**

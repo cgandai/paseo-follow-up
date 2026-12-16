@@ -130,6 +130,9 @@ export const RPC_TOOLS: readonly RpcTool[] = [
   { name: "features", rpc: "follow.features", kind: "read", input: none },
   { name: "set_feature", rpc: "follow.set-feature", kind: "planned", before: { rpc: "follow.features" },
     input: z.strictObject({ id: z.enum(FEATURE_IDS as [FeatureId, ...FeatureId[]]).optional(), on: z.boolean().optional(), ...confirm }) },
+  // Turn on Paseo's tools (tools-turn-on-waits-for-a-person): planned, and its confirm only files a Needs-you approval.
+  { name: "turn_on_paseo_tools", rpc: "follow.turn-on-tools", kind: "planned", before: { rpc: "follow.agent-settings", input: () => ({}) },
+    input: z.strictObject({ provider: z.string().trim().min(1).max(120).optional(), turn_on: z.array(z.enum(["host", "provider"])).min(1).max(2).optional(), ...confirm }) },
   { name: "set_outside_runs", rpc: "follow.set-outside-runs", kind: "planned", before: { rpc: "follow.agent-settings", input: () => ({}) },
     input: z.strictObject({ progress: z.boolean().optional(), ...confirm }) },
   // Onboarding

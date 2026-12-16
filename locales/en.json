@@ -1377,6 +1377,23 @@
         "settings": "Settings",
         "settingsLabel": "Open Settings → Agents: {{title}}"
       },
+      "turnOn": {
+        "button": "Turn on",
+        "buttonLabel": "Turn on Paseo's tools: {{what}}",
+        "what": {
+          "host": "Turn on Paseo's tools for every provider on this host",
+          "provider": "Turn on Paseo tools for {{provider}}",
+          "both": "Turn on Paseo's tools for every provider on this host, and for {{provider}}"
+        },
+        "confirmHost": "This turns on Enable tools in Paseo's settings, for every provider on this host, not only {{provider}}.",
+        "confirm": "Turn on for every provider",
+        "cancel": "Cancel",
+        "from": "Paseo's settings on this host",
+        "done": "Turned on in Paseo. Agents that are already open keep no tools: start a new agent to get Follow-up's tools.",
+        "already": "Already on in Paseo's settings. Start a new agent to get Follow-up's tools.",
+        "failed": "Couldn't turn it on: {{error}}",
+        "unsupported": "This Paseo can't change its tool settings from a plugin. {{fix}}"
+      },
       "one": "Paseo's tool policy for {{provider}} blocks a Follow-up tool: {{tools}}, so agents on {{provider}} can't call it. Allow it in Paseo's provider settings for {{provider}}.",
       "many": "Paseo's tool policy for {{provider}} blocks {{count}} Follow-up tools: {{tools}}, so agents on {{provider}} can't call them. Allow them in Paseo's provider settings for {{provider}}."
     }

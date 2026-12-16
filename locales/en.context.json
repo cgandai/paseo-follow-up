@@ -4733,6 +4733,58 @@
       "text": "Open Settings → Agents: {{title}}",
       "context": "Screen-reader label of that button. {{title}} is the card's title."
     },
+    "settings.toolPolicy.turnOn.button": {
+      "text": "Turn on",
+      "context": "Button next to the reason when Paseo's tools are turned off in Paseo's settings; it turns them back on. Pressing it never acts on its own for the host-wide switch: a confirm line follows."
+    },
+    "settings.toolPolicy.turnOn.buttonLabel": {
+      "text": "Turn on Paseo's tools: {{what}}",
+      "context": "Screen-reader label of that button. {{what}} is one of the turnOn.what lines."
+    },
+    "settings.toolPolicy.turnOn.what.host": {
+      "text": "Turn on Paseo's tools for every provider on this host",
+      "context": "What Turn on changes when the host's Enable tools is off. Paseo's tools are Paseo's agent tools; the change reaches every provider (Claude Code, Codex, Pi...) on this host."
+    },
+    "settings.toolPolicy.turnOn.what.provider": {
+      "text": "Turn on Paseo tools for {{provider}}",
+      "context": "What Turn on changes when Paseo tools are off for one provider. {{provider}} is a provider's name (\"Pi\")."
+    },
+    "settings.toolPolicy.turnOn.what.both": {
+      "text": "Turn on Paseo's tools for every provider on this host, and for {{provider}}",
+      "context": "What Turn on changes when both the host's switch and the provider's are off."
+    },
+    "settings.toolPolicy.turnOn.confirmHost": {
+      "text": "This turns on Enable tools in Paseo's settings, for every provider on this host, not only {{provider}}.",
+      "context": "Confirm line shown before the host-wide switch flips. {{provider}} is the provider whose agent had no tools. Enable tools is Paseo's own label."
+    },
+    "settings.toolPolicy.turnOn.confirm": {
+      "text": "Turn on for every provider",
+      "context": "Confirm button for the host-wide switch."
+    },
+    "settings.toolPolicy.turnOn.cancel": {
+      "text": "Cancel",
+      "context": "Cancels the confirm line; nothing changes."
+    },
+    "settings.toolPolicy.turnOn.from": {
+      "text": "Paseo's settings on this host",
+      "context": "Where the change lands, shown on the Needs-you row when an agent asks for it."
+    },
+    "settings.toolPolicy.turnOn.done": {
+      "text": "Turned on in Paseo. Agents that are already open keep no tools: start a new agent to get Follow-up's tools.",
+      "context": "Result line after Turn on. Paseo picks a session's tools when it opens, so only a new agent (or a reopened session) gets them."
+    },
+    "settings.toolPolicy.turnOn.already": {
+      "text": "Already on in Paseo's settings. Start a new agent to get Follow-up's tools.",
+      "context": "Result line when the switch was already back on by the time Turn on ran."
+    },
+    "settings.toolPolicy.turnOn.failed": {
+      "text": "Couldn't turn it on: {{error}}",
+      "context": "Result line when Paseo refused the change. {{error}} is Paseo's reason."
+    },
+    "settings.toolPolicy.turnOn.unsupported": {
+      "text": "This Paseo can't change its tool settings from a plugin. {{fix}}",
+      "context": "Error when the host's Paseo has no config API for plugins. {{fix}} is the settings.toolPolicy.why line with where to click."
+    },
     "settings.toolPolicy.one": {
       "text": "Paseo's tool policy for {{provider}} blocks a Follow-up tool: {{tools}}, so agents on {{provider}} can't call it. Allow it in Paseo's provider settings for {{provider}}.",
       "context": "Settings → Agents note when the developer's Paseo tool policy blocks one of Follow-up's tools for a provider. {{tools}} is the tool's name (follow_needs_you), keep it as is."
