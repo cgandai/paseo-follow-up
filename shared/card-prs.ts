@@ -169,13 +169,6 @@ export function moreLine(keys: readonly string[], inbox: Inbox): string | null {
   return `+${live.length}: ${parts.join(", ")}`;
 }
 
-/** What the agent reads back about its card (show_card {id}, and the next turn's note): the clicks and what changed. */
-export function prsReadBack(view: PrsView): string[] {
-  const out: string[] = [];
-  for (const g of view.groups) for (const r of g.rows) if (r.state !== "ask" && r.state !== "pick") out.push(`${g.repo}${r.ref}: ${r.word}`);
-  return out;
-}
-
 /** One press on an Assistant card (`follow.pr-batch` with `card`), kept until the Assistant's next turn reads it. */
 /** `id`: set when the worker keeps the press; the hook shows each id once (a rebuild may carry it into two turns). */
 export type CardClick = { id?: string; card: string; at: string; action: string; keys: string[]; reviewers?: string[]; results: { key: string; state: string; result: string }[] };
