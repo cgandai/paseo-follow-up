@@ -933,6 +933,12 @@ export default texts(() => ({
       sameAsPaseoNow: ["Same as Paseo ({{language}})",
         "The same choice when the app's language is known. {{language}} is that language in its own name, e.g. \"Français\"."],
     },
+    sourceHosts: {
+      piOnly: ["Found in Pi. The brief reads it only through Claude Code or mcpproxy: Follow-up can't keep a Pi read to read-only tools yet.",
+        "Settings → Sources line on an MCP server that only Pi (the coding agent) lists. Claude Code, Pi and mcpproxy are names, keep them."],
+      viaPi: ["Pi",
+        "Setup's found-servers card: how a server is reached, when Pi (the coding agent) lists it. A name, keep it."],
+    },
     toolPolicy: {
       all: ["Agents on {{provider}} get none of Follow-up's tools (needs_you, Wait and the action tools). {{why}}",
         "Settings → Agents note under the helper rows when Paseo gives a provider's agents no plugin tools. {{provider}} is a provider's name (\"Codex\"); needs_you and Wait are names, keep them. {{why}} is one of the settings.toolPolicy.why lines."],

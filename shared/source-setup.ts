@@ -2,6 +2,7 @@ import { z } from "zod";
 import { GITHUB_SOURCE, PASEO_SOURCE, parseEvents, parseMail, type BriefSource, type RecipeId } from "./brief-sources";
 import { toolResult } from "./tool-result";
 import { lazySchema } from "./lazy-schema";
+import { englishText } from "./i18n";
 
 /**
  * Setup by conversation (docs/morning-brief.md#setup-by-conversation): the developer clicks Set up (Settings →
@@ -52,15 +53,17 @@ export type ScanCard = { found: FoundRow[]; github: string | null };
 /** "claude.ai Acme Chat" → "Acme Chat": the connector prefix says how it's reached, which `via` already does. */
 export const serverLabel = (server: string) => server.replace(/^claude\.ai /, "");
 
-const VIA = { claude: "Claude Code", codex: "Codex", mcpproxy: "mcpproxy" } as const;
+const VIA = { claude: "Claude Code", codex: "Codex", mcpproxy: "mcpproxy", pi: () => englishText().settings.sourceHosts.viaPi } as const;
 
 /** What I found: every server the host lists, how it's reached and its health in plain words. GitHub's line apart. */
 export function scanCard(view: ScanView): ScanCard {
   const found: FoundRow[] = [];
   for (const s of view.sources) {
     if (!s.server || s.id === GITHUB_SOURCE || s.id === PASEO_SOURCE) continue;
-    const via = view.connectors.has(s.server) ? "claude.ai connector" : VIA[(s.via ?? "claude") as keyof typeof VIA] ?? "Claude Code";
-    const codex = s.via === "codex";
+    const named = VIA[(s.via ?? "claude") as keyof typeof VIA] ?? "Claude Code";
+    const via = view.connectors.has(s.server) ? "claude.ai connector" : typeof named === "function" ? named() : named;
+    // Codex's and Pi's servers are listed, never read (no per-call guard on their turns yet).
+    const codex = s.via === "codex" || s.via === "pi";
     const [state, tone]: [string, FoundRow["tone"]] = codex ? ["Reads need Claude Code", "off"]
       : s.health === "sign-in" ? ["Needs sign-in", "warn"]
       : s.health === "failed" ? ["Couldn't connect", "warn"]

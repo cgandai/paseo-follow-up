@@ -19,7 +19,7 @@ const ws = (id: string, patch: Partial<WorkstreamRow> = {}): WorkstreamRow => ({
 });
 const ROWS = [
   ws("scim", { title: "Okta SCIM sync", keys: ["ACME-1312"], group: "needs", ask: "Pick A or B for nested groups" }),
-  ws("export", { title: "Vendor risk CSV export", keys: ["ACME-1425"] }),
+  ws("export", { title: "Vendor risk CSV export", keys: ["ACME-113"] }),
   ws("old", { title: "Old spike", dormant: true, group: "quiet" }),
 ];
 const LINEAR = [
@@ -28,7 +28,7 @@ const LINEAR = [
 ];
 const reply = (over: object = {}) => JSON.stringify({
   priorities: [
-    { workspace: "export", score: 60, reason: "Review requested by Avi", sources: [{ kind: "github", label: "#1425", url: "https://evil.example/x" }] },
+    { workspace: "export", score: 60, reason: "Review requested by Avi", sources: [{ kind: "github", label: "#113", url: "https://evil.example/x" }] },
     { workspace: "scim", score: 40, reason: "ACME-1312 · Urgent · due today\nsecond line", sources: [{ kind: "linear", label: "ACME-1312", url: "https://linear.app/x/issue/ACME-1312" }] },
     { workspace: "ghost", score: 99, reason: "made up", sources: [] },
   ],
@@ -46,7 +46,7 @@ function fixture(t: any, opts: { tight?: () => boolean; sources?: Partial<RankSo
     const sources: RankSources = {
       async linear() { reads.linear++; return LINEAR; },
       async slack() { reads.slack++; return [{ where: "DM with Tom", who: "Dana Levi", text: "can you look at the SCIM PR?", at: "2026-11-10 09:00" }]; },
-      async github() { reads.github++; return [{ repo: "acme/app", number: 1425, title: "Vendor risk CSV export", url: "https://github.com/acme/app/pull/1425", author: "avi" }]; },
+      async github() { reads.github++; return [{ repo: "acme/app", number: 113, title: "Vendor risk CSV export", url: "https://github.com/acme/app/pull/113", author: "avi" }]; },
       async planning() { reads.planning++; return { title: "Week 46", url: "https://claude.ai/artifact/abc", items: [{ level: "milestone", title: "Okta GA", keys: ["ACME-1312"] }] }; },
       ...opts.sources,
     };

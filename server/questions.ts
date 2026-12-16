@@ -301,7 +301,9 @@ export function needsYouQuestions(w: Workspace, agentId: string, call: { kind?: 
   }
   for (const d of call.decisions ?? []) {
     const options = (d.options ?? []).map((o, i) => ({ letter: String.fromCharCode(65 + i), label: o.label, ...(o.consequence ? { consequence: o.consequence } : {}) }));
-    const r = askQuestion(w, agentId, { title: d.question.slice(0, 120), question: d.question, options, ...(d.options?.length ? { recommend: String.fromCharCode(65 + d.recommend!) } : {}) }, mode, now, { via: "needs_you" });
+    // The call's context is this decision's background, on its own card (one-needs-you-item-per-ask): a question card
+    // shows only its own fields, so what the developer needs to decide lives on the question itself.
+    const r = askQuestion(w, agentId, { title: d.question.slice(0, 120), question: d.question, options, ...(d.options?.length ? { recommend: String.fromCharCode(65 + d.recommend!) } : {}), ...(call.context?.trim() ? { background: call.context.trim() } : {}) }, mode, now, { via: "needs_you" });
     // A decision the developer dismissed doesn't come back on the card.
     if (r.outcome === "dismissed") { dismissed.push(r.question.id); continue; }
     if (questionIds.includes(r.question.id)) continue;

@@ -5,18 +5,18 @@ import { lazySchema } from "./lazy-schema";
 /**
  * Where Follow-up's outside reads come from when mcpproxy isn't installed (sources-need-no-proxy,
  * docs/morning-brief.md#sources). The developer's own agent CLI already reaches their MCP servers: Claude Code's
- * servers and claude.ai connectors (`claude mcp list`), Codex's (`codex mcp list --json`). The server-side reader
+ * servers and claude.ai connectors (`claude mcp list`), Codex's (`codex mcp list --json`), Pi's (`pi mcp list --json`). The server-side reader
  * (server/source-hosts.ts) lists those servers, asks one guarded fast-model turn for their tools' shapes, and reads
  * through one guarded turn per call, taking each tool's result from the CLI's own event stream, never from the
  * model's words. Pure: the parsers, the prompts and the read-only rule.
  */
 
-/** Which host a server came from: the MCP endpoint the developer set (it is tried first), mcpproxy (when it is installed), Claude Code, or Codex. */
-export const SOURCE_HOSTS = ["http", "mcpproxy", "claude", "codex"] as const;
+/** Which host a server came from: the MCP endpoint the developer set (it is tried first), mcpproxy (when it is installed), Claude Code, Codex or Pi. */
+export const SOURCE_HOSTS = ["http", "mcpproxy", "claude", "codex", "pi"] as const;
 export type SourceHost = typeof SOURCE_HOSTS[number];
 
 /** A server the agent CLI lists, with the CLI's own health. `connector`: a claude.ai connector (its sign-in is on claude.ai). */
-export type FoundServer = { name: string; host: "claude" | "codex"; state: "connected" | "sign-in" | "failed" | "pending"; connector: boolean };
+export type FoundServer = { name: string; host: "claude" | "codex" | "pi"; state: "connected" | "sign-in" | "failed" | "pending"; connector: boolean };
 
 const CONNECTOR = /^claude\.ai /;
 
@@ -48,10 +48,50 @@ export function parseCodexMcpList(text: string): FoundServer[] {
   });
 }
 
-/** Both CLIs' servers, Claude Code's first: a name both list is Claude Code's (it is the one that can read). */
-export function mergeFound(claude: readonly FoundServer[], codex: readonly FoundServer[]): FoundServer[] {
-  const names = new Set(claude.map(s => s.name));
-  return [...claude, ...codex.filter(s => !names.has(s.name))];
+/**
+ * `pi mcp list --json` (Pi 0.99+): `{ servers: [{ name, enabled, state }] }`, each enabled server health-checked.
+ * A disabled one is left out, as Codex's are.
+ */
+export function parsePiMcpList(text: string): FoundServer[] {
+  let list: unknown;
+  try { list = (JSON.parse(text.slice(Math.max(0, text.indexOf("{")))) as { servers?: unknown }).servers; } catch { return []; }
+  if (!Array.isArray(list)) return [];
+  return list.flatMap(s => {
+    const o = s as { name?: unknown; enabled?: unknown; state?: unknown } | null;
+    if (!o || typeof o.name !== "string" || !o.name.trim() || o.enabled === false || o.state === "disabled") return [];
+    const state = o.state === "connected" ? "connected" as const : o.state === "needs-auth" ? "sign-in" as const : "failed" as const;
+    return [{ name: o.name.trim(), host: "pi" as const, state, connector: false }];
+  });
+}
+
+/**
+ * pi-mcp-adapter's own config file (a Pi before 0.99 has no `pi mcp`): `mcpServers`, or its older `mcp-servers`.
+ * Names only; nothing checked their health, so each is "pending".
+ */
+export function parsePiMcpConfig(text: string): FoundServer[] {
+  let o: { mcpServers?: unknown; "mcp-servers"?: unknown };
+  try { o = JSON.parse(text) as typeof o; } catch { return []; }
+  const servers = o && typeof o === "object" ? o.mcpServers ?? o["mcp-servers"] : null;
+  if (!servers || typeof servers !== "object" || Array.isArray(servers)) return [];
+  return Object.entries(servers as Record<string, { enabled?: unknown } | null>)
+    .filter(([name, c]) => name.trim() && c?.enabled !== false)
+    .map(([name]) => ({ name: name.trim(), host: "pi" as const, state: "pending" as const, connector: false }));
+}
+
+/** `pi mcp` came in Pi 0.99.0. An older Pi would take "mcp list" as a prompt, so only this version text gets asked. */
+export function piHasMcpList(versionText: string): boolean {
+  const m = /(\d+)\.(\d+)\.(\d+)/.exec(versionText);
+  if (!m) return false;
+  const [major, minor] = [Number(m[1]), Number(m[2])];
+  return major > 0 || minor >= 99;
+}
+
+/** Every CLI's servers, Claude Code's first, then Codex's, then Pi's: a name two list is the first one's (Claude Code is the one that can read). */
+export function mergeFound(...lists: readonly (readonly FoundServer[])[]): FoundServer[] {
+  const names = new Set<string>();
+  const out: FoundServer[] = [];
+  for (const list of lists) for (const s of list) if (!names.has(s.name)) { names.add(s.name); out.push(s); }
+  return out;
 }
 
 /** The prefix Claude Code gives a server's tools: `mcp__<name, other characters as _>__`. */
