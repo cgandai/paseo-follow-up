@@ -1,8 +1,5 @@
-import { liveRun, sourceDirectory } from "./source-tools";
+import { sourceDirectory, type SourceDirectory } from "./source-tools";
 import { ISSUE_FIELDS, LEFT_FIELDS, LIST_FIELDS, PAGE_SIZE, QUEUE_FIELDS, openIssues, parseIssue, parseIssuePage, parseViewerId, type LinearIssue } from "../shared/linear-issues";
-
-export type Run = (command: string, args: string[], timeoutMs: number) => Promise<string>;
-const runFile: Run = liveRun;
 
 /** How long a list read is reused, shared by every reader (concurrent-readers-share-one-request). */
 export const LIST_TTL_MS = 60_000;
@@ -38,12 +35,12 @@ export class LinearIssues {
   private cached: { at: number; value: Promise<LinearList>; limit: number } | null = null;
   /** Reads made, for tests and the scale check. */
   calls = 0;
-  constructor(private run: Run = runFile, private now: () => number = Date.now) {}
+  constructor(private tools: SourceDirectory = sourceDirectory(), private now: () => number = Date.now) {}
 
   private async call(tool: string, args: unknown, reason: string, timeoutMs = CALL_TIMEOUT_MS): Promise<string> {
     this.calls++;
     // Whichever server has Linear's tools (found by their shape, never by a server name), through tool-read.
-    return sourceDirectory(this.run).call("linear", tool, args as Record<string, unknown>, { reason, timeoutMs, fit: false });
+    return this.tools.call("linear", tool, args as Record<string, unknown>, { reason, timeoutMs, fit: false });
   }
 
   /**

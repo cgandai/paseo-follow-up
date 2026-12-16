@@ -158,7 +158,7 @@ test("scale-probe --release-check: a probe still running at --wait-min refuses n
   assert.equal((await readFile(gh.state, "utf8")).trim().split("\n").length, 1, "the rerun started no second probe");
 });
 
-test("scale-probe.yml: started by hand or by a release only, read-only, pinned, four runners at most, time-bounded", async () => {
+test("scale-probe.yml: started by hand or by a release only, read-only, pinned, two runners at most, time-bounded", async () => {
   const wf = await readFile(".github/workflows/scale-probe.yml", "utf8");
   const on = wf.split(/^on:$/m)[1]!.split(/^\S/m)[0]!;
   assert.match(on, /^\s{2}workflow_dispatch:/m);
@@ -167,7 +167,8 @@ test("scale-probe.yml: started by hand or by a release only, read-only, pinned, 
   assert.doesNotMatch(wf, /permissions:[\s\S]*?(write)/, "nothing writes");
   assert.doesNotMatch(wf, /secrets\./, "no secrets");
   for (const [, ref] of wf.matchAll(/uses: \S+@(\S+)/g)) assert.match(ref!, /^[0-9a-f]{40}$/, "every action pinned to a commit");
-  assert.match(wf, new RegExp(`max-parallel: ${b.PROBE_PAIRS}\\b`));
+  // follow-up-leaves-runner-headroom: its pairs share two runner slots with planted runs (tests/runner-headroom.test.ts).
+  assert.match(wf, /max-parallel: 2\b/);
   assert.equal(/n: \[([^\]]*)\]/.exec(wf)![1]!.split(",").length, b.PROBE_PAIRS);
   assert.match(wf, /timeout-minutes: \d+/);
   assert.match(wf, /^run-name: scale probe \$\{\{ inputs\.base \}\} vs \$\{\{ inputs\.head \}\}$/m, "the title scale-probe.mjs finds a probe by");

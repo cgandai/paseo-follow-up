@@ -10,6 +10,7 @@
 //                                          changed into its own file (see AGENTS.md, "Invariants")
 //   node scripts/invariants.mjs --split <file>   the one-time move: every invariant in <file> becomes a file
 import { execFileSync } from "node:child_process";
+import { writeFileAtomicSync } from "./atomic-write.mjs";
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -95,7 +96,7 @@ export function renderIndex(items = readInvariants()) {
 
 export function writeIndex(dir = DIR) {
   if (!existsSync(dir)) return false;
-  writeFileSync(join(dir, INDEX), renderIndex(readInvariants(dir)));
+  writeFileAtomicSync(join(dir, INDEX), renderIndex(readInvariants(dir)));
   return true;
 }
 

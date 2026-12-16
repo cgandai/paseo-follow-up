@@ -80,8 +80,8 @@ test("every row button on the Pull requests page goes through the guard, and the
   assert.match(body("MoreButton"), /ctx\.guard\(row\.key, \(\) => ctx\.openMenu/, "the row menu");
   assert.match(body("Lead"), /ctx\.guard\(row\.key, \(\) => toggle\(row\.key\)\)/, "the checkbox a batch acts on");
   assert.match(body("ListColumn"), /\{\.\.\.hold\.props\}/, "the list's hold and pointerdown handlers");
-  assert.match(body("PrsPage"), /useSteadySections\(drawnSections\(/, "the page draws the held layout");
-  assert.match(body("PrsPage"), /const shownSections = steady\.sections;/);
+  assert.match(body("PrsPageBody"), /useSteadySections\(drawnSections\(/, "the page draws the held layout");
+  assert.match(body("PrsPageBody"), /const shownSections = steady\.sections;/);
 });
 
 test("a Graphite merge gets the time a stack takes, and one that never answered says it may have gone through", async t => {
