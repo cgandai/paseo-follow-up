@@ -277,7 +277,7 @@ export default function contribute(host: PluginClientContext) {
       deps={{ onHome: () => openPrs({ view: "list" }), openSettings: () => openSettingAt(PRS_SETTINGS.stats, openSettings, openFold), openStats }} /> : undefined;
     return <PrsPage theme={props.theme} compact={compact} params={{ item: params.item, view, repo: params.repo, from: params.from, n: params.n, via: params.via }} stats={stats}
       deps={{ openPr: key => openPrs({ item: key }), openSettings: () => openSettingAt(view === "stats" ? PRS_SETTINGS.stats : PRS_SETTINGS.list, openSettings, openFold), onView: v => { setView(v); if (v === "stats") openStats(); else openPrs({ view: "list" }); }, openWorkspace: openPanel,
-        waitingFor: id => { const w = waitingFor(home, id); return w ? { word: w.word, line: w.line, open: () => openItem(w.key) } : null; },
+        waitingFor: (id, prKey) => { const w = waitingFor(home, id, prKey); return w ? { word: w.word, line: w.line, open: () => openItem(w.key) } : null; },
         waitingForPr: key => waitingForPr(home, key) }} />;
   };
   const Prs = (props: PluginScreenProps) => <KeyboardRoom compact={props.layout.compact} theme={props.theme}><PrsScreen {...props} />{reportHost(props)}</KeyboardRoom>;

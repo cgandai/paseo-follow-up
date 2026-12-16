@@ -237,7 +237,12 @@ one-group filter, keyboard walk, Display's filters, search, phones), but its num
     `Inbox.sources`), so the chat draws the question card, never "Waiting on your answer to Q1" alone. The turn-end
     check doesn't nudge its own reply, so this covers the agent that answers the check with `ask_question` and stops.
   - The Stop hook (Claude Code, Codex) or the turn-end check (every other provider) nudges a root agent that ended a turn without calling it, once per turn (Settings →
-    Display `enable_brief_nudge`).
+    Display `enable_brief_nudge`), only after a turn that changed something (`needs-you-only-after-a-changing-turn`,
+    [how](hooks.md#where-each-rule-lives)): the work, a question asked or answered (a card's answer arriving
+    included), a task or batch update, or a card the developer replied to. A turn of words only isn't nudged, and its
+    end keeps the agent's still-asking card instead of replacing it with "No ask stated" (`changingTurn`,
+    `server/turn-end.ts`; `standing` in `Inbox.turnEnded`), so its last item stands. Q235, 2026-12-16: each nudge after
+    such a turn cost one extra model request, about 5.7k weighted tokens at a 40k context.
   - `NEEDS_YOU_INSTRUCTION` in `shared/brief.ts` must match `needsYouInstruction` in `server/mcp.mjs`; a test
     checks this.
 - **Only the developer answers a card.** A turn the developer didn't start leaves the card open, and only a newer
