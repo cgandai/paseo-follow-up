@@ -7,7 +7,7 @@ import { prUrl } from "./forge";
 import { replyRecorded, type Communication } from "./communication";
 
 /**
- * a-list-carries-live-work (invariant 0000). follow.list and the workspaces feed carry each workspace's live work in
+ * a-list-carries-live-work (invariant 900). follow.list and the workspaces feed carry each workspace's live work in
  * full, the settled items a list surface still draws, and only a count of the rest. Settled history is one read away:
  * the workspace view reads follow.get, its Activity card pages follow.activity, the Activity page reads follow.log, and
  * agent tools read the stored workspace.
