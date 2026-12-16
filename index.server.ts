@@ -111,8 +111,8 @@ import { AgentHooks } from "./server/agent-hooks";
 import { CodexHooks } from "./server/codex-hooks";
 import { withSessionMcp } from "./server/session-mcp";
 import { attachableTools, nativeTools, nativeToolsAvailable, PREFIX, type Invoke, type Live } from "./server/native-tools";
-import { openFlags, restartNotice, sessionToolsPath, sessionToolsRecord, sweepSessionFiles } from "./server/session-tools";
-import { sessionToolsFor } from "./shared/turn-checks.mjs";
+import { openFlags, sessionToolsPath, sessionToolsRecord, sweepSessionFiles } from "./server/session-tools";
+import { restartNoticeFor, sessionToolsFor, type SessionToolsRecord } from "./shared/turn-checks.mjs";
 import { compact, teach } from "./server/mcp.mjs";
 import { listsTasks } from "./shared/task-dup";
 import { Wait, waitStatus, type WaitPaseoConfig } from "./server/wait";
@@ -995,7 +995,7 @@ export default function contribute(server: PluginServerContext) {
   let changedLead: ((agentId: string) => Promise<string | null>) | undefined;
   /** Invariant 921: what each role can call in this session, recorded at open for every turn-end check (server/session-tools.ts). */
   const recordSessionTools = async (agentId: string, record: ReturnType<typeof sessionToolsRecord>) => {
-    if (/^[\w-]+$/.test(agentId)) await writeFile(join(directory, sessionToolsPath(agentId)), JSON.stringify(record), { mode: 0o600 }).catch(() => undefined);
+    if (/^[\w-]+$/.test(agentId)) await writeFileAtomic(join(directory, sessionToolsPath(agentId)), JSON.stringify(record), { mode: 0o600 }).catch(() => undefined);
   };
   /** `promotable`: a root agent that isn't main at open while the inbox is on; it gets needs_you attached for a promotion (openFlags). */
   const withTools = async <R extends Parameters<typeof withSessionMcp>[0]>(launch: R, recovery: boolean, brief: string | null, root: boolean, overseer = false, promotable = false): Promise<R> => {
@@ -3507,14 +3507,24 @@ export default function contribute(server: PluginServerContext) {
     },
   };
   // A workspace text that changed since the session's system prompt leads the agent's next Follow-up tool result, once.
+  const restartNotice = async (agentId: string, native: boolean): Promise<string | null> => {
+    const path = join(directory, sessionToolsPath(agentId));
+    const record = await readFile(path, "utf8").then(t => JSON.parse(t) as SessionToolsRecord, () => null);
+    const l = await live(agentId);
+    const notice = restartNoticeFor(record, l.role, { inbox: l.inbox, native });
+    if (!notice || !record) return null;
+    await writeFileAtomic(path, JSON.stringify({ ...record, told: notice.told }), { mode: 0o600 }).catch(() => undefined);
+    return notice.text;
+  };
   changedLead = async agentId => {
     const text = await changedInstructions(agentId, {
       recorded: async id => /^[\w-]+$/.test(id) ? JSON.parse(await readFile(join(directory, promptRecordPath(id)), "utf8")) as PromptRecord : null,
       workspace: promptDeps.workspace!, record: promptDeps.record!,
     });
     const run = await runLineFor(agentId, true).catch(() => null);
-    // Invariant 921: a role change that lists tools this session wasn't opened with says so plainly.
-    const missing = text && /^[\w-]+$/.test(agentId) ? restartNotice(await readFile(join(directory, sessionToolsPath(agentId)), "utf8").then(t => JSON.parse(t), () => null), await live(agentId)) : null;
+    // Invariant 921: a role that lists tools this session wasn't opened with is said plainly, once per role, whichever
+    // path comes first (this result, the bridge's, the hook's prompt); not tied to the changed text, which the hook may have said.
+    const missing = /^[\w-]+$/.test(agentId) ? await restartNotice(agentId, true) : null;
     return [text ? `${CHANGED_INSTRUCTIONS_HEADER}\n\n${text}` : null, missing, run].filter(Boolean).join("\n\n") || null;
   };
   const withWait = (handler: SessionOpen): SessionOpen => async (input, context) => {

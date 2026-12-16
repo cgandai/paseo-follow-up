@@ -7,7 +7,7 @@ import { createHash, randomUUID } from "node:crypto";
 // One place for Follow-up's words and the one turn-end decision (shared/agent-text.mjs, shared/turn-checks.mjs).
 // scripts/build.mjs inlines both into hook-source.ts, so the copy in the data directory still imports nothing else.
 import { featuresOff, named, detachedNotice, quietInstruction, stopReason, nudgeReason, syncBookkeeping, syncCall, checksLineFor, pollNudge, pollNudgeGitlab, workspaceText, demotedNotice, needsYouInstruction, actionInstruction, overseerInstruction, waitInstruction, backgroundWorkInstruction, runLineChange, stillOpenLine } from "../shared/agent-text.mjs";
-import { isAskInput, isAgentReport, ownerBlock, readOnlyCall, pickNudges, turnEndDecision, sessionToolsFor, dueBlock, bookkeepingTurn, treeFingerprint, runStat, TREE_GIT_TIMEOUT_MS } from "../shared/turn-checks.mjs";
+import { isAskInput, isAgentReport, ownerBlock, readOnlyCall, pickNudges, turnEndDecision, sessionToolsFor, restartNoticeFor, dueBlock, bookkeepingTurn, treeFingerprint, runStat, TREE_GIT_TIMEOUT_MS } from "../shared/turn-checks.mjs";
 import { ProgressLog, progressLines, reduceProgressRun } from "../shared/progress-run.mjs";
 
 /** Set by the worker's prelude (shared/legacy.ts withRuntimePrelude); absent when a test imports this file. */
@@ -376,7 +376,12 @@ async function main() {
     const tree = workspace || runFile ? await treePrint(event.cwd) : null;
     const print = runFile ? { run: await runPrint(runFile), tree } : null;
     await save(path, { startedAt: Date.now(), dirtyAt: null, workAt: null, tree, lastToolAt: null, stopped: false, quietRevision, contextHash: hash, ...(print ? { print } : {}), ...(turn?.detachedNotice ? { detachedNotice: turn.detachedNotice } : {}), ...(tellDemoted || turn?.demotedNotice ? { demotedNotice: tellDemoted ? demoted.at : turn.demotedNotice } : {}) });
-    const out = [text && shouldRepeat(env("PROVIDER"), turn, hash) ? text : null, tellDemoted ? demoted.text : null, line].filter(Boolean);
+    // Invariant 921: a role that lists tools this session wasn't opened with, said once per role (the record's `told`).
+    const toolsPath = /^[\w-]+$/.test(agentId) ? join(directory, "hook-state", `tools-${agentId}.json`) : null;
+    const toolsRecord = toolsPath ? await json(toolsPath).catch(() => null) : null;
+    const restart = restartNoticeFor(toolsRecord, workspace ? (contributor ? "contributor" : "main") : null, { inbox: (brief ?? await json(join(directory, "brief.json")).catch(() => null))?.enable_inbox === true, native });
+    if (restart) await save(toolsPath, { ...toolsRecord, told: restart.told }).catch(() => undefined);
+    const out = [text && shouldRepeat(env("PROVIDER"), turn, hash) ? text : null, tellDemoted ? demoted.text : null, restart?.text, line].filter(Boolean);
     if (out.length) { emit(out.join("\n\n")); await recordSaid(out.join("\n\n")); }
     return;
   }

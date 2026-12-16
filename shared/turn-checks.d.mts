@@ -63,7 +63,10 @@ export function turnEndDecision(f: TurnEndFacts): TurnEndDecision;
 export type TurnPart = "sync" | "nudge" | "due" | "stillOpen";
 export const PART_TOOLS: Readonly<Record<TurnPart, string>>;
 export function hasPartTool(tools: readonly string[] | null | undefined, part: TurnPart): boolean;
-export type SessionToolsRecord = { byRole: Partial<Record<"main" | "contributor" | "recovery" | "untracked", string[]>> };
+type RecordRole = "main" | "contributor" | "recovery" | "untracked";
+/** hook-state/tools-<agent>.json (invariant 921): what each role can call, what it lacks against a fresh session (policy applied), the roles already told. */
+export type SessionToolsRecord = { byRole: Partial<Record<RecordRole, string[]>>; missing?: Partial<Record<RecordRole, string[]>>; told?: string[] };
+export function restartNoticeFor(record: unknown, role: "main" | "contributor" | "recovery" | null, options?: { inbox?: boolean; native?: boolean }): { text: string; told: string[] } | null;
 export function sessionToolsFor(record: unknown, role: "main" | "contributor" | "recovery" | null): string[] | null;
 export function dueBlock(lines: readonly string[], native: boolean): string;
 export function turnEndMessage(d: TurnEndDecision, native?: boolean): string;

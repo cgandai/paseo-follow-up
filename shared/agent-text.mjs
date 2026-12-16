@@ -20,6 +20,11 @@ export const REPORT_LINE = "Report plugin bugs with the plugin's report tool (Fo
 export const quietInstruction = "Do routine bookkeeping silently. Don't announce tracker calls or recap the sidebar; put receipts and evidence in the tools. Tell the developer about the work, or a decision or blocker that is theirs; talk about the sidebar only when asked. If a continuation is bookkeeping only, use the tools and finish without another recap or repeating your answer.";
 export const stopReason = "Silently complete this workspace's sidebar bookkeeping before finishing.";
 // What the Stop hook and the turn-end message say to a root agent that ended its turn without needs_you.
+/**
+ * Invariant 921: said once per role to a session whose role now lists tools it wasn't opened with (shared/turn-checks.mjs
+ * restartNoticeFor), through whichever comes first: a Follow-up tool result (native or bridge) or the hook's next prompt.
+ */
+export const restartToolsLine = names => `Your role in this workspace changed after this session opened, so it doesn't have ${names.join(", ")}: don't try to call ${names.length > 1 ? "them" : "it"}, and Follow-up won't ask you to. ${names.length > 1 ? "They arrive" : "It arrives"} with this agent's next session (a restart or reload).`;
 export const nudgeReason = "Before you stop, call needs_you once with what the developer has to do next: a decision with options (or questions=[\"Q18\"] for one that is already an open question), an action only they can take, or kind=done (\"Nothing needed\" plus what you finished), which means nothing for the developer and won't flag you. Then stop; don't repeat your reply.";
 /** The first line of the turn-end message a provider without the hook gets instead (server/turn-end.ts). */
 export const turnEndPrefix = "Follow-up turn-end check:";

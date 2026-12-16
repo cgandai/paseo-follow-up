@@ -7,7 +7,7 @@
  * Plain JS that imports only ./agent-text.mjs, so scripts/build.mjs can inline it into the hook (types:
  * turn-checks.d.mts). Internal helpers carry a `tc` prefix so the inlined copy can't collide with the file it lands in.
  */
-import { dueHeader, named, ownerDueHeader, nudgeReason, stillOpenLine, stopReason, syncBookkeeping, syncCall, turnEndPrefix } from "./agent-text.mjs";
+import { dueHeader, named, restartToolsLine, ownerDueHeader, nudgeReason, stillOpenLine, stopReason, syncBookkeeping, syncCall, turnEndPrefix } from "./agent-text.mjs";
 
 const tcRecord = v => typeof v === "object" && v !== null && !Array.isArray(v);
 const tcAsks = v => tcRecord(v) && typeof v.question === "string" && v.question.trim().length > 0 && Array.isArray(v.options) && v.options.length > 0;
@@ -276,6 +276,20 @@ export const hasPartTool = (tools, part) => !Array.isArray(tools) || tools.inclu
  * The Follow-up tools a session can call now: its record's list for the role it has now (null: not recorded). `role`:
  * "main", "contributor", "recovery", or null for a root agent outside any tracked workspace ("untracked").
  */
+/**
+ * The once-per-role notice for tools the agent's role lists now that its session wasn't opened with (record.missing,
+ * computed at open with Paseo's tool policy applied, so a blocked tool is never promised), or null. needs_you counts
+ * only while the inbox is on. `told`: the record's roles with this one added, for the caller to save.
+ */
+export function restartNoticeFor(record, role, { inbox = true, native = true } = {}) {
+  if (role === "recovery" || !record || typeof record !== "object") return null;
+  const key = role ?? "untracked";
+  const told = Array.isArray(record.told) ? record.told.filter(r => typeof r === "string") : [];
+  if (told.includes(key)) return null;
+  const list = record.missing && typeof record.missing === "object" ? record.missing[key] : null;
+  const names = Array.isArray(list) ? list.filter(n => typeof n === "string" && (inbox || n !== "needs_you")) : [];
+  return names.length ? { text: named(restartToolsLine(names), native), told: [...told, key] } : null;
+}
 export function sessionToolsFor(record, role) {
   const byRole = record && typeof record === "object" ? record.byRole : null;
   const list = byRole && typeof byRole === "object" ? byRole[role ?? "untracked"] : null;

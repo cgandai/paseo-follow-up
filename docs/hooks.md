@@ -220,9 +220,12 @@ reminder needs `sync_workspace`, the nudge `needs_you`, due tasks `update_obliga
 
 A root agent that isn't main when its session opens (a contributor) gets `needs_you` attached while the inbox is on,
 so being made main mid-session needs no new session; until then its role refuses the call, and only the main agent's
-system prompt and Stop hook carry `FOLLOW_UP_BRIEF`. When a role change lists tools the session still lacks (a
-stdio-bridge session, or the inbox turned on after it opened), the change notice that leads the next tool result says
-which, and that they arrive with the agent's next session (`restartNotice`). 2026-12-16 (#854): a contributor made main
+system prompt and Stop hook carry `FOLLOW_UP_BRIEF`. When the agent's role lists tools the session still lacks (a
+stdio-bridge session, or the inbox turned on after it opened), it is told once per role which ones, and that they
+arrive with the agent's next session (`restartNoticeFor` in `shared/turn-checks.mjs`, text `restartToolsLine`): by
+whichever comes first of a native tool result, a bridge tool result (`restartLead`, unprefixed names) or the hook's
+next prompt, each recording the role in the record's `told`. The record's `missing` is computed at open under the same
+tool policy, so a tool Paseo blocks is never promised. 2026-12-16 (#854): a contributor made main
 was asked by the turn-end check to call `follow_needs_you`, which its session didn't have.
 
 ## Where each rule lives

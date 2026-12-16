@@ -1,4 +1,5 @@
-import { readFile, readdir, stat, unlink, writeFile } from "node:fs/promises";
+import { readFile, readdir, stat, unlink } from "node:fs/promises";
+import { writeFileAtomic } from "./atomic-write";
 import { join } from "node:path";
 import { availableTools, attachableTools, PREFIX, type SessionFlags } from "./native-tools";
 import { actionTools } from "./mcp.mjs";
@@ -10,7 +11,8 @@ import type { SessionToolsRecord } from "../shared/turn-checks.mjs";
  * contributor promoted to main, a main agent handing over), and so can the inbox and the Display switches. What each
  * role can call in this session is recorded at open (`hook-state/tools-<agent>.json`), and every turn-end check (the
  * worker's event, server/turn-end.ts, and the Stop hook, server/agent-hook.mjs) reads it: no check asks for a tool the
- * session doesn't have. A promotion's notice says which tools wait for the agent's next session (`restartLine`).
+ * session doesn't have. A role change that lists tools the session lacks is said once per role (`missing`, `told`;
+ * shared/turn-checks.mjs restartNoticeFor) by whichever comes first: a native tool result, a bridge result or the hook.
  */
 export const sessionToolsPath = (agentId: string) => `hook-state/tools-${agentId}.json`;
 
@@ -23,15 +25,24 @@ type RecordRole = typeof ROLES[number];
  * `blocked`: the names Paseo's tool policy keeps from the session (shared/provider-support.ts blockedTools).
  */
 export function sessionToolsRecord(flags: SessionFlags, native: boolean, blocked: readonly string[] | "all" = []): SessionToolsRecord {
+  const byRole = callableByRole(flags, native, blocked);
+  // What a session opened now would have for each role, under the same tool policy: a restart can't add a blocked tool,
+  // so the notice never promises one (restartNoticeFor).
+  const fresh = flags.recovery ? null : callableByRole(openFlags({ recovery: false, root: true, overseer: flags.overseer, inbox: true, mainBrief: true, off: flags.off }), native, blocked);
+  const missing: SessionToolsRecord["missing"] = {};
+  if (fresh) for (const role of ROLES) if (role !== "recovery") missing[role] = (fresh[role] ?? []).filter(n => !(byRole[role] ?? []).includes(n));
+  return { byRole, missing, told: [] };
+}
+function callableByRole(flags: SessionFlags, native: boolean, blocked: readonly string[] | "all"): SessionToolsRecord["byRole"] {
   const attached = new Set(attachableTools(flags).map(t => t[0]));
   const actions = new Set(actionTools.map(t => t[0] as string));
   const lookup = attached.has("run_action");
-  const out: SessionToolsRecord = { byRole: {} };
+  const out: SessionToolsRecord["byRole"] = {};
   for (const role of ROLES) {
     const names = availableTools(flags, { role: role === "untracked" ? null : role, inbox: true }).map(t => t[0])
       .filter(n => !native || attached.has(n) || (lookup && actions.has(n)))
       .filter(n => blocked !== "all" && !blocked.includes(PREFIX + n) && !blocked.includes(n));
-    out.byRole[role] = [...new Set(names)];
+    out[role] = [...new Set(names)];
   }
   return out;
 }
@@ -44,31 +55,6 @@ export function sessionToolsRecord(flags: SessionFlags, native: boolean, blocked
  */
 export function openFlags(o: { recovery: boolean; root: boolean; overseer: boolean; inbox: boolean; mainBrief: boolean; off?: string[] }): SessionFlags {
   return { recovery: o.recovery, brief: !o.recovery && (o.mainBrief || (o.root && o.inbox)), root: o.root && !o.recovery, overseer: o.overseer && !o.recovery, off: o.off };
-}
-
-/** The tools a role lists that this session doesn't have, when its record says so (null record: nothing to say). */
-export function missingForRole(record: SessionToolsRecord | null, role: RecordRole, expected: readonly string[]): string[] {
-  const has = record?.byRole?.[role];
-  if (!Array.isArray(has)) return [];
-  return expected.filter(n => !has.includes(n));
-}
-
-/** The plain line a session gets when its new role lists tools it wasn't opened with. */
-export function restartLine(missing: readonly string[], native = true): string | null {
-  if (!missing.length) return null;
-  const names = missing.map(n => (native ? PREFIX : "") + n).join(", ");
-  return `This session opened before that change, so it doesn't have ${names}: don't try to call ${missing.length > 1 ? "them" : "it"}, and Follow-up won't ask you to. ${missing.length > 1 ? "They arrive" : "It arrives"} with your next session (a restart or reload of this agent).`;
-}
-
-/**
- * The line a role change's notice carries (index.server.ts changedLead): the tools the agent's role lists now that its
- * session wasn't opened with, said plainly; null when it has them all or its tools weren't recorded.
- */
-export function restartNotice(record: SessionToolsRecord | null, live: { role: "main" | "contributor" | "recovery" | null; inbox: boolean; off?: string[] }): string | null {
-  if (live.role === "recovery") return null;
-  const role: RecordRole = live.role ?? "untracked";
-  const fresh = sessionToolsRecord(openFlags({ recovery: false, root: true, overseer: false, inbox: live.inbox, mainBrief: live.inbox, off: live.off }), true);
-  return restartLine(missingForRole(record, role, fresh.byRole[role] ?? []));
 }
 
 /** The per-session records session_open writes for an agent (which worker attached its tools; what each role can call). */
@@ -95,12 +81,13 @@ export async function sweepSessionFiles(hookState: string, listed: ReadonlySet<s
   // Setup's "Seen on N agents so far" counts native records (server/onboarding.ts nativeAgentCount): the agents swept
   // here still count, so the sweep never lowers it.
   const native = removed.filter(n => n.startsWith("native-")).length;
-  if (native) await writeFile(join(hookState, SWEPT_NATIVE), JSON.stringify({ count: await sweptNativeCount(hookState) + native }), { mode: 0o600 }).catch(() => undefined);
+  if (native) await writeFileAtomic(join(hookState, SWEPT_NATIVE), JSON.stringify({ count: await sweptNativeCount(hookState) + native }), { mode: 0o600 }).catch(() => undefined);
   return removed;
 }
 /** How many native records the sweep removed so far (`hook-state/swept-native.json`); a name SESSION_FILE never matches. */
 export const SWEPT_NATIVE = "swept-native.json";
 export async function sweptNativeCount(hookState: string): Promise<number> {
-  const raw = await readFile(join(hookState, SWEPT_NATIVE), "utf8").then(t => JSON.parse(t) as { count?: unknown }, () => null);
+  // A missing or unreadable file (a write cut short) reads as 0, never as an error setup's checks would show.
+  const raw = await readFile(join(hookState, SWEPT_NATIVE), "utf8").then(t => { try { return JSON.parse(t) as { count?: unknown } | null; } catch { return null; } }, () => null);
   return typeof raw?.count === "number" && Number.isFinite(raw.count) && raw.count > 0 ? Math.floor(raw.count) : 0;
 }

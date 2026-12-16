@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PART_TOOLS, sessionToolsFor, turnEndDecision, turnEndMessage, type TurnEndFacts } from "../shared/turn-checks.mjs";
+import { PART_TOOLS, restartNoticeFor, sessionToolsFor, turnEndDecision, turnEndMessage, type TurnEndFacts } from "../shared/turn-checks.mjs";
 import { attachableTools } from "../server/native-tools";
 import { tools as coreTools, actionTools, lookupTools } from "../server/mcp.mjs";
 import { turnEndCheck, type TurnEndInput } from "../server/turn-end";
-import { openFlags, restartNotice, sessionToolsRecord } from "../server/session-tools";
+import { openFlags, sessionToolsRecord } from "../server/session-tools";
 // @ts-expect-error plain JS hook, generated into hook-source.ts
 import { stopDecision } from "../server/agent-hook.mjs";
 
@@ -49,13 +49,74 @@ test("#854: a root contributor's session gets needs_you attached, so a promotion
   assert.equal(hook.nudge, false);
 });
 
-test("#854: a role change that lists tools the session lacks says so plainly", () => {
+test("#854: a role change that lists tools the session lacks says so plainly, once per role", () => {
   const record = sessionToolsRecord(contributorSession(false), true);
-  const line = restartNotice(record, { role: "main", inbox: true }) ?? "";
-  assert.match(line, /doesn't have follow_needs_you/);
-  assert.match(line, /next session/);
-  assert.equal(restartNotice(sessionToolsRecord(contributorSession(true), true), { role: "main", inbox: true }), null, "nothing to say when it has them");
-  assert.equal(restartNotice(null, { role: "main", inbox: true }), null, "unrecorded: nothing claimed");
+  const first = restartNoticeFor(record, "main", { inbox: true, native: true });
+  assert.match(first?.text ?? "", /doesn't have follow_needs_you/);
+  assert.match(first?.text ?? "", /next session/);
+  assert.equal(restartNoticeFor({ ...record, told: first!.told }, "main"), null, "said once for this role");
+  assert.equal(restartNoticeFor(record, "main", { inbox: false }), null, "needs_you isn't owed while the inbox is off");
+  assert.equal(restartNoticeFor(sessionToolsRecord(contributorSession(true), true), "main"), null, "nothing to say when it has them");
+  assert.equal(restartNoticeFor(null, "main"), null, "unrecorded: nothing claimed");
+});
+
+test("CodeRabbit #921: the notice reaches a promoted stdio contributor, with the bridge's unprefixed names", () => {
+  // A stdio session's FOLLOW_UP_BRIEF is fixed at launch: a contributor's has none, so main's needs_you is missing.
+  const record = sessionToolsRecord(contributorSession(false), false);
+  const notice = restartNoticeFor(record, "main", { inbox: true, native: false });
+  assert.match(notice?.text ?? "", /doesn't have needs_you/);
+  assert.doesNotMatch(notice?.text ?? "", /follow_needs_you/);
+});
+
+test("CodeRabbit #921: a tool Paseo's policy blocks is never promised for the next session", () => {
+  const record = sessionToolsRecord(contributorSession(false), true, ["follow_needs_you"]);
+  assert.ok(!(record.missing?.main ?? []).includes("needs_you"));
+  assert.equal(restartNoticeFor(record, "main", { inbox: true }), null);
+});
+
+test("CodeRabbit #921: the bridge leads one tool result with the notice, then stays quiet", async () => {
+  const { mkdtemp, mkdir, writeFile, readFile, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { restartLead } = await import("../server/mcp.mjs");
+  const home = await mkdtemp(join(tmpdir(), "fu-bridge-notice-"));
+  const saved = { home: process.env.PASEO_HOME, agent: process.env.PASEO_AGENT_ID };
+  try {
+    const dir = join(home, "plugin-data/follow-up"); await mkdir(join(dir, "hook-state"), { recursive: true });
+    await writeFile(join(dir, "hooks-enabled.json"), JSON.stringify({ expiresAt: Date.now() + 60_000 }));
+    await writeFile(join(dir, "scopes.json"), JSON.stringify({ agents: { "agent-b": { role: "main", workspaceId: "w1" } } }));
+    await writeFile(join(dir, "brief.json"), JSON.stringify({ enable_inbox: true }));
+    await writeFile(join(dir, "hook-state", "tools-agent-b.json"), JSON.stringify(sessionToolsRecord(contributorSession(false), false)));
+    process.env.PASEO_HOME = home; process.env.PASEO_AGENT_ID = "agent-b";
+    assert.match(await restartLead() ?? "", /doesn't have needs_you/);
+    assert.equal(await restartLead(), null, "said once");
+    assert.deepEqual(JSON.parse(await readFile(join(dir, "hook-state", "tools-agent-b.json"), "utf8")).told, ["main"]);
+  } finally {
+    if (saved.home === undefined) delete process.env.PASEO_HOME; else process.env.PASEO_HOME = saved.home;
+    if (saved.agent === undefined) delete process.env.PASEO_AGENT_ID; else process.env.PASEO_AGENT_ID = saved.agent;
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test("CodeRabbit #921: a cut-short swept-native.json reads as 0, never breaks setup's checks, and the next sweep repairs it", async () => {
+  const { mkdtemp, mkdir, writeFile, utimes, readFile, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { sweepSessionFiles, sweptNativeCount, SESSION_FILE_TTL_MS } = await import("../server/session-tools");
+  const { nativeAgentCount } = await import("../server/onboarding");
+  const dir = await mkdtemp(join(tmpdir(), "fu-swept-bad-"));
+  try {
+    const hook = join(dir, "hook-state"); await mkdir(hook);
+    for (const bad of ["", "{\"count\": 4"]) {
+      await writeFile(join(hook, "swept-native.json"), bad);
+      assert.equal(await sweptNativeCount(hook), 0);
+      assert.equal(await nativeAgentCount(dir), 0);
+    }
+    const old = (Date.now() - SESSION_FILE_TTL_MS - 60_000) / 1000;
+    await writeFile(join(hook, "native-gone.json"), "{}"); await utimes(join(hook, "native-gone.json"), old, old);
+    await sweepSessionFiles(hook, new Set());
+    assert.deepEqual(JSON.parse(await readFile(join(hook, "swept-native.json"), "utf8")), { count: 1 });
+  } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
 test("class guard: every turn-end part that names a Follow-up tool is gated on that tool", () => {
