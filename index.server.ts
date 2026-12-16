@@ -3531,6 +3531,8 @@ export default function contribute(server: PluginServerContext) {
     // opens (at most CODEX_OPEN_WAIT_MS; unknown keeps the hook, as before).
     hooksRun: async request => baseProvider(request.provider) === "codex" ? codexHooks.hooksRun(await askCodex()) : null,
     pending: (agentId, text) => turnEnd.pending(agentId, text),
+    config: paseoConfig,
+    label: provider => providerCatalog.peek()?.providers.find(p => p.id === provider)?.label ?? provider,
     acp: async provider => isAcp(provider, await paseoConfig() as Parameters<typeof isAcp>[1]),
     hostSupports: hostPrompt,
     providerSupports: async provider => baseProvider(provider) === "claude" || baseProvider(provider) === "codex" && await (codexPrompt ??= codexVersion().then(v => atLeast(v, CODEX_PROMPT_MIN))),
@@ -3563,7 +3565,7 @@ export default function contribute(server: PluginServerContext) {
     // The tools Follow-up attached to this session (its own and Wait's), for what Paseo 0.21's tool policy blocks.
     const before = new Set((input.request.tools ?? []).map(t => t.name));
     const ours = (opened.tools ?? []).map(t => t.name).filter(name => !before.has(name));
-    if (!background && opened.purpose === "interactive") seenCapabilities.record(opened.provider, input.request, ours);
+    if (!background && opened.purpose === "interactive") seenCapabilities.record(opened.provider, input.request, ours, await paseoConfig());
     return withoutCapabilities(await withSystemPrompt({ ...opened, capabilities: input.request.capabilities }, promptDeps, { background, ours }));
   };
   /** When each agent's current turn started, for the usage record's Follow-up-started turns (removed at its end). */
