@@ -91,7 +91,9 @@ test("find_action finds by words, gives schemas by name and lists everything wit
   const all = findActions({}, callable);
   assert.equal(all.actions.length, actionTools.length);
   // 20,500 (was 20,000; 2026-12-14, invariant 470): set_report_destination took the list from 19,983 to ~20,090.
-  assert.ok(JSON.stringify(all).length < 20_500, "the whole list stays a few thousand tokens");
+  // 20,700 (2026-12-16): the Telegram line's two actions (telegram_status, telegram_act; one act for its four buttons)
+  // took it from ~20,460 to ~20,560.
+  assert.ok(JSON.stringify(all).length < 20_700, "the whole list stays a few thousand tokens");
   assert.equal(findActions({}, callableTools(...ROLES.contributor)).actions.length, 2, "a contributor sees only its own two");
 });
 

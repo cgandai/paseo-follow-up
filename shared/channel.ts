@@ -1,3 +1,6 @@
+import { z } from "zod";
+import { lazySchema } from "./lazy-schema";
+
 /**
  * Channels: outside chat lines into the Assistant (docs/channels.md). A channel brings the developer's text in from
  * somewhere other than Paseo (Telegram is the first) and carries the Assistant's replies back. Everything here is
@@ -29,6 +32,19 @@ export type TransportStatus = {
 };
 
 export const TRANSPORT_OFF: TransportStatus = { state: "off", failures: 0, lastError: null, lastOkAt: null, retryInMs: null };
+
+/** The Telegram channel as Settings and agents see it: never the token (docs/channels.md#settings-and-tools). */
+export const telegramStatusSchema = lazySchema(() => z.object({
+  connected: z.boolean(),
+  /** The bot's @username while connected. */
+  bot: z.string().nullable(),
+  paired: z.array(z.object({ name: z.string(), at: z.number() })),
+  /** The open one-time code and its t.me link, while one is open. */
+  pairing: z.object({ code: z.string(), link: z.string(), expiresAt: z.number() }).nullable(),
+  /** Messages from anyone not paired (and wrong codes), dropped unanswered. */
+  dropped: z.number(),
+  transport: z.object({ state: z.enum(["off", "polling", "backoff", "conflict", "unauthorized"]), failures: z.number(), lastError: z.string().nullable(), lastOkAt: z.number().nullable(), retryInMs: z.number().nullable() }),
+}));
 
 /** Exponential backoff with full jitter: `min * 2^(failures-1)`, capped at `max`, then a random part of it (at least `min`). */
 export function backoffMs(failures: number, { min = 1_000, max = 60_000, random = Math.random } = {}): number {
