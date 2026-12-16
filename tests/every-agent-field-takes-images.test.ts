@@ -20,6 +20,7 @@ const AGENT_BOUND: Record<string, string> = {
   "home-chrome.tsx|{fullPlaceholder(placeholder)}": "QueryField: Home's search asks the Assistant (SearchField wraps it); the sidebar filter reuses it",
 };
 const NOT_AGENT_BOUND: Record<string, string> = {
+  "shipping.tsx|{tr(\"prs.queue.settings.label\")}": "a repository's merge queue label in Settings: saved to pr-workflow.json, never sent to an agent",
   "pr-review.tsx|\"The quoted text\"": "a review comment's quote: sent to GitHub in the developer's review, never to an agent",
   "pr-review.tsx|\"Your comment\"": "a review comment on the PR's description: sent to GitHub as the developer's review, never to an agent",
   "pr-review.tsx|\"Edit your comment\"": "editing a pending review comment: sent to GitHub, never to an agent",
@@ -37,6 +38,7 @@ const NOT_AGENT_BOUND: Record<string, string> = {
   "compass-settings.tsx|\"Word\"": "a setting",
   "compass-settings.tsx|\"Issue key\"": "a setting",
   "why-it-matters.tsx|\"Search workspaces\"": "a search (picks the workspace a note moves to)",
+  "pick-list.tsx|{tr(\"common.pick.searchLabel\")}": "a search that filters a menu's rows (repositories, projects, models), never words to an agent",
   "morning-brief-settings.tsx|\"The plan's link\"": "a setting",
   "morning-brief-settings.tsx|\"Time zone\"": "a setting",
   "new-settings.tsx|{tr(\"settings.routing.teamKey\")}": "a setting",

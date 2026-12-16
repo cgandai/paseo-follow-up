@@ -5,7 +5,7 @@ import { SpecCardChip } from "./spec-card-chip";
 import { useCardsOn } from "./display-store";
 import { Platform, View, type TextInput as NativeTextInput } from "react-native";
 import { Pressable, Text } from "./text";
-import { useRpc } from "@getpaseo/plugin/client";
+import { useRoutedRpc as useRpc } from "./fleet";
 import { Icon, Modal, copyText, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { linkedIndexRpc, linkedItemsRpc, setLinkedItemsRpc, workspaceSpecRpc } from "../shared/contracts";

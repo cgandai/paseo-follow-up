@@ -9,7 +9,8 @@ import { browserKey, liveBriefKey, LIVE_BRIEF_POLL_MS, workspaceKey } from "./ke
 import { Platform, View, useWindowDimensions } from "react-native";
 import { Pressable, Text } from "./text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRpc, type PluginClientContext, type PluginTimelineItemProps } from "@getpaseo/plugin/client";
+import { type PluginClientContext, type PluginTimelineItemProps } from "@getpaseo/plugin/client";
+import { useRoutedRpc as useRpc } from "./fleet";
 import { deliveryStatus } from "../shared/queue";
 import { Icon, copyText, useToast } from "@getpaseo/plugin/client/ui";
 import { wholeBrief, BRIEF_KIND, briefCardAsk, BRIEF_VERSION, askedDecisions, cardPicks, decisionQuestion, notedCount, pickedCount, briefSchema, collapsedLine, outcomeLabel, extrasFit, hasOriginal, nothingNeededLine, quietDone, isTight, pastRows, pastTone, selectsFirst, sendBar, shownBrief, pastAsk, liveBrief, newAnswerId, answeredOutcome, type Brief, type BriefDecision, type BriefMove } from "../shared/brief";
@@ -393,7 +394,22 @@ type BriefCardProps = PluginTimelineItemProps<Brief> & { deps: BriefDeps; embedd
 export function BriefCard(props: BriefCardProps) {
   const workspace = props.item.data.workspaceId ? props.deps.workspace(props.item.data.workspaceId) : undefined;
   const prs = useMemo(() => workspace ? prLinksByNumber(workspace.prs) : undefined, [workspace?.prs]);
-  return <LinkWorkspaceProvider workspaceId={props.item.data.workspaceId}><PrLinksProvider prs={prs}><BriefCardBody {...props} /></PrLinksProvider></LinkWorkspaceProvider>;
+  const also = props.item.data.also;
+  // one-needs-you-item-per-ask: the agent's own ask under a blocker (a permission, a pause, a failed turn) is its own
+  // card below the blocker's, never a paragraph inside it.
+  return <LinkWorkspaceProvider workspaceId={props.item.data.workspaceId}><PrLinksProvider prs={prs}><BriefCardBody {...props} />
+    {!!also && props.item.data.state === "open" && <AgentAskCard ask={also.ask} context={also.context} theme={props.theme} compact={!!props.layout?.compact} bare={!!props.bare} />}
+  </PrLinksProvider></LinkWorkspaceProvider>;
+}
+
+/** The agent's own ask that a blocker card headlines over: a card of its own, its words only. */
+function AgentAskCard({ ask, context, theme, compact, bare }: { ask: string; context: string | null; theme: Theme; compact: boolean; bare: boolean }) {
+  const c = theme.colors;
+  return <View testID="follow-up-agent-ask" accessibilityRole="summary" style={[{ marginTop: bare ? 12 : 8, gap: 3, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 10, borderWidth: 1, borderColor: c.border }]}>
+    <Text style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 16, fontWeight: "600" }}>From the agent</Text>
+    <RichText style={{ color: c.foreground, fontSize: compact ? 15 : 14, lineHeight: 20 }}>{ask}</RichText>
+    {!!context && <RichText linkColor={c.foreground} numberOfLines={3} style={{ color: c.foregroundMuted, fontSize: 13, lineHeight: 19 }}>{context}</RichText>}
+  </View>;
 }
 
 function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, snoozed = false, bare = false, onDismissed }: BriefCardProps) {
@@ -700,11 +716,6 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
 
       {!!error && !multi && <Text accessibilityRole="alert" style={{ color: c.statusDanger, fontSize: 13, lineHeight: 18 }}>{error}</Text>}
 
-      {!!b.also && <View style={{ gap: 3, borderTopWidth: 1, borderTopColor: c.border, paddingTop: 10 }}>
-        <Text style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 16, fontWeight: "600" }}>Also, from the agent:</Text>
-        <RichText style={{ color: c.foreground, fontSize: 14, lineHeight: 20 }}>{b.also.ask}</RichText>
-        {!tight && !!b.also.context && <RichText linkColor={c.foreground} numberOfLines={3} style={{ color: c.foregroundMuted, fontSize: 13, lineHeight: 19 }}>{b.also.context}</RichText>}
-      </View>}
     </SubmitScope>
     {/* Desktop: the card's source line is its footer, always shown when the card has one. */}
     {!compact && !!b.sourceLine && <View style={{ borderTopWidth: 1, borderTopColor: c.border, paddingHorizontal: pad, paddingVertical: 8 }}><SourceLine b={{ sourceLine: b.sourceLine }} c={c} /></View>}

@@ -5,7 +5,7 @@ import { statusTip } from "../shared/pr-status-tip";
 import { useText } from "./i18n";
 import { isOpenDraft, prGlyph } from "../shared/pr-glyph";
 import { Platform, View, type LayoutChangeEvent } from "react-native";
-import { useRpc } from "@getpaseo/plugin/client";
+import { useRoutedRpc as useRpc } from "./fleet";
 import { Icon, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { markPrsShown, notePrsNoun, PRS_KEY } from "./prs-entry";
@@ -104,12 +104,12 @@ const focused = (s: unknown) => (s as { focused?: boolean }).focused;
 /** The page's outcome words take the actions a row shows; Undo's two (draft, auto_merge_off) read as their opposite's. */
 /** How long a queued batch waits for an outcome that is missing from a same-boot read: past the server's 10-minute keep. */
 const QUEUED_KEEP_MS = 11 * 60_000;
-const OUTCOME_ACTION: Record<string, Action | undefined> = { approve: "approve", merge: "merge", add_reviewers: "add_reviewers", auto_merge: "auto_merge", ready: "ready", send_fix: "send_fix", rerun_checks: "rerun_checks" };
+const OUTCOME_ACTION: Record<string, Action | undefined> = { approve: "approve", merge: "merge", add_reviewers: "add_reviewers", auto_merge: "auto_merge", ready: "ready", send_fix: "send_fix", rerun_checks: "rerun_checks", dequeue: "dequeue", fast_track: "fast_track" };
 export function toOutcome(key: string, o: PrInboxView["outcomes"][string]): Outcome | null {
   const action = OUTCOME_ACTION[o.action];
   if (!action) return null;
   if (o.state === "running") return { action, phase: "running" };
-  if (o.state === "submitted") return { action, phase: "done" };
+  if (o.state === "submitted") return { action, phase: "done", ...(o.queued ? { queued: true } : {}) };
   return { action, phase: "failed", reason: o.result || (o.state === "uncertain" ? `${changeNoun([parsePrKey(key)?.repo ?? ""]).site} didn't confirm it` : undefined), ...(o.state === "uncertain" ? { unconfirmed: true } : {}) };
 }
 
@@ -815,7 +815,8 @@ function AskAll({ ctx, section }: { ctx: RowCtx; section: Section }) {
 }
 
 // Wide columns (px). The title takes the free width; a column no visible section fills is left out (pageColumns).
-const COL: Partial<Record<Column, number>> = { reviewers: 72, status: 60, changes: 72, updated: 56, action: 136 };
+// action: the cap fits "Add 3 to merge queue" (invariant 829); actionWidth sizes the column to its widest label under it.
+const COL: Partial<Record<Column, number>> = { reviewers: 72, status: 60, changes: 72, updated: 56, action: 180 };
 /** Reviewers with their names beside their faces, and the Repository column, on a roomy list (`wideLayout`). */
 const REVIEWERS_NAMED = 200; const REPO_W = 150;
 /** A wide row's side padding (its column heads match). */
@@ -825,7 +826,7 @@ const CELL_GAP = 8;
 const LEAD_W = 46;
 /**
  * The action column as wide as its widest button (a label's glyphs at 12px semibold, its icon and padding), so a short
- * "Merge" leaves the rest to the title instead of a fixed 136 px.
+ * "Merge" leaves the rest to the title instead of a fixed width.
  */
 function actionWidth(rows: readonly Row[], ctx: RowCtx): number {
   const labels = rows.map(r => { const o = ctx.outcomes[r.key]; return o ? outcomeButton(o).label : r.primary?.label ?? ""; });
@@ -917,7 +918,7 @@ export function ActionCell({ ctx, row, show }: { ctx: RowCtx; row: Row; show: bo
     if (o.phase === "failed" && o.unconfirmed) return <SmallButton theme={theme} compact={compact} title={tr("prs.steady.check")} icon="ExternalLink" onPress={() => ctx.openLink(row.pr.url)} />;
     if (o.phase === "failed") return <SmallButton theme={theme} compact={compact} title="Retry" icon="RotateCcw" onPress={() => ctx.guard(row.key, () => ctx.retry(row, o.action))} />;
     return <View accessibilityLabel={w.text} style={{ flexDirection: "row", alignItems: "center", justifyContent: "flex-end", minHeight: compact ? 44 : 28 }}>
-      <Icon name={o.action === "merge" ? "GitMerge" : "Check"} size={14} color={toneInk(c, w.tone)} />
+      <Icon name={o.action === "merge" ? (o.queued ? "ListChecks" : "GitMerge") : "Check"} size={14} color={toneInk(c, w.tone)} />
     </View>;
   }
   if (!row.primary || !show) return null;
@@ -926,7 +927,7 @@ export function ActionCell({ ctx, row, show }: { ctx: RowCtx; row: Row; show: bo
   // (Triage and up, invariant 395): neither needs merge rights.
   if (primary.action !== "open" && primary.action !== "approve" && primary.action !== "send_fix" && primary.action !== "add_reviewers" && !row.pr.canMerge && primary.action !== "ready") return null;
   return <SmallButton theme={theme} compact={compact} title={primary.label} kind="secondary"
-    icon={compact ? undefined : row.reviewing && primary.action === "approve" ? "Send" : PRIMARY_ICON[primary.action]} onPress={() => ctx.guard(row.key, () => runPrimary(ctx, row, primary.action))} />;
+    icon={compact ? undefined : row.reviewing && primary.action === "approve" ? "Send" : primary.action === "merge" && row.pr.queue && row.pr.queue.kind !== "none" ? "ListPlus" : PRIMARY_ICON[primary.action]} onPress={() => ctx.guard(row.key, () => runPrimary(ctx, row, primary.action))} />;
 }
 
 
@@ -940,7 +941,7 @@ function rowWord(ctx: RowCtx, row: Row): { text: string; tone: Tone } {
 /** A failed action's reason, on a full line of its own under the row's line 2 (never clipped at the line's end). */
 export function FailLine({ ctx, row }: { ctx: RowCtx; row: Row }) {
   const c = ctx.theme.colors; const tr = useText(); const o = ctx.outcomes[row.key]!;
-  const verb = ({ merge: "Merge", approve: "Approve", auto_merge: "Auto-merge", add_reviewers: "Add reviewers", ready: "Ready for review", open: "Open" } as Record<Action, string>)[o.action];
+  const verb = ({ merge: "Merge", approve: "Approve", auto_merge: "Auto-merge", add_reviewers: "Add reviewers", ready: "Ready for review", open: "Open", dequeue: tr("prs.queue.remove"), fast_track: tr("prs.queue.fastTrack") } as Record<Action, string>)[o.action];
   return <View accessibilityRole="alert" style={{ flexDirection: "row", alignItems: "flex-start", gap: 5 }}>
     <View style={{ marginTop: 2 }}><Icon name={o.unconfirmed ? "CircleHelp" : "CircleX"} size={12} color={o.unconfirmed ? c.statusWarning : c.statusDanger} /></View>
     <Text numberOfLines={2} style={{ flex: 1, color: o.unconfirmed ? warnInk(c) : c.statusDanger, fontSize: ctx.compact ? 13 : 12, lineHeight: ctx.compact ? 18 : 16 }}>{o.unconfirmed ? tr("prs.steady.notConfirmed", { verb, reason: outcomeWord(o).text }) : `${verb} failed: ${outcomeWord(o).text}`}</Text>

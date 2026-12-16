@@ -541,6 +541,8 @@ surfaces by workspace (`questionCardKey`: `ws:<id>|Q3`), and every reader matche
 (`shared/catch-up.ts`): the worker's one-open-ask-per-card rule, `catch_up_deck`'s `context`, Catch up's card and every
 question card. So an ask made from the panel shows in Catch up and on Home, and the other way round. The client reads
 the asks from one store, Home's extras (`setContextSource`), which `follow.home-feed` keeps current, so nothing polls.
+With two hosts or more, while Home or the sidebar view draws the fleet, that store is the fleet's (`client/context-source.ts`):
+every host's questions, and Read, Reply, Make a task, Ask again and More context go to the host that owns the question.
 
 ## Your questions
 
@@ -671,6 +673,27 @@ chat's card, Home, the panel, the sidebar, the badge, Catch up, `inbox_list`) un
   panel, the new view, the pill and the phone count the same rows. Dismiss works on `allNeeds` (ungrouped): a group's x
   removes every member, and its Undo brings them all back.
 - **Agents.** The group's one action is `add_reviewers` with the PRs as a list (`list_prs needs_reviewers` finds them).
+
+## One Needs-you item per ask (invariant 910)
+
+`one-needs-you-item-per-ask` (`shared/one-ask.ts`): every ask is its own item with its own move, on every surface.
+
+- **A card shows only its own fields.** A question card (the panel's block, the new view's reader, Home's pane, the
+  pill, Catch up) draws the question: title, options, background, links. A `needs_you` that names it adds nothing to
+  it; its ask and context are never drawn there (`needsYouBlock`'s question cards carry no brief). A decision
+  `needs_you` writes itself keeps the call's `context` as that question's own background. Only Follow-up's own PR
+  brief rides on the Send or reviewers row it folds into (`carriesBriefWords`): it is the same ask as that row.
+- **One ask per `needs_you`.** An `ask` that strings several together ("Pick the engine; add the two app scopes",
+  "A + B", "A, then B", "1) … 2) …") is refused with the fix (`joinedAsks`, `joinedAskError`): one thing in `ask`, and
+  each other thing the developer must do its own task (`update_obligation status=blocked need=action`, a card with
+  Done) or an open question. Tasks, not a list of asks in one call: a task already has its card, its Done, its owner
+  and its place in Tasks, and the agent tracks it until it's done. `context` beside `questions` is refused
+  (`QUESTIONS_CONTEXT_ERROR`); a call the server folds into cards it found itself (a pointer, a task card) drops its
+  context and says so in its `note` (`FOLDED_CONTEXT_NOTE`), so nothing is hidden without the agent knowing.
+- **A list of asks is a list of rows.** The pill lists the workspace's other asks under its questions as rows with
+  their own moves, never as one "Also: A · B" line. A blocker card (a permission, a pause, a failed turn) shows the
+  agent's own ask as a separate card under it ("From the agent"), never a paragraph inside it.
+- Guarded by `tests/one-needs-you-item-per-ask.test.ts` and `INVARIANTS` (`one-needs-you-item-per-ask`).
 
 ## One Needs you block per surface
 

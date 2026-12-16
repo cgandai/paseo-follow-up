@@ -32,6 +32,7 @@ import { useRowMenu } from "./row-actions";
 import { RenameHost } from "./rename";
 import { resortHome, type Workstream } from "../shared/home";
 import { listOverseerRow } from "../shared/overseer";
+import { withNeeds } from "../shared/daily-message";
 import type { SearchKey } from "./search-key";
 import { gestureNow } from "./gesture-clock";
 
@@ -111,7 +112,9 @@ export function inboxSidebarView(own: HomeSources, openOverseer: () => void, own
     const overseerInbox = useInbox(sources.inbox, () => sources.inbox.overseer());
     // Today's message on the row (invariant 323): its title while idle, the ink dot until it's opened anywhere.
     const daySig = useSyncExternalStore(sources.extras.subscribe, sources.extras.day, sources.extras.day);
-    const day = daySig?.line ? daySig : null;
+    // Its line carries what waits on the developer, the badge's number and words (#884, `withNeeds`).
+    const pillNeeds = useHomeCounts(sources).needs;
+    const day = daySig?.line ? { ...daySig, line: withNeeds(daySig.line, pillNeeds, tr) } : null;
     // "Filter workspaces": while it holds a query, Home's search results for it (sidebar-filter-uses-home-search). The
     // Overseer row, when the query is about it, is drawn first and is the first stop of the arrows and Enter.
     const filter = useListFilter(full, sources, q => !!listOverseerRow(overseerStatus, overseerInbox, q, day));

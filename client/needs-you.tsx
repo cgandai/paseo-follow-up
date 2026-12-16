@@ -10,7 +10,7 @@ import { View, type StyleProp, type ViewStyle } from "react-native";
 import { Pressable, Text } from "./text";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { Spinner } from "./motion";
-import { useRpc } from "@getpaseo/plugin/client";
+import { useRoutedRpc as useRpc } from "./fleet";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { resyncLists } from "./live-copies";
 import { alertActRpc, answerQuestionRpc, checkPrActionRpc, controlRpc, queueActionRpc, sendRpc } from "../shared/contracts";
@@ -270,7 +270,7 @@ function QuestionState({ workspace: w, questionId, theme }: { workspace: Workspa
  * The surface's one Needs you block (the panel, the larger view, Home's detail pane): a "Needs you · N" frame whose
  * first sections are the asks, then a row per other decision. Every open question renders exactly once
  * (shared/needs-block.ts, invariant an-open-question-renders-once-per-surface): the agent's open brief that points at
- * a question becomes that question's section, carrying the brief's context; a brief that points at none keeps its own
+ * a question becomes that question's section, which shows only the question; a brief that points at none keeps its own
  * card (`briefCard`, drawn bare inside the frame). Questions answer in place through follow.answer-question.
  */
 export function NeedsYouBlock({ workspace: w, theme, compact, actions, now, brief = null, briefCard = null, style, fold = false, permissions = null }: {
@@ -307,7 +307,7 @@ export function NeedsYouBlock({ workspace: w, theme, compact, actions, now, brie
     {!!asks && permissions!.node}
     <PagedRows items={block.cards} theme={theme} compact={compact} noun="questions" row={card => card.kind === "brief"
       ? <View key="brief" style={{ borderTopWidth: 1, borderTopColor: theme.colors.border }}>{briefCard}</View>
-      : <QuestionAsk key={card.questionId} workspace={w} questionId={card.questionId} context={card.brief ? brief?.context ?? null : null} theme={theme} compact={compact} now={now} openAgent={actions.openAgent}
+      : <QuestionAsk key={card.questionId} workspace={w} questionId={card.questionId} theme={theme} compact={compact} now={now} openAgent={actions.openAgent}
         open={openId === undefined ? card.expanded : openId === card.questionId} onToggle={() => setOpenId(id => (id === undefined ? (card.expanded ? card.questionId : null) : id) === card.questionId ? null : card.questionId)} />} />
     <NeedsYouList workspace={w} theme={theme} compact={compact} actions={actions} now={now} rows={block.rows} />
     {!!waiting.length && <WaitingOnOthers workspace={w} items={waiting} theme={theme} compact={compact} actions={actions} now={now} inside />}
@@ -353,14 +353,14 @@ function firstAsk(block: ReturnType<typeof needsYouBlock>, w: Workspace): string
 }
 
 /**
- * One open question as a section of the block. Open: title, Q chip and asked age; the brief's context when the agent
- * pointed its brief at it, under what the agent does meanwhile; then the options with Send. Collapsed: the
+ * One open question as a section of the block. Open: title, Q chip and asked age; what the agent does meanwhile; then
+ * the options with Send. Only the question's own fields, never a brief's words (one-needs-you-item-per-ask). Collapsed: the
  * header alone, which opens it in place.
  */
 /** Below this card width a question's age moves under its title (one-age-per-ask, P2-5). */
 export const NARROW_ASK_PX = 400;
 
-function QuestionAsk({ workspace: w, questionId, context, theme, compact, now, open, onToggle, openAgent }: { workspace: Workspace; questionId: string; context: string | null; theme: Theme; compact: boolean; now: number; open: boolean; onToggle: () => void; openAgent?: (agentId: string) => void }) {
+function QuestionAsk({ workspace: w, questionId, theme, compact, now, open, onToggle, openAgent }: { workspace: Workspace; questionId: string; theme: Theme; compact: boolean; now: number; open: boolean; onToggle: () => void; openAgent?: (agentId: string) => void }) {
   const tr = useText();
   const c = theme.colors; const t = text(c, compact);
   const pending = usePendingAnswer(w.id, questionId);
@@ -408,10 +408,9 @@ function QuestionAsk({ workspace: w, questionId, context, theme, compact, now, o
         <Pressable accessibilityRole="button" aria-expanded accessibilityState={{ expanded: true }} accessibilityLabel={tr("needsYou.needsYou.hide", { detail: questionSpoken(q) })} onPress={onToggle} style={{ flex: 1, minWidth: 0, minHeight: compact ? 44 : undefined }}>{header}</Pressable>
         {x}
       </View>
-      {/* The ask first (as in the chat's card), then the brief's context and what the agent does meanwhile under it;
-          under the buttons goes what they do. */}
+      {/* The ask first (as in the chat's card), then what the agent does meanwhile under it; under the buttons goes
+          what they do. Only the question's own fields: a needs_you that pointed here adds nothing (one-needs-you-item-per-ask). */}
       <QuestionBody workspace={w} question={q} theme={theme} compact={compact} now={now} openAgent={openAgent} inline afterAsk={<>
-        {!!context && <RichText selectable linkColor={c.foreground} style={[t.body, { color: c.foregroundMuted }]}>{context}</RichText>}
         {state && <StateLine state={state} theme={theme} />}
       </>} />
     </RevealScope>

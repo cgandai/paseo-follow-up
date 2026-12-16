@@ -388,3 +388,29 @@ test("an hour of ticks with failing REST reads: REST and failed requests stay bo
   assert.equal(compareFails, compares);
   assert.ok(f.calls.graphql <= ticks * 2, "the GraphQL reads keep their cadence");
 });
+
+test("829: an observation a tick didn't re-read leaves with the merge queue the setting gives now, never the one it was read under", async () => {
+  // The overlap CodeRabbit found on #829: a saved merge queue setting re-resolves the stored snapshots, but a backed-off
+  // tick answers with its last observation (standIn), still carrying the old queue, and the engine wrote that back.
+  let now = clock;
+  const { rows, prs } = fleet(2, 1);
+  const f = fakeGithub(rows);
+  const github = new Github(undefined, undefined, undefined, f.api, () => now);
+  let setting: { kind: "graphite"; label: string } | null = null;
+  github.queueSetting = () => setting;
+  await github.observe(prs, { background: true });
+  now += RECENT_CHANGE_MS;
+  await github.observe(prs, { background: true });
+  const read = f.calls.graphql;
+  now += TICK_MS;
+  const before = (await github.observe(prs, { background: true })).get(prs[0].key)!.snapshot!;
+  assert.equal(before.queue?.from, "none", "no queue found and none set");
+  setting = { kind: "graphite", label: "ship-it" };
+  now += TICK_MS;
+  const after = (await github.observe(prs, { background: true })).get(prs[0].key)!.snapshot!;
+  assert.equal(f.calls.graphql, read, "nothing was re-read: these are the remembered observations");
+  assert.deepEqual(after.queue, { kind: "graphite", label: "ship-it", from: "setting" }, "the remembered observation carries the setting saved since");
+  setting = null;
+  now += TICK_MS;
+  assert.equal((await github.observe(prs, { background: true })).get(prs[0].key)!.snapshot!.queue?.from, "none", "and clearing it is followed too");
+});
