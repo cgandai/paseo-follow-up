@@ -73,6 +73,7 @@ import { openReportSheet, ReportSheetHost, setReportFallback } from "./client/re
 import { openRename, RenameHost } from "./client/rename";
 import { setReportError } from "./client/toast-store";
 import { contextAskRpc } from "./shared/contracts";
+import { detectHostRecorder } from "./client/dictation-engine";
 import { runAction } from "./client/toast-store";
 import { KeyboardRoom } from "./client/keyboard";
 import { ToastHost } from "./client/toasts";
@@ -111,6 +112,8 @@ export default function contribute(host: PluginClientContext) {
   const endPresence = announceWorkspaceState();
   // text-follows-paseo-sizes (invariant 479): every Component registered below draws at Paseo's Interface size.
   const scaled = withTypeScale(host);
+  // The phone app's own recorder, when Paseo gives plugins one (proposed in getpaseo/paseo#13375): boxes get a mic there.
+  detectHostRecorder(scaled);
   const visibility = withButtonVisibility(scaled);
   const client = visibility.client;
   const openPanel = (workspaceId: string) => client.openPanel(VIEW, { workspaceId, location: "workspace" });
