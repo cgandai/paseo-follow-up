@@ -7,7 +7,7 @@
 // client has no image picker for plugin fields, so nothing is drawn there and no space is kept.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Image, Platform, View, type StyleProp, type ViewStyle } from "react-native";
-import { useRpc } from "@getpaseo/plugin/client";
+import { useRoutedRpc as useRpc } from "./fleet";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { Pressable, Text } from "./text";
 import { text, type Theme } from "./kit";

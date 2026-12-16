@@ -2,7 +2,7 @@ import { useState } from "react";
 import { View } from "react-native";
 import { Pressable, Text } from "./text";
 import { Icon, Modal, useToast } from "@getpaseo/plugin/client/ui";
-import { useRpc } from "@getpaseo/plugin/client";
+import { useRoutedRpc as useRpc } from "./fleet";
 import { useQueryClient } from "@tanstack/react-query";
 import type { Workspace } from "../shared/model";
 import { controlRpc, sendRpc } from "../shared/contracts";
