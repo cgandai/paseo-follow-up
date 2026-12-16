@@ -81,7 +81,7 @@ test("quiet-hand-offs-are-said-at-the-source: the main agent hears of an owner g
   assert.deepEqual(own["main-agent"].map(e => e.key.split(":")[0]), ["recheck"], "due by its own fact: said once, as due");
 });
 
-test("a-parked-hand-off-waits-for-its-wake: a recheck date or open PRs keep it quiet; the owner's idle turns never re-arm it", () => {
+test("a-parked-hand-off-waits-for-its-wake (964): a recheck date or open PRs keep it quiet; the owner's idle turns never re-arm it", () => {
   const quiet = COORDINATION.handoffQuietMinutes * MIN;
   const prs = (state: "OPEN" | "MERGED") => [pr({ key: "acme/widgets#41", number: 41, snapshot: snapshot({ state, ...(state === "MERGED" ? { mergedAt: iso(NOW - MIN) } : {}) }) }), pr({ key: "acme/widgets#42", number: 42 })];
   const w = (now: number, patch: Partial<Obligation> = {}, state: "OPEN" | "MERGED" = "OPEN") => workspace({

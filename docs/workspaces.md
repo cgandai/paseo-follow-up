@@ -423,7 +423,7 @@ waiting one, and a waiting one says what moves it ("Check alert emails in stagin
     updated it in 30 min. Ask it where the task stands, or take the task back." It rides `pickNudges` like any due
     task (3 a turn, twice, once a day) and never wakes an agent. A task already due by its own fact says that instead;
     a task with no `updatedAt` (before 2.9) or an owner whose state isn't known says nothing. A parked task says
-    nothing until its wake (`parkedHandoff`, invariant `a-parked-hand-off-waits-for-its-wake`): open `afterPrs` until
+    nothing until its wake (`parkedHandoff`, invariant 964): open `afterPrs` until
     one merges or closes, or `waiting` with a re-check date ahead until it passes. The entry's key is the task and its
     owner with a fixed revision, so a later write or idle turn only moves when it comes due, never re-arms a line
     already said; a new owner does.

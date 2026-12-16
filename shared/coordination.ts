@@ -63,7 +63,7 @@ export function ownedByAgent(workspaces: readonly Workspace[]): Record<string, O
 }
 
 /**
- * a-parked-hand-off-waits-for-its-wake: a task that names its wake (open `afterPrs`, or `waiting` with a re-check date
+ * a-parked-hand-off-waits-for-its-wake (invariant 964): a task that names its wake (open `afterPrs`, or `waiting` with a re-check date
  * ahead) is parked until a PR merges or closes, or the date passes. An owner idle meanwhile is the plan, not a stall.
  */
 export function parkedHandoff(w: Pick<Workspace, "prs">, o: Obligation, now: number): boolean {
