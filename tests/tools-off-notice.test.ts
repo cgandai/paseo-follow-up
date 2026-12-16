@@ -40,7 +40,7 @@ test("a notices_seen key fits its 60 characters and a new reason is a new key", 
 test("the chat card says the same and closes with the same key", () => {
   const card: ToolsOffCard = { provider: "pi", label: "Pi", why: noMcp, key: toolsOffKey("pi", noMcp) };
   const view = toolsOffCardView(card, {})!;
-  assert.equal(view.title, "This Pi agent has none of Follow-up's tools");
+  assert.equal(view.title, "No Follow-up tools in this chat");
   assert.equal(view.detail, toolsOffNotice([{ ...card, agentId: "a1", at: 1 }], {})!.detail);
   assert.equal(toolsOffCardView(card, { [card.key]: "2026-12-16" }), null);
 });

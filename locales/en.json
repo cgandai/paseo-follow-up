@@ -1373,7 +1373,7 @@
       },
       "notice": {
         "title": "Agents on {{provider}} get none of Follow-up's tools",
-        "card": "This {{provider}} agent has none of Follow-up's tools",
+        "card": "No Follow-up tools in this chat",
         "settings": "Settings",
         "settingsLabel": "Open Settings → Agents: {{title}}"
       },

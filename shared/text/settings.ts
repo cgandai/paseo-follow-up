@@ -953,8 +953,8 @@ export default texts(() => ({
       notice: {
         title: ["Agents on {{provider}} get none of Follow-up's tools",
           "Title of Home's notice when Paseo opened an agent on a provider without Follow-up's tools. {{provider}} is a provider's name (\"Pi\")."],
-        card: ["This {{provider}} agent has none of Follow-up's tools",
-          "Title of the card in that agent's chat. {{provider}} is a provider's name (\"Pi\")."],
+        card: ["No Follow-up tools in this chat",
+          "Title of the card in that agent's chat; short so it fits a phone on one line (the detail below names the provider)."],
         settings: ["Settings",
           "Button on that card that opens Follow-up's Settings → Agents."],
         settingsLabel: ["Open Settings → Agents: {{title}}",
