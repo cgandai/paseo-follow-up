@@ -286,7 +286,6 @@
       "title": "Follow-up · {{label}}",
       "done": "Done",
       "inWorkspace": "In this workspace · {{todos}}",
-      "also": "Also: {{items}}",
       "doneUndo": "Done. The agent hears it in a few seconds.",
       "readUndo": "Marked read. It leaves the list in a few seconds.",
       "undo": "Undo",

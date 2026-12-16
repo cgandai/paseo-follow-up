@@ -925,10 +925,6 @@
       "text": "In this workspace · {{todos}}",
       "context": "Section header in the pill's popover over the workspace's own to-dos. {{todos}} is a count like \"3 to-dos\"."
     },
-    "app.pill.also": {
-      "text": "Also: {{items}}",
-      "context": "Line under a question in the pill's popover listing the workspace's other to-dos. {{items}} is their titles joined by \" · \"."
-    },
     "app.pill.doneUndo": {
       "text": "Done. The agent hears it in a few seconds.",
       "context": "Status in the pill's popover during the few seconds after Done, while Undo can still take it back."
