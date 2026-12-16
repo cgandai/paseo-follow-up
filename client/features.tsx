@@ -1,5 +1,5 @@
 import { useText } from "./i18n";
-import { useSyncExternalStore, type ReactNode } from "react";
+import { useSyncExternalStore, useState, type ReactNode } from "react";
 import { View } from "react-native";
 import { useRpc } from "@getpaseo/plugin/client";
 import { SettingsCard, SettingsSwitch, useToast } from "@getpaseo/plugin/client/ui";
@@ -9,6 +9,8 @@ import { featureById, featureOn, type FeatureId, type FeatureState } from "../sh
 import { displayValues } from "./display-store";
 import { subscribeDisplay } from "./display-store";
 import { errorText } from "./kit";
+import { LiveInside, useLiveCount } from "./live-inside";
+import { hoverWithinHandlers } from "../shared/hover-within";
 
 /**
  * The screens' side of the feature registry (shared/features.mjs, invariant 242 one-switch-per-big-feature).
@@ -79,10 +81,18 @@ export function FeatureSwitch({ id, label }: { id: FeatureId; label?: string }) 
   </SettingsCard>;
 }
 
-/** A feature's other settings, muted while it's off (still editable: they apply when it's on again). */
+/**
+ * A feature's other settings, muted while it's off (still editable: they apply when it's on again). While anything
+ * inside is live (a recording's bar, a focused field) the mute lifts, so a live control never looks disabled
+ * (live-inside-lifts-the-mute, client/live-inside.ts); it comes back once that ends.
+ */
 export function FeatureBody({ id, children }: { id: FeatureId; children: ReactNode }) {
   const tr = useText();
   const on = useFeature(id).on;
+  const inside = useLiveCount();
+  const [focused, setFocused] = useState(false);
+  const { onFocus, onBlur } = hoverWithinHandlers(() => undefined, setFocused);
+  const muted = !on && !inside.live && !focused;
   return <View testID={`feature-body-${id}`} accessibilityHint={on ? undefined : tr("app.features.isOffTheseSettingsApplyWhenIt", { feature: featureById(id)!.label })}
-    style={on ? { gap: 18 } : { gap: 18, opacity: 0.5 }}>{children}</View>;
+    {...({ onFocus, onBlur } as object)} style={muted ? { gap: 18, opacity: 0.5 } : { gap: 18 }}><LiveInside.Provider value={inside.raise}>{children}</LiveInside.Provider></View>;
 }
