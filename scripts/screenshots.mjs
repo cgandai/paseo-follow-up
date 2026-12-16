@@ -8373,7 +8373,9 @@ async function reviewersClickShots({ shoot }) {
   // Invariant 320 (alike asks are one row): the five PRs' "add Ravi and Mina" asks are one Needs-you card with one
   // button, "Add to 5 PRs". One click asks on all five; the workspace's PR list keeps its order while they go out.
   const TALL = { width: DESKTOP.width, height: 1100 };
-  const button = page => page.getByRole("button", { name: /^Add to 5 PRs$/ }).filter({ visible: true }).first();
+  // The card's button reads "Add to 5 PRs" (then "Asked"); its accessible name is the card's title.
+  const CARD = "Add Ravi and Mina as reviewers on 5 PRs";
+  const button = page => page.getByRole("button", { name: CARD, exact: true }).filter({ visible: true }).first();
   const order = async page => page.evaluate(() => [...document.body.innerText.matchAll(/example\/app#(\d+)/g)].map(m => Number(m[1])).filter((n, i, a) => a.indexOf(n) === i));
   const open = { panel: async (page, w) => { await page.setViewportSize(TALL); await openChat(page, w.title, w.prompt); await page.getByRole("button", { name: "Follow-up", exact: true }).last().click(); },
     phone: async (page, w) => { await openHome(page); await page.setViewportSize(PHONE); await openHomeRow(page, w.title); } };
@@ -8388,8 +8390,13 @@ async function reviewersClickShots({ shoot }) {
       await button(page).click();
       await page.waitForTimeout(400);
       await shoot.now(`rc-requesting-${size}-${theme}`, page, theme);
-      // Asked on all five: the card leaves Needs you once each request is read back.
-      await page.getByText("Add Ravi and Mina as reviewers on 5 PRs").filter({ visible: true }).first().waitFor({ state: "hidden", timeout: 60_000 });
+      // Asked on all five: the button says so, or the card has left Needs you once the requests are read back.
+      for (let i = 0; ; i++) {
+        const gone = !(await button(page).count());
+        if (gone || /Asked/.test(await button(page).innerText().catch(() => ""))) break;
+        if (i === 120) throw new Error("reviewers-click: the five were never asked");
+        await page.waitForTimeout(500);
+      }
       await page.waitForTimeout(1500);
       const after = await order(page);
       if (JSON.stringify(after) !== JSON.stringify(before)) throw new Error(`reviewers-click: rows moved: ${before} -> ${after}`);
@@ -16111,7 +16118,13 @@ async function prsUndoShots({ shoot, call }) {
         const row = page.locator('[data-pr-key="example/app#2207"]').first();
         await row.scrollIntoViewIfNeeded();
         // A phone has no hover: Waiting on others' Auto-merge is in the row menu there (docs/prs.md, invariant 327).
-        if (phone) { await row.click({ button: "right", position: { x: 60, y: 20 } }); await visible(page.getByRole("menuitem", { name: /^Auto-merge/ })).click(); }
+        if (phone) {
+          // A long press opens the row menu as a sheet (as prs-menu-phone does); its item is pressed once the sheet is in.
+          const box = await row.boundingBox();
+          await page.mouse.move(box.x + 120, box.y + box.height / 2); await page.mouse.down(); await page.waitForTimeout(900); await page.mouse.up();
+          await page.waitForTimeout(700);
+          await visible(page.getByRole("menuitem", { name: /^Auto-merge/ })).click();
+        }
         else { await row.hover(); await visible(row.getByRole("button", { name: /^Auto-merge/ })).click(); }
         const text = await waitToast(page, /Auto-merge on for #2207/);
         const undo = await page.getByRole("button", { name: /^Undo/ }).filter({ visible: true }).count();

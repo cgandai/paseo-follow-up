@@ -52,10 +52,14 @@ test("no client View takes a capture-phase DOM handler prop: react-native-web dr
   assert.deepEqual(offenders, [], "attach a DOM listener through a ref (pointerDownRef in client/steady-rows.ts)");
 });
 
+// The shared helpers a client passes "now" into for a gesture window (shared/steady-rows.ts, shared/row-menu.ts).
+const GESTURE_HELPERS = ["sheetArmed(", "clickRefusal(", "movedRows("];
+
 test("no sub-second gesture window is timed with Date.now", () => {
   const offenders: string[] = [];
   for (const { f, src } of clientFiles()) {
     const short = new Set([...src.matchAll(/const (\w+_MS) = ([\d_]+);/g)].filter(m => Number(m[2]!.replace(/_/g, "")) <= 1500).map(m => m[1]!));
+    src.split("\n").forEach((line, i) => { if (/Date\.now\(\)/.test(line) && GESTURE_HELPERS.some(h => line.includes(h))) offenders.push(`client/${f}:${i + 1}`); });
     src.split("\n").forEach((line, i) => {
       if (!/Date\.now\(\)\s*-/.test(line)) return;
       const lit = [...line.matchAll(/<=?\s*([\d_]+)\b/g)].some(m => Number(m[1]!.replace(/_/g, "")) <= 1500);

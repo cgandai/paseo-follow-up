@@ -161,12 +161,12 @@ function Sheet({ menu, theme, expanded, confirm, setConfirm, choose: pick, close
   useEffect(() => {
     if (!web) return;
     const d = doc();
-    const lift = () => { if (released.current === null) released.current = Date.now(); };
+    const lift = () => { if (released.current === null) released.current = gestureNow(); };
     const onKey = (e: DomEvent) => { if (e.key === "Escape") { e.preventDefault(); close(); } };
     d?.addEventListener("touchend", lift, true); d?.addEventListener("pointerup", lift, true); d?.addEventListener("keydown", onKey, true);
     return () => { d?.removeEventListener("touchend", lift, true); d?.removeEventListener("pointerup", lift, true); d?.removeEventListener("keydown", onKey, true); };
   }, [close]);
-  const choose = (item: RowMenuItem) => { if (sheetArmed(released.current, Date.now())) pick(item); };
+  const choose = (item: RowMenuItem) => { if (sheetArmed(released.current, gestureNow())) pick(item); };
   return <Modal title={menu.s.title} open onOpenChange={o => { if (!o) close(); }}>
     <Modal.Content contentContainerStyle={{ paddingVertical: 8, paddingHorizontal: 0, gap: 0 }}>
       {confirm ? <View style={{ paddingHorizontal: 16 }}><ConfirmBody theme={theme} item={confirm} touch onCancel={() => setConfirm(null)} onConfirm={() => choose(confirm)} /></View>
