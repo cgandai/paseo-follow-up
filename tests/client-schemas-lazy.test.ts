@@ -88,3 +88,38 @@ test("schemas-build-on-first-use: z.toJSONSchema reads a stand-in's description 
 test("schemas-build-on-first-use: Object.freeze on a stand-in throws (documented on lazySchema)", () => {
   assert.throws(() => Object.freeze(lazySchema(() => z.string())), TypeError);
 });
+
+test("schemas-build-on-first-use: z.toJSONSchema works on stand-ins rooted in a wrapper (optional, nullable, default, catch, readonly...)", () => {
+  // zod's toJSONSchema keys its seen map by object: a wrapper's processor looked the built schema up, found nothing
+  // under it (the walk had recorded the stand-in) and threw "Cannot set properties of undefined (setting 'ref')".
+  const wrappers: [string, () => z.ZodType][] = [
+    ["optional", () => z.string().optional()], ["nullable", () => z.string().nullable()], ["default", () => z.number().default(3)],
+    ["prefault", () => z.number().prefault(3)], ["catch", () => z.number().catch(0)], ["readonly", () => z.object({ a: z.string() }).readonly()],
+    ["nonoptional", () => z.string().optional().nonoptional()], ["lazy", () => z.lazy(() => z.string())], ["described default", () => z.string().default("x").describe("d")],
+  ];
+  for (const [name, make] of wrappers) {
+    const standIn = lazySchema(make);
+    for (const [shape, eager] of [[z.object({ v: standIn, w: standIn }), z.object({ v: make(), w: make() })], [standIn, make()]] as const) {
+      assert.deepEqual(z.toJSONSchema(shape as z.ZodType, { io: "output" }), z.toJSONSchema(eager as z.ZodType, { io: "output" }), name);
+    }
+  }
+  const inner = lazySchema(() => z.string().optional());
+  const outer = lazySchema(() => z.object({ a: inner }).nullable());
+  assert.deepEqual(z.toJSONSchema(z.object({ o: outer })), z.toJSONSchema(z.object({ o: z.object({ a: z.string().optional() }).nullable() })), "stand-ins inside stand-ins");
+});
+
+test("schemas-build-on-first-use: a write through an object made from a stand-in stays on that object", () => {
+  // The set trap forwarded every write to the built schema, so Object.create(standIn) followed by an assignment changed
+  // the schema every other user shares (an override of safeParse made it call itself).
+  const standIn = lazySchema(() => z.object({ id: z.string() }));
+  const derived = Object.create(standIn) as z.ZodType & { safeParse: unknown; note?: string };
+  derived.note = "mine";
+  derived.safeParse = () => ({ success: true, data: "overridden" });
+  assert.equal(derived.note, "mine");
+  assert.equal((unwrapLazySchema(standIn) as { note?: string }).note, undefined, "the built schema gained no property");
+  assert.equal(standIn.safeParse({ id: 1 }).success, false, "the stand-in still parses as its schema");
+  assert.equal((derived.safeParse as unknown as () => { data: string })().data, "overridden");
+  // A write on the stand-in itself still lands on the schema, as before.
+  (standIn as unknown as { tag?: string }).tag = "t";
+  assert.equal((unwrapLazySchema(standIn) as { tag?: string }).tag, "t");
+});
