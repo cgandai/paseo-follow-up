@@ -1,11 +1,14 @@
 import { JOB_IDS } from "../shared/activity-page";
+import { hostsForAgent, installHostRefusal } from "../shared/hosts-card";
+import type { HostsSeen } from "../shared/hosts-seen";
+import { hostsSeenNow } from "./hosts-seen";
 import { PERIODS as USAGE_PERIODS } from "../shared/usage-stats";
 import { FEATURE_IDS, type FeatureId } from "../shared/features.mjs";
 import { CARDS_NOTE, cardAsInput } from "../shared/cards";
 import { MAX_IMAGES } from "../shared/images";
 import { QUESTION_REF } from "../shared/outside-run";
 import { z } from "zod";
-import { AGENT_ROLES, savedRoleSchema } from "../shared/agent-settings";
+import { AGENT_ROLES, agentMessagesPerHourSchema, savedRoleSchema } from "../shared/agent-settings";
 import { ONBOARDING_ACTIONS, stepSchema } from "../shared/onboarding";
 import { setPrWorkflowInputSchema } from "../shared/workflows";
 import { prStatsInputSchema, setPrStatsInputSchema, statsRepoName } from "../shared/pr-stats-settings";
@@ -120,7 +123,7 @@ export const RPC_TOOLS: readonly RpcTool[] = [
     input: z.strictObject({ repo: repo.nullable().optional(), reviewers: reviewerListSchema.optional(), ...confirm }), toRpc: a => ({ repo: a.repo ?? null, reviewers: a.reviewers }) },
   // Settings → Agents
   { name: "set_agent_setting", rpc: "follow.set-agent-setting", kind: "planned", before: { rpc: "follow.agent-settings", input: () => ({}) },
-    input: z.strictObject({ role: z.enum(AGENT_ROLES).optional(), entry: savedRoleSchema.nullable().optional(), ...confirm }) },
+    input: z.strictObject({ role: z.enum(AGENT_ROLES).optional(), entry: savedRoleSchema.nullable().optional(), agent_messages_per_hour: agentMessagesPerHourSchema.nullable().optional(), ...confirm }) },
   { name: "set_wait_for_jobs", rpc: "follow.set-wait", kind: "planned", before: { rpc: "follow.agent-settings", input: () => ({}) },
     input: z.strictObject({ enable_wait: z.boolean().optional(), ...confirm }) },
   // The big features' switches (shared/features.mjs, invariant 242): the same RPC Settings and the usage page call.
@@ -140,6 +143,9 @@ export const RPC_TOOLS: readonly RpcTool[] = [
   { name: "rerank_priorities", rpc: "follow.rank-now", kind: "planned", before: { rpc: "follow.rank-status" }, input: z.strictObject({ force: z.boolean().optional(), ...confirm }) },
   { name: "usage", rpc: "follow.usage", kind: "read", input: none },
   { name: "overseer_status", rpc: "follow.overseer-status", kind: "read", input: none },
+  { name: "assistant_host", rpc: "follow.assistant-host", kind: "read", input: none },
+  { name: "settings_hosts", rpc: "follow.settings-hosts", kind: "read", input: none },
+  { name: "use_host_settings", rpc: "follow.settings-use-host", kind: "planned", before: { rpc: "follow.settings-hosts" }, input: z.strictObject({ host: id, ...confirm }), toRpc: a => ({ host: a.host }) },
   { name: "overseer_start", rpc: "follow.overseer-start", kind: "planned", before: { rpc: "follow.overseer-status" }, input: z.strictObject({ ...confirm }) },
   { name: "overseer_restart", rpc: "follow.overseer-restart", kind: "planned", before: { rpc: "follow.overseer-status" }, input: z.strictObject({ ...confirm }) },
   { name: "overseer_ask", rpc: "follow.overseer-ask", kind: "planned", input: z.strictObject({ text: z.string().trim().min(1).max(2000).optional(), images: imagePaths, ...confirm }) },
@@ -228,12 +234,15 @@ export const RPC_TOOLS: readonly RpcTool[] = [
   { name: "release_notes", rpc: "follow.release-notes", kind: "read", input: z.strictObject({ ...pageInput }), toRpc: () => ({}),
     view: (out: { previous: string | null; notes: { version: string }[] }, a) => { const b = boundDone(out.notes, n => !out.previous || compareVersions(n.version, out.previous) <= 0, { newestFirst: (x, y) => compareVersions(y.version, x.version), hint: "release_notes offset/limit pages these (newest first)", offset: a.offset, limit: a.limit }); return { ...out, notes: b.items, older: b.done }; } },
   // Settings → General: status (mode, channel, newest versions, phase, pending notes, history), Check now, mode/channel, Install now
-  { name: "updates_status", rpc: "follow.updates", kind: "read", input: none },
+  // With two hosts or more, `hosts` is what the app last saw of every host (invariant 493): version, state, behind.
+  { name: "updates_status", rpc: "follow.updates", kind: "read", input: none, view: (out: { hosts?: HostsSeen | null }) => ({ ...out, hosts: hostsForAgent(out.hosts ?? null, Date.now()) }) },
   { name: "check_updates", rpc: "follow.updates", kind: "write", input: none, toRpc: () => ({ check: "manual" }) },
   { name: "set_updates", rpc: "follow.set-updates", kind: "planned", before: { rpc: "follow.updates", input: () => ({}) },
     input: z.strictObject({ mode: z.enum(UPDATE_MODES).optional(), channel: z.enum(["stable", "beta"]).optional(), enable_whats_new: z.boolean().optional(), ...confirm }) },
   { name: "install_update", rpc: "follow.install-update", kind: "planned", before: { rpc: "follow.updates", input: () => ({}) },
-    input: z.strictObject({ version: z.string().trim().min(1).max(64), anyway: z.boolean().optional(), ...confirm }) },
+    // `host` (invariant 493, U8): this host installs as before; another host is refused with how it gets the update.
+    input: z.strictObject({ version: z.string().trim().min(1).max(64), anyway: z.boolean().optional(), host: z.string().trim().max(200).optional(), ...confirm }),
+    guard: a => installHostRefusal(a.host, hostsSeenNow()), toRpc: ({ host: _host, ...a }) => a },
   // Settings → General: 2.0's move to the new plugin id (status is in updates_status), Try again
   { name: "retry_move", rpc: "follow.retry-move", kind: "planned", before: { rpc: "follow.updates", input: () => ({}) }, input: z.strictObject({ ...confirm }) },
   // Report an issue's Send: opens a workspace for the report with one agent that does the work (server/report-send.ts).
@@ -355,6 +364,17 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.rank-now": { tools: ["rerank_priorities"] },
   "follow.usage": { tools: ["usage"] },
   "follow.overseer-status": { tools: ["overseer_status"] },
+  // one-assistant-on-one-host (invariant 478): the app keeping its hosts in step. No person presses anything here.
+  // your-settings-are-the-same-on-every-host (invariant 481): the app keeping every host's settings the same.
+  "follow.settings-sync": { exempt: "The app reads each host's settings with their stamps to keep them the same; settings_hosts tells an agent what differs." },
+  "follow.settings-sync-apply": { exempt: "The app writes each setting's newest value to the hosts that differ; it follows from a change, not a click. use_host_settings is the one choice a person makes." },
+  "follow.settings-use-host": { tools: ["use_host_settings"] },
+  "follow.fleet-facts": { exempt: "The app reads each host's facts to choose the Assistant's host; assistant_host tells an agent the choice." },
+  "follow.set-fleet": { exempt: "The app tells each host where the Assistant lives; it follows from which hosts have Follow-up, not from a click (there is no Move)." },
+  "follow.fleet-rows-out": { exempt: "The app reads a host's rows to carry them to the Assistant's host; an agent reads workstreams." },
+  "follow.fleet-rows": { exempt: "The app hands the other hosts' rows to the Assistant's host; the Assistant reads them with workstreams." },
+  "follow.fleet-deliver": { exempt: "Delivers a send the Assistant queued with send_to_agent for an agent on this host." },
+  "follow.fleet-outbox-ack": { exempt: "The app reports which queued sends it delivered; assistant_host lists what is still queued." },
   "follow.overseer-start": { tools: ["overseer_start"] },
   "follow.overseer-restart": { tools: ["overseer_restart"] },
   "follow.overseer-ask": { tools: ["overseer_ask"] },
@@ -392,6 +412,8 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.updates": { tools: ["updates_status", "check_updates"] },
   "follow.set-updates": { tools: ["set_updates"] },
   "follow.install-update": { tools: ["install_update"] },
+  "follow.usage-seen": { exempt: "The usage page hands each host every other host's own model use (invariant 508); usage_stats and activity on that host read the sums, with each host's `hosts` entry." },
+  "follow.hosts-seen": { exempt: "The Hosts card hands each host what it saw of every host; updates_status's hosts tells an agent. Each host's Update is install_update on that host." },
   "follow.client-drop": { exempt: "The client reports a part of the view a boundary left out (invariant 266), for the developer to read on the host; nothing for an agent to do." },
   "follow.client-time-zone": { exempt: "The device reports its timezone so an agent's tonight/tomorrow match the developer's clock; nothing for an agent to do." },
   "follow.retry-move": { tools: ["retry_move"] },
@@ -399,6 +421,8 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.report-issue-place": { tools: ["report_send"], note: "report_send's dry run reads where the report's workspace would open, as the sheet does." },
   "follow.report-issue-outcomes": { exempt: "The sheet's toast of a report workspace's outcome (and marking it shown); the report agent gets the link from report_issue itself, and report_send's caller can read the workspace like any other." },
   "follow.report-issue-send": { tools: ["report_send", "report_issue"], note: "report_send opens a workspace for the report, as the sheet's Send does; an agent reporting for itself calls report_issue directly." },
+  "follow.dictation-check": { exempt: "Whether a box draws a mic (invariant 482): the paseo-dictation plugin's own dictation_status tool tells an agent about its engine." },
+  "follow.dictation": { exempt: "Dictating needs the developer's microphone (invariant 482). Retry, Download and Delete of a saved recording are the paseo-dictation plugin's own agent tools (dictation_retry, dictation_export_audio, dictation_delete)." },
   "follow.agent-titles": { exempt: "Agent titles for Home's search, read-only; an agent lists agents with Paseo's own list_agents." },
   "follow.created-items": { tools: ["workspace_status"], note: "Read-only live facts for the chat's created-agent / created-workspace cards; an agent reads them through workspace_status and Paseo's own list_agents." },
   "follow.report-issue-link": { tools: ["report_issue"], note: "Open on GitHub with no agent to send to; report_issue's confirm returns the same prefilled link without GitHub auth." },
@@ -435,6 +459,7 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
  * note says where an agent finds what the developer found.
  */
 export const VIEW_PARITY: Record<string, { tools: readonly string[]; note: string }> = {
+  "sidebar-view": { tools: ["use_sidebar_view"], note: "Use Follow-up's view (setup's In your sidebar and Settings → In the sidebar, Paseo 0.21+) calls Paseo's client.sidebarView.select on that device; Paseo keeps the choice per device, so there is no RPC. use_sidebar_view (planned, audited) writes Display sidebar_view_request and every open client switches once (invariant 801)." },
   "catch-up": { tools: ["catch_up_deck", "answer_question", "dismiss_question", "dismiss_item", "brief_action", "inbox_act", "snooze", "ask_context"], note: "Catch up deals Needs you one card at a time; moving between cards (Skip, Back, the phone's drag) changes only the developer's view, so it has no server state and no tool. catch_up_deck reads the same deck, and every act on a card is a tool: answer_question, brief_action, inbox_act and snooze (Later), ask_context (More context). A permission is Paseo's own respond_to_permission." },
   "agent-peek": { tools: ["workspace_now"], note: "Resting on an agent's line shows a small live view of its chat; it changes nothing and has no server state. workspace_now gives the same line, Paseo's get_agent_activity the agent's recent activity, and Allow/Deny in it is Paseo's own respond_to_permission." },
   "section-search": { tools: ["workspace_status", "list_prs"], note: "The panel's Pull requests, Tasks and Activity search filters lists an agent already reads whole: workspace_status returns the workspace's PRs (title, branch, failed checks), tasks with their evidence, questions with their answers, and the sends, merges and PR actions the timeline is drawn from; list_prs returns every tracked PR with its checks." },

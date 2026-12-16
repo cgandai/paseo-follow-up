@@ -25,6 +25,7 @@ import {
   type Quote, type ReviewAct, type ReviewEvent, type ReviewView,
 } from "../shared/pr-review";
 import type { PrSubject } from "../shared/pr-subject";
+import { DictatedField } from "./dictation";
 
 /**
  * A review written on a PR's description (docs/prs.md#reviews-on-the-description, invariants 384 and 385): select text
@@ -225,13 +226,13 @@ function ImageComposer({ ctx, keep, index, alt, target, docked, comment, act, on
       <Icon name="Image" size={14} color={c.foregroundMuted} />
       <Text numberOfLines={1} style={{ flex: 1, color: c.foregroundMuted, fontSize: docked ? 14 : 13 }}>{`${name} · ${where}`}</Text>
     </View>
-    <Field multiline autoFocus value={words} onChangeText={setWords} placeholder={[comment ? "Your comment" : "Comment on this…"]} accessibilityLabel="Your comment" editable={!busy}
+    <DictatedField theme={theme} compact={docked} multiline autoFocus value={words} onChangeText={setWords} placeholder={[comment ? "Your comment" : "Comment on this…"]} accessibilityLabel="Your comment" editable={!busy}
       onKeyPress={e => { if (e.nativeEvent.key === "Escape") cancel(); }} style={FIELD(c, docked)} />
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
       {comment ? <Button theme={theme} compact={docked} kind="ghost" icon="Trash2" title="Delete" disabled={busy} onPress={() => void run({ op: "remove", id: comment.id }, "Not deleted")} /> : null}
       <View style={{ flex: 1 }} />
       <Button theme={theme} compact={docked} kind="ghost" title="Cancel" disabled={busy} onPress={cancel} />
-      <Button theme={theme} compact={docked} kind="primary" icon={comment ? undefined : "Plus"} title={busy ? "Saving…" : comment ? "Save" : "Add to review"} shortcut disabled={!words.trim() || busy} onPress={go} />
+      <Button theme={theme} compact={docked} kind="primary" icon={comment ? undefined : "Plus"} title={comment ? "Save" : "Add to review"} loading={busy} shortcut disabled={!words.trim() || busy} onPress={go} />
     </View>
   </SubmitScope>;
 }
@@ -253,7 +254,7 @@ function Composer({ ctx, keep, quote, onAdd, onCancel, trimmable = false }: { ct
   const go = async () => { if (!words.trim() || busy) return; setBusy(true); if (await onAdd({ ...quote, exact: exact.trim() || quote.exact }, words.trim())) setWords(""); setBusy(false); };
   const cancel = () => { setWords(""); onCancel(); };
   const actions = <View style={{ flexDirection: "row", alignItems: "center", gap: 8, ...(compact ? { padding: 16, paddingTop: 8 } : {}) }}>
-    <Button theme={theme} compact={compact} kind="primary" icon="Plus" title={busy ? "Adding…" : "Add to review"} shortcut disabled={!words.trim() || busy} onPress={() => void go()} />
+    <Button theme={theme} compact={compact} kind="primary" icon="Plus" title="Add to review" loading={busy} shortcut disabled={!words.trim() || busy} onPress={() => void go()} />
     <Button theme={theme} compact={compact} kind="ghost" title="Cancel" disabled={busy} onPress={cancel} />
   </View>;
   const body = <>
@@ -261,7 +262,7 @@ function Composer({ ctx, keep, quote, onAdd, onCancel, trimmable = false }: { ct
       ? <Field multiline value={exact} onChangeText={setExact} accessibilityLabel="The quoted text" placeholder={["The quoted text"]} style={FIELD(c, compact)} />
       : trimmable ? <Pressable accessibilityRole="button" accessibilityLabel="Trim the quote" onPress={() => setTrimming(true)}><QuoteBlock c={c}>{exact}</QuoteBlock></Pressable>
       : <QuoteBlock c={c}>{exact}</QuoteBlock>}
-    <Field multiline autoFocus value={words} onChangeText={setWords} placeholder={["Comment on this…"]} accessibilityLabel="Your comment" editable={!busy}
+    <DictatedField theme={theme} compact={compact} multiline autoFocus value={words} onChangeText={setWords} placeholder={["Comment on this…"]} accessibilityLabel="Your comment" editable={!busy}
       onKeyPress={e => { if (e.nativeEvent.key === "Escape") cancel(); }} style={FIELD(c, compact)} />
   </>;
   const scope = (inner: ReactNode) => <SubmitScope enabled={!!words.trim() && !busy} onSubmit={() => void go()} compact={compact} style={{ gap: 8 }}>{inner}</SubmitScope>;
@@ -293,7 +294,7 @@ function PendingCard({ ctx, n, comment: cm, act }: { ctx: Ctx; n: number; commen
         : <><QuoteBlock c={c} muted>{cm.quote?.exact ?? ""}</QuoteBlock><Text style={[t.meta, { color: c.statusWarning }]}>This text isn't in the description anymore. It still sends with its quote.</Text></>)}
       {editing
         ? <SubmitScope enabled={!!words.trim() && !busy} onSubmit={() => void run({ op: "edit", id: cm.id, body: words.trim() }, "Not saved")} compact={compact} style={{ gap: 8 }}>
-          <Field multiline autoFocus value={words} onChangeText={setWords} accessibilityLabel="Edit your comment" placeholder={["Your comment"]} onKeyPress={e => { if (e.nativeEvent.key === "Escape") setEditing(false); }} style={FIELD(c, compact)} />
+          <DictatedField theme={theme} compact={compact} multiline autoFocus value={words} onChangeText={setWords} accessibilityLabel="Edit your comment" placeholder={["Your comment"]} onKeyPress={e => { if (e.nativeEvent.key === "Escape") setEditing(false); }} style={FIELD(c, compact)} />
           <View style={{ flexDirection: "row", gap: 8 }}>
             <Button theme={theme} compact={compact} kind="primary" title="Save" shortcut disabled={!words.trim() || busy} onPress={() => void run({ op: "edit", id: cm.id, body: words.trim() }, "Not saved")} />
             <Button theme={theme} compact={compact} kind="ghost" title="Cancel" onPress={() => { setWords(cm.body); setEditing(false); }} />
@@ -381,7 +382,7 @@ export function ReviewBox({ ctx, pr, review, act, start, onClose }: { ctx: Ctx; 
       </Pressable>)}
     </View>}
     {onGithub > 0 && <Text style={t.meta}>{startedOn(pr.repo, onGithub)}</Text>}
-    <Field multiline value={summary} onChangeText={setSummary} onBlur={saveSummary} placeholder={["Summary (optional)"]} accessibilityLabel="Summary" style={FIELD(c, compact)} />
+    <DictatedField theme={theme} compact={compact} multiline value={summary} onChangeText={setSummary} onBlur={saveSummary} placeholder={["Summary (optional)"]} accessibilityLabel="Summary" style={FIELD(c, compact)} />
     <View accessibilityRole="radiogroup" style={{ gap: 4 }}>
       {REVIEW_EVENTS.map(e => { const no = e === "comment" ? null : why(e); const on = event === e;
         return <Pressable key={e} accessibilityRole="radio" aria-checked={on} disabled={!!no} onPress={() => setEvent(e)}
@@ -395,7 +396,7 @@ export function ReviewBox({ ctx, pr, review, act, start, onClose }: { ctx: Ctx; 
     </View>
     {event !== "approve" && why(event) && <Text style={[t.meta, { color: c.statusWarning }]}>{why(event)}</Text>}
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-      <Button theme={theme} compact={compact} kind="primary" icon="Send" title={busy ? "Submitting…" : "Submit"} shortcut disabled={busy || !!why(event)} onPress={() => void submit()} />
+      <Button theme={theme} compact={compact} kind="primary" icon="Send" title="Submit" loading={busy} shortcut disabled={busy || !!why(event)} onPress={() => void submit()} />
       <View style={{ flex: 1 }} />
       {(comments.length > 0 || !!review?.summary) && (discarding
         ? <><Button theme={theme} compact={compact} kind="ghost" title="Keep" onPress={() => setDiscarding(false)} />
