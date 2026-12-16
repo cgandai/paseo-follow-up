@@ -1085,9 +1085,65 @@
       "text": "The engine couldn't transcribe it.",
       "context": "Dictation bar's reason when the dictation plugin's engine failed without saying why."
     },
-    "app.dictation.errorSaved": {
-      "text": "{{error}} Your recording is saved.",
-      "context": "Dictation bar when finishing failed. {{error}} is the error's text."
+    "app.dictation.offline": {
+      "text": "Saved on this device. It goes to your host when you're back online.",
+      "context": "Dictation bar while the connection to the host is down: the recording is kept on this phone or computer and sent later by itself."
+    },
+    "app.dictation.notConnected": {
+      "text": "Follow-up isn't connected to its host.",
+      "context": "Dictation error when no box can reach the host right now; the recording is kept and sent once it can."
+    },
+    "app.dictation.micWentQuiet": {
+      "text": "The mic stopped sending sound, so the recording stopped there. What you said is kept.",
+      "context": "Dictation bar when the microphone went silent on its own (for example a phone back from the lock screen); the words so far are transcribed."
+    },
+    "app.dictation.micWentQuietNothing": {
+      "text": "The mic stopped sending sound, so the recording stopped there.",
+      "context": "Dictation bar when the microphone went silent on its own before anything was said."
+    },
+    "app.dictation.micTaken": {
+      "text": "The recording stopped when the screen locked or another app took the mic. What you said is kept.",
+      "context": "Dictation bar when a phone locked, a call came or another app took the microphone; the words so far are transcribed."
+    },
+    "app.dictation.micBackground": {
+      "text": "The recording stopped when Paseo went to the background. What you said is kept.",
+      "context": "Dictation bar when the Paseo phone app went to the background mid-recording; phones stop the mic there."
+    },
+    "app.dictation.micNotAllowed": {
+      "text": "Paseo isn't allowed to use the microphone. Allow it in your system or browser settings, then try again.",
+      "context": "Dictation error when the browser or desktop app refused microphone access."
+    },
+    "app.dictation.micNotAllowedPhone": {
+      "text": "Paseo isn't allowed to use the microphone. Allow it in Settings, then try again.",
+      "context": "Dictation error in the phone app when microphone access is refused; Settings is the phone's Settings app."
+    },
+    "app.dictation.micNotFound": {
+      "text": "No microphone was found.",
+      "context": "Dictation error when the device has no microphone."
+    },
+    "app.dictation.micBusy": {
+      "text": "The microphone is busy in another app.",
+      "context": "Dictation error when another app holds the microphone."
+    },
+    "app.dictation.micPaseoBusy": {
+      "text": "Paseo's own dictation is using the microphone. Stop it, then try again.",
+      "context": "Dictation error in the phone app while Paseo's built-in dictation is recording."
+    },
+    "app.dictation.micDidntStart": {
+      "text": "The microphone didn't start. Another app may be using it.",
+      "context": "Dictation error in the phone app when the microphone failed to open."
+    },
+    "app.dictation.noPluginMic": {
+      "text": "This app doesn't give plugins the microphone yet.",
+      "context": "Dictation error on a Paseo app version that has no microphone for plugins."
+    },
+    "app.dictation.micNeedsHttps": {
+      "text": "This browser can't use the microphone here. Open Paseo over https, then try again.",
+      "context": "Dictation error when the browser refuses the microphone because the page isn't https (phones do this); https stays as is."
+    },
+    "app.dictation.micDidntStartTry": {
+      "text": "The microphone didn't start. Try again, or check that no other app is using it.",
+      "context": "Dictation error when the microphone failed to open for a reason the browser didn't name."
     },
     "app.dictation.orphaned": {
       "text": "Your dictation finished after its box closed. It's saved in Settings → Dictation.",

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { rm } from "./support/store-temp-dir";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BriefTimeline } from "../server/brief-timeline";

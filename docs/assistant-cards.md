@@ -58,11 +58,14 @@ again. One verb pair everywhere: Add on the button, Asked for the outcome. When 
 says so ("Removed Ana, Ben from #2241"), or an error names the failure with Retry (`removedToast`). On desktop the
 card's toasts sit just above Paseo's composer, centred over the chat column (`toastPlace`, `client/toast-place.ts`),
 never on the pane's tab strip; the page's own toasts keep the top. Add to all is one `pr-batch` over every askable row, with one
-Undo. On desktop "Open all in Pull requests" is a secondary button and the card's buttons are 32 px (DESIGN.md). Nothing goes through the agent and no turn is spent. A row with nobody to suggest says so and opens the PR on
+Undo. Every press sends `ack: true`, as the page does (invariant 871, `a-page-batch-replies-once-queued`): the reply
+comes once the worker planned it, and the rows and the Undo settle from the outcomes later reads bring (`batchResults`),
+so a slow forge never turns a request that went through into "Not requested"; a read from a restarted worker leaves the
+row unconfirmed, never cleared. On desktop "Open all in Pull requests" is a secondary button and the card's buttons are 32 px (DESIGN.md). Nothing goes through the agent and no turn is spent. A row with nobody to suggest says so and opens the PR on
 the Pull requests page, where the picker is.
 
 **What the agent sees afterwards (built in round 2).** A press on one of the Assistant's cards sends the card's id with
-its `follow.pr-batch` (`card`); the worker keeps the press and its replies (`Overseer.recordCardClick`,
+its `follow.pr-batch` (`card`); the worker keeps the press and its replies, once a queued press's writes ran (`PrInbox.batch`'s `onSettled`), so the line never says "running" (`Overseer.recordCardClick`,
 `overseer-card-clicks.json`, the newest 20) and rebuilds the digest. The Assistant's next turn starts with them, above
 everything else so truncation never drops them: "On your cards since your last turn: card ready: the developer pressed
 Add ana-park, ben-ito on example/app#2241 (done), example/app#2246 (refused: …)" (`clickLine` in

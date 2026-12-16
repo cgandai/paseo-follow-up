@@ -27,7 +27,7 @@ import { searchFooter } from "../shared/search";
 import { homeViewFiltered, type ActiveWindow } from "../shared/home-arrange";
 import { filterName } from "../shared/filters";
 import type { HomeGroupId, PaseoWorkspaceLite } from "../shared/home";
-import { useArranged, useHomeCounts, useHomeModel, type HomeSources } from "./home-data";
+import { HostWorkspaces, useArranged, useHomeCounts, useHomeModel, type HomeSources } from "./home-data";
 import { useRowMenu } from "./row-actions";
 import { RenameHost } from "./rename";
 import { resortHome, type Workstream } from "../shared/home";
@@ -216,7 +216,9 @@ export function inboxSidebarView(own: HomeSources, openOverseer: () => void, own
   function OwnSidebar(view: SidebarViewProps) {
     // one-list-covers-every-host (invariant 356): with two hosts or more, one list over every copy; one host, today's.
     const hosts = withVanished((sdk as unknown as RefSdk).useHosts?.() ?? []);
-    return hosts.length > 1 ? <FleetList view={view} hosts={hosts} own={own} Body={NeedsYouBody} /> : <NeedsYouBody view={view} hostId={null} />;
+    // paseo-lists-come-from-the-host: this copy's workspaces from Paseo's client state, filtered to its own host.
+    const host = (view as { host?: { id?: string } }).host?.id ?? null;
+    return <><HostWorkspaces paseo={own.paseo} hostId={host} />{hosts.length > 1 ? <FleetList view={view} hosts={hosts} own={own} Body={NeedsYouBody} /> : <NeedsYouBody view={view} hostId={null} />}</>;
   }
   // The newest copy on the page draws the whole view; this copy draws itself when it is the newest.
   const NeedsYouSidebar = (view: SidebarViewProps) => <SidebarHandoff view={view} self={NeedsYouSidebar} Self={OwnSidebar} />;

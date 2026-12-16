@@ -1756,11 +1756,18 @@ export default function contribute(server: PluginServerContext) {
   handle(rpc.prSectionsRpc, async () => (await prInbox()).sections());
   handle(rpc.setPrSectionsRpc, async input => (await prInbox()).setSections(input));
   handle(rpc.prBatchPlanRpc, async ({ action, keys, reviewers }) => { await requireReady(); return (await prInbox()).plan(action, keys, reviewers); });
-  handle(rpc.prBatchRpc, async ({ action, keys, reviewers, card }) => {
+  handle(rpc.prBatchRpc, async ({ action, keys, reviewers, card, ack }) => {
     await requireReady();
-    const out = await (await prInbox()).batch(action, keys, reviewers);
-    // A press on one of the Assistant's cards: kept for its next turn (docs/assistant-cards.md).
-    if (card && overseer) await overseer.recordCardClick({ card, at: new Date().toISOString(), action, keys, ...(reviewers?.length ? { reviewers } : {}), results: [...out.results.map(r => ({ key: r.key, state: r.state, result: r.result })), ...out.refused.map(r => ({ key: r.key, state: "refused", result: r.why }))] }).catch(() => undefined);
+    // A press on one of the Assistant's cards: kept for its next turn with GitHub's answers (docs/assistant-cards.md).
+    // Queued (ack), it is recorded once its writes ran, so the line never says "running"; refused PRs go with it.
+    const record = (results: { key: string; state: string; result: string }[], refused: { key: string; why: string }[]) => {
+      if (card && overseer) void overseer.recordCardClick({ card, at: new Date().toISOString(), action, keys, ...(reviewers?.length ? { reviewers } : {}), results: [...results.map(r => ({ key: r.key, state: r.state, result: r.result })), ...refused.map(r => ({ key: r.key, state: "refused", result: r.why }))] }).catch(() => undefined);
+    };
+    let refused: { key: string; why: string }[] = [];
+    const out = await (await prInbox()).batch(action, keys, reviewers, { ack, ...(ack && card ? { onSettled: results => record(results, refused) } : {}) });
+    refused = out.refused;
+    if (!ack) record(out.results, out.refused);
+    else if (!out.results.length) record([], out.refused);
     return out;
   });
   handle(rpc.reviewerSettingsRpc, async () => { await requireReady(); return reviewerSettings(); });
@@ -3534,7 +3541,7 @@ export default function contribute(server: PluginServerContext) {
     // in flight may be stuck on a daemon or CLI that never answers. Work that ends inside the deadline is saved; what
     // outlives it can't write, because the store closes before the lock is released.
     engineLink.close();
-    await stopWorker({ files: [contextRequests, checkWatches, reviewerStore, agentSettings, prWorkflow, queue, prStats, alerts, prInboxFile, githubUsage(), jobRuns()], ready, hooks: hooksStarted ? () => agentHooks.stop() : undefined, actions, closeConnections, engine, store, inbox: inbox.store, unlock: async () => store.releaseLock() });
+    await stopWorker({ prs: prInboxKept ?? undefined, files: [contextRequests, checkWatches, reviewerStore, agentSettings, prWorkflow, queue, prStats, alerts, prInboxFile, githubUsage(), jobRuns()], ready, hooks: hooksStarted ? () => agentHooks.stop() : undefined, actions, closeConnections, engine, store, inbox: inbox.store, unlock: async () => store.releaseLock() });
   })();
   return stop;
 }

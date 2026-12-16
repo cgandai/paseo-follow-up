@@ -560,6 +560,21 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   selection offers Send fix N and sends each workspace's message once however many of its PRs were picked. `pr_batch`
   `send_fix` is the agent's path, with the dry run and confirm; `pr_inbox` rows show `repair`. Refusals: someone
   else's PR, "not in a workspace", "no fix queued". No Undo: a sent message can't be taken back.
+- **A page batch replies once queued** (invariant 871, `a-page-batch-replies-once-queued`): the page sends `follow.pr-batch` with
+  `ack: true`, so the reply comes as soon as the batch is planned: each PR's outcome reads `running` with the batch's id
+  (`batch`), the writes run after the reply, one batch after another (`PrInbox.batches`), and each outcome keeps whom an
+  add asked (`reviewers`). The page reads again every 1.5 s while any outcome runs (`prsRefetchMs`) and settles the batch,
+  its rows and its Undo toast, from those outcomes (`batchResults`, `shared/pr-undo.ts`), never from a reply that waited
+  on GitHub. The reply's `running` goes into the page's read at once (`queuedOutcomes`), a running outcome doesn't expire,
+  and the worker's stop closes the queue (`PrInbox.close`): PRs that didn't start read failed (`STOPPED_BEFORE`). Every
+  planned PR ends settled: a skipped stacked PR reads failed and a sweep at the batch's end fails anything left running.
+  Replies and reads carry the worker's `boot`; a queued batch read under another boot (restart, kill, a write held past
+  the stop) settles its unanswered PRs as uncertain (`RESTARTED_BEFORE_ANSWER`), which the page keeps on the row as
+  unconfirmed; a same-boot read without the batch waits (`QUEUED_KEEP_MS`); an earlier batch never overwrites a later
+  batch's outcome on the same PR (`PrInbox.claims`). An
+  agent's `pr_batch` passes no `ack` and still waits for the answers. 2026-12-15: under load, Add reviewers to
+  all 8 at ~3.5 s per PR ran past the plugin RPC timeout, and every row read "Not requested: Plugin RPC timed out" while
+  the worker asked them all.
 - **Undo** (invariant 372; `shared/pr-undo.ts`): after Auto-merge, Turn off auto-merge, Ready for review, Mark as draft,
   Add reviewers or Pick reviewers…, one toast for the whole batch ("Auto-merge on for #12", "Reviewers asked on 3 PRs")
   offers Undo for 8 s (`UNDO_MS`, Follow-up's own ToastHost: Paseo's toast carries no button). Undo runs the inverse
@@ -832,6 +847,9 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   shared set in `client/motion.tsx` (`AfterDelay`, `Skeleton`, `SkeletonText`, `skeletonColor`); Show more, Reply,
   the review box's buttons, Add reviewers and Merge keep their names and spin (`loading`); a row's action in flight
   turns a `Spinner` beside its word.
+- **The waiting line holds its place** (invariant 874, `the-waiting-line-holds-its-place`): when the PR's workspace
+  waits on the developer, Home says so before the PR's read (`waitingForPr`), and the head skeleton holds the waiting
+  line and Open workspace's slot, so the pane doesn't move when the PR's text lands.
 - **Ids first, then the PRs** (invariant 400): each account's read is an ids-only search, then the PRs' fields by id in
   chunks of 20 (`nodes(ids:)`, in parallel, each retried once), so no request runs into GitHub's 10 s timeout. A chunk
   that fails keeps its PRs' rows from the last read and the error line says so; under the reserve no chunk is read and

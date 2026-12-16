@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import { useRpc } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
@@ -13,7 +13,7 @@ import { ToastHost } from "./toasts";
 import { dismissToast, pushToast, updateToast } from "./toast-store";
 import { prBatchRpc, prInboxRpc } from "../shared/contracts";
 import { buildInbox, inboxInputOf, type Outcome, type PrInboxView } from "../shared/pr-inbox";
-import { UNDO_MS, UNDO_WAIT_MS, undoFlow } from "../shared/pr-undo";
+import { UNDO_MS, UNDO_WAIT_MS, batchResults, queuedOutcomes, undoFlow, type BatchResult } from "../shared/pr-undo";
 import { askedMessage, prsView, removedToast, type PrsRowView, type PrsView } from "../shared/card-prs";
 import type { PrsBlock } from "../shared/cards";
 
@@ -26,6 +26,8 @@ import type { PrsBlock } from "../shared/cards";
 export type PrsCardDeps = { openPrs: (params: Record<string, string>) => void };
 
 const POLL_MS = 60_000; const READING_MS = 1_500;
+/** A queued batch waits this long for an outcome missing from a same-boot read: past the server's 10-minute keep (client/prs.tsx). */
+const QUEUED_KEEP_MS = 11 * 60_000;
 
 function toOutcome(o: PrInboxView["outcomes"][string]): Outcome | null {
   if (o.action !== "add_reviewers") return null;
@@ -42,7 +44,7 @@ export function PrsCard({ title, blocks, theme, compact, deps, card }: { title: 
   const batch = useRpc(prBatchRpc);
   const cache = useQueryClient();
   const now = useNow(30_000);
-  const q = useQuery({ queryKey: PRS_KEY, queryFn: () => read({}), refetchInterval: q => q.state.data?.reading ? READING_MS : POLL_MS, refetchIntervalInBackground: false, staleTime: 30_000, placeholderData: prev => prev });
+  const q = useQuery({ queryKey: PRS_KEY, queryFn: () => read({}), refetchInterval: q => q.state.data?.reading || Object.values(q.state.data?.outcomes ?? {}).some(o => o.state === "running") ? READING_MS : POLL_MS, refetchIntervalInBackground: false, staleTime: 30_000, placeholderData: prev => prev });
   const v = q.data;
   const inbox = useMemo(() => v ? buildInbox({ ...inboxInputOf(v, now), repo: null }) : null, [v, now]);
   const [pending, setPending] = useState<Record<string, Outcome>>({});
@@ -56,6 +58,32 @@ export function PrsCard({ title, blocks, theme, compact, deps, card }: { title: 
    * above the composer on desktop), then the server's outcome. Undo's remove ends in its own plain toast ("Removed Ana,
    * Ben from #2241"), or an error with Retry.
    */
+  /**
+   * The page's queued batches (a-page-batch-replies-once-queued, client/prs.tsx): every press sends `ack: true`, so the
+   * reply comes once the worker has planned it, and the batch settles from the outcomes later reads bring, never from a
+   * reply that waited on GitHub (an RPC timeout under load). A read from another worker boot settles as unconfirmed.
+   */
+  const queued = useRef(new Map<string, { keys: string[]; boot?: string; at: number; done: (results: BatchResult[]) => void }>());
+  useEffect(() => {
+    if (!v) return;
+    for (const [id, q] of queued.current) {
+      const r = batchResults(v.outcomes, id, q.keys, { queued: q.boot, read: v.boot, stale: Date.now() - q.at > QUEUED_KEEP_MS });
+      if (r) { queued.current.delete(id); q.done(r); }
+    }
+  }, [v]);
+  type BatchInput = Parameters<typeof batch>[0];
+  /** One press through follow.pr-batch with the ack: `done` gets the batch's results, now or once its outcomes settle. */
+  const send = (input: Omit<BatchInput, "ack">, done: (results: BatchResult[]) => void | Promise<void>) =>
+    batch({ ...input, ...(card ? { card } : {}), ack: true } as BatchInput).then(async r => {
+      if (r.batch && r.results.some(x => x.state === "running")) {
+        queued.current.set(r.batch, { keys: r.results.map(x => x.key), boot: r.boot, at: Date.now(), done });
+        await cache.cancelQueries({ queryKey: PRS_KEY });
+        cache.setQueryData<PrInboxView>(PRS_KEY, old => old && { ...old, outcomes: { ...old.outcomes, ...queuedOutcomes(r.batch!, input.action, r.results) } });
+        await cache.invalidateQueries({ queryKey: PRS_KEY });
+        return;
+      }
+      await done(r.results);
+    });
   const act = (keys: string[], undoing = false, reviewers?: string[]) => {
     setPending(p => ({ ...p, ...Object.fromEntries(keys.map(k => [k, { action: "add_reviewers", phase: "running" } as Outcome])) }));
     // Names for the logins the forge answers with, from the rows' own presets as drawn now.
@@ -64,23 +92,27 @@ export function PrsCard({ title, blocks, theme, compact, deps, card }: { title: 
     const name = (login: string) => names.get(login.toLowerCase()) ?? login;
     const undoAction = (onUndo: () => void) => [{ kind: "undo" as const, label: tr("cards.prs.undo"), onPress: onUndo }];
     const remove = (k: string[], who: string[]) => {
-      void batch({ action: "remove_reviewers", keys: k, reviewers: who, ...(card ? { card } : {}) }).then(r => r.results, () => []).then(results => {
+      const told = (results: BatchResult[]) => {
         const t = removedToast(k, who, results, name);
         pushToast(t.tone, t.message, t.retry.length ? [{ label: tr("common.retry"), onPress: () => remove(t.retry, who) }] : [], { near: true });
         return cache.invalidateQueries({ queryKey: PRS_KEY });
-      });
+      };
+      void send({ action: "remove_reviewers", keys: k, reviewers: who }, told).catch(() => told([]));
     };
     const undo = undoing ? null : undoFlow("add_reviewers", keys, {
       push: (message, onUndo, waiting) => pushToast("success", message, undoAction(onUndo), { durationMs: waiting ? UNDO_WAIT_MS : UNDO_MS, keep: true, near: true }),
       update: (id, message, onUndo) => { updateToast(id, "success", message, undoAction(onUndo), { durationMs: UNDO_MS, keep: true, near: true }); },
       dismiss: dismissToast,
-      run: (a, k, who) => { if (a === "remove_reviewers" && who?.length) remove(k, who); else void batch({ action: a, keys: k, ...(who?.length ? { reviewers: who } : {}), ...(card ? { card } : {}) }).then(() => cache.invalidateQueries({ queryKey: PRS_KEY })); },
+      run: (a, k, who) => { if (a === "remove_reviewers" && who?.length) remove(k, who); else void send({ action: a, keys: k, ...(who?.length ? { reviewers: who } : {}) }, () => cache.invalidateQueries({ queryKey: PRS_KEY })).catch(() => undefined); },
     }, done => askedMessage(done, name));
-    batch({ action: "add_reviewers", keys, ...(reviewers?.length ? { reviewers } : {}), ...(card ? { card } : {}) }).then(async r => {
-      undo?.settle(r.results);
+    send({ action: "add_reviewers", keys, ...(reviewers?.length ? { reviewers } : {}) }, async results => {
+      undo?.settle(results);
       await cache.invalidateQueries({ queryKey: PRS_KEY });
       setPending(p => { const n = { ...p }; for (const k of keys) delete n[k]; return n; });
-    }, e => {
+      // Unconfirmed stays on its row, never cleared to nothing (a restart, or past the keep): the page's rule.
+      const unsure = results.filter(x => x.state === "uncertain" && x.result);
+      if (unsure.length) setPending(p => ({ ...p, ...Object.fromEntries(unsure.map(x => [x.key, { action: "add_reviewers", phase: "failed", reason: x.result, unconfirmed: true } as Outcome])) }));
+    }).catch(e => {
       undo?.settle([]);
       setPending(p => ({ ...p, ...Object.fromEntries(keys.map(k => [k, { action: "add_reviewers", phase: "failed", reason: errorText(e) } as Outcome])) }));
     });
