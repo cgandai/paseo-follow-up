@@ -69,3 +69,11 @@ test("no sub-second gesture window is timed with Date.now", () => {
   assert.deepEqual(offenders, [], "time it with gestureNow() (client/gesture-clock.ts)");
   assert.doesNotMatch(readFileSync(join(root, "client/steady-rows.ts"), "utf8"), /Date\.now\(\)/, "invariant 489's guard");
 });
+
+test("no test moves Date.now to get past a gesture window: those windows read gestureNow, so move performance.now", () => {
+  // view-r-tab's lift() moved Date.now past the sheet's tail; once the tail read gestureNow, its sheet press timed out.
+  const dir = join(root, "tests");
+  const offenders = readdirSync(dir).filter(f => /\.tsx?$/.test(f) && f !== "gesture-clock.test.ts")
+    .flatMap(f => readFileSync(join(dir, f), "utf8").split("\n").flatMap((line, i) => /\bDate\.now\s*=(?!=)/.test(line) && /lift|sheet|gesture|press|tail/i.test(line) ? [`tests/${f}:${i + 1}`] : []));
+  assert.deepEqual(offenders, []);
+});
