@@ -66,6 +66,7 @@ import { OWN_VERSION } from "./shared/own-version";
 import { FLEET_CONTRACT } from "./shared/sidebar-hosts";
 import { contributeBrief } from "./client/brief";
 import { contributeDayCard } from "./client/daily-message";
+import { contributeToolsOffCard } from "./client/tools-off";
 import { registerOpenAssistantChat, registerOpenOverseer } from "./client/source-setup";
 import { clientDropRpc, clientTimeZoneRpc, setOnboardingRpc } from "./shared/contracts";
 import { setDropSender } from "./client/drop-report";
@@ -356,6 +357,7 @@ export default function contribute(host: PluginClientContext) {
     contributeBrief(client, briefDeps),
     // Today's message's card in the Overseer's chat: a tap opens the Overseer panel (which marks it read).
     contributeDayCard(client, { openOverseer, sources }),
+    contributeToolsOffCard(client, { openSettings: category => openSettings(category) }),
   ];
   // ⌘K "Follow-up: Ask the Overseer": opens Home on the Overseer with its reply box focused (1.4.0-beta.0). Listed
   // only while the Overseer is on, so it never leads to a dead end.
