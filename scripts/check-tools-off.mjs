@@ -23,7 +23,7 @@ import { harness, spawnDaemon, waitUntil } from "./harness.mjs";
 import { harnessEnv, harnessConfig } from "./harness-env.mjs";
 import { assertNoRealNames } from "./real-names.mjs";
 import { launchBrowser } from "./harness-browser.mjs";
-import { homeUrl } from "./ui-home.mjs";
+import { openHome } from "./ui-home.mjs";
 await harness();
 
 const exec = promisify(execFile);
@@ -101,10 +101,16 @@ try {
   };
   const notice = page => page.getByRole("summary").filter({ hasText: NOTICE }).first();
   const card = page => page.getByTestId("follow-up-tools-off-card").filter({ visible: true }).first();
-  const openChat = async page => { await page.goto(chatUrl); await card(page).waitFor(); return card(page); };
+  // A deep link opened before the app connected to the host lands elsewhere: wait for the app, then retry the address.
+  const openChat = async page => {
+    await page.getByText("Follow-up", { exact: true }).first().waitFor({ state: "attached" }).catch(() => {});
+    for (let i = 0; i < 3; i++) { await page.goto(chatUrl); if (await card(page).waitFor({ timeout: 15_000 }).then(() => true, () => false)) return card(page); }
+    await card(page).waitFor(); return card(page);
+  };
+  const home = async page => { await openHome(page, { origin: ORIGIN, serverId: SERVER_ID }); await notice(page).waitFor(); return notice(page); };
   for (const scheme of ["light", "dark"]) {
-    await shoot(`home-1440-${scheme}`, DESKTOP, scheme, async page => { await page.goto(homeUrl(ORIGIN, SERVER_ID)); await notice(page).waitFor(); return notice(page); });
-    await shoot(`home-phone-${scheme}`, PHONE, scheme, async page => { await page.goto(homeUrl(ORIGIN, SERVER_ID)); await notice(page).waitFor(); return notice(page); });
+    await shoot(`home-1440-${scheme}`, DESKTOP, scheme, home);
+    await shoot(`home-phone-${scheme}`, PHONE, scheme, home);
     await shoot(`chat-1440-${scheme}`, DESKTOP, scheme, openChat);
     // Follow-up's panel beside the chat: its header button (the default opens the side panel).
     await shoot(`chat-panel-${scheme}`, DESKTOP, scheme, async page => {
@@ -121,8 +127,7 @@ try {
   await page.goto(ORIGIN); await openChat(page);
   await card(page).getByRole("button", { name: /^Read: / }).click();
   await card(page).waitFor({ state: "detached" }).catch(() => card(page).waitFor({ state: "hidden" }));
-  await page.goto(homeUrl(ORIGIN, SERVER_ID));
-  await page.getByRole("toolbar", { name: "Status", exact: true }).first().waitFor();
+  await openHome(page, { origin: ORIGIN, serverId: SERVER_ID });
   await page.waitForTimeout(2000);
   assert.equal(await notice(page).count(), 0, "Got it on the card closed Home's notice too");
   await context.close();
