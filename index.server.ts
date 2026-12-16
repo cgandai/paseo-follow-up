@@ -20,7 +20,7 @@ import { rpcBridge as makeRpcBridge } from "./server/rpc-bridge";
 import { realpathNearest } from "./server/write-through";
 import { pluginCaller } from "./server/call-plugin/index";
 import { EngineLink, engineSocketPath, relayDictation } from "./server/dictation-engine";
-import { parseAlertId } from "./shared/alerts";
+import { ALERT_TTL, parseAlertId } from "./shared/alerts";
 import { WriteHealth } from "./server/write-behind";
 import { actorBy, actorOf, type Actor } from "./shared/actor";
 import { TICK_MS } from "./shared/poll";
@@ -199,6 +199,9 @@ import { AgentReader, SourceToolsStore } from "./server/source-hosts";
 import { HttpMcpHost } from "./server/http-mcp";
 import { anySourceOn, SourceSetup, SourceSetupStore } from "./server/source-setup";
 import { countedAlerts, INVITE_KEY } from "./shared/source-setup";
+import { SecretRequests, withSecretWrites } from "./server/secret-requests";
+import { SECRET_SOURCE, secretLifetimeOf, secretRequestIdOf } from "./shared/secret-requests";
+import { SecretGuard, createSecretStore } from "./server/secret-core/index";
 import { AboutService, AboutStore, liveSources, rootHistory, type AboutContext } from "./server/about";
 import { LinkedService, LinkedStore, liveLinkedSources, type LinkResult } from "./server/linked";
 import { workspaceRefs } from "./shared/linked-extract";
@@ -618,7 +621,36 @@ export default function contribute(server: PluginServerContext) {
   // Other plugins' asks (follow.attention-set, server/alerts.ts): the button calls the owning plugin through the
   // kit's callPlugin on the shared daemon connection (a-worker-builds-one-daemon-client).
   const callPlugin = pluginCaller((plugin, method, input) => withDaemon(client => (client as unknown as { invokePluginRpc: (p: string, m: string, i: unknown) => Promise<unknown> }).invokePluginRpc(plugin, method, input)), { absentTtlMs: 0 });
-  const alerts = new Alerts(directory, store, callPlugin, Date.now, writeHealth);
+  // Secret requests (server/secret-requests.ts, invariant 459.x): the kit's store at <paseo home>/secrets, the same
+  // root and layout as Attach Secrets, and one guard per root (whichever plugin holds the lease serves it).
+  const secretStore = createSecretStore({ root: join(paseoHome, "secrets") });
+  const secretGuard = new SecretGuard({ pluginId: "follow-up", store: secretStore, paseoHome, log: m => console.warn(`[follow-up] secrets ${m}`) });
+  const secretRequests = new SecretRequests({
+    directory, store: secretStore, guard: secretGuard,
+    lifetime: async () => { try { const s = await questionSettings.read(); return secretLifetimeOf(s.status === "ready" ? (s.values as { secret_lifetime?: unknown }).secret_lifetime : undefined); } catch { return secretLifetimeOf(undefined); } },
+    tell: (agentId, text) => enqueueMessage(agentId, text, randomUUID()),
+    changed: () => void publishSecretRows(),
+    host: () => fleet.multiHost() ? fleet.record()?.hosts.find(h => h.id === fleet.record()?.here)?.label ?? null : null,
+  });
+  // Follow-up's own rows ride the alerts it holds for other plugins, under the source "follow-up", which no other
+  // plugin may send (follow.attention-set refuses it). Sent again well inside the longest row lifetime.
+  const publishSecretRows = async () => {
+    try { await alerts.set({ source: SECRET_SOURCE, ttlMs: ALERT_TTL.max, items: await secretRequests.rows() }); }
+    catch (error) { console.warn(`[follow-up] secret rows: ${error instanceof Error ? error.message : error}`); }
+  };
+  // Housekeeping (every 10 minutes, and when a workspace is archived): requests of archived workspaces close and their
+  // files go, expired files go, the rows are sent again well inside their lifetime and the guard's lease is renewed.
+  const tidySecrets = async (archived?: string) => {
+    const { workspaces } = await store.snapshot();
+    const live = new Set(workspaces.filter(w => !w.archived && w.id !== archived).map(w => w.id));
+    await secretRequests.sweep(id => live.has(id)).catch(error => console.warn(`[follow-up] secrets sweep: ${error instanceof Error ? error.message : error}`));
+    await publishSecretRows();
+  };
+  let secretTimer: NodeJS.Timeout | null = null;
+  // The row's press for a secret calls Follow-up itself: handled in the worker, never through the daemon, so no other
+  // plugin or agent can reach the write (server/secret-requests.ts withSecretWrites).
+  const callAlertPlugin = withSecretWrites(callPlugin, secretRequests);
+  const alerts = new Alerts(directory, store, callAlertPlugin, Date.now, writeHealth);
   const queue = new MessageQueue(directory, { deliverTo: (target, text, messageId, by, images) => gateway.deliverTo(target, text, messageId, by, images), arrived: (agentId, messageId, since, marker) => gateway.arrivedMessage(agentId, messageId, since, marker), probe: () => gateway.probe() }, { health: writeHealth, images: imageStore });
   engine.attachQueue(queue);
   // A message the agent asked for or another agent sent is its own use; a repair, a recovery or a turn-end check
@@ -1146,7 +1178,8 @@ export default function contribute(server: PluginServerContext) {
   const engineLink = new EngineLink(engineSocketPath(paseoHome));
   handle(rpc.dictationCheckRpc, ({}) => engineLink.check());
   handle(rpc.dictationRpc, input => relayDictation(engineLink, input));
-  handle(rpc.attentionSetRpc, async input => { await requireReady(); return alerts.set(input); });
+  // "follow-up" is Follow-up's own rows (secret requests): another plugin can't send or replace them.
+  handle(rpc.attentionSetRpc, async input => { await requireReady(); if (input.source === SECRET_SOURCE) throw new Error("The source \"follow-up\" is Follow-up's own; send your plugin's id."); return alerts.set(input); });
   handle(rpc.alertsRpc, async () => { await requireReady(); return alerts.list(); });
   handle(rpc.alertActRpc, async ({ id, value }) => {
     await requireReady();
@@ -1466,7 +1499,8 @@ export default function contribute(server: PluginServerContext) {
     if (alert) {
       const id = parseAlertId(alert); if (!id) throw new Error(`${alert} isn't an item id (<plugin>/<key>).`);
       const out = await alerts.dismissHome(id.source, id.key, !!undo);
-      const told = undo ? null : await alerts.tellRemoved(id.source, id.key, null).catch(() => null);
+      const secret = undo ? null : secretRequestIdOf(alert);
+      const told = undo ? null : secret ? await secretRequests.decline(secret).catch(() => null) : await alerts.tellRemoved(id.source, id.key, null).catch(() => null);
       return told ? { ...out, note: told } : out;
     }
     // "Nobody's on it" is one row per issue: its Remove takes the queue's raise and every Compass ask on it.
@@ -1481,7 +1515,9 @@ export default function contribute(server: PluginServerContext) {
       return r;
     });
     const plugin = !undo && key!.startsWith("alert:") ? parseAlertId(key!) : null;
-    const told = plugin ? await alerts.tellRemoved(plugin.source, plugin.key, workspaceId!).catch(() => null) : null;
+    // A secret request's Remove declines it: no file, and the agent hears so (server/secret-requests.ts).
+    const secret = plugin ? secretRequestIdOf(key!) : null;
+    const told = secret ? await secretRequests.decline(secret).catch(() => null) : plugin ? await alerts.tellRemoved(plugin.source, plugin.key, workspaceId!).catch(() => null) : null;
     return told ? { ...out, note: told } : out;
   });
   handle(rpc.answerQuestionRpc, async ({ workspaceId, questionId, choice, words, action, images }, context) => {
@@ -3045,7 +3081,17 @@ export default function contribute(server: PluginServerContext) {
     agents: async workspaceId => ((await gateway.directory.read().catch(() => null))?.agents ?? []).map(r => r.agent).filter(a => a.workspaceId === workspaceId && !a.background)
       .map(a => ({ id: a.id, title: a.title ?? null, provider: a.provider, status: a.status, archived: !!a.archivedAt, lastActivityAt: a.lastUserMessageAt ?? a.createdAt })),
   });
-  const agentActions = new AgentActions({ fleet: { record: () => fleet.record(), queueDispatch: (host, input, text) => fleet.queueDispatch(host, input, text) }, timeZone: () => clientTimeZone, autoSendsHeld: () => !governor.allowsBackground(), store, prActions: actions, engine, inbox, priorities: priorityStore, about, agentSettings, wait: { status: currentWait }, outsideRuns, prWorkflows: () => prWorkflowView(), rpc: rpcBridge, approvals: agentApprovals, display: displayBridge, questions: questionsBridge, filters: filtersNow, installKind: () => onboarding.init().then(f => f.install, () => null), report: { run: (caller, args) => reportKit.reporter.run(caller, args) }, agentTitle: async id => (await api?.agents.ref(id).refresh().catch(() => null))?.agent?.title ?? null,
+  // request_secrets (an action, server/secret-requests.ts): the main agent and contributors may ask, and a contributor's
+  // row names it. Read access, so an ask never moves work or reopens anything.
+  const askSecrets = async (agentId: string, input: Record<string, any>) => {
+    await requireReady();
+    const agent = (await api?.agents.ref(agentId).refresh().catch(() => null))?.agent;
+    if (!agent?.workspaceId) throw new Error(`Cannot locate the caller's workspace: expected agent in a recorded workspace, received agent ${agentId}.`);
+    const w = agentWorkspace(await store.snapshot(), agentId, "read", agent.workspaceId, "pr");
+    const asker = { workspaceId: w.id, agentId, askedBy: w.mainAgentId === agentId ? "main" as const : "contributor" as const, agentTitle: agent.title?.trim() || null };
+    return { workspaceId: w.id, ...await secretRequests.ask(asker, input as { why: string; secrets: { name: string; kind?: "text" | "pem" | "json"; label?: string }[] }) };
+  };
+  const agentActions = new AgentActions({ fleet: { record: () => fleet.record(), queueDispatch: (host, input, text) => fleet.queueDispatch(host, input, text) }, timeZone: () => clientTimeZone, autoSendsHeld: () => !governor.allowsBackground(), store, prActions: actions, engine, inbox, priorities: priorityStore, about, agentSettings, wait: { status: currentWait }, outsideRuns, prWorkflows: () => prWorkflowView(), rpc: rpcBridge, approvals: agentApprovals, display: displayBridge, questions: questionsBridge, filters: filtersNow, installKind: () => onboarding.init().then(f => f.install, () => null), report: { run: (caller, args) => reportKit.reporter.run(caller, args) }, secrets: { ask: askSecrets }, agentTitle: async id => (await api?.agents.ref(id).refresh().catch(() => null))?.agent?.title ?? null,
     pins: {
       async read(workspaceId) {
         const w = await api?.workspaces.ref(workspaceId).refresh().catch(() => null) as { name?: string; title?: string | null; pinnedAt?: string | null } | null | undefined;
@@ -3340,6 +3386,13 @@ export default function contribute(server: PluginServerContext) {
   gateway.directory.onWorkspacesRead = (rows, startedAt) => { void workspaceStates.reconcile(rows, startedAt); };
   { const rows = gateway.directory.snapshot(); if (rows) void workspaceStates.reconcile(rows.workspaces, 0); }
   alerts.onHomeChanged = feeds.home;
+  // Secret requests start once the store is ready: the guard's lease, the first sweep, the rows, then every 10 minutes.
+  void ready.then(async () => {
+    if (stopped) return;
+    await secretGuard.start().catch(error => console.warn(`[follow-up] secrets guard: ${error instanceof Error ? error.message : error}`));
+    await tidySecrets();
+    secretTimer = setInterval(() => void tidySecrets(), 10 * 60_000); secretTimer.unref?.();
+  });
   // A worker's first home value can come before Paseo's plugin list shows it: push the version once it is known.
   void ready.then(() => selfInstall()).then(() => homeFeed.changed(), () => undefined);
   // The daytime read runs only while an app client is open (the-brief-has-one-timer): a subscriber on the home feed,
@@ -3582,7 +3635,10 @@ export default function contribute(server: PluginServerContext) {
     const before = new Set((input.request.tools ?? []).map(t => t.name));
     const ours = (opened.tools ?? []).map(t => t.name).filter(name => !before.has(name));
     if (!background && opened.purpose === "interactive") seenCapabilities.record(opened.provider, input.request, ours, await paseoConfig());
-    return withoutCapabilities(await withSystemPrompt({ ...opened, capabilities: input.request.capabilities }, promptDeps, { background, ours }));
+    const prompted = await withSystemPrompt({ ...opened, capabilities: input.request.capabilities }, promptDeps, { background, ours });
+    // The secrets rules (the kit's agentRules), only while this plugin holds the store's guard (one plugin per root).
+    const rules = background ? null : secretGuard.rules();
+    return withoutCapabilities(rules && prompted.appendSystemPrompt ? { ...prompted, appendSystemPrompt: [...prompted.appendSystemPrompt, rules] } : prompted);
   };
   /** When each agent's current turn started, for the usage record's Follow-up-started turns (removed at its end). */
   const turnStarts = new Map<string, number>();
@@ -3747,7 +3803,7 @@ export default function contribute(server: PluginServerContext) {
       // context_reply takes the agent's last message after it as its answer (null items: "answered in its chat").
       await contextRequests.turnEnded(event.agent.id, items).catch(() => undefined);
     }),
-    server.on("workspace.archived", async event => { await ready; if (!loadError && !stopped) await store.mutate(state => { const w = state.workspaces.find(w => w.id === event.workspace.id); if (w) w.archived = true; }); }),
+    server.on("workspace.archived", async event => { await ready; if (!loadError && !stopped) void tidySecrets(event.workspace.id); if (!loadError && !stopped) await store.mutate(state => { const w = state.workspaces.find(w => w.id === event.workspace.id); if (w) w.archived = true; }); }),
   ];
   // a-new-worker-starts-once-the-old-one-exits, the old side: when Paseo's process goes away without stopping this one
   // (2026-11-16: the daemon worker exited at its own 10 s force-exit, before it stopped any plugin, and its tree kill
@@ -3759,6 +3815,8 @@ export default function contribute(server: PluginServerContext) {
   const stop = () => stopping ??= (async () => {
     process.off("disconnect", hostGone);
     restoreConsole();
+    if (secretTimer) clearInterval(secretTimer);
+    await secretGuard.stop().catch(() => undefined);
     gateway.directory.onAgentsChanged = () => {};
     gateway.directory.onWorkspacesRead = () => {}; workspaceStates.stop();
     stopped = true; wait.close(); updater.stop(); pluginMove.stop(); governor.stop(); if (timer) clearTimeout(timer); if (aboutTimer) clearTimeout(aboutTimer); if (linkedTimer) clearTimeout(linkedTimer); if (titleTimer) clearTimeout(titleTimer); if (reportTimer) clearTimeout(reportTimer); aiJobs.stop(); sourceSetup?.close(); dispatcher.stop(); ranker = null; if (inboxTimer) clearTimeout(inboxTimer); inbox.stop(); queue.stop(); rpcTiming.stop(); if (hookTimer) clearInterval(hookTimer); clearInterval(ghCommandsTimer); if (dueTimer) clearInterval(dueTimer); if (prsWarmTimer) clearTimeout(prsWarmTimer); memoryWatch?.stop(); displayOff?.(); usageWatch?.close(); removers.forEach(remove => remove());

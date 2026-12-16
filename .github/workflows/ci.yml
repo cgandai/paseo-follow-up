@@ -80,7 +80,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: tomgrin10/paseo-plugin-kit
-          ref: v0.5.0-beta.2
+          ref: v0.5.0-beta.4
           path: .paseo-plugin-kit
           persist-credentials: false
       - name: Vendored kit modules match the kit
@@ -93,6 +93,8 @@ jobs:
         run: node .paseo-plugin-kit/bin/paseo-kit.mjs vendor --check report-issue server/report-issue
       - name: Vendored report sheet words match the kit
         run: node .paseo-plugin-kit/bin/paseo-kit.mjs vendor --check report-issue-sheet shared/report-issue-sheet
+      - name: Vendored secret core matches the kit
+        run: node .paseo-plugin-kit/bin/paseo-kit.mjs vendor --check secret-core server/secret-core
 
   # idle-budget-follows-main: main's latest test:scale idle readings against the budget's median
   # (scripts/scale-readings.mjs --drift). A step either way fails here, on main, where its commits are, instead of
