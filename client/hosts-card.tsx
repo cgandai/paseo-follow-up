@@ -6,6 +6,7 @@ import { SettingsCard, useToast } from "@getpaseo/plugin/client/ui";
 import { Text } from "./text";
 import { Button, errorText, text, useNow, type Theme } from "./kit";
 import { useText } from "./i18n";
+import { SkeletonText, skeletonColor } from "./motion";
 import { hostsSeenRpc, installUpdateRpc, updatesRpc } from "../shared/contracts";
 import { canUpdate, hostRow, hostsSeen, lastSeenOf, seenKey, targetVersion, updateAllHosts, type HostFacts, type HostRow } from "../shared/hosts-card";
 import type { UpdatesView } from "../shared/updates";
@@ -106,7 +107,8 @@ export function HostsCard({ hosts, ownId, assistantId, title, lines, notice, the
             {/* Tags read as one quiet run after the name ("· You're here · The Assistant runs here"), never louder than it. */}
             {r.tags.length > 0 && <Text testID={`follow-up-hosts-tags-${r.hostId}`} style={t.meta}>{r.tags.map(tag => `· ${tag}`).join(" ")}</Text>}
           </View>
-          <Text testID={`follow-up-hosts-line-${r.hostId}`} style={[t.meta, r.tone === "warning" ? { color: c.statusWarning } : null]}>{r.line}</Text>
+          {r.loading ? <View testID={`follow-up-hosts-line-${r.hostId}`} style={{ width: 160 }}><SkeletonText lines={1} lineHeight={t.meta.lineHeight} color={skeletonColor(c)} widths={["100%"]} label={r.line} /></View>
+            : <Text testID={`follow-up-hosts-line-${r.hostId}`} style={[t.meta, r.tone === "warning" ? { color: c.statusWarning } : null]}>{r.line}</Text>}
           {!!r.hint && <Text style={t.small}>{r.hint}</Text>}
         </View>
         {r.action && canUpdate(facts[i]!, target) || r.action === "update-anyway"

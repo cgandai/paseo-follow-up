@@ -593,7 +593,7 @@
       "here": "You're here",
       "assistant": "The Assistant runs here",
       "offline": "Offline",
-      "reading": "Reading its version…",
+      "reading": "Reading its version",
       "current": "{{version}} · Up to date",
       "ready": "{{version}} · {{target}} is ready",
       "newer": "{{version}} · Newer than the rest",
