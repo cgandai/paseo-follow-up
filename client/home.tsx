@@ -906,11 +906,21 @@ function useActivityLog(sources: HomeSources, since: number, theme: Theme, compa
   const model = useHomeModel(sources);
   const { view, facts } = useArranged(sources, model);
   // a-list-carries-live-work: the rows come from each host's worker (follow.log), not the list, which carries no settled
-  // batches; read again when the list moves, at most every LOG_FRESH_MS.
-  const read = useQuery({ queryKey: ["follow-log", since], queryFn: () => sources.live.log?.(since) ?? Promise.resolve(followUpLog(sources.live.all(), since)), staleTime: LOG_FRESH_MS, refetchOnWindowFocus: false });
+  // batches. The workers apply Home's filters before their line cap. Read again when the list moves, at most every
+  // LOG_FRESH_MS: a change inside the window reads once it ends (trailing), so the last change is never lost.
+  const shownIds = useMemo(() => filteredWorkspaces(sources.live.all(), view, facts).map(w => w.id).sort(), [version, sources.live, view, facts]); // eslint-disable-line react-hooks/exhaustive-deps
+  const idsKey = shownIds.join("\n");
+  const read = useQuery({ queryKey: ["follow-log", since, idsKey], queryFn: () => sources.live.log?.(since, shownIds) ?? Promise.resolve(followUpLog(sources.live.all(), since)),
+    staleTime: LOG_FRESH_MS, refetchOnWindowFocus: false, placeholderData: prev => prev });
   const { refetch, dataUpdatedAt } = read;
-  useEffect(() => { if (dataUpdatedAt && Date.now() - dataUpdatedAt > LOG_FRESH_MS) void refetch(); }, [version]); // eslint-disable-line react-hooks/exhaustive-deps
-  const lines = useMemo(() => { const shown = new Set(filteredWorkspaces(sources.live.all(), view, facts).map(w => w.id)); return (read.data ?? []).filter(l => shown.has(l.workspaceId)); }, [read.data, version, sources.live, view, facts]);
+  useEffect(() => {
+    if (!dataUpdatedAt) return;
+    const wait = dataUpdatedAt + LOG_FRESH_MS - Date.now();
+    if (wait <= 0) { void refetch(); return; }
+    const timer = setTimeout(() => void refetch(), wait);
+    return () => clearTimeout(timer);
+  }, [version]); // eslint-disable-line react-hooks/exhaustive-deps
+  const lines = useMemo(() => { const shown = new Set(shownIds); return (read.data ?? []).filter(l => shown.has(l.workspaceId)); }, [read.data, shownIds]);
   const needs = useHomeCounts(sources, model).needs;
   // A week of a busy host is hundreds of lines: pages (client/paged-list.tsx), a new period starts at page 1.
   const page = usePagedList({ items: lines, resetKey: String(since), theme, compact, noun: "lines" });

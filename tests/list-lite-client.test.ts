@@ -37,22 +37,31 @@ test("a-list-carries-live-work: the store reads the Activity log from follow.log
   // An older worker: no follow.log, and its whole list carries every batch.
   const old = fakeHost(true);
   const rpc = old.client.rpc as (c: { name: string }, i: unknown) => Promise<unknown>;
-  old.client.rpc = async (c: { name: string }, i: unknown) => { if (c.name === "follow.log") throw new Error("Unknown plugin RPC follow.log"); return rpc(c, i); };
-  const b = stores.createLiveStore(old.client as never) as unknown as { stop(): void; all(): unknown[]; log(since: number): Promise<unknown[]> };
+  // The plugin process's own words for a method it doesn't have (Paseo's plugin-process invoke).
+  old.client.rpc = async (c: { name: string }, i: unknown) => { if (c.name === "follow.log") throw new Error("Unknown RPC method: follow.log"); return rpc(c, i); };
+  const b = stores.createLiveStore(old.client as never) as unknown as { stop(): void; all(): unknown[]; log(since: number, ids?: string[]): Promise<unknown[]> };
+  // A current worker that is slow or failing: the read fails, it never answers from the list (which holds only some lines).
+  const slow = fakeHost(true);
+  const slowRpc = slow.client.rpc as (c: { name: string }, i: unknown) => Promise<unknown>;
+  slow.client.rpc = async (c: { name: string }, i: unknown) => { if (c.name === "follow.log") throw new Error("Request timed out: follow.log"); return slowRpc(c, i); };
+  const s = stores.createLiveStore(slow.client as never) as unknown as { stop(): void; log(since: number): Promise<unknown[]> };
   try {
     await settle();
     lite.push("follow.workspaces-feed", { revision: 1, full: true, workspaces: [listEntry(w)], removed: [], error: null });
+    slow.push("follow.workspaces-feed", { revision: 1, full: true, workspaces: [listEntry(w)], removed: [], error: null });
     old.push("follow.workspaces-feed", { full: true, workspaces: [whole(w)], removed: [], error: null });
     await settle();
     assert.deepEqual(await a.log(SINCE), lines, "follow.log's lines");
     assert.ok(followUpLog([listEntry(w) as ListWorkspace], SINCE).length < lines.length, "the lite list alone holds only some of them");
     assert.equal(b.all().length, 1);
     assert.deepEqual(await b.log(SINCE), lines, "the older worker's whole list gives the same lines");
-  } finally { a.stop(); b.stop(); }
+    assert.deepEqual(await b.log(SINCE, ["wks_other"]), [], "Home's filters apply to the fallback too");
+    await assert.rejects(s.log(SINCE), /timed out/, "a timeout is a failure, not the list's partial log");
+  } finally { a.stop(); b.stop(); s.stop(); }
 });
 
 type Lite = { id: string; name: string; project: string | null; activityAt: string | null };
-function copy(key: string, hostId: string, entries: ListWorkspace[], log?: (since: number) => Promise<unknown[]>) {
+function copy(key: string, hostId: string, entries: ListWorkspace[], log?: (since: number, ids?: readonly string[]) => Promise<{ workspaceId: string }[]>) {
   const store = { subscribe: () => () => undefined, version: () => 0 };
   const ws: Lite[] = entries.map(e => ({ id: e.id, name: e.title, project: "acme", activityAt: null }));
   const live = { ...store, all: () => entries, archived: () => [], get: (id: string) => entries.find(e => e.id === id), refresh() {}, nudge() {}, resync() {}, revisionOf: () => undefined, ...(log ? { log } : {}) };
@@ -70,7 +79,8 @@ test("a-list-carries-live-work: two hosts, a lite worker and an older one, draw 
   const betaWs = [busy("wks_b1", "Orchard survey")];
   const alphaLines = followUpLog(alphaWs.map(w => boundHistory(w)), SINCE);
   // alpha runs this version (lite list, follow.log); beta an older Follow-up (whole list, no log()).
-  const alpha = copy("copy-alpha", "srv-alpha", alphaWs.map(w => listEntry(w) as ListWorkspace), async () => alphaLines);
+  // A worker filters by the ids it's given (index.server.ts follow.log) before its line cap.
+  const alpha = copy("copy-alpha", "srv-alpha", alphaWs.map(w => listEntry(w) as ListWorkspace), async (_since, ids) => alphaLines.filter(l => !ids || ids.includes(l.workspaceId)));
   const beta = copy("copy-beta", "srv-beta", betaWs.map(whole));
   const hosts = [{ serverId: "srv-alpha", label: "dev-box", status: "online" }, { serverId: "srv-beta", label: "build-box", status: "online" }];
   const fleet = createFleetSources(alpha as never, [alpha, beta] as never, hosts as never, []);
@@ -83,4 +93,26 @@ test("a-list-carries-live-work: two hosts, a lite worker and an older one, draw 
   const expected = followUpLog([...alphaWs, ...betaWs].map(w => boundHistory(w)), SINCE);
   assert.deepEqual(merged.map(l => l.key), expected.map(l => l.key), "both hosts' lines, newest first");
   assert.ok(merged.some(l => l.workspaceId === "wks_b1") && merged.some(l => l.workspaceId === "wks_a1"));
+  // Home's filters go to every host, so each worker cuts its lines after them.
+  const only = await (fleet.live as unknown as { log(since: number, ids: string[]): Promise<{ workspaceId: string }[]> }).log(SINCE, ["wks_b1"]);
+  assert.ok(only.length > 0 && only.every(l => l.workspaceId === "wks_b1"), "only the filtered workspaces' lines");
+});
+
+test("a-list-carries-live-work: one hung or failing host never blocks the Activity log of the others", async t => {
+  const { LOG_HOST_TIMEOUT_MS } = await import("../client/fleet");
+  const alphaWs = [busy("wks_a1", "Lantern repair")];
+  const alphaLines = followUpLog(alphaWs.map(w => boundHistory(w)), SINCE);
+  const alpha = copy("copy-alpha", "srv-alpha", alphaWs.map(w => listEntry(w) as ListWorkspace), async () => alphaLines);
+  const hung = copy("copy-hung", "srv-hung", [listEntry(busy("wks_h1", "Quarry log")) as ListWorkspace], () => new Promise<{ workspaceId: string }[]>(() => undefined));
+  const broken = copy("copy-broken", "srv-broken", [listEntry(busy("wks_x1", "Mill notes")) as ListWorkspace], async () => { throw new Error("socket closed"); });
+  const hosts = ["srv-alpha", "srv-hung", "srv-broken"].map((serverId, i) => ({ serverId, label: `box-${i}`, status: "online" }));
+  const fleet = createFleetSources(alpha as never, [alpha, hung, broken] as never, hosts as never, []);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const read = (fleet.live as unknown as { log(since: number): Promise<{ key: string }[]> }).log(SINCE);
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+  t.mock.timers.tick(LOG_HOST_TIMEOUT_MS);
+  assert.deepEqual((await read).map(l => l.key), alphaLines.map(l => l.key), "the host that answered shows; the hung one timed out, the broken one failed");
+  // Every host failing is a failed read, never an empty log.
+  const none = createFleetSources(broken as never, [broken] as never, hosts.slice(2) as never, []);
+  await assert.rejects((none.live as unknown as { log(since: number): Promise<unknown[]> }).log(SINCE), /socket closed/);
 });

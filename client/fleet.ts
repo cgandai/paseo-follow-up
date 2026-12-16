@@ -7,6 +7,13 @@ import type { HomeSources } from "./home-data";
 import { contractName, ONE_HOST_RPCS } from "../shared/assistant-host";
 import { assistantRpc } from "./assistant-host";
 
+/** How long the Activity page waits for one host's log before showing the others without it. */
+export const LOG_HOST_TIMEOUT_MS = 10_000;
+const withTimeout = <T>(p: Promise<T>, ms: number, what: string): Promise<T> => new Promise<T>((resolve, reject) => {
+  const timer = setTimeout(() => reject(new Error(`${what} timed out after ${ms} ms`)), ms);
+  p.then(v => { clearTimeout(timer); resolve(v); }, e => { clearTimeout(timer); reject(e); });
+});
+
 /**
  * one-list-covers-every-host (invariant 356), fleet-sources-route-to-the-owner (invariant 363). Each host runs its own
  * copy of Follow-up; every copy registers a fleet entry (`FleetCopy`, through the sidebar registry on `globalThis`), and
@@ -143,9 +150,15 @@ export function createFleetSources(lead: FleetCopy, given: readonly FleetCopy[],
     nudge: () => copies.forEach(c => c.sources.live.nudge()),
     resync: () => copies.forEach(c => c.sources.live.resync()),
     // a-list-carries-live-work: each host's own log (follow.log); a copy without log() (an older Follow-up) sends
-    // every batch in its list, so its own copy answers.
-    log: (since: number) => Promise.all(copies.map(c => c.sources.live.log?.(since) ?? Promise.resolve(followUpLog(c.sources.live.all(), since))))
-      .then(parts => parts.flat().sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || a.key.localeCompare(b.key))),
+    // every batch in its list, so its own copy answers. Each host on its own clock: one offline or hung host drops out
+    // after LOG_HOST_TIMEOUT_MS and the others still show; only when every host fails does the read fail.
+    log: (since: number, workspaceIds?: readonly string[]) => Promise.allSettled(copies.map(c => withTimeout(c.sources.live.log?.(since, workspaceIds)
+      ?? Promise.resolve(followUpLog(c.sources.live.all(), since).filter(l => !workspaceIds || workspaceIds.includes(l.workspaceId))), LOG_HOST_TIMEOUT_MS, `${c.key}: follow.log`)))
+      .then(parts => {
+        const got = parts.flatMap(p => p.status === "fulfilled" ? [p.value] : []);
+        if (!got.length && parts.length) throw (parts[0] as PromiseRejectedResult).reason;
+        return got.flat().sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || a.key.localeCompare(b.key));
+      }),
     heard: () => copies.every(c => !c.online || (c.sources.live.heard?.() ?? true)),
     stop: () => undefined,
   }) as HomeSources["live"];
