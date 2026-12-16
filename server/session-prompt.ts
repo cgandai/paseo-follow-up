@@ -130,7 +130,8 @@ export type PromptDeps = {
 };
 /** The agent's line for what Paseo blocks on this session, with why when it gets none (tools-blocked-says-why). */
 async function blockedLine(request: OpenRequest, deps: PromptDeps, caps: OpenCapabilities | null, ours: readonly string[]): Promise<string | null> {
-  const blocked = blockedTools(caps, ours);
+  // An explicit off (an-explicit-off-is-respected): Follow-up offered no tools, so none reach the session.
+  const blocked = request.env.FOLLOW_UP_TOOLS === "off" ? "all" : blockedTools(caps, ours);
   if (blocked !== "all") return blockedToolsInstruction(blocked);
   const config = await (deps.config?.() ?? Promise.resolve(null)).catch(() => null);
   return blockedToolsInstruction(blocked, { why: toolsOffWhy(request.provider, caps, config), provider: request.provider, label: deps.label?.(request.provider) ?? request.provider });
@@ -149,7 +150,7 @@ export async function withSystemPrompt<R extends OpenRequest>(request: R, deps: 
   const opened = await sessionText(request, deps, caps, options.ours ?? []);
   // Paseo 0.21+: the developer's tool policy blocks some of Follow-up's tools here; the agent is told plainly, in the
   // system prompt, so it says so instead of calling a tool it doesn't have (paseo-says-what-a-session-takes).
-  const line = caps?.appendSystemPrompt ? await blockedLine(request, deps, caps, options.ours ?? []) : null;
+  const line = caps?.appendSystemPrompt || (!caps && request.env.FOLLOW_UP_TOOLS === "off") ? await blockedLine(request, deps, caps, options.ours ?? []) : null;
   if (!line || !await promptReaches(request, deps)) return opened;
   return { ...opened, appendSystemPrompt: [...(opened.appendSystemPrompt ?? []), line] };
 }
@@ -194,7 +195,7 @@ async function sessionText<R extends OpenRequest>(request: R, deps: PromptDeps, 
     const all = [...(workspace ? [workspace] : []), ...text, await blockedLine(request, deps, caps, ours)].filter(Boolean).join("\n\n");
     // Paseo 0.21+ says the tool can't reach this session either (no plugin tools, or the tool policy blocks the
     // instructions tool): the first turn-end message carries the text instead, once, like a Codex without its hook.
-    if (caps && blockedTools(caps, [INSTRUCTIONS_TOOL]).length) {
+    if (request.env.FOLLOW_UP_TOOLS === "off" || caps && blockedTools(caps, [INSTRUCTIONS_TOOL]).length) {
       if (request.agentId && deps.pending) deps.pending(request.agentId, all);
       return request;
     }

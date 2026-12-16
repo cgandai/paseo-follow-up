@@ -30,15 +30,18 @@ export class SessionCapabilities {
   /**
    * One session opened: what Paseo said, against the tools Follow-up attached to it (`ours`). A session Follow-up gave
    * no tools says nothing about blocked tools, so the provider's earlier answer for those stays. `config`: Paseo's
-   * config as the session opened (null when unread), for why it got no tools (tools-blocked-says-why).
+   * config as the session opened (null when unread), for why it got no tools (tools-blocked-says-why). `off`: an explicit
+   * off, so Follow-up offered none.
    */
-  record(provider: string, request: { capabilities?: unknown }, ours: readonly string[], config: unknown = null): void {
+  record(provider: string, request: { capabilities?: unknown }, ours: readonly string[], config: unknown = null, off = false): void {
     const caps = openCapabilities(request);
     if (!caps) return;
     const before = this.seen[provider];
-    const blocked = ours.length ? blockedTools(caps, ours) : before?.blockedTools ?? [];
-    const toolsWhy = blocked !== "all" ? undefined : ours.length ? toolsOffWhy(provider, caps, config) : before?.toolsWhy;
-    const agentId = !toolsWhy ? undefined : ours.length ? str((request as { agentId?: unknown }).agentId) : before?.agentId;
+    // `off`: Follow-up offered this session no tools on purpose (an-explicit-off-is-respected), which says as much as tools.
+    const said = off || ours.length > 0;
+    const blocked = off ? "all" : ours.length ? blockedTools(caps, ours) : before?.blockedTools ?? [];
+    const toolsWhy = blocked !== "all" ? undefined : said ? toolsOffWhy(provider, caps, config) : before?.toolsWhy;
+    const agentId = !toolsWhy ? undefined : said ? str((request as { agentId?: unknown }).agentId) : before?.agentId;
     const next: SeenCapabilities = { appendSystemPrompt: caps.appendSystemPrompt, blockedTools: blocked, ...(toolsWhy ? { toolsWhy } : {}), ...(agentId ? { agentId } : {}), at: this.now() };
     if (before && before.appendSystemPrompt === next.appendSystemPrompt && JSON.stringify(before.blockedTools) === JSON.stringify(next.blockedTools) && JSON.stringify(before.toolsWhy) === JSON.stringify(next.toolsWhy)) return;
     this.seen = { ...this.seen, [provider]: next };
