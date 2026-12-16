@@ -1,6 +1,7 @@
 import type { ListObligation as Obligation, ListWorkspace as Workspace } from "./list";
 import { checksState, mergeQueued, prReference } from "./pr-status";
 import { recordedSettled } from "./finished";
+import { fullRefOf } from "./forge";
 
 /**
  * What moves a task (working-means-something-is-moving, docs/coordination.md "What moves a task"). A task's stored
@@ -92,7 +93,7 @@ export function jobEndedUnheard(items: readonly unknown[]): boolean {
 /** "owner/repo#12" for a GitHub or GitLab issue or PR link, else the link's host and path, short. */
 export function waitsForText(url: string): string {
   const m = /^https?:\/\/[^/]+\/([^/]+\/[^/]+)\/(?:-\/)?(?:pull|issues|merge_requests)\/(\d+)/i.exec(url);
-  if (m) return `${m[1]}#${m[2]}`;
+  if (m) return fullRefOf(m[1]!, m[2]!);
   const short = url.replace(/^https?:\/\//, "").replace(/\/$/, "");
   return short.length <= 48 ? short : `${short.slice(0, 47)}…`;
 }

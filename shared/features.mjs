@@ -127,7 +127,7 @@ export const FEATURES = [
     off: "Off: a task's line names only the agent recorded on it, as before.",
     tools: [],
     gates: [
-      { id: "task-movers:rows", kind: "data", where: "server/daemon.ts", what: "what moves each task, read with the agent list, and the lines that say it" },
+      { id: "task-movers:rows", kind: "data", where: "index.server.ts", what: "what moves each task, read with the agent list, and the lines that say it" },
     ],
   },
   {
