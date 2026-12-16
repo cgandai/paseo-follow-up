@@ -58,7 +58,7 @@ test("harnessEnv turns dictation and voice mode off for harness daemons unless t
   assert.equal(harnessEnv("/tmp/follow-x", { base, strip: ["PASEO_VOICE_MODE_ENABLED"] }).PASEO_VOICE_MODE_ENABLED, undefined);
 });
 test("harness-never-launches-a-session-bus: a harness process can't autolaunch D-Bus or reach the developer's bus", () => {
-  // 2026-12-16: with no DBUS_SESSION_BUS_ADDRESS, gh's keyring lookup in a render ran dbus-launch; every run left an
+  // Invariant 931. 2026-12-16: with no DBUS_SESSION_BUS_ADDRESS, gh's keyring lookup in a render ran dbus-launch; every run left an
   // orphaned dbus-daemon and gnome-keyring-daemon until the user's 128 inotify instances were gone (fs.watch EMFILE).
   for (const bus of [undefined, "autolaunch:", "unix:path=/run/user/1000/bus"]) {
     const base: Record<string, string> = { PATH: "/bin", ...(bus ? { DBUS_SESSION_BUS_ADDRESS: bus } : {}) };
