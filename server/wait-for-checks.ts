@@ -1,3 +1,5 @@
+import { routedVerdictText } from "../shared/coordination";
+import { routedWaitLine } from "../shared/agent-text.mjs";
 import { WATCH_DEFAULT_MS, parsePrRef } from "../shared/check-watch";
 import { forgeOf, repoOfKey, fullRefOf, prKeyOf } from "../shared/forge";
 import type { State, Workspace } from "../shared/model";
@@ -88,7 +90,8 @@ export async function waitForChecksAnswer(input: Input, deps: Deps): Promise<Ans
   const all = [...new Set(keys)];
   const routes = w.prRoutes ?? {};
   const routed = all.filter(key => routes[key]);
-  const unique = all.filter(key => !routes[key]);
+  // An agent that asked to be told is told: the caller keeps its own watch too (its message names the owner).
+  const unique = all;
   const handed: string[] = [];
   for (const key of routed) {
     const r = routes[key];
@@ -98,8 +101,7 @@ export async function waitForChecksAnswer(input: Input, deps: Deps): Promise<Ans
     if (watch) await deps.watches.answered(watch.id, false).catch(() => undefined);
     handed.push(`${key} (${r.title ?? "its coordinator"})`);
   }
-  const handedLine = handed.length ? `With their coordinators: ${handed.join(", ")}. Their check results go there; you get a roll-up at your turn end.` : null;
-  if (!unique.length && handedLine) return { text: handedLine, waiting: [], done: [], notFollowed };
+  const handedLine = handed.length ? routedWaitLine(handed) : null;
   if (!unique.length) {
     const advice = notFollowed.length ? ` ${unseenAdvice(await deps.hostVersion())}` : "";
     return { text: (refs.length ? `Follow-up doesn't follow ${notFollowed.join(", ")}.${reasons.length ? " " + reasons.join(" ") : ""}` : "This workspace has no open PRs Follow-up follows. Register yours with register_pr, then call again.") + advice, waiting: [], done: [], notFollowed };
@@ -118,7 +120,7 @@ export async function waitForChecksAnswer(input: Input, deps: Deps): Promise<Ans
   for (const watch of watches) {
     const { fire } = await deps.watches.check(watch).catch(() => ({ fire: null }));
     await deps.watches.answered(watch.id, !!fire);
-    if (fire) done.push({ pr: watch.prKey, result: fire.kind, text: fire.text });
+    if (fire) done.push({ pr: watch.prKey, result: fire.kind, text: routedVerdictText(fire.text, fire.kind, routes[watch.prKey], input.agentId) });
     else waiting.push(watch.prKey);
   }
   const lines = [

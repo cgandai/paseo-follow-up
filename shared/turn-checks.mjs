@@ -256,7 +256,8 @@ export function turnEndDecision(f) {
   const owner = { lines: lines.lines, due: ownerDue.lines, receipt: lines.lines.length || ownerDue.lines.length ? { lines: lines.receipt ?? f.ownerReceipt?.lines ?? {}, due: ownerDue.receipt ?? f.ownerReceipt?.due ?? {} } : null };
   const ownerAny = owner.lines.length > 0 || owner.due.length > 0;
   // pr-events-go-to-the-pr-owner: the main agent hears its coordinators' PRs once per change of what's green or failing.
-  const rollup = f.role === "main" && f.rollup?.line && f.rollup.key !== f.rollupSaid ? f.rollup.line : null;
+  const said = f.rollupSaid && typeof f.rollupSaid === "object" ? f.rollupSaid : {};
+  const rollup = f.role === "main" && f.rollup?.line && Object.entries(f.rollup.prs ?? {}).some(([k, v]) => said[k] !== v) ? f.rollup.line : null;
   return { sync, nudge, due: picked.lines, receipt: picked.lines.length ? picked.receipt : null, stillOpen, owner, rollup, any: sync || nudge || picked.lines.length > 0 || stillOpen.length > 0 || ownerAny || !!rollup };
 }
 

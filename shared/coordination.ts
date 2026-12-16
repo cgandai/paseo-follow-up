@@ -1,7 +1,7 @@
 import { fullRefOf } from "./forge";
 import { finishedTask } from "./finished";
 import type { Obligation, Workspace } from "./model";
-import { BAND_NOTES, handoffLine, ownerLine, rollupLine } from "./agent-text.mjs";
+import { BAND_NOTES, handoffLine, ownerLine, rollupLine, routedVerdictLine } from "./agent-text.mjs";
 
 /**
  * Coordination (docs/coordination.md): sizing advice for a main agent's open tasks, and quiet hand-offs. Pure; the
@@ -138,7 +138,10 @@ export function prRoutes(workspaces: readonly Workspace[]): Map<string, Record<s
   return out;
 }
 
-export type Rollup = { line: string; key: string };
+/** `prs`: each green or failing PR's state by PR key (running ones aren't news). The Stop hook says the line when one differs
+ * from what the agent last heard, by the roll-up or by its own watch (`hook-state/rollup-<agent>.json` `prs`). */
+export type RollupState = "green" | "failing";
+export type Rollup = { line: string; prs: Record<string, RollupState> };
 /**
  * The main agent's one roll-up line (pr-events-go-to-the-pr-owner): its coordinators' open PRs, green, failing (with
  * whom) and running, said at its turn end when the green or failing set changed. Null when none is green or failing.
@@ -146,17 +149,26 @@ export type Rollup = { line: string; key: string };
 export function rollupOf(coordinators: readonly Workspace[]): Rollup | null {
   const seen = new Set<string>();
   const green: string[] = [], failing: { ref: string; who: string }[] = [];
+  const prs: Record<string, RollupState> = {};
   let running = 0;
   for (const c of coordinators) for (const p of c.prs) {
     const s = p.snapshot;
     if (!openPr(p) || !s?.complete || seen.has(p.key.toLowerCase())) continue;
     seen.add(p.key.toLowerCase());
     const ref = fullRefOf(p.repo, p.number);
-    if (s.conflict || s.failedChecks.length) failing.push({ ref, who: c.mainAgentTitle ?? c.title });
+    if (s.conflict || s.failedChecks.length) { failing.push({ ref, who: c.mainAgentTitle ?? c.title }); prs[p.key] = "failing"; }
     else if (s.checksPending) running++;
-    else green.push(ref);
+    else { green.push(ref); prs[p.key] = "green"; }
   }
   if (!green.length && !failing.length) return null;
   const who = [...new Set(failing.map(f => f.who))].join(", ");
-  return { line: rollupLine(green, failing.length, who, running), key: JSON.stringify([green.sort(), failing.map(f => f.ref).sort()]) };
+  return { line: rollupLine(green, failing.length, who, running), prs };
+}
+
+/** What a watch verdict tells the roll-up: passed is green, a failure or a conflict failing; anything else nothing. */
+export const toldState = (kind: string): RollupState | null => kind === "passed" ? "green" : kind === "failed" || kind === "conflict" ? "failing" : null;
+/** A routed PR's watch message to an agent other than its owner names who has it (pr-events-go-to-the-pr-owner). */
+export function routedVerdictText(text: string, kind: string, route: PrRoute | undefined, agentId: string): string {
+  if (!route || route.agentId === agentId) return text;
+  return `${text} ${routedVerdictLine(route.title ?? "its coordinator", toldState(kind) === "failing")}`;
 }

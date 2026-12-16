@@ -42,8 +42,9 @@ export type TurnEndFacts = {
   /** When the turn started (ms); 0 when the hook never saw it. */
   startedAt?: number;
   /** pr-events-go-to-the-pr-owner: the main agent's roll-up (scopes.json) and the key it last heard. */
-  rollup?: { line: string; key: string } | null;
-  rollupSaid?: string | null;
+  rollup?: { line: string; prs: Record<string, string> } | null;
+  /** Each PR's state the agent last heard, by the roll-up or by its own watch. */
+  rollupSaid?: Record<string, string> | null;
 };
 export type OwnedLine = { workspaceId: string; id: string; updatedAt: string | null; line: string };
 export type OwnerLineReceipt = Record<string, { updatedAt: string | null; count: number; at: string }>;
