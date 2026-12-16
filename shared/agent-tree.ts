@@ -127,7 +127,10 @@ export function treeRows(agents: readonly TreeAgent[], rootId: string, open: Rea
   for (const a of agents) kids.set(a.parentAgentId, [...(kids.get(a.parentAgentId) ?? []), a]);
   const seen = new Set<string>([rootId]);
   const below = (id: string, guard = new Set<string>()): TreeAgent[] => (kids.get(id) ?? []).filter(k => !guard.has(k.agentId) && guard.add(k.agentId)).flatMap(k => [k, ...below(k.agentId, guard)]);
-  const rank = (a: TreeAgent) => STATE_ORDER.indexOf(stateOf(a));
+  // A sibling ranks by the most urgent state in its branch, so a coordinator holding a blocked child leads.
+  const own = (a: TreeAgent) => STATE_ORDER.indexOf(stateOf(a));
+  const ranks = new Map<string, number>();
+  const rank = (a: TreeAgent) => { let r = ranks.get(a.agentId); if (r === undefined) { r = Math.min(own(a), ...below(a.agentId, new Set([a.agentId])).map(own)); ranks.set(a.agentId, r); } return r; };
   const at = (a: TreeAgent) => a.lastActivityAt ? Date.parse(a.lastActivityAt) || 0 : 0;
   const out: TreeRow[] = [];
   const walk = (id: string, depth: number) => {

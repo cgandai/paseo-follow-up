@@ -294,6 +294,9 @@ export function PillPopover(props: PluginButtonContentProps & { deps: Deps; Canv
       {!(asking && headline.key === "question" && !asked.size) && <Text numberOfLines={touch ? 3 : 2} style={touch ? t.ask : { color: c.foreground, fontSize: 14, lineHeight: 20, fontWeight: "600" }}>{headline.line}</Text>}
     </View> : treeShown ? null : <Text style={t.meta}>{tr("app.pill.nothing")}</Text>}
 
+    {/* the-agents-pill-counts-the-whole-tree: the tree right under the ask, above its moves, so a blocked agent shows first. */}
+    {treeShown && <AgentTreeSection agentId={agentId} workspaceId={props.workspaceId} theme={props.theme} compact={touch} close={props.close} deps={deps.tree!} divided={!!headline} />}
+
     {askFirst && workspaceSection}
 
     {/* 2. Sign off, with "& next" beside it, then Later. Only for a flagged agent. */}
@@ -312,7 +315,6 @@ export function PillPopover(props: PluginButtonContentProps & { deps: Deps; Canv
     </View>}
 
     {!askFirst && workspaceSection}
-    {treeShown && <AgentTreeSection agentId={agentId} workspaceId={props.workspaceId} theme={props.theme} compact={touch} close={props.close} deps={deps.tree!} divided={!!headline} />}
     {main && !w && query.error && <Text style={t.meta}>{tr("app.pill.readFailed", { error: errorText(query.error) })}</Text>}
 
   </View></Canvas>;

@@ -19,7 +19,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRpc, type PluginClientContext, type PluginComposerPillPopoverProps } from "@getpaseo/plugin/client";
 import { ComposerPill, Icon } from "@getpaseo/plugin/client/ui";
 import { agentTreeRpc } from "../shared/contracts";
-import { age, agentsPillOfferShown, firstSentence, leadState, MAX_INDENT, PILL_MARK, pillLabel, pillSegments, pillTitle, stateOf, treeAgentOf, treeRows, withAsk, type TreeRow, type TreeState } from "../shared/agent-tree";
+import { age, agentsPillOfferShown, countStates, firstSentence, leadState, MAX_INDENT, PILL_MARK, pillLabel, pillSegments, pillTitle, stateOf, treeAgentOf, treeRows, withAsk, type TreeRow, type TreeState } from "../shared/agent-tree";
 import { treeCountsOf } from "../shared/inbox";
 import type { InboxStore } from "./inbox-store";
 import type { LiveStore } from "./live";
@@ -125,7 +125,7 @@ export function AgentTreeSection({ agentId, workspaceId, theme, compact, close, 
     finally { setArchiving(false); void queries.invalidateQueries({ queryKey: treeKey(agentId) }); }
   } : null;
   return <View testID="follow-up-agent-tree" style={{ gap: 6, ...(divided ? { paddingTop: 12, borderTopWidth: 1, borderTopColor: c.border } : {}) }}>
-    <Text accessibilityRole="header" style={compact ? t.section : [t.small, { fontWeight: "600" }]}>{tr("app.agentTree.heading", { count: agents.length })}</Text>
+    <Text accessibilityRole="header" style={compact ? t.section : [t.small, { fontWeight: "600" }]}>{tr("app.agentTree.heading", { counts: pillSegments(countStates(agents), tr).map(s => s.text).join(" · ") || tr("app.agentTree.count.all", { count: 0 }) })}</Text>
     {!tree.data && (tree.isLoading ? <View style={{ paddingVertical: 4 }}><Spinner color={c.foregroundMuted} size={12} /></View> : <Text style={t.meta}>{tr("app.agentTree.empty")}</Text>)}
     {tree.data && !agents.length && <Text style={t.meta}>{tr("app.agentTree.empty")}</Text>}
     <View>{rows.map(r => <TreeRowView key={r.key} r={r} theme={theme} compact={compact} now={now}
@@ -165,7 +165,7 @@ function TreeRowView({ r, theme, compact, now, onOpen, onUnfold }: { r: TreeRow;
         {!!a.elsewhere && <Text numberOfLines={1} style={[t.small, { flexShrink: 2 }]}>{a.elsewhere}</Text>}
         {(a.backgroundWork ?? 0) > 0 && <Text style={t.small}>{tr("app.agentTree.bgWork", { count: a.backgroundWork })}</Text>}
         <View style={{ flex: 1 }} />
-        <Text style={[t.small, r.state === "needs_input" ? { color: c.statusWarning } : null]}>{r.state === "needs_input" ? tr("app.agentTree.needsInputShort") : age(a.lastActivityAt, now)}</Text>
+        <Text style={[t.small, r.state === "needs_input" ? { color: c.statusWarning } : null]}>{age(a.lastActivityAt, now)}</Text>
       </View>
       <Text numberOfLines={1} style={[t.meta, asking ? { color: c.foreground } : null]}>{second}</Text>
     </View>

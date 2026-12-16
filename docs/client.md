@@ -1095,9 +1095,9 @@ permission prompt two levels down shows nowhere above the composer without it.
     mount is the pick; Follow-up's own pill steps aside in that chat (`Replaced`). Off by default; offered once: a line
     in Settings → Chats & display → In your chats (`AgentsPillSetup`) and a dismissible line in the tree, kept per
     developer (`agents_pill_offer`, invariant 500).
-- **The tree** (`AgentTreeSection`): "Agents · N", then each agent: Paseo's mark, its title (the name its parent gave
+- **The tree** (`AgentTreeSection`), right under the ask and above its moves: "Agents · 1 needs input · 4 working", then each agent: Paseo's mark, its title (the name its parent gave
   it, never an invented role), its workspace when it isn't this chat's, background work, its age, and one line on what
-  it is doing. Siblings sort by state then latest activity; a finished branch folds into its root, done leaves past
+  it is doing. Siblings sort by the most urgent state in their branch, then latest activity; a finished branch folds into its root, done leaves past
   three fold into "N more done" (`treeRows`); indent stops at four levels. Archive N finished archives through Paseo's
   client API. A row opens the agent's own chat (`openAgentChat`, `client/open-link.ts`), else Follow-up's reader.
 - **Lines** (`server/agent-tree-lines.ts`): sources 1-4 are `workOf`'s (work Follow-up sent, the stated milestone, the

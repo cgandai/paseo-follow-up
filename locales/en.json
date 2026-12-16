@@ -296,7 +296,7 @@
         "all_other": "{{count}} subagents"
       },
       "title": "Agents: {{counts}}",
-      "heading": "Agents · {{count}}",
+      "heading": "Agents · {{counts}}",
       "state": {
         "needsInput": "Needs input",
         "failed": "Stopped with an error",
@@ -304,9 +304,8 @@
         "waiting": "Waiting on background work",
         "done": "Done"
       },
-      "needsInputShort": "needs input",
       "asking": "Asking: {{text}}",
-      "askingPermission": "Asking: wants your OK to go on",
+      "askingPermission": "Waiting for your OK to run a tool",
       "bgWork": "· {{count}} background",
       "foldedDone_one": "Done · {{count}} agent under it",
       "foldedDone_other": "Done · {{count}} agents under it",

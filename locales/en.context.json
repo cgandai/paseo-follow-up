@@ -958,8 +958,8 @@
       "context": "Accessible name of the agents pill and the phone sheet's title. {{counts}} is the counts joined by commas (\"1 needs input, 4 working\")."
     },
     "app.agentTree.heading": {
-      "text": "Agents · {{count}}",
-      "context": "Heading over the tree in the agents pill's popover; {{count}} is how many agents are under this chat at any depth."
+      "text": "Agents · {{counts}}",
+      "context": "Heading over the tree in the agents pill's popover; {{counts}} is what the agents under this chat are doing, joined by \" · \" (\"1 needs input · 4 working\"), or how many there are once nothing is happening."
     },
     "app.agentTree.state.needsInput": {
       "text": "Needs input",
@@ -981,16 +981,12 @@
       "text": "Done",
       "context": "A tree row's state, read aloud and shown when it has no line of its own."
     },
-    "app.agentTree.needsInputShort": {
-      "text": "needs input",
-      "context": "At the end of a tree row whose agent waits on the developer, where other rows show their age."
-    },
     "app.agentTree.asking": {
       "text": "Asking: {{text}}",
       "context": "A tree row's line when the agent waits on a permission or a question; {{text}} is its words."
     },
     "app.agentTree.askingPermission": {
-      "text": "Asking: wants your OK to go on",
+      "text": "Waiting for your OK to run a tool",
       "context": "A tree row's line when the agent waits on a permission prompt whose words aren't known."
     },
     "app.agentTree.bgWork": {

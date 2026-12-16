@@ -97,6 +97,9 @@ test("live branches open, done branches fold, done leaves past three fold", () =
   const more = rows.find(r => r.kind === "more-done");
   assert.equal(more?.kind === "more-done" && more.count, 1);
   assert.ok(treeRows(tree, "root", new Set(["docs", "more:root"])).some(r => r.key === "d1"));
+  // A branch holding a blocked agent leads its idle-but-working siblings.
+  const blocked = treeRows([a("hook", "root", "running", { lastActivityAt: at(9) }), a("pay", "root", "running", { lastActivityAt: at(1) }), a("deep", "pay", "idle", { asking: true })], "root");
+  assert.deepEqual(blocked.map(r => r.key), ["pay", "deep", "hook"]);
   // A parent cycle never loops.
   assert.ok(treeRows([a("p", "q", "running"), a("q", "p", "running"), a("r", "root", "running")], "root").length === 1);
 });
