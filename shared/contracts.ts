@@ -671,7 +671,7 @@ export const linearQueueInputSchema = lazySchema(() => z.strictObject({
 export const linearQueueRpc = defineRpc({ name: "follow.linear-queue", input: linearQueueInputSchema, output: lazySchema(() => z.unknown()) });
 // `wait: false` (the queue screen's Sweep now): reply at once with `{ running: true }` and poll the view; agents wait.
 /** The Overseer row's day signal: today's message title, its dot until opened, its build state; `key` moves when it changes. */
-export const daySignalSchema = lazySchema(() => z.object({ line: z.string(), dot: z.boolean(), running: z.boolean(), key: z.string() }));
+export const daySignalSchema = lazySchema(() => z.object({ line: z.string(), dot: z.boolean(), running: z.boolean(), key: z.string(), day: z.string().optional() }));
 // The daily message (shared/daily-message.ts, server/daily-message.ts): today's message and the row's signal, opened
 // (host-scoped), Regenerate (answers at once: started, running or recent).
 export const dailyMessageRpc = defineRpc({ name: "follow.daily-message", input: lazySchema(() => z.strictObject({})), output: lazySchema(() => z.object({
