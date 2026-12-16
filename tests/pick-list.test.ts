@@ -6,7 +6,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { act, create, createElement as ce, theme, colors, type TestNode } from "./support/render";
-import { filterPicks, matches, pickKey, SEARCH_ABOVE, showsSearch, startAt } from "../shared/pick-list";
+import { filterPicks, inPickSearch, matches, pickKey, SEARCH_ABOVE, showsSearch, startAt } from "../shared/pick-list";
+import { newKey } from "../shared/new-view";
 
 const REPOS = ["example/app", "example/web", "example/api", "acme/web", "acme/docs", "acme/infra", "acme/mobile", "contoso/site",
   "contoso/tools", "fabrikam/billing", "fabrikam/search", "globex/portal", "globex/cli", "initech/reports", "initech/ledger", "umbrella/lab"];
@@ -37,7 +38,7 @@ test("startAt: a query starts on the first match, not the pinned row; no query s
   const rows = [{ pinned: true }, {}, { on: true }, {}];
   assert.equal(startAt(rows, ""), 2);
   assert.equal(startAt(rows, "x"), 1);
-  assert.equal(startAt([{ pinned: true, on: true }], "x"), 0);
+  assert.equal(startAt([{ pinned: true, on: true }], "x"), -1, "nothing matches: no highlight, so Enter never picks All repositories");
   assert.equal(startAt([], ""), -1);
 });
 
@@ -60,11 +61,12 @@ const { Choices } = await import("../client/action-row" as string) as { Choices:
 
 const textOf = (n: TestNode | string): string => typeof n === "string" ? n : n.children.map(textOf).join("");
 const field = (r: { root: TestNode }) => r.root.findAll(n => typeof n.type === "string" && n.props.accessibilityLabel === "Search the list" && typeof n.props.onChangeText === "function")[0];
-const press = async (r: { root: TestNode }, key: string) => {
+const press = async (r: { root: TestNode }, key: string, extra: object = {}) => {
   let prevented = false;
-  await act(async () => { (field(r)!.props.onKeyPress as (e: unknown) => void)({ nativeEvent: { key }, preventDefault: () => { prevented = true; }, stopPropagation: () => undefined }); });
+  await act(async () => { (field(r)!.props.onKeyPress as (e: unknown) => void)({ nativeEvent: { key, ...extra }, preventDefault: () => { prevented = true; }, stopPropagation: () => undefined }); });
   return prevented;
 };
+const field_ = field;
 const type = async (r: { root: TestNode }, q: string) => { await act(async () => { (field(r)!.props.onChangeText as (v: string) => void)(q); }); };
 
 async function openMenu(choices: string[], value: string | null = null) {
@@ -148,4 +150,44 @@ test("a-long-list-is-searchable: Dispatch's Choices search the same way past eig
   const short = create(null as never);
   await act(async () => { short.update(ce(Choices, { c: colors, compact: false, items: items.slice(0, 4), onPick: () => undefined })); });
   assert.equal(field(short), undefined, "four choices: no field");
+});
+
+test("a-long-list-is-searchable: Enter under \"Nothing matches\" picks nothing; the arrows still reach All repositories", async () => {
+  const m = await openMenu(REPOS, "acme/docs");
+  await type(m.r, "nothing-here");
+  await press(m.r, "Enter");
+  assert.deepEqual(m.picks, [], "the saved repository stays");
+  assert.equal(m.expanded(), true);
+  await press(m.r, "ArrowDown"); await press(m.r, "Enter");
+  assert.deepEqual(m.picks, [null], "All repositories, picked on purpose");
+});
+
+test("a-long-list-is-searchable: an IME's confirming Enter only commits the text", async () => {
+  const m = await openMenu(REPOS);
+  await type(m.r, "web");
+  await press(m.r, "Enter", { isComposing: true });
+  await press(m.r, "Enter", { keyCode: 229 });
+  assert.deepEqual(m.picks, []);
+  assert.equal(m.expanded(), true);
+});
+
+test("a-long-list-is-searchable: in Dispatch, Escape in a picker's field is the list's, not Dispatch's", async () => {
+  assert.ok(inPickSearch({ getAttribute: (n: string) => n === "data-pick-search" ? "1" : null }));
+  assert.ok(!inPickSearch({ getAttribute: () => null }));
+  const esc = (list: boolean) => newKey({ key: "Escape", metaKey: false, ctrlKey: false, altKey: false, shiftKey: false }, true, { editing: true, list });
+  assert.equal(esc(true), null, "the field clears its query, then closes the list");
+  assert.equal(esc(false), "close", "anywhere else Escape still closes Dispatch");
+  const r = create(null as never);
+  await act(async () => { r.update(ce(Choices, { c: colors, compact: false, items: REPOS.map((label, i) => ({ id: `p${i}`, label })), onPick: () => undefined })); });
+  assert.equal((field_(r)!.props as { dataSet?: { pickSearch?: string } }).dataSet?.pickSearch, "1", "the field carries the mark");
+});
+
+test("a-long-list-is-searchable: Dispatch's Choices keep the highlighted choice in view", async () => {
+  const scrolled: number[] = [];
+  let n = 0;
+  const r = create(null as never, { createNodeMock: () => { const i = n++; return { scrollIntoView: () => scrolled.push(i) }; } });
+  await act(async () => { r.update(ce(Choices, { c: colors, compact: false, items: REPOS.map((label, i) => ({ id: `p${i}`, label })), onPick: () => undefined })); });
+  scrolled.length = 0;
+  await press(r, "End");
+  assert.ok(scrolled.length > 0, "End scrolls the last choice into view");
 });

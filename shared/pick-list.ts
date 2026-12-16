@@ -25,11 +25,12 @@ export function filterPicks<T extends { label: string; pinned?: boolean }>(rows:
 
 /**
  * Where the highlight starts for the shown rows: with a query, the first match that isn't pinned (so typing then Enter
- * picks what was typed for); without one, the current row, or the top.
+ * picks what was typed for), or none when nothing matches, so Enter under "Nothing matches" never picks All
+ * repositories (the arrows still reach it); without a query, the current row, or the top.
  */
 export function startAt(rows: readonly { pinned?: boolean; on?: boolean }[], query: string): number {
   if (!rows.length) return -1;
-  if (query.trim()) { const i = rows.findIndex(r => !r.pinned); return i < 0 ? 0 : i; }
+  if (query.trim()) return rows.findIndex(r => !r.pinned);
   const on = rows.findIndex(r => r.on);
   return on < 0 ? 0 : on;
 }
@@ -48,3 +49,8 @@ export function pickKey(key: string, s: { active: number; query: string; count: 
   if (["ArrowDown", "ArrowUp", "Home", "End"].includes(key)) return { ...same, active: moveFocus(s.active, s.count, key) };
   return same;
 }
+
+/** The search field carries `data-pick-search` (web), so a surface's own key listener (Dispatch's) leaves its keys to it. */
+export const PICK_SEARCH_MARK = { dataSet: { pickSearch: "1" } } as const;
+export const inPickSearch = (t: { getAttribute?(name: string): string | null } | null | undefined): boolean =>
+  t?.getAttribute?.("data-pick-search") === "1";

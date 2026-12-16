@@ -26,6 +26,7 @@ import {
 import { followDispatch, isFollowed } from "./dispatch-toast";
 import { bottomInset, errorText, useNow } from "./kit";
 import { ActionRow, Choices, focusRing } from "./action-row";
+import { inPickSearch } from "../shared/pick-list";
 import { AfterDelay, Skeleton, Spinner, skeletonColor } from "./motion";
 import { pushToast } from "./toast-store";
 import { tint, withAlpha, type Colors, type Theme } from "./theme";
@@ -640,7 +641,8 @@ export function NewDialog({ request, theme, layout, navigation, onClose, openSet
     const doc = (globalThis as { document?: { addEventListener(t: string, f: (e: DomKey) => void, cap: boolean): void; removeEventListener(t: string, f: (e: DomKey) => void, cap: boolean): void } }).document;
     if (!doc) return;
     const onKey = (e: DomKey) => {
-      const k = newKey(e, isMac(), keyTarget(e.target as Parameters<typeof keyTarget>[0]));
+      const at = e.target as Parameters<typeof keyTarget>[0];
+      const k = newKey(e, isMac(), { ...keyTarget(at), list: inPickSearch(at) });
       if (!k) return;
       const s = live.current;
       if (k === "close") { e.preventDefault(); e.stopPropagation(); onClose(); return; }

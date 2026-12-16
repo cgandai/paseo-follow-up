@@ -9,12 +9,12 @@ import { Field } from "./field";
 import { Text } from "./text";
 import { useText } from "./i18n";
 import type { Colors } from "./theme";
-import { filterPicks, pickKey, showsSearch, startAt } from "../shared/pick-list";
+import { PICK_SEARCH_MARK, filterPicks, pickKey, showsSearch, startAt } from "../shared/pick-list";
 
 /** One row of a pick list: `pinned` always shows (All repositories), `on` is the current choice. */
 export type PickRow<K> = { key: K; label: string; on?: boolean; pinned?: boolean };
 
-type KeyPress = { nativeEvent: { key: string }; preventDefault?(): void; stopPropagation?(): void };
+type KeyPress = { nativeEvent: { key: string; isComposing?: boolean; keyCode?: number }; preventDefault?(): void; stopPropagation?(): void };
 type Focusable = { focus?(): void } | null;
 
 /**
@@ -47,6 +47,8 @@ export function PickSearch({ c, compact, value, onChange, onKey, count }: {
   const [focused, setFocused] = useState(false);
   useEffect(() => { if (Platform.OS === "web") setTimeout(() => field.current?.focus?.(), 0); }, []);
   const key = (e: KeyPress) => {
+    // An IME's confirming Enter (isComposing, or keyCode 229) only commits the candidate: the list never acts on it.
+    if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
     const k = e.nativeEvent.key;
     if (!["ArrowDown", "ArrowUp", "Enter", "Escape", "Tab"].includes(k) && !(k === "Home" || k === "End")) return;
     // Home and End move the caret while there is a query; on an empty field they jump the list.
@@ -56,7 +58,7 @@ export function PickSearch({ c, compact, value, onChange, onKey, count }: {
   return <View style={{ gap: 4, paddingHorizontal: 4, paddingTop: 4, paddingBottom: 6 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: compact ? 44 : 32, paddingHorizontal: 8, borderRadius: 6, borderWidth: 1, borderColor: focused ? c.accent : c.border, backgroundColor: c.surface0 }}>
       <Icon name="Search" size={13} color={c.foregroundMuted} />
-      <Field ref={field as never} value={value} onChangeText={onChange} onKeyPress={key as never} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} accessibilityLabel={tr("common.pick.searchLabel")} placeholder={tr("common.pick.search")} placeholderTextColor={c.foregroundMuted}
+      <Field {...(PICK_SEARCH_MARK as object)} ref={field as never} value={value} onChangeText={onChange} onKeyPress={key as never} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} accessibilityLabel={tr("common.pick.searchLabel")} placeholder={tr("common.pick.search")} placeholderTextColor={c.foregroundMuted}
         autoCapitalize="none" autoCorrect={false} blurOnSubmit={false} returnKeyType="done"
         // A phone's Done key (no key events there) picks the highlighted row; on the web Enter came through onKeyPress.
         onSubmitEditing={() => { if (Platform.OS !== "web") onKey("Enter"); }}
