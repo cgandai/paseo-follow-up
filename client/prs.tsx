@@ -68,6 +68,7 @@ import {
   compactRef, rowSubLine, threadsShort, wideLayout, slackBefore, reviewerName, linkedRow,
 } from "../shared/pr-inbox";
 import { STABLE_GUTTER } from "./scroll-gutter";
+import { PrsFleetRouter, prsPageKey, usePrsFleet, type PrsCopy, type PrsFleet } from "./prs-fleet";
 
 /**
  * The Pull requests page (screen `prs`, docs/prs.md#the-pull-requests-page). Every open PR the developer is on, in
@@ -80,7 +81,14 @@ export type PrsParams = { item?: string; view?: string; repo?: string;
   from?: string; n?: string; via?: string };
 export type PrsDeps = {
   openPr?: (key: string) => void; openSettings?: () => void; onView?: (view: "list" | "stats") => void;
-  openWorkspace?: (workspaceId: string) => void;
+  /** Opens a workspace's view; `hostId`: the host it is on, when another host's copy tracks it (several hosts). */
+  openWorkspace?: (workspaceId: string, hostId?: string | null) => void;
+  /**
+   * Every host's copy and the Assistant's host (one-pull-requests-page-over-every-host): with two or more the page
+   * merges every host's read and sends each PR's actions to its owner. Absent or one: this copy only, as before.
+   */
+  copies?: readonly PrsCopy[];
+  lead?: string | null;
   /** The owning workspace's waiting Needs-you item (Home's word and line), opening it on Home: the pane's line beside Open workspace. */
   waitingFor?: (workspaceId: string, prKey?: string) => Waiting | null;
   /** Whether a workspace tracking this PR waits on the developer (Home's Needs you), before the PR is read (invariant 874). */
@@ -89,6 +97,7 @@ export type PrsDeps = {
 
 export type Waiting = { word: string | null; line: string; open: () => void };
 
+const NO_COPIES: readonly PrsCopy[] = [];
 const WIDE_LIST = 900;
 const WIDE_PANE = 720;
 const COLUMN_W = 200;
@@ -113,26 +122,39 @@ export function toOutcome(key: string, o: PrInboxView["outcomes"][string]): Outc
   return { action, phase: "failed", reason: o.result || (o.state === "uncertain" ? `${changeNoun([parsePrKey(key)?.repo ?? ""]).site} didn't confirm it` : undefined), ...(o.state === "uncertain" ? { unconfirmed: true } : {}) };
 }
 
-/** The page's read, shared with the sidebar row's badge (one key). */
-function useInboxRead(on: boolean) {
-  const read = useRpc(prInboxRpc);
+/** The page's read, shared with the sidebar row's badge (one key). Merged over every host with several (`fleet`). */
+function useInboxRead(on: boolean, fleet: PrsFleet | null = null) {
+  const own = useRpc(prInboxRpc);
+  const read = fleet ? fleet.read : own;
   // The worker never waits on GitHub: while its search runs (`reading`) the page reads again shortly.
-  return useQuery({ queryKey: PRS_KEY, queryFn: () => read({}), enabled: on, refetchInterval: q => prsRefetchMs(q.state.data), refetchIntervalInBackground: false, staleTime: 30_000, placeholderData: prev => prev });
+  return useQuery({ queryKey: prsPageKey(PRS_KEY, fleet), queryFn: () => read({}), enabled: on, refetchInterval: q => prsRefetchMs(q.state.data), refetchIntervalInBackground: false, staleTime: 30_000, placeholderData: prev => prev });
 }
 
-export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme; compact: boolean; params: PrsParams; deps: PrsDeps;
-  /** The Stats view's body (StatsPage, embedded, given the page's one repository), drawn under the page header when `params.view` is "stats". */ stats?: (link: StatsRepoLink) => ReactNode }) {
+type PrsPageProps = { theme: Theme; compact: boolean; params: PrsParams; deps: PrsDeps;
+  /** The Stats view's body (StatsPage, embedded, given the page's one repository), drawn under the page header when `params.view` is "stats". */ stats?: (link: StatsRepoLink) => ReactNode };
+/** The page, merged over every host with two or more (one-pull-requests-page-over-every-host); its pane reads route by PR. */
+export function PrsPage(props: PrsPageProps) {
+  const fleet = usePrsFleet(props.deps.copies ?? NO_COPIES, props.deps.lead ?? null);
+  return <PrsFleetRouter fleet={fleet}><PrsPageBody {...props} fleet={fleet} /></PrsFleetRouter>;
+}
+function PrsPageBody({ theme, compact, params, deps, stats, fleet }: PrsPageProps & { fleet: PrsFleet | null }) {
   const c = theme.colors;
   const on = useFeatureOn("prs");
   const view: "list" | "stats" = params.view === "stats" ? "stats" : "list";
   // Both views read the list: Stats keeps its sections column, so the header holds its place (invariant 428).
-  const query = useInboxRead(on);
+  const query = useInboxRead(on, fleet);
+  const pageKey = prsPageKey(PRS_KEY, fleet);
   const cache = useQueryClient();
   const toast = useToast();
-  const readFresh = useRpc(prInboxRpc);
-  const batch = useRpc(prBatchRpc);
-  const seenRpc = useRpc(prSeenRpc);
-  const saveSections = useRpc(setPrSectionsRpc);
+  const ownRead = useRpc(prInboxRpc);
+  const ownBatch = useRpc(prBatchRpc);
+  const ownSeen = useRpc(prSeenRpc);
+  const ownSections = useRpc(setPrSectionsRpc);
+  const readFresh = fleet ? fleet.read : ownRead;
+  const batch = (fleet ? fleet.batch : ownBatch) as typeof ownBatch;
+  const seenRpc = fleet ? fleet.seen : ownSeen;
+  const saveSections = (fleet ? fleet.saveSections : ownSections) as typeof ownSections;
+  const openWorkspace = deps.openWorkspace ? (id: string) => deps.openWorkspace!(id, fleet?.hostOfWorkspace(id) ?? null) : undefined;
   const openLink = useOpenLink();
   const now = useNow(30_000);
   useEffect(() => markPrsShown(), []);
@@ -196,7 +218,7 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   const steady = useSteadySections(drawnSections(inbox, focus, search.trim()), `${focus}|${search.trim()}|${repo}`);
   const tr = useText();
   const moves = useMoveGuard(placedRows(steady.sections, shownAll), () => toast.show(tr("prs.steady.movedHint"), { variant: "warning" }));
-  const setView = (next: PrInboxView) => cache.setQueryData(PRS_KEY, next);
+  const setView = (next: PrInboxView) => cache.setQueryData(pageKey, next);
   const refresh = () => { setRefreshing(true); readFresh({ fresh: true }).then(setView, e => toast.error(errorText(e))).finally(() => setRefreshing(false)); };
   /** Runs one action on some PRs through follow.pr-batch: the rows read "Approving…" at once, then the server's outcome. */
   /** The logins Pick reviewers… last asked per PR, so Retry asks the same people (never the saved list in their place). */
@@ -240,14 +262,14 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
         } });
         // The reply's "running" goes into the page's read at once: a read started before the batch, or a local edit
         // of the read (markSeen, sections), would otherwise lack it and settle the batch as unconfirmed.
-        await cache.cancelQueries({ queryKey: PRS_KEY });
-        cache.setQueryData<PrInboxView>(PRS_KEY, old => old && { ...old, outcomes: { ...old.outcomes, ...queuedOutcomes(r.batch!, action, r.results) } });
-        await cache.invalidateQueries({ queryKey: PRS_KEY });
+        await cache.cancelQueries({ queryKey: pageKey });
+        cache.setQueryData<PrInboxView>(pageKey, old => old && { ...old, outcomes: { ...old.outcomes, ...queuedOutcomes(r.batch!, action, r.results) } });
+        await cache.invalidateQueries({ queryKey: pageKey });
         return;
       }
       undo?.settle(r.results);
       // The server's outcome (follow.pr-inbox `outcomes`) takes over from the local "running" once it's read.
-      await cache.invalidateQueries({ queryKey: PRS_KEY });
+      await cache.invalidateQueries({ queryKey: pageKey });
       clear();
     }, e => {
       undo?.settle([]);
@@ -271,8 +293,8 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
     try { next = applySectionOp(v.sections, op); } catch (e) { toast.error(errorText(e)); return; }
     setView({ ...v, sections: next });
     // A new or changed filter is searched on the next read, so read now: its section shows its count in seconds.
-    saveSections(next).then(saved => { const now = cache.getQueryData<PrInboxView>(PRS_KEY); if (now) setView({ ...now, sections: saved }); if (filtersChanged(v.sections, saved)) void cache.invalidateQueries({ queryKey: PRS_KEY }); },
-      e => { toast.error(errorText(e)); void cache.invalidateQueries({ queryKey: PRS_KEY }); });
+    saveSections(next).then(saved => { const now = cache.getQueryData<PrInboxView>(pageKey); if (now) setView({ ...now, sections: saved }); if (filtersChanged(v.sections, saved)) void cache.invalidateQueries({ queryKey: pageKey }); },
+      e => { toast.error(errorText(e)); void cache.invalidateQueries({ queryKey: pageKey }); });
   };
   const savePref = (id: string, patch: SectionPref) => editSections({ op: "pref", id, patch });
   /** The gear open now: its section, where it opens (null: the phone's sheet) and where focus goes back. */
@@ -309,7 +331,7 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
     addSection: canAddSection(inbox, v?.sections) ? () => setForm({ field: "name" }) : null,
     editFilter: id => setForm({ id, field: "filter" }),
     shownAll, showAll: (id, on) => setShownAll(prev => { const next = new Set(prev); if (on) next.add(id); else next.delete(id); return next; }),
-    openLink, openWorkspace: deps.openWorkspace, waitingFor: deps.waitingFor, waitingForPr: deps.waitingForPr, cursor, extendTo,
+    openLink, openWorkspace, waitingFor: deps.waitingFor, waitingForPr: deps.waitingForPr, cursor, extendTo,
     retry: (row, action) => action === "add_reviewers" ? act("add_reviewers", [row.key], retryReviewers(action, pickedLogins.current[row.key])) : runPrimary(ctx, row, action),
     dispatchOn, menuKey: menu?.key ?? null,
     reviewing, openReview: (key, event) => { setReviewing(event ? { key, event } : null); if (event && open !== key) openRow(key); },
@@ -326,12 +348,12 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   };
   /** The open menu's items and what each runs: the page's own paths (follow.pr-batch, the pane, Dispatch's form). */
   const menuRow = menu ? inbox.rows.get(menu.key) ?? null : null;
-  const menuItems = menuRow ? prRowMenu({ row: menuRow, workspace: !!menuRow.pr.workspace && !!deps.openWorkspace, dispatch: dispatchOn, noHover: compact }) : [];
+  const menuItems = menuRow ? prRowMenu({ row: menuRow, workspace: !!menuRow.pr.workspace && !!openWorkspace, dispatch: dispatchOn, noHover: compact }) : [];
   const pickItem = (item: RowMenuItem) => {
     const row = menuRow; if (!row) return;
     void runPrAction(item, {
       url: row.pr.url, title: row.pr.title, openLink,
-      openWorkspace: row.pr.workspace && deps.openWorkspace ? () => deps.openWorkspace!(row.pr.workspace!) : undefined,
+      openWorkspace: row.pr.workspace && openWorkspace ? () => openWorkspace(row.pr.workspace!) : undefined,
       act: action => act(action, [row.key]),
       pickReviewers: () => { setPicking(row.key); openRow(row.key); },
     });
