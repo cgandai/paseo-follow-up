@@ -1,4 +1,4 @@
-// Invariant NNN, live-inside-lifts-the-mute (client/live-inside.ts). 2026-12-16, the render checker: with Compass off,
+// Invariant 920, live-inside-lifts-the-mute (client/live-inside.ts). 2026-12-16, the render checker: with Compass off,
 // its settings are muted (opacity 0.5, still editable, as designed), and a recording in "How to read your sources" was
 // muted with them: its red stop button, bar and Done looked disabled while they were live. A control that is live
 // (the dictation bar, a focused field) raises "live inside", and the muted area shows at full strength until it ends.

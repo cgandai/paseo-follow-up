@@ -1,4 +1,4 @@
-// live-inside-lifts-the-mute (invariant NNN): an area drawn muted (an Off feature's settings, still editable) shows at
+// live-inside-lifts-the-mute (invariant 920): an area drawn muted (an Off feature's settings, still editable) shows at
 // full strength while anything inside it is live, so a live control never looks disabled. A control raises it with
 // useLiveInside(live) (the dictation bar does while it shows); a focused field counts too (the area hears focus).
 // Kept apart from features.tsx so any control can raise it without importing the settings.
