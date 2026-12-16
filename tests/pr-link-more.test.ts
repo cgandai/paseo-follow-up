@@ -40,8 +40,8 @@ test("a PR's workspace that waits on the developer names its Needs-you item; oth
 
 test("the Pull requests pane draws the waiting line beside Open workspace, opening the item on Home", () => {
   const s = src("client/prs.tsx");
-  assert.match(s, /waitingFor\?: \(workspaceId: string\) =>/);
-  assert.match(s, /function ActionsRow[\s\S]{0,3000}ctx\.waitingFor\?\.\(p\.workspace\)[\s\S]{0,4000}<WaitingLine/);
+  assert.match(s, /waitingFor\?: \(workspaceId: string, prKey\?: string\) =>/);
+  assert.match(s, /function ActionsRow[\s\S]{0,3000}ctx\.waitingFor\?\.\(p\.workspace, row\.key\)[\s\S]{0,4000}<WaitingLine/);
   const i = src("index.client.tsx");
-  assert.match(i, /waitingFor\(home, id\)[\s\S]{0,200}openItem\(/);
+  assert.match(i, /waitingFor\(home, id, prKey\)[\s\S]{0,200}openItem\(/);
 });

@@ -7,6 +7,8 @@ let kit;
 
 export default {
   names: ["overseer-setup"],
+  // Opens Paseo's sidebar view (Settings > Sidebar > Default view), which Paseo 0.15 doesn't draw.
+  paseo: 16,
   review: true,
   traits: ["fixture-owners", "seed-audit-billing-email"],
   init: k => { kit = k; },
@@ -21,6 +23,13 @@ export default {
  * on screen once the conversation scrolls to its newest card. The fixture plays the turn; every name is invented.
  */
 const INVITE_TITLE = "Connect Slack, Linear or your calendar to your day";
+
+/**
+ * The panel footer's Connect button (client/daily-message.tsx), drawn only while no invite row shows. Renamed from
+ * "Connect Slack, Linear or your calendar" on 2026-12-14 (70aae7f0f); the scene kept the old name, so the removed shot
+ * waited 30 s for a button that no longer exists and the invite shot's "not beside the invite" check passed vacuously.
+ */
+const PANEL_CONNECT = "Connect a source";
 
 /** shared/source-setup.ts INVITE_KEY (this script imports no TypeScript). */
 const INVITE_KEY = "sources-invite";
@@ -95,7 +104,7 @@ async function overseerSetupShots({ shoot, call, home }) {
         // Said once: while the invite shows, the panel has no card and no Connect button of its own.
         if (device === "desktop") {
           await visible(page.getByTestId("follow-up-overseer-panel").getByRole("button", { name: "Regenerate", exact: true })).waitFor({ timeout: 60_000 });
-          if (await page.getByTestId("follow-up-overseer-panel").getByRole("button", { name: "Connect Slack, Linear or your calendar", exact: true }).filter({ visible: true }).count()) throw new Error("invite: the panel's Connect button shows beside the invite");
+          if (await page.getByTestId("follow-up-overseer-panel").getByRole("button", { name: PANEL_CONNECT, exact: true }).filter({ visible: true }).count()) throw new Error("invite: the panel's Connect button shows beside the invite");
           if (await page.getByText(/to see asks and changes here/).filter({ visible: true }).count()) throw new Error("invite: the panel still shows the zero-sources card");
           if (await page.getByRole("button", { name: "Set up", exact: true }).filter({ visible: true }).count() !== 1) throw new Error("invite: Set up is said more than once");
         }
@@ -136,7 +145,7 @@ async function overseerSetupShots({ shoot, call, home }) {
     await visible(page.getByRole("button", { name: `Remove ${INVITE_TITLE}`, exact: true })).click();
     await until("the invite leaves Home", async () => !(await page.getByText(INVITE_TITLE, { exact: true }).filter({ visible: true }).count()), { tries: 40, every: 250 });
     // With no invite row, the panel's footer offers the Connect button instead.
-    await visible(page.getByTestId("follow-up-overseer-panel").getByRole("button", { name: "Connect Slack, Linear or your calendar", exact: true })).waitFor({ timeout: 30_000 });
+    await visible(page.getByTestId("follow-up-overseer-panel").getByRole("button", { name: PANEL_CONNECT, exact: true })).waitFor({ timeout: 30_000 });
   });
   await call("follow.dismiss", { alert: `follow-up/${INVITE_KEY}`, undo: true }).catch(() => null);
   await call("follow.source-setup-start", {});

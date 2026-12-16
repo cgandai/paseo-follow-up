@@ -83,6 +83,8 @@ const EXEMPT: Record<string, string> = {
   // The peek's sheet is phones only: crossing 768 px leaves the phone layout, where it has no place.
   "turn-view.tsx:sheet": "the phone-only peek sheet",
   "pr-link.tsx:sheet": "a PR link's long-press preview sheet: a peek, read-only, nothing typed in it",
+  // A filter inside an open menu: the menu itself closes on a rebuild, so its search text has nothing to come back to.
+  "pick-list.tsx:query": "a pick list's search, which lives and dies with its open menu",
 };
 
 test("open-work-survives-a-view-rebuild: no open sheet or draft is held in useState", async () => {
