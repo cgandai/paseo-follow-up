@@ -1,1 +1,1 @@
-- The repository menu on the Pull requests page has a search field once it lists more than eight repositories: type part of an owner or repository name, then pick with the arrows and Enter. Dispatch's project and model lists search the same way.
+- Past eight repositories, the Pull requests page's repository menu has a search field: type part of a name, then pick with the arrows and Enter. Dispatch's project and model lists search the same way.
