@@ -1,7 +1,7 @@
 [
   {
     "shot": "prs-steady-hold-1440-light",
-    "landedMs": 1365,
+    "landedMs": 1303,
     "under": [
       "example/app#2205",
       "example/app#2205",
@@ -12,38 +12,6 @@
     "covers": [],
     "navReady": 4,
     "cardReady": 4,
-    "orderBefore": [
-      "review|example/app#2210",
-      "review|example/web#318",
-      "review|example/app#2215",
-      "returned|example/app#2201",
-      "ready|example/app#2220",
-      "ready|example/app#2221",
-      "ready|example/app#2222",
-      "ready|example/app#2205",
-      "noreviewers|example/web#330",
-      "waiting|example/web#334",
-      "waiting|example/app#2207",
-      "author|example/app#2217",
-      "author|example/app#2198",
-      "drafts|example/app#2212"
-    ],
-    "orderAfter": [
-      "review|example/app#2210",
-      "review|example/web#318",
-      "review|example/app#2215",
-      "returned|example/app#2201",
-      "ready|example/app#2220",
-      "ready|example/app#2221",
-      "ready|example/app#2222",
-      "ready|example/app#2205",
-      "noreviewers|example/web#330",
-      "waiting|example/web#334",
-      "waiting|example/app#2207",
-      "author|example/app#2217",
-      "author|example/app#2198",
-      "drafts|example/app#2212"
-    ],
     "ok": true
   },
   {
@@ -62,64 +30,14 @@
   },
   {
     "shot": "prs-steady-leave-1440-light",
-    "order": [
-      "review|example/app#2215",
-      "review|example/app#2210",
-      "review|example/web#318",
-      "returned|example/app#2201",
-      "ready|example/app#2207",
-      "ready|example/app#2220",
-      "ready|example/app#2221",
-      "ready|example/app#2222",
-      "ready|example/app#2205",
-      "noreviewers|example/web#330",
-      "waiting|example/web#334",
-      "author|example/app#2217",
-      "author|example/app#2198",
-      "drafts|example/app#2212"
-    ],
     "pill": null,
     "top": "ready|example/app#2207",
-    "held": [
-      "review|example/app#2210",
-      "review|example/web#318",
-      "review|example/app#2215",
-      "returned|example/app#2201",
-      "ready|example/app#2220",
-      "ready|example/app#2221",
-      "ready|example/app#2222",
-      "ready|example/app#2205",
-      "noreviewers|example/web#330",
-      "waiting|example/web#334",
-      "waiting|example/app#2207",
-      "author|example/app#2217",
-      "author|example/app#2198",
-      "drafts|example/app#2212"
-    ],
-    "box": [
-      674,
-      625,
-      1103,
-      65
-    ],
     "ok": true
   },
   {
     "shot": "prs-steady-refused-1440-light",
     "hint": true,
     "batchesAfterFastPress": 0,
-    "hintBox": [
-      1001,
-      1049,
-      475,
-      55
-    ],
-    "mergeBox": [
-      1622,
-      635,
-      104,
-      45
-    ],
     "covers": [],
     "ok": true
   },
@@ -127,13 +45,7 @@
     "shot": "prs-steady-late-1440-light",
     "hint": false,
     "batches": 1,
-    "frame": "{\"type\":\"session\",\"message\":{\"type\":\"plugin.rpc.invoke.request\",\"requestId\":\"144910dc-8276-4b05-8cc5-fe60505c9033\",\"pluginId\":\"follow-up\",\"method\":\"follow.pr-batch\",\"input\":{\"action\":\"merge\",\"keys\":[\"example/app#2207\"]}}}",
-    "rowBox": [
-      674,
-      625,
-      1103,
-      65
-    ],
+    "frame": "follow.pr-batch \"action\":\"merge\",\"keys\":[\"example/app#2207\"],\"ack\":true}",
     "ok": true
   },
   {
@@ -142,12 +54,6 @@
     "pill": null,
     "top": "ready|example/app#2207",
     "changed": true,
-    "box": [
-      674,
-      625,
-      1103,
-      65
-    ],
     "ok": true
   },
   {
@@ -155,18 +61,6 @@
     "moved": true,
     "hint": true,
     "batchesAfterFastTap": 0,
-    "hintBox": [
-      86,
-      1566,
-      652,
-      88
-    ],
-    "mergeBox": [
-      606,
-      1258,
-      150,
-      104
-    ],
     "covers": [],
     "ok": true
   },
@@ -174,13 +68,7 @@
     "shot": "prs-steady-late-390-light",
     "hint": false,
     "batches": 1,
-    "frame": "{\"type\":\"session\",\"message\":{\"type\":\"plugin.rpc.invoke.request\",\"requestId\":\"6011444a-3f65-4a39-b946-ea0bb9bab616\",\"pluginId\":\"follow-up\",\"method\":\"follow.pr-batch\",\"input\":{\"action\":\"merge\",\"keys\":[\"example/app#2207\"]}}}",
-    "rowBox": [
-      0,
-      1246,
-      788,
-      160
-    ],
+    "frame": "follow.pr-batch \"action\":\"merge\",\"keys\":[\"example/app#2207\"],\"ack\":true}",
     "ok": true
   },
   {
@@ -188,12 +76,6 @@
     "line": "Merge not confirmed: Graphite didn't answer in time. The merge may still go through: check the PR before trying again.",
     "check": 1,
     "retry": 0,
-    "box": [
-      674,
-      581,
-      1103,
-      126
-    ],
     "whole": {
       "cut": false,
       "advice": true
@@ -205,12 +87,6 @@
     "line": "Merge not confirmed: Graphite didn't answer in time. The merge may still go through: check the PR before trying again.",
     "check": 1,
     "retry": 0,
-    "box": [
-      0,
-      752,
-      788,
-      310
-    ],
     "whole": {
       "cut": false,
       "advice": true
@@ -219,7 +95,7 @@
   },
   {
     "shot": "prs-steady-hold-1440-dark",
-    "landedMs": 1394,
+    "landedMs": 96,
     "under": [
       "example/app#2205",
       "example/app#2205",
@@ -230,38 +106,6 @@
     "covers": [],
     "navReady": 4,
     "cardReady": 4,
-    "orderBefore": [
-      "review|example/app#2210",
-      "review|example/web#318",
-      "review|example/app#2215",
-      "returned|example/app#2201",
-      "ready|example/app#2220",
-      "ready|example/app#2221",
-      "ready|example/app#2222",
-      "ready|example/app#2205",
-      "noreviewers|example/web#330",
-      "waiting|example/web#334",
-      "waiting|example/app#2207",
-      "author|example/app#2217",
-      "author|example/app#2198",
-      "drafts|example/app#2212"
-    ],
-    "orderAfter": [
-      "review|example/app#2210",
-      "review|example/web#318",
-      "review|example/app#2215",
-      "returned|example/app#2201",
-      "ready|example/app#2220",
-      "ready|example/app#2221",
-      "ready|example/app#2222",
-      "ready|example/app#2205",
-      "noreviewers|example/web#330",
-      "waiting|example/web#334",
-      "waiting|example/app#2207",
-      "author|example/app#2217",
-      "author|example/app#2198",
-      "drafts|example/app#2212"
-    ],
     "ok": true
   },
   {
@@ -280,64 +124,14 @@
   },
   {
     "shot": "prs-steady-leave-1440-dark",
-    "order": [
-      "review|example/app#2215",
-      "review|example/app#2210",
-      "review|example/web#318",
-      "returned|example/app#2201",
-      "ready|example/app#2207",
-      "ready|example/app#2220",
-      "ready|example/app#2221",
-      "ready|example/app#2222",
-      "ready|example/app#2205",
-      "noreviewers|example/web#330",
-      "waiting|example/web#334",
-      "author|example/app#2217",
-      "author|example/app#2198",
-      "drafts|example/app#2212"
-    ],
     "pill": null,
     "top": "ready|example/app#2207",
-    "held": [
-      "review|example/app#2210",
-      "review|example/web#318",
-      "review|example/app#2215",
-      "returned|example/app#2201",
-      "ready|example/app#2220",
-      "ready|example/app#2221",
-      "ready|example/app#2222",
-      "ready|example/app#2205",
-      "noreviewers|example/web#330",
-      "waiting|example/web#334",
-      "waiting|example/app#2207",
-      "author|example/app#2217",
-      "author|example/app#2198",
-      "drafts|example/app#2212"
-    ],
-    "box": [
-      674,
-      625,
-      1103,
-      65
-    ],
     "ok": true
   },
   {
     "shot": "prs-steady-refused-1440-dark",
     "hint": true,
     "batchesAfterFastPress": 0,
-    "hintBox": [
-      1001,
-      1049,
-      475,
-      55
-    ],
-    "mergeBox": [
-      1622,
-      635,
-      104,
-      45
-    ],
     "covers": [],
     "ok": true
   },
@@ -345,13 +139,7 @@
     "shot": "prs-steady-late-1440-dark",
     "hint": false,
     "batches": 1,
-    "frame": "{\"type\":\"session\",\"message\":{\"type\":\"plugin.rpc.invoke.request\",\"requestId\":\"bb75f078-6fd8-46f3-bc82-2f3af6abaa38\",\"pluginId\":\"follow-up\",\"method\":\"follow.pr-batch\",\"input\":{\"action\":\"merge\",\"keys\":[\"example/app#2207\"]}}}",
-    "rowBox": [
-      674,
-      625,
-      1103,
-      65
-    ],
+    "frame": "follow.pr-batch \"action\":\"merge\",\"keys\":[\"example/app#2207\"],\"ack\":true}",
     "ok": true
   },
   {
@@ -360,12 +148,6 @@
     "pill": null,
     "top": "ready|example/app#2207",
     "changed": true,
-    "box": [
-      674,
-      625,
-      1103,
-      65
-    ],
     "ok": true
   },
   {
@@ -373,18 +155,6 @@
     "moved": true,
     "hint": true,
     "batchesAfterFastTap": 0,
-    "hintBox": [
-      86,
-      1566,
-      652,
-      88
-    ],
-    "mergeBox": [
-      606,
-      1258,
-      150,
-      104
-    ],
     "covers": [],
     "ok": true
   },
@@ -392,13 +162,7 @@
     "shot": "prs-steady-late-390-dark",
     "hint": false,
     "batches": 1,
-    "frame": "{\"type\":\"session\",\"message\":{\"type\":\"plugin.rpc.invoke.request\",\"requestId\":\"a0defbd6-91af-4498-b909-5a95cf7e452e\",\"pluginId\":\"follow-up\",\"method\":\"follow.pr-batch\",\"input\":{\"action\":\"merge\",\"keys\":[\"example/app#2207\"]}}}",
-    "rowBox": [
-      0,
-      1246,
-      788,
-      160
-    ],
+    "frame": "follow.pr-batch \"action\":\"merge\",\"keys\":[\"example/app#2207\"],\"ack\":true}",
     "ok": true
   },
   {
@@ -406,12 +170,6 @@
     "line": "Merge not confirmed: Graphite didn't answer in time. The merge may still go through: check the PR before trying again.",
     "check": 1,
     "retry": 0,
-    "box": [
-      674,
-      581,
-      1103,
-      126
-    ],
     "whole": {
       "cut": false,
       "advice": true
@@ -423,12 +181,6 @@
     "line": "Merge not confirmed: Graphite didn't answer in time. The merge may still go through: check the PR before trying again.",
     "check": 1,
     "retry": 0,
-    "box": [
-      0,
-      752,
-      788,
-      310
-    ],
     "whole": {
       "cut": false,
       "advice": true
