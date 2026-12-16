@@ -23,6 +23,7 @@ import { reviewersAskStands } from "../shared/attention";
 import { followUpObligations } from "../shared/follow-up";
 import { suggestedReviewers } from "../shared/reviewers";
 import { classify, compactionOnly, finishedReply, turnPrompt, type Sources } from "./inbox-classifier";
+import { changingTurn } from "./turn-end";
 import { isCompactCommand } from "../shared/status";
 import { STALE_BRIEF } from "../shared/errors";
 import type { Question } from "../shared/questions";
@@ -487,7 +488,7 @@ export class Inbox {
   }
 
   /** A decider that creates a brief, flagged when the event's reason is newly on the entry. */
-  private async creator(agentId: string, turnId: string | null, suffix: string, reason: Reason | null, content: TurnSources, keepUnflagged = false, quiet = false): Promise<BriefDecider> {
+  private async creator(agentId: string, turnId: string | null, suffix: string, reason: Reason | null, content: TurnSources, keepUnflagged = false, quiet = false, standing = false): Promise<BriefDecider> {
     const picked = pickBrief(content);
     const workspaceId = await this.o.briefs?.workspaceId?.(agentId).catch(() => null) ?? null;
     const questionIds = picked.source !== "agent" ? [] : content.questionIds ?? (await this.o.briefs?.call(agentId).catch(() => null))?.questionIds ?? [];
@@ -496,7 +497,9 @@ export class Inbox {
       if (!flagged && !(keepUnflagged && picked.source === "agent")) return null;
       // F7: a quiet finish never replaces an older ask that still needs the developer; its card stays. An older brief
       // that asks nothing ("No ask stated", an earlier done) is replaced: the newest brief decides (newest-brief-decides).
-      if (quiet && next.needs && next.brief?.state === "open" && next.brief.flagged && briefAsks(next.brief, next)) return null;
+      // needs-you-only-after-a-changing-turn: a turn that stated nothing and changed nothing (`standing`) was never nudged
+      // to call needs_you, so the older ask is still its report: it stays, as after a quiet finish.
+      if ((quiet || standing) && next.needs && next.brief?.state === "open" && next.brief.flagged && briefAsks(next.brief, next)) return null;
       return { type: "create", id: `brief:${turnId ?? at}${suffix}`, turnId, content: picked, flagged, seq: next.seq, questionIds, workspaceId };
     };
   }
@@ -601,7 +604,8 @@ export class Inbox {
       const status = await this.settledStatus(agent.id);
       const quiet = finishIsQuiet(stated.agent?.kind ?? null, status);
       // The ask replaces the reply's last line as the reason's detail (§4); the fallback keeps the old detail.
-      const brief = await this.creator(root.rootId, turnId, "", "finished", stated, !quiet || stated.agent?.kind === "done", quiet);
+      const standing = !stated.agent && !changingTurn(items);
+      const brief = await this.creator(root.rootId, turnId, "", "finished", stated, !quiet || stated.agent?.kind === "done", quiet, standing);
       await this.apply([{ agentId: root.rootId, event: { type: "turn_end", outcome: "completed", detail: reply?.text ? lastLine(reply.text) : "", delegated: root.delegated, quiet, ...(stated.agent?.kind === "done" ? { done: true, ...(asked ? { asked: true } : {}) } : {}) }, brief }]);
     } else if (outcome.kind === "failed" && quotaStop(outcome.error.message, (agent as { provider?: string }).provider)) {
       // Invariant 494 (a-quota-stop-waits): the provider's usage limit stopped the turn. Session Guard's waiting path: no

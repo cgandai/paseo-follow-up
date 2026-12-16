@@ -425,9 +425,25 @@ waiting one, and a waiting one says what moves it ("Check alert emails in stagin
     a task with no `updatedAt` (before 2.9) or an owner whose state isn't known says nothing.
   - **Tips** (invariant `coordination-tips-say-it-once`, the Coordination tips switch, `coordination:note`).
     `update_obligation`'s reply `note` carries one tip (`BAND_NOTES` in `shared/agent-text.mjs`) only on the write that
-    moves the workspace's open tasks into a bigger band (`bandNote`: Team from 3, Coordinators from 6, data in
+    moves the workspace's lanes into a bigger band (`bandNote`: Team from 3, Coordinators from 6, data in
     `COORDINATION.bands`); Solo, a move down and a move within a band say nothing. Each tip ends "The developer's own
     instructions win." Off drops the tip only.
+  - **Lanes and hot files** (invariant `coordination-lanes-follow-files`, docs/coordination.md section 2). A task's
+    files are `touches` (`update_obligation`: paths or globs, a trailing `/` covers a folder; left out keeps them, `[]`
+    clears them; its rule is `touchesNote` in the reply) plus the files its open `afterPrs` change: an open PR's
+    `snapshot.files`, the first 100 paths, asked on GitHub's full read only when none are stored or a probe saw the
+    head move (`needsFiles`; a head that moves unseen drops them, `keptFiles`, and the next read asks); merged, closed
+    and GitLab PRs carry none, and the lists leave them out. `lanesOf` joins open tasks whose
+    files overlap (`overlaps`: equal, a glob that covers the other, a `**` over a narrower glob) into one **lane**; a task
+    with no files is a lane of its own, so lanes never outnumber open tasks. The band counts lanes. A **hot file** is a
+    path in `COORDINATION.hotFile` (3) or more pieces of work: open PRs that change it and open tasks that declare it,
+    a task counted once when it already counts through one of those PRs. Facts, kept with Coordination tips off:
+    `workspace_status` `coordination` = `band`, `lanes` (task short ids, owners, `shared`: the files that joined them;
+    two owners in one lane is two agents on the same files) and `hotFiles` (`path`, `prs`, `tasks`, hottest first), and
+    one line at the top of the opened Agent's tasks card: "AGENTS.md is in 4 open PRs and 2 tasks" (`hotFilesLine`).
+    Advice, `coordination:note`: the write that makes a file hot (or, with a band tip, the hottest file) adds
+    `hotFileLine` to the reply: "AGENTS.md is in 4 open PRs and 2 tasks: give its edits to one owner, or land them in
+    one PR after the rest." Computed on demand (the write, the status read, the panel), nothing kept between calls.
   - **The main agent's load** (invariant 886, `the-main-agents-load-is-counted`, `server/turn-load.ts`). The inbox's
     `turnStarted` already classifies what started each root turn; `TurnLoad` keeps the last hour of those starts per
     agent in memory (at most 200, nothing on the tick, an agent with an empty hour is dropped) by source (`loadSource`):
@@ -460,7 +476,7 @@ waiting one, and a waiting one says what moves it ("Check alert emails in stagin
     `hook-state/rollup-<agent>.json` `prs`, which the worker also writes when the agent's own watch told it), never for
     running alone. Merges stay with the main agent. These are facts: Coordination tips off changes none of it.
     Providers without the hook don't hear the roll-up yet.
-  Guarded by `tests/coordination.test.ts`, `tests/pr-routing.test.ts` (invariant 876) and `tests/coordination-load.test.ts` (invariant 886).
+  Guarded by `tests/coordination.test.ts`, `tests/pr-routing.test.ts` (invariant 876), `tests/coordination-load.test.ts` (invariant 886) and `tests/coordination-lanes.test.ts` (invariant 934).
 - **Writing tasks.** `update_obligation` writes tasks (`server/obligations.ts`). `afterPrs` uses `owner/repo#number`
   keys. `title` is for a new task; an update by id keeps the stored title unless it passes a new one (invariant 256,
   `title-kept-by-id`). A refusal ends with one valid call, unless it already names the tasks by id (`tasksListed`).
