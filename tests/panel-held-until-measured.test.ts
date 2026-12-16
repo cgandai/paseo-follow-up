@@ -1,4 +1,4 @@
-// Invariant NNN, content-you-cannot-see-takes-no-click (client/panel.tsx). 2026-12-16, the render checker: at 2560 the
+// Invariant 893, content-you-cannot-see-takes-no-click (client/panel.tsx). 2026-12-16, the render checker: at 2560 the
 // first click on a question card's More context in Home's pane did nothing, and a second click opened it (4 of 4 runs;
 // 1920 was fine). The panel draws one column until it knows its width; once measured wide, it draws the columns, a new
 // tree, so every card mounts again and a click that landed on the first one is lost. The columns also wait, invisible,

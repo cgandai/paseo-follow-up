@@ -662,7 +662,7 @@ function WorkspaceViewBody({ theme, layout, workspace: w, navigation, loadError,
     <PeekHost where={place === "panel" ? "panel" : "main"} theme={theme} compact={compact} openAgent={openAgent} names={agentName} enabled={place === "panel"}>
     <DockedPane compact={compact} scrollRef={scrollRef as never} header={!compact || place !== "panel" ? top : undefined} dock={dock} style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 20 }}>
       {header}
-      {/* content-you-cannot-see-takes-no-click (invariant NNN): until the wide view knows its width it draws one column,
+      {/* content-you-cannot-see-takes-no-click (invariant 893): until the wide view knows its width it draws one column,
           then the columns, a new tree; so the first is held, unseen and unclickable, and no click lands on a card that
           is about to mount again. */}
       <View pointerEvents={held ? "none" : "auto"} style={held ? { opacity: 0 } : undefined}>
