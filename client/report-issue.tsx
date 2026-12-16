@@ -9,6 +9,7 @@ import { useRpc, type PluginHostProps } from "@getpaseo/plugin/client";
 import { Icon, Modal } from "@getpaseo/plugin/client/ui";
 import { reportDestinationRpc, reportLinkRpc, reportOutcomesRpc, reportPlaceRpc, reportSendRpc } from "../shared/contracts";
 import { SHEET_BODY, aboutLine, deliveredToast, placeLine, reportSubject, sentLine } from "../shared/report-send";
+import type { DockState } from "./dock";
 import { pushToast } from "./toast-store";
 import { errorText } from "../shared/errors";
 import { bottomInset, Button, SubmitScope, text } from "./kit";
@@ -17,6 +18,7 @@ import { Spinner } from "./motion";
 import { tint, type Theme } from "./theme";
 import { createHostSlot } from "./host-slot";
 import { Field } from "./field";
+import { DictatedField } from "./dictation";
 
 /**
  * Report an issue: the small sheet behind Settings → General → Report an issue, ⌘K, /report-issue, the row menu and
@@ -110,7 +112,8 @@ export function ReportSheet({ request, theme, layout, openAgent, onClose }: { re
   };
   const openGithub = async () => { try { const { url } = await link({ kind, text: [words, error ? `Error: ${error}` : ""].filter(Boolean).join("\n\n") }); await openLink(url); onClose(); } catch (e) { setPhase({ kind: "failed", message: errorText(e) }); } };
   const pad = 16;
-  const body = { padding: pad, gap: 12, height: SHEET_BODY(compact) } as const;
+  // Steady at SHEET_BODY; it grows (and the sheet scrolls) only when its content needs more, as while dictating.
+  const body = { padding: pad, gap: 12, minHeight: SHEET_BODY(compact) } as const;
 
   if (phase.kind === "sent") return <SheetFrame compact={compact} footer={<Footer compact={compact} theme={theme}>
       <Button title={tr("app.reportIssue.close")} kind="ghost" theme={theme} compact={compact} grow={compact} onPress={onClose} />
@@ -127,8 +130,11 @@ export function ReportSheet({ request, theme, layout, openAgent, onClose }: { re
     </View>
   </SheetFrame>;
 
-  const footer = <Footer compact={compact} theme={theme}>
-    <Button title={tr("app.reportIssue.cancel")} kind="ghost" theme={theme} compact={compact} grow={compact} onPress={onClose} />
+  // While typing on a phone the dock is Start report alone (invariant 43): Cancel took a second full-width row, and with
+  // the keyboard up the sheet's scroll was ~165 px, too short to keep the field in view (2026-12-15 renders). The
+  // host's back and the sheet's own close still cancel.
+  const footer = (s: DockState) => <Footer compact={compact} theme={theme}>
+    {!(compact && s.yields) && <Button title={tr("app.reportIssue.cancel")} kind="ghost" theme={theme} compact={compact} grow={compact} onPress={onClose} />}
     {nowhere ? <Button title={tr("app.reportIssue.openOnGitHub")} icon="ExternalLink" kind="primary" theme={theme} compact={compact} grow={compact} disabled={empty} onPress={() => void openGithub()} />
       : <Button title={tr("app.reportIssue.startReport")} kind="primary" theme={theme} compact={compact} grow={compact} shortcut disabled={empty || !place} loading={phase.kind === "sending"} onPress={() => void submit()} />}
   </Footer>;
@@ -155,7 +161,7 @@ export function ReportSheet({ request, theme, layout, openAgent, onClose }: { re
         style={{ flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", minHeight: compact ? 44 : 0 }}>
         <Icon name="Plus" size={14} color={c.foregroundMuted} /><Text style={t.meta}>{tr("app.reportIssue.include", { workspace: aboutName })}</Text>
       </Pressable> : null}
-      <Field value={words} onChangeText={setWords} multiline autoFocus={!compact} placeholder={placeholder} placeholderTextColor={c.foregroundMuted} accessibilityLabel={tr("app.reportIssue.describeIt")}
+      <DictatedField theme={theme} compact={compact} value={words} onChangeText={setWords} multiline autoFocus={!compact} placeholder={placeholder} placeholderTextColor={c.foregroundMuted} accessibilityLabel={tr("app.reportIssue.describeIt")}
         style={{ flex: 1, minHeight: 72, borderWidth: 1, borderColor: c.border, borderRadius: 8, backgroundColor: c.surface0, paddingHorizontal: 12, paddingVertical: 10, color: c.foreground, fontSize: compact ? 14 : 13, lineHeight: compact ? 20 : 18, textAlignVertical: "top" }} />
       {phase.kind === "failed" ? <Text accessibilityRole="alert" numberOfLines={3} style={{ color: c.statusDanger, fontSize: 12, lineHeight: 17 }}>{tr("app.reportIssue.notSent", { error: phase.message })}</Text>
         : <View style={{ flexDirection: "row", gap: 8 }}>
@@ -219,7 +225,7 @@ function showOutcome(o: Outcome) {
  * (P2-6: they sat below the fold, so a long Send to list hid Send) through DockedPane, with the bottom inset; on desktop
  * the body scrolls inside the window's height and the moves stay under it, so a short window never hides Send.
  */
-function SheetFrame({ compact, footer, submit, children }: { compact: boolean; footer: React.ReactNode; submit?: { enabled: boolean; onSubmit: () => void }; children: React.ReactNode }) {
+function SheetFrame({ compact, footer, submit, children }: { compact: boolean; footer: React.ReactNode | ((s: DockState) => React.ReactNode); submit?: { enabled: boolean; onSubmit: () => void }; children: React.ReactNode }) {
   const scope = submit ? (inner: React.ReactNode) => <SubmitScope enabled={submit.enabled} onSubmit={submit.onSubmit} style={compact ? { flex: 1 } : undefined}>{inner}</SubmitScope> : undefined;
   return <DialogFrame compact={compact} pinOnPhone footer={footer} scope={scope}>{children}</DialogFrame>;
 }

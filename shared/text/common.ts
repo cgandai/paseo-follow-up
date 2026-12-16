@@ -11,5 +11,7 @@ export default texts(() => ({
       none: ["Nothing matches “{{query}}”",
         "Under that search field when no row matches. {{query}} is what the developer typed."],
     },
+    retry: ["Retry",
+      "Button. Reads or sends again what just failed (a pull request that couldn't be read, its description)."],
   },
 }));

@@ -9,9 +9,10 @@ import { nextAfter, snoozeUntil, wakeLabel, type InboxRow } from "../shared/inbo
 import { Button, focusSoon, rowDomId, type Theme } from "./kit";
 import { raised } from "./theme";
 import type { InboxStore } from "./inbox-store";
-import { textNow } from "./i18n";
-import { subscribeDisplay } from "./display-store";
-import type { Tr } from "../shared/i18n";
+import { textNow, useText } from "./i18n";
+import { followDisplayDoc, subscribeDisplay } from "./display-store";
+import { SIDEBAR_REQUEST_FRESH_MS, SIDEBAR_VIEW_ID, sidebarRequestDue } from "../shared/sidebar-setup";
+import { english, type Tr } from "../shared/i18n";
 
 
 export function useInbox<T>(store: InboxStore, select: () => T): T {
@@ -23,7 +24,7 @@ export function useInbox<T>(store: InboxStore, select: () => T): T {
 export const rowHeadline = (row: InboxRow, now: number): Headline | null => flagHeadline({ ...row, snooze: null }, now);
 
 /** "until 09:00", "until Tue 09:00", "until next event": a Later's wake time for the Undo bar. */
-export const laterLabel = (until: string, now: number) => { const w = wakeLabel({ until, at: new Date(now).toISOString() }, now); return w ? `until ${w}` : "snoozed"; };
+export const laterLabel = (until: string, now: number, t: Tr = english) => { const w = wakeLabel({ until, at: new Date(now).toISOString() }, now); return w ? t("needsYou.inbox.until", { subject: w }) : t("needsYou.inbox.snoozed"); };
 
 /**
  * The undo bar: in-surface, so it can carry an Undo action that host toasts can't. Lasts 6 s. Says Signed off or Later.
@@ -31,6 +32,7 @@ export const laterLabel = (until: string, now: number) => { const w = wakeLabel(
  * focus goes to the restored row, since the bar that had it is gone.
  */
 export function UndoBar({ store, theme, touch }: { store: InboxStore; theme: Theme; touch: boolean }) {
+  const tr = useText();
   const c = theme.colors;
   const recent = useInbox(store, () => store.recent());
   const [focused, setFocused] = useState(false);
@@ -53,7 +55,7 @@ export function UndoBar({ store, theme, touch }: { store: InboxStore; theme: The
     return () => doc.removeEventListener("keydown", onKey);
   }, [recent, focused, store]);
   if (!recent) return null;
-  const what = recent.kind === "sign_off" ? "Marked read" : `Later ${laterLabel(recent.until, Date.now())}`;
+  const what = recent.kind === "sign_off" ? textNow()("needsYou.inbox.markedRead") : textNow()("needsYou.inbox.later", { subject: laterLabel(recent.until, Date.now(), tr) });
   const restored = recent.kind === "later_ws" ? recent.key : recent.agentIds[0] ? `agent:${recent.agentIds[0]}` : undefined;
   const undo = () => { void store.undo().then(() => { if (restored) focusSoon(rowDomId(restored)); }); };
   return <View role="status" accessibilityLiveRegion="polite" style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: touch ? 52 : 40, paddingLeft: 12, paddingRight: 4, borderRadius: 8, backgroundColor: c.surface1, borderWidth: 1, borderColor: c.border, ...raised(c) }}>
@@ -66,26 +68,104 @@ export function UndoBar({ store, theme, touch }: { store: InboxStore; theme: The
       <Text numberOfLines={1} style={{ flexShrink: 1, color: c.foreground, fontSize: touch ? 14 : 12 }}>{recent.label}</Text>
       <Text numberOfLines={1} style={{ flexShrink: 0, color: c.foregroundMuted, fontSize: touch ? 13 : 12 }}>{touch ? what : `\u00a0· ${what}`}</Text>
     </View>
-    <Button theme={theme} compact={touch} kind="ghost" icon="Undo2" title="Undo" accessibilityLabel={`Undo: ${what}, ${recent.label}`} onPress={undo}
+    <Button theme={theme} compact={touch} kind="ghost" icon="Undo2" title={tr("needsYou.inbox.undo")} accessibilityLabel={tr("needsYou.inbox.undo2", { what: what, label: recent.label })} onPress={undo}
       onInteract={e => { if (e === "focus" || e === "blur") setFocused(e === "focus"); else setHovered(e === "hoverIn"); }} />
   </View>;
 }
 
-/** Whether the Phase 2 sidebar view is mounted: it lists the same agents, so the sidebar item's badge would repeat it. */
+/**
+ * Whether Follow-up's sidebar view is the sidebar: it lists the same agents, so the sidebar item's badge would repeat it.
+ * Paseo 0.21+ says so itself (`client.sidebarView.isActive` + `subscribe`, invariant 801): the choice, even while the
+ * phone's drawer is closed. Older Paseo has no controller, so the view's mounts are counted as before. Both count:
+ * a view another host's copy drew is still on screen.
+ */
 const sidebarViews = { mounted: 0, listeners: new Set<() => void>() };
+const notifySidebarViews = () => sidebarViews.listeners.forEach(fn => fn());
 const subscribeSidebarViews = (fn: () => void) => { sidebarViews.listeners.add(fn); return () => { sidebarViews.listeners.delete(fn); }; };
 export function useSidebarViewMounted() {
   useEffect(() => {
-    sidebarViews.mounted += 1; sidebarViews.listeners.forEach(fn => fn());
-    return () => { sidebarViews.mounted -= 1; sidebarViews.listeners.forEach(fn => fn()); };
+    sidebarViews.mounted += 1; notifySidebarViews();
+    return () => { sidebarViews.mounted -= 1; notifySidebarViews(); };
   }, []);
 }
+/** Paseo 0.21's `client.sidebarView`, limited to what Follow-up uses. */
+export type SidebarViewController = { isActive(viewId: string): boolean; select(viewId: string): Promise<void>; subscribe(listener: () => void): () => void };
+/** The host's controller, or null on Paseo < 0.21 (no `client.sidebarView`, or a shape this copy doesn't know). */
+export function sidebarViewController(client: PluginClientContext): SidebarViewController | null {
+  const c = (client as { sidebarView?: Partial<SidebarViewController> }).sidebarView;
+  return c && typeof c.isActive === "function" && typeof c.select === "function" && typeof c.subscribe === "function" ? c as SidebarViewController : null;
+}
+let controller: SidebarViewController | null = null;
+const controllerActive = () => { try { return controller?.isActive(SIDEBAR_VIEW_ID) === true; } catch { return false; } };
 /** Whether this Paseo has sidebar views and Follow-up registered its own (setup's sidebar group, invariant 289). */
 let sidebarViewOffered = false;
 export function markSidebarViewOffered() { sidebarViewOffered = true; }
 export function useSidebarViewOffered(): boolean { return sidebarViewOffered; }
 export function useSidebarViewActive(): boolean {
-  return useSyncExternalStore(subscribeSidebarViews, () => sidebarViews.mounted > 0, () => false);
+  return useSyncExternalStore(subscribeSidebarViews, () => controllerActive() || sidebarViews.mounted > 0, () => false);
+}
+/** True on a Paseo that lets Follow-up switch the sidebar to its view (setup's one click, invariant 801). */
+export function useSidebarViewSelectable(): boolean {
+  return useSyncExternalStore(subscribeSidebarViews, () => controller !== null, () => false);
+}
+/** Makes Follow-up's view the sidebar on this device; false when this Paseo can't (or the switch failed). */
+export async function selectSidebarView(): Promise<boolean> {
+  if (!controller) return false;
+  try { await controller.select(SIDEBAR_VIEW_ID); return true; } catch { return false; }
+}
+
+/**
+ * Which agent requests this device applied: one key per request (`follow-up:sidebar-view-applied:<at>`), never one
+ * fixed key (shared-browser-storage-is-written-per-entry, invariant 314): each host's copy applies its own host's
+ * requests over one localStorage. Keys past the fresh window are dropped when a request is applied.
+ */
+const APPLIED_PREFIX = "follow-up:sidebar-view-applied:";
+const appliedInMemory = new Set<string>();
+const local = (): Storage | undefined => { try { return (globalThis as { localStorage?: Storage }).localStorage; } catch { return undefined; } };
+const appliedRequest = (at: string): string | null => {
+  if (appliedInMemory.has(at)) return at;
+  try { return local()?.getItem(APPLIED_PREFIX + at) != null ? at : null; } catch { return null; }
+};
+const markApplied = (at: string, now: number) => {
+  appliedInMemory.add(at);
+  const store = local();
+  if (!store) return;
+  try {
+    const stale: string[] = [];
+    for (let i = 0; i < store.length; i++) {
+      const key = store.key(i);
+      if (key?.startsWith(APPLIED_PREFIX) && !(now - Date.parse(key.slice(APPLIED_PREFIX.length)) <= 2 * SIDEBAR_REQUEST_FRESH_MS)) stale.push(key);
+    }
+    for (const key of stale) store.removeItem(key);
+    store.setItem(APPLIED_PREFIX + at, "1");
+  } catch { /* memory only */ }
+};
+
+/**
+ * Adopts the host's controller (call once Follow-up registered its view) and applies an agent's `use_sidebar_view`
+ * (Display `sidebar_view_request`): each open device switches once per request, only while it is fresh
+ * (`sidebarRequestDue`). Without a controller nothing is adopted and requests are left alone.
+ */
+export function installSidebarViewChoice(client: PluginClientContext): () => void {
+  const own = sidebarViewController(client);
+  if (!own) return () => undefined;
+  controller = own;
+  let offController: () => void = () => undefined;
+  try { offController = own.subscribe(notifySidebarViews); } catch { /* stopped */ }
+  notifySidebarViews();
+  const offDoc = followDisplayDoc(doc => {
+    if (doc.status !== "ready") return;
+    const request = (doc.values as { sidebar_view_request?: unknown } | undefined)?.sidebar_view_request;
+    const now = Date.now();
+    const at = (request as { at?: unknown } | undefined)?.at;
+    if (!sidebarRequestDue(request, typeof at === "string" ? appliedRequest(at) : null, now)) return;
+    markApplied(request.at, now);
+    void selectSidebarView();
+  });
+  return () => {
+    offDoc(); try { offController(); } catch { /* already gone */ }
+    if (controller === own) { controller = null; notifySidebarViews(); }
+  };
 }
 
 /** ⌘K items and /ok. The keyboard path is ⌘K, "ok", Enter. */
@@ -108,11 +188,11 @@ export function contributeInboxCommands(client: PluginClientContext, store: Inbo
     shown = next; moves = moveItems(next);
   });
   const removers = [
-    client.addCommandCenterItem({ id: "inbox-undo", title: "Follow-up: undo last Read or Later", icon: "Undo2", keywords: ["ok", "undo", "needs you", "sign off", "later", "snooze"], context: "global",
+    client.addCommandCenterItem({ id: "inbox-undo", title: textNow()("needsYou.inbox.followUpUndoLastReadOrLater"), icon: "Undo2", keywords: ["ok", "undo", "needs you", "sign off", "later", "snooze"], context: "global",
       onSelect() { void store.undo(); } }),
-    client.addCommandCenterItem({ id: "inbox-next", title: "Follow-up: Next needs-you", icon: "Inbox", keywords: ["ok", "next", "needs you", "inbox"], context: "global",
+    client.addCommandCenterItem({ id: "inbox-next", title: textNow()("needsYou.inbox.followUpNextNeedsYou"), icon: "Inbox", keywords: ["ok", "next", "needs you", "inbox"], context: "global",
       onSelect() { openNext(null); } }),
-    client.addSlashCommand({ name: "ok", description: "Mark this agent read. /ok next opens the next one", argumentHint: "[next]", context: "agent",
+    client.addSlashCommand({ name: "ok", description: textNow()("needsYou.inbox.markThisAgentReadOkNextOpens"), argumentHint: textNow()("needsYou.inbox.next"), context: "agent",
       onSubmit({ agent, args }) { void store.signOff([agent.id]); if (/^\s*next\b/i.test(args)) openNext(agent.id); } }),
   ];
   return () => { offDisplay(); for (const r of moves) r(); for (const r of removers) r(); };
