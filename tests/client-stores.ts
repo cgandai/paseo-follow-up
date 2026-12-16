@@ -1,4 +1,5 @@
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
@@ -43,7 +44,9 @@ export function bundleStores(): Promise<Stores> {
   return bundled ??= (async () => {
     const dir = join(root, "node_modules", ".cache", "follow-client-stores");
     await mkdir(dir, { recursive: true });
-    const stub = join(dir, "stub.cjs");
+    // Per process, like the output below: node --test runs the files that call this in parallel processes.
+    const tag = `${process.pid}-${randomUUID()}`;
+    const stub = join(dir, `stub-${tag}.cjs`);
     // Anything the UI modules import from React Native or the host's UI kit: inert components and an always-active app.
     // Named exports are listed (esbuild's CommonJS interop copies own keys), read from the client's own imports.
     const names = new Set<string>();
@@ -55,14 +58,17 @@ export function bundleStores(): Promise<Stores> {
 const special = { AppState: app, Platform: { OS: "web", select: o => o.web ?? o.default }, StyleSheet: { create: s => s, hairlineWidth: 1 } };
 const deep = new Proxy(function Stub() { return null; }, { get: (_t, k) => k === "then" || k === Symbol.toPrimitive ? undefined : deep, apply: () => deep, construct: () => deep });
 for (const name of ${JSON.stringify([...names])}) exports[name] = special[name] ?? deep;`);
-    const out = join(dir, "stores.mjs");
+    // With one shared stores.mjs (and stub.cjs), a process could import it while another had just truncated it: an
+    // empty module, whose exports all read "is not a function" (CI on #921, 2026-12-16).
+    const out = join(dir, `stores-${tag}.mjs`);
     await build({
       stdin: { contents: `export { createLiveStore, acceptWorkspace } from "./client/live"; export { createInboxStore } from "./client/inbox-store"; export { createHomeExtras } from "./client/home-view"; export { contributeDisplay } from "./client/display"; export { contributeNewRow } from "./client/new-entry"; export { contributeCatchUpRow } from "./client/sidebar-rows"; export { contributePrsRow, prsEntryShown, prsOffered, notePrsOffered } from "./client/prs-entry"; export { resetSharedReads } from "./client/shared-read"; export { startLastKnownClient, keepLastKnown, clearLastKnown, noteLastKnownHost, expectDeviceRecords, loadDeviceRecords, setDeviceSaver, resetDeviceRecords } from "./client/last-known"; export { createPaseoWorkspaces } from "./client/home-data"; export { registerKeptSidebar, noteBuiltSidebar, resetKeptSidebar, storesFilled } from "./client/kept-sidebar";`, resolveDir: root, loader: "ts" },
       bundle: true, format: "esm", platform: "node", outfile: out, logLevel: "silent", jsx: "automatic",
       alias: { "react-native": stub, "@getpaseo/plugin/client/ui": stub, "@getpaseo/plugin/client": stub },
       external: ["react", "react/*", "zod", "@tanstack/*", "@getpaseo/plugin", "lucide-react-native"],
     });
-    return import(`${pathToFileURL(out).href}?t=${Date.now()}`) as Promise<Stores>;
+    try { return await import(pathToFileURL(out).href) as Stores; }
+    finally { await rm(out, { force: true }); await rm(stub, { force: true }); }
   })();
 }
 
