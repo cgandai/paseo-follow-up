@@ -18815,6 +18815,9 @@ async function dayMessageShots({ shoot, call, home }) {
     await page.waitForTimeout(800);
     if (await scrollsSideways(page)) throw new Error("the day message scrolls sideways");
   };
+  // --headline-needs (#884, invariant 904): the headline with what waits on the developer, the pill's number in the
+  // badge's words: no news with rows waiting, news with rows waiting, then nothing waiting (no clause).
+  if (argv.includes("--headline-needs")) { await headlineNeedsShots({ shoot, call, home, zero, pane }); return; }
   for (const theme of ["light", "dark"]) {
     await shoot(`day-message-zero-${theme}`, DESKTOP, theme, pane(null, page => page.getByText(zero.headline, { exact: true })));
     await shoot(`day-message-zero-phone-${theme}`, PHONE, theme, pane(PHONE, page => page.getByText(zero.headline, { exact: true })));
@@ -18862,6 +18865,33 @@ async function dayMessageShots({ shoot, call, home }) {
       await page.waitForTimeout(800);
     });
   }
+}
+
+/**
+ * Today's headline says what waits (`--only day-message --headline-needs`, #884, invariant 904). The seed's two
+ * workspaces with Needs-you rows give the clause ("· 2 need you"); snoozing them leaves Needs you empty, and the headline
+ * its news alone. Each shot checks the words on screen: the clause while anything waits, none at 0.
+ */
+async function headlineNeedsShots({ shoot, call, home, zero, pane }) {
+  const clause = headline => new RegExp(`^${headline.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} · \\d+ needs? you$`);
+  const sizes = [["desktop", DESKTOP], ["phone", PHONE]];
+  for (const theme of ["light", "dark"]) for (const [name, size] of sizes)
+    await shoot(`hn-nonews-waiting-${name}-${theme}`, size, theme, pane(size === PHONE ? PHONE : null, page => page.getByText(clause(zero.headline))), { noWide: true });
+  const full = await seedFullDay({ call, home, now: Date.parse(zero.createdAt) + 60_000 });
+  for (const theme of ["light", "dark"]) for (const [name, size] of sizes)
+    await shoot(`hn-news-waiting-${name}-${theme}`, size, theme, pane(size === PHONE ? PHONE : null, page => page.getByText(clause(full.headline))), { noWide: true });
+  // Nothing waits: every Needs-you workspace snoozed (Later), so the pill's number is 0 and the headline has no clause.
+  const list = await call("follow.list", {});
+  const until_ = new Date(Date.parse(zero.createdAt) + 7 * 86_400_000).toISOString();
+  const flagged = (await call("follow.inbox-list", {})).rows.filter(r => r.needs && !r.snooze).map(r => r.agentId);
+  if (flagged.length) await call("follow.inbox-act", { action: "snooze", agentIds: flagged, until: until_ });
+  for (const w of (list.workspaces ?? list).filter(w => w.id)) await call("follow.control", { workspaceId: w.id, snooze: { until: until_ } }).catch(error => log(`headline-needs: ${w.title} snooze: ${error.message}`));
+  await until("every Needs-you row in Later", async () => !(await call("follow.inbox-list", {})).rows.some(r => r.needs && !r.snooze), { tries: 120, every: 500 });
+  for (const theme of ["light", "dark"]) for (const [name, size] of sizes)
+    await shoot(`hn-news-none-${name}-${theme}`, size, theme, async page => {
+      await pane(size === PHONE ? PHONE : null, p => p.getByText(full.headline, { exact: true }))(page);
+      if (await page.getByText(clause(full.headline)).filter({ visible: true }).count()) throw new Error("nothing waits, yet the headline carries a clause");
+    }, { noWide: true });
 }
 
 /**

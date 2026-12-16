@@ -371,11 +371,11 @@
     },
     "app.live.sidebarNeed_one": {
       "text": "{{count}} needs you",
-      "context": "Screen-reader name of the Follow-up sidebar badge when exactly one agent needs the developer."
+      "context": "Screen-reader name of the Follow-up sidebar badge when exactly one agent needs the developer. Also shown after today's headline (\"Nothing new since yesterday · 1 needs you\")."
     },
     "app.live.sidebarNeed_other": {
       "text": "{{count}} need you",
-      "context": "Screen-reader name of the Follow-up sidebar badge when zero or several agents need the developer."
+      "context": "Screen-reader name of the Follow-up sidebar badge when zero or several agents need the developer. Also shown after today's headline (\"Nothing new since yesterday · 3 need you\")."
     },
     "app.large.nothingToShowHere": {
       "text": "Nothing to show here",
