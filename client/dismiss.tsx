@@ -1,7 +1,7 @@
 import { removedMessage } from "../shared/outside-run";
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { AccessibilityInfo, Animated, Easing, Platform, View, type StyleProp, type ViewProps, type ViewStyle } from "react-native";
-import { useRpc } from "@getpaseo/plugin/client";
+import { useRoutedRpc as useRpc } from "./fleet";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { dismissRpc } from "../shared/contracts";

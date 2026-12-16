@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useRoutedRpc } from "./fleet";
 import { View } from "react-native";
-import { useRpc, type PluginClientContext, type PluginTimelineItemProps } from "@getpaseo/plugin/client";
+import { type PluginClientContext, type PluginTimelineItemProps } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { dailyMessageRpc, dailyMessageSeenRpc, dispatchActionsRpc, dispatchRecordsRpc, dispatchRpc, dispatchUndoRpc, regenerateDayRpc } from "../shared/contracts";
 import { clock, type DayLine } from "../shared/daily-brief";
@@ -106,7 +106,7 @@ export function LineRow({ theme, compact, icon, iconColor, title, meta, onPress,
  */
 function ActionRow({ theme, compact, a, first, navigation, onRow, evidence }: { theme: Theme; compact: boolean; a: ActionItem; first: boolean; navigation: Nav; onRow: (key: string) => void; evidence?: ReactNode }) {
   const c = theme.colors; const t = text(c, compact);
-  const send = useRpc(dispatchRpc), readActions = useRpc(dispatchActionsRpc), readRecords = useRpc(dispatchRecordsRpc), undo = useRpc(dispatchUndoRpc);
+  const send = useRoutedRpc(dispatchRpc), readActions = useRoutedRpc(dispatchActionsRpc), readRecords = useRoutedRpc(dispatchRecordsRpc), undo = useRoutedRpc(dispatchUndoRpc);
   const dispatchOn = useFeatureOn("dispatch");
   const [busy, setBusy] = useState(false);
   const start = async () => {

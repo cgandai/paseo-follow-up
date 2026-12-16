@@ -2,7 +2,7 @@ import { forwardRef, useEffect, useId, useRef, useState, useSyncExternalStore, t
 import { Field, type FieldProps, type FieldRef } from "./field";
 import { Keyboard, Platform, StyleSheet, View, type ViewStyle } from "react-native";
 import * as pluginClient from "@getpaseo/plugin/client";
-import { useRpc } from "@getpaseo/plugin/client";
+import { useRoutedRpc as useRpc } from "./fleet";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { Text } from "./text";
 import { Button, IconButton, text, type Theme } from "./kit";

@@ -3,7 +3,7 @@ import { SettingsSkeleton } from "./settings-skeleton";
 import { PagedRows } from "./paged-list";
 import { View } from "react-native";
 import { Text } from "./text";
-import { useRpc } from "@getpaseo/plugin/client";
+import { useRoutedRpc as useRpc } from "./fleet";
 import { SettingsAction, SettingsCard, SettingsSection, SettingsSelect, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { z } from "zod";

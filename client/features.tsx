@@ -1,7 +1,7 @@
 import { useText } from "./i18n";
 import { useSyncExternalStore, type ReactNode } from "react";
 import { View } from "react-native";
-import { useRpc } from "@getpaseo/plugin/client";
+import { useRoutedRpc as useRpc } from "./fleet";
 import { SettingsCard, SettingsSwitch, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { featuresRpc, setFeatureRpc } from "../shared/contracts";
