@@ -216,7 +216,7 @@ function workspaceParagraphs({ contributor, workflow, clientEntry, bridge }) {
   // triggers here (a host with tool search may not show a tool's description until the agent loads it).
   const ask = "When the developer asks something to answer rather than do (an opinion, a how or why), call note_question once, just before your final reply, with their words and your answer (just the answer, not a status report).";
   // A "when X, call Y" trigger (request_secrets is an action, so its description may not be loaded yet).
-  const secrets = "Need a secret the developer has (API key, token, password)? run_action request_secrets; never ask in chat.";
+  const secrets = "Need an API key, token or password? run_action request_secrets; never ask in chat.";
   if (contributor) return [
     "Keep PR tracking for this session's tracked workspace: read workspace_status now and after compaction, register each PR you submit with register_pr (also from secondary git worktrees), and before finishing a turn that changed something call sync_workspace {summary: \"<one line>\"}. The main agent retains the goal, tasks, scope and Done.",
     linkInstruction,
