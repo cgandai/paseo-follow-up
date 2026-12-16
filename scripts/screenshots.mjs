@@ -5904,7 +5904,7 @@ async function restartShots({ shoot, cli, out, billing }) {
     const before = await page.evaluate(`(${SURFACES})()`);
     // A client writes its last-known record when it stops (client/last-known.ts). Cleared here, a record after the
     // trigger means the client stopped. Only where no restart is expected: a restart would then have nothing to draw.
-    if (!expectRestart) await page.evaluate(prefix => { for (const k of Object.keys(sessionStorage)) if (k.startsWith(prefix)) sessionStorage.removeItem(k); }, LAST_KNOWN_PREFIX);
+    if (!expectRestart) await page.evaluate(prefix => { for (const k of Object.keys(localStorage)) if (k.startsWith(prefix)) localStorage.removeItem(k); }, LAST_KNOWN_PREFIX);
     // The surfaces' nodes before: a restart draws new ones (a run where nothing restarted proves nothing).
     await page.evaluate(() => { for (const e of document.querySelectorAll('[aria-label^="Follow-up"], [data-testid="follow-up-home-split"]')) e.__beforeRestart = true; });
     holding = true;
@@ -5917,7 +5917,7 @@ async function restartShots({ shoot, cli, out, billing }) {
     await page.waitForTimeout(WATCH_MS);
     const frames = await page.evaluate(() => { window.__restartStop = true; return window.__restartFrames; });
     const restarted = await page.evaluate(() => [...document.querySelectorAll('[aria-label^="Follow-up"], [data-testid="follow-up-home-split"]')].some(e => !e.__beforeRestart));
-    const stopped = expectRestart ? null : await page.evaluate(prefix => Object.keys(sessionStorage).some(k => k.startsWith(prefix)), LAST_KNOWN_PREFIX);
+    const stopped = expectRestart ? null : await page.evaluate(prefix => Object.keys(localStorage).some(k => k.startsWith(prefix)), LAST_KNOWN_PREFIX);
     // Paseo's own part of a popstate restart (its root remounts, the bundle is evaluated again) draws no Follow-up at
     // all; from the frame the new client draws anything, every surface must be there within MAX_MISSING frames.
     const keys = Object.keys(before).filter(k => before[k]);
