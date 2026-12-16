@@ -24,7 +24,7 @@ import { developerMerges, maintainersWait, whoMerges } from "./pr-workflow";
 import { isOpen as questionOpen, questionState, type QuestionState } from "./questions";
 import { isOutsideId, outsideQuestions, runOpen } from "./outside-run";
 import { flagFate, sectionOf, type InboxRow } from "./inbox";
-import { alertLive, alertNeedKey, alertOrder, type Alert } from "./alerts";
+import { alertLive, alertNeedKey, alertOrder, type Alert, type AlertField } from "./alerts";
 import { fixHandled, shownTone } from "./overview-waits";
 import { refOf, prRef, changeNoun, refsIn, hasRef, dropRepoFromRefs } from "./forge";
 import { type PrTone, prTone } from "./pr-tone";
@@ -195,7 +195,9 @@ type NeedItemBase =
    * plugin wrote them, and at most one button that runs the plugin's own RPC (`label`; null: none). `failed`: the
    * button's last failure, shown on the row until the plugin clears the item.
    */
-  | { kind: "alert"; key: string; source: string; alertKey: string; severity: "warning" | "critical"; label: string | null; failed: string | null; agentId: string | null; title: string; detail: string }
+  | { kind: "alert"; key: string; source: string; alertKey: string; severity: "warning" | "critical"; label: string | null; failed: string | null; agentId: string | null; title: string; detail: string;
+      /** The button opens the link its plugin answers; `field`: one input on the row (shared/alerts.ts). */
+      opens?: "link"; field?: AlertField }
   | { kind: "answer"; key: string; questionId: string; title: string; detail: string }
   | { kind: "check"; key: string; actionId: string; title: string; detail: string }
   /** A forward or report to an agent that didn't go out (Workspace.undelivered): Retry or Cancel its queue item. */
@@ -420,7 +422,8 @@ export const sendAsk = (items: readonly NeedItem[]): Extract<NeedItem, { kind: "
 /** A workspace's live alerts (shared/alerts.ts), critical first, then the oldest. */
 export const liveAlerts = (w: Pick<Workspace, "alerts">, now: number): Alert[] => (w.alerts ?? []).filter(a => alertLive(a, now)).sort(alertOrder);
 const alertItem = (a: Alert): NeedItem => ({ kind: "alert", key: alertNeedKey(a), source: a.source, alertKey: a.key, severity: a.severity, label: a.action?.label ?? null,
-  failed: a.failed ? `Didn't work: ${a.failed.text}` : null, agentId: a.agentId, title: a.title, detail: a.detail ?? "" });
+  failed: a.failed ? `Didn't work: ${a.failed.text}` : null, agentId: a.agentId, title: a.title, detail: a.detail ?? "",
+  ...(a.action?.opens ? { opens: a.action.opens } : {}), ...(a.action?.field ? { field: a.action.field } : {}) });
 /** A workspace whose Needs you is shown: tracked and not archived. Every other one lists nothing, on purpose. */
 export const needsYouShown = (w: Pick<Workspace, "enable_tracking" | "archived">): boolean => !!w.enable_tracking && !w.archived;
 function computeAllNeeds(w: Workspace, now: number): NeedItem[] {

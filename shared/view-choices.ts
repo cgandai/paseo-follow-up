@@ -25,6 +25,8 @@ export const VIEW_CHOICES = {
   stats_sort: (v: unknown): v is string => isSortKey(v),
   /** Follow-up activity's (and its usage's) period. Absent: window. */
   usage_period: (v: unknown): v is string => typeof v === "string" && (USAGE_PERIODS as readonly string[]).includes(v),
+  /** The agents tree's one-time offer to stand in for Paseo's subagents pill (client/agent-tree.tsx). Absent: not answered. */
+  agents_pill_offer: (v: unknown): v is "dismissed" => v === "dismissed",
 } as const;
 export type ViewChoiceKey = keyof typeof VIEW_CHOICES;
 export const VIEW_CHOICE_KEYS = Object.keys(VIEW_CHOICES) as ViewChoiceKey[];
