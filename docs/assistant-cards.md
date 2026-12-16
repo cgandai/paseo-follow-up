@@ -34,20 +34,31 @@ names objects and actions, never words or layout.
 
 - **503, a card button does exactly what its label says** (`a-card-button-does-what-it-says`). Labels and scope come
   from the action itself: the row's reviewer preset (invariant 395, `reviewerPreset`) gives "Add Ana, Ben"; the page's
-  own `sectionAsks` gives "Add Ana, Ben to all 8" (or "Add reviewers to all 8" when rows ask different people). The
+  own `sectionAsks` gives "Add Ana, Ben to all 8" (when rows ask different people it still names them, "Add Ana, Ben and Cy (each
+  PR's own) to all 8", or past three people "Add each PR's reviewers to all 8"). Every button's accessible name says
+  whom it asks on which PR ("Ask Ana Park and Ben Ito to review #2241", "… to review 8 pull requests"); a row's
+  title is named for where it goes ("Open #2241 Retry failed webhook deliveries in Pull requests, checks passed"). The
   agent can't write a button, a label or a scope. An action the page would refuse isn't offered (invariant 8).
 - **504, a card of Follow-up objects draws them live** (`a-card-draws-follow-up-objects-live`). The card stores keys,
   not copies. Each row reads the Pull requests page's own query (`PRS_KEY`, `follow.pr-inbox`: one cache with the page,
   read while on screen, never in the background) and says what is true now, in place: "Merged", "Dana asked",
-  "No longer open", checks finished. A row whose state moved since the agent showed it gets a thin edge.
-- Rows hold their place (invariant 489's spirit): a row never moves or leaves the card; its words change.
+  "No longer open", checks finished. A row whose state moved since the agent showed it gets a thin edge in a neutral
+  ink (never the accent, which is for actions), and its accessible name says "changed since shown". Merged reads in
+  the merged purple.
+- Rows hold their place (invariant 489's spirit): a row never moves or leaves the card; its words change. A phone
+  row keeps its trailing 44 px slot when its button goes (its title never reflows), and once the card asked, the bulk
+  slot stays as a status of the button's height: "Requesting…", then "Asked Ana, Ben on 8".
 
 ## The click
 
 One click, the developer's own (invariants 6 and 395): the row's Add runs `follow.pr-batch add_reviewers` for that PR
-with its preset, exactly as the page's row does. The row shows "Requesting…", then "Requested Ana, Ben"; one Undo
-toast (`undoFlow`, the page's) removes them again. Add to all is one `pr-batch` over every askable row, with one
-Undo. Nothing goes through the agent and no turn is spent. A row with nobody to suggest says so and opens the PR on
+with its preset, exactly as the page's row does. The row shows "Requesting…", then "Asked Ana, Ben"; one Undo
+toast (`undoFlow`, the page's, with the card's words: "Asked Ana, Ben to review #2241", `askedMessage`) removes them
+again. One verb pair everywhere: Add on the button, Asked for the outcome. When Undo's remove settles, a plain toast
+says so ("Removed Ana, Ben from #2241"), or an error names the failure with Retry (`removedToast`). On desktop the
+card's toasts sit just above Paseo's composer, centred over the chat column (`toastPlace`, `client/toast-place.ts`),
+never on the pane's tab strip; the page's own toasts keep the top. Add to all is one `pr-batch` over every askable row, with one
+Undo. On desktop "Open all in Pull requests" is a secondary button and the card's buttons are 32 px (DESIGN.md). Nothing goes through the agent and no turn is spent. A row with nobody to suggest says so and opens the PR on
 the Pull requests page, where the picker is.
 
 **What the agent sees afterwards (built in round 2).** A press on one of the Assistant's cards sends the card's id with

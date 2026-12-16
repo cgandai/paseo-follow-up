@@ -1113,6 +1113,14 @@
       "text": "Requesting…",
       "context": "A card of pull requests in an agent's chat: a row's button while its Add reviewers request is on its way."
     },
+    "cards.prs.openOne": {
+      "text": "Open {{ref}} {{title}} in Pull requests, {{word}}",
+      "context": "A card of pull requests in an agent's chat: the accessible name of a row's title, which opens that one PR on the Pull requests page. {{ref}} is its number (#2241), {{title}} its title, {{word}} what the row says about it now (Merged, Asked Ana, Ben)."
+    },
+    "cards.prs.changed": {
+      "text": ", changed since shown",
+      "context": "A card of pull requests in an agent's chat: added to a row's accessible name when the PR changed since the agent showed the card (the row's thin edge says the same)."
+    },
     "cards.prs.undo": {
       "text": "Undo",
       "context": "A card of pull requests in an agent's chat: the toast's button that takes back the reviewers just requested."

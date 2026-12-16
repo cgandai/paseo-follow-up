@@ -363,7 +363,7 @@ function pulls() {
     ...(only.includes("done-check") ? { 482: { title: "ACME-534: Loyalty points on gift card orders", state: "MERGED", author: "dana", checks: [ok("test"), ok("lint")] } } : {}),
     ...(only.includes("pointer-ask") ? { 8840: { title: "ACME-812: Billing export", state: "OPEN", author: "dana", reviewers: ["ravi"], checks: [ok("test"), ok("lint")] }, 8841: { title: "ACME-813: Invoice reminder emails", state: "OPEN", author: "dana", approved: true, reviewed: ["ravi"], checks: [ok("test"), ok("lint")] } } : {}),
     // assistant-cards only: the card's PRs, so a click's fresh read (PrActions.executeInbox) finds each one complete.
-    ...(only.includes("assistant-cards") ? Object.fromEntries([[2241, "app"], [2243, "app"], [2246, "app"], [2248, "app"], [2250, "app"], [412, "web"], [415, "web"], [417, "web"]]
+    ...(only.includes("assistant-cards") ? Object.fromEntries([[2241, "app"], [2243, "app"], [2246, "app"], [2248, "app"], [2250, "app"], [412, "web"], [415, "web"], [417, "web"], [2260, "app"], [2262, "app"], [2264, "app"], [430, "web"], [61, "docs"]]
       .map(([number, r]) => [number, { repo: `example/${r}`, title: `Change ${number}`, head: `7d1e${number}a`, state: "OPEN", author: "kai-dev", checks: [ok("test"), ok("lint"), ok("build")] }])) : {}),
     ...(only.includes("question-links") ? { 8811: { title: "Cap retries for forked builds", state: "OPEN", author: "dana", reviewers: ["ravi"], checks: [] } } : {}),
     ...(only.includes("pr-now") ? Object.fromEntries([8801, 8802, 8803, 8804].map(number => [number, { repo: number > 8802 ? "acme/widgets" : "example/app", title: number % 2 ? "Review the retry cap" : "Check the retry cap", state: "OPEN", author: "dana", reviewers: ["ravi"], checks: [number % 2 ? ok("test") : running("test"), ok("lint")] }])) : {}),
@@ -413,13 +413,18 @@ else if (process.argv[2] === "api" && process.argv.includes("DELETE") && /pulls\
 }
 // gh api POST …/requested_reviewers (reviewers-click): GitHub answers after a beat, so the shots catch "Requesting…",
 // then the PR shows the reviewers. Five run at once, so each re-reads the file and adds only its own PR's reviewers.
+// assistant-cards' states card: #2262's ask is refused (the failed row with Retry), as GitHub refuses a non-collaborator.
+else if (process.argv[2] === "api" && process.argv.includes("POST") && /pulls\\/2262\\/requested_reviewers$/.test(process.argv.find(a => a.includes("requested_reviewers")) || "")) setTimeout(() => {
+  process.stderr.write("Reviews may only be requested from collaborators. One or more of the users or teams you specified is not a collaborator of the example/app repository."); process.exit(1);
+}, 800);
 else if (process.argv[2] === "api" && process.argv.includes("POST") && /pulls\\/\\d+\\/requested_reviewers$/.test(process.argv.find(a => a.includes("requested_reviewers")) || "")) setTimeout(() => {
   const n = Number(/pulls\\/(\\d+)\\//.exec(process.argv.find(a => a.includes("requested_reviewers")))[1]);
   const now = JSON.parse(require("fs").readFileSync(${JSON.stringify(file)}, "utf8"));
   if (now[n]) { now[n].reviewers = process.argv.filter(a => a.startsWith("reviewers[]=")).map(a => a.slice(12)); require("fs").writeFileSync(${JSON.stringify(file)}, JSON.stringify(now)); }
   console.log("{}"); process.exit(0);
 // assistant-cards' PRs answer faster: eight at once under load would pass the client's RPC timeout at 3.5 s each.
-}, /pulls\\/(2241|2243|2246|2248|2250|412|415|417)\\//.test(process.argv.find(a => a.includes("requested_reviewers")) || "") ? 1200 : 3500);
+// The states card's #2264 answers slowly, so its row is caught on "Requesting…".
+}, /pulls\\/2264\\//.test(process.argv.find(a => a.includes("requested_reviewers")) || "") ? 9000 : /pulls\\/(2241|2243|2246|2248|2250|412|415|417)\\//.test(process.argv.find(a => a.includes("requested_reviewers")) || "") ? 1200 : 3500);
 // rerun-checks (invariant 834): a commit's check runs as GitHub's REST lists them, and a rerun marks its PR's failed
 // checks running again, as GitHub does once it queues them.
 else if (process.argv[2] === "api" && /\\/commits\\/[0-9a-f]+\\/check-runs/.test(process.argv[3] || "")) {
@@ -14359,7 +14364,12 @@ function prsSearchReply(variables = {}) {
       : node({ repo, n, title, hours, asked: PRS_FIXTURE.later && n === 415 ? [dana] : [] }));
     const later = [["example/app", 2252, "Move the audit log writes off the request path"], ["example/app", 2253, "Add a roles table"], ["example/app", 2254, "Backfill roles for existing members"],
       ["example/web", 419, "Bump the date picker"], ["example/web", 420, "Trim the chart legend on phones"]].map(([repo, n, title]) => node({ repo, n, title, hours: 0.5, checks: running }));
-    const all = [...ready, ...later];
+    // The states card (ac-6, ac-7): one each of what the main card never shows. #2262's ask is refused, #2264's is slow,
+    // #2260 is a draft (the page won't ask on it), example/docs has nobody to suggest, and #2199 isn't open any more.
+    const states = [["example/app", 2262, "Rotate the signing keys on deploy"], ["example/app", 2264, "Retry the nightly export on timeout"],
+      ["example/web", 430, "Keep the filter bar on scroll"], ["example/docs", 61, "Fix broken links in the API guide"]].map(([repo, n, title]) => node({ repo, n, title, hours: 1.5 }));
+    states.push(node({ n: 2260, title: "Sketch a per-team export cap", hours: 4, draft: true, merge: "DRAFT", checks: [] }));
+    const all = [...ready, ...later, ...states];
     return { data: { viewer: { login: "kai-dev" }, rateLimit: { cost: 2, remaining: 4870, limit: 5000, resetAt: new Date(now + 40 * 60_000).toISOString() },
       open: { nodes: all.filter(p => p.state === "OPEN") }, merged: { nodes: all.filter(p => p.state === "MERGED") }, requested: { nodes: [] } } };
   }
@@ -18380,6 +18390,8 @@ async function assistantCardsShots({ shoot, call, home }) {
   const MORE = ["example/app#2252", "example/app#2253", "example/app#2254", "example/web#419", "example/web#420"];
   const BEFORE_Q = "Which PRs are ready and need reviewers?";
   const AFTER_Q = "Same question: which PRs are ready and need reviewers?";
+  const STATES_Q = "And the rest, the ones that can't just take reviewers?";
+  const STATES = ["example/app#2262", "example/app#2264", "example/app#2260", "example/app#2199", "example/web#430", "example/docs#61"];
   let n = 0;
   const tool = (leaf, input, result) => ({ type: "tool_call", callId: `ac-${++n}`, name: `mcp__paseo__follow_${leaf}`, status: "completed", error: null, detail: { type: "unknown", input, output: { output: result } } });
   const say = text => ({ item: { type: "assistant_message", text } });
@@ -18402,6 +18414,12 @@ async function assistantCardsShots({ shoot, call, home }) {
     say("Eight are ready and nobody has been asked to review them yet."),
     { item: tool("show_card", card, { workspaceId: started.workspaceId ?? null, id: card.id, shown: true, blocks: 1, bytes: 512, notes: [] }) },
   ];
+  const statesCard = { id: "the-rest", title: "The rest, and why", blocks: [{ type: "prs", id: "rest", keys: STATES, action: "add_reviewers", all: "add_reviewers" }] };
+  scripts[STATES_Q] = [
+    { item: tool("pr_inbox", {}, { prs: 26 }) },
+    say("Here they are, each with what it needs."),
+    { item: tool("show_card", statesCard, { workspaceId: started.workspaceId ?? null, id: statesCard.id, shown: true, blocks: 1, bytes: 400, notes: [] }) },
+  ];
   await fs.writeFile(join(home, "fixture-scripts.json"), JSON.stringify(scripts));
   await call("follow.overseer-ask", { text: BEFORE_Q });
   const inboxFile = join(home, "plugin-data", "follow-up", "inbox.json");
@@ -18418,6 +18436,8 @@ async function assistantCardsShots({ shoot, call, home }) {
     await visible(page.getByText(AFTER_Q)).waitFor({ timeout: 60_000 });
   };
   const cardEl = page => visible(page.getByTestId("follow-up-prs-card"));
+  // Buttons by their accessible names, which say whom they ask on which PR (the visible label is shorter).
+  const BULK = /^Ask Ana Park and Ben Ito to review \d+ pull requests$/;
   // The chat sticks to its end and re-pins a scrollIntoView, so move it with the wheel over the chat column, as a person
   // would, until the target's top sits at `top` (CSS px).
   const wheelTo = async (page, target, top) => {
@@ -18432,7 +18452,7 @@ async function assistantCardsShots({ shoot, call, home }) {
   const showCard = async page => {
     await cardEl(page).waitFor({ timeout: 60_000 });
     await visible(page.getByText("example/app#2241", { exact: false })).waitFor({ timeout: 1000 }).catch(() => undefined);
-    await visible(page.getByRole("button", { name: /^Add Ana, Ben to all/ })).waitFor({ timeout: 60_000 });
+    await visible(page.getByRole("button", { name: BULK })).waitFor({ timeout: 60_000 });
     await wheelTo(page, cardEl(page), 110);
     await page.mouse.move(0, 0); await page.waitForTimeout(600);
   };
@@ -18445,8 +18465,9 @@ async function assistantCardsShots({ shoot, call, home }) {
       const r = e => { const b = e.getBoundingClientRect(); return { x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.width), h: Math.round(b.height) }; };
       const out = [{ what: "card", ...r(card) }];
       for (const b of card.querySelectorAll('[role="button"]')) { const t = b.textContent ?? ""; if (/Add|Retry|Pick|Request/.test(t)) out.push({ what: `button:${t}`, ...r(b) }); }
-      for (const t of card.querySelectorAll("div,span")) if (t.children.length === 0 && /^(Requested|Merged$|.* asked$|\+\d)/.test(t.textContent ?? "")) out.push({ what: `word:${t.textContent}`, ...r(t) });
+      for (const t of card.querySelectorAll("div,span")) if (t.children.length === 0 && /^(Asked|Requesting|Not requested|Nobody|No longer|Merged$|.* asked$|\+\d)/.test(t.textContent ?? "")) out.push({ what: `word:${t.textContent}`, ...r(t) });
       const toast = [...document.querySelectorAll('[role="button"]')].find(e => e.textContent === "Undo" && e.offsetParent);
+      if (toast) out.push({ what: "undo-target", ...r(toast) });
       if (toast) out.push({ what: "undo", ...r(toast.parentElement ?? toast) });
       return out;
     });
@@ -18468,15 +18489,15 @@ async function assistantCardsShots({ shoot, call, home }) {
     const undoHere = async (page, want) => {
       await page.waitForFunction(() => !/Requesting/.test(document.querySelector('[data-testid="follow-up-prs-card"]')?.textContent ?? ""), null, { timeout: 60_000 });
       await visible(page.getByRole("button", { name: "Undo" })).click({ timeout: 30_000 });
-      await page.waitForFunction(n => (document.querySelector('[data-testid="follow-up-prs-card"]')?.textContent?.match(/Requested Ana, Ben/g)?.length ?? 0) === n, want, { timeout: 60_000 }).catch(() => undefined);
+      await page.waitForFunction(n => (document.querySelector('[data-testid="follow-up-prs-card"]')?.textContent?.match(/Asked Ana, Ben(?! on)/g)?.length ?? 0) === n, want, { timeout: 60_000 }).catch(() => undefined);
       // Back to the card the next shot expects, or this shot fails here rather than the next one far away.
-      await visible(page.getByRole("button", { name: /^Add Ana, Ben to all/ })).waitFor({ timeout: 60_000 });
+      await visible(page.getByRole("button", { name: BULK })).waitFor({ timeout: 60_000 });
       await page.waitForTimeout(800);
     };
     await shoot(`ac-2b-undone-${size}-${theme}`, vp, theme, async page => {
       await chat(page, vp); await showCard(page);
-      await visible(page.getByRole("button", { name: "Add Ana, Ben", exact: true })).click();
-      await visible(page.getByText("Requested Ana, Ben", { exact: true })).waitFor({ timeout: 30_000 });
+      await visible(page.getByRole("button", { name: "Ask Ana Park and Ben Ito to review #2241", exact: true })).click();
+      await visible(page.getByText("Asked Ana, Ben", { exact: true })).waitFor({ timeout: 30_000 });
       await visible(page.getByRole("button", { name: "Undo" })).waitFor({ timeout: 30_000 });
       await page.mouse.move(0, 0); await page.waitForTimeout(300);
       await note(page, `row-click-${size}-${theme}`);
@@ -18485,8 +18506,8 @@ async function assistantCardsShots({ shoot, call, home }) {
     }, o);
     await shoot(`ac-3b-undone-${size}-${theme}`, vp, theme, async page => {
       await chat(page, vp); await showCard(page);
-      await visible(page.getByRole("button", { name: /^Add Ana, Ben to all/ })).click();
-      await page.waitForFunction(() => (document.querySelector('[data-testid="follow-up-prs-card"]')?.textContent?.match(/Requested Ana, Ben/g)?.length ?? 0) >= 7, null, { timeout: 60_000 });
+      await visible(page.getByRole("button", { name: BULK })).click();
+      await page.waitForFunction(() => (document.querySelector('[data-testid="follow-up-prs-card"]')?.textContent?.match(/Asked Ana, Ben(?! on)/g)?.length ?? 0) >= 7, null, { timeout: 60_000 });
       await visible(page.getByRole("button", { name: "Undo" })).waitFor({ timeout: 30_000 });
       await page.mouse.move(0, 0); await page.waitForTimeout(300);
       await note(page, `bulk-${size}-${theme}`);
@@ -18503,7 +18524,61 @@ async function assistantCardsShots({ shoot, call, home }) {
     PRS_FIXTURE.later = false; await call("follow.pr-inbox", { fresh: true, wait: true });
   }
   for (const theme of ["light", "dark"]) await shoot(`ac-1-answer-2560-${theme}`, { width: 2560, height: 1440 }, theme, async page => { await chat(page, { width: 2560, height: 1440 }); await showCard(page); }, { noWide: true });
-  await fs.writeFile(join(out, "assistant-cards.json"), JSON.stringify(results, null, 2));
+    // The states card (`ac-6`, `ac-7`): what the main card never shows. Reviewer presets per repository now (none by
+  // default): example/app asks three people, example/web one of them, so the bulk names each PR's own; example/docs
+  // has nobody to suggest. Then #2262 (refused) and #2264 (slow) are pressed: the failed row with Retry, the running
+  // row, and the bulk slot's status while the card works.
+  await call("follow.save-reviewers", { repo: null, reviewers: [] });
+  await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "ana-p", name: "Ana Park" }, { login: "ben-i", name: "Ben Ito" }, { login: "cy-r", name: "Cy Reed" }] });
+  await call("follow.save-reviewers", { repo: "example/web", reviewers: [{ login: "ana-p", name: "Ana Park" }] });
+  await call("follow.pr-inbox", { fresh: true, wait: true });
+  await call("follow.overseer-ask", { text: STATES_Q });
+  await new Promise(r => setTimeout(r, 3000));
+  const restEl = page => visible(page.getByTestId("follow-up-prs-card").filter({ hasText: "Fix broken links in the API guide" }));
+  const MIXED = /^Ask each pull request's own reviewers \(Ana Park, Ben Ito and Cy Reed\) to review \d+ pull requests$/;
+  const showRest = async (page, vp) => {
+    await chat(page, vp);
+    await visible(page.getByText(STATES_Q)).waitFor({ timeout: 60_000 });
+    await restEl(page).waitFor({ timeout: 60_000 });
+    await visible(page.getByText("No longer open", { exact: false })).waitFor({ timeout: 60_000 });
+    await wheelTo(page, restEl(page), 110); await page.mouse.move(0, 0); await page.waitForTimeout(600);
+  };
+  const noteRest = async (page, name) => {
+    const text = await restEl(page).innerText().catch(() => "");
+    const boxes = await page.evaluate(() => {
+      const card = [...document.querySelectorAll('[data-testid="follow-up-prs-card"]')].filter(e => e.offsetParent).find(e => /Fix broken links/.test(e.textContent ?? ""));
+      if (!card) return [];
+      const r = e => { const b = e.getBoundingClientRect(); return { x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.width), h: Math.round(b.height) }; };
+      const out = [{ what: "card", ...r(card) }];
+      for (const b of card.querySelectorAll('[role="button"]')) out.push({ what: `button:${b.getAttribute("aria-label") ?? b.textContent}`, ...r(b) });
+      for (const t of card.querySelectorAll("div,span")) if (t.children.length === 0 && /^(Asked|Requesting|Not requested|Nobody|No longer|Draft|Add )/.test(t.textContent ?? "")) out.push({ what: `word:${t.textContent}`, ...r(t) });
+      return out;
+    });
+    results.push({ shot: name, overflow: await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1), text, boxes });
+  };
+  // Every untouched states shot first, so each shows the card as the agent showed it.
+  for (const theme of ["light", "dark"]) for (const [size, vp] of SIZES) await shoot(`ac-6-states-${size}-${theme}`, vp, theme, async page => {
+    await showRest(page, vp);
+    await visible(page.getByRole("button", { name: MIXED })).waitFor({ timeout: 60_000 });
+    await noteRest(page, `states-${size}-${theme}`);
+  }, { noWide: true });
+  for (const theme of ["light", "dark"]) for (const [size, vp] of SIZES) {
+    const o = { noWide: true };
+    await shoot(`ac-7b-undone-${size}-${theme}`, vp, theme, async page => {
+      await showRest(page, vp);
+      await visible(page.getByRole("button", { name: "Ask Ana Park, Ben Ito and Cy Reed to review #2262", exact: true })).click();
+      await visible(page.getByRole("button", { name: "Ask Ana Park, Ben Ito and Cy Reed to review #2264", exact: true })).click();
+      await visible(page.getByText(/^Not requested: /)).waitFor({ timeout: 30_000 });
+      await page.mouse.move(0, 0); await page.waitForTimeout(300);
+      await noteRest(page, `running-failed-${size}-${theme}`);
+      await shoot.now(`ac-7-running-failed-${size}-${theme}`, page, theme);
+      // Back to the card the next shot expects: #2264's ask lands, then its own Undo takes it back.
+      await visible(page.getByRole("button", { name: /^Undo/ })).click({ timeout: 30_000 });
+      await page.waitForFunction(() => !/Asked Ana, Ben and Cy(?! on)/.test([...document.querySelectorAll('[data-testid="follow-up-prs-card"]')].find(e => /Fix broken links/.test(e.textContent ?? ""))?.textContent ?? ""), null, { timeout: 60_000 }).catch(() => undefined);
+      await page.waitForTimeout(1500);
+    }, o);
+  }
+await fs.writeFile(join(out, "assistant-cards.json"), JSON.stringify(results, null, 2));
 }
 /**
  * The Overseer panel (`--only overseer-panel`, invariants 338 and 339): one component in three places. Wide: the

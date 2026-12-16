@@ -1,5 +1,5 @@
 import type { PrsBlock } from "./cards";
-import { parsePrKey, refOf } from "./forge";
+import { changeNoun, parsePrKey, refOf } from "./forge";
 import { reviewerLabel } from "./reviewers";
 import { sectionAsks, type Inbox, type Outcome, type Row } from "./pr-inbox";
 
@@ -32,7 +32,7 @@ export type PrsRowView = {
   key: string; ref: string; repo: string; title: string; url: string | null;
   state: PrsRowState;
   /** The line under the title: the live word, then checks and age as the page says them. */
-  word: string; tone: "muted" | "success" | "warning" | "danger";
+  word: string; tone: "muted" | "success" | "warning" | "danger" | "merged";
   /** The row's button, or null (done, merged, gone). `label` is the action's own words; `a11y` names the PR too. */
   button: { label: string; a11y: string; compact: string } | null;
   /** True when what the row says differs from what the agent saw: it says so in place (a thin edge). */
@@ -42,8 +42,12 @@ export type PrsRowView = {
 export type PrsView = {
   groups: { repo: string; rows: PrsRowView[] }[];
   count: number;
-  /** One button for every row that can still take the action, with their own people; null with fewer than two. */
-  all: { label: string; compact: string; keys: string[] } | null;
+  /**
+   * The bulk slot. `ask`: one button for every row that can still take the action, with their own people (two or
+   * more). Once the card asked (`running`, then `done`), the slot stays as a status line of the same height, so
+   * nothing under it moves (rows hold their place). Null when there was never anything to ask in bulk.
+   */
+  all: { state: "ask" | "running" | "done"; label: string; compact: string; a11y: string; keys: string[] } | null;
   /** `more` as one quiet line by what those PRs wait on now ("+5 still running checks"); null without `more`. */
   more: string | null;
   /** Rows the page hasn't read yet: the block shows its keys with "Reading…" rather than a guess. */
@@ -55,6 +59,9 @@ const first = (name: string) => name.split(/\s+/)[0] ?? name;
 export const shortNames = (names: readonly string[]) => names.length < 3 ? names.map(first).join(", ") : `${names.slice(0, -1).map(first).join(", ")} and ${first(names.at(-1)!)}`;
 const full = (names: readonly string[]) => names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 const people = (row: Row) => row.preset?.reviewers.map(reviewerLabel) ?? [];
+/** Who a done row asked: its preset, else (after the re-read, when the preset is gone) who is waiting on it now. */
+const askedOf = (row: Row) => { const p = people(row); return p.length ? p : row.pr.reviewers.map(r => r.name ?? r.login); };
+const union = (lists: readonly (readonly string[])[]) => [...new Set(lists.flat())];
 const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 function checksLine(row: Row): string {
@@ -71,10 +78,10 @@ export function prsRow(key: string, inbox: Inbox | null, outcome: Outcome | unde
   const p = row.pr; const base = { key, ref, repo, title: p.title, url: p.url };
   const names = people(row);
   const ask = names.length ? { label: `Add ${shortNames(names)}`, compact: `Add ${shortNames(names)}`, a11y: `Ask ${full(names)} to review ${ref}` } : null;
-  if (p.state === "MERGED") return { ...base, state: "merged", word: "Merged", tone: "muted", button: null, changed: true };
+  if (p.state === "MERGED") return { ...base, state: "merged", word: "Merged", tone: "merged", button: null, changed: true };
   if (outcome?.action === "add_reviewers") {
     if (outcome.phase === "running") return { ...base, state: "running", word: "Requesting…", tone: "muted", button: null, changed: false };
-    if (outcome.phase === "done") return { ...base, state: "done", word: names.length ? `Requested ${shortNames(names)}` : "Requested", tone: "success", button: null, changed: false };
+    if (outcome.phase === "done") return { ...base, state: "done", word: askedOf(row).length ? `Asked ${shortNames(askedOf(row))}` : "Asked", tone: "success", button: null, changed: false };
     return { ...base, state: "failed", word: `Not requested: ${outcome.reason ?? "try again"}`, tone: "warning", button: ask ? { ...ask, label: "Retry", compact: "Retry" } : null, changed: false };
   }
   // Reviewers asked by someone else since (the page, GitHub, another agent): who, in place, and no button.
@@ -93,13 +100,57 @@ export function prsView(block: Pick<PrsBlock, "keys" | "more" | "all">, inbox: I
   // The one button asks exactly what each row's own button would (sectionAsks: the page's No reviewers yet card).
   const askable = inbox ? sectionAsks({ rows: rows.filter(r => r.state === "ask").map(r => inbox.rows.get(r.key)!).filter(Boolean) }) : [];
   let all: PrsView["all"] = null;
+  const running = rows.filter(r => r.state === "running").map(r => r.key);
+  const done = rows.filter(r => r.state === "done").map(r => r.key);
   if (block.all === "add_reviewers" && askable.length > 1 && inbox) {
+    const n = askable.length;
     const lists = askable.map(k => people(inbox.rows.get(k)!));
     const same = lists.every(l => sameList(l, lists[0]!));
-    all = same ? { label: `Add ${shortNames(lists[0]!)} to all ${askable.length}`, compact: `Add to all ${askable.length}`, keys: askable }
-      : { label: `Add reviewers to all ${askable.length}`, compact: `Add to all ${askable.length}`, keys: askable };
+    const all1 = union(lists);
+    // Mixed presets still name who (each PR asks its own): up to three names, else "each PR's reviewers".
+    const label = same ? `Add ${shortNames(lists[0]!)} to all ${n}` : all1.length <= 3 ? `Add ${shortNames(all1)} (each PR's own) to all ${n}` : `Add each PR's reviewers to all ${n}`;
+    const a11y = same ? `Ask ${full(lists[0]!)} to review ${n} pull requests` : `Ask each pull request's own reviewers (${full(all1)}) to review ${n} pull requests`;
+    all = { state: "ask", label, compact: `Add to all ${n}`, a11y, keys: askable };
+  } else if (block.all === "add_reviewers" && inbox && running.length) {
+    all = { state: "running", label: "Requesting…", compact: "Requesting…", a11y: `Requesting reviewers on ${running.length} pull request${running.length === 1 ? "" : "s"}`, keys: running };
+  } else if (block.all === "add_reviewers" && inbox && done.length) {
+    const who = union(done.map(k => askedOf(inbox.rows.get(k)!)));
+    const label = who.length && who.length <= 3 ? `Asked ${shortNames(who)} on ${done.length}` : `Asked reviewers on ${done.length}`;
+    all = { state: "done", label, compact: label, a11y: `${who.length ? `Asked ${full(who)}` : "Asked reviewers"} to review ${done.length} pull request${done.length === 1 ? "" : "s"}`, keys: done };
   }
   return { groups, count: rows.length, all, more: inbox && block.more?.length ? moreLine(block.more, inbox) : null, reading: !inbox };
+}
+
+type Result = { key: string; state: string; result: string; reviewers?: string[] };
+/** The PRs a message names: "#2241" for one, "3 PRs" (or "MRs") for more. */
+const target = (keys: readonly string[]) => {
+  const one = keys.length === 1 ? parsePrKey(keys[0]!) : null;
+  return one ? refOf(one.repo, one.number) : `${keys.length} ${changeNoun(keys.map(k => parsePrKey(k)?.repo ?? "")).shorts}`;
+};
+/** Short names for logins (the card's own presets know the names), in order, once each. */
+const whoOf = (logins: readonly string[], name: (login: string) => string) => shortNames([...new Set(logins)].map(name));
+
+/**
+ * The card's Undo toast, the receipt of its Add (docs/assistant-cards.md): "Asked Ana, Ben to review #2241", "Asked
+ * Ana, Ben to review 8 PRs". The same verb as the row ("Asked Ana, Ben"); the button says Add. Past three people,
+ * "Asked reviewers on 8 PRs".
+ */
+export function askedMessage(done: readonly Result[], name: (login: string) => string): string {
+  const logins = [...new Set(done.flatMap(r => r.reviewers ?? []))];
+  return logins.length && logins.length <= 3 ? `Asked ${whoOf(logins, name)} to review ${target(done.map(r => r.key))}` : `Asked reviewers on ${target(done.map(r => r.key))}`;
+}
+
+/**
+ * What the developer sees once Undo's remove settles: a plain toast naming who left, or an error naming the first
+ * failure with Retry over every key that wasn't taken back (a key with no reply included).
+ */
+export function removedToast(keys: readonly string[], logins: readonly string[], results: readonly Result[], name: (login: string) => string): { tone: "info" | "error"; message: string; retry: string[] } {
+  const who = logins.length ? whoOf(logins, name) : "reviewers";
+  const ok = new Set(results.filter(r => r.state === "submitted").map(r => r.key));
+  const retry = keys.filter(k => !ok.has(k));
+  if (!retry.length) return { tone: "info", message: `Removed ${who} from ${target(keys)}`, retry: [] };
+  const bad = results.find(r => !ok.has(r.key));
+  return { tone: "error", message: `Couldn't remove ${who} from ${target(bad ? [bad.key] : retry)}${bad?.result ? `: ${bad.result}` : ""}`, retry };
 }
 
 /** `more` by what each waits on now: "+5 still running checks", "+5: 3 running checks, 2 ready". */

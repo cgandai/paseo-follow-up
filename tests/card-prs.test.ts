@@ -37,12 +37,12 @@ test("a-card-button-does-what-it-says: row and bulk labels name the preset's peo
   assert.deepEqual(v.groups.map(g => [g.repo, g.rows.length]), [["example/app", 2], ["example/web", 1]]);
   assert.equal(v.groups[0]!.rows[0]!.button?.label, "Add Ana, Ben");
   assert.equal(v.groups[0]!.rows[0]!.button?.a11y, "Ask Ana Park and Ben Ito to review #11");
-  assert.deepEqual(v.all, { label: "Add Ana, Ben to all 3", compact: "Add to all 3", keys });
+  assert.deepEqual(v.all, { state: "ask", label: "Add Ana, Ben to all 3", compact: "Add to all 3", a11y: "Ask Ana Park and Ben Ito to review 3 pull requests", keys });
   assert.equal(v.more, "+1 still running checks");
-  // Different people per repository: the bulk button stops naming them; each row still does.
+  // Different people per repository: the bulk button names everyone, each PR asking its own; each row names its own.
   const split = buildInbox({ prs, logins: ME, now: NOW, reviewers: cfg({ ...people, repos: { "example/web": [{ login: "cy-r", name: "Cy Reed" }] } }) });
   const w = prsView({ keys, all: "add_reviewers" }, split, {});
-  assert.equal(w.all?.label, "Add reviewers to all 3");
+  assert.equal(w.all?.label, "Add Ana, Ben and Cy (each PR's own) to all 3");
   assert.equal(w.groups[1]!.rows[0]!.button?.label, "Add Cy");
   // Nobody to suggest: never a click that fails, the button opens the picker's page.
   const none = buildInbox({ prs, logins: ME, now: NOW, reviewers: cfg() });
@@ -62,7 +62,7 @@ test("a-card-draws-follow-up-objects-live: merged, asked elsewhere, gone and thi
   assert.equal(v.all, null, "nothing left to ask: no bulk button");
   const fresh = buildInbox({ prs, logins: ME, now: NOW, reviewers: people });
   assert.equal(prsRow("example/app#11", fresh, { action: "add_reviewers", phase: "running" }).word, "Requesting…");
-  assert.equal(prsRow("example/app#11", fresh, { action: "add_reviewers", phase: "done" }).word, "Requested Ana, Ben");
+  assert.equal(prsRow("example/app#11", fresh, { action: "add_reviewers", phase: "done" }).word, "Asked Ana, Ben");
   assert.equal(prsRow("example/app#11", fresh, { action: "add_reviewers", phase: "failed", reason: "no access" }).button?.label, "Retry");
   assert.equal(prsRow("example/app#11", null, undefined).word, "Reading…", "before the first read: no guess");
   assert.equal(moreLine(["example/app#13", "example/app#12"], fresh), "+2: 1 running checks, 1 ready");

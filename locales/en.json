@@ -339,6 +339,8 @@
       "countOne": "1 pull request",
       "reading": "Reading…",
       "requesting": "Requesting…",
+      "openOne": "Open {{ref}} {{title}} in Pull requests, {{word}}",
+      "changed": ", changed since shown",
       "undo": "Undo"
     }
   },
