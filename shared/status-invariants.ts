@@ -11,12 +11,12 @@ import { BATCH_PREFIXES, RECOVERY_TITLES } from "./legacy";
 import { applyEntryPatch, diffEntry, listEntrySchema, sameJson, type ListWorkspace as Workspace } from "./list";
 import { z } from "zod";
 import { decodeLastKnown, encodeLastKnown } from "./last-known";
-import { answerMessage, chatPick, duplicateOpenQuestions, findTaskCover, isOpen, isOther, pointedQuestions, TASK_DONE, taskCardsFor, taskNeed, parseAnswerMessage, parseAnswersMessage } from "./questions";
+import { answerMessage, chatPick, duplicateOpenQuestions, findTaskCover, isOpen, isOther, pointedQuestions, TASK_DONE, taskCardsFor, taskNeed, turnQuestions, parseAnswerMessage, parseAnswersMessage } from "./questions";
 import { askExpired, briefAnswer, briefAnswers, briefAsks, briefStep, pickBrief, quietDone, reviewersBriefPr, shouldReopen, shownBrief, type Brief } from "./brief";
 import { workspaceHeadline, sayNew, repeatsRow, flagHeadline, HEADLINE_WORD, FYI_KEYS, isAsk } from "./headline";
 import { endedPrs, finishOutlived, flagFate, inboxRowSchema, newEntry, prEndEvent, REASONS, reduce, subagentsOf, type InboxRow } from "./inbox";
 import { blockedOnDeveloper, completionCheck, liveWorkingTask, summary } from "./model";
-import { isDismissedNeed, liveLine, liveNeedItems, needsYou, reviewersAskStands, type NeedItem } from "./attention";
+import { isDismissedNeed, liveLine, liveNeedItems, needsYou, needsYouShown, reviewersAskStands, type NeedItem } from "./attention";
 import { alertLive, alertNeedKey } from "./alerts";
 import { HOME_GROUPS, homeCounts, prChip, trackedGroup, type HomeModel, type Workstream } from "./home";
 import { arrangeHome, arrangedCounts, DEFAULT_HOME_VIEW } from "./home-arrange";
@@ -997,6 +997,8 @@ export const INVARIANTS: Invariant[] = [
     id: "one-ask-one-item",
     why: "2026-11-22, the developer, on 2.4.0-beta.0: one ask showed twice in Needs you, the agent's Action brief and its blocked task's card, and the card framed an action (\"share the page and tell me when they've picked\") as \"Write the decision\". A task card is shaped by what it asks (taskNeed: an action gets Done), and a brief that restates or reports a task card points at it, so it folds into that one card (taskCardsFor, needsYouBlock).",
     check(w, now) {
+      // A workspace whose Needs you is hidden (archived, tracking off) lists nothing on purpose: no block to check.
+      if (!needsYouShown(w)) return null;
       const items = liveNeedItems(w, now);
       for (const q of w.questions ?? []) {
         if (q.via !== "task" || !isOpen(q)) continue;
@@ -1018,6 +1020,8 @@ export const INVARIANTS: Invariant[] = [
     id: "a-pointer-ask-is-its-question",
     why: "2026-12-07, the developer: a Needs-you card titled \"Waiting on your answer to Q30\", with a PR's chips and Open PR, sat apart from Q30 itself (\"why don't just bump the question?\"). An ask that only points at open questions is recorded as those questions (pointedQuestions), so the question shows once in the brief's place; a mixed ask keeps its card, and an id that isn't open never folds.",
     check(w, now) {
+      // A workspace whose Needs you is hidden (archived, tracking off) lists nothing on purpose: no block to check.
+      if (!needsYouShown(w)) return null;
       const items = liveNeedItems(w, now);
       for (const q of w.questions ?? []) {
         const pointer = { kind: "review", ask: `Waiting on your answer to ${q.id}` };
@@ -1027,6 +1031,23 @@ export const INVARIANTS: Invariant[] = [
         if (!isOpen(q)) continue;
         const block = needsYouBlock(items, { questionIds: folded, kind: "decision" }, w.questions);
         if (block.cards.some(c => c.kind === "brief")) return `a pointer at ${q.id} still draws its own card`;
+      }
+      return null;
+    },
+  },
+  {
+    id: "a-turn-s-questions-are-its-ask",
+    why: "Issue #849, 2026-12-16: an agent answered the turn-end check by asking Q1 with ask_question and stopped without needs_you; the turn's brief fell back to \"No ask stated\", which links no question, so the chat collapsed to \"Finished · Waiting on your answer to Q1\" with no card. A turn's questions still open at its end are its ask (turnQuestions, Inbox.sources), linked as questions=[...] would be, so the question card draws in the brief's place.",
+    check(w, now) {
+      // A workspace whose Needs you is hidden (archived, tracking off) lists nothing on purpose: no block to check.
+      if (!needsYouShown(w)) return null;
+      const items = liveNeedItems(w, now);
+      for (const q of w.questions ?? []) {
+        if (!isOpen(q) || !q.askedBy) continue;
+        const asked = turnQuestions(w.questions ?? [], q.askedBy, Date.parse(q.askedAt)).map(x => x.id);
+        if (!asked.includes(q.id)) return `${q.id}, open and asked in its turn, isn't that turn's ask`;
+        const block = needsYouBlock(items, { questionIds: asked, kind: "decision" }, w.questions);
+        if (block.cards.some(c => c.kind === "brief")) return `a turn that asked ${q.id} draws a card apart from it`;
       }
       return null;
     },
@@ -1065,7 +1086,7 @@ export const INVARIANTS: Invariant[] = [
   },
   {
     id: "a-row-that-names-a-pr-opens-it-in-one-click",
-    why: "2026-11-13: the Needs you row \"#1630 is approved\" / [Merge #1630] had no way to open #1630; its one button opened Follow-up's merge flow and the PR's link sat at the bottom of the PR sheet. Every item about one PR carries the link its row draws",
+    why: "2026-11-13: the Needs you row \"#43 is approved\" / [Merge #43] had no way to open #43; its one button opened Follow-up's merge flow and the PR's link sat at the bottom of the PR sheet. Every item about one PR carries the link its row draws",
     check(w, now) {
       for (const i of liveNeedItems(w, now)) {
         const key = i.kind === "merge" || i.kind === "reviewers" ? i.prKey

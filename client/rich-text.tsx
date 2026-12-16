@@ -26,7 +26,7 @@ export function marked(text: string, at: number, ranges: readonly Range[], c: Co
 
 const PrLinks = createContext<ReadonlyMap<number, NumberedPr> | undefined>(undefined);
 /**
- * The tracked PRs a bare "#1630" stands for, for every RichText inside (shared/presentation.ts prLinksByNumber). Each
+ * The tracked PRs a bare "#43" stands for, for every RichText inside (shared/presentation.ts prLinksByNumber). Each
  * surface that shows one workspace wraps itself in this, so its titles, details and briefs link the PRs they name.
  */
 export function PrLinksProvider({ prs, children }: { prs: ReadonlyMap<number, NumberedPr> | undefined; children: ReactNode }) {

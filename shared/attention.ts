@@ -421,8 +421,10 @@ export const sendAsk = (items: readonly NeedItem[]): Extract<NeedItem, { kind: "
 export const liveAlerts = (w: Pick<Workspace, "alerts">, now: number): Alert[] => (w.alerts ?? []).filter(a => alertLive(a, now)).sort(alertOrder);
 const alertItem = (a: Alert): NeedItem => ({ kind: "alert", key: alertNeedKey(a), source: a.source, alertKey: a.key, severity: a.severity, label: a.action?.label ?? null,
   failed: a.failed ? `Didn't work: ${a.failed.text}` : null, agentId: a.agentId, title: a.title, detail: a.detail ?? "" });
+/** A workspace whose Needs you is shown: tracked and not archived. Every other one lists nothing, on purpose. */
+export const needsYouShown = (w: Pick<Workspace, "enable_tracking" | "archived">): boolean => !!w.enable_tracking && !w.archived;
 function computeAllNeeds(w: Workspace, now: number): NeedItem[] {
-  if (!w.enable_tracking || w.archived) return [];
+  if (!needsYouShown(w)) return [];
   const items: NeedItem[] = [];
   // Follow-up's own questions, then an open outside run's asks ("Progress Q1"): one list, one answer flow. An ask
   // answered in its owner's UI is on its way there and counts nowhere (outsideAskOpen).
