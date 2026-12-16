@@ -13,7 +13,7 @@ import { newestActivity } from "./shared/home-arrange";
 import { plainError } from "./shared/errors";
 import { TranscriptTitleLookup, TranscriptTitleStore, trackedTitleTranscripts } from "./server/transcript-titles";
 import { fillLinkedTitles, fillWorkspaceTitles, localTitles, workspaceNeedsTitles, type TitleIndex } from "./shared/local-titles";
-import { stopWorker } from "./server/teardown";
+import { settleWithin, stopWorker } from "./server/teardown";
 import { Alerts } from "./server/alerts";
 import { AgentApprovals } from "./server/approvals";
 import { rpcBridge as makeRpcBridge } from "./server/rpc-bridge";
@@ -3387,12 +3387,15 @@ export default function contribute(server: PluginServerContext) {
   { const rows = gateway.directory.snapshot(); if (rows) void workspaceStates.reconcile(rows.workspaces, 0); }
   alerts.onHomeChanged = feeds.home;
   // Secret requests start once the store is ready: the guard's lease, the first sweep, the rows, then every 10 minutes.
-  void ready.then(async () => {
+  // The stop waits for this start, then stops the guard: a stop that lands mid-start would leave its socket listening.
+  const secretsStarted = ready.then(async () => {
     if (stopped) return;
     await secretGuard.start().catch(error => console.warn(`[follow-up] secrets guard: ${error instanceof Error ? error.message : error}`));
+    if (stopped) return;
     await tidySecrets();
+    if (stopped) return;
     secretTimer = setInterval(() => void tidySecrets(), 10 * 60_000); secretTimer.unref?.();
-  });
+  }).catch(() => undefined);
   // A worker's first home value can come before Paseo's plugin list shows it: push the version once it is known.
   void ready.then(() => selfInstall()).then(() => homeFeed.changed(), () => undefined);
   // The daytime read runs only while an app client is open (the-brief-has-one-timer): a subscriber on the home feed,
@@ -3816,7 +3819,6 @@ export default function contribute(server: PluginServerContext) {
     process.off("disconnect", hostGone);
     restoreConsole();
     if (secretTimer) clearInterval(secretTimer);
-    await secretGuard.stop().catch(() => undefined);
     gateway.directory.onAgentsChanged = () => {};
     gateway.directory.onWorkspacesRead = () => {}; workspaceStates.stop();
     stopped = true; wait.close(); updater.stop(); pluginMove.stop(); governor.stop(); if (timer) clearTimeout(timer); if (aboutTimer) clearTimeout(aboutTimer); if (linkedTimer) clearTimeout(linkedTimer); if (titleTimer) clearTimeout(titleTimer); if (reportTimer) clearTimeout(reportTimer); aiJobs.stop(); sourceSetup?.close(); dispatcher.stop(); ranker = null; if (inboxTimer) clearTimeout(inboxTimer); inbox.stop(); queue.stop(); rpcTiming.stop(); if (hookTimer) clearInterval(hookTimer); clearInterval(ghCommandsTimer); if (dueTimer) clearInterval(dueTimer); if (prsWarmTimer) clearTimeout(prsWarmTimer); memoryWatch?.stop(); displayOff?.(); usageWatch?.close(); removers.forEach(remove => remove());
@@ -3824,6 +3826,8 @@ export default function contribute(server: PluginServerContext) {
     // in flight may be stuck on a daemon or CLI that never answers. Work that ends inside the deadline is saved; what
     // outlives it can't write, because the store closes before the lock is released.
     engineLink.close();
+    // The secrets guard's socket and lease, after its start (bounded: a stuck start never holds the stop).
+    await settleWithin(secretsStarted.then(() => secretGuard.stop()).catch(() => undefined));
     await stopWorker({ prs: prInboxKept ?? undefined, files: [contextRequests, checkWatches, reviewerStore, agentSettings, prWorkflow, queue, prStats, alerts, prInboxFile, githubUsage(), jobRuns()], ready, hooks: hooksStarted ? () => agentHooks.stop() : undefined, actions, closeConnections, engine, store, inbox: inbox.store, unlock: async () => store.releaseLock() });
   })();
   return stop;

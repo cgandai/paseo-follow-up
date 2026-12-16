@@ -77,7 +77,7 @@ async function setup(t: { after(fn: () => Promise<void> | void): void }) {
   const main = { workspaceId: WS, agentId: "agent-main", askedBy: "main" as const, agentTitle: "Build agent" };
   const helper = { workspaceId: WS, agentId: "agent-helper", askedBy: "contributor" as const, agentTitle: "Docs helper" };
   const rows = async () => (await alerts.list()).workspaces.flatMap(w => w.alerts).filter(a => a.source === SECRET_SOURCE);
-  const settle = async () => { await new Promise(r => setTimeout(r, 20)); await publish(); };
+  const settle = () => publish();
   return { dir, data, root, workspaces, secrets, requests, alerts, told, others, main, helper, rows, settle, setLifetime: (l: typeof lifetime) => { lifetime = l; } };
 }
 

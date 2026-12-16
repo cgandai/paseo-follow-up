@@ -22,6 +22,8 @@ import { usageLines, validateName, validateValue, type SecretGuard, type SecretS
 const FILE = "secret-requests.json";
 /** Settled requests kept for re-asks ("already declined") and the status line, newest first. */
 const KEEP_SETTLED = 200;
+/** Open requests across every workspace; with KEEP_SETTLED it keeps the file under its 500-row cap. */
+const MAX_OPEN = 300;
 
 export type SecretRequestsDeps = {
   directory: string;
@@ -91,6 +93,7 @@ export class SecretRequests {
         const checked = validateName(s.name);
         if ("error" in checked) throw new Error(`${s.name}: ${checked.error}`);
       }
+      if (this.requests.filter(r => r.state === "open").length + input.secrets.length > MAX_OPEN) throw new Error(`Too many open secret requests (${MAX_OPEN}). Wait for the developer to write or remove some, then ask again.`);
       const asked: string[] = [], open: string[] = [], declined: string[] = [];
       for (const s of input.secrets) {
         const mine = this.requests.filter(r => r.agentId === asker.agentId && r.workspaceId === asker.workspaceId && r.name === s.name);
