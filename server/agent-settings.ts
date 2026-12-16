@@ -148,7 +148,7 @@ export type CatalogSource = () => Promise<{ entries?: SnapshotEntry[] } | null>;
 export function catalogFrom(entries: SnapshotEntry[]): CatalogProvider[] {
   return entries.filter(e => e && typeof e.provider === "string").map(e => {
     const ready = e.status === "ready" || e.status === "available";
-    const reason = e.enabled === false ? "Turned off in Paseo" : ready ? null : e.status === "loading" ? "Still loading" : e.error ? e.error.slice(0, 120) : "Not installed";
+    const reason = e.enabled === false ? TURNED_OFF : ready ? null : e.status === "loading" ? "Still loading" : e.error ? e.error.slice(0, 120) : "Not installed";
     return {
       id: e.provider, label: e.label || e.provider, available: !reason, reason,
       models: (e.models ?? []).filter(m => m.isSelectable !== false && !/\[1m\]/.test(m.id)).map(m => ({ id: m.id, label: m.label || m.id, isDefault: !!m.isDefault, ...(m.description ? { description: m.description.slice(0, 200) } : {}),
@@ -156,6 +156,18 @@ export function catalogFrom(entries: SnapshotEntry[]): CatalogProvider[] {
       modes: (e.modes ?? []).map(m => ({ id: m.id, label: m.label || m.id })), defaultMode: e.defaultModeId ?? null,
     };
   });
+}
+
+/** Paseo's reason for a provider the developer turned off in its provider settings. */
+export const TURNED_OFF = "Turned off in Paseo";
+
+/**
+ * The providers that are on in Paseo's provider settings, from the catalog (Paseo's provider snapshot, read through the
+ * SDK, never its config file): the harnesses whose MCP servers the source reader asks. Null while there's no catalog.
+ */
+export function enabledHarnesses(catalog: Catalog | null): ReadonlySet<string> | null {
+  if (!catalog || catalog.error || !catalog.providers.length) return null;
+  return new Set(catalog.providers.filter(p => p.reason !== TURNED_OFF).map(p => p.id));
 }
 
 /** For a role: which providers it can use. Every role can use every provider Paseo has (jobs too, since 1.4.0). */

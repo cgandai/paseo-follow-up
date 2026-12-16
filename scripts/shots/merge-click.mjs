@@ -50,9 +50,10 @@ async function mergeClickShots({ shoot, billing }) {
     await shoot.now(`mc-toast-${size}-${theme}`, page, theme);
   };
   await shoot("mc-done-home-phone-light", PHONE, "light", click(single, "light", phone, "home-phone"));
-  await shoot("mc-done-panel-dark", TALL, "dark", click(stackRow, "dark", panel, "panel"));
+  // One-shot: the click merges the PR, so a w2000 copy re-running the drive finds no Merge button (noWide).
+  await shoot("mc-done-panel-dark", TALL, "dark", click(stackRow, "dark", panel, "panel"), { noWide: true });
   const receipts = { title: MERGE_CLICK_STATES[1].title, prompt: MERGE_CLICK_STATES[1].prompt, button: "Merge pull request #255", merged: /Merged #255/, header: "PR merged" };
-  await shoot("mc-done-panel-light", TALL, "light", click(receipts, "light", panel, "panel"));
+  await shoot("mc-done-panel-light", TALL, "light", click(receipts, "light", panel, "panel"), { noWide: true });
   const digest = { title: MERGE_CLICK_STATES[2].title, prompt: MERGE_CLICK_STATES[2].prompt, button: "Merge pull request #256", merged: /Merged #256/, gone: true };
   await shoot("mc-done-home-phone-dark", PHONE, "dark", click(digest, "dark", phone, "home-phone"));
 }

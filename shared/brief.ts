@@ -1,4 +1,5 @@
 import { realPrError } from "./pr-error";
+import { joinedAsks, joinedAskError, QUESTIONS_CONTEXT_ERROR } from "./one-ask";
 import { CHECKS_NOT_STARTED, checksState } from "./pr-status";
 import { prLink } from "./presentation";
 import { z } from "zod";
@@ -152,6 +153,9 @@ export function validateNeedsYou(input: NeedsYouCall, resolvePr: (ref: string) =
   if (!ask) throw new Error("ask is required: one line with what the developer does next.");
   if (ask.length > 120) throw new Error("Keep ask to one line of at most 120 characters.");
   if (!NEEDS_YOU_KINDS.includes(input.kind)) throw new Error(`kind must be one of ${NEEDS_YOU_KINDS.join(", ")}.`);
+  // one-needs-you-item-per-ask: one ask per call; every other thing the developer must do is its own item.
+  const asks = joinedAsks(ask, input.kind);
+  if (asks.length > 1) throw new Error(joinedAskError(asks));
   const decisions = input.decisions ?? [];
   if (decisions.length && input.kind !== "decision") throw new Error("decisions are only for kind \"decision\".");
   const questions = input.questions ?? [];
@@ -170,6 +174,7 @@ export function validateNeedsYou(input: NeedsYouCall, resolvePr: (ref: string) =
     if (options.length && (!Number.isInteger(d.recommend) || d.recommend! < 0 || d.recommend! >= options.length)) throw new Error(`decisions[${i}].recommend must be an index from 0 to ${options.length - 1}.`);
     if (!options.length && d.recommend !== undefined) throw new Error(`decisions[${i}] has no options to recommend.`);
   }
+  if (questions.length && input.context?.trim()) throw new Error(QUESTIONS_CONTEXT_ERROR);
   if ((input.context?.length ?? 0) > 400) throw new Error("Keep context to 400 characters: only what's needed to decide or act.");
   const links = input.links ?? [];
   if (links.length > 4) throw new Error("Give at most 4 links.");
