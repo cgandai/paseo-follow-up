@@ -13,6 +13,7 @@ import { usePagedList } from "./paged-list";
 import { ReviewerPicker } from "./reviewers";
 import { RichText } from "./rich-text";
 import { PrImagesContext } from "./text-image";
+import { Raisable } from "./raise-over";
 import { ReviewBodyView, ReviewDescription } from "./pr-review";
 import { changeNoun, forgeOf, parsePrKey, refOf } from "../shared/forge";
 import { AddCheckToRepairs } from "./check-actions";
@@ -75,9 +76,11 @@ export function PrDetailBody({ ctx, s, description, facts, rail, anchors, edit, 
   // Reviews on the description work on both forges (invariants 384, 410); Conversation and Files are GitHub's for now.
   const reviewable = github || forgeOf(s.repo) === "gitlab";
   // Invariant 443: every image in the PR's words draws from what the daemon read, fitted to the column.
-  const reading = description.enabled ? <PrImagesContext.Provider value={description.shown ?? {}}><View style={{ flex: 1, minWidth: 0, gap: 18 }}>
+  // Each section is a Raisable (client/raise-over.tsx): what draws past one (the selection's Comment button) takes
+  // clicks over the sections after it.
+  const reading = description.enabled ? <PrImagesContext.Provider value={description.shown ?? {}}><Raisable style={{ flex: 1, minWidth: 0, gap: 18 }}>
     {description.detail?.limitedUntil && description.detail.limitedUntil > ctx.now ? <Text testID="follow-up-pr-limit" style={[t.body, { color: c.foregroundMuted, maxWidth: READING_MAX }]}>{limitLine(description.detail.limitedUntil)}</Text> : null}
-    <View ref={anchors?.description} collapsable={false} style={{ maxWidth: READING_MAX }}><Block theme={theme} label="Description" action={edit ? <IconButton theme={theme} compact={compact} icon="Pencil" label={edit.label} tooltip onPress={() => ctx.openLink(edit.url)} /> : undefined}>
+    <Raisable viewRef={anchors?.description} style={{ maxWidth: READING_MAX }}><Block theme={theme} label="Description" action={edit ? <IconButton theme={theme} compact={compact} icon="Pencil" label={edit.label} tooltip onPress={() => ctx.openLink(edit.url)} /> : undefined}>
       {description.body ? reviewable && description.detail ? <ReviewDescription ctx={ctx} s={s} body={description.body} raw={description.detail.body} shown={description.shown ?? {}} style={t.body} /> : <RichText markdown={c} style={t.body}>{bodyMarkdown(description.body)}</RichText>
         : description.loading ? <AfterDelay><SkeletonText lines={4} lineHeight={compact ? 20 : 18} color={skeletonColor(c)} widths={["94%", "86%", "90%", "58%"]} label="Reading the description" /></AfterDelay>
         : description.error ? <View style={{ gap: 8, alignItems: "flex-start" }}>
@@ -85,10 +88,10 @@ export function PrDetailBody({ ctx, s, description, facts, rail, anchors, edit, 
           {description.retry && <SmallButton theme={theme} compact={compact} icon="RotateCw" title={tr("common.retry")} onPress={description.retry} />}
         </View>
         : <Text style={[t.body, { color: c.foregroundMuted }]}>No description.</Text>}
-    </Block></View>
+    </Block></Raisable>
     {/* Threads and files are GitHub's only for now: a merge request's detail has its description (absent, not empty). */}
-    {description.detail && github && <View ref={anchors?.conversation} collapsable={false} style={{ maxWidth: READING_MAX }}><Conversation ctx={ctx} s={s} detail={description.detail} queryKey={description.queryKey} shown={description.shown} /></View>}
-  </View></PrImagesContext.Provider> : null;
+    {description.detail && github && <Raisable viewRef={anchors?.conversation} style={{ maxWidth: READING_MAX }}><Conversation ctx={ctx} s={s} detail={description.detail} queryKey={description.queryKey} shown={description.shown} /></Raisable>}
+  </Raisable></PrImagesContext.Provider> : null;
   // Files sits under the row, not in the reading column, so beside the facts it still spans the pane's whole width:
   // a patch uses a wide window, the prose keeps its reading width (invariant 434).
   const files = description.enabled && description.detail && github
