@@ -191,7 +191,7 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
       let link = item.pr ? <PrLinkButton link={item.pr} theme={theme} compact={compact} /> : null;
       if (item.kind === "person" && item.part && item.pr) link = null;
       const act = action(item);
-      // A stack's Merge names its scope on the row ("Merges #1628, #1629, then #1630"); a click-time blocker shows here too.
+      // A stack's Merge names its scope on the row ("Merges #41, #42, then #43"); a click-time blocker shows here too.
       const merging = item.kind === "merge" ? mergeControl(item.prKey, { theme, compact }) : null;
       const scopeLine = item.kind === "merge" ? mergeScope(w, item.prKey)?.detail ?? null : null;
       const notice = merging?.notice ?? null;
