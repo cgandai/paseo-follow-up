@@ -6,6 +6,8 @@ and [docs/testing.md](../../testing.md#screenshots)); this file is rewritten by 
 
 | File | Shows | Device, theme, pixels | Size | Shot at |
 | --- | --- | --- | --- | --- |
+| [agent-tree-desktop-light.png](agent-tree-desktop-light.png) | The agents pill opened in a chat with subagents: the ask, then every agent under the chat at every depth with its line, blocked branches first, then the ask's moves. | desktop light, 1800×1125 px | 196 KB | a08c122f6 (2.9.0-beta.7) |
+| [agent-tree-phone-dark.png](agent-tree-phone-dark.png) | The agents pill opened in a chat with subagents: the ask, then every agent under the chat at every depth with its line, blocked branches first, then the ask's moves. | phone dark, 488×1055 px | 86 KB | a08c122f6 (2.9.0-beta.7) |
 | [catch-up-desktop-light.png](catch-up-desktop-light.png) | Catch up: everything that needs you, one card at a time, on the question card. | desktop light, 2880×1800 px | 131 KB | 0da211ae (2.4.0-beta.5) |
 | [catch-up-phone-dark.png](catch-up-phone-dark.png) | Catch up: everything that needs you, one card at a time, on the question card. | phone dark, 780×1688 px | 56 KB | 0da211ae (2.4.0-beta.5) |
 | [decision-card-desktop-light.png](decision-card-desktop-light.png) | A decision card: the agent's question with lettered options, the recommendation and what the agent does meanwhile, in Home's detail pane. | desktop light, 2880×1800 px | 199 KB | 0da211ae (2.4.0-beta.5) |

@@ -211,7 +211,10 @@ export class Updater {
     const known = file.provenance?.[to];
     if (!known?.ok) throw new Error(`Not installing ${to}: its provenance wasn't confirmed.`);
     this.clearTimer(this.quietTimer); this.quietTimer = null;
+    // updates-replace-only-npm-installs: the developer may have linked a local build since the check; this look decides.
     const me = await this.d.self();
+    if (!selfUpdates(me.installKind)) throw new Error(`This copy of Follow-up isn't installed from npm or Paseo's plugin list, so it can't update itself. To get updates, run: ${REINSTALL_COMMAND}`);
+    if (!updatable(me)) throw new Error("Follow-up first moves to its new plugin id; updates install after that.");
     const started = await this.d.spawn({ from, to, integrity: known.integrity, tarball: known.tarball, ...(me.installKind === "registry" ? { registry: me.registry ?? null } : {}) });
     if (!started) throw new Error("An update is already being installed.");
     const { ready: _, ...rest } = await this.d.read();

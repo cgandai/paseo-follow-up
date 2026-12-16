@@ -5,7 +5,7 @@ name: Release note
 # runners for ~25 min each, on a 20-runner pool). Required next to them in the main merge gate ruleset.
 on:
   pull_request:
-    types: [opened, synchronize, reopened, labeled, unlabeled, edited]
+    types: [opened, synchronize, reopened, labeled, unlabeled, edited, ready_for_review]
 
 # Read-only token: the check reads the diff and the event's labels, nothing else.
 permissions:
@@ -17,7 +17,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  release-note:
+  # The job id isn't the required check's name either: only the evaluated name below is, when the job runs.
+  note:
+    # follow-up-leaves-runner-headroom: a draft can't merge, so its pushes, labels and edits take no runner for this
+    # check; ready_for_review runs it. A skipped job reports under its name expression's raw text, never the required
+    # "release-note" (as scale-live.yml's, tests/scale-live-ready.test.ts), so a draft never shows a passing release-note.
+    name: ${{ github.event.pull_request.draft && 'release-note (not on drafts)' || 'release-note' }}
+    if: ${{ !github.event.pull_request.draft }}
+    # follow-up-leaves-runner-headroom: the seconds-long checks (release-note, the runner-headroom watch) share one slot,
+    # so Follow-up never holds more than its ten long-job slots plus this one (tests/runner-headroom.test.ts).
+    concurrency:
+      group: follow-up-short-runner
+      queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

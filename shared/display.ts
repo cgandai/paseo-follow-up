@@ -165,6 +165,9 @@ export const displayPreferences = defineSettings({
     // and its sidebar row has its own, like Dispatch's (enable_new_sidebar_row). Both default on.
     enable_prs: z.boolean().default(true),
     enable_prs_sidebar_row: z.boolean().default(true),
+    // 2.9 (one-sidebar-row): one sidebar row instead of four. Follow-up's own row carries a button for each other row
+    // that is on (Dispatch, Catch up, Pull requests) and Settings; the other rows are not registered. Off by default.
+    enable_one_sidebar_row: z.boolean().default(false),
     // 2.8 (invariant 434): how the Pull requests pane lists a PR's changed files, "list" (the default when absent) or
     // "tree" (folders that fold). Its List / Tree switch writes it; set_display sets it.
     prs_files_view: z.enum(FILES_VIEWS).optional(),
@@ -225,7 +228,7 @@ export const DISPLAY_KEYS: readonly string[] = [
   "home_sort", "sidebar_sort", "home_active", "sidebar_active", "notices_seen", "home_view", "home_detail_fraction",
   "catch_up_rail_fraction", "search_shortcut", "new_shortcut", "enable_new_sidebar_row",
   "enable_catch_up_sidebar_row", "enable_dispatch", "enable_compass", "enable_prs", "enable_prs_sidebar_row",
-  "prs_files_view", "view_choices", "open_workspace_on", "header_button_opens", "enable_dock_beside_chat",
+  "enable_one_sidebar_row",   "prs_files_view", "view_choices", "open_workspace_on", "header_button_opens", "enable_dock_beside_chat",
   "enable_cards", "enable_chat_questions", "enable_summaries", "enable_chat_cards", "enable_workspace_view_beta",
   "language", "sidebar_view_request",
 ];
@@ -260,11 +263,6 @@ export async function writeDisplay(client: DisplayClient, patch: Record<string, 
     if (out.status !== "conflict") return out.status === "saved";
   }
   return false;
-}
-/** Each surface's saved order: Home's `home_sort`, the sidebar view's `sidebar_sort` (until set, Home's). */
-export function surfaceSorts(values: { home_sort?: unknown; sidebar_sort?: unknown }): { home: SortMode | null; sidebar: SortMode | null } {
-  const home = isSortMode(values.home_sort) ? values.home_sort : null;
-  return { home, sidebar: isSortMode(values.sidebar_sort) ? values.sidebar_sort : home };
 }
 
 /**

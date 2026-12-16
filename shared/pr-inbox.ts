@@ -12,7 +12,7 @@ import { RERUN_DONE, RERUN_RUNNING, RERUN_SHORT, rerunBlock } from "./rerun-chec
 import { z } from "zod";
 import { realPrError } from "./pr-error";
 import { PAGE } from "./paged";
-import { changeNoun, forgeOf, prKeyOf, numberOfKey, type ChangeNoun, type Forge, refOf, prRef } from "./forge";
+import { changeNoun, forgeOf, prKeyOf, type ChangeNoun, type Forge, refOf, prRef } from "./forge";
 import { waitingOnWords } from "./pr-ownership";
 import { reviewerConfig, reviewerConfigSchema, type ReviewerConfig } from "./reviewers";
 import { NO_PRESET, lastAskedSchema, presetWords, reviewerPreset, type LastAsked, type ReviewerPreset } from "./reviewer-preset";
@@ -26,7 +26,6 @@ export const PRS_NAME = "Pull requests";
 export type ReviewState = "approved" | "changes" | "waiting" | "commented";
 export type Reviewer = { login: string; name?: string; team?: boolean; bot?: boolean; state: ReviewState };
 export type ChecksState = "passed" | "failed" | "running" | "none";
-export type Mergeable = "clean" | "conflicts" | "behind" | "blocked";
 
 export const inboxPrSchema = lazySchema(() => z.object({
   repo: z.string(), number: z.number().int(), title: z.string(), url: z.string(),
@@ -193,7 +192,6 @@ export const reviewThreadSchema = lazySchema(() => z.object({
   comments: z.array(threadCommentSchema), more: z.number(),
 }));
 export type ReviewThread = z.infer<typeof reviewThreadSchema>;
-export type ThreadComment = z.infer<typeof threadCommentSchema>;
 /**
  * The pane's read (invariant 329, `pr-threads-ride-the-description-read`): the description, its signed images and the
  * first THREADS_PAGE review threads, in one request. `threadsCursor` pages the rest on ask.
@@ -327,7 +325,6 @@ export function pageNoun(repos: readonly string[], listed: readonly Forge[] = LI
 }
 /** One PR's own abbreviation, by its forge. */
 const abbrOf = (repo: string) => changeNoun([repo]).short;
-export const allGithub = (repos: readonly string[]) => repos.every(r => forgeOf(r) === "github");
 
 /** Each PR's stack: base→head chains inside the result (a PR whose base is another PR's head in the same repo). */
 export type Stack = { id: string; prs: InboxPr[] };

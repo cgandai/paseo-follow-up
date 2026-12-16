@@ -99,7 +99,7 @@ test("never on yourself: an agent can't answer its own brief or act on its own i
 
 test("set_display: trust bypass and the other Display switches, planned, merged into the current document", async () => {
   const f = rpcFixture();
-  assert.deepEqual((await f.agent.run("a", "display_settings", {}) as { values: unknown }).values, { home_sort: "priority", sidebar_sort: "priority", home_view: DEFAULT_HOME_VIEW, home_active: "any", sidebar_active: "any", home_detail_fraction: 0.42, catch_up_rail_fraction: 0.28, search_shortcut: "mod-shift-k", open_workspace_on: "view", header_button_opens: "view", prs_files_view: "list", view_choices: {}, language: "app", enable_trust_bypass: true, enable_inbox: true, enable_ranker: true, enable_follow_up_sidebar_row: true, showSidebar: undefined });
+  assert.deepEqual((await f.agent.run("a", "display_settings", {}) as { values: unknown }).values, { home_sort: "priority", sidebar_sort: "priority", home_view: DEFAULT_HOME_VIEW, home_active: "any", sidebar_active: "any", home_detail_fraction: 0.42, catch_up_rail_fraction: 0.28, search_shortcut: "mod-shift-k", open_workspace_on: "view", header_button_opens: "view", prs_files_view: "list", view_choices: {}, language: "app", enable_one_sidebar_row: false, enable_trust_bypass: true, enable_inbox: true, enable_ranker: true, enable_follow_up_sidebar_row: true, showSidebar: undefined });
   await assert.rejects(f.agent.run("a", "set_display", { values: { enable_everything: true } }), /unknown setting/);
   const same = await f.agent.run("a", "set_display", { values: { enable_inbox: true } }) as { planId: string | null };
   assert.equal(same.planId, null, "nothing changes, nothing to confirm");
@@ -155,6 +155,17 @@ test("question_settings and set_question_mode: the questions document Settings w
   await f.agent.run("a", "set_question_mode", { confirm: true, planId: plan.planId });
   assert.deepEqual(writes, [{ revision: "q1", values: { mode: "stop" } }]);
   assert.ok(PLANNED_TOOLS.includes("set_question_mode" as never) && READ_ONLY_TOOLS.includes("question_settings" as never));
+});
+
+test("set_display: the one sidebar row is a planned Display switch, and display_settings reads it off by default", async () => {
+  const f = rpcFixture();
+  const read = await f.agent.run("a", "display_settings", {}) as { values: Record<string, unknown> };
+  assert.equal(read.values.enable_one_sidebar_row ?? false, false);
+  const plan = await f.agent.run("a", "set_display", { values: { enable_one_sidebar_row: true } }) as { planId: string; changes: unknown };
+  assert.deepEqual(plan.changes, [{ key: "enable_one_sidebar_row", from: false, to: true }]);
+  assert.deepEqual(f.writes, [], "a plan writes nothing");
+  await f.agent.run("a", "set_display", { confirm: true, planId: plan.planId });
+  assert.equal((f.writes.at(-1) as unknown as { values: Record<string, unknown> }).values.enable_one_sidebar_row, true);
 });
 
 test("set_display: 2.8's showSidebar still works and lands on enable_follow_up_sidebar_row", async () => {
