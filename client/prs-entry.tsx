@@ -5,10 +5,11 @@ import { OwnedSidebarRow } from "./sidebar-mark";
 import { text, type Theme } from "./kit";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Text } from "./text";
+import { useText } from "./i18n";
 import { subscribeDisplay } from "./display-store";
 import { FeatureBody, FeatureSwitch, featureOnNow, useFeatureOn } from "./features";
 import { sidebarVisibility } from "./sidebar-visibility";
-import { PRS_ROW_POINTER, ROW_ICONS, ownedTitle } from "../shared/sidebar-rows";
+import { PRS_ROW_POINTER, ROW_ICONS, ownedTitle, rowRegistered, sidebarBadges } from "../shared/sidebar-rows";
 import { prInboxBadgeRpc } from "../shared/contracts";
 import { buildInbox, pageNoun, pageOffered, reviewCount, type PageNoun, type PrInboxView } from "../shared/pr-inbox";
 import { useEffect } from "react";
@@ -41,6 +42,8 @@ export function subscribePrsOffered(f: () => void): () => void { offeredListener
 export function notePrsOffered(next: boolean) { if (next === offered) return; offered = next; offeredListeners.forEach(f => f()); }
 /** ⌘K's item and the sidebar row show only while the feature is on and the host was found to have something to list. */
 export const prsEntryShown = (featureOn: boolean) => featureOn && offered === true;
+/** prsEntryShown for a component: the one sidebar row's Pull requests button follows the same gate as the row. */
+export const usePrsEntryShown = (featureOn: boolean) => useSyncExternalStore(subscribePrsOffered, () => prsEntryShown(featureOn), () => prsEntryShown(featureOn));
 
 // Whether the page is on screen: its sidebar row wears the active state while it is (one rule with Follow-up's and
 // Dispatch's rows).
@@ -48,7 +51,7 @@ let shown = 0;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach(f => f());
 export function markPrsShown(): () => void { shown++; emit(); return () => { shown--; emit(); }; }
-const usePrsShown = () => useSyncExternalStore(f => { listeners.add(f); return () => listeners.delete(f); }, () => shown > 0, () => shown > 0);
+export const usePrsShown = () => useSyncExternalStore(f => { listeners.add(f); return () => listeners.delete(f); }, () => shown > 0, () => shown > 0);
 
 /** Needs your review's count and the page's name, from the newest of the page's read and the badge's. */
 export function usePrsSummary(): { name: string; review: number; overDay: boolean } {
@@ -76,8 +79,11 @@ export function PrsSidebarRow(enter: (openScreen: PluginSidebarItemProps["openSc
   return function FollowPrsRow({ openScreen, theme }: PluginSidebarItemProps) {
     const active = usePrsShown();
     const s = usePrsSummary();
+    const tr = useText();
+    // The same count the one row's button wears (one-sidebar-row).
+    const badge = sidebarBadges({ needs: 0, review: s.review, reviewOverDay: s.overDay, inSidebarView: false, catchUp: false }).prs;
     return <OwnedSidebarRow theme={theme} icon={ROW_ICONS.prs} label={s.name} active={active} onPress={() => enter(openScreen)}
-      trailing={s.review ? <Text accessibilityLabel={`${s.review} need your review`} style={{ color: s.overDay ? theme.colors.statusWarning : theme.colors.foregroundMuted, fontSize: 12, fontVariant: ["tabular-nums"] }}>{String(s.review)}</Text> : undefined} />;
+      trailing={badge ? <Text accessibilityLabel={tr("app.sidebarRows.needYourReview", { count: badge.count })} style={{ color: badge.tone === "warning" ? theme.colors.statusWarning : theme.colors.foregroundMuted, fontSize: 12, fontVariant: ["tabular-nums"] }}>{String(badge.count)}</Text> : undefined} />;
   };
 }
 
@@ -87,8 +93,9 @@ export function PrsSidebarRow(enter: (openScreen: PluginSidebarItemProps["openSc
  */
 export function contributePrsRow(client: Pick<PluginClientContext, "addSidebarHeaderItem" | "rpc">, enter: (openScreen: PluginSidebarItemProps["openScreen"]) => void) {
   const row = sidebarVisibility(() => client.addSidebarHeaderItem({ id: "prs", title: ownedTitle(PRS_NAME), Component: PrsSidebarRow(enter) }));
-  let rowOn = true;
-  const sync = () => row.set(rowOn && prsEntryShown(featureOnNow("prs")));
+  // With one row (one-sidebar-row) Pull requests is a button on Follow-up's row instead.
+  let values: Record<string, unknown> | null = null;
+  const sync = () => row.set(rowRegistered("prs", { values, dispatch: false, prs: prsEntryShown(featureOnNow("prs")) }));
   // Whether the host has anything to list comes from the badge's read (no GitHub read: the worker answers from its
   // sign-in check). While the page isn't offered nothing else asks, so it asks again every BADGE_MS while visible.
   const ask = () => client.rpc(prInboxBadgeRpc, {}).then(v => notePrsOffered(pageOffered(v)), () => { if (offered === undefined) notePrsOffered(true); });
@@ -97,7 +104,7 @@ export function contributePrsRow(client: Pick<PluginClientContext, "addSidebarHe
   const timer = setInterval(() => { if (offered === false && !hidden()) void ask(); }, BADGE_MS);
   const offOffered = subscribePrsOffered(sync);
   sync();
-  const off = subscribeDisplay(values => { rowOn = (values as { enable_prs_sidebar_row?: boolean }).enable_prs_sidebar_row !== false; sync(); });
+  const off = subscribeDisplay(next => { values = next as Record<string, unknown>; sync(); });
   return () => { off(); offOffered(); clearInterval(timer); row.dispose(); };
 }
 

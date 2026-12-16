@@ -218,7 +218,7 @@ export default function contribute(host: PluginClientContext) {
   // app's language change reaches Same as Paseo (invariant 303: no host hook).
   const i18n = (client as { i18n?: { locale?: string; subscribe?: (listener: () => void) => () => void } }).i18n;
   setAppLocaleSource(() => i18n?.locale, typeof i18n?.subscribe === "function" ? listener => i18n.subscribe!.call(i18n, listener) : undefined);
-  const removeDisplay = contributeDisplay(client, { id: "follow-up-overview", title: textNow()("app.index.followUp"), Component: sidebarItem(sources, OVERVIEW, { openSettings: category => openSettings(category as SettingsCategory) }) });
+  const removeDisplay = contributeDisplay(client, { id: "follow-up-overview", title: textNow()("app.index.followUp"), Component: sidebarItem(sources, OVERVIEW, { openSettings: category => openSettings(category as SettingsCategory), openDispatch: enterNew, openCatchUp: () => openCatchUp(), openPrs: openScreen => openScreen({ screenId: PRS_SCREEN }) }) });
   const removeCatchUpRow = contributeCatchUpRow(client, sources, OVERVIEW, () => openCatchUp());
   const briefDeps: BriefDeps = {
     signOff: agentId => void inbox.signOff([agentId]), openNext,

@@ -1,4 +1,5 @@
 import { NEW_ICON } from "./new-name";
+import { followUpRowOn } from "./display";
 
 // Follow-up's sidebar rows (invariants 332 and 333): pure rules the client rows, Settings' picture and the tests share.
 
@@ -56,3 +57,68 @@ export function followUpRowActive(current: { screenId?: string; params?: unknown
   if (current?.screenId !== screenId) return false;
   return !(catchUpRow && (current.params as Record<string, unknown> | undefined)?.view === "catchup");
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// One row instead of four (`one-sidebar-row`): Display `enable_one_sidebar_row`.
+
+type RowValues = {
+  enable_one_sidebar_row?: boolean; enable_follow_up_sidebar_row?: boolean; showSidebar?: boolean;
+  enable_catch_up_sidebar_row?: boolean; enable_new_sidebar_row?: boolean; enable_prs_sidebar_row?: boolean;
+} | null | undefined;
+/** What decides the rows: the Display document (null until read) and whether Dispatch and Pull requests are offered. */
+export type RowsInput = { values: RowValues | Record<string, unknown>; dispatch: boolean; prs: boolean };
+export type SidebarRowId = (typeof SIDEBAR_CARD_ROWS)[number]["id"];
+
+/** Unread or unset is four rows: only an explicit true makes one. */
+export const oneRowOn = (values: RowsInput["values"]): boolean => (values as RowValues)?.enable_one_sidebar_row === true;
+
+const rowSwitches = ({ values, dispatch, prs }: RowsInput) => {
+  const v = values as RowValues;
+  return { catchUp: catchUpRowOn(v), dispatch: dispatch && v?.enable_new_sidebar_row !== false, prs: prs && v?.enable_prs_sidebar_row !== false };
+};
+
+/**
+ * Whether Follow-up registers a sidebar item. With one row only Follow-up's own item is registered (same id, so
+ * Paseo keeps its place and hide), so Paseo's Show menu and Settings → Sidebar list one item instead of four.
+ */
+export function rowRegistered(id: SidebarRowId | string, input: RowsInput): boolean {
+  if (id === "follow-up-overview") return followUpRowOn(input.values as RowValues);
+  if (oneRowOn(input.values)) return false;
+  const on = rowSwitches(input);
+  return id === "catch-up" ? on.catchUp : id === "new" ? on.dispatch : id === "prs" ? on.prs : false;
+}
+
+export type OneRowButton = "dispatch" | "catchUp" | "prs" | "settings";
+/** The one row's buttons: one per row that is on, in the rows' order, then Settings (the gear the row always had). */
+export function oneRowButtons(input: RowsInput): OneRowButton[] {
+  const on = rowSwitches(input);
+  return [...(on.dispatch ? ["dispatch" as const] : []), ...(on.catchUp ? ["catchUp" as const] : []), ...(on.prs ? ["prs" as const] : []), "settings"];
+}
+
+export type SidebarBadge = { count: number; tone: "warning" | "muted" };
+/**
+ * Every count Follow-up's sidebar shows, one function for the four rows and the one row's buttons, so they never
+ * disagree. The Needs-you count shows once (invariant 333): on Catch up while it is in the sidebar, else on Follow-up's
+ * row, and nowhere while Follow-up's view lists the same agents right below. Pull requests shows Needs your review,
+ * muted, amber once one waited over a day.
+ */
+export function sidebarBadges(i: { needs: number; review: number; reviewOverDay: boolean; inSidebarView: boolean; catchUp: boolean }): { home: SidebarBadge | null; catchUp: SidebarBadge | null; prs: SidebarBadge | null } {
+  const needs = i.needs > 0 && !i.inSidebarView ? { count: i.needs, tone: "warning" as const } : null;
+  return { home: i.catchUp ? null : needs, catchUp: i.catchUp ? needs : null, prs: i.review > 0 ? { count: i.review, tone: i.reviewOverDay ? "warning" : "muted" } : null };
+}
+
+/**
+ * What the one row lights: the button of what's on screen, else the row itself for Home, one thing at a time. Dispatch
+ * opens over Home, so it wins; Catch up is Home's screen with `view: "catchup"`, which lights the row when there is no
+ * Catch up button. Settings is Paseo's screen, which a plugin is never told about, so its button is never lit.
+ */
+export function oneRowLit(s: { screen: { screenId?: string; params?: unknown } | null | undefined; newOpen: boolean; prsShown: boolean; buttons: readonly OneRowButton[] }, ids: { home: string; prs: string }): "home" | Exclude<OneRowButton, "settings"> | null {
+  const has = (b: OneRowButton) => s.buttons.includes(b);
+  if (s.newOpen && has("dispatch")) return "dispatch";
+  if (s.prsShown || s.screen?.screenId === ids.prs) return has("prs") ? "prs" : null;
+  if (s.screen?.screenId !== ids.home) return null;
+  return (s.screen.params as Record<string, unknown> | undefined)?.view === "catchup" && has("catchUp") ? "catchUp" : "home";
+}
+
+/** How long a long-press shows a button's name in place of the row's (a phone has no hover). */
+export const ONE_ROW_NAME_MS = 1600;

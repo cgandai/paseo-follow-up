@@ -162,6 +162,12 @@ export default texts(() => ({
     sidebarRows: {
       followUpSettings: ["Follow-up settings",
         "Gear beside Follow-up in the sidebar and its Settings preview; opens Follow-up settings."],
+      needYourReview: ["{{count}} need your review",
+        "Screen-reader name of the Pull requests count in the sidebar; gives how many pull requests wait for the developer's review."],
+      oneRow: ["One row",
+        "Switch in Settings → In the sidebar: puts Follow-up's sidebar entries on a single row, the other rows becoming buttons on it."],
+      oneRowHint: ["Follow-up's row, with a button for each row below and for Settings. Paseo's sidebar settings then list one row.",
+        "Help for the One row switch in Settings → In the sidebar; says the other rows become buttons on Follow-up's row."],
       toCatchUpOn: ["{{count}} to catch up on",
         "Screen-reader name of the Catch up sidebar badge; gives the number of items awaiting the developer."],
       opensHomeNeedsYouFirstThenYour: ["Opens Home: Needs you first, then your workspaces. Its gear opens Settings.",
