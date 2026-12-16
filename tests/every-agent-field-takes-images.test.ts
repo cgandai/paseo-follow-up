@@ -38,6 +38,7 @@ const NOT_AGENT_BOUND: Record<string, string> = {
   "compass-settings.tsx|\"Word\"": "a setting",
   "compass-settings.tsx|\"Issue key\"": "a setting",
   "why-it-matters.tsx|\"Search workspaces\"": "a search (picks the workspace a note moves to)",
+  "pick-list.tsx|{tr(\"common.pick.searchLabel\")}": "a search that filters a menu's rows (repositories, projects, models), never words to an agent",
   "morning-brief-settings.tsx|\"The plan's link\"": "a setting",
   "morning-brief-settings.tsx|\"Time zone\"": "a setting",
   "new-settings.tsx|{tr(\"settings.routing.teamKey\")}": "a setting",
