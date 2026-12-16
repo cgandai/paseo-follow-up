@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { named, nudgeReason } from "../shared/agent-text.mjs";
+import { named, needsYouInstruction, nudgeReason } from "../shared/agent-text.mjs";
 import { turnEndDecision, type TurnEndFacts } from "../shared/turn-checks.mjs";
 import { turnEndCheck, type TurnEndInput } from "../server/turn-end";
 import { fixture } from "./support/outside-hook";
@@ -76,6 +76,12 @@ test("the one decision: the nudge needs a changing turn, for both triggers", () 
   assert.equal(d({ stillOpen: ["Q4"] }).nudge, false, "a still-open question isn't a stale card");
   assert.equal(d({ role: null }).nudge, false, "a root agent outside a workspace: the same rule");
   assert.equal(d({ role: null, changed: true }).nudge, true);
+});
+
+test("the session text skips only the done report after a words-only turn, never a real decision or action", () => {
+  assert.match(needsYouInstruction, /turn that changed something/);
+  assert.match(needsYouInstruction, /After a words-only turn, call it only when the developer has something to decide or do\./);
+  assert.doesNotMatch(needsYouInstruction, /Not after a words-only turn/, "that forbade raising a decision after a talk-only turn");
 });
 
 test("the turn-end event agrees: no nudge after a words-only turn, one after a Follow-up change", () => {

@@ -268,7 +268,8 @@ Invariant `a-turn-end-check-reads-only-its-turn`: whatever decides a turn end re
   so its tool calls alone decide (PostToolUse records its `workAt` too). A turn of words only gets no nudge and its
   card stands: the inbox keeps a still-asking card after such a turn (`changingTurn` in `server/turn-end.ts`,
   `standing` in `Inbox.turnEnded`) instead of the "No ask stated" fallback. The session text says the same
-  (`needsYouInstruction`), so agents don't call it unprompted after a words-only turn. Q235, measured 2026-12-16
+  (`needsYouInstruction`), so after a words-only turn agents call it only when the developer has something to decide or do, never for a
+  kind=done report. Q235, measured 2026-12-16
   (`scripts/measure-tokens.mjs`): `needs_you` still ran after every turn, and each one after a turn that changed
   nothing cost one extra model request, about 5.7k weighted tokens at a 40k context.
 
