@@ -166,7 +166,6 @@ const sendAgentNote = (client, agentId, helper, body, messageId) => PASEO_MARKS
   : client.sendMessage(agentId, `<paseo-system kind="agent-message" source-agent-id="${helper.agentId}" source-agent-title="${helper.title}">\n${body}\n</paseo-system>`, { messageId });
 if (only.includes("sidebar") && only.some(n => n !== "sidebar")) fail("shoot --only sidebar on its own, with HARNESS_PASEO=0.16");
 if (only.includes("feeds") && only.length > 1) fail("run --only feeds on its own (npm run test:feeds)");
-{ const conflict = seedConflict(only, n => INLINE_TRAITS[n] ?? traitsOfScene(n)); if (conflict) fail(conflict); }
 // Every selection keeps its strongest lower bound; a new Paseo minor must not fail by its number alone.
 const needs016 = [
   "sidebar", "own-sort", "sidebar-setup", "restart", "notes-after-update", "cards", "instant-remove",
@@ -179,6 +178,7 @@ const minimumMinor = only.some(n => needs017.includes(n)) ? 17
   : only.some(n => needs016.includes(n)) || argv.includes("--sidebar-review") ? 16 : 15;
 if (!paseoAtLeast(paseoVersion, 0, minimumMinor)) fail(`${only.join(", ")} needs the Paseo CLI 0.${minimumMinor}.0 or later on PATH (found ${paseoVersion ?? "none"}); run through harness-slot with a compatible HARNESS_PASEO`);
 if (changelogArg && !existsSync(changelogArg)) fail(`--whats-new-changelog: no file at ${changelogArg}`);
+{ const conflict = seedConflict(only, n => INLINE_TRAITS[n] ?? traitsOfScene(n)); if (conflict) fail(conflict); }
 const optimiser = await findOptimiser();
 await harness();
 const desktopScale = Number(arg("--scale", optimiser ? 2 : 1.25));
