@@ -87,7 +87,8 @@ export function prsRow(key: string, inbox: Inbox | null, outcome: Outcome | unde
   // Reviewers asked by someone else since (the page, GitHub, another agent): who, in place, and no button.
   if (p.reviewers.length) return { ...base, state: "asked", word: `${full(p.reviewers.map(r => r.name ?? r.login).map(first))} asked`, tone: "muted", button: null, changed: true };
   const tail = `${checksLine(row)}`;
-  if (row.section !== "noreviewers") return { ...base, state: "cant", word: row.word.text || tail, tone: "muted", button: null, changed: true };
+  // Why the page won't ask here: its own word, else the draft (a draft takes no reviewers until it's ready).
+  if (row.section !== "noreviewers") return { ...base, state: "cant", word: row.word.text || (p.draft ? `Draft · ${tail}` : tail), tone: "muted", button: null, changed: true };
   if (!row.preset) return { ...base, state: "pick", word: `Nobody to suggest yet · ${tail}`, tone: "muted", button: { label: "Pick reviewers…", compact: "Pick…", a11y: `Pick reviewers for ${ref} on the Pull requests page` }, changed: false };
   return { ...base, state: "ask", word: tail, tone: p.checks.state === "failed" ? "danger" : "muted", button: ask, changed: false };
 }

@@ -49,18 +49,22 @@ function anchorTop(): number {
  * the dock (`composerBox`, client/toast-place.ts), lifted over Paseo's scroll-to-bottom button; 0 when there is none.
  */
 function composerTop(doc: { querySelectorAll(sel: string): ArrayLike<AnchorEl> }): number {
-  const box = composerNear(doc);
+  const box = composerNear(doc, true);
   return box ? box.top : 0;
 }
-function composerNear(doc: { querySelectorAll(sel: string): ArrayLike<AnchorEl> }): Box | null {
+/**
+ * `guess`: also step over any button centred above the composer (phones, a Paseo without the scroll button's test
+ * id). Never on desktop: the chat's own turn footer ("Worked for 0s") sits there and lifted the toast onto the card.
+ */
+function composerNear(doc: { querySelectorAll(sel: string): ArrayLike<AnchorEl> }, guess: boolean): Box | null {
   const g = globalThis as { innerHeight?: number; innerWidth?: number };
   const box = composerBox(doc as never, g.innerHeight ?? 0, g.innerWidth ?? 0);
-  return box ? { ...box, top: above(doc, box.top) } : null;
+  return box ? { ...box, top: above(doc, box.top, guess) } : null;
 }
 /** Desktop, a card's toast (`near`): the composer's box, or null (no composer: the toast keeps the top). */
 function desktopComposer(): Box | null {
   const doc = (globalThis as { document?: { querySelectorAll(sel: string): ArrayLike<AnchorEl> } }).document;
-  return Platform.OS === "web" && doc ? composerNear(doc) : null;
+  return Platform.OS === "web" && doc ? composerNear(doc, false) : null;
 }
 /**
  * Paseo floats a round "scroll to the newest message" button centred just above its composer while the chat isn't at
@@ -68,20 +72,22 @@ function desktopComposer(): Box | null {
  * Paseo 0.21); else any button centred in the window in the 160 px band over the composer (never its label: the
  * host's words follow its language).
  */
-type BoxEl = { getBoundingClientRect(): { top: number; bottom: number; left: number; right: number; height: number } };
-function above(doc: { querySelectorAll(sel: string): ArrayLike<AnchorEl> }, top: number): number {
+type BoxEl = { getBoundingClientRect(): { top: number; bottom: number; left: number; right: number; height: number }; checkVisibility?(o: object): boolean };
+/** Shown, not just laid out: Paseo keeps its scroll button in the page at opacity 0 while the chat is at its end. */
+const shown = (el: BoxEl) => el.checkVisibility ? el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) : true;
+function above(doc: { querySelectorAll(sel: string): ArrayLike<AnchorEl> }, top: number, guess = true): number {
   const width = (globalThis as { innerWidth?: number }).innerWidth ?? 0;
   if (!width) return top;
   let out = top;
   for (const el of Array.from(doc.querySelectorAll('[data-testid="scroll-to-bottom-button"]')) as unknown as BoxEl[]) {
     const b = el.getBoundingClientRect();
-    if (b.height > 0 && b.bottom <= top + 1) out = Math.min(out, b.top);
+    if (b.height > 0 && b.bottom <= top + 1 && shown(el)) out = Math.min(out, b.top);
   }
-  if (out < top) return out;
+  if (out < top || !guess) return out;
   for (const el of Array.from(doc.querySelectorAll("[role=button],button")) as unknown as BoxEl[]) {
     const b = el.getBoundingClientRect();
     const mid = (b.left + b.right) / 2;
-    if (b.height > 0 && b.height <= 72 && b.bottom <= top && b.top >= top - 160 && Math.abs(mid - width / 2) < width / 6) out = Math.min(out, b.top);
+    if (b.height > 0 && b.height <= 72 && b.bottom <= top && b.top >= top - 160 && Math.abs(mid - width / 2) < width / 6 && shown(el)) out = Math.min(out, b.top);
   }
   return out;
 }

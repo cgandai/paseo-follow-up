@@ -99,6 +99,13 @@ test("P2-4: Undo's remove ends in a plain toast that says who left, or an error 
   assert.deepEqual(failed.retry, [keys[1]!, keys[2]!], "a key with no reply is retried too");
 });
 
+test("cant: a draft says it is one, so the row says why it has no Add", () => {
+  const drafts = buildInbox({ prs: [pr({ number: 20, draft: true, checks: { state: "none", passed: 0, failed: 0, running: 0, failedNames: [] } })], logins: ME, now: NOW, reviewers: people });
+  const row = prsRow("example/app#20", drafts, undefined);
+  assert.equal(row.state, "cant");
+  assert.equal(row.word, "Draft · no checks");
+});
+
 test("P2-6: mixed presets: the bulk button still names who (each PR's own), or says each PR's reviewers past three", () => {
   const split = buildInbox({ prs, logins: ME, now: NOW, reviewers: cfg({ ...people, repos: { "example/web": [{ login: "cy-r", name: "Cy Reed" }] } }) });
   const w = prsView({ keys, all: "add_reviewers" }, split, {});
@@ -113,6 +120,11 @@ test("P2-1: a card's toast on desktop sits above the composer, over the chat col
   const doc = { querySelectorAll: (sel: string) => sel === "textarea" ? [box(820, 400, 1100)] : [] };
   assert.deepEqual(composerBox(doc, 900, 1440), { top: 820, left: 400, right: 1100 });
   assert.equal(composerBox({ querySelectorAll: () => [] }, 900, 1440), null);
+  // Paseo 0.21: the textarea's own parent has no box; the composer card above it does.
+  const card = { getBoundingClientRect: () => ({ top: 768, bottom: 884, left: 336, right: 864, height: 116 }), parentElement: null };
+  const empty = { getBoundingClientRect: () => ({ top: 0, bottom: 0, left: 0, right: 0, height: 0 }), parentElement: card };
+  const field = { getBoundingClientRect: () => ({ top: 785, bottom: 831, left: 353, right: 847, height: 46 }), parentElement: empty };
+  assert.deepEqual(composerBox({ querySelectorAll: (sel: string) => sel === "textarea" ? [field] : [] }, 900, 1440), { top: 768, left: 336, right: 864 });
   const above = toastPlace({ web: true, compact: false, near: true, composer: { top: 820, left: 400, right: 1100 }, height: 900, width: 1440, hostBottom: 0, hostTop: 0 });
   assert.deepEqual(above, { bottom: 900 - 820 + 8, left: 400, right: 1440 - 1100 });
   const top = toastPlace({ web: true, compact: false, near: true, composer: null, height: 900, width: 1440, hostBottom: 0, hostTop: 0 });
@@ -128,4 +140,10 @@ test("P3: phone repo heads in sentence case; the phone toast's Undo is a 44 px t
   const toasts = await readFile("client/toasts.tsx", "utf8");
   assert.match(toasts, /minHeight: compact \? 44 : 20, minWidth: compact \? 44 : undefined/);
   assert.match(card, /height=\{compact \? undefined : 32\}/);
+});
+
+test("P2-1: on desktop only Paseo's own scroll button lifts a card's toast, never a guessed button (the turn footer)", async () => {
+  const toasts = await readFile("client/toasts.tsx", "utf8");
+  assert.match(toasts, /composerNear\(doc, false\)/, "the desktop composer box skips the guess");
+  assert.match(toasts, /if \(out < top \|\| !guess\) return out;/);
 });

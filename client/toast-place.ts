@@ -12,7 +12,8 @@ const GAP = 8;
 
 /**
  * The host composer's box: the lowest text field in the bottom half of the window, grown to the box around it while
- * that stays in the bottom half and under 240 px tall (the composer card with its buttons); null when there is none.
+ * that stays in the bottom half and under 240 px tall (the composer card with its buttons), stepping past boxes with no
+ * size; null when there is none.
  */
 export function composerBox(doc: { querySelectorAll(sel: string): ArrayLike<El> }, height: number, width: number): Box | null {
   if (!height) return null;
@@ -24,6 +25,8 @@ export function composerBox(doc: { querySelectorAll(sel: string): ArrayLike<El> 
   if (!field) return null;
   for (let el = field.parentElement; el; el = el.parentElement) {
     const b = el.getBoundingClientRect();
+    // A box with no size (a display: contents wrapper) says nothing: step past it to the composer card.
+    if (b.height === 0) continue;
     if (b.height > 240 || b.top < height / 2) break;
     top = Math.min(top, b.top);
     left = Math.min(left, b.left ?? left); right = Math.max(right, b.right ?? right);

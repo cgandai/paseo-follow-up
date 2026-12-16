@@ -92,7 +92,7 @@ export function PrsCard({ title, blocks, theme, compact, deps, card }: { title: 
   const t = text(c, compact);
   // The bulk slot: the button while there is something to ask, then a status line of the same height (rows hold their place).
   const bulk = (all: NonNullable<PrsView["all"]>) => all.state === "ask"
-    ? <SmallButton theme={theme} compact={compact} kind="primary" icon="UserPlus" title={all.label} accessibilityLabel={all.a11y} height={compact ? undefined : 32} onPress={() => act(all.keys)} />
+    ? <SmallButton theme={theme} compact={compact} kind="primary" icon="UserPlus" title={all.label} accessibilityLabel={all.a11y} height={compact ? undefined : 32} wrap={compact} onPress={() => act(all.keys)} />
     : <View accessibilityLabel={all.a11y} accessibilityLiveRegion="polite" style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: compact ? 44 : 32, paddingHorizontal: compact ? 2 : 0 }}>
       <Icon name={all.state === "done" ? "Check" : "LoaderCircle"} size={compact ? 15 : 13} color={all.state === "done" ? c.statusSuccess : c.foregroundMuted} />
       <Text numberOfLines={1} style={{ color: all.state === "done" ? c.statusSuccess : c.foregroundMuted, fontSize: compact ? 14 : 12, fontWeight: "600" }}>{all.label}</Text>

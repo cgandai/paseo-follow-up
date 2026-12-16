@@ -658,9 +658,9 @@ export function PaneRerun({ theme, compact, row, outcome, act }: { theme: Theme;
  * `iconOnly`: the icon alone at the same 44 px target (a narrow card row); `title` stays the button's accessible name
  * unless `accessibilityLabel` says more (which PR a card row's Add asks on). Its outline is a step stronger than the
  * hairline border, which all but vanished on a dark card. `height`: a desktop control's height where DESIGN.md's 32 px
- * applies (a card's buttons); 28 by default.
+ * applies (a card's buttons); 28 by default. `wrap`: a long label takes two lines instead of an ellipsis (a phone's full-width bulk button that names people).
  */
-export function SmallButton({ theme, compact, title, onPress, kind = "secondary", icon, spinning, disabled, iconOnly, accessibilityLabel, height }: { theme: Theme; compact: boolean; title: string; onPress: () => void; kind?: "primary" | "secondary"; icon?: string; spinning?: boolean; disabled?: boolean; iconOnly?: boolean; accessibilityLabel?: string; height?: number }) {
+export function SmallButton({ theme, compact, title, onPress, kind = "secondary", icon, spinning, disabled, iconOnly, accessibilityLabel, height, wrap }: { theme: Theme; compact: boolean; title: string; onPress: () => void; kind?: "primary" | "secondary"; icon?: string; spinning?: boolean; disabled?: boolean; iconOnly?: boolean; accessibilityLabel?: string; height?: number; wrap?: boolean }) {
   const c = theme.colors;
   const primary = kind === "primary";
   const fg = primary ? c.accentForeground : c.foreground;
@@ -668,7 +668,7 @@ export function SmallButton({ theme, compact, title, onPress, kind = "secondary"
     style={state => ({ ...focusRing(focused(state), c), flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, minHeight: compact ? 44 : height ?? 28, minWidth: compact ? 44 : undefined, paddingHorizontal: compact ? 12 : 10, borderRadius: 6,
       backgroundColor: primary ? (hovered(state) ? withAlpha(c.accent, 0.9) : c.accent) : hovered(state) ? c.surface2 : c.surface1, borderWidth: primary ? 0 : 1, borderColor: iconOnly ? withAlpha(c.foreground, 0.18) : c.border, opacity: disabled && !spinning ? 0.5 : 1 })}>
     {spinning ? <Icon name="LoaderCircle" size={iconOnly ? 16 : 13} color={c.foregroundMuted} /> : icon ? <Icon name={icon} size={iconOnly ? 16 : 13} color={fg} /> : null}
-    {!iconOnly && <Text numberOfLines={1} style={{ color: spinning ? c.foregroundMuted : fg, fontSize: compact ? 14 : 12, fontWeight: "600" }}>{title}</Text>}
+    {!iconOnly && <Text numberOfLines={wrap ? 2 : 1} style={{ flexShrink: 1, textAlign: "center", color: spinning ? c.foregroundMuted : fg, fontSize: compact ? 14 : 12, fontWeight: "600" }}>{title}</Text>}
   </Pressable>;
 }
 
