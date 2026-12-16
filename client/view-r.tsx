@@ -1,4 +1,5 @@
 import { usePrLink } from "./pr-link";
+import { carriesBriefWords } from "../shared/one-ask";
 import { prGlyph } from "../shared/pr-glyph";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { NotNeededSheet } from "./tasks";
@@ -794,17 +795,19 @@ function Reader(props: ReaderProps) {
   switch (open.kind) {
     case "need": {
       const n = open.item;
-      // A brief folded into this row (the question it points at, the Send or reviewers row it rides on) keeps its words
-      // here: its ask and context under the row's head (one-ask-reads-the-same-everywhere).
-      const carried = parts.brief && needsEntries(needsYou(w, now), needsExtra(w, parts)).some(e => e.kind === "item" && e.item.key === n.key && e.withBrief);
-      const said = carried ? parts.brief!.ask as { ask?: string; context?: string | null } : null;
+      // Follow-up's own PR brief folded into its Send or reviewers row keeps its words here, under the row's head
+      // (one-ask-reads-the-same-everywhere). An agent's needs_you never rides on another item, and a question card
+      // shows only its question (carriesBriefWords, one-needs-you-item-per-ask).
+      const said0 = parts.brief?.ask as { ask?: string; context?: string | null; source?: string } | undefined;
+      const carried = !!said0 && carriesBriefWords(n, said0) && needsEntries(needsYou(w, now), needsExtra(w, parts)).some(e => e.kind === "item" && e.item.key === n.key && e.withBrief);
+      const said = carried ? said0! : null;
       const briefWords = said && (said.ask || said.context) ? <View testID="follow-up-r-folded-brief" style={{ gap: 4, marginBottom: 14, paddingLeft: 26 }}>
-        {!!said.ask && n.kind !== "question" && <RichText selectable style={[t.body, { color: c.foreground }]}>{said.ask}</RichText>}
+        {!!said.ask && <RichText selectable style={[t.body, { color: c.foreground }]}>{said.ask}</RichText>}
         {!!said.context && <RichText selectable style={[t.body, { color: c.foregroundMuted }]}>{said.context}</RichText>}
       </View> : null;
       if (n.kind === "question") {
         const q = (w.questions ?? []).find(x => x.id === n.questionId);
-        body = q ? <>{head("MessageCircleQuestion", c.statusWarning, q)}{briefWords}
+        body = q ? <>{head("MessageCircleQuestion", c.statusWarning, q)}
           <CardOpenContext.Provider value={id => onPick({ kind: "card", id, from: open })}>
             <QuestionBody key={q.id} workspace={w} question={q} theme={theme} compact={compact} now={now} openAgent={openAgent} onAnswered={onAnswered} dismissAt="foot"
               split={wide} footSticky={!wide && !bare} footExtra={wide || bare ? null : <View style={{ gap: 8 }}>

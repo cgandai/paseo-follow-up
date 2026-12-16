@@ -285,7 +285,7 @@ test("b: Catch up counts what Needs you counts: one card per row (its lead ask),
   assert.match(await readFile(new URL("../client/home.tsx", import.meta.url), "utf8"), /deckCards\(\{ model: \{ groups: arranged\.byGroup \}/);
 });
 
-test("f: the row a brief folds into carries its words: the Send row its conflict brief rode on, the question it points at", async () => {
+test("f: the row Follow-up's own brief folds into carries its words: the Send row its conflict brief rode on; a question never does (invariant 910)", async () => {
   const { needsEntries } = await import("../shared/view-r");
   const { batchSchema } = await import("../shared/model");
   const repairs = batchSchema.parse({ id: "rep", tasks: [2142, 2152].map(n => ({ key: `conflict:acme/storefront#${n}`, kind: "conflict", target: `acme/storefront#${n}`, title: `Resolve the merge conflict on #${n}`, fingerprint: `c${n}` })),
@@ -297,8 +297,8 @@ test("f: the row a brief folds into carries its words: the Send row its conflict
   assert.ok(send && send.kind === "item" && send.withBrief, "the Send row carries the folded brief");
   const wq = workspace({ prs: [], questions: [ask("Q1", { mode: "keep-building" })] });
   const q = needsEntries(needsYou(wq, clock), { permissions: 0, brief: { questionIds: ["Q1"], kind: "decision" } as never, questions: wq.questions })[0]!;
-  assert.ok(q.kind === "item" && q.withBrief, "the question carries it");
+  assert.ok(q.kind === "item" && !q.withBrief, "a question card shows only its question (one-needs-you-item-per-ask)");
   const { readFile } = await import("node:fs/promises");
   const src = await readFile(new URL("../client/view-r.tsx", import.meta.url), "utf8");
-  assert.equal((src.match(/\{briefWords\}/g) ?? []).length, 3, "the reader draws it under the question, Merge/reviewers and Send heads");
+  assert.equal((src.match(/\{briefWords\}/g) ?? []).length, 2, "the reader draws it under the Merge/reviewers and Send heads, never a question's");
 });
