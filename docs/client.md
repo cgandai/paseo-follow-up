@@ -110,7 +110,7 @@ still controls focus. `tests/move-testids.test.ts` pins the strings, every rende
 - **The composer pill registers only for composers on screen** on Paseo 0.20+ (`pill-registers-only-agents-on-screen`):
   one pill item (`addComposerPillItem`) draws nothing and reports each agent composer the host shows, and the pill is
   registered only for those agents; older hosts register one per agent with something to show
-  (`client/visible-agents.ts`, `tests/pill-on-screen.test.ts`).
+  (invariant 891, `client/visible-agents.ts`, `tests/pill-on-screen.test.ts`).
 
 ## Files
 
