@@ -79,10 +79,10 @@ test("paseo-lists-come-from-the-host: no client module lists a Paseo directory o
 
 test("paseo-lists-come-from-the-host: a kept row the host's state doesn't name is removed; a new one draws from the state; details are read only when a surface asks", { timeout: 60_000 }, async () => {
   const stores = await bundleStores();
-  const g = globalThis as { sessionStorage?: Storage };
-  const before = g.sessionStorage;
-  const m = new Map<string, string>();
-  g.sessionStorage = { get length() { return m.size; }, key: i => [...m.keys()][i] ?? null, getItem: k => m.get(k) ?? null, setItem: (k, v) => { m.set(k, String(v)); }, removeItem: k => { m.delete(k); }, clear: () => m.clear() };
+  const g = globalThis as { sessionStorage?: Storage; localStorage?: Storage };
+  const before = { session: g.sessionStorage, local: g.localStorage };
+  const memory = (): Storage => { const m = new Map<string, string>(); return { get length() { return m.size; }, key: i => [...m.keys()][i] ?? null, getItem: k => m.get(k) ?? null, setItem: (k, v) => { m.set(k, String(v)); }, removeItem: k => { m.delete(k); }, clear: () => m.clear() }; };
+  g.sessionStorage = memory(); g.localStorage = memory();
   mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: NOW });
   try {
     stores.clearLastKnown();
@@ -117,7 +117,7 @@ test("paseo-lists-come-from-the-host: a kept row the host's state doesn't name i
     ws.whole(); await settle();
     assert.equal(second.calls.filter(c => c.kind === "workspaces" && !c.subscribe).length, 1, "search reads the rest once");
     await ws.stop(); end();
-  } finally { mock.timers.reset(); g.sessionStorage = before; }
+  } finally { mock.timers.reset(); g.sessionStorage = before.session; g.localStorage = before.local; }
 });
 
 test("paseo-lists-come-from-the-host: a phone open with nothing kept lists nothing; an older host lists at the surface's mount; a first open with no surface lists after the open", { timeout: 60_000 }, async () => {

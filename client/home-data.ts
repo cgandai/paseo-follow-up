@@ -64,6 +64,8 @@ export function createPaseoWorkspaces(client: PluginClientContext, hooks: { onAd
   let version = 0;
   let stopped = false;
   let release: (() => Promise<void>) | null = null;
+  /** Which workspaces exist is known: the host's state handed over, or a whole listing arrived (kept rows don't count). */
+  let listedAll = false;
   const listeners = new Set<() => void>();
   let pending: ReturnType<typeof setTimeout> | null = null;
   // Coalesce bursts (a page load, many updates) into one emit so Home rebuilds once.
@@ -74,10 +76,12 @@ export function createPaseoWorkspaces(client: PluginClientContext, hooks: { onAd
   const remove = (id: string) => { bare.delete(id); if (map.delete(id)) emit(); hooks.onRemove?.(id); };
   // a-client-restart-never-blanks-follow-up (invariant 213): the last client's rows draw the first frame and register
   // their header buttons at once; a kept row the host's state (or the first whole listing) doesn't name is removed then.
-  const kept = recallLastKnown("paseo", keptLite) as PaseoWorkspaceLite[] | null;
+  // On the phone the records arrive a moment later (invariant 873): seeded then, unless the list was settled first.
   const seeded = new Set<string>();
-  for (const w of kept ?? []) { map.set(w.id, w); seeded.add(w.id); hooks.onAdd?.(w.id); }
-  if (seeded.size) version++;
+  let hadKept = false;
+  const seed = (kept: PaseoWorkspaceLite[]) => { for (const w of kept) if (!map.has(w.id)) { hadKept = true; map.set(w.id, w); seeded.add(w.id); hooks.onAdd?.(w.id); } };
+  const recalled = recallLastKnown("paseo", keptLite, v => { if (stopped) return; seed(v as PaseoWorkspaceLite[]); emit(); });
+  if (recalled.value) { seed(recalled.value as PaseoWorkspaceLite[]); if (seeded.size) version++; }
   const offKeep = registerLastKnown("paseo", () => map.size ? [...map.values()] : null);
   const unsubscribe = client.paseo.workspaces.subscribe(update => {
     if (update.kind === "remove") remove(update.id);
@@ -101,7 +105,9 @@ export function createPaseoWorkspaces(client: PluginClientContext, hooks: { onAd
       if (next.pageInfo.nextCursor === cursor) break;
       cursor = next.pageInfo.nextCursor;
     } while (cursor && !stopped);
+    recalled.cancel();
     if (!stopped) for (const id of [...seeded]) if (!named.has(id)) { seeded.delete(id); remove(id); }
+    listedAll = true; emit();
   })().catch(() => { listing = null; });
 
   const timers = new Set<ReturnType<typeof setTimeout>>();
@@ -115,7 +121,8 @@ export function createPaseoWorkspaces(client: PluginClientContext, hooks: { onAd
   let adopted = false;
   // A client with nothing kept (a first open, cleared storage) and no surface on screen still needs its header
   // buttons: it lists once, after the open.
-  if (!seeded.size) { const t = setTimeout(() => { timers.delete(t); if (!adopted && !stopped) { adopted = true; void listWhole(); } }, PASEO_LIST_FALLBACK_MS); timers.add(t); }
+  // On the phone kept records arrive late (invariant 873), so whether any came is asked when the timer fires.
+  { const t = setTimeout(() => { timers.delete(t); if (!adopted && !stopped && !hadKept) { adopted = true; void listWhole(); } }, PASEO_LIST_FALLBACK_MS); timers.add(t); }
   /**
    * Which workspaces exist, from Paseo's client state (a mounted surface hands it over, `useHostWorkspaces`). Read
    * until it first names a workspace on this host (the replica may still be loading), then left: updates come from the
@@ -147,7 +154,9 @@ export function createPaseoWorkspaces(client: PluginClientContext, hooks: { onAd
           emit();
         } else { put(fromHost(w)); bare.add(w.id); }
       }
+      recalled.cancel();
       for (const id of [...seeded]) if (!named.has(id)) { seeded.delete(id); remove(id); }
+      listedAll = true; emit();
     };
     off = state.subscribe(read);
     read();
@@ -158,13 +167,14 @@ export function createPaseoWorkspaces(client: PluginClientContext, hooks: { onAd
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     version: () => version,
     all: () => [...map.values()],
+    listed: () => listedAll,
     get: (id: string) => map.get(id),
     adopt,
     /** A row's archive facts, read now if the host's state drew it alone (the row menu, before its Archive confirm). */
     details,
     /** Every row's details (PRs for search), read once, only when a surface needs them (search opens). */
     whole: () => { if (bare.size) void listWhole(); },
-    async stop() { stopped = true; offKeep(); if (pending) clearTimeout(pending); for (const t of timers) clearTimeout(t); timers.clear(); listeners.clear(); unsubscribe(); await release?.(); },
+    async stop() { stopped = true; offKeep(); recalled.cancel(); if (pending) clearTimeout(pending); for (const t of timers) clearTimeout(t); timers.clear(); listeners.clear(); unsubscribe(); await release?.(); },
   };
 }
 export type PaseoWorkspaces = ReturnType<typeof createPaseoWorkspaces>;

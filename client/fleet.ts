@@ -122,6 +122,8 @@ export function createFleetSources(lead: FleetCopy, given: readonly FleetCopy[],
     details: (id: string) => ownerOf(id)?.sources.paseo.details?.(id),
     whole: () => { for (const c of copies) c.sources.paseo.whole?.(); },
     stop: async () => undefined,
+    // a-phone-open-draws-the-last-sidebar (invariant 873): filled once every online host's copy has its answer.
+    listed: () => copies.every(c => !c.online || (c.sources.paseo.listed?.() ?? true)),
   }) as HomeSources["paseo"];
 
   const l = merged("live");
@@ -134,6 +136,7 @@ export function createFleetSources(lead: FleetCopy, given: readonly FleetCopy[],
     refresh: () => copies.forEach(c => c.sources.live.refresh()),
     nudge: () => copies.forEach(c => c.sources.live.nudge()),
     resync: () => copies.forEach(c => c.sources.live.resync()),
+    heard: () => copies.every(c => !c.online || (c.sources.live.heard?.() ?? true)),
     stop: () => undefined,
   }) as HomeSources["live"];
 
@@ -143,6 +146,7 @@ export function createFleetSources(lead: FleetCopy, given: readonly FleetCopy[],
   const inbox = Object.assign(Object.create(null), ib, {
     subscribe: i.subscribe, version: i.version,
     rows: () => i.memo("rows", () => copies.flatMap(c => c.sources.inbox.rows())),
+    heard: () => copies.every(c => !c.online || (c.sources.inbox.heard?.() ?? true)),
     subagents: () => i.memo("subagents", () => Object.assign({}, ...copies.map(c => c.sources.inbox.subagents()))),
     refresh: () => copies.forEach(c => c.sources.inbox.refresh()),
     nudge: () => copies.forEach(c => c.sources.inbox.nudge()),
