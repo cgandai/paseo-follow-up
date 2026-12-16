@@ -1,4 +1,7 @@
 // --only day-message: moved from scripts/screenshots.mjs (one file per scene, AGENTS.md "Screenshots and the gallery").
+import * as fs from "node:fs/promises";
+import { join } from "node:path";
+import { tsImport } from "tsx/esm/api";
 
 /** The screenshot script's helpers and run state (scripts/screenshots.mjs `kit`), set before the scene runs. */
 let kit;
@@ -36,6 +39,9 @@ async function dayMessageShots({ shoot, call, home }) {
     await page.waitForTimeout(800);
     if (await scrollsSideways(page)) throw new Error("the day message scrolls sideways");
   };
+  // --headline-needs (#884, invariant 904): the headline with what waits on the developer, the pill's number in the
+  // badge's words: no news with rows waiting, news with rows waiting, then nothing waiting (no clause).
+  if (kit.argv.includes("--headline-needs")) { await headlineNeedsShots({ shoot, call, home, zero, pane }); return; }
   for (const theme of ["light", "dark"]) {
     await shoot(`day-message-zero-${theme}`, DESKTOP, theme, pane(null, page => page.getByText(zero.headline, { exact: true })));
     await shoot(`day-message-zero-phone-${theme}`, PHONE, theme, pane(PHONE, page => page.getByText(zero.headline, { exact: true })));
@@ -83,4 +89,41 @@ async function dayMessageShots({ shoot, call, home }) {
       await page.waitForTimeout(800);
     });
   }
+}
+
+/**
+ * Today's headline says what waits (`--only day-message --headline-needs`, #884, invariant 904). The seed's two
+ * workspaces with Needs-you rows give the clause ("· 2 need you"); a message with no news shows it alone after "Nothing
+ * new since yesterday"; snoozing every Needs-you row leaves the headline its news alone. Each shot checks the words on
+ * screen: the clause while anything waits, none at 0.
+ */
+async function headlineNeedsShots({ shoot, call, home, zero, pane }) {
+  const { DESKTOP, PHONE, log, seedFullDay, until } = kit;
+  const clause = headline => new RegExp(`^${headline.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} · \\d+ needs? you$`);
+  const sizes = [["desktop", DESKTOP], ["phone", PHONE]];
+  // No news: a message built from nothing new ("Nothing new since yesterday"), by the worker's own function.
+  const { buildDailyMessage } = await tsImport("../../shared/daily-message.ts", import.meta.url);
+  const now = Date.parse(zero.createdAt) + 30_000;
+  const quiet = buildDailyMessage({ now, timeZone: "UTC", trigger: "developer", linear: [], merged: [], reviews: [], cleared: { line: null, titles: [] }, needs: [], others: [], nobody: [], meetings: null, asks: [], chatLabel: "Slack", sources: ["Linear", "GitHub", "Slack"], readAt: new Date(now).toISOString() });
+  if (quiet.headline !== "Nothing new since yesterday") throw new Error(`the quiet message reads ${quiet.headline}`);
+  const file = join(home, "plugin-data", "follow-up", "daily-message.json");
+  await fs.writeFile(file, JSON.stringify({ ...JSON.parse(await fs.readFile(file, "utf8")), message: quiet, seenAt: null }, null, 2));
+  await until("the quiet message", async () => (await call("follow.daily-message", {})).message?.title === quiet.title, { tries: 120, every: 250 });
+  for (const theme of ["light", "dark"]) for (const [name, size] of sizes)
+    await shoot(`hn-nonews-waiting-${name}-${theme}`, size, theme, pane(size === PHONE ? PHONE : null, page => page.getByText(clause(quiet.headline))), { noWide: true });
+  const full = await seedFullDay({ call, home, now: Date.parse(zero.createdAt) + 60_000 });
+  for (const theme of ["light", "dark"]) for (const [name, size] of sizes)
+    await shoot(`hn-news-waiting-${name}-${theme}`, size, theme, pane(size === PHONE ? PHONE : null, page => page.getByText(clause(full.headline))), { noWide: true });
+  // Nothing waits: every Needs-you workspace snoozed (Later), so the pill's number is 0 and the headline has no clause.
+  const list = await call("follow.list", {});
+  const until_ = new Date(Date.parse(zero.createdAt) + 7 * 86_400_000).toISOString();
+  const flagged = (await call("follow.inbox-list", {})).rows.filter(r => r.needs && !r.snooze).map(r => r.agentId);
+  if (flagged.length) await call("follow.inbox-act", { action: "snooze", agentIds: flagged, until: until_ });
+  for (const w of (list.workspaces ?? list).filter(w => w.id)) await call("follow.control", { workspaceId: w.id, snooze: { until: until_ } }).catch(error => log(`headline-needs: ${w.title} snooze: ${error.message}`));
+  await until("every Needs-you row in Later", async () => !(await call("follow.inbox-list", {})).rows.some(r => r.needs && !r.snooze), { tries: 120, every: 500 });
+  for (const theme of ["light", "dark"]) for (const [name, size] of sizes)
+    await shoot(`hn-news-none-${name}-${theme}`, size, theme, async page => {
+      await pane(size === PHONE ? PHONE : null, p => p.getByText(full.headline, { exact: true }))(page);
+      if (await page.getByText(clause(full.headline)).filter({ visible: true }).count()) throw new Error("nothing waits, yet the headline carries a clause");
+    }, { noWide: true });
 }

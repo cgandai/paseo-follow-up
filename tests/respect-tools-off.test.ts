@@ -65,7 +65,7 @@ test("an explicit off: the agent is told why with the click path to turn it on, 
 test("an explicit off shows in Settings with why, though Follow-up attached nothing", async t => {
   const dir = await tempDir(t, "respect-off-");
   const seen = trackPersistence(dir, new SessionCapabilities(join(dir, "provider-capabilities.json"), () => 1000));
-  seen.record("codex", { agentId: "a1", capabilities: caps() } as never, [], { agents: { providers: { codex: { paseoTools: { enabled: false } } } } }, true);
+  seen.record("codex", { agentId: "a1", capabilities: caps() } as never, [], { agents: { providers: { codex: { paseoTools: { enabled: false } } } } }, { off: true });
   assert.deepEqual(seen.row("codex", null), { acp: false, blockedTools: "all", toolsWhy: { reasons: ["provider"], sure: true } });
   await seen.flush();
 });

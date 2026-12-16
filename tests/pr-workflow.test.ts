@@ -556,7 +556,7 @@ test("scopes.json carries each agent's workflow; the summary picks the action to
 test("Settings summaries: the glance lines count what each repository ships with and what's picked by hand", async () => {
   const { repoWorkflowLine, reposShippingSummary, workflowSummary: folded } = await import("../shared/workflows");
   const row = (repo: string, effective: "github" | "graphite", own: Partial<{ workflowFrom: "repo" | "own" | "other" }> = {}) =>
-    ({ repo, workflow: "team-review", workflowFrom: "other" as const, setting: "auto" as const, detected: effective, effective, reason: "", path: null, inherits: true, mergeMethod: null, reviewFix: null, reviewComments: null, review: "team" as const, deploy: null, github: null, canMerge: null, ...own });
+    ({ repo, workflow: "team-review", workflowFrom: "other" as const, setting: "auto" as const, detected: effective, effective, reason: "", path: null, inherits: true, mergeMethod: null, reviewFix: null, reviewComments: null, review: "team" as const, deploy: null, github: null, canMerge: null, queue: null, queueSetting: null, ...own });
   const repos = [row("a/one", "github"), row("a/two", "github", { workflowFrom: "own" }), row("a/three", "graphite"), row("a/four", "github", { workflowFrom: "repo" })];
   assert.equal(reposShippingSummary(repos), "3 GitHub · 1 Graphite · 1 picked here");
   assert.equal(reposShippingSummary([repos[0]]), "1 GitHub");

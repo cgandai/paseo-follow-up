@@ -91,3 +91,56 @@ test("the card goes into the agent's chat once it is loaded, once per agent, nev
   assert.deepEqual(appended, ["a1"]);
   await again.flush();
 });
+
+test("two long provider ids that share a beginning get their own keys, each within 60 characters", () => {
+  const all: ToolsOffWhy = { reasons: ["host", "provider", "no-mcp", "daemon"], sure: false };
+  const a = toolsOffKey("custom-provider-for-development-team-a", all);
+  const b = toolsOffKey("custom-provider-for-development-team-b", all);
+  assert.notEqual(a, b);
+  for (const k of [a, b]) { assert.ok(k.length <= 60, k); assert.ok(k.endsWith(":host+provider+no-mcp+daemon")); }
+  assert.equal(toolsOffKey("pi", noMcp), "tools-off:pi:no-mcp", "a short id stays as it is");
+});
+
+test("a session given only the stdio bridge, on a provider that takes no MCP servers, counts as none of the tools", async t => {
+  const dir = await tempDir(t, "tools-off-stdio-");
+  const seen = trackPersistence(dir, new SessionCapabilities(join(dir, "provider-capabilities.json")));
+  seen.record("pi", { agentId: "agent-pi", capabilities: caps({ tools: false, mcpServers: false }) } as never, [], {}, { stdio: true });
+  assert.deepEqual(seen.toolsOff(label).map(r => [r.provider, r.agentId]), [["pi", "agent-pi"]]);
+  // The bridge reaches a session that takes MCP servers: not blocked.
+  seen.record("codex", { agentId: "agent-codex", capabilities: caps({ tools: false, mcpServers: true }) } as never, [], {}, { stdio: true });
+  assert.deepEqual(seen.toolsOff(label).map(r => r.provider), ["pi"]);
+  // No attachment at all says nothing.
+  seen.record("acme", { agentId: "agent-acme", capabilities: caps({ tools: false, mcpServers: false }) } as never, [], {});
+  assert.deepEqual(seen.toolsOff(label).map(r => r.provider), ["pi"]);
+  await seen.flush();
+});
+
+test("a newer session with the same answer moves its provider's row to that session", async t => {
+  const dir = await tempDir(t, "tools-off-newest-");
+  let now = 1000;
+  const seen = trackPersistence(dir, new SessionCapabilities(join(dir, "provider-capabilities.json"), () => now));
+  seen.record("pi", { agentId: "pi-a", capabilities: caps({ tools: false, mcpServers: false }) } as never, ["needs_you"], {});
+  now = 2000;
+  seen.record("codex", { agentId: "codex-a", capabilities: caps({ tools: false }) } as never, ["needs_you"], { daemon: { tools: { enabled: false } } });
+  now = 3000;
+  seen.record("pi", { agentId: "pi-b", capabilities: caps({ tools: false, mcpServers: false }) } as never, ["needs_you"], {});
+  assert.deepEqual(seen.toolsOff(label).map(r => [r.provider, r.agentId]), [["pi", "pi-b"], ["codex", "codex-a"]]);
+  await seen.flush();
+});
+
+test("an agent offered while a card is being appended still gets its card in the same pass", async t => {
+  const dir = await tempDir(t, "tools-off-rerun-");
+  const appended: string[] = [];
+  let release!: () => void;
+  const gate = new Promise<void>(r => { release = r; });
+  const deps = { loaded: async () => ({ status: "running" }), append: async (id: string) => { if (id === "a1") await gate; appended.push(id); } };
+  const cards = trackPersistence(dir, new ToolsOffCards(join(dir, "tools-off-cards.json"), deps));
+  const card: ToolsOffCard = { provider: "pi", label: "Pi", why: noMcp, key: toolsOffKey("pi", noMcp) };
+  const first = cards.offer("a1", card);
+  await new Promise(r => setImmediate(r));
+  const second = cards.offer("a2", card);
+  release();
+  await Promise.all([first, second]);
+  assert.deepEqual(appended, ["a1", "a2"]);
+  await cards.flush();
+});
