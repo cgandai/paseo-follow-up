@@ -64,6 +64,9 @@ test("a-card-draws-follow-up-objects-live: merged, asked elsewhere, gone and thi
   assert.equal(prsRow("example/app#11", fresh, { action: "add_reviewers", phase: "running" }).word, "Requesting…");
   assert.equal(prsRow("example/app#11", fresh, { action: "add_reviewers", phase: "done" }).word, "Asked Ana, Ben");
   assert.equal(prsRow("example/app#11", fresh, { action: "add_reviewers", phase: "failed", reason: "no access" }).button?.label, "Retry");
+  // A write that may have gone through is never offered again as a Retry: the row says so and opens the PR to check.
+  const maybe = prsRow("example/app#11", fresh, { action: "add_reviewers", phase: "failed", reason: "GitHub didn't answer", unconfirmed: true });
+  assert.deepEqual([maybe.state, maybe.word, maybe.button?.label], ["check", "Not confirmed: GitHub didn't answer", "Check"]);
   assert.equal(prsRow("example/app#11", null, undefined).word, "Reading…", "before the first read: no guess");
   assert.equal(moreLine(["example/app#13", "example/app#12"], fresh), "+2: 1 running checks, 1 ready");
   assert.equal(shortNames(["Ana Park", "Ben Ito", "Cy Reed"]), "Ana, Ben and Cy");

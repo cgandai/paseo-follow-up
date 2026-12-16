@@ -11,6 +11,7 @@ import { PRS_KEY } from "./prs-entry";
 import { useText } from "./i18n";
 import { ToastHost } from "./toasts";
 import { Spinner } from "./motion";
+import { RichText } from "./rich-text";
 import { dismissToast, pushToast, updateToast } from "./toast-store";
 import { prBatchRpc, prInboxRpc } from "../shared/contracts";
 import { buildInbox, inboxInputOf, type Outcome, type PrInboxView } from "../shared/pr-inbox";
@@ -38,7 +39,7 @@ function toOutcome(o: PrInboxView["outcomes"][string]): Outcome | null {
 }
 
 /** `card`: the Assistant's card id, sent with each press so its next turn reads what was pressed (docs/assistant-cards.md). */
-export function PrsCard({ title, blocks, theme, compact, deps, card }: { title: string; blocks: PrsBlock[]; theme: Theme; compact: boolean; deps: PrsCardDeps; card?: string }) {
+export function PrsCard({ title: prsTitle, blocks, theme, compact, deps, card }: { title: string; blocks: PrsBlock[]; theme: Theme; compact: boolean; deps: PrsCardDeps; card?: string }) {
   const c = theme.colors;
   const tr = useText();
   const read = useRpc(prInboxRpc);
@@ -130,12 +131,12 @@ export function PrsCard({ title, blocks, theme, compact, deps, card }: { title: 
       <Icon name={all.state === "done" ? "Check" : "LoaderCircle"} size={compact ? 15 : 13} color={all.state === "done" ? c.statusSuccess : c.foregroundMuted} />
       <Text numberOfLines={1} style={{ color: all.state === "done" ? c.statusSuccess : c.foregroundMuted, fontSize: compact ? 14 : 12, fontWeight: "600" }}>{all.label}</Text>
     </View>;
-  return <View testID="follow-up-prs-card" accessibilityLabel={title} style={{ width: "100%", maxWidth: compact ? undefined : 640, borderRadius: 10, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface1, overflow: "hidden" }}>
+  return <View testID="follow-up-prs-card" accessibilityLabel={prsTitle} style={{ width: "100%", maxWidth: compact ? undefined : 640, borderRadius: 10, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface1, overflow: "hidden" }}>
     <ToastHost theme={theme} compact={compact} />
     <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: compact ? 14 : 12, paddingTop: compact ? 12 : 10, paddingBottom: 6 }}>
       <View style={{ width: compact ? 32 : 28, height: compact ? 32 : 28, borderRadius: 7, backgroundColor: c.surface2, alignItems: "center", justifyContent: "center" }}><Icon name="GitPullRequest" size={15} color={c.foregroundMuted} /></View>
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text numberOfLines={1} style={{ color: c.foreground, fontSize: compact ? 14 : 13, lineHeight: compact ? 20 : 18, fontWeight: "600" }}>{title}</Text>
+        <RichText plain numberOfLines={1} style={{ color: c.foreground, fontSize: compact ? 14 : 13, lineHeight: compact ? 20 : 18, fontWeight: "600" }}>{prsTitle}</RichText>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
           <Text style={label(12)}>{count === 1 ? tr("cards.prs.countOne") : tr("cards.prs.count", { count })}</Text>
           {/* Until the page's first read: the shared spinner, never static text (invariant 819). */}
@@ -150,7 +151,7 @@ export function PrsCard({ title, blocks, theme, compact, deps, card }: { title: 
       {view.groups.map(g => <View key={g.repo}>
         {/* Phones: the kit's section head (13/18 semibold, sentence case); desktop keeps small caps (DESIGN.md, Phones). */}
         <Text style={{ ...t.section, paddingHorizontal: compact ? 14 : 12, paddingTop: 8, paddingBottom: 2 }}>{`${g.repo} · ${g.rows.length}`}</Text>
-        {g.rows.map(r => <PrsRow key={r.key} row={r} theme={theme} compact={compact} onOpen={() => deps.openPrs({ item: r.key, n: String(Date.now()) })} onPress={() => r.state === "pick" ? deps.openPrs({ item: r.key, n: String(Date.now()) }) : act([r.key])} />)}
+        {g.rows.map(r => <PrsRow key={r.key} row={r} theme={theme} compact={compact} onOpen={() => deps.openPrs({ item: r.key, n: String(Date.now()) })} onPress={() => r.state === "pick" || r.state === "check" ? deps.openPrs({ item: r.key, n: String(Date.now()) }) : act([r.key])} />)}
       </View>)}
       {!!view.more && <Text style={{ ...label(12), paddingHorizontal: compact ? 14 : 12, paddingTop: 8 }}>{view.more}</Text>}
       {!compact && view.all && <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 12, paddingHorizontal: 12, paddingTop: 10 }}>{bulk(view.all)}</View>}
@@ -172,13 +173,13 @@ function PrsRow({ row, theme, compact, onOpen, onPress }: { row: PrsRowView; the
     borderLeftWidth: 2, borderLeftColor: row.changed ? withAlpha(c.foreground, 0.28) : "transparent" }}>
     <Icon name={glyph} size={14} color={row.state === "done" ? c.statusSuccess : row.state === "merged" ? mergedColor(c) : c.foregroundMuted} />
     <Pressable accessibilityRole="link" accessibilityLabel={`${tr("cards.prs.openOne", { ref: row.ref, title: row.title, word: row.word })}${row.changed ? tr("cards.prs.changed") : ""}`} onPress={onOpen} style={{ flex: 1, minWidth: 0, gap: 1 }}>
-      <Text numberOfLines={compact ? 2 : 1} style={{ color: quiet ? c.foregroundMuted : c.foreground, fontSize: compact ? 15 : 13, lineHeight: compact ? 20 : 18, fontWeight: "500" }}>{row.title}</Text>
+      <RichText plain numberOfLines={compact ? 2 : 1} style={{ color: quiet ? c.foregroundMuted : c.foreground, fontSize: compact ? 15 : 13, lineHeight: compact ? 20 : 18, fontWeight: "500" }}>{row.title}</RichText>
       <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: compact ? 13 : 12, lineHeight: compact ? 18 : 16 }}>
         <Text style={{ fontVariant: ["tabular-nums"] }}>{row.ref}</Text><Text>{" · "}</Text><Text style={{ color: ink, fontWeight: row.state === "done" || row.changed ? "600" : "400" }}>{row.word}</Text>
       </Text>
     </Pressable>
     {/* A phone row keeps its title's width: the action is its icon, its words the accessible name (the bulk button keeps its label). */}
-    {row.button && <SmallButton theme={theme} compact={compact} iconOnly={compact} title={row.button.label} accessibilityLabel={row.button.a11y} height={compact ? undefined : 32} icon={row.state === "failed" ? "RotateCcw" : row.state === "pick" ? "ArrowUpRight" : "UserPlus"} onPress={onPress} />}
+    {row.button && <SmallButton theme={theme} compact={compact} iconOnly={compact} title={row.button.label} accessibilityLabel={row.button.a11y} height={compact ? undefined : 32} icon={row.state === "failed" ? "RotateCcw" : row.state === "pick" || row.state === "check" ? "ArrowUpRight" : "UserPlus"} onPress={onPress} />}
     {row.state === "running" && <SmallButton theme={theme} compact={compact} iconOnly={compact} title={tr("cards.prs.requesting")} height={compact ? undefined : 32} spinning disabled onPress={() => undefined} />}
     {/* A phone row keeps its trailing slot when the button goes, so its title never reflows and the rows under it never move. */}
     {compact && !row.button && row.state !== "running" && <View style={{ width: 44, height: 44 }} />}

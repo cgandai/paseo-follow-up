@@ -20,6 +20,8 @@ export type PrsRowState =
   /** Nobody to suggest: the button opens the PR on the Pull requests page, where the picker is. */
   | "pick"
   | "running" | "done" | "failed"
+  /** The write may have gone through (it timed out after sending): the button opens the PR to check, never asks again. */
+  | "check"
   /** Someone asked reviewers since the card was shown, not this card's click. */
   | "asked"
   | "merged"
@@ -82,6 +84,7 @@ export function prsRow(key: string, inbox: Inbox | null, outcome: Outcome | unde
   if (outcome?.action === "add_reviewers") {
     if (outcome.phase === "running") return { ...base, state: "running", word: "Requesting…", tone: "muted", button: null, changed: false };
     if (outcome.phase === "done") return { ...base, state: "done", word: askedOf(row).length ? `Asked ${shortNames(askedOf(row))}` : "Asked", tone: "success", button: null, changed: false };
+    if (outcome.unconfirmed) return { ...base, state: "check", word: `Not confirmed: ${outcome.reason ?? "check the PR"}`, tone: "warning", button: { label: "Check", compact: "Check", a11y: `Check whether reviewers were asked on ${ref}` }, changed: false };
     return { ...base, state: "failed", word: `Not requested: ${outcome.reason ?? "try again"}`, tone: "warning", button: ask ? { ...ask, label: "Retry", compact: "Retry" } : null, changed: false };
   }
   // Reviewers asked by someone else since (the page, GitHub, another agent): who, in place, and no button.

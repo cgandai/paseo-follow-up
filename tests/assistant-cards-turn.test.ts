@@ -63,9 +63,15 @@ test("a press waits for the Assistant's next turn, which reads it once", async (
     assert.deepEqual((await read()).cards, [clickLine(press())], "the digest holds it before the turn");
     await overseer.turnStarted(id);
     assert.deepEqual((await read()).cards, [clickLine(press())], "the turn's digest carries it");
-    assert.deepEqual(await overseer.cardClicks(), [], "then it is read");
+    // CodeRabbit on #868: a press B before the hook reads rebuilds the digest; it must still carry A.
+    const later = press({ card: "later", keys: ["acme/api#13"], results: [{ key: "acme/api#13", state: "done", result: "done" }] });
+    await overseer.recordCardClick(later);
+    assert.deepEqual((await read()).cards, [clickLine(press()), clickLine(later)], "a rebuild before the hook reads keeps the turn's press");
     await overseer.turnStarted(id);
-    assert.equal((await read()).cards, undefined, "the next turn doesn't repeat it");
+    assert.deepEqual((await read()).cards, [clickLine(later)], "the next turn drops what the last one carried");
+    await overseer.turnStarted(id);
+    assert.equal((await read()).cards, undefined, "and never repeats it");
+    assert.deepEqual(await overseer.cardClicks(), [], "both read: nothing kept");
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
