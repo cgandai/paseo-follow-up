@@ -5,7 +5,7 @@ import { statusTip } from "../shared/pr-status-tip";
 import { useText } from "./i18n";
 import { isOpenDraft, prGlyph } from "../shared/pr-glyph";
 import { Platform, View, type LayoutChangeEvent } from "react-native";
-import { useRpc } from "@getpaseo/plugin/client";
+import { useRoutedRpc as useRpc } from "./fleet";
 import { Icon, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { markPrsShown, notePrsNoun, PRS_KEY } from "./prs-entry";
