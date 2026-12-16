@@ -667,7 +667,7 @@ chat's card, Home, the panel, the sidebar, the badge, Catch up, `inbox_list`) un
   removes every member, and its Undo brings them all back.
 - **Agents.** The group's one action is `add_reviewers` with the PRs as a list (`list_prs needs_reviewers` finds them).
 
-## One Needs-you item per ask
+## One Needs-you item per ask (invariant 910)
 
 `one-needs-you-item-per-ask` (`shared/one-ask.ts`): every ask is its own item with its own move, on every surface.
 
