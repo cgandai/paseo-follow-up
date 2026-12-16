@@ -81,6 +81,15 @@ and a part the cloud returns empty falls back to the local model there (`server/
   ("Couldn't read that voice note"). Its engine recording is cancelled. It's an answer, not a retry: the developer
   is told, and the update leaves the journal.
 
+### The decoder dependency
+
+`opus-decoder` is Follow-up's first runtime dependency. Paseo installs a plugin from npm by writing an installation
+`package.json` that names the plugin as a dependency and running `npm install --omit=dev --ignore-scripts`
+(`acquireNpm` in Paseo's server), so the decoder is installed next to the package and resolves from it.
+`paseo plugin install <folder>` runs no npm install, so the checks that install the unpacked tarball link the runtime
+dependencies in first (`scripts/plugin-deps.mjs`). `scripts/check-voice-install.mjs` (in `npm run test:install`)
+installs the packed tarball with Paseo's exact npm flags and decodes a fake voice note with the installed copy.
+
 ### Tests
 
 `tests/support/fake-telegram.ts` is a local fake of the Bot API on 127.0.0.1. It serves `getMe`, a real long-polling
