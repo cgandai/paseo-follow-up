@@ -63,20 +63,33 @@ export function ownedByAgent(workspaces: readonly Workspace[]): Record<string, O
 }
 
 /**
+ * a-parked-hand-off-waits-for-its-wake: a task that names its wake (open `afterPrs`, or `waiting` with a re-check date
+ * ahead) is parked until a PR merges or closes, or the date passes. An owner idle meanwhile is the plan, not a stall.
+ */
+export function parkedHandoff(w: Pick<Workspace, "prs">, o: Obligation, now: number): boolean {
+  const recheck = o.recheckAt ? Date.parse(o.recheckAt) : NaN;
+  if (recheck <= now) return false;
+  if (!o.afterPrs.length) return o.status === "waiting" && recheck > now;
+  return !o.afterPrs.some(key => { const state = w.prs.find(p => p.key === key)?.snapshot?.state; return state === "MERGED" || state === "CLOSED"; });
+}
+
+/**
  * The main agent's quiet hand-off entries, in the due list's shape (shared/task-due.ts DueEntry), so the Stop hook's
  * pickNudges caps them like any due task (at most 3 a turn, each twice, once a day): a handed-off task whose owner
- * isn't running (idle, closed, archived) and which nobody updated for `handoffQuietMinutes`. A task without
- * `updatedAt` (written before 2.9) or whose owner's state isn't known says nothing: no guess.
+ * isn't running (idle, closed, archived), which nobody updated for `handoffQuietMinutes`, and which isn't parked on
+ * its own wake (parkedHandoff). A task without `updatedAt` (written before 2.9) or whose owner's state isn't known
+ * says nothing: no guess. The key is the task and its owner, with a fixed revision: a write or an idle turn moves
+ * when it comes due, never re-arms one already said (only a new owner does).
  */
-export function quietHandoffs(w: Workspace): Array<{ id: string; key: string; revision: number; dueAt: string; line: string }> {
+export function quietHandoffs(w: Workspace, now = Date.now()): Array<{ id: string; key: string; revision: number; dueAt: string; line: string }> {
   const minutes = COORDINATION.handoffQuietMinutes;
   const out = [];
   for (const o of w.obligations) {
-    if (!handedOff(w, o) || !o.updatedAt) continue;
+    if (!handedOff(w, o) || !o.updatedAt || parkedHandoff(w, o, now)) continue;
     const live = w.taskAgents?.[o.workingAgentId];
     if (!live || live.state === "working") continue;
     const dueAt = new Date(Date.parse(o.updatedAt) + minutes * 60_000).toISOString();
-    out.push({ id: o.id, key: `handoff:${o.workingAgentId}:${o.updatedAt}`, revision: o.revision, dueAt, line: handoffLine(o.id.slice(0, 8), shortTitle(o.title), live.title ?? "its agent", live.state, minutes) });
+    out.push({ id: o.id, key: `handoff:${o.id}:${o.workingAgentId}`, revision: 0, dueAt, line: handoffLine(o.id.slice(0, 8), shortTitle(o.title), live.title ?? "its agent", live.state, minutes) });
   }
   return out;
 }
