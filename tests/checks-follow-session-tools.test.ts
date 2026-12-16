@@ -5,9 +5,11 @@ import { attachableTools } from "../server/native-tools";
 import { tools as coreTools, actionTools, lookupTools } from "../server/mcp.mjs";
 import { turnEndCheck, type TurnEndInput } from "../server/turn-end";
 import { openFlags, sessionToolsRecord } from "../server/session-tools";
-// @ts-expect-error plain JS hook, generated into hook-source.ts
-import { stopDecision } from "../server/agent-hook.mjs";
 import { rm } from "./support/store-temp-dir";
+// The hook reads stdin unless told it is being imported: inside an agent's shell (PASEO_AGENT_ID set) a bare import hangs.
+process.env.FOLLOW_UP_HOOK_IMPORT = "1";
+// @ts-expect-error plain JS hook, generated into hook-source.ts
+const { stopDecision } = await import("../server/agent-hook.mjs");
 
 /**
  * Invariant 921, checks-ask-only-for-tools-the-session-has. A session's Follow-up tools are fixed when it opens; its
