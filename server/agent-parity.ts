@@ -305,6 +305,8 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.activity": { tools: ["workspace_status"] },
   "follow.control": { tools: ["set_auto_send", "clear_hold", "retry_batch", "add_repair", "make_main_agent", "snooze_workspace", "mark_important"] },
   "follow.send": { tools: ["send_repairs"] },
+  // Turn on Paseo's tools (tools-turn-on-waits-for-a-person): the agent's confirm only files an Approve in Needs you.
+  "follow.turn-on-tools": { tools: ["turn_on_paseo_tools"] },
   "follow.recover": { tools: ["run_recovery"] },
   "follow.refresh": { tools: ["refresh"] },
   "follow.request-reviewers": { tools: ["add_reviewers"] },

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useState } from "react";
 import { SettingsSkeleton } from "./settings-skeleton";
 import { ActivityLink, canOpenActivity } from "./activity-link";
@@ -107,7 +108,8 @@ export function OutsideRunsNotice({ theme, compact, openSettings }: { theme: The
 }
 
 /** The notice itself, from its words alone (the phone's native stand-in renders it: tests/native-render.test.ts). */
-export function RunNoticeView({ notice: n, theme, compact, onSettings, onGotIt }: { notice: NonNullable<ReturnType<typeof runNotice>>; theme: Theme; compact: boolean; onSettings: () => void; onGotIt: () => void }) {
+/** `lead`: an action drawn first in the button row (Turn on, tools-turn-on-waits-for-a-person). */
+export function RunNoticeView({ notice: n, theme, compact, onSettings, onGotIt, lead }: { notice: NonNullable<ReturnType<typeof runNotice>>; theme: Theme; compact: boolean; onSettings: () => void; onGotIt: () => void; lead?: ReactNode }) {
   const c = theme.colors; const t = text(c);
   const warn = n.tone === "warning";
   return <View accessibilityRole="summary" style={{ marginHorizontal: compact ? space(true).gutter : 24, marginTop: 8, marginBottom: 4, borderRadius: 8, borderWidth: 1,
@@ -120,6 +122,7 @@ export function RunNoticeView({ notice: n, theme, compact, onSettings, onGotIt }
       </View>
     </View>
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, paddingLeft: 25 }}>
+      {lead}
       {/* The format notice's switch is off and can't be turned on, so it points at the guide instead of Settings. */}
       {n.action === "guide"
         ? <Button title="How it works" theme={theme} compact={compact} accessibilityLabel={`How it works (opens the guide): ${n.title}`} onPress={() => openLinkQuietly(OUTSIDE_RUNS_GUIDE)} />
