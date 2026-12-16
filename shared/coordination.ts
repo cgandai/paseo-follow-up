@@ -84,10 +84,11 @@ export function quietHandoffs(w: Workspace): Array<{ id: string; key: string; re
  * Follow-up: its batch, recovery, hook continuation, an Assistant forward or a scheduled start. Other: anything else
  * (Paseo's system prompts, a session continuation, a deferred message, a start nobody can name).
  */
+/** Turns per agent kept for the window; a busier hour counts the newest (the inbox row's bound too). */
+export const LOAD_TURNS_MAX = 200;
 export const LOAD = {
   windowMs: 3_600_000,
-  /** Turns per agent kept for the window; a busier hour counts the newest. */
-  cap: 200,
+  cap: LOAD_TURNS_MAX,
   /** Agent-started turns an hour from which the advice and the developer's phrase speak (agents.json can change it). */
   agentMessagesPerHour: 12,
 } as const;
