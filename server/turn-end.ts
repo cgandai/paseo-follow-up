@@ -66,7 +66,7 @@ export type TurnEndInput = {
    */
   stillOpen?: readonly string[];
   /**
-   * Invariant 854: the Follow-up tools this session can call now (its record at open, for its role now:
+   * Invariant 921: the Follow-up tools this session can call now (its record at open, for its role now:
    * shared/turn-checks.mjs sessionToolsFor); a check never asks for one it lacks. Null or absent: not recorded.
    */
   tools?: readonly string[] | null;

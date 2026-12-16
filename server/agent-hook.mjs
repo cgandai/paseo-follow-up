@@ -208,7 +208,7 @@ export function stopDecision({ workspace, contributor, root, brief, agentId, tur
     ownerTasks: owner?.tasks ?? [], ownerDue: owner?.due ?? [], ownerReceipt, startedAt,
     reported: !!(turn?.reportedAt && turn.reportedAt >= startedAt),
     rollup, rollupSaid,
-    // Invariant 854: what this session can call now (hook-state/tools-<agent>.json, its role now); null: not recorded.
+    // Invariant 921: what this session can call now (hook-state/tools-<agent>.json, its role now); null: not recorded.
     tools,
   });
 }

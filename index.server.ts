@@ -697,7 +697,7 @@ export default function contribute(server: PluginServerContext) {
       const settings = await inboxSettings();
       return {
         entry, receipt: (receipt ?? {}) as never,
-        // Invariant 854: only what this session can call now (its record at open, for the role it has now).
+        // Invariant 921: only what this session can call now (its record at open, for the role it has now).
         tools: sessionToolsFor(/^[\w-]+$/.test(agentId) ? await json(`tools-${agentId}.json`) : null, entry?.role ?? null),
         syncedAt: synced && synced.workspaceId === w.id && typeof synced.at === "number" ? synced.at : null,
         needsYouAt: typeof called?.at === "number" ? called.at : null,
@@ -993,7 +993,7 @@ export default function contribute(server: PluginServerContext) {
   };
   // Set once promptDeps exists (below); tools call it only after the worker started.
   let changedLead: ((agentId: string) => Promise<string | null>) | undefined;
-  /** Invariant 854: what each role can call in this session, recorded at open for every turn-end check (server/session-tools.ts). */
+  /** Invariant 921: what each role can call in this session, recorded at open for every turn-end check (server/session-tools.ts). */
   const recordSessionTools = async (agentId: string, record: ReturnType<typeof sessionToolsRecord>) => {
     if (/^[\w-]+$/.test(agentId)) await writeFile(join(directory, sessionToolsPath(agentId)), JSON.stringify(record), { mode: 0o600 }).catch(() => undefined);
   };
@@ -3509,7 +3509,7 @@ export default function contribute(server: PluginServerContext) {
       workspace: promptDeps.workspace!, record: promptDeps.record!,
     });
     const run = await runLineFor(agentId, true).catch(() => null);
-    // Invariant 854: a role change that lists tools this session wasn't opened with says so plainly.
+    // Invariant 921: a role change that lists tools this session wasn't opened with says so plainly.
     const missing = text && /^[\w-]+$/.test(agentId) ? restartNotice(await readFile(join(directory, sessionToolsPath(agentId)), "utf8").then(t => JSON.parse(t), () => null), await live(agentId)) : null;
     return [text ? `${CHANGED_INSTRUCTIONS_HEADER}\n\n${text}` : null, missing, run].filter(Boolean).join("\n\n") || null;
   };
@@ -3644,7 +3644,7 @@ export default function contribute(server: PluginServerContext) {
       }
       const recovery = w.mainAgentId !== request.agentId && !w.contributorAgentIds?.includes(request.agentId);
       const main = !recovery && w.mainAgentId === request.agentId ? brief : null;
-      // Invariant 854: a root contributor may be made main mid-session; its session gets needs_you now (openFlags).
+      // Invariant 921: a root contributor may be made main mid-session; its session gets needs_you now (openFlags).
       return withTools({ ...request, env: { ...request.env, FOLLOW_UP_CLI: bridge, FOLLOW_UP_CLIENT_ENTRY: clientEntry(), ...(recovery ? { FOLLOW_UP_RECOVERY: "1" } : {}), ...(main ? { FOLLOW_UP_BRIEF: main } : {}) } }, recovery, main, root && !recovery, false, root && !recovery && !!brief);
     })),
     server.on("agent.turn_ended", async (event, { paseo, signal }) => {

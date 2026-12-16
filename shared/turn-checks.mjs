@@ -242,7 +242,7 @@ export function pickOwnerLines(tasks, receipt, startedAt, now) {
 
 export function turnEndDecision(f) {
   const tracked = f.role === "main" || f.role === "contributor";
-  // checks-ask-only-for-tools-the-session-has (invariant 854): each part is said only to a session that can call its tool.
+  // checks-ask-only-for-tools-the-session-has (invariant 921): each part is said only to a session that can call its tool.
   const can = part => hasPartTool(f.tools, part);
   const sync = tracked && f.changed && !f.synced && !f.bookkeeping && can("sync");
   const nudge = f.role !== "contributor" && f.role !== "recovery" && f.root && f.nudgeOn && !f.needsYouCalled && !f.askedElsewhere && !f.bookkeeping
@@ -264,7 +264,7 @@ export function turnEndDecision(f) {
 }
 
 /**
- * Invariant 854, checks-ask-only-for-tools-the-session-has: the Follow-up tool each turn-end part asks the agent to
+ * Invariant 921, checks-ask-only-for-tools-the-session-has: the Follow-up tool each turn-end part asks the agent to
  * call. A session's tools are fixed when it opens, while its role (and the inbox, and Display switches) can change
  * mid-session, so a part goes only to a session that has its tool (`tools`, from hook-state/tools-<agent>.json,
  * server/session-tools.ts). A part that names a Follow-up tool has an entry here (tests/checks-follow-session-tools.test.ts).

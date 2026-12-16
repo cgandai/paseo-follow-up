@@ -211,7 +211,7 @@ since its message costs a turn.
 ### A check asks only for tools the session has
 
 A session's Follow-up tools are fixed when it opens; its role, the inbox and the Display switches can change while it
-runs (invariant 854, `checks-ask-only-for-tools-the-session-has`). At session open, `withTools` in `index.server.ts`
+runs (invariant 921, `checks-ask-only-for-tools-the-session-has`). At session open, `withTools` in `index.server.ts`
 records what each role can call in that session, after Paseo's tool policy, in `hook-state/tools-<agent>.json`
 (`server/session-tools.ts`). The worker's turn-end event and the Stop hook both pass the list for the agent's role now
 (`sessionToolsFor`) to `turnEndDecision`, which says a part only when the session has its tool (`PART_TOOLS`: the sync

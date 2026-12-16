@@ -9,7 +9,7 @@ import { openFlags, restartNotice, sessionToolsRecord } from "../server/session-
 import { stopDecision } from "../server/agent-hook.mjs";
 
 /**
- * Invariant 854, checks-ask-only-for-tools-the-session-has. A session's Follow-up tools are fixed when it opens; its
+ * Invariant 921, checks-ask-only-for-tools-the-session-has. A session's Follow-up tools are fixed when it opens; its
  * role can change mid-session. 2026-12-16 (#854): a root agent opened as a contributor (no needs_you attached), was
  * made main mid-session, and the turn-end check of an event provider asked it to call follow_needs_you, a tool it
  * didn't have: the agent stopped and the inbox showed "It didn't say what it needs from you".

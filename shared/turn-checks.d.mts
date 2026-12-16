@@ -40,7 +40,7 @@ export type TurnEndFacts = {
   /** The turn told another agent where work stands (isAgentReport). */
   reported?: boolean;
   /**
-   * Invariant 854: the Follow-up tools this session can call now (sessionToolsFor); a part whose tool isn't here is
+   * Invariant 921: the Follow-up tools this session can call now (sessionToolsFor); a part whose tool isn't here is
    * never said. Null or absent: not recorded, the role alone decides.
    */
   tools?: readonly string[] | null;

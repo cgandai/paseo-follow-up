@@ -3,7 +3,7 @@ import { actionTools } from "./mcp.mjs";
 import type { SessionToolsRecord } from "../shared/turn-checks.mjs";
 
 /**
- * Invariant 854, checks-ask-only-for-tools-the-session-has. A session's Follow-up tools are fixed when it opens (what
+ * Invariant 921, checks-ask-only-for-tools-the-session-has. A session's Follow-up tools are fixed when it opens (what
  * session_open attached, less what Paseo's tool policy blocks), while the agent's role can change mid-session (a
  * contributor promoted to main, a main agent handing over), and so can the inbox and the Display switches. What each
  * role can call in this session is recorded at open (`hook-state/tools-<agent>.json`), and every turn-end check (the
