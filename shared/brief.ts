@@ -6,7 +6,7 @@ import { z } from "zod";
 import type { ListPr as Pr, ListWorkspace as Workspace } from "./list";
 import { agentMergesKey } from "./pr-workflow";
 import { reviewersAsk } from "./reviewers";
-import { ANSWER_PREFIX, OTHER_LABEL, answerLabel, answerTitle, isOther, type Question } from "./questions";
+import { ANSWER_PREFIX, CONTINUE_LINES, NOT_AN_OPTION, OTHER_LABEL, answerLabel, answerTitle, isOther, type Question } from "./questions";
 import { numberOfKey, prRef, refsIn } from "./forge";
 import { lazySchema } from "./lazy-schema";
 
@@ -703,9 +703,9 @@ export function briefReply(ask: string, words: string): string {
 /** The developer's option click, in the existing answer format so Follow-up's answer card renders it. */
 export function briefAnswer(id: string, question: string, letter: string, label: string, words?: string): string {
   const title = answerTitle(question).slice(0, 80);
-  if (isOther(letter)) return `${ANSWER_PREFIX} ${id} (${title}): ${OTHER_LABEL} — "${(words ?? "").trim()}"\nNone of your options: the developer's own answer is in the quotes.`;
+  if (isOther(letter)) return `${ANSWER_PREFIX} ${id} (${title}): ${OTHER_LABEL} — "${(words ?? "").trim()}"\n${NOT_AN_OPTION}`;
   const note = words?.trim() ? `\nThe developer added: ${words.trim()}` : "";
-  return `${ANSWER_PREFIX} ${id} (${title}): ${letter} — ${label}${note}\nContinue with this choice.`;
+  return `${ANSWER_PREFIX} ${id} (${title}): ${letter} — ${label}${note}\n${CONTINUE_LINES[4]}`;
 }
 /**
  * Several decisions answered together (1.4.0): one message, a summary line the developer reads at a glance, then one
