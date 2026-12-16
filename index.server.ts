@@ -2404,7 +2404,7 @@ export default function contribute(server: PluginServerContext) {
     return g.allowed;
   };
   morningBrief = new MorningBrief({
-    store: morningBriefStore, chat: mcpproxyChat(undefined, { allowed: chatAllowed }), env: () => process.env.FOLLOW_UP_PLAN_URL, deviceZone: () => clientTimeZone,
+    store: morningBriefStore, chat: mcpproxyChat({ allowed: chatAllowed }), env: () => process.env.FOLLOW_UP_PLAN_URL, deviceZone: () => clientTimeZone,
     readPlan: url => ranker!.readPlan(url),
     // The plan's items matched to issues and workspaces (the one predicate New reads): "14 items, 3 without an issue".
     lastRead: async () => {
