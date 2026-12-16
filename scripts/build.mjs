@@ -26,7 +26,7 @@ if (settingsIndex) {
   try { built = settingsIndex.buildSettingsIndex(); } catch (error) { if (error?.code !== "MODULE_NOT_FOUND") throw error; }
   if (built) await writeFile(at(settingsIndex.OUT), settingsIndex.renderSettingsIndex(built));
 }
-// The list schemas' fingerprint (scripts/list-fingerprint.ts, invariant 898): needs tsx, a dev dependency, so an install
+// The list schemas' fingerprint (scripts/list-fingerprint.ts, invariant 908): needs tsx, a dev dependency, so an install
 // from the npm package (which ships shared/list-fingerprint.ts already built) skips it.
 {
   const tsx = (() => { try { return fileURLToPath(import.meta.resolve("tsx/cli")); } catch { return null; } })();

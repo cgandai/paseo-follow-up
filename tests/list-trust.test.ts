@@ -13,7 +13,7 @@ import type { State } from "../shared/model";
 import { pr, snapshot, workspace } from "./fixtures";
 
 /**
- * Invariant 898, list-trust-needs-shape-and-fingerprint: a list payload (follow.list's reply, a workspaces feed event,
+ * Invariant 908, list-trust-needs-shape-and-fingerprint: a list payload (follow.list's reply, a workspaces feed event,
  * the kept list) skips the full parse only when it passes the shape check AND carries this build's schema fingerprint;
  * anything else gets the full parse. Tests and dev builds also run the full parse beside every trusted payload and fail
  * on any difference (the shadow check), which is what every client-store test below this one exercises too.

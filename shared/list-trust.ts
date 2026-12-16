@@ -4,7 +4,7 @@ import { lazySchema } from "./lazy-schema";
 import { LIST_FINGERPRINT } from "./list-fingerprint";
 
 /**
- * The trust path for the workspace list (invariant 898, `list-trust-needs-shape-and-fingerprint`).
+ * The trust path for the workspace list (invariant 908, `list-trust-needs-shape-and-fingerprint`).
  *
  * The list reaches the client three ways: follow.list's reply, the workspaces feed's events and the kept list from the
  * last client (shared/last-known.ts). Each used to go through a full zod parse before the first row could draw. The
@@ -68,8 +68,8 @@ export function trustingSchema<S extends z.ZodType>(full: S, shape: (v: unknown)
   const shadow = opts.shadow ?? SHADOW_PARSE;
   const check = (value: unknown) => {
     const parsed = full.safeParse(value);
-    if (!parsed.success) throw new Error(`${name}: a trusted payload fails the full parse (invariant 898): ${parsed.error.message.slice(0, 300)}`);
-    if (!sameData(parsed.data, value)) throw new Error(`${name}: a trusted payload differs from its full parse (invariant 898)`);
+    if (!parsed.success) throw new Error(`${name}: a trusted payload fails the full parse (invariant 908): ${parsed.error.message.slice(0, 300)}`);
+    if (!sameData(parsed.data, value)) throw new Error(`${name}: a trusted payload differs from its full parse (invariant 908)`);
   };
   const trusted = (value: unknown): boolean => {
     if (!trustsList(value, shape, opts.fingerprint)) return false;

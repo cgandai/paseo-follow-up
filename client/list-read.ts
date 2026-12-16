@@ -2,7 +2,7 @@ import { listRpc, workspacesFeed } from "../shared/contracts";
 import { keptListSchema, keptListShape, listReplyShape, trustingSchema } from "../shared/list-trust";
 
 /**
- * The workspace list's contracts as the client reads them (invariant 898, shared/list-trust.ts): a reply or event this
+ * The workspace list's contracts as the client reads them (invariant 908, shared/list-trust.ts): a reply or event this
  * build's own schemas made (shape check + fingerprint) skips the full parse; anything else is parsed in full. Nothing
  * builds here: a trusting schema forwards to its lazy schema only when it parses.
  */
