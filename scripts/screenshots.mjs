@@ -50,6 +50,7 @@ import { launchBrowser } from "./harness-browser.mjs";
 import { isNodesRead, isPageSearch, nodesReply, rememberSearch } from "./split-search-stub.mjs";
 import { loadScenes, traitsFor } from "./shots/index.mjs";
 
+import { linkRuntimeDeps } from "./plugin-deps.mjs";
 const exec = promisify(execFile);
 const argv = process.argv.slice(2);
 const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : fallback; };
@@ -8227,6 +8228,7 @@ try {
     providers: Object.fromEntries(onboardingProviders.map(id => [id, { command: { mode: "replace", argv: [join(variant.providers.includes(id) ? bin : join(root, "not-installed"), id)] } }])) })));
   const packed = JSON.parse((await exec("npm", ["pack", "--json", "--pack-destination", root], { timeout: 120000 })).stdout)[0];
   await exec("tar", ["-xzf", join(root, packed.filename), "--strip-components=1", "-C", plugin]);
+  await linkRuntimeDeps(plugin);
   if (argv.includes("--menus-before")) {
     // Only the isolated packed copy changes: preserve main's original UI for before evidence while developing the fix.
     const archive = join(root, "menus-baseline.tar");

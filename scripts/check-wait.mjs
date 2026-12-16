@@ -26,6 +26,7 @@ import { harness, onShutdown } from "./harness.mjs";
 import { claudeLoginOrExit, claudeDirFor, harnessLogin, timelineReader, agentMcpGuard, agentVersions, claudeEnv, PROVIDER_REFRESH_MS, runPluginTool } from "./harness-agents.mjs";
 import { harnessEnv, applyEnv, harnessConfig, harnessDaemonProviders, assertProviderStubsUnused } from "./harness-env.mjs";
 
+import { linkRuntimeDeps } from "./plugin-deps.mjs";
 const exec = promisify(execFile);
 const source = fileURLToPath(new URL("../", import.meta.url));
 // --quick: three cases; --cases a,b: just those (e.g. to re-run one that a provider hiccup broke).
@@ -200,6 +201,7 @@ try {
   await writeFile(join(home, "plugin-data", pluginId, "state.json"), JSON.stringify({ version: 1, enable_follow_every: false, migrations: ["follow-every-1"], workspaces: [] }));
   const packageInfo = JSON.parse((await exec("npm", ["pack", "--json", "--pack-destination", root], { cwd: source, timeout: 60000, maxBuffer: 2 ** 22 })).stdout)[0];
   await exec("tar", ["-xzf", join(root, packageInfo.filename), "--strip-components=1", "-C", packedDirectory]);
+  await linkRuntimeDeps(packedDirectory);
   result.packedBytes = packageInfo.size;
   const logger = pino({ level: "warn" }, pino.destination(join(root, "daemon.log")));
   const hook = join(home, "plugin-data", pluginId, "agent-hook.mjs");

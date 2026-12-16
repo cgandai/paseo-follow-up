@@ -36,6 +36,7 @@ import { createRequire } from "node:module";
 import { openHome } from "./ui-home.mjs";
 import { assertNoRealNames } from "./real-names.mjs";
 import { launchBrowser } from "./harness-browser.mjs";
+import { linkRuntimeDeps } from "./plugin-deps.mjs";
 await harness();
 const exec = promisify(execFile);
 const arg = (name, fallback) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : fallback; };
@@ -871,6 +872,7 @@ try {
   const pack = arg("--pack") ? resolve(arg("--pack")) : join(root, JSON.parse((await exec("npm", ["pack", "--json", "--pack-destination", root], { timeout: 120000 })).stdout)[0].filename);
   report.pack = { file: pack.split("/").pop(), version: null };
   await exec("tar", ["-xzf", pack, "--strip-components=1", "-C", plugin]);
+  await linkRuntimeDeps(plugin);
   report.pack.version = JSON.parse(await fs.readFile(join(plugin, "package.json"), "utf8")).version;
   await fs.writeFile(join(fixture, "paseo-plugin.json"), JSON.stringify({ id: "followup-fixture", requirements: { paseo: ">=0.11.0" } }));
   await fs.writeFile(join(fixture, "index.server.ts"), await fs.readFile("scripts/fixture-provider.ts", "utf8"));

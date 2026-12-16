@@ -16,6 +16,7 @@ import { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import { createPaseoApi } from "@getpaseo/client";
 import { harness, spawnDaemon } from "./harness.mjs";
 import { harnessEnv, harnessConfig } from "./harness-env.mjs";
+import { linkRuntimeDeps } from "./plugin-deps.mjs";
 await harness();
 const exec = promisify(execFile);
 const arg = (name, fallback) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : fallback; };
@@ -34,6 +35,7 @@ try {
   await fs.writeFile(join(home, "config.json"), JSON.stringify(harnessConfig({ port })));
   const pack = arg("--pack") ? resolve(arg("--pack")) : join(root, JSON.parse((await exec("npm", ["pack", "--json", "--pack-destination", root], { timeout: 60000 })).stdout)[0].filename);
   await exec("tar", ["-xzf", pack, "--strip-components=1", "-C", plugin]);
+  await linkRuntimeDeps(plugin);
   await fs.writeFile(join(fixture, "paseo-plugin.json"), JSON.stringify({ id: "followup-fixture", requirements: { paseo: ">=0.11.0" } }));
   await fs.writeFile(join(fixture, "index.server.ts"), await fs.readFile("scripts/fixture-provider.ts", "utf8"));
   const git = (...a) => exec("git", ["-C", repo, "-c", "user.name=Alice", "-c", "user.email=alice@example.com", ...a]);

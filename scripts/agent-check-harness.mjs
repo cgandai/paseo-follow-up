@@ -95,6 +95,7 @@ child.on("close", code => { let e = {}; try { e = JSON.parse(input); } catch {}
 // Codex, observed: every JSON-RPC line Paseo writes to `codex app-server` (thread/start carries developerInstructions).
 if (codexLogin && realCodex) await writeFile(join(bin, "codex"), `#!${process.execPath}
 import { spawn } from "node:child_process"; import { appendFileSync } from "node:fs";
+import { linkRuntimeDeps } from "./plugin-deps.mjs";
 export const child = spawn(${JSON.stringify(realCodex)}, process.argv.slice(2), { stdio: ["pipe", "inherit", "inherit"] });
 export const note = line => { try { appendFileSync(${JSON.stringify(codexLog)}, JSON.stringify({ at: Date.now(), argv: process.argv.slice(2), systemPrompt: process.env.FOLLOW_UP_SYSTEM_PROMPT ?? null, line }) + "\\n"); } catch {} };
 export let buffer = ""; process.stdin.on("data", d => { child.stdin.write(d); buffer += d; let i; while ((i = buffer.indexOf("\\n")) >= 0) { note(buffer.slice(0, i)); buffer = buffer.slice(i + 1); } });
@@ -255,6 +256,7 @@ export async function runChecks(runProvider, { followUp = true, finish }) {
     await writeFile(join(home, "config.json"), JSON.stringify(harnessConfig({ port, mcp: true, real: REAL, providers: codexLogin ? { codex: { env: { CODEX_HOME: harnessCodexLogin } } } : {}, extra: { plugins: followUp ? { [pluginId]: { source: "directory", path: packedDirectory, enabled: true } } : {} } })));
     const tarball = packArg ?? join(root, JSON.parse((await exec("npm", ["pack", "--json", "--pack-destination", root], { cwd: source, timeout: 120000, maxBuffer: 2 ** 22 })).stdout)[0].filename);
     await exec("tar", ["-xzf", tarball, "--strip-components=1", "-C", packedDirectory]);
+    await linkRuntimeDeps(packedDirectory);
     report.pack = { file: tarball.split("/").pop(), version: JSON.parse(await readFile(join(packedDirectory, "package.json"), "utf8")).version };
     const logger = pino({ level: "warn" }, pino.destination(join(root, "daemon.log")));
     const settingsFile = join(process.env.CLAUDE_CONFIG_DIR, "settings.json");

@@ -59,6 +59,7 @@ import { launchBrowser } from "./harness-browser.mjs";
 import { homeUrl } from "./ui-home.mjs";
 import { REGISTRY_KEY, registryValue, pageOrigins, followUpHosts, titlesListed } from "./multi-host.mjs";
 
+import { linkRuntimeDeps } from "./plugin-deps.mjs";
 await harness();
 const exec = promisify(execFile);
 const argv = process.argv.slice(2);
@@ -148,6 +149,7 @@ try {
   const pack = arg("--pack") ? resolve(arg("--pack")) : join(root, JSON.parse((await exec("npm", ["pack", "--json", "--pack-destination", root], { timeout: 180_000 })).stdout)[0].filename);
   const plugin = join(root, "follow-up"); await fs.mkdir(plugin);
   await exec("tar", ["-xzf", pack, "--strip-components=1", "-C", plugin]);
+  await linkRuntimeDeps(plugin);
   const bin = join(root, "bin"); await fs.mkdir(bin);
   await fs.copyFile("scripts/fake-acp-agent.mjs", join(bin, "fake-acp-agent.mjs"));
   const ports = { a: await freePort(), b: await freePort() };
