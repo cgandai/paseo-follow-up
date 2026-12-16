@@ -518,7 +518,7 @@ Catch up deals Needs you one card at a time: act, next, act, next. Design and To
   place, with the answer on the card. The answer reaches the client on `follow.home-feed` (`context`), so nothing
   polls. A finished deck still counts the cards waiting for context, and Back reaches a waiting card at any time,
   which the card and the More context panel say.
-- **What was sent** (invariant `catch-up-says-what-it-sent`): a card that isn't a question has a note box ("Tell the
+- **What was sent** (invariant 954, `catch-up-says-what-it-sent`): a card that isn't a question has a note box ("Tell the
   agent something"). The note goes straight to the card's own agent, the one that owns the item, never through the
   Assistant or the Overseer (`follow.catch-up-note`, `noteRecipient`): recorded in `context.json` (`notes`), then sent
   through the message queue (invariant 36), whose settle marks it sent. The card's footer (beside the moves on desktop,
