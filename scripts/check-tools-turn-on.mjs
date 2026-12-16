@@ -96,7 +96,8 @@ try {
       throw new Error(`shot ${name}: ${error.message}`);
     } finally { await context.close(); }
   };
-  const notice = page => page.locator("div").filter({ has: page.getByText(NOTICE, { exact: true }) }).filter({ has: page.getByRole("button", { name: /^Read: / }) }).last();
+  // The notice's own box (not the Updates header above it).
+  const notice = page => page.getByTestId("follow-up-tools-off-notice").filter({ visible: true }).filter({ has: page.getByText(NOTICE, { exact: true }) }).first();
   const card = page => page.getByTestId("follow-up-tools-off-card").filter({ visible: true }).first();
   // A deep link opened before the app connected to the host lands elsewhere: wait for the app, then retry the address.
   const openChat = async page => {
@@ -139,6 +140,9 @@ try {
       const n = await inNotice(page); await turnOn(page).click();
       await page.getByTestId("follow-up-turn-on-confirm").filter({ visible: true }).first().waitFor();
       assert.match(await n.innerText(), /every provider on this host/);
+      // While it asks, the row holds only the answer: Turn on for every provider and Cancel.
+      assert.equal(await n.getByRole("button", { name: /^Read: / }).count(), 0, "Read hidden while the confirm is open");
+      assert.equal(await n.getByRole("button", { name: /^Open Settings/ }).count(), 0, "Settings hidden while the confirm is open");
       return n;
     });
   }
@@ -149,6 +153,9 @@ try {
       const n = await inNotice(page); await turnOn(page).click();
       await page.getByTestId("follow-up-turn-on-yes").filter({ visible: true }).first().click();
       await n.getByText(/^Turned on in Paseo/).waitFor();
+      // The result takes the reason's place: the card never says off and on at once.
+      assert.doesNotMatch(await n.innerText(), /is off on this host/);
+      assert.equal(await n.getByTestId("follow-up-turn-on").count(), 0, "no Turn on after it's on");
       return n;
     });
     const after = await api.config.get();

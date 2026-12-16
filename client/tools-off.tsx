@@ -44,11 +44,14 @@ function useGotIt() {
 /**
  * Turn on (tools-turn-on-waits-for-a-person): the person's button beside the reason, shown only for a switch still off in
  * Paseo's settings (`row.turnOn`). The provider's own switch flips on one press; the host-wide Enable tools first shows a
- * line saying it reaches every provider on this host, with its own confirm. The result says to start a new agent.
+ * line saying it reaches every provider on this host, with its own confirm. The result says to start a new agent; with
+ * `onDone` the parent shows it in place of the reason (the reason is no longer true), and the button goes away.
+ * `onAsking` tells the parent the confirm is open, so it hides its other buttons and the row holds only the answer.
  */
-export function TurnOn({ row, theme, compact }: { row: Pick<ToolsOffRow, "provider" | "label" | "turnOn"> | undefined; theme: Theme; compact: boolean }) {
+export function TurnOn({ row, theme, compact, onDone, onAsking }: { row: Pick<ToolsOffRow, "provider" | "label" | "turnOn"> | undefined; theme: Theme; compact: boolean; onDone?: (text: string) => void; onAsking?: (asking: boolean) => void }) {
   const tr = useText(); const run = useRpc(turnOnToolsRpc); const cache = useQueryClient();
-  const [phase, setPhase] = useState<"idle" | "confirm" | "busy">("idle");
+  const [phase, setPhaseNow] = useState<"idle" | "confirm" | "busy">("idle");
+  const setPhase = (next: "idle" | "confirm" | "busy") => { setPhaseNow(next); onAsking?.(next === "confirm"); };
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
   const targets = (row?.turnOn ?? []) as TurnOnTarget[];
   if (!row || (!targets.length && !result)) return null;
@@ -57,7 +60,7 @@ export function TurnOn({ row, theme, compact }: { row: Pick<ToolsOffRow, "provid
   const go = () => {
     setPhase("busy");
     void run({ provider: row.provider, turn_on: targets }).then(
-      out => { setResult({ ok: true, text: out.text }); void cache.invalidateQueries({ queryKey: toolsOffQueryKey }); },
+      out => { if (onDone) onDone(out.text); else setResult({ ok: true, text: out.text }); void cache.invalidateQueries({ queryKey: toolsOffQueryKey }); },
       error => setResult({ ok: false, text: tr("settings.toolPolicy.turnOn.failed", { error: errorText(error) }) }),
     ).finally(() => setPhase("idle"));
   };
@@ -82,12 +85,17 @@ export function TurnOn({ row, theme, compact }: { row: Pick<ToolsOffRow, "provid
 export function ToolsOffNotice({ theme, compact, openSettings }: { theme: Theme; compact: boolean; openSettings: (category?: SettingsCategory) => void }) {
   const rows = useToolsOff(); const tr = useText();
   const { ready, seen, gotIt } = useGotIt();
+  // After Turn on, the reason is stale: the result line takes its place (tools-turn-on-waits-for-a-person).
+  const [done, setDone] = useState<{ key: string; text: string } | null>(null);
+  const [asking, setAsking] = useState(false);
   if (!ready) return null;
   const n = toolsOffNotice(rows.data, seen, tr);
   if (!n) return null;
   const row = rows.data?.find(r => r.key === n.key);
-  return <RunNoticeView notice={n} theme={theme} compact={compact} onSettings={() => openSettings("agents")} onGotIt={() => gotIt(n.key)}
-    lead={<TurnOn row={row} theme={theme} compact={compact} />} />;
+  const turned = done?.key === n.key ? done.text : null;
+  return <RunNoticeView notice={turned ? { ...n, detail: turned } : n} theme={theme} compact={compact} onSettings={() => openSettings("agents")} onGotIt={() => gotIt(n.key)}
+    testID="follow-up-tools-off-notice" leadOnly={asking && !turned}
+    lead={turned ? undefined : <TurnOn row={row} theme={theme} compact={compact} onAsking={setAsking} onDone={text => setDone({ key: n.key, text })} />} />;
 }
 
 /** The card in that agent's chat: the same words, Settings and Got it. */
@@ -96,6 +104,8 @@ function ToolsOffCardView({ card, theme, compact, openSettings }: { card: ToolsO
   // Turn on reads what is off in Paseo now (the provider's row), not what the card saw when the session opened.
   const rows = useToolsOff();
   const { ready, seen, gotIt } = useGotIt();
+  const [done, setDone] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
   if (!ready) return null;
   const view = toolsOffCardView(card, seen, tr);
   if (!view) return null;
@@ -105,11 +115,13 @@ function ToolsOffCardView({ card, theme, compact, openSettings }: { card: ToolsO
     <TimelineCard theme={theme} compact={compact} glyph={<Icon name="CircleAlert" size={15} color={c.statusWarning} />} edge={c.statusWarning}
       title={view.title} strong onPress={null} label={view.title}>
       <View style={{ gap: 8, marginTop: 2 }}>
-        <Text style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{view.detail}</Text>
+        <Text style={{ color: done ? c.foreground : c.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{done ?? view.detail}</Text>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-          <TurnOn row={row} theme={theme} compact={compact} />
+          {!done && <TurnOn row={row} theme={theme} compact={compact} onAsking={setAsking} onDone={setDone} />}
+          {!(asking && !done) && <>
           <Button title={tr("settings.toolPolicy.notice.settings")} theme={theme} compact={compact} accessibilityLabel={tr("settings.toolPolicy.notice.settingsLabel", { title: view.title })} onPress={() => openSettings("agents")} />
           <Button title={READ_WORD} kind="ghost" theme={theme} compact={compact} accessibilityLabel={`${READ_WORD}: ${view.title}`} onPress={() => gotIt(card.key)} />
+          </>}
         </View>
       </View>
     </TimelineCard>
