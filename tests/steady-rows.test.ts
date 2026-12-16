@@ -105,5 +105,5 @@ test("the row says an unconfirmed merge is not confirmed, offers Check instead o
   assert.match(src, /o\.phase === "failed" && o\.unconfirmed\) return <SmallButton[^\n]*title={tr\("prs\.steady\.check"\)}/);
   assert.match(src, /o\.unconfirmed \? tr\("prs\.steady\.notConfirmed"/);
   const server = await readFile(join(import.meta.dirname, "..", "server", "pr-inbox.ts"), "utf8");
-  assert.match(server, /o\.action === "merge" && o\.state === "uncertain" && c\?\.prs\.some\(p => prKey\(p\) === k && p\.state === "MERGED"\)/);
+  assert.match(server, /if \(o\.action !== "merge" \|\| o\.state !== "uncertain"\) continue;[\s\S]{0,160}if \(p\.state === "MERGED"\) this\.outcomes\.set\(k, \{ \.\.\.o, state: "submitted"/);
 });

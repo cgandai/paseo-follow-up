@@ -23,11 +23,20 @@ async function prLinkShots({ shoot, billing }) {
 
   const TALL = { width: DESKTOP.width, height: 1300 };
   for (const r of rows) for (const theme of ["light", "dark"]) {
-    // The row may sit below the fold on a phone: bring it on screen.
-    const settle = async page => { const link = page.getByRole("link", { name: r.link }).filter({ visible: true }).first(); await link.waitFor(); await link.scrollIntoViewIfNeeded(); };
+    // The row may sit below the fold on a phone: bring it on screen. Paseo 0.21 opens Follow-up as a tab in place of
+    // the chat, so the chat card's own link goes away, and the view draws once before the tab strip mounts and draws it
+    // again lower down: the link is looked up inside the view, and again if it was replaced mid-scroll.
+    const settle = async (page, scope = page) => {
+      for (let i = 0; ; i++) {
+        const link = scope.getByRole("link", { name: r.link }).filter({ visible: true }).first();
+        await link.waitFor();
+        try { await link.scrollIntoViewIfNeeded(); return; } catch (error) { if (i >= 3 || !/not attached/.test(error.message)) throw error; }
+      }
+    };
     await shoot(`pl-${r.key}-panel-${theme}`, TALL, theme, async page => {
       await page.setViewportSize(TALL); await openChat(page, r.title, r.prompt);
-      await page.getByRole("button", { name: "Follow-up", exact: true }).last().click(); await settle(page);
+      await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+      await settle(page, page.locator('[data-testid="follow-up-view-tab"]').filter({ visible: true }).first());
     });
     await shoot(`pl-${r.key}-home-phone-${theme}`, PHONE, theme, async page => { await openHome(page); await page.setViewportSize(PHONE); await openHomeRow(page, r.title); await settle(page); });
   }

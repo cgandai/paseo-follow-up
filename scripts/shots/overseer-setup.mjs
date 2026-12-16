@@ -40,6 +40,8 @@ async function overseerSetupShots({ shoot, call, home }) {
       { server: "acme-issues", label: "acme-issues", kind: "Linear", via: "Claude Code", state: "Connected", tone: "ok", tested: null },
       { server: "acme-chat", label: "acme-chat", kind: "Slack", via: "claude.ai connector", state: "Needs sign-in", tone: "warn", tested: null },
       { server: "acme-wiki", label: "acme-wiki", kind: null, via: "Claude Code", state: "Connected", tone: "ok", tested: null },
+      // A server only Pi lists (shared/source-setup.ts scanCard): listed, never read, so it reads as off.
+      { server: "acme-notes", label: "acme-notes", kind: null, via: "Pi", state: "Reads need Claude Code", tone: "off", tested: null },
     ], github: "Already on: merges and reviews asked of you" }),
     card(2, "source_test", { server: "acme-issues" }, { server: "acme-issues", label: "acme-issues", ok: true, count: 23, noun: "issues", line: "Read 23 issues" }),
     // A test read that failed with a long reason (invariant 441's card half): the name keeps its width, the reason wraps

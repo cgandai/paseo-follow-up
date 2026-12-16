@@ -14,6 +14,7 @@ import type { Workstream } from "./home";
 import type { NobodyNeed } from "./nobody";
 import type { BriefRead, Evidence } from "./source-display";
 import { lazySchema } from "./lazy-schema";
+import { english, type Tr } from "./i18n";
 
 /** Where a line goes when tapped: a Home row, an issue (Dispatch, Start…), or a link. */
 export type MessageOpen = { kind: "row"; key: string } | { kind: "issue"; key: string; url: string | null } | { kind: "url"; url: string };
@@ -242,6 +243,21 @@ function askEvidence(a: ActionItem, chat: string | null): Evidence[] {
   return linked([{ source: { label: chat ?? "Chat", recipe: "chat" }, label, url: a.url, at: a.at ?? null }]);
 }
 
+/**
+ * Today's headline (or title) with what still waits on the developer (#884, invariant 904): "Nothing new since
+ * yesterday · 3 need you". `needs` is the pill's number (`homeCounts(...).needs`, read live: the app's
+ * `useHomeCounts`, the worker's `needsNow`), in the badge's own words; 0 adds nothing. Joined where the words are drawn
+ * or returned, never into the stored message, which a count would leave stale.
+ */
+export function withNeeds(line: string, needs: number, t: Tr = english): string {
+  return needs > 0 ? `${line} · ${t("app.live.sidebarNeed", { count: needs })}` : line;
+}
+
+/** A stored message as read now: its headline and title carry `withNeeds`'s clause (what `daily_message` returns). */
+export function liveDay<M extends { headline: string; title: string }>(m: M, needs: number, t: Tr = english): M {
+  return needs > 0 ? { ...m, headline: withNeeds(m.headline, needs, t), title: withNeeds(m.title, needs, t) } : m;
+}
+
 /** The day's message from what the round found. Pure: the same inputs give the same message. */
 export function buildDailyMessage(input: MessageInput): DailyMessage {
   const z = zoned(input.now, input.timeZone);
@@ -316,9 +332,10 @@ export function chatLabel(server: string): string {
 // ---- the Overseer row and the chat card ----
 
 /** The Overseer row's signal: today's title, and a dot until the developer opens it (host-scoped `seenAt`). */
-export function daySignal(message: Pick<DailyMessage, "day" | "title" | "createdAt"> | null, seenAt: string | null, now: number, timeZone: string): { line: string; dot: boolean } | null {
+export function daySignal(message: Pick<DailyMessage, "day" | "title" | "createdAt"> | null, seenAt: string | null, now: number, timeZone: string): { line: string; dot: boolean; day: string } | null {
   if (!message || message.day !== zoned(now, timeZone).day) return null;
-  return { line: message.title, dot: !seenAt || Date.parse(seenAt) < Date.parse(message.createdAt) };
+  // `day`: which day's card is today's, so only that chat card carries what waits now (#884).
+  return { line: message.title, dot: !seenAt || Date.parse(seenAt) < Date.parse(message.createdAt), day: message.day };
 }
 
 /** The chat card's second line: what's inside, counted. */

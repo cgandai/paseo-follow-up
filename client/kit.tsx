@@ -254,7 +254,7 @@ export function WholeOrNone({ children, shrink = KEY_HINT_SHRINK, grow = 0, styl
 /**
  * One click opens a PR in the browser (a-row-that-names-a-pr-opens-it-in-one-click): an icon link beside a row's
  * action. It is navigation, not a decision, so it never counts as the row's one action and never takes the primary.
- * Web: an anchor, so Tab reaches it, Enter opens it and the hover title reads "Open #1630".
+ * Web: an anchor, so Tab reaches it, Enter opens it and the hover title reads "Open #43".
  */
 export function PrLinkButton({ link, theme, compact = false }: { link: { url: string; number: number; ref: string; label: string }; theme: Theme; compact?: boolean }) {
   const tr = useText();
