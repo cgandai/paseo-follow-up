@@ -5,6 +5,7 @@ export { reviewersBriefPr, reviewersBriefWithdrawn };
 import { agentMergesKey, developerMerges } from "./pr-workflow";
 import { parsePrKey, refOf, prRef, KEY_PREFIX_SOURCE } from "./forge";
 import { lazySchema } from "./lazy-schema";
+import { LOAD_TURNS_MAX } from "./coordination";
 
 /**
  * The "Needs you" inbox: one flag per root agent that only the developer clears, by signing it off or
@@ -662,6 +663,12 @@ export const inboxRowSchema = lazySchema(() => z.object({
    * ("Waiting for provider quota · resets 15:40"), never Needs you or Catch up. `hint`: the quiet Smart Session line.
    */
   quota: z.object({ provider: z.enum(["claude", "codex"]), resetsAt: z.string().nullable(), hint: z.enum(["none", "settings", "readme"]) }).nullable().optional(),
+  /**
+   * The main agent's load (docs/coordination.md section 3), only while its agent-started turns in the last hour are at
+   * or above `threshold`: those turns' start times and the rest's (ms). The line counts them on its own clock, so the
+   * phrase leaves on time with no new read.
+   */
+  load: z.object({ threshold: z.number(), agents: z.array(z.number()).max(LOAD_TURNS_MAX), other: z.array(z.number()).max(LOAD_TURNS_MAX) }).optional(),
 }));
 export type InboxRow = z.infer<typeof inboxRowSchema>;
 
