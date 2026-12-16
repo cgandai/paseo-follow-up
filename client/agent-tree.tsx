@@ -126,7 +126,7 @@ export function AgentTreeSection({ agentId, workspaceId, theme, compact, close, 
   } : null;
   return <View testID="follow-up-agent-tree" style={{ gap: 6, ...(divided ? { paddingTop: 12, borderTopWidth: 1, borderTopColor: c.border } : {}) }}>
     <Text accessibilityRole="header" style={compact ? t.section : [t.small, { fontWeight: "600" }]}>{tr("app.agentTree.heading", { count: agents.length })}</Text>
-    {!tree.data && <Text style={t.meta}>{tree.isLoading ? tr("app.agentTree.loading") : tr("app.agentTree.empty")}</Text>}
+    {!tree.data && (tree.isLoading ? <View style={{ paddingVertical: 4 }}><Spinner color={c.foregroundMuted} size={12} /></View> : <Text style={t.meta}>{tr("app.agentTree.empty")}</Text>)}
     {tree.data && !agents.length && <Text style={t.meta}>{tr("app.agentTree.empty")}</Text>}
     <View>{rows.map(r => <TreeRowView key={r.key} r={r} theme={theme} compact={compact} now={now}
       onOpen={id => { close(); deps.openAgent(id); }} onUnfold={k => setOpen(prev => new Set([...prev, k]))} />)}</View>
@@ -163,7 +163,7 @@ function TreeRowView({ r, theme, compact, now, onOpen, onUnfold }: { r: TreeRow;
         {r.folded != null && <Icon name="ChevronRight" size={12} color={c.foregroundMuted} />}
         <Text numberOfLines={1} style={[t.label, { flexShrink: 1, fontWeight: r.state === "done" ? "500" : "600", color: r.state === "done" ? c.foregroundMuted : c.foreground }]}>{name}</Text>
         {!!a.elsewhere && <Text numberOfLines={1} style={[t.small, { flexShrink: 2 }]}>{a.elsewhere}</Text>}
-        {(a.backgroundWork ?? 0) > 0 && <Text style={t.small}>· {tr("app.agentTree.background", { count: a.backgroundWork })}</Text>}
+        {(a.backgroundWork ?? 0) > 0 && <Text style={t.small}>{tr("app.agentTree.bgWork", { count: a.backgroundWork })}</Text>}
         <View style={{ flex: 1 }} />
         <Text style={[t.small, r.state === "needs_input" ? { color: c.statusWarning } : null]}>{r.state === "needs_input" ? tr("app.agentTree.needsInputShort") : age(a.lastActivityAt, now)}</Text>
       </View>

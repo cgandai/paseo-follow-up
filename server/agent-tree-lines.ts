@@ -13,6 +13,7 @@
  */
 import { stat } from "node:fs/promises";
 import { firstSentence } from "../shared/agent-tree";
+import { cacheAge } from "../shared/cache-age";
 import { workOf, type NowWorkspace } from "../shared/now";
 import type { AgentTreeNode } from "../shared/inbox";
 import { agentRecord, tailLines, transcriptFile, transcriptTurnItems, type TranscriptRoots } from "./transcript";
@@ -46,7 +47,7 @@ export function lineReader(o: LineReaderOptions) {
   async function fileOf(agentId: string): Promise<string | null> {
     const hit = files.get(agentId);
     if (files.size > CACHE_MAX) files.clear();
-    if (hit && now() - hit.at < FILE_TTL_MS) return hit.file;
+    if (hit && cacheAge(now(), hit.at) < FILE_TTL_MS) return hit.file;
     let file: string | null = null;
     try { const record = await agentRecord(o.paseoHome, agentId); file = record ? await transcriptFile(record, o.roots) : null; } catch { file = null; }
     files.set(agentId, { file, at: now() });

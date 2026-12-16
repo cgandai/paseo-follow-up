@@ -993,8 +993,8 @@
       "text": "Asking: wants your OK to go on",
       "context": "A tree row's line when the agent waits on a permission prompt whose words aren't known."
     },
-    "app.agentTree.background": {
-      "text": "{{count}} background",
+    "app.agentTree.bgWork": {
+      "text": "· {{count}} background",
       "context": "After a tree row's title: how many shells or monitors the agent left running."
     },
     "app.agentTree.foldedDone_one": {
@@ -1032,10 +1032,6 @@
     "app.agentTree.archive": {
       "text": "Archive",
       "context": "Row menu in the agents tree: archives that agent."
-    },
-    "app.agentTree.loading": {
-      "text": "Reading the tree…",
-      "context": "The agents popover while its first read is in flight."
     },
     "app.agentTree.empty": {
       "text": "No agents under this chat right now.",

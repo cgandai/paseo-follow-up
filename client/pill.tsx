@@ -152,7 +152,7 @@ export function contributeFollowUpPill(client: PluginClientContext, deps: Deps) 
       const label = tree ? pillLabel(withAsk(counts, !!ask), tr) : state?.mode !== "undo" ? state!.headline.label : state.label === "Later" ? tr("moves.laterStatus") : state.label === "Marked read" ? tr("moves.signedOff") : state.label;
       // The tooltip (and accessible name) says whose pill it is and what kind of ask. On phones the host shows it as the
       // sheet's title right above the popover, which carries the ask itself in full, so the title doesn't repeat it.
-      const title = tree ? pillTitle(counts, ask, tr) : tr("app.pill.title", { label: state?.mode === "undo" ? state.label === "Done" ? tr("app.pill.done") : tr(UNDO_TITLE[recent?.kind ?? "sign_off"] ?? "moves.signedOff") : state!.headline.label });
+      const title = tree ? pillTitle(counts, ask, tr) : !state ? "" : tr("app.pill.title", { label: state.mode === "undo" ? state.label === "Done" ? tr("app.pill.done") : tr(UNDO_TITLE[recent?.kind ?? "sign_off"] ?? "moves.signedOff") : state.headline.label });
       const key = `${state?.mode ?? "tree"}|${label}|${title}`;
       // Always a popover, Undo included: Paseo 0.16 draws a chevron on popover pills, so switching kinds for the undo
       // window made the chevron and the pill's width jump (tests/pill-popover.test.ts).
