@@ -335,7 +335,21 @@
   "common": {
     "retry": "Retry"
   },
-  "compass": {},
+  "compass": {
+    "endpoint": {
+      "title": "MCP endpoint",
+      "off": "Not set. Sources are read through your MCP servers as usual.",
+      "readsThrough_one": "Reads go through the endpoint · {{count}} read since Follow-up started",
+      "readsThrough_other": "Reads go through the endpoint · {{count}} reads since Follow-up started",
+      "url": "Endpoint URL",
+      "keyFile": "Key file",
+      "keyFileHint": "A file only you can read (chmod 600) holding the key. Follow-up reads it when it connects and never stores or shows the key.",
+      "header": "Key header",
+      "headerHint": "Authorization sends Bearer and the key; any other header sends the key as it is.",
+      "save": "Save and check",
+      "stop": "Stop using it"
+    }
+  },
   "dispatch": {
     "actions": {
       "readingThePlan": "Reading the plan"
