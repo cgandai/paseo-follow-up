@@ -129,19 +129,26 @@ Answers that the client polls are kept small:
   live PR's ancestors and the last PR in stack order (stack order and the PR chip), a settled PR a live item names,
   a merged PR whose deploy is pending or partial, a settled PR with no complete read, an uncertain PR action, a blocked
   batch nobody moved on from, a live task's question, a done task whose sent reply isn't recorded, in-progress
-  messages that may still hold their tasks, and the newest completed messages behind the workspace view's 20 done
-  repairs. Every rule is time-independent, so ListCache's per-object projection and the feed's patches hold. The rest
-  leaves only counts (`settled`), and settled PRs go in a link form (`settledPrs`: number, title, stack, parent, state)
-  that search, a brief's "#N" links, the chip's "+N" and the view's first frame (`provisionalWorkspace` rebuilds
-  them) read. Settled history is one read away: `follow.get` (the workspace view), `follow.activity` (its Activity
-  card), `follow.log` (the Activity page's What it did rows, each host's own), and agent tools on the worker. A chat
-  card for a question that has left the list reads the workspace once (`useWorkspace`). 2026-12-16, on the live
-  store: ~3.0 MB became ~1.3 MB. Version skew: an older client strips the two fields and draws
-  every row (its chip counts only the PRs it got); a newer client reads an older worker's whole list as before, and
-  its Activity log falls back to its own copy when the worker has no `follow.log`. Guarded by
-  `tests/list-lite.test.ts` (every list surface and the view's first frame draw the same from the lite list as from
-  the whole one, on the live-sized seed and a fixture per rule), `tests/list-lite-client.test.ts` (the log, two hosts
-  with a lite and an older worker).
+  messages that may still hold their tasks, the newest completed messages behind the workspace view's 20 done
+  repairs, and a submitted merge on an open PR's current head (Merge stays hidden after a click, at any clock). Every
+  rule is time-independent, so ListCache's per-object projection and the feed's patches hold, and no reader that
+  compares against a clock or window (`recentlySubmitted`, finished-this-week counts) draws differently. The rest
+  leaves only counts (`settled`) and three link forms: settled PRs (`settledPrs`: number, title, stack, parent,
+  state), settled tasks (`settledTasks`: id, title, status, finish time, move) and settled questions
+  (`settledQuestions`: title, chosen option, who answered, the answer's first line, why it closed). Search, a brief's
+  "#N" links, the chip's "+N", chat question cards, brief resolution and the view's first frame (`provisionalWorkspace`
+  rebuilds settled PRs and tasks) read them; a question missing from both counts as settled. Settled history is one
+  read away: `follow.get` (the workspace view), `follow.activity` (its Activity card), `follow.log` (the Activity
+  page's What it did rows, each host's own, filtered by `workspaceIds` before its line cap, 10 s per host, one slow
+  host never blocks the rest), and agent tools on the worker. 2026-12-16, on the live store: ~3.0 MB became ~1.6 MB.
+  Version skew: a newer client reads an older worker's whole list as before, and its Activity log falls back to its
+  own copy only when the worker answers `Unknown RPC method` (`isMissingMethod`). An older client strips the new
+  fields and draws every row (its chip counts only the PRs it got), but on a lite worker it loses what it read from
+  settled history: its Activity page shows little beyond live batches, a chat card for an answered question that left the list
+  loses its "Answered · A" status, and Home search finds no merged PR. Guarded by `tests/list-lite.test.ts` (every list
+  surface, inbox briefs and the view's first frame draw the same from the lite list as from the whole one, at short
+  and long clocks, on the live-sized seed and a fixture per rule), `tests/list-lite-client.test.ts` (the log's
+  fallback, filter and per-host timeout, two hosts with a lite and an older worker).
 - Read stamps never count (invariant 140, `read-stamps-never-count`): a list entry is diffed and sent without its
   read-time stamps (a PR snapshot's and its deployment's `observedAt`, `splitReadStamps` in `shared/list.ts`), which
   every GitHub probe moves. They travel in the answer's `reads` (workspace id → PR key → `[observed, deployment?]`):
