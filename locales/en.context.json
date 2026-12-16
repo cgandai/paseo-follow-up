@@ -4722,8 +4722,8 @@
       "context": "Title of Home's notice when Paseo opened an agent on a provider without Follow-up's tools. {{provider}} is a provider's name (\"Pi\")."
     },
     "settings.toolPolicy.notice.card": {
-      "text": "This {{provider}} agent has none of Follow-up's tools",
-      "context": "Title of the card in that agent's chat. {{provider}} is a provider's name (\"Pi\")."
+      "text": "No Follow-up tools in this chat",
+      "context": "Title of the card in that agent's chat; short so it fits a phone on one line (the detail below names the provider)."
     },
     "settings.toolPolicy.notice.settings": {
       "text": "Settings",
