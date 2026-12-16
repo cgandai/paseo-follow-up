@@ -63,13 +63,14 @@ export function TurnOn({ row, theme, compact }: { row: Pick<ToolsOffRow, "provid
   };
   const line = (words: string, color: string) => <Text style={{ flexBasis: "100%", color, fontSize: 12, lineHeight: 17 }}>{words}</Text>;
   if (result?.ok) return line(result.text, c.foreground);
-  if (phase === "confirm") return <View testID="follow-up-turn-on-confirm" style={{ flexBasis: "100%", gap: 8 }}>
-    <Text style={{ color: c.foreground, fontSize: 12, lineHeight: 17 }}>{w.confirm}</Text>
-    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-      <Button title={tr("settings.toolPolicy.turnOn.confirm")} kind="primary" theme={theme} compact={compact} accessibilityLabel={w.what} onPress={go} />
-      <Button title={tr("settings.toolPolicy.turnOn.cancel")} kind="ghost" theme={theme} compact={compact} onPress={() => setPhase("idle")} />
+  // The confirm line spans the row; its two buttons lead the same row as the notice's own, so nothing stacks twice.
+  if (phase === "confirm") return <>
+    <View testID="follow-up-turn-on-confirm" style={{ flexBasis: "100%" }}>
+      <Text style={{ color: c.foreground, fontSize: 12, lineHeight: 17 }}>{w.confirm}</Text>
     </View>
-  </View>;
+    <Button testID="follow-up-turn-on-yes" title={tr("settings.toolPolicy.turnOn.confirm")} kind="primary" theme={theme} compact={compact} accessibilityLabel={w.what} onPress={go} />
+    <Button title={tr("settings.toolPolicy.turnOn.cancel")} kind="ghost" theme={theme} compact={compact} onPress={() => setPhase("idle")} />
+  </>;
   return <>
     <Button testID="follow-up-turn-on" title={tr("settings.toolPolicy.turnOn.button")} kind="primary" theme={theme} compact={compact} loading={phase === "busy"} disabled={phase === "busy"}
       accessibilityLabel={tr("settings.toolPolicy.turnOn.buttonLabel", { what: w.what })} onPress={() => w.needsConfirm ? setPhase("confirm") : go()} />

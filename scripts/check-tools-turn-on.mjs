@@ -115,13 +115,20 @@ try {
     const b = turnOn(page); await b.waitFor();
     return b.locator("xpath=..");
   };
+  // The header button docks Follow-up's side panel beside the chat (Display header_button_opens: side), so the panel
+  // shot shows the card next to it.
+  const display = await call("settings.display.read", {});
+  await call("settings.display.write", { revision: display.revision, values: { ...display.values, header_button_opens: "side" } });
   for (const scheme of ["light", "dark"]) {
     await shoot(`home-1440-${scheme}`, DESKTOP, scheme, inNotice);
     await shoot(`home-phone-${scheme}`, PHONE, scheme, inNotice);
     await shoot(`chat-1440-${scheme}`, DESKTOP, scheme, inCard);
     await shoot(`chat-panel-${scheme}`, DESKTOP, scheme, async page => {
       const c = await inCard(page);
-      await page.getByRole("button", { name: "Follow-up", exact: true }).filter({ visible: true }).first().click();
+      // The header's Follow-up button, not the sidebar's Follow-up row of the same name: the one furthest right.
+      const named = page.getByRole("button", { name: "Follow-up", exact: true }).filter({ visible: true });
+      const xs = await Promise.all((await named.all()).map(async b => (await b.boundingBox())?.x ?? -1));
+      await named.nth(xs.indexOf(Math.max(...xs))).click();
       await page.waitForTimeout(1500);
       return c;
     });
@@ -140,8 +147,8 @@ try {
     if (scheme === "dark") await api.config.patch({ tools: { enabled: false } });
     await shoot(`done-1440-${scheme}`, DESKTOP, scheme, async page => {
       const n = await inNotice(page); await turnOn(page).click();
-      await page.getByRole("button", { name: "Turn on for every provider" }).filter({ visible: true }).first().click();
-      await n.getByText(/start a new agent/).waitFor();
+      await page.getByTestId("follow-up-turn-on-yes").filter({ visible: true }).first().click();
+      await n.getByText(/^Turned on in Paseo/).waitFor();
       return n;
     });
     const after = await api.config.get();
