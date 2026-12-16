@@ -174,8 +174,12 @@ const needs016 = [
   "sidebar-search", "sidebar-filter-key", "question-hover", "attention", "approvals", "done-check", "stale-rows", "activity-filter", "sidebar-locate", "sidebar-rows", "sidebar-rows-empty", "sidebar-mark", "coordination-load", "note-turns"
 ];
 const needs017 = ["badges", "spinner-phase", "one-row", "read-pill", "restack-waiting"];
-const minimumMinor = only.some(n => needs017.includes(n)) ? 17
-  : only.some(n => needs016.includes(n)) || argv.includes("--sidebar-review") ? 16 : 15;
+// A scene file declares its own lower bound (`paseo: 16` in its export): e.g. a scene that opens Paseo's sidebar view
+// (Settings > Sidebar > Default view), which 0.15 doesn't have. Without it, harness-slot's default 0.15.4 runs the scene
+// and its shots time out on a click (2026-12-16: overseer-setup's invite-sidebar and settings-phone shots).
+const sceneMinor = Math.max(15, ...SCENES.filter(s => s.names.some(n => only.includes(n))).map(s => s.paseo ?? 15));
+const minimumMinor = Math.max(sceneMinor, only.some(n => needs017.includes(n)) ? 17
+  : only.some(n => needs016.includes(n)) || argv.includes("--sidebar-review") ? 16 : 15);
 if (!paseoAtLeast(paseoVersion, 0, minimumMinor)) fail(`${only.join(", ")} needs the Paseo CLI 0.${minimumMinor}.0 or later on PATH (found ${paseoVersion ?? "none"}); run through harness-slot with a compatible HARNESS_PASEO`);
 if (changelogArg && !existsSync(changelogArg)) fail(`--whats-new-changelog: no file at ${changelogArg}`);
 const optimiser = await findOptimiser();
@@ -482,7 +486,8 @@ for (const m of query.matchAll(/(p\\d+):pullRequest\\(number:(\\d+)\\)/g)) {
     latestReviews: { pageInfo: { hasNextPage: false }, nodes: [...(p.reviewed ?? []).map(l => ({ state: "APPROVED", author: user(l) })), ...(p.changes ?? []).map(l => ({ state: "CHANGES_REQUESTED", author: user(l) }))] },
     baseRef: { branchProtectionRule: base === "main" ? { requiredStatusCheckContexts: ["test", "lint"] } : null, associatedPullRequests: { nodes: base === "main" ? [] : [{ number: Number(base.slice(7)), headRefName: base, state: d[Number(base.slice(7))]?.state ?? "OPEN", headRepository: { nameWithOwner: p.repo ?? "example/app" } }] } },
     reviewThreads: { pageInfo: { hasNextPage: false }, nodes: Array.from({ length: p.threads ?? 0 }, (_, i) => ({ id: "thread-" + n + "-" + i, isResolved: false, comments: { nodes: [{ updatedAt: (p.replies && p.replies[i]) || "2026-03-04T08:30:00Z" }] } })) },
-    commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { pageInfo: { hasNextPage: false }, nodes: p.checks ?? [] } } } }] } };
+    commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { pageInfo: { hasNextPage: false }, nodes: p.checks ?? [] } } } }] },
+    ...(p.files ? { files: { nodes: p.files.map(path => ({ path })) } } : {}) };
 }
 // pr-stats-settings: the opt-in sheet's estimate (search issueCount + repository id, with GitHub's rateLimit).
 const stats = query.includes("search(") ? { search: { issueCount: d._statsSearch ?? 0 }, rateLimit: d._rate ?? { cost: 1, remaining: 4800, resetAt: new Date(Date.now() + 3600000).toISOString(), limit: 5000 } } : {};
@@ -2915,6 +2920,10 @@ function makeShooter({ browser, port, out, scheme: forced, optimiser, results, c
       await page.goto(`http://127.0.0.1:${port}/`);
       await page.getByText("Follow-up", { exact: true }).first().waitFor();
       const clip = await drive(page);
+      // A phone shot is drawn at the phone's width: a drive that never narrowed the page saved a desktop frame under a
+      // phone name (2026-12-16, overseer-setup-settings-phone). Fail it instead.
+      const drawn = page.viewportSize();
+      if (viewport.width < 768 && drawn && drawn.width !== viewport.width) throw new Error(`the drive left the page ${drawn.width} wide; a ${viewport.width}-wide shot must setViewportSize to it`);
       if (!page.keepPointer) await page.mouse.move(1, viewport.height - 1);
       // A focused field draws a focus ring only some of the time (it depends on how the last key event landed).
       // The keyboard walk's shots keep it: their focus ring is the point (page.keepFocus, set by the drive).
@@ -3221,6 +3230,10 @@ async function activityLinkBox(page, key, testId) {
   await fs.writeFile(file, JSON.stringify(all, null, 2));
 }
 async function openSettingsAt(page, category, vp = page.viewportSize()) {
+  // A shot's page opens at desktop width (capture): a phone caller passes PHONE, so narrow to it here, or the "phone" shot
+  // is a desktop frame (and on 0.15 the phone-only Sources button below is never drawn, so the click times out).
+  const now = page.viewportSize();
+  if (vp.width < 768 && now?.width !== vp.width) await page.setViewportSize(vp);
   if (nativeSettingsTabs) {
     await page.goto(`${ORIGIN}/settings/hosts/${SERVER_ID}/plugins/follow-up/${SETTINGS_SCREENS[category]}`);
     await page.locator(`[data-testid="plugin-settings-tab-${SETTINGS_SCREENS[category]}"]`).filter({ visible: true }).first().waitFor();
@@ -8251,7 +8264,7 @@ try {
   }
   await fs.writeFile(join(root, "clock.cjs"), CLOCK_PRELOAD);
   await writePrImages(join(root, "pr-images"));
-  await fs.writeFile(join(home, "gh-fixture.json"), JSON.stringify({ ...pulls(), ...(only.includes("pr-scale") ? prScalePulls() : {}), ...(only.includes("pr-stats-settings") || only.includes("loading-pr") ? { _statsSearch: 1840 } : {}), ...(only.includes("prs-undo") || only.includes("prs-load") ? prsUndoPulls() : {}), ...(only.includes("prs-send-fix") ? prsSendFixPulls() : {}), ...(only.includes("rerun-checks") ? rerunChecksPulls() : {}), ...(only.includes("pr-hover") || only.includes("prs-load") ? prHoverPulls() : {}) }));
+  await fs.writeFile(join(home, "gh-fixture.json"), JSON.stringify({ ...pulls(), ...(only.includes("pr-scale") ? prScalePulls() : {}), ...(only.includes("pr-stats-settings") || only.includes("loading-pr") ? { _statsSearch: 1840 } : {}), ...(only.includes("prs-undo") || only.includes("prs-load") ? prsUndoPulls() : {}), ...(only.includes("prs-send-fix") ? prsSendFixPulls() : {}), ...(only.includes("rerun-checks") ? rerunChecksPulls() : {}), ...(only.includes("pr-hover") || only.includes("prs-load") ? prHoverPulls() : {}), ...Object.assign({}, ...SCENES.filter(sc => sc.names.some(n => only.includes(n))).map(sc => sc.pulls?.() ?? {})) }));
   if (only.includes("pr-stats-settings") || only.includes("loading-pr")) await seedPrStatsSettings(join(home, "plugin-data", "follow-up"));
   if (wants("pr-stats")) await seedPrStats(join(home, "plugin-data", "follow-up"));
   if (!variant || variant.gh) { await fs.writeFile(join(bin, "gh"), fakeGh(join(home, "gh-fixture.json"))); await fs.chmod(join(bin, "gh"), 0o700); }

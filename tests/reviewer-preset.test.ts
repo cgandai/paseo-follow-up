@@ -11,23 +11,13 @@ import { batchOf, batchPlan, buildInbox, inboxForAgent, sectionAsks, type InboxP
 import { emptyReviewerConfig, type ReviewerConfig } from "../shared/reviewers";
 import { lastAskedFromHistory } from "../server/reviewer-config";
 import type { State } from "../shared/model";
+import { pr as basePr } from "./support/inbox-pr";
 
 const NOW = Date.parse("2026-03-10T12:00:00Z");
 const H = 3_600_000;
 const ME = ["kai-dev"];
 
-function pr(o: Partial<InboxPr> & { number: number }): InboxPr {
-  return {
-    repo: "example/app", title: `Change ${o.number}`, url: `https://github.com/example/app/pull/${o.number}`,
-    author: { login: "kai-dev", name: "Kai Doe" }, state: "OPEN", draft: false,
-    baseRef: "main", headRef: `branch-${o.number}`, headSha: `sha${o.number}`,
-    pushedAt: NOW - 5 * H, updatedAt: NOW - 3 * H, additions: 10, deletions: 2, files: 1,
-    threads: { resolved: 0, total: 0, fromOthers: false }, reviewers: [], requested: null, yourReview: null,
-    decision: "required", checks: { state: "passed", passed: 3, failed: 0, running: 0, failedNames: [] },
-    mergeable: "blocked", canMerge: true, autoMerge: false, inQueue: false,
-    ...o,
-  };
-}
+const pr = (o: Partial<InboxPr> & { number: number }): InboxPr => basePr({ url: `https://github.com/example/app/pull/${o.number}`, mergeable: "blocked", ...o });
 const cfg = (patch: Partial<ReviewerConfig> = {}): ReviewerConfig => ({ ...emptyReviewerConfig(), ...patch });
 const bare = pr({ number: 3101 });
 const reviewed = pr({ number: 3090, updatedAt: NOW - 20 * H, reviewers: [{ login: "rin-q", name: "Rin Quill", state: "approved" }, { login: "lint-bot", bot: true, state: "commented" }, { login: "@example/web", team: true, state: "waiting" }] });
