@@ -30,7 +30,7 @@ const savedSchema = z.object({ v: z.literal(1), rows: z.array(minuteRowSchema), 
 
 export class GithubUsage {
   private rows = new Map<string, MinuteRow>();
-  /** Each bucket's counters (invariant 926): GitHub can charge one bucket on several at once, each with its own reset. */
+  /** Each bucket's counters (invariant 955): GitHub can charge one bucket on several at once, each with its own reset. */
   private counters = new Map<string, GithubBudget[]>();
   private commands = new Map<string, CommandRow>();
   private holdsNow = new Map<string, GithubHold>();
@@ -67,7 +67,7 @@ export class GithubUsage {
     const bucket = bucketKey(resource);
     const key = `${account}|${bucket}`;
     this.counters.set(key, noteCounter(this.counters.get(key), { account, bucket, limit, remaining, resetAt, at: this.now() }, this.now()));
-    // The tier reads the lowest counter still running (invariant 926), never just the one this reply came from.
+    // The tier reads the lowest counter still running (invariant 955), never just the one this reply came from.
     const budget = lowestCounter(this.counters.get(key), this.now())!;
     // The tier's hold (reserve, critical) is a hold like GitHub's own: shown with when it began and until the reset.
     const tier = tierOf(budget, this.now()), was = this.holdsNow.get(key);
@@ -75,7 +75,7 @@ export class GithubUsage {
     else if (was && (was.reason === "reserve" || was.reason === "critical")) this.holdsNow.delete(key);
     this.touch();
   }
-  /** The bucket as Settings shows it and the tier reads it: its lowest counter still running (invariant 926). */
+  /** The bucket as Settings shows it and the tier reads it: its lowest counter still running (invariant 955). */
   budget(account: string, bucket: GithubBucket): GithubBudget | undefined { return lowestCounter(this.counters.get(`${account}|${bucket}`), this.now()); }
   private shownBudgets(): GithubBudget[] { return [...this.counters.values()].map(c => lowestCounter(c, this.now())).filter((b): b is GithubBudget => !!b); }
   /** Whether a request of this priority waits for the reset (invariant 439's order: clicks, then agents, then background). */

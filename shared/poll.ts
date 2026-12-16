@@ -106,7 +106,7 @@ export const LOW_IDLE_MS = 5 * 60_000;
 /** A read budget, keyed per forge host: a GitHub account's (by owner) or a GitLab host's pace (`paceKey`, with `pace`). */
 export type Budget = { remaining: number; resetAt: number; limit?: number; pace?: Pace };
 /**
- * One GitHub bucket can run on more than one counter at once (invariant 926, `a-bucket-is-its-lowest-counter`): each
+ * One GitHub bucket can run on more than one counter at once (invariant 955, `a-bucket-is-its-lowest-counter`): each
  * counter has its own reset, a request is charged to one of them, and its reply reports only that one. So counters are
  * kept by their reset (a counter's `remaining` only falls until then, so a reply that lands late never raises it),
  * dropped once their reset passes, and the bucket is its lowest counter still running.

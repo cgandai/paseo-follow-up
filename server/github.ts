@@ -248,9 +248,9 @@ export class Github {
   private ruleBackoff = new ReadBackoff(() => this.now());
   private readAt = new Map<string, number>();
   private budgets = new Map<string, Budget>();
-  /** Each owner's GraphQL counters by reset (invariant 926); `budgets` holds their lowest for the GitLab reader's map. */
+  /** Each owner's GraphQL counters by reset (invariant 955); `budgets` holds their lowest for the GitLab reader's map. */
   private counters = new Map<string, Budget[]>();
-  /** The owner's bucket: its lowest counter still running (invariant 926, `a-bucket-is-its-lowest-counter`). */
+  /** The owner's bucket: its lowest counter still running (invariant 955, `a-bucket-is-its-lowest-counter`). */
   private budgetOf(owner: string): Budget | undefined { return lowestCounter(this.counters.get(owner), this.now()) ?? this.budgets.get(owner); }
   private keepCounter(owner: string, next: Budget): void {
     this.counters.set(owner, noteCounter(this.counters.get(owner), next, this.now()));

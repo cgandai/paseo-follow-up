@@ -8,7 +8,7 @@ import { tempDir, trackPersistence } from "./support/store-temp-dir";
 const UNATTACHED = "github-budget-counters-unattached";
 
 /**
- * Invariant 926 (`a-bucket-is-its-lowest-counter`). 2026-12-16 live: GitHub counted one account's GraphQL bucket on two
+ * Invariant 955 (`a-bucket-is-its-lowest-counter`). 2026-12-16 live: GitHub counted one account's GraphQL bucket on two
  * counters at once, each with its own reset, and each reply reported only the counter it was charged to. Follow-up
  * kept whichever reply came last, so the "left" line and the low/reserve tier jumped between them, and could read the
  * fuller counter while the other one ran low. Invented accounts, resets and numbers only.
