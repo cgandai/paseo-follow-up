@@ -55,7 +55,7 @@ function useGotIt() {
  * `onAsking` tells the parent the confirm is open, so it hides its other buttons and the row holds only the answer.
  */
 export function TurnOn({ row, theme, compact, onDone, onAsking }: { row: Pick<ToolsOffRow, "provider" | "label" | "turnOn"> | undefined; theme: Theme; compact: boolean; onDone?: (text: string) => void; onAsking?: (asking: boolean) => void }) {
-  const tr = useText(); const run = useRpc(turnOnToolsRpc); const cache = useQueryClient();
+  const tr = useText(); const run = useRoutedRpc(turnOnToolsRpc); const cache = useQueryClient();
   const [phase, setPhaseNow] = useState<"idle" | "confirm" | "busy">("idle");
   const setPhase = (next: "idle" | "confirm" | "busy") => { setPhaseNow(next); onAsking?.(next === "confirm"); };
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
