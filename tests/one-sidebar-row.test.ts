@@ -33,7 +33,7 @@ test("one row: only Follow-up's item is registered while it is on; off brings ba
   assert.deepEqual(shown({}, { dispatch: false, prs: false }), ["follow-up-overview", "catch-up"], "a feature off removes its row");
 });
 
-test("one row: a button for each row that is on, in the rows' order, and Settings always last", () => {
+test("one row: a button for each row that is on, in the order asked for (Dispatch, Catch up, Pull requests), and Settings always last", () => {
   assert.deepEqual(oneRowButtons({ values: { enable_one_sidebar_row: true }, ...on }), ["dispatch", "catchUp", "prs", "settings"]);
   assert.deepEqual(oneRowButtons({ values: { enable_new_sidebar_row: false, enable_prs_sidebar_row: false }, ...on }), ["catchUp", "settings"]);
   assert.deepEqual(oneRowButtons({ values: {}, dispatch: false, prs: false }), ["catchUp", "settings"], "a feature off takes its button");

@@ -1192,7 +1192,7 @@ one. Follow-up's own item (`follow-up-overview`, the same id, so Paseo keeps its
 menu and Settings → Sidebar list one Follow-up item instead of four.
 
 - **The buttons** sit in the row's trailing slot (`SidebarRow`'s `trailing`, which presses on its own): one per row
-  that is on, in the rows' order, then Settings (`oneRowButtons`). Each row's switch and feature still decide: Dispatch
+  that is on, Dispatch, Catch up, Pull requests (the order the developer asked for), then Settings (`oneRowButtons`). Each row's switch and feature still decide: Dispatch
   off, or the Pull requests page not offered, takes its button. Each keeps its row's icon (`ROW_ICONS`).
 - **Counts** sit on the button's corner, so the row never changes width: Catch up's Needs-you count (amber) and Pull
   requests' Needs your review (muted, amber once one waited over a day). With no Catch up button the count sits on the
@@ -1200,9 +1200,9 @@ menu and Settings → Sidebar list one Follow-up item instead of four.
 - **What's open is lit** (`oneRowLit`): Dispatch while it is open, Pull requests while its page is on screen, Catch up
   for Home's Catch up view, else the row for Home. Settings is Paseo's screen, which a plugin is never told about, so
   its button is never lit.
-- **Names:** each button's name is its accessible label (with its count), its hover title on desktop web, and on a
+- **Names:** each button's name is its accessible label (with its count), its hover title on desktop web (hover also shows it in place of the row's name at once), and on a
   long-press it replaces the row's name for `ONE_ROW_NAME_MS` (a phone has no hover).
-- **Size:** 26 px buttons on desktop, 44 pt targets on a phone, four of them beside Follow-up's name in the drawer.
+- **Size:** 28 px buttons on desktop, 44 pt targets on a phone, four of them beside Follow-up's name in the drawer.
 - **Host API:** `addSidebarHeaderItem` with Follow-up's own `Component`, `SidebarRow`'s `trailing` slot and the
   item's `openScreen` and `currentScreen`, all in Paseo's plugin types since 0.15. Nothing here needs a newer Paseo,
   and nothing reaches into Paseo's own sidebar settings, which a plugin can't read or change.

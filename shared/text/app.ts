@@ -166,7 +166,7 @@ export default texts(() => ({
         "Screen-reader name of the Pull requests count in the sidebar; gives how many pull requests wait for the developer's review."],
       oneRow: ["One row",
         "Switch in Settings → In the sidebar: puts Follow-up's sidebar entries on a single row, the other rows becoming buttons on it."],
-      oneRowHint: ["Follow-up's row, with a button for each row below and for Settings. Paseo's sidebar settings then list one row.",
+      oneRowHint: ["Follow-up's row, with a button for each one below and for Settings.",
         "Help for the One row switch in Settings → In the sidebar; says the other rows become buttons on Follow-up's row."],
       toCatchUpOn: ["{{count}} to catch up on",
         "Screen-reader name of the Catch up sidebar badge; gives the number of items awaiting the developer."],

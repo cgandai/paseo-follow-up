@@ -158,7 +158,8 @@ function SidebarPreview({ theme, on, needs, compact }: { theme: Theme; on: Recor
   const stub = (w: number, i: number) => <View key={i} style={{ height: 8, width: `${w}%` as `${number}%`, borderRadius: 4, backgroundColor: c.surface2, marginHorizontal: 10, marginTop: 10 }} />;
   return <View accessibilityLabel={tr("app.sidebarRows.previewOfTheSidebar")} style={{ width: compact ? "100%" : 220, borderRadius: 12, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface1, paddingVertical: 8, overflow: "hidden" }}>
     <PaseoRow theme={theme} icon="Plus" label={tr("app.sidebarRows.newWorkspace")} />
-    <PreviewRow theme={theme} reduced={reduced} on={on.home} icon={FOLLOW_UP_ICON} label={tr("app.sidebarRows.followUp")} count={counted === "home" ? needs : undefined} gear={!one} buttons={buttons} />
+    <PreviewRow theme={theme} reduced={reduced} on={on.home && !one} icon={FOLLOW_UP_ICON} label={tr("app.sidebarRows.followUp")} count={counted === "home" ? needs : undefined} gear />
+    <PreviewRow theme={theme} reduced={reduced} on={on.home && one} icon={FOLLOW_UP_ICON} label={tr("app.sidebarRows.followUp")} count={counted === "home" ? needs : undefined} buttons={buttons} />
     <PreviewRow theme={theme} reduced={reduced} on={on.catchUp && !one} icon={ROW_ICONS.catchUp} label={MODE.name} count={counted === "catchUp" ? needs : undefined} marked />
     <PreviewRow theme={theme} reduced={reduced} on={on.dispatch && !one} icon={ROW_ICONS.dispatch} label={NEW_NAME} marked />
     <PreviewRow theme={theme} reduced={reduced} on={on.prs && !one} icon={ROW_ICONS.prs} label={PRS_NAME} marked />

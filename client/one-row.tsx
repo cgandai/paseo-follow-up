@@ -32,28 +32,34 @@ export type OneRowLinks = {
 function CornerCount({ theme, badge, label }: { theme: Theme; badge: SidebarBadge; label: string }) {
   const c = theme.colors;
   const warn = badge.tone === "warning";
-  return <View accessibilityLabel={label} pointerEvents="none" style={{ position: "absolute", top: -3, right: -5, minWidth: 15, height: 15, paddingHorizontal: 3, borderRadius: 8, alignItems: "center", justifyContent: "center",
+  // The button's label already says the count, so the badge is hidden from screen readers (said once).
+  void label;
+  return <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none" style={{ position: "absolute", top: -7, right: -10, minWidth: 17, height: 17, paddingHorizontal: 4, borderRadius: 9, alignItems: "center", justifyContent: "center",
     backgroundColor: warn ? c.statusWarning : c.surface2, borderWidth: 1.5, borderColor: c.surface0 }}>
-    <Text style={{ color: warn ? c.surface0 : c.foreground, fontSize: 9, lineHeight: 11, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{badge.count > 99 ? "99+" : String(badge.count)}</Text>
+    <Text style={{ color: warn ? c.surface0 : c.foreground, fontSize: 10, lineHeight: 12, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{badge.count > 99 ? "99+" : String(badge.count)}</Text>
   </View>;
 }
 
 function RowButton({ theme, compact, icon, name, lit, badge, badgeLabel, onPress, onName, testID }: {
-  theme: Theme; compact: boolean; icon: string; name: string; lit: boolean; badge: SidebarBadge | null; badgeLabel: string; onPress: () => void; onName: (name: string) => void; testID: string;
+  theme: Theme; compact: boolean; icon: string; name: string; lit: boolean; badge: SidebarBadge | null; badgeLabel: string; onPress: () => void; onName: (name: string, timed?: boolean) => void; testID: string;
 }) {
   const c = theme.colors;
-  const size = compact ? 44 : 26;
+  const size = compact ? 44 : 28;
   // The desktop hover title: React Native Web drops `title` on a Pressable, so it goes on a wrapper's DOM node (kit's IconButton).
   const tip = useRef<View | null>(null);
   useEffect(() => { if (Platform.OS === "web") (tip.current as unknown as { setAttribute?: (k: string, v: string) => void } | null)?.setAttribute?.("title", name); }, [name]);
   const label = badge ? `${name}, ${badgeLabel}` : name;
   return <View ref={tip}>
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: lit }} onPress={onPress}
-      onLongPress={() => onName(name)} delayLongPress={400} hitSlop={compact ? 0 : 3}
+      onLongPress={() => onName(name, true)} delayLongPress={400} hitSlop={compact ? 0 : 2}
+      // Desktop: the row's name turns into the button's at once on hover (the browser's title waits a second).
+      onHoverIn={() => onName(name)} onHoverOut={() => onName("")}
       style={state => ({ width: size, height: size, borderRadius: 6, alignItems: "center", justifyContent: "center",
+        // Lit is a step past hover and outlined, so the open screen reads apart from a pointer passing over.
+        borderWidth: 1, borderColor: lit ? c.border : "transparent",
         backgroundColor: lit ? c.surface2 : (state as { hovered?: boolean; pressed?: boolean }).pressed || (state as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
       <View>
-        <Icon name={icon} size={compact ? 18 : 14} color={lit ? c.foreground : c.foregroundMuted} />
+        <Icon name={icon} size={compact ? 18 : 15} color={lit ? c.foreground : c.foregroundMuted} />
         {badge && <CornerCount theme={theme} badge={badge} label={badgeLabel} />}
       </View>
     </Pressable>
@@ -71,8 +77,10 @@ export function OneSidebarRow({ theme, compact, currentScreen, openScreen, scree
   const prs = usePrsSummary();
   const prsShown = usePrsShown();
   const newOpen = useNewOpen();
-  const [named, setNamed] = useState<string | null>(null);
-  useEffect(() => { if (!named) return; const t = setTimeout(() => setNamed(null), ONE_ROW_NAME_MS); return () => clearTimeout(t); }, [named]);
+  const [named, setNamedState] = useState<{ name: string; timed: boolean } | null>(null);
+  const setNamed = (name: string, timed = false) => setNamedState(name ? { name, timed } : null);
+  // A long-press shows the name for a moment; hover shows it while the pointer stays ("" clears it at once).
+  useEffect(() => { if (!named?.timed) return; const t = setTimeout(() => setNamedState(null), ONE_ROW_NAME_MS); return () => clearTimeout(t); }, [named]);
   // Each button follows its row's gate: the row's switch and its feature (Pull requests: while its page is offered).
   const buttons = oneRowButtons({ values: display, dispatch: dispatchOn && !!links.openDispatch, prs: prsOn && !!links.openPrs });
   const badges = sidebarBadges({ needs, review: prs.review, reviewOverDay: prs.overDay, inSidebarView, catchUp: buttons.includes("catchUp") });
@@ -84,8 +92,8 @@ export function OneSidebarRow({ theme, compact, currentScreen, openScreen, scree
     settings: { icon: "Settings", name: tr("app.sidebarRows.followUpSettings"), badge: null, badgeLabel: "", press: () => links.openSettings?.() },
   };
   const homeCount = badges.home;
-  return <SidebarRow icon={FOLLOW_UP_ICON} label={named ?? undefined} active={lit === "home"} onPress={() => openScreen({ screenId, params: { section: "needs" } })}
-    trailing={<View testID="follow-up-one-row" style={{ flexDirection: "row", alignItems: "center", gap: compact ? 0 : 2 }}>
+  return <SidebarRow icon={FOLLOW_UP_ICON} label={named?.name || undefined} active={lit === "home"} onPress={() => openScreen({ screenId, params: { section: "needs" } })}
+    trailing={<View testID="follow-up-one-row" style={{ flexDirection: "row", alignItems: "center", gap: compact ? 0 : 4 }}>
       {extra}
       {homeCount && <View style={{ marginRight: compact ? 2 : 4, minWidth: 18, height: 18, paddingHorizontal: 5, borderRadius: 9, alignItems: "center", justifyContent: "center", backgroundColor: theme.colors.statusWarning }} accessibilityLabel={tr("app.live.sidebarNeed", { count: homeCount.count })}>
         <Text style={{ color: theme.colors.surface0, fontSize: 11, lineHeight: 14, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{homeCount.count}</Text>
