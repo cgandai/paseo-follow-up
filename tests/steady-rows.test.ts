@@ -163,9 +163,9 @@ test("the pill and the moved hint sit in a tray docked under the list: never ove
   // Phone: after the scroll area, or at the top of the batch bar when one shows.
   assert.match(body("PrsPage"), /<\/ScrollView>\n\s*\{!bar && <SteadyFloat /);
   assert.match(body("PrsPage"), /\.\.\.bottomInset\(true\) \}\}>\n\s*<SteadyFloat [^\n]*\/>\{bar\}/);
-  // The rendered check (scripts/screenshots.mjs --only prs-steady) measures both against every row's content and the
+  // The rendered check (scripts/shots/prs-steady.mjs, --only prs-steady) measures both against every row's content and the
   // title, tabs and heads: at 1440 at the top, at the end of the full list and on a short one, and at 390.
-  const shots = await readFile(join(import.meta.dirname, "..", "scripts", "screenshots.mjs"), "utf8");
+  const shots = await readFile(join(import.meta.dirname, "..", "scripts", "shots", "prs-steady.mjs"), "utf8");
   assert.match(shots, /hold\.covers = await covers\(page, "follow-up-prs-updates"\)/, "the pill, at 1440");
   assert.match(shots, /end\.covers = await covers\(page, "follow-up-prs-updates"\)/, "the pill at the end of the full list");
   assert.match(shots, /short\.covers = await covers\(page, "follow-up-prs-updates"\)/, "the pill on a short list");

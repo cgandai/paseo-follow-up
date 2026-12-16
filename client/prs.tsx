@@ -26,7 +26,7 @@ import { useHoverWithin } from "./hover-within";
 import { useMoveGuard, useSteadySections } from "./steady-rows";
 import { heldCounts, unconfirmedReason, type Placed } from "../shared/steady-rows";
 import { PAGE } from "../shared/paged";
-import { changeNoun, forgeOf, parsePrKey, refOf, prRef, prUrl } from "../shared/forge";
+import { changeNoun, forgeOf, parsePrKey, refOf, prRef, prUrl, repoOfKey } from "../shared/forge";
 import { prBatchRpc, prInboxRpc, prSeenRpc, setPrSectionsRpc } from "../shared/contracts";
 import { Field } from "./field";
 import { QueryField } from "./home-chrome";
@@ -969,7 +969,7 @@ export function FailLine({ ctx, row }: { ctx: RowCtx; row: Row }) {
     <View style={{ marginTop: 2 }}><Icon name={o.unconfirmed ? "CircleHelp" : "CircleX"} size={12} color={o.unconfirmed ? c.statusWarning : c.statusDanger} /></View>
     {/* Unconfirmed: drawn whole, never cut (its advice ends the line, invariant 489). */}
     <Text numberOfLines={o.unconfirmed ? undefined : 2} style={{ flex: 1, color: o.unconfirmed ? warnInk(c) : c.statusDanger, fontSize: ctx.compact ? 13 : 12, lineHeight: ctx.compact ? 18 : 16 }}>{o.unconfirmed
-      ? tr("prs.steady.notConfirmed", { verb, reason: unconfirmedReason(outcomeWord(o).text, tr("prs.steady.checkAdvice", { noun: changeNoun([row.pr.repo]).short })) })
+      ? tr("prs.steady.notConfirmed", { verb, reason: unconfirmedReason(outcomeWord(o).text, tr("prs.steady.checkAdvice", { noun: changeNoun([repoOfKey(row.key)]).short })) })
       : `${verb} failed: ${outcomeWord(o).text}`}</Text>
   </View>;
 }
