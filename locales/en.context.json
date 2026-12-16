@@ -913,6 +913,150 @@
       "text": "{{count}} repairs · {{tokens}}",
       "context": "Metadata below a workspace's Auto-send usage row; repair count followed by token total or reporting status. {{count}} selects the singular or plural unit."
     },
+    "app.agentTree.count.needsInput_one": {
+      "text": "{{count}} needs input",
+      "context": "Agents pill above the message box, and its tree: how many agents under this chat (any depth) wait on the developer. Paseo's own words for this state; keep under 14 characters."
+    },
+    "app.agentTree.count.needsInput_other": {
+      "text": "{{count}} need input",
+      "context": "Agents pill above the message box, and its tree: how many agents under this chat (any depth) wait on the developer. Paseo's own words for this state; keep under 14 characters."
+    },
+    "app.agentTree.count.failed_one": {
+      "text": "{{count}} failed",
+      "context": "Agents pill: how many agents under this chat stopped with an error. Paseo's own words; keep under 14 characters."
+    },
+    "app.agentTree.count.failed_other": {
+      "text": "{{count}} failed",
+      "context": "Agents pill: how many agents under this chat stopped with an error. Paseo's own words; keep under 14 characters."
+    },
+    "app.agentTree.count.working_one": {
+      "text": "{{count}} working",
+      "context": "Agents pill: how many agents under this chat are running a turn. Paseo's own words; keep under 14 characters."
+    },
+    "app.agentTree.count.working_other": {
+      "text": "{{count}} working",
+      "context": "Agents pill: how many agents under this chat are running a turn. Paseo's own words; keep under 14 characters."
+    },
+    "app.agentTree.count.waiting_one": {
+      "text": "{{count}} waiting",
+      "context": "Agents pill: how many agents under this chat ended their turn with background work still running. Paseo's own words; keep under 14 characters."
+    },
+    "app.agentTree.count.waiting_other": {
+      "text": "{{count}} waiting",
+      "context": "Agents pill: how many agents under this chat ended their turn with background work still running. Paseo's own words; keep under 14 characters."
+    },
+    "app.agentTree.count.all_one": {
+      "text": "{{count}} subagent",
+      "context": "Agents pill once nothing under the chat is happening: how many agents it opens. Paseo's own words."
+    },
+    "app.agentTree.count.all_other": {
+      "text": "{{count}} subagents",
+      "context": "Agents pill once nothing under the chat is happening: how many agents it opens. Paseo's own words."
+    },
+    "app.agentTree.title": {
+      "text": "Agents: {{counts}}",
+      "context": "Accessible name of the agents pill and the phone sheet's title. {{counts}} is the counts joined by commas (\"1 needs input, 4 working\")."
+    },
+    "app.agentTree.heading": {
+      "text": "Agents · {{count}}",
+      "context": "Heading over the tree in the agents pill's popover; {{count}} is how many agents are under this chat at any depth."
+    },
+    "app.agentTree.state.needsInput": {
+      "text": "Needs input",
+      "context": "A tree row's state, read aloud and shown when it has no line of its own."
+    },
+    "app.agentTree.state.failed": {
+      "text": "Stopped with an error",
+      "context": "A tree row's state, read aloud and shown when it has no line of its own."
+    },
+    "app.agentTree.state.working": {
+      "text": "Working",
+      "context": "A tree row's state, read aloud and shown when it has no line of its own."
+    },
+    "app.agentTree.state.waiting": {
+      "text": "Waiting on background work",
+      "context": "A tree row's state, read aloud and shown when it has no line of its own."
+    },
+    "app.agentTree.state.done": {
+      "text": "Done",
+      "context": "A tree row's state, read aloud and shown when it has no line of its own."
+    },
+    "app.agentTree.needsInputShort": {
+      "text": "needs input",
+      "context": "At the end of a tree row whose agent waits on the developer, where other rows show their age."
+    },
+    "app.agentTree.asking": {
+      "text": "Asking: {{text}}",
+      "context": "A tree row's line when the agent waits on a permission or a question; {{text}} is its words."
+    },
+    "app.agentTree.askingPermission": {
+      "text": "Asking: wants your OK to go on",
+      "context": "A tree row's line when the agent waits on a permission prompt whose words aren't known."
+    },
+    "app.agentTree.background": {
+      "text": "{{count}} background",
+      "context": "After a tree row's title: how many shells or monitors the agent left running."
+    },
+    "app.agentTree.foldedDone_one": {
+      "text": "Done · {{count}} agent under it",
+      "context": "A finished branch folded into one row; it opens on click."
+    },
+    "app.agentTree.foldedDone_other": {
+      "text": "Done · {{count}} agents under it",
+      "context": "A finished branch folded into one row; it opens on click."
+    },
+    "app.agentTree.moreDone_one": {
+      "text": "{{count}} more done",
+      "context": "Finished agents past the first three at one level, folded into one row; it opens on click."
+    },
+    "app.agentTree.moreDone_other": {
+      "text": "{{count}} more done",
+      "context": "Finished agents past the first three at one level, folded into one row; it opens on click."
+    },
+    "app.agentTree.more": {
+      "text": "{{count}} more not listed",
+      "context": "Under the tree when it holds more agents than the popover lists."
+    },
+    "app.agentTree.archiveFinished": {
+      "text": "Archive {{count}} finished",
+      "context": "Footer button in the agents popover: archives every finished agent under this chat, as Paseo's own pill does."
+    },
+    "app.agentTree.archiving": {
+      "text": "Archiving…",
+      "context": "The Archive finished button while it runs."
+    },
+    "app.agentTree.open": {
+      "text": "Open",
+      "context": "Row menu in the agents tree: opens that agent."
+    },
+    "app.agentTree.archive": {
+      "text": "Archive",
+      "context": "Row menu in the agents tree: archives that agent."
+    },
+    "app.agentTree.loading": {
+      "text": "Reading the tree…",
+      "context": "The agents popover while its first read is in flight."
+    },
+    "app.agentTree.empty": {
+      "text": "No agents under this chat right now.",
+      "context": "The agents popover when everything under the chat was archived."
+    },
+    "app.agentTree.replaceTitle": {
+      "text": "Show the whole tree in Paseo's subagents pill",
+      "context": "Settings row and the one-time offer: let Follow-up's agents pill stand in for Paseo's subagents pill above the message box."
+    },
+    "app.agentTree.replaceHint": {
+      "text": "Counts every agent under a chat, at any depth, with a line on what each is doing. Turn it on in Paseo: Settings → Chat → Subagents pill → Follow-up.",
+      "context": "Under the replace row: what it does and where Paseo keeps the switch. Keep Paseo's names of its settings as Paseo writes them."
+    },
+    "app.agentTree.replaceOn": {
+      "text": "On: Follow-up draws the subagents pill.",
+      "context": "Under the replace row once the developer picked Follow-up in Paseo's setting."
+    },
+    "app.agentTree.offerDismiss": {
+      "text": "Not now",
+      "context": "Dismisses the one-time offer to show the whole tree in Paseo's subagents pill."
+    },
     "app.pill.title": {
       "text": "Follow-up · {{label}}",
       "context": "Tooltip and accessible name of Follow-up's pill above an agent's message box. \"Follow-up\" is the product's name and stays as it is; {{label}} is what the pill says (e.g. \"Needs you\", \"Done\")."

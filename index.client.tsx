@@ -4,7 +4,8 @@ import { setOpenActivity } from "./client/activity-link";
 import { featureOnNow, followFeature } from "./client/features";
 import { LEGACY_SETTINGS_SCREEN } from "./shared/legacy";
 import { announceWorkspaceState } from "./client/workspace-state";
-import { openLinkQuietly, LinkBrowser } from "./client/open-link";
+import { openAgentChat, openLinkQuietly, LinkBrowser } from "./client/open-link";
+import { archiveAgent } from "./client/agent-tree";
 import { contributeDisplay } from "./client/display";
 import { displayValues } from "./client/display-store";
 import { headerButtonOpens, newViewOn } from "./shared/display";
@@ -349,7 +350,10 @@ export default function contribute(host: PluginClientContext) {
       if (!compact && dockBesideChat() !== false) dockSide(workspaceId); else openPanel(workspaceId);
       if (!newView && target.kind === "question") revealQuestion(workspaceId, target.id);
     }, openPrs }),
-    contributeFollowUpPill(client, { inbox, live: store, openPanel, openNext }),
+    // The agents pill's tree (client/agent-tree.tsx): a row opens the agent's own chat, as Paseo's pill does, else Follow-up's reader.
+    contributeFollowUpPill(client, { inbox, live: store, openPanel, openNext, tree: { live: store,
+      openAgent: agentId => { if (!openAgentChat(agentId)) briefDeps.openAgent(agentId); },
+      archive: archiveAgent(client) } }),
     // Paseo 0.17.1+: Done on sidebar workspace rows, in place of the worker's Done label (client/row-badges.tsx).
     contributeRowBadges(scaled, store),
     contributeInboxCommands(client, inbox, openNext),

@@ -15,6 +15,7 @@ import { BackgroundAgents } from "./background-agents";
 import { deepFreeze } from "./store";
 import { copyOnAccess, detach, peek, type Changes } from "./cow";
 import { z } from "zod";
+import { countStates } from "../shared/agent-tree";
 import { AGENT_TREE_MAX, besideAlert, type AgentTreeNode, type SubagentCounts } from "../shared/inbox";
 import { finishedAgent } from "../shared/finished";
 import { BRIEF_ORIGINS_MAX, briefOriginSchema, emptyInbox, entrySchema, expired, inboxStateSchema, newEntry, reduce, StaleSignOff, type Entry, type InboxEvent, type InboxRow, type InboxState, type Reason, liveFlag, withoutRunState, FACT_REASONS, endedPrs, prEndEvent, reviewersBriefPr, markNotified, notifiedBefore, prNotice, pruneNotified } from "../shared/inbox";
@@ -1538,10 +1539,21 @@ export function subagentCounts(agents: readonly AgentInfo[]): SubagentCounts {
   const kids = childrenOf(agents); const out: SubagentCounts = {};
   for (const id of kids.keys()) {
     const all = descendants(kids, id, true);
-    if (all) out[id] = { live: descendants(kids, id), all };
+    if (!all) continue;
+    // the-agents-pill-counts-the-whole-tree: every level's states, not only the direct children's (Paseo's own pill).
+    const { all: _all, ...states } = countStates(descendantList(kids, id).map(treeFacts));
+    out[id] = { live: descendants(kids, id), all, ...(Object.keys(states).length ? { states } : {}) };
   }
   return out;
 }
+/** Every live (not archived) descendant, any depth, each once. */
+export function descendantList(kids: ReadonlyMap<string, readonly AgentInfo[]>, id: string): AgentInfo[] {
+  const seen = new Set<string>([id]); const todo = [id]; const out: AgentInfo[] = [];
+  while (todo.length) for (const k of kids.get(todo.pop()!) ?? []) if (!seen.has(k.id)) { seen.add(k.id); out.push(k); todo.push(k.id); }
+  return out;
+}
+/** What the tree's state rule reads off an agent (shared/agent-tree.ts `stateOf`). */
+export const treeFacts = (a: AgentInfo) => ({ status: a.status, backgroundWork: a.backgroundWork ?? 0, asking: !!a.pendingPermissionIds?.length });
 /** An agent's live descendants, depth first (each parent before its children), with their depth under it (1 = a child). */
 export function agentTree(agents: readonly AgentInfo[], rootId: string, cap = AGENT_TREE_MAX, all = true): AgentTreeNode[] {
   const kids = childrenOf(agents); const out: AgentTreeNode[] = []; const seen = new Set<string>([rootId]);
@@ -1551,7 +1563,8 @@ export function agentTree(agents: readonly AgentInfo[], rootId: string, cap = AG
     for (const a of kids.get(id) ?? []) {
       if (seen.has(a.id) || out.length >= cap || !shown(a)) continue;
       seen.add(a.id);
-      out.push({ agentId: a.id, parentAgentId: id, depth, title: a.title?.trim() || null, status: a.status, workspaceId: a.workspaceId, lastActivityAt: a.updatedAt ?? null });
+      out.push({ agentId: a.id, parentAgentId: id, depth, title: a.title?.trim() || null, status: a.status, workspaceId: a.workspaceId, lastActivityAt: a.updatedAt ?? null,
+        ...(a.pendingPermissionIds?.length ? { permission: true } : {}), ...(a.backgroundWork ? { backgroundWork: a.backgroundWork } : {}) });
       walk(a.id, depth + 1);
     }
   };

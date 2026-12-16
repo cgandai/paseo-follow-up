@@ -1,3 +1,4 @@
+import { treeForAgent } from "../shared/agent-tree";
 import { JOB_IDS } from "../shared/activity-page";
 import { hostsForAgent, installHostRefusal } from "../shared/hosts-card";
 import type { HostsSeen } from "../shared/hosts-seen";
@@ -46,8 +47,8 @@ export type RpcTool = {
   rpc: string;
   kind: "read" | "write" | "planned";
   input: z.ZodType;
-  /** The RPC input for these arguments (default: the arguments). */
-  toRpc?: (args: Record<string, any>) => unknown;
+  /** The RPC input for these arguments (default: the arguments); `caller` is the acting agent. */
+  toRpc?: (args: Record<string, any>, caller?: string) => unknown;
   /** A read RPC whose answer the dry run shows as `before`. */
   before?: { rpc: string; input?: (args: Record<string, any>) => unknown };
   guard?: (args: Record<string, any>, caller: string) => string | null;
@@ -110,6 +111,9 @@ export const RPC_TOOLS: readonly RpcTool[] = [
       .refine(a => a.action !== "remove_reviewers" || !!a.reviewers?.length, { message: "remove_reviewers needs reviewers: the logins whose review request to take back." }) },
   { name: "set_pr_sections", rpc: "follow.set-pr-sections", kind: "planned", before: { rpc: "follow.pr-sections" }, input: prSectionsSchema.extend(confirm).strict() },
   { name: "pr_stats", rpc: "follow.pr-stats", kind: "read", input: prStatsInputSchema },
+  // The agents pill's tree (docs/client.md#the-agents-pill): the same nodes and lines, the caller's own tree by default.
+  { name: "agent_tree", rpc: "follow.agent-tree", kind: "read", input: z.strictObject({ agentId: id.optional(), all: z.boolean().optional() }),
+    toRpc: (a, caller) => ({ agentId: a.agentId ?? caller, lines: true, ...(a.all ? { all: true } : {}) }), view: out => treeForAgent(out, Date.now()) },
   { name: "usage_stats", rpc: "follow.usage-stats", kind: "read", input: z.strictObject({ period: z.enum(USAGE_PERIODS) }) },
   // The Activity page (shared/activity-page.ts): the whole model, and Retry on a failing job, planned.
   { name: "activity", rpc: "follow.plugin-activity", kind: "read", input: z.strictObject({ period: z.enum(USAGE_PERIODS) }) },
@@ -449,7 +453,7 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.daily-message-seen": { exempt: "Marks that the developer opened today's message (the Assistant row's dot). It is their view state: an agent reading daily_message hasn't seen it for them." },
   // The peek (client/turn-view.tsx): read-only, draws what an agent's chat already shows.
   "follow.agent-commands": { exempt: "The reply box's `/` list reads an agent's own slash commands; it changes nothing. An agent has its own commands in its session." },
-  "follow.agent-tree": { exempt: "The new workspace view's Agents tree: an agent's subagents by Paseo's parentAgentId, read from the directory snapshot; it changes nothing. Agents read the same parent links with Paseo's list_agents tool." },
+  "follow.agent-tree": { tools: ["agent_tree"], note: "The agents pill's tree and the new view's Agents tree: every agent under one, with its state and line. Archive and Archive finished are Paseo's own archive_agent; opening an agent is the developer's screen, nothing to do for an agent." },
   "follow.agent-turn": { exempt: "The peek draws an unloaded agent's last turn from its transcript on disk; it changes nothing. An agent reads another agent's activity with Paseo's own get_agent_activity, and what it is on with workspace_now." },
 };
 

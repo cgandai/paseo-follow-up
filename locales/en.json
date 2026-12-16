@@ -282,6 +282,48 @@
       "workspaceUsage_one": "{{count}} repair · {{tokens}}",
       "workspaceUsage_other": "{{count}} repairs · {{tokens}}"
     },
+    "agentTree": {
+      "count": {
+        "needsInput_one": "{{count}} needs input",
+        "needsInput_other": "{{count}} need input",
+        "failed_one": "{{count}} failed",
+        "failed_other": "{{count}} failed",
+        "working_one": "{{count}} working",
+        "working_other": "{{count}} working",
+        "waiting_one": "{{count}} waiting",
+        "waiting_other": "{{count}} waiting",
+        "all_one": "{{count}} subagent",
+        "all_other": "{{count}} subagents"
+      },
+      "title": "Agents: {{counts}}",
+      "heading": "Agents · {{count}}",
+      "state": {
+        "needsInput": "Needs input",
+        "failed": "Stopped with an error",
+        "working": "Working",
+        "waiting": "Waiting on background work",
+        "done": "Done"
+      },
+      "needsInputShort": "needs input",
+      "asking": "Asking: {{text}}",
+      "askingPermission": "Asking: wants your OK to go on",
+      "background": "{{count}} background",
+      "foldedDone_one": "Done · {{count}} agent under it",
+      "foldedDone_other": "Done · {{count}} agents under it",
+      "moreDone_one": "{{count}} more done",
+      "moreDone_other": "{{count}} more done",
+      "more": "{{count}} more not listed",
+      "archiveFinished": "Archive {{count}} finished",
+      "archiving": "Archiving…",
+      "open": "Open",
+      "archive": "Archive",
+      "loading": "Reading the tree…",
+      "empty": "No agents under this chat right now.",
+      "replaceTitle": "Show the whole tree in Paseo's subagents pill",
+      "replaceHint": "Counts every agent under a chat, at any depth, with a line on what each is doing. Turn it on in Paseo: Settings → Chat → Subagents pill → Follow-up.",
+      "replaceOn": "On: Follow-up draws the subagents pill.",
+      "offerDismiss": "Not now"
+    },
     "pill": {
       "title": "Follow-up · {{label}}",
       "done": "Done",
