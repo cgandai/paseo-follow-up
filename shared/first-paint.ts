@@ -1,7 +1,7 @@
 /**
- * a-phone-open-paints-first (invariant 873's follow-up): the first frame after Follow-up loads is one long task on a
+ * a-phone-open-paints-first (invariant 885): the first frame after Follow-up loads is one long task on a
  * phone (decode, compile, start, render), so it carries only what that frame shows. Profiled at 4x CPU on 171
- * workspaces: the list's first commit drew 30 rows (~400 ms of render) where a phone screen shows about five, and a
+ * workspaces: the list's first commit drew 30 rows where a phone screen shows about five, and a
  * timezone report the frame never reads (~40 ms) ran inside it.
  */
 
