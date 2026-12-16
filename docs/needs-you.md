@@ -231,6 +231,11 @@ one-group filter, keyboard walk, Display's filters, search, phones), but its num
   - **Superseded briefs.** A superseded brief never closes a question asked with `ask_question`. Dedupe rules are in
     [workspaces.md](workspaces.md#questions). The bridge records it in
   `hook-state/needs-you-<agent>.json`.
+  - **A turn's questions are its ask** (invariant 905). A turn that made no call but asked questions with
+    `ask_question` that are still open at its end gets the brief `questions: [...]` would have made (`turnQuestions`
+    in `shared/questions.ts`, `turnQuestionsRecord`, the worker's `turnQuestions` brief host read in
+    `Inbox.sources`), so the chat draws the question card, never "Waiting on your answer to Q1" alone. The turn-end
+    check doesn't nudge its own reply, so this covers the agent that answers the check with `ask_question` and stops.
   - The Stop hook (Claude Code, Codex) or the turn-end check (every other provider) nudges a root agent that ended a turn without calling it, once per turn (Settings →
     Display `enable_brief_nudge`).
   - `NEEDS_YOU_INSTRUCTION` in `shared/brief.ts` must match `needsYouInstruction` in `server/mcp.mjs`; a test
@@ -666,6 +671,27 @@ chat's card, Home, the panel, the sidebar, the badge, Catch up, `inbox_list`) un
   panel, the new view, the pill and the phone count the same rows. Dismiss works on `allNeeds` (ungrouped): a group's x
   removes every member, and its Undo brings them all back.
 - **Agents.** The group's one action is `add_reviewers` with the PRs as a list (`list_prs needs_reviewers` finds them).
+
+## One Needs-you item per ask (invariant 910)
+
+`one-needs-you-item-per-ask` (`shared/one-ask.ts`): every ask is its own item with its own move, on every surface.
+
+- **A card shows only its own fields.** A question card (the panel's block, the new view's reader, Home's pane, the
+  pill, Catch up) draws the question: title, options, background, links. A `needs_you` that names it adds nothing to
+  it; its ask and context are never drawn there (`needsYouBlock`'s question cards carry no brief). A decision
+  `needs_you` writes itself keeps the call's `context` as that question's own background. Only Follow-up's own PR
+  brief rides on the Send or reviewers row it folds into (`carriesBriefWords`): it is the same ask as that row.
+- **One ask per `needs_you`.** An `ask` that strings several together ("Pick the engine; add the two app scopes",
+  "A + B", "A, then B", "1) … 2) …") is refused with the fix (`joinedAsks`, `joinedAskError`): one thing in `ask`, and
+  each other thing the developer must do its own task (`update_obligation status=blocked need=action`, a card with
+  Done) or an open question. Tasks, not a list of asks in one call: a task already has its card, its Done, its owner
+  and its place in Tasks, and the agent tracks it until it's done. `context` beside `questions` is refused
+  (`QUESTIONS_CONTEXT_ERROR`); a call the server folds into cards it found itself (a pointer, a task card) drops its
+  context and says so in its `note` (`FOLDED_CONTEXT_NOTE`), so nothing is hidden without the agent knowing.
+- **A list of asks is a list of rows.** The pill lists the workspace's other asks under its questions as rows with
+  their own moves, never as one "Also: A · B" line. A blocker card (a permission, a pause, a failed turn) shows the
+  agent's own ask as a separate card under it ("From the agent"), never a paragraph inside it.
+- Guarded by `tests/one-needs-you-item-per-ask.test.ts` and `INVARIANTS` (`one-needs-you-item-per-ask`).
 
 ## One Needs you block per surface
 

@@ -186,7 +186,8 @@ follow the Display feed, so a switch flipped anywhere takes effect live without 
 | Coordination tips | agents.json `enable_coordination_tips`, Settings → Agents under Wait for background jobs | `coordination:note` (the tip in `update_obligation`'s reply), `coordination:load` (the load line in `sync_workspace`'s reply; task owners, quiet hand-offs and the load counts stay on, [workspaces.md](workspaces.md#tasks-obligations)) |
 
 - **One switch, one write path.** Settings (`FeatureSwitch`, the first card of the feature's section, with
-  `FeatureBody` muting the rest while it's off; the job rows' switches in Settings → Agents), the usage page and the
+  `FeatureBody` muting the rest while it's off, but not while anything inside is live: a recording's bar raises
+  `useLiveInside` from `client/live-inside.ts`, and a focused field counts too; the job rows' switches in Settings → Agents), the usage page and the
   agent action `set_feature` (planned, then confirmed) all call `follow.set-feature`; `follow.features` (and the
   `features` action) reads every state with what it does and what off stops. The older per-feature writes
   (`set_display`'s fields, `set_wait_for_jobs`, `set_outside_runs`) still work and land in the same field.
@@ -201,6 +202,25 @@ follow the Display feed, so a switch flipped anywhere takes effect live without 
 - Guarded by `tests/off-means-fully-off.test.ts`: each gate is called where the registry says, each guarded call
   (`compass.tick()`, `linearQueue.tick()`, `briefSources!.set(`, the dispatch retry's kick…) has its gate in the 8
   lines above it, no unregistered gate is called, off refuses and on resumes.
+
+## When agents get no Follow-up tools
+
+Paseo decides per session whether an agent gets plugin tools (Paseo 0.21+ says so in each session's capabilities).
+When a session gets none, the agent's system prompt (or its instructions tool) and the note in Settings → Agents say
+why, with the fix, in the same words (`shared/provider-support.ts` `toolsOffWhy` and `toolsOffText`, text keys
+`settings.toolPolicy.why.*`). Follow-up tells the reasons apart from Paseo's `config.json` and the session:
+
+| Reason | How Follow-up knows | Fix it names |
+| --- | --- | --- |
+| The host's Enable tools is off | `daemon.tools.enabled: false` (or the legacy `daemon.mcp.enabled` / `injectIntoAgents: false`) | Paseo Settings → this host → Agent tools → Enable tools |
+| Paseo tools are off for that provider | `agents.providers.<id>.paseoTools.enabled: false` (exact id) | Remove it, or set it to true, in `~/.paseo/config.json` |
+| The provider takes no MCP servers | the session's `mcpServers` is false | Pi: update to 0.99 or later, or install pi-mcp-adapter; others: use a provider that takes them |
+| Paseo's agent tools server isn't running | nothing else explains it | Restart Paseo's daemon |
+
+Several can hold at once; each is listed in that order. When nothing Follow-up can read says which (the config can't
+be read, or an older host doesn't say whether the session takes MCP), the note lists every reason it couldn't rule out,
+numbered in the order to check them. Paseo picks a session's tools when it opens, so every fix ends with starting a
+new agent.
 
 ## Search
 

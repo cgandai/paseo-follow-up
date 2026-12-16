@@ -124,7 +124,9 @@ provider id of its own.
 - **Tool policies** (Paseo 0.21+, `capabilities.tools` and `disabledTools`): Follow-up's own tools the developer's Paseo
   tool policy blocks on a session are named to the agent (`blockedToolsInstruction`, in its system prompt or the
   instructions tool) and to the developer in Settings → Agents' notes and `agent_settings`' `notes`
-  (`blockedToolsNote`, from the last session on each provider, `server/session-capabilities.ts`).
+  (`blockedToolsNote`, from the last session on each provider, `server/session-capabilities.ts`). A session that gets
+  none of them says why, in the same words in both places (`toolsOffWhy`, `toolsOffText`, invariant
+  `tools-blocked-says-why`; see [settings.md](settings.md#when-agents-get-no-follow-up-tools)).
 - **A custom provider** (`agents.providers.<id>` with `extends`) gets what the built-in provider its chain reaches gets
   (`baseProvider`, invariant 396): one extending `claude` has the hook and the Stop hook's turn-end checks, never a
   second chat message, and runs read-only jobs with its own command and env. One whose env sets another

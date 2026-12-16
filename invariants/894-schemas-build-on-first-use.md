@@ -9,4 +9,4 @@
    find what dominates the module body on Hermes and defer it. Guarded by `tests/client-schemas-lazy.test.ts`
    (importing every shared module builds none; an AST scan, `tests/support/schema-scan.ts`, finds no schema built at
    the top level of `shared/` or `client/`, multi-line and `.extend`/`.merge` on stand-ins included; a stand-in behaves
-   as its schema, `z.toJSONSchema` included; the written-out constants match) and `tests/fleet-schemas-lazy.test.ts` (invariant 870).
+   as its schema, `z.toJSONSchema` included, also for a stand-in rooted in a wrapper such as optional, nullable or default; a write through `Object.create(standIn)` stays on that object; the written-out constants match) and `tests/fleet-schemas-lazy.test.ts` (invariant 870).
