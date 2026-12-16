@@ -274,13 +274,11 @@ test("scale budget: idle drift is judged per runner image, so which image main d
   const { readFile } = await import("node:fs/promises");
   const b = await import("../scripts/scale-budget.mjs");
   const rows = idleFixture(await readFile("tests/fixtures/ci-idle-rss.txt", "utf8"));
-  // 2026-12-16 (capped): no image has MIN_READINGS capped readings yet, so CI_IDLE_IMAGES is empty and only the pooled
-  // window judges main. The per-image verdict stays for when one has: here it runs on the fixture's largest image with
-  // its own level and spread, as an entry would carry them.
-  assert.deepEqual(Object.keys(b.CI_IDLE_IMAGES), [], "no capped image has MIN_READINGS readings yet");
-  const known = "v24.22.3 7.0.0-1020-azure";
+  // The fixture's known image (CI_IDLE_IMAGES); when a re-derivation leaves none with MIN_READINGS, the verdict still
+  // runs here on the fixture's largest image with its own level and spread, as an entry would carry them.
+  const known = Object.keys(b.CI_IDLE_IMAGES)[0] ?? "v24.22.3 7.0.0-1020-azure";
   const knownRows = rows.filter(r => r.image === known); const others = rows.filter(r => r.image !== known);
-  const images = { [known]: { p50Mb: median(knownRows.map(r => r.idleMb)), robustSdMb: Math.round(b.robustSdMb(knownRows.map(r => r.idleMb)) * 10) / 10 } };
+  const images: Record<string, { p50Mb: number; robustSdMb: number }> = b.CI_IDLE_IMAGES[known] ? { ...b.CI_IDLE_IMAGES } : { [known]: { p50Mb: median(knownRows.map(r => r.idleMb)), robustSdMb: Math.round(b.robustSdMb(knownRows.map(r => r.idleMb)) * 10) / 10 } };
   const over = (rs: { idleMb: number; image: string | null }[]) => b.idleDriftVerdicts(rs, { images }).filter(v => v.over).map(v => v.image ?? "pooled");
   assert.deepEqual(b.runnerImage({ node: "v24.22.3", kernel: "7.0.0-1020-azure" }), "v24.22.3 7.0.0-1020-azure");
   assert.equal(b.runnerImage({ node: "v24.22.3" }), null, "no kernel, no image");
@@ -345,10 +343,13 @@ test("scale budget: the realistic peak budget is computed from its named terms, 
   assert.ok(Math.abs(b.medianSpreadMb(xs, 1) - sd) < 0.01, "one start's spread is the readings' own");
   // Independent starts are a lower bound: starts in one run share their runner, so CI's judged medians spread wider
   // (CI_PEAK_MEDIAN_SD_MB is read from them, tests/fixtures/ci-judged-peak.txt; checked in the test below).
-  assert.ok(b.medianSpreadMb(xs, b.PEAK_COLD_STARTS) <= b.CI_PEAK_MEDIAN_SD_MB, `CI_PEAK_MEDIAN_SD_MB ${b.CI_PEAK_MEDIAN_SD_MB} under independent starts' ${b.medianSpreadMb(xs, b.PEAK_COLD_STARTS).toFixed(2)}`);
+  // 2026-12-16 later: under the cap the judged medians spread less (1.3) than independent starts' would (1.8), so the
+  // constant is the larger of the two (checked against the judged medians in the test below).
+  assert.ok(Math.abs(b.medianSpreadMb(xs, b.PEAK_COLD_STARTS) - b.CI_PEAK_MEDIAN_SD_MB) <= 0.3 || b.medianSpreadMb(xs, b.PEAK_COLD_STARTS) <= b.CI_PEAK_MEDIAN_SD_MB, `CI_PEAK_MEDIAN_SD_MB ${b.CI_PEAK_MEDIAN_SD_MB} vs independent starts' ${b.medianSpreadMb(xs, b.PEAK_COLD_STARTS).toFixed(2)}`);
   const rate = (step: number) => b.stepFailRate(xs, step, b.PEAK_COLD_STARTS, b.REALISTIC_PEAK_BUDGET_MB);
   const once = (step: number) => b.stepFailRate(xs, step, 1, b.CI_PEAK_P50_MB + b.SPREAD_SDS * b.CI_PEAK_SD_MB);
-  assert.ok(rate(0) < 0.001, `the readings themselves (nearly) never fail: ${rate(0)}`);
+  // over-budget-is-paired: at PEAK_SPREAD_SDS 2 a few runs in 100 read over on noise; they go to the same-runner round.
+  assert.ok(rate(0) <= 0.05, `the readings themselves read over at most 1 run in 20: ${rate(0)}`);
   assert.ok(rate(18) > 0.95 && rate(20) > 0.99, `a +18-20 MB step fails (nearly) every run: ${rate(18).toFixed(2)}, ${rate(20).toFixed(2)}`);
   // More than twice as often, or (nearly) every run where one start already caught most (2026-12-06: +18 fails 100 % on five, 65 % on one).
   for (const step of [12, 15, 18]) assert.ok(rate(step) > 2 * once(step) || rate(step) > 0.99, `+${step} MB fails more than twice as often as one start did (${rate(step).toFixed(2)} vs ${once(step).toFixed(2)})`);
@@ -570,7 +571,11 @@ test("scale budget: CI's own steady readings never fail their gates: the judged 
   const sd = (xs: number[]) => { const m = xs.reduce((n, x) => n + x, 0) / xs.length; return Math.sqrt(xs.reduce((n, x) => n + (x - m) ** 2, 0) / xs.length); };
   const judged = await read("ci-judged-peak.txt");
   assert.ok(judged.length >= b.MIN_READINGS, "enough judged peaks");
-  assert.ok(Math.abs(sd(judged) - b.CI_PEAK_MEDIAN_SD_MB) <= 0.3, `CI_PEAK_MEDIAN_SD_MB ${b.CI_PEAK_MEDIAN_SD_MB} is the judged medians' own spread, ${sd(judged).toFixed(2)}`);
+  // CI_PEAK_MEDIAN_SD_MB: the larger of the judged medians' own spread and independent starts' (medianSpreadMb), so it
+  // never sits under the spread of the statistic it judges.
+  const starts = (await read("ci-peak-rss.txt"));
+  const wider = Math.max(sd(judged), b.medianSpreadMb(starts, b.PEAK_COLD_STARTS));
+  assert.ok(b.CI_PEAK_MEDIAN_SD_MB >= sd(judged) && Math.abs(wider - b.CI_PEAK_MEDIAN_SD_MB) <= 0.3, `CI_PEAK_MEDIAN_SD_MB ${b.CI_PEAK_MEDIAN_SD_MB} is the larger of the judged medians' spread ${sd(judged).toFixed(2)} and independent starts' ${b.medianSpreadMb(starts, b.PEAK_COLD_STARTS).toFixed(2)}`);
   assert.ok(Math.abs(median(judged) - b.CI_PEAK_P50_MB) <= 1, `CI_PEAK_P50_MB ${b.CI_PEAK_P50_MB} vs the judged medians' ${median(judged)}`);
   assert.deepEqual(judged.filter(x => b.peakVerdict([x], b.REALISTIC_PEAK_BUDGET_MB).over), [], "no judged peak CI read fails the peak budget");
   const cpu = await read("ci-idle-cpu.txt");
@@ -609,10 +614,10 @@ test("scale budget: the peak budget's median must describe main's latest judged 
 test("scale budget: the gates' budgets are repo constants, never read from CI at run time", async () => {
   const { readFile } = await import("node:fs/promises");
   const b = await import("../scripts/scale-budget.mjs");
-  assert.equal(b.REALISTIC_PEAK_BUDGET_MB, 253);
+  assert.equal(b.REALISTIC_PEAK_BUDGET_MB, 247.6);
   assert.equal(b.REALISTIC_CPU_BUDGET_PCT, 3.44);
-  assert.equal(b.REALISTIC_IDLE_BUDGET_MB, 236.4);
-  assert.equal(b.peakBudgetMb("realistic"), 253); assert.equal(b.cpuBudgetPct("realistic"), 3.44);
+  assert.equal(b.REALISTIC_IDLE_BUDGET_MB, 231);
+  assert.equal(b.peakBudgetMb("realistic"), 247.6); assert.equal(b.cpuBudgetPct("realistic"), 3.44);
   const src = await readFile("scripts/scale-budget.mjs", "utf8");
   assert.doesNotMatch(src, /^\s*import\b|\bimport\(|\brequire\(|readFile|execFile|fetch\(/m, "scale-budget.mjs is pure: no imports, no reads, no network");
   const check = await readFile("scripts/scale-check.mjs", "utf8");
@@ -655,8 +660,8 @@ test("scale drift: the job log names each reading's runner image, and a red idle
   const { tmpdir } = await import("node:os"); const { join } = await import("node:path");
   const { spawnSync } = await import("node:child_process");
   const b = await import("../scripts/scale-budget.mjs");
-  // 2026-12-16 (capped): no image has its own entry yet (CI_IDLE_IMAGES is empty), so every image is judged in the
-  // pooled window only, and the log says so for each.
+  // An image without its own entry (CI_IDLE_IMAGES) is judged in the pooled window only, and the log says so; a known
+  // image also gets its own verdict line.
   const level = b.CI_IDLE_P50_MB; const known = "v24.22.3 7.0.0-1020-azure";
   const dir = await mkdtemp(join(tmpdir(), "drift-image-"));
   const run = async (reading: (i: number) => { idleMb: number; image: string }) => {
@@ -669,8 +674,9 @@ test("scale drift: the job log names each reading's runner image, and a red idle
   const mixed = await run(i => i % 2 ? { idleMb: level + 2, image: newcomer } : { idleMb: level + (i % 3) - 1, image: known });
   assert.equal(mixed.status, 0, mixed.stderr);
   assert.match(mixed.stdout, new RegExp(`idle ${level + 2} MB \\[${newcomer}\\]`), "each reading names its image");
-  for (const image of [newcomer, known]) assert.match(mixed.stdout, new RegExp(`runner image ${image.replace(/\./g, "\\.")}: \\d+ of the last ${b.DRIFT_WINDOW}; fewer than MIN_READINGS`), `${image} is judged only in the pooled window, and the log says so`);
+  for (const image of [newcomer, known].filter(i => !b.CI_IDLE_IMAGES[i])) assert.match(mixed.stdout, new RegExp(`runner image ${image.replace(/\./g, "\\.")}: \\d+ of the last ${b.DRIFT_WINDOW}; fewer than MIN_READINGS`), `${image} is judged only in the pooled window, and the log says so`);
   assert.match(mixed.stdout, /idle medians pooled \(every runner image\)/);
+  if (b.CI_IDLE_IMAGES[known]) assert.match(mixed.stdout, new RegExp(`idle medians on runner image ${known.replace(/\./g, "\\.")}: median ${level} MB`), "a known image gets its own verdict line");
   // A step on every image: red, and the error says the pooled level moved.
   const step = await run(i => ({ idleMb: level + (i < 20 ? 0 : 6) + (i % 3) - 1, image: i % 2 ? newcomer : known }));
   assert.equal(step.status, 1, "the job fails");
