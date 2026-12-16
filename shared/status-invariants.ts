@@ -1065,7 +1065,7 @@ export const INVARIANTS: Invariant[] = [
   },
   {
     id: "a-row-that-names-a-pr-opens-it-in-one-click",
-    why: "2026-11-13: the Needs you row \"#1630 is approved\" / [Merge #1630] had no way to open #1630; its one button opened Follow-up's merge flow and the PR's link sat at the bottom of the PR sheet. Every item about one PR carries the link its row draws",
+    why: "2026-11-13: the Needs you row \"#43 is approved\" / [Merge #43] had no way to open #43; its one button opened Follow-up's merge flow and the PR's link sat at the bottom of the PR sheet. Every item about one PR carries the link its row draws",
     check(w, now) {
       for (const i of liveNeedItems(w, now)) {
         const key = i.kind === "merge" || i.kind === "reviewers" ? i.prKey
