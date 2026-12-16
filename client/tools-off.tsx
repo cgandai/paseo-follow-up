@@ -24,9 +24,13 @@ export const toolsOffQueryKey = ["follow-up", "tools-off"];
 
 function useToolsOff() {
   const read = useRpc(agentSettingsRpc);
-  return useQuery({ queryKey: toolsOffQueryKey, queryFn: async () => (await read({ catalog: false })).toolsOff ?? [], staleTime: 60_000 });
+  return useQuery({ queryKey: toolsOffQueryKey, queryFn: async () => (await read({ catalog: false })).toolsOff ?? [], staleTime: 60_000, refetchInterval: 60_000 });
 }
-/** Got it: `notices_seen[key]` merged into Display, shown closed at once and back with a toast if the save fails. */
+/**
+ * Got it: `notices_seen[key]` merged into Display, shown closed at once and back with a toast if the save fails. Paseo's
+ * save resolves false (a revision conflict, a failed write) rather than throwing: that is a failure too, and it reloads
+ * Display so the next Read saves on the current revision.
+ */
 function useGotIt() {
   const display = useSettings(displayPreferences);
   const toast = useToast();
@@ -35,8 +39,9 @@ function useGotIt() {
   const gotIt = (key: string) => {
     if (display.status !== "ready") return;
     setClosed(key);
+    const failed = (why: string) => { setClosed(null); toast.error(`Couldn't save that: ${why}`); void display.reload(); };
     void Promise.resolve(display.save({ ...display.values, notices_seen: { ...display.values.notices_seen, [key]: new Date().toISOString().slice(0, 10) } }, display.revision))
-      .catch(error => { setClosed(null); toast.error(`Couldn't save that: ${errorText(error)}`); });
+      .then(ok => { if (!ok) failed(display.saveError ?? "Display changed elsewhere; try again"); }, error => failed(errorText(error)));
   };
   return { ready: display.status === "ready", seen: closed ? { ...seen, [closed]: "now" } : seen, gotIt };
 }

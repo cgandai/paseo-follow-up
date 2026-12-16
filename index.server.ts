@@ -3581,12 +3581,14 @@ export default function contribute(server: PluginServerContext) {
     // The tools Follow-up attached to this session (its own and Wait's), for what Paseo 0.21's tool policy blocks.
     const before = new Set((input.request.tools ?? []).map(t => t.name));
     const ours = (opened.tools ?? []).map(t => t.name).filter(name => !before.has(name));
+    // Or its stdio bridge, when Paseo's tools are off in the config (withSessionMcp), which needs MCP servers.
+    const stdio = !!opened.mcpServers?.["follow-up"] && !input.request.mcpServers?.["follow-up"];
     if (!background && opened.purpose === "interactive") {
       const config = await paseoConfig();
-      seenCapabilities.record(opened.provider, input.request, ours, config);
+      seenCapabilities.record(opened.provider, input.request, ours, config, stdio);
       // None of Follow-up's tools: a card in this agent's chat, the first time (tools-off-shows-where-you-look).
       const caps = openCapabilities(input.request);
-      if (caps && blockedTools(caps, ours) === "all") {
+      if (caps && blockedTools(caps, ours, stdio) === "all") {
         const why = toolsOffWhy(opened.provider, caps, config);
         void toolsOffCards.offer(opened.agentId, { provider: opened.provider, label: providerLabel(opened.provider), why, key: toolsOffKey(opened.provider, why) });
       }

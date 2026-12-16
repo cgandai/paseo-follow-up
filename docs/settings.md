@@ -226,9 +226,11 @@ The developer also sees it where they look (`shared/tools-off.ts`, `client/tools
 opens without Follow-up's tools, Home shows a notice in the one-time notices' slot and that agent's chat gets a card
 (`server/tools-off-cards.ts`: once per agent, after it loads; `tools-off-cards.json`; never with Cards in chats off),
 both naming the provider, the reason and its fix in the words above, with Settings (Settings → Agents) and Read. Read on
-either closes both: Display `notices_seen["tools-off:<provider>:<reasons>"]`, which an agent writes with `set_display`;
+either closes both: Display `notices_seen["tools-off:<provider>:<reasons>"]` (a provider id too long for 60 characters is
+cut and ends in a digest of the whole id), which an agent writes with `set_display`;
 `agent_settings` returns each provider whose last session got none as `toolsOff`, with that key. A new reason is a new
-key, so it shows again; a session that gets the tools takes its provider off the list.
+key, so it shows again; a session that gets the tools takes its provider off the list. A session Follow-up gave only its
+stdio bridge (Paseo's tools off in the config) counts as none when it takes no MCP servers.
 
 ## Search
 

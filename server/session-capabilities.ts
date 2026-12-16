@@ -30,17 +30,21 @@ export class SessionCapabilities {
   /**
    * One session opened: what Paseo said, against the tools Follow-up attached to it (`ours`). A session Follow-up gave
    * no tools says nothing about blocked tools, so the provider's earlier answer for those stays. `config`: Paseo's
-   * config as the session opened (null when unread), for why it got no tools (tools-blocked-says-why).
+   * config as the session opened (null when unread), for why it got no tools (tools-blocked-says-why). `stdio`: it
+   * attached its stdio bridge instead of tools (blockedTools). A session Follow-up offered tools to is the provider's
+   * newest: it keeps that session and time even when nothing else changed.
    */
-  record(provider: string, request: { capabilities?: unknown }, ours: readonly string[], config: unknown = null): void {
+  record(provider: string, request: { capabilities?: unknown }, ours: readonly string[], config: unknown = null, stdio = false): void {
     const caps = openCapabilities(request);
     if (!caps) return;
     const before = this.seen[provider];
-    const blocked = ours.length ? blockedTools(caps, ours) : before?.blockedTools ?? [];
-    const toolsWhy = blocked !== "all" ? undefined : ours.length ? toolsOffWhy(provider, caps, config) : before?.toolsWhy;
-    const agentId = !toolsWhy ? undefined : ours.length ? str((request as { agentId?: unknown }).agentId) : before?.agentId;
+    const observed = ours.length > 0 || stdio;
+    const blocked = observed ? blockedTools(caps, ours, stdio) : before?.blockedTools ?? [];
+    const toolsWhy = blocked !== "all" ? undefined : observed ? toolsOffWhy(provider, caps, config) : before?.toolsWhy;
+    const agentId = !toolsWhy ? undefined : observed ? str((request as { agentId?: unknown }).agentId) : before?.agentId;
     const next: SeenCapabilities = { appendSystemPrompt: caps.appendSystemPrompt, blockedTools: blocked, ...(toolsWhy ? { toolsWhy } : {}), ...(agentId ? { agentId } : {}), at: this.now() };
-    if (before && before.appendSystemPrompt === next.appendSystemPrompt && JSON.stringify(before.blockedTools) === JSON.stringify(next.blockedTools) && JSON.stringify(before.toolsWhy) === JSON.stringify(next.toolsWhy)) return;
+    const same = before && before.appendSystemPrompt === next.appendSystemPrompt && JSON.stringify(before.blockedTools) === JSON.stringify(next.blockedTools) && JSON.stringify(before.toolsWhy) === JSON.stringify(next.toolsWhy);
+    if (same && (!observed || before.agentId === next.agentId)) return;
     this.seen = { ...this.seen, [provider]: next };
     // One write at a time, each the latest value: overlapping writes to one file could land out of order.
     const file = this.file;
