@@ -28,7 +28,9 @@ export default {
     steps: [rpc("follow.enroll", { goal: "ACME-412 Ledger export" }),
       rpc("follow.ask-question", { title: QUESTION, question: QUESTION, background: BACKGROUND, links: [],
         options: [{ letter: "A", label: "Semicolon", consequence: "Safe for comma decimals" }, { letter: "B", label: "Comma", consequence: "The CSV default" }], recommend: "A" }),
-      rpc("follow.needs-you", { kind: "decision", questions: ["Q1"], ask: "Pick the export delimiter" })] }],
+      rpc("follow.needs-you", { kind: "decision", questions: ["Q1"], ask: "Pick the export delimiter" }),
+      // The seed waits for the turn's last assistant message.
+      { item: { type: "assistant_message", text: "Waiting on the delimiter before the export runs." } }] }],
   run: ({ shoot }) => shots({ shoot }),
 };
 
