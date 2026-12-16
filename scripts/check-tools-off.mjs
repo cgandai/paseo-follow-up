@@ -114,7 +114,9 @@ try {
     // Follow-up's panel beside the chat: its header button (the default opens the side panel).
     await shoot(`chat-panel-${scheme}`, DESKTOP, scheme, async page => {
       const c = await openChat(page);
-      await page.getByRole("button", { name: "Follow-up", exact: true }).filter({ visible: true }).first().click();
+      // The chat header's button (the last "Follow-up" on the page; the first is the sidebar's entry, which opens Home).
+      await page.getByRole("button", { name: "Follow-up", exact: true }).filter({ visible: true }).last().click();
+      if (await page.getByRole("toolbar", { name: "Status", exact: true }).filter({ visible: true }).count()) throw new Error("the header button opened Home, not the panel");
       await page.waitForTimeout(1500);
       return c;
     });
