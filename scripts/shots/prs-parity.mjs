@@ -52,8 +52,12 @@ async function prsParityShots({ shoot, call }) {
       if (await others.count()) { await others.first().click(); await page.waitForTimeout(800); }
       else {
         // A phone's dock leaves Pick others… to the ⋯ menu, where it is Pick reviewers….
-        await visible(page.getByRole("button", { name: "More for #2224" })).click(); await page.waitForTimeout(600);
-        await visible(page.getByText("Pick reviewers…", { exact: true })).click(); await page.waitForTimeout(900);
+        await visible(page.getByRole("button", { name: "More for #2224" })).click(); await page.waitForTimeout(1500);
+        // The sheet slides in: press the item once it has settled, then wait for the sheet to go.
+        const item = visible(page.getByRole("menuitem", { name: /Pick reviewers…/ }));
+        await item.click();
+        await page.locator('[role="menu"]').filter({ visible: true }).first().waitFor({ state: "detached", timeout: 5_000 }).catch(() => item.evaluate(el => el.click()).catch(() => undefined));
+        await page.waitForTimeout(1200);
       }
       const picker = page.getByLabel("Pick reviewers for this PR", { exact: true }).filter({ visible: true });
       if (await picker.count()) await picker.first().scrollIntoViewIfNeeded();
