@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { checkArgs, tools, type ToolTuple } from "../server/mcp.mjs";
 import { validateNeedsYou } from "../shared/brief";
 import { needsYouInstruction } from "../shared/agent-text.mjs";
+import { turnEndCheck, type TurnEndInput } from "../server/turn-end";
 
 // needs-you-done-ask-is-cut (docs/needs-you.md): a kind=done ask longer than 120 characters is cut on the server, never
 // refused. Measured 2026-12-16 (Q235 remeasure): in 2 of 3 Sonnet runs the first needs_you call was a done ask of
@@ -35,5 +36,20 @@ test("any other kind over 120 characters gets one short refusal", () => {
 });
 
 test("the session text bounds what the done ask says", () => {
-  assert.match(needsYouInstruction, /<what you finished, in a few words>/);
+  assert.match(needsYouInstruction, /<what you finished, briefly>/);
+});
+
+// Both needs_you rules together: only a changing turn is asked for the report (needs-you-only-after-a-changing-turn),
+// and that report, when it is a long done ask, is cut rather than refused, so the one call settles the turn.
+test("a changing turn's long done report is cut, not refused, and settles the turn; a words-only turn asks for none", () => {
+  const edit = { type: "tool_call", callId: "e1", name: "edit" };
+  const prompt = { type: "user_message", text: "Add coupon stacking to checkout." };
+  const turn = (items: unknown[], needsYouAt: number | null): TurnEndInput => ({ provider: "pi", entry: { role: "main", workspaceId: "w1" }, items, startedAt: 1000, syncedAt: 4000, needsYouAt, nudge: true, receipt: {}, now: 5000 });
+  assert.equal(turnEndCheck(turn([prompt], null)).text, null, "words only: no report asked");
+  assert.match(turnEndCheck(turn([prompt, edit], null)).text ?? "", /follow_needs_you/, "a changing turn is asked for its report");
+  // The agent answers with a done ask over 120 characters: the schema takes it and the server cuts it, no retry.
+  assert.doesNotThrow(() => checkArgs(needsYou, { ask: longDone, kind: "done" }));
+  const call = validateNeedsYou({ ask: longDone, kind: "done" }, resolvePr);
+  assert.ok(call.ask.length <= 120 && call.ask.endsWith("…"), call.ask);
+  assert.doesNotMatch(turnEndCheck(turn([prompt, edit], 4500)).text ?? "", /follow_needs_you/, "that one call settles the report");
 });

@@ -11,8 +11,7 @@ import { Platform, View } from "react-native";
 import { Pressable, Text } from "./text";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { CONTEXT_ASKS, askHeadline, contextFor, keyLabel, questionCardKey, type ContextRequest } from "../shared/catch-up";
-import type { RpcInput } from "@getpaseo/plugin";
-import type { contextAskRpc, questionActionRpc } from "../shared/contracts";
+import { contextSource, subscribeContextSource, type ContextSource } from "./context-source";
 import type { ListQuestion, ListWorkspace } from "../shared/list";
 import { errorText } from "../shared/errors";
 import { Button, IconButton, text, type Theme } from "./kit";
@@ -31,30 +30,20 @@ const isMac = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test((
 
 /**
  * The client's one store of More context asks: Home's extras (client/home-view.ts), which the home feed keeps current,
- * so nothing polls. index.client.tsx hands it over once; every surface reads the same asks and asks through it.
+ * so nothing polls; the fleet's while one is drawn (client/context-source.ts). Every surface reads the same asks and
+ * asks through it.
  */
-export type ContextSource = {
-  context(): ContextRequest[];
-  subscribe(listener: () => void): () => void;
-  askContext(input: RpcInput<typeof contextAskRpc>): Promise<{ request: ContextRequest }>;
-  /** Your questions' acts (follow.question-action): the store takes the result at once. */
-  questionAction?(input: RpcInput<typeof questionActionRpc>): Promise<{ request: ContextRequest; reply?: ContextRequest; taskId?: string }>;
-  /** Reads the asks once. A 0.15 host has no feed, and the store starts empty, so a fresh panel would miss an ask. */
-  refreshContext?(): Promise<void>;
-};
+
 /** Sources already read: the first question card on screen reads the asks once per client, never per card or on a timer. */
 const read = new WeakSet<ContextSource>();
-let source: ContextSource | null = null;
-const sourceListeners = new Set<() => void>();
-export function setContextSource(next: ContextSource | null): void { source = next; for (const l of sourceListeners) l(); }
 const noAsks: ContextRequest[] = [];
 const idle = () => () => undefined;
 
 /** The one store (or null before the client set it), and every question in it, kept current by the home feed. */
 export function useContextStore(): { source: ContextSource | null; requests: ContextRequest[] } {
-  const current = useSyncExternalStore(l => { sourceListeners.add(l); return () => { sourceListeners.delete(l); }; }, () => source, () => source);
+  const current = useSyncExternalStore(subscribeContextSource, contextSource, contextSource);
   const requests = useSyncExternalStore(current?.subscribe ?? idle, current?.context ?? (() => noAsks), current?.context ?? (() => noAsks));
-  useEffect(() => { if (current && !read.has(current)) { read.add(current); void current.refreshContext?.().catch(() => undefined); } }, [current]);
+  useEffect(() => { if (current && !read.has(current)) { read.add(current); void (current.firstRead ? current.firstRead() : current.refreshContext?.())?.catch(() => undefined); } }, [current]);
   return { source: current, requests };
 }
 
