@@ -5,6 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { act, create, createElement, theme, type TestNode } from "./support/render";
 import { pressShape } from "../shared/alerts";
+import { until } from "./support/until";
 
 const { AlertAction } = await import("../client/alert-press");
 const { rpcCalls, rpc, opened } = await import("./support/native/plugin-client.mjs" as string) as { rpcCalls: { name: string; input: unknown }[]; rpc: { reply: (name: string, input: unknown) => unknown }; opened: string[] };
@@ -36,7 +37,7 @@ test("typing switches the button to Finish without the link icon; Enter submits 
   assert.equal(field().props.placeholder !== undefined, true);
   await act(() => { field().props.onChangeText(SENTINEL); });
   assert.deepEqual([button().props.label, button().props.link], ["Finish", false], "with text: Finish, no link icon");
-  await act(async () => { field().props.onSubmitEditing(); await new Promise(res => setTimeout(res, 20)); });
+  await act(async () => { field().props.onSubmitEditing(); await until(() => after.length === 1, "the press's answer"); });
   assert.deepEqual(rpcCalls.map(c => c.input), [{ id: "acme-sync/mail", value: SENTINEL }], "Enter submits the field's value");
   assert.deepEqual(opened, [], "a submit opens no link");
   assert.equal(field().props.value, "", "cleared after a press that worked");
