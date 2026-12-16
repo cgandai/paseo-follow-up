@@ -284,7 +284,7 @@ export default function contribute(host: PluginClientContext) {
         // A workspace another host tracks opens there (Paseo's navigation to its host); this host's opens its view.
         openWorkspace: (id, hostId) => { if (hostId && props.host?.id && hostId !== props.host.id && props.navigation) props.navigation.openWorkspace({ workspaceId: id, serverId: hostId }); else openPanel(id); },
         copies, lead,
-        waitingFor: id => { const w = waitingFor(home, id); return w ? { word: w.word, line: w.line, open: () => openItem(w.key) } : null; },
+        waitingFor: (id, prKey) => { const w = waitingFor(home, id, prKey); return w ? { word: w.word, line: w.line, open: () => openItem(w.key) } : null; },
         waitingForPr: key => waitingForPr(home, key) }} />;
   };
   const Prs = (props: PluginScreenProps) => <KeyboardRoom compact={props.layout.compact} theme={props.theme}><PrsScreen {...props} />{reportHost(props)}</KeyboardRoom>;

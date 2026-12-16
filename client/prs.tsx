@@ -90,7 +90,7 @@ export type PrsDeps = {
   copies?: readonly PrsCopy[];
   lead?: string | null;
   /** The owning workspace's waiting Needs-you item (Home's word and line), opening it on Home: the pane's line beside Open workspace. */
-  waitingFor?: (workspaceId: string) => Waiting | null;
+  waitingFor?: (workspaceId: string, prKey?: string) => Waiting | null;
   /** Whether a workspace tracking this PR waits on the developer (Home's Needs you), before the PR is read (invariant 874). */
   waitingForPr?: (key: string) => boolean;
 };
@@ -551,7 +551,7 @@ type RowCtx = {
   selecting: boolean; toggle: (key: string) => void; openRow: (key: string) => void; act: (action: BatchKind, keys: string[]) => void;
   /** Invariant 489: a row's own button runs through this, refused when its row just moved or another row took the press. */
   guard: (key: string, run: () => void) => void;
-  savePref: (id: string, patch: SectionPref) => void; openLink: (url: string) => void; openWorkspace?: (workspaceId: string) => void; waitingFor?: (workspaceId: string) => Waiting | null; waitingForPr?: (key: string) => boolean;
+  savePref: (id: string, patch: SectionPref) => void; openLink: (url: string) => void; openWorkspace?: (workspaceId: string) => void; waitingFor?: (workspaceId: string, prKey?: string) => Waiting | null; waitingForPr?: (key: string) => boolean;
   /** The keyboard's row (desktop web). */ cursor?: string | null;
   /** ⇧click: select every row from where the range started to this one. */ extendTo?: (key: string) => void;
   /** Dispatch is on: Send to an agent opens its form. */ dispatchOn: boolean;
@@ -996,13 +996,14 @@ function usePrRowMenu(ctx: RowCtx, row: Row) {
 }
 /** The menu width the ⋯ slot holds on a desktop row, shown or not, so nothing moves when it appears. */
 const DOTS_W = 28;
-function MoreButton({ ctx, row, shown }: { ctx: RowCtx; row: Row; shown: boolean }) {
+function MoreButton({ ctx, row, shown, always = false }: { ctx: RowCtx; row: Row; shown: boolean;
+  /** The pane's head: always drawn, on a phone too, where no row is beside it (pr-page-offers-what-the-panels-offer). */ always?: boolean }) {
   const ref = useRef<View>(null);
-  const on = shown || ctx.menuKey === row.key;
-  if (ctx.compact) return null;
+  const on = always || shown || ctx.menuKey === row.key;
+  if (ctx.compact && !always) return null;
   const at = (): MenuAnchor => { const b = (ref.current as unknown as DomNode | null)?.getBoundingClientRect?.() as { right?: number; left: number; bottom: number } | undefined; return b ? { x: (b.right ?? b.left) - 220, y: b.bottom + 4 } : null; };
   return <View ref={ref} collapsable={false} style={{ width: DOTS_W, alignItems: "center", opacity: on ? 1 : 0 }} pointerEvents={on ? "auto" : "none"}>
-    <IconButton theme={ctx.theme} icon="Ellipsis" label={`More for ${refOf(row.pr.repo, row.pr.number)}`} tooltip onPress={() => ctx.guard(row.key, () => ctx.openMenu(row.key, at(), ref.current as unknown as DomNode | null))} />
+    <IconButton theme={ctx.theme} compact={ctx.compact} icon="Ellipsis" label={`More for ${refOf(row.pr.repo, row.pr.number)}`} tooltip onPress={() => ctx.guard(row.key, () => ctx.openMenu(row.key, at(), ref.current as unknown as DomNode | null))} />
   </View>;
 }
 
@@ -1323,6 +1324,8 @@ function PrPane({ ctx, row, width, phone = false, onSwitch, onClose, read, forge
       {isOpenDraft(p) && <DraftMark muted={c.foregroundMuted} fontSize={t.meta.fontSize} />}
       <View style={{ flex: 1 }} />
       <IconButton theme={theme} compact={compact} icon="ExternalLink" label={`Open on ${forge?.site ?? changeNoun([p.repo]).site}`} tooltip onPress={() => ctx.openLink(forge?.url ?? p.url)} />
+      {/* The row's ⋯ menu (invariant 371): the same items and handlers, here where a phone has no row beside the pane. */}
+      {!read && <MoreButton ctx={ctx} row={row} shown always />}
       {onClose && <IconButton theme={theme} icon="X" label="Close the pane (Esc)" tooltip onPress={onClose} />}
     </View>
     <PrHeadline theme={theme} compact={compact} p={p} title={p.title} now={now} />
@@ -1354,7 +1357,8 @@ function PrPane({ ctx, row, width, phone = false, onSwitch, onClose, read, forge
 }
 
 
-type PaneButton = { title: string; icon?: string; primary?: boolean; run: () => void };
+type PaneButton = { title: string; icon?: string; primary?: boolean; run: () => void;
+  /** The ⋯ menu has it too (Pick reviewers…): a phone's dock leaves it out, so the dock's buttons read whole at 390. */ inMenu?: boolean };
 
 /** The pane's actions for the row's section, each the same follow.pr-batch path as the row's own button. */
 function paneButtons(ctx: RowCtx, row: Row): PaneButton[] {
@@ -1369,7 +1373,7 @@ function paneButtons(ctx: RowCtx, row: Row): PaneButton[] {
   if (row.section === "noreviewers" && row.primary?.action === "add_reviewers") {
     add("add_reviewers", { title: row.primary.label, icon: "UserPlus", primary: true, run: () => runPrimary(ctx, row, "add_reviewers") });
     // Someone else than whom the row names: the picker, one click away beside it.
-    if (row.preset) add("add_reviewers", { title: "Pick others…", run: () => ctx.setPicking(row.key) });
+    if (row.preset) add("add_reviewers", { title: "Pick others…", inMenu: true, run: () => ctx.setPicking(row.key) });
   }
   if (row.section === "drafts" && row.mine) add("ready", { title: "Ready for review", primary: true, run: () => ctx.act("ready", [row.key]) });
   // Its workspace has the fix queued (invariant 397): send it to the main agent from here, beside Open workspace.
@@ -1387,7 +1391,7 @@ function ActionsRow({ ctx, row, state, dock = false }: { ctx: RowCtx; row: Row; 
   const workspace = p.workspace && ctx.openWorkspace ? { title: "Open workspace", icon: "PanelRightOpen", run: () => ctx.openWorkspace!(p.workspace!) }
     : ctx.dispatchOn ? { title: "Send to an agent", icon: "Bot", run: () => openNew({ source: p.url, note: sendWords(row) }) } : null;
   // The owning workspace waits on the developer: its Needs-you item, one press from here (Home's word and line).
-  const waiting = p.workspace ? ctx.waitingFor?.(p.workspace) ?? null : null;
+  const waiting = p.workspace ? ctx.waitingFor?.(p.workspace, row.key) ?? null : null;
   // Failed checks, or a required one cancelled with nothing newer (invariant 855): Rerun one click beside the word that names them (invariant 476).
   const rerun = p.checks.state === "failed" || p.checks.cancelledNames?.length ? <PaneRerun theme={theme} compact={dock || compact} row={row} outcome={ctx.outcomes[row.key]} act={(a, keys) => ctx.act(a, keys)} /> : null;
   const stateWord = <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
@@ -1403,13 +1407,15 @@ function ActionsRow({ ctx, row, state, dock = false }: { ctx: RowCtx; row: Row; 
   const review = reviewOn ? <ReviewButton ctx={{ theme, compact: dock || compact, openLink: ctx.openLink }} pr={reviewTarget} dock={dock} busy={busy}
     approve={row.section === "review" && !row.mine ? () => ctx.act("approve", [row.key]) : null}
     open={ctx.reviewing?.key === row.key ? ctx.reviewing.event : null} setOpen={e => ctx.openReview(row.key, e)} /> : null;
+  // The dock (a phone) draws what the ⋯ menu doesn't have, so each button reads whole (pr-page-offers-what-the-panels-offer).
+  const docked = buttons.filter(b => !b.inMenu);
   if (dock) return <View style={{ gap: 8 }}>
     {stateWord}
     {waiting && <WaitingLine theme={theme} compact waiting={waiting} />}
-    {(buttons.length > 0 || workspace || review) && <View style={{ flexDirection: "row", gap: 8 }}>
+    {(docked.length > 0 || workspace || review) && <View style={{ flexDirection: "row", gap: 8 }}>
       {review}
-      {buttons.slice(0, 2).map(b => <View key={b.title} style={{ flex: 1 }}><Button theme={theme} compact kind={b.primary ? "primary" : "secondary"} icon={b.icon} title={b.title} grow disabled={busy} onPress={b.run} /></View>)}
-      {workspace && <View style={{ flex: buttons.length || review ? undefined : 1 }}><Button theme={theme} compact kind="secondary" icon={workspace.icon} title={buttons.length || review ? (p.workspace ? "Workspace" : "Send to agent") : workspace.title} accessibilityLabel={workspace.title} grow={!buttons.length && !review} onPress={workspace.run} /></View>}
+      {docked.slice(0, 2).map(b => <View key={b.title} style={{ flex: 1 }}><Button theme={theme} compact kind={b.primary ? "primary" : "secondary"} icon={b.icon} title={b.title} grow disabled={busy} onPress={b.run} /></View>)}
+      {workspace && <View style={{ flex: docked.length || review ? undefined : 1 }}><Button theme={theme} compact kind="secondary" icon={workspace.icon} title={docked.length || review ? (p.workspace ? "Workspace" : "Send to agent") : workspace.title} accessibilityLabel={workspace.title} grow={!docked.length && !review} onPress={workspace.run} /></View>}
     </View>}
   </View>;
   return <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8, paddingTop: 2 }}>

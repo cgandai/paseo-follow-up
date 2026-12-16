@@ -837,12 +837,14 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   none means something else on Home. On Home, P opens this page while it is on (`homeKey`, `HOME_KEYS`).
 - **Row menu** (invariant 371; `shared/pr-menu.ts`): a row's ⋯ (beside its action on desktop, drawn while the pointer
   or focus is on the row), right-click, the menu key or ⇧F10, and a long-press on a phone open one list
-  (`prRowMenu`), drawn by Home's row menu (`RowMenu`, invariant 13). Every row has Open on GitHub (or GitLab), Copy link
+  (`prRowMenu`), drawn by Home's row menu (`RowMenu`, invariant 13). The open pane's head carries the same ⋯ (`MoreButton`
+  `always`), on a phone too, where no row sits beside the pane (invariant 927). Every row has Open on GitHub (or GitLab), Copy link
   and Send to an agent, or Open workspace instead when a tracked workspace owns the PR. Each section adds its others
   from the design's table, never its own primary: Pick reviewers… on No reviewers yet, Auto-merge on No reviewers yet
   (Turn off auto-merge while it is on, Ready to merge too; a ready PR merges instead, as `pr_batch` refuses), Mark as draft on Waiting on others. An action the forge can't
   take (`FORGE_ACTIONS`) or Dispatch off leaves its item out. Auto-merge and Mark as draft run `follow.pr-batch`; Pick
-  reviewers… opens the pane with the reviewer picker (`ReviewerPicker`, Remember saves the list) and asks the picked
+  reviewers… opens the pane with the reviewer picker (`ReviewerPicker`, Remember saves the list; with no saved list it
+  starts with whom the row suggests, `pickerStart`, as the workspace PR sheet's picker starts with `askedFor`) and asks the picked
   logins through `follow.pr-batch` `reviewers` (`pr_batch` takes the same). Each item's `ROW_ACTIONS` entry names its
   tool (`runPrAction`, `client/row-actions.ts`).
 - **Custom sections and the gear** (invariant 375; `shared/pr-sections.ts`): Add section, at the end of the sections
@@ -867,7 +869,8 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   and closes it. `pr_inbox` takes the same `query`. A custom section's PRs also stay in their built-in sections; the
   gear's Edit filter… says so under the filter.
 - **Waiting on you** (`waitingFor` in `shared/home.ts`, the pane's `WaitingLine`): when the workspace that owns the PR
-  waits on the developer, the pane's actions row names its Needs-you item beside Open workspace, Home's own word and
+  waits on the developer, the pane's actions row names its Needs-you item beside Open workspace (the one about this PR
+  when the workspace has one), Home's own word and
   line ("Question · …"), and a press opens that item on Home. Phone: the line sits under the dock's state. It reads
   Home's shared model (`useHomeModel`), so it costs no read of its own; a workspace that waits on nothing shows no line.
 - **Send to an agent** (the menu and the pane's actions row, "Send to agent" in a phone's dock, where a tracked PR shows Open workspace instead): opens
