@@ -121,7 +121,7 @@ test("the keys sheet lists only keys that act: each action has a case, and no ca
   for (const a of listed) assert.ok(handled.has(a), `${a} is on the keys sheet but the screen's handler has no case for it`);
   for (const a of handled) assert.ok(listed.has(a as never) || a === "rail-down", `the handler's ${a} isn't on the keys sheet`);
   // Every early return in a case tests a control the case looked up (or the host's dictation, which `needs` filters).
-  const allowed = /^!(?:click\(|[a-z]\w*$|hostDictation\(\)$)/;
+  const allowed = /^!(?:click\(|[a-z]\w*$|hostDictation\(\)$|dictationOn\(\)$)/;
   for (const p of parts) for (const m of p.code.matchAll(/if \((.+?)\) return;/g)) {
     assert.match(m[1].trim(), allowed, `${p.actions[0]} returns on ${m[1]}: a listed key must act whenever its control is on the card`);
   }

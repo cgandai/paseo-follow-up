@@ -4,7 +4,7 @@ import { finishedTask } from "../shared/finished";
 import { useKept } from "./kept";
 import { LinkWorkspaceProvider } from "./open-link";
 import { openLinkQuietly } from "./open-link";
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { PagedRows } from "./paged-list";
 import type { SettingsCategory } from "../shared/settings-nav";
 import { recoveryActions } from "./recovery-actions";
@@ -37,7 +37,7 @@ import { ago, needsYou } from "../shared/attention";
 import { unconfirmedNote } from "../shared/status";
 import { Button, Card, CardRow, FoldRow, IconButton, errorText, text, useNow, type Theme } from "./kit";
 import { VersionMark } from "./updates";
-import { Reveal, Skeleton } from "./motion";
+import { Reveal, Skeleton, skeletonColor } from "./motion";
 import { WorkspaceHeader } from "./header";
 import { ViewR } from "./view-r";
 import { HeadMore, ViewRHeader } from "./view-r-header";
@@ -73,6 +73,8 @@ import { ToastHost, useQuestionOpener } from "./toasts";
 import { useShownCards } from "./shown-cards";
 import { useReportTabShowing, useTabShowing } from "./tab-showing";
 import { RaiseSlot } from "./float-over";
+import { STABLE_GUTTER } from "./scroll-gutter";
+import { lazySchema } from "../shared/lazy-schema";
 
 export { overviewKey, workspaceKey };
 
@@ -145,7 +147,7 @@ function ShowingInTab({ theme, title }: { theme: Theme; title: string }) {
  * frame reads as this view. With a list copy the view draws at once instead (the-view-draws-before-its-read).
  */
 function PanelSkeleton({ theme, compact }: { theme: Theme; compact: boolean }) {
-  const c = theme.colors; const pad = compact ? 16 : 12; const rowPad = compact ? 14 : 12; const bar = c.surface2;
+  const c = theme.colors; const pad = compact ? 16 : 12; const rowPad = compact ? 14 : 12; const bar = skeletonColor(c);
   const card = (title: `${number}%`, rows: [`${number}%`, `${number}%`][]) => <View style={{ marginHorizontal: pad, marginTop: 12, borderRadius: 8, borderWidth: 1, borderColor: c.border, overflow: "hidden" }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: rowPad, paddingTop: 10, paddingBottom: 8, minHeight: compact ? 44 : undefined }}>
       <Skeleton width={14} height={14} color={bar} radius={7} /><Skeleton width={title} height={10} color={bar} />
@@ -186,7 +188,7 @@ function NothingYet({ theme, layout, loadError, openOverview, openSettings }: Pa
   ];
   return <View style={{ flex: 1, backgroundColor: c.surface0 }}>
     <PanelTop theme={theme} compact={compact} openOverview={openOverview} openSettings={openSettings} />
-    <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 24, gap: 16 }}>
+    <ScrollView style={STABLE_GUTTER} contentContainerStyle={{ padding: 16, paddingTop: 24, gap: 16 }}>
       <View style={{ gap: 6 }}>
         <Text accessibilityRole="header" style={tp.title}>Nothing to follow here yet</Text>
         <Text style={[tp.body, { color: c.foregroundMuted }]}>Once an agent opens a PR or records a task in this workspace, Follow-up tracks it here.</Text>
@@ -321,7 +323,7 @@ function WorkspaceCard({ workspace: w, theme, compact, openAgent, browserReady, 
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
             {actions.primary.kind === "run-queued" ? <Button title={actions.primary.title} theme={theme} compact={compact} loading={runQueued.isPending} onPress={() => runQueued.mutate(last!.id)} />
               : actions.primary.kind === "retry" ? <Button title={actions.primary.title} icon="RefreshCw" theme={theme} compact={compact} loading={retry.isPending} onPress={() => retry.mutate(last!.id)} />
-              : <Button title={actions.primary.title} icon="History" theme={theme} compact={compact} loading={recovery.isPending} disabled={actions.primary.disabled} onPress={() => recovery.mutate()} />}
+              : <Button title={actions.primary.title} icon="History" theme={theme} compact={compact} loading={actions.primary.loading} disabled={actions.primary.disabled} onPress={() => recovery.mutate()} />}
             {actions.openAgent && openAgent && <Button title="Open recovery agent" kind="ghost" theme={theme} compact={compact} onPress={() => openAgent(last!.recipientAgentId!)} />}
           </View>
         </View>
@@ -428,13 +430,27 @@ export function useSessionFolds(workspaceId: string): Folds {
   return { isOpen: key => open.includes(key), toggle: key => { const next = open.includes(key) ? open.filter(k => k !== key) : [...open, key]; sessionFolds.set(workspaceId, next); setOpen(next); } };
 }
 
-const folds = z.object({ open: z.array(z.string()) });
+const folds = lazySchema(() => z.object({ open: z.array(z.string()) }));
+
+/**
+ * A view's size read from the page before the browser paints (web; null elsewhere, or before it's in the page).
+ * React Native Web reports onLayout only after a paint, so a layout chosen from it shows a guess first, and whatever
+ * the guess drew mounts again (content-you-cannot-see-takes-no-click, invariant 893).
+ */
+function sizeNow(node: unknown): { width: number; height: number } | null {
+  if (Platform.OS !== "web") return null;
+  const r = (node as { getBoundingClientRect?(): { width: number; height: number } } | null)?.getBoundingClientRect?.();
+  return r && (r.width > 0 || r.height > 0) ? r : null;
+}
 
 /** A card's slot in the layout: measured, and placed by shared/workspace-layout.ts. */
 function Slot({ id, onHeight, children }: { id: string; onHeight: (id: string, h: number) => void; children: ReactNode }) {
   // A card drawing past its edge (the agent card's open `/` list or ? hint) raises its slot over the ones after it.
   const [up, setUp] = useState(false);
-  return <View onLayout={e => onHeight(id, Math.round(e.nativeEvent.layout.height))} style={up ? { zIndex: 30 } : undefined}>
+  // Its height before the first paint, so the columns are placed from real heights before anything shows.
+  const ref = useRef<View | null>(null);
+  useLayoutEffect(() => { const r = sizeNow(ref.current); if (r) onHeight(id, Math.round(r.height)); }, [id, onHeight]);
+  return <View ref={ref} onLayout={e => onHeight(id, Math.round(e.nativeEvent.layout.height))} style={up ? { zIndex: 30 } : undefined}>
     <RaiseSlot.Provider value={setUp}>{children}</RaiseSlot.Provider>
   </View>;
 }
@@ -469,7 +485,8 @@ function Columns({ cards, columns, keep }: { cards: readonly PanelCard[]; column
   const where = placeCards(cards, columns, heights, kept);
   // Remember the placement only once it was placed from real heights (or the wait ran out).
   if (show) KEPT_PLACEMENT.set(keep, where);
-  return <View style={{ flexDirection: "row", alignItems: "flex-start", opacity: show ? 1 : 0 }}>
+  // Hidden until placed, and no click lands on it meanwhile (content-you-cannot-see-takes-no-click).
+  return <View pointerEvents={show ? "auto" : "none"} style={{ flexDirection: "row", alignItems: "flex-start", opacity: show ? 1 : 0 }}>
     {Array.from({ length: columns }, (_, col) => <View key={col} style={{ flex: columns === 2 ? (col === 0 ? AGENT_SHARE : 1 - AGENT_SHARE) : 1, minWidth: 0 }}>
       {cards.filter(x => where[x.key] === col).map(x => <Slot key={x.key} id={x.key} onHeight={onHeight}>{x.node}</Slot>)}
     </View>)}
@@ -540,7 +557,14 @@ function WorkspaceViewBody({ theme, layout, workspace: w, navigation, loadError,
   const detailPending = useDetailPending();
   const compact = layout.compact;
   const [width, setWidth] = useState(0);
+  // The width before the first paint (web), so a wide view draws its columns from the start: never one column first and
+  // then its columns, a new tree in which every card mounts again (invariant 893).
+  const viewRef = useRef<View | null>(null);
+  useLayoutEffect(() => { if (compact || width) return; const r = sizeNow(viewRef.current); if (r?.width) setWidth(r.width); });
   const lay = layoutFor(compact ? 0 : width);
+  // Not measured yet (where it can't be read before the paint): a wide view would draw one column now and its columns
+  // a frame later, so that first tree is held (see below).
+  const held = !compact && width === 0;
   // The tasks footer's "in Activity" link scrolls here (showActivity).
   const scrollRef = useRef<unknown>(null);
   const logRef = useRef<View>(null);
@@ -640,7 +664,7 @@ function WorkspaceViewBody({ theme, layout, workspace: w, navigation, loadError,
       more={sources ? <PanelMore w={w} sources={sources} theme={theme} compact={compact} openChat={navigation ? row => openRowChat(row, compact, chatOpeners(navigation, { openView, dockSide })) : undefined} openQuestion={setQuestion} openSettings={() => openSettings()} showMenu={setMoreMenu} />
         : <HeadMore theme={theme} compact={compact} openSettings={openSettings} showMenu={setMoreMenu} />} />;
     const mainBrief = rows.find(r => r.agentId === w.mainAgentId)?.brief;
-    return <View testID={`follow-up-view-${place}`} onLayout={event => setWidth(event.nativeEvent.layout.width)} style={{ flex: 1, backgroundColor: theme.colors.surface0 }}>
+    return <View ref={viewRef} testID={`follow-up-view-${place}`} onLayout={event => setWidth(event.nativeEvent.layout.width)} style={{ flex: 1, backgroundColor: theme.colors.surface0 }}>
       <PeekHost where={place === "panel" ? "panel" : "main"} theme={theme} compact={compact} openAgent={openAgent} names={agentName} enabled={place === "panel"}>
         {guard("view", <ViewR inbox={inbox} workspace={w} theme={theme} compact={compact} now={now} place={place} wide={wideR} width={width} column={column} header={guard("header", rHead)} top={place === "home" ? top : undefined} jump={jump} rows={rows} subagents={subagents} openAgent={openAgent}
           browserReady={browser.data?.ready ?? false}
@@ -653,12 +677,17 @@ function WorkspaceViewBody({ theme, layout, workspace: w, navigation, loadError,
       {moreMenu}
     </View>;
   }
-  return <View testID={`follow-up-view-${place}`} onLayout={event => setWidth(event.nativeEvent.layout.width)} style={{ flex: 1, backgroundColor: theme.colors.surface0 }}>
+  return <View ref={viewRef} testID={`follow-up-view-${place}`} onLayout={event => setWidth(event.nativeEvent.layout.width)} style={{ flex: 1, backgroundColor: theme.colors.surface0 }}>
     {/* Agent rows peek at their agent's turn on hover (client/turn-view.tsx), where Chat section starts folded. */}
     <PeekHost where={place === "panel" ? "panel" : "main"} theme={theme} compact={compact} openAgent={openAgent} names={agentName} enabled={place === "panel"}>
     <DockedPane compact={compact} scrollRef={scrollRef as never} header={!compact || place !== "panel" ? top : undefined} dock={dock} style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 20 }}>
       {header}
-      {multi ? <Columns cards={cards} columns={lay.columns} keep={`${w.id}:${lay.tier}`} /> : one}
+      {/* content-you-cannot-see-takes-no-click (invariant 893): on the web the width is read before the first paint, so
+          the columns are the first thing drawn. Where it can't be (a size only onLayout knows), the one-column tree drawn
+          until then is held, unseen and unclickable, rather than shown and then replaced. */}
+      <View pointerEvents={held ? "none" : "auto"} style={held ? { opacity: 0 } : undefined}>
+        {multi ? <Columns cards={cards} columns={lay.columns} keep={`${w.id}:${lay.tier}`} /> : one}
+      </View>
     </DockedPane>
     </PeekHost>
     {guard("pr-sheet", <PrSheet workspace={w} prKey={detailPending ? null : sheet?.key ?? null} intent={sheet?.intent ?? null} theme={theme} compact={compact} browserReady={browser.data?.ready ?? false} onClose={() => setSheet(null)} />)}

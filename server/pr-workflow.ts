@@ -204,7 +204,7 @@ export class PrWorkflowStore {
   agentMode(repo: string | null): AgentMode { return repo && forgeOf(repo) === "gitlab" ? "gitlab" : this.cachedWorkflow(repo); }
   /**
    * The workspace's agent text rules. `repo`: the workspace's main repository, `repos`: every repository it touches (its
-   * open PRs and its checkout). Each repository keeps its own rule (#796, invariant 492): a rule that differs across them
+   * open PRs and its checkout). Each repository keeps its own rule (#796, invariant 818): a rule that differs across them
    * is named per repository (`noReviewRepos`, `elsewhere`), never decided by one of them, so registering a PR in one
    * repository never rewrites another's. One rule across them all: the same object as before, byte for byte.
    */

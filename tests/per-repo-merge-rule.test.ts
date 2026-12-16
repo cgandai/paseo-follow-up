@@ -7,7 +7,7 @@ import { applyChange } from "../shared/workflows";
 import * as agentText from "../shared/agent-text.mjs";
 
 /**
- * #796, invariant 492 (a-workspace-keeps-each-repos-own-rule): a workspace with PRs in several repositories keeps each
+ * #796, invariant 818 (a-workspace-keeps-each-repos-own-rule): a workspace with PRs in several repositories keeps each
  * repository's own rule in the agent's text. One rule across them: the text is today's. Mixed: the text names the rule
  * per repository, and which repository the workspace's newest or first PR lives in never changes another's rule.
  */
@@ -61,5 +61,24 @@ test("a-workspace-keeps-each-repos-own-rule: the checks line follows every forge
   for (const [mode, other] of [["github", "gitlab"], ["gitlab", "graphite"]]) {
     const line = agentText.checksLineFor({ mode, reviewFix: null, elsewhere: [{ repo: "example/app-e", mode: other, reviewFix: null }] });
     assert.match(line, /GitHub or GitLab/, `${mode} with a ${other} repository names both`);
+  }
+});
+
+test("a-workspace-keeps-each-repos-own-rule: registering a PR in a repository with no workflow entry keeps Agent merges where it was set", async t => {
+  // The live case: a workspace on a repository set to Agent merges registers one PR in someone else's repository that
+  // pr-workflow.json never named (the rule's Team review applies there). The merge line followed one workspace-wide
+  // flag, so the whole workspace flipped to "the developer merges", the Agent merges repository included.
+  fresh(t);
+  const store = testStore(PrWorkflowStore, await tempDir(t, "per-repo-"), probe);
+  await store.mutate(c => applyChange(c, { repo: "example/app", workflow: "agent-merges" }));
+  assert.equal(store.agentWorkflow("example/app", ["example/app"]).noReview, true, "alone, the agent merges its own PRs");
+  const repos = ["example/app", "example/vendor-sdk"];
+  for (const primary of repos) {
+    const wf = store.agentWorkflow(primary, repos);
+    for (const text of texts(wf)) {
+      assert.match(text, /No review in example\/app: merge your own PRs there once CI is green/, `${primary} first: example/app keeps Agent merges`);
+      assert.doesNotMatch(text, /No review in [^:]*example\/vendor-sdk/, `${primary} first: the unnamed repository isn't Agent merges`);
+      assert.doesNotMatch(text, /(?:Leave merging and archiving to the developer|Merging and archiving remain the developer's actions)/, `${primary} first: never "the developer merges" for the whole workspace`);
+    }
   }
 });
