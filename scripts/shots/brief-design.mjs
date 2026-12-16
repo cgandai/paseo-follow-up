@@ -40,7 +40,7 @@ async function briefDesignShots({ shoot, call, home }) {
   await call("follow.set-feature", { id: "compass", on: true });
   const now = Date.parse(first.createdAt) + 60_000;
   const iso = ago => new Date(now - ago).toISOString();
-  const { buildDailyMessage, validAsks } = await tsImport("../shared/daily-message.ts", import.meta.url);
+  const { buildDailyMessage, validAsks } = await tsImport("../../shared/daily-message.ts", import.meta.url);
   const list = await call("follow.list", {});
   const ws = (list.workspaces ?? list).filter(w => w.id).slice(0, 3);
   const working = w => w.title === "Audit log export";
