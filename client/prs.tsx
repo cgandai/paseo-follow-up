@@ -194,6 +194,7 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   // held while the pointer is over the list (a quiet "N updates" applies it); a choice of the developer's own (focus,
   // search, repository) takes the new one at once.
   const steady = useSteadySections(drawnSections(inbox, focus, search.trim()), `${focus}|${search.trim()}|${repo}`, inbox.sections);
+  const tr = useText();
   const navSections = useMemo(() => heldCounts(inbox.sections, steady.counts), [inbox.sections, steady.counts]);
   // The refused press's hint is drawn in the list's own bottom slot, never Paseo's top toast: that one covered the
   // page title and the List/Stats tabs (invariant 489).
