@@ -1,6 +1,6 @@
 # Coordination: helping the main agent split work well (design, not built)
 
-Status: research and design, 2026-12-15. Nothing here is built yet. Code names in this doc that don't exist yet are
+Status: research and design, 2026-12-15. Step 1 shipped in #853; step 3's PR routing is built (docs/workspaces.md, PR routing); the rest is not built yet. Code names in this doc that don't exist yet are
 written without backticks.
 
 The idea: when a main agent records its tasks in Follow-up, Follow-up tells it how to run them, sized to the work. A
@@ -270,7 +270,8 @@ change.
    and band notes counted in lanes.
 3. **Load count and routing.** The turn count by source and the load line, then PR-event routing to owners: a
    coordinator-owned PR's check results and repair requests go to the coordinator that started it, with a one-line
-   roll-up for the main agent (question 1, decided A).
+   roll-up for the main agent (question 1, decided A). Load count: shipped as `the-main-agents-load-is-counted`
+   ([workspaces.md](workspaces.md#tasks-obligations)); routing: #876.
 
 Separately, and not in Follow-up: this repository's own hotspots (see question 2).
 

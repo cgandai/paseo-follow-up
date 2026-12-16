@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { lazySchema } from "./lazy-schema";
 import { english, type Tr } from "./i18n";
 import type { ListSnapshot } from "./list";
 
@@ -19,22 +20,22 @@ import type { ListSnapshot } from "./list";
  */
 export const QUEUE_KINDS = ["none", "github", "graphite"] as const;
 export type QueueKind = typeof QUEUE_KINDS[number];
-const labelSchema = z.string().trim().min(1).max(50);
+const labelSchema = lazySchema(() => z.string().trim().min(1).max(50));
 /** The developer's setting for one repository (Settings → Pull requests, `set_pr_workflow` `mergeQueue`); absent: detect. */
-export const mergeQueueSettingSchema = z.discriminatedUnion("kind", [
+export const mergeQueueSettingSchema = lazySchema(() => z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("none") }),
   z.strictObject({ kind: z.literal("github") }),
   z.strictObject({ kind: z.literal("graphite"), label: labelSchema }),
-]);
+]));
 export type MergeQueueSetting = z.infer<typeof mergeQueueSettingSchema>;
 /** What a repository merges through, as resolved: `from` says how it's known (Settings shows it). */
-export const repoQueueSchema = z.object({
+export const repoQueueSchema = lazySchema(() => z.object({
   kind: z.enum(QUEUE_KINDS),
   /** Graphite's queue label (the way in). */
   label: z.string().nullable().default(null),
   /** setting: the developer's; github: GitHub reports its queue; label: a label found on GitHub (heuristic); none: nothing found. */
   from: z.enum(["setting", "github", "label", "none"]),
-});
+}));
 export type RepoQueue = z.infer<typeof repoQueueSchema>;
 export const NO_QUEUE: RepoQueue = { kind: "none", label: null, from: "none" };
 /** Graphite's default label, and what its settings page suggests. */
@@ -81,16 +82,16 @@ export function requeue(s: { queue?: RepoQueue | null; repoMerge?: { mergeQueue?
 }
 
 /** GitHub's merge queue entry for a PR (`PullRequest.mergeQueueEntry`). */
-export const queueEntrySchema = z.object({ position: z.number().int().nonnegative(), state: z.string() });
+export const queueEntrySchema = lazySchema(() => z.object({ position: z.number().int().nonnegative(), state: z.string() }));
 /** The PR's latest queue and label events (newest last): how a removal and its reason are known. */
-export const queueEventSchema = z.object({
+export const queueEventSchema = lazySchema(() => z.object({
   kind: z.enum(["added", "removed", "labeled", "unlabeled"]),
   at: z.string(),
   reason: z.string().max(300).optional(),
   label: z.string().max(100).optional(),
   /** Who did it: a bot (Graphite's app, GitHub's queue) or a person. */
   bot: z.boolean().optional(),
-});
+}));
 export type QueueEvent = z.infer<typeof queueEventSchema>;
 /** GitHub's timeline nodes (`queueEvents` in the read) as queue events, newest last. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
