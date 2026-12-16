@@ -21,6 +21,7 @@
     "THIRD_PARTY_NOTICES.md",
     "docs/screenshots/follow-up-slide-*.png",
     "scripts/build.mjs",
+    "scripts/atomic-write.mjs",
     "scripts/inline.mjs"
   ],
   "scripts": {
@@ -28,6 +29,7 @@
     "typecheck": "tsc --noEmit",
     "test": "tsx --test --test-timeout=180000 --import ./tests/hermetic-env.mjs tests/*.test.ts",
     "verify": "npm run typecheck && npm run check:notes && npm test && node --test button-visibility.test.mjs && npm run test:scale && npm run test:native && npm run test:trust",
+    "verify:quick": "npm run typecheck && npm run check:notes && npm test && node --test button-visibility.test.mjs && npm run test:native && npm run test:trust",
     "test:trust": "node scripts/check-trust-bypass.mjs",
     "preview": "node scripts/check-install.mjs --keep",
     "test:install": "node scripts/check-install.mjs && node scripts/check-wait.mjs && node scripts/check-archived-lookup.mjs && tsx scripts/check-voice-install.mjs",

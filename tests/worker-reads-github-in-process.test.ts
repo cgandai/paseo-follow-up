@@ -1,4 +1,5 @@
 import test from "node:test";
+import { SourceDirectory } from "../server/source-tools";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { chmod, readFile, readdir, writeFile } from "node:fs/promises";
@@ -59,11 +60,11 @@ test("worker-reads-github-in-process: no read path spawns gh; tokens resolve onc
   await github.observe([pr(), merged]);
   await deployments.observe([merged]);
   await new ReviewerSuggestions().suggest("example/app");
-  assert.equal((await liveSources(async () => { throw new Error("mcpproxy not needed"); }).pr("example/app", 1))?.state, "MERGED");
+  assert.equal((await liveSources(new SourceDirectory(async () => { throw new Error("mcpproxy not needed"); })).pr("example/app", 1))?.state, "MERGED");
   // Review requests (invariant 373): the Pull requests page's one search, per logged-in account, as the worker wires it.
   const graphqlBefore = reads.filter(r => r.startsWith("POST /graphql")).length;
   const inbox = trackPersistence(dir, new PrInbox({ dir, api: githubApi(), repoApi: githubApi(), on: () => true, workspaceOf: async () => null, act: async () => ({ state: "failed", result: "" }) }));
-  await liveRankSources(new AiJobs(), { run: async () => { throw new Error("mcpproxy not needed"); }, slackUser: null, reviews: async o => (await inbox.reviewRequests(o)).map(p => ({ repo: p.repo, number: p.number, title: p.title, url: p.url, author: p.author.login })) }).github();
+  await liveRankSources(new AiJobs(), { tools: new SourceDirectory(async () => { throw new Error("mcpproxy not needed"); }), slackUser: null, reviews: async o => (await inbox.reviewRequests(o)).map(p => ({ repo: p.repo, number: p.number, title: p.title, url: p.url, author: p.author.login })) }).github();
   const searches = reads.filter(r => r.startsWith("POST /graphql")).length - graphqlBefore;
 
   const spawns = (await readFile(log, "utf8")).trim().split("\n").filter(Boolean);

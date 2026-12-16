@@ -177,5 +177,3 @@ export function SourceTile({ theme, compact, face, icon, warn, children }: { the
     {children ?? (face ? <SourceMark theme={theme} face={face} size={13} color={warn ? c.statusWarning : c.foreground} /> : <Icon name={icon ?? "Dot"} size={13} color={warn ? c.statusWarning : c.foregroundMuted} />)}
   </View>;
 }
-
-export const useSelectedSource = () => useState<string | null>(null);

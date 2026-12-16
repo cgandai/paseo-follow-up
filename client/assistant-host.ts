@@ -52,6 +52,12 @@ export function useAssistantHostLabel(): string | null {
   useSyncExternalStore(sub, () => s.version, () => s.version);
   return s.choice?.label ?? null;
 }
+/** The Assistant's host's id while two hosts or more share Follow-up, else null. */
+export function useAssistantHostId(): string | null {
+  const s = shared();
+  useSyncExternalStore(sub, () => s.version, () => s.version);
+  return s.choice?.hostId ?? null;
+}
 /** The one notice after the Assistant moved because its host left (edge 21), else null. */
 export function useAssistantNotice(): string | null {
   const s = shared();

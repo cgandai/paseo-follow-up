@@ -19,11 +19,10 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { createRequire } from "node:module";
-import { chmod, access, mkdtemp, mkdir, writeFile, readFile, readdir, rm, realpath, copyFile, cp } from "node:fs/promises";
-import { join, dirname, delimiter, resolve } from "node:path";
+import { chmod, access, mkdtemp, mkdir, writeFile, readFile, readdir, rm, copyFile, cp } from "node:fs/promises";
+import { join, delimiter, resolve } from "node:path";
 import { tmpdir, homedir } from "node:os";
-import { pathToFileURL, fileURLToPath } from "node:url";
+import { fileURLToPath } from "node:url";
 import { freePort } from "./free-port.mjs";
 import { harness, onShutdown, waitUntil } from "./harness.mjs";
 import { fakeGithub } from "./fake-github.mjs";
@@ -39,18 +38,7 @@ const claudeDir = claudeDirFor(claudeLoginOrExit("check-tool-text"));
 const model = arg("--model", "haiku");
 
 await harness();
-let cli;
-for (const directory of (process.env.PATH ?? "").split(delimiter)) { try { cli = await realpath(join(directory, "paseo")); break; } catch {} }
-if (!cli) throw new Error("The installed Paseo CLI is required");
-const requireInstalled = createRequire(cli);
-const load = async name => import(pathToFileURL(requireInstalled.resolve(name)).href);
-const { createPaseoDaemon } = await load("@getpaseo/server");
-const { BUILTIN_PROVIDER_IDS } = await load("@getpaseo/protocol/provider-manifest");
-const { DaemonClient } = await load("@getpaseo/client/internal/daemon-client");
-const serverRoot = dirname(requireInstalled.resolve("@getpaseo/server"));
-const { ClaudeAgentClient } = await import(pathToFileURL(join(serverRoot, "agent/providers/claude/agent.js")).href);
-const { query } = await load("@anthropic-ai/claude-agent-sdk");
-const { default: pino } = await load("pino");
+const { cli, createPaseoDaemon, BUILTIN_PROVIDER_IDS, DaemonClient, ClaudeAgentClient, query, pino } = await import("./installed-paseo.mjs");
 const paseoVersion = (await exec("paseo", ["--version"], { timeout: 30000 })).stdout.trim();
 
 const root = await mkdtemp(join(tmpdir(), "follow-tool-text-"));
