@@ -431,8 +431,9 @@ waiting one, and a waiting one says what moves it ("Check alert emails in stagin
   - **Lanes and hot files** (invariant `coordination-lanes-follow-files`, docs/coordination.md section 2). A task's
     files are `touches` (`update_obligation`: paths or globs, a trailing `/` covers a folder; left out keeps them, `[]`
     clears them; its rule is `touchesNote` in the reply) plus the files its open `afterPrs` change: an open PR's
-    `snapshot.files`, the first 100 paths from GitHub's full read (one connection more on a read a push already
-    brings; merged, closed and GitLab PRs carry none, and the lists leave them out). `lanesOf` joins open tasks whose
+    `snapshot.files`, the first 100 paths, asked on GitHub's full read only when none are stored or a probe saw the
+    head move (`needsFiles`; a head that moves unseen drops them, `keptFiles`, and the next read asks); merged, closed
+    and GitLab PRs carry none, and the lists leave them out. `lanesOf` joins open tasks whose
     files overlap (`overlaps`: equal, a glob that covers the other, a `**` over a narrower glob) into one **lane**; a task
     with no files is a lane of its own, so lanes never outnumber open tasks. The band counts lanes. A **hot file** is a
     path in `COORDINATION.hotFile` (3) or more pieces of work: open PRs that change it and open tasks that declare it,

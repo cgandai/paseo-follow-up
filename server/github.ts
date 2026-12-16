@@ -185,7 +185,6 @@ const RULES = "rules(first:100){pageInfo{hasNextPage} nodes{type repositoryRules
 const fields = `number title url state updatedAt viewerDidAuthor headRefOid headRefName baseRefName isDraft mergeable mergeStateStatus reviewDecision mergedAt closedAt mergeCommit{oid} isInMergeQueue autoMergeRequest{enabledAt}
 author{login}
 ${QUEUE_FIELDS}
-files(first:100){nodes{path}}
 reviewRequests(first:100){pageInfo{hasNextPage} nodes{requestedReviewer{__typename ...on User{login} ...on Team{slug}}}}
 latestReviews(first:100){pageInfo{hasNextPage} nodes{state submittedAt commit{oid} author{__typename login}}}
 baseRef{branchProtectionRule{requiredStatusCheckContexts} ${RULES} associatedPullRequests(first:100,states:[OPEN]){nodes{number headRefName state headRepository{nameWithOwner}}}}
@@ -193,6 +192,26 @@ reviewThreads(first:100){pageInfo{hasNextPage} nodes{id isResolved first:comment
 commits(last:1){nodes{commit{oid statusCheckRollup{contexts(first:100){${COUNTS} pageInfo{hasNextPage} nodes{
 ...on CheckRun{name status conclusion databaseId startedAt} ...on StatusContext{context state}
 }}}}}}`;
+
+/**
+ * An open PR's changed paths (coordination's lanes and hot files, `Snapshot.files`). Asked only of a PR that needs them
+ * (`needsFiles`): only a push changes them, and asking on every full read cost up to a point more per chunk (measured
+ * with rateLimit(dryRun:true): 15 PRs 31 → 32 points, one PR 2 → 2).
+ */
+export const FILES_FIELD = "files(first:100){nodes{path}}";
+/**
+ * Whether a full read asks for a PR's files: it may be open and either has none stored or a probe saw its head move
+ * since they were read. A head that moves unseen (no probe this pass) drops the stored files on the read (`keptFiles`),
+ * and the next read asks: the files are current or absent, never another head's.
+ */
+export function needsFiles(stored: Pr["snapshot"], probedHead: string | undefined): boolean {
+  if (stored?.state === "MERGED" || stored?.state === "CLOSED") return false;
+  return !stored?.files || (probedHead !== undefined && probedHead !== stored.head);
+}
+/** The stored files a read that didn't ask for them keeps: only for the same head of a PR that's still open. */
+export function keptFiles(stored: Pr["snapshot"], data: Node): string[] | undefined {
+  return data.state === "OPEN" && stored?.files && stored.head === data.headRefOid ? stored.files : undefined;
+}
 
 /**
  * Merged or closed with a complete snapshot: final. Never read again except on its workspace's Refresh, and never in
@@ -541,6 +560,8 @@ export class Github {
     for (const repo of repositories) modes.set(repo, this.workflow ? await this.workflow(repo).catch((): PrWorkflow => "github") : "graphite");
     const full = new Map<string, Pr[]>();
     const probes = new Map<string, Pr[]>();
+    // The heads this pass's probes saw for PRs they send to a full read (needsFiles): made only when one does, dropped with the pass.
+    let probedHeads: Map<string, string> | null = null;
     for (const repo of repositories) {
       const targets = [...new Map(prs.filter(p => p.repo === repo).map(p => [p.key, p])).values()];
       const owner = repo.split("/")[0];
@@ -574,7 +595,7 @@ export class Github {
           const [o, n] = repo.split("/");
           return `r${r}:repository(owner:${JSON.stringify(o)},name:${JSON.stringify(n)}){${chunk.filter(p => p.repo === repo).map(p => `p${p.number}:pullRequest(number:${p.number}){${PROBE}}`).join(" ")}}`;
         }).join(" ")}}`;
-        const reread = (p: Pr) => full.set(p.repo, [...(full.get(p.repo) ?? []), p]);
+        const reread = (p: Pr, head?: unknown) => { if (typeof head === "string") (probedHeads ??= new Map()).set(p.key, head); full.set(p.repo, [...(full.get(p.repo) ?? []), p]); };
         try {
           this.stats.graphql++; this.stats.probes++;
           // A read counts from when it was asked, never answered: an answer that lands after an agent's push and wait
@@ -587,7 +608,7 @@ export class Github {
             const data = payload.data?.[`r${byRepo.indexOf(p.repo)}`]?.[`p${p.number}`];
             const seen = data ? fingerprint(data) : null;
             const before = this.fingerprints.get(p.key)!;
-            if (!seen || probeVerdict(before, seen, this.now() - (this.fullAt.get(p.key) ?? 0)) === "read") { reread(p); continue; }
+            if (!seen || probeVerdict(before, seen, this.now() - (this.fullAt.get(p.key) ?? 0)) === "read") { reread(p, data?.headRefOid); continue; }
             // Nothing the full read decides on moved: the last observation is current as of now.
             this.stats.unchanged++; this.readAt.set(p.key, this.now());
             result.set(p.key, { snapshot: { ...this.last.get(p.key)!.snapshot!, observedAt: askedAt }, error: null });
@@ -606,7 +627,7 @@ export class Github {
         // A probe (or an earlier chunk) that hit the limit stops the rest of this tick's reads on that account.
         if (budgetTier(this.budgets.get(owner), this.now()) === "critical") { for (const p of group) result.set(p.key, this.standIn(p, owner)); continue; }
         const [, name] = repo.split("/");
-        const query = `query($owner:String!,$name:String!){rateLimit{cost remaining resetAt limit} repository(owner:$owner,name:$name){defaultBranchRef{name branchProtectionRule{requiredStatusCheckContexts} ${RULES}} squashMergeAllowed mergeCommitAllowed rebaseMergeAllowed autoMergeAllowed viewerDefaultMergeMethod viewerPermission mergeQueue{id} ${QUEUE_LABELS} ${group.map((p, i) => `p${i}:pullRequest(number:${p.number}){${fields}}`).join(" ")}}}`;
+        const query = `query($owner:String!,$name:String!){rateLimit{cost remaining resetAt limit} repository(owner:$owner,name:$name){defaultBranchRef{name branchProtectionRule{requiredStatusCheckContexts} ${RULES}} squashMergeAllowed mergeCommitAllowed rebaseMergeAllowed autoMergeAllowed viewerDefaultMergeMethod viewerPermission mergeQueue{id} ${QUEUE_LABELS} ${group.map((p, i) => `p${i}:pullRequest(number:${p.number}){${fields}${needsFiles(p.snapshot, probedHeads?.get(p.key)) ? ` ${FILES_FIELD}` : ""}}`).join(" ")}}}`;
         try {
           this.stats.graphql++;
           const askedAt = new Date(this.now()).toISOString(); // asked, not answered (checks-belong-to-the-current-head)
@@ -647,6 +668,7 @@ export class Github {
             const trunkChecks = open && stacked(data) ? [...(repository.defaultBranchRef.branchProtectionRule?.requiredStatusCheckContexts ?? []), ...await rulesFor(trunk, trunkRules)] : [];
             const required = [...new Set([...(data.baseRef?.branchProtectionRule?.requiredStatusCheckContexts ?? []), ...base, ...trunkChecks])];
             const snapshot = parsePr(data, trunk, askedAt, required);
+            if (!data.files) { const kept = keptFiles(p.snapshot, data); if (kept) snapshot.files = kept; }
             // Whether the base is another open PR's branch: a stack may land on a base no PR owns (invariant 419).
             if (data.baseRefName !== trunk && data.baseRef?.associatedPullRequests) snapshot.baseIsPr = !!stacked(data);
             const print = fingerprint(data);

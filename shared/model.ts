@@ -112,9 +112,9 @@ export const snapshotSchema = lazySchema(() => z.object({
   labels: z.array(z.string().max(100)).max(100).optional(),
   queueEvents: z.array(queueEventSchema).max(10).optional(),
   /**
-   * An open PR's changed files (paths, the first 100), read with the PR on GitHub's full read (one connection
-   * more; a push is what changes them, and a push brings a full read). Coordination's lanes and hot files read them
-   * (shared/coordination.ts). Absent when merged or closed, on GitLab, and on snapshots read before 2.9.
+   * An open PR's changed files (paths, the first 100), asked on GitHub's full read only when none are stored or a
+   * probe saw the head move (server/github.ts needsFiles; a push is what changes them). Coordination's lanes and hot
+   * files read them (shared/coordination.ts). Absent when merged or closed, on GitLab, and before the first such read.
    */
   files: z.array(z.string().max(500)).max(100).optional(),
   /** What the repository allows, read with the PR (no extra request): merge methods, auto-merge and a merge queue. */

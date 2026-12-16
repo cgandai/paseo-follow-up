@@ -269,7 +269,7 @@ change.
 2. **Lanes and hot files.** The touches field, the PR file overlap, hot files in `workspace_status` and the tasks fold,
    and band notes counted in lanes. Built as `coordination-lanes-follow-files` ([workspaces.md](workspaces.md#tasks-obligations)).
    Two changes from this design: Follow-up didn't read the files open PRs change (the Pull requests page reads them
-   only when a PR's pane opens), so GitHub's full read of a workspace's PR now asks for its first 100 paths; and the
+   only when a PR's pane opens), so GitHub's full read of a workspace's PR now asks for its first 100 paths when its head moved; and the
    hot-file threshold is data in `COORDINATION` beside the bands, not in agents.json, since the panel draws it too.
 3. **Load count and routing.** The turn count by source and the load line, then PR-event routing to owners: a
    coordinator-owned PR's check results and repair requests go to the coordinator that started it, with a one-line

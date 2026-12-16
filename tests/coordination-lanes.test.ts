@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { bandNote, COORDINATION, hotFilesLine, hotNote, hotWhere, lanesOf, normPath, overlaps } from "../shared/coordination";
 import { BAND_NOTES, fieldNotes, hotFileLine, touchesNote } from "../shared/agent-text.mjs";
 import { updateObligation } from "../server/obligations";
-import { parsePr } from "../server/github";
+import { FILES_FIELD, keptFiles, needsFiles, parsePr } from "../server/github";
 import { listEntry } from "../shared/list";
 import { tools } from "../server/mcp.mjs";
 import type { Obligation } from "../shared/model";
@@ -122,4 +122,19 @@ test("coordination-lanes-follow-files: an open PR's files come with GitHub's ful
   assert.equal(parsePr(node("MERGED"), "main", at, []).files, undefined, "a merged PR keeps none");
   const entry = listEntry(workspace({ prs: [open(31, ["docs/guide.md"])] }));
   assert.ok(!("archived" in entry && entry.archived) && !("files" in (entry.prs[0].snapshot ?? {})), "the list leaves them out (a-list-carries-only-what-lists-draw)");
+});
+
+test("coordination-lanes-follow-files: a full read asks for files only when the head moved or none are stored", () => {
+  const stored = snapshot({ head: "head-a", files: ["docs/guide.md"] });
+  assert.equal(needsFiles(snapshot({ head: "head-a" }), undefined), true, "none stored (a new PR, or read before 2.9): ask");
+  assert.equal(needsFiles(null, undefined), true, "never read: ask");
+  assert.equal(needsFiles(stored, undefined), false, "a read with no probe this pass: same head assumed, no ask");
+  assert.equal(needsFiles(stored, "head-a"), false, "the probe saw the same head: no ask");
+  assert.equal(needsFiles(stored, "head-b"), true, "the probe saw a push: ask");
+  assert.equal(needsFiles(snapshot({ state: "MERGED" }), "head-b"), false, "a merged PR never asks");
+  // A read that didn't ask keeps the stored files only for the same head of an open PR: current or absent, never stale.
+  assert.deepEqual(keptFiles(stored, { state: "OPEN", headRefOid: "head-a" }), ["docs/guide.md"]);
+  assert.equal(keptFiles(stored, { state: "OPEN", headRefOid: "head-b" }), undefined, "a push nobody probed drops them; the next read asks");
+  assert.equal(keptFiles(stored, { state: "MERGED", headRefOid: "head-a" }), undefined);
+  assert.equal(FILES_FIELD, "files(first:100){nodes{path}}");
 });
