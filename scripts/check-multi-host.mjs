@@ -34,6 +34,10 @@
 // --dispatch: dispatch-starts-on-the-chosen-host (invariant 505). Dispatch on Home (host A) with its Host row; pick
 //   host-b; Start a task from words, read back from B's dispatch records (and none on A); dispatch's dry run on A
 //   with host "host-b"; then the dialog at 1440, 2560 and the phone, light and dark (11r-<size>-<scheme>).
+// --prs: one-pull-requests-page-over-every-host (invariant 938). Each host has its own fake GitHub listing the same
+//   three PRs; host B's first workspace tracks example/app#402. The Pull requests page on host A's route lists each PR
+//   once, #402 with B's workspace; its pane's read goes to host B's GitHub (counted per host); then the page at 1440
+//   and the phone, light and dark (14r-<size>-<scheme>), and the pane open on #402.
 // Shots: <out>/<mode>-<step>.png at 1440x1000, light. Prints one JSON summary (also <out>/<mode>-summary.json): per
 // surface, which seeded workspace titles it lists, by host, and any error text or console errors seen.
 // It reports what the app shows; it asserts only that the harness itself came up.
@@ -52,6 +56,8 @@ import { harnessEnv, harnessConfig, daemonCrashes } from "./harness-env.mjs";
 import { freePort } from "./free-port.mjs";
 import { launchBrowser } from "./harness-browser.mjs";
 import { homeUrl } from "./ui-home.mjs";
+import { fakeGithub } from "./fake-github.mjs";
+import { isNodesRead, isPageSearch, nodesReply, rememberSearch } from "./split-search-stub.mjs";
 import { REGISTRY_KEY, registryValue, pageOrigins, followUpHosts, titlesListed } from "./multi-host.mjs";
 
 await harness();
@@ -88,6 +94,41 @@ const SEED = {
 if (arg("--empty") === "b") SEED.b = [];
 const TITLES = { a: SEED.a.map(w => w.title), b: SEED.b.map(w => w.title) };
 const byHost = titles => ({ a: titles.filter(t => TITLES.a.includes(t)), b: titles.filter(t => TITLES.b.includes(t)) });
+
+// --prs: the PRs both hosts' fake GitHub lists (invented), and each host's own GitHub requests.
+const PRS = argv.includes("--prs");
+const PR_SEED = [
+  { n: 401, title: "Retry export uploads on a timeout", author: ["dana-l", "Dana Lee"], asked: true },
+  { n: 402, title: "Default new accounts to mentions only", author: ["kai-dev", "Kai Doe"], fail: true },
+  { n: 403, title: "Attach the invoice PDF to receipts", author: ["kai-dev", "Kai Doe"], approved: true },
+];
+function prNode({ n, title, author, asked, fail, approved }) {
+  const iso = h => new Date(Date.now() - h * 3600_000).toISOString();
+  const check = (name, conclusion = "SUCCESS") => ({ __typename: "CheckRun", name, status: "COMPLETED", conclusion, databaseId: n * 10 + name.length, startedAt: iso(1) });
+  return { id: `PR_example/app#${n}`, number: n, title, url: `https://github.com/example/app/pull/${n}`, state: "OPEN", isDraft: false, updatedAt: iso(2), mergedAt: null,
+    additions: 40, deletions: 8, changedFiles: 3, baseRefName: "main", headRefName: `change-${n}`, headRefOid: `7d1e${n}a`,
+    author: { login: author[0], name: author[1] }, repository: { nameWithOwner: "example/app", viewerPermission: "WRITE", mergeQueue: null, queueLabels: { nodes: [] } },
+    reviewDecision: approved ? "APPROVED" : "REVIEW_REQUIRED", mergeStateStatus: approved ? "CLEAN" : "BLOCKED", mergeable: "MERGEABLE", isInMergeQueue: false, autoMergeRequest: null,
+    mergeQueueEntry: null, queueEvents: { nodes: [] },
+    commits: { nodes: [{ commit: { committedDate: iso(3), statusCheckRollup: { contexts: { nodes: [check("test", fail ? "FAILURE" : "SUCCESS"), check("lint")] } } } }] },
+    reviewRequests: { nodes: asked ? [{ requestedReviewer: { __typename: "User", login: "kai-dev", name: "Kai Doe" } }] : approved ? [] : [{ requestedReviewer: { __typename: "User", login: "rin-q", name: "Rin Quill" } }] },
+    latestReviews: { nodes: approved ? [{ state: "APPROVED", submittedAt: iso(1), commit: { oid: `7d1e${n}a` }, author: { __typename: "User", login: "rin-q", name: "Rin Quill" } }] : [] },
+    reviewThreads: { totalCount: 0, nodes: [] }, labels: { nodes: [] } };
+}
+const prsHandle = known => ({ path, body }) => {
+  if (path !== "graphql" || typeof body?.query !== "string") return undefined;
+  const now = Date.now(); const rate = { cost: 1, remaining: 4800, limit: 5000, resetAt: new Date(now + 3_600_000).toISOString() };
+  if (isPageSearch(body.query)) return { status: 200, body: rememberSearch({ data: { viewer: { login: "kai-dev" }, rateLimit: rate, open: { nodes: PR_SEED.map(prNode) }, merged: { nodes: [] }, requested: { nodes: [] } } }, known) };
+  if (isNodesRead(body.query)) return { status: 200, body: nodesReply(body.variables?.ids, known) };
+  const n = Number(/pullRequest\(number: (\d+)\)/.exec(body.query)?.[1]);
+  const seed = PR_SEED.find(p => p.n === n);
+  if (seed && /\bbodyHTML\b/.test(body.query)) { const node = prNode(seed); return { status: 200, body: { data: { rateLimit: rate, repository: { pullRequest: { ...node, rowCommits: node.commits,
+    body: `${seed.title}.`, bodyHTML: `<p>${seed.title}.</p>`, viewerDidAuthor: seed.author[0] === "kai-dev", reviews: { nodes: [] }, submitted: { nodes: [] },
+    reviewThreads: { totalCount: 0, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] }, files: { totalCount: 0, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } } } } }; }
+  if (seed) return { status: 200, body: { data: { rateLimit: rate, repository: { pullRequest: prNode(seed) } } } };
+  return undefined;
+};
+const githubs = {};
 
 const hosts = {};
 const summary = { mode, followUp: withFollowUp, paseo: null, hosts: {}, steps: [] };
@@ -146,6 +187,10 @@ try {
   const bin = join(root, "bin"); await fs.mkdir(bin);
   await fs.copyFile("scripts/fake-acp-agent.mjs", join(bin, "fake-acp-agent.mjs"));
   const ports = { a: await freePort(), b: await freePort() };
+  if (PRS) {
+    const gh = join(bin, "gh"); await fs.writeFile(gh, "#!/bin/sh\necho '[]'\n"); await fs.chmod(gh, 0o755);
+    for (const name of ["a", "b"]) { const d = join(root, `github-${name}`); await fs.mkdir(d, { recursive: true }); githubs[name] = await fakeGithub({ dir: d, gh, handle: prsHandle(new Map()), handleGraphql: true, logins: ["fixture-kai"], active: "fixture-example" }); }
+  }
 
   for (const name of ["a", "b"]) {
     const dir = join(root, name), home = join(dir, "home"); await fs.mkdir(home, { recursive: true });
@@ -154,7 +199,7 @@ try {
     // The page is served by A; B accepts it as a browser origin.
     await fs.writeFile(join(home, "config.json"), JSON.stringify(harnessConfig({ port, webUi: name === "a", providers: { [PROVIDER]: acme }, cors: pageOrigins(ports.a) })));
     // --assistant: the Assistant runs on the fictional ACP agent (FOLLOW_UP_OVERSEER_PROVIDER, harness only).
-    const env = harnessEnv(dir, { home, set: { PASEO_DAEMON_URL: url, PASEO_RELAY_ENABLED: "false", ...(name === "a" ? { PASEO_WEB_UI_ENABLED: "true" } : {}), ...(argv.includes("--assistant") ? { FOLLOW_UP_OVERSEER_PROVIDER: `${PROVIDER}/acme-1` } : {}), ...(argv.includes("--hosts-card") && name === "b" ? { FOLLOW_UP_UPDATES_DEMO: "1" } : {}) } });
+    const env = harnessEnv(dir, { home, ...(PRS ? { strip: githubs[name].strip } : {}), set: { ...(PRS ? { ...githubs[name].env, PATH: `${bin}:${process.env.PATH}` } : {}), PASEO_DAEMON_URL: url, PASEO_RELAY_ENABLED: "false", ...(name === "a" ? { PASEO_WEB_UI_ENABLED: "true" } : {}), ...(argv.includes("--assistant") ? { FOLLOW_UP_OVERSEER_PROVIDER: `${PROVIDER}/acme-1` } : {}), ...(argv.includes("--hosts-card") && name === "b" ? { FOLLOW_UP_UPDATES_DEMO: "1" } : {}) } });
     const cli = async (...args) => JSON.parse((await exec("paseo", ["--home", home, "--json", ...args], { env, timeout: 600_000, maxBuffer: 8 << 20 })).stdout);
     const h = hosts[name] = { name, dir, home, port, url, env, cli, logFile: join(dir, "daemon.log"), followUp: withFollowUp.includes(name) };
     // --settings: the two hosts were set up differently before they met (invariant 481): each has its own default
@@ -189,6 +234,8 @@ try {
       await call(h, "follow.enroll", { workspaceId: ws.id, agentId: agent.id, goal: w.goal });
       if (w.question) await call(h, "follow.ask-question", { agentId: agent.id, ...w.question, options: w.question.options.map((label, k) => ({ letter: "AB"[k], label })), recommend: "A" });
       await call(h, "follow.needs-you", { agentId: agent.id, ...w.need });
+      // --prs: host B's first workspace tracks example/app#402.
+      if (PRS && name === "b" && i === 0) await call(h, "follow.register-pr", { agentId: agent.id, repo: "example/app", number: 402, stack: "Push defaults" });
     }
     summary.hosts[name].serverId = h.serverId;
   }
@@ -549,7 +596,39 @@ try {
     await step("12c-usage-b-stopped", "Follow-up activity on host A with host B stopped: B named, not counted", async () => { await openUsage(); return { hostsLine: await hostsLine(), ai: await aiText() }; });
   };
 
-  if (argv.includes("--usage")) {
+  // 14. one-pull-requests-page-over-every-host (invariant 938).
+  const prsUrl = (serverId, params = {}) => `${ORIGIN}/h/${serverId}/plugin/follow-up/surface/prs?${new URLSearchParams({ ...Object.fromEntries(Object.entries(params).map(([k, v]) => [`param.${k}`, v])), "param.n": String(Date.now()) })}`;
+  const detailReads = () => Object.fromEntries(Object.entries(githubs).map(([n, g]) => [n, g.requests.filter(r => r.path === "/graphql").length]));
+  const prsList = async () => {
+    const text = (await page.locator("body").innerText({ timeout: 5000 }).catch(() => "")).replace(/\s+/g, " ");
+    const once = Object.fromEntries(PR_SEED.map(p => [p.n, (text.match(new RegExp(p.title, "g")) ?? []).length]));
+    return { titles: once, workspaceShown: text.includes(TITLES.b[0]), sendFix: /Send fix/.test(text) };
+  };
+  const prsSteps = async () => {
+    await step("14a-prs-host-a", "The Pull requests page on host A's route: each PR once, #402 with host B's workspace", async () => {
+      await page.goto(prsUrl(hosts.a.serverId)); await closeSheets(); await settle(10_000);
+      return { ...(await prsList()), githubRequests: detailReads() };
+    });
+    await step("14b-prs-pane-402", "#402's pane: its read goes to host B's GitHub", async () => {
+      const before = detailReads();
+      await page.goto(prsUrl(hosts.a.serverId, { item: "example/app#402" })); await closeSheets(); await settle(8000);
+      const after = detailReads();
+      const text = (await page.locator("body").innerText({ timeout: 5000 }).catch(() => "")).replace(/\s+/g, " ");
+      return { readsBefore: before, readsAfter: after, openWorkspace: /Open workspace/.test(text), workspaceShown: text.includes(TITLES.b[0]) };
+    });
+    await step("14c-prs-host-b", "The same page on host B's route: the same rows", async () => { await page.goto(prsUrl(hosts.b.serverId)); await closeSheets(); await settle(8000); return prsList(); });
+    for (const [size, viewport] of [["1440", { width: 1440, height: 1000 }], ["phone", { width: 390, height: 844 }]]) for (const scheme of ["light", "dark"]) {
+      await page.setViewportSize(viewport); await page.emulateMedia({ colorScheme: scheme });
+      await step(`14r-list-${size}-${scheme}`, `The merged page at ${size}, ${scheme}`, async () => { await page.goto(prsUrl(hosts.a.serverId)); await closeSheets(); await settle(7000); return prsList(); });
+      if (size === "1440") await step(`14r-pane-${size}-${scheme}`, `#402's pane at ${size}, ${scheme}`, async () => { await page.goto(prsUrl(hosts.a.serverId, { item: "example/app#402" })); await closeSheets(); await settle(7000); return prsList(); });
+    }
+    await page.setViewportSize(VIEWPORT); await page.emulateMedia({ colorScheme: "light" });
+  };
+
+  if (PRS) {
+    if (mode !== "both") throw new Error("--prs needs --follow-up both");
+    await prsSteps();
+  } else if (argv.includes("--usage")) {
     if (mode !== "both") throw new Error("--usage needs --follow-up both");
     await usageSteps();
   } else if (argv.includes("--hosts-card")) {
@@ -659,5 +738,6 @@ try {
 } finally {
   await browser?.close().catch(() => {});
   for (const h of Object.values(hosts)) await stopDaemon(h);
+  for (const g of Object.values(githubs)) await g.close().catch(() => {});
   if (!argv.includes("--keep")) await fs.rm(root, { recursive: true, force: true }); else log(`kept ${root}`);
 }
