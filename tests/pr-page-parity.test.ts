@@ -1,4 +1,4 @@
-// pr-page-offers-what-the-panels-offer (invariants/<PR>): the Pull requests page draws the same PR controls as the
+// pr-page-offers-what-the-panels-offer (invariant 927): the Pull requests page draws the same PR controls as the
 // workspace panel, from the same components and actions, never a copy. 2026-12-16, the developer: "Make sure the Pull
 // Request page displays the stuff available in the follow-up panels, like the "Add Reviewers" and stuff like that".
 // Invented data only: example/app, alice, bo.

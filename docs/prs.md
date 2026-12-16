@@ -825,7 +825,7 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
 - **Row menu** (invariant 371; `shared/pr-menu.ts`): a row's ⋯ (beside its action on desktop, drawn while the pointer
   or focus is on the row), right-click, the menu key or ⇧F10, and a long-press on a phone open one list
   (`prRowMenu`), drawn by Home's row menu (`RowMenu`, invariant 13). The open pane's head carries the same ⋯ (`MoreButton`
-  `always`), on a phone too, where no row sits beside the pane (invariant PRNUM). Every row has Open on GitHub (or GitLab), Copy link
+  `always`), on a phone too, where no row sits beside the pane (invariant 927). Every row has Open on GitHub (or GitLab), Copy link
   and Send to an agent, or Open workspace instead when a tracked workspace owns the PR. Each section adds its others
   from the design's table, never its own primary: Pick reviewers… on No reviewers yet, Auto-merge on No reviewers yet
   (Turn off auto-merge while it is on, Ready to merge too; a ready PR merges instead, as `pr_batch` refuses), Mark as draft on Waiting on others. An action the forge can't
