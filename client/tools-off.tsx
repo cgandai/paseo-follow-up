@@ -33,6 +33,7 @@ function useGotIt() {
   const [closed, setClosed] = useState<string | null>(null);
   const seen = display.status === "ready" ? display.values.notices_seen : undefined;
   const gotIt = (key: string) => {
+    if (display.status !== "ready") return;
     setClosed(key);
     void Promise.resolve(display.save({ ...display.values, notices_seen: { ...display.values.notices_seen, [key]: new Date().toISOString().slice(0, 10) } }, display.revision))
       .catch(error => { setClosed(null); toast.error(`Couldn't save that: ${errorText(error)}`); });
