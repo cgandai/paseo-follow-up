@@ -20,6 +20,8 @@ export type TurnEndFacts = {
   nudgeOn: boolean;
   /** The turn changed something worth syncing. */
   changed: boolean;
+  /** It changed the developer's report without touching the work: an ask_question, a record_answer, a task or batch update (reportCall). */
+  reportChanged?: boolean;
   /** It called sync_workspace after the change. */
   synced: boolean;
   needsYouCalled: boolean;
@@ -59,6 +61,9 @@ export type TurnEndDecision = { sync: boolean; nudge: boolean; /** Invariant 921
 export function isAgentReport(tool: unknown, input: unknown): boolean;
 export function pickOwnerLines(tasks: readonly OwnedLine[], receipt: OwnerLineReceipt, startedAt: number, now: number): { lines: string[]; receipt: OwnerLineReceipt };
 export function ownerBlock(owner: OwnerDecision, native: boolean): string;
+export const REPORT_CALL: RegExp;
+export function reportCall(text: unknown): boolean;
+export function answerPrompt(text: unknown): boolean;
 export function turnEndDecision(f: TurnEndFacts): TurnEndDecision;
 export type TurnPart = "sync" | "nudge" | "due" | "stillOpen";
 export const PART_TOOLS: Readonly<Record<TurnPart, string>>;

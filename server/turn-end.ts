@@ -1,6 +1,6 @@
 import { type DueEntry, type NudgeReceipt } from "../shared/task-due";
 import { stopReason, turnEndPrefix } from "../shared/agent-text.mjs";
-import { bookkeepingTurn, turnCalls, turnEndDecision, turnEndMessage, type TurnPrint } from "../shared/turn-checks.mjs";
+import { answerPrompt, bookkeepingTurn, reportCall, turnCalls, turnEndDecision, turnEndMessage, type TurnPrint } from "../shared/turn-checks.mjs";
 import type { RunEntry } from "./scopes";
 import { providerCaps } from "../shared/provider-support";
 import { messageSender } from "../shared/message-sender";
@@ -91,6 +91,31 @@ function changedSomething(items: readonly unknown[] | null): boolean {
   });
 }
 
+/**
+ * A Follow-up call that changed the developer's report (shared/turn-checks.mjs reportCall: an ask_question, a
+ * record_answer, a task or batch update) or a card's answer that started the turn, the Stop hook's `reportAt`
+ * (needs-you-only-after-a-changing-turn). A failed call changed nothing.
+ */
+function reportChanged(items: readonly unknown[] | null): boolean {
+  // A card's answer arriving as the turn's prompt is a recorded answer too.
+  const first = (items ?? []).find(startsTurn) as { type?: string; text?: unknown } | undefined;
+  if (first?.type === "user_message" && answerPrompt(first.text)) return true;
+  return turnCalls(items).some((i: unknown) => {
+    const item = i as { name?: unknown; status?: unknown; detail?: { input?: unknown } };
+    if (typeof item.name !== "string" || item.status === "failed" || !isFollowUpCall(item)) return false;
+    return reportCall(`${item.name} ${JSON.stringify(item.detail?.input ?? {})}`);
+  });
+}
+
+/**
+ * needs-you-only-after-a-changing-turn: whether the turn changed something its report should say, read from its items
+ * (the work, or a question, answer, task or batch). The inbox keeps a still-asking card after a turn that didn't, as
+ * the Stop hook and this event leave such a turn without the needs_you nudge.
+ */
+export function changingTurn(items: readonly unknown[] | null): boolean {
+  return changedSomething(items) || reportChanged(items);
+}
+
 /** Who started the turn, from its prompt (the first item that starts a turn in the read); null when it isn't there. */
 export function turnPrompt(items: readonly unknown[] | null): "developer" | "turn-end" | "other" | null {
   const first = (items ?? []).find(startsTurn) as { type?: string; text?: unknown } | undefined;
@@ -112,7 +137,7 @@ export function turnEndCheck(i: TurnEndInput): { text: string | null; receipt: N
   // the needs_you nudge follows only a turn the developer started; every tracked main agent is a root agent.
   const d = turnEndDecision({
     trigger: "event", role: i.entry.role, root: i.entry.role === "main", nudgeOn: i.nudge, developerTurn: prompt === "developer",
-    changed: changedSomething(i.items), synced: i.syncedAt !== null && i.syncedAt >= since,
+    changed: changedSomething(i.items), reportChanged: reportChanged(i.items), synced: i.syncedAt !== null && i.syncedAt >= since,
     // An open outside ask from this agent counts as asked on every turn (one-decision-one-card).
     needsYouCalled: i.needsYouAt !== null && i.needsYouAt >= since, askedElsewhere: askedElsewhere(i.items) || !!(i.entry.run?.open && i.entry.run.asks.length), bookkeeping: i.bookkeeping === true,
     due: i.entry.due ?? [], receipt: i.receipt, now: i.now, stillOpen: i.stillOpen ?? [], tools: i.tools ?? null,

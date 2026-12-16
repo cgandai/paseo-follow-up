@@ -1,6 +1,6 @@
 /**
  * The turn-end checks, decided once for every provider (one-turn-end-decision): the sync reminder after a turn that
- * changed something, the needs_you nudge, and the due tasks. Two triggers run this one function: Claude Code's and
+ * changed something, the needs_you nudge after one too, and the due tasks. Two triggers run this one function: Claude Code's and
  * Codex's Stop hook (server/agent-hook.mjs, in the turn, free), and Paseo's turn-end event for every other provider
  * (server/turn-end.ts, one queued message). They differ only in what each can see, passed in as facts.
  *
@@ -146,8 +146,9 @@ export function pickNudges(entries, receipt, now) {
 /**
  * What a turn end says, from facts either trigger can give. Pure.
  * - sync: a tracked agent (main or contributor) whose turn changed something it didn't sync_workspace after.
- * - nudge: a root agent that isn't a contributor (a tracked main, or a root agent outside any tracked workspace), with
- *   the inbox and its nudge on and no permission prompt showing, that didn't call needs_you this turn and didn't ask
+ * - nudge: after a turn that changed something (the work, a question, an answer, a task or batch, or a card the
+ *   developer replied to; needs-you-only-after-a-changing-turn), a root agent that isn't a contributor (a tracked main,
+ *   or a root agent outside any tracked workspace), with the inbox and its nudge on and no permission prompt showing, that didn't call needs_you this turn and didn't ask
  *   the developer through another tool. The same for every provider: the provider never decides it. The event trigger
  *   costs the agent a whole turn, so there it also needs a turn the developer started (`developerTurn`).
  * - due: the tracked agent's due tasks (pickNudges).
@@ -240,12 +241,26 @@ export function pickOwnerLines(tasks, receipt, startedAt, now) {
   return { lines, receipt: next };
 }
 
+/**
+ * needs-you-only-after-a-changing-turn: a Follow-up call that changes what the developer's report says (an
+ * ask_question, a record_answer, a task or batch update), under any spelling (native, bridge, run_action's action name),
+ * told from the call's name and input text. One copy for the Stop hook and the turn-end event.
+ */
+export const REPORT_CALL = /(?<![a-z])(?:ask_question|record_answer|update_obligation|acknowledge_batch)(?![a-z])/;
+export const reportCall = text => REPORT_CALL.test(String(text ?? ""));
+/** A prompt that carries the developer's answer from a card ("Follow-up answer Q<n> …", alone or as an envelope's part): already recorded, so the card it answered is stale. */
+export const answerPrompt = text => /(?:^|\n)Follow-up answer\b/.test(String(text ?? ""));
+
 export function turnEndDecision(f) {
   const tracked = f.role === "main" || f.role === "contributor";
   // checks-ask-only-for-tools-the-session-has (invariant 921): each part is said only to a session that can call its tool.
   const can = part => hasPartTool(f.tools, part);
   const sync = tracked && f.changed && !f.synced && !f.bookkeeping && can("sync");
-  const nudge = f.role !== "contributor" && f.role !== "recovery" && f.root && f.nudgeOn && !f.needsYouCalled && !f.askedElsewhere && !f.bookkeeping
+  // needs-you-only-after-a-changing-turn (Q235): the report follows sync's rule. A turn changed what the developer's
+  // report says when it changed the work, asked or answered a question, updated a task or batch, or left the agent's
+  // card stale (the developer replied to it this turn, invariant 280's "card"). A words-only turn keeps the last item.
+  const reportable = f.changed || f.reportChanged === true || (Array.isArray(f.stillOpen) && f.stillOpen.includes("card"));
+  const nudge = reportable && f.role !== "contributor" && f.role !== "recovery" && f.root && f.nudgeOn && !f.needsYouCalled && !f.askedElsewhere && !f.bookkeeping
     && (f.trigger === "hook" || f.developerTurn === true) && can("nudge");
   const picked = tracked && f.due?.length && can("due") ? pickNudges(f.due, f.receipt ?? {}, f.now) : { lines: [], receipt: null };
   // no-record-answer-loop (invariant 432): "card" is the card the developer wrote to; a turn that called needs_you

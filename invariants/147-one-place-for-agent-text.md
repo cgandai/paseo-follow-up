@@ -18,6 +18,15 @@
    or whose working tree moved since its start (the hook's tree print, which also catches a call that failed part way;
    an unreadable tree counts as moved, invariant 7). A turn that only answered in words isn't asked to sync: measured
    2026-12-05, the hook's reminder after one cost two extra model requests (the bookkeeping call and a second reply).
+   The `needs_you` nudge takes the same rule (`needs-you-only-after-a-changing-turn`), plus a turn that changed only
+   the developer's report (`reportChanged`): an `ask_question`, a `record_answer` or a card's answer arriving
+   (`answerPrompt`), an `update_obligation` or `acknowledge_batch` (`reportCall`, any spelling), or a card the developer
+   replied to (invariant 280's `"card"`). A turn of words only gets no nudge, the session text tells agents to call
+   `needs_you` then only for a decision or action, never a kind=done report (`needsYouInstruction`), and the inbox keeps a still-asking card after it rather than the
+   "No ask stated" fallback (`changingTurn`, `Inbox.turnEnded`). Q235, 2026-12-16, the developer: "keep the end-of-turn
+   report after every turn that changed something"; measured, each nudge after a turn that changed nothing cost one
+   extra model request (~5.7k weighted at a 40k context). Guarded by `tests/needs-you-changed-turn.test.ts`,
+   `tests/sync-changed-turn.test.ts` and `tests/brief.test.ts` (the card stands).
    Each role's injected text, per event, has a budget (`tests/tool-budget.test.ts`). 2026-11-27: the hook's nudge checked `provider === "claude"` and the event
    skipped hook providers, so a Codex root agent was never nudged to call `needs_you`; the texts lived in the hook,
    the bridge and `shared/brief.ts`, kept equal by tests and regex reads. Guarded by `tests/turn-end-decision.test.ts`
