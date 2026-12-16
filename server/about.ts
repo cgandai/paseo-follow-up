@@ -5,7 +5,7 @@ import { SUMMARIES_PER_HOUR, type UsageTrigger } from "../shared/usage-record";
 import { guardedProvider } from "../shared/agent-settings";
 import { join } from "node:path";
 import { JsonFileStore } from "./json-file-store";
-import { liveRun, mcpproxyText, sourceDirectory } from "./source-tools";
+import { mcpproxyText, sourceDirectory, type SourceDirectory } from "./source-tools";
 import { z } from "zod";
 import {
   ABOUT_RETRY_MS, ABOUT_TTL_MS, aboutRecordSchema, currentSummary, dailyBudget, extractLinks, keysFromBranch, needsOverview, summaryOutputSchema, stableJson, usageAllows, SUMMARY_MAX_CHARS,
@@ -74,9 +74,8 @@ export function parseSlackThread(text: string): SlackThread | null {
  * mcpproxy for Linear and Slack; the PR read goes through `api`, in process (worker-reads-github-in-process). A GitLab
  * merge request is one `glab api` read of the MR instead, the GitLab module loaded on demand (invariant 335).
  */
-export function liveSources(run: Run = liveRun, api: Pick<GithubApi, "rest"> = githubApi(), lab: () => Promise<GlabApi> = () => import("./gitlab").then(m => m.glabApi())): AboutSources {
+export function liveSources(tools: SourceDirectory = sourceDirectory(), api: Pick<GithubApi, "rest"> = githubApi(), lab: () => Promise<GlabApi> = () => import("./gitlab").then(m => m.glabApi())): AboutSources {
   // Whichever servers have Linear's and the chat source's tools (found by shape: nothing-built-in-about-a-workplace).
-  const tools = sourceDirectory(run);
   const opts = { reason: "what a workspace is about", timeoutMs: 45_000, fit: false };
   return {
     async linear(key) { return parseLinearIssue(await tools.call("linear", "get_issue", { id: key }, opts)); },

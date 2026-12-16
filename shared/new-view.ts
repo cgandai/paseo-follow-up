@@ -1,5 +1,5 @@
 import type { CompassPick } from "./dispatch";
-import { KIND_WORD, UNDO_WINDOW_MS, parseSource, undoable, type DispatchPlan, type DispatchRecord, type DispatchSources, type SourceKind, type SourceRoute } from "./dispatch";
+import { UNDO_WINDOW_MS, parseSource, undoable, type DispatchPlan, type DispatchRecord, type DispatchSources, type SourceKind, type SourceRoute } from "./dispatch";
 import type { LinearIssue } from "./linear-issues";
 import { NEW_WORK } from "./new-name";
 
@@ -303,10 +303,11 @@ type KeyLike = { key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolea
  * (`lines`), then they move the caret. ⌘I shows the instructions, Esc closes. A held Enter never starts twice. Picking
  * closes the sheet, so there are no keys for a result.
  */
-export function newKey(e: KeyLike, mac: boolean, o: { editing: boolean; lines?: boolean; control?: boolean }): NewKey | null {
+export function newKey(e: KeyLike, mac: boolean, o: { editing: boolean; lines?: boolean; control?: boolean; list?: boolean }): NewKey | null {
   if (e.isComposing) return null;
   const mod = mac ? e.metaKey : e.ctrlKey;
-  if (e.key === "Escape") return "close";
+  // In a picker's search field (`list`, invariant 866) Escape is the list's: it clears the query, then closes the list.
+  if (e.key === "Escape") return o.list ? null : "close";
   if (mod && e.key.toLowerCase() === "i") return "instructions";
   if (e.key === "Enter") {
     if (e.repeat) return null;
@@ -342,9 +343,6 @@ export function keyTarget(t: FocusLike): { editing: boolean; control: boolean; l
   const control = !field && !editing && (CONTROL_TAGS.has(tag) || CONTROL_ROLES.has(role));
   return { editing, control, lines: field && !!t?.value?.includes("\n") };
 }
-
-/** The KIND_WORD for a source, for screen-reader labels. */
-export const kindWord = (kind: SourceKind) => KIND_WORD[kind];
 
 /**
  * The "which project" note: a heading, then the reason without the heading's question (resolveWhere's reasons start

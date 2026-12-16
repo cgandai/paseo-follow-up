@@ -26,10 +26,3 @@ export function mcpEndpointProblem(e: McpEndpoint): string | null {
   if (!/^[A-Za-z0-9-]+$/.test(e.header)) return "The header name may hold only letters, digits and dashes.";
   return null;
 }
-
-/** What Settings and agents see of the endpoint: the setting (a path, never the key) and how its reads went. */
-export type EndpointView = {
-  endpoint: McpEndpoint | null;
-  /** Why the endpoint couldn't be used at the last discovery (null when it served, or isn't set). */
-  error: string | null;
-};

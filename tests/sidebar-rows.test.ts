@@ -104,7 +104,7 @@ test("333: the count shows once, on Catch up while its row is on, else on Follow
   assert.equal(catchUpRowOn({}), true);
   assert.equal(catchUpRowOn({ enable_catch_up_sidebar_row: false }), false);
   const live = await read("client/live.tsx");
-  assert.match(live, /const shown = count > 0 && !inSidebarView && !catchUpRowOn\(display\);/, "Follow-up's row yields the count to Catch up");
+  assert.match(live, /const shown = sidebarBadges\(\{ needs: count, [^}]*inSidebarView, catchUp: catchUpRowOn\(display\) \}\)\.home;/, "Follow-up's row yields the count to Catch up (one-sidebar-row: through sidebarBadges)");
   const card = await read("client/sidebar-rows.tsx");
   assert.match(card, /function FollowCatchUpRow[\s\S]*?useHomeCounts\(sources\)\.needs/, "Catch up counts what Follow-up's row counted");
   assert.match(card, /function CountedPreview[\s\S]*?useHomeCounts\(sources\)\.needs/, "Settings' picture shows the sidebar's own count");

@@ -19,7 +19,6 @@ import { GITHUB_REPO, forgeOf, isGithubRepo, isRepo } from "../shared/forge";
 
 export const prStatsSettingsKey = ["follow-up", "pr-stats-settings"];
 type Row = StatsSettingsView["repos"][number];
-export const PR_STATS_INFO = english("settings.stats.pRStatisticsShowWhoOpensPRsAnd");
 
 /**
  * Settings → Pull requests → PR statistics: one switch per repository Follow-up knows. Turning one on opens the opt-in
