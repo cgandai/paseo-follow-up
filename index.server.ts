@@ -1585,6 +1585,8 @@ export default function contribute(server: PluginServerContext) {
   const telegramInbound: TelegramInbound = new TelegramInbound({
     directory: join(directory, "telegram"), log: telegramLog,
     withApi: fn => telegram.withApi(api => fn(api)),
+    // Every outgoing text: the token always cut out, the redaction rules while that setting is on (off by default).
+    filter: text => telegram.outgoing(text),
     transcribe: async fileId => {
       const done = await telegram.withApi(async api => transcribeVoice(api.download((await api.getFile(fileId)).file_path ?? ""), { pool: voicePool, engine: engineTranscriber(engineLink) }));
       if (!done) throw new Error("Telegram isn't connected.");
@@ -1612,8 +1614,9 @@ export default function contribute(server: PluginServerContext) {
   void telegramInbound.start();
   telegram.start();
   handle(rpc.telegramStatusRpc, async () => telegram.status());
-  handle(rpc.telegramActRpc, async ({ action, secret_file, who }) => {
+  handle(rpc.telegramActRpc, async ({ action, secret_file, who, enable_redaction, rules }) => {
     if (action === "connect") { if (!secret_file) throw new Error("Connect needs secret_file: the file Attach Secrets wrote for the bot token."); return telegram.connect(secret_file); }
+    if (action === "redaction") return telegram.setRedaction({ enable_redaction, rules });
     return action === "pair" ? telegram.pair() : action === "unpair" ? telegram.unpair(who) : telegram.disconnect();
   });
   // telegram_send (docs/channels.md#outbound): to a paired person (by name, else whoever wrote last, else the only

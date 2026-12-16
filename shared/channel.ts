@@ -35,6 +35,24 @@ export type TransportStatus = {
 export const TRANSPORT_OFF: TransportStatus = { state: "off", failures: 0, lastError: null, lastOkAt: null, retryInMs: null };
 
 /** The Telegram channel as Settings and agents see it: never the token (docs/channels.md#settings-and-tools). */
+/** One redaction rule: a JavaScript regular expression (always global), and what replaces each match. */
+export const REDACTION_RULES_MAX = 20;
+export const redactionRuleSchema = lazySchema(() => z.strictObject({
+  pattern: z.string().min(1).max(200).refine(p => { try { new RegExp(p, "g"); return true; } catch { return false; } }, "Not a valid regular expression."),
+  ignoreCase: z.boolean().optional(),
+  replace: z.string().max(80).default("[redacted]"),
+}));
+export type RedactionRule = { pattern: string; ignoreCase?: boolean; replace: string };
+export const redactionSchema = lazySchema(() => z.object({ enable_redaction: z.boolean(), rules: z.array(redactionRuleSchema).max(REDACTION_RULES_MAX) }));
+export type Redaction = { enable_redaction: boolean; rules: RedactionRule[] };
+export const REDACTION_OFF: Redaction = { enable_redaction: false, rules: [] };
+
+/** Outgoing text after the rules (only while the setting is on). The bot token is cut out separately, always. */
+export function applyRedaction(text: string, r: Redaction): string {
+  if (!r.enable_redaction) return text;
+  return r.rules.reduce((t, rule) => t.replace(new RegExp(rule.pattern, rule.ignoreCase ? "gi" : "g"), rule.replace), text);
+}
+
 export const telegramStatusSchema = lazySchema(() => z.object({
   connected: z.boolean(),
   /** The bot's @username while connected. */
@@ -45,6 +63,10 @@ export const telegramStatusSchema = lazySchema(() => z.object({
   /** Messages from anyone not paired (and wrong codes), dropped unanswered. */
   dropped: z.number(),
   transport: z.object({ state: z.enum(["off", "polling", "backoff", "conflict", "unauthorized"]), failures: z.number(), lastError: z.string().nullable(), lastOkAt: z.number().nullable(), retryInMs: z.number().nullable() }),
+  /** The redaction setting (docs/channels.md#redaction): off by default; when on, each rule rewrites outgoing text. */
+  redaction: redactionSchema,
+  /** What the chat is: Telegram bot chats are cloud chats, not end-to-end encrypted (Settings shows it as written). */
+  privacy: z.string(),
 }));
 
 /** Where a channel's messages go: the Assistant, or one agent (a workspace's main agent, picked with `/to`). */

@@ -37,8 +37,8 @@ export type InboundOptions = {
   deliver: (target: DeliverTarget, text: string, key: string) => Promise<void>;
   /** Where `/to` can send: live workspaces' main agents, best match first. */
   targets: (query?: string) => Promise<TargetChoice[]>;
-  /** The neutral hook every outgoing text passes through (docs/channels.md#outbound): null drops it. */
-  filter?: (text: string) => string | null;
+  /** The hook every outgoing text passes through (docs/channels.md#outbound): the worker's redaction setting. Null drops it. */
+  filter?: (text: string) => string | null | Promise<string | null>;
   quietMs?: number;
   /** The first wait before a failed delivery goes again (doubling to a minute). */
   retryMs?: number;
@@ -152,7 +152,7 @@ export class TelegramInbound {
       const s = await this.read();
       const done = s.sent.find(x => x.key === key);
       if (done) return { sent: true, messageId: done.messageId, duplicate: true as const };
-      const kept = this.o.filter ? this.o.filter(text) : text;
+      const kept = this.o.filter ? await this.o.filter(text) : text;
       if (kept === null) return { sent: false, messageId: null, filtered: true as const };
       const once = (body: string, html: boolean) => this.o.withApi(api => api.sendMessage(chatId, body, { ...(html ? { parse_mode: "HTML" as const } : {}), link_preview_options: { is_disabled: true } }));
       let plain = false;
@@ -355,7 +355,7 @@ export class TelegramInbound {
 
   /** Send through the filter hook; the sent message's id, or null (dropped, not connected or failed). */
   private async send(chatId: number, text: string, options: SendOptions = {}): Promise<number | null> {
-    const kept = this.o.filter ? this.o.filter(text) : text;
+    const kept = this.o.filter ? await this.o.filter(text) : text;
     if (kept === null) return null;
     try {
       const sent = await this.o.withApi(api => api.sendMessage(chatId, kept, { parse_mode: "HTML", link_preview_options: { is_disabled: true }, ...options }));

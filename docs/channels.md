@@ -135,6 +135,22 @@ until a message arrives and reaches whichever agent the developer routed to.
 - **Audited and the same hook.** It's a `write` tool, so every send is in the agent's activity, and the text goes
   through the same `filter` hook as everything else the line sends.
 
+### Redaction
+
+The developer chose (Q315, 2026-12-16): the Assistant's words go to Telegram everywhere, work workspaces included,
+"we use whatsapp for work, so what's the difference?". So there are no per-host or per-workspace exclusions and no
+"never send" list. The `filter` hook is a setting instead, so a rule can be added without code:
+
+- **Off by default.** `telegram/settings.json` keeps `{ enable_redaction, rules }`, kept through disconnect and a bot
+  change. Each rule is a JavaScript regular expression (always global; `ignoreCase` optional, checked when it's set)
+  and its `replace` (default `[redacted]`), at most 20 rules (`applyRedaction` in `shared/channel.ts`).
+- **The token is cut out always**, whether redaction is on or not (`TelegramChannel.outgoing`). The worker reads no
+  other secret.
+- **Agent parity.** `telegram_status` shows the setting. `telegram_act` action `redaction` (planned, audited) turns
+  it on or off and replaces the rules, like its Settings control.
+- **What it is, in plain words.** The status carries `privacy`, the text Settings shows (`settings.telegram.cloud`):
+  Telegram bot chats are cloud chats, not end-to-end encrypted. The README says the same.
+
 ### Tests
 
 `tests/support/fake-telegram.ts` is a local fake of the Bot API on 127.0.0.1. It serves `getMe`, a real long-polling

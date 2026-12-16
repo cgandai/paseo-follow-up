@@ -152,3 +152,25 @@ test("telegram token: only the channel reads the kept copy; sync, transfer and r
     assert.ok(!/telegram/i.test(await readFile(f, "utf8")), `${f} never reads the Telegram folder`);
   }
 });
+
+test("telegram redaction: off by default, the token always cut out, rules apply only while on and survive a restart and disconnect", async t => {
+  const fake = await fakeTelegram(); t.after(() => fake.close());
+  const { root, secrets, secretFile, channel } = await setup(t, fake);
+  await channel.connect(secretFile);
+  const before = await channel.status();
+  assert.deepEqual(before.redaction, { enable_redaction: false, rules: [] }, "off, no rules, no exclusions by default");
+  assert.match(before.privacy, /cloud chats, not end-to-end encrypted/);
+  // Off: the words go as written, but the token never does.
+  assert.equal(await channel.outgoing(`ticket ACME-42 is done; token ${fake.token}`), "ticket ACME-42 is done; token <token>");
+  await assert.rejects(channel.setRedaction({ rules: [{ pattern: "(", replace: "x" }] }), "a broken pattern is refused, nothing kept");
+  await channel.setRedaction({ enable_redaction: true, rules: [{ pattern: "ACME-\\d+", replace: "[issue]" }, { pattern: "dana@example\\.com", ignoreCase: true }] });
+  assert.equal(await channel.outgoing("ACME-42 for DANA@example.com"), "[issue] for [redacted]");
+  // Kept server side: a new channel on the same folder reads it back, and disconnect keeps it.
+  const again = new TelegramChannel({ directory: join(root, "telegram"), secretsDirectory: secrets, base: fake.base });
+  assert.equal((await again.redaction()).rules.length, 2);
+  await channel.disconnect();
+  assert.equal((await channel.status()).redaction.enable_redaction, true);
+  await channel.setRedaction({ enable_redaction: false });
+  assert.equal(await channel.outgoing("ACME-42"), "ACME-42", "off again: rules kept, not applied");
+  assert.equal((await channel.redaction()).rules.length, 2);
+});
