@@ -31,7 +31,7 @@ const arg = (name, fallback) => { const i = process.argv.indexOf(name); return i
 const out = resolve(arg("--out", "tools-off-shots"));
 const PROVIDER = "acme-acp"; const LABEL = "Acme ACP";
 const NOTICE = `Agents on ${LABEL} get none of Follow-up's tools`;
-const CARD = `This ${LABEL} agent has none of Follow-up's tools`;
+const CARD = "No Follow-up tools in this chat";
 const root = await fs.mkdtemp(join(tmpdir(), "follow-tools-off-"));
 const home = join(root, "home"); const plugin = join(root, "plugin"); const bin = join(root, "bin");
 await Promise.all([home, plugin, bin, out].map(p => fs.mkdir(p, { recursive: true })));
@@ -107,6 +107,9 @@ try {
     await card(page).waitFor(); return card(page);
   };
   const homeNotice = async page => { await openHome(page, { origin: ORIGIN, serverId: SERVER_ID }); await notice(page).waitFor(); return notice(page); };
+  // The panel shot: Follow-up's header button opens the side panel beside the chat (the default opens the workspace tab).
+  const display = async values => { const act = input => call("follow.agent-act", { agentId: agent.id, tool: "set_display", args: { values, ...input } }); const plan = await act({}); if (plan.planId) await act({ confirm: true, planId: plan.planId }); };
+  await display({ header_button_opens: "side" });
   for (const scheme of ["light", "dark"]) {
     await shoot(`home-1440-${scheme}`, DESKTOP, scheme, homeNotice);
     await shoot(`home-phone-${scheme}`, PHONE, scheme, homeNotice);
@@ -114,9 +117,14 @@ try {
     // Follow-up's panel beside the chat: its header button (the default opens the side panel).
     await shoot(`chat-panel-${scheme}`, DESKTOP, scheme, async page => {
       const c = await openChat(page);
-      // The chat header's button (the last "Follow-up" on the page; the first is the sidebar's entry, which opens Home).
-      await page.getByRole("button", { name: "Follow-up", exact: true }).filter({ visible: true }).last().click();
+      // The header's button is the rightmost visible "Follow-up" (the sidebar entry opens Home); it opens the side panel.
+      const buttons = page.getByRole("button", { name: "Follow-up", exact: true }).filter({ visible: true });
+      let best = null, bestX = -1;
+      for (const b of await buttons.all()) { const box = await b.boundingBox(); if (box && box.x > bestX) { best = b; bestX = box.x; } }
+      if (!best) throw new Error("no Follow-up header button");
+      await best.click();
       if (await page.getByRole("toolbar", { name: "Status", exact: true }).filter({ visible: true }).count()) throw new Error("the header button opened Home, not the panel");
+      if (!(await card(page).count())) throw new Error("the header button replaced the chat; the card is gone");
       await page.waitForTimeout(1500);
       return c;
     });
