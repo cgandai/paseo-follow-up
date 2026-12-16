@@ -107,10 +107,10 @@ try {
     for (let i = 0; i < 3; i++) { await page.goto(chatUrl); if (await card(page).waitFor({ timeout: 15_000 }).then(() => true, () => false)) return card(page); }
     await card(page).waitFor(); return card(page);
   };
-  const home = async page => { await openHome(page, { origin: ORIGIN, serverId: SERVER_ID }); await notice(page).waitFor(); return notice(page); };
+  const homeNotice = async page => { await openHome(page, { origin: ORIGIN, serverId: SERVER_ID }); await notice(page).waitFor(); return notice(page); };
   for (const scheme of ["light", "dark"]) {
-    await shoot(`home-1440-${scheme}`, DESKTOP, scheme, home);
-    await shoot(`home-phone-${scheme}`, PHONE, scheme, home);
+    await shoot(`home-1440-${scheme}`, DESKTOP, scheme, homeNotice);
+    await shoot(`home-phone-${scheme}`, PHONE, scheme, homeNotice);
     await shoot(`chat-1440-${scheme}`, DESKTOP, scheme, openChat);
     // Follow-up's panel beside the chat: its header button (the default opens the side panel).
     await shoot(`chat-panel-${scheme}`, DESKTOP, scheme, async page => {
