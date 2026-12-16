@@ -43,6 +43,14 @@ Updates part of Settings → General (`UpdatesSections` in `client/updates.tsx`)
 - npm and Paseo-registry installs update themselves (`selfUpdates` in `shared/updates.ts`). A Git checkout, a local
   folder or an unknown source never checks or installs; Settings → General and setup still show the mode and channel,
   disabled, with the reason and `REINSTALL_COMMAND` (Copy command), never hidden (invariant 469).
+- Only an install from npm is ever replaced (`updates-replace-only-npm-installs`): a plain npm install, or a registry's
+  npm pin. A registry entry backed by Git counts as Git. The Updater looks at Paseo's list again right before it
+  starts the installer, and the installer (`fromNpm` in `server/update-watchdog.mjs`) reads the row again before
+  every step that changes the install: before applying or switching, on every probation look, and before a rollback
+  or a switch back. Finding a local folder, a linked checkout, a dev build or a Git checkout there (the developer can
+  swap it in at any time, even mid-probation), it ends with `failed` ("… so the installer left it alone") and
+  touches nothing. The 2.0 move does the same for the old id before disabling it and for the new id before its
+  rollback removes it (`move-failed`), and never enables the old id next to the developer's install.
 
 ## Registry installs (Paseo's plugin list)
 
