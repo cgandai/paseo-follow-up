@@ -6,7 +6,7 @@ import type { PrWorkflow } from "../shared/pr-workflow";
 import type { Pr, Snapshot } from "../shared/model";
 import type { Deployments } from "./deployments";
 import { notSetUpEvidence } from "../shared/task-trigger";
-import { budgetTier, cadence, dueForRead, probeVerdict, SAFETY_READ_MS, type Budget, type Fingerprint } from "../shared/poll";
+import { budgetTier, cadence, dueForRead, lowestCounter, noteCounter, probeVerdict, SAFETY_READ_MS, type Budget, type Fingerprint } from "../shared/poll";
 import { cliApi, githubApi, type GithubApi } from "./github-api";
 import { ReadBackoff } from "./read-backoff";
 import { githubUsage, withGithub } from "./github-usage";
@@ -248,6 +248,14 @@ export class Github {
   private ruleBackoff = new ReadBackoff(() => this.now());
   private readAt = new Map<string, number>();
   private budgets = new Map<string, Budget>();
+  /** Each owner's GraphQL counters by reset (invariant 926); `budgets` holds their lowest for the GitLab reader's map. */
+  private counters = new Map<string, Budget[]>();
+  /** The owner's bucket: its lowest counter still running (invariant 926, `a-bucket-is-its-lowest-counter`). */
+  private budgetOf(owner: string): Budget | undefined { return lowestCounter(this.counters.get(owner), this.now()) ?? this.budgets.get(owner); }
+  private keepCounter(owner: string, next: Budget): void {
+    this.counters.set(owner, noteCounter(this.counters.get(owner), next, this.now()));
+    this.budgets.set(owner, this.budgetOf(owner)!);
+  }
   private last = new Map<string, Observation>();
   private prints = new Map<string, string>();
   private changedAt = new Map<string, number>();
@@ -456,7 +464,7 @@ export class Github {
   }
   private noteBudget(owner: string, rate: Node | undefined): void {
     if (!rate || typeof rate.remaining !== "number") return;
-    this.budgets.set(owner, { remaining: rate.remaining, resetAt: Date.parse(rate.resetAt) || this.now() + 3_600_000, ...(typeof rate.limit === "number" ? { limit: rate.limit } : {}) });
+    this.keepCounter(owner, { remaining: rate.remaining, resetAt: Date.parse(rate.resetAt) || this.now() + 3_600_000, ...(typeof rate.limit === "number" ? { limit: rate.limit } : {}) });
     this.stats.points += Number(rate.cost) || 0;
   }
   /**
@@ -466,12 +474,13 @@ export class Github {
    */
   noteRateLimit(owner: string, rate: { remaining?: number; resetAt?: string; limit?: number }): void {
     if (typeof rate.remaining !== "number") return;
-    this.budgets.set(owner, { remaining: rate.remaining, resetAt: Date.parse(rate.resetAt ?? "") || this.now() + 3_600_000, ...(typeof rate.limit === "number" ? { limit: rate.limit } : {}) });
+    this.keepCounter(owner, { remaining: rate.remaining, resetAt: Date.parse(rate.resetAt ?? "") || this.now() + 3_600_000, ...(typeof rate.limit === "number" ? { limit: rate.limit } : {}) });
   }
   /** GitHub refused another reader for the limit: nothing on this account is read until `resetAt`. */
   noteLimited(owner: string, resetAt: number): void { this.outOfBudget(owner, { resetAt }); }
   private outOfBudget(owner: string, error: unknown): void {
-    this.budgets.set(owner, { remaining: 0, resetAt: (error as { resetAt?: number }).resetAt ?? this.now() + 10 * 60_000 });
+    // A refusal for the limit is a counter at zero until its reset, kept beside the others.
+    this.keepCounter(owner, { remaining: 0, resetAt: (error as { resetAt?: number }).resetAt ?? this.now() + 10 * 60_000 });
   }
   /** A due PR that a probe may settle: read in full before, nothing wrong with that read, not asked for fresh. */
   private probeable(p: Pr, o: { background?: boolean; fresh?: Set<string> }): boolean {
@@ -541,7 +550,7 @@ export class Github {
     for (const repo of repositories) {
       const targets = [...new Map(prs.filter(p => p.repo === repo).map(p => [p.key, p])).values()];
       const owner = repo.split("/")[0];
-      const tier = budgetTier(this.budgets.get(owner), this.now());
+      const tier = budgetTier(this.budgetOf(owner), this.now());
       const pinned = (p: Pr) => o.hot?.has(p.key) || o.fresh?.has(p.key);
       const repoUrgent = targets.some(p => pinned(p) || this.hot(p));
       // Per-PR backoff (shared/poll.ts): only due PRs go into this tick's queries; the rest reuse their last
@@ -601,7 +610,7 @@ export class Github {
       for (let offset = 0; offset < due.length; offset += CHUNK) {
         const group = due.slice(offset, offset + CHUNK);
         // A probe (or an earlier chunk) that hit the limit stops the rest of this tick's reads on that account.
-        if (budgetTier(this.budgets.get(owner), this.now()) === "critical") { for (const p of group) result.set(p.key, this.standIn(p, owner)); continue; }
+        if (budgetTier(this.budgetOf(owner), this.now()) === "critical") { for (const p of group) result.set(p.key, this.standIn(p, owner)); continue; }
         const [, name] = repo.split("/");
         const query = `query($owner:String!,$name:String!){rateLimit{cost remaining resetAt limit} repository(owner:$owner,name:$name){defaultBranchRef{name branchProtectionRule{requiredStatusCheckContexts} ${RULES}} squashMergeAllowed mergeCommitAllowed rebaseMergeAllowed autoMergeAllowed viewerDefaultMergeMethod viewerPermission mergeQueue{id} ${QUEUE_LABELS} ${group.map((p, i) => `p${i}:pullRequest(number:${p.number}){${fields}}`).join(" ")}}}`;
         try {
@@ -709,11 +718,11 @@ export class Github {
     if (p.snapshot?.complete) return { snapshot: { ...p.snapshot }, error: null };
     if (last) return { snapshot: null, error: last.error };
     if (why) return { snapshot: null, error: why };
-    const reset = this.budgets.get(owner)?.resetAt;
+    const reset = this.budgetOf(owner)?.resetAt;
     return { snapshot: null, error: `GitHub's API limit for this account is used up${reset ? `; Follow-up reads again after ${new Date(reset).toISOString().slice(11, 16)} UTC` : ""}` };
   }
   /** Each owner's GraphQL budget from the last query's rateLimit (owners on one account report the same). */
-  budget(owner: string): Budget | undefined { return this.budgets.get(owner); }
+  budget(owner: string): Budget | undefined { return this.budgetOf(owner); }
   /**
    * While Follow-up holds back reads on this repository's account for the budget (the reserve or less), when they
    * resume (GitHub's reset); null when reads run. Feeds the workspace's "GitHub budget low" line (Workspace.githubWait).
@@ -721,7 +730,7 @@ export class Github {
   /** When this PR's content last changed, else when this worker first read it; null before any read (wait for checks' settle rule). */
   quietSince(key: string): number | null { return this.changedAt.get(key) ?? this.seenAt.get(key) ?? null; }
   waitUntil(repo: string): number | null {
-    const budget = this.budgets.get(repo.split("/")[0]);
+    const budget = this.budgetOf(repo.split("/")[0]);
     const tier = budgetTier(budget, this.now());
     return tier === "reserve" || tier === "critical" ? budget!.resetAt : null;
   }

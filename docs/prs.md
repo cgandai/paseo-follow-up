@@ -973,6 +973,12 @@ with `withGithub({ path })`; an untagged request counts as `other`. The paths an
 
 - **Budget**: every answer's `x-ratelimit-*` headers set the (account, bucket) budget: limit, remaining, reset and tier
   (`tierOf`: `normal`, `reserve` under 20 % left, `critical` under 100).
+- **Counters** (`a-bucket-is-its-lowest-counter`): GitHub can charge one bucket on two counters at once, each with its
+  own reset, and an answer reports only the counter it was charged to (2026-12-16 live: one account's GraphQL answers
+  alternated between resets six minutes apart, 3,523 and 4,595 left). Each counter is kept by its reset and dropped
+  once that passes (`noteCounter`, `lowestCounter` in `shared/poll.ts`); Settings shows the lowest one still running
+  and the tier reads that same one. The poller's per-owner budget (`Github.budget`, `waitUntil`) works the same way.
+  So the counts per path are what GitHub charged across every counter, and no single `rate_limit` read sums them.
 - **Priority** (`clicks-first-background-last`): a client RPC runs as `click`, an agent tool's call (a native tool, or
   an RPC with `agentId` from the bridge) as `agent`, anything else as `background`. `holds(tier, priority)`: `reserve`
   holds background, `critical` holds everything but clicks. A held request is never sent: it throws a limit error with

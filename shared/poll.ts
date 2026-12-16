@@ -106,6 +106,23 @@ export const LOW_IDLE_MS = 5 * 60_000;
 /** A read budget, keyed per forge host: a GitHub account's (by owner) or a GitLab host's pace (`paceKey`, with `pace`). */
 export type Budget = { remaining: number; resetAt: number; limit?: number; pace?: Pace };
 /**
+ * One GitHub bucket can run on more than one counter at once (invariant 926, `a-bucket-is-its-lowest-counter`): each
+ * counter has its own reset, a request is charged to one of them, and its reply reports only that one. So counters are
+ * kept by their reset (a counter's `remaining` only falls until then, so a reply that lands late never raises it),
+ * dropped once their reset passes, and the bucket is its lowest counter still running.
+ */
+export function noteCounter<T extends { remaining: number; resetAt: number }>(counters: readonly T[] | undefined, next: T, now: number): T[] {
+  const same = (counters ?? []).find(c => c.resetAt === next.resetAt);
+  const kept = (counters ?? []).filter(c => c.resetAt > now && c.resetAt !== next.resetAt);
+  return [...kept, same && same.remaining < next.remaining ? { ...next, remaining: same.remaining } : next];
+}
+/** The bucket a set of counters makes: the lowest still running; with none running, the one that reset last. */
+export function lowestCounter<T extends { remaining: number; resetAt: number }>(counters: readonly T[] | undefined, now: number): T | undefined {
+  const running = (counters ?? []).filter(c => c.resetAt > now);
+  if (running.length) return running.reduce((a, b) => b.remaining < a.remaining ? b : a);
+  return (counters ?? []).reduce<T | undefined>((a, b) => !a || b.resetAt > a.resetAt ? b : a, undefined);
+}
+/**
  * GitLab has no budget to read (glab prints only `HTTP 429`, and self-hosted limits vary widely), so Follow-up paces
  * each GitLab host itself (`gitlab-reads-are-paced-per-host`), in the same budgets map as GitHub's accounts: `limit` is
  * calls a minute, spent in windows of one tick (`remaining` until `resetAt`), a window's unspent calls never carry over
