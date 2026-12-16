@@ -1,0 +1,1 @@
+- Clicks on the Pull requests page's rows can no longer be refused for good after the computer's clock jumps: the "list just changed under the pointer" check now uses a clock that only moves forward.

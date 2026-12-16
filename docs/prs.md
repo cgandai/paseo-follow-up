@@ -469,7 +469,9 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   search a moment later; while the pointer is over the list, that read changes no row's place (`shared/steady-rows.ts`,
   `client/steady-rows.ts`), and a quiet "N updates" pill over the list's top, or the pointer leaving, shows the new
   order. A press on a row that moved in the last 500 ms, or on another PR than the one under the pointer when the press
-  began, does nothing and says so. A merge Graphite never confirmed reads "Merge not confirmed" with Check, never
+  began, does nothing and says so. Both windows are timed with `gestureNow()` (`client/gesture-clock.ts`, a monotonic
+  clock), so a frozen or stepped wall clock never keeps a row "just moved"; the press's row is read by a DOM capture
+  listener on the list's node (`pointerDownRef`), since react-native-web drops capture-phase handler props. A merge Graphite never confirmed reads "Merge not confirmed" with Check, never
   "failed" with Retry, until a read shows it merged.
 - **The pane's width** (invariant 423). The pane opens at half the page and grows to the wide pane (its facts
   column) only while the list keeps 560 px for its titles and row facts (`prPaneFraction`, `shared/split.ts`): about

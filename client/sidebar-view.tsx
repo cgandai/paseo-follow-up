@@ -31,6 +31,7 @@ import { RenameHost } from "./rename";
 import { resortHome, type Workstream } from "../shared/home";
 import { listOverseerRow } from "../shared/overseer";
 import type { SearchKey } from "./search-key";
+import { gestureNow } from "./gesture-clock";
 
 /**
  * Phase 2: Home's list as Paseo's sidebar (the same HomeList component Home uses). `addSidebarView` and the ref queries exist on Paseo main
@@ -67,8 +68,8 @@ export function sidebarViewHost(client: PluginClientContext): SidebarViewHost | 
  */
 let lastPress = { at: 0, modified: false };
 if (Platform.OS === "web") (globalThis as { document?: { addEventListener(t: string, f: (e: { metaKey?: boolean; ctrlKey?: boolean }) => void, capture?: boolean): void } }).document
-  ?.addEventListener("pointerdown", e => { lastPress = { at: Date.now(), modified: !!(e.metaKey || e.ctrlKey) }; }, true);
-const modifiedPick = () => lastPress.modified && Date.now() - lastPress.at < 1_000;
+  ?.addEventListener("pointerdown", e => { lastPress = { at: gestureNow(), modified: !!(e.metaKey || e.ctrlKey) }; }, true);
+const modifiedPick = () => lastPress.modified && gestureNow() - lastPress.at < 1_000;
 
 /**
  * `openOverseer`: the Overseer panel on Follow-up's screen, full width. `openView`: a workspace's
