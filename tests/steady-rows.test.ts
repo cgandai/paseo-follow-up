@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { clickRefusal, layoutChanges, movedRows, MOVED_HINT, MOVED_MS, steadySections, type Placed } from "../shared/steady-rows";
+import { clickRefusal, heldCounts, layoutChanges, movedRows, MOVED_HINT, MOVED_MS, steadySections, unconfirmedReason, type Placed } from "../shared/steady-rows";
 import { Graphite, GRAPHITE_TIMEOUT_MS, GRAPHITE_UNCONFIRMED, GraphiteWriteError } from "../server/graphite";
 import { tempDir } from "./support/store-temp-dir";
 
@@ -43,7 +43,7 @@ test("a held list keeps a dropped PR drawn, keeps an added one back, and takes t
   assert.deepEqual(sections[0]!.rows.map(r => r.key), ["acme/app#11", "acme/app#12"], "a new PR waits: nothing is inserted above the pointer");
   assert.deepEqual(sections[1]!.rows.map(r => r.key), ["acme/app#21", "acme/app#22", "acme/app#23"], "a dropped PR keeps its slot until the pointer leaves");
   assert.equal(sections[0]!.name, "Needs your review (renamed)");
-  assert.equal(waiting, 3, "#31 added, #22 dropped, #23 a place up");
+  assert.equal(waiting, 2, "#31 added, #22 dropped; #23 only slid up into #22's place, which is no change of its own");
   assert.deepEqual(steadySections<R, S>(null, next).sections, next, "nothing holds it: the read as it is");
 });
 
@@ -103,7 +103,87 @@ test("the row says an unconfirmed merge is not confirmed, offers Check instead o
   const src = await readFile(join(import.meta.dirname, "..", "client", "prs.tsx"), "utf8");
   assert.match(src, /o\.state === "uncertain" \? \{ unconfirmed: true \}/);
   assert.match(src, /o\.phase === "failed" && o\.unconfirmed\) return <SmallButton[^\n]*title={tr\("prs\.steady\.check"\)}/);
-  assert.match(src, /o\.unconfirmed \? tr\("prs\.steady\.notConfirmed"/);
+  assert.match(src, /o\.unconfirmed\s*\?\s*tr\("prs\.steady\.notConfirmed"/);
   const server = await readFile(join(import.meta.dirname, "..", "server", "pr-inbox.ts"), "utf8");
   assert.match(server, /if \(o\.action !== "merge" \|\| o\.state !== "uncertain"\) continue;[\s\S]{0,160}if \(p\.state === "MERGED"\) this\.outcomes\.set\(k, \{ \.\.\.o, state: "submitted"/);
+});
+
+// 2026-12-15, the renders of the fix (PR #812): the pill said "8 updates" for one approval and one re-sort, the sections
+// column counted 5 beside a held card of 4, the pill sat on the column heads and the hint toast on the page title and
+// the List/Stats tabs, and the unconfirmed reason was cut at two lines before its advice.
+
+test("the pill counts PRs whose place changed, never rows that only slid", () => {
+  const review = [row(10, "Approve"), row(15, "Approve"), row(18, "Approve")];
+  const ready = [row(20), row(21), row(22), row(23), row(25)];
+  const waiting = [row(7), row(34)];
+  const was = [sec("review", review), sec("ready", ready), sec("waiting", waiting)];
+  // The prs-steady fixture's read: #7 is approved and lands on top of Ready to merge, #15 re-sorts to the top of its section.
+  const now = [sec("review", [review[1]!, review[0]!, review[2]!]), sec("ready", [row(7), ...ready]), sec("waiting", [row(34)])];
+  assert.equal(layoutChanges(was, now), 2, "two PRs changed: #7 (to another section) and #15 (re-sorted)");
+  assert.equal(layoutChanges(was, was), 0);
+  assert.equal(layoutChanges(was, [sec("review", review), sec("ready", [row(99), ...ready]), sec("waiting", waiting)]), 1, "one added on top: the five below only slid");
+  assert.equal(layoutChanges(was, [sec("review", review), sec("ready", ready.slice(1)), sec("waiting", waiting)]), 1, "one dropped: the rest only slid up");
+  assert.equal(layoutChanges(was, [sec("review", review), sec("ready", [ready[4]!, ...ready.slice(0, 4)]), sec("waiting", waiting)]), 1, "the last to the top is one move, not five");
+  assert.equal(layoutChanges(was, [sec("review", review), sec("ready", [...ready].reverse()), sec("waiting", waiting)]), 4, "a full reversal: all but one moved");
+  // A PR drawn in two sections (a custom one) counts once.
+  assert.equal(layoutChanges([...was, sec("mine", [row(7)])], [...now, sec("mine", [])]), 2);
+});
+
+test("while the list is held, the sections column and the count line hold with the cards", async () => {
+  const live = [sec("review", [row(1)]), sec("ready", [row(2), row(3), row(4), row(5), row(6)])].map(s => ({ ...s, count: s.rows.length }));
+  const held = new Map([["review", 1], ["ready", 4]]);
+  assert.deepEqual(heldCounts(live, held).map(s => [s.id, s.count]), [["review", 1], ["ready", 4]], "5 beside a held card of 4 was the bug");
+  assert.equal(heldCounts(live, null)[1]!.count, 5, "nothing held: the live counts");
+  assert.equal(heldCounts(live, new Map())[1], live[1], "a section the hold never saw keeps its live count");
+  const src = await readFile(join(import.meta.dirname, "..", "client", "prs.tsx"), "utf8");
+  const body = (fn: string) => src.slice(src.indexOf(`function ${fn}(`), src.indexOf("\n}\n", src.indexOf(`function ${fn}(`)));
+  assert.match(body("PrsPageBody"), /useSteadySections\(drawnSections\([^\n]*, inbox\.sections\)/, "the hook snapshots every section's count");
+  assert.match(body("PrsPageBody"), /heldCounts\(inbox\.sections, steady\.counts\)/);
+  assert.doesNotMatch(body("SectionsColumn"), /inbox\.sections/, "the sections column draws the held counts");
+  assert.match(body("SectionsColumn"), /ctx\.navSections\.filter\(builtIn\)/);
+  assert.match(body("ListColumn"), /countLine\(ctx\.navSections\)/, "the narrow count line too");
+  const hook = await readFile(join(import.meta.dirname, "..", "client", "steady-rows.ts"), "utf8");
+  assert.match(hook, /counts: counts\.current/);
+});
+
+test("the pill and the moved hint sit in a tray docked under the list: never over a row, the title, the tabs or the heads", async () => {
+  const src = await readFile(join(import.meta.dirname, "..", "client", "prs.tsx"), "utf8");
+  const body = (fn: string) => src.slice(src.indexOf(`function ${fn}(`), src.indexOf("\n}\n", src.indexOf(`function ${fn}(`)));
+  const float = body("SteadyFloat");
+  // 2026-12-15 review of #836: laid over the list at its bottom, the pill read as a cell of the row beneath it.
+  assert.doesNotMatch(float, /position: "absolute"/, "docked in the layout, never laid over the rows");
+  assert.doesNotMatch(float, /\btop:/);
+  assert.match(float, /alignItems: "center"/, "centred over the list");
+  assert.match(float, /shadowRadius: 12[^\n]*elevation: 6/, "raised: it reads as floating, not as a row's cell");
+  assert.match(float, /testID="follow-up-prs-updates"/);
+  assert.match(float, /tr\("prs\.steady\.movedHint"\)/, "the hint is drawn here");
+  assert.doesNotMatch(src, /toast\.show\(tr\("prs\.steady\.movedHint"\)/, "never Paseo's top toast, which covered the page title and the List/Stats tabs");
+  // Desktop: after the scroll area, inside the hold's View (pressing the pill never leaves the hold).
+  assert.match(body("ListColumn"), /\{\.\.\.hold\.props\}>\n\s*<ScrollView[\s\S]*<\/ScrollView>\n\s*<SteadyFloat /);
+  // Phone: after the scroll area, or at the top of the batch bar when one shows.
+  assert.match(body("PrsPageBody"), /<\/ScrollView>\n\s*\{!bar && <SteadyFloat /);
+  assert.match(body("PrsPageBody"), /\.\.\.bottomInset\(true\) \}\}>\n\s*<SteadyFloat [^\n]*\/>\{bar\}/);
+  // The rendered check (scripts/shots/prs-steady.mjs, --only prs-steady) measures both against every row's content and the
+  // title, tabs and heads: at 1440 at the top, at the end of the full list and on a short one, and at 390.
+  const shots = await readFile(join(import.meta.dirname, "..", "scripts", "shots", "prs-steady.mjs"), "utf8");
+  assert.match(shots, /hold\.covers = await covers\(page, "follow-up-prs-updates"\)/, "the pill, at 1440");
+  assert.match(shots, /end\.covers = await covers\(page, "follow-up-prs-updates"\)/, "the pill at the end of the full list");
+  assert.match(shots, /short\.covers = await covers\(page, "follow-up-prs-updates"\)/, "the pill on a short list");
+  assert.match(shots, /touch\.covers = await covers\(page, "follow-up-prs-moved-hint"\)/, "the hint, at 390");
+  assert.match(shots, /refused\.covers = await covers\(page, "follow-up-prs-moved-hint"\)/, "the hint, at 1440");
+  assert.match(shots, /row content/, "a row's buttons, icons and words count as covered");
+});
+
+test("an unconfirmed merge's line keeps its advice, once, and is never cut", async () => {
+  const advice = "Check the PR before trying again.";
+  assert.equal(unconfirmedReason(GRAPHITE_UNCONFIRMED, advice), GRAPHITE_UNCONFIRMED, "Graphite's own words already say it: not twice");
+  assert.equal(unconfirmedReason("GitHub didn't confirm it", advice), "GitHub didn't confirm it. Check the PR before trying again.");
+  assert.equal(unconfirmedReason("GitHub didn't confirm it.  ", advice), "GitHub didn't confirm it. Check the PR before trying again.");
+  assert.equal(unconfirmedReason("", advice), advice);
+  assert.equal(unconfirmedReason(undefined, "Check the MR before trying again."), "Check the MR before trying again.");
+  assert.match(GRAPHITE_UNCONFIRMED, /check the PR before trying again\.$/i, "the advice ends the line, so it is never the part cut");
+  const src = await readFile(join(import.meta.dirname, "..", "client", "prs.tsx"), "utf8");
+  const fail = src.slice(src.indexOf("function FailLine("), src.indexOf("\n}\n", src.indexOf("function FailLine(")));
+  assert.match(fail, /numberOfLines=\{o\.unconfirmed \? undefined : 2\}/, "drawn whole");
+  assert.match(fail, /unconfirmedReason\(outcomeWord\(o\)\.text, tr\("prs\.steady\.checkAdvice"/);
 });
