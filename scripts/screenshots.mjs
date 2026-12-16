@@ -8364,35 +8364,32 @@ async function mergeClickShots({ shoot, billing }) {
 }
 
 /**
- * reviewers-click (a-click-on-add-reviewers-asks, a-clicked-row-holds-its-place): five "Add reviewers to #N: Ravi and
- * Mina" rows. Before; the first click mid-request ("Requesting…", "Sending…" on a phone; the fake gh answers in 3.5 s); all five clicked one
- * after another while the first ones are still out; then every row "Requested", still in its place. The panel on
- * desktop and Home's detail pane on a phone, light and dark, each on its own workspace (a request is one-shot).
+ * reviewers-click (a-click-on-add-reviewers-asks, a-clicked-row-holds-its-place, invariant 320): five PRs without
+ * reviewers, whose asks are one Needs-you card, "Add Ravi and Mina as reviewers on 5 PRs". Before; one click on its
+ * "Add to 5 PRs" mid-request (the fake gh answers in 3.5 s); then the card gone and the PR list in its order. The panel
+ * on desktop and Home's detail pane on a phone, light and dark, each on its own workspace (a request is one-shot).
  */
 async function reviewersClickShots({ shoot }) {
+  // Invariant 320 (alike asks are one row): the five PRs' "add Ravi and Mina" asks are one Needs-you card with one
+  // button, "Add to 5 PRs". One click asks on all five; the workspace's PR list keeps its order while they go out.
   const TALL = { width: DESKTOP.width, height: 1100 };
-  const label = n => `Ask Ravi and Mina to review pull request #${n}`;
-  const button = (page, n) => page.getByRole("button", { name: label(n), exact: true }).filter({ visible: true }).first();
-  const order = async page => page.evaluate(() => [...document.querySelectorAll('[aria-label*=" pull request #"][aria-label*="Ravi and Mina"]')].filter(e => e.offsetParent).map(e => Number(/#(\d+)$/.exec(e.getAttribute("aria-label"))[1])));
+  const button = page => page.getByRole("button", { name: /^Add to 5 PRs$/ }).filter({ visible: true }).first();
+  const order = async page => page.evaluate(() => [...document.body.innerText.matchAll(/example\/app#(\d+)/g)].map(m => Number(m[1])).filter((n, i, a) => a.indexOf(n) === i));
   const open = { panel: async (page, w) => { await page.setViewportSize(TALL); await openChat(page, w.title, w.prompt); await page.getByRole("button", { name: "Follow-up", exact: true }).last().click(); },
     phone: async (page, w) => { await openHome(page); await page.setViewportSize(PHONE); await openHomeRow(page, w.title); } };
   for (const w of REVIEWERS_CLICK_STATES) {
     const [, size, theme] = w.key.split("-");
-    const numbers = w.prs.map(([n]) => n);
     await shoot(`rc-${size}-${theme}`, size === "panel" ? TALL : PHONE, theme, async page => {
       await open[size](page, w);
-      await button(page, numbers[0]).waitFor({ timeout: 60_000 });
-      await button(page, numbers[0]).scrollIntoViewIfNeeded();
+      await button(page).waitFor({ timeout: 60_000 });
+      await button(page).scrollIntoViewIfNeeded();
       await shoot.now(`rc-before-${size}-${theme}`, page, theme);
       const before = await order(page);
-      await button(page, numbers[0]).click();
-      // A phone's button keeps one short word ("Asking…"); the panel says "Requesting…".
-      await page.getByText(size === "phone" ? "Sending…" : "Requesting…").filter({ visible: true }).first().waitFor();
+      await button(page).click();
+      await page.waitForTimeout(400);
       await shoot.now(`rc-requesting-${size}-${theme}`, page, theme);
-      // The other four, one after another, while the first is still out: each click lands on the row it aims at.
-      for (const n of numbers.slice(1)) { await button(page, n).click(); await page.waitForTimeout(250); }
-      await shoot.now(`rc-five-${size}-${theme}`, page, theme);
-      for (const n of numbers) await page.getByRole("button", { name: `Requested Ravi and Mina on pull request #${n}`, exact: true }).filter({ visible: true }).first().waitFor({ timeout: 60_000 });
+      // Asked on all five: the card leaves Needs you once each request is read back.
+      await page.getByText("Add Ravi and Mina as reviewers on 5 PRs").filter({ visible: true }).first().waitFor({ state: "hidden", timeout: 60_000 });
       await page.waitForTimeout(1500);
       const after = await order(page);
       if (JSON.stringify(after) !== JSON.stringify(before)) throw new Error(`reviewers-click: rows moved: ${before} -> ${after}`);
@@ -16087,12 +16084,21 @@ async function prsUndoShots({ shoot, call }) {
   const results = [];
   const url = () => `${ORIGIN.replace(/\/$/, "")}/h/${SERVER_ID}/plugin/follow-up/surface/prs?param.n=${Date.now()}`;
   const visible = l => l.filter({ visible: true }).first();
+  // Each shot starts from the page as seeded: auto-merge off on both rows. The shot before may still be turning it on
+  // (its toast shows as the request goes out), so an off that lands first is overtaken: read the rows and repeat
+  // until both say off.
+  const settled = page => page.evaluate(() => [...document.querySelectorAll('[data-pr-key="example/app#2207"], [data-pr-key="example/web#334"]')].every(el => !/Auto-merge on|Turning on/.test(el.innerText)));
   const open = async (page, vp) => {
-    await page.setViewportSize(vp); await openHome(page); await page.goto(url());
-    await visible(page.getByText("Rename the billing contact field")).waitFor({ timeout: 60_000 });
-    await page.waitForTimeout(600);
+    await page.setViewportSize(vp); await openHome(page);
+    for (let i = 0; ; i++) {
+      await page.goto(url());
+      await visible(page.getByText("Rename the billing contact field")).waitFor({ timeout: 60_000 });
+      await page.waitForTimeout(600);
+      if (await settled(page)) break;
+      if (i === 8) throw new Error("prs-undo: auto-merge never settled off on #2207 and #334");
+      await page.waitForTimeout(1500); await reset();
+    }
   };
-  // Each shot starts from the page as seeded: auto-merge off again on both rows (the Undo the toast offers).
   const reset = async () => { for (const key of ["example/app#2207", "example/web#334"]) await call("follow.pr-batch", { action: "auto_merge_off", keys: [key] }).catch(() => undefined); };
   const toastText = page => page.evaluate(() => [...document.querySelectorAll("[data-testid^='follow-up-toast'], [role='alert'], [role='status']")].map(el => el.innerText).join("\n"));
   const waitToast = async (page, re) => { for (let i = 0; i < 60; i++) { const t = await toastText(page); if (re.test(t)) return t; await page.waitForTimeout(500); } return await toastText(page); };
@@ -16103,8 +16109,10 @@ async function prsUndoShots({ shoot, call }) {
       await shoot(`prs-undo-row-${size}-${theme}`, vp, theme, async page => {
         await reset(); await open(page, vp);
         const row = page.locator('[data-pr-key="example/app#2207"]').first();
-        await row.scrollIntoViewIfNeeded(); await row.hover();
-        await visible(row.getByRole("button", { name: /^Auto-merge/ })).click();
+        await row.scrollIntoViewIfNeeded();
+        // A phone has no hover: Waiting on others' Auto-merge is in the row menu there (docs/prs.md, invariant 327).
+        if (phone) { await row.click({ button: "right", position: { x: 60, y: 20 } }); await visible(page.getByRole("menuitem", { name: /^Auto-merge/ })).click(); }
+        else { await row.hover(); await visible(row.getByRole("button", { name: /^Auto-merge/ })).click(); }
         const text = await waitToast(page, /Auto-merge on for #2207/);
         const undo = await page.getByRole("button", { name: /^Undo/ }).filter({ visible: true }).count();
         results.push({ shot: `prs-undo-row-${size}-${theme}`, text, undo, ok: /Auto-merge on for #2207/.test(text) && undo >= 1 && !(await overflow(page)) });

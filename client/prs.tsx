@@ -292,7 +292,7 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   };
   /** The open menu's items and what each runs: the page's own paths (follow.pr-batch, the pane, Dispatch's form). */
   const menuRow = menu ? inbox.rows.get(menu.key) ?? null : null;
-  const menuItems = menuRow ? prRowMenu({ row: menuRow, workspace: !!menuRow.pr.workspace && !!deps.openWorkspace, dispatch: dispatchOn }) : [];
+  const menuItems = menuRow ? prRowMenu({ row: menuRow, workspace: !!menuRow.pr.workspace && !!deps.openWorkspace, dispatch: dispatchOn, noHover: compact }) : [];
   const pickItem = (item: RowMenuItem) => {
     const row = menuRow; if (!row) return;
     void runPrAction(item, {
@@ -1080,7 +1080,8 @@ function PhoneSection({ ctx, section }: { ctx: RowCtx; section: Section }) {
   const { theme } = ctx; const c = theme.colors;
   const all = ctx.shownAll.has(section.id); const setAll = (on: boolean) => ctx.showAll(section.id, on);
   const folded = section.folded;
-  return <View style={{ marginTop: 6 }}>
+  // Named like the desktop card (SectionCard), so a section is found by its name at any size.
+  return <View accessibilityLabel={section.name} style={{ marginTop: 6 }}>
     <View style={{ flexDirection: "row", alignItems: "center", paddingLeft: 16, paddingRight: 4 }}>
       <Pressable accessibilityRole="button" aria-expanded={!folded} accessibilityLabel={`${section.name}, ${tallyWords(section)}`} onPress={() => ctx.savePref(section.id, { folded: !folded })} style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44 }}>
         <Icon name={folded ? "ChevronRight" : "ChevronDown"} size={14} color={c.foregroundMuted} />
