@@ -38,7 +38,7 @@ export function alertBody(waiting, ownRunning, ownQueued, checkedAt) {
     ...rows,
     waiting.length > 20 ? `\nand ${waiting.length - 20} more.` : "",
     "",
-    `Follow-up at that moment: ${ownRunning} jobs running, ${ownQueued} queued. The cap is in the workflows (invariant follow-up-leaves-runner-headroom); if Follow-up holds more than its share, find which workflow escaped it.`,
+    `Follow-up at that moment: ${ownRunning} jobs running, ${ownQueued} queued. The cap is in the workflows (invariant 963, follow-up-leaves-runner-headroom); if Follow-up holds more than its share, find which workflow escaped it.`,
     "",
     "Closed automatically once nothing waits over the limit.",
   ].join("\n");
