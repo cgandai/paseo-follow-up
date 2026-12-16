@@ -118,8 +118,7 @@ export function graphiteBlocker(status: string | null | undefined): string {
  * merge readiness from the forge's own verdict (`mergeStateStatus`), and When ready is the forge's auto-merge.
  * Snapshots from before workflows existed were Graphite's.
  */
-/** Without a running pi
-import { lazySchema } from "./lazy-schema";peline GitLab merges at once instead of waiting, so When ready waits for one. */
+/** Without a running pipeline GitLab merges at once instead of waiting, so When ready waits for one. */
 export { GITLAB_LIMITED, realPrError } from "./pr-error";
 import { realPrError } from "./pr-error";
 export const GITLAB_NO_PIPELINE = "No pipeline is running for it, so GitLab would merge it at once. Use Merge, or wait for its pipeline.";

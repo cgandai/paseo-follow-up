@@ -1,4 +1,4 @@
-import type { z } from "zod";
+import { z } from "zod";
 
 /**
  * A schema built on first use, never when its module loads (`schemas-build-on-first-use`, invariants 870 and 894).
@@ -11,11 +11,25 @@ import type { z } from "zod";
  *
  * The value stands in for the schema itself: any property read, `in`, `instanceof` or key listing builds it once
  * and forwards. So `.shape`, `.extend()`, `.omit()`, discriminated-union options and parsing all behave as on the
- * built schema. Only identity differs: the stand-in is not `===` the schema it builds.
+ * built schema. Only identity differs: the stand-in is not `===` the schema it builds (`unwrapLazySchema` gives that one).
+ * - `.describe()` / `.meta()` live in zod's registry, keyed by the schema object: when the stand-in builds, it gets
+ *   the built schema's entry, so `z.toJSONSchema` reads a description or id through it.
+ * - `Object.freeze` (or `Object.preventExtensions`) on a stand-in throws a TypeError: a Proxy over an empty target
+ *   can't report the built schema's keys once the target is frozen. Freeze the built schema (`unwrapLazySchema`).
+ * - The scan in tests/support/schema-scan.ts fails any top-level schema built outside a lazySchema factory.
  */
 export function lazySchema<T extends z.ZodType>(build: () => T): T {
   let schema: T | undefined;
-  const get = (): T => (schema ??= (schemasBuilt++, build()));
+  const get = (): T => {
+    if (schema) return schema;
+    schemasBuilt++;
+    schema = build();
+    // zod keeps .describe()/.meta() in a registry keyed by the schema object, so the stand-in carries the same entry
+    // and z.toJSONSchema sees a schema's description and id through it.
+    const meta = z.globalRegistry.get(schema);
+    if (meta) z.globalRegistry.add(standIn, meta);
+    return schema;
+  };
   const standIn = new Proxy({} as T, {
     get: (_, key) => Reflect.get(get(), key),
     set: (_, key, value) => Reflect.set(get(), key, value),
