@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { appendFile, mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { agentsPillOfferShown, countStates, firstSentence, leadState, LIVE_STATES, PILL_LABEL_MAX, pillLabel, pillSegments, pillShown, pillTitle, stateOf, treeForAgent, treeRows, withAsk, type TreeAgent, type TreeCounts } from "../shared/agent-tree";
+import { agentsPillOfferShown, capRows, countStates, firstSentence, leadState, LIVE_STATES, PILL_LABEL_MAX, pillLabel, pillSegments, pillShown, pillTitle, stateOf, treeForAgent, treeRows, withAsk, type TreeAgent, type TreeCounts } from "../shared/agent-tree";
 import { agentTree, subagentCounts, type AgentInfo } from "../server/inbox";
 import { treeCountsOf } from "../shared/inbox";
 import { lineReader } from "../server/agent-tree-lines";
@@ -102,6 +102,20 @@ test("live branches open, done branches fold, done leaves past three fold", () =
   assert.deepEqual(blocked.map(r => r.key), ["pay", "deep", "hook"]);
   // A parent cycle never loops.
   assert.ok(treeRows([a("p", "q", "running"), a("q", "p", "running"), a("r", "root", "running")], "root").length === 1);
+});
+
+test("above the ask's moves the tree shows its urgent rows first and counts every agent it holds back", () => {
+  const rows = treeRows(tree, "root");
+  const { shown, hidden, held } = capRows(rows, 4);
+  assert.deepEqual(shown.map(r => r.key), ["coord", "w2", "w1", "w3"]);
+  // docs (1 + 2 folded), x1..x5 (four rows: three leaves plus x5 with background work, and one folded "more done").
+  const total = tree.length - 4;
+  assert.equal(hidden, total);
+  // x5 still has background work: the "Show more" row names it rather than hiding it.
+  assert.deepEqual(held.map(a => a.agentId), ["x5"]);
+  assert.deepEqual(capRows(rows, null).shown, rows);
+  // One row past the cap shows instead of a "Show 1 more" row of the same height.
+  assert.equal(capRows(rows.slice(0, 5), 4).hidden, 0);
 });
 
 test("a line is the reply's first sentence without a lead-in", () => {

@@ -294,8 +294,8 @@ export function PillPopover(props: PluginButtonContentProps & { deps: Deps; Canv
       {!(asking && headline.key === "question" && !asked.size) && <Text numberOfLines={touch ? 3 : 2} style={touch ? t.ask : { color: c.foreground, fontSize: 14, lineHeight: 20, fontWeight: "600" }}>{headline.line}</Text>}
     </View> : treeShown ? null : <Text style={t.meta}>{tr("app.pill.nothing")}</Text>}
 
-    {/* the-agents-pill-counts-the-whole-tree: the tree right under the ask, above its moves, so a blocked agent shows first. */}
-    {treeShown && <AgentTreeSection agentId={agentId} workspaceId={props.workspaceId} theme={props.theme} compact={touch} close={props.close} deps={deps.tree!} divided={!!headline} />}
+    {/* the-agents-pill-counts-the-whole-tree: the tree right under the ask, above its moves, so a blocked agent shows first; capped at ROWS_ABOVE_MOVES rows while moves follow, so they stay on screen. */}
+    {treeShown && <AgentTreeSection agentId={agentId} workspaceId={props.workspaceId} theme={props.theme} compact={touch} close={props.close} deps={deps.tree!} divided={!!headline} capped={flagged || askFirst} />}
 
     {askFirst && workspaceSection}
 

@@ -1013,6 +1013,18 @@
       "text": "{{count}} more not listed",
       "context": "Under the tree when it holds more agents than the popover lists."
     },
+    "app.agentTree.showAll_one": {
+      "text": "Show {{count}} more",
+      "context": "Below the first few rows of the agents tree when the ask's buttons follow it; opens the rest of the tree."
+    },
+    "app.agentTree.showAll_other": {
+      "text": "Show {{count}} more",
+      "context": "Below the first few rows of the agents tree when the ask's buttons follow it; opens the rest of the tree."
+    },
+    "app.agentTree.showAllLive": {
+      "text": "{{more}} · {{live}}",
+      "context": "The agents tree's Show more row when it holds back agents still at work: 'Show 11 more · 1 working'."
+    },
     "app.agentTree.archiveFinished": {
       "text": "Archive {{count}} finished",
       "context": "Footer button in the agents popover: archives every finished agent under this chat, as Paseo's own pill does."

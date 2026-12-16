@@ -116,6 +116,25 @@ export type TreeRow =
 
 export const FOLD_DONE_AFTER = 3;
 export const MAX_INDENT = 4;
+/**
+ * Rows the tree shows above the ask's moves before "Show more", so Read and every Later choice stay on screen: Paseo's
+ * desktop popover is a fixed 440 px tall at every width, a phone sheet is taller.
+ */
+export const ROWS_ABOVE_MOVES = { desktop: 3, phone: 4 } as const;
+
+/**
+ * The first `limit` rows (urgent branches sort first), how many agents the rest hold, and the live ones among them
+ * (`held`), so "Show N more" names a working agent it holds back. `limit` null shows all.
+ */
+export function capRows(rows: readonly TreeRow[], limit: number | null): { shown: TreeRow[]; hidden: number; held: TreeAgent[] } {
+  if (limit == null || rows.length <= limit + 1) return { shown: [...rows], hidden: 0, held: [] };
+  const rest = rows.slice(limit);
+  return {
+    shown: rows.slice(0, limit),
+    hidden: rest.reduce((n, r) => n + (r.kind === "more-done" ? r.count : 1 + (r.folded ?? 0)), 0),
+    held: rest.flatMap(r => r.kind === "agent" && r.state !== "done" ? [r.agent] : []),
+  };
+}
 
 /**
  * The rows the popover draws. Siblings sort by state then latest activity, children under their parent; a branch

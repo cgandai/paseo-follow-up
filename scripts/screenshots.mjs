@@ -22012,7 +22012,7 @@ async function agentTreeShots({ shoot: shootAny, seeded }) {
         if (open) {
           await pill.click();
           await page.waitForTimeout(2500);
-          const pop = mode === "before" ? page.locator('[data-testid^="subagents-track-row-"]').filter({ visible: true }).first() : page.getByText(/^Agents · /).filter({ visible: true }).last();
+          const pop = mode === "before" ? page.getByText("Archive finished subagents", { exact: true }).filter({ visible: true }).last() : page.getByText(/^Agents · /).filter({ visible: true }).last();
           if (await pop.isVisible().catch(() => false)) {
             shot.anchor = await box(pop);
             // The popover (or the phone's sheet): the nearest ancestor that draws a shadow or a top radius.
@@ -22021,6 +22021,11 @@ async function agentTreeShots({ shoot: shootAny, seeded }) {
             if (mode !== "before" && await tree.isVisible().catch(() => false)) { shot.tree = await box(tree); shot.treeText = (await tree.innerText().catch(() => "")).slice(0, 1500); }
             const deep = mode === "before" ? null : page.getByText("Backfill dry run", { exact: true }).filter({ visible: true }).last();
             if (deep && await deep.isVisible().catch(() => false)) shot.deep = await box(deep);
+            // The ask's moves: each one's box and whether it is whole inside the viewport and every scrolling ancestor.
+            if (mode !== "before") for (const id of ["follow-up-move-sign-off", "follow-up-move-sign-off-next", "follow-up-move-later"]) {
+              const el = page.getByTestId(id).filter({ visible: true }).last();
+              shot[id] = await el.evaluate(n => { const r = n.getBoundingClientRect(); let whole = r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth; for (let at = n.parentElement; at && at !== document.body; at = at.parentElement) { const cs = getComputedStyle(at); if (/(auto|scroll|hidden)/.test(cs.overflowY)) { const c = at.getBoundingClientRect(); if (r.top < c.top - 1 || r.bottom > c.bottom + 1) whole = false; } } return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height), whole }; }, null, { timeout: 3000 }).catch(() => null);
+            }
           } else shot.error = "popover not visible";
         } else { await page.mouse.move(WIDTHS[w].width - 40, Math.round(WIDTHS[w].height / 3)); await page.waitForTimeout(600); }
         boxes[name] = shot;
@@ -22032,7 +22037,7 @@ async function agentTreeShots({ shoot: shootAny, seeded }) {
   const modes = process.env.AT_ONLY ? process.env.AT_ONLY.split(",") : ["before", "default", "picked"];
   const widths = process.env.AT_WIDTHS ? process.env.AT_WIDTHS.split(",").map(Number) : [1440, 390, 960, 1920, 2560];
   for (const theme of ["light", "dark"]) for (const mode of modes) for (const w of widths) {
-    if (mode === "before" && ![1440, 390].includes(w)) continue;
+    if (mode === "before" && !process.env.AT_WIDTHS && ![1440, 390].includes(w)) continue;
     // AT_OPEN_ONLY=1 re-shoots only the open popovers.
     for (const open of process.env.AT_OPEN_ONLY ? [true] : [false, true]) await run(mode, w, theme, open);
   }

@@ -19,7 +19,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRpc, type PluginClientContext, type PluginComposerPillPopoverProps } from "@getpaseo/plugin/client";
 import { ComposerPill, Icon } from "@getpaseo/plugin/client/ui";
 import { agentTreeRpc } from "../shared/contracts";
-import { age, agentsPillOfferShown, countStates, firstSentence, leadState, MAX_INDENT, PILL_MARK, pillLabel, pillSegments, pillTitle, stateOf, treeAgentOf, treeRows, withAsk, type TreeRow, type TreeState } from "../shared/agent-tree";
+import { age, agentsPillOfferShown, capRows, countStates, firstSentence, leadState, MAX_INDENT, ROWS_ABOVE_MOVES, PILL_MARK, pillLabel, pillSegments, pillTitle, stateOf, treeAgentOf, treeRows, withAsk, type TreeRow, type TreeState } from "../shared/agent-tree";
 import { treeCountsOf } from "../shared/inbox";
 import type { InboxStore } from "./inbox-store";
 import type { LiveStore } from "./live";
@@ -106,7 +106,7 @@ export type TreeDeps = { live: LiveStore; openAgent: (agentId: string) => void; 
  * The tree under the ask: "Agents · N", then each agent, live branches open and finished ones folded, then Archive N
  * finished. Reads `follow.agent-tree` with lines while mounted (shared by every mounted copy through one query key).
  */
-export function AgentTreeSection({ agentId, workspaceId, theme, compact, close, deps, divided = false }: { agentId: string; workspaceId: string; theme: Theme; compact: boolean; close: () => void; deps: TreeDeps; divided?: boolean }) {
+export function AgentTreeSection({ agentId, workspaceId, theme, compact, close, deps, divided = false, capped = false }: { agentId: string; workspaceId: string; theme: Theme; compact: boolean; close: () => void; deps: TreeDeps; divided?: boolean; capped?: boolean }) {
   const c = theme.colors; const t = text(c, compact); const tr = useText();
   const read = useRpc(agentTreeRpc);
   const queries = useQueryClient();
@@ -117,6 +117,8 @@ export function AgentTreeSection({ agentId, workspaceId, theme, compact, close, 
   const titleOf = (id: string) => deps.live.get(id)?.title ?? null;
   const agents = useMemo(() => (tree.data?.nodes ?? []).map(n => treeAgentOf(n, workspaceId, titleOf)), [tree.data, workspaceId]);
   const rows = useMemo(() => treeRows(agents, agentId, open, tr), [agents, agentId, open, tr]);
+  const [all, setAll] = useState(false);
+  const { shown, hidden, held } = capRows(rows, capped && !all ? ROWS_ABOVE_MOVES[compact ? "phone" : "desktop"] : null);
   const now = Date.now();
   const finished = agents.filter(a => stateOf(a) === "done");
   const archiveFinished = deps.archive && finished.length > 0 ? async () => {
@@ -128,11 +130,19 @@ export function AgentTreeSection({ agentId, workspaceId, theme, compact, close, 
     <Text accessibilityRole="header" style={compact ? t.section : [t.small, { fontWeight: "600" }]}>{tr("app.agentTree.heading", { counts: pillSegments(countStates(agents), tr).map(s => s.text).join(" · ") || tr("app.agentTree.count.all", { count: 0 }) })}</Text>
     {!tree.data && (tree.isLoading ? <View style={{ paddingVertical: 4 }}><Spinner color={c.foregroundMuted} size={12} /></View> : <Text style={t.meta}>{tr("app.agentTree.empty")}</Text>)}
     {tree.data && !agents.length && <Text style={t.meta}>{tr("app.agentTree.empty")}</Text>}
-    <View>{rows.map(r => <TreeRowView key={r.key} r={r} theme={theme} compact={compact} now={now}
-      onOpen={id => { close(); deps.openAgent(id); }} onUnfold={k => setOpen(prev => new Set([...prev, k]))} />)}</View>
+    <View>{shown.map(r => <TreeRowView key={r.key} r={r} theme={theme} compact={compact} now={now}
+      onOpen={id => { close(); deps.openAgent(id); }} onUnfold={k => setOpen(prev => new Set([...prev, k]))} />)}
+      {hidden > 0 && <Pressable testID="follow-up-agent-tree-show-all" accessibilityRole="button" onPress={() => setAll(true)}
+        style={(s: { pressed: boolean; hovered?: boolean }) => ({ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 6, minHeight: compact ? 44 : 26, borderRadius: 6, backgroundColor: s.hovered || s.pressed ? c.surface2 : "transparent" })}>
+        <Icon name="ChevronDown" size={13} color={c.foregroundMuted} />
+        <Text style={t.meta}>{held.length
+          ? tr("app.agentTree.showAllLive", { more: tr("app.agentTree.showAll", { count: hidden }), live: pillSegments(countStates(held), tr).map(s => s.text).join(" · ") })
+          : tr("app.agentTree.showAll", { count: hidden })}</Text>
+      </Pressable>}
+    </View>
     {!!tree.data?.more && <Text style={t.small}>{tr("app.agentTree.more", { count: tree.data.more })}</Text>}
     <OfferLine theme={theme} compact={compact} />
-    {archiveFinished && <View style={{ flexDirection: "row", marginHorizontal: -6 }}>
+    {archiveFinished && !hidden && <View style={{ flexDirection: "row", marginHorizontal: -6 }}>
       <Pressable testID="follow-up-agent-tree-archive" accessibilityRole="button" disabled={archiving} onPress={() => void archiveFinished()}
         style={(s: { pressed: boolean; hovered?: boolean }) => ({ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 6, minHeight: compact ? 44 : 26, borderRadius: 6, backgroundColor: s.hovered || s.pressed ? c.surface2 : "transparent" })}>
         <Icon name="Archive" size={13} color={c.foregroundMuted} />
