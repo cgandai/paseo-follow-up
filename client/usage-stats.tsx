@@ -2,7 +2,7 @@ import { useText } from "./i18n";
 import { useViewChoice } from "./view-choice";
 import { useState } from "react";
 import { ownerRpcFor, useRoutedRpc } from "./fleet";
-import { ActivityIndicator, View } from "react-native";
+import { View } from "react-native";
 import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
