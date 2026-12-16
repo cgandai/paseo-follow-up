@@ -203,8 +203,9 @@ export function runResourceAction(item: Pick<RowMenuItem, "action">, r: Resource
 
 /** Copy link (the row menu's pr_copy_link and the PR page's button): the PR's web URL, a toast on how it went. */
 export function copyPrLink(url: string, t: Tr = english): Promise<boolean> {
-  return runAction({ label: t("needsYou.rowActions.copyLink"), run: () => copyText(url), success: t("needsYou.rowActions.linkCopied"), failure: t("needsYou.rowActions.couldnTCopyTheLink") });
+  return runAction(copyLinkSpec(url, t));
 }
+const copyLinkSpec = (url: string, t: Tr) => ({ label: t("needsYou.rowActions.copyLink"), run: () => copyText(url), success: t("needsYou.rowActions.linkCopied"), failure: t("needsYou.rowActions.couldnTCopyTheLink") });
 
 /**
  * Copies markdown as text/plain with an html twin as text/html, so a paste into Slack or Linear gets links. Where the
@@ -239,7 +240,7 @@ export type PrMenuTarget = {
 export function runPrAction(item: Pick<RowMenuItem, "action" | "arg">, p: PrMenuTarget, t: Tr = english): Promise<boolean> {
   switch (item.action) {
     case "pr_open": return runAction({ label: t("needsYou.rowActions.open"), run: async () => p.openLink(p.url), success: null });
-    case "pr_copy_link": return copyPrLink(p.url, t);
+    case "pr_copy_link": return runAction(copyLinkSpec(p.url, t));
     case "pr_send_agent": return runAction({ label: t("needsYou.rowActions.sendToAnAgent"), run: async () => openNew({ source: p.url, note: item.arg }), success: null });
     case "pr_open_workspace": return runAction({ label: t("needsYou.rowActions.openWorkspace"), run: async () => p.openWorkspace?.(), success: null });
     case "pr_auto_merge": return runAction({ label: item.arg === "auto_merge_off" ? t("needsYou.rowActions.turnOffAutoMerge") : t("needsYou.rowActions.autoMerge"), run: async () => p.act(item.arg === "auto_merge_off" ? "auto_merge_off" : "auto_merge"), success: null });

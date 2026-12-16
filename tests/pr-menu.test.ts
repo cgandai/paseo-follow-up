@@ -124,7 +124,8 @@ test("prs-copy-link: the PR page's Copy link sits beside Open on (both heads) an
   assert.equal(src.match(/icon="ExternalLink" label=\{`Open on [^\n]*\n\s*<CopyLinkButton /g)?.length, 2, "PrPane's and LinkedPane's heads");
   assert.match(src, /copyPrLink\(url, tr\)\.then\(ok => \{ if \(ok\) setCopied\(true\)/, "Copied only after the copy worked");
   const actions = await readFile("client/row-actions.ts", "utf8");
-  assert.match(actions, /case "pr_copy_link": return copyPrLink\(p\.url, t\);/, "the menu's copy is the same function");
+  assert.match(actions, /case "pr_copy_link": return runAction\(copyLinkSpec\(p\.url, t\)\);/, "the menu's copy is the same action");
+  assert.match(actions, /function copyPrLink\(url: string, t: Tr = english\): Promise<boolean> \{\n\s*return runAction\(copyLinkSpec\(url, t\)\);/);
   for (const f of ["client/prs.tsx", "client/row-actions.ts"]) assert.doesNotMatch(await readFile(f, "utf8"), /stackLines|copyText\(stack/, `${f} copies a stack only through copyStack`);
   assert.match(src, /label=\{tr\("prs\.stack\.copy"\)\} tooltip onPress=\{\(\) => void copyStack\(prs, tr\)\}/);
   assert.match(actions, /text\/html/);
