@@ -64,7 +64,7 @@ async function prsParityShots({ shoot, call }) {
       await page.waitForTimeout(300);
       const checked = await page.getByRole("checkbox", { checked: true }).filter({ visible: true }).count();
       const dockText = phone ? await page.evaluate(() => [...document.querySelectorAll('[role="button"]')].filter(b => b.getBoundingClientRect().top > window.innerHeight - 120).map(b => b.innerText.trim())) : null;
-      const remember = page.getByRole("switch").filter({ visible: true });
+      const remember = page.getByRole("switch", { name: /^Remember/ }).filter({ visible: true });
       results.push({ shot: `prs-parity-picker-${size}-${theme}`, dock: dockText, picker: await box(picker), remember: await box(remember), rememberText: (await remember.count()) ? await remember.first().getAttribute("aria-label") ?? await remember.first().innerText() : null, checked, text: (await picker.count()) ? await picker.first().innerText() : null, overflow: await overflow(page) });
     });
   }
