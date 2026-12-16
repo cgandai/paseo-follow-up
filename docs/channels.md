@@ -14,9 +14,14 @@ transport files and nothing else, so another channel fits later without new conc
 - **One poller per worker** (`server/telegram-poller.ts`, `TelegramPoller`). At most one `getUpdates` request is open
   at a time, however many agents or windows there are. With no token nothing runs: no request and no timer, until
   `wake()`.
-- **Offset.** Updates go to the handler before the offset moves past them. The offset is saved to
-  `telegram/offset.json`, so a restart never drops a message (handlers dedupe by `update_id`). The file keys the
-  offset by a one-way hash of the token (`botKey`), because update ids are per bot.
+- **Nothing lost, nothing twice.** Each poll's updates are written first to a journal, `telegram/inbox.json`
+  (atomic, deduped by `update_id`). Only then does the offset (`telegram/offset.json`) move past them. The journal
+  drains in order: each update goes to the handler and is marked done once the handler returns. A throw or a crash
+  leaves it pending, and it's tried again with backoff and on the next start. After `MAX_TRIES` failures it's set
+  aside as failed (kept, counted and logged), so one bad message never blocks the rest. An update Telegram sends
+  twice or late is recognised by its id (the last `DONE_KEPT` done ids are kept) and handled once. Stopping waits
+  `STOP_WAIT_MS` at most for the update in hand. Both files key their content by a one-way hash of the token
+  (`botKey`), because update ids are per bot.
 - **Backoff.** A failed request waits 1 s, doubling up to 60 s with jitter. Telegram's 429 `retry_after` wins when
   it is longer. A 409 (another poller or a webhook holds the bot) is `conflict` and waits the maximum. A 401/404
   (the token is wrong or revoked) is `unauthorized`: polling stops until the token changes.

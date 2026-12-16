@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { backoffMs } from "../shared/channel";
-import { botKey, TelegramPoller } from "../server/telegram-poller";
+import { botKey, MAX_TRIES, TelegramPoller } from "../server/telegram-poller";
 import { telegramApi, TelegramError, type TgUpdate } from "../server/telegram-api";
 import { fakeTelegram, type FakeTelegram } from "./support/fake-telegram";
 import { tempDir } from "./support/store-temp-dir";
@@ -16,9 +16,9 @@ function poller(fake: FakeTelegram, dir: string, over: Partial<ConstructorParame
   const logs: string[] = [];
   let token: string | null = fake.token;
   const p = new TelegramPoller({
-    token: async () => token, offsetFile: join(dir, "offset.json"), timeoutS: 1, backoff: { min: 20, max: 200 },
+    token: async () => token, offsetFile: join(dir, "offset.json"), journalFile: join(dir, "inbox.json"), timeoutS: 1, backoff: { min: 20, max: 200 },
     api: t => telegramApi({ token: t, base: fake.base, timeoutMs: 2_000 }),
-    onUpdates: async u => { got.push(...u); }, log: line => logs.push(line), random: () => 1, ...over,
+    onUpdate: async u => { got.push(u); }, log: line => logs.push(line), random: () => 1, ...over,
   });
   return { p, got, logs, setToken: (t: string | null) => { token = t; p.wake(); } };
 }
@@ -135,12 +135,15 @@ test("telegram poller: a handler that throws doesn't stop polling or redeliver f
   const fake = await fakeTelegram(); t.after(() => fake.close());
   const dir = await tempDir(t, "tg-throw-");
   let calls = 0;
-  const { p, logs } = poller(fake, dir, { onUpdates: async () => { calls++; throw new Error(`boom with ${fake.token}`); } });
+  const { p, logs } = poller(fake, dir, { onUpdate: async () => { calls++; throw new Error(`boom with ${fake.token}`); } });
   p.start(); t.after(() => p.stop());
   await until(() => fake.open() === 1);
   fake.push(text("x"));
-  await until(() => calls === 1 && fake.open() === 1);
-  assert.ok(logs.some(l => l.includes("handling updates failed")));
+  fake.push(text("y"));
+  await until(async () => (await p.backlog()).failed === 2, "both set aside after their tries");
+  assert.equal(calls, 2 * MAX_TRIES, "each update is tried MAX_TRIES times, then set aside; neither blocks forever");
+  assert.ok(fake.open() <= 1, "polling goes on");
+  assert.ok(logs.some(l => l.includes("failed (try 1)")));
   assert.ok(logs.every(l => !l.includes(fake.token)), "the token is cut out of logs");
 });
 
@@ -161,12 +164,61 @@ test("telegram api: a network error, a timeout and an API error never carry the 
   lines.push(error.message, String(error.stack));
   // And through the poller's status and log.
   const logs: string[] = [];
-  const p = new TelegramPoller({ token: async () => token, offsetFile: join(await tempDir(t, "tg-leak-"), "o.json"), timeoutS: 1, backoff: { min: 50, max: 50 }, api: tk => telegramApi({ token: tk, fetch: leaky }), onUpdates: async () => {}, log: l => logs.push(l) });
+  const leakDir = await tempDir(t, "tg-leak-");
+  const p = new TelegramPoller({ token: async () => token, offsetFile: join(leakDir, "o.json"), journalFile: join(leakDir, "j.json"), timeoutS: 1, backoff: { min: 50, max: 50 }, api: tk => telegramApi({ token: tk, fetch: leaky }), onUpdate: async () => {}, log: l => logs.push(l) });
   p.start();
   await until(() => p.status().state === "backoff");
   await p.stop();
   lines.push(...logs, JSON.stringify(p.status()));
   for (const line of lines) assert.ok(!line.includes(token) && !line.includes("secret-token-never-shown"), `leaked: ${line}`);
+});
+
+test("telegram poller: a handler that throws once still delivers the message exactly once, across a restart", async t => {
+  const fake = await fakeTelegram(); t.after(() => fake.close());
+  const dir = await tempDir(t, "tg-journal-");
+  // First run: the handler throws on its first try; the worker stops before the retry (a crash or a restart).
+  let threw = 0;
+  const a = poller(fake, dir, { onUpdate: async () => { threw++; throw new Error("the Assistant isn't up yet"); }, backoff: { min: 60_000, max: 60_000 } });
+  a.p.start();
+  await until(() => fake.open() === 1);
+  fake.push(text("keep me"));
+  await until(() => threw === 1, "the first try");
+  await until(async () => JSON.parse(await readFile(join(dir, "offset.json"), "utf8").catch(() => "{}")).offset !== undefined, "the offset moved");
+  await a.p.stop();
+  const journal = JSON.parse(await readFile(join(dir, "inbox.json"), "utf8"));
+  assert.equal(journal.entries.length, 1, "the message waits in the journal");
+  assert.ok(!JSON.stringify(journal).includes(fake.token), "the journal never holds the token");
+  // Second run: Telegram has nothing new (the offset moved), the journal replays it once.
+  const b = poller(fake, dir);
+  b.p.start(); t.after(() => b.p.stop());
+  await until(() => b.got.length === 1, "the replay");
+  assert.equal(b.got[0].message?.text, "keep me");
+  await until(() => fake.open() === 1);
+  fake.push(text("then this"));
+  await until(() => b.got.length === 2);
+  assert.deepEqual(b.got.map(u => u.message?.text), ["keep me", "then this"], "once each, in order");
+  assert.equal((await b.p.backlog()).pending, 0);
+});
+
+test("telegram poller: an update Telegram sends twice or late is handled once", async t => {
+  const fake = await fakeTelegram(); t.after(() => fake.close());
+  const dir = await tempDir(t, "tg-dupe-");
+  const { p, got } = poller(fake, dir);
+  p.start(); t.after(() => p.stop());
+  await until(() => fake.open() === 1);
+  const first = fake.push(text("one"));
+  await until(() => got.length === 1);
+  // The offset file is lost (a crash right before saving it): Telegram sends the same update again, with a new one.
+  await writeFile(join(dir, "offset.json"), "{}");
+  await p.stop();
+  const again = poller(fake, dir);
+  again.p.start(); t.after(() => again.p.stop());
+  await until(() => fake.open() === 1);
+  fake.push({ ...first });
+  fake.push(text("two"));
+  await until(() => again.got.length === 1);
+  await until(() => fake.open() === 1);
+  assert.deepEqual(again.got.map(u => u.message?.text), ["two"], "the repeat is recognised by its update_id");
 });
 
 test("backoff: doubles from the minimum to the cap", () => {

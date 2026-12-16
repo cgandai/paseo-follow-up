@@ -8,9 +8,13 @@ import { redact, TelegramError, telegramApi, type TelegramApi, type TgUpdate } f
  * The one Telegram long poller in the worker (docs/channels.md#transport). One `getUpdates` request is open at a time,
  * whatever the number of agents or windows; with no token nothing runs at all (no timer, no request) until `wake()`.
  *
- * - **Offset.** Updates are handed to `onUpdates` before the offset moves past them, and the offset is saved, so a
- *   restart never drops a message (a crash mid-handler can repeat one; handlers dedupe by `update_id`). The saved
- *   offset is keyed by a hash of the token: update ids are per bot, and another bot's offset would skip messages.
+ * - **Nothing lost, nothing twice.** Each poll's updates are first written to a journal (`inbox.json`, atomic, deduped
+ *   by `update_id`), and only then does the offset move past them. The journal is drained in order: an update is
+ *   handed to `onUpdate` and marked done after it returns. A throw or a crash leaves it pending, and it's tried again
+ *   (with backoff, and on the next start), never dropped; an update Telegram sends twice or late is recognised by its
+ *   id and handled once. After `MAX_TRIES` failures an update is set aside as `failed` (kept, counted, logged) so one
+ *   bad message never blocks the ones behind it.
+ * - **Per bot.** The journal and the offset are keyed by a one-way hash of the token: update ids are per bot.
  * - **Backoff.** A failed request waits `backoffMs(failures)` (1 s doubling to 60 s, jittered); Telegram's 429
  *   `retry_after` wins when it is longer. 409 (another poller or a webhook holds the bot) waits the maximum.
  *   401/404 (the token was revoked or is wrong) stops polling until `wake()`; a wrong token never hammers Telegram.
@@ -19,9 +23,11 @@ import { redact, TelegramError, telegramApi, type TelegramApi, type TgUpdate } f
  */
 export type PollerOptions = {
   token: () => Promise<string | null>;
-  onUpdates: (updates: TgUpdate[]) => Promise<void>;
-  /** Where the offset is kept (Follow-up's data dir). */
+  /** One update; done once it returns. A throw leaves it pending for another try. */
+  onUpdate: (update: TgUpdate) => Promise<void>;
+  /** Where the offset and the journal are kept (Follow-up's data dir). */
   offsetFile: string;
+  journalFile: string;
   api?: (token: string) => TelegramApi;
   /** The long-poll wait Telegram holds a request open for, in seconds. */
   timeoutS?: number;
@@ -31,7 +37,15 @@ export type PollerOptions = {
   random?: () => number;
 };
 
+export const MAX_TRIES = 5;
+/** How long stopping waits for the update being handled to finish and be marked done. */
+export const STOP_WAIT_MS = 2_000;
+/** Done update ids kept for dedupe: far more than Telegram ever redelivers (it keeps updates 24 h, 100 a poll). */
+export const DONE_KEPT = 1000;
+
 type Saved = { version: 1; bot: string; offset: number };
+type Entry = { update: TgUpdate; tries: number; state: "pending" | "failed"; at: number; error?: string };
+type Journal = { version: 1; bot: string; entries: Entry[]; done: number[] };
 
 /** A short, one-way id for a token: tells bots apart without keeping the token. */
 export const botKey = (token: string) => createHash("sha256").update(token).digest("hex").slice(0, 16);
@@ -42,6 +56,11 @@ export class TelegramPoller {
   private loop: Promise<void> | null = null;
   private abort: AbortController | null = null;
   private wakeUp: (() => void) | null = null;
+  private journal: Journal | null = null;
+  private draining: Promise<void> | null = null;
+  private drainAgain = false;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private lock: Promise<unknown> = Promise.resolve();
   private readonly timeoutS: number;
   private readonly backoff: { min: number; max: number };
   constructor(private readonly o: PollerOptions) {
@@ -50,6 +69,12 @@ export class TelegramPoller {
   }
 
   status(): TransportStatus { return { ...this.status_ }; }
+
+  /** Updates waiting in the journal, and the ones set aside after `MAX_TRIES`. */
+  async backlog(): Promise<{ pending: number; failed: number }> {
+    const entries = this.journal?.entries ?? [];
+    return { pending: entries.filter(e => e.state === "pending").length, failed: entries.filter(e => e.state === "failed").length };
+  }
 
   start(): void {
     if (this.running) return;
@@ -65,9 +90,19 @@ export class TelegramPoller {
 
   async stop(): Promise<void> {
     this.running = false;
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
     this.wake();
     await this.loop;
     this.loop = null;
+    // A drain in progress stops after its current update (`running` is false). Stopping waits for it at most
+    // STOP_WAIT_MS, never on a stuck handler (invariant 10): what it leaves pending is handled on the next start.
+    const draining = this.draining;
+    if (draining) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([draining, new Promise<void>(resolve => { timer = setTimeout(resolve, STOP_WAIT_MS); })]);
+      clearTimeout(timer);
+    }
   }
 
   private async run(): Promise<void> {
@@ -75,8 +110,13 @@ export class TelegramPoller {
     let offset: number | undefined;
     while (this.running) {
       const token = await this.o.token().catch(() => null);
-      if (!token) { this.status_ = { ...TRANSPORT_OFF }; lastToken = null; await this.idle(); continue; }
-      if (token !== lastToken) { lastToken = token; offset = await this.readOffset(token); this.status_ = { ...TRANSPORT_OFF, state: "polling" }; }
+      if (!token) { this.status_ = { ...TRANSPORT_OFF }; lastToken = null; this.journal = null; await this.idle(); continue; }
+      if (token !== lastToken) {
+        lastToken = token; offset = await this.readOffset(token);
+        this.journal = await this.readJournal(token);
+        this.status_ = { ...TRANSPORT_OFF, state: "polling" };
+        this.drain(token); // what a crash or a throw left pending
+      }
       if (this.status_.state === "unauthorized") { await this.idle(); lastToken = null; continue; }
       const api = (this.o.api ?? (t => telegramApi({ token: t })))(token);
       this.abort = new AbortController();
@@ -85,9 +125,11 @@ export class TelegramPoller {
         const updates = await api.getUpdates({ ...(offset !== undefined ? { offset } : {}), timeout: this.timeoutS, allowed_updates: ["message", "callback_query"] }, this.abort.signal);
         this.status_ = { state: "polling", failures: 0, lastError: null, lastOkAt: (this.o.now ?? Date.now)(), retryInMs: null };
         if (updates.length) {
-          try { await this.o.onUpdates(updates); } catch (error) { this.o.log?.(`telegram: handling updates failed: ${redact(String((error as Error)?.message ?? error), token)}`); }
+          // The journal first, then the offset: a crash between them only means Telegram sends them again (deduped).
+          await this.record(token, updates);
           offset = Math.max(...updates.map(u => u.update_id)) + 1;
           await this.saveOffset(token, offset);
+          this.drain(token);
         }
       } catch (error) {
         if (!this.running) break;
@@ -109,6 +151,55 @@ export class TelegramPoller {
     this.status_ = { ...TRANSPORT_OFF };
   }
 
+  /** Add new updates to the journal (skipping ids already pending, failed or done) and save it. */
+  private async record(token: string, updates: TgUpdate[]): Promise<void> {
+    await this.locked(async () => {
+      const j = this.journal ??= this.emptyJournal(token);
+      const known = new Set([...j.done, ...j.entries.map(e => e.update.update_id)]);
+      const fresh = updates.filter(u => !known.has(u.update_id) && (known.add(u.update_id), true));
+      if (!fresh.length) return;
+      j.entries.push(...fresh.map(update => ({ update, tries: 0, state: "pending" as const, at: (this.o.now ?? Date.now)() })));
+      j.entries.sort((a, b) => a.update.update_id - b.update.update_id);
+      await this.saveJournal(j);
+    });
+  }
+
+  /** Hand pending updates to `onUpdate` in order, one at a time; one drain runs at once. */
+  private drain(token: string): void {
+    if (this.draining) { this.drainAgain = true; return; }
+    this.draining = (async () => {
+      do {
+        this.drainAgain = false;
+        while (this.running) {
+          const j = this.journal;
+          const entry = j?.entries.find(e => e.state === "pending");
+          if (!j || !entry) break;
+          try {
+            await this.o.onUpdate(entry.update);
+            await this.locked(async () => {
+              j.entries = j.entries.filter(e => e !== entry);
+              j.done = [...j.done, entry.update.update_id].slice(-DONE_KEPT);
+              await this.saveJournal(j);
+            });
+          } catch (error) {
+            const message = redact(String((error as Error)?.message ?? error), token).slice(0, 200);
+            entry.tries++; entry.error = message;
+            if (entry.tries >= MAX_TRIES) entry.state = "failed";
+            await this.locked(() => this.saveJournal(j));
+            this.o.log?.(`telegram: handling update ${entry.update.update_id} failed (try ${entry.tries}): ${message}${entry.state === "failed" ? "; set aside" : ""}`);
+            if (entry.state === "pending") { this.retryLater(token, entry.tries); return; }
+          }
+        }
+      } while (this.drainAgain && this.running);
+    })().catch(error => { this.o.log?.(`telegram: draining stopped: ${redact(String((error as Error)?.message ?? error), token)}`); this.retryLater(token, 1); })
+      .finally(() => { this.draining = null; });
+  }
+
+  private retryLater(token: string, tries: number): void {
+    if (this.retryTimer || !this.running) return;
+    this.retryTimer = setTimeout(() => { this.retryTimer = null; if (this.running) this.drain(token); }, backoffMs(tries, { ...this.backoff, random: this.o.random }));
+  }
+
   /** Wait for `wake()` or `stop()`, or `ms` when given. No timer while unconfigured. */
   private idle(ms?: number): Promise<void> {
     if (!this.running) return Promise.resolve();
@@ -118,6 +209,26 @@ export class TelegramPoller {
       function done() { if (timer) clearTimeout(timer); if (self.wakeUp === done) self.wakeUp = null; resolve(); }
       this.wakeUp = done;
     });
+  }
+
+  private locked<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.lock.then(fn, fn);
+    this.lock = run.catch(() => undefined);
+    return run;
+  }
+
+  private emptyJournal(token: string): Journal { return { version: 1, bot: botKey(token), entries: [], done: [] }; }
+
+  private async readJournal(token: string): Promise<Journal> {
+    try {
+      const j = JSON.parse(await readFile(this.o.journalFile, "utf8")) as Journal;
+      if (j?.version === 1 && j.bot === botKey(token) && Array.isArray(j.entries) && Array.isArray(j.done)) return j;
+    } catch { /* none yet */ }
+    return this.emptyJournal(token);
+  }
+
+  private async saveJournal(j: Journal): Promise<void> {
+    await writeFileAtomic(this.o.journalFile, JSON.stringify(j), { mkdir: true });
   }
 
   private async readOffset(token: string): Promise<number | undefined> {
