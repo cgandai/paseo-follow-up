@@ -7,4 +7,4 @@
    Home's navigation opens another host's agent or workspace there (`fleetNavigation`, `serverId`). A host down, a host
    without Follow-up and a host with nothing draw as in the sidebar view, with the same foot lines under Home's list.
    The developer-level parts (the brief, the Assistant panel, Compass, the queue, PR stats, usage) stay the mounted
-   copy's until the lead host (stage 3). Guarded by `tests/fleet-home.test.ts`.
+   copy's until the lead host (stage 3). The Pull requests page reads every host's copy and merges them (one-pull-requests-page-over-every-host). Guarded by `tests/fleet-home.test.ts`.

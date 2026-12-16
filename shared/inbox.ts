@@ -1,3 +1,4 @@
+import type { TreeCounts } from "./agent-tree";
 import { realPrError } from "./pr-error";
 import { z } from "zod";
 import { briefAsks, briefSchema, cardHoldsRow, BRIEF_KINDS, BRIEF_SOURCES, BRIEF_STATES, reviewersBriefPr, reviewersBriefWithdrawn } from "./brief";
@@ -804,7 +805,12 @@ export const DISMISSED_ASK_NOTE = "The developer dismissed this ask: it no longe
  * idle unload ends a finished subagent, never archives it; invariant 271), `all` every live (not archived) one, closed
  * ones included (the "Show all N" count). follow.agent-tree lists them.
  */
-export const subagentCountSchema = lazySchema(() => z.object({ live: z.number().int().nonnegative(), all: z.number().int().positive() }));
+export const subagentCountSchema = lazySchema(() => z.object({ live: z.number().int().nonnegative(), all: z.number().int().positive(),
+  /**
+   * How many descendants (any depth) are in each of Paseo's live states (shared/agent-tree.ts `stateOf`): the agents
+   * pill's counts, read from the list the pill already polls. Absent on older workers and when none is live.
+   */
+  states: z.object({ needs_input: z.number().int().positive().optional(), failed: z.number().int().positive().optional(), working: z.number().int().positive().optional(), waiting: z.number().int().positive().optional() }).optional() }));
 /**
  * Every agent's subagent counts by agent id (follow.inbox-list `subagents`); an agent with none is absent. Kept apart
  * from the inbox rows (invariant 316, a-subagent-count-is-the-tree-s): a row exists only while its agent is flagged,
@@ -819,8 +825,19 @@ export function subagentsOf(counts: SubagentCounts | null | undefined, agentId: 
   const c = counts?.[agentId];
   return c ? { live: c.live, all: Math.max(c.live, c.all) } : { live: 0, all: 0 };
 }
+/** One agent's tree counts for the agents pill (every depth, by state), from a list's `subagents`. */
+export function treeCountsOf(counts: SubagentCounts | null | undefined, agentId: string): TreeCounts {
+  const c = counts?.[agentId];
+  return c ? { ...c.states, all: Math.max(c.live, c.all) } : { all: 0 };
+}
 /** The most subagents follow.agent-tree lists for one agent (the rest are counted, not listed). */
 export const AGENT_TREE_MAX = 200;
 /** One subagent under a root agent (follow.agent-tree): its parent, its depth under the root (1 = a child) and its state. */
-export const agentTreeNodeSchema = lazySchema(() => z.object({ agentId: z.string(), parentAgentId: z.string(), depth: z.number().int().positive(), title: z.string().nullable(), status: z.string(), workspaceId: z.string().nullable(), lastActivityAt: z.string().nullable() }));
+export const agentTreeNodeSchema = lazySchema(() => z.object({ agentId: z.string(), parentAgentId: z.string(), depth: z.number().int().positive(), title: z.string().nullable(), status: z.string(), workspaceId: z.string().nullable(), lastActivityAt: z.string().nullable(),
+  /** A permission prompt is open for it (the tree's "needs input"); absent when none. */
+  permission: z.boolean().optional(),
+  /** Shells and monitors it left running (the tree's "waiting"); absent when none. */
+  backgroundWork: z.number().int().nonnegative().optional(),
+  /** What it is doing now (asked with `lines`): the first source that has one, never a model call (server/agent-tree-lines.ts). */
+  line: z.string().nullable().optional() }));
 export type AgentTreeNode = z.infer<typeof agentTreeNodeSchema>;

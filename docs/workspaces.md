@@ -422,7 +422,11 @@ waiting one, and a waiting one says what moves it ("Check alert emails in stagin
     `COORDINATION.handoffQuietMinutes` (30): "Hand-off quiet: task <id> "<title>": Copy pass is idle and hasn't
     updated it in 30 min. Ask it where the task stands, or take the task back." It rides `pickNudges` like any due
     task (3 a turn, twice, once a day) and never wakes an agent. A task already due by its own fact says that instead;
-    a task with no `updatedAt` (before 2.9) or an owner whose state isn't known says nothing.
+    a task with no `updatedAt` (before 2.9) or an owner whose state isn't known says nothing. A parked task says
+    nothing until its wake (`parkedHandoff`, invariant 964): open `afterPrs` until
+    one merges or closes, or `waiting` with a re-check date ahead until it passes. The entry's key is the task and its
+    owner with a fixed revision, so a later write or idle turn only moves when it comes due, never re-arms a line
+    already said; a new owner does.
   - **Tips** (invariant `coordination-tips-say-it-once`, the Coordination tips switch, `coordination:note`).
     `update_obligation`'s reply `note` carries one tip (`BAND_NOTES` in `shared/agent-text.mjs`) only on the write that
     moves the workspace's lanes into a bigger band (`bandNote`: Team from 3, Coordinators from 6, data in

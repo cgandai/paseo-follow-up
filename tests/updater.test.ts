@@ -238,7 +238,7 @@ function fakeDaemon(o: { failNew?: boolean; serve?: string }) {
       return [{ id: "follow-up", outcome: "update", links: [], proposal: { id: "follow-up", expected: {}, target: { kind: "npm", version: target.version, integrity: o.serve ?? INTEGRITY, resolved: `https://r/${target.version}.tgz` } } }];
     },
     applyPluginUpdates: async ([p]: { target: { version: string } }[]) => { calls.push(`apply ${p!.target.version}`); installed = p!.target.version; return [{ id: "follow-up", outcome: "updated" }]; },
-    listPlugins: async () => [{ id: "follow-up", status: o.failNew && installed !== "1.4.0-beta.23" ? "failed" : "running", error: o.failNew && installed !== "1.4.0-beta.23" ? "SyntaxError" : undefined, installation: { currentRevision: installed } }],
+    listPlugins: async () => [{ id: "follow-up", status: o.failNew && installed !== "1.4.0-beta.23" ? "failed" : "running", error: o.failNew && installed !== "1.4.0-beta.23" ? "SyntaxError" : undefined, installation: { identity: { kind: "npm", packageName: "paseo-follow-up" }, currentRevision: installed } }],
     close: async () => undefined,
   };
   return { client, calls };
