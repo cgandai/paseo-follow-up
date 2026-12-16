@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readdirSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { readdirSync, writeFileSync } from "node:fs";
+import { tempDir } from "./support/store-temp-dir.ts";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
 import { eagerSchemas } from "./support/schema-scan.ts";
 import { lazySchema, isLazySchema, unwrapLazySchema, builtSchemas } from "../shared/lazy-schema.ts";
 import { z } from "zod";
@@ -30,9 +30,8 @@ test("schemas-build-on-first-use: no module in shared/ or client/ builds a schem
   assert.deepEqual(eagerSchemas(".", files), [], "build it inside lazySchema(() => ...)");
 });
 
-test("schemas-build-on-first-use: the scan finds multi-line schemas, inline ones and .extend/.merge on stand-ins", t => {
-  const dir = mkdtempSync(join(tmpdir(), "schema-scan-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+test("schemas-build-on-first-use: the scan finds multi-line schemas, inline ones and .extend/.merge on stand-ins", async t => {
+  const dir = await tempDir(t, "schema-scan-");
   writeFileSync(join(dir, "a.ts"), [
     'import { z } from "zod";', 'import { lazySchema } from "./lazy-schema";',
     "export const base = lazySchema(() => z.object({ id: z.string() }));",
