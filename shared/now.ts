@@ -290,11 +290,15 @@ export function workspaceNow(w: NowWorkspace & { mainBusy?: string | null }, row
     return load ? { ...n, load } : n;
   });
 }
-/** The developer's load phrase from the row's turn times, on this clock: it leaves once the hour moves past them. */
+/**
+ * The developer's load phrase from the row's turn times, on this clock: it leaves once the hour moves past them. The
+ * times are the host's; a reader whose clock runs behind it (another device, a pinned page) counts a time ahead of its
+ * own as now, never as outside the hour.
+ */
 function rowLoad(row: NowRow | undefined, now: number): string | null {
   const l = row?.load;
   if (!l) return null;
-  const inHour = (at: number) => at <= now && now - at < LOAD.windowMs;
+  const inHour = (at: number) => now - at < LOAD.windowMs;
   const agents = l.agents.filter(inHour).length;
   return loadPhrase({ agents, total: agents + l.other.filter(inHour).length }, l.threshold);
 }

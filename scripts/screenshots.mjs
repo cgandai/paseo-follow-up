@@ -10075,18 +10075,12 @@ async function coordinationLoadShots({ shoot, seeded, home }) {
   const TALL = { width: DESKTOP.width, height: 1000 };
   for (const theme of ["light", "dark"]) {
     for (const [vp, suffix] of [[TALL, "desktop"], [PHONE, "phone"]]) {
-      await shoot(`cl-panel-${suffix}-${theme}`, vp, theme, async page => {
-        if (vp === PHONE) {
-          // Phones reach the workspace view from Home's row.
-          await openHome(page); await page.setViewportSize(PHONE);
-          await page.getByText(spec.title, { exact: true }).filter({ visible: true }).first().click();
-        } else {
-          await openChat(page, spec.title, spec.prompt);
-          await page.keyboard.press("Control+k"); await page.keyboard.type("Follow-up: open in the side panel");
-          await page.getByText("Follow-up: open in the side panel").first().waitFor(); await page.keyboard.press("Enter");
-        }
+      await shoot(`cl-view-${suffix}-${theme}`, vp, theme, async page => {
+        // The workspace view from Home's row: the detail pane at 1440, the full view on a phone.
+        await openHome(page); if (vp === PHONE) await page.setViewportSize(PHONE);
+        await openHomeRow(page, spec.title);
         await page.getByText(phrase).filter({ visible: true }).first().waitFor({ timeout: 60_000 }); await page.waitForTimeout(800);
-        if (vp === PHONE && await page.evaluate(() => document.documentElement.scrollWidth) > PHONE.width) throw new Error("cl-panel-phone scrolls sideways");
+        if (vp === PHONE && await page.evaluate(() => document.documentElement.scrollWidth) > PHONE.width) throw new Error("cl-view-phone scrolls sideways");
       });
     }
   }

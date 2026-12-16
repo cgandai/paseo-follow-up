@@ -71,6 +71,9 @@ test("the-main-agents-load-is-counted: the inbox counts each root turn start by 
   assert.equal(lines.find(n => n.agentId === "a1")!.load, "4 messages in the last hour · 3 from agents");
   assert.equal(lines.find(n => n.agentId === "c1")!.load, undefined, "the main agent's line only");
   assert.equal(workspaceNow(w, [row], T0 + 61 * MIN + 1)[0]!.load, undefined, "the hour moved past them: the phrase leaves with no new read");
+  // A reader whose clock runs behind the host (a phone, another device, a pinned harness page) still counts the host's
+  // newest turns: a time ahead of the reader's clock counts as now, never as outside the hour.
+  assert.equal(workspaceNow(w, [row], T0 - 10 * MIN)[0]!.load, "4 messages in the last hour · 3 from agents", "a reader behind the host's clock");
   now = T0 + 5 * MIN; const quiet = new TurnLoad(() => now); quiet.record("a1", "agent", now);
   assert.equal(loadPhrase(quiet.counts("a1"), 3), null, "below the threshold: nothing");
 });

@@ -6,5 +6,5 @@
    `agent_messages_per_hour`, default 12, set with `set_agent_setting`), at most once an hour, never while Coordination
    tips is off, deferring to the developer's own instructions. Above the threshold only, the main agent's line in the
    workspace view adds "20 messages in the last hour · 14 from agents", counted on the reader's clock so it leaves when
-   the hour passes. 2026-12-15, the developer on the coordination design: the main agent's load was invisible; step 3b
+   the hour passes; a turn time ahead of the reader's clock (a device behind the host's) counts as now. 2026-12-15, the developer on the coordination design: the main agent's load was invisible; step 3b
    of docs/coordination.md. Guarded by `tests/coordination-load.test.ts`.

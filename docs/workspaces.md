@@ -442,7 +442,8 @@ waiting one, and a waiting one says what moves it ("Check alert emails in stagin
     coordinator so its reports stop there. The developer's own instructions win.", at most once an hour. The
     developer's phrase: above the threshold only, the main agent's line in the workspace view adds "20 messages in the
     last hour · 14 from agents" (the inbox row carries the turn times, `load`, and the client counts them on its own
-    clock, so the phrase leaves when the hour passes with no new read).
+    clock, so the phrase leaves when the hour passes with no new read; a time ahead of that clock, from a device behind
+    the host's, counts as now).
   - **PR routing** (invariant `pr-events-go-to-the-pr-owner`, docs/coordination.md question 1 = A). A workspace's
     **coordinators** (`coordinatorsOf`) are the main agents of other active workspaces (tracked, not archived, not
     dormant, the last read found them neither gone nor `MAIN_UNAVAILABLE`) that own one of its open handed-off tasks,
