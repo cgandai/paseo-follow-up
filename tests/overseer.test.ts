@@ -33,7 +33,7 @@ const row = (agentId: string, patch: Partial<InboxRow> = {}): InboxRow => ({
 
 const fleet = [
   ws("scim", { title: "Fix ACME-1282 SCIM group sync", branch: "tom/acme-1282-scim-groups", keys: ["ACME-1282"], prs: [{ key: "acme/app#1402", number: 1402, state: "OPEN", checks: "passed", threads: 0, url: null }] }),
-  ws("globex", { title: "Globex custom status approvals", branch: "tom/globex-status", prs: [{ key: "acme/app#1425", number: 1425, state: "OPEN", checks: "failed", threads: 2, url: null }] }),
+  ws("globex", { title: "Globex custom status approvals", branch: "tom/globex-status", prs: [{ key: "acme/app#113", number: 113, state: "OPEN", checks: "failed", threads: 2, url: null }] }),
   ws("export", { title: "Export findings to CSV", branch: "tom/csv-export", activityAt: at(10) }),
   ws("export2", { title: "Export audit log", branch: "tom/audit-export" }),
 ];
@@ -42,8 +42,8 @@ test("routing: a Linear key or PR number is decisive", () => {
   const byKey = scoreCandidates("tell the ACME-1282 agent to use option B", fleet, NOW);
   assert.equal(byKey[0].workspaceId, "scim"); assert.match(byKey[0].reasons.join(), /key ACME-1282/);
   assert.equal(routeDecision(byKey).confident, true);
-  const byPr = scoreCandidates("rebase #1425 on main", fleet, NOW);
-  assert.equal(byPr[0].workspaceId, "globex"); assert.match(byPr[0].reasons.join(), /PR #1425/);
+  const byPr = scoreCandidates("rebase #113 on main", fleet, NOW);
+  assert.equal(byPr[0].workspaceId, "globex"); assert.match(byPr[0].reasons.join(), /PR #113/);
   assert.equal(routeDecision(byPr).confident, true);
 });
 test("routing: the branch name and the workspace's name count", () => {
@@ -357,7 +357,7 @@ async function transcriptHome(t: any) {
     JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text: "Looking at the writer." }, { type: "tool_use", name: "mcp__follow-up__workspace_status", input: {} }] } }),
     JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", content: "ok" }] } }),
     JSON.stringify({ type: "some-future-type", payload: 1 }),
-    JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text: "Fixed the off-by-one; PR #1431 is up." }] } }),
+    JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text: "Fixed the off-by-one; PR #114 is up." }] } }),
   ].join("\n") + "\n");
   await mkdir(join(codex, "sessions", "2026", "11", "08"), { recursive: true });
   await writeFile(join(codex, "sessions", "2026", "11", "08", "rollout-2026-11-08T10-00-00-thread-a3.jsonl"), [
@@ -378,7 +378,7 @@ test("transcripts: Claude and Codex steps from disk, tolerant of junk lines and 
     { kind: "you", text: "the CSV export drops the last row" },
     { kind: "agent", text: "Looking at the writer." },
     { kind: "tool", text: "workspace_status" },
-    { kind: "agent", text: "Fixed the off-by-one; PR #1431 is up." },
+    { kind: "agent", text: "Fixed the off-by-one; PR #114 is up." },
   ]);
   assert.deepEqual((await transcriptTail(home, "a3", 2))!.map(s => s.text), ["shell", "Done."]);
   assert.equal(await transcriptTail(home, "nobody", 5), null);
@@ -393,7 +393,7 @@ test("agent_digest never reads an unloaded agent's timeline: transcript first, t
   f.timelineReads.length = 0;
   const d = await f.overseer.act(f.paseo, f.ov, "agent_digest", { agentId: "a2" }) as { source: string; loaded: boolean; note: string; steps: { text: string }[] };
   assert.equal(d.source, "transcript"); assert.equal(d.loaded, false); assert.match(d.note, /transcript on disk/);
-  assert.equal(d.steps.at(-1)!.text, "Fixed the off-by-one; PR #1431 is up.");
+  assert.equal(d.steps.at(-1)!.text, "Fixed the off-by-one; PR #114 is up.");
   const cached = await f.overseer.act(f.paseo, f.ov, "agent_digest", { agentId: "a1" }) as { source: string; goal: string | null; prs: string[] };
   assert.equal(cached.source, "cache"); assert.deepEqual(cached.prs, ["#1402 ACME-1282 SCIM sync"]);
   assert.deepEqual(f.timelineReads, [], "no timeline read for an unloaded agent");
@@ -487,7 +487,7 @@ test("asking from the omnibox starts the Assistant on first use and sends Tom's 
   assert.ok(s.agentId); assert.equal(s.generation, 1);
   assert.equal(f.created.filter(c => c.kind === "agent").length, 1, "created once");
   assert.deepEqual(f.sent, [{ agentId: s.agentId, text: "the PRs look good, assign reviewers on all", messageId: undefined }], "no \"via the Assistant\" prefix: these are Tom's own words to it");
-  await f.overseer.ask(f.paseo, "and rebase #1425");
+  await f.overseer.ask(f.paseo, "and rebase #113");
   assert.equal(f.created.filter(c => c.kind === "agent").length, 1, "a second ask reuses it");
   assert.equal(f.sent.at(-1)!.agentId, s.agentId);
 });
