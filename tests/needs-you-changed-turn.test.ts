@@ -50,6 +50,13 @@ test("a changed turn is still nudged: an edit, an ask_question, a recorded answe
   }
 });
 
+test("a card's answer arriving is a recorded answer: that turn is nudged", async t => {
+  const f = await fixture(t);
+  await f.scopes(null, null);
+  await f.fire({ hook_event_name: "UserPromptSubmit", prompt: "Follow-up answer Q4 (Which cache?): B — In memory" });
+  assert.ok(said(await f.fire({ hook_event_name: "Stop", stop_hook_active: false })));
+});
+
 test("a Needs-you item the turn made stale is a change: the developer replied to the card", async t => {
   const f = await fixture(t);
   await f.scopes(null, null);
@@ -81,4 +88,5 @@ test("the turn-end event agrees: no nudge after a words-only turn, one after a F
   const failed = { ...asked, status: "failed" };
   assert.equal(turnEndCheck(base([prompt, failed])).text, null, "a failed call changed nothing");
   assert.match(turnEndCheck(base([prompt, { type: "tool_call", callId: "e1", name: "edit" }])).text ?? "", /follow_needs_you/, "an edit");
+  assert.match(turnEndCheck(base([{ type: "user_message", text: "Follow-up answer Q4 (Which cache?): B — In memory" }])).text ?? "", /follow_needs_you/, "a card's answer arrived");
 });
