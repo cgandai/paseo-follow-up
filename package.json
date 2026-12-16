@@ -21,6 +21,7 @@
     "THIRD_PARTY_NOTICES.md",
     "docs/screenshots/follow-up-slide-*.png",
     "scripts/build.mjs",
+    "scripts/atomic-write.mjs",
     "scripts/inline.mjs"
   ],
   "scripts": {

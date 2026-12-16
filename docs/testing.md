@@ -384,6 +384,19 @@ the outcome isn't `still_pending`, never a fixed ceiling. A job a test stops run
 trapped signal interrupts at once: with a foreground sleep, a stop that landed while bash forked it never reached the
 sleep, and bash ran its trap only once the sleep ended (2026-12-05, #527: `still_pending` after 5 s, settled at 8 s).
 
+## Files test processes share
+
+Every test file runs in its own `node --test` process, so a file one test writes may be read by another process at the
+same moment (`a-shared-file-is-written-whole`). Client code bundled for Node (stores, panels, the pill, Home's list)
+goes through `tests/support/node-bundle.ts`: `importNodeBundle` writes the React Native stub and the bundle under
+`node_modules/.cache/<tag>/` named by a hash of their contents, each by temp file + rename (`writeFileAtomic`,
+invariant 351), and prunes keys nobody used for an hour. Never `writeFile` a stub or set esbuild's `outfile` there: a
+process that truncated a shared `stub.cjs` while another's esbuild read it bundled an empty stub (2026-12-16, "Cannot
+read properties of undefined (reading 'OS')" in CI only). The generated files `tests/hermetic-env.mjs` builds while
+other test files may import them (`scripts/build.mjs`'s sources, the settings index, the list fingerprint, the
+invariants index) are written with `writeFileAtomicSync` (`scripts/atomic-write.mjs`, the sync twin for plain-Node
+scripts). `tests/shared-cache-writes.test.ts` fails on a writer that does either in place.
+
 ## Screenshots
 
 `npm run shots` (`scripts/screenshots.mjs`) re-shoots every README image from the current UI. Run it through the
