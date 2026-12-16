@@ -50,11 +50,17 @@ async function prsParityShots({ shoot, call }) {
       await open(page, vp, phone);
       const others = page.getByRole("button", { name: /Pick others/ }).filter({ visible: true });
       if (await others.count()) { await others.first().click(); await page.waitForTimeout(800); }
+      else {
+        // A phone's dock leaves Pick others… to the ⋯ menu, where it is Pick reviewers….
+        await visible(page.getByRole("button", { name: "More for #2224" })).click(); await page.waitForTimeout(600);
+        await visible(page.getByText("Pick reviewers…", { exact: true })).click(); await page.waitForTimeout(900);
+      }
       const picker = page.getByLabel("Pick reviewers for this PR", { exact: true }).filter({ visible: true });
       if (await picker.count()) await picker.first().scrollIntoViewIfNeeded();
       await page.waitForTimeout(300);
       const checked = await page.getByRole("checkbox", { checked: true }).filter({ visible: true }).count();
-      results.push({ shot: `prs-parity-picker-${size}-${theme}`, picker: await box(picker), checked, text: (await picker.count()) ? await picker.first().innerText() : null, overflow: await overflow(page) });
+      const dockText = phone ? await page.evaluate(() => [...document.querySelectorAll('[role="button"]')].filter(b => b.getBoundingClientRect().top > window.innerHeight - 120).map(b => b.innerText.trim())) : null;
+      results.push({ shot: `prs-parity-picker-${size}-${theme}`, dock: dockText, picker: await box(picker), checked, text: (await picker.count()) ? await picker.first().innerText() : null, overflow: await overflow(page) });
     });
   }
   PRS_FIXTURE.reviewers = false;

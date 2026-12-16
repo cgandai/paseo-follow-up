@@ -1335,7 +1335,8 @@ function PrPane({ ctx, row, width, phone = false, onSwitch, onClose, read, forge
 }
 
 
-type PaneButton = { title: string; icon?: string; primary?: boolean; run: () => void };
+type PaneButton = { title: string; icon?: string; primary?: boolean; run: () => void;
+  /** The ⋯ menu has it too (Pick reviewers…): a phone's dock leaves it out, so the dock's buttons read whole at 390. */ inMenu?: boolean };
 
 /** The pane's actions for the row's section, each the same follow.pr-batch path as the row's own button. */
 function paneButtons(ctx: RowCtx, row: Row): PaneButton[] {
@@ -1350,7 +1351,7 @@ function paneButtons(ctx: RowCtx, row: Row): PaneButton[] {
   if (row.section === "noreviewers" && row.primary?.action === "add_reviewers") {
     add("add_reviewers", { title: row.primary.label, icon: "UserPlus", primary: true, run: () => runPrimary(ctx, row, "add_reviewers") });
     // Someone else than whom the row names: the picker, one click away beside it.
-    if (row.preset) add("add_reviewers", { title: "Pick others…", run: () => ctx.setPicking(row.key) });
+    if (row.preset) add("add_reviewers", { title: "Pick others…", inMenu: true, run: () => ctx.setPicking(row.key) });
   }
   if (row.section === "drafts" && row.mine) add("ready", { title: "Ready for review", primary: true, run: () => ctx.act("ready", [row.key]) });
   // Its workspace has the fix queued (invariant 397): send it to the main agent from here, beside Open workspace.
@@ -1384,13 +1385,15 @@ function ActionsRow({ ctx, row, state, dock = false }: { ctx: RowCtx; row: Row; 
   const review = reviewOn ? <ReviewButton ctx={{ theme, compact: dock || compact, openLink: ctx.openLink }} pr={reviewTarget} dock={dock} busy={busy}
     approve={row.section === "review" && !row.mine ? () => ctx.act("approve", [row.key]) : null}
     open={ctx.reviewing?.key === row.key ? ctx.reviewing.event : null} setOpen={e => ctx.openReview(row.key, e)} /> : null;
+  // The dock (a phone) draws what the ⋯ menu doesn't have, so each button reads whole (pr-page-offers-what-the-panels-offer).
+  const docked = buttons.filter(b => !b.inMenu);
   if (dock) return <View style={{ gap: 8 }}>
     {stateWord}
     {waiting && <WaitingLine theme={theme} compact waiting={waiting} />}
-    {(buttons.length > 0 || workspace || review) && <View style={{ flexDirection: "row", gap: 8 }}>
+    {(docked.length > 0 || workspace || review) && <View style={{ flexDirection: "row", gap: 8 }}>
       {review}
-      {buttons.slice(0, 2).map(b => <View key={b.title} style={{ flex: 1 }}><Button theme={theme} compact kind={b.primary ? "primary" : "secondary"} icon={b.icon} title={b.title} grow disabled={busy} onPress={b.run} /></View>)}
-      {workspace && <View style={{ flex: buttons.length || review ? undefined : 1 }}><Button theme={theme} compact kind="secondary" icon={workspace.icon} title={buttons.length || review ? (p.workspace ? "Workspace" : "Send to agent") : workspace.title} accessibilityLabel={workspace.title} grow={!buttons.length && !review} onPress={workspace.run} /></View>}
+      {docked.slice(0, 2).map(b => <View key={b.title} style={{ flex: 1 }}><Button theme={theme} compact kind={b.primary ? "primary" : "secondary"} icon={b.icon} title={b.title} grow disabled={busy} onPress={b.run} /></View>)}
+      {workspace && <View style={{ flex: docked.length || review ? undefined : 1 }}><Button theme={theme} compact kind="secondary" icon={workspace.icon} title={docked.length || review ? (p.workspace ? "Workspace" : "Send to agent") : workspace.title} accessibilityLabel={workspace.title} grow={!docked.length && !review} onPress={workspace.run} /></View>}
     </View>}
   </View>;
   return <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8, paddingTop: 2 }}>
