@@ -8,6 +8,8 @@ let kit;
 
 export default {
   names: ["brief-design"],
+  // Opens Paseo's sidebar view (Settings > Sidebar > Default view), which Paseo 0.15 doesn't draw.
+  paseo: 16,
   review: true,
   traits: ["overseer-provider", "seed-audit-billing-email"],
   init: k => { kit = k; },
