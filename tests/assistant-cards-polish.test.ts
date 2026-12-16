@@ -106,13 +106,13 @@ test("cant: a draft says it is one, so the row says why it has no Add", () => {
   assert.equal(row.word, "Draft · no checks");
 });
 
-test("P2-6: mixed presets: the bulk button still names who (each PR's own), or says each PR's reviewers past three", () => {
+test("P2-6: mixed presets: the bulk button says each PR's suggested reviewers and names them, or counts past three", () => {
   const split = buildInbox({ prs, logins: ME, now: NOW, reviewers: cfg({ ...people, repos: { "example/web": [{ login: "cy-r", name: "Cy Reed" }] } }) });
   const w = prsView({ keys, all: "add_reviewers" }, split, {});
-  assert.equal(w.all?.label, "Add Ana, Ben and Cy (each PR's own) to all 3");
+  assert.equal(w.all?.label, "Add each PR's suggested reviewers (Ana, Ben and Cy)");
   assert.equal(w.all?.a11y, "Ask each pull request's own reviewers (Ana Park, Ben Ito and Cy Reed) to review 3 pull requests");
   const wide = buildInbox({ prs, logins: ME, now: NOW, reviewers: cfg({ ...people, repos: { "example/web": [{ login: "cy-r", name: "Cy Reed" }, { login: "di-o", name: "Di Ono" }] } }) });
-  assert.equal(prsView({ keys, all: "add_reviewers" }, wide, {}).all?.label, "Add each PR's reviewers to all 3");
+  assert.equal(prsView({ keys, all: "add_reviewers" }, wide, {}).all?.label, "Add each PR's suggested reviewers to all 3");
 });
 
 test("P2-1: a card's toast on desktop sits above the composer, over the chat column; no composer keeps the top", () => {
@@ -151,4 +151,12 @@ test("P2-1: on desktop only Paseo's own scroll button lifts a card's toast, neve
 test("a pick row's button opens the Pull requests page, so it never wears Add's icon", async () => {
   const src = await readFile("client/card-prs.tsx", "utf8");
   assert.match(src, /row\.state === "pick" \? "ArrowUpRight" : "UserPlus"/);
+});
+
+test("r3: on phones, Open all in Pull requests is the same secondary button as the desktop's, never bare text", async () => {
+  const src = await readFile(new URL("../client/card-prs.tsx", import.meta.url), "utf8");
+  const buttons = src.match(/<SmallButton[^>]*title=\{tr\("cards\.prs\.openAll"\)\}[^>]*\/>/g) ?? [];
+  assert.equal(buttons.length, 2, "desktop head and phone foot both draw a SmallButton");
+  assert.ok(buttons.some(b => /\scompact\s/.test(b)), "the phone one is compact (44 px)");
+  assert.doesNotMatch(src, /<Text[^>]*>\{tr\("cards\.prs\.openAll"\)\}<\/Text>/, "no bare-text Open all");
 });

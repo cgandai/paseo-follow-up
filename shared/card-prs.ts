@@ -108,8 +108,8 @@ export function prsView(block: Pick<PrsBlock, "keys" | "more" | "all">, inbox: I
     const lists = askable.map(k => people(inbox.rows.get(k)!));
     const same = lists.every(l => sameList(l, lists[0]!));
     const all1 = union(lists);
-    // Mixed presets still name who (each PR asks its own): up to three names, else "each PR's reviewers".
-    const label = same ? `Add ${shortNames(lists[0]!)} to all ${n}` : all1.length <= 3 ? `Add ${shortNames(all1)} (each PR's own) to all ${n}` : `Add each PR's reviewers to all ${n}`;
+    // Mixed presets say each PR asks its own suggested people, and name them up to three; past three, the count.
+    const label = same ? `Add ${shortNames(lists[0]!)} to all ${n}` : all1.length <= 3 ? `Add each PR's suggested reviewers (${shortNames(all1)})` : `Add each PR's suggested reviewers to all ${n}`;
     const a11y = same ? `Ask ${full(lists[0]!)} to review ${n} pull requests` : `Ask each pull request's own reviewers (${full(all1)}) to review ${n} pull requests`;
     all = { state: "ask", label, compact: `Add to all ${n}`, a11y, keys: askable };
   } else if (block.all === "add_reviewers" && inbox && running.length) {

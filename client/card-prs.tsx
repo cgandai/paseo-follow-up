@@ -150,7 +150,8 @@ export function PrsCard({ title, blocks, theme, compact, deps, card }: { title: 
       {!!view.more && <Text style={{ ...label(12), paddingHorizontal: compact ? 14 : 12, paddingTop: 8 }}>{view.more}</Text>}
       {!compact && view.all && <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 12, paddingHorizontal: 12, paddingTop: 10 }}>{bulk(view.all)}</View>}
     </View>)}
-    {compact && <Pressable accessibilityRole="link" onPress={openAll} style={{ paddingHorizontal: 14, paddingTop: 12, minHeight: 44, justifyContent: "center" }}><Text style={{ color: c.foreground, fontSize: 14, fontWeight: "500" }}>{tr("cards.prs.openAll")}</Text></Pressable>}
+    {/* Phones: the same secondary button as the desktop head's, at the card's foot (44 px tall, the phone hit area). */}
+    {compact && <View style={{ paddingHorizontal: 14, paddingTop: 12, alignItems: "flex-start" }}><SmallButton theme={theme} compact icon="ArrowUpRight" title={tr("cards.prs.openAll")} onPress={openAll} /></View>}
     <View style={{ height: compact ? 8 : 12 }} />
   </View>;
 }

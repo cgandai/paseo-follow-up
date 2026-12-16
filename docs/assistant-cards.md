@@ -34,8 +34,8 @@ names objects and actions, never words or layout.
 
 - **503, a card button does exactly what its label says** (`a-card-button-does-what-it-says`). Labels and scope come
   from the action itself: the row's reviewer preset (invariant 395, `reviewerPreset`) gives "Add Ana, Ben"; the page's
-  own `sectionAsks` gives "Add Ana, Ben to all 8" (when rows ask different people it still names them, "Add Ana, Ben and Cy (each
-  PR's own) to all 8", or past three people "Add each PR's reviewers to all 8"). Every button's accessible name says
+  own `sectionAsks` gives "Add Ana, Ben to all 8" (when rows ask different people it says so and names them, "Add each PR's
+  suggested reviewers (Ana, Ben and Cy)", or past three people "Add each PR's suggested reviewers to all 8"). Every button's accessible name says
   whom it asks on which PR ("Ask Ana Park and Ben Ito to review #2241", "… to review 8 pull requests"); a row's
   title is named for where it goes ("Open #2241 Retry failed webhook deliveries in Pull requests, checks passed"). The
   agent can't write a button, a label or a scope. An action the page would refuse isn't offered (invariant 8).

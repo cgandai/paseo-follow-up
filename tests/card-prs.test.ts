@@ -42,7 +42,7 @@ test("a-card-button-does-what-it-says: row and bulk labels name the preset's peo
   // Different people per repository: the bulk button names everyone, each PR asking its own; each row names its own.
   const split = buildInbox({ prs, logins: ME, now: NOW, reviewers: cfg({ ...people, repos: { "example/web": [{ login: "cy-r", name: "Cy Reed" }] } }) });
   const w = prsView({ keys, all: "add_reviewers" }, split, {});
-  assert.equal(w.all?.label, "Add Ana, Ben and Cy (each PR's own) to all 3");
+  assert.equal(w.all?.label, "Add each PR's suggested reviewers (Ana, Ben and Cy)");
   assert.equal(w.groups[1]!.rows[0]!.button?.label, "Add Cy");
   // Nobody to suggest: never a click that fails, the button opens the picker's page.
   const none = buildInbox({ prs, logins: ME, now: NOW, reviewers: cfg() });
