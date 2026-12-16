@@ -567,6 +567,7 @@ const RAW_ERROR_ALLOWED: [file: RegExp, receivers: string[], line: RegExp | null
   [/^shared\/presentation\.ts$/, ["pr"], /Last checked/, "display: the 'Last checked' hint"],
   [/^shared\/send-decision\.ts$/, ["prUnread"], /waits until GitHub answers/, "display: the wait's words"],
   [/^server\/engine\.ts$/, ["observed", "observation"], null, "copies an observation into the stored PR"],
+  [/^shared\/list-trust\.ts$/, ["v"], /listReplyShape|v\.error === null/, "the list trust path's shape check: the worker's error line's type, not a PR error"],
   [/^server\/engine\.ts$/, ["seen", "p"], /seen\.error === p\.error/, "compares stored and observed (a copy check)"],
   [/^server\/pr-actions\.ts$/, ["observed"], /p\.error = observed\.error/, "copies an observation into the stored PR"],
   [/^server\/pr-actions\.ts$/, ["observed"], /allAssigned/, "the confirm read after a review request: a paused read is no confirmation"],
