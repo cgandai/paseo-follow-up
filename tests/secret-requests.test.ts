@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { chmod, mkdir, readdir, readFile, stat } from "node:fs/promises";
@@ -102,7 +103,11 @@ test("each secret is one Needs-you row with a masked field and Write, on every s
   assert.equal(row.action?.plugin, SECRET_SOURCE);
   assert.equal(row.action?.field?.secret, true);
   assert.equal(row.action?.field?.submitLabel, "Write");
-  assert.match(row.detail!, /Saved to a file on dev-box\. The agent never sees the value\./);
+  assert.match(row.detail!, /Run the payment tests against test mode\. Saved to a file on dev-box\. The agent never sees the value\./);
+  // A phone draws a field row with its button under the title, never inline where the field squeezes the title out.
+  const needsYouSource = readFileSync(new URL("../client/needs-you.tsx", import.meta.url), "utf8");
+  assert.match(readFileSync(new URL("../client/alert-press.tsx", import.meta.url), "utf8"), /<View style=\{\{ flexShrink: 0 \}\}>\{button\(press, busy, shape\)\}<\/View>/);
+  assert.match(needsYouSource, /const inline = compact[^\n]*!\(item\.kind === "alert" && \(item\.failed \|\| item\.field\)\)/);
   // The workspace's Needs you (Home, panel, pill and phone all read it) has the row with its field.
   const items = needsYou(s.workspaces.workspaces[0]!, clock).filter(i => i.kind === "alert");
   assert.equal(items.length, 2);

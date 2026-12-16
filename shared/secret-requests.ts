@@ -79,7 +79,9 @@ export function secretRowDetail(r: Pick<SecretRequest, "why" | "askedBy" | "agen
   const kind = r.kind === "pem" ? " PEM." : r.kind === "json" ? " JSON." : "";
   const where = `Saved to a file${host ? ` on ${host}` : ""}. The agent never sees the value.`;
   const fixed = `${who}${kind} ${where}`;
-  return `${clip(r.why.replace(/\s+/g, " ").trim(), 240 - fixed.length - 1)}${fixed}`.slice(0, 240);
+  const why = clip(r.why.replace(/\s+/g, " ").trim(), 240 - fixed.length - 2);
+  // The why is the agent's own words, often without a full stop; the fixed sentences follow it.
+  return `${why}${/[.!?…]$/.test(why) ? "" : "."}${fixed}`.slice(0, 240);
 }
 
 /** An open request as its Needs-you row (a Follow-up-owned alert with a masked field). */
