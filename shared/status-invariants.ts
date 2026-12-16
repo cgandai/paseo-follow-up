@@ -15,8 +15,7 @@ import { answerMessage, chatPick, duplicateOpenQuestions, findTaskCover, isOpen,
 import { askExpired, briefAnswer, briefAnswers, briefAsks, briefStep, pickBrief, quietDone, reviewersBriefPr, shouldReopen, shownBrief, type Brief } from "./brief";
 import { workspaceHeadline, sayNew, repeatsRow, flagHeadline, HEADLINE_WORD, FYI_KEYS, isAsk } from "./headline";
 import { endedPrs, finishOutlived, flagFate, inboxRowSchema, newEntry, prEndEvent, REASONS, reduce, subagentsOf, type InboxRow } from "./inbox";
-import { blockedOnDeveloper, completionCheck, completionGate, liveWorkingTask, summary } from "./model";
-import { liteHistory } from "./lite-list";
+import { blockedOnDeveloper, completionCheck, liveWorkingTask, summary } from "./model";
 import { isDismissedNeed, liveLine, liveNeedItems, needsYou, reviewersAskStands, type NeedItem } from "./attention";
 import { alertLive, alertNeedKey } from "./alerts";
 import { HOME_GROUPS, homeCounts, prChip, trackedGroup, type HomeModel, type Workstream } from "./home";
@@ -332,19 +331,6 @@ export const INVARIANTS: Invariant[] = [
         if (/running|checking/i.test(prPresentation(p).label) || /running|checking/i.test(compactPrStatus(p).label)) return `${refOf(p.repo, p.number)}: its required checks never started, but its row says they are running`;
       }
       if (open.some(p => checksState(p.snapshot!) === "not-started") && !open.some(p => checksState(p.snapshot!) === "running") && /running/i.test(liveLine(w, now).text)) return "no check runs, but the live line says checks are running";
-      return null;
-    },
-  },
-  {
-    id: "a-list-carries-live-work",
-    why: "2026-12-16: follow.list was ~3 MB on the live store, 82% settled history the lists never drew. The list now leaves settled items out (shared/lite-list.ts): every list surface must read the same from what it keeps as from the whole workspace.",
-    check(w, now) {
-      const l = liteHistory(w);
-      if (l === w) return null;
-      if (!sameJson(prChip(l), prChip(w))) return "the row's PR chip changes when the list leaves settled items out";
-      if (!sameJson(summary(l, now), summary(w, now))) return "the status changes when the list leaves settled items out";
-      if (!sameJson(completionGate(l, now).blockers, completionGate(w, now).blockers)) return "the Done gate changes when the list leaves settled items out";
-      // The live line and Needs you are compared in tests/list-lite.test.ts: here they would read each workspace twice.
       return null;
     },
   },

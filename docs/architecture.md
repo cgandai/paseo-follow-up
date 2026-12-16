@@ -133,7 +133,7 @@ Answers that the client polls are kept small:
   its Activity log falls back to its own copy when the worker has no `follow.log`. Guarded by
   `tests/list-lite.test.ts` (every list surface and the view's first frame draw the same from the lite list as from
   the whole one, on the live-sized seed and a fixture per rule), `tests/list-lite-client.test.ts` (the log, two hosts
-  with a lite and an older worker) and the status invariant `a-list-carries-live-work`.
+  with a lite and an older worker).
 - Read stamps never count (invariant 140, `read-stamps-never-count`): a list entry is diffed and sent without its
   read-time stamps (a PR snapshot's and its deployment's `observedAt`, `splitReadStamps` in `shared/list.ts`), which
   every GitHub probe moves. They travel in the answer's `reads` (workspace id → PR key → `[observed, deployment?]`):

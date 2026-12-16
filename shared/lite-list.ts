@@ -52,13 +52,24 @@ type B = { state: string; settledAt: string | null; sentAt: string | null; moved
 type A = { state: string; prs: readonly string[] };
 type W = { heldTasks?: readonly { task: { key: string } }[] | null; prs: readonly P[]; obligations: readonly T[]; questions: readonly Q[]; batches: readonly B[]; prActions: readonly A[]; settled?: SettledCounts; settledPrs?: SettledPr[] };
 
-/** Parents before children, then by number (shared/attention.ts stackOrder); only the last one is needed here. */
-function lastInStackOrder(prs: readonly P[]): P | undefined {
-  const byKey = new Map(prs.map(p => [p.key, p]));
-  const depth = (p: P) => { let d = 0; const seen = new Set<string>(); let at: P | undefined = p; while (at?.parent && !seen.has(at.key)) { seen.add(at.key); at = byKey.get(at.parent); if (at) d++; } return d; };
+/**
+ * Each PR's parent read once (a-check-costs-linear-in-its-workspace): the in-workspace parent of each PR, and the last
+ * PR in stack order (parents before children, then by number, as shared/attention.ts stackOrder), depth memoised.
+ */
+function stackFacts(prs: readonly P[]): { parentOf: Map<string, P | undefined>; last: P | undefined } {
+  const byKey = new Map<string, P>(); for (const p of prs) if (!byKey.has(p.key)) byKey.set(p.key, p);
+  const parentOf = new Map<string, P | undefined>();
+  for (const p of prs) { const parent = p.parent; parentOf.set(p.key, parent === null ? undefined : byKey.get(parent)); }
+  const depth = new Map<string, number>();
+  const depthOf = (start: P): number => {
+    const chain: P[] = []; const on = new Set<string>(); let at: P | undefined = start; let base = -1;
+    while (at) { const known = depth.get(at.key); if (known !== undefined) { base = known; break; } if (on.has(at.key)) break; chain.push(at); on.add(at.key); at = parentOf.get(at.key); }
+    for (let i = chain.length - 1; i >= 0; i--) depth.set(chain[i]!.key, base + chain.length - i);
+    return depth.get(start.key)!;
+  };
   let last: P | undefined, lastDepth = -1;
-  for (const p of prs) { const d = depth(p); if (d > lastDepth || d === lastDepth && p.number >= last!.number) { last = p; lastDepth = d; } }
-  return last;
+  for (const p of prs) { const d = depthOf(p); if (d > lastDepth || d === lastDepth && p.number >= last!.number) { last = p; lastDepth = d; } }
+  return { parentOf, last };
 }
 
 /** How many done repairs the workspace view lists (shared/task-rows.ts repairRows' default). */
@@ -117,11 +128,11 @@ export function liteHistory<X extends W>(w: X): X & { settled?: SettledCounts; s
   const named = new Set<string>([...liveTasks.flatMap(o => o.afterPrs ?? []), ...questions.map(q => q.prKey).filter((x): x is string => !!x), ...prActions.flatMap(a => a.prs)]);
   // Stack order is by depth (parents first): the live PRs and the last PR keep every ancestor, so their depth, and so
   // which PR the chip names, is the one the whole list gives.
-  const byKey = new Map(w.prs.map(p => [p.key, p]));
+  const { parentOf, last } = stackFacts(w.prs);
   const chained = new Set<string>();
-  const chain = (p: P | undefined) => { while (p && !chained.has(p.key)) { chained.add(p.key); p = p.parent ? byKey.get(p.parent) : undefined; } };
+  const chain = (p: P | undefined) => { while (p && !chained.has(p.key)) { chained.add(p.key); p = parentOf.get(p.key); } };
   for (const p of w.prs) if (!finishedPr(p)) chain(p);
-  chain(lastInStackOrder(w.prs));
+  chain(last);
   const keep = (p: P) => !finishedPr(p) || chained.has(p.key) || named.has(p.key) || named.has(String(p.number)) || deployPending(p)
     || !p.snapshot?.complete && !recordedSettled(p);
   const prs = w.prs.filter(keep);

@@ -11,5 +11,4 @@
    (`follow.get`, `follow.activity`, `follow.log` for the Activity page, per host). An older client drops the two
    fields and still draws every row; a newer client reads an older worker's whole list as before. 2026-12-16, the
    mobile readout: follow.list was ~3 MB on the live store and 82% of it was settled history the lists never drew;
-   now ~1.3 MB. Guarded by `tests/list-lite.test.ts`, `tests/list-lite-client.test.ts` and the status invariant
-   `a-list-carries-live-work`.
+   now ~1.3 MB. Guarded by `tests/list-lite.test.ts` and `tests/list-lite-client.test.ts`.
