@@ -1,3 +1,4 @@
+import { linkablePrs } from "../shared/lite-list";
 import { allQuestions } from "../shared/outside-run";
 import { PagedRows } from "./paged-list";
 import { LinkWorkspaceProvider, openLinkQuietly } from "./open-link";
@@ -181,7 +182,7 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
       ? <View style={{ flexBasis: "100%", flexDirection: "row" }}><View style={{ marginLeft: -14 }}><RerunChecksButton workspaceId={w.id} pr={failing} theme={theme} compact={compact} /></View></View>
       : <RerunChecksButton workspaceId={w.id} pr={failing} theme={theme} compact={compact} />)
     : null;
-  return <LinkWorkspaceProvider workspaceId={w.id}><PrLinksProvider prs={prLinksByNumber(w.prs)}><View>
+  return <LinkWorkspaceProvider workspaceId={w.id}><PrLinksProvider prs={prLinksByNumber(linkablePrs(w))}><View>
     <PagedRows items={items} theme={theme} compact={compact} noun="items" row={(item, index) => {
       const g = glyph(item, c);
       // A row about one PR opens it in one click, beside its action and never instead of it.

@@ -116,6 +116,24 @@ Answers that the client polls are kept small:
   the newer of the two copies (`openRowCopy`); a sheet waiting on the read shows the error toast if it fails
   (`useDetailGate`). A read's copy reaches every live store as its list form (`acceptWorkspace`), and a
   list change newer than a surface's read makes it read again. Agent tools read the stored workspace on the worker.
+- The list form carries **live work, not settled history** (`shared/lite-list.ts`, invariant `a-list-carries-live-work`).
+  Every live PR, task, question, batch and PR action goes out, plus the settled items a list surface still reads: a
+  live PR's ancestors and the last PR in stack order (stack order and the PR chip), a settled PR a live item names,
+  a merged PR whose deploy is pending or partial, a settled PR with no complete read, an uncertain PR action, a blocked
+  batch nobody moved on from, a live task's question, a done task whose sent reply isn't recorded, in-progress
+  messages that may still hold their tasks, and the newest completed messages behind the workspace view's 20 done
+  repairs. Every rule is time-independent, so ListCache's per-object projection and the feed's patches hold. The rest
+  leaves only counts (`settled`), and settled PRs go in a link form (`settledPrs`: number, title, stack, parent, state)
+  that search, a brief's "#N" links, the chip's "+N" and the view's first frame (`provisionalWorkspace` rebuilds
+  them) read. Settled history is one read away: `follow.get` (the workspace view), `follow.activity` (its Activity
+  card), `follow.log` (the Activity page's What it did rows, each host's own), and agent tools on the worker. A chat
+  card for a question that has left the list reads the workspace once (`useWorkspace`). 2026-12-16, on the live
+  store: ~3.0 MB became ~1.3 MB. Version skew: an older client strips the two fields and draws
+  every row (its chip counts only the PRs it got); a newer client reads an older worker's whole list as before, and
+  its Activity log falls back to its own copy when the worker has no `follow.log`. Guarded by
+  `tests/list-lite.test.ts` (every list surface and the view's first frame draw the same from the lite list as from
+  the whole one, on the live-sized seed and a fixture per rule), `tests/list-lite-client.test.ts` (the log, two hosts
+  with a lite and an older worker) and the status invariant `a-list-carries-live-work`.
 - Read stamps never count (invariant 140, `read-stamps-never-count`): a list entry is diffed and sent without its
   read-time stamps (a PR snapshot's and its deployment's `observedAt`, `splitReadStamps` in `shared/list.ts`), which
   every GitHub probe moves. They travel in the answer's `reads` (workspace id → PR key → `[observed, deployment?]`):

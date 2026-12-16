@@ -888,6 +888,8 @@ function LogRow({ l, c, onOpen }: { l: LogLine; c: Colors; onOpen?: () => void }
   </Pressable>;
 }
 
+/** How old the Activity page's log rows may get before a list change reads them again. */
+const LOG_FRESH_MS = 15_000;
 /**
  * What it did's rows on the Activity page (was "Done while you were away"): only what Follow-up did on its own, since
  * the period's start, scoped to Home's filters, paged; the line about what it left for the developer goes first.
@@ -899,7 +901,12 @@ function useActivityLog(sources: HomeSources, since: number, theme: Theme, compa
   // Scoped to the filters like the rest of Home (Project: app doesn't list web's repairs).
   const model = useHomeModel(sources);
   const { view, facts } = useArranged(sources, model);
-  const lines = useMemo(() => followUpLog(filteredWorkspaces(sources.live.all(), view, facts), since), [version, since, sources.live, view, facts]);
+  // a-list-carries-live-work: the rows come from each host's worker (follow.log), not the list, which carries no settled
+  // batches; read again when the list moves, at most every LOG_FRESH_MS.
+  const read = useQuery({ queryKey: ["follow-log", since], queryFn: () => sources.live.log?.(since) ?? Promise.resolve(followUpLog(sources.live.all(), since)), staleTime: LOG_FRESH_MS, refetchOnWindowFocus: false });
+  const { refetch, dataUpdatedAt } = read;
+  useEffect(() => { if (dataUpdatedAt && Date.now() - dataUpdatedAt > LOG_FRESH_MS) void refetch(); }, [version]); // eslint-disable-line react-hooks/exhaustive-deps
+  const lines = useMemo(() => { const shown = new Set(filteredWorkspaces(sources.live.all(), view, facts).map(w => w.id)); return (read.data ?? []).filter(l => shown.has(l.workspaceId)); }, [read.data, version, sources.live, view, facts]);
   const needs = useHomeCounts(sources, model).needs;
   // A week of a busy host is hundreds of lines: pages (client/paged-list.tsx), a new period starts at page 1.
   const page = usePagedList({ items: lines, resetKey: String(since), theme, compact, noun: "lines" });

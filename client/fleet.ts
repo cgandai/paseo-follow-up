@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { useRpc } from "@getpaseo/plugin/client";
 import type { PluginClientContext } from "@getpaseo/plugin/client";
-import type { PaseoWorkspaceLite } from "../shared/home";
+import { followUpLog, type PaseoWorkspaceLite } from "../shared/home";
 import { labeledHosts, type SidebarHost } from "../shared/sidebar-hosts";
 import type { HomeSources } from "./home-data";
 import { contractName, ONE_HOST_RPCS } from "../shared/assistant-host";
@@ -142,6 +142,10 @@ export function createFleetSources(lead: FleetCopy, given: readonly FleetCopy[],
     refresh: () => copies.forEach(c => c.sources.live.refresh()),
     nudge: () => copies.forEach(c => c.sources.live.nudge()),
     resync: () => copies.forEach(c => c.sources.live.resync()),
+    // a-list-carries-live-work: each host's own log (follow.log); a copy without log() (an older Follow-up) sends
+    // every batch in its list, so its own copy answers.
+    log: (since: number) => Promise.all(copies.map(c => c.sources.live.log?.(since) ?? Promise.resolve(followUpLog(c.sources.live.all(), since))))
+      .then(parts => parts.flat().sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || a.key.localeCompare(b.key))),
     heard: () => copies.every(c => !c.online || (c.sources.live.heard?.() ?? true)),
     stop: () => undefined,
   }) as HomeSources["live"];

@@ -3143,6 +3143,12 @@ export default function contribute(server: PluginServerContext) {
       machine: { rssMb: r.worker?.rssMb ?? null, cpuPct: governor.ownCpuPct(), paseoMemoryPct: r.memoryPct, hostCpuPct: r.cpuPct, level: r.level, spans: governor.heldSpans() },
       log: followUpLog(tracked, from), workspaces: tracked.length });
   });
+  // The Activity page's What it did rows (a-list-carries-live-work: the list carries no settled batches).
+  handle(rpc.logRpc, async ({ since }) => {
+    const state = await store.snapshot();
+    const lines = followUpLog(state.workspaces.filter(w => w.enable_tracking && !w.archived), since);
+    return { lines: lines.slice(0, rpc.LOG_LINES_MAX), more: lines.length > rpc.LOG_LINES_MAX, error: null };
+  });
   // The page's Retry on a failing job: that job's own pass, started now. The reply comes once it has started, never
   // after (an-ack-never-waits: the pass reads GitHub, Paseo or a model); the register records how it went and the page
   // shows it. A job with no pass to run here says so.

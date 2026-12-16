@@ -321,6 +321,7 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.set-project-tracking": { tools: ["set_project_tracking"] },
   "follow.pr-workflow": { tools: ["pr_workflow", "agent_settings"] },
   "follow.set-pr-workflow": { tools: ["set_pr_workflow"] },
+  "follow.log": { tools: ["activity"], note: "The Activity page's What it did rows; the activity tool says what it did in the period." },
   "follow.plugin-activity": { tools: ["activity", "usage_stats", "set_feature", "retry_job"], note: "Follow-up activity: the headline, Right now, every job's last and next run, what it did and what it cost; its switches and buttons are those tools." },
   "follow.retry-job": { tools: ["retry_job"] },
   "follow.usage-stats": { tools: ["usage_stats", "set_agent_setting", "set_feature", "set_compass", "set_follow_settings"], note: "Follow-up's usage page: the number, each feature with its tip and switch, the Auto-send workspaces; its buttons and switches are those settings' own tools." },

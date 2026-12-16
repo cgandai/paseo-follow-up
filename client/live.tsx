@@ -6,7 +6,8 @@ import { View } from "react-native";
 import { Text } from "./text";
 import type { PluginButtonIconProps, PluginClientContext, PluginSidebarItemProps } from "@getpaseo/plugin/client";
 import { Icon, SidebarRow } from "@getpaseo/plugin/client/ui";
-import { listRpc, workspacesFeed } from "../shared/contracts";
+import { listRpc, logRpc, workspacesFeed } from "../shared/contracts";
+import { followUpLog, type LogLine } from "../shared/home";
 import { openFeed, type Feed } from "./feeds";
 import { applyEntryPatch, isArchivedEntry, sameJson, listEntry, listEntrySchema, readStampsSchema, splitReadStamps, withReadStamps, type ArchivedListWorkspace, type EntryPatch, type ListEntry, type ListWorkspace, type ReadStamps } from "../shared/list";
 import type { Workspace } from "../shared/model";
@@ -220,6 +221,12 @@ export function createLiveStore(client: PluginClientContext) {
     revisionOf: (id: string): number | undefined => bases.get(id)?.at,
     /** Read the list whole once (an action found its row already gone). */
     resync,
+    /**
+     * What Follow-up did on its own since `since` (the Activity page): the worker's follow.log, which reads every stored
+     * batch, since the list carries no settled ones (a-list-carries-live-work). An older worker has no follow.log but
+     * sends every batch in the list, so this store's own copy answers.
+     */
+    log: (since: number): Promise<LogLine[]> => client.rpc(logRpc, { since }).then(r => r.lines as LogLine[]).catch(() => followUpLog([...workspaces.values()].map(view), since)),
     stop() { stopped = true; offKeep(); recalled.cancel(); offPending(); offRemovals(); shown = new Map(); opened.delete(accept); resyncs.delete(resync); feed?.stop(); offVisible(); if (timer) clearTimeout(timer); if (nudged) clearTimeout(nudged); listeners.clear(); },
   };
 }

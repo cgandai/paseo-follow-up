@@ -213,7 +213,9 @@ test("closed unanswered questions are bounded on get and list, even with stale l
   assert.equal(boundHistory(w).batches.length, HISTORY_KEPT, "unsent cancelled and superseded batches are history too");
   const entry = listEntry(w);
   assert.ok(!entry.archived);
-  assert.equal(entry.questions.length, HISTORY_KEPT);
+  // a-list-carries-live-work: the list keeps only the questions a live task still reads, and counts the rest.
+  assert.ok(entry.questions.length < HISTORY_KEPT, `${entry.questions.length} questions in the list`);
+  assert.equal(entry.questions.length + (entry.settled?.questions ?? 0), w.questions.length);
   assert.deepEqual(boundHistory(w).questions.map(q => q.id), w.questions.slice(-HISTORY_KEPT).map(q => q.id));
   assert.equal(activityPage(w, { tab: "questions" }).total, 175, "all history remains pageable");
 });
