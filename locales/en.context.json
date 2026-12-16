@@ -1966,8 +1966,8 @@
       "context": "Tag on the row of a host Paseo can't reach now."
     },
     "settings.hosts.reading": {
-      "text": "Reading its version…",
-      "context": "A row's state while that host's Follow-up hasn't answered yet."
+      "text": "Reading its version",
+      "context": "Screen-reader label on a row's loading shapes while that host's Follow-up hasn't answered yet (no trailing ellipsis: the shapes show the wait)."
     },
     "settings.hosts.current": {
       "text": "{{version}} · Up to date",

@@ -64,7 +64,7 @@ export function canUpdate(h: HostFacts, target: string | null): boolean {
 export const updateAllHosts = (hosts: readonly HostFacts[], target: string | null) => hosts.filter(h => canUpdate(h, target));
 
 export type RowAction = "update" | "update-anyway" | "retry" | null;
-export type HostRow = { hostId: string; label: string; tags: string[]; line: string; hint: string | null; action: RowAction; behind: boolean; tone: "plain" | "warning" | "muted" };
+export type HostRow = { hostId: string; label: string; tags: string[]; line: string; hint: string | null; action: RowAction; behind: boolean; tone: "plain" | "warning" | "muted"; loading?: boolean };
 
 const INSTALLED_FROM = { git: "a Git checkout", directory: "a local folder", unknown: "a source Follow-up can't tell", npm: "npm", registry: "Paseo's plugin list" } as const;
 
@@ -87,7 +87,8 @@ export function hostRow(h: HostFacts, target: string | null, now: number, t: Tr,
   }
   if (!h.copy) return { ...base, tone: "muted", line: t("settings.hosts.none"), hint: t("settings.hosts.noneHint", { host: h.label }) };
   const v = h.view;
-  if (!v) return { ...base, tone: "muted", line: t("settings.hosts.reading") };
+  // Still asking that host: the card draws the loading set, and `line` names the wait for screen readers.
+  if (!v) return { ...base, tone: "muted", loading: true, line: t("settings.hosts.reading") };
   // U7: an install that can't update itself says so and is never offered Update (Update all skips it).
   if (!selfUpdates(v.installKind)) return { ...base, tone: "muted", line: t("settings.hosts.pinned", { version: v.version, source: INSTALLED_FROM[v.installKind] }) };
   const p = v.phase;
