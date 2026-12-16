@@ -56,7 +56,7 @@ import { SCALE } from "./scale";
 import { IMAGE_TYPES, imageSupportSchema, imageTargetSchema, imageUploadsSchema } from "./images";
 import { actionPlanSchema, actionResultSchema, browserCommandSchema, browserExchangeSchema, browserPrSchema, browserStatusSchema, prActionKind } from "./pr-actions";
 import { agentCommandSchema, COMMAND_SOURCES } from "./agent-commands";
-import { alertSchema, attentionSetInput, attentionSetOutput } from "./alerts";
+import { FIELD_VALUE_MAX, alertSchema, attentionSetInput, attentionSetOutput } from "./alerts";
 import { GITHUB_REPO, prKeySchema, repoSchema } from "./forge";
 import { AVATARS_PER_READ, avatarKeySchema } from "./avatars";
 /** Each workspace's first live Compass note as one line (shared/compass.ts noteLines). */
@@ -275,8 +275,9 @@ export const dismissRpc = defineRpc({ name: "follow.dismiss", input: lazySchema(
   /** A Home-level row another plugin sent (no workspace Follow-up tracks), as `<source>/<key>` (shared/alerts.ts). */
   alert: z.string().min(3).max(200).optional(), undo: z.boolean().optional() })
   .refine(i => [!!i.agentId, !!(i.workspaceId && i.key), !!i.issue, !!i.compass, !!i.alert].filter(Boolean).length === 1, "Give workspaceId and key for a Needs-you item, agentId for an agent's brief, issue for a Nobody's-on-it row, compass for a Compass suggestion, or alert for another plugin's Home-level row.")),
-  /** `owner`: an outside run's item was hidden in Follow-up only and its owner still shows it open ("Progress"). */
-  output: lazySchema(() => z.object({ name: z.string(), owner: z.string().optional() })) });
+  /** `owner`: an outside run's item was hidden in Follow-up only and its owner still shows it open ("Progress"). `note`: what
+   * removing another plugin's row did beyond hiding it (the plugin was told, or it still has it). */
+  output: lazySchema(() => z.object({ name: z.string(), owner: z.string().optional(), note: z.string().optional() })) });
 /** `questionId`: Follow-up's "Q1", or an outside run's ask, "Progress Q1" (server/outside-answers.ts). */
 export const answerQuestionRpc = defineRpc({ name: "follow.answer-question", input: lazySchema(() => z.object({ workspaceId: idSchema, questionId: z.string().regex(QUESTION_REF), choice: z.string().trim().min(1).max(200), words: z.string().trim().max(2000).optional(), action: z.enum(["send", "resend"]),
   /** Pasted images (shared/images.ts): they ride the answer's message, on Send only. */
@@ -740,7 +741,8 @@ export const attentionSetRpc = defineRpc({ name: "follow.attention-set", input: 
 export const alertsRpc = defineRpc({ name: "follow.alerts", input: lazySchema(() => z.object({})), output: lazySchema(() => z.object({
   home: z.array(alertSchema), workspaces: z.array(z.object({ workspaceId: idSchema, title: z.string().nullable(), alerts: z.array(alertSchema) })) })) });
 /** The row's one button: runs the item's action on the plugin that sent it. `id` is `<source>/<key>`. */
-export const alertActRpc = defineRpc({ name: "follow.alert-act", input: lazySchema(() => z.strictObject({ id: z.string().min(3).max(200) })), output: lazySchema(() => z.object({ ok: z.boolean(), gone: z.boolean().optional(), text: z.string() })) });
+/** `value`: what the row's field holds (`action.field`), sent to the plugin for this one press and never kept. `url`: a link button's https link. */
+export const alertActRpc = defineRpc({ name: "follow.alert-act", input: lazySchema(() => z.strictObject({ id: z.string().min(3).max(200), value: z.string().max(FIELD_VALUE_MAX).optional() })), output: lazySchema(() => z.object({ ok: z.boolean(), gone: z.boolean().optional(), text: z.string(), url: z.string().optional() })) });
 // Approve or Decline on an agent's request to install or start outside code (shared/approvals.ts, invariant 310). The
 // developer's only: an agent's call is refused, so no agent tool runs it.
 export const approvalActRpc = defineRpc({ name: "follow.approval-act", input: approvalActInput, output: approvalActOutput });

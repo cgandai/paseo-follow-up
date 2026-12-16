@@ -859,7 +859,8 @@ row is the plugin's.
 
 - **The call** (`follow.attention-set`, contract in `shared/alerts.ts` `attentionSetInput`): `{ source, ttlMs?, items }`,
   at most 20 items, each `{ key, workspaceId?, agentId?, title, detail?, severity: warning | critical, action? }`; an
-  action is `{ label, plugin, rpc, input? }` with `plugin` equal to `source` and `input` JSON of at most 4 KB. The reply
+  action is `{ label, plugin, rpc, input?, opens?, field?, dismissRpc? }` with `plugin` equal to `source` and `input`
+  JSON of at most 4 KB (an object when there is a `field`). The reply
   is `{ accepted, expiresAt }`. A plugin calls it with the kit's `callPlugin("follow-up", "follow.attention-set", …,
   { timeoutMs: 2000 })`: on `ok` it drops its own loud surface for those items, on `absent` or `unknown` it behaves as
   if Follow-up weren't there. It sends when an item starts or ends, and while one is open again at `ttlMs / 2`.
@@ -894,12 +895,32 @@ row is the plugin's.
   ran; the row stays until the plugin clears the item. `absent` ("isn't running" or "too old for this button") and
   `unknown` (no answer in time, or the plugin's error) are kept on the item and shown on the row in red until the
   plugin sends something new. Without an action, an item naming an agent offers Open chat.
+- **A link button** (`opens: "link"`): the plugin's RPC answers `{ url }`, and the press opens it in the browser. The
+  link is minted on each press, so it is never stale. Only `https` opens (`safeLink`); a reply with another scheme, or
+  with no url, fails on the row like any button ("acme-sync sent a link that isn't https, so it wasn't opened"). In a
+  browser tab, the row opens an empty tab in the click itself and points it at the link when the reply comes
+  (`openLinkSoon`, `client/open-link.ts`), so popup blockers let it through; the desktop app and phones open it then
+  through Paseo's own path (`openLink`). `alert_action` answers the url as text, for the agent to hand the developer.
+- **One input** (`field: { name, label, placeholder?, secret? }`): the row draws one field before the button
+  (`AlertAction`, `client/alert-press.tsx`, on Home's rows and a workspace's). Its value goes with that one press,
+  merged into the action's input under `name` (`pressInput`); an empty field sends the input as it is, and a link
+  button pressed with a value needs no url back (the plugin took the input instead). **Every value is a secret,
+  masked (`secret`) or not**: it reaches the plugin and nothing else. It is never kept on the item or in
+  `attention.json`, the inbox, history, the timeline, a push or Catch up; never logged; and never in a result, an
+  error or a failure text: a plugin error that echoes it reads `[hidden]` (`withoutValue`), a link that carries it
+  isn't opened, and `alert_action`'s dry run shows `value: "(hidden)"`. The row clears the field after a press that
+  worked. Guarded by `tests/attention-link-field.test.ts`, which sends a sentinel through the button and the agent
+  tool and finds it in none of them.
 - **Remove.** A workspace's item is removed like every Needs-you item (`follow.dismiss { workspaceId, key:
   "alert:<source>/<key>" }`), pinned to its title and severity. A Home-level row is removed with `follow.dismiss
   { alert: "<source>/<key>" }`, pinned the same way (`homePrint`); both come back when the plugin says something new.
-  The plugin is told nothing: it already handed the item to Follow-up.
-- **Agents.** `alert_action` (planned; its dry run lists every live item from `follow.alerts`) presses the button;
-  `dismiss_item { alert }` or `{ workspaceId, key }` removes one. A workspace's items are in `workspace_status` and
+  When the action declares `dismissRpc`, Remove also calls it on the source plugin with the action's input
+  (`Alerts.tellRemoved`; the same source-only rule as the button), and the toast says "acme-sync was told to drop
+  it." Without one, the toast says plainly "This only hides the row; acme-sync still has it." Undo only brings the
+  row back.
+- **Agents.** `alert_action` (planned; its dry run lists every live item from `follow.alerts`) presses the button,
+  with `value` for a row's field; `dismiss_item { alert }` or `{ workspaceId, key }` removes one (and tells the plugin
+  when it asked to be told). A workspace's items are in `workspace_status` and
   `catch_up_deck` like the rest.
 
 ## An agent's request to install or start code

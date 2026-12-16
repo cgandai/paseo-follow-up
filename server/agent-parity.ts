@@ -53,6 +53,8 @@ export type RpcTool = {
   guard?: (args: Record<string, any>, caller: string) => string | null;
   /** A read's answer as the agent gets it, from the RPC's answer and the tool's arguments (bounding a list that grows). */
   view?: (out: any, args: Record<string, any>) => unknown;
+  /** Arguments that are secrets (a row's field value): the dry run shows them as "(hidden)", never their text. */
+  hidden?: readonly string[];
 };
 
 /** pr_review's arguments as the pane's request: an agent's quote is the words alone (the server finds their place). */
@@ -197,8 +199,9 @@ export const RPC_TOOLS: readonly RpcTool[] = [
     toRpc: a => ({ ...(a.agentId ? { agentId: a.agentId } : a.issue ? { issue: a.issue } : a.compass ? { compass: a.compass } : a.alert ? { alert: a.alert } : { workspaceId: a.workspaceId, key: a.key }), ...(a.undo ? { undo: true } : {}) }),
     guard: (a, caller) => a.agentId === caller ? "dismiss_item dismisses another agent's brief for the developer; your own brief is the developer's to dismiss." : null },
   // Another plugin's Needs-you row (shared/alerts.ts): its one button, run on the plugin that sent it.
-  { name: "alert_action", rpc: "follow.alert-act", kind: "planned", before: { rpc: "follow.alerts", input: () => ({}) },
-    input: z.strictObject({ id: z.string().min(3).max(200).optional(), ...confirm }) },
+  // `value` fills the row's field (`action.field`): sent to the plugin for that one press, never shown back or kept.
+  { name: "alert_action", rpc: "follow.alert-act", kind: "planned", before: { rpc: "follow.alerts", input: () => ({}) }, hidden: ["value"],
+    input: z.strictObject({ id: z.string().min(3).max(200).optional(), value: z.string().max(4000).optional(), ...confirm }) },
   { name: "dismiss_question", rpc: "follow.dismiss-question", kind: "planned",
     input: z.strictObject({ workspaceId: id.optional(), questionId: z.string().regex(QUESTION_REF).optional(), undo: z.boolean().optional(), ...confirm }),
     toRpc: a => ({ workspaceId: a.workspaceId, questionId: a.questionId, ...(a.undo ? { undo: true } : {}) }) },

@@ -1,0 +1,67 @@
+import { useState, type ReactNode } from "react";
+import { View } from "react-native";
+import { useRpc } from "@getpaseo/plugin/client";
+import { useToast } from "@getpaseo/plugin/client/ui";
+import { alertActRpc } from "../shared/contracts";
+import type { AlertField } from "../shared/alerts";
+import { Field } from "./field";
+import { openLinkSoon } from "./open-link";
+import { resyncLists } from "./live-copies";
+import { runAction } from "./toast-store";
+import { useText } from "./i18n";
+import type { Theme } from "./kit";
+
+/**
+ * Another plugin's button, with what its action declares (shared/alerts.ts, invariant 262): `opens: "link"` opens the
+ * https link the plugin answers (a browser tab opens on the click and follows the link when it comes, so popup
+ * blockers let it through; the desktop app and phones open it through Paseo's own path), and `field` is one input
+ * before the button whose value goes with that one press. The value lives in this row's state only: it is cleared
+ * after every press and never kept, logged or shown back. Home's rows (AlertRows) and a workspace's Needs-you rows
+ * both draw it, each with its own button shape (`button`).
+ */
+export function AlertAction({ theme, compact, id, action, workspaceId, button, after }: {
+  theme: Theme; compact: boolean;
+  /** `<source>/<key>`. */
+  id: string;
+  action: { label: string; opens?: "link"; field?: AlertField };
+  /** The workspace a loopback link belongs to (Paseo's own browser), if any. */
+  workspaceId?: string | null;
+  button: (press: () => void, busy: boolean) => ReactNode;
+  /** After the press answered: `gone` when the row had already left Needs you. */
+  after: (reply: { ok: boolean; gone?: boolean }) => void;
+}) {
+  const tr = useText();
+  const c = theme.colors;
+  const act = useRpc(alertActRpc);
+  const toast = useToast();
+  const [value, setValue] = useState("");
+  const [busy, setBusy] = useState(false);
+  const press = () => {
+    if (busy) return;
+    const typed = action.field && value.trim() ? value : undefined;
+    // In the click itself: a tab opened later is a popup the browser blocks.
+    const link = action.opens === "link" && !typed ? openLinkSoon({ workspaceId }) : null;
+    setBusy(true);
+    void runAction({ label: action.label, toast, run: () => act({ id, ...(typed !== undefined ? { value: typed } : {}) }),
+      // A link that opened needs no toast: the browser is the answer.
+      success: r => r.ok ? (r.url ? null : r.text) : null,
+      onSuccess: r => {
+        if (r.url) { if (link) link.go(r.url); else openLinkSoon({ workspaceId }).go(r.url); } else link?.cancel();
+        if (r.ok && typed !== undefined) setValue("");
+        if (r.gone) resyncLists();
+        if (!r.ok) toast.show(r.text, { variant: r.gone ? "info" : "warning" });
+        after(r);
+      },
+      onError: () => link?.cancel(),
+      failure: tr("app.alertRows.couldnTRun", { actionLabel: action.label }) }, `alert:${id}`).finally(() => setBusy(false));
+  };
+  if (!action.field) return <>{button(press, busy)}</>;
+  const f = action.field;
+  return <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1, minWidth: 0 }}>
+    <Field accessibilityLabel={f.label} value={value} onChangeText={setValue} placeholder={f.placeholder || f.label} placeholderTextColor={c.foregroundMuted}
+      secureTextEntry={!!f.secret} autoCapitalize="none" autoCorrect={false} autoComplete="off" spellCheck={false} editable={!busy} maxLength={4000}
+      onSubmitEditing={press} returnKeyType="go"
+      style={{ flexShrink: 1, minWidth: 0, width: compact ? undefined : 200, flexGrow: compact ? 1 : 0, minHeight: compact ? 40 : 28, paddingHorizontal: 10, borderRadius: 6, borderWidth: 1, borderColor: c.border, color: c.foreground, backgroundColor: c.surface1, fontSize: 13 }} />
+    {button(press, busy)}
+  </View>;
+}

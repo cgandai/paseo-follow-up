@@ -14,6 +14,9 @@ import { lazySchema } from "./lazy-schema";
  *   workspace, or one Follow-up doesn't track) is a Home-level row at the head of Needs you, never a made-up workspace.
  * - The button calls `action.plugin`/`action.rpc` with `action.input` from Follow-up's server, only when the plugin is
  *   the source. A failed call shows on the row; the row stays until the source clears it.
+ * - `opens: "link"`: the RPC answers `{ url }` (https only) and the press opens it in the browser; an agent's press
+ *   gets the url as text. `field`: one input on the row, its value merged into the input under `field.name` for that
+ *   one call and never kept (every value is treated as a secret). `dismissRpc`: the row's Remove also tells the plugin.
  *
  * Pure: the worker (server/alerts.ts) holds the sets, and every surface reads these helpers.
  */
@@ -27,10 +30,33 @@ const ACTION_INPUT_BYTES = 4096;
 export const pluginIdSchema = lazySchema(() => z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/));
 const words = (max: number) => z.string().trim().min(1).max(max);
 
+/** Longest value a row's field takes (a pasted code or link). */
+export const FIELD_VALUE_MAX = 4000;
+/** Longest link a button may open. */
+export const LINK_MAX = 4000;
+const rpcName = () => z.string().trim().min(1).max(120);
+const fieldSchema = lazySchema(() => z.strictObject({
+  /** The key the value goes under in the action's input. */
+  name: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,63}$/),
+  label: words(40),
+  placeholder: z.string().trim().max(80).optional(),
+  /** Masked as typed. Masked or not, the value is never kept, logged or echoed. */
+  secret: z.boolean().optional(),
+}));
+export type AlertField = z.infer<typeof fieldSchema>;
+const isPlainObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+
 const actionSchema = lazySchema(() => z.strictObject({
-  label: words(40), plugin: pluginIdSchema, rpc: z.string().trim().min(1).max(120),
+  label: words(40), plugin: pluginIdSchema, rpc: rpcName(),
   input: z.unknown().optional(),
-}).refine(a => a.input === undefined || jsonBytes(a.input) <= ACTION_INPUT_BYTES, `action.input must be JSON of at most ${ACTION_INPUT_BYTES} bytes`));
+  /** "link": the RPC answers `{ url }` (https), and the press opens it. */
+  opens: z.literal("link").optional(),
+  /** One input on the row, merged into `input` under `field.name` for that one call. */
+  field: fieldSchema.optional(),
+  /** Called (same plugin) when the developer or an agent removes the row; without it Remove only hides the row. */
+  dismissRpc: rpcName().optional(),
+}).refine(a => a.input === undefined || jsonBytes(a.input) <= ACTION_INPUT_BYTES, `action.input must be JSON of at most ${ACTION_INPUT_BYTES} bytes`)
+  .refine(a => !a.field || a.input === undefined || isPlainObject(a.input), "With a field, action.input must be an object (the value is added under field.name)."));
 
 const jsonBytes = (value: unknown): number => {
   try {
@@ -69,7 +95,9 @@ export const alertSchema = lazySchema(() => z.object({
   workspaceId: z.string().max(200).nullable(), agentId: z.string().max(200).nullable(),
   title: z.string().max(120), detail: z.string().max(240).nullable(),
   severity: z.enum(["warning", "critical"]),
-  action: z.object({ label: z.string().max(40), plugin: pluginIdSchema, rpc: z.string().max(120), input: z.unknown().optional() }).nullable(),
+  action: z.object({ label: z.string().max(40), plugin: pluginIdSchema, rpc: z.string().max(120), input: z.unknown().optional(),
+    opens: z.literal("link").optional(), field: z.object({ name: z.string().max(64), label: z.string().max(40), placeholder: z.string().max(80).optional(), secret: z.boolean().optional() }).optional(),
+    dismissRpc: z.string().max(120).optional() }).nullable(),
   since: z.string(), expiresAt: z.string(),
   failed: z.object({ at: z.string(), text: z.string().max(300) }).nullable().default(null),
 }));
@@ -107,7 +135,8 @@ export function applySet(held: readonly Alert[], input: AttentionSetInput, now: 
     return {
       source: input.source, key: i.key, workspaceId: i.workspaceId ?? null, agentId: i.agentId ?? null,
       title: i.title, detail: i.detail?.trim() || null, severity: i.severity,
-      action: i.action ? { label: i.action.label, plugin: i.action.plugin, rpc: i.action.rpc, ...(i.action.input !== undefined ? { input: i.action.input } : {}) } : null,
+      action: i.action ? { label: i.action.label, plugin: i.action.plugin, rpc: i.action.rpc, ...(i.action.input !== undefined ? { input: i.action.input } : {}),
+        ...(i.action.opens ? { opens: i.action.opens } : {}), ...(i.action.field ? { field: i.action.field } : {}), ...(i.action.dismissRpc ? { dismissRpc: i.action.dismissRpc } : {}) } : null,
       since: was?.since ?? new Date(now).toISOString(), expiresAt,
       failed: same ? was!.failed : null,
     };
@@ -133,4 +162,39 @@ export function actionFailure(result: { status: "absent"; reason: string } | { s
   if (result.reason === "timeout") return `${plugin} didn't answer in time.`;
   const m = result.message.replace(/\s+/g, " ").trim();
   return (m.length > 200 ? `${m.slice(0, 199)}…` : m) || `${plugin} couldn't do it.`;
+}
+
+/** The input one press sends: `action.input`, plus the field's value under its name when one was typed. */
+export function pressInput(action: NonNullable<Alert["action"]>, value: string | undefined): unknown {
+  const base = action.input ?? {};
+  if (value === undefined || !action.field) return base;
+  return { ...(isPlainObject(base) ? base : {}), [action.field.name]: value };
+}
+
+/** Hides every copy of a typed value in `text` (a plugin's error may echo its input): the value never reaches a row, a result or a log. */
+export function withoutValue(text: string, value: string | undefined): string {
+  if (!value) return text;
+  let out = text;
+  for (const v of new Set([value, value.trim(), encodeURIComponent(value), JSON.stringify(value).slice(1, -1)])) if (v) out = out.split(v).join("[hidden]");
+  return out;
+}
+
+/** A link a button may open: https, at most LINK_MAX long. Anything else is null. */
+export function safeLink(value: unknown): string | null {
+  if (typeof value !== "string" || !value || value.length > LINK_MAX) return null;
+  try { const u = new URL(value); return u.protocol === "https:" && !!u.hostname ? u.toString() : null; } catch { return null; }
+}
+
+/**
+ * What a link button's reply means: the url to open, or why nothing opens. A reply without a url is fine when a field
+ * value went with the call (the plugin took the input instead). A url that carries the typed value is refused, so the
+ * value can't come back as a link.
+ */
+export function linkReply(reply: unknown, plugin: string, value: string | undefined): { url: string } | { url: null; failed: string | null } {
+  const raw = isPlainObject(reply) ? reply.url : undefined;
+  if (raw === undefined || raw === null) return { url: null, failed: value ? null : `${plugin} didn't send a link.` };
+  const url = safeLink(raw);
+  if (!url) return { url: null, failed: `${plugin} sent a link that isn't https, so it wasn't opened.` };
+  if (value && (url.includes(value) || url.includes(encodeURIComponent(value)))) return { url: null, failed: `${plugin} sent back what you typed in its link, so it wasn't opened.` };
+  return { url };
 }
