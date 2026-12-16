@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import { Image, Platform, View } from "react-native";
-import { useRpc } from "@getpaseo/plugin/client";
+import { useRoutedRpc as useRpc } from "./fleet";
 import { Icon, SettingsSection, copyText, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { installRecommendedRpc, worksWellRpc } from "../shared/contracts";
