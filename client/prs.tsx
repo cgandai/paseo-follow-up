@@ -68,7 +68,7 @@ import {
   compactRef, rowSubLine, threadsShort, wideLayout, slackBefore, reviewerName, linkedRow,
 } from "../shared/pr-inbox";
 import { STABLE_GUTTER } from "./scroll-gutter";
-import { PrsFleetRouter, usePrsFleet, type PrsCopy, type PrsFleet } from "./prs-fleet";
+import { PrsFleetRouter, prsPageKey, usePrsFleet, type PrsCopy, type PrsFleet } from "./prs-fleet";
 
 /**
  * The Pull requests page (screen `prs`, docs/prs.md#the-pull-requests-page). Every open PR the developer is on, in
@@ -127,7 +127,7 @@ function useInboxRead(on: boolean, fleet: PrsFleet | null = null) {
   const own = useRpc(prInboxRpc);
   const read = fleet ? fleet.read : own;
   // The worker never waits on GitHub: while its search runs (`reading`) the page reads again shortly.
-  return useQuery({ queryKey: PRS_KEY, queryFn: () => read({}), enabled: on, refetchInterval: q => prsRefetchMs(q.state.data), refetchIntervalInBackground: false, staleTime: 30_000, placeholderData: prev => prev });
+  return useQuery({ queryKey: prsPageKey(PRS_KEY, fleet), queryFn: () => read({}), enabled: on, refetchInterval: q => prsRefetchMs(q.state.data), refetchIntervalInBackground: false, staleTime: 30_000, placeholderData: prev => prev });
 }
 
 type PrsPageProps = { theme: Theme; compact: boolean; params: PrsParams; deps: PrsDeps;
@@ -143,6 +143,7 @@ function PrsPageBody({ theme, compact, params, deps, stats, fleet }: PrsPageProp
   const view: "list" | "stats" = params.view === "stats" ? "stats" : "list";
   // Both views read the list: Stats keeps its sections column, so the header holds its place (invariant 428).
   const query = useInboxRead(on, fleet);
+  const pageKey = prsPageKey(PRS_KEY, fleet);
   const cache = useQueryClient();
   const toast = useToast();
   const ownRead = useRpc(prInboxRpc);
@@ -217,7 +218,7 @@ function PrsPageBody({ theme, compact, params, deps, stats, fleet }: PrsPageProp
   const steady = useSteadySections(drawnSections(inbox, focus, search.trim()), `${focus}|${search.trim()}|${repo}`);
   const tr = useText();
   const moves = useMoveGuard(placedRows(steady.sections, shownAll), () => toast.show(tr("prs.steady.movedHint"), { variant: "warning" }));
-  const setView = (next: PrInboxView) => cache.setQueryData(PRS_KEY, next);
+  const setView = (next: PrInboxView) => cache.setQueryData(pageKey, next);
   const refresh = () => { setRefreshing(true); readFresh({ fresh: true }).then(setView, e => toast.error(errorText(e))).finally(() => setRefreshing(false)); };
   /** Runs one action on some PRs through follow.pr-batch: the rows read "Approving…" at once, then the server's outcome. */
   /** The logins Pick reviewers… last asked per PR, so Retry asks the same people (never the saved list in their place). */
@@ -261,14 +262,14 @@ function PrsPageBody({ theme, compact, params, deps, stats, fleet }: PrsPageProp
         } });
         // The reply's "running" goes into the page's read at once: a read started before the batch, or a local edit
         // of the read (markSeen, sections), would otherwise lack it and settle the batch as unconfirmed.
-        await cache.cancelQueries({ queryKey: PRS_KEY });
-        cache.setQueryData<PrInboxView>(PRS_KEY, old => old && { ...old, outcomes: { ...old.outcomes, ...queuedOutcomes(r.batch!, action, r.results) } });
-        await cache.invalidateQueries({ queryKey: PRS_KEY });
+        await cache.cancelQueries({ queryKey: pageKey });
+        cache.setQueryData<PrInboxView>(pageKey, old => old && { ...old, outcomes: { ...old.outcomes, ...queuedOutcomes(r.batch!, action, r.results) } });
+        await cache.invalidateQueries({ queryKey: pageKey });
         return;
       }
       undo?.settle(r.results);
       // The server's outcome (follow.pr-inbox `outcomes`) takes over from the local "running" once it's read.
-      await cache.invalidateQueries({ queryKey: PRS_KEY });
+      await cache.invalidateQueries({ queryKey: pageKey });
       clear();
     }, e => {
       undo?.settle([]);
@@ -292,8 +293,8 @@ function PrsPageBody({ theme, compact, params, deps, stats, fleet }: PrsPageProp
     try { next = applySectionOp(v.sections, op); } catch (e) { toast.error(errorText(e)); return; }
     setView({ ...v, sections: next });
     // A new or changed filter is searched on the next read, so read now: its section shows its count in seconds.
-    saveSections(next).then(saved => { const now = cache.getQueryData<PrInboxView>(PRS_KEY); if (now) setView({ ...now, sections: saved }); if (filtersChanged(v.sections, saved)) void cache.invalidateQueries({ queryKey: PRS_KEY }); },
-      e => { toast.error(errorText(e)); void cache.invalidateQueries({ queryKey: PRS_KEY }); });
+    saveSections(next).then(saved => { const now = cache.getQueryData<PrInboxView>(pageKey); if (now) setView({ ...now, sections: saved }); if (filtersChanged(v.sections, saved)) void cache.invalidateQueries({ queryKey: pageKey }); },
+      e => { toast.error(errorText(e)); void cache.invalidateQueries({ queryKey: pageKey }); });
   };
   const savePref = (id: string, patch: SectionPref) => editSections({ op: "pref", id, patch });
   /** The gear open now: its section, where it opens (null: the phone's sheet) and where focus goes back. */

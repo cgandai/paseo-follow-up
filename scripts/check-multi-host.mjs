@@ -115,14 +115,15 @@ function prNode({ n, title, author, asked, fail, approved }) {
     latestReviews: { nodes: approved ? [{ state: "APPROVED", submittedAt: iso(1), commit: { oid: `7d1e${n}a` }, author: { __typename: "User", login: "rin-q", name: "Rin Quill" } }] : [] },
     reviewThreads: { totalCount: 0, nodes: [] }, labels: { nodes: [] } };
 }
-const prsHandle = known => ({ path, body }) => {
+const detailHits = { a: [], b: [] };
+const prsHandle = (known, host) => ({ path, body }) => {
   if (path !== "graphql" || typeof body?.query !== "string") return undefined;
   const now = Date.now(); const rate = { cost: 1, remaining: 4800, limit: 5000, resetAt: new Date(now + 3_600_000).toISOString() };
   if (isPageSearch(body.query)) return { status: 200, body: rememberSearch({ data: { viewer: { login: "kai-dev" }, rateLimit: rate, open: { nodes: PR_SEED.map(prNode) }, merged: { nodes: [] }, requested: { nodes: [] } } }, known) };
   if (isNodesRead(body.query)) return { status: 200, body: nodesReply(body.variables?.ids, known) };
   const n = Number(/pullRequest\(number: (\d+)\)/.exec(body.query)?.[1]);
   const seed = PR_SEED.find(p => p.n === n);
-  if (seed && /\bbodyHTML\b/.test(body.query)) { const node = prNode(seed); return { status: 200, body: { data: { rateLimit: rate, repository: { pullRequest: { ...node, rowCommits: node.commits,
+  if (seed && /\bbodyHTML\b/.test(body.query)) { detailHits[host].push(n); const node = prNode(seed); return { status: 200, body: { data: { rateLimit: rate, repository: { pullRequest: { ...node, rowCommits: node.commits,
     body: `${seed.title}.`, bodyHTML: `<p>${seed.title}.</p>`, viewerDidAuthor: seed.author[0] === "kai-dev", reviews: { nodes: [] }, submitted: { nodes: [] },
     reviewThreads: { totalCount: 0, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] }, files: { totalCount: 0, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } } } } }; }
   if (seed) return { status: 200, body: { data: { rateLimit: rate, repository: { pullRequest: prNode(seed) } } } };
@@ -189,7 +190,7 @@ try {
   const ports = { a: await freePort(), b: await freePort() };
   if (PRS) {
     const gh = join(bin, "gh"); await fs.writeFile(gh, "#!/bin/sh\necho '[]'\n"); await fs.chmod(gh, 0o755);
-    for (const name of ["a", "b"]) { const d = join(root, `github-${name}`); await fs.mkdir(d, { recursive: true }); githubs[name] = await fakeGithub({ dir: d, gh, handle: prsHandle(new Map()), handleGraphql: true, logins: ["fixture-kai"], active: "fixture-example" }); }
+    for (const name of ["a", "b"]) { const d = join(root, `github-${name}`); await fs.mkdir(d, { recursive: true }); githubs[name] = await fakeGithub({ dir: d, gh, handle: prsHandle(new Map(), name), handleGraphql: true, logins: ["fixture-kai"], active: "fixture-example" }); }
   }
 
   for (const name of ["a", "b"]) {
@@ -598,29 +599,36 @@ try {
 
   // 14. one-pull-requests-page-over-every-host (invariant 938).
   const prsUrl = (serverId, params = {}) => `${ORIGIN}/h/${serverId}/plugin/follow-up/surface/prs?${new URLSearchParams({ ...Object.fromEntries(Object.entries(params).map(([k, v]) => [`param.${k}`, v])), "param.n": String(Date.now()) })}`;
-  const detailReads = () => Object.fromEntries(Object.entries(githubs).map(([n, g]) => [n, g.requests.filter(r => r.path === "/graphql").length]));
+  // Which host's GitHub each PR description read reached (the pane's read goes to the PR's owner).
+  const detailReads = () => ({ a: [...detailHits.a], b: [...detailHits.b] });
+  const paneWords = async () => { const t = (await page.locator("body").innerText({ timeout: 5000 }).catch(() => "")).replace(/\s+/g, " "); return { openWorkspace: /Open workspace/.test(t), sendToAgent: /Send to an agent/.test(t) }; };
   const prsList = async () => {
     const text = (await page.locator("body").innerText({ timeout: 5000 }).catch(() => "")).replace(/\s+/g, " ");
     const once = Object.fromEntries(PR_SEED.map(p => [p.n, (text.match(new RegExp(p.title, "g")) ?? []).length]));
-    return { titles: once, workspaceShown: text.includes(TITLES.b[0]), sendFix: /Send fix/.test(text) };
+    return { titles: once, sendFix: /Send fix/.test(text) };
   };
   const prsSteps = async () => {
     await step("14a-prs-host-a", "The Pull requests page on host A's route: each PR once, #402 with host B's workspace", async () => {
       await page.goto(prsUrl(hosts.a.serverId)); await closeSheets(); await settle(10_000);
-      return { ...(await prsList()), githubRequests: detailReads() };
+      const b = await call(hosts.b, "follow.pr-inbox", {}).catch(e => ({ error: String(e?.message ?? e) }));
+      const r = b?.result ?? b?.output ?? b;
+      return { ...(await prsList()), bTracks402: r?.prs?.find(p => p.number === 402)?.workspace ?? r?.error ?? null, detailReads: detailReads() };
     });
     await step("14b-prs-pane-402", "#402's pane: its read goes to host B's GitHub", async () => {
-      const before = detailReads();
+      detailHits.a.length = 0; detailHits.b.length = 0;
       await page.goto(prsUrl(hosts.a.serverId, { item: "example/app#402" })); await closeSheets(); await settle(8000);
-      const after = detailReads();
-      const text = (await page.locator("body").innerText({ timeout: 5000 }).catch(() => "")).replace(/\s+/g, " ");
-      return { readsBefore: before, readsAfter: after, openWorkspace: /Open workspace/.test(text), workspaceShown: text.includes(TITLES.b[0]) };
+      return { detailReads: detailReads(), ...(await paneWords()) };
+    });
+    await step("14b2-prs-pane-401", "#401's pane (no workspace tracks it): its read goes to the lead's GitHub", async () => {
+      detailHits.a.length = 0; detailHits.b.length = 0;
+      await page.goto(prsUrl(hosts.a.serverId, { item: "example/app#401" })); await closeSheets(); await settle(8000);
+      return { detailReads: detailReads(), ...(await paneWords()) };
     });
     await step("14c-prs-host-b", "The same page on host B's route: the same rows", async () => { await page.goto(prsUrl(hosts.b.serverId)); await closeSheets(); await settle(8000); return prsList(); });
     for (const [size, viewport] of [["1440", { width: 1440, height: 1000 }], ["phone", { width: 390, height: 844 }]]) for (const scheme of ["light", "dark"]) {
       await page.setViewportSize(viewport); await page.emulateMedia({ colorScheme: scheme });
       await step(`14r-list-${size}-${scheme}`, `The merged page at ${size}, ${scheme}`, async () => { await page.goto(prsUrl(hosts.a.serverId)); await closeSheets(); await settle(7000); return prsList(); });
-      if (size === "1440") await step(`14r-pane-${size}-${scheme}`, `#402's pane at ${size}, ${scheme}`, async () => { await page.goto(prsUrl(hosts.a.serverId, { item: "example/app#402" })); await closeSheets(); await settle(7000); return prsList(); });
+      if (size === "1440") await step(`14r-pane-${size}-${scheme}`, `#402's pane at ${size}, ${scheme}`, async () => { await page.goto(prsUrl(hosts.a.serverId, { item: "example/app#402" })); await closeSheets(); await settle(7000); return { ...(await prsList()), ...(await paneWords()) }; });
     }
     await page.setViewportSize(VIEWPORT); await page.emulateMedia({ colorScheme: "light" });
   };

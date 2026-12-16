@@ -91,3 +91,16 @@ test("one host: no fleet, the page calls its own copy exactly as before", async 
   const src = await readFile(join(import.meta.dirname, "..", "client", "prs.tsx"), "utf8");
   assert.match(src, /fleet \? fleet\.|fleet\?\./, "the page falls back to its own rpc without a fleet");
 });
+
+test("the merged page reads under its own query key, never one host's", async () => {
+  const { prsPageKey } = await import("../client/prs-fleet");
+  const base = ["follow-up", "prs"];
+  assert.deepEqual(prsPageKey(base, null), base, "one host: the key as before");
+  const fleet = createPrsFleet([fakeCopy("kiln", view([]), []), fakeCopy("harbor", view([]), [])], () => null)!;
+  assert.deepEqual(prsPageKey(base, fleet), [...base, "fleet", "harbor|kiln"]);
+  // The 2-host harness caught it (12-16): the first read ran before host B's copy registered, stayed cached as fresh
+  // under PRS_KEY, and the page drew one host's rows (no workspace on B's tracked PR). Every page read and write uses pageKey.
+  const src = await readFile(join(import.meta.dirname, "..", "client", "prs.tsx"), "utf8");
+  const body = src.slice(src.indexOf("function useInboxRead("));
+  assert.equal((body.match(/\bPRS_KEY\b/g) ?? []).length, 2, "PRS_KEY only inside prsPageKey(PRS_KEY, fleet)");
+});

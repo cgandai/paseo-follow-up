@@ -20,6 +20,8 @@ type BatchInput = { action: string; keys: string[]; reviewers?: string[]; ack?: 
 type BatchReply = { results: { key: string; state: string; result: string; reviewers?: string[] }[]; refused: { key: string; why: string }[]; batch: string; boot: string };
 
 export type PrsFleet = {
+  /** The hosts it merges (sorted ids): part of the page's query key, so a merged read never shares a cache entry with one host's. */
+  hosts: string;
   read(input: { fresh?: boolean; wait?: boolean }): Promise<PrInboxView>;
   batch(input: BatchInput): Promise<BatchReply>;
   seen(input: { key: string; updatedAt: number }): Promise<{ ok: boolean }>;
@@ -43,6 +45,7 @@ export function createPrsFleet(copies: readonly PrsCopy[], lead: () => string | 
   const leadId = () => { const l = lead(); return copies.some(c => c.hostId === l) ? l! : copies[0]!.hostId; };
   const copyOf = (hostId: string) => copies.find(c => c.hostId === hostId) ?? copies.find(c => c.hostId === leadId())!;
   return {
+    hosts: copies.map(c => c.hostId).sort().join("|"),
     async read(input) {
       const replies = await Promise.allSettled(copies.map(c => call(c)<typeof input, PrInboxView>(prInboxRpc, input)));
       const views = copies.flatMap((c, i) => { const r = replies[i]!; return r.status === "fulfilled" ? [{ hostId: c.hostId, view: r.value }] : []; });
@@ -80,6 +83,13 @@ export function usePrsFleet(copies: readonly PrsCopy[], lead: string | null): Pr
   // eslint-disable-next-line react-hooks/exhaustive-deps
   return useMemo(() => createPrsFleet(copies, () => lead), [sig, lead]);
 }
+
+/**
+ * The page's query key: PRS_KEY with one host, its own key while merged. The first read can run before another host's
+ * copy has registered (one host's view); under one key that read stayed cached as fresh when the merge began, and the
+ * Assistant's PR cards (one host's read) wrote the same key, so the page lost the other host's workspaces.
+ */
+export const prsPageKey = (base: readonly unknown[], fleet: PrsFleet | null): readonly unknown[] => fleet ? [...base, "fleet", fleet.hosts] : base;
 
 const RouterContext = createContext<PrsFleet | null>(null);
 export function PrsFleetRouter({ fleet, children }: { fleet: PrsFleet | null; children: ReactNode }) {
