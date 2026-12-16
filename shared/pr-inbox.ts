@@ -141,9 +141,13 @@ export const prInboxViewSchema = z.object({
   /** GitHub's limit is low: the page updates again at this time (ms). */
   waitUntil: z.number().nullable(),
   /** Outcomes of actions run from the page in the last 10 minutes, by PR key. */
-  outcomes: z.record(z.string(), z.object({ action: z.string(), state: z.enum(["running", "submitted", "failed", "uncertain"]), result: z.string(), at: z.number() })),
+  outcomes: z.record(z.string(), z.object({ action: z.string(), state: z.enum(["running", "submitted", "failed", "uncertain"]), result: z.string(), at: z.number(),
+    /** The page's batch this outcome belongs to (a-page-batch-replies-once-queued), and whom an add asked. */
+    batch: z.string().optional(), reviewers: z.array(z.string()).optional() })),
   /** A search is running: the page reads again shortly instead of waiting for it (the reply never waits on GitHub). */
   reading: z.boolean().optional(),
+  /** The worker's boot (PrInbox.boot): a page batch queued under another boot settles as unconfirmed (invariant 871). */
+  boot: z.string().optional(),
   /**
    * Whether this host has somewhere the page lists from (GitHub signed in; LISTED_FORGES). False: the page isn't
    * offered (no sidebar row, no ⌘K item) and its route draws a plain empty state. Absent reads as listable (invariant 7).
