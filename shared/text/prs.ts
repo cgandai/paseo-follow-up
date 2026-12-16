@@ -65,8 +65,6 @@ export default texts(() => ({
       copyFailed: ["Couldn't copy the stack",
         "Toast when Copy stack couldn't write to the clipboard."],
     },
-    copied: ["Copied",
-      "Pull requests page, a PR's head: the Copy link button's label and tooltip for a moment after it copied the PR's link."],
     steady: {
       "movedHint": ["The list just changed under the pointer. Nothing was done: click again.",
         "Pull requests page. Warning toast when a click landed on a row that had just moved (another PR may have been under the pointer), so the click was ignored."],

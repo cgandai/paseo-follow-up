@@ -122,10 +122,12 @@ test("prs-copy-stack: the text/html twin is the same list as links, head first, 
 test("prs-copy-link: the PR page's Copy link sits beside Open on (both heads) and reuses the menu's copy; one Copy stack path", async () => {
   const src = await readFile("client/prs.tsx", "utf8");
   assert.equal(src.match(/icon="ExternalLink" label=\{`Open on [^\n]*\n\s*<CopyLinkButton /g)?.length, 2, "PrPane's and LinkedPane's heads");
-  assert.match(src, /copyPrLink\(url, tr\)\.then\(ok => \{ if \(ok\) setCopied\(true\)/, "Copied only after the copy worked");
+  assert.match(src, /copyPrLink\(url, tr, \{ quiet: true \}\)\.then\(ok => \{ if \(!ok\) return; setCopied\(true\); AccessibilityInfo\.announceForAccessibility/, "Copied only after the copy worked, said to screen readers");
+  assert.match(src, /accessibilityLiveRegion="polite"[^\n]*\{copied \? done : ""\}/, "web screen readers hear it too");
   const actions = await readFile("client/row-actions.ts", "utf8");
+  assert.match(actions, /runAction\(quiet \? \{ \.\.\.spec, success: null \} : spec\)/, "the page's button shows no success toast; the menu's still does");
   assert.match(actions, /case "pr_copy_link": return runAction\(copyLinkSpec\(p\.url, t\)\);/, "the menu's copy is the same action");
-  assert.match(actions, /function copyPrLink\(url: string, t: Tr = english\): Promise<boolean> \{\n\s*return runAction\(copyLinkSpec\(url, t\)\);/);
+  assert.match(actions, /function copyPrLink\([^)]*\)[^{]*\{[^}]*const spec = copyLinkSpec\(url, t\);/, "the page's copy is the menu's spec");
   for (const f of ["client/prs.tsx", "client/row-actions.ts"]) assert.doesNotMatch(await readFile(f, "utf8"), /stackLines|copyText\(stack/, `${f} copies a stack only through copyStack`);
   assert.match(src, /label=\{tr\("prs\.stack\.copy"\)\} tooltip onPress=\{\(\) => void copyStack\(prs, tr\)\}/);
   assert.match(actions, /text\/html/);

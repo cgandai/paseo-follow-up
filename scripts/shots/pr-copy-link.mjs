@@ -14,7 +14,7 @@ export default {
 const ITEM = "example/app#2201";
 
 /**
- * The PR page with example/app#2201 open: its head's Copy link idle, then pressed (a check and "Copied", taken the
+ * The PR page with example/app#2201 open: its head's Copy link idle, then pressed (a check and the label "Link copied", no toast, taken the
  * moment it shows with shoot.now, and the clipboard read back), at a phone, 1440 and 2560, light and dark. Logs each
  * shot's button box, for the review marks.
  */
@@ -40,11 +40,11 @@ async function prCopyLinkShots({ shoot }) {
       await shoot(`pr-copy-link-after-${size}-${theme}`, vp, theme, async page => {
         await open(page, vp);
         await button(page, "Copy link").click();
-        await button(page, "Copied").waitFor({ timeout: 5_000 });
+        await button(page, "Link copied").waitFor({ timeout: 5_000 });
         // The script may shoot a size again wider (its -w2000 pass): name that frame the same way, never over this one.
         const w = page.viewportSize().width;
         const name = `pr-copy-link-copied-${size}-${theme}${w === vp.width ? "" : `-w${w}`}`;
-        await box(name, page, "Copied");
+        await box(name, page, "Link copied");
         await shoot.now(name, page, theme);
         const text = await page.evaluate(() => navigator.clipboard.readText());
         if (!/^https:\/\/github\.com\/example\/app\/pull\/2201$/.test(text)) throw new Error(`pr-copy-link: the clipboard holds ${JSON.stringify(text)}, not the PR's URL`);

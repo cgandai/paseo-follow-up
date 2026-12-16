@@ -872,7 +872,8 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   for Slack and Linear (`copyStack`, `copyRich` in `client/row-actions.ts`, the one path every Copy stack takes). It
   only copies; agents read the stack from `pr_inbox`.
 - **Copy link** on the PR page (`CopyLinkButton`, in the head beside Open on GitHub, in `PrPane` and `LinkedPane`):
-  the row menu's own copy (`copyPrLink`), then a check and "Copied" for a moment.
+  the row menu's own copy (`copyPrLink`, quiet: no success toast, which covered the list's header at 1440), then a
+  check and the label "Link copied" for a moment, announced to screen readers; a failed copy still toasts.
 - **Stats** is the page's header switch, List | Stats (the host bar and the heading already name the page): PR statistics ([pr-stats.md](pr-stats.md)) under the same header
   (`?view=stats`). Every way to PR stats opens it there while the page is on, including Home's older `?view=stats`.
 - **Reads** (invariants 328, 398): every 60 s while it is on screen, never while it is hidden. With the feature on, the

@@ -4,7 +4,7 @@ import { DraftMark } from "./draft-mark";
 import { statusTip } from "../shared/pr-status-tip";
 import { useText } from "./i18n";
 import { isOpenDraft, prGlyph } from "../shared/pr-glyph";
-import { Platform, View, type LayoutChangeEvent } from "react-native";
+import { AccessibilityInfo, Platform, View, type LayoutChangeEvent } from "react-native";
 import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -1502,13 +1502,21 @@ function BackButton({ theme }: { theme: Theme }) {
 /** How long Copy link shows Copied after a copy. */
 const COPIED_MS = 1600;
 
-/** The PR page's Copy link, beside Open on GitHub: the row menu's copy (copyPrLink), then a check and Copied for a moment. */
+/**
+ * The PR page's Copy link, beside Open on GitHub: the row menu's copy (copyPrLink), quiet, since the button is its own
+ * Copied state: a check and "Link copied" as its label for a moment, said to screen readers (native: announce; web: a
+ * polite live region, as client/dismiss.tsx). A failed copy still says so in a toast.
+ */
 function CopyLinkButton({ theme, compact, url }: { theme: Theme; compact: boolean; url: string }) {
   const tr = useText();
   const [copied, setCopied] = useState(false);
   useEffect(() => { if (!copied) return; const id = setTimeout(() => setCopied(false), COPIED_MS); return () => clearTimeout(id); }, [copied]);
-  return <IconButton theme={theme} compact={compact} icon={copied ? "Check" : "Link"} color={copied ? theme.colors.statusSuccess : undefined} label={tr(copied ? "prs.copied" : "needsYou.rowActions.copyLink")} tooltip
-    onPress={() => void copyPrLink(url, tr).then(ok => { if (ok) setCopied(true); })} />;
+  const done = tr("needsYou.rowActions.linkCopied");
+  return <View>
+    {Platform.OS === "web" && <Text accessibilityLiveRegion="polite" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", opacity: 0 }}>{copied ? done : ""}</Text>}
+    <IconButton theme={theme} compact={compact} icon={copied ? "Check" : "Link"} color={copied ? theme.colors.statusSuccess : undefined} label={copied ? done : tr("needsYou.rowActions.copyLink")} tooltip
+      onPress={() => void copyPrLink(url, tr, { quiet: true }).then(ok => { if (!ok) return; setCopied(true); AccessibilityInfo.announceForAccessibility?.(done); })} />
+  </View>;
 }
 
 /**

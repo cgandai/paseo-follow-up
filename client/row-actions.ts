@@ -201,9 +201,13 @@ export function runResourceAction(item: Pick<RowMenuItem, "action">, r: Resource
   }
 }
 
-/** Copy link (the row menu's pr_copy_link and the PR page's button): the PR's web URL, a toast on how it went. */
-export function copyPrLink(url: string, t: Tr = english): Promise<boolean> {
-  return runAction(copyLinkSpec(url, t));
+/**
+ * Copy link (the row menu's pr_copy_link and the PR page's button): the PR's web URL, a toast on how it went. `quiet`:
+ * no success toast, for a button that shows Copied itself (the PR page's; a toast there covered the list's header).
+ */
+export function copyPrLink(url: string, t: Tr = english, { quiet = false }: { quiet?: boolean } = {}): Promise<boolean> {
+  const spec = copyLinkSpec(url, t);
+  return runAction(quiet ? { ...spec, success: null } : spec);
 }
 const copyLinkSpec = (url: string, t: Tr) => ({ label: t("needsYou.rowActions.copyLink"), run: () => copyText(url), success: t("needsYou.rowActions.linkCopied"), failure: t("needsYou.rowActions.couldnTCopyTheLink") });
 
