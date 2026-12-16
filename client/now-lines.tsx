@@ -9,7 +9,7 @@ import { runningColor } from "./theme";
 import { usePeekLine } from "./turn-view";
 import { linePress } from "../shared/peek";
 import type { Workspace } from "../shared/model";
-import { lowerLead, positionText, workspaceNow, type Now } from "../shared/now";
+import { keepParts, lowerLead, positionText, workspaceNow, type Now } from "../shared/now";
 import type { InboxRow } from "../shared/inbox";
 
 const NO_INBOX = { subscribe: () => () => undefined, version: () => 0, rows: () => [] } as unknown as InboxStore;
@@ -70,7 +70,7 @@ function AgentLine({ n, who, first, theme, compact, openAgent, peek, selected = 
   // The main agent's load phrase (coordination section 3), only above the threshold: one more phrase on the line under
   // the head (the head shares its row with the row's buttons and cuts at two lines; a phone would cut the count).
   const head = n.work ? n.work.text : [who, state].filter(Boolean).join(" · ");
-  const meta = n.work ? [who, state, n.load].filter(Boolean).join(" · ") : n.load ?? null;
+  const meta = n.work ? keepParts([who, state, n.load].filter((x): x is string => !!x)) : n.load ? keepParts([n.load]) : null;
   const label = [who, n.work?.text, position, n.state.text, n.load].filter(Boolean).join(". ");
   const tap = peeks?.onPress;
   // In the agent card a row selects its agent; Cmd/Ctrl-click (web) opens its chat instead. A phone's tap opens the peek

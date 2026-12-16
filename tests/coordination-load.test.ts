@@ -6,7 +6,7 @@ import { loadLine } from "../shared/agent-text.mjs";
 import { TurnLoad } from "../server/turn-load";
 import { Inbox, type AgentInfo, type Directory } from "../server/inbox";
 import type { Sources } from "../server/inbox-classifier";
-import { workspaceNow } from "../shared/now";
+import { keepParts, workspaceNow } from "../shared/now";
 import { parseAgentSettings } from "../shared/agent-settings";
 import { setAgentSettingRpc, agentStatusRpc, syncWorkspaceRpc } from "../shared/contracts";
 import { featureById } from "../shared/features.mjs";
@@ -98,4 +98,14 @@ test("the-main-agents-load-is-counted: the advice is a tip (the switch), the cou
   assert.ok("load" in shape, "workspace_status keeps load");
   const handed = (id: string, patch: Partial<Obligation> = {}): Obligation => ({ id, title: "Port the export", status: "waiting", afterPrs: [], evidence: "", enable_follow_up: false, revision: 0, workingAgentId: "helper", ...patch });
   assert.equal(handoffsWaiting(workspace({ obligations: [handed("a"), handed("b", { status: "done" }), handed("c", { workingAgentId: "main-agent" })] })), 1);
+});
+
+test("the-main-agents-load-is-counted: the phrase's parts wrap as units, and a separator never ends a line", () => {
+  const line = keepParts(["14 messages in the last hour · 13 from agents"]);
+  // The only break opportunities are the plain spaces before each "·".
+  assert.deepEqual(line.split(" "), ["14\u00a0messages\u00a0in\u00a0the\u00a0last\u00a0hour", "·\u00a013\u00a0from\u00a0agents"]);
+  assert.equal(keepParts(["Main agent", "idle", "14 messages in the last hour · 13 from agents"]).split(" ").length, 4, "four parts, one break before each of the three separators");
+  const long = "Seller payouts and refunds documentation coordinator";
+  assert.ok(keepParts([long, "idle"]).startsWith(long), "a part longer than a line keeps its spaces, so it still wraps");
+  assert.equal(keepParts([]), "");
 });

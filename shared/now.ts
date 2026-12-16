@@ -225,6 +225,17 @@ function outsideState(w: NowWorkspace, agent: AgentFacts): { state: NowState; wa
  * A state said after "Main agent · ": its first word lowercased only when it is a plain capitalised word ("Idle" →
  * "idle"), never an id or an acronym ("Q1 answered in Progress", "PR #12 …" stay as they are).
  */
+/** Parts longer than this keep their spaces (a long agent title must still wrap). */
+const UNIT_CHARS = 40;
+/**
+ * A " · " line whose parts wrap as units and whose separator never ends a line: a short part's spaces become no-break
+ * spaces, and each "·" is glued to the part after it, so a line breaks only before a "·". 2026-12-16, the developer on
+ * the 390 render: "in the last hour ·" ended a line with "13 from agents" on the next.
+ */
+export function keepParts(parts: readonly string[]): string {
+  return parts.flatMap(p => p.split(" · ")).filter(Boolean)
+    .map(p => p.length <= UNIT_CHARS ? p.replace(/ /g, "\u00a0") : p).join(" ·\u00a0");
+}
 export const lowerLead = (text: string): string => /^[A-Z][a-z]/.test(text) ? text[0].toLowerCase() + text.slice(1) : text;
 
 /** One agent's line, for every surface and for workspace_now. Pure: same inputs, same line. */
