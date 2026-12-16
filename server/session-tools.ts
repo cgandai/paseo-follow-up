@@ -69,20 +69,31 @@ export const SESSION_FILE_TTL_MS = 24 * 60 * 60_000;
 export async function sweepSessionFiles(hookState: string, listed: ReadonlySet<string> | null, now = Date.now()): Promise<string[]> {
   if (!listed) return [];
   const names = await readdir(hookState).catch(() => [] as string[]);
-  const removed: string[] = [];
+  const due: string[] = [];
   for (const name of names) {
     const id = SESSION_FILE.exec(name)?.[1];
     if (!id || listed.has(id)) continue;
-    const path = join(hookState, name);
-    const info = await stat(path).catch(() => null);
-    if (!info || now - info.mtimeMs < SESSION_FILE_TTL_MS) continue;
-    if (await unlink(path).then(() => true, () => false)) removed.push(name);
+    const info = await stat(join(hookState, name)).catch(() => null);
+    if (info && now - info.mtimeMs >= SESSION_FILE_TTL_MS) due.push(name);
   }
-  // Setup's "Seen on N agents so far" counts native records (server/onboarding.ts nativeAgentCount): the agents swept
-  // here still count, so the sweep never lowers it.
-  const native = removed.filter(n => n.startsWith("native-")).length;
-  if (native) await writeFileAtomic(join(hookState, SWEPT_NATIVE), JSON.stringify({ count: await sweptNativeCount(hookState) + native }), { mode: 0o600 }).catch(() => undefined);
-  return removed;
+  const unlinked = async (list: string[]) => {
+    const out: string[] = [];
+    for (const name of list) if (await unlink(join(hookState, name)).then(() => true, () => false)) out.push(name);
+    return out;
+  };
+  // Setup's "Seen on N agents so far" counts native records (server/onboarding.ts nativeAgentCount), so a native record
+  // goes only once the count holds it: the count is written first, and a failed write keeps the records (they still
+  // count as files; the next start tries again). A record that then won't go is taken back out of the count, so a
+  // retry never counts an agent twice.
+  const removed = await unlinked(due.filter(n => !n.startsWith("native-")));
+  const native = due.filter(n => n.startsWith("native-"));
+  if (!native.length) return removed;
+  const count = await sweptNativeCount(hookState);
+  const write = (n: number) => writeFileAtomic(join(hookState, SWEPT_NATIVE), JSON.stringify({ count: n }), { mode: 0o600 }).then(() => true, () => false);
+  if (!await write(count + native.length)) return removed;
+  const gone = await unlinked(native);
+  if (gone.length < native.length) await write(count + gone.length);
+  return [...removed, ...gone];
 }
 /** How many native records the sweep removed so far (`hook-state/swept-native.json`); a name SESSION_FILE never matches. */
 export const SWEPT_NATIVE = "swept-native.json";

@@ -122,6 +122,35 @@ test("CodeRabbit #921: a cut-short swept-native.json reads as 0, never breaks se
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
+test("CodeRabbit #921: a counter write that fails never loses a swept agent, and a record that won't go is never counted twice", async () => {
+  const { mkdtemp, mkdir, writeFile, utimes, readFile, readdir } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { sweepSessionFiles, SESSION_FILE_TTL_MS } = await import("../server/session-tools");
+  const { nativeAgentCount } = await import("../server/onboarding");
+  const dir = await mkdtemp(join(tmpdir(), "fu-swept-write-"));
+  try {
+    const hook = join(dir, "hook-state"); await mkdir(hook);
+    const old = (Date.now() - SESSION_FILE_TTL_MS - 60_000) / 1000;
+    for (const f of ["native-a.json", "native-b.json", "tools-a.json"]) { await writeFile(join(hook, f), "{}"); await utimes(join(hook, f), old, old); }
+    // The counter can't be written (here a directory in its place): the native records stay, so both agents still count.
+    await mkdir(join(hook, "swept-native.json"));
+    const first = await sweepSessionFiles(hook, new Set());
+    assert.deepEqual(first, ["tools-a.json"], "only the record the count doesn't need goes");
+    assert.equal(await nativeAgentCount(dir), 2);
+    // Writable again: the next start sweeps them and keeps the count.
+    await rm(join(hook, "swept-native.json"), { recursive: true, force: true });
+    assert.deepEqual((await sweepSessionFiles(hook, new Set())).sort(), ["native-a.json", "native-b.json"]);
+    assert.equal(await nativeAgentCount(dir), 2);
+    // A record that can't be removed (a directory by that name) stays a file and is never added to the swept count.
+    await mkdir(join(hook, "native-stuck.json")); await writeFile(join(hook, "native-stuck.json", "x"), ""); await utimes(join(hook, "native-stuck.json"), old, old);
+    for (let i = 0; i < 3; i++) await sweepSessionFiles(hook, new Set());
+    assert.ok((await readdir(hook)).includes("native-stuck.json"));
+    assert.deepEqual(JSON.parse(await readFile(join(hook, "swept-native.json"), "utf8")), { count: 2 });
+    assert.equal(await nativeAgentCount(dir), 3);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
 test("class guard: every turn-end part that names a Follow-up tool is gated on that tool", () => {
   const facts: TurnEndFacts = { trigger: "hook", role: "main", root: true, nudgeOn: true, changed: true, synced: false, needsYouCalled: false, askedElsewhere: false, now: NOW,
     due: [{ id: "T1", key: "w1:T1", revision: 1, dueAt: "1970-01-01T00:00:00Z", line: "T1 the export" }], receipt: {}, stillOpen: ["Q1", "card"] };
