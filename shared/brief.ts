@@ -365,6 +365,7 @@ export const RESOLVED = {
   withdrawn: "The agent withdrew this question",
   dismissed: "You dismissed this question",
   factEnded: "No longer needed · the PR moved on",
+  reviewersRequested: "Reviewers requested",
 } as const;
 const OWN_OUTCOMES: readonly string[] = Object.values(RESOLVED);
 
@@ -452,7 +453,7 @@ export type BriefEvent =
   /** Every question the brief points at is settled, by any path (briefQuestionsEvent): an answer, or null if withdrawn. */
   | { type: "questions"; answers: Record<string, { choice: string; words: string | null } | null>; /** Every unanswered one was dismissed by the developer. */ dismissed?: boolean }
   /** The PR facts a Follow-up card reported no longer hold (shared/inbox.ts FACT_REASONS): its card of these kinds closes. */
-  | { type: "fact_ended"; kinds: BriefKind[] }
+  | { type: "fact_ended"; kinds: BriefKind[]; /** PRs a review request went out for: an Add reviewers card on one ends "Reviewers requested". */ requested?: string[] }
   /** Every PR the agent's open Review or Action links has ended (askExpired): that ask closes. */
   | { type: "ask_ended"; briefId: string };
 
@@ -545,7 +546,11 @@ export function briefStep(prev: Brief | null, event: BriefEvent, now: string): {
     case "fact_ended":
       // Only Follow-up's own PR card: an agent's ask, or a card with questions, waits for the developer.
       if (prev?.state !== "open" || prev.source !== "followup" || prev.questionIds.length || !event.kinds.includes(prev.kind)) return keep;
-      { const b = collapse(prev, "superseded", RESOLVED.factEnded); return { brief: b, appends: [b] }; }
+      {
+        // The card's own Add reviewers (or any request on its PR) is why the fact ended: say so, not "moved on".
+        const asked = prev.kind === "reviewers" && prev.moves.some(m => m.kind === "add_reviewers" && !!m.prKey && !!event.requested?.includes(m.prKey));
+        const b = collapse(prev, "superseded", asked ? RESOLVED.reviewersRequested : RESOLVED.factEnded); return { brief: b, appends: [b] };
+      }
     case "ask_ended": {
       if (prev?.state !== "open" || prev.id !== event.briefId || prev.questionIds.length) return keep;
       const b = collapse(prev, "superseded", RESOLVED.factEnded);
