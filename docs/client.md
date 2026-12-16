@@ -725,6 +725,16 @@ lands after a newer one. `follow.get` names the list revision it was read at: th
 older than its list copy, and `useWorkspace` reads again when the list copy changed at a later revision (`revisionOf`,
 `detailBehind`), never by `updatedAt`. A press on a row that is already gone reads every list whole (`resyncLists` in
 `client/live-copies.ts`) and says so in a toast.
+
+**A feed resumes from its revision** (invariant 0000, `a-feed-resumes-from-its-revision`, `tests/feed-resume.test.ts`).
+The workspaces feed's input names the revision the live store holds (`since`), kept current on the one input object.
+Follow-up's own resubscribe (`openFeed`) and Paseo's replay after a websocket reconnect both send that object, so the
+worker answers with what changed since instead of the whole list; a worker that restarted (or another host) can't diff
+from that revision and answers whole, as before. The kept list (`last-known`, invariant 213) is the worker's copy at a
+revision: bare entries, their read stamps and the revision. A client that recalls it at once (the web's
+`localStorage`) holds it as if it had just read it and subscribes from that revision; the phone's device records arrive
+after the feed has subscribed, so there it only draws the first frame. A list over the keep caps isn't kept, so a large
+host resumes only on reconnects until the list is smaller.
 ## A client restart
 
 Paseo stops and starts a plugin's client on a plugin reload and, on Paseo 0.19.0 to 0.20.2's web app, on every popstate
