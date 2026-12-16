@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Text } from "./text";
 import { useToast } from "@getpaseo/plugin/client/ui";
-import { useRpc } from "@getpaseo/plugin/client";
+import { useRoutedRpc as useRpc } from "./fleet";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { Pr } from "../shared/model";
 import { controlRpc, rerunChecksRpc } from "../shared/contracts";
