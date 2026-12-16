@@ -167,8 +167,10 @@ import { hostAtLeast, hostFeature, ROW_BADGES_SINCE, type ServerInfo } from "./s
 import { WorkspaceStatePublisher } from "./server/workspace-state";
 import { workspaceStates as statesOf, WORKSPACE_STATE_KEY } from "./shared/workspace-state";
 import { CHANGED_INSTRUCTIONS_HEADER, CODEX_PROMPT_MIN, atLeast, changedInstructions, codexVersion, promptRecordPath, withSystemPrompt, type BridgeTexts, type PromptDeps, type PromptRecord } from "./server/session-prompt";
-import { baseProvider, isAcp, providerKinds, providerNotes, setProviderKinds } from "./shared/provider-support";
+import { baseProvider, blockedTools, isAcp, openCapabilities, providerKinds, providerNotes, setProviderKinds, toolsOffWhy } from "./shared/provider-support";
 import { SessionCapabilities, withoutCapabilities } from "./server/session-capabilities";
+import { ToolsOffCards } from "./server/tools-off-cards";
+import { TOOLS_OFF_KIND, TOOLS_OFF_VERSION, toolsOffKey } from "./shared/tools-off";
 import { ReportWorkspaces, reportPlace } from "./server/report-send";
 type ServerInfoClient = { getLastServerInfoMessage?: () => ServerInfo };
 import { inboxAnswer } from "./server/etag";
@@ -506,7 +508,18 @@ export default function contribute(server: PluginServerContext) {
     today: async () => zoned(Date.now(), (await briefClock()).timeZone).day,
     enabled: async () => (await inboxSettings()).enable_chat_cards !== false,
   });
-  gateway.directory.onAgentsChanged = () => { void briefTimeline.changed(); void dayTimeline.changed(); };
+  // The card in an agent's chat the first time its session opens without Follow-up's tools (tools-off-shows-where-you-look).
+  const toolsOffCards = new ToolsOffCards(join(directory, "tools-off-cards.json"), {
+    loaded: id => isLoaded(gateway.directory.cached(id))
+      ? withDaemon(async client => (await client.fetchAgent(id))?.agent ?? null)
+      : Promise.resolve(null),
+    append: async (agentId, card) => {
+      if (!api) throw new Error("The plugin session isn't ready");
+      await api.agents.ref(agentId).timeline.append({ type: "plugin", id: `tools-off:${agentId}`, kind: TOOLS_OFF_KIND, version: TOOLS_OFF_VERSION, data: card });
+    },
+    enabled: async () => (await inboxSettings()).enable_chat_cards !== false,
+  });
+  gateway.directory.onAgentsChanged = () => { void briefTimeline.changed(); void dayTimeline.changed(); void toolsOffCards.changed(); };
   // heartbeat.json's `directory`: whether a re-read is owed, written when it flips (the-idle-window-starts-with-a-clean-directory).
   gateway.directory.onPending = pending => { void writeHeartbeat(join(directory, "heartbeat.json"), { directory: { pending, at: Date.now() } }).catch(() => undefined); };
   let catalogKicked = false;
@@ -515,7 +528,7 @@ export default function contribute(server: PluginServerContext) {
     // The first Paseo handle: read the provider catalog once in the background, so a helper left on its default runs
     // on a provider Paseo has from its first job (runnableRole), without any RPC waiting on it.
     if (!catalogKicked) { catalogKicked = true; queueMicrotask(() => void providerCatalog.read().catch(() => undefined)); }
-    void briefTimeline.changed(); void dayTimeline.changed();
+    void briefTimeline.changed(); void dayTimeline.changed(); void toolsOffCards.changed();
   };
   const needsYouPath = (agentId: string) => join(directory, "hook-state", `needs-you-${agentId}.json`);
   const trackedMain = async (agentId: string) => (await store.snapshot()).workspaces.find(w => w.enable_tracking && !w.archived && w.mainAgentId === agentId) ?? null;
@@ -2040,6 +2053,8 @@ export default function contribute(server: PluginServerContext) {
   agentSettings.catalog = async () => { const last = providerCatalog.peek(); if (!last && api) void providerCatalog.read().catch(() => undefined); return last; };
   // What the last session on each provider said it takes (Paseo 0.21+), for Settings → Agents and agent_settings.
   const seenCapabilities = new SessionCapabilities(join(directory, "provider-capabilities.json"));
+  /** A provider's name as Paseo's catalog shows it ("Pi"), from the last read; its id before one. */
+  const providerLabel = (provider: string) => providerCatalog.peek()?.providers.find(p => p.id === provider)?.label ?? provider;
   const agentSettingsView = async (catalog: boolean, fresh = false): Promise<AgentSettingsView> => {
     // The catalog first, so the roles show what runs (a default on a provider Paseo lacks moves: runnableRole).
     const cat = catalog ? await providerCatalog.read(fresh) : null;
@@ -2050,7 +2065,8 @@ export default function contribute(server: PluginServerContext) {
     const shown = cat ? { ...cat, providers: cat.providers.map(p => ({ ...p, ...seenCapabilities.row(p.id, config), base: baseProvider(p.id) })) } : null;
     // The same lines Settings draws under the rows, for the agent_settings tool (agent parity).
     const notes = shown ? providerNotes(shown.providers, roles.about.provider) : undefined;
-    return { notes, roles: Object.values(roles).map(r => ({ ...r, summary: roleSummary(r, labelsFor(r, cat)) })), invalid, catalog: shown, wait: await currentWait(), outsideRuns: await outsideRuns.status(), agentMessagesPerHour: await agentSettings.agentMessagesPerHour() };
+    // Providers whose last session got none of Follow-up's tools, with why: Home's notice, and agents (agent parity).
+    return { notes, toolsOff: seenCapabilities.toolsOff(providerLabel), roles: Object.values(roles).map(r => ({ ...r, summary: roleSummary(r, labelsFor(r, cat)) })), invalid, catalog: shown, wait: await currentWait(), outsideRuns: await outsideRuns.status(), agentMessagesPerHour: await agentSettings.agentMessagesPerHour() };
   };
   // What's new and Settings → General. Follow-up's own install comes from Paseo's plugin list, read once per worker.
   const versions = new VersionsStore(directory);
@@ -3476,7 +3492,7 @@ export default function contribute(server: PluginServerContext) {
     hooksRun: async request => baseProvider(request.provider) === "codex" ? codexHooks.hooksRun(await askCodex()) : null,
     pending: (agentId, text) => turnEnd.pending(agentId, text),
     config: paseoConfig,
-    label: provider => providerCatalog.peek()?.providers.find(p => p.id === provider)?.label ?? provider,
+    label: provider => providerLabel(provider),
     acp: async provider => isAcp(provider, await paseoConfig() as Parameters<typeof isAcp>[1]),
     hostSupports: hostPrompt,
     providerSupports: async provider => baseProvider(provider) === "claude" || baseProvider(provider) === "codex" && await (codexPrompt ??= codexVersion().then(v => atLeast(v, CODEX_PROMPT_MIN))),
@@ -3509,7 +3525,16 @@ export default function contribute(server: PluginServerContext) {
     // The tools Follow-up attached to this session (its own and Wait's), for what Paseo 0.21's tool policy blocks.
     const before = new Set((input.request.tools ?? []).map(t => t.name));
     const ours = (opened.tools ?? []).map(t => t.name).filter(name => !before.has(name));
-    if (!background && opened.purpose === "interactive") seenCapabilities.record(opened.provider, input.request, ours, await paseoConfig());
+    if (!background && opened.purpose === "interactive") {
+      const config = await paseoConfig();
+      seenCapabilities.record(opened.provider, input.request, ours, config);
+      // None of Follow-up's tools: a card in this agent's chat, the first time (tools-off-shows-where-you-look).
+      const caps = openCapabilities(input.request);
+      if (caps && blockedTools(caps, ours) === "all") {
+        const why = toolsOffWhy(opened.provider, caps, config);
+        void toolsOffCards.offer(opened.agentId, { provider: opened.provider, label: providerLabel(opened.provider), why, key: toolsOffKey(opened.provider, why) });
+      }
+    }
     return withoutCapabilities(await withSystemPrompt({ ...opened, capabilities: input.request.capabilities }, promptDeps, { background, ours }));
   };
   /** When each agent's current turn started, for the usage record's Follow-up-started turns (removed at its end). */

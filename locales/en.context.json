@@ -4717,6 +4717,22 @@
       "text": "Paseo doesn't say which of these it is; check them in this order:",
       "context": "Leads a numbered list of possible reasons when Follow-up can't tell which one applies."
     },
+    "settings.toolPolicy.notice.title": {
+      "text": "Agents on {{provider}} get none of Follow-up's tools",
+      "context": "Title of Home's notice when Paseo opened an agent on a provider without Follow-up's tools. {{provider}} is a provider's name (\"Pi\")."
+    },
+    "settings.toolPolicy.notice.card": {
+      "text": "This {{provider}} agent has none of Follow-up's tools",
+      "context": "Title of the card in that agent's chat. {{provider}} is a provider's name (\"Pi\")."
+    },
+    "settings.toolPolicy.notice.settings": {
+      "text": "Settings",
+      "context": "Button on that card that opens Follow-up's Settings → Agents."
+    },
+    "settings.toolPolicy.notice.settingsLabel": {
+      "text": "Open Settings → Agents: {{title}}",
+      "context": "Screen-reader label of that button. {{title}} is the card's title."
+    },
     "settings.toolPolicy.one": {
       "text": "Paseo's tool policy for {{provider}} blocks a Follow-up tool: {{tools}}, so agents on {{provider}} can't call it. Allow it in Paseo's provider settings for {{provider}}.",
       "context": "Settings → Agents note when the developer's Paseo tool policy blocks one of Follow-up's tools for a provider. {{tools}} is the tool's name (follow_needs_you), keep it as is."

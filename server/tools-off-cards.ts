@@ -1,0 +1,60 @@
+import { readFileSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
+import { isLoaded, type LoadSignals } from "./agent-load";
+import type { ToolsOffCard } from "../shared/tools-off";
+
+/** Most agents remembered as carded; the oldest drop first (an agent that old won't open for the first time again). */
+export const CARDED_MAX = 500;
+
+/**
+ * The card in an agent's chat the first time its session opens without Follow-up's tools (tools-off-shows-where-you-look):
+ * offered at session open, appended once the agent is loaded (the directory update is the retry signal, like the day's
+ * card), and never again for that agent (`tools-off-cards.json`), however often its session reopens.
+ */
+export class ToolsOffCards {
+  private pending = new Map<string, ToolsOffCard>();
+  private carded: string[] = [];
+  private running: Promise<void> | null = null;
+  private writing: Promise<void> = Promise.resolve();
+  constructor(private file: string | null, private o: {
+    loaded(id: string): Promise<LoadSignals | null>;
+    append(agentId: string, card: ToolsOffCard): Promise<void>;
+    enabled?(): Promise<boolean>;
+  }) {
+    if (!file) return;
+    try {
+      const raw = JSON.parse(readFileSync(file, "utf8")) as { carded?: unknown };
+      if (Array.isArray(raw.carded)) this.carded = raw.carded.filter((x): x is string => typeof x === "string").slice(-CARDED_MAX);
+    } catch { /* none yet */ }
+  }
+
+  /** A session opened without Follow-up's tools: its card, unless this agent already had one. */
+  offer(agentId: string, card: ToolsOffCard): Promise<void> {
+    if (!agentId || this.carded.includes(agentId)) return Promise.resolve();
+    this.pending.set(agentId, card);
+    return this.changed();
+  }
+  /** Agents changed (one may be loaded now): append what waits. */
+  changed(): Promise<void> {
+    if (!this.pending.size) return Promise.resolve();
+    return this.running ??= this.deliver().finally(() => { this.running = null; });
+  }
+  private async deliver(): Promise<void> {
+    // Cards in chats off (off-means-fully-off): nothing is appended, and nothing waits for later.
+    if (this.o.enabled && !await this.o.enabled().catch(() => true)) { this.pending.clear(); return; }
+    for (const [agentId, card] of [...this.pending]) {
+      try {
+        if (!isLoaded(await this.o.loaded(agentId))) continue;
+        await this.o.append(agentId, card);
+        this.pending.delete(agentId);
+        this.carded = [...this.carded.filter(id => id !== agentId), agentId].slice(-CARDED_MAX);
+        const file = this.file;
+        if (file) this.writing = this.writing.then(() => writeFile(file, JSON.stringify({ carded: this.carded }), { mode: 0o600 })).catch(() => undefined);
+      } catch { /* not loaded after all, or no session yet: the next directory update tries again */ }
+    }
+  }
+  /** Waits for the last write (tests). */
+  flush(): Promise<void> { return this.writing; }
+  /** Whether this agent's card is already in its chat. */
+  has(agentId: string): boolean { return this.carded.includes(agentId); }
+}

@@ -1371,6 +1371,12 @@
         "daemon": "Paseo's agent tools server isn't running on this host. Restart Paseo's daemon, then start a new agent.",
         "unsure": "Paseo doesn't say which of these it is; check them in this order:"
       },
+      "notice": {
+        "title": "Agents on {{provider}} get none of Follow-up's tools",
+        "card": "This {{provider}} agent has none of Follow-up's tools",
+        "settings": "Settings",
+        "settingsLabel": "Open Settings → Agents: {{title}}"
+      },
       "one": "Paseo's tool policy for {{provider}} blocks a Follow-up tool: {{tools}}, so agents on {{provider}} can't call it. Allow it in Paseo's provider settings for {{provider}}.",
       "many": "Paseo's tool policy for {{provider}} blocks {{count}} Follow-up tools: {{tools}}, so agents on {{provider}} can't call them. Allow them in Paseo's provider settings for {{provider}}."
     }
