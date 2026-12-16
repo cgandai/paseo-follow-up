@@ -92,7 +92,7 @@ export const ROLE_DEFAULTS: Record<AgentRole, Omit<RoleConfig, "role" | "isDefau
   about: { provider: "claude", model: "haiku", thinking: null, mode: null, same: false, dailyCap: 60, maxPromptChars: 40_000, cadenceMinutes: null, renameWords: NAME_WORDS.default, renameChars: NAME_CHARS.default },
   overseer: { provider: "claude", model: null, thinking: null, mode: "bypassPermissions", same: false, dailyCap: null, maxPromptChars: null, cadenceMinutes: null, renameWords: null, renameChars: null },
   recovery: { provider: "claude", model: null, thinking: null, mode: "bypassPermissions", same: true, dailyCap: null, maxPromptChars: null, cadenceMinutes: null, renameWords: null, renameChars: null },
-  ranker: { provider: "claude", model: "sonnet", thinking: null, mode: null, same: false, dailyCap: 24, maxPromptChars: 60_000, cadenceMinutes: 60, renameWords: null, renameChars: null },
+  ranker: { provider: "claude", model: "sonnet", thinking: null, mode: null, same: false, dailyCap: 24, maxPromptChars: 120_000, cadenceMinutes: 60, renameWords: null, renameChars: null },
   dispatch: { provider: "claude", model: null, thinking: null, mode: "bypassPermissions", same: true, dailyCap: null, maxPromptChars: null, cadenceMinutes: null, renameWords: null, renameChars: null },
 };
 
