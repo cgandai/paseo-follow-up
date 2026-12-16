@@ -1590,7 +1590,7 @@ export default function contribute(server: PluginServerContext) {
     // Remember still saves while GitHub is off: the developer's choice, for when it's on.
     if (githubOffNow() && forgeOf(repoOfKey(prKey)) !== "gitlab") { if (reviewers && remember) await reviewerStore.save(repoOfKey(prKey), reviewers); await githubFirst("Adding reviewers"); }
     await requireReady();
-    // "Remember for <repo>" saves first: it's the developer's choice whatever GitHub answers.
+    // "Remember these reviewers for <repo>" saves first: it's the developer's choice whatever GitHub answers.
     if (reviewers && remember) await reviewerStore.save(repoOfKey(prKey), reviewers);
     const result = await actions.requestReviewers(workspaceId, prKey, reviewers?.map(r => r.login)); void engine.nudge(workspaceId); return result;
   });
