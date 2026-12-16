@@ -34,7 +34,7 @@ import { setOpenUsage } from "./client/agents";
 import { StatsPage, type StatsParams, type StatsRepoLink } from "./client/pr-stats";
 import { MODE } from "./shared/catch-up";
 import { FollowPanel } from "./client/panel";
-import { createPaseoWorkspaces, useHomeModel } from "./client/home-data";
+import { createPaseoWorkspaces, useHomeModel, HostWorkspaces, type PaseoWorkspaces } from "./client/home-data";
 import { waitingFor, waitingForPr } from "./shared/home";
 import { createHomeExtras } from "./client/home-view";
 import { setContextSource } from "./client/more-context";
@@ -93,7 +93,7 @@ const VIEW = "follow-up-view";
 /** A card an agent shows, larger: its own screen, `{ workspaceId, card }`. */
 const CARD_SCREEN = "follow-up-card";
 /** Tells the kept records whose host this client is (invariant 213), from the host a mounted surface was given. */
-function KeptHost({ id }: { id?: string }): null { noteLastKnownHost(id); return null; }
+function KeptHost({ id, paseo }: { id?: string; paseo?: PaseoWorkspaces }) { noteLastKnownHost(id); return <HostWorkspaces paseo={paseo} hostId={id} />; }
 /** The page going away (a reload, the tab closing) keeps what the stores hold, as a client stop does. */
 const onPageHide = (keep: () => void): (() => void) => {
   const w = globalThis as { addEventListener?: (t: string, l: () => void) => void; removeEventListener?: (t: string, l: () => void) => void };
@@ -155,7 +155,7 @@ export default function contribute(host: PluginClientContext) {
   setReportFallback(() => client.openScreen({ screenId: OVERVIEW }));
   setReportError((message, at) => openReportSheet({ kind: "bug", error: message, at }));
   // Every navigable surface registers the host's browser for loopback links (client/open-link.ts).
-  const reportHost = (props: PluginSurfaceProps | PluginWorkspacePanelProps) => <><KeptHost id={props.host?.id} /><LinkBrowser navigation={props.navigation} serverId={props.host?.id} /><ReportSheetHost theme={props.theme} layout={props.layout} openAgent={props.navigation ? agentId => props.navigation!.openAgent({ agentId }) : undefined} /><RenameHost theme={props.theme} compact={props.layout.compact} /></>;
+  const reportHost = (props: PluginSurfaceProps | PluginWorkspacePanelProps) => <><KeptHost id={props.host?.id} paseo={paseoWorkspaces} /><LinkBrowser navigation={props.navigation} serverId={props.host?.id} /><ReportSheetHost theme={props.theme} layout={props.layout} openAgent={props.navigation ? agentId => props.navigation!.openAgent({ agentId }) : undefined} /><RenameHost theme={props.theme} compact={props.layout.compact} /></>;
   const Settings = (props: PluginSurfaceProps & { category?: SettingsCategory }) => <KeyboardRoom compact={props.layout.compact} theme={props.theme}><FollowSettings {...props} openUsage={() => openUsage()} openSetup={openSetup} openReport={() => openReportSheet()} openSettings={category => openSettings(category)} settingsCopy={settingsCopy.key} />{reportHost(props)}</KeyboardRoom>;
   // Paseo 0.16: one settings screen per category (its own tabs); 0.15: one screen with Follow-up's tabs (client/settings-screens.ts).
   const settings = createSettings(client, Settings);
@@ -166,7 +166,7 @@ export default function contribute(host: PluginClientContext) {
   bindDismissInbox(inbox);
   // answering-is-optimistic: rows read against the workspaces with the developer's answers overlaid.
   const offSettle = inbox.settleWith(id => store.get(id), listener => store.subscribe(listener));
-  const HeaderIcon = headerIcon(store);
+  const HeaderIcon = headerIcon(store, () => paseoWorkspaces);
   const headers = new Map<string, PluginButtonRegistration>();
   // Paseo 0.19's layout handle (absent before): lets a second press close the side panel or go back from the tab.
   const layoutOf = (workspaceId: string): HeaderLayout | null => {
