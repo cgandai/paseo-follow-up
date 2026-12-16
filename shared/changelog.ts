@@ -304,11 +304,6 @@ export function recentUpdate(view: Pick<ReleaseNotesView, "version" | "previous"
   if (!view.previous || view.updatedAt == null || now - view.updatedAt < 0 || now - view.updatedAt >= RECENT_UPDATE_MS) return false;
   return view.notes.some(n => n.version === notesVersion(view.version) && hasContent(n));
 }
-/** The notes What's new shows when opened by hand: everything since the previous version, else this version's own. */
-export function recentNotes(view: Pick<ReleaseNotesView, "version" | "previous" | "notes">): ReleaseNote[] {
-  const since = notesSince(view.notes, view.previous, view.version);
-  return since.length ? since : view.notes.filter(n => n.version === notesVersion(view.version));
-}
 
 /**
  * A version in the notes feed: its curated notes, whether it is the one this host runs, and `tag`, the version whose

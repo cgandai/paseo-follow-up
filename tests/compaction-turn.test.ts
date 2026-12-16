@@ -139,7 +139,7 @@ test("a provider without hooks gets no turn-end check for a turn that only compa
   }
   assert.deepEqual(sent, []);
   turnEnd.turnStarted("a-pi");
-  assert.ok(await turnEnd.turnEnded({ id: "a-pi", provider: "pi", parentAgentId: null }, { kind: "completed" }, "t2", earlier), "a turn with a reply is still checked");
+  assert.ok(await turnEnd.turnEnded({ id: "a-pi", provider: "pi", parentAgentId: null }, { kind: "completed" }, "t2", [...earlier, { type: "tool_call", name: "edit", callId: "e1" }]), "a turn that changed something is still checked (a words-only one draws no needs_you nudge)");
 });
 
 test("news-is-not-an-ask (281): the developer's own turn declared done is kept as an update; a compaction after it changes nothing", async () => {

@@ -11,13 +11,14 @@ import { rm as remove } from "./support/store-temp-dir";
 // tree that moved (a call that failed part way never reaches PostToolUse). An unreadable tree counts as moved. A turn
 // that only answered in words costs no bookkeeping continuation (measured: two extra model requests). Fictional data.
 
-test("a turn that only answers in words gets no sync reminder; the needs_you nudge stays", async t => {
+test("a turn that only answers in words gets no sync reminder and no needs_you nudge", async t => {
   const f = await fixture(t);
   await f.scopes(null, null);
   await f.fire({ hook_event_name: "UserPromptSubmit", prompt: "what should we test next?" });
   const stop = await f.fire({ hook_event_name: "Stop", stop_hook_active: false });
   assert.ok(!stop.includes(stopReason), stop);
-  assert.ok(stop.includes(named(nudgeReason, true)), stop);
+  // needs-you-only-after-a-changing-turn (tests/needs-you-changed-turn.test.ts): the report takes the same rule.
+  assert.ok(!stop.includes(named(nudgeReason, true)), stop);
 });
 
 test("a turn that only did Follow-up bookkeeping gets no sync reminder", async t => {

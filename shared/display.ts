@@ -263,11 +263,6 @@ export async function writeDisplay(client: DisplayClient, patch: Record<string, 
   }
   return false;
 }
-/** Each surface's saved order: Home's `home_sort`, the sidebar view's `sidebar_sort` (until set, Home's). */
-export function surfaceSorts(values: { home_sort?: unknown; sidebar_sort?: unknown }): { home: SortMode | null; sidebar: SortMode | null } {
-  const home = isSortMode(values.home_sort) ? values.home_sort : null;
-  return { home, sidebar: isSortMode(values.sidebar_sort) ? values.sidebar_sort : home };
-}
 
 /**
  * The patch that saves one surface's order and leaves the other's where the developer sees it: the other key is
