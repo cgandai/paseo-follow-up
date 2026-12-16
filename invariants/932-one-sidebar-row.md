@@ -1,4 +1,4 @@
-9990. **One sidebar row holds every row's way in and its count** (`one-sidebar-row`). Display `enable_one_sidebar_row`
+932. **One sidebar row holds every row's way in and its count** (`one-sidebar-row`). Display `enable_one_sidebar_row`
    (off by default, unreadable means off; one of yours in settings sync, invariant 481) swaps Follow-up's four sidebar
    items (invariant 332) for one: Follow-up's own item, the same id so Paseo keeps its place and hide, with a button for
    each other row that is on (Dispatch, Catch up, Pull requests, each still gated by its own switch and feature) and
