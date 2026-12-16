@@ -789,7 +789,7 @@ Storage that throws keeps nothing and draws as before. Each record names the hos
 With Follow-up on two hosts the page runs two copies, each its own module, and Paseo doesn't tell a copy its host
 when it starts (`a-restart-with-two-hosts-draws-every-host`, amending invariant 213). Each copy keeps its records under
 its own host's keys (`hostedKey`, `follow-up:last-known:v2:host:<serverId>:<store>`), within its share of the total
-(`hostShare`), and the fleet marker (`FLEET_MARKER_KEY`: every host that kept, and when) says the page had several
+(`hostShare`), and the fleet marks (`fleetMarkKey`: one entry per host that kept, with when, never one shared map, invariant 314) say the page had several
 hosts. A copy starting with two copies alive or the marker on waits for its host before it draws: a mounted surface's
 `host.id` (`noteLastKnownHost`), its place in the merged list (`noteHost` on its fleet entry, `client/fleet-view.tsx`),
 or its worker's `fleet.here` (`follow.fleet-facts`, asked only then: `needsFleetHost`). The stores' `late` callbacks

@@ -1,7 +1,7 @@
 936. **A restart with two hosts draws every host** (`a-restart-with-two-hosts-draws-every-host`). With Follow-up on
    two hosts the page runs two copies, each its own module, and a copy isn't told its host when it starts. Each copy
    keeps its last-known records under its own host's keys (`hostedKey`, `shared/last-known.ts`) within its share of the
-   total (`hostShare`), and the fleet marker (`FLEET_MARKER_KEY`) says the page had several hosts. After a reload a copy
+   total (`hostShare`), and the fleet marks (`fleetMarkKey`, one entry per host, invariant 314) say the page had several hosts. After a reload a copy
    waits for its host before it draws: a mounted surface's `host.id`, its place in the merged list (`noteHost`,
    `client/fleet-view.tsx`) or its worker's `fleet.here` (`follow.fleet-facts`, asked only with several hosts,
    `needsFleetHost`); then its stores draw that host's records, unless the feed answered first. The route's host is never

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { bundleStores, bundleStoresCopy, fakeHost, settle, type Stores } from "./client-stores";
 import { listEntry } from "../shared/list";
 import { workspace as fixture } from "./fixtures";
-import { FLEET_MARKER_KEY, LAST_KNOWN_MAX_AGE_MS, LAST_KNOWN_MAX_TOTAL_CHARS, LAST_KNOWN_PREFIX, decodeFleetMarker, hostOfKey, hostShare, hostedKey, isHostedKey } from "../shared/last-known";
+import { isFleetMarkKey, readFleetMarks, LAST_KNOWN_MAX_AGE_MS, LAST_KNOWN_MAX_TOTAL_CHARS, LAST_KNOWN_PREFIX, hostOfKey, hostShare, hostedKey, isHostedKey } from "../shared/last-known";
 
 /**
  * a-restart-with-two-hosts-draws-every-host (amends invariant 213). With Follow-up on two hosts the page runs two
@@ -87,8 +87,8 @@ test("two hosts: each copy keeps under its own host, and the page is marked as o
     await firstPage(harbor, kiln);
     const keys = keysOf(g.localStorage);
     assert.ok(keys.includes(hostedKey(HARBOR, "workspaces")) && keys.includes(hostedKey(KILN, "workspaces")), "both hosts' lists are kept");
-    assert.ok(keys.every(k => k === FLEET_MARKER_KEY || isHostedKey(k)), "nothing kept without a host");
-    assert.deepEqual([...decodeFleetMarker(g.localStorage.getItem(FLEET_MARKER_KEY), NOW).keys()].sort(), [HARBOR, KILN]);
+    assert.ok(keys.every(k => isFleetMarkKey(k) || isHostedKey(k)), "nothing kept without a host");
+    assert.deepEqual([...readFleetMarks(keys, k => g.localStorage.getItem(k), NOW).keys()].sort(), [HARBOR, KILN]);
     assert.ok(g.localStorage.getItem(hostedKey(KILN, "workspaces"))!.includes("Kiln schedule"));
     assert.ok(!g.localStorage.getItem(hostedKey(KILN, "workspaces"))!.includes("Lantern repair"), "a copy keeps only its own rows");
   });
@@ -161,7 +161,7 @@ test("one host is unchanged: drawn on the first read, the same keys, no host que
     harbor.noteLastKnownHost(HARBOR);
     a.keep(); await a.stop();
     const keys = keysOf(g.localStorage);
-    assert.ok(keys.length > 0 && keys.every(k => k.startsWith(LAST_KNOWN_PREFIX) && !isHostedKey(k) && k !== FLEET_MARKER_KEY), "one host's keys, as before");
+    assert.ok(keys.length > 0 && keys.every(k => k.startsWith(LAST_KNOWN_PREFIX) && !isHostedKey(k) && !isFleetMarkKey(k)), "one host's keys, as before");
     assert.ok(keys.includes(LAST_KNOWN_PREFIX + "workspaces"));
 
     const again = await start(harbor, [], never);
@@ -196,7 +196,7 @@ test("back to one host: once the other host's mark ages out the records are one 
       harbor.noteLastKnownHost(HARBOR);
       b.keep();
       const keys = keysOf(g.localStorage);
-      assert.ok(keys.length > 0 && keys.every(k => !isHostedKey(k) && k !== FLEET_MARKER_KEY), "one host's records only");
+      assert.ok(keys.length > 0 && keys.every(k => !isHostedKey(k) && !isFleetMarkKey(k)), "one host's records only");
     } finally { await b.stop(); }
     const c = await start(harbor, [], never);
     try { assert.deepEqual(titles(c), ["Lantern repair"], "drawn on the first read again"); }

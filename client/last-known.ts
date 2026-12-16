@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import { FLEET_MARKER_KEY, LAST_KNOWN_MAX_AGE_MS, LAST_KNOWN_MAX_CHARS, LAST_KNOWN_MAX_TOTAL_CHARS, LAST_KNOWN_PREFIX, LEGACY_LAST_KNOWN_PREFIX, decodeFleetMarker, decodeLastKnown, encodeFleetMarker, encodeLastKnown, fleetMarked, hostOfKey, hostShare, hostedKey, isHostedKey, keptHost, lastKnownAllowed, routeHost } from "../shared/last-known";
+import { LAST_KNOWN_MAX_AGE_MS, LAST_KNOWN_MAX_CHARS, LAST_KNOWN_MAX_TOTAL_CHARS, LAST_KNOWN_PREFIX, LEGACY_LAST_KNOWN_PREFIX, decodeLastKnown, decodeFleetMark, encodeFleetMark, fleetMarkKey, isFleetMarkKey, readFleetMarks, encodeLastKnown, fleetMarked, hostOfKey, hostShare, hostedKey, isHostedKey, keptHost, lastKnownAllowed, routeHost } from "../shared/last-known";
 
 /**
  * a-client-restart-never-blanks-follow-up (invariant 213, shared/last-known.ts). A store registers what it would keep;
@@ -80,7 +80,7 @@ let fleetHost: string | null = null;
 /** Whether the fleet marker was on when this client started (its records are waited for, not drawn at once). */
 let markedAtStart: boolean | null = null;
 const pending = new Set<() => boolean>();
-const marker = (s: KeptStorage | null, now: number) => { try { return decodeFleetMarker(s?.getItem(FLEET_MARKER_KEY) ?? null, now); } catch { return new Map<string, number>(); } };
+const marker = (s: KeptStorage | null, now: number) => { try { return s ? readFleetMarks([...s.keys()], k => s.getItem(k), now) : new Map<string, number>(); } catch { return new Map<string, number>(); } };
 /** Several hosts: this page now (two copies alive) or the last one on this device (the marker). */
 const fleetMode = (): boolean => {
   if (alive().count > 1) return true;
@@ -179,7 +179,7 @@ export function keepLastKnown(now = Date.now()): void {
     } catch { try { s.removeItem(key); } catch { /* storage unavailable */ } }
   }
   if (wrote) {
-    for (const k of s.keys()) if (k.startsWith(LAST_KNOWN_PREFIX) && (isHostedKey(k) || k === FLEET_MARKER_KEY || (host && keptForOtherHost(s.getItem(k))))) s.removeItem(k);
+    for (const k of s.keys()) if (k.startsWith(LAST_KNOWN_PREFIX) && (isHostedKey(k) || isFleetMarkKey(k) || (host && keptForOtherHost(s.getItem(k))))) s.removeItem(k);
   }
   saveDevice();
 }
@@ -201,18 +201,20 @@ function keepHosted(s: KeptStorage, now: number): void {
     }
     // One host's records (unhosted) can't be told apart here, and a host gone from the marker keeps nothing.
     for (const k of s.keys()) {
-      if (!k.startsWith(LAST_KNOWN_PREFIX) || k === FLEET_MARKER_KEY) continue;
+      if (!k.startsWith(LAST_KNOWN_PREFIX)) continue;
+      // A mark past its age goes (each entry its own key, so removing another host's stale one drops nothing live).
+      if (isFleetMarkKey(k)) { if (decodeFleetMark(s.getItem(k), now) === null) s.removeItem(k); continue; }
       const of = hostOfKey(k);
       if (of === null ? !isHostedKey(k) : !hosts.has(of)) s.removeItem(k);
     }
-    s.setItem(FLEET_MARKER_KEY, encodeFleetMarker(hosts));
+    s.setItem(fleetMarkKey(id), encodeFleetMark(now));
   } catch { /* storage unavailable */ }
 }
 
 /** Removes the one-host records (a second host arrived): another host's copy can't tell them from its own. */
 function clearSingle(): void {
   const s = storage(); if (!s) return;
-  try { for (const k of s.keys()) if (k.startsWith(LAST_KNOWN_PREFIX) && !isHostedKey(k) && k !== FLEET_MARKER_KEY) s.removeItem(k); } catch { /* storage unavailable */ }
+  try { for (const k of s.keys()) if (k.startsWith(LAST_KNOWN_PREFIX) && !isHostedKey(k) && !isFleetMarkKey(k)) s.removeItem(k); } catch { /* storage unavailable */ }
   saveDevice();
 }
 
