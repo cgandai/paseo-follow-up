@@ -605,6 +605,14 @@ export function pointedQuestions<Q extends Pick<Question, "id" | "answer" | "clo
   return rest.every(w => POINTER_WORDS.has(w)) ? open : [];
 }
 
+/**
+ * Invariant 849 (a-turn-s-questions-are-its-ask): the questions one agent asked since its turn started that are still
+ * open. A turn that ends without needs_you has them as its ask (server/questions.ts turnQuestionsRecord).
+ */
+export function turnQuestions<Q extends Pick<Question, "askedBy" | "askedAt" | "answer" | "closed">>(questions: readonly Q[], agentId: string, since: number): Q[] {
+  return questions.filter(q => q.askedBy === agentId && isOpen(q) && Date.parse(q.askedAt) >= since);
+}
+
 export const QUESTION_DEDUPE_MIGRATION = "dedupe-open-questions-1";
 /**
  * One-time cleanup (1.4.0-beta.25): open questions that repeat an older open one close as "Duplicate of Qn.". The

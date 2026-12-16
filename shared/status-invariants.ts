@@ -11,7 +11,7 @@ import { BATCH_PREFIXES, RECOVERY_TITLES } from "./legacy";
 import { applyEntryPatch, diffEntry, listEntrySchema, sameJson, type ListWorkspace as Workspace } from "./list";
 import { z } from "zod";
 import { decodeLastKnown, encodeLastKnown } from "./last-known";
-import { answerMessage, chatPick, duplicateOpenQuestions, findTaskCover, isOpen, isOther, pointedQuestions, TASK_DONE, taskCardsFor, taskNeed, parseAnswerMessage, parseAnswersMessage } from "./questions";
+import { answerMessage, chatPick, duplicateOpenQuestions, findTaskCover, isOpen, isOther, pointedQuestions, TASK_DONE, taskCardsFor, taskNeed, turnQuestions, parseAnswerMessage, parseAnswersMessage } from "./questions";
 import { askExpired, briefAnswer, briefAnswers, briefAsks, briefStep, pickBrief, quietDone, reviewersBriefPr, shouldReopen, shownBrief, type Brief } from "./brief";
 import { workspaceHeadline, sayNew, repeatsRow, flagHeadline, HEADLINE_WORD, FYI_KEYS, isAsk } from "./headline";
 import { endedPrs, finishOutlived, flagFate, inboxRowSchema, newEntry, prEndEvent, REASONS, reduce, subagentsOf, type InboxRow } from "./inbox";
@@ -1027,6 +1027,21 @@ export const INVARIANTS: Invariant[] = [
         if (!isOpen(q)) continue;
         const block = needsYouBlock(items, { questionIds: folded, kind: "decision" }, w.questions);
         if (block.cards.some(c => c.kind === "brief")) return `a pointer at ${q.id} still draws its own card`;
+      }
+      return null;
+    },
+  },
+  {
+    id: "a-turn-s-questions-are-its-ask",
+    why: "Issue #849, 2026-12-16: an agent answered the turn-end check by asking Q1 with ask_question and stopped without needs_you; the turn's brief fell back to \"No ask stated\", which links no question, so the chat collapsed to \"Finished · Waiting on your answer to Q1\" with no card. A turn's questions still open at its end are its ask (turnQuestions, Inbox.sources), linked as questions=[...] would be, so the question card draws in the brief's place.",
+    check(w, now) {
+      const items = liveNeedItems(w, now);
+      for (const q of w.questions ?? []) {
+        if (!isOpen(q) || !q.askedBy) continue;
+        const asked = turnQuestions(w.questions ?? [], q.askedBy, Date.parse(q.askedAt)).map(x => x.id);
+        if (!asked.includes(q.id)) return `${q.id}, open and asked in its turn, isn't that turn's ask`;
+        const block = needsYouBlock(items, { questionIds: asked, kind: "decision" }, w.questions);
+        if (block.cards.some(c => c.kind === "brief")) return `a turn that asked ${q.id} draws a card apart from it`;
       }
       return null;
     },

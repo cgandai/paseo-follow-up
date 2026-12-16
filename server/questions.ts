@@ -1,10 +1,13 @@
 import { finishedTask } from "../shared/finished";
+import { foldedAsk } from "../shared/needs-block";
+import { askedPointLine } from "../shared/agent-text.mjs";
+import type { NeedsYouRecord } from "../shared/brief";
 import { DEVELOPER, actorBy, type Actor } from "../shared/actor";
 import { randomUUID } from "node:crypto";
 import { blockedOnDeveloper, type Workspace } from "../shared/model";
 import { followUpObligations } from "../shared/follow-up";
 import { resolveTask } from "../shared/task-dup";
-import { DISMISS_REASON, OTHER, questionTitle, TASK_DONE, currentQuestion, findTaskCover, pointedQuestions, taskCardsFor, taskNeed, OTHER_LABEL, QUESTION_MODE_RULES, choiceError, findDismissedMatch, findOpenMatch, isDismissed, isOpen, isOther, nextQuestionId, validChoice, type Question, type QuestionMode } from "../shared/questions";
+import { DISMISS_REASON, OTHER, questionTitle, TASK_DONE, currentQuestion, findTaskCover, pointedQuestions, taskCardsFor, turnQuestions, taskNeed, OTHER_LABEL, QUESTION_MODE_RULES, choiceError, findDismissedMatch, findOpenMatch, isDismissed, isOpen, isOther, nextQuestionId, validChoice, type Question, type QuestionMode } from "../shared/questions";
 
 /** "other" and its label both mean Something else, so an agent recording "Something else" lands on the same answer. */
 const normalChoice = (choice: string) => [OTHER, OTHER_LABEL.toLowerCase()].includes(choice.trim().toLowerCase()) ? OTHER : choice.trim();
@@ -83,7 +86,7 @@ export function askQuestion(w: Workspace, agentId: string, input: AskInput, mode
   const rule = QUESTION_MODE_RULES[mode].rule({ recommend, big: question.big });
   const instruction = [
     `Asked ${question.id}${replace ? ` (it replaces ${replace.id}, now closed as superseded)` : ""}. Question mode: ${QUESTION_MODE_RULES[mode].label}. ${rule}`,
-    `The developer answers in Follow-up and the answer arrives in this chat as "Follow-up answer ${question.id} …"; it is already recorded. When one card asks several decisions, they are answered together in one message: a summary line, then one line per decision ("Q<n> (<question>): <letter> — <label>"), and any decision the developer skipped says "skipped" and stays open. If they answer in chat instead, call record_answer. Call withdraw_question if it stops mattering.`,
+    `The developer answers in Follow-up and the answer arrives in this chat as "Follow-up answer ${question.id} …"; it is already recorded. When one card asks several decisions, they are answered together in one message: a summary line, then one line per decision ("Q<n> (<question>): <letter> — <label>"), and any decision the developer skipped says "skipped" and stays open. If they answer in chat instead, call record_answer. Call withdraw_question if it stops mattering. ${askedPointLine(question.id)}`,
   ].join("\n");
   return { question, instruction, outcome: replace ? "superseded" : "asked", of: replace?.id ?? null };
 }
@@ -262,6 +265,20 @@ export function decisionOf(q: Question): NeedsYouDecision {
   // Whole text: needs_you's 200/60/160 limits are for decisions an agent writes, not for a stored question it points at.
   // The card clamps long text itself, at a word, with an ellipsis and a way to read it all.
   return { question: q.question, ...(q.options.length ? { options: q.options.map(o => ({ label: o.label, ...(o.consequence ? { consequence: o.consequence } : {}) })) } : {}), ...(recommend >= 0 ? { recommend } : {}) };
+}
+
+/**
+ * Invariant 849 (a-turn-s-questions-are-its-ask): the brief a turn makes when it ended without needs_you but asked
+ * questions that are still open. Those questions are the turn's ask, recorded as needs_you questions=[...] would be:
+ * kind decision, one decision per question, named by the question (foldedAsk). Only this agent's questions asked at or
+ * after `since` (the turn's start) count; an older open question already has its own brief. Null when there are none.
+ */
+export function turnQuestionsRecord(w: Workspace, agentId: string, since: number, now: number, turnId: string | null): NeedsYouRecord | null {
+  const asked = turnQuestions(w.questions, agentId, since);
+  if (!asked.length) return null;
+  const questionIds = asked.map(q => q.id);
+  const ask = foldedAsk(`Waiting on your answer to ${questionIds.join(", ")}`, questionIds, w.questions);
+  return { at: now, turnId, call: { kind: "decision", ask, decisions: asked.map(decisionOf) }, questionIds, createdIds: [] };
 }
 
 /**
