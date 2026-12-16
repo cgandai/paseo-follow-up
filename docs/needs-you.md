@@ -231,6 +231,11 @@ one-group filter, keyboard walk, Display's filters, search, phones), but its num
   - **Superseded briefs.** A superseded brief never closes a question asked with `ask_question`. Dedupe rules are in
     [workspaces.md](workspaces.md#questions). The bridge records it in
   `hook-state/needs-you-<agent>.json`.
+  - **A turn's questions are its ask** (invariant 905). A turn that made no call but asked questions with
+    `ask_question` that are still open at its end gets the brief `questions: [...]` would have made (`turnQuestions`
+    in `shared/questions.ts`, `turnQuestionsRecord`, the worker's `turnQuestions` brief host read in
+    `Inbox.sources`), so the chat draws the question card, never "Waiting on your answer to Q1" alone. The turn-end
+    check doesn't nudge its own reply, so this covers the agent that answers the check with `ask_question` and stops.
   - The Stop hook (Claude Code, Codex) or the turn-end check (every other provider) nudges a root agent that ended a turn without calling it, once per turn (Settings →
     Display `enable_brief_nudge`).
   - `NEEDS_YOU_INSTRUCTION` in `shared/brief.ts` must match `needsYouInstruction` in `server/mcp.mjs`; a test
