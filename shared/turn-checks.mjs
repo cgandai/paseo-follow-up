@@ -7,7 +7,7 @@
  * Plain JS that imports only ./agent-text.mjs, so scripts/build.mjs can inline it into the hook (types:
  * turn-checks.d.mts). Internal helpers carry a `tc` prefix so the inlined copy can't collide with the file it lands in.
  */
-import { dueHeader, named, restartToolsLine, ownerDueHeader, nudgeReason, stillOpenLine, stopReason, syncBookkeeping, syncCall, turnEndPrefix } from "./agent-text.mjs";
+import { dueHeader, named, restartToolsLine, ownerDueHeader, nudgeReasonFor, stillOpenLine, stopReason, syncBookkeeping, syncCall, turnEndPrefix } from "./agent-text.mjs";
 
 const tcRecord = v => typeof v === "object" && v !== null && !Array.isArray(v);
 const tcAsks = v => tcRecord(v) && typeof v.question === "string" && v.question.trim().length > 0 && Array.isArray(v.options) && v.options.length > 0;
@@ -260,7 +260,8 @@ export function turnEndDecision(f) {
   // pr-events-go-to-the-pr-owner: the main agent hears its coordinators' PRs once per change of what's green or failing.
   const said = f.rollupSaid && typeof f.rollupSaid === "object" ? f.rollupSaid : {};
   const rollup = f.role === "main" && f.rollup?.line && Object.entries(f.rollup.prs ?? {}).some(([k, v]) => said[k] !== v) ? f.rollup.line : null;
-  return { sync, nudge, due: picked.lines, receipt: picked.lines.length ? picked.receipt : null, stillOpen, owner, rollup, any: sync || nudge || picked.lines.length > 0 || stillOpen.length > 0 || ownerAny || !!rollup };
+  // The nudge's update_obligation clause only for a session that has it (nudgeReasonFor).
+  return { sync, nudge, nudgeTasks: can("due"), due: picked.lines, receipt: picked.lines.length ? picked.receipt : null, stillOpen, owner, rollup, any: sync || nudge || picked.lines.length > 0 || stillOpen.length > 0 || ownerAny || !!rollup };
 }
 
 /**
@@ -307,7 +308,7 @@ export function turnEndMessage(d, native = true) {
   const parts = [
     d.due.length ? dueBlock(d.due, native) : null,
     d.sync ? `${stopReason} ${syncBookkeeping} ${named(syncCall, native)}` : null,
-    d.nudge ? named(nudgeReason, native) : null,
+    d.nudge ? named(nudgeReasonFor(d.nudgeTasks !== false), native) : null,
     d.stillOpen?.length ? named(stillOpenLine(d.stillOpen), native) : null,
   ].filter(Boolean);
   return `${turnEndPrefix} your turn ended with this still open. Handle it, then stop without repeating your reply.\n\n${parts.join("\n\n")}`;

@@ -200,3 +200,14 @@ test("the sweep never lowers 'Seen on N agents so far': a swept agent still coun
     assert.match(row?.detail ?? "", /Seen on 3 agents so far/);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
+
+test("the nudge names update_obligation only to a session that has it (an untracked root agent has needs_you, no tasks)", () => {
+  const record = sessionToolsRecord(openFlags({ recovery: false, root: true, overseer: false, inbox: true, mainBrief: true }), true);
+  const untracked = sessionToolsFor(record, null)!;
+  assert.ok(untracked.includes("needs_you") && !untracked.includes("update_obligation"));
+  const facts: TurnEndFacts = { trigger: "hook", role: null, root: true, nudgeOn: true, changed: true, synced: false, needsYouCalled: false, askedElsewhere: false, now: NOW };
+  const text = turnEndMessage(turnEndDecision({ ...facts, tools: untracked }), true);
+  assert.match(text, /follow_needs_you/);
+  assert.doesNotMatch(text, /update_obligation/);
+  assert.match(turnEndMessage(turnEndDecision({ ...facts, role: "main", tools: sessionToolsFor(record, "main") }), true), /follow_update_obligation/, "a main agent keeps the clause");
+});

@@ -25,7 +25,14 @@ export const stopReason = "Silently complete this workspace's sidebar bookkeepin
  * restartNoticeFor), through whichever comes first: a Follow-up tool result (native or bridge) or the hook's next prompt.
  */
 export const restartToolsLine = names => `Your role in this workspace changed after this session opened, so it doesn't have ${names.join(", ")}: don't try to call ${names.length > 1 ? "them" : "it"}, and Follow-up won't ask you to. ${names.length > 1 ? "They arrive" : "It arrives"} with this agent's next session (a restart or reload).`;
-export const nudgeReason = "Before you stop, call needs_you once with what the developer has to do next: a decision with options (or questions=[\"Q18\"] for one that is already an open question), one action only they can take (each other one its own task: update_obligation status=blocked need=action), or kind=done (\"Nothing needed\" plus what you finished), which means nothing for the developer and won't flag you. Then stop; don't repeat your reply.";
+/**
+ * Invariant 921: the nudge's clause that names update_obligation, said only to a session that has it (a root agent
+ * outside any tracked workspace has needs_you but no tasks: shared/turn-checks.mjs nudgeTasks).
+ */
+export const nudgeTaskClause = " (each other one its own task: update_obligation status=blocked need=action)";
+export const nudgeReason = `Before you stop, call needs_you once with what the developer has to do next: a decision with options (or questions=["Q18"] for one that is already an open question), one action only they can take${nudgeTaskClause}, or kind=done ("Nothing needed" plus what you finished), which means nothing for the developer and won't flag you. Then stop; don't repeat your reply.`;
+/** The nudge for a session with or without update_obligation (invariant 921). */
+export const nudgeReasonFor = (tasks = true) => tasks ? nudgeReason : nudgeReason.replace(nudgeTaskClause, "");
 /**
  * ask_question's reply for a new question (server/questions.ts): how to point at it if the turn stops on it, as the
  * duplicate reply says. The turn's open questions are its ask even without the call (invariant 905), so this only keeps
