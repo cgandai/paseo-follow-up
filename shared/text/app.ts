@@ -205,9 +205,9 @@ export default texts(() => ({
       needYou: ["{{count}} need you",
         "Screen-reader name of the workspace header warning dot; gives the number of active asks. English deliberately uses need even for 1."],
       sidebarNeed_one: ["{{count}} needs you",
-        "Screen-reader name of the Follow-up sidebar badge when exactly one agent needs the developer."],
+        "Screen-reader name of the Follow-up sidebar badge when exactly one agent needs the developer. Also shown after today's headline (\"Nothing new since yesterday · 1 needs you\")."],
       sidebarNeed_other: ["{{count}} need you",
-        "Screen-reader name of the Follow-up sidebar badge when zero or several agents need the developer."],
+        "Screen-reader name of the Follow-up sidebar badge when zero or several agents need the developer. Also shown after today's headline (\"Nothing new since yesterday · 3 need you\")."],
     },
     large: {
       nothingToShowHere: ["Nothing to show here",
