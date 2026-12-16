@@ -138,6 +138,15 @@ export const ownerDueHeader = "Follow-up: these tasks were handed to you and are
 export const handoffLine = (id, title, who, state, minutes) => `Hand-off quiet: task ${id} "${title}": ${who} is ${state} and hasn't updated it in ${minutes} min. Ask it where the task stands, or take the task back.`;
 /** The main agent's load advice (docs/coordination.md section 3): in sync_workspace's reply, at most once an hour, Coordination tips on. */
 export const loadLine = (agents, total) => `${agents} of your ${total} turns this hour started from agent reports: give each area a coordinator so its reports stop there. The developer's own instructions win.`;
+/**
+ * PR routing (docs/coordination.md, pr-events-go-to-the-pr-owner): the main agent's one roll-up line at a turn end for
+ * its coordinators' open PRs; their checks and repairs go to the coordinators. Facts, so Coordination tips doesn't hide it.
+ */
+export const rollupLine = (green, failing, who, running) => `Coordinators' PRs: ${[green.length ? `${green.length} green (${green.slice(0, 5).join(", ")}${green.length > 5 ? ", …" : ""})` : null, failing ? `${failing} failing (with ${who})` : null, running ? `${running} running` : null].filter(Boolean).join(", ")}. Merges are yours.`;
+/** A routed PR's watch message to the agent that asked (pr-events-go-to-the-pr-owner): who has it, so it doesn't fix it too. */
+export const routedVerdictLine = (who, failing) => `With ${who}${failing ? ", who gets the repair" : ""}; merges are yours.`;
+/** wait_for_checks' reply line for routed PRs: the coordinator hears too; the caller ends its turn as usual. */
+export const routedWaitLine = refs => `With their coordinators, who also get their results and repairs: ${refs.join(", ")}. Merges are yours.`;
 export const linkInstruction = "Pin what this work turns on with link_item: the spec, a doc or site it follows, an artifact you publish for the developer, the issue or thread it starts from. Not things you only mention.";
 const atQuote = value => "'" + value.replaceAll("'", "'\\''") + "'";
 /**

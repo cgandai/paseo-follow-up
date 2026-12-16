@@ -443,7 +443,23 @@ waiting one, and a waiting one says what moves it ("Check alert emails in stagin
     developer's phrase: above the threshold only, the main agent's line in the workspace view adds "20 messages in the
     last hour · 14 from agents" (the inbox row carries the turn times, `load`, and the client counts them on its own
     clock, so the phrase leaves when the hour passes with no new read).
-  Guarded by `tests/coordination.test.ts` and `tests/coordination-load.test.ts`.
+  - **PR routing** (invariant `pr-events-go-to-the-pr-owner`, docs/coordination.md question 1 = A). A workspace's
+    **coordinators** (`coordinatorsOf`) are the main agents of other active workspaces (tracked, not archived, not
+    dormant, the last read found them neither gone nor `MAIN_UNAVAILABLE`) that own one of its open handed-off tasks,
+    with the hand-off one way. An open PR of the workspace that exactly one coordinator also registered in its own
+    workspace is **routed** (`prRoutes`, recorded each engine pass as `Workspace.prRoutes`): that workspace repairs it
+    (its own batches), this one's `tasksFor` yields no conflict, review, checks or restack task for it, and
+    `wait_for_checks` from this workspace adds a watch for the coordinator, in its workspace, beside the caller's own
+    (an agent that asked to be told is told: it ended its turn and nothing else would wake it). The caller's message
+    names the owner (`routedVerdictText`: "… With Docs coordinator, who gets the repair; merges are yours."). A PR two
+    coordinators registered stays (never route by recency), and so does every other shared PR (a stack, a review
+    workspace). The main agent gets one roll-up line at its Stop hook (`rollupOf`, `scopes.json` `rollup` on its
+    entry): "Coordinators' PRs: 3 green (…), 1 failing (with Docs coordinator), 2 running. Merges are yours.",
+    said when a PR's green or failing state differs from the one the agent last heard (receipt
+    `hook-state/rollup-<agent>.json` `prs`, which the worker also writes when the agent's own watch told it), never for
+    running alone. Merges stay with the main agent. These are facts: Coordination tips off changes none of it.
+    Providers without the hook don't hear the roll-up yet.
+  Guarded by `tests/coordination.test.ts`, `tests/pr-routing.test.ts` (invariant 876) and `tests/coordination-load.test.ts` (invariant 886).
 - **Writing tasks.** `update_obligation` writes tasks (`server/obligations.ts`). `afterPrs` uses `owner/repo#number`
   keys. `title` is for a new task; an update by id keeps the stored title unless it passes a new one (invariant 256,
   `title-kept-by-id`). A refusal ends with one valid call, unless it already names the tasks by id (`tasksListed`).
