@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { act, create, createElement } from "./support/render";
+import { until } from "./support/until";
 
 /**
  * paseo-lists-come-from-the-host (invariant 881), through the rendered bridge: a surface inside the host's state
@@ -35,7 +36,7 @@ test("paseo-lists-come-from-the-host: a surface inside the host's state hands it
   const paseo = createPaseoWorkspaces(h.client);
   let r!: ReturnType<typeof create>;
   await act(async () => { r = create(createElement(HostWorkspaces, { paseo, hostId: "srv_kiln" })); });
-  await act(async () => { await tick(); await new Promise(res => setTimeout(res, 80)); });
+  await act(async () => { await until(() => paseo.all().length === refs.length, "the host's workspaces handed over"); });
   assert.equal(h.whole(), 0, "no whole listing");
   assert.ok(h.calls.every(c => c.limit === 1), `only the one-row page: ${JSON.stringify(h.calls)}`);
   assert.deepEqual(paseo.all().map(w => w.id).sort(), refs.map(x => x.id));
@@ -57,7 +58,7 @@ test("paseo-lists-come-from-the-host: a surface outside the host's state provide
   stand.refHost.set({ hosts: [], workspaces: refs, titles: {} });
   let inside!: ReturnType<typeof create>;
   await act(async () => { inside = create(createElement(HostWorkspaces, { paseo })); });
-  await act(async () => { await tick(); await new Promise(res => setTimeout(res, 80)); });
+  await act(async () => { await until(() => paseo.all().length === refs.length, "the inside surface's hand-over"); });
   assert.equal(h.whole(), 0);
   assert.equal(paseo.all().length, refs.length, "the surface inside the provider handed the workspaces over");
   await act(async () => { outside.unmount(); inside.unmount(); });
@@ -71,7 +72,7 @@ test("paseo-lists-come-from-the-host: only a host without useWorkspaces lists, o
     const paseo = createPaseoWorkspaces(h.client);
     let a!: ReturnType<typeof create>; let b!: ReturnType<typeof create>;
     await act(async () => { a = create(createElement(HostWorkspaces, { paseo })); b = create(createElement(HostWorkspaces, { paseo })); });
-    await act(async () => { await tick(); await new Promise(res => setTimeout(res, 80)); });
+    await act(async () => { await until(() => paseo.all().length === refs.length, "the old host's listing"); await tick(); });
     assert.equal(h.whole(), 1, "one listing for the old host, however many surfaces mount");
     assert.equal(paseo.all().length, refs.length);
     await act(async () => { a.unmount(); b.unmount(); });
