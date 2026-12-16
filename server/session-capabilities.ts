@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
-import { blockedTools, isAcp, openCapabilities, type OpenCapabilities } from "../shared/provider-support";
+import { blockedTools, isAcp, openCapabilities, toolsOffWhy, type OpenCapabilities, type ToolsOffWhy } from "../shared/provider-support";
 
 /**
  * What the last session on each provider said it takes (Paseo 0.21+ `agent.open.before` capabilities,
@@ -9,7 +9,8 @@ import { blockedTools, isAcp, openCapabilities, type OpenCapabilities } from "..
  * policy blocks there. Kept in `provider-capabilities.json` so a worker restart still knows; a provider no session has
  * opened on since (or any provider on an older host) falls back to Paseo's config and ACP_PROVIDERS.
  */
-export type SeenCapabilities = { appendSystemPrompt: boolean; blockedTools: string[] | "all"; at: number };
+/** `toolsWhy`: why its sessions got no plugin tools (toolsOffWhy), when `blockedTools` is "all". */
+export type SeenCapabilities = { appendSystemPrompt: boolean; blockedTools: string[] | "all"; toolsWhy?: ToolsOffWhy; at: number };
 
 export class SessionCapabilities {
   private seen: Record<string, SeenCapabilities> = {};
@@ -25,15 +26,17 @@ export class SessionCapabilities {
 
   /**
    * One session opened: what Paseo said, against the tools Follow-up attached to it (`ours`). A session Follow-up gave
-   * no tools says nothing about blocked tools, so the provider's earlier answer for those stays.
+   * no tools says nothing about blocked tools, so the provider's earlier answer for those stays. `config`: Paseo's
+   * config as the session opened (null when unread), for why it got no tools (tools-blocked-says-why).
    */
-  record(provider: string, request: { capabilities?: unknown }, ours: readonly string[]): void {
+  record(provider: string, request: { capabilities?: unknown }, ours: readonly string[], config: unknown = null): void {
     const caps = openCapabilities(request);
     if (!caps) return;
     const before = this.seen[provider];
     const blocked = ours.length ? blockedTools(caps, ours) : before?.blockedTools ?? [];
-    const next: SeenCapabilities = { appendSystemPrompt: caps.appendSystemPrompt, blockedTools: blocked, at: this.now() };
-    if (before && before.appendSystemPrompt === next.appendSystemPrompt && JSON.stringify(before.blockedTools) === JSON.stringify(next.blockedTools)) return;
+    const toolsWhy = blocked !== "all" ? undefined : ours.length ? toolsOffWhy(provider, caps, config) : before?.toolsWhy;
+    const next: SeenCapabilities = { appendSystemPrompt: caps.appendSystemPrompt, blockedTools: blocked, ...(toolsWhy ? { toolsWhy } : {}), at: this.now() };
+    if (before && before.appendSystemPrompt === next.appendSystemPrompt && JSON.stringify(before.blockedTools) === JSON.stringify(next.blockedTools) && JSON.stringify(before.toolsWhy) === JSON.stringify(next.toolsWhy)) return;
     this.seen = { ...this.seen, [provider]: next };
     // One write at a time, each the latest value: overlapping writes to one file could land out of order.
     const file = this.file;
@@ -49,11 +52,11 @@ export class SessionCapabilities {
    * A catalog row's `acp` (instructions through a tool) and `blockedTools`: what its last session said, else the config
    * lookup (isAcp) and nothing blocked.
    */
-  row(provider: string, config: Parameters<typeof isAcp>[1]): { acp: boolean; blockedTools?: string[] | "all" } {
+  row(provider: string, config: Parameters<typeof isAcp>[1]): { acp: boolean; blockedTools?: string[] | "all"; toolsWhy?: ToolsOffWhy } {
     const s = this.get(provider);
     if (!s) return { acp: isAcp(provider, config) };
     const blocked = s.blockedTools === "all" || s.blockedTools.length ? s.blockedTools : undefined;
-    return { acp: !s.appendSystemPrompt, ...(blocked ? { blockedTools: blocked } : {}) };
+    return { acp: !s.appendSystemPrompt, ...(blocked ? { blockedTools: blocked } : {}), ...(blocked === "all" && s.toolsWhy ? { toolsWhy: s.toolsWhy } : {}) };
   }
 }
 

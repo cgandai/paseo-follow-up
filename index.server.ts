@@ -1,4 +1,6 @@
 import { machineCostOf, ownWindow, usageStats, type MeterWindow, type UsagePeriod, type UsageStats } from "./shared/usage-stats";
+import { FOLDED_CONTEXT_NOTE } from "./shared/one-ask";
+import { NO_QUEUE, requeue, resolveQueue, type RepoQueue } from "./shared/merge-queue";
 import { mergeUsageStats, seenParts, type UsageHostInput, type UsageSeen } from "./shared/usage-fleet";
 import { githubUsage, ingestCommands, withGithub } from "./server/github-usage";
 import { jobRuns } from "./server/job-runs";
@@ -203,7 +205,7 @@ import { workspaceRefs } from "./shared/linked-extract";
 import { knownTeams } from "./shared/linked";
 import { readTranscript, transcriptTurn } from "./server/transcript";
 import { OutsideRuns } from "./server/outside-runs";
-import { AgentSettingsStore, ProviderCatalog, type CatalogSource } from "./server/agent-settings";
+import { AgentSettingsStore, enabledHarnesses, ProviderCatalog, type CatalogSource } from "./server/agent-settings";
 import { labelsFor, providerName, resolveRole, roleSummary, type AgentSettingsView } from "./shared/agent-settings";
 import type { LoadSignals } from "./shared/agent-load";
 import { OnboardingStore, ReadinessChecks, nativeAgentCount } from "./server/onboarding";
@@ -379,6 +381,8 @@ export default function contribute(server: PluginServerContext) {
   const graphite = new Graphite();
   const github = new Github(undefined, graphite, new Deployments(undefined, undefined, undefined, undefined, repo => prWorkflow.current().repos[repoKey(repo)]?.deploy));
   github.workflow = repo => prWorkflow.workflow(repo);
+  // The developer's merge queue setting per repository (invariant 829); Settings and set_pr_workflow write it.
+  github.queueSetting = repo => prWorkflow.queueSetting(repo);
   workspaceRepos = gateway.workspaceRepos;
   prWorkflow.paths = async () => {
     const paths = new Map<string, string[]>();
@@ -1631,7 +1635,18 @@ export default function contribute(server: PluginServerContext) {
     }
     return newest;
   };
-  const prWorkflowView = async (fresh = false) => { const [merges, access] = await Promise.all([repoMerges(), repoAccess()]); return prWorkflow.view(await prWorkflowRepos(), fresh, repo => merges.get(repo)?.value ?? null, repo => access.get(repo)?.canMerge ?? null); };
+  // The merge queue each repository resolved to on its newest read (invariant 829): a tracked PR's, else the page's.
+  const repoQueues = async () => {
+    const newest = new Map<string, { at: string; value: RepoQueue }>();
+    for (const w of (await store.snapshot()).workspaces) for (const p of w.prs) {
+      const s = p.snapshot; if (!s?.queue) continue;
+      const key = repoKey(p.repo); const seen = newest.get(key);
+      if (!seen || s.observedAt > seen.at) newest.set(key, { at: s.observedAt, value: s.queue });
+    }
+    for (const p of prInboxKept?.lastPrs() ?? []) if (p.queue && !newest.has(repoKey(p.repo))) newest.set(repoKey(p.repo), { at: "", value: p.queue });
+    return newest;
+  };
+  const prWorkflowView = async (fresh = false) => { const [merges, access, queues] = await Promise.all([repoMerges(), repoAccess(), repoQueues()]); return prWorkflow.view(await prWorkflowRepos(), fresh, repo => merges.get(repo)?.value ?? null, repo => access.get(repo)?.canMerge ?? null, repo => queues.get(repo)?.value ?? null); };
   handle(rpc.prWorkflowRpc, async ({ refresh }) => {
     await requireReady();
     const view = await prWorkflowView(!!refresh);
@@ -1644,6 +1659,21 @@ export default function contribute(server: PluginServerContext) {
     await prWorkflow.mutate(config => applyChange(config, input, reviewRules().logins));
     // A changed workflow changes readiness and merge: check the PRs again now rather than on the next poll.
     void engine.nudge();
+    // A changed merge queue setting (invariant 829) shows at once: the stored snapshots of that repository's PRs take the
+    // queue the rule now gives from what their last read found, and those PRs' next read is a full one (a probe can't
+    // apply a setting). No extra tick: only the timer and Refresh tick (a-turn-end-never-reads-other-workspaces-prs).
+    if (input.mergeQueue !== undefined && input.repo) {
+      const key = repoKey(input.repo);
+      const setting = prWorkflow.queueSetting(input.repo);
+      github.fullReadNext(key);
+      await store.mutate(state => {
+        for (const w of state.workspaces) for (const p of w.prs) {
+          const snap = p.snapshot; if (!snap || repoKey(p.repo) !== key) continue;
+          const queue = requeue(snap, setting);
+          if (JSON.stringify(queue) !== JSON.stringify(snap.queue)) p.snapshot = { ...snap, queue };
+        }
+      });
+    }
     return prWorkflowView();
   });
   // PR statistics: reads load a repository's records for that read only; writes save stats.json behind the reply.
@@ -1722,6 +1752,14 @@ export default function contribute(server: PluginServerContext) {
     },
     // Rerun failed checks (invariant 476): the page's row, pane, batch bar and pr_batch reach the same action.
     rerunChecks: t => actions.rerunChecks(t),
+    // The page's merge queue per repository (invariant 829): the developer's setting, else what the read found, a
+    // Graphite label only where the repository ships through Graphite.
+    queueFor: async (repo, found) => {
+      const setting = prWorkflow.queueSetting(repo);
+      if (setting) return resolveQueue({ setting, githubQueue: found.kind === "github", graphite: false });
+      if (found.kind !== "graphite") return found;
+      return await prWorkflow.workflow(repo).catch(() => "github") === "graphite" ? found : NO_QUEUE;
+    },
     sendFix: async workspaceId => {
       await requireReady();
       const w = findWorkspace(await store.snapshot(), workspaceId);
@@ -1739,7 +1777,8 @@ export default function contribute(server: PluginServerContext) {
       if (workspace && (action === "merge" || action === "auto_merge" || action === "auto_merge_off")) {
         const plan = await actions.prepare(workspace, target.key, action === "merge" ? "merge" : action === "auto_merge" ? "enable_mwr" : "disable_mwr");
         const blocked = [...plan.blockers, ...plan.prs.flatMap(p => p.blockers.map(b => `${refOf(p.repo, p.number)}: ${b}`))];
-        if (blocked.length) return { state: "failed" as const, result: blocked[0]! };
+        // Refused only because an earlier request is still unconfirmed: said as that (Check, never a blind Retry).
+        if (blocked.length) return { state: plan.pending ? "uncertain" as const : "failed" as const, result: blocked[0]! };
         return actions.confirm(plan.id, action === "merge" && plan.prs.length > 1 ? "downstack" : "target");
       }
       if (workspace && action === "add_reviewers") return actions.requestReviewers(workspace, target.key, reviewers);
@@ -2451,10 +2490,12 @@ export default function contribute(server: PluginServerContext) {
     workstreams: () => overseer!.workstreams(), planningUrl: () => morningBrief!.planUrl(), clock: briefClock,
     windows: async () => { const q = await morningBrief!.settings(); return { chatHours: q.chatHours, calendarDays: q.calendarDays }; },
     sources: { ...rankSources, asks: async () => await gate("compass:inputs") ? briefSources!.askedItems() : [], compass: async () => compass && await gate("compass:show") ? compass.forRanker() : [] } });
-  // sources-need-no-proxy (server/source-hosts.ts): without mcpproxy, the servers the developer's own Claude Code and
-  // Codex list serve every outside read, through guarded jobs on this runner. Only servers turned on are read.
+  // sources-need-no-proxy (server/source-hosts.ts): without mcpproxy, the servers the developer's own Claude Code
+  // lists serve every outside read (Codex's and Pi's are listed, not read), through guarded jobs on this runner. Only servers turned on are read.
   const agentReader = new AgentReader({
     jobs: aiJobs, store: new SourceToolsStore(directory), run: liveRun,
+    // Only the harnesses on in Paseo's provider settings: the last catalog read, else one read (cached ten minutes).
+    harnesses: async () => enabledHarnesses(providerCatalog.peek() ?? (api ? await providerCatalog.read().catch(() => null) : null)),
     role: async () => { const r = await agentSettings.role("about"); return { provider: r.provider, model: r.model }; },
     wanted: async () => new Set(Object.entries((await morningBriefStore.read()).sources.on).filter(([id, on]) => on && id.startsWith("mcp:")).map(([id]) => id.slice(4))),
   });
@@ -3355,7 +3396,7 @@ export default function contribute(server: PluginServerContext) {
     const turn = inbox.currentTurn(agentId);
     const previous = await readFile(needsYouPath(agentId), "utf8").then(t => JSON.parse(t) as NeedsYouRecord).catch(() => null);
     const sameTurn = !!previous && (turn?.turnId ? previous.turnId === turn.turnId : !!turn && previous.at >= turn.at);
-    let questionIds: string[] = []; let createdIds: string[] = []; let dismissed: string[] = [];
+    let questionIds: string[] = []; let createdIds: string[] = []; let dismissed: string[] = []; let folded = false;
     if (tracked) {
       const mode = await questionMode();
       const linked = await store.mutate(state => {
@@ -3374,6 +3415,9 @@ export default function contribute(server: PluginServerContext) {
       const { questions: _refs, ...rest } = call;
       call = { ...rest, ...(linked.decisions.length ? { decisions: linked.decisions } : {}) };
       if (!linked.decisions.length) delete call.decisions;
+      // one-needs-you-item-per-ask: a brief that is question cards carries no context of its own. A decision's context
+      // went onto the question it made; one folded into cards the server found (a pointer, a task card) is said back.
+      if (questionIds.length && call.context) { if (!createdIds.length) folded = true; delete call.context; }
     } else if (call.questions?.length) throw new Error(stillArchived ? "questions point at a tracked workspace's open questions, and Paseo has this workspace archived. Leave questions out and state the ask in ask and decisions; ask the developer to unarchive the workspace." : "questions point at a tracked workspace's open questions, and this workspace isn't tracked.");
     // dismissing-anything-in-needs-you-sends-the-agent-nothing: an ask the developer dismissed, stated again with nothing
     // new to decide, isn't flagged again: the turn ends quiet, and the call says why.
@@ -3389,6 +3433,7 @@ export default function contribute(server: PluginServerContext) {
     return { ok: true as const, briefId: `brief:${turn?.turnId ?? record.at}`, ...(due ? { due } : {}),
       ...(restated ? { note: DISMISSED_ASK_NOTE }
         : stillArchived && call.kind !== "done" ? { note: ARCHIVED_NEEDS_YOU_NOTE }
+        : folded ? { note: FOLDED_CONTEXT_NOTE }
         : dismissed.length ? { note: `The developer dismissed ${dismissed.join(", ")}: ${dismissed.length === 1 ? "it no longer matters, so it was" : "they no longer matter, so they were"} left off the card. Don't raise ${dismissed.length === 1 ? "it" : "them"} again.` } : {}) };
   });
   // Replies once the answer is recorded; the send runs after (Inbox.briefAction), so a dormant agent's slow resume never
@@ -3493,6 +3538,8 @@ export default function contribute(server: PluginServerContext) {
     // opens (at most CODEX_OPEN_WAIT_MS; unknown keeps the hook, as before).
     hooksRun: async request => baseProvider(request.provider) === "codex" ? codexHooks.hooksRun(await askCodex()) : null,
     pending: (agentId, text) => turnEnd.pending(agentId, text),
+    config: paseoConfig,
+    label: provider => providerCatalog.peek()?.providers.find(p => p.id === provider)?.label ?? provider,
     acp: async provider => isAcp(provider, await paseoConfig() as Parameters<typeof isAcp>[1]),
     hostSupports: hostPrompt,
     providerSupports: async provider => baseProvider(provider) === "claude" || baseProvider(provider) === "codex" && await (codexPrompt ??= codexVersion().then(v => atLeast(v, CODEX_PROMPT_MIN))),
@@ -3525,7 +3572,7 @@ export default function contribute(server: PluginServerContext) {
     // The tools Follow-up attached to this session (its own and Wait's), for what Paseo 0.21's tool policy blocks.
     const before = new Set((input.request.tools ?? []).map(t => t.name));
     const ours = (opened.tools ?? []).map(t => t.name).filter(name => !before.has(name));
-    if (!background && opened.purpose === "interactive") seenCapabilities.record(opened.provider, input.request, ours);
+    if (!background && opened.purpose === "interactive") seenCapabilities.record(opened.provider, input.request, ours, await paseoConfig());
     return withoutCapabilities(await withSystemPrompt({ ...opened, capabilities: input.request.capabilities }, promptDeps, { background, ours }));
   };
   /** When each agent's current turn started, for the usage record's Follow-up-started turns (removed at its end). */

@@ -24,7 +24,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { freePort } from "./free-port.mjs";
-import { openSync } from "node:fs";
+import { openSync, writeFileSync } from "node:fs";
 import { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import { createPaseoApi } from "@getpaseo/client";
 import { startCounter, ratePerMinute } from "./daemon-counter.mjs";
@@ -33,7 +33,7 @@ import { seedProgressRuns } from "./scale-progress.mjs";
 import { harnessEnv, harnessConfig } from "./harness-env.mjs";
 import { fakeGithub } from "./fake-github.mjs";
 import { scaleGh } from "./scale-github.mjs";
-import { ACK_READ_MS, distinctSettles, IDLE_EXTRA_WINDOWS, idleInPhase, phasedWindowStart, SETTLE_CLEAR_MS, SETTLE_DROP_SAMPLES, settleDrops, BUSY_GROWTH_BUDGET_MB, BUSY_ITEM_BYTES, BUSY_TURN_ITEMS, BUSY_TURNS_PER_MIN, BURST_RETURN_BUDGET_MB, burstBaselineMb, burstReturnVerdict, burstSettleMb, BURST_RETURN_GROWTH_MB, busyVerdict, feedIdleVerdict, listPollEvent, pagedReplyVerdict, DRAIN_BOUND_MS, DRAIN_QUIET_MS, drainPlan, drainState, cpuBudgetPct, idleBudgetMb, idleVerdict, peakBudgetMb, peakVerdict, COLD_START_WINDOW_MS, PEAK_COLD_STARTS, LIVE_MALLOC_ENV, ONE_START_PEAK_MB, SEND_SETTLE_MS, settleBoundMs, settlesAround, settleState } from "./scale-budget.mjs";
+import { budgetLine, ACK_READ_MS, distinctSettles, IDLE_EXTRA_WINDOWS, idleInPhase, phasedWindowStart, SETTLE_CLEAR_MS, SETTLE_DROP_SAMPLES, settleDrops, BUSY_GROWTH_BUDGET_MB, BUSY_ITEM_BYTES, BUSY_TURN_ITEMS, BUSY_TURNS_PER_MIN, BURST_RETURN_BUDGET_MB, burstBaselineMb, burstReturnVerdict, burstSettleMb, BURST_RETURN_GROWTH_MB, busyVerdict, feedIdleVerdict, listPollEvent, pagedReplyVerdict, DRAIN_BOUND_MS, DRAIN_QUIET_MS, drainPlan, drainState, cpuBudgetPct, idleBudgetMb, idleVerdict, peakBudgetMb, peakVerdict, COLD_START_WINDOW_MS, PEAK_COLD_STARTS, LIVE_MALLOC_ENV, ONE_START_PEAK_MB, SEND_SETTLE_MS, settleBoundMs, settlesAround, settleState } from "./scale-budget.mjs";
 
 const exec = promisify(execFile);
 // The check drives a real Paseo daemon, so it needs the paseo CLI (CI installs @getpaseo/cli). Without it, local
@@ -92,9 +92,13 @@ if (REALISTIC) { await mkdir(join(root, "bin"), { recursive: true }); await writ
 const RETAIN_MB = Number(arg("retain-mb", "0"));
 // --leak-mb-per-min <n>: a synthetic leak; every plugin process keeps n MB more each minute (scripts/scale-retain.cjs).
 const LEAK_MB = Number(arg("leak-mb-per-min", "0"));
-const preloads = [(RETAIN_MB > 0 || LEAK_MB > 0) && `--require ${join(dirname(fileURLToPath(import.meta.url)), "scale-retain.cjs")}`];
+// ci-measures-a-capped-young-generation: --young-cap <MB> caps V8's semi-space for every process the test daemon starts
+// (scale-budget.mjs CI_YOUNG_CAP_MB has the why). test:scale passes it; test:scale:live doesn't, so the uncapped path,
+// which users run until Paseo can cap a plugin worker, is still measured on every PR.
+const YOUNG_CAP_MB = Number(arg("young-cap", "0"));
+const preloads = [(RETAIN_MB > 0 || LEAK_MB > 0) && `--require ${join(dirname(fileURLToPath(import.meta.url)), "scale-retain.cjs")}`, YOUNG_CAP_MB > 0 && `--max-semi-space-size=${YOUNG_CAP_MB}`];
 // The live host's allocator env (LIVE_MALLOC_ENV), whatever the caller's shell has: CI and a local run measure alike.
-const env = harnessEnv(root, { home, strip: github?.strip ?? [], set: { ...LIVE_MALLOC_ENV, ...(RETAIN_MB > 0 ? { SCALE_RETAIN_MB: String(RETAIN_MB) } : {}), ...(LEAK_MB > 0 ? { SCALE_LEAK_MB_PER_MIN: String(LEAK_MB) } : {}), ...(traceFile ? { FOLLOW_UP_REQUEST_TRACE: traceFile } : {}), ...(heapDir || cpuDir || allocDir || RETAIN_MB > 0 || LEAK_MB > 0 ? { NODE_OPTIONS: [...preloads, heapDir && `--heapsnapshot-signal=SIGUSR2 --diagnostic-dir=${heapDir}`, cpuDir && `--cpu-prof --cpu-prof-dir=${cpuDir}`, allocDir && `--require ${join(dirname(fileURLToPath(import.meta.url)), "alloc-prof.cjs")}`].filter(Boolean).join(" ") } : {}), ...(allocDir ? { FOLLOW_UP_ALLOC_PROF: allocDir, ...(process.env.FOLLOW_UP_ALLOC_PROF_WINDOWS ? { FOLLOW_UP_ALLOC_PROF_WINDOWS: process.env.FOLLOW_UP_ALLOC_PROF_WINDOWS } : {}) } : {}), ...(arg("cycles", null) ? { SCALE_GH_EPOCH: join(root, "gh-epoch") } : {}), ...(titleIndexCheck ? { CLAUDE_CONFIG_DIR: join(root, "claude") } : {}), PASEO_DAEMON_URL: counted, PASEO_RELAY_ENABLED: "false", ...(github?.env ?? {}) } });
+const env = harnessEnv(root, { home, strip: github?.strip ?? [], set: { ...LIVE_MALLOC_ENV, ...(RETAIN_MB > 0 ? { SCALE_RETAIN_MB: String(RETAIN_MB) } : {}), ...(LEAK_MB > 0 ? { SCALE_LEAK_MB_PER_MIN: String(LEAK_MB) } : {}), ...(traceFile ? { FOLLOW_UP_REQUEST_TRACE: traceFile } : {}), ...(heapDir || cpuDir || allocDir || RETAIN_MB > 0 || LEAK_MB > 0 || YOUNG_CAP_MB > 0 ? { NODE_OPTIONS: [...preloads, heapDir && `--heapsnapshot-signal=SIGUSR2 --diagnostic-dir=${heapDir}`, cpuDir && `--cpu-prof --cpu-prof-dir=${cpuDir}`, allocDir && `--require ${join(dirname(fileURLToPath(import.meta.url)), "alloc-prof.cjs")}`].filter(Boolean).join(" ") } : {}), ...(allocDir ? { FOLLOW_UP_ALLOC_PROF: allocDir, ...(process.env.FOLLOW_UP_ALLOC_PROF_WINDOWS ? { FOLLOW_UP_ALLOC_PROF_WINDOWS: process.env.FOLLOW_UP_ALLOC_PROF_WINDOWS } : {}) } : {}), ...(arg("cycles", null) ? { SCALE_GH_EPOCH: join(root, "gh-epoch") } : {}), ...(titleIndexCheck ? { CLAUDE_CONFIG_DIR: join(root, "claude") } : {}), PASEO_DAEMON_URL: counted, PASEO_RELAY_ENABLED: "false", ...(github?.env ?? {}) } });
 const cli = async (...args) => JSON.parse((await exec("paseo", ["--home", home, "--json", ...args], { env, timeout: 120_000, maxBuffer: 8 << 20 })).stdout);
 let daemon = null; let client = null;
 const start = async () => {
@@ -496,11 +500,20 @@ try {
     const first = trace.coldPeakMb ?? worker.lifetimePeakRssMb; const later = [];
     for (let k = 1; k < COLD_STARTS; k++) later.push(await laterColdStart());
     worker.coldPeaks = peakVerdict([first, ...later], budget.rssMb);
-    console.log(`scale-diag ${JSON.stringify({ peakMb: worker.lifetimePeakRssMb, coldPeaksMb: worker.coldPeaks.peaksMb, judgedPeakMb: worker.coldPeaks.medianMb, idleMedianMb: worker.idleMedianRssMb, cpuPct: worker.cpuPct, idleSettles: worker.idleSettles, idleInPhase: worker.idleInPhase, idleWindows: worker.idleWindows, idleWaitS: worker.idleWaitS, idleWindowS: worker.idleWindowS, peakSplit: trace.peakSplit, heapTotalMb: trace.peakHeapTotalMb, runner: worker.runner })}`);
+    console.log(`scale-diag ${JSON.stringify({ peakMb: worker.lifetimePeakRssMb, coldPeaksMb: worker.coldPeaks.peaksMb, judgedPeakMb: worker.coldPeaks.medianMb, idleMedianMb: worker.idleMedianRssMb, cpuPct: worker.cpuPct, idleSettles: worker.idleSettles, idleInPhase: worker.idleInPhase, idleWindows: worker.idleWindows, idleWaitS: worker.idleWaitS, idleWindowS: worker.idleWindowS, peakSplit: trace.peakSplit, heapTotalMb: trace.peakHeapTotalMb, runner: worker.runner, youngCapMb: YOUNG_CAP_MB || null })}`);
   }
   // The peak budget judges the cold starts' median (coldPeaks, below), start-up tick included: 2026-11-12's spike was over before idle began.
   // The idle budget judges the window's median (a GC sawtooth's one spike decides nothing); the peak is reported.
-  if (budget.idleRssMb && worker && idleVerdict(worker.idleSamplesMb, budget.idleRssMb).over) { over(`Worker idle RSS median ${worker.idleMedianRssMb} MB (peak ${worker.idlePeakRssMb}), over ${budget.idleRssMb} MB`); }
+  // over-budget-is-paired: in CI (SCALE_PAIRED_FALLBACK names a file) an idle or peak reading over its budget is written
+  // there instead of failing, and the job's next step (scripts/scale-paired.mjs) reads base and head once on this runner
+  // and fails unless the step is the runner's level. Everywhere else (local runs, the publish gate) it fails here.
+  const pairedLegs = {};
+  const overLeg = (leg, mb, budgetMb) => {
+    const line = budgetLine({ leg, mb, budgetMb });
+    if (process.env.SCALE_PAIRED_FALLBACK && !REPORT_ONLY) { pairedLegs[leg] = { mb, budgetMb }; console.error(`${line} Judged next on this runner against the PR's base (scripts/scale-paired.mjs).`); }
+    else over(line);
+  };
+  if (budget.idleRssMb && worker) { const v = idleVerdict(worker.idleSamplesMb, budget.idleRssMb); console.log(budgetLine({ leg: "idle", mb: v.medianMb, budgetMb: budget.idleRssMb })); if (v.over) overLeg("idle", worker.idleMedianRssMb, budget.idleRssMb); }
   // The busy window's growth (2026-11-13: live stepped 315 → 405 MB under agent turns while an idle check passed).
   if (worker?.busy && budget.busyGrowthMb && busyVerdict(worker.busy.samplesMb, budget.busyGrowthMb).over) { over(`Worker RSS grew ${worker.busy.growthMb} MB across the ${worker.busy.seconds} s busy window (${worker.busy.firstMb} → ${worker.busy.lastMb}), over ${budget.busyGrowthMb} MB`); }
   // Every list pages: enforced even with --budgets-report-only (scripts/scale-budget.mjs PAGED_REPLY_BUDGET_BYTES).
@@ -511,7 +524,8 @@ try {
   if (worker?.feed && !worker.feed.fullPushes) { console.error(`The ${worker.feed.mode === "poll" ? "list poll" : "workspaces feed"} never answered in the idle window`); process.exitCode = 1; }
   // Derived and enforced even with --budgets-report-only (scripts/scale-budget.mjs BURST_RETURN_GROWTH_MB).
   if (worker?.cycles?.over) { const c = worker.cycles; const gaps = `(last gap's floor ${c.floorMb} MB, gap medians: ${c.gapMediansMb.join(", ")} MB)`; console.error(c.noSettle ? `No HeapSettler settle in the quiet gap after the last burst (baseline ${c.baselineMb} MB): memory a burst grows didn't come back ${gaps}` : c.returnMb !== null ? `The worker's settles after the last burst bottomed at ${c.settleMb} MB, ${c.returnMb} MB over its ${c.baselineMb} MB settle before the bursts, over ${c.growthBudgetMb} MB: memory a burst grows didn't come back ${gaps}` : `Worker RSS settled at ${c.floorMb} MB (lower quartile) in the gap after the last burst, over ${c.budgetMb} MB (no settle reported before the bursts, so no baseline): memory a burst grows didn't come back (gap medians: ${c.gapMediansMb.join(", ")} MB)`); process.exitCode = 1; }
-  if (budget.rssMb && worker?.coldPeaks.over) { const c = worker.coldPeaks; over(`Worker RSS peaked at a median ${c.medianMb} MB over ${c.peaksMb.length} cold starts (${c.peaksMb.join(", ")}; lifetime ${worker.lifetimePeakRssMb}, idle peak ${worker.idlePeakRssMb}), over ${budget.rssMb} MB`); }
+  if (budget.rssMb && worker) { const c = worker.coldPeaks; console.log(`${budgetLine({ leg: "peak", mb: c.medianMb, budgetMb: budget.rssMb })} (cold starts ${c.peaksMb.join(", ")}; lifetime ${worker.lifetimePeakRssMb})`); if (c.over) overLeg("peak", c.medianMb, budget.rssMb); }
+  if (Object.keys(pairedLegs).length) writeFileSync(process.env.SCALE_PAIRED_FALLBACK, JSON.stringify({ legs: pairedLegs, idleMb: worker.idleMedianRssMb, inPhase: worker.idleInPhase, peakMb: worker.coldPeaks.medianMb }));
   if (budget.requestsPerMin && worker && worker.daemonRequestsPerMin.total > budget.requestsPerMin) { over(`Worker sent ${worker.daemonRequestsPerMin.total} daemon requests/min while idle, over ${budget.requestsPerMin}: ${JSON.stringify(worker.daemonRequestsPerMin.byType)}`); }
   if (budget.cpuPct && worker && worker.cpuPct > budget.cpuPct) { over(`Worker CPU ${worker.cpuPct}% exceeds ${budget.cpuPct}% while idle`); }
 } finally {

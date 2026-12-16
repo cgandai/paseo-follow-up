@@ -73,7 +73,7 @@ const STATE_RANK: PrTone[] = ["danger", "warning", "pending", "draft", "approved
  * `brief`: the main agent's open brief this surface shows (true: one with no question and no kind), or null.
  */
 export type NeedEntry = { kind: "permissions"; count: number } | { kind: "brief"; briefKind: BriefKind | null }
-  | { kind: "item"; item: NeedItem; /** This row carries the brief's context: the question it points at, or the Send or reviewers row it folded into. */ withBrief?: boolean }
+  | { kind: "item"; item: NeedItem; /** This row carries Follow-up's own PR brief's words: the Send or reviewers row it folded into. Never a question (one-needs-you-item-per-ask). */ withBrief?: boolean }
   /** An answer to the developer's own question they haven't opened (Your questions; Home's ANSWER_TIER row): last, never a blocker. */
   | { kind: "answer"; id: string; ask: string };
 export type EntriesExtra = { permissions: number; brief: BlockBrief | boolean | null; questions?: readonly (Pick<Question, "id" | "answer" | "closed"> & { taskId?: string | null })[];
@@ -100,7 +100,7 @@ export function needsEntries(items: readonly NeedItem[], extra: EntriesExtra): N
   const asks: NeedEntry[] = block.cards.flatMap((c): NeedEntry[] => {
     if (c.kind === "brief") return [{ kind: "brief", briefKind: (brief?.kind as BriefKind | undefined) ?? null }];
     const item = items.find(i => i.kind === "question" && i.questionId === c.questionId);
-    return item ? [{ kind: "item", item, ...(c.brief ? { withBrief: true } : {}) }] : [];
+    return item ? [{ kind: "item", item }] : [];
   });
   // An unread answer is an update (updateEntry, invariant 281), never a Needs-you entry or count.
   return [...(extra.permissions ? [{ kind: "permissions" as const, count: extra.permissions }] : []), ...asks, ...block.rows.map(item => ({ kind: "item" as const, item, ...(item.key === block.foldedInto ? { withBrief: true } : {}) }))];
