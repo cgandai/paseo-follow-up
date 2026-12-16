@@ -7,6 +7,7 @@ import { turnEndCheck, type TurnEndInput } from "../server/turn-end";
 import { openFlags, sessionToolsRecord } from "../server/session-tools";
 // @ts-expect-error plain JS hook, generated into hook-source.ts
 import { stopDecision } from "../server/agent-hook.mjs";
+import { rm } from "./support/store-temp-dir";
 
 /**
  * Invariant 921, checks-ask-only-for-tools-the-session-has. A session's Follow-up tools are fixed when it opens; its
@@ -75,7 +76,7 @@ test("CodeRabbit #921: a tool Paseo's policy blocks is never promised for the ne
 });
 
 test("CodeRabbit #921: the bridge leads one tool result with the notice, then stays quiet", async () => {
-  const { mkdtemp, mkdir, writeFile, readFile, rm } = await import("node:fs/promises");
+  const { mkdtemp, mkdir, writeFile, readFile } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
   const { restartLead } = await import("../server/mcp.mjs");
@@ -99,7 +100,7 @@ test("CodeRabbit #921: the bridge leads one tool result with the notice, then st
 });
 
 test("CodeRabbit #921: a cut-short swept-native.json reads as 0, never breaks setup's checks, and the next sweep repairs it", async () => {
-  const { mkdtemp, mkdir, writeFile, utimes, readFile, rm } = await import("node:fs/promises");
+  const { mkdtemp, mkdir, writeFile, utimes, readFile } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
   const { sweepSessionFiles, sweptNativeCount, SESSION_FILE_TTL_MS } = await import("../server/session-tools");
@@ -158,7 +159,7 @@ test("class guard: what each role can call is a subset of what the session has, 
 });
 
 test("a session's tool record goes when its agent does: native-<agent>.json and tools-<agent>.json are swept", async () => {
-  const { mkdtemp, writeFile, readdir, utimes, rm } = await import("node:fs/promises");
+  const { mkdtemp, writeFile, readdir, utimes } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
   const { sweepSessionFiles, SESSION_FILE_TTL_MS } = await import("../server/session-tools");
@@ -178,7 +179,7 @@ test("a session's tool record goes when its agent does: native-<agent>.json and 
 });
 
 test("the sweep never lowers 'Seen on N agents so far': a swept agent still counts, and the OK row stays", async () => {
-  const { mkdtemp, mkdir, writeFile, utimes, rm } = await import("node:fs/promises");
+  const { mkdtemp, mkdir, writeFile, utimes } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
   const { sweepSessionFiles, SESSION_FILE_TTL_MS } = await import("../server/session-tools");
