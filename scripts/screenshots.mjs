@@ -18875,8 +18875,16 @@ async function dayMessageShots({ shoot, call, home }) {
 async function headlineNeedsShots({ shoot, call, home, zero, pane }) {
   const clause = headline => new RegExp(`^${headline.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} · \\d+ needs? you$`);
   const sizes = [["desktop", DESKTOP], ["phone", PHONE]];
+  // No news: a message built from nothing new ("Nothing new since yesterday"), by the worker's own function.
+  const { buildDailyMessage } = await tsImport("../shared/daily-message.ts", import.meta.url);
+  const now = Date.parse(zero.createdAt) + 30_000;
+  const quiet = buildDailyMessage({ now, timeZone: "UTC", trigger: "developer", linear: [], merged: [], reviews: [], cleared: { line: null, titles: [] }, needs: [], others: [], nobody: [], meetings: null, asks: [], chatLabel: "Slack", sources: ["Linear", "GitHub", "Slack"], readAt: new Date(now).toISOString() });
+  if (quiet.headline !== "Nothing new since yesterday") throw new Error(`the quiet message reads ${quiet.headline}`);
+  const file = join(home, "plugin-data", "follow-up", "daily-message.json");
+  await fs.writeFile(file, JSON.stringify({ ...JSON.parse(await fs.readFile(file, "utf8")), message: quiet, seenAt: null }, null, 2));
+  await until("the quiet message", async () => (await call("follow.daily-message", {})).message?.title === quiet.title, { tries: 120, every: 250 });
   for (const theme of ["light", "dark"]) for (const [name, size] of sizes)
-    await shoot(`hn-nonews-waiting-${name}-${theme}`, size, theme, pane(size === PHONE ? PHONE : null, page => page.getByText(clause(zero.headline))), { noWide: true });
+    await shoot(`hn-nonews-waiting-${name}-${theme}`, size, theme, pane(size === PHONE ? PHONE : null, page => page.getByText(clause(quiet.headline))), { noWide: true });
   const full = await seedFullDay({ call, home, now: Date.parse(zero.createdAt) + 60_000 });
   for (const theme of ["light", "dark"]) for (const [name, size] of sizes)
     await shoot(`hn-news-waiting-${name}-${theme}`, size, theme, pane(size === PHONE ? PHONE : null, page => page.getByText(clause(full.headline))), { noWide: true });
