@@ -1,4 +1,5 @@
 import { JOB_IDS } from "../shared/activity-page";
+import { TURN_ON_TARGETS } from "../shared/tools-off";
 import { hostsForAgent, installHostRefusal } from "../shared/hosts-card";
 import type { HostsSeen } from "../shared/hosts-seen";
 import { hostsSeenNow } from "./hosts-seen";
@@ -132,7 +133,7 @@ export const RPC_TOOLS: readonly RpcTool[] = [
     input: z.strictObject({ id: z.enum(FEATURE_IDS as [FeatureId, ...FeatureId[]]).optional(), on: z.boolean().optional(), ...confirm }) },
   // Turn on Paseo's tools (tools-turn-on-waits-for-a-person): planned, and its confirm only files a Needs-you approval.
   { name: "turn_on_paseo_tools", rpc: "follow.turn-on-tools", kind: "planned", before: { rpc: "follow.agent-settings", input: () => ({}) },
-    input: z.strictObject({ provider: z.string().trim().min(1).max(120).optional(), turn_on: z.array(z.enum(["host", "provider"])).min(1).max(2).optional(), ...confirm }) },
+    input: z.strictObject({ provider: z.string().trim().min(1).max(120).optional(), turn_on: z.array(z.enum(TURN_ON_TARGETS)).min(1).max(TURN_ON_TARGETS.length).optional(), ...confirm }) },
   { name: "set_outside_runs", rpc: "follow.set-outside-runs", kind: "planned", before: { rpc: "follow.agent-settings", input: () => ({}) },
     input: z.strictObject({ progress: z.boolean().optional(), ...confirm }) },
   // Onboarding
