@@ -8,3 +8,5 @@
    though the page has added "· N need you" since #884, and it clicked a chat card the Assistant's side panel
    replaced; prs-gitlab and restart failed only beside brief-design, whose trait cut the seed to three workspaces.
    Guarded by `tests/scene-fixtures.test.ts`.
+   What a static check cannot see (a removed button a scene clicks) the beta-cut render catches: `docs/releasing.md`,
+   "Cutting a release", step 3.
