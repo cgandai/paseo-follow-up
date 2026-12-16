@@ -1,7 +1,5 @@
 import { linearKeysIn } from "../shared/about";
-import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { promisify } from "node:util";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
@@ -24,7 +22,6 @@ import { clockFor, BRIEF_SETTINGS_DEFAULT, priorityName, zoned, type Clock, type
 
 import { ghAccounts } from "./github-api";
 import { isGithubOff } from "../shared/github-setup";
-const exec = promisify(execFile);
 
 /** The inputs' fingerprint: equal means the model would see the same material. */
 export const inputsHash = (inputs: RankInputs) => createHash("sha256").update(stableInputs(inputs)).digest("hex").slice(0, 32);
@@ -119,21 +116,19 @@ export const PLAN_ENV = { CLAUDE_CODE_ARTIFACT: "1", CLAUDE_CODE_DISABLE_NONESSE
 /** Moved to shared/morning-brief.ts (Settings → Morning brief owns the plan link); kept here for older imports. */
 export { canonicalArtifactUrl };
 
-type Run = (command: string, args: string[], timeoutMs: number, env?: Record<string, string>) => Promise<string>;
 /** A source the developer turned off in Settings → Morning brief: the ranker reads it as "off", not failed. */
 export class SourceOffError extends Error { constructor(label: string) { super(`${label} is off in the brief.`); this.name = "SourceOffError"; } }
 /** The brief's switches for one source: whether it's on, and which mcpproxy servers it may read. */
 export type SourceGate = (id: "chat" | "calendar" | "mail" | "github") => Promise<{ on: boolean; allowed?: (server: string) => boolean }>;
-const runFile: Run = async (command, args, timeout, env) => (await exec(command, args, { timeout, maxBuffer: 4 * 1024 * 1024, ...(env ? { env: { ...process.env, ...env } } : {}) })).stdout;
 
 /** Every github.com account `gh` is logged in to: review requests can sit on a work account that isn't the active one. */
 export { ghAccounts };
 
 /** The live sources: read-only mcpproxy calls, in-process GitHub reads, and one Artifact read for the plan. */
-export function liveRankSources(jobs: AiJobs, opts: { run?: Run; tools?: SourceDirectory; gate?: SourceGate; /** The one review-requested reader (index.server.ts: the Pull requests page's search, invariant 373). */ reviews?: (o: { fresh?: boolean }) => Promise<RankReview[]>; slackSelf?: string | null; slackUser?: string | null; model?: () => Promise<string | null>; /** The `claude` command the plan reader runs (tests: a fake provider). */ claude?: string; queue?: { forRanker(): Promise<(QueueIssue & { change: string | null })[]> } } = {}): RankSources {
-  const run = opts.run ?? runFile;
-  // The chat, calendar and mail servers are whichever have those recipes' tools (nothing-built-in-about-a-workplace).
-  const tools = opts.tools ?? sourceDirectory(run);
+export function liveRankSources(jobs: AiJobs, opts: { /** The source directory (tests: one over a fake run); the worker's one by default (one-source-host-chain). */ tools?: SourceDirectory; gate?: SourceGate; /** The one review-requested reader (index.server.ts: the Pull requests page's search, invariant 373). */ reviews?: (o: { fresh?: boolean }) => Promise<RankReview[]>; slackSelf?: string | null; slackUser?: string | null; model?: () => Promise<string | null>; /** The `claude` command the plan reader runs (tests: a fake provider). */ claude?: string; queue?: { forRanker(): Promise<(QueueIssue & { change: string | null })[]> } } = {}): RankSources {
+  // The chat, calendar and mail servers are whichever have those recipes' tools (nothing-built-in-about-a-workplace),
+  // read through the worker's one host chain (one-source-host-chain).
+  const tools = opts.tools ?? sourceDirectory();
   const gate = async (id: Parameters<SourceGate>[0], label: string) => {
     const g = await opts.gate?.(id) ?? { on: id !== "mail" };
     if (!g.on) throw new SourceOffError(label);

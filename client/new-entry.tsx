@@ -13,7 +13,7 @@ import { useNewOpen } from "./new";
 import type { NewKey } from "./search-key";
 import { subscribeDisplay } from "./display-store";
 import { sidebarVisibility } from "./sidebar-visibility";
-import { ROW_ICONS, ownedTitle } from "../shared/sidebar-rows";
+import { ROW_ICONS, ownedTitle, rowRegistered } from "../shared/sidebar-rows";
 import { NEW_NAME } from "../shared/new-name";
 import { useActionKeys, useKeyBadge } from "./key-badge";
 import { NEW_ACTION } from "./anywhere-actions";
@@ -44,7 +44,8 @@ export function contributeNewRow(client: Pick<PluginClientContext, "addSidebarHe
   const row = sidebarVisibility(() => client.addSidebarHeaderItem({ id: "new", title: ownedTitle(NEW_NAME), Component: NewSidebarRow(key, enter) }));
   row.set(true);
   // The row shows while its own switch and Dispatch's (invariant 242) are both on; either one off removes it.
-  const off = subscribeDisplay(values => row.set(values.enable_new_sidebar_row !== false && featureOnNow("dispatch")));
+  // With one row (one-sidebar-row) Dispatch is a button on Follow-up's row instead.
+  const off = subscribeDisplay(values => row.set(rowRegistered("new", { values, dispatch: featureOnNow("dispatch"), prs: false })));
   return () => { off(); row.dispose(); };
 }
 

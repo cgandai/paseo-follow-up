@@ -14,26 +14,15 @@ import { repairOf } from "../server/pr-send-fix";
 import { pr as fixturePr, workspace } from "./fixtures";
 import { checkedApi } from "./support/checked-graphql";
 import type { Batch } from "../shared/model";
+import { pr as basePr } from "./support/inbox-pr";
 
 const batchFixture = (o: Pick<Batch, "id" | "state" | "tasks">): Batch => ({ createdAt: new Date(NOW_ISO).toISOString(), sentAt: null, settledAt: null, messageId: `m-${o.id}`, attempts: 0, result: "",
   recipientAgentId: null, contextPath: null, activityAt: null, acknowledgmentError: null, recoveryHandoffs: [], ...o } as Batch);
 
 const NOW_ISO = "2026-03-10T12:00:00Z";
 const NOW = Date.parse(NOW_ISO);
-const H = 3_600_000;
 const ME = ["kai-dev"];
-function pr(o: Partial<InboxPr> & { number: number }): InboxPr {
-  return {
-    repo: "example/app", title: `Change ${o.number}`, url: `https://github.com/example/app/pull/${o.number}`,
-    author: { login: "kai-dev", name: "Kai Doe" }, state: "OPEN", draft: false,
-    baseRef: "main", headRef: `branch-${o.number}`, headSha: `sha${o.number}`,
-    pushedAt: NOW - 5 * H, updatedAt: NOW - 3 * H, additions: 10, deletions: 2, files: 1,
-    threads: { resolved: 0, total: 0, fromOthers: false }, reviewers: [{ login: "rin-q", name: "Rin Quill", state: "changes" }], requested: null, yourReview: null,
-    decision: "changes", checks: { state: "passed", passed: 3, failed: 0, running: 0, failedNames: [] },
-    mergeable: "blocked", canMerge: true, autoMerge: false, inQueue: false,
-    ...o,
-  };
-}
+const pr = (o: Partial<InboxPr> & { number: number }): InboxPr => basePr({ reviewers: [{ login: "rin-q", name: "Rin Quill", state: "changes" }], decision: "changes", mergeable: "blocked", ...o });
 const returned = pr({ number: 5101, workspace: "ws-a", repair: { tasks: 2 } });
 const failing = pr({ number: 5102, workspace: "ws-a", repair: { tasks: 1 }, decision: "required", reviewers: [{ login: "rin-q", state: "waiting" }], checks: { state: "failed", passed: 2, failed: 1, running: 0, failedNames: ["unit"] } });
 const sent = pr({ number: 5103, workspace: "ws-b" });
