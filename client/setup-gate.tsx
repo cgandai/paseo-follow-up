@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useRpc } from "@getpaseo/plugin/client";
+import { useRoutedRpc as useRpc } from "./fleet";
 import { setOnboardingRpc } from "../shared/contracts";
 import type { OnboardingView } from "../shared/onboarding";
 import { View } from "react-native";
