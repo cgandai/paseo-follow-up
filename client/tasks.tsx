@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { View } from "react-native";
 import { Pressable, Text } from "./text";
 import { Icon, Modal, useToast } from "@getpaseo/plugin/client/ui";
@@ -21,6 +21,7 @@ import { Field } from "./field";
 import { DialogFrame } from "./dialog-frame";
 import { numberOfKey, prRef } from "../shared/forge";
 import { DictatedField } from "./dictation";
+import { hotFilesLine, lanesOf } from "../shared/coordination";
 
 // The agent's tasks, as the developer sees them (invariant tasks-are-the-agent-s, shared/task-view.ts): one collapsed
 // line by default, a row per open task saying what moves it, stale and due first, finished tasks in Activity.
@@ -283,6 +284,8 @@ export function TasksCard({ workspace: w, theme, compact, open, toggle, onOpenQu
   const sum = taskSummary(w, now, rows);
   // Opened, the card pages its rows (client/paged-list.tsx): due and stale sort first, so page 1 holds what moves.
   const page = usePagedList({ items: rows, theme, compact, noun: "tasks" });
+  // Files several open PRs or tasks touch (coordination-lanes-follow-files): a fact, shown with Coordination tips off too.
+  const hot = useMemo(() => rows.length ? hotFilesLine(lanesOf(w).hot) : null, [w, rows.length]);
   if (!rows.length && !sum.finished) return null;
   // Collapsed by default, in every state: the tasks are the agent's, and the line says whether it keeps up. The line
   // shows open or folded.
@@ -291,6 +294,9 @@ export function TasksCard({ workspace: w, theme, compact, open, toggle, onOpenQu
   const label = `${parts.neutral}${parts.stale ? ` · ${parts.stale}` : ""}`;
   const line = <Text numberOfLines={1} style={{ flexShrink: 1, color: c.foregroundMuted, fontSize: 12, lineHeight: 17, fontVariant: ["tabular-nums"] }}>{parts.neutral}{parts.stale ? <Text style={{ color: c.foreground, fontWeight: "600" }}>{` · ${parts.stale}`}</Text> : null}</Text>;
   return <Card theme={theme} compact={compact} icon="ListTodo" title="Agent's tasks" fold={{ id: "tasks", defaultOpen: false, summary: line, openSummary: line, label }}>
+    {hot && <View style={{ paddingHorizontal: compact ? 14 : 12, paddingVertical: 9, borderTopWidth: 1, borderTopColor: c.border }}>
+      <Text numberOfLines={2} style={[t.meta, { fontVariant: ["tabular-nums"] }]}>{hot}</Text>
+    </View>}
     {page.shown.map(r => {
       const q = linkedQuestion(r.o, w);
       return <TaskRow key={r.o.id} row={r} w={w} theme={theme} compact={compact} open={open(`task:${r.o.id}`)} openAgent={openAgent} onSchedule={() => setSchedule(r.o.id)} onNotNeeded={() => setWaive(r.o.id)}

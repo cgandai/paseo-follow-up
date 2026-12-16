@@ -1,6 +1,6 @@
 # Coordination: helping the main agent split work well (design, not built)
 
-Status: research and design, 2026-12-15. Step 1 shipped in #853; step 3's PR routing is built (docs/workspaces.md, PR routing); the rest is not built yet. Code names in this doc that don't exist yet are
+Status: research and design, 2026-12-15. Step 1 shipped in #853; step 2's lanes and hot files are built (docs/workspaces.md, Lanes and hot files); step 3's PR routing is built (docs/workspaces.md, PR routing); the rest is not built yet. Code names in this doc that don't exist yet are
 written without backticks.
 
 The idea: when a main agent records its tasks in Follow-up, Follow-up tells it how to run them, sized to the work. A
@@ -267,7 +267,10 @@ change.
    `dueByAgent` covering owners in other workspaces, the band note counted by open tasks (lanes come in step 2), and
    the switch. This attacks the stalls, which cost us the most, with the least new surface.
 2. **Lanes and hot files.** The touches field, the PR file overlap, hot files in `workspace_status` and the tasks fold,
-   and band notes counted in lanes.
+   and band notes counted in lanes. Built as `coordination-lanes-follow-files` ([workspaces.md](workspaces.md#tasks-obligations)).
+   Two changes from this design: Follow-up didn't read the files open PRs change (the Pull requests page reads them
+   only when a PR's pane opens), so GitHub's full read of a workspace's PR now asks for its first 100 paths; and the
+   hot-file threshold is data in `COORDINATION` beside the bands, not in agents.json, since the panel draws it too.
 3. **Load count and routing.** The turn count by source and the load line, then PR-event routing to owners: a
    coordinator-owned PR's check results and repair requests go to the coordinator that started it, with a one-line
    roll-up for the main agent (question 1, decided A). Load count: shipped as `the-main-agents-load-is-counted`
