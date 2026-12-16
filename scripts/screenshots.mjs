@@ -8402,7 +8402,8 @@ async function reviewersClickShots({ shoot }) {
       await page.waitForTimeout(1500);
       const after = await order(page);
       if (JSON.stringify(after) !== JSON.stringify(before)) throw new Error(`reviewers-click: rows moved: ${before} -> ${after}`);
-    });
+    // A request is one-shot: a wide copy run after the click would find the card already asked.
+    }, { noWide: true });
   }
 }
 
