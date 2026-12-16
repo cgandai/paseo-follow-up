@@ -47,14 +47,18 @@ test("a-feed-resumes-from-its-revision: a subscribe that names the revision it h
 
 test("a-feed-resumes-from-its-revision: a revision from before a worker restart is answered whole", async () => {
   const state = stateOf(ws("w1", "Lantern repair"));
-  const before = new WorkspacesFeed(new ListCache(), async () => state, () => null);
-  const got: WorkspacesEvent[] = [];
-  before.serve(undefined, async e => { got.push(e); }); await tick();
-  await new Promise(r => setTimeout(r, 2));
-  const restarted = new WorkspacesFeed(new ListCache(), async () => state, () => null);
-  const after: WorkspacesEvent[] = [];
-  restarted.serve(got[0]!.revision, async e => { after.push(e); }); await tick();
-  assert.equal(after[0]!.full, true, "the new worker can't diff from the old one's revision");
+  // Revisions start at the worker's boot time: the restarted worker boots a minute later.
+  mock.timers.enable({ apis: ["Date"], now: NOW });
+  try {
+    const before = new WorkspacesFeed(new ListCache(), async () => state, () => null);
+    const got: WorkspacesEvent[] = [];
+    before.serve(undefined, async e => { got.push(e); }); await tick();
+    mock.timers.tick(60_000);
+    const restarted = new WorkspacesFeed(new ListCache(), async () => state, () => null);
+    const after: WorkspacesEvent[] = [];
+    restarted.serve(got[0]!.revision, async e => { after.push(e); }); await tick();
+    assert.equal(after[0]!.full, true, "the new worker can't diff from the old one's revision");
+  } finally { mock.timers.reset(); }
 });
 
 test("a-feed-resumes-from-its-revision: a resubscribe and Paseo's reconnect replay both send the revision the store holds", { timeout: 60_000 }, async () => {
