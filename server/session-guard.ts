@@ -14,7 +14,7 @@ const pauseSchema = z.object({
 const stateSchema = z.object({ version: z.literal(1), pauses: z.array(pauseSchema) });
 export type GuardPause = z.infer<typeof pauseSchema>;
 /**
- * The agents whose own pauses count. A pause holds only the agent it names (`a-guard-pause-holds-its-own-agent`): no
+ * The agents whose own pauses count. A pause holds only the agent it names (`a-guard-pause-holds-its-own-agent`, invariant 923): no
  * workspace-wide match, so one paused child never holds delivery to a main agent that isn't paused.
  */
 export type GuardScope = { agentIds: string[]; workingOnly?: boolean };
