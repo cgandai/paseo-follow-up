@@ -113,7 +113,7 @@ test("an unreadable reviewers.json is reported, never silently replaced", async 
 test("migration: an install that requested reviewers keeps them (latest submitted request per repo, logins only); it runs once and never overwrites", async t => {
   const state: State = { version: 1, workspaces: [
     workspace({ id: "w1", prActions: [
-      asked(["acme/acme-poc#1362"], ["reviewer-a", "reviewer-b"], "2026-10-01T00:00:00.000Z"),
+      asked(["acme/acme-poc#117"], ["reviewer-a", "reviewer-b"], "2026-10-01T00:00:00.000Z"),
       asked(["acme/acme-poc#1400"], ["someone-else"], "2026-09-01T00:00:00.000Z"),
       asked(["acme/acme-poc#1401"], ["failed-person"], "2026-11-01T00:00:00.000Z", "failed"),
     ] }),

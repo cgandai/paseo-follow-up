@@ -20,6 +20,7 @@ const AGENT_BOUND: Record<string, string> = {
   "home-chrome.tsx|{fullPlaceholder(placeholder)}": "QueryField: Home's search asks the Assistant (SearchField wraps it); the sidebar filter reuses it",
 };
 const NOT_AGENT_BOUND: Record<string, string> = {
+  "shipping.tsx|{tr(\"prs.queue.settings.label\")}": "a repository's merge queue label in Settings: saved to pr-workflow.json, never sent to an agent",
   "pr-review.tsx|\"The quoted text\"": "a review comment's quote: sent to GitHub in the developer's review, never to an agent",
   "pr-review.tsx|\"Your comment\"": "a review comment on the PR's description: sent to GitHub as the developer's review, never to an agent",
   "pr-review.tsx|\"Edit your comment\"": "editing a pending review comment: sent to GitHub, never to an agent",
@@ -48,7 +49,7 @@ const NOT_AGENT_BOUND: Record<string, string> = {
   "prs.tsx|\"Section name\"": "a custom section's name on the Pull requests page (a setting)",
   "prs.tsx|{SECTION_WORDS.filterLabel}": "a custom section's GitHub search filter (a setting, sent to GitHub's search)",
   "pr-detail.tsx|{`Reply on ${threadWhere(t)}`}": "a reply on a review thread: it goes to GitHub as the developer, never to an agent",
-  "your-questions.tsx|\"Search questions and answers\"": "a search over Your questions' history",
+  'your-questions.tsx|{tr("needsYou.yourQuestions.searchQuestionsAndAnswers")}': "a search over Your questions' history",
   'report-issue.tsx|{tr("app.reportIssue.describeIt")}': "Report an issue files a redacted report (GitHub or an agent): pasted images would skip its Redactor and screenshot consent (invariant 11)",
   "reviewers.tsx|{repo ? `Add a reviewer for ${repo}": "reviewer names",
   "settings.tsx|{tr(\"settings.workspaces.searchWorkspaces\")}": "a settings filter",

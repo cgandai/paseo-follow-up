@@ -26,8 +26,9 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    # About twice a normal run (~21 min, 2026-12-06): a hung test fails in minutes, not after GitHub's 6 h.
-    timeout-minutes: 45
+    # About twice a normal run (~21 min, 2026-12-06): a hung test fails in minutes, not after GitHub's 6 h. Plus ~30 min
+    # for the same-runner pairs, which only a run over the idle or peak budget pays for (over-budget-is-paired).
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -40,20 +41,26 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      # npm ci's prepare rebuilds server/*-source.ts from its source (scripts/build.mjs). A hand edit to a generated
-      # file is silently replaced there and only its behaviour tests fail; this names the cause instead (2026-12-02).
-      - name: Generated files match their sources
-        run: |
-          if ! git diff --exit-code -- 'server/*-source.ts'; then
-            echo "::error::A server/*-source.ts file was edited by hand. scripts/build.mjs makes it from its source (server/agent-hook.mjs, server/mcp.mjs, ...): edit the source, then run node scripts/build.mjs."
-            exit 1
-          fi
+      # npm ci's prepare builds server/*-source.ts from their sources (scripts/build.mjs); they're never committed.
       # npm run verify includes the scale check, which drives a real (isolated) Paseo daemon.
       # The same CLIs and checks as the publish workflow: a PR passes exactly the gate a release must pass
       # (tests/publish-gate.test.ts). 2026-11-11: test:install ran only at publish, and v2.0.0-rc.3 failed there.
       - name: Install CLIs for isolated integration checks
         run: npm install --global @getpaseo/cli@0.15.2 @anthropic-ai/claude-code@2.1.300 @openai/codex@0.162.1
+      # over-budget-is-paired: an idle or peak reading over its budget is written to this file instead of failing verify,
+      # and the next step judges it once on this runner against the PR's base (scripts/scale-paired.mjs). Any other verdict
+      # fails here as before. The publish workflow sets no file, so a release's gate stays the plain budget.
       - run: npm run verify
+        env:
+          SCALE_PAIRED_FALLBACK: ${{ runner.temp }}/scale-over-budget.json
+      - name: Over budget, judged once against the PR's base on this runner
+        env:
+          READING: ${{ runner.temp }}/scale-over-budget.json
+          # A push's base is the branch's tip before it (scale-budget.mjs pairedBase); empty on pull_request.
+          PAIRED_BEFORE: ${{ github.event.before }}
+        run: |
+          if [ ! -f "$READING" ]; then echo "idle and peak within budget: nothing to pair"; exit 0; fi
+          node scripts/scale-paired.mjs "$READING"
       - run: npm run test:install
       # a-test-run-leaves-the-tree-clean (invariant 498): a test that writes into the checkout (a data dir of "", a
       # tracked fixture rewritten) fails here instead of reaching a commit. Ignored outputs (.gitignore) don't count.

@@ -105,6 +105,14 @@ Answers that the client polls are kept small:
   then the contract's schema) only to the copy it got from the worker at a revision in that range, and otherwise reads
   the list whole once. A patched entry's read stamps go only when they moved. An older client (no `patch`) gets whole
   entries as before.
+- **The trust path** (invariant 908, `list-trust-needs-shape-and-fingerprint`). Every list answer carries
+  `fingerprint`, a hash of the list schemas' definitions computed at build time (`scripts/list-fingerprint.ts` writes
+  `shared/list-fingerprint.ts`; `node scripts/build.mjs` regenerates it, and `tests/list-trust.test.ts` fails while it is
+  stale). The client reads follow.list, the feed and the kept list through `client/list-read.ts`: a payload that passes
+  the shape check and carries this build's fingerprint is used as is, with no zod parse; anything else (another host's
+  Follow-up, an older kept record, a bad shape) is parsed in full. Tests and dev builds also run the full parse beside
+  every trusted payload and throw on a difference; only the packed client (`scripts/build-client.mjs`) turns that off.
+  Change a list schema, run the build, and commit the new fingerprint with it.
 - `follow.list` and `follow.workspaces-feed` carry each workspace's **list form** (`shared/list.ts`, invariant
   `a-list-carries-only-what-lists-draw`): what Home, the pill, the sidebar, header dots and search draw. It is the
   stored schema minus named detail fields: deployment evidence and commits; a snapshot's base, trunk and head branch;
@@ -275,7 +283,7 @@ and at most `TURN_READ_CAP` entries, and the engine's and the inbox's handlers s
   `hook-state/overseer-seen-<agent>.json`) and under 5 s old; otherwise it polls every 100 ms for up to 1.5 s and
   then uses what is there. A 10-min backstop (`DIGEST_BACKSTOP_MS`) bounds how old that fallback can be; a backstop
   build is fresh for a turn only inside the 5 s window. The tight-memory skip still applies. 2026-11-14 (main
-  8c54f00, live mix): the 15 s inbox tick rebuilt it from the whole Home model, 2.7 MB at 139 workspaces: ~55 of the
+  db5f455, live mix): the 15 s inbox tick rebuilt it from the whole Home model, 2.7 MB at 139 workspaces: ~55 of the
   worker's ~480 MB per 5 min, the "Home/overseer views" category.
 - **A mutation costs what it changes** (`a-mutation-costs-what-it-changes`). Copying only what changes isn't enough
   when the bookkeeping walks the whole store: `finish()` reads only the ids the draft wrote, copied or deleted (the

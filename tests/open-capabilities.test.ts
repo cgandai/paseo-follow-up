@@ -98,19 +98,21 @@ test("Settings → Agents and agent_settings say which provider's policy blocks 
   seen.record("opencode", {}, ["needs_you"]); // an older host: nothing recorded
   assert.deepEqual(seen.row("codex", null), { acp: false, blockedTools: ["needs_you", "follow_show_card"] });
   assert.deepEqual(seen.row("copilot", null), { acp: false }, "its session took the system prompt");
-  assert.deepEqual(seen.row("pi", null), { acp: false, blockedTools: "all" });
+  // No config and the default caps (mcpServers true): only the candidates Follow-up couldn't rule out (tools-blocked-says-why).
+  const unsure = { reasons: ["host", "provider", "daemon"], sure: false };
+  assert.deepEqual(seen.row("pi", null), { acp: false, blockedTools: "all", toolsWhy: unsure });
   assert.equal(seen.get("opencode"), null);
   // A session Follow-up gave no tools keeps the provider's earlier answer.
   seen.record("codex", { capabilities: caps() }, []);
   assert.deepEqual(seen.row("codex", null).blockedTools, ["needs_you", "follow_show_card"]);
   // Kept across a worker restart.
   await seen.flush();
-  assert.deepEqual(trackPersistence(dir, new SessionCapabilities(file, () => 2000)).row("pi", null), { acp: false, blockedTools: "all" });
+  assert.deepEqual(trackPersistence(dir, new SessionCapabilities(file, () => 2000)).row("pi", null), { acp: false, blockedTools: "all", toolsWhy: unsure });
 
   const providers = ["codex", "pi", "copilot"].map(id => ({ id, label: id === "pi" ? "Pi" : id === "codex" ? "Codex" : "Copilot", available: true, reason: null, ...seen.row(id, null) }));
   const notes = providerNotes(providers, "claude");
   assert.ok(notes.includes(blockedToolsNote("Codex", ["needs_you", "follow_show_card"])!));
-  assert.ok(notes.some(l => /^Paseo's tool settings for Pi turn plugin tools off/.test(l)));
+  assert.ok(notes.some(l => /^Agents on Pi get none of Follow-up's tools/.test(l)));
   assert.ok(!notes.some(l => /Copilot reads Follow-up's instructions from a tool/.test(l)), "Copilot's session took the system prompt");
 });
 
