@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { bundleStores, fakeHost, settle } from "./client-stores";
 
 /**
- * paseo-lists-come-from-the-host (invariant PR_NUMBER). On app open the client lists no Paseo directory whole: the
+ * paseo-lists-come-from-the-host (invariant 881). On app open the client lists no Paseo directory whole: the
  * workspace and agent subscriptions open with one-row pages, which workspaces exist comes from Paseo's replica-backed
  * client state, and a row the state names without its details gets them later, off the open.
  */

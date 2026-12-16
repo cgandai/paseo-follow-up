@@ -728,7 +728,7 @@ older than its list copy, and `useWorkspace` reads again when the list copy chan
 `client/live-copies.ts`) and says so in a toast.
 ## Paseo's lists at open
 
-The client never lists a Paseo directory whole when the app opens (invariant PR_NUMBER,
+The client never lists a Paseo directory whole when the app opens (invariant 881,
 `paseo-lists-come-from-the-host`). Home's agent subscription opens with a one-agent page (`AGENT_FIRST_PAGE`,
 invariant 253) and Paseo's workspace list (`createPaseoWorkspaces`, `client/home-data.ts`) with a one-row page
 (`PASEO_FIRST_PAGE`): a subscription's updates cover every entry its filter matches, on that page or not, and Paseo's SDK

@@ -54,7 +54,7 @@ const fromHost = (w: HostWorkspace): Descriptor => ({ id: w.id, projectId: w.pro
  * Paseo's own workspace list, for the rows Follow-up doesn't track (they land in Quiet). One subscription per
  * client, shared with the header buttons. `onAdd` and `onRemove` let the entry point register header buttons.
  *
- * paseo-lists-come-from-the-host (invariant PR_NUMBER): the client never lists every workspace at open. A one-row page
+ * paseo-lists-come-from-the-host (invariant 881): the client never lists every workspace at open. A one-row page
  * opens the subscription (its updates cover every workspace), the last client's rows draw first (invariant 213), and
  * which workspaces exist comes from Paseo's replica-backed client state once a Follow-up surface mounts (`adopt`). A
  * row the state names without its details (PR, git facts) gets them later, off the open: one read per row, or one
