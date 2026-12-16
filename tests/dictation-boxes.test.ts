@@ -352,3 +352,55 @@ test("a phone's Home ask keeps room for its words: the mic and Add image come wi
   assert.ok(desk.labelled(/^Dictate$/), "a desktop's ask has room: the mic is always there");
   await desk.unmount();
 });
+
+// a-dictating-box-stays-open (invariant 482): a pick's note is one quiet line until it's in use; its recording counts
+// as in use, so the field keeps its height under the bar instead of shrinking to the placeholder with the mic over the
+// option above and the bar over the next (phone, 2026-12-15). Every box that goes quiet asks DictationField (`open`).
+test("a pick's note stays open while its mic records, after the caret has left it", async () => {
+  const picky: Question = questionSchema.parse({ ...question, id: "Q8", options: [
+    { letter: "A", label: "Retry once a day" }, { letter: "B", label: "Retry with backoff" }, { letter: "C", label: "Ask for another card" }] });
+  const c = await mount(createElement(QuestionBody, { workspace: workspace({ questions: [picky] }), question: picky, theme, now: clock, compact: true }));
+  const pick = c.labelled(/Retry with backoff/);
+  assert.ok(pick, "option B");
+  await act(async () => { await pick.props.onPress(); }); await settle();
+  const note = () => c.field();
+  assert.equal(note().props.numberOfLines, 1, "an unused note is one quiet line");
+  await act(() => { note().props.onFocus?.(); }); await settle();
+  await c.press(/^Dictate$/);
+  await act(() => { note().props.onBlur?.(); }); await settle();
+  assert.equal(note().props.numberOfLines, undefined, "recording: the note keeps its full height");
+  assert.ok(c.labelled(/^Done: stop and put the text in$/), "and its mic (Done) stays in the field");
+  await c.unmount();
+});
+
+// the-bar-lines-up-with-its-field (invariant 482): Dispatch's task is a borderless field in a box of its own, and its
+// bar ran edge to edge into the box's rounded corners while the words sat 14 px in (2026-12-15, Dispatch renders).
+test("the bar keeps a borderless field's side padding, and spans a field that is its own box", async () => {
+  const { DictatedField, sideInset } = await import("../client/dictation");
+  assert.equal(sideInset({ paddingHorizontal: 14, paddingTop: 12 }), 14, "Dispatch's task: borderless, 14 px in");
+  assert.equal(sideInset({ borderWidth: 1, paddingHorizontal: 10 }), 0, "a bordered field is the box: the bar spans it");
+  assert.equal(sideInset([{ padding: 10 }, { paddingLeft: 12 }]), 12);
+  const c = await mount(createElement(DictatedField, { theme, compact: true, value: "", onChangeText: () => undefined, accessibilityLabel: "Task", multiline: true, style: { paddingHorizontal: 14, paddingTop: 12 } }));
+  await c.press(/^Dictate$/);
+  const barBox = c.root().findAll(n => typeof n.props.onLayout === "function" && n.props.style?.flexShrink === 0)[0];
+  assert.ok(barBox, "the bar is up");
+  assert.equal(barBox.props.style.marginHorizontal, 14, "it lines up with the words");
+  await c.unmount();
+});
+
+// dictating-puts-the-keyboard-away (invariant 482): on a phone the mic puts the keyboard away; it took the room the
+// field and its bar need (Report an issue with the keyboard up, 2026-12-15).
+test("a phone's mic puts the keyboard away when dictation starts; a desktop's leaves focus alone", async () => {
+  const rn = await import("react-native" as string) as { Keyboard: { dismiss: () => void } };
+  const { DictatedField } = await import("../client/dictation");
+  let dismissed = 0; const orig = rn.Keyboard.dismiss; rn.Keyboard.dismiss = () => { dismissed++; };
+  try {
+    for (const compact of [false, true]) {
+      const c = await mount(createElement(DictatedField, { theme, compact, value: "", onChangeText: () => undefined, accessibilityLabel: "Describe it", multiline: true }));
+      await c.press(/^Dictate$/);
+      assert.equal(dismissed, compact ? 1 : 0, compact ? "phone: the keyboard goes" : "desktop: nothing");
+      await c.press(/^Done: stop and put the text in$/);
+      await c.unmount();
+    }
+  } finally { rn.Keyboard.dismiss = orig; }
+});
