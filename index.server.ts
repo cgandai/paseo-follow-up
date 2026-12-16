@@ -27,6 +27,9 @@ import { TICK_MS } from "./shared/poll";
 import { PluginMove } from "./server/plugin-move";
 import { recordDrop } from "./server/client-drops";
 import { TelegramChannel } from "./server/telegram";
+import { TelegramInbound } from "./server/telegram-inbound";
+import { searchRows } from "./shared/search";
+import { DecoderPool, engineTranscriber, transcribeVoice } from "./server/telegram-voice";
 import { moveData, dataDirs, writeLegacyHeartbeat, type DataMove } from "./server/data-move";
 import { isRecovery, withRuntimePrelude, invokeSelf, PLUGIN_ID } from "./shared/legacy";
 import { displayPreferences, followUpRowMigration, rankerEnabled, trustBypassEnabled } from "./shared/display";
@@ -1575,7 +1578,37 @@ export default function contribute(server: PluginServerContext) {
     log: line => console.warn(`[follow-up] ${line}`),
   });
   // The Telegram channel (docs/channels.md): one poller, running only while a bot is connected.
-  const telegram = new TelegramChannel({ directory: join(directory, "telegram"), secretsDirectory: join(paseoHome, "secrets"), log: line => console.warn(`[follow-up] ${line}`) });
+  // A paired developer's messages: collected, voice transcribed on the dictation engine, delivered once (docs/channels.md#inbound).
+  const telegramLog = (line: string) => console.warn(`[follow-up] ${line}`);
+  const voicePool = new DecoderPool();
+  const telegramInbound: TelegramInbound = new TelegramInbound({
+    directory: join(directory, "telegram"), log: telegramLog,
+    withApi: fn => telegram.withApi(api => fn(api)),
+    transcribe: async fileId => {
+      const done = await telegram.withApi(async api => transcribeVoice(api.download((await api.getFile(fileId)).file_path ?? ""), { pool: voicePool, engine: engineTranscriber(engineLink) }));
+      if (!done) throw new Error("Telegram isn't connected.");
+      return done;
+    },
+    // To the Assistant through the message queue (saved before it's sent, taken once per key), starting it when it
+    // isn't running; to an agent the same way as any message from the developer.
+    deliver: async (target, text, key) => {
+      if (target.kind === "agent") { enqueueMessage(target.agentId, text, key, "developer"); return; }
+      if (!overseer) throw new Error("The Assistant isn't ready yet.");
+      const s = await overseer.state();
+      if (s.agentId) { enqueueMessage(s.agentId, text, key, "developer"); return; }
+      if (!api) throw new Error("Follow-up isn't connected to Paseo yet.");
+      await overseer.ask(api as unknown as OverseerPaseo, text);
+    },
+    targets: async query => {
+      const names = new Map((await paseoWorkspaces()).map(w => [w.id, w.name]));
+      const live = (await store.snapshot()).workspaces.filter(w => w.enable_tracking && !w.archived && w.mainAgentId)
+        .map(w => ({ agentId: w.mainAgentId!, label: names.get(w.id) || w.title || "Workspace" }));
+      return query ? searchRows(live, c => [{ field: "name", text: c.label }], query) : live;
+    },
+  });
+  const telegram = new TelegramChannel({ directory: join(directory, "telegram"), secretsDirectory: join(paseoHome, "secrets"), log: telegramLog,
+    onMessage: m => telegramInbound.message(m), onPress: p => telegramInbound.press(p) });
+  void telegramInbound.start();
   telegram.start();
   handle(rpc.telegramStatusRpc, async () => telegram.status());
   handle(rpc.telegramActRpc, async ({ action, secret_file, who }) => {
@@ -3761,7 +3794,7 @@ export default function contribute(server: PluginServerContext) {
     restoreConsole();
     gateway.directory.onAgentsChanged = () => {};
     gateway.directory.onWorkspacesRead = () => {}; workspaceStates.stop();
-    stopped = true; wait.close(); updater.stop(); pluginMove.stop(); governor.stop(); if (timer) clearTimeout(timer); if (aboutTimer) clearTimeout(aboutTimer); if (linkedTimer) clearTimeout(linkedTimer); if (titleTimer) clearTimeout(titleTimer); if (reportTimer) clearTimeout(reportTimer); aiJobs.stop(); void telegram.stop(); sourceSetup?.close(); dispatcher.stop(); ranker = null; if (inboxTimer) clearTimeout(inboxTimer); inbox.stop(); queue.stop(); rpcTiming.stop(); if (hookTimer) clearInterval(hookTimer); clearInterval(ghCommandsTimer); if (dueTimer) clearInterval(dueTimer); if (prsWarmTimer) clearTimeout(prsWarmTimer); memoryWatch?.stop(); displayOff?.(); usageWatch?.close(); removers.forEach(remove => remove());
+    stopped = true; wait.close(); updater.stop(); pluginMove.stop(); governor.stop(); if (timer) clearTimeout(timer); if (aboutTimer) clearTimeout(aboutTimer); if (linkedTimer) clearTimeout(linkedTimer); if (titleTimer) clearTimeout(titleTimer); if (reportTimer) clearTimeout(reportTimer); aiJobs.stop(); telegramInbound.stop(); void telegram.stop(); voicePool.close(); sourceSetup?.close(); dispatcher.stop(); ranker = null; if (inboxTimer) clearTimeout(inboxTimer); inbox.stop(); queue.stop(); rpcTiming.stop(); if (hookTimer) clearInterval(hookTimer); clearInterval(ghCommandsTimer); if (dueTimer) clearInterval(dueTimer); if (prsWarmTimer) clearTimeout(prsWarmTimer); memoryWatch?.stop(); displayOff?.(); usageWatch?.close(); removers.forEach(remove => remove());
     // One deadline for every wait (worker-stop-never-waits-on-a-stuck-pass, server/teardown.ts): start-up and the work
     // in flight may be stuck on a daemon or CLI that never answers. Work that ends inside the deadline is saved; what
     // outlives it can't write, because the store closes before the lock is released.

@@ -46,6 +46,27 @@ export const telegramStatusSchema = lazySchema(() => z.object({
   transport: z.object({ state: z.enum(["off", "polling", "backoff", "conflict", "unauthorized"]), failures: z.number(), lastError: z.string().nullable(), lastOkAt: z.number().nullable(), retryInMs: z.number().nullable() }),
 }));
 
+/** Where a channel's messages go: the Assistant, or one agent (a workspace's main agent, picked with `/to`). */
+export type ChannelTarget = { kind: "assistant" } | { kind: "agent"; agentId: string; label: string };
+
+/** One collected message: typed, or a voice note's transcript. */
+export type ChannelItem = { kind: "text" | "voice"; text: string; at: number; seconds?: number };
+
+const CHANNEL_NAMES: Record<ChannelId, string> = { telegram: "Telegram" };
+const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, "0")}`;
+
+/**
+ * A batch of a developer's channel messages as one input for the Assistant or an agent: a header line that says where
+ * it came from (so the receiver knows to answer there), then each message in order, voice notes marked with their
+ * length. Their words are passed as they are.
+ */
+export function channelInput({ channel, name, items }: { channel: ChannelId; name: string; items: ChannelItem[] }): string {
+  const voices = items.filter(i => i.kind === "voice").length;
+  const count = items.length === 1 ? (voices ? "a voice note" : "a message") : `${items.length} messages${voices ? `, ${voices === 1 ? "1 voice note" : `${voices} voice notes`}` : ""}`;
+  const head = `${CHANNEL_NAMES[channel]}, from ${name || "the developer"} (${count}):`;
+  return [head, ...items.map(i => i.kind === "voice" ? `[voice ${clock(i.seconds ?? 0)}] ${i.text}` : i.text)].join("\n\n");
+}
+
 /** Exponential backoff with full jitter: `min * 2^(failures-1)`, capped at `max`, then a random part of it (at least `min`). */
 export function backoffMs(failures: number, { min = 1_000, max = 60_000, random = Math.random } = {}): number {
   const ceiling = Math.min(max, min * 2 ** Math.max(0, failures - 1));

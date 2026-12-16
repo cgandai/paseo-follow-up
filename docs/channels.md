@@ -89,6 +89,32 @@ and a part the cloud returns empty falls back to the local model there (`server/
 `paseo plugin install <folder>` runs no npm install, so the checks that install the unpacked tarball link the runtime
 dependencies in first (`scripts/plugin-deps.mjs`). `scripts/check-voice-install.mjs` (in `npm run test:install`)
 installs the packed tarball with Paseo's exact npm flags and decodes a fake voice note with the installed copy.
+### Inbound
+
+A paired developer's messages go through `server/telegram-inbound.ts` (`TelegramInbound`): the channel hands it each
+message and button press from the poller's journal.
+
+- **A stream of thoughts is one input.** Messages, text and voice mixed, collect per chat until it's been quiet for
+  `QUIET_MS` (30 s) and no voice note is still being transcribed. Then they go as ONE message
+  (`channelInput` in `shared/channel.ts`: a "Telegram, from <name> (N messages, M voice notes):" line, then each
+  message in order, a voice note as `[voice m:ss] <transcript>`), so the receiver answers once. `/send` sends now.
+- **Acks.** Each message gets a reaction as soon as it's saved: 👀, or ✍ for a voice note while it's transcribed.
+  It gets 👍 once its batch is delivered. A voice note's transcript comes back as a reply under it, in an expandable
+  quote. An unreadable note gets "Couldn't read that voice note" and stays out of the batch.
+- **Routing.** To the Assistant by default. `/to` shows buttons (the Assistant and the tracked workspaces' main
+  agents), and `/to <words>` matches a workspace by name (`shared/search.ts`). Both set where messages go from then
+  on, and `/to assistant` goes back. A reply to a bot message that's about a workspace (each is remembered with its
+  target) goes to that workspace's agent. Only a paired person's button press counts.
+- **Delivery.** Through the message queue: saved before it's sent, and taken once per id, which is the batch's key
+  (`telegram:<chat>:<first update>-<last update>`). The Assistant gets it as a message from the developer, and so
+  does an agent; when the Assistant isn't running, `overseer.ask` starts it. A failed delivery goes again with the
+  same key, from 5 s doubling to a minute, without another quiet wait.
+- **Nothing lost or twice.** Everything is saved to `telegram/inbound.json` before the update leaves the poller's
+  journal. An update id seen before is skipped, a delivered key is never sent again, and a restart resumes
+  transcriptions and timers.
+- **Outgoing words pass one hook.** Every text the inbound path sends to Telegram (acks are reactions, so they
+  carry none) goes through `filter`, a neutral hook that can change or drop it. What it allows is the data-scope
+  decision (docs/data-access.md), so nothing is set here.
 
 ### Tests
 
