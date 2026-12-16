@@ -148,7 +148,7 @@ export function flagHeadline(row: Pick<InboxRow, "needs" | "snooze" | "brief">, 
   const person = items.find(i => i.kind === "person" || i === send);
   if ((key === "flagged" || key === "review") && person?.kind === "person") return { ...workspaceHeadline([person])!, source: "flag" };
   if ((key === "flagged" || key === "review") && send) return { key: "repairs", label: sendButton(send.what), line: send.title, source: "flag" };
-  // "Add reviewers #1499": the PR number is the detail, so the pill names which PR. The line is only what's new:
+  // "Add reviewers #111": the PR number is the detail, so the pill names which PR. The line is only what's new:
   // whom Follow-up suggests, else the PR's title (a-headline-says-only-what-is-new).
   if (key === "reviewers") {
     const label = `${HEADLINE_WORD.reviewers} ${top.detail}`.trim();
