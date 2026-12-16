@@ -217,7 +217,7 @@ export const newViewOn = (values: { enable_workspace_view_beta?: unknown } | nul
   values?.enable_workspace_view_beta === true;
 
 /** Every Display key, set or not: what set_display accepts. The schema's keys, written out so importing builds no
- * schema (invariant 891; a test checks they match). */
+ * schema (invariant 894; a test checks they match). */
 export const DISPLAY_KEYS: readonly string[] = [
   "enable_header_button", "enable_follow_up_sidebar_row", "showSidebar", "enable_composer_pill", "enable_inbox",
   "enable_inbox_pr_closed", "enable_brief_nudge", "enable_overseer", "enable_ranker", "enable_trust_bypass",

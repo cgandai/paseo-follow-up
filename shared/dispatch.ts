@@ -85,7 +85,7 @@ export const dispatchActionSchema = lazySchema(() => z.strictObject({
 export type DispatchAction = z.infer<typeof dispatchActionSchema>;
 
 /** What `dispatchActionSchema.parse` returns for a built-in, keys in the schema's order, written out so importing builds
- * no schema (invariant 891; a test parses each one and checks it is unchanged). */
+ * no schema (invariant 894; a test parses each one and checks it is unchanged). */
 const builtin = (a: Omit<DispatchAction, "builtin" | "by" | "agent" | "hidden" | "appliesTo" | "branch"> & Partial<Pick<DispatchAction, "hidden" | "appliesTo" | "branch">>): DispatchAction => ({
   id: a.id, name: a.name, icon: a.icon, description: a.description, instructions: a.instructions, agent: null, workspace: a.workspace,
   branch: a.branch ?? "source-or-title", follow: a.follow, appliesTo: a.appliesTo ?? ["issue"], hidden: a.hidden ?? false, builtin: a.id as DispatchAction["builtin"],

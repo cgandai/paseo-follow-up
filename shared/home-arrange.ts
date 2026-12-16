@@ -88,7 +88,7 @@ export const homeViewSchema = lazySchema(() => z.object({
   show_background: z.boolean().default(false),
 }));
 export type HomeView = z.infer<typeof homeViewSchema>;
-/** `homeViewSchema.parse({})`, written out so importing builds no schema (invariant 891; a test checks they match). */
+/** `homeViewSchema.parse({})`, written out so importing builds no schema (invariant 894; a test checks they match). */
 export const DEFAULT_HOME_VIEW: HomeView = { grouping: "status", title: "title", show: { branch: false, project: false, pr: true, labels: true, time: true }, hosts: [], projects: [], labels: [], show_background: false };
 export const parseHomeView = (v: unknown): HomeView => { const r = homeViewSchema.safeParse(v ?? {}); return r.success ? r.data : DEFAULT_HOME_VIEW; };
 /**

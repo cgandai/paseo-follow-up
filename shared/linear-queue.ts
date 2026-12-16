@@ -39,7 +39,7 @@ export const briefSettingsSchema = lazySchema(() => z.object({
   calendarDays: z.union([z.literal(1), z.literal(2)]).default(1),
 }));
 export type BriefSettings = z.infer<typeof briefSettingsSchema>;
-/** `briefSettingsSchema.parse({})`, written out so importing builds no schema (invariant 891; a test checks they match). */
+/** `briefSettingsSchema.parse({})`, written out so importing builds no schema (invariant 894; a test checks they match). */
 export const BRIEF_SETTINGS_DEFAULT: BriefSettings = { states: ["triage", "backlog", "unstarted", "started"], sweepAt: "07:00", timeZone: null, workdays: null, since: "read", chatHours: 48, calendarDays: 1 };
 
 /** Where "today", "07:00" and "a workday" are. Built once per question by the worker (`clockFor`). */

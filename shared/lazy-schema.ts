@@ -1,7 +1,7 @@
 import type { z } from "zod";
 
 /**
- * A schema built on first use, never when its module loads (`schemas-build-on-first-use`, invariants 870 and 891).
+ * A schema built on first use, never when its module loads (`schemas-build-on-first-use`, invariants 870 and 894).
  *
  * Two places pay for every top-level schema at load:
  * - The worker imports every RPC contract at start, so a schema that only some setups use (the fleet: two hosts or
@@ -30,12 +30,14 @@ export function lazySchema<T extends z.ZodType>(build: () => T): T {
     deleteProperty: (_, key) => Reflect.deleteProperty(get(), key),
     getPrototypeOf: () => Reflect.getPrototypeOf(get()),
   });
-  standIns.add(standIn);
+  standIns.set(standIn, get);
   return standIn;
 }
-const standIns = new WeakSet<object>();
+const standIns = new WeakMap<object, () => z.ZodType>();
 /** Whether a value is a lazySchema stand-in. Asking builds nothing. */
 export const isLazySchema = (value: unknown): boolean => typeof value === "object" && value !== null && standIns.has(value);
+/** The schema behind a stand-in (built if it wasn't), or the value itself: for code that compares schemas by identity. */
+export const unwrapLazySchema = <T>(value: T): T => (typeof value === "object" && value !== null && standIns.get(value)?.() as T) || value;
 let schemasBuilt = 0;
 /** How many lazy schemas this process has built (tests: importing the worker's or the client's modules builds none). */
 export const builtSchemas = (): number => schemasBuilt;

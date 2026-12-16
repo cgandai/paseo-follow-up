@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
-import { lazySchema, isLazySchema, builtSchemas } from "../shared/lazy-schema.ts";
+import { lazySchema, isLazySchema, unwrapLazySchema, builtSchemas } from "../shared/lazy-schema.ts";
 import { z } from "zod";
 
 // schemas-build-on-first-use (shared/lazy-schema.ts). The phone app evaluates the client bundle from source with
@@ -39,6 +39,8 @@ test("schemas-build-on-first-use: a stand-in behaves as the schema it builds", (
   assert.deepEqual(Object.keys(inner.shape), ["id", "n"], ".shape reads through");
   assert.deepEqual(inner.extend({ m: z.boolean() }).omit({ n: true }).parse({ id: "y", m: true }), { id: "y", m: true }, "derived schemas work");
   assert.ok(inner instanceof z.ZodObject, "instanceof reads through");
+  const real = unwrapLazySchema(inner);
+  assert.ok(real !== inner && !isLazySchema(real) && real.shape === inner.shape, "only identity differs; unwrapLazySchema gives the schema behind it");
   assert.equal(builtSchemas(), before + 2, "each built once");
 });
 
