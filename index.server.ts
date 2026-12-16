@@ -1747,7 +1747,7 @@ export default function contribute(server: PluginServerContext) {
   handle(rpc.prSectionsRpc, async () => (await prInbox()).sections());
   handle(rpc.setPrSectionsRpc, async input => (await prInbox()).setSections(input));
   handle(rpc.prBatchPlanRpc, async ({ action, keys, reviewers }) => { await requireReady(); return (await prInbox()).plan(action, keys, reviewers); });
-  handle(rpc.prBatchRpc, async ({ action, keys, reviewers }) => { await requireReady(); return (await prInbox()).batch(action, keys, reviewers); });
+  handle(rpc.prBatchRpc, async ({ action, keys, reviewers, ack }) => { await requireReady(); return (await prInbox()).batch(action, keys, reviewers, { ack }); });
   handle(rpc.reviewerSettingsRpc, async () => { await requireReady(); return reviewerSettings(); });
   handle(rpc.saveReviewersRpc, async ({ repo, reviewers }) => { await requireReady(); await reviewerStore.save(repo, reviewers); return reviewerSettings(); });
   handle(rpc.reviewerSuggestionsRpc, async ({ repo }) => { const off = githubOffNow(); if (off) return { suggestions: [], error: `${githubOffText(off, "Suggesting reviewers")} Until then, type a login or org/team.` }; await requireReady(); return reviewerSuggestions.suggest(repo); });
@@ -3519,7 +3519,7 @@ export default function contribute(server: PluginServerContext) {
     // in flight may be stuck on a daemon or CLI that never answers. Work that ends inside the deadline is saved; what
     // outlives it can't write, because the store closes before the lock is released.
     engineLink.close();
-    await stopWorker({ files: [contextRequests, checkWatches, reviewerStore, agentSettings, prWorkflow, queue, prStats, alerts, prInboxFile, githubUsage(), jobRuns()], ready, hooks: hooksStarted ? () => agentHooks.stop() : undefined, actions, closeConnections, engine, store, inbox: inbox.store, unlock: async () => store.releaseLock() });
+    await stopWorker({ prs: prInboxKept ?? undefined, files: [contextRequests, checkWatches, reviewerStore, agentSettings, prWorkflow, queue, prStats, alerts, prInboxFile, githubUsage(), jobRuns()], ready, hooks: hooksStarted ? () => agentHooks.stop() : undefined, actions, closeConnections, engine, store, inbox: inbox.store, unlock: async () => store.releaseLock() });
   })();
   return stop;
 }

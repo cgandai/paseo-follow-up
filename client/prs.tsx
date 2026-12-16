@@ -38,7 +38,7 @@ import { Modal } from "@getpaseo/plugin/client/ui";
 import { DialogFrame } from "./dialog-frame";
 import { dismissToast, pushToast, runAction, updateToast } from "./toast-store";
 import { ToastHost } from "./toasts";
-import { UNDO_MS, UNDO_WAIT_MS, undoFlow } from "../shared/pr-undo";
+import { UNDO_MS, UNDO_WAIT_MS, batchResults, queuedOutcomes, undoFlow, type BatchResult } from "../shared/pr-undo";
 import { openNew } from "./new";
 import { reviewerSettingsKey } from "./reviewers";
 import { setReviewerConfig } from "../shared/reviewers";
@@ -95,13 +95,17 @@ const COLUMN_W = 200;
 const POLL_MS = 60_000;
 /** How soon the page reads again while the worker's search runs. */
 const READING_MS = 1_500;
+/** How soon the page reads again: shortly while a search or a queued batch runs (a-page-batch-replies-once-queued). */
+export const prsRefetchMs = (v: PrInboxView | undefined) => v?.reading || Object.values(v?.outcomes ?? {}).some(o => o.state === "running") ? READING_MS : POLL_MS;
 
 const hovered = (s: unknown) => !!(s as { hovered?: boolean }).hovered;
 const focused = (s: unknown) => (s as { focused?: boolean }).focused;
 
 /** The page's outcome words take the actions a row shows; Undo's two (draft, auto_merge_off) read as their opposite's. */
+/** How long a queued batch waits for an outcome that is missing from a same-boot read: past the server's 10-minute keep. */
+const QUEUED_KEEP_MS = 11 * 60_000;
 const OUTCOME_ACTION: Record<string, Action | undefined> = { approve: "approve", merge: "merge", add_reviewers: "add_reviewers", auto_merge: "auto_merge", ready: "ready", send_fix: "send_fix", rerun_checks: "rerun_checks" };
-function toOutcome(key: string, o: PrInboxView["outcomes"][string]): Outcome | null {
+export function toOutcome(key: string, o: PrInboxView["outcomes"][string]): Outcome | null {
   const action = OUTCOME_ACTION[o.action];
   if (!action) return null;
   if (o.state === "running") return { action, phase: "running" };
@@ -113,7 +117,7 @@ function toOutcome(key: string, o: PrInboxView["outcomes"][string]): Outcome | n
 function useInboxRead(on: boolean) {
   const read = useRpc(prInboxRpc);
   // The worker never waits on GitHub: while its search runs (`reading`) the page reads again shortly.
-  return useQuery({ queryKey: PRS_KEY, queryFn: () => read({}), enabled: on, refetchInterval: q => q.state.data?.reading ? READING_MS : POLL_MS, refetchIntervalInBackground: false, staleTime: 30_000, placeholderData: prev => prev });
+  return useQuery({ queryKey: PRS_KEY, queryFn: () => read({}), enabled: on, refetchInterval: q => prsRefetchMs(q.state.data), refetchIntervalInBackground: false, staleTime: 30_000, placeholderData: prev => prev });
 }
 
 export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme; compact: boolean; params: PrsParams; deps: PrsDeps;
@@ -197,6 +201,17 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   /** Runs one action on some PRs through follow.pr-batch: the rows read "Approving…" at once, then the server's outcome. */
   /** The logins Pick reviewers… last asked per PR, so Retry asks the same people (never the saved list in their place). */
   const pickedLogins = useRef<Record<string, string[]>>({});
+  /** Batches queued on the worker, settled from the outcomes each read brings (a-page-batch-replies-once-queued). */
+  // Each knows the worker's boot it was queued under: a read from the same boot that lacks it is older than the batch
+  // (wait), one from another boot means the worker restarted (unconfirmed). Past the server's keep, unconfirmed too.
+  const queued = useRef(new Map<string, { keys: string[]; boot?: string; at: number; done: (results: BatchResult[]) => void }>());
+  useEffect(() => {
+    if (!v) return;
+    for (const [id, q] of queued.current) {
+      const r = batchResults(v.outcomes, id, q.keys, { queued: q.boot, read: v.boot, stale: Date.now() - q.at > QUEUED_KEEP_MS });
+      if (r) { queued.current.delete(id); q.done(r); }
+    }
+  }, [v]);
   const act = (action: BatchKind, keys: string[], reviewers?: string[], undoing = false) => {
     if (action === "add_reviewers") for (const k of keys) { if (reviewers?.length) pickedLogins.current[k] = reviewers; else delete pickedLogins.current[k]; }
     const shown = OUTCOME_ACTION[action];
@@ -211,8 +226,25 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
       dismiss: dismissToast,
       run: (a, k, who) => act(a, k, who, true),
     });
-    batch({ action, keys, ...(reviewers?.length ? { reviewers } : {}) }).then(async r => {
+    batch({ action, keys, ...(reviewers?.length ? { reviewers } : {}), ack: true }).then(async r => {
       if (r.refused.length) toast.show(r.refused.length === 1 ? r.refused[0]!.why : `${r.refused.length} weren't changed: ${r.refused[0]!.why}`, { variant: "warning" });
+      // Queued: the reply came before GitHub's answers. The rows keep "running" until the outcomes settle the batch.
+      if (r.batch && r.results.some(x => x.state === "running")) {
+        queued.current.set(r.batch, { keys: r.results.map(x => x.key), boot: r.boot, at: Date.now(), done: results => {
+          undo?.settle(results);
+          clear();
+          // Unconfirmed stays on its row (warning, Check), never cleared to nothing: the worker's own outcome is gone (a
+          // restart, or past its keep). A PR a later batch took over (no reason) shows that batch's own outcome.
+          const unsure = results.filter(x => x.state === "uncertain" && x.result);
+          if (unsure.length) setPending(p => ({ ...p, ...Object.fromEntries(unsure.flatMap(x => { const o = toOutcome(x.key, { action, state: "uncertain", result: x.result, at: Date.now() }); return o ? [[x.key, o]] : []; })) }));
+        } });
+        // The reply's "running" goes into the page's read at once: a read started before the batch, or a local edit
+        // of the read (markSeen, sections), would otherwise lack it and settle the batch as unconfirmed.
+        await cache.cancelQueries({ queryKey: PRS_KEY });
+        cache.setQueryData<PrInboxView>(PRS_KEY, old => old && { ...old, outcomes: { ...old.outcomes, ...queuedOutcomes(r.batch!, action, r.results) } });
+        await cache.invalidateQueries({ queryKey: PRS_KEY });
+        return;
+      }
       undo?.settle(r.results);
       // The server's outcome (follow.pr-inbox `outcomes`) takes over from the local "running" once it's read.
       await cache.invalidateQueries({ queryKey: PRS_KEY });
@@ -874,7 +906,7 @@ function runPrimary(ctx: RowCtx, row: Row, action: Action) {
 }
 
 /** The row's action cell: the section's primary, or what the click is doing or did. */
-function ActionCell({ ctx, row, show }: { ctx: RowCtx; row: Row; show: boolean }) {
+export function ActionCell({ ctx, row, show }: { ctx: RowCtx; row: Row; show: boolean }) {
   const { theme, compact, outcomes } = ctx; const c = theme.colors; const tr = useText();
   const o = outcomes[row.key];
   if (o) {
@@ -906,7 +938,7 @@ function rowWord(ctx: RowCtx, row: Row): { text: string; tone: Tone } {
 }
 
 /** A failed action's reason, on a full line of its own under the row's line 2 (never clipped at the line's end). */
-function FailLine({ ctx, row }: { ctx: RowCtx; row: Row }) {
+export function FailLine({ ctx, row }: { ctx: RowCtx; row: Row }) {
   const c = ctx.theme.colors; const tr = useText(); const o = ctx.outcomes[row.key]!;
   const verb = ({ merge: "Merge", approve: "Approve", auto_merge: "Auto-merge", add_reviewers: "Add reviewers", ready: "Ready for review", open: "Open" } as Record<Action, string>)[o.action];
   return <View accessibilityRole="alert" style={{ flexDirection: "row", alignItems: "flex-start", gap: 5 }}>
