@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { hoverWithinProps } from "./hover-within";
 import { Platform, View } from "react-native";
 import type { PluginSidebarItemProps } from "@getpaseo/plugin/client";
 import { Icon, SidebarRow } from "@getpaseo/plugin/client/ui";
@@ -50,11 +51,11 @@ function RowButton({ theme, compact, icon, name, lit, badge, badgeLabel, onPress
   const tip = useRef<View | null>(null);
   useEffect(() => { if (Platform.OS === "web") (tip.current as unknown as { setAttribute?: (k: string, v: string) => void } | null)?.setAttribute?.("title", name); }, [name]);
   const label = badge ? `${name}, ${badgeLabel}` : name;
-  return <View ref={tip}>
+  // Desktop: the row's name turns into the button's at once on hover or focus (the browser's title waits a second).
+  // DOM enter and leave on the wrapper, not the Pressable's own hover (invariant 287).
+  return <View ref={tip} {...(hoverWithinProps(inside => onName(inside ? name : "")) as object)}>
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: lit }} onPress={onPress}
       onLongPress={() => onName(name, true)} delayLongPress={400} hitSlop={compact ? 0 : 2}
-      // Desktop: the row's name turns into the button's at once on hover (the browser's title waits a second).
-      onHoverIn={() => onName(name)} onHoverOut={() => onName("")}
       style={state => ({ width: size, height: size, borderRadius: 6, alignItems: "center", justifyContent: "center",
         // Lit is a step past hover and outlined, so the open screen reads apart from a pointer passing over.
         borderWidth: 1, borderColor: lit ? c.border : "transparent",
