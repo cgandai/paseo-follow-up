@@ -1,5 +1,6 @@
 import { autoSendHold } from "../shared/sending";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import * as pluginClient from "@getpaseo/plugin/client";
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { buildHome, type HomeCounts, type HomeModel, type PaseoWorkspaceLite } from "../shared/home";
 import { arrangeHome, arrangedCounts, type ActiveWindow, type ArrangedHome, type HomeView, type Surface } from "../shared/home-arrange";
@@ -9,7 +10,7 @@ import type { InboxStore } from "./inbox-store";
 import type { LiveStore } from "./live";
 import type { HomeExtras } from "./home-view";
 import { z } from "zod";
-import { recallLastKnown, registerLastKnown } from "./last-known";
+import { notedHost, recallLastKnown, registerLastKnown } from "./last-known";
 import { countedAlerts } from "../shared/source-setup";
 import { workspaceBusy } from "../shared/agent-load";
 import { useText } from "./i18n";
@@ -31,9 +32,33 @@ const lite = (w: Descriptor): PaseoWorkspaceLite => {
     ...("pinnedAt" in w ? { pinnedAt: w.pinnedAt ?? null } : {}), labels: w.labels ?? [], background: !!w.background };
 };
 
+/** The page that opens Paseo's workspace subscription: its updates cover every workspace, on that page or not. */
+export const PASEO_FIRST_PAGE = 1;
+/** How long after open a row the host's state named without its details waits for them (one read each, or one listing). */
+export const PASEO_DETAIL_DELAY_MS = 10_000;
+/** Past this many rows without details, one whole listing is cheaper than one read per row. */
+export const PASEO_DETAIL_MAX = 20;
+
+/** The slice of Paseo's replica-backed client state (`PluginClientStateSource`, 0.21+) the workspace list reads. */
+type HostWorkspace = { id: string; hostId?: string; projectId?: string | null; projectDisplayName?: string | null; name?: string | null; title?: string | null;
+  kind?: ArchiveFacts["kind"]; status?: string | null; statusEnteredAt?: string | null; lastPromptAt?: string | null; createdAt?: string | null; archivingAt?: string | null;
+  diffStat?: { additions: number; deletions: number } | null; pinnedAt?: string | null; labels?: readonly string[] | null; background?: boolean | null; branch?: string | null };
+export type HostState = { subscribe(listener: () => void): () => void; getSnapshot?: () => { workspaces?: readonly HostWorkspace[] } };
+
+/** A row from the host's state: what its snapshot carries (no PR, no git facts beyond the branch), until details land. */
+const fromHost = (w: HostWorkspace): Descriptor => ({ id: w.id, projectId: w.projectId ?? null, name: w.name ?? null, title: w.title ?? null, projectDisplayName: w.projectDisplayName ?? null,
+  activityAt: w.lastPromptAt ?? w.statusEnteredAt ?? w.createdAt ?? null, archivingAt: w.archivingAt ?? null, workspaceKind: w.kind ?? null, status: w.status ?? null, diffStat: w.diffStat ?? null,
+  ...("pinnedAt" in w ? { pinnedAt: w.pinnedAt ?? null } : {}), labels: w.labels ? [...w.labels] : [], background: !!w.background, gitRuntime: { currentBranch: w.branch ?? null } });
+
 /**
  * Paseo's own workspace list, for the rows Follow-up doesn't track (they land in Quiet). One subscription per
  * client, shared with the header buttons. `onAdd` and `onRemove` let the entry point register header buttons.
+ *
+ * paseo-lists-come-from-the-host (invariant PR_NUMBER): the client never lists every workspace at open. A one-row page
+ * opens the subscription (its updates cover every workspace), the last client's rows draw first (invariant 213), and
+ * which workspaces exist comes from Paseo's replica-backed client state once a Follow-up surface mounts (`adopt`). A
+ * row the state names without its details (PR, git facts) gets them later, off the open: one read per row, or one
+ * listing past `PASEO_DETAIL_MAX`. A host without that state (before 0.21) lists as before, at the surface's mount.
  */
 export function createPaseoWorkspaces(client: PluginClientContext, hooks: { onAdd?: (id: string) => void; onRemove?: (id: string) => void } = {}) {
   const map = new Map<string, PaseoWorkspaceLite>();
@@ -44,10 +69,12 @@ export function createPaseoWorkspaces(client: PluginClientContext, hooks: { onAd
   let pending: ReturnType<typeof setTimeout> | null = null;
   // Coalesce bursts (a page load, many updates) into one emit so Home rebuilds once.
   const emit = () => { if (pending) return; pending = setTimeout(() => { pending = null; version++; for (const l of listeners) l(); }, 50); };
-  const put = (w: Descriptor) => { if (w.archivingAt) { remove(w.id); return; } map.set(w.id, lite(w)); hooks.onAdd?.(w.id); emit(); };
-  const remove = (id: string) => { if (map.delete(id)) emit(); hooks.onRemove?.(id); };
+  // Rows whose details (PR, git facts) haven't come from Paseo yet: drawn from the host's state alone.
+  const bare = new Set<string>();
+  const put = (w: Descriptor) => { bare.delete(w.id); if (w.archivingAt) { remove(w.id); return; } map.set(w.id, lite(w)); hooks.onAdd?.(w.id); emit(); };
+  const remove = (id: string) => { bare.delete(id); if (map.delete(id)) emit(); hooks.onRemove?.(id); };
   // a-client-restart-never-blanks-follow-up (invariant 213): the last client's rows draw the first frame and register
-  // their header buttons at once; a kept row the first whole listing doesn't name is removed then.
+  // their header buttons at once; a kept row the host's state (or the first whole listing) doesn't name is removed then.
   const kept = recallLastKnown("paseo", keptLite) as PaseoWorkspaceLite[] | null;
   const seeded = new Set<string>();
   for (const w of kept ?? []) { map.set(w.id, w); seeded.add(w.id); hooks.onAdd?.(w.id); }
@@ -58,29 +85,115 @@ export function createPaseoWorkspaces(client: PluginClientContext, hooks: { onAd
     else { seeded.delete(update.workspace.id); put(update.workspace as Descriptor); }
   });
   void (async () => {
-    const page = await client.paseo.workspaces.list({ subscribe: {}, page: { limit: 200 } });
+    const page = await client.paseo.workspaces.list({ subscribe: {}, page: { limit: PASEO_FIRST_PAGE } });
     if (stopped) { await page.subscription.release(); return; }
     release = () => page.subscription.release();
-    const listed = (w: unknown) => { seeded.delete((w as Descriptor).id); put(w as Descriptor); };
-    page.entries.forEach(listed);
-    let cursor = page.pageInfo.nextCursor;
-    while (cursor && !stopped) {
-      const next = await client.paseo.workspaces.list({ page: { limit: 200, cursor } });
-      next.entries.forEach(listed);
+    for (const w of page.entries) { seeded.delete((w as Descriptor).id); put(w as Descriptor); }
+  })().catch(() => undefined);
+
+  // Every workspace, page by page, without a subscription: a host without client state, or many rows lacking details.
+  let listing: Promise<void> | null = null;
+  const listWhole = () => listing ??= (async () => {
+    const named = new Set<string>();
+    let cursor: string | null | undefined;
+    do {
+      const next = await client.paseo.workspaces.list({ page: { limit: 200, ...(cursor ? { cursor } : {}) } });
+      for (const w of next.entries) { named.add((w as Descriptor).id); seeded.delete((w as Descriptor).id); put(w as Descriptor); }
       if (next.pageInfo.nextCursor === cursor) break;
       cursor = next.pageInfo.nextCursor;
-    }
-    if (!stopped) for (const id of [...seeded]) { seeded.delete(id); remove(id); }
-  })().catch(() => undefined);
+    } while (cursor && !stopped);
+    if (!stopped) for (const id of [...seeded]) if (!named.has(id)) { seeded.delete(id); remove(id); }
+  })().catch(() => { listing = null; });
+
+  const timers = new Set<ReturnType<typeof setTimeout>>();
+  const fillDetails = () => {
+    const t = setTimeout(() => {
+      timers.delete(t);
+      if (stopped || !bare.size) return;
+      if (bare.size > PASEO_DETAIL_MAX) { void listWhole(); return; }
+      void (async () => {
+        for (const id of [...bare]) {
+          if (stopped) return;
+          if (!bare.has(id)) continue;
+          const w = await client.paseo.workspaces.ref(id).refresh().catch(() => null);
+          if (w && bare.has(id)) put(w as unknown as Descriptor);
+        }
+      })();
+    }, PASEO_DETAIL_DELAY_MS);
+    timers.add(t);
+  };
+
+  let adopted = false;
+  // A client with nothing kept (a first open, cleared storage) and no surface on screen still needs its header
+  // buttons: it lists once, after the open.
+  if (!seeded.size) { const t = setTimeout(() => { timers.delete(t); if (!adopted && !stopped) { adopted = true; void listWhole(); } }, PASEO_DETAIL_DELAY_MS); timers.add(t); }
+  /**
+   * Which workspaces exist, from Paseo's client state (a mounted surface hands it over, `useHostWorkspaces`). Read
+   * until it first names a workspace on this host (the replica may still be loading), then left: updates come from the
+   * subscription. `state` null (a host before 0.21) lists every workspace once instead; undefined (a surface outside
+   * the host's state provider) waits for another surface.
+   */
+  const adopt = (state: HostState | null | undefined, hostId?: string | null): (() => void) => {
+    if (adopted || stopped || state === undefined) return () => undefined;
+    if (!state || typeof state.getSnapshot !== "function") { adopted = true; void listWhole(); return () => undefined; }
+    let off: (() => void) | null = null;
+    const read = () => {
+      if (adopted || stopped) return;
+      const all = state.getSnapshot!().workspaces ?? [];
+      const hosts = new Set(all.map(w => w.hostId).filter(Boolean));
+      const mine = hostId ? all.filter(w => !w.hostId || w.hostId === hostId) : hosts.size <= 1 ? all : null;
+      if (!mine?.length) return;
+      adopted = true; off?.(); off = null;
+      const named = new Set<string>();
+      for (const w of mine) {
+        if (w.archivingAt) continue;
+        named.add(w.id);
+        const had = map.get(w.id);
+        if (had && !seeded.has(w.id)) continue;
+        seeded.delete(w.id);
+        if (had) {
+          // A kept row: the state's fresh name, branch, pin, labels and diff over what the last client kept (PR, git facts).
+          map.set(w.id, { ...had, name: w.title || w.name || had.name, branch: w.branch ?? had.branch ?? null, labels: w.labels ? [...w.labels] : had.labels ?? [], background: !!w.background,
+            ...("pinnedAt" in w ? { pinnedAt: w.pinnedAt ?? null } : {}), ...(had.archive ? { archive: { ...had.archive, diff: w.diffStat ?? had.archive.diff, running: workspaceBusy(w.status) } } : {}) });
+          emit();
+        } else { put(fromHost(w)); bare.add(w.id); }
+      }
+      for (const id of [...seeded]) if (!named.has(id)) { seeded.delete(id); remove(id); }
+      fillDetails();
+    };
+    off = state.subscribe(read);
+    read();
+    return () => { off?.(); off = null; };
+  };
+
   return {
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     version: () => version,
     all: () => [...map.values()],
     get: (id: string) => map.get(id),
-    async stop() { stopped = true; offKeep(); if (pending) clearTimeout(pending); listeners.clear(); unsubscribe(); await release?.(); },
+    adopt,
+    async stop() { stopped = true; offKeep(); if (pending) clearTimeout(pending); for (const t of timers) clearTimeout(t); timers.clear(); listeners.clear(); unsubscribe(); await release?.(); },
   };
 }
 export type PaseoWorkspaces = ReturnType<typeof createPaseoWorkspaces>;
+
+/**
+ * Paseo 0.21+'s `usePluginClientStateSource` (null outside its provider, read as "not here": undefined), or null on
+ * a host without it, which makes the list read every workspace once.
+ */
+const hostStateHook = (pluginClient as { usePluginClientStateSource?: unknown }).usePluginClientStateSource;
+const useStateSource: () => HostState | null | undefined = typeof hostStateHook === "function"
+  ? () => (hostStateHook as () => HostState | null)() ?? undefined : () => null;
+
+/**
+ * Hands the host's client state to the workspace list (paseo-lists-come-from-the-host). Every Follow-up surface, the
+ * sidebar item and the header button render it; the first one mounted wins, the rest do nothing. The host's hook runs
+ * on every render, outside any try (invariant 303).
+ */
+export function useHostWorkspaces(paseo: Pick<PaseoWorkspaces, "adopt"> | undefined, hostId?: string | null): void {
+  const state = useStateSource();
+  useEffect(() => paseo?.adopt(state, hostId ?? notedHost()), [paseo, state, hostId]);
+}
 
 export type HomeSources = { inbox: InboxStore; live: LiveStore; paseo: PaseoWorkspaces; extras: HomeExtras };
 

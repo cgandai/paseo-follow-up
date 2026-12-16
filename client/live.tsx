@@ -12,7 +12,7 @@ import { applyEntryPatch, isArchivedEntry, sameJson, listEntry, listEntrySchema,
 import type { Workspace } from "../shared/model";
 import { activeNeeds, needsYou } from "../shared/attention";
 import { useSidebarViewActive } from "./inbox";
-import { useHomeCounts, type HomeSources } from "./home-data";
+import { useHomeCounts, useHostWorkspaces, type HomeSources, type PaseoWorkspaces } from "./home-data";
 import { CountBadge, SidebarGear, useDisplayNow } from "./sidebar-rows";
 import { catchUpRowOn, followUpRowActive } from "../shared/sidebar-rows";
 import { onVisible, whileVisible } from "./visibility";
@@ -192,9 +192,10 @@ export function useLive<T>(store: LiveStore, select: () => T): T {
 }
 
 /** The header button's icon: Follow-up's mark. While the workspace needs you, its end dot turns into the warning dot. */
-export function headerIcon(store: LiveStore) {
+export function headerIcon(store: LiveStore, paseo?: () => PaseoWorkspaces | undefined) {
   return function HeaderIcon(props: PluginButtonIconProps) {
     const tr = useText();
+    useHostWorkspaces(paseo?.());
     const need = useLive(store, () => { const w = store.get(props.workspaceId); return w ? activeNeeds(w).length : 0; });
     return <View style={{ width: props.size, height: props.size }}>
       <Icon icon={FOLLOW_UP_ICON} size={props.size} color={props.color} />
@@ -215,6 +216,7 @@ export function sidebarItem(sources: HomeSources, screenId: string, links: { ope
   // With two hosts or more the count is every host's (one-needs-you-number-fleet-wide, invariant 402).
   const noOpen = () => undefined;
   return function FollowSidebarItem(props: PluginSidebarItemProps) {
+    useHostWorkspaces(sources.paseo);
     return <WithFleet own={sources} openView={noOpen} dockSide={noOpen}>{f => <FollowSidebarRow {...props} counted={f.sources} />}</WithFleet>;
   };
   function FollowSidebarRow({ currentScreen, openScreen, theme, layout, counted }: PluginSidebarItemProps & { counted: HomeSources }) {
