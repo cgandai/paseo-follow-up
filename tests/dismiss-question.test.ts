@@ -137,7 +137,7 @@ test("Catch up: ⇧D dismisses; D alone still picks option D", () => {
 });
 
 const { QuestionBody } = await import("../client/questions");
-const { setContextSource } = await import("../client/more-context");
+const { setContextSource } = await import("../client/context-source");
 const { rpcCalls } = await import("./support/native/plugin-client.mjs" as string) as { rpcCalls: { name: string; input: Record<string, unknown> }[] };
 const question: Question = questionSchema.parse({ id: "Q1", ...shape, askedBy: "main-agent", askedAt: new Date(clock).toISOString(), mode: "work-around", recommend: "A" });
 

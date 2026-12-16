@@ -541,6 +541,8 @@ surfaces by workspace (`questionCardKey`: `ws:<id>|Q3`), and every reader matche
 (`shared/catch-up.ts`): the worker's one-open-ask-per-card rule, `catch_up_deck`'s `context`, Catch up's card and every
 question card. So an ask made from the panel shows in Catch up and on Home, and the other way round. The client reads
 the asks from one store, Home's extras (`setContextSource`), which `follow.home-feed` keeps current, so nothing polls.
+With two hosts or more, while Home or the sidebar view draws the fleet, that store is the fleet's (`client/context-source.ts`):
+every host's questions, and Read, Reply, Make a task, Ask again and More context go to the host that owns the question.
 
 ## Your questions
 
