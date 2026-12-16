@@ -168,6 +168,7 @@ style), the same on desktop and phones; Home's own headers keep theirs.
 | Part | What | Built by |
 | --- | --- | --- |
 | Title | The date and what's in it, in code: "Tue, Mar 3 · 2 asks from Slack, ACME-311 raised to Urgent"; nothing: "Nothing new since yesterday". Never a concept name | `messageHeadline` |
+| What waits on you | After the title, when anything does: "Nothing new since yesterday · 3 need you", "2 PRs merged, a review asked of you · 1 needs you". The number is the pill's (`homeCounts(...).needs`: Display's arrangement, raised issues in Needs you, a backlog as one; every host's, invariants 249 and 402) and the words are the sidebar badge's (`app.live.sidebarNeed`); 0 adds nothing. Added live where the words are drawn or returned, never stored, so it never goes stale (**`the-headline-says-what-waits`**, invariant 904) | `withNeeds`, `liveDay`, `needsNow` |
 | Catch up | "Catch up on 2 that need you" ("1 that needs you"; Catch up's own button, `MODE.buttonNeeds`): it counts Needs-you rows, never asks, and shows when Needs you lists anything: the workspaces there are Catch up's, not the message's | Home's deck |
 | Action items | At most 5: asks to the developer from the round's chat read (one fast-model pick, each quote checked verbatim against what was read, the link the message's own: `validAsks`), then issues nobody's on. Each item's meta line says why it is one, from the rule that picked it: "Slack · Dana asked you in DM", "Linear · raised to Urgent · assigned to you, no workspace on it" (a raise of an issue a workspace already has is only its Since line), "Dana: renewal call Thu · no workspace on it" (a note says who said it, so no feature name). A quote shows only when it says more than the title (`quoteSaysMore`). Open a workspace (Dispatch's first action, the same toast and Undo; a chat ask's workspace is named by its short title, `dispatchFor`) and ⋯ (the Dispatch dialog) are quiet text buttons beside the meta line, always shown (a phone has no hover), wrapping under it where they don't fit; an item with a workspace shows it instead. Catch up is the message's one filled button | `askPrompt`, `validAsks`, `issueActions`, `issueWhy`, `askWhy` |
 | Your main tasks | What Needs you doesn't list: issues nobody's on that aren't action items, reviews asked of the developer, then running or waiting workspaces in Home's order (AI priority when it's on); never a workspace with a Needs-you row, never one twice; at most 3, and no section when none is left | `mainTasks` |
@@ -198,6 +199,15 @@ Home's detail pane with nothing selected shows the panel too, but there it count
 screen in a visible, focused window (on a phone: the app active) for `SEEN_DWELL_MS` (`useSeenOnShow`): a window left
 open behind another at 09:00 keeps the dot. Home's
 Morning brief row and its brief pane are gone.
+
+**What waits on you, live** (invariant 904). The title counts only what is new, so the stored headline can read
+"Nothing new since yesterday" while 8 PRs still wait on the developer. Every surface that shows today's headline or
+title adds the pill's number at the moment it draws it, through one pure function (`withNeeds`, `shared/daily-message.ts`):
+the message's headline in the Assistant panel, the Assistant row's line (Home, the sidebar view, the Assistant's side
+panel), and today's chat card (an older day's card keeps its own words; the signal's `day` says which card is today's).
+The app reads `useHomeCounts` over every host (`FleetNeeds`, `client/fleet-view.tsx`, where no merged list is drawn).
+`daily_message` called by an agent returns the same: the worker counts with `needsNow` (`shared/home-arrange.ts`, the
+same arrangement `useHomeCounts` uses, on this host) and joins with `liveDay`; the app's own read gets the stored words.
 
 ## The Assistant panel
 
