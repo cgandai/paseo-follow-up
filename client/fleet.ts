@@ -25,6 +25,8 @@ export type FleetCopy = {
   /** This copy's own client, bound to its host: RPCs and Paseo's API for its workspaces. */
   rpc: PluginClientContext["rpc"];
   paseo: PluginClientContext["paseo"];
+  /** This copy's whole client, for its feeds (your-settings-are-the-same-on-every-host, invariant 481). Absent on older copies. */
+  client?: PluginClientContext;
   openView(workspaceId: string): void;
   dockSide(workspaceId: string): void;
 };
