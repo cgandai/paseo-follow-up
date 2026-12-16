@@ -32,9 +32,10 @@ export type OneRowLinks = {
 function CornerCount({ theme, badge, label }: { theme: Theme; badge: SidebarBadge; label: string }) {
   const c = theme.colors;
   const warn = badge.tone === "warning";
-  // The button's label already says the count, so the badge is hidden from screen readers (said once).
+  // The button's label already says the count, so the badge is hidden from screen readers (said once). It stays
+  // inside the 28 px button's row: the host clips the sidebar row, so a badge above it loses its top.
   void label;
-  return <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none" style={{ position: "absolute", top: -7, right: -10, minWidth: 17, height: 17, paddingHorizontal: 4, borderRadius: 9, alignItems: "center", justifyContent: "center",
+  return <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none" style={{ position: "absolute", top: -4, right: -9, minWidth: 16, height: 16, paddingHorizontal: 4, borderRadius: 8, alignItems: "center", justifyContent: "center",
     backgroundColor: warn ? c.statusWarning : c.surface2, borderWidth: 1.5, borderColor: c.surface0 }}>
     <Text style={{ color: warn ? c.surface0 : c.foreground, fontSize: 10, lineHeight: 12, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{badge.count > 99 ? "99+" : String(badge.count)}</Text>
   </View>;
