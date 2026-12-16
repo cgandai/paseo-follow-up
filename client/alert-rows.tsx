@@ -94,7 +94,8 @@ export function AlertRows({ theme, compact, stacked = compact, alerts, titleOf, 
         {failed}
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: button ? "space-between" : "flex-end", marginTop: compact ? 6 : 4 }}>{button}{x}</View>
       </View> : <>
-        <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+        {/* A row with a field keeps room for its title before the field takes the rest. */}
+        <View style={{ flex: 1, minWidth: a.action?.field ? 200 : 0, gap: 1 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 }}>
             <Text numberOfLines={1} style={{ flexShrink: 0, maxWidth: "60%", color: c.foreground, fontSize: 13, fontWeight: "500" }}>{words.title}</Text>
             {words.line && <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, color: c.foregroundMuted, fontSize: 12 }}>{words.line}</Text>}

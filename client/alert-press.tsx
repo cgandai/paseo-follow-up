@@ -64,7 +64,7 @@ export function AlertAction({ theme, compact, id, action, workspaceId, button, a
     <Field accessibilityLabel={f.label} value={value} onChangeText={setValue} placeholder={f.placeholder || f.label} placeholderTextColor={c.foregroundMuted}
       secureTextEntry={!!f.secret} autoCapitalize="none" autoCorrect={false} autoComplete="off" spellCheck={false} editable={!busy} maxLength={4000}
       onSubmitEditing={press} returnKeyType="go"
-      style={{ flexShrink: 1, minWidth: 0, width: compact ? undefined : 260, flexGrow: compact ? 1 : 0, minHeight: compact ? 40 : 28, paddingHorizontal: 10, borderRadius: 6, borderWidth: 1, borderColor: c.border, color: c.foreground, backgroundColor: c.surface1, fontSize: 13 }} />
+      style={{ flexShrink: 1, minWidth: 0, width: compact ? undefined : 250, flexGrow: compact ? 1 : 0, minHeight: compact ? 40 : 28, paddingHorizontal: 10, borderRadius: 6, borderWidth: 1, borderColor: c.border, color: c.foreground, backgroundColor: c.surface1, fontSize: 13 }} />
     {button(press, busy, shape)}
   </View>;
 }
