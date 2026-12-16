@@ -177,7 +177,8 @@ export function prsReadBack(view: PrsView): string[] {
 }
 
 /** One press on an Assistant card (`follow.pr-batch` with `card`), kept until the Assistant's next turn reads it. */
-export type CardClick = { card: string; at: string; action: string; keys: string[]; reviewers?: string[]; results: { key: string; state: string; result: string }[] };
+/** `id`: set when the worker keeps the press; the hook shows each id once (a rebuild may carry it into two turns). */
+export type CardClick = { id?: string; card: string; at: string; action: string; keys: string[]; reviewers?: string[]; results: { key: string; state: string; result: string }[] };
 /** At most this many presses wait for the next turn; the oldest go first. */
 export const CARD_CLICKS_MAX = 20;
 const ACTION_WORDS: Record<string, string> = { add_reviewers: "Add", remove_reviewers: "Undo (remove)" };

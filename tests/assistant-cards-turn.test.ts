@@ -75,6 +75,22 @@ test("a press waits for the Assistant's next turn, which reads it once", async (
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
+test("a press carried into two turns is shown to the Assistant once", async () => {
+  // The repeat the keep-to-next-turn rule allows: the hook reads A and B mid-turn, then the next turn's digest carries B again.
+  process.env.FOLLOW_UP_HOOK_IMPORT = "1";
+  // @ts-expect-error plain JS hook, generated into hook-source.ts
+  const { overseerDigest } = await (import("../server/agent-hook.mjs") as Promise<{ overseerDigest: (file: unknown, seen: unknown, now?: number) => { text: string; seen: unknown } }>);
+  const a = clickLine(press()); const b = clickLine(press({ card: "later" }));
+  const first = overseerDigest(digestFile("a1", [], 0, [], null, [a, b], ["p-a", "p-b"]), null, 0);
+  assert.match(first.text, /card later:/);
+  const again = overseerDigest(digestFile("a1", [], 0, [], null, [b], ["p-b"]), first.seen, 0);
+  assert.doesNotMatch(again.text, /On your cards/, "the same press delivered twice acts once");
+  const next = overseerDigest(digestFile("a1", [], 0, [], null, [b, a.replace("ready", "other")], ["p-b", "p-c"]), again.seen, 0);
+  assert.deepEqual(next.text.split("\n").filter(l => l.startsWith("- card")), [`- ${a.replace("ready", "other")}`], "a new press still shows");
+  // The worker gives every kept press an id, so the hook can tell them apart.
+  assert.equal(digestFile("a1", [], 0, [], null, [a], ["p-a"]).cardIds?.[0], "p-a");
+});
+
 test("a finish that asks nothing draws no card in a quiet chat; an ask still does", async () => {
   const brief = (id: string, kind: string) => briefSchema.parse({ id, kind, source: kind === "unknown" ? "none" : "agent", ask: "It", at: "2026-01-01T00:00:00Z", sourceLine: null });
   const sent: Brief[] = [];

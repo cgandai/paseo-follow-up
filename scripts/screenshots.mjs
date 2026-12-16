@@ -5711,7 +5711,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("brief-design")) await briefDesignShots({ shoot, call, home });
   if (only.includes("overseer-panel") || only.includes("overseer-panel-rows")) await overseerPanelShots({ shoot, call, home, rowsOnly: !only.includes("overseer-panel") });
   if (only.includes("pane-width")) await overseerPanelShots({ shoot, call, home, paneWidth: { out } });
-  if (only.includes("assistant-cards")) await assistantCardsShots({ shoot, call, home });
+  if (only.includes("assistant-cards")) await assistantCardsShots({ shoot, call, home, cli });
   if (only.includes("overseer-setup")) await overseerSetupShots({ shoot, call, home });
   if (only.includes("search-wrap")) await searchWrapShots({ shoot, out });
   if (only.includes("strip-wrap")) await stripWrapShots({ shoot, out });
@@ -18827,7 +18827,7 @@ async function dayMessageShots({ shoot, call, home }) {
  * the next theme starts clean) and the card later, after one PR got reviewers elsewhere and one merged. 1440, 2560 and
  * 390, light and dark. Every string and number is invented.
  */
-async function assistantCardsShots({ shoot, call, home }) {
+async function assistantCardsShots({ shoot, call, home, cli }) {
   await call("follow.save-reviewers", { repo: null, reviewers: [{ login: "ana-p", name: "Ana Park" }, { login: "ben-i", name: "Ben Ito" }] });
   const view = await call("follow.pr-inbox", { fresh: true, wait: true });
   for (const p of view.prs ?? []) await call("follow.pr-seen", { key: `${p.repo}#${p.number}`, updatedAt: p.updatedAt });
@@ -18997,7 +18997,7 @@ async function assistantCardsShots({ shoot, call, home }) {
       const r = e => { const b = e.getBoundingClientRect(); return { x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.width), h: Math.round(b.height) }; };
       const out = [{ what: "card", ...r(card) }];
       for (const b of card.querySelectorAll('[role="button"]')) out.push({ what: `button:${b.getAttribute("aria-label") ?? b.textContent}`, ...r(b) });
-      for (const t of card.querySelectorAll("div,span")) if (t.children.length === 0 && /^(Asked|Requesting|Not requested|Nobody|No longer|Draft|Add )/.test(t.textContent ?? "")) out.push({ what: `word:${t.textContent}`, ...r(t) });
+      for (const t of card.querySelectorAll("div,span")) if (t.children.length === 0 && /^(Asked|Requesting|Not requested|Not confirmed|Nobody|No longer|Draft|Add )/.test(t.textContent ?? "")) out.push({ what: `word:${t.textContent}`, ...r(t) });
       return out;
     });
     results.push({ shot: name, overflow: await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1), text, boxes });
@@ -19023,6 +19023,24 @@ async function assistantCardsShots({ shoot, call, home }) {
       await page.waitForFunction(() => !/Asked Ana, Ben and Cy(?! on)/.test([...document.querySelectorAll('[data-testid="follow-up-prs-card"]')].find(e => /Fix broken links/.test(e.textContent ?? ""))?.textContent ?? ""), null, { timeout: 60_000 }).catch(() => undefined);
       await page.waitForTimeout(1500);
     }, o);
+  }
+  // A press whose write may have gone through (CodeRabbit on #868): #2264's slow ask, then the worker restarts before
+  // GitHub answers. The new boot's read settles it unconfirmed: "Not confirmed: …" and a Check that opens the PR, never
+  // Retry. Its reviewers come off after each shot, so the next one starts on the same card.
+  const reset2264 = async () => { await call("follow.pr-batch", { action: "remove_reviewers", keys: ["example/app#2264"], reviewers: ["ana-p", "ben-i", "cy-r"] }).catch(() => undefined); await new Promise(r => setTimeout(r, 2000)); await call("follow.pr-inbox", { fresh: true, wait: true }).catch(() => undefined); };
+  for (const theme of ["light", "dark"]) for (const [size, vp] of SIZES) {
+    await shoot(`ac-7c-unconfirmed-${size}-${theme}`, vp, theme, async page => {
+      await showRest(page, vp);
+      await visible(page.getByRole("button", { name: "Ask Ana Park, Ben Ito and Cy Reed to review #2264", exact: true })).click();
+      await visible(page.getByText("Requesting…", { exact: true })).first().waitFor({ timeout: 30_000 });
+      await cli("plugin", "reload", "follow-up");
+      for (let i = 0; i < 60; i++) { try { await call("follow.pr-sections", {}); break; } catch { await new Promise(r => setTimeout(r, 500)); } }
+      await visible(page.getByText(/^Not confirmed: /)).waitFor({ timeout: 90_000 });
+      await page.keyboard.press("Escape").catch(() => undefined);
+      await page.mouse.move(0, 0); await page.waitForTimeout(800);
+      await noteRest(page, `unconfirmed-${size}-${theme}`);
+    }, { noWide: true });
+    await reset2264();
   }
 await fs.writeFile(join(out, "assistant-cards.json"), JSON.stringify(results, null, 2));
 }

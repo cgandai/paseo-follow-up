@@ -188,7 +188,7 @@ export class Overseer {
   }
   /** Keeps one press for the next turn's digest (the newest CARD_CLICKS_MAX) and rebuilds the digest so the hook sees it. */
   async recordCardClick(click: CardClick): Promise<void> {
-    await this.withClicks(async () => atomic(this.clicksPath, { version: 1, clicks: [...await this.cardClicks(), click].slice(-CARD_CLICKS_MAX) }));
+    await this.withClicks(async () => atomic(this.clicksPath, { version: 1, clicks: [...await this.cardClicks(), { ...click, id: click.id ?? randomUUID() }].slice(-CARD_CLICKS_MAX) }));
     await this.writeDigest().catch(() => undefined);
   }
   /** A turn's build: drops what the previous turn carried, marks what this one carries. Other builds read as is. */
@@ -396,7 +396,7 @@ export class Overseer {
     const now = this.now();
     const builtAt = new Date(now).toISOString();
     const clicks = options.turn ? await this.turnClicks(builtAt) : await this.cardClicks();
-    const file = digestFile(s.agentId, await this.workstreams(), now, await this.d.compass?.().catch(() => []) ?? [], await this.d.filters?.().catch(() => null) ?? null, clicks.map(clickLine));
+    const file = digestFile(s.agentId, await this.workstreams(), now, await this.d.compass?.().catch(() => []) ?? [], await this.d.filters?.().catch(() => null) ?? null, clicks.map(clickLine), clicks.map(c => c.id ?? ""));
     this.builtAt = now; this.digestBuilds++;
     const same = file.hash === this.written;
     if (same && !options.turn) return "same";

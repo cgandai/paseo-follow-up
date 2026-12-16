@@ -71,7 +71,8 @@ everything else so truncation never drops them: "On your cards since your last t
 Add ana-park, ben-ito on example/app#2241 (done), example/app#2246 (refused: …)" (`clickLine` in
 `shared/card-prs.ts`, built from the press and its replies, never from the agent's words). That turn's digest
 carries them, and they stay in every rebuild until the next turn starts (another press or the backstop may rebuild
-before the hook reads), which drops them; a press that lands mid-turn rides the next turn too. A workspace agent's card sends no `card`, so only the Assistant's
+before the hook reads), which drops them. A press that lands mid-turn rides the next turn too, but each press has an id (`cardIds`) and the hook
+shows an id once (`overseer-seen-<agent>.json`'s `cards`), so the Assistant never reads one press twice. A workspace agent's card sends no `card`, so only the Assistant's
 presses are kept.
 
 **What it costs.** The agent writes ~60 tokens of keys instead of a bulleted list (~250) plus a decision card, and
