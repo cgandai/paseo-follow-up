@@ -290,8 +290,11 @@ test("scale budget: idle drift is judged per runner image, so which image main d
   assert.deepEqual(over([...rows, ...third]), [], "a third image at another image's level");
   // A step on the known image trips its own verdict at its own limit, which the mix's would hide.
   const step = (rs: typeof rows, mb: number) => rs.map(r => ({ ...r, idleMb: r.idleMb + mb }));
-  const limit = b.imageDriftLimitMb(images[known].robustSdMb);
-  assert.ok(limit < b.DRIFT_LIMIT_MB, `the known image's limit (${limit}) is tighter than the pooled one (${b.DRIFT_LIMIT_MB})`);
+  // An image's limit is its own, floored at the pooled one (imageLimitMb): whole-MB capped readings give a MAD of 1 MB
+  // and an own limit of 1.5 MB, which measures rounding (#929 review).
+  const limit = b.imageLimitMb(images[known].robustSdMb);
+  assert.ok(limit >= b.DRIFT_LIMIT_MB && limit === Math.max(b.imageDriftLimitMb(images[known].robustSdMb), b.DRIFT_LIMIT_MB), `the known image's limit (${limit}) is its own, never under the pooled one (${b.DRIFT_LIMIT_MB})`);
+  assert.equal(b.imageLimitMb(1.5, 3.8), 3.8, "a MAD of 1 MB is floored"); assert.equal(b.imageLimitMb(4.5, 3.8), b.imageDriftLimitMb(4.5), "a wide image keeps its own");
   // The step is planted 6 MB from the image's own median, not on top of the fixture's last window, which reads +2.5
   // or under by itself (2026-12-15): ±6 means the same both ways.
   const win = knownRows.slice(-b.DRIFT_WINDOW); const off = median(win.map(r => r.idleMb)) - images[known].p50Mb;
@@ -681,6 +684,37 @@ test("scale drift: the job log names each reading's runner image, and a red idle
   const step = await run(i => ({ idleMb: level + (i < 20 ? 0 : 6) + (i % 3) - 1, image: i % 2 ? newcomer : known }));
   assert.equal(step.status, 1, "the job fails");
   assert.match(step.stderr, /::error::main's test:scale idle level pooled \(every runner image\) moved up \d+ MB/);
+});
+
+/**
+ * #929 review (2026-12-16): the known image's own limit came out at 1.5 MB from whole-MB readings (MAD 1), so it is
+ * floored at the pooled limit (imageLimitMb). Replayed through scale-readings --drift on the fixture's own readings:
+ * the fixture as it was stays green, and a +5 MB level step on that image alone goes red and names it.
+ */
+test("scale drift: with the floor, a +5 MB step on the known image still goes red, and the fixture's own readings don't", async () => {
+  const { writeFile, mkdtemp, readFile } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os"); const { join } = await import("node:path");
+  const { spawnSync } = await import("node:child_process");
+  const b = await import("../scripts/scale-budget.mjs");
+  const rows = idleFixture(await readFile("tests/fixtures/ci-idle-rss.txt", "utf8"));
+  const [known] = Object.keys(b.CI_IDLE_IMAGES);
+  assert.ok(known, "the fixture has a known image");
+  const dir = await mkdtemp(join(tmpdir(), "drift-floor-"));
+  const replay = async (readings: { idleMb: number; image: string | null }[]) => {
+    const f = join(dir, `r${Math.random()}.jsonl`);
+    await writeFile(f, readings.map((r, i) => JSON.stringify({ youngCapMb: 8, at: new Date(Date.UTC(2026, 11, 16, 0, 0) + i * 1_800_000).toISOString(), sha: `c0ffee${String(i).padStart(2, "0")}`, peakMb: b.CI_PEAK_P50_MB, idleMb: r.idleMb, image: r.image })).join("\n") + "\n");
+    return spawnSync(process.execPath, ["scripts/scale-readings.mjs", "--drift", "--from", f], { encoding: "utf8", timeout: 20_000, env: { ...process.env, GH_TOKEN: "" } });
+  };
+  const plain = await replay(rows);
+  assert.equal(plain.status, 0, plain.stderr);
+  assert.match(plain.stdout, new RegExp(`on runner image ${known.replace(/\./g, "\\.")}: median \\d+ MB, budget median ${b.CI_IDLE_IMAGES[known].p50Mb} \\([+-]\\d+, limit ±${b.DRIFT_LIMIT_MB}\\)`), "the image is judged at the pooled floor");
+  // The image's last DRIFT_WINDOW readings stepped 5 MB above its own median; every other reading as read.
+  const own = rows.filter(r => r.image === known).slice(-b.DRIFT_WINDOW);
+  const off = median(own.map(r => r.idleMb)) - b.CI_IDLE_IMAGES[known].p50Mb;
+  const stepped = rows.map(r => own.includes(r) ? { ...r, idleMb: r.idleMb + 5 - off } : r);
+  const red = await replay(stepped);
+  assert.equal(red.status, 1, "a +5 MB step on the known image fails scale-drift");
+  assert.match(red.stderr, new RegExp(`::error::main's test:scale idle level on runner image ${known.replace(/\./g, "\\.")} moved up 5 MB`));
 });
 
 /**

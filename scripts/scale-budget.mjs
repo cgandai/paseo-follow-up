@@ -142,7 +142,7 @@ export const DRIFT_WINDOW = 15;
  * and |every other image's median - pooled| (2026-12-10: 236.5 and 228 against 235, so 7). CI_IDLE_MIX_WINDOW_SD_MB:
  * the pooled readings' DRIFT_WINDOW-median spread (medianSpreadMb; 2.1 then, 1.2 after the 12-15 re-derivation). Their sum (now 9.5 + 1.2 = 10.7 MB): which image main draws
  * never trips it alone (the fixture's own windows read 228-239), and a step on every image, or on one too new for its
- * own entry, still does. Steps on a known image are its own verdict's, at its tighter limit.
+ * own entry, still does. Steps on a known image are its own verdict's, at its own limit floored at this one (imageLimitMb).
  */
 // 2026-12-16 later: 3. The 36 readings of eabc3c336: 7.0.0-1020-azure 226 (33), 7.0.0-1018-aws 229 (3), pooled 226;
 // v24.23.0 still unmeasured under the cap. Window spread: medianSpreadMb(capped, 15) = 0.79.
@@ -167,7 +167,8 @@ export const DRIFT_LIMIT_MB = Math.round((CI_IDLE_IMAGE_GAP_MB + CI_IDLE_MIX_WIN
  * images read 2 MB apart, so only the pooled window judges, at DRIFT_LIMIT_MB (3.1, tighter than the per-image 3.6 it
  * had). An image gets its entry back once it has MIN_READINGS capped readings.
  * 2026-12-16 later: 7.0.0-1020-azure has 33 of the 36 capped readings of eabc3c336: median 226, robust SD 1.5 (1.4826 ×
- * a MAD of 1 MB: integer readings make it coarse), so its limit is 1.5 MB.
+ * a MAD of 1 MB: integer readings make it coarse). Its own limit would be 1.5 MB, which measures the rounding, so it is
+ * judged at the pooled limit (imageLimitMb's floor, DRIFT_LIMIT_MB 3.8).
  */
 export const CI_IDLE_IMAGES = Object.freeze({
   "v24.22.3 7.0.0-1020-azure": Object.freeze({ p50Mb: 226, robustSdMb: 1.5 }),
@@ -186,6 +187,14 @@ export const runnerImage = runner => (runner?.node && runner?.kernel ? `${runner
 /** The drift limit for one image: 3 standard errors of a DRIFT_WINDOW median, 1.25 × its robust SD / √window each. */
 export const imageDriftLimitMb = robustSd => Math.round(3 * 1.25 * robustSd / Math.sqrt(DRIFT_WINDOW) * 10) / 10;
 /**
+ * The limit an image is judged at: its own (imageDriftLimitMb), never under the pooled window's (`pooledMb`). 2026-12-16
+ * (#929 review): under the cap the readings are whole MB and sit tight, so an image's MAD is 1 MB, its robust SD 1.5
+ * and its own limit 1.5 MB: that measures the readings' rounding, not the runner, and a window median moves 1 MB on
+ * rounding alone. The floor keeps an image from going red on less than the pooled window would; a +5 MB step on the
+ * image still goes red (tests/scale-budget.test.ts replays it through scale-readings --drift).
+ */
+export const imageLimitMb = (robustSd, pooledMb = DRIFT_LIMIT_MB) => Math.max(imageDriftLimitMb(robustSd), pooledMb);
+/**
  * Main's idle level, judged per runner image: each image in CI_IDLE_IMAGES (one with at least MIN_READINGS readings in
  * the fixture) against its own median and limit, plus the pooled window, every image together, against CI_IDLE_P50_MB
  * with DRIFT_LIMIT_MB (sized from the mix's own window spread). An image with too few readings has no verdict of its
@@ -195,7 +204,7 @@ export const imageDriftLimitMb = robustSd => Math.round(3 * 1.25 * robustSd / Ma
 export function idleDriftVerdicts(readings, { images = CI_IDLE_IMAGES, p50Mb = CI_IDLE_P50_MB, limitMb = DRIFT_LIMIT_MB, window = DRIFT_WINDOW } = {}) {
   const out = [{ image: null, ...idleDriftVerdict(readings.map(r => r.idleMb), { p50Mb, limitMb, window }) }];
   for (const [image, c] of Object.entries(images))
-    out.push({ image, ...idleDriftVerdict(readings.filter(r => r.image === image).map(r => r.idleMb), { p50Mb: c.p50Mb, limitMb: imageDriftLimitMb(c.robustSdMb), window }) });
+    out.push({ image, ...idleDriftVerdict(readings.filter(r => r.image === image).map(r => r.idleMb), { p50Mb: c.p50Mb, limitMb: imageLimitMb(c.robustSdMb, limitMb), window }) });
   return out;
 }
 /** The readings in a CI log: one per `scale-diag` line (scale-check prints it once per run), in log order. */

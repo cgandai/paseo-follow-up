@@ -125,3 +125,4 @@ export function plantedRuns(logText: string): PlantedRun[];
 export type PlantedRow = { mb: number; leg: Leg; runs: number; overRate: number | null; confirmedRate: number | null; caughtRate: number | null };
 export function plantedTable(jobs: readonly (readonly PlantedRun[])[], budgets: { idleBudgetMb: number; peakBudgetMb: number; idleLimitMb?: number; peakLimitMb?: number }): PlantedRow[];
 export function pairedBase(input: { event: string; ref?: string; head: string; parents?: string[]; before?: string | null; beforeIsAncestor?: boolean; releaseTag?: string | null; mergeBase?: string | null }): { base: string | null; from: string; error: string | null };
+export function imageLimitMb(robustSd: number, pooledMb?: number): number;
