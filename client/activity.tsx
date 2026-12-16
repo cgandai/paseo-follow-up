@@ -3,7 +3,7 @@ import { monoFamily } from "./rich-text";
 import { useViewChoice } from "./view-choice";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Platform, View, type LayoutChangeEvent } from "react-native";
-import { useRpc } from "@getpaseo/plugin/client";
+import { useRoutedRpc as useRpc } from "./fleet";
 import { Icon, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { PluginClientContext } from "@getpaseo/plugin/client";

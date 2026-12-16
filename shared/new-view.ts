@@ -303,10 +303,11 @@ type KeyLike = { key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolea
  * (`lines`), then they move the caret. ⌘I shows the instructions, Esc closes. A held Enter never starts twice. Picking
  * closes the sheet, so there are no keys for a result.
  */
-export function newKey(e: KeyLike, mac: boolean, o: { editing: boolean; lines?: boolean; control?: boolean }): NewKey | null {
+export function newKey(e: KeyLike, mac: boolean, o: { editing: boolean; lines?: boolean; control?: boolean; list?: boolean }): NewKey | null {
   if (e.isComposing) return null;
   const mod = mac ? e.metaKey : e.ctrlKey;
-  if (e.key === "Escape") return "close";
+  // In a picker's search field (`list`, invariant 866) Escape is the list's: it clears the query, then closes the list.
+  if (e.key === "Escape") return o.list ? null : "close";
   if (mod && e.key.toLowerCase() === "i") return "instructions";
   if (e.key === "Enter") {
     if (e.repeat) return null;
