@@ -1,4 +1,5 @@
 import { Children, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
+import { usePrRpc } from "./prs-fleet";
 import { Image, Platform, View, type LayoutChangeEvent, type TextInput } from "react-native";
 import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
@@ -116,7 +117,7 @@ export function PrDetailBody({ ctx, s, description, facts, rail, anchors, edit, 
  * the body draws it in place. An image that doesn't load stays a link chip (invariant 185).
  */
 export function useDescription(s: PrSubject, enabled = true): Description {
-  const read = useRpc(prDetailRpc); const image = useRpc(prImageRpc);
+  const read = usePrRpc(prDetailRpc); const image = useRpc(prImageRpc);
   const client = useQueryClient();
   const queryKey = ["follow-up", "pr-detail", s.key, s.headSha, s.updatedAt] as const;
   // Invariant 807: the PR's newest kept read under any head (the hover preview's, a link's, the list's older one)
@@ -177,7 +178,7 @@ export const MONO = "ui-monospace, SFMono-Regular, Menlo, monospace";
 export function Conversation({ ctx, s, detail, queryKey, shown = {} }: { ctx: DetailCtx; s: PrSubject; detail: PrDetail; queryKey: readonly unknown[]; shown?: Record<string, string> }) {
   const { theme, compact } = ctx; const c = theme.colors;
   const queryClient = useQueryClient(); const toast = useToast();
-  const write = useRpc(prThreadRpc); const read = useRpc(prDetailRpc);
+  const write = usePrRpc(prThreadRpc); const read = usePrRpc(prDetailRpc);
   const [showResolved, setShowResolved] = useKept(`prs:${s.key}:resolved-open`, false);
   const [paging, setPaging] = useState(false);
   const { open, resolved } = conversation(detail.threads);
@@ -287,7 +288,7 @@ function useFilesView(): [FilesView, (v: FilesView) => void] {
 export function Files({ ctx, s, detail, queryKey }: { ctx: DetailCtx; s: PrSubject; detail: PrDetail; queryKey: readonly unknown[] }) {
   const { theme, compact } = ctx; const c = theme.colors;
   const queryClient = useQueryClient(); const toast = useToast();
-  const read = useRpc(prDetailRpc);
+  const read = usePrRpc(prDetailRpc);
   const [paging, setPaging] = useState(false);
   const [view, setView] = useFilesView();
   const [query, setQuery] = useKept(`prs:${s.key}:files-filter`, "");
@@ -447,7 +448,7 @@ export function linePainter(text: string, marks: string | undefined, changed: st
  */
 function Patch({ ctx, s, file: f }: { ctx: DetailCtx; s: PrSubject; file: PrFile }) {
   const { theme, compact } = ctx; const c = theme.colors;
-  const read = useRpc(prPatchRpc);
+  const read = usePrRpc(prPatchRpc);
   const q = useQuery({ queryKey: ["follow-up", "pr-patch", s.key, s.headSha, f.path], queryFn: () => read({ key: s.key, path: f.path }), staleTime: 30 * 60_000 });
   const lines = useMemo(() => q.data?.patch ? patchLines(q.data.patch) : [], [q.data]);
   const all = q.data?.patch ? q.data.patch.split("\n").length : 0;

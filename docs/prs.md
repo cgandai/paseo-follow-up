@@ -507,6 +507,13 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
 - **What it lists.** Every open PR the developer authored, reviewed, is assigned or is asked to review (themselves or a team), plus
   their PRs merged in the last 24 hours, read with one GitHub search per signed-in account (`server/pr-inbox.ts`,
   `graphqlAs`). Not only tracked workspaces' PRs: a colleague's PR waiting on the developer's review is here too.
+- **Every host on one page** (one-pull-requests-page-over-every-host). With Follow-up on two hosts or more, the page
+  reads each online host's copy (`useHostCopies`, `client/settings-host.tsx`) and merges them in the client
+  (`shared/prs-fleet.ts`, `client/prs-fleet.tsx`): one row per PR key, the row whose host tracks the PR in a workspace
+  first, read marks the latest any host holds. A PR's actions (Send fix, Add to repairs, any batch) and its pane reads
+  go to its owner, the host whose workspace tracks it, else the Assistant's host, whose sections the page shows; Open
+  workspace opens another host's workspace there. Read marks are written to every host. A batch split across hosts
+  reads as one page batch. One host: no merge, the page calls its own copy as before.
 - **Rows hold still under the pointer** (invariant 489). The page draws the worker's last list at once and the fresh
   search a moment later; while the pointer is over the list, that read changes no row's place (`shared/steady-rows.ts`,
   `client/steady-rows.ts`), and a quiet "N updates" pill over the list's top, or the pointer leaving, shows the new
