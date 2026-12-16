@@ -296,6 +296,7 @@
         "all_other": "{{count}} subagents"
       },
       "title": "Agents: {{counts}}",
+      "headingPlain": "Agents",
       "heading": "Agents · {{counts}}",
       "state": {
         "needsInput": "Needs input",

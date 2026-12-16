@@ -114,6 +114,15 @@ export type TreeRow =
   | { kind: "agent"; key: string; agent: TreeAgent; state: TreeState; depth: number; folded: number | null; summary: string | null }
   | { kind: "more-done"; key: string; depth: number; count: number; parentId: string };
 
+/**
+ * The tree's heading: "Agents · 1 needs input · 4 working", or just "Agents" where the phone sheet's title right above
+ * already says the counts (the pill's own title, `pillTitle`), so they show once (invariant 176, a row says it once).
+ */
+export function treeHeading(counts: TreeCounts, t: Tr = english, sheetTitled = false): string {
+  if (sheetTitled) return t("app.agentTree.headingPlain");
+  return t("app.agentTree.heading", { counts: pillSegments(counts, t).map(s => s.text).join(" · ") || t("app.agentTree.count.all", { count: 0 }) });
+}
+
 export const FOLD_DONE_AFTER = 3;
 export const MAX_INDENT = 4;
 /**

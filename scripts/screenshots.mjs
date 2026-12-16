@@ -22012,7 +22012,7 @@ async function agentTreeShots({ shoot: shootAny, seeded }) {
         if (open) {
           await pill.click();
           await page.waitForTimeout(2500);
-          const pop = mode === "before" ? page.getByText("Archive finished subagents", { exact: true }).filter({ visible: true }).last() : page.getByText(/^Agents · /).filter({ visible: true }).last();
+          const pop = mode === "before" ? page.getByText("Archive finished subagents", { exact: true }).filter({ visible: true }).last() : page.getByText(/^Agents(?: · .*)?$/).filter({ visible: true }).last();
           if (await pop.isVisible().catch(() => false)) {
             shot.anchor = await box(pop);
             // The popover (or the phone's sheet): the nearest ancestor that draws a shadow or a top radius.

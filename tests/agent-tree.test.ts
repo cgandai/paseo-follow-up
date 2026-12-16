@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { appendFile, mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { agentsPillOfferShown, capRows, countStates, firstSentence, leadState, LIVE_STATES, PILL_LABEL_MAX, pillLabel, pillSegments, pillShown, pillTitle, stateOf, treeForAgent, treeRows, withAsk, type TreeAgent, type TreeCounts } from "../shared/agent-tree";
+import { agentsPillOfferShown, capRows, countStates, firstSentence, leadState, LIVE_STATES, PILL_LABEL_MAX, pillLabel, pillSegments, pillShown, pillTitle, stateOf, treeForAgent, treeHeading, treeRows, withAsk, type TreeAgent, type TreeCounts } from "../shared/agent-tree";
 import { agentTree, subagentCounts, type AgentInfo } from "../server/inbox";
 import { treeCountsOf } from "../shared/inbox";
 import { lineReader } from "../server/agent-tree-lines";
@@ -116,6 +116,23 @@ test("above the ask's moves the tree shows its urgent rows first and counts ever
   assert.deepEqual(capRows(rows, null).shown, rows);
   // One row past the cap shows instead of a "Show 1 more" row of the same height.
   assert.equal(capRows(rows.slice(0, 5), 4).hidden, 0);
+});
+
+test("the counts show once: a phone sheet titled with them leaves the tree's heading plain", async () => {
+  const counts = countStates(tree);
+  const segs = pillSegments(counts).map(x => x.text);
+  // Desktop, and the stand-in pill's sheet (titled "Follow-up"): the heading carries every count.
+  assert.equal(treeHeading(counts), `Agents · ${segs.join(" · ")}`);
+  // Follow-up's own pill on a phone: Paseo titles the sheet with pillTitle, which already says them.
+  assert.ok(segs.every(x => pillTitle(counts, "Decision now").includes(x)));
+  assert.equal(treeHeading(counts, undefined, true), "Agents");
+  // The wiring: only Follow-up's own pill (whose title is pillTitle) says its sheet is titled; the stand-in item never does.
+  const { readFile } = await import("node:fs/promises");
+  const pill = await readFile(new URL("../client/pill.tsx", import.meta.url), "utf8");
+  assert.match(pill, /<PillPopover sheetTitled \{\.\.\.props\}/);
+  assert.match(pill, /context="agent" sheetTitled=\{false\}/);
+  const section = await readFile(new URL("../client/agent-tree.tsx", import.meta.url), "utf8");
+  assert.match(section, /treeHeading\(countStates\(agents\), tr, compact && sheetTitled\)/);
 });
 
 test("a line is the reply's first sentence without a lead-in", () => {

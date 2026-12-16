@@ -530,6 +530,7 @@ export default texts(() => ({
       },
       title: ["Agents: {{counts}}",
         "Accessible name of the agents pill and the phone sheet's title. {{counts}} is the counts joined by commas (\"1 needs input, 4 working\")."],
+      headingPlain: ["Agents", "Heading over the tree on a phone when the sheet's title above it already says the counts (\"Agents: 1 needs input, 4 working\")."],
       heading: ["Agents · {{counts}}",
         "Heading over the tree in the agents pill's popover; {{counts}} is what the agents under this chat are doing, joined by \" · \" (\"1 needs input · 4 working\"), or how many there are once nothing is happening."],
       state: {

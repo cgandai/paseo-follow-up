@@ -19,7 +19,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRpc, type PluginClientContext, type PluginComposerPillPopoverProps } from "@getpaseo/plugin/client";
 import { ComposerPill, Icon } from "@getpaseo/plugin/client/ui";
 import { agentTreeRpc } from "../shared/contracts";
-import { age, agentsPillOfferShown, capRows, countStates, firstSentence, leadState, MAX_INDENT, ROWS_ABOVE_MOVES, PILL_MARK, pillLabel, pillSegments, pillTitle, stateOf, treeAgentOf, treeRows, withAsk, type TreeRow, type TreeState } from "../shared/agent-tree";
+import { age, agentsPillOfferShown, capRows, countStates, firstSentence, leadState, MAX_INDENT, ROWS_ABOVE_MOVES, PILL_MARK, pillLabel, pillSegments, pillTitle, stateOf, treeAgentOf, treeHeading, treeRows, withAsk, type TreeRow, type TreeState } from "../shared/agent-tree";
 import { treeCountsOf } from "../shared/inbox";
 import type { InboxStore } from "./inbox-store";
 import type { LiveStore } from "./live";
@@ -106,7 +106,7 @@ export type TreeDeps = { live: LiveStore; openAgent: (agentId: string) => void; 
  * The tree under the ask: "Agents · N", then each agent, live branches open and finished ones folded, then Archive N
  * finished. Reads `follow.agent-tree` with lines while mounted (shared by every mounted copy through one query key).
  */
-export function AgentTreeSection({ agentId, workspaceId, theme, compact, close, deps, divided = false, capped = false }: { agentId: string; workspaceId: string; theme: Theme; compact: boolean; close: () => void; deps: TreeDeps; divided?: boolean; capped?: boolean }) {
+export function AgentTreeSection({ agentId, workspaceId, theme, compact, close, deps, divided = false, capped = false, sheetTitled = false }: { agentId: string; workspaceId: string; theme: Theme; compact: boolean; close: () => void; deps: TreeDeps; divided?: boolean; capped?: boolean; sheetTitled?: boolean }) {
   const c = theme.colors; const t = text(c, compact); const tr = useText();
   const read = useRpc(agentTreeRpc);
   const queries = useQueryClient();
@@ -127,7 +127,7 @@ export function AgentTreeSection({ agentId, workspaceId, theme, compact, close, 
     finally { setArchiving(false); void queries.invalidateQueries({ queryKey: treeKey(agentId) }); }
   } : null;
   return <View testID="follow-up-agent-tree" style={{ gap: 6, ...(divided ? { paddingTop: 12, borderTopWidth: 1, borderTopColor: c.border } : {}) }}>
-    <Text accessibilityRole="header" style={compact ? t.section : [t.small, { fontWeight: "600" }]}>{tr("app.agentTree.heading", { counts: pillSegments(countStates(agents), tr).map(s => s.text).join(" · ") || tr("app.agentTree.count.all", { count: 0 }) })}</Text>
+    <Text accessibilityRole="header" style={compact ? t.section : [t.small, { fontWeight: "600" }]}>{treeHeading(countStates(agents), tr, compact && sheetTitled)}</Text>
     {!tree.data && (tree.isLoading ? <View style={{ paddingVertical: 4 }}><Spinner color={c.foregroundMuted} size={12} /></View> : <Text style={t.meta}>{tr("app.agentTree.empty")}</Text>)}
     {tree.data && !agents.length && <Text style={t.meta}>{tr("app.agentTree.empty")}</Text>}
     <View>{shown.map(r => <TreeRowView key={r.key} r={r} theme={theme} compact={compact} now={now}

@@ -109,7 +109,9 @@ export function contributeFollowUpPill(client: PluginClientContext, deps: Deps) 
   // the body through to the host's own padded scroller, so the padding never doubles.
   const raw = hostPopoversAreRawCanvas(client);
   const Canvas = popoverCanvas({ createElement, Fragment, View, ScrollView }, raw);
-  const Content = (props: PluginButtonContentProps) => <PillPopover {...props} deps={deps} Canvas={Canvas} raw={raw} />;
+  // Paseo titles a phone sheet with the pill's title (pillTitle: the ask and every count); the stand-in pill's item is
+  // titled "Follow-up", so only this pill's sheet already says the counts (`sheetTitled`).
+  const Content = (props: PluginButtonContentProps & { sheetTitled?: boolean }) => <PillPopover sheetTitled {...props} deps={deps} Canvas={Canvas} raw={raw} />;
 
   // pill-registers-only-agents-on-screen: on Paseo 0.20+ a pill item reports the composers on screen, and only those
   // agents get a pill registered; an older host registers one per wanted agent (client/visible-agents.ts).
@@ -117,7 +119,7 @@ export function contributeFollowUpPill(client: PluginClientContext, deps: Deps) 
   // On a Paseo that lets a plugin stand in for its subagents pill, Follow-up offers one; where the developer picked it,
   // Paseo mounts it in that slot and this pill steps aside in that chat (client/agent-tree.tsx).
   const item = deps.tree ? contributeAgentsPillItem(client, { ...deps.tree, inbox, ask: (agentId, workspaceId) => askNow(deps, agentId, workspaceId),
-    Popover: props => <Content {...props} context="agent" />, }) : null;
+    Popover: props => <Content {...props} context="agent" sheetTitled={false} />, }) : null;
   const replaced: Replaced | null = item?.replaced ?? null;
   const publish = () => {
     const now = Date.now();
@@ -196,7 +198,7 @@ function FooterLink({ title, icon, onPress, theme, compact, hint }: { title: str
  * does no work on mount beyond shared, de-duplicated queries; every write is a click, and the inbox store
  * drops a second sign-off or snooze for the same agent while the first is in flight.
  */
-export function PillPopover(props: PluginButtonContentProps & { deps: Deps; Canvas: ComponentType<PopoverCanvasProps>; raw: boolean }) {
+export function PillPopover(props: PluginButtonContentProps & { deps: Deps; Canvas: ComponentType<PopoverCanvasProps>; raw: boolean; sheetTitled?: boolean }) {
   const { deps, Canvas } = props;
   const agentId = props.context === "agent" ? props.agentId : "";
   const touch = props.layout.compact;
@@ -294,8 +296,9 @@ export function PillPopover(props: PluginButtonContentProps & { deps: Deps; Canv
       {!(asking && headline.key === "question" && !asked.size) && <Text numberOfLines={touch ? 3 : 2} style={touch ? t.ask : { color: c.foreground, fontSize: 14, lineHeight: 20, fontWeight: "600" }}>{headline.line}</Text>}
     </View> : treeShown ? null : <Text style={t.meta}>{tr("app.pill.nothing")}</Text>}
 
-    {/* the-agents-pill-counts-the-whole-tree: the tree right under the ask, above its moves, so a blocked agent shows first; capped at ROWS_ABOVE_MOVES rows while moves follow, so they stay on screen. */}
-    {treeShown && <AgentTreeSection agentId={agentId} workspaceId={props.workspaceId} theme={props.theme} compact={touch} close={props.close} deps={deps.tree!} divided={!!headline} capped={flagged || askFirst} />}
+    {/* the-agents-pill-counts-the-whole-tree: the tree right under the ask, above its moves, so a blocked agent shows first; capped at ROWS_ABOVE_MOVES rows while moves follow, so they stay on screen; its heading leaves
+        the counts to a phone sheet's title that already says them (invariant 176). */}
+    {treeShown && <AgentTreeSection agentId={agentId} workspaceId={props.workspaceId} theme={props.theme} compact={touch} close={props.close} deps={deps.tree!} divided={!!headline} capped={flagged || askFirst} sheetTitled={!!props.sheetTitled} />}
 
     {askFirst && workspaceSection}
 
