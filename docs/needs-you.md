@@ -323,7 +323,8 @@ Queued with when it retries, Retrying, Failed with **Retry**, Not sent) and clea
   agent (`smart-session.guard.agent`), a quiet line under the row says its Pause at the limit pauses agents before the
   window runs out and continues them after the reset (`QuotaHintLine`, `client/quota-hint.tsx`): installed, it names
   Settings → Plugins → Smart Session → Session Guard (Paseo lets a plugin open only its own settings screens); not
-  installed, it links the plugin's page. The row clears on any message to the agent or its next turn end.
+  installed, it links the plugin's page. A group (or a search's results) draws that line once, on its first quota row
+  of each kind (`quotaHintOnce`, `shared/list-entries.ts`): the line says the same on every row. The row clears on any message to the agent or its next turn end.
 - **The brief counts and lists what Needs you lists** (invariant 311, `the-brief-counts-and-lists-what-needs-you-lists`):
   the one Needs-you count takes the Home-level rows (`raisedLeads`: other plugins' asks, then issues nobody's on), so
   it is never zero while Needs you lists one; the Assistant panel never says "Nothing needs you", and its Catch up says

@@ -1,8 +1,11 @@
 import { workspaceName } from "../shared/workspace-name";
 import { writeFileAtomic } from "./atomic-write";
+import { CARD_CLICKS_MAX, clickLine, type CardClick } from "../shared/card-prs";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
+import { resolveDispatchHost } from "../shared/dispatch-host";
+import type { FleetRecord, OutboxItem } from "../shared/assistant-host";
 import { z } from "zod";
 import { agentActor, type Actor } from "../shared/actor";
 import type { InboxRow } from "../shared/inbox";
@@ -30,6 +33,7 @@ export type OverseerPaseo = {
   workspaces: {
     create(options: Record<string, unknown>): Promise<{ id: string; agents: { create(options: Record<string, unknown>): Promise<{ id: string }> } }>;
     ref(id: string): { refresh(): Promise<{ archivedAt?: string | null; archivingAt?: string | null } | null> };
+    archive?(id: string): Promise<unknown>;
   };
   agents: {
     ref(id: string): {
@@ -45,7 +49,7 @@ export type OverseerPaseo = {
 /** The backstop: while an Overseer exists, its digest is built at least this often, so the hook's fallback is bounded. */
 export const DIGEST_BACKSTOP_MS = 10 * 60_000;
 
-type StartArgs = { task?: string; title?: string; project?: string; linear_key?: string; base?: string; provider?: string; model?: string; thinking?: string };
+type StartArgs = { task?: string; title?: string; project?: string; linear_key?: string; base?: string; provider?: string; model?: string; thinking?: string; host?: string };
 /** start_workspace's own agent pick, or null when it names none (New's default agent). */
 const agentPickOf = (a: StartArgs): AgentPick | null => a.provider || a.model || a.thinking ? { ...(a.provider ? { provider: a.provider } : {}), ...(a.model ? { model: a.model } : {}), ...(a.thinking ? { thinking: a.thinking } : {}) } : null;
 
@@ -103,6 +107,20 @@ export type OverseerDeps = {
   titles?: { get(workspaceId: string): Promise<{ title: string | null; name: string } | null>; set(workspaceId: string, title: string | null): Promise<void> };
   /** Paseo's update_agent (name only), for the agent an older version titled "Overseer". Absent: the agent keeps it. */
   renameAgent?: (agentId: string, name: string) => Promise<void>;
+  /**
+   * one-assistant-on-one-host (invariant 478, server/fleet.ts): with two hosts or more, the label of the host the
+   * Assistant lives on when that isn't this one (null here or with one host), the other hosts' rows the app carried
+   * here, and the queue for a send to an agent on another host. Absent (tests, one host): this host's alone.
+   */
+  fleet?: {
+    elsewhere(): string | null;
+    merged(rows: readonly WorkstreamRow[]): WorkstreamRow[];
+    hostOfAgent(agentId: string): { hostId: string; label: string; at: number; rows?: readonly { agentId: string | null; ask: string | null }[] } | null;
+    queue(host: { hostId: string; label: string }, agentId: string, text: string, by?: "developer"): Promise<{ id: string }>;
+    /** start_workspace's `host` (dispatch-starts-on-the-chosen-host, invariant 505): the hosts, and the queue for another's. */
+    record?(): FleetRecord | null;
+    queueDispatch?(host: { hostId: string; label: string }, input: NonNullable<OutboxItem["dispatch"]>, text: string): Promise<{ id: string }>;
+  };
 };
 
 /**
@@ -128,6 +146,8 @@ export const OVERSEER_INPUT: Record<OverseerTool, z.ZodType> = {
   start_workspace: z.strictObject({ task: z.string().trim().min(1).max(20_000).optional(), title: z.string().trim().min(1).max(80).optional(), project: id.optional(), linear_key: z.string().trim().max(30).optional(), base: z.string().trim().max(200).optional(),
     // The new agent (invariant 369), as Dispatch's Agent chip: ids or labels from agent_settings; absent, New's default agent.
     provider: z.string().trim().min(1).max(60).optional(), model: z.string().trim().min(1).max(120).optional(), thinking: z.string().trim().min(1).max(60).optional(),
+    // Where it starts (invariant 505): a host's label or id; another host's start is queued and goes through the app.
+    host: z.string().trim().min(1).max(200).optional(),
     planId: id.optional(), confirm: z.boolean().optional() }),
 };
 
@@ -143,6 +163,9 @@ export class Overseer {
   private starting: Promise<OverseerState> | null = null;
   private written: string | null = null;
   private writtenAt: string | null = null;
+  /** Serialises every read-modify-write of overseer-card-clicks.json, so a press recorded mid-build is never lost. */
+  private clicksLock: Promise<unknown> = Promise.resolve();
+  private withClicks<T>(fn: () => Promise<T>): Promise<T> { const run = this.clicksLock.then(fn, fn); this.clicksLock = run.catch(() => undefined); return run; }
   private builtAt = -Infinity;
   /** Digest builds since start, for tests and the scale check. */
   digestBuilds = 0;
@@ -153,6 +176,30 @@ export class Overseer {
   private now() { return this.d.now?.() ?? Date.now(); }
   private get path() { return join(this.d.directory, "overseer.json"); }
   get digestPath() { return join(this.d.directory, "overseer-digest.json"); }
+  private get clicksPath() { return join(this.d.directory, "overseer-card-clicks.json"); }
+
+  /**
+   * Presses on the Assistant's cards still in the digest (docs/assistant-cards.md): the ones no turn carried yet, and
+   * the ones the current turn carried (`sentAt`, its build), kept until the next turn starts so a rebuild before the hook
+   * reads (another press, the backstop) never drops them.
+   */
+  async cardClicks(): Promise<(CardClick & { sentAt?: string })[]> {
+    try { const v = JSON.parse(await readFile(this.clicksPath, "utf8")); return Array.isArray(v?.clicks) ? v.clicks as CardClick[] : []; } catch { return []; }
+  }
+  /** Keeps one press for the next turn's digest (the newest CARD_CLICKS_MAX) and rebuilds the digest so the hook sees it. */
+  async recordCardClick(click: CardClick): Promise<void> {
+    await this.withClicks(async () => atomic(this.clicksPath, { version: 1, clicks: [...await this.cardClicks(), { ...click, id: click.id ?? randomUUID() }].slice(-CARD_CLICKS_MAX) }));
+    await this.writeDigest().catch(() => undefined);
+  }
+  /** A turn's build: drops what the previous turn carried, marks what this one carries. Other builds read as is. */
+  private turnClicks(builtAt: string): Promise<CardClick[]> {
+    return this.withClicks(async () => {
+      const all = await this.cardClicks();
+      const kept = all.filter(c => !c.sentAt).map(c => ({ ...c, sentAt: builtAt }));
+      if (kept.length || all.length) await atomic(this.clicksPath, { version: 1, clicks: kept });
+      return kept;
+    });
+  }
 
   async state(): Promise<OverseerState> {
     try { return overseerStateSchema.parse(JSON.parse(await readFile(this.path, "utf8"))); } catch { return { ...EMPTY_OVERSEER }; }
@@ -164,6 +211,8 @@ export class Overseer {
     if (this.starting) return this.starting;
     this.starting = (async () => {
       if (!await this.d.enabled()) throw new Error("The Assistant is off. Turn it on in Follow-up settings.");
+      const away = this.d.fleet?.elsewhere();
+      if (away) throw new Error(`The Assistant runs on ${away}. Open it there.`);
       const current = await this.state();
       if (current.agentId && !handoff && await this.alive(paseo, current)) return current;
       const home = join(this.d.directory, "overseer-home");
@@ -198,6 +247,8 @@ export class Overseer {
     const ask = text.trim();
     if (!ask) throw new Error("Type what you want the Assistant to do.");
     if (!await this.d.enabled()) throw new Error("The Assistant is off. Turn it on in Follow-up settings.");
+    const away = this.d.fleet?.elsewhere();
+    if (away) throw new Error(`The Assistant runs on ${away}. Ask it there.`);
     let s = await this.state();
     if (!s.agentId) s = await this.start(paseo);
     else if (!await this.alive(paseo, s)) { await this.ensure(paseo); s = await this.state(); }
@@ -251,13 +302,25 @@ export class Overseer {
     return true;
   }
 
+  /**
+   * one-assistant-on-one-host (invariant 478): the app chose another host's Assistant, so this one steps aside. It
+   * archives only the Overseer's own workspace, the one this class created; `overseer.json` and the daily messages
+   * stay, so the Assistant comes back with its last steps if this host is chosen again. `ensure` stays "off" while
+   * the fleet says it lives elsewhere, so the archive event recreates nothing.
+   */
+  async stepAside(paseo: OverseerPaseo): Promise<boolean> {
+    const s = await this.state();
+    if (!s.workspaceId || !paseo.workspaces.archive) return false;
+    return paseo.workspaces.archive(s.workspaceId).then(() => true, () => false);
+  }
+
   /** Recreate the Overseer when its agent or workspace was archived. Never on a plain close: Paseo reopens it on send. */
   async ensure(paseo: OverseerPaseo, { periodic = false } = {}): Promise<"absent" | "alive" | "recreated" | "off" | "later"> {
     // The archive events recreate it at once; the periodic check is only a backstop, every 10 minutes.
     if (periodic) { if (this.now() - this.checkedAt < ENSURE_EVERY_MS) return "later"; this.checkedAt = this.now(); }
     const s = await this.state();
     if (!s.agentId) return "absent";
-    if (!await this.d.enabled()) return "off";
+    if (!await this.d.enabled() || this.d.fleet?.elsewhere()) return "off";
     if (await this.alive(paseo, s)) { await this.nameWorkspace(s.workspaceId, paseo, s.agentId); return "alive"; }
     const read = await this.steps(paseo, s.agentId, 12).catch(() => null);
     await this.start(paseo, handoffSummary(read?.steps ?? []));
@@ -300,7 +363,14 @@ export class Overseer {
     return steps ? { steps, source: "transcript" } : null;
   }
 
+  /** This host's rows and, with two hosts or more, every other host's the app carried here, each naming its host. */
   async workstreams(fresh = false): Promise<WorkstreamRow[]> {
+    const own = await this.ownWorkstreams(fresh);
+    return this.d.fleet ? this.d.fleet.merged(own) : own;
+  }
+
+  /** This host's rows only (what the app carries to the Assistant's host, `follow.fleet-rows-out`). */
+  async ownWorkstreams(fresh = false): Promise<WorkstreamRow[]> {
     const [state, inbox, paseo, priorities, me, windowMs] = await Promise.all([this.d.store.snapshot(), this.d.inbox.list(), this.d.workspaces(fresh), this.d.priorities.read(), this.state(), this.d.windowMs?.()]);
     const autoSendsHeld = !!await this.d.tight?.();
     return workstreams({ rows: inbox.rows, tracked: state.workspaces.filter(w => w.enable_tracking), paseo, priorities, now: this.now(), windowMs, autoSendsHeld, exclude: { agentId: me.agentId, workspaceId: me.workspaceId } });
@@ -324,12 +394,14 @@ export class Overseer {
       this.written = prior?.hash ?? ""; this.writtenAt = prior?.at ?? null;
     }
     const now = this.now();
-    const file = digestFile(s.agentId, await this.workstreams(), now, await this.d.compass?.().catch(() => []) ?? [], await this.d.filters?.().catch(() => null) ?? null);
+    const builtAt = new Date(now).toISOString();
+    const clicks = options.turn ? await this.turnClicks(builtAt) : await this.cardClicks();
+    const file = digestFile(s.agentId, await this.workstreams(), now, await this.d.compass?.().catch(() => []) ?? [], await this.d.filters?.().catch(() => null) ?? null, clicks.map(clickLine), clicks.map(c => c.id ?? ""));
     this.builtAt = now; this.digestBuilds++;
     const same = file.hash === this.written;
     if (same && !options.turn) return "same";
     const at = same ? this.writtenAt ?? file.at : file.at;
-    await atomic(this.digestPath, { ...file, at, builtAt: new Date(now).toISOString() });
+    await atomic(this.digestPath, { ...file, at, builtAt });
     this.written = file.hash; this.writtenAt = at;
     return same ? "same" : "written";
   }
@@ -367,6 +439,8 @@ export class Overseer {
 
   private async agentDigest(paseo: OverseerPaseo, agentId: string, n: number) {
     const agent = (await paseo.agents.ref(agentId).refresh().catch(() => null))?.agent;
+    const away = agent ? null : this.d.fleet?.hostOfAgent(agentId);
+    if (away) throw new Error(`${agentId} is on ${away.label}; its steps can't be read from here. Its workstreams row (as of ${new Date(away.at).toISOString()}) is what's known; send_to_agent still reaches it.`);
     if (!agent) throw new Error(`No agent ${agentId}. Use an agentId from workstreams.`);
     const [read, inbox, state, brief, lites] = await Promise.all([this.steps(paseo, agentId, n, agent).catch(() => null), this.d.inbox.list(), this.d.store.snapshot(), this.d.inbox.brief(agentId).catch(() => null), this.d.workspaces().catch(() => [])]);
     const row = inbox.rows.find(r => r.agentId === agentId);
@@ -395,6 +469,14 @@ export class Overseer {
   private async send(paseo: OverseerPaseo, s: OverseerState, args: { agentId: string; text: string; reply_to_ask?: boolean }) {
     if (args.agentId === s.agentId) throw new Error("That's you. Pick the agent that owns the work.");
     const agent = (await paseo.agents.ref(args.agentId).refresh().catch(() => null))?.agent;
+    // An agent on another host (the app's rows say so): queued, delivered through that host's copy the next time the
+    // app sees both (one-assistant-on-one-host). Its Needs-you row there clears when the developer's words arrive.
+    const away = agent ? null : this.d.fleet?.hostOfAgent(args.agentId);
+    if (away) {
+      const sender = forwardedSender({ replyToAsk: !!args.reply_to_ask, targetFlagged: !!away.rows?.find(r => r.agentId === args.agentId)?.ask });
+      await this.d.fleet!.queue(away, args.agentId, forwardText(args.text), sender === "developer" ? "developer" : undefined);
+      return { sent: false, queued: true, agentId: args.agentId, host: away.label, next: `Tell the developer in one line: "Queued for ${away.label}; it goes out the next time the app sees ${away.label}."` };
+    }
     if (!agent || agent.archivedAt) throw new Error(`Agent ${args.agentId} is gone or archived. Read workstreams again.`);
     const row = (await this.d.inbox.list()).rows.find(r => r.agentId === args.agentId);
     const sender = forwardedSender({ replyToAsk: !!args.reply_to_ask, targetFlagged: !!row?.needs && !row.snooze });
@@ -486,6 +568,9 @@ export class Overseer {
     const source = key ?? args.task!;
     const input = { source, ...(note && note !== source.trim() ? { note } : {}), actionId: "pr", ...(project ? { projectId: project.id } : {}), ...(args.base ? { base: args.base } : {}), ...(args.title ? { title: args.title } : {}), ...(agentPickOf(args) ? { agent: agentPickOf(args) } : {}) };
     const actor = agentActor(s.agentId!, OVERSEER_TITLE);
+    const where = resolveDispatchHost(args.host, this.d.fleet?.record?.() ?? null, "start_workspace");
+    if (where.kind === "refused") throw new Error(where.message);
+    if (where.kind === "other") { const { agent, ...rest } = input; return this.planRemote(paseo, where, { ...rest, ...(agent ? { agent } : {}), ...(args.project ? { projectId: project?.name ?? args.project } : {}) }, key); }
     const p = await dispatcher.preview(input, actor);
     const blockers = [...p.blockers];
     if (wanted && !project) blockers.unshift(`No project "${args.project}".`);
@@ -495,6 +580,24 @@ export class Overseer {
       const out = await dispatcher.dispatch({ ...input, expectHash: p.hash }, actor);
       return { started: true, dispatchId: out.dispatchId, title: out.record.title, branch: out.record.branch, project: out.record.projectName, note: "Starting in the background; the developer sees it in New's recent list and can Undo for 10 minutes." };
     } });
+    return { dryRun: true, planId, plan, blockers, next: planId ? `Call start_workspace with confirm=true and planId=${planId}. Then tell the developer in one line.` : "Blocked; resolve the blockers first." };
+  }
+
+  /**
+   * start_workspace on another host (invariant 505): the same gate (the developer asked for it), then queued for that
+   * host; the app starts it there through its own Dispatch. Its project may be a name (that host's ids aren't known here).
+   */
+  private async planRemote(paseo: OverseerPaseo, target: { hostId: string; label: string }, input: NonNullable<OutboxItem["dispatch"]>, key: string | null) {
+    const blockers: string[] = [];
+    const gate = await this.newWorkspaceGate(paseo, key ?? workRefs([input.source])[0] ?? null);
+    if (gate) blockers.push(gate);
+    if (!this.d.fleet?.queueDispatch) blockers.push("This Follow-up can't queue for another host.");
+    const planId = blockers.length ? null : randomUUID();
+    if (planId) this.plans.set(planId, { expiresAt: this.now() + 10 * 60_000, run: async () => {
+      const item = await this.d.fleet!.queueDispatch!(target, input, (input.title ?? input.source).replace(/\s+/g, " ").trim().slice(0, 200));
+      return { queued: true, id: item.id, host: target.label, note: `Queued for ${target.label}: it starts there the next time the app is open with both hosts online. Tell the developer in one line.` };
+    } });
+    const plan = { host: target.label, title: input.title ?? null, project: input.projectId ?? null, base: input.base ?? null, note: `Starts on ${target.label}; its own Dispatch picks the project, branch and agent there.` };
     return { dryRun: true, planId, plan, blockers, next: planId ? `Call start_workspace with confirm=true and planId=${planId}. Then tell the developer in one line.` : "Blocked; resolve the blockers first." };
   }
 

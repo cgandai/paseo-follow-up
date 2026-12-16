@@ -180,9 +180,12 @@ export type Bar =
  * The bar for a plan. Its order never changes (the first action is always ⌘↵, the green one; the second ⌥↵; the rest
  * under More, the third with ⌥⇧↵); an ambiguous project or any blocker disables every action and says why in one line.
  */
+/** The bar's reason while the plan is still read: ActionRow draws its buttons' shapes instead (invariant 819). */
+export const PLAN_READING = "Reading…";
+
 export function actionBar(plan: Pick<DispatchPlan, "actions" | "where" | "blockers" | "existing"> | null): Bar {
   const buttons = (plan?.actions ?? []).map((a, i): BarButton => ({ id: a.id, name: a.name, icon: actionIcon(a.icon), key: ACTION_KEYS[i] ?? null }));
-  const disabled = !plan ? "Reading…" : plan.where.how === "ambiguous" ? "Pick a project first; the actions start there." : plan.blockers[0] ?? null;
+  const disabled = !plan ? PLAN_READING : plan.where.how === "ambiguous" ? "Pick a project first; the actions start there." : plan.blockers[0] ?? null;
   if (plan?.existing) {
     // Open it takes ⌘↵, so starting another takes the next two chords.
     const others = buttons.map((b, i) => ({ ...b, key: ACTION_KEYS[i + 1] ?? null }));
@@ -196,10 +199,11 @@ export function actionBar(plan: Pick<DispatchPlan, "actions" | "where" | "blocke
  * project yet it is the key and "which project?" only: the agent, like From and the branch, fills in once a project is
  * picked (as on desktop), so the line never ends in an unlabelled name.
  */
-export function targetLine(plan: Pick<DispatchPlan, "source" | "where" | "base" | "agent"> & { agentPick?: DispatchPlan["agentPick"] } | null): string {
+/** `onHost`: "on dev-box" with Dispatch's Host row (invariant 505), after the project; null with one host. */
+export function targetLine(plan: Pick<DispatchPlan, "source" | "where" | "base" | "agent"> & { agentPick?: DispatchPlan["agentPick"] } | null, onHost: string | null = null): string {
   if (!plan) return "";
   const what = plan.source.key ?? plan.source.title;
-  const where = plan.where.projectName ? `${plan.where.projectName}${plan.base ? ` from ${plan.base.name}` : ""}` : "which project?";
+  const where = plan.where.projectName ? `${plan.where.projectName}${onHost ? ` ${onHost}` : ""}${plan.base ? ` from ${plan.base.name}` : ""}` : "which project?";
   // The agent and its mode: what starts, and with which permissions, is on screen before the click.
   const mode = plan.agentPick?.picked?.mode;
   return [what, where, plan.agent && plan.where.projectName ? `${plan.agent}${mode ? ` ${mode}` : ""}` : ""].filter(Boolean).join(" · ");

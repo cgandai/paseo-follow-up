@@ -3,6 +3,10 @@ import { texts } from "./define";
 
 export default texts(() => ({
   home: {
+    assistant: {
+      "onHost": ["on {{host}}",
+        "The Assistant panel's header, beside the title \"Assistant\", with Follow-up on two hosts or more. {{host}} is the name of the host the one Assistant runs on (for example \"dev-box\"); the model it runs on follows after a dot."],
+    },
     quota: {
       resets: ["Waiting for provider quota · resets {{time}}", "Home, a row under Waiting on others: the agent's last turn stopped at its provider's usage limit (Claude, Codex). {{time}} is when the limit resets, a clock time, with a weekday when it isn't today."],
       unknown: ["Waiting for provider quota · reset time unknown", "Home, a row under Waiting on others: the agent's last turn stopped at its provider's usage limit, and Follow-up can't tell when the limit resets."],

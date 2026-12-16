@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useText } from "./i18n";
 import { useLineHover } from "./line-hover";
 import { NEW_NAME } from "../shared/new-name";
 import { Platform, View, type FlatList as NativeFlatList } from "react-native";
@@ -6,6 +7,7 @@ import { Pressable, Text } from "./text";
 import { scaleSize, useTypeScale } from "./type-scale";
 import { OVERSEER_TITLE } from "../shared/overseer";
 import { Icon, FlatList } from "@getpaseo/plugin/client/ui";
+import { firstDrawRows } from "../shared/first-paint";
 import {type Badge, type HomeGroupId, type HomeModel, type Workstream, blocksOn, boxesWithin, hiddenChips, lineBasis, LINE_SHOWS, lineFloor, lineFloorCss, markFloorCss, titleMaxCss, titleRoom, lineWidth, rowReserve, titleFloor, prChipSpoken, prLabelText, holdsCss, metaChips, railChips, railHolds, railKeeps, runningMark, type RailChip, IMPORTANT_STAR} from "../shared/home";
 import { ASK_KEY, excerpt, FIELD_LABEL, type OmniboxItem, type Range, type RowHit, type SearchHit, sameHit } from "../shared/search";
 import { AskRow } from "./home-chrome";
@@ -282,7 +284,7 @@ export function HomeList({ model, theme, dense = false, touch, selectedKey, onSe
     if (at >= 0) listRef.current?.scrollToIndex({ index: at, viewPosition: 0.5, animated: false });
   }, [activeResult, results, data]);
   const list = <FlatList ref={listRef} data={data} keyExtractor={e => e.key} renderItem={render} extraData={`${selectedKey}:${activeResult}:${asking}:${menuKey}`} {...here.listProps}
-    initialNumToRender={30} maxToRenderPerBatch={30} windowSize={9} removeClippedSubviews={false}
+    initialNumToRender={firstDrawRows(touch)} maxToRenderPerBatch={30} windowSize={9} removeClippedSubviews={false}
     ListHeaderComponent={header ? <>{header}</> : null} ListFooterComponent={footer ? <>{footer}</> : <View style={{ height: 32 }} />}
     style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: endRoom }} keyboardShouldPersistTaps="handled" />;
   const overlay = openMenu ? <RowMenu key={`${openMenu.s.key}:${openMenu.anchor?.x ?? "sheet"}:${openMenu.anchor?.y ?? ""}`} menu={openMenu} theme={theme} onClose={() => setOpenMenu(null)} onPick={item => menu.pick(openMenu.s, item)} /> : null;
@@ -374,21 +376,30 @@ export function BadgeView({ b, c }: { b: Badge; c: Colors }) {
   </View>;
 }
 
+/** The PR chip's draft mark: beside the draft glyph, a muted "Draft" (invariant 485). */
+function DraftWord({ c, size, lineHeight }: { c: Colors; size: number; lineHeight?: number }) {
+  const t = useText();
+  return <Text numberOfLines={1} style={{ flexShrink: 0, color: c.foregroundMuted, fontSize: size, ...(lineHeight ? { lineHeight } : {}) }}>{t("prs.draftMark")}</Text>;
+}
+
 export function PrChipView({ s, c }: { s: Workstream; c: Colors }) {
   if (!s.pr) return null;
   const checks = s.pr.checks;
   return <View testID="follow-up-row-chip" role="img" aria-label={prChipSpoken(s.pr)} style={{ flexShrink: 0, flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6, height: 20, borderRadius: 4, borderWidth: 1, borderColor: c.border }}>
-    <Icon name="GitPullRequest" size={11} color={toneColor(c, s.pr.tone)} />
+    <Icon name={s.pr.draft ? "GitPullRequestDraft" : "GitPullRequest"} size={11} color={toneColor(c, s.pr.tone)} />
     <Text numberOfLines={1} style={{ flexShrink: 0, color: c.foreground, fontSize: 11, lineHeight: 14, fontVariant: ["tabular-nums"] }}>{prLabelText(s.pr.label)}</Text>
+    {s.pr.draft && <DraftWord c={c} size={11} lineHeight={14} />}
     {checks && <Text numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: checks.tone === "muted" ? c.foregroundMuted : badgeColor({ text: "", tone: checks.tone }, c), fontSize: 11, lineHeight: 14 }}>{checks.text}</Text>}
   </View>;
 }
 
 /** Phones: the PR summary as plain text ("#1402 +1 · 1 thread") inside a meta line, no bordered chip. */
 export function PrSummaryText({ s, c, lead = "" }: { s: Workstream; c: Colors; lead?: string }) {
+  const t = useText();
   if (!s.pr) return null;
   const checks = s.pr.checks;
   return <Text>{lead}<Text style={{ color: c.foreground }}>{prLabelText(s.pr.label)}</Text>
+    {s.pr.draft && <Text style={{ color: c.foregroundMuted }}>{` ${t("prs.draftMark")}`}</Text>}
     {checks && <Text style={{ color: checks.tone === "muted" ? c.foregroundMuted : badgeColor({ text: "", tone: checks.tone }, c) }}>{` ${checks.text}`}</Text>}</Text>;
 }
 
@@ -702,8 +713,9 @@ function MetaLine({ d: given, chips, c, touch, dim }: { d: RowDetail | undefined
     if (ch.kind === "badge") { parts.push(<Text key={`c:${ch.badge.text}`} numberOfLines={1} style={{ flexShrink: 0, color: readable(badgeColor(ch.badge, c), c), fontSize: size, fontWeight: "500" }}>{ch.badge.text}</Text>); continue; }
     const checks = ch.pr.checks;
     parts.push(<View key="r" style={{ flexDirection: "row", alignItems: "center", gap: 3, flexShrink: 0 }}>
-      <Icon name="GitPullRequest" size={glyph} color={toneColor(c, ch.pr.tone)} />
+      <Icon name={ch.pr.draft ? "GitPullRequestDraft" : "GitPullRequest"} size={glyph} color={toneColor(c, ch.pr.tone)} />
       <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: size, fontVariant: ["tabular-nums"] }}>{prLabelText(ch.pr.label)}</Text>
+      {ch.pr.draft && <DraftWord c={c} size={size} />}
       {checks && <Text numberOfLines={1} style={{ color: checks.tone === "muted" ? c.foregroundMuted : badgeColor({ text: "", tone: checks.tone }, c), fontSize: size }}>{checks.text}</Text>}
     </View>);
   }

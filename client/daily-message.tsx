@@ -3,6 +3,7 @@
 // chat once a day. The model is shared/daily-message.ts (invariant 323, the-day-is-one-message): this draws the file
 // the worker wrote, the same one `daily_message` returns.
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useRoutedRpc } from "./fleet";
 import { View } from "react-native";
 import { useRpc, type PluginClientContext, type PluginTimelineItemProps } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
@@ -39,7 +40,7 @@ export const RUNNING_POLL_MS = 3000;
  * while a build runs. Never a timer otherwise.
  */
 export function useDailyMessage(revision: string): { view: DayView | null; error: string | null; regenerate: () => Promise<void>; seen: () => void } {
-  const read = useRpc(dailyMessageRpc), regen = useRpc(regenerateDayRpc), markSeen = useRpc(dailyMessageSeenRpc);
+  const read = useRoutedRpc(dailyMessageRpc), regen = useRoutedRpc(regenerateDayRpc), markSeen = useRoutedRpc(dailyMessageSeenRpc);
   const [view, setView] = useState<DayView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(async () => {
@@ -129,7 +130,7 @@ function ActionRow({ theme, compact, a, first, navigation, onRow, evidence }: { 
   const buttons = a.workspace
     ? <Button theme={theme} compact={compact} kind="ghost" icon="SquareArrowOutUpRight" title={a.workspace.title} accessibilityLabel={`Open ${a.workspace.title}`} onPress={() => onRow(a.workspace!.key)} />
     : dispatchOn ? <>
-        <Button theme={theme} compact={compact} kind="ghost" icon="Plus" title={busy ? "Opening…" : "Open a workspace"} loading={busy} accessibilityLabel={`Open a workspace for ${a.title}`} onPress={() => void start()} />
+        <Button theme={theme} compact={compact} kind="ghost" icon="Plus" title="Open a workspace" loading={busy} accessibilityLabel={`Open a workspace for ${a.title}`} onPress={() => void start()} />
         <IconButton theme={theme} compact={compact} icon="Ellipsis" label={`More ways to start ${a.title}`} onPress={() => openNew({ source: a.source })} />
       </> : null;
   const quote = quoteSaysMore(a.title, a.quote) ? a.quote : null;
@@ -226,7 +227,7 @@ export function DailyMessageView({ theme, compact, view, regenerate, navigation,
     {!m.reads?.length && m.errors.length > 0 && <Text style={[t.meta, { color: c.statusWarning }]}>{m.errors.join(" · ")}</Text>}
     {/* Connect lives in the panel's header row; the footer offers it only where that row isn't drawn (connectInFooter). */}
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap", paddingTop: 8, borderTopWidth: 1, borderTopColor: c.border }}>
-      <Button theme={theme} compact={compact} icon="RefreshCw" title={view.running ? "Reading…" : "Regenerate"} loading={view.running} onPress={regenerate} />
+      <Button theme={theme} compact={compact} icon="RefreshCw" title="Regenerate" loading={view.running} onPress={regenerate} />
       {!zero && openQueue && m.sources.includes("Linear") && <Button theme={theme} compact={compact} kind="ghost" icon="ListOrdered" title="Your Linear queue" accessibilityHint="Every issue by priority" onPress={openQueue} />}
       {zero && onSetup && connectInFooter({ rowShown, connected: 0 }) && <Button theme={theme} compact={compact} kind="ghost" icon="Plug" title="Connect a source" accessibilityHint="Slack, Linear, your calendar and more" onPress={onSetup} />}
     </View>
