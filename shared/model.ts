@@ -10,6 +10,7 @@ import { OBSERVATION_FRESH_MS } from "./poll";
 import { followUpObligations, deployState, recoveryBatch } from "./follow-up";
 import { communicationSchema, replyRecorded } from "./communication";
 import { taskTriggerSchema } from "./task-trigger";
+import { queueEntrySchema, queueEventSchema, repoQueueSchema } from "./merge-queue";
 import { blockedOnDeveloper, isOpen as questionOpen, questionSchema, waitsOnDeveloper } from "./questions";
 /** The most conditions an Auto-send baseline keeps (invariant 203); past it, the rest count as new. */
 export const AUTO_BASELINE_MAX = 2000;
@@ -25,12 +26,13 @@ import { CARD_LIMITS } from "./cards";
 import { storedMilestoneSchema } from "./now";
 import type { ListPr, ListWorkspace } from "./list";
 import { repoSchema, fullRefOf } from "./forge";
+import { lazySchema } from "./lazy-schema";
 
 /** Why a main-agent turn ended canceled (shared/status.ts cancelCause). */
 export const CANCEL_CAUSES = ["stop", "replaced", "compaction", "reload", "closed"] as const;
-export const textSchema = z.string().trim().min(1).max(2000);
-export const idSchema = z.string().min(1).max(200);
-export const deploymentSchema = z.object({
+export const textSchema = lazySchema(() => z.string().trim().min(1).max(2000));
+export const idSchema = lazySchema(() => z.string().min(1).max(200));
+export const deploymentSchema = lazySchema(() => z.object({
   state: z.enum(["deployed", "pending", "partial", "unknown"]), environment: z.string(),
   commits: z.array(z.string()), evidence: z.string(), observedAt: z.string(),
   /**
@@ -38,8 +40,8 @@ export const deploymentSchema = z.object({
    * comes back unchanged when the check is set up again; a deploy-triggered task waits, saying why (shared/task-trigger.ts).
    */
   notSetUp: z.boolean().optional(),
-});
-export const snapshotSchema = z.object({
+}));
+export const snapshotSchema = lazySchema(() => z.object({
   title: z.string(), url: z.string(), state: z.enum(["OPEN", "MERGED", "CLOSED"]),
   head: z.string(), base: z.string(), trunk: z.string(), draft: z.boolean(),
   headBranch: z.string().default(""), graphiteMergeStatus: z.string().nullable().default(null),
@@ -70,6 +72,11 @@ export const snapshotSchema = z.object({
     /** Who started the thread (login), `own`: the developer did, `answered`: its newest comment is the developer's (invariant 382). */
     by: z.string().optional(), own: z.boolean().optional(), answered: z.boolean().optional() })),
   failedChecks: z.array(z.string()), otherFailedChecks: z.array(z.string()).optional(), checksPending: z.boolean(),
+  /**
+   * Required checks whose newest run was cancelled, with no newer run of them (invariant 855): a timeout-minutes limit or
+   * a hand-cancel. Never failed and never awaited: its own final state, which Rerun failed checks offers to run again.
+   */
+  cancelledChecks: z.array(z.string()).optional(),
   /** Any check still running, required or not (a non-required one can still fail). Drives polling cadence (shared/poll.ts). */
   checksRunning: z.boolean().optional(),
   /**
@@ -95,13 +102,22 @@ export const snapshotSchema = z.object({
   /** GitHub's own merge verdict (CLEAN, BLOCKED, BEHIND, DIRTY, UNSTABLE, HAS_HOOKS, DRAFT, UNKNOWN). */
   mergeStateStatus: z.string().optional(),
   inMergeQueue: z.boolean().optional(),
+  /**
+   * The merge queue the PR's repository uses and where the PR stands in it (invariant 829, shared/merge-queue.ts), read
+   * with the PR (no extra request): the resolved queue (the developer's setting, GitHub's queue, or Graphite's label
+   * found on GitHub), GitHub's queue entry, the PR's labels and its latest queue and label events.
+   */
+  queue: repoQueueSchema.optional(),
+  queueEntry: queueEntrySchema.nullable().optional(),
+  labels: z.array(z.string().max(100)).max(100).optional(),
+  queueEvents: z.array(queueEventSchema).max(10).optional(),
   /** What the repository allows, read with the PR (no extra request): merge methods, auto-merge and a merge queue. */
   repoMerge: z.object({ methods: z.array(z.enum(["squash", "merge", "rebase"])), preferred: z.enum(["squash", "merge", "rebase"]).nullable(), autoMerge: z.boolean(), mergeQueue: z.boolean() }).optional(),
   /** The developer's GitHub permission in the PR's repository is below WRITE (`viewerPermission`, read with the PR): only the
    * repository's maintainers can merge it. Absent: the developer can merge (or it wasn't read yet). shared/pr-workflow.ts whoMerges. */
   maintainersMerge: z.literal(true).optional(),
-});
-export const prObjectSchema = z.object({
+}));
+export const prObjectSchema = lazySchema(() => z.object({
   key: idSchema, repo: repoSchema, number: z.number().int().positive(),
   stack: textSchema, parent: idSchema.nullable(), disposition: z.string().nullable(),
   snapshot: snapshotSchema.nullable(), error: z.string().nullable(),
@@ -115,14 +131,14 @@ export const prObjectSchema = z.object({
   /** Optional checks the developer added to repairs (Add to repairs, `add_repair`; invariant 222): while one fails, the PR's checks repair names it. */
   repairChecks: z.array(z.string().min(1).max(200)).max(50).optional(),
   deploymentAnchor: z.object({ mergeCommit: z.string(), at: z.string() }).optional(),
-});
+}));
 /**
  * A merged PR with a complete snapshot is final: an error from a later failed read means nothing about it. 2.0.1-beta.0's
  * RATE_LIMIT failures left such errors in state.json, and merged-is-final never reads those PRs again, so the error is
  * dropped wherever the state is parsed (load included): existing installs heal without a Refresh.
  * Invariant a-github-limit-never-blanks-a-known-pr.
  */
-export const prSchema = prObjectSchema.transform(pr => liftedState(pr.error && pr.snapshot?.complete && pr.snapshot.state === "MERGED" ? { ...pr, error: null } : pr));
+export const prSchema = lazySchema(() => prObjectSchema.transform(pr => liftedState(pr.error && pr.snapshot?.complete && pr.snapshot.state === "MERGED" ? { ...pr, error: null } : pr)));
 /**
  * Before register_pr took a `state`, an agent could only say a PR on an unreadable host was settled in its disposition
  * text ("merged into main", "closed: superseded"). Such a PR is lifted once, where the state is parsed, into the
@@ -136,7 +152,7 @@ function liftedState<P extends { disposition: string | null; snapshot: { complet
 }
 /** A PR's status is known when its last read was complete. A later failed read (`error`) never blanks it; it only makes it older. */
 export const statusKnown = <P extends { snapshot: { complete: boolean } | null }>(pr: P): pr is P & { snapshot: NonNullable<P["snapshot"]> } => !!pr.snapshot?.complete;
-export const obligationSchema = z.object({
+export const obligationSchema = lazySchema(() => z.object({
   id: idSchema, title: textSchema,
   status: z.enum(["pending", "waiting", "working", "blocked", "done", "waived"]),
   afterPrs: z.array(idSchema), evidence: z.string().max(4000),
@@ -183,6 +199,11 @@ export const obligationSchema = z.object({
    * Tasks saved before 2.7.0 have none; their card is asked at the time it is made.
    */
   blockedAt: z.string().optional(),
+  /**
+   * When an agent's update_obligation last wrote it (ISO), whatever changed (coordination: a handed-off task unchanged
+   * for COORDINATION.handoffQuietMinutes while its agent isn't running is a quiet hand-off). Absent before 2.9.
+   */
+  updatedAt: z.string().optional(),
   /** When it was done or waived (ISO). Finished tasks are pruned 30 days later (shared/task-due.ts pruneFinished). */
   finishedAt: z.string().optional(),
   /**
@@ -198,9 +219,9 @@ export const obligationSchema = z.object({
    * one, and the task's revision then. Two with no change since make the task stale (shared/task-due.ts).
    */
   nudged: z.object({ key: z.string(), count: z.number().int().nonnegative(), at: z.string(), revision: z.number().int().nonnegative() }).optional(),
-});
+}));
 // blockedOnDeveloper and waitsOnDeveloper live in shared/questions.ts (task-due reads them too; no import cycle).
-export const taskSchema = z.object({
+export const taskSchema = lazySchema(() => z.object({
   key: idSchema, kind: z.enum(["conflict", "review", "checks", "restack", "obligation", "inventory", "completion"]),
   target: idSchema, title: z.string(), fingerprint: z.string(),
   /**
@@ -209,8 +230,8 @@ export const taskSchema = z.object({
    * shared/send-decision.ts). Absent on older records and on tasks without parts.
    */
   parts: z.array(z.string().max(300)).optional(),
-});
-export const batchSchema = z.object({
+}));
+export const batchSchema = lazySchema(() => z.object({
   id: idSchema, tasks: z.array(taskSchema),
   enable_manual_recovery: z.boolean().optional(),
   state: z.enum(["pending", "sending", "sent", "completed", "blocked", "cancelled", "uncertain"]),
@@ -264,8 +285,8 @@ export const batchSchema = z.object({
    * result; this only takes it out of Needs you and the queue (holdsQueue, stuckRepair). Never a failure on screen.
    */
   movedOn: z.object({ at: z.string(), why: z.enum(["changed", "gone", "retried", "duplicate"]), reason: z.string() }).optional(),
-});
-export const workspaceSchema = z.object({
+}));
+export const workspaceSchema = lazySchema(() => z.object({
   id: idSchema, title: textSchema, goal: textSchema, mainAgentId: idSchema,
   /** Workspace project repository from discovery, independent of its PRs (shared/now.ts). */
   repo: repoSchema.nullable().optional(),
@@ -332,6 +353,9 @@ export const workspaceSchema = z.object({
   /** Live state of the agents this workspace's working tasks name, refreshed with runtimeBusy from Paseo's agent list
    * (metadata only). Every surface that says a task's agent is working reads this, never the stored status alone. */
   taskAgents: z.record(z.string(), z.object({ title: z.string().nullable(), state: z.enum(["working", "idle", "closed", "archived"]) })).optional(),
+  /** pr-events-go-to-the-pr-owner (shared/coordination.ts prRoutes): open PRs a coordinator owns in its own workspace, by
+   * PR key, written by the engine's pass. Their repairs and check results go there; this workspace sends none. */
+  prRoutes: z.record(z.string(), z.object({ agentId: idSchema, workspaceId: idSchema, title: z.string().nullable() })).optional(),
   interruption: z.object({ turnId: z.string().nullable(), at: z.string(), kind: z.enum(["canceled", "failed"]), /** Why a canceled turn stopped (shared/status.ts cancelCause); only "stop" holds. */ cause: z.enum(CANCEL_CAUSES).optional(), guardPauseId: z.string().optional(), /** The agent whose turn stopped (since 1.4.0-beta.16). */ agentId: idSchema.optional(), /** Invariant 494: its provider's usage limit stopped it; the hold waits with the quota row, never a Needs-you item. */ quota: z.boolean().optional() }).optional(),
   // Added with questions; older saved states parse with none.
   questions: z.array(questionSchema).default([]),
@@ -396,8 +420,8 @@ export const workspaceSchema = z.object({
    * (shared/now.ts) for the line on every surface. Cleared at Done and when the agent leaves the workspace.
    */
   milestones: z.record(z.string(), storedMilestoneSchema).optional(),
-});
-export const stateSchema = z.object({
+}));
+export const stateSchema = lazySchema(() => z.object({
   version: z.literal(1), workspaces: z.array(workspaceSchema),
   /** Per-project opt-outs (false) and, with Follow every workspace off, opt-ins (true). */
   projectDefaults: z.record(z.string(), z.boolean()).optional(),
@@ -423,7 +447,7 @@ export const stateSchema = z.object({
    * (invariant 470). Absent: GitHub. A workspace no longer followed, or archived, reads as GitHub.
    */
   reportWorkspaceId: idSchema.optional(),
-});
+}));
 export type Snapshot = z.infer<typeof snapshotSchema>;
 export type Deployment = z.infer<typeof deploymentSchema>;
 export type Pr = z.infer<typeof prSchema>;

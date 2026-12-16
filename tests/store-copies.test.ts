@@ -68,6 +68,7 @@ const COPY_ON_ACCESS: Record<string, Collected> = {
  * not listed here or above fails the walk.
  */
 const EXEMPT: Record<string, string> = {
+  "server/fleet.ts": "fleet.json (one-assistant-on-one-host, invariant 478): the app's choice (at most FLEET_HOSTS_MAX hosts), the retired note, at most OUTBOX_MAX queued sends and 20 expired ones, saved whole on the app's tell, a send or an ack; fleet-rows.json: other hosts' rows, rewritten only when they change or every 10 minutes; no mutation copies a large collection",
   "server/github-usage.ts": "GitHub request counts (invariant 439): rows appended per minute, pruned to 24 h, saved whole at most once a minute by a debounced timer; no mutation copies a collection",
   "server/job-runs.ts": "the job register (invariant 440): one small record per background job (about ten), saved whole at most once a minute by a debounced timer, like github-usage.json; no mutation copies a collection",
   "server/session-capabilities.ts": "what the last session on each provider said it takes (invariant 484): one small record per provider (a handful), written only when a provider's answer changes (an unchanged answer writes nothing), one write at a time; no mutation copies a collection",
@@ -87,6 +88,8 @@ const EXEMPT: Record<string, string> = {
   "server/memory.ts": "heartbeat.json's memory field (under 1 KB), once a minute",
   "server/onboarding.ts": "onboarding flags (bytes), on the developer's click",
   "server/overseer.ts": "overseer.json (bytes) on lifecycle changes; the digest is derived output written on change",
+  "server/hosts-seen.ts": "hosts-seen.json (invariant 493): the Hosts card's small summary of at most HOSTS_CARD_MAX hosts, saved whole only when what it says changes; no mutation copies a collection",
+  "server/settings-sync.ts": "settings-sync.json (invariant 481): one small stamp per synced setting (a hash, a time, a host), saved whole when a stamp changes, which is when a setting changed; no mutation copies a collection",
   "server/plugin-move.ts": "the one-time 1.x move record",
   "server/pr-workflow.ts": "Settings → PR workflow (bytes), on the developer's change",
   "server/priorities.ts": "the ranker's output (≈12 KB), once per ranking run",

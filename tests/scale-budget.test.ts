@@ -79,40 +79,57 @@ test("the busy window is judged on growth: last fifth's median over the first fi
   assert.ok(v.over && v.growthMb > BUSY_GROWTH_BUDGET_MB, `a steady climb fails (grew ${v.growthMb} MB)`);
 });
 
-test("memory-returns-after-a-burst: the last gap's floor is judged against the run's own settled baseline", async () => {
-  const { burstBaselineMb, burstReturnVerdict, BURST_RETURN_BUDGET_MB, BURST_RETURN_GROWTH_MB } = await import("../scripts/scale-budget.mjs");
+test("memory-returns-after-a-burst: the settler's floor after the bursts is judged against its floor before them", async () => {
+  const { burstBaselineMb, burstReturnVerdict, burstSettleMb, BURST_RETURN_BUDGET_MB, BURST_RETURN_GROWTH_MB } = await import("../scripts/scale-budget.mjs");
   // Harness 2026-11-16, live-sized, 3-minute bursts: 2.1.0-beta.2's gaps 320-369 MB over a ~190 MB settled floor.
   const kept = [Array.from({ length: 36 }, (_, i) => 325 + (i % 5)), Array.from({ length: 36 }, (_, i) => 329 + (i % 4))];
   const returned = [Array.from({ length: 36 }, (_, i) => (i < 12 ? 316 : 197) + (i % 3)), Array.from({ length: 36 }, (_, i) => (i < 12 ? 318 : 199) + (i % 3))];
-  const v = burstReturnVerdict(kept, { baselineMb: 190 });
-  assert.ok(v.over && v.returnMb! > BURST_RETURN_GROWTH_MB, `memory held after the bursts fails (${v.floorMb} MB over a 190 MB baseline)`);
-  assert.equal(burstReturnVerdict(returned, { baselineMb: 190 }).over, false, "a gap that settles a minute in passes on its floor");
-  assert.equal(burstReturnVerdict([], { baselineMb: 190 }).over, false, "no cycles, no verdict");
-  // A constant level the worker holds from its start (--retain-mb) moves the baseline and the gap alike: not a leak.
-  assert.equal(burstReturnVerdict(returned.map(g => g.map(x => x + 40)), { baselineMb: 230 }).over, false);
-  // A leak (--leak-mb-per-min 8, ~12 minutes from the baseline's settle to the last gap's floor) fails.
-  assert.equal(burstReturnVerdict(returned.map(g => g.map(x => x + 96)), { baselineMb: 190 }).over, true);
+  // The settler not running in the quiet gap (the bug): no settle after the last burst fails, whatever the samples say.
+  const bug = burstReturnVerdict(kept, { baselineMb: 190, settleMb: null });
+  assert.ok(bug.over && bug.noSettle, "no settle in the last gap fails");
+  assert.equal(burstReturnVerdict(returned, { baselineMb: 190, settleMb: 199 }).over, false, "a settle back near the baseline passes");
+  // Memory a burst keeps: the settle can't return it, so its floor sits over the baseline by what was kept.
+  assert.equal(burstReturnVerdict(returned, { baselineMb: 190, settleMb: 190 + BURST_RETURN_GROWTH_MB + 1 }).over, true, "kept just over the budget fails");
+  assert.equal(burstReturnVerdict(returned, { baselineMb: 190, settleMb: 190 + BURST_RETURN_GROWTH_MB }).over, false, "at the budget passes");
+  // --retain-mb: a constant the worker holds from its start moves both settles alike, so it isn't growth.
+  assert.equal(burstReturnVerdict(returned.map(g => g.map(x => x + 40)), { baselineMb: 230, settleMb: 241 }).over, false);
+  // --leak-mb-per-min 3: CI's baseline settle lands 0.5-7 minutes before the first burst, the last gap's ~1 minute into
+  // it (8 minutes after the first burst), so at least 8.5 minutes of leak on top of the median run's 13 MB.
+  const leak = (perMin: number) => burstReturnVerdict(returned, { baselineMb: 200, settleMb: 200 + 13 + perMin * 8.5 });
+  assert.equal(leak(3).over, true, "a 3 MB/min leak fails"); assert.equal(leak(8).over, true);
+  // The floor and the gap medians are still reported.
+  const v = burstReturnVerdict(returned, { baselineMb: 190, settleMb: 199 });
+  assert.deepEqual([v.floorMb, v.gapMediansMb.length, v.returnMb], [200, 2, 9]);
+  assert.equal(burstReturnVerdict([], { baselineMb: 190, settleMb: null }).over, false, "no cycles, no verdict");
   // No settle before the bursts: the floor against the old absolute level.
   assert.equal(burstReturnVerdict(kept).over, true); assert.equal(burstReturnVerdict(returned).over, false);
   assert.equal(burstReturnVerdict(returned, BURST_RETURN_BUDGET_MB).over, false, "the old numeric argument still reads as the absolute budget");
   assert.equal(burstBaselineMb([{ s: -321, after: 188 }, { s: -40, after: 192 }, { s: 174, after: 203 }]), 192, "the last settle before the first burst");
   assert.equal(burstBaselineMb([{ s: 174, after: 203 }]), null);
+  assert.equal(burstSettleMb([{ s: -40, after: 192 }, { s: 174, after: 203 }, { s: 480, after: 226 }, { s: 600, after: 231 }], 420), 226, "the lowest settle from the last gap on");
+  assert.equal(burstSettleMb([{ s: -40, after: 192 }, { s: 174, after: 203 }], 420), null);
 });
 
-// burst-return-is-judged-against-the-run. 2026-11-27: the absolute 260 MB gate failed #360, a client-only PR, at 270 MB
-// while the same server code read 219-271 across CI runs. Every scale-live run of 2026-11-23 to 27 (74, every runner
-// CPU; tests/fixtures/ci-burst-return.txt: the pre-burst settled baseline, then the last gap's 5 s samples) passes the
-// gate, with room, and the same runs shifted by the 2.1.0-beta.2 bug's retention fail.
-test("burst-return-is-judged-against-the-run: every recorded CI run passes, and the same runs fail with memory kept", async () => {
-  const { burstReturnVerdict, BURST_RETURN_GROWTH_MB } = await import("../scripts/scale-budget.mjs");
-  const runs = (await readFile("tests/fixtures/ci-burst-return.txt", "utf8")).split("\n").filter(Boolean).map(l => { const [base, gap] = l.split(" "); return { baselineMb: Number(base), gap: gap!.split(",").map(Number) }; });
-  assert.ok(runs.length >= 70, `${runs.length} recorded runs`);
-  const verdicts = runs.map(r => burstReturnVerdict([r.gap], { baselineMb: r.baselineMb }));
-  const worst = Math.max(...verdicts.map(v => v.returnMb!));
-  assert.deepEqual(verdicts.filter(v => v.over).map(v => `${v.floorMb}/${v.baselineMb}`), [], "no recorded run fails");
-  assert.ok(BURST_RETURN_GROWTH_MB - worst >= 15, `the worst run (+${worst} MB) is at least 15 MB inside the budget`);
-  // The bug's retention (gaps held 130+ MB over the settled floor) fails every one of them.
-  assert.ok(runs.every(r => burstReturnVerdict([r.gap.map(x => Math.max(x, r.baselineMb + 130))], { baselineMb: r.baselineMb }).over));
+// burst-return-is-settle-to-settle. 2026-12-15: the gap's lower quartile against the baseline settle read 31-79 MB on
+// main (45 runs, 11-28 to 12-15) and failed #827 (docs and scripts only) at 81 against 75: after the gap's settle the
+// worker regrows 60-90 MB in ~2 minutes of quiet periodic work, so the quartile moved with the settle's timing. Settle to
+// settle, the same runs read 2-22 MB (tests/fixtures/ci-burst-settle.txt, 43 main runs); the budget is derived from them.
+test("burst-return-is-settle-to-settle: the budget is derived from main's recorded runs, every one passes, and memory kept fails", async () => {
+  const { burstReturnVerdict, BURST_RETURN_GROWTH_MB, BURST_SETTLE_SDS, CI_BURST_SETTLE_P50_MB, CI_BURST_SETTLE_SD_MB, MIN_READINGS } = await import("../scripts/scale-budget.mjs");
+  const runs = (await readFile("tests/fixtures/ci-burst-settle.txt", "utf8")).split("\n").filter(l => l && !l.startsWith("#")).map(l => { const [, , base, settle] = l.split(" "); return { baselineMb: Number(base), settleMb: Number(settle) }; });
+  assert.ok(runs.length >= MIN_READINGS, `${runs.length} recorded runs`);
+  const growth = runs.map(r => r.settleMb - r.baselineMb).sort((a, b) => a - b);
+  const p50 = growth.length % 2 ? growth[growth.length >> 1]! : (growth[growth.length / 2 - 1]! + growth[growth.length / 2]!) / 2;
+  const mean = growth.reduce((a, b) => a + b, 0) / growth.length;
+  const sd = Math.sqrt(growth.reduce((a, b) => a + (b - mean) ** 2, 0) / (growth.length - 1));
+  assert.equal(CI_BURST_SETTLE_P50_MB, p50, "the median is the fixture's"); assert.ok(Math.abs(CI_BURST_SETTLE_SD_MB - sd) < 0.01, `the SD is the fixture's (${sd.toFixed(2)})`);
+  assert.equal(BURST_RETURN_GROWTH_MB, Math.ceil(p50 + BURST_SETTLE_SDS * sd));
+  assert.ok(BURST_RETURN_GROWTH_MB < 75, "tighter than the quartile gate's 75");
+  const gap = [Array.from({ length: 36 }, (_, i) => 240 + (i % 9))];
+  assert.deepEqual(runs.filter(r => burstReturnVerdict(gap, r).over), [], "no recorded run fails");
+  assert.ok(BURST_RETURN_GROWTH_MB - growth.at(-1)! >= 8, `the worst run (+${growth.at(-1)} MB) is at least 8 MB inside the budget`);
+  // The bug's retention (130+ MB over the settled floor) fails every one of them, and so does a third of it.
+  assert.ok(runs.every(r => burstReturnVerdict(gap, { baselineMb: r.baselineMb, settleMb: r.baselineMb + 45 }).over));
 });
 
 /**
@@ -136,9 +153,9 @@ test("scale gate: test:scale fails on its budgets; test:scale:live reports them 
   assert.ok(live.includes("--rss-budget 300"), "test:scale:live reports its peak against 300 MB");
   assert.ok(gate.includes("--idle-rss-budget realistic"), "test:scale's idle budget is the derived REALISTIC_IDLE_BUDGET_MB, not a typed-in number");
   assert.ok(live.includes("--live-sized") && live.includes("--busy 180"), "test:scale:live is the live-sized busy window");
-  // Its own job (scale-live), so the ~20-minute run goes alongside verify instead of after it.
-  const job = (await readFile(".github/workflows/ci.yml", "utf8")).split(/^  scale-live:$/m)[1] ?? "";
-  assert.match(job, /^\s+- run: npm run test:scale:live$/m, "ci.yml runs test:scale:live in the scale-live job");
+  // Its own workflow (scale-live.yml, scale-live-waits-for-ready), so the ~20-minute run goes alongside verify instead of after it.
+  const job = await readFile(".github/workflows/scale-live.yml", "utf8");
+  assert.match(job, /^\s+- run: npm run test:scale:live$/m, "scale-live.yml runs test:scale:live");
 });
 
 /**
@@ -158,19 +175,20 @@ test("scale budget: the realistic idle budget is computed from its named terms, 
   assert.ok(Math.abs(median(xs) - b.CI_IDLE_P50_MB) <= 1, `CI_IDLE_P50_MB ${b.CI_IDLE_P50_MB} vs the readings' median ${median(xs)}`);
   assert.ok(Math.abs(b.upperSpreadMb(xs) - b.CI_IDLE_UPPER_SD_MB) <= 0.5, `CI_IDLE_UPPER_SD_MB ${b.CI_IDLE_UPPER_SD_MB} vs the readings' ${b.upperSpreadMb(xs).toFixed(2)}`);
   const rate = (readings: number[], step: number) => b.stepFailRate(readings, step, 1, b.REALISTIC_IDLE_BUDGET_MB);
-  assert.equal(rate(xs, 0), 0, "every reading it came from passes");
-  // scale-retain.cjs's 20 MB (half V8 heap, half native) is the synthetic regression the gate must catch.
-  // 0.75 again since the window waits out a settle (idle-reading-waits-out-a-settle; #800 had relaxed it to 0.70).
-  assert.ok(rate(xs, 20) >= 0.75, `a +20 MB step fails most runs: ${rate(xs, 20).toFixed(2)}`);
-  // Per runner image (idle-is-judged-per-runner-image), the per-run budget is one number for every image. 2026-12-10:
-  // +25 MB fails 89 % of runs on the known image and 88 % on the others, not "nearly every run"; the lower image has
-  // ~10 MB more headroom, so +20 fails only 42 % there. Steps that small are the drift check's, per image.
+  // over-budget-is-paired (2026-12-16): at IDLE_SPREAD_SDS 2 about 1 plain run in 30 reads over (the fixture: 1 of 36,
+  // 237). It doesn't fail verify by itself: it goes to one same-runner round against the PR's base (tests/scale-paired.test.ts).
+  assert.ok(rate(xs, 0) <= 0.05, `the readings it came from read over at most 1 run in 20: ${rate(xs, 0).toFixed(3)}`);
+  // ci-measures-a-capped-young-generation: a planted +10 MB (scale-check --retain-mb 10) is the step the capped gate
+  // must catch; +15 and +20 (scale-retain.cjs's synthetic regression) every run.
+  assert.ok(rate(xs, 10) >= 0.9, `a +10 MB step fails nearly every run: ${rate(xs, 10).toFixed(2)}`);
+  assert.equal(rate(xs, 15), 1, "+15 MB fails every run");
+  assert.equal(rate(xs, 20), 1, "+20 MB fails every run");
+  // Per runner image (idle-is-judged-per-runner-image), the per-run budget is one number for every image; under the cap
+  // the images read 2 MB apart and a +15 MB step fails every run on each.
   const fixture = idleFixture(await readFile("tests/fixtures/ci-idle-rss.txt", "utf8"));
-  for (const known of [true, false]) {
-    const ys = fixture.filter(r => !!(r.image && b.CI_IDLE_IMAGES[r.image]) === known).map(r => r.idleMb);
-    assert.equal(rate(ys, 0), 0, "no image's reading fails");
-    assert.ok(rate(ys, 25) >= 0.85, `${known ? "the known image" : "the other images"}: a +25 MB step fails ${(rate(ys, 25) * 100).toFixed(0)} % of runs`);
-    assert.ok(rate(ys, 30) >= 0.9, `${known ? "the known image" : "the other images"}: +30 MB fails ${(rate(ys, 30) * 100).toFixed(0)} % of runs`);
+  for (const image of new Set(fixture.map(r => r.image))) {
+    const ys = fixture.filter(r => r.image === image).map(r => r.idleMb);
+    assert.equal(rate(ys, 15), 1, `${image}: +15 MB fails every run`);
   }
   for (const [image, c] of Object.entries(b.CI_IDLE_IMAGES)) {
     const ys = fixture.filter(r => r.image === image).map(r => r.idleMb);
@@ -256,9 +274,14 @@ test("scale budget: idle drift is judged per runner image, so which image main d
   const { readFile } = await import("node:fs/promises");
   const b = await import("../scripts/scale-budget.mjs");
   const rows = idleFixture(await readFile("tests/fixtures/ci-idle-rss.txt", "utf8"));
-  const [known] = Object.keys(b.CI_IDLE_IMAGES);
+  // 2026-12-16 (capped): no image has MIN_READINGS capped readings yet, so CI_IDLE_IMAGES is empty and only the pooled
+  // window judges main. The per-image verdict stays for when one has: here it runs on the fixture's largest image with
+  // its own level and spread, as an entry would carry them.
+  assert.deepEqual(Object.keys(b.CI_IDLE_IMAGES), [], "no capped image has MIN_READINGS readings yet");
+  const known = "v24.22.3 7.0.0-1020-azure";
   const knownRows = rows.filter(r => r.image === known); const others = rows.filter(r => r.image !== known);
-  const over = (rs: { idleMb: number; image: string | null }[]) => b.idleDriftVerdicts(rs).filter(v => v.over).map(v => v.image ?? "pooled");
+  const images = { [known]: { p50Mb: median(knownRows.map(r => r.idleMb)), robustSdMb: Math.round(b.robustSdMb(knownRows.map(r => r.idleMb)) * 10) / 10 } };
+  const over = (rs: { idleMb: number; image: string | null }[]) => b.idleDriftVerdicts(rs, { images }).filter(v => v.over).map(v => v.image ?? "pooled");
   assert.deepEqual(b.runnerImage({ node: "v24.22.3", kernel: "7.0.0-1020-azure" }), "v24.22.3 7.0.0-1020-azure");
   assert.equal(b.runnerImage({ node: "v24.22.3" }), null, "no kernel, no image");
   // A window drawn wholly from the lower images: the mix's median moves, no verdict fires.
@@ -266,16 +289,16 @@ test("scale budget: idle drift is judged per runner image, so which image main d
   assert.deepEqual(over([...rows, ...knownRows.slice(-b.DRIFT_WINDOW)]), [], "every reading on the known image");
   // A new image rolling out starts quiet: its readings count only in the pooled window.
   const third = others.slice(-b.DRIFT_WINDOW).map(r => ({ idleMb: r.idleMb, image: "v26.0.0 8.0.0-1001-azure" }));
-  assert.deepEqual(over([...rows, ...third]), [], "a third image with the lower images' level");
+  assert.deepEqual(over([...rows, ...third]), [], "a third image at another image's level");
   // A step on the known image trips its own verdict at its own limit, which the mix's would hide.
   const step = (rs: typeof rows, mb: number) => rs.map(r => ({ ...r, idleMb: r.idleMb + mb }));
-  const limit = b.imageDriftLimitMb(b.CI_IDLE_IMAGES[known].robustSdMb);
+  const limit = b.imageDriftLimitMb(images[known].robustSdMb);
   assert.ok(limit < b.DRIFT_LIMIT_MB, `the known image's limit (${limit}) is tighter than the pooled one (${b.DRIFT_LIMIT_MB})`);
   // The step is planted 6 MB from the image's own median, not on top of the fixture's last window, which reads +2.5
   // or under by itself (2026-12-15): ±6 means the same both ways.
-  const win = knownRows.slice(-b.DRIFT_WINDOW); const off = median(win.map(r => r.idleMb)) - b.CI_IDLE_IMAGES[known].p50Mb;
-  assert.deepEqual(over([...rows, ...step(win, 6 - off)]), [known], "+6 MB on the known image");
-  assert.deepEqual(over([...rows, ...step(win, -6 - off)]), [known], "-6 MB on the known image");
+  const win = knownRows.slice(-b.DRIFT_WINDOW); const off = median(win.map(r => r.idleMb)) - images[known].p50Mb;
+  assert.ok(over([...rows, ...step(win, 6 - off)]).includes(known), "+6 MB on the known image trips its own verdict (and, under the cap, the pooled one too)");
+  assert.ok(over([...rows, ...step(win, -6 - off)]).includes(known), "-6 MB on the known image trips its own verdict (and, under the cap, the pooled one too)");
   // A step on every image trips the pooled window too.
   assert.ok(over([...rows, ...step(rows.slice(-2 * b.DRIFT_WINDOW), 12)]).includes("pooled"), "+12 MB on every image");
   assert.ok(over([...rows, ...step(rows.slice(-2 * b.DRIFT_WINDOW), -12)]).includes("pooled"), "-12 MB on every image");
@@ -283,9 +306,9 @@ test("scale budget: idle drift is judged per runner image, so which image main d
 
 test("scale budget: CI's scale-diag lines read back as readings, in log order", async () => {
   const b = await import("../scripts/scale-budget.mjs");
-  const diag = (idle: number, peak: number) => `2026-12-01T18:51:32.4098836Z scale-diag ${JSON.stringify({ peakMb: 471, coldPeaksMb: [peak], judgedPeakMb: peak, idleMedianMb: idle, runner: { model: "AMD EPYC 7763 64-Core Processor", arenas: 2 } })}`;
-  const log = ["2026-12-01T18:44:00.0266148Z ✔ scale budget: something", diag(228, 317), "2026-12-01T18:51:33Z     idleMedianRssMb: 228,", "scale-diag {not json", diag(231, 320)].join("\n");
-  assert.deepEqual(b.scaleDiagReadings(log), [{ idleMb: 228, peakMb: 317, cpu: "AMD EPYC 7763 64-Core Processor", image: null }, { idleMb: 231, peakMb: 320, cpu: "AMD EPYC 7763 64-Core Processor", image: null }]);
+  const diag = (idle: number, peak: number, cap?: number) => `2026-12-01T18:51:32.4098836Z scale-diag ${JSON.stringify({ youngCapMb: cap, peakMb: 471, coldPeaksMb: [peak], judgedPeakMb: peak, idleMedianMb: idle, runner: { model: "AMD EPYC 7763 64-Core Processor", arenas: 2 } })}`;
+  const log = ["2026-12-01T18:44:00.0266148Z ✔ scale budget: something", diag(228, 317), "2026-12-01T18:51:33Z     idleMedianRssMb: 228,", "scale-diag {not json", diag(231, 320, 8)].join("\n");
+  assert.deepEqual(b.scaleDiagReadings(log), [{ idleMb: 228, peakMb: 317, cpu: "AMD EPYC 7763 64-Core Processor", image: null, youngCapMb: null }, { idleMb: 231, peakMb: 320, cpu: "AMD EPYC 7763 64-Core Processor", image: null, youngCapMb: 8 }], "a reading carries its young-generation cap, null before the cap");
   const imaged = `scale-diag ${JSON.stringify({ judgedPeakMb: 330, idleMedianMb: 229, runner: { model: "Some CPU", node: "v24.23.0", kernel: "7.0.0-1024-azure" } })}`;
   assert.equal(b.scaleDiagReadings(imaged)[0]?.image, "v24.23.0 7.0.0-1024-azure", "each reading names its runner image");
   assert.deepEqual(b.scaleDiagReadings(""), []);
@@ -304,8 +327,8 @@ test("ci.yml checks main's idle drift after every push to main", async () => {
 test("scale budget: the realistic peak budget is computed from its named terms, which match CI's readings", async () => {
   const { readFile } = await import("node:fs/promises");
   const b = await import("../scripts/scale-budget.mjs");
-  assert.equal(b.REALISTIC_PEAK_BUDGET_MB, b.CI_PEAK_P50_MB + b.SPREAD_SDS * b.CI_PEAK_MEDIAN_SD_MB, "the total is the sum of its terms");
-  assert.match(await readFile("scripts/scale-budget.mjs", "utf8"), /REALISTIC_PEAK_BUDGET_MB = CI_PEAK_P50_MB \+ SPREAD_SDS \* CI_PEAK_MEDIAN_SD_MB;/, "computed, not typed in");
+  assert.equal(b.REALISTIC_PEAK_BUDGET_MB, b.CI_PEAK_P50_MB + b.PEAK_SPREAD_SDS * b.CI_PEAK_MEDIAN_SD_MB, "the total is the sum of its terms");
+  assert.match(await readFile("scripts/scale-budget.mjs", "utf8"), /REALISTIC_PEAK_BUDGET_MB = CI_PEAK_P50_MB \+ PEAK_SPREAD_SDS \* CI_PEAK_MEDIAN_SD_MB;/, "computed, not typed in");
   assert.equal(b.peakBudgetMb("realistic"), b.REALISTIC_PEAK_BUDGET_MB);
   assert.equal(b.peakBudgetMb("300"), 300); assert.equal(b.peakBudgetMb(undefined), 0);
   assert.throws(() => b.peakBudgetMb("roomy"), /Unknown peak budget/);
@@ -341,17 +364,17 @@ test("scale budget: the peak is the median of several cold starts, so one start 
   const b = await import("../scripts/scale-budget.mjs");
   const budget = b.REALISTIC_PEAK_BUDGET_MB;
   assert.ok(b.PEAK_COLD_STARTS >= 5 && b.PEAK_COLD_STARTS % 2 === 1, "an odd count, at least five");
-  const steady = [334, 336, 335, 336, 335]; // main's own five starts, 2026-12-10
+  const steady = [246, 247, 243, 245, 244]; // one capped run's five starts, 2026-12-16 (tests/fixtures/ci-capped-runs.txt)
   assert.equal(b.peakVerdict(steady, budget).over, false);
-  assert.equal(b.peakVerdict([334, 336, 355, 336, 335], budget).over, false, "one outlier start passes (CI's highest first start, 355, is over ONE_START_PEAK_MB)");
-  assert.equal(b.peakVerdict([334, 350, 355, 336, 335], budget).over, false, "two outliers still pass");
+  assert.equal(b.peakVerdict([246, 247, 270, 245, 244], budget).over, false, "one outlier start passes (over ONE_START_PEAK_MB)");
+  assert.equal(b.peakVerdict([246, 262, 270, 245, 244], budget).over, false, "two outliers still pass");
   const step = steady.map(x => x + 15);
   assert.equal(b.peakVerdict(step, budget).over, true, "a +15 MB step moves every start and fails");
   assert.deepEqual(b.peakVerdict(step, budget).peaksMb, step, "every start is reported");
   assert.equal(b.peakVerdict(step, 0).over, false, "budget 0 reports only");
   // The script judges coldPeaks, never the lifetime VmHWM alone.
   const src = await (await import("node:fs/promises")).readFile("scripts/scale-check.mjs", "utf8");
-  assert.match(src, /worker\?\.coldPeaks\.over/);
+  assert.match(src, /const c = worker\.coldPeaks;.*if \(c\.over\)/, "the peak leg judges the cold starts' verdict");
   assert.doesNotMatch(src, /lifetimePeakRssMb > budget\.rssMb/);
 });
 
@@ -388,8 +411,8 @@ test("plain test:scale drains after its send phase too: nothing running, no time
   assert.equal(script, DIRTY_REFRESH_MS, "the script's copy of the directory's dirty re-read wait");
   // 2026-11-16 (#211, local): a 7th send late in the send phase; its turn, turn-end reads and the directory re-read after
   // them landed in the idle window: 5.3 requests a minute against 2. Only --busy drained before the idle window.
-  assert.deepEqual(drainPlan({ busyMs: 180_000 }), { quietMs: DRAIN_QUIET_MS, awaitRelist: true }, "the busy window keeps its drain");
-  assert.deepEqual(drainPlan({ busyMs: 0 }), { quietMs: SEND_DRAIN_QUIET_MS, awaitRelist: false }, "the send phase drains too");
+  assert.deepEqual(drainPlan({ busyMs: 180_000 }), { quietMs: DRAIN_QUIET_MS, awaitRelist: true, awaitClean: true }, "the busy window keeps its drain");
+  assert.deepEqual(drainPlan({ busyMs: 0 }), { quietMs: SEND_DRAIN_QUIET_MS, awaitRelist: false, awaitClean: true }, "the send phase drains too");
   // Without the busy window's known re-read, quiet must outlast one: a dirty directory re-reads within DIRTY_REFRESH_MS
   // of its last read, on the next tick.
   assert.ok(SEND_DRAIN_QUIET_MS >= DIRTY_REFRESH_MS + ENGINE_TICK_MS, "quiet outlasts a due re-read");
@@ -485,6 +508,30 @@ test("read-stamps-never-count: on a host without plugin subscriptions the list p
  * so a re-run that passed hid the attempt that failed (#492: 248 failed, its re-run read 236). Every attempt counts,
  * and probe/* branches (deliberate regressions) never do.
  */
+/**
+ * superseded-push-runs-never-queue (2026-12-15): ci.yml's push group was one per run, so every merge to main queued its
+ * own run (37 in a day on a 20-runner pool) and a v* tag's publish waited behind them. Push runs share a group per
+ * branch and never cancel a started run (main's readings need it to finish); a newer push replaces only the queued one,
+ * and --drift skips those cancelled runs so they don't take its run window.
+ */
+test("scale budget: main's push runs replace only a queued run, and --drift skips cancelled runs", async () => {
+  const ci = await readFile(".github/workflows/ci.yml", "utf8");
+  const group = ci.match(/^concurrency:\n\s+group: (.+)\n\s+cancel-in-progress: (.+)$/m);
+  assert.ok(group, "ci.yml has a workflow-level concurrency group");
+  assert.match(group[1], /format\('push-\{0\}', github\.ref\)/, "push runs share one group per branch");
+  assert.doesNotMatch(group[1], /run_id/, "not one group per run");
+  assert.equal(group[2].trim(), "${{ github.event_name == 'pull_request' }}", "only PR runs cancel a run in progress");
+  const b = await import("../scripts/scale-budget.mjs");
+  const run = { status: "completed", conclusion: "success", head_branch: "main" };
+  assert.equal(b.runCountsForReadings(run), true);
+  assert.equal(b.runCountsForReadings({ ...run, conclusion: "failure" }), true, "a failed run's readings still count");
+  assert.equal(b.runCountsForReadings({ ...run, conclusion: "cancelled" }), false, "a superseded run carries no readings");
+  assert.equal(b.runCountsForReadings({ ...run, status: "in_progress", conclusion: null }), false);
+  assert.equal(b.runCountsForReadings({ ...run, head_branch: "probe/idle-1" }), false);
+  const src = await readFile("scripts/scale-readings.mjs", "utf8");
+  assert.match(src, /got\.filter\(runCountsForReadings\)/, "scale-readings picks runs with runCountsForReadings");
+});
+
 test("scale budget: CI readings count every attempt of a run, never probe branches", async () => {
   const b = await import("../scripts/scale-budget.mjs");
   assert.deepEqual(b.runAttempts({ run_attempt: 3 }), [1, 2, 3], "a re-run's earlier attempts are read too");
@@ -543,14 +590,15 @@ test("scale budget: CI's own steady readings never fail their gates: the judged 
  */
 test("scale budget: the peak budget's median must describe main's latest judged peaks", async () => {
   const b = await import("../scripts/scale-budget.mjs");
-  const steady = [329, 327, 331, 328, 330, 326, 329, 332, 328, 330, 327, 329, 331, 328, 329].map(x => x - 329 + b.CI_PEAK_P50_MB);
+  const at = (i: number) => new Date(Date.UTC(2026, 11, 7, 0, 40 * i)).toISOString();
+  const steady = [329, 327, 331, 328, 330, 326, 329, 332, 328, 330, 327, 329, 331, 328, 329].map((x, i) => ({ at: at(i), peakMb: x - 329 + b.CI_PEAK_P50_MB }));
   assert.equal(b.peakDriftVerdict(steady).over, false);
-  assert.equal(b.peakDriftVerdict(steady.map(x => x + 5)).over, true, "a +5 MB step on main fails the drift check");
-  assert.equal(b.peakDriftVerdict(steady.slice(0, 5).map(x => x + 9)).over, false, "too few readings judge nothing");
+  assert.equal(b.peakDriftVerdict(steady.map(r => ({ ...r, peakMb: r.peakMb + 5 }))).over, true, "a +5 MB step on main fails the drift check");
+  assert.equal(b.peakDriftVerdict(steady.slice(0, 5).map(r => ({ ...r, peakMb: r.peakMb + 9 }))).over, false, "too few readings judge nothing");
   const { readFile } = await import("node:fs/promises");
   const src = await readFile("scripts/scale-readings.mjs", "utf8");
   assert.match(src, /peakDriftVerdict\(/, "scale-readings --drift checks the peak too");
-  assert.deepEqual(b.scaleDiagReadings(`x scale-diag ${JSON.stringify({ judgedPeakMb: 330, idleMedianMb: 231, cpuPct: 2.1 })}`), [{ idleMb: 231, peakMb: 330, cpu: null, image: null, cpuPct: 2.1 }], "the scale-diag line carries idle CPU");
+  assert.deepEqual(b.scaleDiagReadings(`x scale-diag ${JSON.stringify({ judgedPeakMb: 330, idleMedianMb: 231, cpuPct: 2.1 })}`), [{ idleMb: 231, peakMb: 330, cpu: null, image: null, youngCapMb: null, cpuPct: 2.1 }], "the scale-diag line carries idle CPU");
 });
 
 /**
@@ -561,10 +609,10 @@ test("scale budget: the peak budget's median must describe main's latest judged 
 test("scale budget: the gates' budgets are repo constants, never read from CI at run time", async () => {
   const { readFile } = await import("node:fs/promises");
   const b = await import("../scripts/scale-budget.mjs");
-  assert.equal(b.REALISTIC_PEAK_BUDGET_MB, 348);
+  assert.equal(b.REALISTIC_PEAK_BUDGET_MB, 253);
   assert.equal(b.REALISTIC_CPU_BUDGET_PCT, 3.44);
-  assert.equal(b.REALISTIC_IDLE_BUDGET_MB, 254.3);
-  assert.equal(b.peakBudgetMb("realistic"), 348); assert.equal(b.cpuBudgetPct("realistic"), 3.44);
+  assert.equal(b.REALISTIC_IDLE_BUDGET_MB, 236.4);
+  assert.equal(b.peakBudgetMb("realistic"), 253); assert.equal(b.cpuBudgetPct("realistic"), 3.44);
   const src = await readFile("scripts/scale-budget.mjs", "utf8");
   assert.doesNotMatch(src, /^\s*import\b|\bimport\(|\brequire\(|readFile|execFile|fetch\(/m, "scale-budget.mjs is pure: no imports, no reads, no network");
   const check = await readFile("scripts/scale-check.mjs", "utf8");
@@ -584,12 +632,12 @@ test("scale drift: a peak step on main fails the scale-drift job (exit 1, ::erro
   const dir = await mkdtemp(join(tmpdir(), "drift-"));
   const run = async (peak: (i: number) => number) => {
     const f = join(dir, `r${Math.random()}.jsonl`);
-    await writeFile(f, Array.from({ length: 20 }, (_, i) => JSON.stringify({ at: `2026-12-07T${String(i).padStart(2, "0")}:00:00Z`, sha: `c0ffee${String(i).padStart(2, "0")}`, idleMb: CI_IDLE_P50_MB, peakMb: peak(i) })).join("\n") + "\n");
+    await writeFile(f, Array.from({ length: 20 }, (_, i) => JSON.stringify({ youngCapMb: 8, at: `2026-12-07T${String(i).padStart(2, "0")}:00:00Z`, sha: `c0ffee${String(i).padStart(2, "0")}`, idleMb: CI_IDLE_P50_MB, peakMb: peak(i) })).join("\n") + "\n");
     return spawnSync(process.execPath, ["scripts/scale-readings.mjs", "--drift", "--from", f], { encoding: "utf8", timeout: 20_000, env: { ...process.env, GH_TOKEN: "" } });
   };
   const steady = await run(i => CI_PEAK_P50_MB - 2 + (i % 5));
   assert.equal(steady.status, 0, steady.stderr);
-  assert.match(steady.stdout, new RegExp(`judged peaks: median ${CI_PEAK_P50_MB} MB`));
+  assert.match(steady.stdout, new RegExp(`judged peaks \\(since [^)]*; the last \\d+ h, at least \\d+, at most \\d+\\): median \\d+ MB, CI_PEAK_P50_MB ${CI_PEAK_P50_MB} `));
   const step = await run(i => i < 8 ? CI_PEAK_P50_MB - 1 + (i % 3) : CI_PEAK_P50_MB + 4 + (i % 3));
   assert.equal(step.status, 1, "the job fails");
   assert.match(step.stderr, /::error::main's test:scale judged peak moved up \d+ MB/);
@@ -607,25 +655,26 @@ test("scale drift: the job log names each reading's runner image, and a red idle
   const { tmpdir } = await import("node:os"); const { join } = await import("node:path");
   const { spawnSync } = await import("node:child_process");
   const b = await import("../scripts/scale-budget.mjs");
-  const [known] = Object.keys(b.CI_IDLE_IMAGES); const level = b.CI_IDLE_IMAGES[known].p50Mb;
+  // 2026-12-16 (capped): no image has its own entry yet (CI_IDLE_IMAGES is empty), so every image is judged in the
+  // pooled window only, and the log says so for each.
+  const level = b.CI_IDLE_P50_MB; const known = "v24.22.3 7.0.0-1020-azure";
   const dir = await mkdtemp(join(tmpdir(), "drift-image-"));
   const run = async (reading: (i: number) => { idleMb: number; image: string }) => {
     const f = join(dir, `r${Math.random()}.jsonl`);
-    await writeFile(f, Array.from({ length: 40 }, (_, i) => JSON.stringify({ at: `2026-12-07T${String(Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}:00Z`, sha: `c0ffee${String(i).padStart(2, "0")}`, peakMb: b.CI_PEAK_P50_MB, ...reading(i) })).join("\n") + "\n");
+    await writeFile(f, Array.from({ length: 40 }, (_, i) => JSON.stringify({ youngCapMb: 8, at: `2026-12-07T${String(Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}:00Z`, sha: `c0ffee${String(i).padStart(2, "0")}`, peakMb: b.CI_PEAK_P50_MB, ...reading(i) })).join("\n") + "\n");
     return spawnSync(process.execPath, ["scripts/scale-readings.mjs", "--drift", "--from", f], { encoding: "utf8", timeout: 20_000, env: { ...process.env, GH_TOKEN: "" } });
   };
-  // Main draws the lower image for every other run: the mix moves, nothing fires, and the log says which image read what.
+  // Main draws two images at the capped level (they read 2 MB apart): nothing fires, and the log says which read what.
   const newcomer = "v26.0.0 8.0.0-1001-azure";
-  const mixed = await run(i => i % 2 ? { idleMb: level - 9, image: newcomer } : { idleMb: level + (i % 3) - 1, image: known });
+  const mixed = await run(i => i % 2 ? { idleMb: level + 2, image: newcomer } : { idleMb: level + (i % 3) - 1, image: known });
   assert.equal(mixed.status, 0, mixed.stderr);
-  assert.match(mixed.stdout, new RegExp(`idle ${level - 9} MB \\[${newcomer}\\]`), "each reading names its image");
-  assert.match(mixed.stdout, new RegExp(`runner image ${newcomer}: \\d+ of the last ${b.DRIFT_WINDOW}; fewer than MIN_READINGS`), "a new image is judged only in the pooled window, and the log says so");
-  assert.match(mixed.stdout, new RegExp(`idle medians on runner image ${known}: median ${level} MB`));
+  assert.match(mixed.stdout, new RegExp(`idle ${level + 2} MB \\[${newcomer}\\]`), "each reading names its image");
+  for (const image of [newcomer, known]) assert.match(mixed.stdout, new RegExp(`runner image ${image.replace(/\./g, "\\.")}: \\d+ of the last ${b.DRIFT_WINDOW}; fewer than MIN_READINGS`), `${image} is judged only in the pooled window, and the log says so`);
   assert.match(mixed.stdout, /idle medians pooled \(every runner image\)/);
-  // A step on the known image alone: red, and the error names it.
-  const step = await run(i => ({ idleMb: level + (i < 20 ? 0 : 6) + (i % 3) - 1, image: known }));
+  // A step on every image: red, and the error says the pooled level moved.
+  const step = await run(i => ({ idleMb: level + (i < 20 ? 0 : 6) + (i % 3) - 1, image: i % 2 ? newcomer : known }));
   assert.equal(step.status, 1, "the job fails");
-  assert.match(step.stderr, new RegExp(`::error::main's test:scale idle level on runner image ${known} moved up \\d+ MB`));
+  assert.match(step.stderr, /::error::main's test:scale idle level pooled \(every runner image\) moved up \d+ MB/);
 });
 
 /**
@@ -673,11 +722,11 @@ test("idle phase: scale-readings leaves out-of-phase readings out of the idle nu
   const { spawnSync } = await import("node:child_process");
   const { CI_IDLE_P50_MB, CI_PEAK_P50_MB } = await import("../scripts/scale-budget.mjs");
   const f = join(await mkdtemp(join(tmpdir(), "phase-")), "r.jsonl");
-  await writeFile(f, Array.from({ length: 20 }, (_, i) => JSON.stringify({ at: `2026-12-15T${String(i).padStart(2, "0")}:00:00Z`, sha: `beef${String(i).padStart(2, "0")}`, idleMb: i % 4 === 0 ? CI_IDLE_P50_MB - 30 : CI_IDLE_P50_MB, peakMb: CI_PEAK_P50_MB, ...(i % 4 === 0 ? { inPhase: false } : {}) })).join("\n") + "\n");
+  await writeFile(f, Array.from({ length: 20 }, (_, i) => JSON.stringify({ youngCapMb: 8, at: `2026-12-15T${String(i).padStart(2, "0")}:00:00Z`, sha: `beef${String(i).padStart(2, "0")}`, idleMb: i % 4 === 0 ? CI_IDLE_P50_MB - 30 : CI_IDLE_P50_MB, peakMb: CI_PEAK_P50_MB, ...(i % 4 === 0 ? { inPhase: false } : {}) })).join("\n") + "\n");
   const out = spawnSync(process.execPath, ["scripts/scale-readings.mjs", "--drift", "--from", f], { encoding: "utf8", timeout: 20_000, env: { ...process.env, GH_TOKEN: "" } });
   assert.equal(out.status, 0, out.stderr + out.stdout);
   assert.match(out.stdout, /5 of 20 readings out of phase/);
-  assert.match(out.stdout, new RegExp(`judged peaks: median ${CI_PEAK_P50_MB} MB`));
+  assert.match(out.stdout, new RegExp(`judged peaks \\(since [^)]*\\): median ${CI_PEAK_P50_MB} MB`));
 });
 
 test("idle phase: scale-check waits out a settle in its plain idle window and says so on the scale-diag line", async () => {

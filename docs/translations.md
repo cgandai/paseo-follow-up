@@ -25,11 +25,14 @@ way. `scripts/screenshots.mjs --only i18n` renders the row by handing the page a
 - Text lives in one file per area, `shared/text/<area>.ts` (Home, Needs you, the workspace view, Pull requests,
   Settings, cards, Dispatch, Compass, onboarding, the rest of the app, and `common` for words with one meaning
   everywhere). Each key is `[English, note]`: the note tells a translator where the text shows and what it does.
-  `shared/i18n.ts` registers every area in `AREAS` and splits them into `EN` and `CONTEXT`; an area's top-level keys
-  are its namespaces (`home.*`), and two areas never share one.
-- `EN` is the source. Keys name a meaning, not a word: `moves.later` is the move, `moves.laterStatus` the status the
-  pill shows after it, so a language can word them apart. Every key has a note in `CONTEXT` (where it shows, what it
-  does); the test fails on a key without one.
+  An area is declared `texts(() => ({ ... }))`: the table is built on first use, never when a module loads, because
+  the worker imports `shared/i18n.ts` for a few strings and must not evaluate the UI's text at start
+  (`text-tables-load-on-first-use`, invariant 2). `shared/i18n.ts` registers every area in `AREAS` and splits them
+  into `englishText()` and `textNotes()`; an area's top-level keys are its namespaces (`home.*`), and two areas never
+  share one.
+- `englishText()` is the source. Keys name a meaning, not a word: `moves.later` is the move, `moves.laterStatus` the
+  status the pill shows after it, so a language can word them apart. Every key has a note in `textNotes()` (where it
+  shows, what it does); the test fails on a key without one.
 - `LOCALES` holds every shipped language in the SDK's `defineTranslations` resource shape (nested strings, `{{name}}`
   placeholders, `_one`/`_other` plurals); `tests/i18n.test.ts` loads them through the SDK to keep them compatible.
 - `translator(locale)` looks a key up in `pt-BR`, then `pt`, then English, key by key, and never shows a raw key.
@@ -59,7 +62,7 @@ Converting an area:
    an English string word for word (a sentence split around a component, or a plural, is fine; check those by hand).
    Source-reading tests that matched a literal (`title="Undo"`) now match its key.
 5. Lower the file's count in the baseline (0 when done; leave the line, so parallel conversions don't touch the same
-   lines), and run `npm run i18n:export`.
+   lines), and run `npm run i18n:export` to check the locale files (its English output is never committed).
 6. A shared/ module whose text the UI shows can opt into the guard by listing it in the baseline.
 
 The app area now includes surface registrations, workspace headers, sidebar controls, toasts, shared interface
@@ -67,9 +70,12 @@ controls, Summary, recovery, Report an issue and usage. Registered command title
 components read `useText()` before early returns. Toast Open, Undo and Report actions carry a stable kind so their
 behavior survives translated labels. The sidebar badge keeps its English agreement through `_one`/`_other` keys.
 
+The Needs you area covers its inbox, question context, Your questions, row chips, row actions and workspace row menus. Shared row-menu and row-chip helpers accept a translator with English as the default, and both shared files are held at zero by the text guard.
+
 ## For translators
 
 `npm run i18n:export` (`scripts/i18n-export.ts`) writes `locales/en.json` (English in the resource shape a translation
 copies) and `locales/en.context.json` (every string with its note), then checks every `locales/<code>.json` has only
-keys English has, with the same placeholders. A missing key is fine: it shows in English. Shipping a language means
+keys English has, with the same placeholders. Both English files are generated and gitignored: run the export to get
+them; `shared/text/` is the only committed English (two PRs adding strings used to conflict in both files). A missing key is fine: it shows in English. Shipping a language means
 adding its file to `LOCALES` and its own name to `LANGUAGE_NAMES`.

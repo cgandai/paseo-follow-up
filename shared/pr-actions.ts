@@ -3,15 +3,20 @@ import { z } from "zod";
 import { idSchema, textSchema } from "./model";
 import type { ListPr as Pr, ListSnapshot as Snapshot, ListWorkspace as Workspace } from "./list";
 import { findPr, forgeOf, githubRepoSchema, prRef, sameRepo } from "./forge";
+import { inQueue, prQueueState, repoQueueSchema } from "./merge-queue";
+export { prQueue, prQueueState } from "./merge-queue";
+import { lazySchema } from "./lazy-schema";
 
-export const prActionKind = z.enum(["merge", "enable_mwr", "disable_mwr"]);
-export const actionPrSchema = z.object({ key: idSchema, repo: z.string(), number: z.number(), title: z.string(), head: z.string(), parent: idSchema.nullable(), base: z.string(), trunk: z.string(), blockers: z.array(z.string()) });
+export const prActionKind = lazySchema(() => z.enum(["merge", "enable_mwr", "disable_mwr"]));
+export const actionPrSchema = lazySchema(() => z.object({ key: idSchema, repo: z.string(), number: z.number(), title: z.string(), head: z.string(), parent: idSchema.nullable(), base: z.string(), trunk: z.string(), blockers: z.array(z.string()) }));
 /** `via` and `method` (GitHub mode; GitLab passes a method only when the repository has one saved): who merges, and with which merge method, so the confirmation can say so. */
-export const actionPlanSchema = z.object({ id: idSchema, workspaceId: idSchema, target: idSchema, kind: prActionKind, expiresAt: z.string(), prs: z.array(actionPrSchema), blockers: z.array(z.string()), via: z.enum(["graphite", "github", "gitlab"]).optional(), method: z.enum(["squash", "merge", "rebase"]).optional(), mergeQueue: z.boolean().optional() });
+export const actionPlanSchema = lazySchema(() => z.object({ id: idSchema, workspaceId: idSchema, target: idSchema, kind: prActionKind, expiresAt: z.string(), prs: z.array(actionPrSchema), blockers: z.array(z.string()), via: z.enum(["graphite", "github", "gitlab"]).optional(), method: z.enum(["squash", "merge", "rebase"]).optional(), mergeQueue: z.boolean().optional(),
+  /** The merge queue the merge goes through (invariant 829), and `pending`: refused only because an earlier request is still unconfirmed. */
+  queue: repoQueueSchema.optional(), pending: z.boolean().optional() }));
 export type ActionPlan = z.infer<typeof actionPlanSchema>;
 export type PrActionKind = z.infer<typeof prActionKind>;
 
-export const browserPrSchema = z.object({ repo: githubRepoSchema(), number: z.number().int().positive(), head: z.string().min(1), state: z.enum(["OPEN", "MERGED", "CLOSED"]), mergeWhenReady: z.boolean(), merging: z.boolean() });
+export const browserPrSchema = lazySchema(() => z.object({ repo: githubRepoSchema(), number: z.number().int().positive(), head: z.string().min(1), state: z.enum(["OPEN", "MERGED", "CLOSED"]), mergeWhenReady: z.boolean(), merging: z.boolean() }));
 export type BrowserPr = z.infer<typeof browserPrSchema>;
 /**
  * The most PRs one browser exchange command (and its result) carries: a DoS bound on the untrusted browser side, which
@@ -34,19 +39,19 @@ export function prRefs(refs: readonly string[], shown = 8): string {
   const head = refs.slice(0, shown).join(", ");
   return refs.length > shown ? `${head} +${refs.length - shown} more` : head;
 }
-export const browserCommandSchema = z.object({ id: idSchema, nonce: idSchema, expiresAt: z.string(), op: z.enum(["read", "enable_mwr", "disable_mwr"]), repo: githubRepoSchema(), prs: z.array(z.object({ number: z.number().int().positive(), head: z.string(), trunk: z.string() })).min(1).max(BROWSER_BATCH) });
+export const browserCommandSchema = lazySchema(() => z.object({ id: idSchema, nonce: idSchema, expiresAt: z.string(), op: z.enum(["read", "enable_mwr", "disable_mwr"]), repo: githubRepoSchema(), prs: z.array(z.object({ number: z.number().int().positive(), head: z.string(), trunk: z.string() })).min(1).max(BROWSER_BATCH) }));
 export type BrowserCommand = z.infer<typeof browserCommandSchema>;
-export const browserResultSchema = z.object({ id: idSchema, nonce: idSchema, outcome: z.enum(["completed", "failed", "uncertain"]), prs: z.array(browserPrSchema).max(BROWSER_BATCH).default([]), applied: z.array(z.number().int().positive()).max(BROWSER_BATCH).default([]), error: z.string().max(500).default("") });
+export const browserResultSchema = lazySchema(() => z.object({ id: idSchema, nonce: idSchema, outcome: z.enum(["completed", "failed", "uncertain"]), prs: z.array(browserPrSchema).max(BROWSER_BATCH).default([]), applied: z.array(z.number().int().positive()).max(BROWSER_BATCH).default([]), error: z.string().max(500).default("") }));
 export type BrowserResult = z.infer<typeof browserResultSchema>;
-export const browserExchangeSchema = z.object({ clientId: idSchema, ready: z.boolean(), acceptJobs: z.boolean().default(true), results: z.array(browserResultSchema).max(10).default([]), repositories: z.array(browserPrSchema.shape.repo).max(100).default([]) });
-export const browserStatusSchema = z.object({ ready: z.boolean(), reason: z.string().nullable() });
+export const browserExchangeSchema = lazySchema(() => z.object({ clientId: idSchema, ready: z.boolean(), acceptJobs: z.boolean().default(true), results: z.array(browserResultSchema).max(10).default([]), repositories: z.array(browserPrSchema.shape.repo).max(100).default([]) }));
+export const browserStatusSchema = lazySchema(() => z.object({ ready: z.boolean(), reason: z.string().nullable() }));
 /**
  * `merge`, on a submitted merge only: how far it got. "merged" (GitHub merged every PR), "queued" (the merge queue took
  * the bottom PR), "requested" (Graphite took the request; its result comes later). Absent: nothing claims a merge.
  */
-export const mergeStageSchema = z.enum(["merged", "queued", "requested"]);
+export const mergeStageSchema = lazySchema(() => z.enum(["merged", "queued", "requested"]));
 export type MergeStage = z.infer<typeof mergeStageSchema>;
-export const actionResultSchema = z.object({ state: z.enum(["submitted", "failed", "uncertain"]), result: textSchema, merge: mergeStageSchema.optional() });
+export const actionResultSchema = lazySchema(() => z.object({ state: z.enum(["submitted", "failed", "uncertain"]), result: textSchema, merge: mergeStageSchema.optional() }));
 
 /**
  * For every PR at once: the lowest unmerged PR under it (its downstack, the PRs one click would merge with it) that
@@ -198,7 +203,10 @@ export function mergeBlockers(pr: Pr): string[] {
   if (github ? !githubApproved(s) : s.reviewDecision !== "APPROVED") blockers.push(github && s.reviewDecision === "CHANGES_REQUESTED" ? "Requested changes" : "A missing approval");
   if (s.conflict) blockers.push("Merge conflicts");
   if (s.failedChecks?.length) blockers.push("Failed required checks");
+  // Not failed, but GitHub still blocks the merge until it runs again (invariant 855).
+  if (s.cancelledChecks?.length) blockers.push("Cancelled required checks");
   if (s.checksPending) blockers.push(checksState(s) === "not-started" ? "Required checks yet to start" : "Pending required checks");
+  if (!github && inQueue(prQueueState(pr))) blockers.push("Already in the merge queue");
   if (github) { if (s.inMergeQueue) blockers.push("Already in the merge queue"); const g = githubBlocker(s); if (g) blockers.push(g); }
   else if (!graphiteReady(s.graphiteMergeStatus)) blockers.push(graphiteBlocker(s.graphiteMergeStatus));
   return blockers;

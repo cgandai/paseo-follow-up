@@ -1,3 +1,4 @@
+import type { TurnLoad } from "./turn-load";
 import { realPrError } from "../shared/pr-error";
 import { withLiveStatus } from "../shared/agent-load";
 import { prLink } from "../shared/presentation";
@@ -272,6 +273,11 @@ export type BriefHost = {
   sink(agentId: string, brief: Brief): Promise<void>;
   /** The newest valid needs_you call this agent made, if any. */
   call(agentId: string): Promise<NeedsYouRecord | null>;
+  /**
+   * invariant 905: the questions this agent asked since `since` (its turn's start) that are still open, as the needs_you
+   * record `questions: [...]` would make. Read only when the turn made no needs_you call. Null when there are none.
+   */
+  turnQuestions?(agentId: string, since: number, until: number, turnId: string | null): Promise<NeedsYouRecord | null>;
   /** The agent's newest open PR in a tracked workspace, with facts. */
   pr(agentId: string, event?: string | null): Promise<PrState | null>;
   /** Every open PR in the agent's tracked workspace, each with its own facts: a brief that links one shows that PR. */
@@ -293,9 +299,15 @@ export type BriefHost = {
    */
   sentByDeveloper?(agentId: string, text: string): Promise<void>;
 };
+/** A brief's sources plus the linked question ids of the record its `agent` came from (needs_you's, or the turn's own questions). */
+type TurnSources = BriefSources & { questionIds?: string[] };
 /** Sends one message to the brief's agent. */
 export type Send = (text: string, messageId: string) => Promise<void>;
 export type InboxOptions = {
+  /** The main agent's load (docs/coordination.md section 3): each root agent's turn start, by what started it. */
+  load?: TurnLoad;
+  /** Agent-started turns an hour from which a row carries its turn times for the developer's phrase (agents.json). */
+  loadThreshold?: () => Promise<number>;
   /** The inbox file's write window (INBOX_WRITE_MS in the worker; 0 writes through, for tests). */
   writeMs?: number;
   enabled: () => Promise<{ enable_inbox: boolean; enable_inbox_pr_closed: boolean }>;
@@ -457,20 +469,28 @@ export class Inbox {
   }
   currentTurn(agentId: string): { turnId: string | null; at: number } | null { return this.turns.get(agentId) ?? null; }
 
-  /** The sources every brief has: the agent's needs_you for this turn and its PR state. */
-  private async sources(agentId: string, since: number | null, turnId: string | null): Promise<Pick<BriefSources, "agent" | "askedAt" | "pr" | "prs">> {
+  /**
+   * The sources every brief has: the agent's needs_you for this turn and its PR state. A turn that made no needs_you
+   * call but asked questions that are still open has those questions as its ask (invariant 905,
+   * a-turn-s-questions-are-its-ask), so whatever brief the turn would otherwise get (the fallback, a PR card) links
+   * them and the chat draws the question card. `questionIds` is the record's, for the brief's links. `until` is when
+   * the turn ended (or the event happened), taken before any read: a later turn can start while these reads wait, and
+   * what it states or asks is its own, never this turn's.
+   */
+  private async sources(agentId: string, since: number | null, turnId: string | null, until = this.now()): Promise<TurnSources> {
     const b = this.o.briefs;
     if (!b) return {};
     const [record, pr, prs] = await Promise.all([b.call(agentId).catch(() => null), b.pr(agentId).catch(() => null), b.prs?.(agentId).catch(() => []) ?? []]);
-    const current = record && (turnId && record.turnId === turnId || since !== null && record.at >= since) ? record : null;
-    return { agent: current?.call ?? null, ...(current ? { askedAt: new Date(current.at).toISOString() } : {}), pr, prs };
+    const stated = record && (turnId && record.turnId === turnId || since !== null && record.at >= since && record.at <= until) ? record : null;
+    const current = stated ?? (since !== null ? await b.turnQuestions?.(agentId, since, until, turnId).catch(() => null) ?? null : null);
+    return { agent: current?.call ?? null, ...(current ? { askedAt: new Date(current.at).toISOString(), questionIds: current.questionIds ?? [] } : {}), pr, prs };
   }
 
   /** A decider that creates a brief, flagged when the event's reason is newly on the entry. */
-  private async creator(agentId: string, turnId: string | null, suffix: string, reason: Reason | null, content: BriefSources, keepUnflagged = false, quiet = false): Promise<BriefDecider> {
+  private async creator(agentId: string, turnId: string | null, suffix: string, reason: Reason | null, content: TurnSources, keepUnflagged = false, quiet = false): Promise<BriefDecider> {
     const picked = pickBrief(content);
     const workspaceId = await this.o.briefs?.workspaceId?.(agentId).catch(() => null) ?? null;
-    const questionIds = picked.source === "agent" ? (await this.o.briefs?.call(agentId).catch(() => null))?.questionIds ?? [] : [];
+    const questionIds = picked.source !== "agent" ? [] : content.questionIds ?? (await this.o.briefs?.call(agentId).catch(() => null))?.questionIds ?? [];
     return (_prev, next, at) => {
       const flagged = !!reason && !!next.needs?.reasons.some(r => r.reason === reason && r.at === at) && !next.goneAt;
       if (!flagged && !(keepUnflagged && picked.source === "agent")) return null;
@@ -520,6 +540,7 @@ export class Inbox {
     const items = await (this.o.directory.turnStart?.(agent.id) ?? this.o.directory.tail(agent.id, 20)).catch(() => []);
     const prompt = turnPrompt(items);
     const sender = prompt.from ?? await classify(prompt.message, agent.id, at, this.o.sources);
+    this.o.load?.record(agent.id, sender, at);
     // Only the developer's own message answers the open brief. Another agent's message, Follow-up's prompts, a
     // continuation after compaction or a schedule start a turn but leave the card open: its questions still are.
     // A developer's /compact asks for a compaction, not an answer: the ask stays open (a-compaction-is-not-a-finish).
@@ -542,6 +563,8 @@ export class Inbox {
   }
 
   async turnEnded(agent: { id: string; workspaceId: string | null; parentAgentId?: string | null }, outcome: { kind: "completed" } | { kind: "failed"; error: { message: string } } | { kind: "canceled"; reason: string }, turnId: string | null): Promise<void> {
+    // The turn's end, before any await: a next turn can start while this one's brief is built (sources).
+    const endedAt = this.now();
     this.live.delete(agent.id);
     if (!await this.on()) return;
     if (await this.background(agent.id)) return;
@@ -564,7 +587,7 @@ export class Inbox {
     const asked = !!this.turns.get(agent.id)?.asked;
     const since = turnAt ?? await this.previousBriefAt(root.rootId);
     this.turns.delete(agent.id);
-    const stated = await this.sources(agent.id, since, turnId);
+    const stated = await this.sources(agent.id, since, turnId, endedAt);
     if (outcome.kind === "completed") {
       const items = await (this.o.directory.turnItems?.(agent.id, turnId) ?? this.o.directory.tail(agent.id, 20)).catch(() => []);
       // A turn that only compacted (/compact, Smart Session's request, a provider's auto-compaction) is not the agent
@@ -1293,6 +1316,7 @@ export class Inbox {
     const briefStats = briefShare(state, this.now());
     const overseerId = await this.o.overseer?.().catch(() => null) ?? null;
     const now = this.now();
+    const loadAt = this.o.load && this.o.loadThreshold ? await this.o.loadThreshold().catch(() => null) : null;
     // Stale-while-revalidate: answer from the last directory snapshot and refresh after; the client polls this list, so
     // the next poll carries the fresh one. Only the very first list waits, briefly (tests/rpc-ack.test.ts).
     if (!this.cache || cacheAge(now, this.cache.at) > LIST_FRESH_MS) void this.refreshDirectory().catch(() => undefined);
@@ -1344,6 +1368,8 @@ export class Inbox {
       turnStartedAt,
       ...(agent.backgroundWork ? { backgroundWork: agent.backgroundWork } : {}),
       ...(quotas.has(agent.id) ? { quota: quotas.get(agent.id)! } : {}),
+      // The developer's load phrase (coordination section 3): only at or above the threshold, counted on the client's clock.
+      ...(loadAt !== null && this.o.load!.counts(agent.id, now).agents >= loadAt ? { load: { threshold: loadAt, ...this.o.load!.times(agent.id, now)! } } : {}),
       };
     };
     const rows: InboxRow[] = [];

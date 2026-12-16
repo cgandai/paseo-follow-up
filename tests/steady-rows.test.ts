@@ -105,7 +105,7 @@ test("the row says an unconfirmed merge is not confirmed, offers Check instead o
   assert.match(src, /o\.phase === "failed" && o\.unconfirmed\) return <SmallButton[^\n]*title={tr\("prs\.steady\.check"\)}/);
   assert.match(src, /o\.unconfirmed\s*\?\s*tr\("prs\.steady\.notConfirmed"/);
   const server = await readFile(join(import.meta.dirname, "..", "server", "pr-inbox.ts"), "utf8");
-  assert.match(server, /o\.action === "merge" && o\.state === "uncertain" && c\?\.prs\.some\(p => prKey\(p\) === k && p\.state === "MERGED"\)/);
+  assert.match(server, /if \(o\.action !== "merge" \|\| o\.state !== "uncertain"\) continue;[\s\S]{0,160}if \(p\.state === "MERGED"\) this\.outcomes\.set\(k, \{ \.\.\.o, state: "submitted"/);
 });
 
 // 2026-12-15, the renders of the fix (PR #812): the pill said "8 updates" for one approval and one re-sort, the sections

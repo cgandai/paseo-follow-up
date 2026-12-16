@@ -16,7 +16,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { readFile, writeFile } from "node:fs/promises";
-import { CI_IDLE_P50_MB, CI_IDLE_UPPER_SD_MB, CI_IDLE_MIX_WINDOW_SD_MB, CI_IDLE_IMAGES, robustSdMb, upperSpreadMb, DRIFT_WINDOW, MIN_READINGS, idleDriftVerdicts, isProbeBranch, medianSpreadMb, peakDriftVerdict, median, runAttempts, scaleDiagReadings } from "./scale-budget.mjs";
+import { CI_YOUNG_CAP_MB, underCap, CI_IDLE_P50_MB, CI_IDLE_UPPER_SD_MB, CI_IDLE_MIX_WINDOW_SD_MB, CI_IDLE_IMAGES, robustSdMb, upperSpreadMb, DRIFT_WINDOW, DRIFT_HOURS, DRIFT_MIN_READINGS, MIN_READINGS, idleDriftVerdicts, medianSpreadMb, peakDriftVerdict, median, runAttempts, runCountsForReadings, scaleDiagReadings } from "./scale-budget.mjs";
 
 const exec = promisify(execFile);
 const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback; };
@@ -37,7 +37,7 @@ async function runs() {
   while (out.length < limit) {
     const query = `repos/${repo}/actions/workflows/ci.yml/runs?${branch === "all" ? "" : `branch=${encodeURIComponent(branch)}&`}per_page=100&page=${page}${branch === "main" ? "&event=push" : ""}${since ? `&created=${encodeURIComponent(`>=${since}`)}` : ""}`;
     const got = JSON.parse(await gh("api", query)).workflow_runs ?? [];
-    out.push(...got.filter(r => r.status === "completed" && !isProbeBranch(r.head_branch)));
+    out.push(...got.filter(runCountsForReadings));
     if (got.length < 100) break; page++;
   }
   return out.slice(0, limit);
@@ -60,6 +60,9 @@ const read = [];
 if (from) read.push(...(await readFile(from, "utf8")).split("\n").filter(Boolean).map(l => JSON.parse(l)));
 else for (const run of await runs()) read.push(...await readings(run));
 read.sort((a, b) => a.at.localeCompare(b.at));
+// ci-measures-a-capped-young-generation: only readings under test:scale's young-generation cap describe the budgets;
+// readings from before it (or another cap) are another measure and leave every number here.
+{ const other = read.filter(r => !underCap(r)).length; if (other) { console.log(`${other} of ${read.length} readings not under the ${CI_YOUNG_CAP_MB} MB young-generation cap (another measure): left out`); read.splice(0, read.length, ...read.filter(underCap)); } }
 // idle-reading-waits-out-a-settle: the idle budget and its drift read in-phase readings only (no settle from
 // SETTLE_CLEAR_MS before the window to its end); a reading that can't say (no settles on its line) counts. The peak
 // doesn't depend on the idle window's phase, so its drift reads every reading.
@@ -85,10 +88,11 @@ if (DRIFT) {
     process.exitCode = 1;
   }
   // peak-follows-main: the judged peak's level, the same way (main stepped 328 → 333 on 2026-12-06 unnoticed).
-  const p = peakDriftVerdict(read.map(r => r.peakMb).filter(x => typeof x === "number"));
-  console.log(`main's last ${p.readings} judged peaks: median ${p.medianMb} MB, CI_PEAK_P50_MB ${p.p50Mb} (${p.shiftMb >= 0 ? "+" : ""}${p.shiftMb}, limit ±${p.limitMb})`);
+  // drift-window-clears-after-a-fix: the last DRIFT_HOURS of readings, at least DRIFT_MIN_READINGS, at most DRIFT_WINDOW.
+  const p = peakDriftVerdict(read);
+  console.log(`main's last ${p.readings} judged peaks (since ${p.from ?? "-"}; the last ${DRIFT_HOURS} h, at least ${DRIFT_MIN_READINGS}, at most ${DRIFT_WINDOW}): median ${p.medianMb} MB, CI_PEAK_P50_MB ${p.p50Mb} (${p.shiftMb >= 0 ? "+" : ""}${p.shiftMb}, limit ±${p.limitMb})${p.readings < DRIFT_MIN_READINGS ? `; fewer than ${DRIFT_MIN_READINGS}: no verdict` : ""}`);
   if (p.over) {
-    console.error(`::error::main's test:scale judged peak moved ${p.shiftMb > 0 ? "up" : "down"} ${Math.abs(p.shiftMb)} MB from the budget's median (peak-follows-main). Find what ${p.shiftMb > 0 ? "grew and fix it" : "shrank"}, or, when it is an intended cost, re-derive CI_PEAK_P50_MB and its fixtures (tests/fixtures/ci-judged-peak.txt, ci-peak-rss.txt) in scripts/scale-budget.mjs.`);
+    console.error(`::error::main's test:scale judged peak moved ${p.shiftMb > 0 ? "up" : "down"} ${Math.abs(p.shiftMb)} MB from the budget's median (peak-follows-main). Find what ${p.shiftMb > 0 ? "grew and fix it" : "shrank"}, or, when it is an intended cost, re-derive CI_PEAK_P50_MB and its fixtures (tests/fixtures/ci-judged-peak.txt, ci-peak-rss.txt) in scripts/scale-budget.mjs. Cross-runner level alone can read this: a release confirms with a same-runner paired probe first (node scripts/scale-probe.mjs --release-check).`);
     process.exitCode = 1;
   }
 } else {

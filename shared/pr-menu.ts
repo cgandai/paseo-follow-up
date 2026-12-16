@@ -1,5 +1,7 @@
 import { changeNoun, refOf } from "./forge";
 import { RERUN_LABEL } from "./rerun-checks";
+import { english } from "./i18n";
+import { graphiteUrl } from "./forge";
 import { changesAsk, forgeActs, refuseWhy, type InboxPr, type Row } from "./pr-inbox";
 import type { RowMenuItem } from "./row-menu";
 
@@ -11,7 +13,7 @@ import type { RowMenuItem } from "./row-menu";
  * forge can't take (FORGE_ACTIONS) or a surface can't serve (Dispatch off) is left out, never shown dead. Each item's
  * ROW_ACTIONS entry names the agent tool that does the same (agent parity).
  */
-export const PR_MENU_ACTIONS = ["pr_open", "pr_copy_link", "pr_send_agent", "pr_open_workspace", "pr_auto_merge", "pr_draft", "pr_pick_reviewers", "pr_rerun_checks"] as const;
+export const PR_MENU_ACTIONS = ["pr_open", "pr_copy_link", "pr_send_agent", "pr_open_workspace", "pr_auto_merge", "pr_draft", "pr_pick_reviewers", "pr_rerun_checks", "pr_dequeue", "pr_fast_track", "pr_fast_track_graphite"] as const;
 
 export type PrMenuInput = {
   row: Row;
@@ -19,6 +21,8 @@ export type PrMenuInput = {
   workspace: boolean;
   /** Dispatch is on (its feature switch): Send to an agent opens its form. */
   dispatch: boolean;
+  /** A phone: no hover, so the buttons a desktop row shows on hover are here (invariant 327). */
+  noHover?: boolean;
 };
 
 /**
@@ -37,7 +41,7 @@ export function stackLines(prs: readonly Pick<InboxPr, "repo" | "number" | "titl
   return [...prs].reverse().map(p => `${refOf(p.repo, p.number)} ${p.title}`).join("\n");
 }
 
-export function prRowMenu({ row, workspace, dispatch }: PrMenuInput): RowMenuItem[] {
+export function prRowMenu({ row, workspace, dispatch, noHover = false }: PrMenuInput): RowMenuItem[] {
   const p = row.pr;
   const site = changeNoun([p.repo]).site;
   const items: RowMenuItem[] = [
@@ -56,10 +60,16 @@ export function prRowMenu({ row, workspace, dispatch }: PrMenuInput): RowMenuIte
   // merge gets it only to turn off: a PR that can merge now merges (DESIGN.md: Auto-merge shows while Merge is waiting),
   // and pr_batch refuses auto_merge there ("ready now"), so the menu never offers what the batch refuses.
   const autoOff = p.autoMerge && forgeActs(p.repo, "auto_merge_off");
-  const autoOn = !p.autoMerge && !p.draft && p.canMerge && forgeActs(p.repo, "auto_merge") && s === "noreviewers";
+  // On a phone (no hover) Waiting on others' own button is here too: docs/prs.md, invariant 327.
+  const autoOn = !p.autoMerge && !p.draft && p.canMerge && forgeActs(p.repo, "auto_merge") && (s === "noreviewers" || (noHover && s === "waiting"));
   if (autoOff) items.push({ key: "auto", action: "pr_auto_merge", label: "Turn off auto-merge", icon: "CircleOff", arg: "auto_merge_off" });
   else if (autoOn) items.push({ key: "auto", action: "pr_auto_merge", label: "Auto-merge", icon: "GitMerge", arg: "auto_merge", hint: "Once checks and reviews pass" });
   if (s === "waiting" && !p.draft && forgeActs(p.repo, "draft")) items.push({ key: "draft", action: "pr_draft", label: "Mark as draft", icon: "FilePen" });
+  // The merge queue (invariant 829): Remove on a queued PR; Fast-track on one ready to merge (GitHub's jump, or, where
+  // Graphite runs the queue, its own queue dialog on Graphite, the only place it offers one).
+  if (refuseWhy("dequeue", row) === null) items.push({ key: "dequeue", action: "pr_dequeue", label: english("prs.queue.remove"), icon: "ListX" });
+  if (refuseWhy("fast_track", row) === null) items.push({ key: "fast", action: "pr_fast_track", label: english("prs.queue.fastTrack"), icon: "Zap", hint: english("prs.queue.fastTrackHint") });
+  else if (p.queue?.kind === "graphite" && s === "ready" && !row.parent) items.push({ key: "fast", action: "pr_fast_track_graphite", label: english("prs.queue.fastTrackGraphite"), icon: "Zap", hint: english("prs.queue.fastTrackGraphiteHint"), arg: graphiteUrl(p.repo, p.number) });
   return items;
 }
 

@@ -150,8 +150,8 @@
   the page have Follow-up, every settings screen starts with "Settings for <host>" and a link per other host ("Open
   settings for laptop", "(offline)" when Paseo can't reach it) that opens that host's settings on the same category,
   through that host's own copy (`client/settings-host.tsx`: every copy registers on `globalThis` with its workspace
-  ids and its `open`; `followUpHosts` in `shared/settings-hosts.ts` places them). One host draws nothing. No sync:
-  changing a setting on one host never changes another's.
+  ids and its `open`; `followUpHosts` in `shared/settings-hosts.ts` places them). One host draws nothing. Once two
+  copies or more keep settings the same, the line says so instead ([below](#the-same-on-every-host)).
 - **The settings screen.** `client/settings.tsx` (categories), `client/settings-shell.tsx` (collapsible blocks) and
   `shared/settings-nav.ts` (categories, summaries, saved view state). `client/settings-screens.ts` registers them
   with Paseo (`settings-link-lands-on-its-category`):
@@ -183,9 +183,11 @@ follow the Display feed, so a switch flipped anywhere takes effect live without 
 | Summaries | Display `enable_summaries` | `summaries:run` (invariant 242); tool `workspace_about` |
 | Progress runs | agents.json `enable_outside_runs` | `progress:read` |
 | Wait for background jobs | agents.json `enable_wait` | `wait:run` |
+| Coordination tips | agents.json `enable_coordination_tips`, Settings → Agents under Wait for background jobs | `coordination:note` (the tip in `update_obligation`'s reply), `coordination:load` (the load line in `sync_workspace`'s reply; task owners, quiet hand-offs and the load counts stay on, [workspaces.md](workspaces.md#tasks-obligations)) |
 
 - **One switch, one write path.** Settings (`FeatureSwitch`, the first card of the feature's section, with
-  `FeatureBody` muting the rest while it's off; the job rows' switches in Settings → Agents), the usage page and the
+  `FeatureBody` muting the rest while it's off, but not while anything inside is live: a recording's bar raises
+  `useLiveInside` from `client/live-inside.ts`, and a focused field counts too; the job rows' switches in Settings → Agents), the usage page and the
   agent action `set_feature` (planned, then confirmed) all call `follow.set-feature`; `follow.features` (and the
   `features` action) reads every state with what it does and what off stops. The older per-feature writes
   (`set_display`'s fields, `set_wait_for_jobs`, `set_outside_runs`) still work and land in the same field.
@@ -200,6 +202,25 @@ follow the Display feed, so a switch flipped anywhere takes effect live without 
 - Guarded by `tests/off-means-fully-off.test.ts`: each gate is called where the registry says, each guarded call
   (`compass.tick()`, `linearQueue.tick()`, `briefSources!.set(`, the dispatch retry's kick…) has its gate in the 8
   lines above it, no unregistered gate is called, off refuses and on resumes.
+
+## When agents get no Follow-up tools
+
+Paseo decides per session whether an agent gets plugin tools (Paseo 0.21+ says so in each session's capabilities).
+When a session gets none, the agent's system prompt (or its instructions tool) and the note in Settings → Agents say
+why, with the fix, in the same words (`shared/provider-support.ts` `toolsOffWhy` and `toolsOffText`, text keys
+`settings.toolPolicy.why.*`). Follow-up tells the reasons apart from Paseo's `config.json` and the session:
+
+| Reason | How Follow-up knows | Fix it names |
+| --- | --- | --- |
+| The host's Enable tools is off | `daemon.tools.enabled: false` (or the legacy `daemon.mcp.enabled` / `injectIntoAgents: false`) | Paseo Settings → this host → Agent tools → Enable tools |
+| Paseo tools are off for that provider | `agents.providers.<id>.paseoTools.enabled: false` (exact id) | Remove it, or set it to true, in `~/.paseo/config.json` |
+| The provider takes no MCP servers | the session's `mcpServers` is false | Pi: update to 0.99 or later, or install pi-mcp-adapter; others: use a provider that takes them |
+| Paseo's agent tools server isn't running | nothing else explains it | Restart Paseo's daemon |
+
+Several can hold at once; each is listed in that order. When nothing Follow-up can read says which (the config can't
+be read, or an older host doesn't say whether the session takes MCP), the note lists every reason it couldn't rule out,
+numbered in the order to check them. Paseo picks a session's tools when it opens, so every fix ends with starting a
+new agent.
 
 ## Search
 
@@ -374,3 +395,35 @@ First, pick where it lives:
   fresh install, where setup's Choose page asks it, and on for an upgrade, as before; a saved value always wins.
 - **RPC:** `follow.trust-bypass`, today's count and the recent approvals (tool `trust_bypass_status`).
 - **Tests:** `tests/trust-bypass.test.ts` and `npm run test:trust` (a real daemon, in CI).
+
+## The same on every host
+
+Invariant 481 (`your-settings-are-the-same-on-every-host`). With Follow-up on two hosts or more, your settings are the
+same on every host without a Sync button: change one anywhere (Settings, an agent's tool, a host that was offline) and
+the others take it the next time the app sees them.
+
+- **What is copied.** Every stored settings field has a kind in `SETTING_SCOPE` (`shared/settings-sync.ts`):
+  - *Yours*: Display (every switch, both sorts, Home's arrangement and filters, the pane widths, keys, language,
+    notices closed), the question mode, Following's switches (Follow every workspace, Auto-send for new workspaces,
+    the active window, repairs at once), Agents (each role's provider, model, effort and mode; Wait; Progress runs),
+    Pull requests' workflows and the rule for new repositories, default reviewers, Dispatch's actions and the no-team
+    rule, and updates' mode, channel and What's new.
+  - *Per project*, keyed by the repository: Following's project switches, a repository's workflow and reviewers,
+    Dispatch's team rules and base branches. A project only one host has stays there.
+  - *Never copied*: a workspace's own exceptions (it lives on one host), where reports go, the project Dispatch last
+    used, sign-ins and providers (the machine's), and the settings of the jobs that run with the Assistant (saved to
+    its host, invariant 478).
+- **How.** Each worker stamps a field when it changes (`settings-sync.json`: a hash, when, which host; never the
+  value). The app reads every copy's fields (`follow.settings-feed`, pushed on change) and writes each field's newest
+  value where it differs, per field, keeping that stamp. A host still on a default takes yours silently.
+- **The first meeting.** Fields saved before 2.9 have no stamp. Where two hosts set one differently, nothing is copied
+  until you pick: Settings and Home show "dev-box and laptop have N settings set differently", each host's value (open
+  for three or fewer, else See what differs; values that read the same say "set differently"), and Keep dev-box's
+  settings · Keep laptop's settings. The first is the host that follows the most workspaces, and the card says so.
+  An agent reads it with `settings_hosts` and picks with `use_host_settings` (planned, then confirm).
+- **Settings' top line** reads "Follow-up on dev-box and laptop · Settings are the same on both." During the first
+  meeting it shows the title only, since the card says the rest. A host on an older Follow-up keeps its own settings,
+  says so, and keeps its "Open settings for" link; an offline host "gets your changes when it's back".
+- **Agents** set settings on their own host as before (`set_display`, `set_agent_setting`, ...); the change reaches
+  the others through the app.
+

@@ -28,5 +28,5 @@ test("no script waits on a dock move by a name the client no longer uses", () =>
   const stale = readdirSync("scripts").filter(f => f.endsWith(".mjs"))
     .flatMap(f => readFileSync(`scripts/${f}`, "utf8").split("\n").map((line, i) => ({ at: `scripts/${f}:${i + 1}`, line })))
     .filter(({ line }) => !/^\s*\/\//.test(line) && /["'`]Sign off( & next)?["'`]/.test(line)).map(({ at }) => at);
-  assert.deepEqual(stale, [], "use MOVES.signOff / MOVES.signOffNext (shared/i18n.ts EN.moves)");
+  assert.deepEqual(stale, [], "use MOVES.signOff / MOVES.signOffNext (shared/i18n.ts englishText().moves)");
 });

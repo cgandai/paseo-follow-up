@@ -112,7 +112,9 @@ export function buildSettingsIndex(root = ROOT) {
         if (!name.endsWith(".ts") || name === "define.ts") continue;
         const file = load(resolve(dir, name));
         const visit = n => {
-          if (ts.isExportAssignment(n) && ts.isCallExpression(strip(n.expression)) && strip(n.expression).arguments[0]) areas.push(strip(strip(n.expression).arguments[0]));
+          // texts(() => ({ ... })): the table built on first use (text-tables-load-on-first-use); a plain literal reads too.
+          const table = arg => { const a = strip(arg); return ts.isArrowFunction(a) && !ts.isBlock(a.body) ? strip(a.body) : a; };
+          if (ts.isExportAssignment(n) && ts.isCallExpression(strip(n.expression)) && strip(n.expression).arguments[0]) areas.push(table(strip(n.expression).arguments[0]));
           else ts.forEachChild(n, visit);
         };
         visit(file.sf);

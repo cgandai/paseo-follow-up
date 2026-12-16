@@ -83,7 +83,7 @@ test("action items are capped", () => {
 
 test("the row's signal: today's title with a dot until opened; yesterday's message is no signal", () => {
   const m = buildDailyMessage(base({ linear: [since("ACME-4", true)] }));
-  assert.deepEqual(daySignal(m, null, NOW, TZ), { line: m.title, dot: true });
+  assert.deepEqual(daySignal(m, null, NOW, TZ), { line: m.title, dot: true, day: m.day });
   assert.equal(daySignal(m, "2026-03-03T09:05:00Z", NOW, TZ)!.dot, false);
   assert.equal(daySignal(m, "2026-03-03T08:00:00Z", NOW, TZ)!.dot, true);
   assert.equal(daySignal(m, null, NOW + 86_400_000, TZ), null);
@@ -132,7 +132,7 @@ test("each action item's meta line says the rule that picked it", () => {
 test("Open a workspace is a quiet text button on the meta line; Catch up is the one filled button", () => {
   const view = readFileSync(new URL("../client/daily-message.tsx", import.meta.url), "utf8");
   const row = view.slice(view.indexOf("function ActionRow("), view.indexOf("/** Where a line goes:"));
-  assert.match(row, /kind="ghost" icon="Plus" title=\{busy \? "Opening…" : "Open a workspace"\}/);
+  assert.match(row, /kind="ghost" icon="Plus" title="Open a workspace" loading=\{busy\}/);
   assert.match(row, /kind="ghost" icon="SquareArrowOutUpRight"/, "the workspace already on it too");
   assert.match(row, /<Text style=\{\[t\.meta, \{ flexShrink: 1 \}\]\}>\{a\.who\}<\/Text>\s*\{buttons &&/, "the buttons sit beside the meta line");
   assert.doesNotMatch(row, /hovered|onHoverIn|under &&/, "always shown, one layout");
