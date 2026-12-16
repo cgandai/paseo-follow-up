@@ -30,9 +30,8 @@ import { changeNoun, forgeOf, parsePrKey, refOf, prRef, prUrl } from "../shared/
 import { prBatchRpc, prInboxRpc, prSeenRpc, setPrSectionsRpc } from "../shared/contracts";
 import { Field } from "./field";
 import { QueryField } from "./home-chrome";
-import { copyText } from "@getpaseo/plugin/client/ui";
 import { RowMenu, useRowMenuTrigger, type DomNode, type MenuAnchor, type RowMenuOpen } from "./row-menu";
-import { runPrAction, runSectionAction } from "./row-actions";
+import { copyPrLink, copyStack, runPrAction, runSectionAction } from "./row-actions";
 import { applySectionOp, checkSection, filtersChanged, SECTION_WORDS, sectionMenu, sectionTally, type SectionOp } from "../shared/pr-sections";
 import { Modal } from "@getpaseo/plugin/client/ui";
 import { DialogFrame } from "./dialog-frame";
@@ -42,7 +41,7 @@ import { UNDO_MS, UNDO_WAIT_MS, batchResults, queuedOutcomes, undoFlow, type Bat
 import { openNew } from "./new";
 import { reviewerSettingsKey } from "./reviewers";
 import { setReviewerConfig } from "../shared/reviewers";
-import { prRowMenu, retryReviewers, sendWords, stackLines } from "../shared/pr-menu";
+import { prRowMenu, retryReviewers, sendWords } from "../shared/pr-menu";
 import { saveReviewersRpc } from "../shared/contracts";
 import type { RowMenuItem } from "../shared/row-menu";
 import type { Workstream } from "../shared/home";
@@ -1301,6 +1300,7 @@ function PrPane({ ctx, row, width, phone = false, onSwitch, onClose, read, forge
       {isOpenDraft(p) && <DraftMark muted={c.foregroundMuted} fontSize={t.meta.fontSize} />}
       <View style={{ flex: 1 }} />
       <IconButton theme={theme} compact={compact} icon="ExternalLink" label={`Open on ${forge?.site ?? changeNoun([p.repo]).site}`} tooltip onPress={() => ctx.openLink(forge?.url ?? p.url)} />
+      <CopyLinkButton theme={theme} compact={compact} url={p.url} />
       {onClose && <IconButton theme={theme} icon="X" label="Close the pane (Esc)" tooltip onPress={onClose} />}
     </View>
     <PrHeadline theme={theme} compact={compact} p={p} title={p.title} now={now} />
@@ -1442,7 +1442,7 @@ function StackRail({ ctx, row, prs, compact, onSwitch }: { ctx: RowCtx; row: Row
       <Icon name="Layers" size={13} color={c.foregroundMuted} />
       <Text style={{ flex: 1, color: c.foreground, fontSize: 13, fontWeight: "600" }}>{`Stack · ${open.length} open${merged ? `, ${merged} merged` : ""}`}</Text>
       {highest && <SmallButton theme={theme} compact={compact} title={count === open.length ? `Merge stack · ${count}` : `Merge ${count} of ${open.length}`} icon="GitMerge" kind="secondary" onPress={() => ctx.act("merge", [highest])} />}
-      <IconButton theme={theme} compact={compact} icon="Copy" label="Copy stack" tooltip onPress={() => void runAction({ label: "Copy stack", run: () => copyText(stackLines(prs)), success: "Stack copied", failure: "Couldn't copy the stack" })} />
+      <IconButton theme={theme} compact={compact} icon="Copy" label={tr("prs.stack.copy")} tooltip onPress={() => void copyStack(prs, tr)} />
     </View>
     {items.map((item, i) => {
       if (item.kind === "merged") return <Pressable key="merged" accessibilityRole="button" accessibilityState={{ expanded: item.expanded }}
@@ -1499,6 +1499,18 @@ function BackButton({ theme }: { theme: Theme }) {
   return <IconButton theme={theme} icon="ArrowLeft" label="Back" tooltip onPress={goBack} />;
 }
 
+/** How long Copy link shows Copied after a copy. */
+const COPIED_MS = 1600;
+
+/** The PR page's Copy link, beside Open on GitHub: the row menu's copy (copyPrLink), then a check and Copied for a moment. */
+function CopyLinkButton({ theme, compact, url }: { theme: Theme; compact: boolean; url: string }) {
+  const tr = useText();
+  const [copied, setCopied] = useState(false);
+  useEffect(() => { if (!copied) return; const id = setTimeout(() => setCopied(false), COPIED_MS); return () => clearTimeout(id); }, [copied]);
+  return <IconButton theme={theme} compact={compact} icon={copied ? "Check" : "Link"} color={copied ? theme.colors.statusSuccess : undefined} label={tr(copied ? "prs.copied" : "needsYou.rowActions.copyLink")} tooltip
+    onPress={() => void copyPrLink(url, tr).then(ok => { if (ok) setCopied(true); })} />;
+}
+
 /**
  * A PR opened from a link that the list doesn't hold (invariant 462): drawn at once from what Follow-up knows (its
  * repository and number, a title a hover's read already holds), Open on GitHub (or Graphite) in its head from the first
@@ -1530,6 +1542,7 @@ function LinkedPane({ ctx, target, via, logins, width, phone, onSwitch, onClose 
         <Text style={[t.meta, { flexShrink: 1 }]}>{`${target.repo} ${refOf(target.repo, target.number)}`}</Text>
         <View style={{ flex: 1 }} />
         <IconButton theme={theme} compact={phone} icon="ExternalLink" label={`Open on ${forge.site}`} tooltip onPress={() => ctx.openLink(forge.url)} />
+        <CopyLinkButton theme={theme} compact={phone} url={target.url} />
         {onClose && <IconButton theme={theme} icon="X" label="Close the pane (Esc)" tooltip onPress={onClose} />}
       </View>
       {d ? <>

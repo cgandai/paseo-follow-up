@@ -866,8 +866,13 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
 - **Merged PRs in a stack** (invariant 488): the Stack section folds each run of two or more merged PRs into one
   "N merged" row where they sit, above the trunk (`railItems`); a press shows them inline and "Hide N merged" folds
   them again. The PR on screen always keeps its row.
-- **Copy stack** (the stack rail's copy icon): the stack as one `#N title` line per PR, head first as the rail draws
-  it (`stackLines`, `refOf`, so GitLab reads `!N`). It only copies text; agents read the stack from `pr_inbox`.
+- **Copy stack** (the stack rail's copy icon): Graphite's pasteable stack, one `[#N title](url) \`+a/-d\`` line per
+  PR, head first as the rail draws it (`stackCopy`, `refOf`, so GitLab reads `!N`; `prUrl`; a title's `[`, `]`,
+  backticks and backslashes escaped; the counts left out when unknown), with the same list as links in `text/html`
+  for Slack and Linear (`copyStack`, `copyRich` in `client/row-actions.ts`, the one path every Copy stack takes). It
+  only copies; agents read the stack from `pr_inbox`.
+- **Copy link** on the PR page (`CopyLinkButton`, in the head beside Open on GitHub, in `PrPane` and `LinkedPane`):
+  the row menu's own copy (`copyPrLink`), then a check and "Copied" for a moment.
 - **Stats** is the page's header switch, List | Stats (the host bar and the heading already name the page): PR statistics ([pr-stats.md](pr-stats.md)) under the same header
   (`?view=stats`). Every way to PR stats opens it there while the page is on, including Home's older `?view=stats`.
 - **Reads** (invariants 328, 398): every 60 s while it is on screen, never while it is hidden. With the feature on, the
