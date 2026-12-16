@@ -555,9 +555,9 @@ export default function contribute(server: PluginServerContext) {
       },
       async workspaceId(agentId) { return (await trackedMain(agentId))?.id ?? null; },
       // Invariant 905: a turn that asked questions and ended without needs_you has them as its ask.
-      async turnQuestions(agentId, since, turnId) {
+      async turnQuestions(agentId, since, until, turnId) {
         const w = await trackedMain(agentId);
-        return w ? turnQuestionsRecord(w, agentId, since, Date.now(), turnId) : null;
+        return w ? turnQuestionsRecord(w, agentId, since, until, Date.now(), turnId) : null;
       },
       // Decisions stored as questions follow the brief: a picked option is the developer's answer; a brief the agent
       // moved past closes its still-open questions so the panel doesn't keep stale ones.

@@ -277,7 +277,7 @@ export type BriefHost = {
    * invariant 905: the questions this agent asked since `since` (its turn's start) that are still open, as the needs_you
    * record `questions: [...]` would make. Read only when the turn made no needs_you call. Null when there are none.
    */
-  turnQuestions?(agentId: string, since: number, turnId: string | null): Promise<NeedsYouRecord | null>;
+  turnQuestions?(agentId: string, since: number, until: number, turnId: string | null): Promise<NeedsYouRecord | null>;
   /** The agent's newest open PR in a tracked workspace, with facts. */
   pr(agentId: string, event?: string | null): Promise<PrState | null>;
   /** Every open PR in the agent's tracked workspace, each with its own facts: a brief that links one shows that PR. */
@@ -473,14 +473,16 @@ export class Inbox {
    * The sources every brief has: the agent's needs_you for this turn and its PR state. A turn that made no needs_you
    * call but asked questions that are still open has those questions as its ask (invariant 905,
    * a-turn-s-questions-are-its-ask), so whatever brief the turn would otherwise get (the fallback, a PR card) links
-   * them and the chat draws the question card. `questionIds` is the record's, for the brief's links.
+   * them and the chat draws the question card. `questionIds` is the record's, for the brief's links. `until` is when
+   * the turn ended (or the event happened), taken before any read: a later turn can start while these reads wait, and
+   * what it states or asks is its own, never this turn's.
    */
-  private async sources(agentId: string, since: number | null, turnId: string | null): Promise<TurnSources> {
+  private async sources(agentId: string, since: number | null, turnId: string | null, until = this.now()): Promise<TurnSources> {
     const b = this.o.briefs;
     if (!b) return {};
     const [record, pr, prs] = await Promise.all([b.call(agentId).catch(() => null), b.pr(agentId).catch(() => null), b.prs?.(agentId).catch(() => []) ?? []]);
-    const stated = record && (turnId && record.turnId === turnId || since !== null && record.at >= since) ? record : null;
-    const current = stated ?? (since !== null ? await b.turnQuestions?.(agentId, since, turnId).catch(() => null) ?? null : null);
+    const stated = record && (turnId && record.turnId === turnId || since !== null && record.at >= since && record.at <= until) ? record : null;
+    const current = stated ?? (since !== null ? await b.turnQuestions?.(agentId, since, until, turnId).catch(() => null) ?? null : null);
     return { agent: current?.call ?? null, ...(current ? { askedAt: new Date(current.at).toISOString(), questionIds: current.questionIds ?? [] } : {}), pr, prs };
   }
 
@@ -561,6 +563,8 @@ export class Inbox {
   }
 
   async turnEnded(agent: { id: string; workspaceId: string | null; parentAgentId?: string | null }, outcome: { kind: "completed" } | { kind: "failed"; error: { message: string } } | { kind: "canceled"; reason: string }, turnId: string | null): Promise<void> {
+    // The turn's end, before any await: a next turn can start while this one's brief is built (sources).
+    const endedAt = this.now();
     this.live.delete(agent.id);
     if (!await this.on()) return;
     if (await this.background(agent.id)) return;
@@ -583,7 +587,7 @@ export class Inbox {
     const asked = !!this.turns.get(agent.id)?.asked;
     const since = turnAt ?? await this.previousBriefAt(root.rootId);
     this.turns.delete(agent.id);
-    const stated = await this.sources(agent.id, since, turnId);
+    const stated = await this.sources(agent.id, since, turnId, endedAt);
     if (outcome.kind === "completed") {
       const items = await (this.o.directory.turnItems?.(agent.id, turnId) ?? this.o.directory.tail(agent.id, 20)).catch(() => []);
       // A turn that only compacted (/compact, Smart Session's request, a provider's auto-compaction) is not the agent

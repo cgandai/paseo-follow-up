@@ -19,6 +19,7 @@ import { askQuestion, turnQuestionsRecord } from "../server/questions";
 import { Inbox, type AgentInfo, type Directory } from "../server/inbox";
 import { askedPointLine } from "../shared/agent-text.mjs";
 import { workspace } from "./fixtures";
+import { violations } from "../shared/status-invariants";
 
 const T0 = Date.parse("2026-11-08T10:00:00.000Z");
 const at = (min: number) => new Date(T0 + min * 60_000).toISOString();
@@ -29,12 +30,12 @@ const ws = (questions: Question[]) => workspace({ id: "w1", title: "example-app"
 
 test("turnQuestionsRecord: only this agent's questions asked in the turn and still open", () => {
   const w = ws([q("Q1", 5), q("Q2", -30), q("Q3", 6, { askedBy: "helper" }), q("Q4", 7, { answer: { choice: "A", at: at(8), by: "developer" } } as unknown as Partial<Question>)]);
-  const r = turnQuestionsRecord(w, "main", T0, T0 + 600_000, "t2")!;
+  const r = turnQuestionsRecord(w, "main", T0, T0 + 600_000, T0 + 600_000, "t2")!;
   assert.deepEqual(r.questionIds, ["Q1"], "Q2 is older than the turn, Q3 another agent's, Q4 answered");
   assert.equal(r.call.kind, "decision");
   assert.equal(r.call.ask, "Retry policy for the importer Q1", "named by its question (one-ask-one-title)");
   assert.equal(r.call.decisions?.[0]?.question, "How should the importer retry a failed batch (Q1)?");
-  assert.equal(turnQuestionsRecord(ws([q("Q2", -30)]), "main", T0, T0, "t2"), null, "no question from the turn: no ask");
+  assert.equal(turnQuestionsRecord(ws([q("Q2", -30)]), "main", T0, T0, T0, "t2"), null, "no question from the turn: no ask");
 });
 
 const agent = (id: string): AgentInfo => ({ id, workspaceId: "w1", parentAgentId: null, title: "Main", status: "idle", archivedAt: null, updatedAt: at(0), lastUserMessageAt: null, requiresAttention: false, attentionReason: null });
@@ -52,7 +53,7 @@ async function service(w: Workspace, o: { pr?: PrState | null } = {}) {
     briefs: {
       async sink() {}, async call() { return null; }, async pr(_id, event) { return o.pr ? { ...o.pr, event: event ?? null } : null; }, async prs() { return o.pr ? [o.pr] : []; },
       async workspaceId() { return "w1"; },
-      async turnQuestions(agentId, since, turnId) { return turnQuestionsRecord(w, agentId, since, T0 + 60_000, turnId); },
+      async turnQuestions(agentId, since, until, turnId) { return turnQuestionsRecord(w, agentId, since, until, T0 + 60_000, turnId); },
     },
   });
   await inbox.store.mutate(s => { s.importedAt = at(-60); s.lastSeen = at(-1); s.primedAt = at(-60); s.notifiedAt = at(-60); });
@@ -107,4 +108,34 @@ test("ask_question's reply for a new question says how to point at it, as the du
   const r = askQuestion(w, "main", { title: "Retry policy", question: "How should the importer retry?", options: [{ letter: "A", label: "Quick" }, { letter: "B", label: "Slow" }], recommend: "A" }, "work-around", T0);
   assert.ok(r.instruction.includes(askedPointLine("Q1")));
   assert.match(r.instruction, /needs_you questions=\["Q1"\]/);
+});
+
+test("a later turn's question is never the ended turn's ask, even when it starts before the brief's reads finish", async () => {
+  const w = ws([]);
+  const s = await service(w);
+  await s.inbox.turnStarted({ id: "main", workspaceId: "w1", parentAgentId: null }, "t1");
+  s.tick(T0 + 60_000);
+  // T1 ends asking nothing; T2 starts and asks Q1 while T1's brief still waits on its source reads.
+  const ended = s.inbox.turnEnded({ id: "main", workspaceId: "w1", parentAgentId: null }, { kind: "completed" }, "t1");
+  s.tick(T0 + 90_000);
+  askQuestion(w, "main", { title: "Retry policy for the importer", question: "How should the importer retry a failed batch?", options: [{ letter: "A", label: "Three quick retries" }, { letter: "B", label: "Back off for an hour" }], recommend: "A" }, "work-around", T0 + 90_000);
+  await ended;
+  const e = await s.entry();
+  assert.equal(e.brief?.source, "none", "T1 asked nothing: Q1 is T2's ask");
+  assert.deepEqual(e.brief?.questionIds ?? [], []);
+  assert.deepEqual(turnQuestionsRecord(w, "main", T0, T0 + 60_000, T0 + 90_000, "t1"), null, "a question asked after the turn's end isn't the turn's");
+  assert.deepEqual(turnQuestionsRecord(w, "main", T0, T0 + 90_000, T0 + 90_000, "t1")?.questionIds, ["Q1"], "one asked at the end still is");
+  await s.done();
+});
+
+test("an archived or untracked workspace with open questions breaks no Needs-you block invariant: it lists nothing on purpose", () => {
+  const ids = ["one-ask-one-item", "a-pointer-ask-is-its-question", "a-turn-s-questions-are-its-ask"];
+  const open = [q("Q1", 5), q("Q2", 6, { via: "task", taskId: "o1", taskRevision: 1, need: "decision" } as Partial<Question>)];
+  const task = { id: "o1", title: "Pick a retry policy", ask: "How should the importer retry a failed batch (Q2)?", status: "blocked" } as unknown as Workspace["obligations"][number];
+  for (const patch of [{ archived: true }, { enable_tracking: false }]) {
+    const w = workspace({ id: "w1", title: "example-app", mainAgentId: "main", prs: [], questions: open, obligations: [task], ...patch });
+    assert.deepEqual(violations(w, T0 + 600_000).filter(v => ids.includes(v.id)), [], JSON.stringify(patch));
+  }
+  // The control: the same workspace, shown, holds every one of them.
+  assert.deepEqual(violations(workspace({ id: "w1", title: "example-app", mainAgentId: "main", prs: [], questions: open, obligations: [task] }), T0 + 600_000).filter(v => ids.includes(v.id)), []);
 });

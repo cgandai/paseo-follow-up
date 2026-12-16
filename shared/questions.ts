@@ -606,11 +606,11 @@ export function pointedQuestions<Q extends Pick<Question, "id" | "answer" | "clo
 }
 
 /**
- * invariant 905 (a-turn-s-questions-are-its-ask): the questions one agent asked since its turn started that are still
- * open. A turn that ends without needs_you has them as its ask (server/questions.ts turnQuestionsRecord).
+ * invariant 905 (a-turn-s-questions-are-its-ask): the questions one agent asked in its turn (`since` its start, up to
+ * `until`, its end) that are still open. A turn that ends without needs_you has them as its ask (server/questions.ts turnQuestionsRecord).
  */
-export function turnQuestions<Q extends Pick<Question, "askedBy" | "askedAt" | "answer" | "closed">>(questions: readonly Q[], agentId: string, since: number): Q[] {
-  return questions.filter(q => q.askedBy === agentId && isOpen(q) && Date.parse(q.askedAt) >= since);
+export function turnQuestions<Q extends Pick<Question, "askedBy" | "askedAt" | "answer" | "closed">>(questions: readonly Q[], agentId: string, since: number, until = Infinity): Q[] {
+  return questions.filter(q => q.askedBy === agentId && isOpen(q) && Date.parse(q.askedAt) >= since && Date.parse(q.askedAt) <= until);
 }
 
 export const QUESTION_DEDUPE_MIGRATION = "dedupe-open-questions-1";

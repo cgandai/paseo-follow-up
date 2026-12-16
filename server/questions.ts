@@ -271,10 +271,11 @@ export function decisionOf(q: Question): NeedsYouDecision {
  * invariant 905 (a-turn-s-questions-are-its-ask): the brief a turn makes when it ended without needs_you but asked
  * questions that are still open. Those questions are the turn's ask, recorded as needs_you questions=[...] would be:
  * kind decision, one decision per question, named by the question (foldedAsk). Only this agent's questions asked at or
- * after `since` (the turn's start) count; an older open question already has its own brief. Null when there are none.
+ * after `since` (the turn's start) and at or before `until` (its end) count; an older open question already has its own
+ * brief, and a later turn's is that turn's ask. Null when there are none.
  */
-export function turnQuestionsRecord(w: Workspace, agentId: string, since: number, now: number, turnId: string | null): NeedsYouRecord | null {
-  const asked = turnQuestions(w.questions, agentId, since);
+export function turnQuestionsRecord(w: Workspace, agentId: string, since: number, until: number, now: number, turnId: string | null): NeedsYouRecord | null {
+  const asked = turnQuestions(w.questions, agentId, since, until);
   if (!asked.length) return null;
   const questionIds = asked.map(q => q.id);
   const ask = foldedAsk(`Waiting on your answer to ${questionIds.join(", ")}`, questionIds, w.questions);
