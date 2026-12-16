@@ -154,7 +154,7 @@ function SidebarPreview({ theme, on, needs, compact }: { theme: Theme; on: Recor
   const counted = countRow(on);
   // One row (one-sidebar-row): the other rows fold away and come back as buttons on Follow-up's row.
   const one = on.oneRow;
-  const buttons = one ? [...(on.dispatch ? [{ icon: ROW_ICONS.dispatch }] : []), ...(on.catchUp ? [{ icon: ROW_ICONS.catchUp, count: needs }] : []), ...(on.prs ? [{ icon: ROW_ICONS.prs }] : []), { icon: "Settings" }] : undefined;
+  const buttons = one ? [...(on.catchUp ? [{ icon: ROW_ICONS.catchUp, count: needs }] : []), ...(on.dispatch ? [{ icon: ROW_ICONS.dispatch }] : []), ...(on.prs ? [{ icon: ROW_ICONS.prs }] : []), { icon: "Settings" }] : undefined;
   const stub = (w: number, i: number) => <View key={i} style={{ height: 8, width: `${w}%` as `${number}%`, borderRadius: 4, backgroundColor: c.surface2, marginHorizontal: 10, marginTop: 10 }} />;
   return <View accessibilityLabel={tr("app.sidebarRows.previewOfTheSidebar")} style={{ width: compact ? "100%" : 220, borderRadius: 12, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface1, paddingVertical: 8, overflow: "hidden" }}>
     <PaseoRow theme={theme} icon="Plus" label={tr("app.sidebarRows.newWorkspace")} />

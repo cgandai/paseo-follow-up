@@ -1192,7 +1192,7 @@ one. Follow-up's own item (`follow-up-overview`, the same id, so Paseo keeps its
 menu and Settings → Sidebar list one Follow-up item instead of four.
 
 - **The buttons** sit in the row's trailing slot (`SidebarRow`'s `trailing`, which presses on its own): one per row
-  that is on, Dispatch, Catch up, Pull requests (the order the developer asked for), then Settings (`oneRowButtons`). Each row's switch and feature still decide: Dispatch
+  that is on, in the four rows' order (Catch up, Dispatch, Pull requests), then Settings (`oneRowButtons`). Each row's switch and feature still decide: Dispatch
   off, or the Pull requests page not offered, takes its button. Each keeps its row's icon (`ROW_ICONS`).
 - **Counts** sit on the button's corner, so the row never changes width: Catch up's Needs-you count (amber) and Pull
   requests' Needs your review (muted, amber once one waited over a day). With no Catch up button the count sits on the

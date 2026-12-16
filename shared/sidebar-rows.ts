@@ -89,10 +89,10 @@ export function rowRegistered(id: SidebarRowId | string, input: RowsInput): bool
 }
 
 export type OneRowButton = "dispatch" | "catchUp" | "prs" | "settings";
-/** The one row's buttons: one per row that is on, Dispatch, Catch up, Pull requests (the order asked for), then Settings (the gear the row always had). */
+/** The one row's buttons: one per row that is on, in the four rows' order (Catch up, Dispatch, Pull requests) so the hand finds them where it did, then Settings (the gear the row always had). */
 export function oneRowButtons(input: RowsInput): OneRowButton[] {
   const on = rowSwitches(input);
-  return [...(on.dispatch ? ["dispatch" as const] : []), ...(on.catchUp ? ["catchUp" as const] : []), ...(on.prs ? ["prs" as const] : []), "settings"];
+  return [...(on.catchUp ? ["catchUp" as const] : []), ...(on.dispatch ? ["dispatch" as const] : []), ...(on.prs ? ["prs" as const] : []), "settings"];
 }
 
 export type SidebarBadge = { count: number; tone: "warning" | "muted" };

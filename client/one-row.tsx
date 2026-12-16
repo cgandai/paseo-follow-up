@@ -14,7 +14,7 @@ import { ONE_ROW_NAME_MS, ROW_ICONS, oneRowButtons, oneRowLit, sidebarBadges, ty
 
 /**
  * One sidebar row instead of four (`one-sidebar-row`, Display `enable_one_sidebar_row`): Follow-up's own row, opening
- * Home, with a button for each other row that is on (Dispatch, Catch up, Pull requests) and Settings in its trailing
+ * Home, with a button for each other row that is on (Catch up, Dispatch, Pull requests, in the rows' order) and Settings in its trailing
  * slot, which presses on its own. Each button keeps its row's icon and count (`sidebarBadges`, the same function the
  * rows draw with), the open screen's button is lit (`oneRowLit`), and each has its name as its accessible label, its
  * desktop hover title, and on a long-press in place of the row's name for a moment (a phone has no hover). On a phone
