@@ -22,10 +22,12 @@ export const isSortKey = (v: unknown): v is SortKey => COLUMNS.some(c => c.key =
 /**
  * The desktop stats table's columns (invariant 412): the header row and every person row draw from this one geometry,
  * so a header spans exactly its cell's bar and number. A stat column is a lead, the bar, a gap and the number; the
- * person column takes what's left, so a wider table adds room there, never between a header and its bar. A table too
- * narrow for every column at its smallest (`fits` false) is drawn as the phone's list instead, never overflowing.
+ * person column takes what's left, so a wider table adds room there, never between a header and its bar. The number
+ * starts right after its bar (`gap`), left-aligned, so the space between columns (the lead plus what the number
+ * leaves of its box) is always wider than the space inside one (`a-stats-column-reads-as-one`). A table too narrow
+ * for every column at its smallest (`fits` false) is drawn as the phone's list instead, never overflowing.
  */
-export const STATS_TABLE = { pad: 16, personMin: 150, lead: 20, barMin: 28, barMax: 120, gap: 10, num: 64 } as const;
+export const STATS_TABLE = { pad: 16, personMin: 150, lead: 28, barMin: 28, barMax: 120, gap: 8, num: 64 } as const;
 export function statsColumns(width: number): { person: number; col: number; bar: number; lead: number; span: number; minCol: number; fits: boolean } {
   const T = STATS_TABLE;
   const minCol = T.lead + T.barMin + T.gap + T.num, maxCol = T.lead + T.barMax + T.gap + T.num;

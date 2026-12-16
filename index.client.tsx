@@ -1,4 +1,5 @@
 import { textNow } from "./client/i18n";
+import { afterFirstPaint } from "./shared/first-paint";
 import { setOpenActivity } from "./client/activity-link";
 import { featureOnNow, followFeature } from "./client/features";
 import { LEGACY_SETTINGS_SCREEN } from "./shared/legacy";
@@ -33,8 +34,10 @@ import { setOpenUsage } from "./client/agents";
 import { StatsPage, type StatsParams, type StatsRepoLink } from "./client/pr-stats";
 import { MODE } from "./shared/catch-up";
 import { FollowPanel } from "./client/panel";
-import { createPaseoWorkspaces, useHomeModel } from "./client/home-data";
-import { waitingFor } from "./shared/home";
+import { AssistantSide } from "./client/assistant-side";
+import { Dimensions } from "react-native";
+import { createPaseoWorkspaces, useHomeModel, HostWorkspaces, type PaseoWorkspaces } from "./client/home-data";
+import { waitingFor, waitingForPr } from "./shared/home";
 import { createHomeExtras } from "./client/home-view";
 import { setContextSource } from "./client/more-context";
 import { contributeChat } from "./client/chat";
@@ -51,7 +54,11 @@ import { LargeRedirect, LARGE_SCREEN } from "./client/large";
 import { bindDismissInbox } from "./client/dismiss";
 import { createInboxStore } from "./client/inbox-store";
 import { keepLastKnown, noteLastKnownHost, notedHost, startLastKnownClient } from "./client/last-known";
-import { contributeInboxCommands, markSidebarViewOffered } from "./client/inbox";
+import { appVisible, onVisibilityChange } from "./client/visibility";
+// Before any store recalls: on the phone the last-known records live in the device document (invariant 873).
+import "./client/last-known-device";
+import { registerKeptSidebar } from "./client/kept-sidebar";
+import { contributeInboxCommands, installSidebarViewChoice, markSidebarViewOffered } from "./client/inbox";
 import { setAppLocaleSource } from "./client/i18n";
 import type { BriefDeps } from "./client/brief";
 import { inboxSidebarView, registerSidebarSection, sidebarViewHost } from "./client/sidebar-view";
@@ -59,7 +66,7 @@ import { OWN_VERSION } from "./shared/own-version";
 import { FLEET_CONTRACT } from "./shared/sidebar-hosts";
 import { contributeBrief } from "./client/brief";
 import { contributeDayCard } from "./client/daily-message";
-import { registerOpenOverseer } from "./client/source-setup";
+import { registerOpenAssistantChat, registerOpenOverseer } from "./client/source-setup";
 import { clientDropRpc, clientTimeZoneRpc, setOnboardingRpc } from "./shared/contracts";
 import { setDropSender } from "./client/drop-report";
 import { createSettings } from "./client/settings-screens";
@@ -69,6 +76,7 @@ import { openReportSheet, ReportSheetHost, setReportFallback } from "./client/re
 import { openRename, RenameHost } from "./client/rename";
 import { setReportError } from "./client/toast-store";
 import { contextAskRpc } from "./shared/contracts";
+import { detectHostRecorder } from "./client/dictation-engine";
 import { runAction } from "./client/toast-store";
 import { KeyboardRoom } from "./client/keyboard";
 import { ToastHost } from "./client/toasts";
@@ -85,10 +93,12 @@ const OVERVIEW = HOME_SCREEN;
  */
 const PANEL = "follow-up";
 const VIEW = "follow-up-view";
+/** The panel beside the Assistant's chat (client/assistant-side.tsx). */
+const ASSISTANT_PANEL = "follow-up-assistant";
 /** A card an agent shows, larger: its own screen, `{ workspaceId, card }`. */
 const CARD_SCREEN = "follow-up-card";
 /** Tells the kept records whose host this client is (invariant 213), from the host a mounted surface was given. */
-function KeptHost({ id }: { id?: string }): null { noteLastKnownHost(id); return null; }
+function KeptHost({ id, paseo }: { id?: string; paseo?: PaseoWorkspaces }) { noteLastKnownHost(id); return <HostWorkspaces paseo={paseo} hostId={id} />; }
 /** The page going away (a reload, the tab closing) keeps what the stores hold, as a client stop does. */
 const onPageHide = (keep: () => void): (() => void) => {
   const w = globalThis as { addEventListener?: (t: string, l: () => void) => void; removeEventListener?: (t: string, l: () => void) => void };
@@ -107,6 +117,8 @@ export default function contribute(host: PluginClientContext) {
   const endPresence = announceWorkspaceState();
   // text-follows-paseo-sizes (invariant 479): every Component registered below draws at Paseo's Interface size.
   const scaled = withTypeScale(host);
+  // The phone app's own recorder, when Paseo gives plugins one (proposed in getpaseo/paseo#13375): boxes get a mic there.
+  detectHostRecorder(scaled);
   const visibility = withButtonVisibility(scaled);
   const client = visibility.client;
   const openPanel = (workspaceId: string) => client.openPanel(VIEW, { workspaceId, location: "workspace" });
@@ -121,7 +133,8 @@ export default function contribute(host: PluginClientContext) {
     client.rpc(clientTimeZoneRpc, { timeZone }).then(r => { if (!r.ok) throw new Error("rejected"); })
       .catch(() => { if (attempt < 4) setTimeout(() => reportTimeZone(attempt + 1), [5_000, 30_000, 120_000, 600_000][attempt]); });
   };
-  reportTimeZone();
+  // Not in the first frame's task (a-phone-open-paints-first): the report reads nothing the first frame draws.
+  const offTimeZone = afterFirstPaint(() => reportTimeZone());
   // A part of the workspace view a boundary left out is reported to the daemon (invariant 266, server/client-drops.ts).
   setDropSender(drop => client.rpc(clientDropRpc, drop));
   const openOverview = () => client.openScreen({ screenId: OVERVIEW });
@@ -149,7 +162,7 @@ export default function contribute(host: PluginClientContext) {
   setReportFallback(() => client.openScreen({ screenId: OVERVIEW }));
   setReportError((message, at) => openReportSheet({ kind: "bug", error: message, at }));
   // Every navigable surface registers the host's browser for loopback links (client/open-link.ts).
-  const reportHost = (props: PluginSurfaceProps | PluginWorkspacePanelProps) => <><KeptHost id={props.host?.id} /><LinkBrowser navigation={props.navigation} serverId={props.host?.id} /><ReportSheetHost theme={props.theme} layout={props.layout} openAgent={props.navigation ? agentId => props.navigation!.openAgent({ agentId }) : undefined} /><RenameHost theme={props.theme} compact={props.layout.compact} /></>;
+  const reportHost = (props: PluginSurfaceProps | PluginWorkspacePanelProps) => <><KeptHost id={props.host?.id} paseo={paseoWorkspaces} /><LinkBrowser navigation={props.navigation} serverId={props.host?.id} /><ReportSheetHost theme={props.theme} layout={props.layout} openAgent={props.navigation ? agentId => props.navigation!.openAgent({ agentId }) : undefined} /><RenameHost theme={props.theme} compact={props.layout.compact} /></>;
   const Settings = (props: PluginSurfaceProps & { category?: SettingsCategory }) => <KeyboardRoom compact={props.layout.compact} theme={props.theme}><FollowSettings {...props} openUsage={() => openUsage()} openSetup={openSetup} openReport={() => openReportSheet()} openSettings={category => openSettings(category)} settingsCopy={settingsCopy.key} />{reportHost(props)}</KeyboardRoom>;
   // Paseo 0.16: one settings screen per category (its own tabs); 0.15: one screen with Follow-up's tabs (client/settings-screens.ts).
   const settings = createSettings(client, Settings);
@@ -160,7 +173,7 @@ export default function contribute(host: PluginClientContext) {
   bindDismissInbox(inbox);
   // answering-is-optimistic: rows read against the workspaces with the developer's answers overlaid.
   const offSettle = inbox.settleWith(id => store.get(id), listener => store.subscribe(listener));
-  const HeaderIcon = headerIcon(store);
+  const HeaderIcon = headerIcon(store, () => paseoWorkspaces);
   const headers = new Map<string, PluginButtonRegistration>();
   // Paseo 0.19's layout handle (absent before): lets a second press close the side panel or go back from the tab.
   const layoutOf = (workspaceId: string): HeaderLayout | null => {
@@ -174,7 +187,10 @@ export default function contribute(host: PluginClientContext) {
     if (stopped || headers.has(workspaceId)) return;
     // The header button opens the workspace view as a tab, or in the side panel (Display header_button_opens,
     // invariant 352); a second press goes back or closes it (shared/header-press.ts).
-    headers.set(workspaceId, client.addHeaderButton({ id: "follow-up", workspaceId, button: { title: textNow()("app.index.followUp"), icon: HeaderIcon, behavior: { kind: "action", onPress() { pressHeader(workspaceId, headerButtonOpens(displayValues()), { panels: { side: PANEL, view: VIEW }, layout: layoutOf(workspaceId), previous: headerPrevious, open: target => (target === "side" ? dockSide : openPanel)(workspaceId) }); } } } }));
+    headers.set(workspaceId, client.addHeaderButton({ id: "follow-up", workspaceId, button: { title: textNow()("app.index.followUp"), icon: HeaderIcon, behavior: { kind: "action", onPress() {
+      // The Assistant's own workspace: its button toggles today's panel beside the chat (a phone: the Explorer overlay).
+      if (sources.extras.overseer()?.workspaceId === workspaceId && openAssistantPanel(workspaceId, true)) { pressHeader(workspaceId, "side", { panels: { side: ASSISTANT_PANEL, view: VIEW }, layout: layoutOf(workspaceId), previous: headerPrevious, open: () => void openAssistantPanel(workspaceId) }); return; }
+      pressHeader(workspaceId, headerButtonOpens(displayValues()), { panels: { side: PANEL, view: VIEW }, layout: layoutOf(workspaceId), previous: headerPrevious, open: target => (target === "side" ? dockSide : openPanel)(workspaceId) }); } } } }));
   };
   const paseoWorkspaces = createPaseoWorkspaces(client, { onAdd: register, onRemove: id => { headers.get(id)?.remove(); headers.delete(id); } });
   const extras = createHomeExtras(client);
@@ -192,7 +208,7 @@ export default function contribute(host: PluginClientContext) {
   const sources = { inbox, live: store, paseo: paseoWorkspaces, extras };
   // settings-name-their-host (invariant 453): with two hosts or more, each settings screen names its host and links
   // to the others' settings, which each host's own copy opens (client/settings-host.tsx).
-  const settingsCopy = registerSettingsCopy({ workspaceIds: () => sources.paseo.all().map(w => w.id), subscribe: sources.paseo.subscribe, knownHost: notedHost, open: category => openSettings(category) });
+  const settingsCopy = registerSettingsCopy({ workspaceIds: () => sources.paseo.all().map(w => w.id), subscribe: sources.paseo.subscribe, knownHost: notedHost, open: category => openSettings(category), rpc: client.rpc.bind(client) as typeof client.rpc, client });
   const offActivity = extras.onActivity(() => { inbox.nudge(); store.nudge(); });
   // "Sign off & next" from a pill or ⌘K: the screen relays it to the host's navigation.
   const openNext = (from: string | null) => client.openScreen({ screenId: OVERVIEW, params: { next: newOneShot(), ...(from ? { from } : {}) } });
@@ -211,8 +227,42 @@ export default function contribute(host: PluginClientContext) {
     noteDone: (agentId, cancel) => inbox.noteDone(agentId, cancel), endDone: agentId => inbox.endDone(agentId),
     holdAnswered: agentId => inbox.holdAnswered(agentId),
   };
-  // The Overseer panel alone, full width (client/overseer-panel.tsx): the sidebar's Overseer row and the day card.
-  const openOverseer = () => client.openScreen({ screenId: OVERVIEW, params: { view: "overseer", n: String(Date.now()) } });
+  // The Assistant (docs/assistant-cards.md, Part 2): its real chat with today's panel beside it (Paseo 0.21's layout;
+  // a phone has no splits, so the panel is the Explorer overlay). Without that API, or before the Assistant runs, the
+  // panel alone, full width, as before (client/overseer-panel.tsx): the sidebar's Overseer row and the day card.
+  // Today's panel in the Assistant's workspace: the side pane, or on a phone (no splits) the Explorer overlay. `check`
+  // only says whether Paseo can (its layout API, Paseo 0.21). False when it can't or doesn't know the workspace yet.
+  const openAssistantPanel = (workspaceId: string, check = false): boolean => {
+    const layout = layoutOf(workspaceId) as unknown as { open?(t: { panelId: string }, o: { placement: { type: "beside" | "explorer" } }): unknown } | null;
+    if (typeof layout?.open !== "function") return false;
+    if (check) return true;
+    try { layout.open({ panelId: ASSISTANT_PANEL }, { placement: { type: phoneWidth() ? "explorer" : "beside" } }); return true; } catch { return false; }
+  };
+  const phoneWidth = () => Dimensions.get("window").width < 768;
+  // Its real chat; on a desktop with the panel beside. A phone opens the chat full screen, the panel one tap away on
+  // the header's Follow-up button (above).
+  // The chat opens first, in the main pane; the panel goes beside it in the background once the chat's tab is there
+  // (opened first, the side pane took focus and the chat landed in it). A phone keeps the chat alone.
+  const openAssistantChat = (): boolean => {
+    const status = sources.extras.overseer();
+    const workspaceId = status?.workspaceId;
+    if (!status?.agentId || !workspaceId || !openAssistantPanel(workspaceId, true)) return false;
+    client.openScreen({ screenId: OVERVIEW, params: { next: newOneShot(), open: status.agentId } });
+    if (!phoneWidth()) {
+      const layout = layoutOf(workspaceId) as unknown as { get(): { tabs: readonly { panelId: string }[] }; subscribe?(f: () => void): () => void };
+      const chatThere = () => layout.get().tabs.some(t => !t.panelId.endsWith(ASSISTANT_PANEL) && !t.panelId.includes("launcher"));
+      let done = false;
+      const place = () => { if (done) return; done = true; off?.(); clearTimeout(timer); try { (layoutOf(workspaceId) as unknown as { open(t: { panelId: string }, o: object): unknown }).open({ panelId: ASSISTANT_PANEL }, { placement: { type: "beside" }, intent: "background" }); } catch { /* not known yet */ } };
+      const off = layout.subscribe?.(() => { if (chatThere()) place(); });
+      const timer = setTimeout(place, 4000);
+      if (chatThere()) place();
+    }
+    return true;
+  };
+  const openOverseer = () => {
+    if (openAssistantChat()) return;
+    client.openScreen({ screenId: OVERVIEW, params: { view: "overseer", n: String(Date.now()) } });
+  };
   const openItem = (key: string, extra: { question?: string; at?: string } = {}) => client.openScreen({ screenId: OVERVIEW, params: { item: key, ...(extra.question ? { question: extra.question } : {}), ...(extra.at ? { at: extra.at } : {}) } });
   const homeDeps = { sources, openSettings, openPanel, dockSide, openLog, openActivity, openQueue, openCatchUp, openStats, openPrs, openUsage, openHome: openOverview, openGroup, openItem, briefDeps, searchKey, newKey };
   // The Pull requests page (client/prs.tsx): its list, or Stats under its header switch.
@@ -227,12 +277,14 @@ export default function contribute(host: PluginClientContext) {
       deps={{ onHome: () => openPrs({ view: "list" }), openSettings: () => openSettingAt(PRS_SETTINGS.stats, openSettings, openFold), openStats }} /> : undefined;
     return <PrsPage theme={props.theme} compact={compact} params={{ item: params.item, view, repo: params.repo, from: params.from, n: params.n, via: params.via }} stats={stats}
       deps={{ openPr: key => openPrs({ item: key }), openSettings: () => openSettingAt(view === "stats" ? PRS_SETTINGS.stats : PRS_SETTINGS.list, openSettings, openFold), onView: v => { setView(v); if (v === "stats") openStats(); else openPrs({ view: "list" }); }, openWorkspace: openPanel,
-        waitingFor: id => { const w = waitingFor(home, id); return w ? { word: w.word, line: w.line, open: () => openItem(w.key) } : null; } }} />;
+        waitingFor: id => { const w = waitingFor(home, id); return w ? { word: w.word, line: w.line, open: () => openItem(w.key) } : null; },
+        waitingForPr: key => waitingForPr(home, key) }} />;
   };
   const Prs = (props: PluginScreenProps) => <KeyboardRoom compact={props.layout.compact} theme={props.theme}><PrsScreen {...props} />{reportHost(props)}</KeyboardRoom>;
   const Overview = (props: PluginScreenProps) => <KeyboardRoom compact={props.layout.compact} theme={props.theme}><FollowHome {...props} deps={homeDeps} />{reportHost(props)}</KeyboardRoom>;
   const Panel = (props: PluginWorkspacePanelProps) => <KeyboardRoom compact={props.layout.compact} theme={props.theme}><FollowPanel {...props} place="panel" openSettings={openSettings} openOverview={openOverview} openView={openPanel} dockSide={dockSide} inbox={inbox} live={store} briefDeps={briefDeps} sources={sources} />{reportHost(props)}</KeyboardRoom>;
   const ViewTab = (props: PluginWorkspacePanelProps) => <KeyboardRoom compact={props.layout.compact} theme={props.theme}><FollowPanel {...props} place="tab" openSettings={openSettings} openOverview={openOverview} dockSide={dockSide} inbox={inbox} live={store} briefDeps={briefDeps} sources={sources} />{reportHost(props)}</KeyboardRoom>;
+  const AssistantPanel = (props: PluginWorkspacePanelProps) => <KeyboardRoom compact={props.layout.compact} theme={props.theme}><AssistantSide props={props} deps={homeDeps} />{reportHost(props)}</KeyboardRoom>;
   const Large = (props: PluginScreenProps) => <KeyboardRoom compact={props.layout.compact} theme={props.theme}><LargeRedirect {...props} openView={openPanel} /></KeyboardRoom>;
   // A card an agent shows, on its own screen (client/shown-cards.tsx): Open large, and a phone's tap on a question's card row.
   const CardLarge = (props: PluginScreenProps) => <KeyboardRoom compact={props.layout.compact} theme={props.theme}><CardScreen {...props} live={store} /><ToastHost theme={props.theme} compact={props.layout.compact} /></KeyboardRoom>;
@@ -241,6 +293,7 @@ export default function contribute(host: PluginClientContext) {
   bindOpenPrPage(target => client.openScreen({ screenId: PRS_SCREEN, params: linkParams(target, Date.now()) }));
   const removers: (() => unknown)[] = [
     registerOpenOverseer(openOverseer),
+    registerOpenAssistantChat(openAssistantChat),
     client.addScreen({ id: OVERVIEW, title: textNow()("app.index.followUp"), Component: Overview }),
     client.addScreen({ id: PRS_SCREEN, title: () => prsNoun().Many, Component: Prs }),
     client.addScreen({ id: LARGE_SCREEN, title: params => store.get(params.workspaceId ?? "")?.title ?? textNow()("app.index.followUp"), Component: Large }),
@@ -251,6 +304,7 @@ export default function contribute(host: PluginClientContext) {
     settings.remove, settingsCopy.remove,
     client.addWorkspacePanel({ id: PANEL, title: textNow()("app.index.followUpSidePanel"), icon: FOLLOW_UP_ICON, locations: ["explorer", "workspace"], Component: Panel }),
     client.addWorkspacePanel({ id: VIEW, title: textNow()("app.index.followUp"), icon: FOLLOW_UP_ICON, locations: ["workspace"], Component: ViewTab }),
+    client.addWorkspacePanel({ id: ASSISTANT_PANEL, title: textNow()("app.index.assistantPanel"), icon: FOLLOW_UP_ICON, locations: ["workspace", "explorer"], Component: AssistantPanel }),
     client.addCommandCenterItem({ id: "open-follow-up", title: textNow()("app.index.followUpOpenForThisWorkspace"), icon: FOLLOW_UP_ICON, keywords: ["PR", "stack", "repairs", "done", "archive", "expand", "full screen", "larger view"], context: "workspace", onSelect({ openPanel }) { openPanel(VIEW, { location: "workspace" }); } }),
     client.addCommandCenterItem({ id: "open-follow-up-side", title: textNow()("app.index.followUpOpenInTheSidePanel"), icon: "PanelRight", keywords: ["sidebar", "explorer", "dock", "PR", "stack"], context: "workspace", onSelect({ openPanel }) { openPanel(PANEL, { location: "explorer" }); } }),
     client.addCommandCenterItem({ id: "open-follow-up-spec", title: textNow()("app.index.followUpOpenTheSpec"), icon: "FileText", keywords: ["spec", "artifact", "plan", "doc", "design"], context: "workspace", onSelect({ workspace, openPanel }) {
@@ -294,7 +348,7 @@ export default function contribute(host: PluginClientContext) {
       if (newView && target.kind !== "questions") openViewAt(workspaceId, target);
       if (!compact && dockBesideChat() !== false) dockSide(workspaceId); else openPanel(workspaceId);
       if (!newView && target.kind === "question") revealQuestion(workspaceId, target.id);
-    } }),
+    }, openPrs }),
     contributeFollowUpPill(client, { inbox, live: store, openPanel, openNext }),
     // Paseo 0.17.1+: Done on sidebar workspace rows, in place of the worker's Done label (client/row-badges.tsx).
     contributeRowBadges(scaled, store),
@@ -366,21 +420,28 @@ export default function contribute(host: PluginClientContext) {
   // Setup offers "Use Follow-up as your sidebar" only once the view is registered (invariant 289).
   if (views) { markSidebarViewOffered();
     const sidebar = inboxSidebarView(sources, openOverseer, openPanel, dockSide, searchKey);
+    // a-phone-open-draws-the-last-sidebar (invariant 873): the rows this view drew, kept for the next open.
+    removers.push(registerKeptSidebar());
     removers.push(views.addSidebarView({ id: "needs-you", title: textNow()("app.index.followUpNeedsYou"), description: textNow()("app.index.agentsThatNeedYouUntilYouSign"), Component: sidebar }));
+    // Paseo 0.21+: whether it's the sidebar, setup's one click and an agent's use_sidebar_view (invariant 801).
+    removers.push(installSidebarViewChoice(client));
     // Paseo mounts one copy's view; every copy (one per host) offers its rows to its one list (one-list-covers-every-host).
     // Its fleet entry (one-list-covers-every-host): its stores and its own host's actions, so the mounted view's one list
     // acts on this host's rows through this copy.
     removers.push(registerSidebarSection({ workspaceIds: () => sources.paseo.all().map(w => w.id), subscribe: sources.paseo.subscribe, knownHost: notedHost, Body: sidebar.Body,
-      contract: FLEET_CONTRACT, fleet: { sources, rpc: client.rpc.bind(client) as typeof client.rpc, paseo: client.paseo, openView: openPanel, dockSide },
+      contract: FLEET_CONTRACT, fleet: { sources, rpc: client.rpc.bind(client) as typeof client.rpc, paseo: client.paseo, client, openView: openPanel, dockSide },
       // The newest copy on the page draws the whole view (version handoff).
       version: OWN_VERSION, View: sidebar }));
   }
 
   const offPageHide = onPageHide(() => keepLastKnown());
+  // a-phone-open-draws-the-last-sidebar (invariant 873): a phone app is closed from the background, where no client
+  // stop or pagehide runs, so the stores are kept each time the app leaves the foreground (no write on a feed push).
+  const offHidden = onVisibilityChange(() => { if (!appVisible()) keepLastKnown(); });
 
   return async () => {
     // First, while every store still holds its values (invariant 213): the next client draws them on its first frame.
-    keepLastKnown(); offPageHide(); endLastKnown(); endPresence();
+    keepLastKnown(); offPageHide(); offHidden(); offTimeZone(); endLastKnown(); endPresence();
     setReportFallback(null); setReportError(null); setNewFallback(null);
     stopped = true;
     offActivity(); visibility.dispose(); removeDisplay(); removeCatchUpRow(); offSettle(); store.stop(); inbox.stop();

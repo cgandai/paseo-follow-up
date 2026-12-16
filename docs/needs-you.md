@@ -311,6 +311,20 @@ Queued with when it retries, Retrying, Failed with **Retry**, Not sent) and clea
 - **Grouping** (`shared/home.ts`): every workstream in one list, grouped by what it needs (`HOME_GROUPS`: needs,
   sending, running, waiting, later, quiet). A tracked workspace's group comes from `trackedGroup`, which reads the
   status model ([workspaces.md](workspaces.md#status-model)).
+- **A provider quota stop waits** (invariant 494, `a-quota-stop-waits`): a turn that failed with Claude's or Codex's
+  own usage-limit words (`quotaStop`, `shared/quota-stop.ts`) takes Session Guard's waiting path: no flag and no error
+  brief, so Needs you and Catch up skip it. Its row sits under Waiting on others, "Waiting for provider quota · resets
+  15:40" when exactly one account of that provider reads 100% in Smart Session's usage read (`quotaResetsAt`), else
+  "reset time unknown"; after the reset, "Provider quota reset at 15:40 · send a message to continue". The row opens
+  the agent, its failed turn and manual recovery unchanged; Follow-up's automatic hold from that turn still holds
+  auto-sends but waits with the row (`quotaHold`), never a "Follow-up is paused" item. A permission, a question or a
+  sign-in or billing ask still shows in Needs you, in the same workspace too; a generic rate limit, an empty credit
+  balance or spent extra usage stays an ordinary error. While Smart Session's Session Guard isn't protecting that
+  agent (`smart-session.guard.agent`), a quiet line under the row says its Pause at the limit pauses agents before the
+  window runs out and continues them after the reset (`QuotaHintLine`, `client/quota-hint.tsx`): installed, it names
+  Settings → Plugins → Smart Session → Session Guard (Paseo lets a plugin open only its own settings screens); not
+  installed, it links the plugin's page. A group (or a search's results) draws that line once, on its first quota row
+  of each kind (`quotaHintOnce`, `shared/list-entries.ts`): the line says the same on every row. The row clears on any message to the agent or its next turn end.
 - **The brief counts and lists what Needs you lists** (invariant 311, `the-brief-counts-and-lists-what-needs-you-lists`):
   the one Needs-you count takes the Home-level rows (`raisedLeads`: other plugins' asks, then issues nobody's on), so
   it is never zero while Needs you lists one; the Assistant panel never says "Nothing needs you", and its Catch up says

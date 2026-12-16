@@ -9,12 +9,14 @@
  */
 import { RERUN_DONE, RERUN_RUNNING, RERUN_SHORT, rerunBlock } from "./rerun-checks";
 import { z } from "zod";
+import { realPrError } from "./pr-error";
 import { PAGE } from "./paged";
 import { changeNoun, forgeOf, prKeyOf, numberOfKey, type ChangeNoun, type Forge, refOf, prRef } from "./forge";
 import { waitingOnWords } from "./pr-ownership";
 import { reviewerConfig, reviewerConfigSchema, type ReviewerConfig } from "./reviewers";
 import { NO_PRESET, lastAskedSchema, presetWords, reviewerPreset, type LastAsked, type ReviewerPreset } from "./reviewer-preset";
 import { filterItems } from "./search";
+import { lazySchema } from "./lazy-schema";
 
 /** The page's name before any read, and in Settings (the feature's own name; the settings index reads static labels). */
 export const PRS_NAME = "Pull requests";
@@ -24,7 +26,7 @@ export type Reviewer = { login: string; name?: string; team?: boolean; bot?: boo
 export type ChecksState = "passed" | "failed" | "running" | "none";
 export type Mergeable = "clean" | "conflicts" | "behind" | "blocked";
 
-export const inboxPrSchema = z.object({
+export const inboxPrSchema = lazySchema(() => z.object({
   repo: z.string(), number: z.number().int(), title: z.string(), url: z.string(),
   author: z.object({ login: z.string(), name: z.string() }),
   state: z.enum(["OPEN", "MERGED"]),
@@ -49,7 +51,11 @@ export const inboxPrSchema = z.object({
    * past the reviewed commit, asked the reviewer again, or replied on each of their threads. It then waits on them.
    */
   answered: z.enum(["pushed", "re-requested", "replied"]).optional(),
-  checks: z.object({ state: z.enum(["passed", "failed", "running", "none"]), passed: z.number(), failed: z.number(), running: z.number(), failedNames: z.array(z.string()) }),
+  checks: z.object({ state: z.enum(["passed", "failed", "running", "none"]), passed: z.number(), failed: z.number(), running: z.number(), failedNames: z.array(z.string()),
+    /** A tracked PR's required checks cancelled with nothing newer, from its workspace's read on this head (invariant 855): Rerun runs them. */
+    cancelledNames: z.array(z.string()).optional(),
+    /** Checks whose newest run in this read was cancelled, required or not: `cancelledNames` keeps only these. */
+    cancelledRuns: z.array(z.string()).optional() }),
   mergeable: z.enum(["clean", "conflicts", "behind", "blocked"]),
   /** GitHub's words for what blocks it, when it is blocked ("Needs 1 more approval"). */
   blockedBy: z.string().optional(),
@@ -78,7 +84,7 @@ export const inboxPrSchema = z.object({
   optionalChecks: z.object({ failed: z.array(z.string().max(200)), added: z.array(z.string().max(200)) }).optional(),
   labels: z.array(z.string()).optional(),
   assignees: z.array(z.string()).optional(),
-});
+}));
 export type InboxPr = z.infer<typeof inboxPrSchema>;
 
 export const SECTION_IDS = ["review", "returned", "ready", "noreviewers", "waiting", "author", "drafts", "merging"] as const;
@@ -118,16 +124,16 @@ export type SortKey = typeof SORT_KEYS[number];
 export const SORTS: Record<SortKey, string> = { updated: "Updated", waiting: "Waiting longest", title: "Title", changes: "Changes" };
 
 /** The per-host section settings (`pr-sections.json`): custom sections, and each section's sort, fold and hide. */
-export const customSectionSchema = z.object({ id: z.string().regex(/^[a-z0-9-]{1,24}$/), name: z.string().trim().min(1).max(40), filter: z.string().trim().min(1).max(200) });
-export const sectionPrefSchema = z.object({ sort: z.enum(SORT_KEYS).optional(), folded: z.boolean().optional(), hidden: z.boolean().optional() });
-export const prSectionsSchema = z.object({ custom: z.array(customSectionSchema).max(CUSTOM_MAX), prefs: z.record(z.string(), sectionPrefSchema) });
+export const customSectionSchema = lazySchema(() => z.object({ id: z.string().regex(/^[a-z0-9-]{1,24}$/), name: z.string().trim().min(1).max(40), filter: z.string().trim().min(1).max(200) }));
+export const sectionPrefSchema = lazySchema(() => z.object({ sort: z.enum(SORT_KEYS).optional(), folded: z.boolean().optional(), hidden: z.boolean().optional() }));
+export const prSectionsSchema = lazySchema(() => z.object({ custom: z.array(customSectionSchema).max(CUSTOM_MAX), prefs: z.record(z.string(), sectionPrefSchema) }));
 export type PrSections = z.infer<typeof prSectionsSchema>;
 export type CustomSection = z.infer<typeof customSectionSchema>;
 export type SectionPref = z.infer<typeof sectionPrefSchema>;
 export const EMPTY_SECTIONS: PrSections = { custom: [], prefs: {} };
 
 /** What the page reads (`follow.pr-inbox`): every account's PRs, the developer's logins, read marks, sections and outcomes. */
-export const prInboxViewSchema = z.object({
+export const prInboxViewSchema = lazySchema(() => z.object({
   prs: z.array(inboxPrSchema), logins: z.array(z.string()), seen: z.record(z.string(), z.number()),
   sections: prSectionsSchema, customKeys: z.record(z.string(), z.array(z.string())),
   /** A custom section whose filter GitHub refused: its id → GitHub's words (invariant 375; never an empty card). */
@@ -136,9 +142,13 @@ export const prInboxViewSchema = z.object({
   /** GitHub's limit is low: the page updates again at this time (ms). */
   waitUntil: z.number().nullable(),
   /** Outcomes of actions run from the page in the last 10 minutes, by PR key. */
-  outcomes: z.record(z.string(), z.object({ action: z.string(), state: z.enum(["running", "submitted", "failed", "uncertain"]), result: z.string(), at: z.number() })),
+  outcomes: z.record(z.string(), z.object({ action: z.string(), state: z.enum(["running", "submitted", "failed", "uncertain"]), result: z.string(), at: z.number(),
+    /** The page's batch this outcome belongs to (a-page-batch-replies-once-queued), and whom an add asked. */
+    batch: z.string().optional(), reviewers: z.array(z.string()).optional() })),
   /** A search is running: the page reads again shortly instead of waiting for it (the reply never waits on GitHub). */
   reading: z.boolean().optional(),
+  /** The worker's boot (PrInbox.boot): a page batch queued under another boot settles as unconfirmed (invariant 871). */
+  boot: z.string().optional(),
   /**
    * Whether this host has somewhere the page lists from (GitHub signed in; LISTED_FORGES). False: the page isn't
    * offered (no sidebar row, no ⌘K item) and its route draws a plain empty state. Absent reads as listable (invariant 7).
@@ -152,21 +162,27 @@ export const prInboxViewSchema = z.object({
    */
   reviewers: reviewerConfigSchema.optional(),
   lastAsked: lastAskedSchema.optional(),
-});
+}));
 export type PrInboxView = z.infer<typeof prInboxViewSchema>;
 /** Whether the page is offered for a read: only a host with nothing to list says no (unknown is listable). */
 export const pageOffered = (v: Pick<PrInboxView, "listable"> | null | undefined) => v?.listable !== false;
+/**
+ * The list's read failed and there is nothing to show: the page shows the error with Retry, never "nothing needs you"
+ * (no read, no claim). The worker stamps `at` on a failed read too, so this reads the error and the rows, not `at`.
+ * A GitLab rate-limit pause isn't a failed read (`realPrError`, pause-gates-read-the-real-error).
+ */
+export const readFailedEmpty = (v: Pick<PrInboxView, "error" | "prs"> | null | undefined) => !!v && !!realPrError(v.error) && v.prs.length === 0;
 /** One comment on a review thread. `author` is the login, `name` the display name when GitHub gives one. */
-export const threadCommentSchema = z.object({ id: z.string(), author: z.string(), name: z.string().optional(), body: z.string(), at: z.number(), url: z.string() });
+export const threadCommentSchema = lazySchema(() => z.object({ id: z.string(), author: z.string(), name: z.string().optional(), body: z.string(), at: z.number(), url: z.string() }));
 /**
  * One review thread as the pane draws it and an agent reads it (pr_detail). `line` is null for a thread on a file or
  * on lines the PR no longer has (`outdated`). `more` counts comments past the ones read (THREAD_COMMENTS).
  */
-export const reviewThreadSchema = z.object({
+export const reviewThreadSchema = lazySchema(() => z.object({
   id: z.string(), path: z.string(), line: z.number().nullable(), resolved: z.boolean(), outdated: z.boolean(),
   canReply: z.boolean(), canResolve: z.boolean(), canUnresolve: z.boolean(),
   comments: z.array(threadCommentSchema), more: z.number(),
-});
+}));
 export type ReviewThread = z.infer<typeof reviewThreadSchema>;
 export type ThreadComment = z.infer<typeof threadCommentSchema>;
 /**
@@ -175,30 +191,30 @@ export type ThreadComment = z.infer<typeof threadCommentSchema>;
  */
 export const FILE_CHANGES = ["added", "modified", "removed", "renamed", "copied", "changed"] as const;
 /** One changed file as the pane lists it and an agent reads it (pr_detail): its path, what changed and its +/−. */
-export const prFileSchema = z.object({ path: z.string(), change: z.enum(FILE_CHANGES), additions: z.number(), deletions: z.number() });
+export const prFileSchema = lazySchema(() => z.object({ path: z.string(), change: z.enum(FILE_CHANGES), additions: z.number(), deletions: z.number() }));
 export type PrFile = z.infer<typeof prFileSchema>;
 /** One check run or status on the PR's head, as the pane's View all lists it (invariant 376). */
 export const CHECK_STATES = ["failed", "running", "passed", "skipped"] as const;
-export const prCheckSchema = z.object({ name: z.string(), state: z.enum(CHECK_STATES), url: z.string().nullable() });
+export const prCheckSchema = lazySchema(() => z.object({ name: z.string(), state: z.enum(CHECK_STATES), url: z.string().nullable() }));
 export type PrCheck = z.infer<typeof prCheckSchema>;
 /**
  * An issue the PR is about (invariant 376): a GitHub issue it closes, a Linear key in its branch, or an issue its
  * workspace has linked (shared/linked.ts `prIssueLinks`). `url` null: nothing says where it lives, so it isn't a link.
  */
-export const prIssueSchema = z.object({ kind: z.enum(["issue", "linear"]), key: z.string(), title: z.string().nullable(), url: z.string().nullable(), status: z.string().nullable(), tone: z.enum(["done", "active", "todo", "cancelled"]).nullable() });
+export const prIssueSchema = lazySchema(() => z.object({ kind: z.enum(["issue", "linear"]), key: z.string(), title: z.string().nullable(), url: z.string().nullable(), status: z.string().nullable(), tone: z.enum(["done", "active", "todo", "cancelled"]).nullable() }));
 export type PrIssue = z.infer<typeof prIssueSchema>;
-export const prPersonSchema = z.object({ login: z.string(), name: z.string().optional() });
+export const prPersonSchema = lazySchema(() => z.object({ login: z.string(), name: z.string().optional() }));
 /**
  * A review someone sent on the PR, with words (a bare approval says nothing to read): the pane's Conversation shows its
  * body, and Follow-up draws its own sections back (boxes on images, quotes that jump to their place; invariant 386).
  */
 export const REVIEW_STATES = ["approved", "changes_requested", "commented", "dismissed"] as const;
-export const submittedReviewSchema = z.object({ id: z.string(), author: z.string(), name: z.string().optional(), state: z.enum(REVIEW_STATES), body: z.string(), at: z.number(), url: z.string() });
+export const submittedReviewSchema = lazySchema(() => z.object({ id: z.string(), author: z.string(), name: z.string().optional(), state: z.enum(REVIEW_STATES), body: z.string(), at: z.number(), url: z.string() }));
 export type SubmittedReview = z.infer<typeof submittedReviewSchema>;
 /** Sent reviews the pane's read carries (the newest), and the longest body kept of each. */
 export const REVIEWS_PAGE = 20;
 export const REVIEW_BODY_MAX = 20_000;
-export const prDetailSchema = z.object({
+export const prDetailSchema = lazySchema(() => z.object({
   key: z.string(), body: z.string(), images: z.record(z.string(), z.string()),
   // Invariant 376 (`pr-facts-ride-the-pane-read`): assignees, the issues it closes and every check on its head ride the
   // pane's one request; `linked` adds the branch's Linear keys and the workspace's linked issues from linked.json.
@@ -218,7 +234,10 @@ export const prDetailSchema = z.object({
   // Invariant 462 (`a-pr-link-opens-its-page`): the PR's title, state and list row ride the same request, so a PR the
   // list doesn't show (opened from a link) draws the same pane. No row for a closed PR (the list has no such state).
   title: z.string().optional(), state: z.enum(["OPEN", "MERGED", "CLOSED"]).optional(), pr: inboxPrSchema.optional(),
-});
+  // Invariant 807: the logins that row was built with, so the pane drawn before the list (no list logins yet) builds
+  // the row the list will (your review, your PR), and nothing in the pane's head changes when the list lands.
+  logins: z.array(z.string()).optional(),
+}));
 export type PrDetail = z.infer<typeof prDetailSchema>;
 /** The pane's line over a kept read while GitHub's limit holds (invariant 438). */
 export function limitLine(until: number, at: (ms: number) => string = ms => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })): string { return `GitHub limit reached, updates again at ${at(until)}`; }
@@ -228,11 +247,11 @@ export const THREAD_COMMENTS = 30;
 /** Changed files per read (GitHub's REST files page is the same 100, so one page of patches covers one page of files). */
 export const FILES_PAGE = 100;
 /** One file's patch, read when it opens (`follow.pr-patch`). `patch` is null when GitHub gives none (binary, too large). */
-export const prPatchSchema = z.object({ key: z.string(), path: z.string(), patch: z.string().nullable(), why: z.string().nullable(),
+export const prPatchSchema = lazySchema(() => z.object({ key: z.string(), path: z.string(), patch: z.string().nullable(), why: z.string().nullable(),
   // Invariant 434: the worker's highlighting, one entry per drawn line (`patchLines`): its runs (`k6_1f4`, the kinds
   // in shared/highlight.ts) and its changed range (`start,length`, else ""). Absent: an older worker, or a language
   // Follow-up doesn't read; the client draws the line plain.
-  marks: z.array(z.string()).optional(), changed: z.array(z.string()).optional() });
+  marks: z.array(z.string()).optional(), changed: z.array(z.string()).optional() }));
 export type PrPatch = z.infer<typeof prPatchSchema>;
 /** Lines of a patch the pane draws; the rest is a line saying how many, with the file on GitHub. */
 export const PATCH_LINES = 400;
@@ -241,10 +260,10 @@ export const REPLY_MAX = 10_000;
 export const THREAD_ACTIONS = ["reply", "resolve", "unresolve"] as const;
 export type ThreadAction = typeof THREAD_ACTIONS[number];
 /** What a thread action would do (`follow.pr-thread-plan`, pr_reply's and pr_resolve's dry run). */
-export const threadPlanSchema = z.object({
+export const threadPlanSchema = lazySchema(() => z.object({
   key: z.string(), thread: z.string(), where: z.string(), action: z.enum(THREAD_ACTIONS), resolved: z.boolean(),
   last: z.object({ author: z.string(), text: z.string() }).nullable(), body: z.string().optional(), refused: z.string().nullable(),
-});
+}));
 export type ThreadPlan = z.infer<typeof threadPlanSchema>;
 
 /** What an action on a row is doing or did (drawn on the row; rows keep their place: keepInPlace). */
@@ -350,7 +369,23 @@ export function needsYourReview(p: InboxPr, logins: readonly string[]): boolean 
   return !reviewMet(p, logins);
 }
 
+/**
+ * Where a listed PR sits (invariant 485, `a-draft-sits-only-in-drafts`): an open draft goes to Drafts before any
+ * other rule, so no section that reads something else first (changes asked, open threads, auto-merge, a review the
+ * developer left, the stack it sits in) can list one. Every section assignment passes through here: `sectionOf`, a
+ * stacked PR following its base in `buildInbox`, and the row a link opens (`linkedRow`). 2026-12-15, the developer:
+ * Returned to you listed drafts that looked exactly like ready PRs.
+ */
+export function placed(p: Pick<InboxPr, "state" | "draft">, section: SectionId | null): SectionId | null {
+  return section !== null && p.state === "OPEN" && p.draft ? "drafts" : section;
+}
+
 export function sectionOf(p: InboxPr, logins: readonly string[], now: number): SectionId | null {
+  return placed(p, needOf(p, logins, now));
+}
+
+/** What a PR needs, before the draft rule: callers read `sectionOf`. */
+function needOf(p: InboxPr, logins: readonly string[], now: number): SectionId | null {
   if (p.state === "MERGED") return p.mergedAt && now - p.mergedAt <= RECENT_MS && mineOf(p, logins) ? "merging" : null;
   if (!mineOf(p, logins)) {
     if (needsYourReview(p, logins)) return "review";
@@ -360,7 +395,6 @@ export function sectionOf(p: InboxPr, logins: readonly string[], now: number): S
   }
   if (changesAsk(p) || p.threads.fromOthers && p.threads.total > p.threads.resolved) return "returned";
   if (p.inQueue || p.autoMerge) return "merging";
-  if (p.draft) return "drafts";
   if (p.mergeable === "clean" && p.canMerge && (p.decision === "approved" || p.decision === "none") && p.checks.state !== "failed" && p.checks.state !== "running") return "ready";
   if (!p.reviewers.length && p.decision === "required") return "noreviewers";
   return "waiting";
@@ -437,6 +471,7 @@ export function wordOf(p: InboxPr, section: SectionId, parent: InboxPr | null, n
   if (section === "drafts") return { text: "", tone: "muted" };
   if (p.mergeable === "conflicts") return { text: "Conflicts", tone: "danger" };
   if (p.checks.state === "failed") return { text: `Checks failed${p.checks.failedNames[0] ? `: ${p.checks.failedNames[0]}` : ""}`, tone: "danger" };
+  if (p.checks.state !== "running" && p.checks.cancelledNames?.length) return { text: `Check cancelled: ${p.checks.cancelledNames[0]}`, tone: "warning" };
   if (parent) return { text: `Waits on ${refOf(parent.repo, parent.number)}`, tone: "muted" };
   if (p.decision === "approved" && p.checks.state === "running") return { text: "Approved · checks running", tone: "approved" };
   if (p.checks.state === "running") return { text: "Checks running", tone: "muted" };
@@ -524,7 +559,7 @@ export function buildInbox({ prs, logins, now, seen = {}, repo = null, sections:
     // colleague's PR stacked on theirs keeps its own section) or it is itself returned with changes.
     const own = sectionOf(p, logins, now);
     const lowestSection = lowest && lowest !== p ? sectionOf(lowest, logins, now) : null;
-    const section = p.state === "OPEN" && lowestSection && mineOf(lowest!, logins) === mineOf(p, logins) && own !== null && own !== "returned" && lowestSection !== "returned" ? lowestSection : own;
+    const section = placed(p, p.state === "OPEN" && lowestSection && mineOf(lowest!, logins) === mineOf(p, logins) && own !== null && own !== "returned" && lowestSection !== "returned" ? lowestSection : own);
     if (!section) continue;
     const open = s.prs.filter(x => x.state === "OPEN");
     const i = open.indexOf(p);
@@ -536,7 +571,8 @@ export function buildInbox({ prs, logins, now, seen = {}, repo = null, sections:
     const preset = mineOf(p, logins) && p.state === "OPEN" && !p.draft && !p.reviewers.length && canAsk(p) ? reviewerPreset({ pr: p, prs, logins, config: reviewers, lastAsked }) : null;
     const word = section === "noreviewers" && !parent ? { text: !canAsk(p) ? ONLY_MAINTAINERS_ASK : preset ? presetWords(preset) : NO_PRESET, tone: "muted" as const } : wordOf(p, section, parent, now, logins);
     const reviewing = p.state === "OPEN" ? reviews[key] ?? 0 : 0;
-    const first = primaryOf(section, p, n, !!preset);
+    // Ready for review is the author's: someone else's draft in Drafts has no primary.
+    const first = section === "drafts" && !mineOf(p, logins) ? null : primaryOf(section, p, n, !!preset);
     // Written comments go with the review (invariant 385): the row's Approve reads Submit review · N.
     const primary = first?.action === "approve" && reviewing ? { action: "approve" as const, label: submitLabel(reviewing) } : first;
     rows.set(key, {
@@ -571,7 +607,7 @@ export function linkedRow(p: InboxPr, logins: readonly string[], now: number): R
   const key = prKey(p);
   const built = buildInbox({ prs: [p], logins, now }).rows.get(key);
   if (built) return built;
-  return { key, pr: p, section: p.state === "MERGED" ? "merging" : "waiting", mine: mineOf(p, logins), stack: null, parent: null, me: logins, preset: null,
+  return { key, pr: p, section: placed(p, p.state === "MERGED" ? "merging" : "waiting")!, mine: mineOf(p, logins), stack: null, parent: null, me: logins, preset: null,
     word: { text: p.state === "MERGED" ? "Merged" : p.draft ? "Draft" : "Open", tone: "muted" }, primary: null, restful: true, unread: false };
 }
 
@@ -690,13 +726,13 @@ export function reviewGlyph(p: InboxPr, me: readonly string[] = []): Glyph {
 }
 export function checksGlyph(p: InboxPr): Glyph {
   const c = p.checks; const what = "checks" as const;
-  switch (c.state) {
-    case "passed": return { what, kind: "passed", tone: "approved", words: "Checks passed" };
-    case "failed": return { what, kind: "failed", tone: "danger", words: `Checks failed${c.failedNames.length ? `: ${c.failedNames.slice(0, 3).join(", ")}` : ""}` };
-    case "running": return { what, kind: "running", tone: "muted", words: "Checks running" };
-    // GitLab's list says nothing of pipelines: unknown, never "No checks" (a blank slot; the pane leaves it out).
-    default: return forgeOf(p.repo) === "gitlab" ? { what, kind: "none", tone: "muted", words: "", unknown: true } : { what, kind: "none", tone: "muted", words: "No checks" };
-  }
+  if (c.state === "failed") return { what, kind: "failed", tone: "danger", words: `Checks failed${c.failedNames.length ? `: ${c.failedNames.slice(0, 3).join(", ")}` : ""}` };
+  if (c.state === "running") return { what, kind: "running", tone: "muted", words: "Checks running" };
+  // A required check cancelled with nothing newer (invariant 855): not failed, said in place of passed or none.
+  if (c.cancelledNames?.length) return { what, kind: "cancelled", tone: "warning", words: `Check${c.cancelledNames.length === 1 ? "" : "s"} cancelled: ${c.cancelledNames.slice(0, 3).join(", ")}` };
+  if (c.state === "passed") return { what, kind: "passed", tone: "approved", words: "Checks passed" };
+  // GitLab's list says nothing of pipelines: unknown, never "No checks" (a blank slot; the pane leaves it out).
+  return forgeOf(p.repo) === "gitlab" ? { what, kind: "none", tone: "muted", words: "", unknown: true } : { what, kind: "none", tone: "muted", words: "No checks" };
 }
 export function mergeGlyph(p: InboxPr): Glyph {
   const what = "merge" as const;
@@ -840,7 +876,7 @@ export function refuseWhy(action: BatchKind, r: Row, picked?: readonly string[])
       return p.repair ? null : "no fix queued";
     case "rerun_checks":
       // One rule for every surface (invariant 476): anyone's PR, given write access to its repository.
-      return rerunBlock({ repo: p.repo, state: p.state, failed: p.checks.failed, head: p.headSha, canWrite: p.canMerge });
+      return rerunBlock({ repo: p.repo, state: p.state, failed: p.checks.failed + (p.checks.cancelledNames?.length ?? 0), head: p.headSha, canWrite: p.canMerge });
     case "remove_reviewers":
       if (!r.mine) return theirs;
       return p.reviewers.some(x => x.state === "waiting") ? null : "no review requests";
@@ -919,6 +955,7 @@ export function mergeState(r: Row): { text: string; tone: Tone } {
   if (p.draft) return { text: "Draft", tone: "muted" };
   if (p.mergeable === "conflicts") return { text: "Conflicts with the base branch", tone: "danger" };
   if (p.checks.state === "failed") return { text: `${p.checks.failed} check${p.checks.failed === 1 ? "" : "s"} failed`, tone: "danger" };
+  if (p.checks.state !== "running" && p.checks.cancelledNames?.length) return { text: `${p.checks.cancelledNames.length} check${p.checks.cancelledNames.length === 1 ? "" : "s"} cancelled`, tone: "warning" };
   if (p.decision === "changes") return p.answered ? { text: waitingOnWords(reviewerOf(p, "changes") ?? ""), tone: "muted" } : { text: reviewWords(p, r.me), tone: "warning" };
   if (!p.canMerge) return { text: "Waits on its maintainers", tone: "muted" };
   if (reviewBlocks(p)) return { text: reviewWords(p, r.me), tone: "muted" };
@@ -1074,7 +1111,12 @@ export function bodyMarkdown(body: string): string {
     .replace(/<img\b[^>]*>/gi, tag => {
       const src = /\bsrc\s*=\s*["']([^"']+)["']/i.exec(tag)?.[1];
       const alt = /\balt\s*=\s*["']([^"']*)["']/i.exec(tag)?.[1] ?? "Image";
-      return src ? `![${alt.replace(/[[\]]/g, "")}](${src})` : "";
+      return src ? `![${alt.replace(/[[\]]/g, "")}](${src.replace(/&amp;/g, "&")})` : "";
+    })
+    // A link around an image (a review bot's "Fix with …" button, invariant 490) stays its link: `[![alt](src)](href)`.
+    .replace(/<a\b[^>]*?\bhref\s*=\s*["'](https?:\/\/[^"']+)["'][^>]*>((?:(?!<\/?a\b)[\s\S])*?)<\/a>/gi, (whole, href: string, inner: string) => {
+      const words = inner.replace(/<\/?(?:picture|source|span|b|strong|i|em|sub|sup|kbd|code)\b[^>]*>/gi, "").trim();
+      return /!\[[^\]]*\]\([^)]*\)/.test(words) && !/[\n[\]]/.test(words.replace(/!\[[^\]]*\]\([^)]*\)/g, "")) ? `[${words}](${href.replace(/&amp;/g, "&").replace(/[()\s]/g, c => encodeURIComponent(c))})` : whole;
     })
     .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<\/?(?:p|div|span|sub|sup|picture|source|kbd|b|strong|i|em|code|a|h[1-6]|ul|ol|li|table|thead|tbody|tr|td|th)\b[^>]*>/gi, "")

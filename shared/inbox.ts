@@ -4,6 +4,8 @@ import { briefAsks, briefSchema, cardHoldsRow, BRIEF_KINDS, BRIEF_SOURCES, BRIEF
 export { reviewersBriefPr, reviewersBriefWithdrawn };
 import { agentMergesKey, developerMerges } from "./pr-workflow";
 import { parsePrKey, refOf, prRef, KEY_PREFIX_SOURCE } from "./forge";
+import { lazySchema } from "./lazy-schema";
+import { LOAD_TURNS_MAX } from "./coordination";
 
 /**
  * The "Needs you" inbox: one flag per root agent that only the developer clears, by signing it off or
@@ -16,21 +18,21 @@ export type Reason = typeof REASONS[number];
 /** Most urgent first. The displayed reason is the first unresolved one in this order. */
 export const reasonRank = (reason: Reason) => REASONS.indexOf(reason);
 
-const isoSchema = z.string();
-export const reasonEntrySchema = z.object({ reason: z.enum(REASONS), at: isoSchema, detail: z.string(), dedupeKey: z.string(),
+const isoSchema = lazySchema(() => z.string());
+export const reasonEntrySchema = lazySchema(() => z.object({ reason: z.enum(REASONS), at: isoSchema, detail: z.string(), dedupeKey: z.string(),
   /** "reviewers" only: the PR it asks about, so the client can withdraw it the moment that PR's repository goes No review. */
   prKey: z.string().optional(),
   /** pr_closed and pr_merged: the PR's title. The headline reads it rather than `detail` ("#240 merged"), which only repeats
    * the PR chip beside it (say-it-once). Flags stored before it existed have none. */
-  title: z.string().optional() });
+  title: z.string().optional() }));
 export type ReasonEntry = z.infer<typeof reasonEntrySchema>;
-export const needsSchema = z.object({ reasons: z.array(reasonEntrySchema), since: isoSchema });
+export const needsSchema = lazySchema(() => z.object({ reasons: z.array(reasonEntrySchema), since: isoSchema }));
 export type Needs = z.infer<typeof needsSchema>;
 /** `until` is an ISO time, "next-event" (any new flag wakes it) or "pr:<repo#n>" (wakes when that PR merges or closes). */
-export const snoozeSchema = z.object({ until: z.string(), at: isoSchema });
+export const snoozeSchema = lazySchema(() => z.object({ until: z.string(), at: isoSchema }));
 export type Snooze = z.infer<typeof snoozeSchema>;
 
-export const entrySchema = z.object({
+export const entrySchema = lazySchema(() => z.object({
   agentId: z.string(),
   needs: needsSchema.nullable().default(null),
   snooze: snoozeSchema.nullable().default(null),
@@ -66,17 +68,23 @@ export const entrySchema = z.object({
   lastEventAt: isoSchema.nullable().default(null),
   /** The brief card for this agent's newest flagged turn (additive; older builds ignore it). */
   brief: briefSchema.nullable().default(null),
-});
+  /**
+   * The agent's last turn stopped at a provider's usage limit (invariant 494, a-quota-stop-waits): no flag, the row
+   * waits under Waiting on others until the agent runs again. `resetsAt`: the first reset Smart Session's usage read
+   * gave for it, kept once known. Cleared by any message to the agent or its next turn end.
+   */
+  quota: z.object({ at: isoSchema, provider: z.enum(["claude", "codex"]), resetsAt: isoSchema.nullable().default(null) }).nullable().optional(),
+}));
 export type Entry = z.infer<typeof entrySchema>;
 
-export const outboxSchema = z.object({
+export const outboxSchema = lazySchema(() => z.object({
   answerId: z.string(), agentId: z.string(), briefId: z.string(), messageId: z.string(), text: z.string(), at: isoSchema,
   attempts: z.number().int().default(0), state: z.enum(["sending", "failed"]).default("sending"), error: z.string().nullable().default(null),
-});
+}));
 /** The newest flagged briefs' origins kept (InboxState.briefOrigins). */
 export const BRIEF_ORIGINS_MAX = 500;
-export const briefOriginSchema = z.object({ at: isoSchema, origin: z.enum(["tool", "structured", "extraction", "fallback"]) });
-export const inboxStateSchema = z.object({
+export const briefOriginSchema = lazySchema(() => z.object({ at: isoSchema, origin: z.enum(["tool", "structured", "extraction", "fallback"]) }));
+export const inboxStateSchema = lazySchema(() => z.object({
   version: z.literal(1),
   entries: z.record(z.string(), entrySchema).default({}),
   /** D4 first-run import. Null until it has run once. */
@@ -112,7 +120,7 @@ export const inboxStateSchema = z.object({
    * replaced whole (InboxStore drafts it as cow kind "frozen"), so it is readonly: a reader never changes it in place.
    */
   briefOrigins: z.array(briefOriginSchema).max(BRIEF_ORIGINS_MAX).default([]),
-});
+}));
 export type BriefOrigin = z.infer<typeof briefOriginSchema>;
 /** briefOrigins is readonly for every reader (the store deep-freezes it; see its schema). */
 export type InboxState = Omit<z.infer<typeof inboxStateSchema>, "briefOrigins"> & { briefOrigins: readonly BriefOrigin[] };
@@ -130,7 +138,9 @@ export type InboxEvent =
        */
       asked?: boolean }
   | { type: "turn_end"; outcome: "failed"; detail: string }
-  | { type: "turn_end"; outcome: "canceled"; guard: "attention" | "waiting" | null; detail: string }
+  | { type: "turn_end"; outcome: "canceled"; guard: "attention" | "waiting" | null; detail: string;
+      /** Invariant 494: a failed turn the provider's usage limit stopped, on Session Guard's waiting path (no flag). */
+      quota?: { provider: "claude" | "codex"; resetsAt: string | null } }
   | { type: "message"; from: "tom" | "automation" }
   | { type: "permission"; requestId: string; detail: string }
   | { type: "permission_resolved"; requestId: string }
@@ -363,6 +373,9 @@ export function reduce(prev: Entry, event: InboxEvent, now: string): Entry {
   switch (event.type) {
     case "turn_end":
       e.lastEventAt = now;
+      // Invariant 494: only the newest turn end says whether the agent waits on its provider's quota.
+      if (event.outcome === "canceled" && event.quota) e.quota = { at: now, provider: event.quota.provider, resetsAt: event.quota.resetsAt };
+      else if (e.quota) e.quota = null;
       if (event.outcome === "completed") {
         // #1, #1b. D2 mute absorbs one finish; "Don't flag finishes" and D3 delegated agents skip it.
         if (e.muteTurn) { e.muteTurn = false; break; }
@@ -386,6 +399,7 @@ export function reduce(prev: Entry, event: InboxEvent, now: string): Entry {
       // failure or pause (RUN_STATE_REASONS): the agent is running again.
       // Invariant 280: an open card that asks keeps its row through the developer's message (cardHoldsRow): a chat
       // message settles nothing, so only its run-state flags go; Done, the card's Reply or record_answer clear it.
+      if (e.quota) e.quota = null; // invariant 494: the agent runs again.
       if (event.from === "tom") { e.needs = cardHoldsRow(e.brief) ? withoutRunState(e.needs) : null; e.snooze = null; e.muteTurn = false; e.dismissedAsk = null; e.lastTomMessageAt = now; }
       else { e.needs = withoutRunState(e.needs); if (!e.needs) e.snooze = null; }
       break;
@@ -618,7 +632,7 @@ export function replay(pending: PendingAction[], entries: Record<string, Entry>,
 }
 
 /** What the list RPC returns per root agent. Agent facts come from Paseo; the flag comes from the store. */
-export const inboxRowSchema = z.object({
+export const inboxRowSchema = lazySchema(() => z.object({
   agentId: z.string(),
   workspaceId: z.string().nullable(),
   title: z.string(),
@@ -644,7 +658,18 @@ export const inboxRowSchema = z.object({
   turnStartedAt: z.string().nullable().optional(),
   /** Paseo 0.16: the agent's live background work (shells, tasks); absent means none or a 0.15 host. */
   backgroundWork: z.number().int().positive().optional(),
-});
+  /**
+   * Invariant 494: the agent's last turn stopped at its provider's usage limit. Home lists it under Waiting on others
+   * ("Waiting for provider quota · resets 15:40"), never Needs you or Catch up. `hint`: the quiet Smart Session line.
+   */
+  quota: z.object({ provider: z.enum(["claude", "codex"]), resetsAt: z.string().nullable(), hint: z.enum(["none", "settings", "readme"]) }).nullable().optional(),
+  /**
+   * The main agent's load (docs/coordination.md section 3), only while its agent-started turns in the last hour are at
+   * or above `threshold`: those turns' start times and the rest's (ms). The line counts them on its own clock, so the
+   * phrase leaves on time with no new read.
+   */
+  load: z.object({ threshold: z.number(), agents: z.array(z.number()).max(LOAD_TURNS_MAX), other: z.array(z.number()).max(LOAD_TURNS_MAX) }).optional(),
+}));
 export type InboxRow = z.infer<typeof inboxRowSchema>;
 
 /**
@@ -779,13 +804,13 @@ export const DISMISSED_ASK_NOTE = "The developer dismissed this ask: it no longe
  * idle unload ends a finished subagent, never archives it; invariant 271), `all` every live (not archived) one, closed
  * ones included (the "Show all N" count). follow.agent-tree lists them.
  */
-export const subagentCountSchema = z.object({ live: z.number().int().nonnegative(), all: z.number().int().positive() });
+export const subagentCountSchema = lazySchema(() => z.object({ live: z.number().int().nonnegative(), all: z.number().int().positive() }));
 /**
  * Every agent's subagent counts by agent id (follow.inbox-list `subagents`); an agent with none is absent. Kept apart
  * from the inbox rows (invariant 316, a-subagent-count-is-the-tree-s): a row exists only while its agent is flagged,
  * running or signed off today, and the count doesn't depend on the parent's run state.
  */
-export const subagentCountsSchema = z.record(z.string(), subagentCountSchema);
+export const subagentCountsSchema = lazySchema(() => z.record(z.string(), subagentCountSchema));
 export type SubagentCounts = z.infer<typeof subagentCountsSchema>;
 /** One empty map, never a fresh {} per read: readers memoize on it. */
 export const NO_SUBAGENTS: SubagentCounts = Object.freeze({}) as SubagentCounts;
@@ -797,5 +822,5 @@ export function subagentsOf(counts: SubagentCounts | null | undefined, agentId: 
 /** The most subagents follow.agent-tree lists for one agent (the rest are counted, not listed). */
 export const AGENT_TREE_MAX = 200;
 /** One subagent under a root agent (follow.agent-tree): its parent, its depth under the root (1 = a child) and its state. */
-export const agentTreeNodeSchema = z.object({ agentId: z.string(), parentAgentId: z.string(), depth: z.number().int().positive(), title: z.string().nullable(), status: z.string(), workspaceId: z.string().nullable(), lastActivityAt: z.string().nullable() });
+export const agentTreeNodeSchema = lazySchema(() => z.object({ agentId: z.string(), parentAgentId: z.string(), depth: z.number().int().positive(), title: z.string().nullable(), status: z.string(), workspaceId: z.string().nullable(), lastActivityAt: z.string().nullable() }));
 export type AgentTreeNode = z.infer<typeof agentTreeNodeSchema>;

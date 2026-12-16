@@ -1,7 +1,7 @@
-/** Needs you: inbox, question cards and row actions. */
+/** Needs you: rows, chips, the row menu, your questions and the inbox (client/needs-you.tsx, row-*.ts(x), your-questions.tsx, inbox.tsx). */
 import { texts } from "./define";
 
-export default texts({
+export default texts(() => ({
   needsYou: {
     needsYou: {
       followUpResumed: ["Follow-up resumed",
@@ -630,4 +630,4 @@ export default texts({
         "Context line beneath a question linking its pull request. detail is the PR reference and context is the optional PR title."],
     },
   },
-});
+}));

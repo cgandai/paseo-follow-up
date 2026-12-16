@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { ReadTool } from "./brief-sources";
+import { lazySchema } from "./lazy-schema";
 
 /**
  * Where Follow-up's outside reads come from when mcpproxy isn't installed (sources-need-no-proxy,
@@ -10,8 +11,8 @@ import type { ReadTool } from "./brief-sources";
  * model's words. Pure: the parsers, the prompts and the read-only rule.
  */
 
-/** Which host a server came from: mcpproxy (when it is installed, it wins), Claude Code, or Codex. */
-export const SOURCE_HOSTS = ["mcpproxy", "claude", "codex"] as const;
+/** Which host a server came from: the MCP endpoint the developer set (it is tried first), mcpproxy (when it is installed), Claude Code, or Codex. */
+export const SOURCE_HOSTS = ["http", "mcpproxy", "claude", "codex"] as const;
 export type SourceHost = typeof SOURCE_HOSTS[number];
 
 /** A server the agent CLI lists, with the CLI's own health. `connector`: a claude.ai connector (its sign-in is on claude.ai). */
@@ -81,13 +82,13 @@ export function listingPrompt(servers: readonly string[]): string {
 /** A listing turn's reply: tools per turn (LIST_BATCH servers) and inputs per tool. Not a workspace's size: an MCP server's own. */
 export const LISTED_TOOLS_MAX = 600;
 export const LISTED_INPUTS_MAX = 80;
-export const listingReplySchema = z.object({
+export const listingReplySchema = lazySchema(() => z.object({
   tools: z.array(z.object({
     name: z.string().min(1).max(200),
     description: z.string().max(2000).catch(""),
     inputs: z.array(z.object({ name: z.string().min(1).max(100), type: z.string().nullable().catch(null), items: z.string().nullable().optional().catch(null), required: z.boolean().catch(false) })).max(LISTED_INPUTS_MAX).catch([]),
   })).max(LISTED_TOOLS_MAX),
-});
+}));
 export type ListingReply = z.infer<typeof listingReplySchema>;
 
 /**

@@ -1,18 +1,21 @@
 import { useText } from "./i18n";
 import { useViewChoice } from "./view-choice";
 import { useState } from "react";
-import { ActivityIndicator, View } from "react-native";
+import { ownerRpcFor, useRoutedRpc } from "./fleet";
+import { View } from "react-native";
 import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { setAgentSettingRpc, setCompassRpc, setFeatureRpc, setFollowSettingsRpc, usageStatsRpc } from "../shared/contracts";
 import { FEATURE_INFO, PERIOD_LABEL, PERIODS, SMALL_SHARE, headline, heldLines, lineTokens, offWords, recordedWords, shareHover, unknownWords, pctWords, priceWords, tokenWords, type Bucket, type FeatureLine, type TipAction, type UsagePeriod, type UsageStats } from "../shared/usage-stats";
 import { resetLabel } from "../shared/usage";
+import { StatsSkeleton } from "./page-skeleton";
 import { Button, Switch, errorText, IconButton, space, text, useNow, type Theme } from "./kit";
 import { Hover, Segmented } from "./pr-stats";
 import { PagedRows } from "./paged-list";
 import { Pressable, Text } from "./text";
 import { withAlpha } from "./theme";
+import { STABLE_GUTTER } from "./scroll-gutter";
 
 /**
  * Follow-up's own model use (docs/usage.md), Home's view `usage`. One number first (its part
@@ -43,14 +46,14 @@ export function UsagePage({ theme, compact, period: initial, deps }: { theme: Th
     <Segmented theme={theme} compact={compact} label={tr("app.usageStats.period")} value={period} options={PERIODS.map(p => ({ value: p, text: PERIOD_LABEL[p] }))} onChange={setPeriod} />
     {since && <Text style={t.meta}>{since}</Text>}
   </View>;
-  const body = query.isPending ? <ActivityIndicator accessibilityLabel={tr("app.usageStats.loadingUsage")} color={c.foregroundMuted} style={{ alignSelf: "flex-start", marginTop: 12 }} />
+  const body = query.isPending ? <StatsSkeleton c={c} compact={compact} label={tr("app.usageStats.loadingUsage")} />
     : query.error && !s ? <View style={{ gap: 10 }}>
       <Text accessibilityRole="alert" style={[t.body, { color: c.statusDanger }]}>{tr("app.usageStats.couldnTReadFollowUpSUsage", { error: errorText(query.error) })}</Text>
       <Button theme={theme} compact={compact} title={tr("app.usageStats.tryAgain")} onPress={() => void query.refetch()} />
     </View>
     : s ? <Body theme={theme} compact={compact} s={s} deps={deps} /> : null;
   return <View style={{ flex: 1, backgroundColor: c.surface0 }}>
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: compact ? sp.gutter : 28, paddingBottom: 48, gap: compact ? 20 : 22, maxWidth: 860, width: "100%", alignSelf: "center" }}>
+    <ScrollView style={[STABLE_GUTTER, { flex: 1 }]} contentContainerStyle={{ padding: compact ? sp.gutter : 28, paddingBottom: 48, gap: compact ? 20 : 22, maxWidth: 860, width: "100%", alignSelf: "center" }}>
       {header}
       {body}
     </ScrollView>
@@ -71,6 +74,7 @@ function Body({ theme, compact, s, deps, inside = false, fold }: { theme: Theme;
       <Hover text={share ? shareHover(s.limit!) : undefined}><Text accessibilityRole="header" accessibilityHint={share ? shareHover(s.limit!) : undefined} style={{ color: h.tone === "warning" ? amber(theme) : c.foreground, fontSize: inside ? 20 : compact ? 28 : 32, lineHeight: inside ? 26 : compact ? 34 : 38, fontWeight: "600", letterSpacing: -0.5, fontVariant: ["tabular-nums"] }}>{h.big}</Text></Hover>
       <Text style={[t.body, { color: c.foregroundMuted, maxWidth: 620 }]}>{h.line}</Text>
       {share ? <LimitBar theme={theme} compact={compact} s={s} now={now} /> : s.period === "window" && s.meter && <PlainMeter theme={theme} compact={compact} s={s} now={now} />}
+      <HostsLine theme={theme} compact={compact} s={s} />
       {heldLines(s).map(line => <View key={line} style={{ flexDirection: "row", gap: 6, alignItems: "flex-start", marginTop: 2 }}>
         <Icon name="CirclePause" size={13} color={c.foregroundMuted} />
         <Text style={[t.meta, { flex: 1 }]}>{line}</Text>
@@ -85,6 +89,33 @@ function Body({ theme, compact, s, deps, inside = false, fold }: { theme: Theme;
     </>}
     {!inside && <Text style={[t.small, { maxWidth: 620 }]}>{tr("app.usageStats.countsEveryModelCallFollowUpCauses")}</Text>}
   </>;
+}
+
+/**
+ * the-usage-page-sums-every-host (invariant 508): with two hosts or more, each host's part of the sum on one quiet
+ * line, and one line for each host that isn't counted (offline, unread, not seen lately). Nothing with one host.
+ */
+function HostsLine({ theme, compact, s }: { theme: Theme; compact: boolean; s: UsageStats }) {
+  const tr = useText(); const t = text(theme.colors, compact);
+  if (!s.hosts || s.hosts.length < 2) return null;
+  const counted = s.hosts.filter(h => h.counted);
+  const left = s.hosts.filter(h => !h.counted);
+  return <View testID="usage-hosts" style={{ gap: 2 }}>
+    {counted.length > 1 && <Text style={t.meta}>{tr("app.usageHosts.every", { parts: counted.map(h => tr("app.usageHosts.part", { host: h.label, tokens: tokenWords(h.tokens) })).join(" · ") })}</Text>}
+    {left.map(h => <Text key={h.hostId} style={t.meta}>{tr(h.reason === "offline" ? "app.usageHosts.offline" : h.reason === "unseen" ? "app.usageHosts.unseen" : "app.usageHosts.unread", { host: h.label })}</Text>)}
+  </View>;
+}
+/** A line's parts by host ("dev-box 800k · laptop 120k"), for its hover and its spoken label; null with one host. */
+function hostSplit(f: FeatureLine, tr: ReturnType<typeof useText>): string | null {
+  return f.hosts && f.hosts.length > 1 ? f.hosts.map(h => tr("app.usageHosts.part", { host: h.label, tokens: tokenWords(h.tokens) })).join(" · ") : null;
+}
+/** Writes about one workspace go to the copy on its host (invariant 508's merged Auto-send rows); else this copy's. */
+function followFor<I extends { workspace?: { workspaceId?: string } | null }, O>(local: (input: I) => Promise<O>): (input: I) => Promise<O> {
+  return input => {
+    const id = input.workspace?.workspaceId;
+    const rpc = id ? ownerRpcFor({ workspaceId: id }) : null;
+    return rpc ? (rpc as unknown as (c: unknown, i: I) => Promise<O>)(setFollowSettingsRpc, input) : local(input);
+  };
 }
 
 /** Narrow: the first `preview` lines (largest first), then "Show all N", like every list (invariant 63). */
@@ -153,8 +184,9 @@ function Legend({ theme, color, label }: { theme: Theme; color: string; label: s
 }
 
 function FeatureRow({ theme, compact, f, first, s }: { theme: Theme; compact: boolean; f: FeatureLine; first: boolean; s: UsageStats }) {
-  const tr = useText();
-  const c = theme.colors; const t = text(c, compact);
+  const c = theme.colors; const t = text(c, compact); const tr = useText();
+  const split = hostSplit(f, tr);
+  const hover = [priceWords(f.costUsd, f.calls, f.uncosted), split].filter(Boolean).join("\n") || undefined;
   const share = pctWords(f.share * 100);
   const asked = f.calls - f.byItself;
   const meta = [f.does, f.models.join(", "), tr("app.usageStats.featureCalls", { count: f.calls, requested: asked && f.byItself ? tr("app.usageStats.youAskedFor", { asked: asked }) : !f.byItself ? tr("app.usageStats.allYouAskedFor") : "" }),
@@ -163,7 +195,7 @@ function FeatureRow({ theme, compact, f, first, s }: { theme: Theme; compact: bo
   const bar = <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ height: 6, borderRadius: 3, backgroundColor: withAlpha(c.foreground, 0.07), overflow: "hidden", ...(compact ? {} : { width: 120 }) }}>
     <View style={{ width: `${Math.max(2, Math.round(f.share * 100))}%`, height: 6, borderTopRightRadius: 3, borderBottomRightRadius: 3, backgroundColor: withAlpha(c.foreground, f.heavy && !off ? 0.8 : 0.45) }} />
   </View>;
-  return <View accessibilityLabel={tr("app.usageStats.ofFollowUpSUseCalls", { feature: f.title, tokens: f.unknown === f.calls ? tr("app.usageStats.noTokenCount") : tr("app.usageStats.tokens", { tokens: tokenWords(f.tokens) }), share: share, total: f.calls, models: f.models.length ? tr("app.usageStats.on", { models: f.models.join(tr("app.usageStats.and")) }) : "", disabled: off ? `. ${off}` : "" })}
+  return <View accessibilityLabel={tr("app.usageStats.ofFollowUpSUseCalls", { feature: f.title, tokens: f.unknown === f.calls ? tr("app.usageStats.noTokenCount") : tr("app.usageStats.tokens", { tokens: tokenWords(f.tokens) }), share: share, total: f.calls, models: f.models.length ? tr("app.usageStats.on", { models: f.models.join(tr("app.usageStats.and")) }) : "", disabled: `${split ? `. ${split}` : ""}${off ? `. ${off}` : ""}` })}
     style={{ paddingVertical: compact ? 14 : 12, gap: 10, borderTopWidth: first ? 0 : 1, borderTopColor: c.border }}>
     {compact
       ? <View style={{ gap: 6 }}>
@@ -180,7 +212,7 @@ function FeatureRow({ theme, compact, f, first, s }: { theme: Theme; compact: bo
           <Text style={t.label}>{f.title}</Text>
           <Text numberOfLines={2} style={t.meta}>{meta}</Text>
         </View>
-        <Hover text={priceWords(f.costUsd, f.calls, f.uncosted) ?? undefined}><Text style={[t.label, { fontVariant: ["tabular-nums"], width: 64, textAlign: "right" }]}>{lineTokens(f)}</Text></Hover>
+        <Hover text={hover}><Text style={[t.label, { fontVariant: ["tabular-nums"], width: 64, textAlign: "right" }]}>{lineTokens(f)}</Text></Hover>
         {bar}
         <Text numberOfLines={1} style={[t.meta, { width: 64, textAlign: "right" }]}>{share}</Text>
       </View>}
@@ -229,7 +261,7 @@ function FeatureSwitch({ theme, compact, f, period }: { theme: Theme; compact: b
 function TipBlock({ theme, compact, f, period }: { theme: Theme; compact: boolean; f: FeatureLine; period: UsagePeriod }) {
   const tr = useText();
   const c = theme.colors; const t = text(c, compact);
-  const write = useRpc(setAgentSettingRpc); const follow = useRpc(setFollowSettingsRpc); const compass = useRpc(setCompassRpc); const cache = useQueryClient(); const toast = useToast();
+  const write = useRpc(setAgentSettingRpc); const follow = followFor(useRpc(setFollowSettingsRpc)); const compass = useRoutedRpc(setCompassRpc); const cache = useQueryClient(); const toast = useToast();
   const [applied, setApplied] = useState<TipAction | null>(null);
   const [busy, setBusy] = useState(false);
   const tip = f.tip!;
@@ -322,7 +354,7 @@ function Idle({ theme, compact, s, deps }: { theme: Theme; compact: boolean; s: 
 function AutoSendWorkspaces({ theme, compact, f, period }: { theme: Theme; compact: boolean; f: FeatureLine; period: UsagePeriod }) {
   const tr = useText();
   const c = theme.colors; const t = text(c, compact);
-  const follow = useRpc(setFollowSettingsRpc); const cache = useQueryClient(); const toast = useToast();
+  const follow = followFor(useRpc(setFollowSettingsRpc)); const cache = useQueryClient(); const toast = useToast();
   const [local, setLocal] = useState<Record<string, boolean>>({});
   const [all, setAll] = useState(false);
   // Every list pages (invariant 63): four first, then Show all N, a page at a time.
@@ -330,9 +362,11 @@ function AutoSendWorkspaces({ theme, compact, f, period }: { theme: Theme; compa
     <PagedRows items={f.workspaces} open={all} onToggle={() => setAll(v => !v)} preview={4} theme={theme} compact={compact} icon="Folder" noun={tr("app.usageStats.workspaces")} row={(w, i) => {
       const on = local[w.id] ?? w.enable_auto_sends;
       const used = tr("app.usageStats.workspaceUsage", { count: w.calls, tokens: w.unknown === w.calls ? tr("app.usageStats.notReported") : tr("app.usageStats.tokens3", { tokens: tokenWords(w.tokens) }) });
-      return <View key={w.id || i} style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: compact ? 48 : 36, borderTopWidth: i ? 1 : 0, borderTopColor: withAlpha(c.foreground, 0.06) }}>
+      const host = w.host ? tr("app.usageHosts.onHost", { host: w.host }) : null;
+      return <View key={w.id || i} style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: compact ? 48 : 36, paddingVertical: host ? 6 : 0, borderTopWidth: i ? 1 : 0, borderTopColor: withAlpha(c.foreground, 0.06) }}>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text numberOfLines={1} style={t.body}>{w.title}</Text>
+          {host && <Text numberOfLines={1} style={t.meta}>{host}</Text>}
           {compact && <Text style={t.meta}>{used}</Text>}
         </View>
         {!compact && <Text style={[t.meta, { width: 170, textAlign: "right" }]}>{used}</Text>}

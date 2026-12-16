@@ -22,6 +22,7 @@ import type { InboxRow } from "../shared/inbox";
 import { MAX_TURNS, NO_SAVED_TURN, turnPhase, turnSource, type Turn } from "../shared/turn";
 import { useChatBeside } from "./composers";
 import { IconButton } from "./kit";
+import { STABLE_GUTTER } from "./scroll-gutter";
 
 /** Where the workspace view is mounted. Only two things differ by place: the head's own controls and the reply box. */
 export type ViewPlace = "home" | "panel" | "tab";
@@ -256,7 +257,7 @@ function StepsBody({ height, theme, compact, turn, error, waiting, none = false,
   if (turn.empty) return note(empty);
   const more = !!turn.older && turns < MAX_TURNS;
   return <View style={{ height }}>
-    <ScrollView ref={ref} style={{ flex: 1 }} contentContainerStyle={{ paddingTop: more ? 0 : 4, paddingBottom: 8, gap: 8 }} onScroll={onScroll} scrollEventThrottle={32}
+    <ScrollView ref={ref} style={[STABLE_GUTTER, { flex: 1 }]} contentContainerStyle={{ paddingTop: more ? 0 : 4, paddingBottom: 8, gap: 8 }} onScroll={onScroll} scrollEventThrottle={32}
       onContentSizeChange={onContent} onLayout={e => { m.current.view = e.nativeEvent.layout.height; if (m.current.pinned) ref.current?.scrollToEnd({ animated: false }); }}
       showsVerticalScrollIndicator nestedScrollEnabled {...({ dataSet: { followSteps: "" } } as object)}>
       {more && <EarlierButton c={c} compact={compact} loading={loadingEarlier} onPress={earlier} />}
