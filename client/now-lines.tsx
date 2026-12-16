@@ -67,9 +67,10 @@ function AgentLine({ n, who, first, theme, compact, openAgent, peek, selected = 
   const position = positionText(n.work);
   const state = n.state.text ? lowerLead(n.state.text) : null;
   // The work leads, with who and the state under it. Nothing stated: the state is the only line ("Main agent · working 1h").
-  // The main agent's load phrase (coordination section 3), only above the threshold: one more phrase after the state.
-  const head = n.work ? n.work.text : [who, state, n.load].filter(Boolean).join(" · ");
-  const meta = n.work ? [who, state, n.load].filter(Boolean).join(" · ") : null;
+  // The main agent's load phrase (coordination section 3), only above the threshold: one more phrase on the line under
+  // the head (the head shares its row with the row's buttons and cuts at two lines; a phone would cut the count).
+  const head = n.work ? n.work.text : [who, state].filter(Boolean).join(" · ");
+  const meta = n.work ? [who, state, n.load].filter(Boolean).join(" · ") : n.load ?? null;
   const label = [who, n.work?.text, position, n.state.text, n.load].filter(Boolean).join(". ");
   const tap = peeks?.onPress;
   // In the agent card a row selects its agent; Cmd/Ctrl-click (web) opens its chat instead. A phone's tap opens the peek
