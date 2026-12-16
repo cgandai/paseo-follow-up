@@ -1102,7 +1102,9 @@ permission prompt two levels down shows nowhere above the composer without it.
   client API. A row opens the agent's own chat (`openAgentChat`, `client/open-link.ts`), else Follow-up's reader.
 - **Lines** (`server/agent-tree-lines.ts`): sources 1-4 are `workOf`'s (work Follow-up sent, the stated milestone, the
   owned task, the one open PR), so the tree, the panel and Home agree; else the first sentence of the latest reply from
-  the transcript's last 64 KB on disk (lead-ins dropped, 80 characters); else the state. Read only while the tree is
+  the transcript's last 64 KB on disk, or, with no transcript on disk, from a loaded agent's own timeline tail (the
+  directory refuses an unloaded one; re-read only when its activity time moves) (lead-ins dropped, 80 characters); else
+  the state. Read only while the tree is
   open (every 15 s), at most 60 rows, cached by file, size and mtime: a refresh is a `stat` per row. No model call and
   never the daemon (invariant 1).
 - **Agents**: `agent_tree` reads the same tree (docs/rpcs-and-tools.md).

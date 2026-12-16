@@ -137,6 +137,18 @@ test("lines never wake an agent: the store first, else the transcript tail on di
   assert.deepEqual(reads, ["retry", "retry"]);
 });
 
+test("an agent with no transcript on disk reads its loaded timeline, again only when it moved; an unloaded one reads nothing", async () => {
+  const asked: string[] = [];
+  const reader = lineReader({ paseoHome: await mkdtemp(join(tmpdir(), "fu-tree-")), workspaces: async () => [],
+    loadedTail: async id => { asked.push(id); return id === "live" ? [{ type: "assistant_message", text: "Now I'll replay the failed webhooks in batches." }] : []; } });
+  const node = (agentId: string, lastActivityAt: string) => ({ agentId, parentAgentId: "chat", depth: 1, title: agentId, status: "running", workspaceId: null, lastActivityAt });
+  assert.equal((await reader.lines([node("live", at(1)), node("cold", at(1))])).get("live"), "Replay the failed webhooks in batches");
+  await reader.lines([node("live", at(1))]);
+  assert.deepEqual(asked.sort(), ["cold", "live"], "unchanged activity: no second read");
+  await reader.lines([node("live", at(2))]);
+  assert.equal(asked.length, 3);
+});
+
 test("agent_tree gives an agent what the tree shows, its own tree by default", () => {
   const tool = RPC_TOOLS.find(t => t.name === "agent_tree")!;
   assert.equal(tool.kind, "read");

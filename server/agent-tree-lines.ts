@@ -4,9 +4,10 @@
  *
  *  1-4. `workOf` (shared/now.ts), so the tree, the panel and Home never disagree: work Follow-up sent it, its stated
  *       milestone, the task it owns, its one open PR. Read from the store the worker holds.
- *  5.   The first sentence of its latest reply, from its provider transcript's last 64 KB on disk. Never through the
- *       daemon (reading an unloaded agent's timeline loads it for an hour; invariant 1). Cached by file, size and
- *       mtime, so a refresh costs one `stat` per row and a finished agent is read once.
+ *  5.   The first sentence of its latest reply: from its provider transcript's last 64 KB on disk, or, with no transcript
+ *       on disk, a loaded agent's own timeline tail (the directory refuses an unloaded one, since reading an unloaded
+ *       agent's timeline loads it for an hour; invariant 1). Cached by file, size and mtime (a timeline by its activity
+ *       time), so a refresh costs one `stat` per row and a finished agent is read once.
  *  6.   Nothing: the client shows the state alone.
  *
  * No model call, no background job: lines are read only while the tree is open, for the agents it lists.
@@ -35,6 +36,11 @@ export type LineReaderOptions = {
   /** The tracked workspaces, for sources 1-4. */
   workspaces: () => Promise<readonly (NowWorkspace & { id: string })[]>;
   now?: () => number;
+  /**
+   * A loaded agent's recent timeline items, oldest first, or [] when it isn't loaded (the directory's `tail`, which
+   * never wakes one). Read only when its transcript isn't on disk, and again only when its activity time moved.
+   */
+  loadedTail?: (agentId: string) => Promise<readonly unknown[]>;
   /** Tests: count transcript reads. */
   onRead?: (agentId: string) => void;
 };
@@ -76,6 +82,22 @@ export function lineReader(o: LineReaderOptions) {
     return line;
   }
 
+  const timelines = new Map<string, { at: string | null; line: string | null }>();
+  /** Source 5 for an agent without a transcript on disk: the loaded agent's own timeline, by activity time. */
+  async function loadedLine(node: AgentTreeNode): Promise<string | null> {
+    if (!o.loadedTail) return null;
+    const hit = timelines.get(node.agentId);
+    if (hit && hit.at === node.lastActivityAt) return hit.line;
+    o.onRead?.(node.agentId);
+    const items = await o.loadedTail(node.agentId).catch(() => []);
+    const reply = [...items].reverse().find((i): i is { type: string; text: string } => !!i && typeof i === "object" && (i as { type?: unknown }).type === "assistant_message" && typeof (i as { text?: unknown }).text === "string" && !!(i as { text: string }).text.trim());
+    // Not loaded (nothing read): keep the last line it had, and look again when it moves.
+    const line = reply ? firstSentence(reply.text) : hit?.line ?? null;
+    timelines.delete(node.agentId); timelines.set(node.agentId, { at: node.lastActivityAt, line });
+    for (const key of timelines.keys()) { if (timelines.size <= CACHE_MAX) break; timelines.delete(key); }
+    return line;
+  }
+
   /** Sources 1-4, from the store: the same line the panel and Home show for this agent. */
   function workLine(w: (NowWorkspace & { id: string }) | undefined, node: AgentTreeNode): string | null {
     if (!w) return null;
@@ -93,13 +115,14 @@ export function lineReader(o: LineReaderOptions) {
       const order = [...nodes].sort((a, b) => Number(a.status === "closed") - Number(b.status === "closed")).slice(0, LINES_MAX);
       const out = new Map<string, string | null>();
       await Promise.all(order.map(async node => {
-        const line = workLine(node.workspaceId ? byId.get(node.workspaceId) : undefined, node) ?? await replyLine(node.agentId).catch(() => null);
+        const line = workLine(node.workspaceId ? byId.get(node.workspaceId) : undefined, node)
+          ?? (await fileOf(node.agentId) ? await replyLine(node.agentId).catch(() => null) : await loadedLine(node));
         out.set(node.agentId, line);
       }));
       return out;
     },
     /** Forget an agent (archived). */
-    forget(agentId: string) { files.delete(agentId); tails.delete(agentId); },
+    forget(agentId: string) { files.delete(agentId); tails.delete(agentId); timelines.delete(agentId); },
     size: () => tails.size,
   };
 }
