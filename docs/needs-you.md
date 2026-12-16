@@ -225,6 +225,14 @@ one-group filter, keyboard walk, Display's filters, search, phones), but its num
   During the window the composer pill reads Done and its Undo cancels the same toast (`client/done-windows.ts`, one
   window per agent); Ctrl+Z (Cmd+Z on a Mac) presses the showing toast's Undo, never inside a text field.
 - **`needs_you`** (`follow.needs-you`) is the agent's end-of-turn statement.
+  - **A long done ask is cut, never refused** (`needs-you-done-ask-is-cut`). The ask is one line of at most 120
+    characters (`ASK_MAX`, `shared/brief.ts`). The tool schema takes up to 1000, so an over-long ask never comes back
+    with the schema's refusal and the whole input schema. `validateNeedsYou` cuts a kind=done ask at a word and marks
+    it with "…" (`cutAsk`): a done item asks nothing of the developer. Any other kind over 120 gets one short taught
+    refusal. The session text bounds the done ask too ("<what you finished, briefly>"). Measured 2026-12-16 (Q235
+    remeasure): in 2 of 3 Sonnet runs the first call was a done ask of 140–160 characters, refused with ~1.8k
+    characters of schema, then retried, about 6k weighted tokens a session. Guarded by
+    `tests/needs-you-ask-limit.test.ts`.
   - **Point, don't restate.** To refer to questions already open, pass `questions: ["Qn"]` instead of restating
     them as decisions.
   - **Same turn.** A later call in the same turn replaces only the questions the earlier call created.
@@ -237,7 +245,12 @@ one-group filter, keyboard walk, Display's filters, search, phones), but its num
     `Inbox.sources`), so the chat draws the question card, never "Waiting on your answer to Q1" alone. The turn-end
     check doesn't nudge its own reply, so this covers the agent that answers the check with `ask_question` and stops.
   - The Stop hook (Claude Code, Codex) or the turn-end check (every other provider) nudges a root agent that ended a turn without calling it, once per turn (Settings →
-    Display `enable_brief_nudge`).
+    Display `enable_brief_nudge`), only after a turn that changed something (`needs-you-only-after-a-changing-turn`,
+    [how](hooks.md#where-each-rule-lives)): the work, a question asked or answered (a card's answer arriving
+    included), a task or batch update, or a card the developer replied to. A turn of words only isn't nudged, and its
+    end keeps the agent's still-asking card instead of replacing it with "No ask stated" (`changingTurn`,
+    `server/turn-end.ts`; `standing` in `Inbox.turnEnded`), so its last item stands. Q235, 2026-12-16: each nudge after
+    such a turn cost one extra model request, about 5.7k weighted tokens at a 40k context.
   - `NEEDS_YOU_INSTRUCTION` in `shared/brief.ts` must match `needsYouInstruction` in `server/mcp.mjs`; a test
     checks this.
 - **Only the developer answers a card.** A turn the developer didn't start leaves the card open, and only a newer

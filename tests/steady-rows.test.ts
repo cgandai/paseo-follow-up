@@ -80,8 +80,8 @@ test("every row button on the Pull requests page goes through the guard, and the
   assert.match(body("MoreButton"), /ctx\.guard\(row\.key, \(\) => ctx\.openMenu/, "the row menu");
   assert.match(body("Lead"), /ctx\.guard\(row\.key, \(\) => toggle\(row\.key\)\)/, "the checkbox a batch acts on");
   assert.match(body("ListColumn"), /\{\.\.\.hold\.props\}/, "the list's hold and pointerdown handlers");
-  assert.match(body("PrsPage"), /useSteadySections\(drawnSections\(/, "the page draws the held layout");
-  assert.match(body("PrsPage"), /const shownSections = steady\.sections;/);
+  assert.match(body("PrsPageBody"), /useSteadySections\(drawnSections\(/, "the page draws the held layout");
+  assert.match(body("PrsPageBody"), /const shownSections = steady\.sections;/);
 });
 
 test("a Graphite merge gets the time a stack takes, and one that never answered says it may have gone through", async t => {
@@ -137,8 +137,8 @@ test("while the list is held, the sections column and the count line hold with t
   assert.equal(heldCounts(live, new Map())[1], live[1], "a section the hold never saw keeps its live count");
   const src = await readFile(join(import.meta.dirname, "..", "client", "prs.tsx"), "utf8");
   const body = (fn: string) => src.slice(src.indexOf(`function ${fn}(`), src.indexOf("\n}\n", src.indexOf(`function ${fn}(`)));
-  assert.match(body("PrsPage"), /useSteadySections\(drawnSections\([^\n]*, inbox\.sections\)/, "the hook snapshots every section's count");
-  assert.match(body("PrsPage"), /heldCounts\(inbox\.sections, steady\.counts\)/);
+  assert.match(body("PrsPageBody"), /useSteadySections\(drawnSections\([^\n]*, inbox\.sections\)/, "the hook snapshots every section's count");
+  assert.match(body("PrsPageBody"), /heldCounts\(inbox\.sections, steady\.counts\)/);
   assert.doesNotMatch(body("SectionsColumn"), /inbox\.sections/, "the sections column draws the held counts");
   assert.match(body("SectionsColumn"), /ctx\.navSections\.filter\(builtIn\)/);
   assert.match(body("ListColumn"), /countLine\(ctx\.navSections\)/, "the narrow count line too");
@@ -161,8 +161,8 @@ test("the pill and the moved hint sit in a tray docked under the list: never ove
   // Desktop: after the scroll area, inside the hold's View (pressing the pill never leaves the hold).
   assert.match(body("ListColumn"), /\{\.\.\.hold\.props\}>\n\s*<ScrollView[\s\S]*<\/ScrollView>\n\s*<SteadyFloat /);
   // Phone: after the scroll area, or at the top of the batch bar when one shows.
-  assert.match(body("PrsPage"), /<\/ScrollView>\n\s*\{!bar && <SteadyFloat /);
-  assert.match(body("PrsPage"), /\.\.\.bottomInset\(true\) \}\}>\n\s*<SteadyFloat [^\n]*\/>\{bar\}/);
+  assert.match(body("PrsPageBody"), /<\/ScrollView>\n\s*\{!bar && <SteadyFloat /);
+  assert.match(body("PrsPageBody"), /\.\.\.bottomInset\(true\) \}\}>\n\s*<SteadyFloat [^\n]*\/>\{bar\}/);
   // The rendered check (scripts/shots/prs-steady.mjs, --only prs-steady) measures both against every row's content and the
   // title, tabs and heads: at 1440 at the top, at the end of the full list and on a short one, and at 390.
   const shots = await readFile(join(import.meta.dirname, "..", "scripts", "shots", "prs-steady.mjs"), "utf8");
