@@ -42,6 +42,8 @@ const fieldSchema = lazySchema(() => z.strictObject({
   placeholder: z.string().trim().max(80).optional(),
   /** Masked as typed. Masked or not, the value is never kept, logged or echoed. */
   secret: z.boolean().optional(),
+  /** The button's words once the field has text ("Finish"); `action.label` stays the words while it is empty. */
+  submitLabel: words(40).optional(),
 }));
 export type AlertField = z.infer<typeof fieldSchema>;
 const isPlainObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -96,7 +98,7 @@ export const alertSchema = lazySchema(() => z.object({
   title: z.string().max(120), detail: z.string().max(240).nullable(),
   severity: z.enum(["warning", "critical"]),
   action: z.object({ label: z.string().max(40), plugin: pluginIdSchema, rpc: z.string().max(120), input: z.unknown().optional(),
-    opens: z.literal("link").optional(), field: z.object({ name: z.string().max(64), label: z.string().max(40), placeholder: z.string().max(80).optional(), secret: z.boolean().optional() }).optional(),
+    opens: z.literal("link").optional(), field: z.object({ name: z.string().max(64), label: z.string().max(40), placeholder: z.string().max(80).optional(), secret: z.boolean().optional(), submitLabel: z.string().max(40).optional() }).optional(),
     dismissRpc: z.string().max(120).optional() }).nullable(),
   since: z.string(), expiresAt: z.string(),
   failed: z.object({ at: z.string(), text: z.string().max(300) }).nullable().default(null),
@@ -197,4 +199,14 @@ export function linkReply(reply: unknown, plugin: string, value: string | undefi
   if (!url) return { url: null, failed: `${plugin} sent a link that isn't https, so it wasn't opened.` };
   if (value && (url.includes(value) || url.includes(encodeURIComponent(value)))) return { url: null, failed: `${plugin} sent back what you typed in its link, so it wasn't opened.` };
   return { url };
+}
+
+/**
+ * What the button is while the field holds `value`: empty, it is the action (`action.label`, and a link button opens
+ * its link); with text, it submits the field (`field.submitLabel`, else `fallback`, the app's "Submit") and opens
+ * nothing. Enter in the field presses the same button.
+ */
+export function pressShape(action: { label: string; opens?: "link"; field?: { submitLabel?: string } }, value: string, fallback: string): { label: string; link: boolean; submits: boolean } {
+  const submits = !!action.field && !!value.trim();
+  return { label: submits ? action.field!.submitLabel ?? fallback : action.label, link: action.opens === "link" && !submits, submits };
 }

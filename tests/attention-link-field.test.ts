@@ -20,7 +20,7 @@ import { clock, workspace } from "./fixtures";
 const SOURCE = "acme-sync";
 const SENTINEL = "sentinel-Zq7xK2vP9wLm";
 const link = { label: "Connect", plugin: SOURCE, rpc: "link.open", input: { target: "acme-drive" }, opens: "link" as const };
-const linkWithField = { ...link, rpc: "link.finish", field: { name: "code", label: "Code", placeholder: "Paste the code", secret: true }, dismissRpc: "link.cancel" };
+const linkWithField = { ...link, rpc: "link.finish", field: { name: "code", label: "Code", placeholder: "Paste the code", secret: true, submitLabel: "Finish" }, dismissRpc: "link.cancel" };
 const set = (patch: Partial<AttentionSetInput> = {}): AttentionSetInput => attentionSetInput.parse({
   source: SOURCE,
   items: [

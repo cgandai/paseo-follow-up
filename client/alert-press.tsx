@@ -3,7 +3,7 @@ import { View } from "react-native";
 import { useRpc } from "@getpaseo/plugin/client";
 import { useToast } from "@getpaseo/plugin/client/ui";
 import { alertActRpc } from "../shared/contracts";
-import type { AlertField } from "../shared/alerts";
+import { pressShape, type AlertField } from "../shared/alerts";
 import { Field } from "./field";
 import { openLinkSoon } from "./open-link";
 import { resyncLists } from "./live-copies";
@@ -26,7 +26,8 @@ export function AlertAction({ theme, compact, id, action, workspaceId, button, a
   action: { label: string; opens?: "link"; field?: AlertField };
   /** The workspace a loopback link belongs to (Paseo's own browser), if any. */
   workspaceId?: string | null;
-  button: (press: () => void, busy: boolean) => ReactNode;
+  /** The row's own button shape: `label` and `link` (draw the link icon) follow the field (shared/alerts.ts pressShape). */
+  button: (press: () => void, busy: boolean, shape: { label: string; link: boolean; submits: boolean }) => ReactNode;
   /** After the press answered: `gone` when the row had already left Needs you. */
   after: (reply: { ok: boolean; gone?: boolean }) => void;
 }) {
@@ -36,13 +37,15 @@ export function AlertAction({ theme, compact, id, action, workspaceId, button, a
   const toast = useToast();
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
+  // Empty, the button is the action (and opens its link); with text, it submits the field.
+  const shape = pressShape(action, value, tr("app.alertRows.submit"));
   const press = () => {
     if (busy) return;
-    const typed = action.field && value.trim() ? value : undefined;
+    const typed = shape.submits ? value : undefined;
     // In the click itself: a tab opened later is a popup the browser blocks.
-    const link = action.opens === "link" && !typed ? openLinkSoon({ workspaceId }) : null;
+    const link = shape.link ? openLinkSoon({ workspaceId }) : null;
     setBusy(true);
-    void runAction({ label: action.label, toast, run: () => act({ id, ...(typed !== undefined ? { value: typed } : {}) }),
+    void runAction({ label: shape.label, toast, run: () => act({ id, ...(typed !== undefined ? { value: typed } : {}) }),
       // A link that opened needs no toast: the browser is the answer.
       success: r => r.ok ? (r.url ? null : r.text) : null,
       onSuccess: r => {
@@ -53,15 +56,15 @@ export function AlertAction({ theme, compact, id, action, workspaceId, button, a
         after(r);
       },
       onError: () => link?.cancel(),
-      failure: tr("app.alertRows.couldnTRun", { actionLabel: action.label }) }, `alert:${id}`).finally(() => setBusy(false));
+      failure: tr("app.alertRows.couldnTRun", { actionLabel: shape.label }) }, `alert:${id}`).finally(() => setBusy(false));
   };
-  if (!action.field) return <>{button(press, busy)}</>;
+  if (!action.field) return <>{button(press, busy, shape)}</>;
   const f = action.field;
   return <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1, minWidth: 0 }}>
     <Field accessibilityLabel={f.label} value={value} onChangeText={setValue} placeholder={f.placeholder || f.label} placeholderTextColor={c.foregroundMuted}
       secureTextEntry={!!f.secret} autoCapitalize="none" autoCorrect={false} autoComplete="off" spellCheck={false} editable={!busy} maxLength={4000}
       onSubmitEditing={press} returnKeyType="go"
-      style={{ flexShrink: 1, minWidth: 0, width: compact ? undefined : 200, flexGrow: compact ? 1 : 0, minHeight: compact ? 40 : 28, paddingHorizontal: 10, borderRadius: 6, borderWidth: 1, borderColor: c.border, color: c.foreground, backgroundColor: c.surface1, fontSize: 13 }} />
-    {button(press, busy)}
+      style={{ flexShrink: 1, minWidth: 0, width: compact ? undefined : 260, flexGrow: compact ? 1 : 0, minHeight: compact ? 40 : 28, paddingHorizontal: 10, borderRadius: 6, borderWidth: 1, borderColor: c.border, color: c.foreground, backgroundColor: c.surface1, fontSize: 13 }} />
+    {button(press, busy, shape)}
   </View>;
 }

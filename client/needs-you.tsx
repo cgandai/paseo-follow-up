@@ -149,7 +149,7 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
       case "alert": return item.label
         ? <AlertAction theme={theme} compact={compact} id={item.key.slice("alert:".length)} action={{ label: item.label!, opens: item.opens, field: item.field }} workspaceId={w.id}
             after={reply => { if (reply.gone) resyncLists(); refresh(); actions.after?.(); }}
-            button={(press, pressing) => <Button theme={theme} compact={compact} kind={item.severity === "critical" ? "primary" : "secondary"} icon={item.opens === "link" ? "ExternalLink" : undefined} title={item.label!} accessibilityLabel={`${item.label}: ${item.title}`} loading={pressing} disabled={busy || pressing} onPress={press} />} />
+            button={(press, pressing, shape) => <Button theme={theme} compact={compact} kind={item.severity === "critical" ? "primary" : "secondary"} icon={shape.link ? "ExternalLink" : undefined} title={shape.label} accessibilityLabel={`${shape.label}: ${item.title}`} loading={pressing} disabled={busy || pressing} onPress={press} />} />
         : item.agentId && actions.openAgent ? <Button theme={theme} compact={compact} icon="MessageSquare" title={tr("needsYou.needsYou.openChat")} onPress={() => actions.openAgent!(item.agentId!)} /> : null;
       case "question": return actions.openQuestion && <Button theme={theme} compact={compact} icon="MessageCircleReply" title={tr("needsYou.needsYou.answer")} accessibilityLabel={tr("needsYou.needsYou.answer2", { detail: questionSpoken({ id: item.questionId, title: item.title }) })} onPress={() => actions.openQuestion!(item.questionId)} />;
       case "answer": return <>

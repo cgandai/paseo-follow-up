@@ -332,6 +332,8 @@ export default texts(() => ({
         "Button on an alert with an agent; opens that agent’s chat."],
       items: ["items",
         "Row noun spoken by the pager under the Needs-you alerts list."],
+      submit: ["Submit",
+        "Button on another plugin's Needs-you row once its one field has text, when the plugin gave no words of its own; sends what was typed to that plugin."],
     },
     moments: {
       opensTheCardInFollowUp: ["Opens the card in Follow-up",

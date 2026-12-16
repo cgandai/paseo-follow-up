@@ -76,7 +76,7 @@ export function AlertRows({ theme, compact, stacked = compact, alerts, titleOf, 
       : a.action
       ? <AlertAction theme={theme} compact={compact} id={id} action={a.action} workspaceId={a.workspaceId}
           after={r => onDismissed(!!r.gone)}
-          button={(press, busy) => <BarBtn c={c} compact={compact} small primary={critical} disabled={busy} b={{ name: a.action!.label, icon: a.action!.opens === "link" ? "ExternalLink" : critical ? "Zap" : "Wrench", key: null }} onPress={press} />} />
+          button={(press, busy, shape) => <BarBtn c={c} compact={compact} small primary={critical} disabled={busy} b={{ name: shape.label, icon: shape.link ? "ExternalLink" : shape.submits ? "Check" : critical ? "Zap" : "Wrench", key: null }} onPress={press} />} />
       : a.agentId && openAgent ? <BarBtn c={c} compact={compact} small primary={false} disabled={false} b={{ name: tr("app.alertRows.openChat"), icon: "MessageSquare", key: null }} onPress={() => openAgent(a.agentId!)} /> : null;
     const x = approval ? null : <DismissX theme={theme} compact={compact} label={tr("app.alertRows.remove", { alert: a.title })} onArmed={invite ? setInviteArmed : undefined} onPress={() => dismiss({ alert: id }, { restore: { need: a as unknown as { key: string }, index: items.indexOf(a) } })} />;
     const glyph = <View style={{ width: compact ? 18 : 16, alignItems: "center", paddingTop: compact ? 2 : 0 }}><Icon name={approval ? "ShieldQuestion" : invite ? "Plug" : critical ? "OctagonAlert" : "TriangleAlert"} size={compact ? 17 : 15} color={tone} /></View>;

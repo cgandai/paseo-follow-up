@@ -18,9 +18,9 @@ const SOURCE = "acme-sync";
 const items = (withFields) => [
   { key: "drive", title: "Connect acme-drive", detail: "Agents can use its tools once you connect", severity: "warning",
     action: { label: "Connect", plugin: SOURCE, rpc: "link.open", input: { target: "acme-drive" }, ...(withFields ? { opens: "link" } : {}) } },
-  { key: "mail", title: "Connect acme-mail", detail: "Paste the code the page shows after you connect", severity: "warning",
+  { key: "mail", title: "Connect acme-mail", detail: "Then paste the code", severity: "warning",
     action: { label: "Connect", plugin: SOURCE, rpc: "link.finish", input: { target: "acme-mail" },
-      ...(withFields ? { opens: "link", field: { name: "code", label: "Code", placeholder: "Paste the code", secret: true }, dismissRpc: "link.cancel" } : {}) } },
+      ...(withFields ? { opens: "link", field: { name: "code", label: "Code", placeholder: "Paste the code from the sign-in page", secret: true, submitLabel: "Finish" }, dismissRpc: "link.cancel" } : {}) } },
 ];
 
 async function shots({ shoot: shootAny, call }) {

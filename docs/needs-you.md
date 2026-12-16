@@ -906,10 +906,13 @@ row is the plugin's.
   browser tab, the row opens an empty tab in the click itself and points it at the link when the reply comes
   (`openLinkSoon`, `client/open-link.ts`), so popup blockers let it through; the desktop app and phones open it then
   through Paseo's own path (`openLink`). `alert_action` answers the url as text, for the agent to hand the developer.
-- **One input** (`field: { name, label, placeholder?, secret? }`): the row draws one field before the button
-  (`AlertAction`, `client/alert-press.tsx`, on Home's rows and a workspace's). Its value goes with that one press,
-  merged into the action's input under `name` (`pressInput`); an empty field sends the input as it is, and a link
-  button pressed with a value needs no url back (the plugin took the input instead). **Every value is a secret,
+- **One input** (`field: { name, label, placeholder?, secret?, submitLabel? }`): the row draws one field before the
+  button (`AlertAction`, `client/alert-press.tsx`, on Home's rows and a workspace's). The button says what it does
+  (`pressShape`): with the field empty it is the action (`action.label`; a link button keeps its link icon and opens
+  the link); once the field has text it reads `field.submitLabel` ("Finish"; "Submit" when the plugin gave none),
+  loses the link icon, opens nothing and submits the field, and Enter in the field presses it. The value goes with
+  that one press, merged into the action's input under `name` (`pressInput`); a link button pressed with a value
+  needs no url back (the plugin took the input instead). **Every value is a secret,
   masked (`secret`) or not**: it reaches the plugin and nothing else. It is never kept on the item or in
   `attention.json`, the inbox, history, the timeline, a push or Catch up; never logged; and never in a result, an
   error or a failure text: a plugin error that echoes it reads `[hidden]` (`withoutValue`), a link that carries it
