@@ -73,11 +73,12 @@ export const MERGED_POLL_MS = 30 * 60_000;
  */
 export const SAFETY_READ_MS = 30 * 60_000;
 /**
- * A full read never bursts (invariant 961, `a-full-read-never-bursts`): full PR reads on one account spend at most FULL_READ_SHARE of
- * its limit in any FULL_READ_WINDOW_MS, whatever asked for them (the timer, the safety read, a Refresh, opening a
- * workspace, Done). Within the room, hot and never-read PRs go first, then open ones, merged and closed last; the rest
- * keep their last answer and are read on the next ticks (`Github.owed`). 2026-12-16 live: opening one workspace with
- * hundreds of PRs read all of them at once, close to half a counter in two minutes, several times a day.
+ * A full read never bursts (invariant 961, `a-full-read-never-bursts`): a merged PR is never read in full again, not on
+ * a Refresh either, and a closed one only when the probe sees it reopened. Hot, watched and open PRs are read at once;
+ * every other full read (never-read PRs above all) spends at most FULL_READ_SHARE of the account's limit, less what the
+ * open ones spent, in any FULL_READ_WINDOW_MS; the rest keep their last answer and are read on the next ticks
+ * (`Github.owed`). 2026-12-16 live: opening one workspace with hundreds of merged PRs read all of them at once, close
+ * to half a counter in two minutes, several times a day.
  */
 export const FULL_READ_WINDOW_MS = 5 * 60_000;
 export const FULL_READ_SHARE = 0.05;

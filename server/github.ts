@@ -214,11 +214,14 @@ export function keptFiles(stored: Pr["snapshot"], data: Node): string[] | undefi
 }
 
 /**
- * Merged or closed with a complete snapshot: final. Never read again except on its workspace's Refresh, and never in
- * error. Closed joined merged on 2026-11-19: closed PRs were re-read every minute forever. A reopened PR shows on
- * the workspace's Refresh, or when its agent registers it again.
+ * Merged or closed with a complete snapshot: final. Never read in full again, and never in error. Closed joined merged
+ * on 2026-11-19: closed PRs were re-read every minute forever. A merged PR can't change, not even on a Refresh (its
+ * deploy status comes from `deployments`, not from this read); a closed one can be reopened, so its workspace's
+ * Refresh checks its state in the probe (`closedCheck`) and reads it in full only when it's open again
+ * (`a-full-read-never-bursts`, 2026-12-16: a Refresh read every merged PR of a 1000-PR workspace in full).
  */
 const finalMerged = (p: Pr): boolean => (p.snapshot?.state === "MERGED" || p.snapshot?.state === "CLOSED") && !!p.snapshot.complete;
+const finalClosed = (p: Pr): boolean => finalMerged(p) && p.snapshot!.state === "CLOSED";
 
 /** `limited`: the forge refused it for its rate limit (certain); retrying soon only meets the same pause. */
 export class GithubWriteError extends Error { constructor(message: string, readonly uncertain: boolean, readonly limited = false) { super(message); } }
@@ -578,10 +581,10 @@ export class Github {
       // observation.
       const asked = (p: Pr) => !!o.fresh?.has(p.key) || this.owed.has(p.key);
       const due = targets.filter(p => {
-        // Merged or closed is final: one whose status is known isn't read again, not even on a cold start. Only the
-        // developer's Refresh of its workspace (fresh) reads it.
+        // Merged or closed is final: one whose status is known isn't read again, not even on a cold start or a Refresh.
+        // Only a closed one asked for fresh is checked (cheaply, in the probe) for a reopen.
         // A stored error doesn't undo that (2.0.1-beta.0 left some behind): the skip below reports no error, clearing it.
-        if (finalMerged(p) && !asked(p)) return false;
+        if (finalMerged(p) && !(finalClosed(p) && o.fresh?.has(p.key))) return false;
         if (tier === "critical") return false;
         // Under the reserve, background reads stop; the developer's Refresh and foreground reads (agent tools) still go.
         if (tier === "reserve" && o.background && !asked(p)) return false;
@@ -591,7 +594,7 @@ export class Github {
       });
       const dueKeys = new Set(due.map(p => p.key));
       for (const p of targets) if (!dueKeys.has(p.key)) { this.stats.skipped++; result.set(p.key, finalMerged(p) ? { snapshot: { ...p.snapshot! }, error: null } : this.standIn(p, owner)); }
-      for (const p of due) { const into = this.probeable(p, o) ? probes : full; into.set(into === probes ? owner : repo, [...(into.get(into === probes ? owner : repo) ?? []), p]); }
+      for (const p of due) { const into = finalClosed(p) || this.probeable(p, o) ? probes : full; into.set(into === probes ? owner : repo, [...(into.get(into === probes ? owner : repo) ?? []), p]); }
     }
     // Probes: one query per account (owner) for up to PROBE_CHUNK PRs across its repositories.
     for (const [owner, group] of probes) {
@@ -613,6 +616,8 @@ export class Github {
           this.noteBudget(owner, payload.data?.rateLimit);
           for (const p of chunk) {
             const data = payload.data?.[`r${byRepo.indexOf(p.repo)}`]?.[`p${p.number}`];
+            // A closed PR on its workspace's Refresh: still closed (or not found) keeps its final status; reopened reads.
+            if (finalClosed(p)) { if (data?.state && data.state !== "CLOSED") reread(p, data.headRefOid); else result.set(p.key, { snapshot: { ...p.snapshot! }, error: null }); continue; }
             const seen = data ? fingerprint(data) : null;
             const before = this.fingerprints.get(p.key)!;
             if (!seen || probeVerdict(before, seen, this.now() - (this.fullAt.get(p.key) ?? 0)) === "read") { reread(p, data?.headRefOid); continue; }
@@ -622,20 +627,23 @@ export class Github {
           }
         } catch (error) {
           if (rateLimited(error)) { if (!heldBack(error)) this.outOfBudget(owner, error); for (const p of chunk) result.set(p.key, this.standIn(p, owner)); continue; }
-          // Any other probe failure: the full read decides (and reports) for these PRs.
-          for (const p of chunk) reread(p);
+          // Any other probe failure: the full read decides (and reports) for these PRs; a closed one stays final.
+          for (const p of chunk) if (finalClosed(p)) result.set(p.key, { snapshot: { ...p.snapshot! }, error: null }); else reread(p);
         }
       }
     }
-    // A full read never bursts (`a-full-read-never-bursts`): each owner's full reads fit its room, most needed first.
+    // A full read never bursts (`a-full-read-never-bursts`): hot, watched and open PRs are read at once (what the
+    // developer sees); every other full read fits its owner's room, never-read first.
     for (const [key, at] of this.owed) if (this.now() - at > OWED_MAX_MS) this.owed.delete(key);
-    const rank = (p: Pr) => o.hot?.has(p.key) || o.watched?.has(p.key) || !this.last.has(p.key) && !p.snapshot ? 0 : (this.last.get(p.key)?.snapshot ?? p.snapshot)?.state === "OPEN" ? 1 : 2;
+    const urgent = (p: Pr) => !!(o.hot?.has(p.key) || o.watched?.has(p.key) || (this.last.get(p.key)?.snapshot ?? p.snapshot)?.state === "OPEN");
+    const rank = (p: Pr) => urgent(p) ? 0 : !this.last.has(p.key) && !p.snapshot ? 1 : 2;
     const ordered = [...full].map(([repo, due]) => [repo, [...due].sort((a, b) => rank(a) - rank(b))] as const).sort(([, a], [, b]) => rank(a[0]!) - rank(b[0]!));
     for (const [repo, due] of ordered) {
       const owner = repo.split("/")[0];
       for (let offset = 0; offset < due.length; offset += CHUNK) {
         let group = due.slice(offset, offset + CHUNK);
-        const fit = this.fullRoom(owner, group.length);
+        const now = group.filter(urgent).length; // sorted first: they never wait, but they count against the room
+        const fit = now + this.fullRoom(owner, group.length - now);
         if (fit < group.length) {
           for (const p of [...group.slice(fit), ...due.slice(offset + CHUNK)]) this.defer(p, o, result);
           group = group.slice(0, fit);
