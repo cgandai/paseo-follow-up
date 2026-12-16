@@ -4,7 +4,7 @@ import { useRoutedRpc as useRpc } from "./fleet";
 import { Icon, SettingsSection, copyText, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { installRecommendedRpc, worksWellRpc } from "../shared/contracts";
-import { recommendedById, worksWellCards, worksWellLine, type WorksWellPlugin, type WorksWellView } from "../shared/works-well";
+import { recommendedById, worksWellCards, worksWellLine, worksWellPolls, type WorksWellPlugin, type WorksWellView } from "../shared/works-well";
 import { Button, IconButton, errorText, text, type Theme } from "./kit";
 import { useText } from "./i18n";
 import { openLink } from "./open-link";
@@ -18,18 +18,23 @@ import { raised } from "./theme";
  * Follow-up, its state, and Install (Paseo's own plugin install) or the command. A plugin already installed when the
  * list opened never shows; one installed from here reads Installed until the page closes.
  *
- * Read when it mounts, never on a timer, except every 2 s while an install it started runs.
+ * Read when it mounts, never on a timer, except every 2 s while an install it started runs, and a few times while
+ * Paseo's plugin list reads unknown (a slow first read fills in on the next).
  */
 
 export const worksWellKey = ["follow-up", "works-well"];
 const POLL_MS = 2_000;
 const mono = Platform.OS === "ios" ? "Menlo" : "ui-monospace, SFMono-Regular, Menlo, monospace";
 
+/** Reads in a row that came back `unknown` (worksWellPolls bounds the re-reads). */
+let unknownReads = 0;
+
 export function useWorksWell() {
   const read = useRpc(worksWellRpc);
   return useQuery({
-    queryKey: worksWellKey, queryFn: () => read({}), staleTime: 0, refetchOnWindowFocus: true, retry: false,
-    refetchInterval: q => (q.state.data as WorksWellView | undefined)?.plugins?.some(p => p.state === "installing") ? POLL_MS : false,
+    queryKey: worksWellKey, staleTime: 0, refetchOnWindowFocus: true, retry: false,
+    queryFn: async () => { const v = await read({}); unknownReads = v.plugins.some(p => p.state === "unknown") ? unknownReads + 1 : 0; return v; },
+    refetchInterval: q => worksWellPolls(q.state.data as WorksWellView | undefined, unknownReads) ? POLL_MS : false,
   });
 }
 

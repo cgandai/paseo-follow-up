@@ -37,7 +37,7 @@ async function worksWellShots({ shoot, call, home, cli }) {
   const inSettings = async (page, vp) => {
     await openSettingsAt(page, "general", DESKTOP);
     if (vp.width < 768) await page.setViewportSize(vp);
-    await page.getByText("Language", { exact: false }).filter({ visible: true }).first().waitFor({ timeout: 30000 }).catch(() => {});
+    await page.getByText("What Follow-up changes", { exact: true }).filter({ visible: true }).first().waitFor({ timeout: 30000 }).catch(() => {});
     await page.waitForTimeout(800);
   };
   const stage = async (state, { setup = true, settings = true, only = sizes, themeList = themes } = {}) => {

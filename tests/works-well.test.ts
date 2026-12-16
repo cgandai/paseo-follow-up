@@ -4,7 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { WORKS_WELL, setupSteps, stepOn, worksWellCards, worksWellLine, worksWellState, worksWellStepShown, type WorksWellView } from "../shared/works-well";
+import { UNKNOWN_RETRIES, WORKS_WELL, setupSteps, stepOn, worksWellCards, worksWellLine, worksWellPolls, worksWellState, worksWellStepShown, type WorksWellView } from "../shared/works-well";
 import { ONBOARDING_STEPS } from "../shared/onboarding";
 import { WorksWell } from "../server/works-well";
 import { AgentActions } from "../server/agent-actions";
@@ -64,12 +64,27 @@ test("works-well: setup's last step shows until both are installed; a saved step
   assert.equal(stepOn(setupSteps(undefined), "works"), "works");
 });
 
+test("works-well: installing the last missing plugin on the step keeps the step (its Installed result stays)", () => {
+  const both = worksWellState({ ...base, rows: [{ id: "paseo-switcher" }, { id: "smart-session" }] });
+  assert.equal(stepOn(setupSteps(both, true), "works"), "works", "the page that installed it stays until the developer leaves");
+  assert.equal(stepOn(setupSteps(both), "works"), "send", "both installed before setup opened: no step");
+});
+
+test("works-well: the list polls while an install runs, and briefly while the plugin list is unknown", () => {
+  const unknown = worksWellState({ ...base, rows: null });
+  assert.equal(worksWellPolls(unknown, 1), true, "a slow first read: the next read fills it in");
+  assert.equal(worksWellPolls(unknown, UNKNOWN_RETRIES), false, "bounded: never an idle poll");
+  assert.equal(worksWellPolls(worksWellState({ ...base, rows: [], installing: new Set(["smart-session"]) }), 99), true);
+  assert.equal(worksWellPolls(worksWellState({ ...base, rows: [] }), 0), false, "the idle view never polls");
+  assert.equal(worksWellPolls(undefined, 0), false);
+});
+
 function service(rows: { id: string }[] | null = [{ id: "follow-up" }]) {
   const calls: string[] = [];
   let list = rows;
   const ww = new WorksWell({
     listPlugins: async fresh => { calls.push(fresh ? "list:fresh" : "list"); if (!list) throw new Error("daemon away"); return list; },
-    install: async source => { calls.push(`install:${source}`); list = [...(list ?? []), { id: WORKS_WELL.find(p => p.source === source)!.id }]; },
+    install: async source => { calls.push(`install:${source}`); await new Promise(r => setTimeout(r, 20)); list = [...(list ?? []), { id: WORKS_WELL.find(p => p.source === source)!.id }]; },
   });
   return { ww, calls, setRows: (r: { id: string }[] | null) => { list = r; } };
 }
@@ -91,7 +106,7 @@ test("works-well service: installs only an absent, recommended plugin", async ()
   await assert.rejects(() => ww.install("acme-unknown"), /isn't one Follow-up recommends/);
   assert.deepEqual(calls.filter(c => c.startsWith("install")), []);
   const away = service(null);
-  assert.equal(stateOf(await away.ww.install("smart-session"), "smart-session"), "unknown", "an unreadable list installs nothing");
+  await assert.rejects(() => away.ww.install("smart-session"), /couldn't read Paseo's plugin list/, "an unreadable list installs nothing and fails, so an Approve stays retryable");
   assert.deepEqual(away.calls.filter(c => c.startsWith("install")), []);
 });
 
@@ -149,4 +164,52 @@ test("works-well: the command shows only where one-click install is unavailable;
   const setup = read("client/onboarding.tsx");
   assert.doesNotMatch(setup, /worksWell\.skipLine/, "the footer doesn't repeat the intro");
   assert.match(read("shared/text/onboarding.ts"), /lead: \["Optional: [^"]*Follow-up works the same without them\./);
+});
+
+type Rows = { id: string }[] | null;
+function deferred<T>() { let resolve!: (v: T) => void; const p = new Promise<T>(r => { resolve = r; }); return { p, resolve }; }
+
+test("works-well service: a read that started before an install finished never hides the install", async () => {
+  const pending: { fresh: boolean; d: ReturnType<typeof deferred<Rows>> }[] = [];
+  const done = deferred<void>();
+  const ww = new WorksWell({ listPlugins: fresh => { const d = deferred<Rows>(); pending.push({ fresh: !!fresh, d }); return d.p; }, install: () => done.p });
+  const start = ww.install("smart-session");
+  await until(() => pending.length === 1);
+  pending[0].d.resolve([]);
+  await start;
+  const poll = ww.view(true);
+  await until(() => pending.length === 2);
+  done.resolve();
+  await ww.settled();
+  pending[1].d.resolve([]);
+  await until(() => pending.length === 3);
+  assert.equal(pending[2].fresh, true, "the old read's rows don't count: a new read goes to Paseo");
+  pending[2].d.resolve([{ id: "smart-session" }]);
+  assert.equal(stateOf(await poll, "smart-session"), "installed");
+});
+
+test("works-well service: Install checks a fresh, completed list, never the cache a slow read falls back to", async () => {
+  let list: Rows = [];
+  const installs: string[] = [];
+  let slow: ReturnType<typeof deferred<Rows>> | null = null;
+  const ww = new WorksWell({ listPlugins: () => slow ? slow.p : Promise.resolve(list), install: async s => { installs.push(s); } });
+  await ww.view();
+  list = [{ id: "smart-session" }];
+  slow = deferred<Rows>();
+  const view = await ww.install("smart-session");
+  assert.equal(stateOf(view, "smart-session"), "installing", "answers at once while the check runs");
+  slow.resolve(list);
+  await ww.settled();
+  assert.deepEqual(installs, [], "installed elsewhere meanwhile: no second install");
+});
+
+test("works-well service: two Installs at once start one install", async () => {
+  const gate = deferred<Rows>();
+  let installs = 0;
+  const ww = new WorksWell({ listPlugins: () => gate.p, install: async () => { installs += 1; } });
+  const a = ww.install("smart-session"); const b = ww.install("smart-session");
+  gate.resolve([]);
+  await Promise.all([a, b]);
+  await ww.settled();
+  assert.equal(installs, 1);
 });

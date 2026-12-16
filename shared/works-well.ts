@@ -110,10 +110,23 @@ export function worksWellLine(p: Pick<WorksWellPlugin, "state" | "detail">, t: T
 
 /**
  * Setup's steps for this host: the last one, Works well with, only while a recommended plugin isn't installed
- * (`worksWellStepShown`; every-setup-step-has-something-to-do). A saved `works` step whose page is gone resumes on the
- * page before it.
+ * (`worksWellStepShown`; every-setup-step-has-something-to-do), or `keepWorks` once the developer was on it with one
+ * missing, so installing the last one keeps its Installed result on screen. A saved `works` step whose page is gone
+ * resumes on the page before it.
  */
-export function setupSteps(view: WorksWellView | null | undefined): readonly OnboardingStep[] {
-  return worksWellStepShown(view) ? ONBOARDING_STEPS : ONBOARDING_STEPS.filter(s => s !== "works");
+export function setupSteps(view: WorksWellView | null | undefined, keepWorks = false): readonly OnboardingStep[] {
+  return keepWorks || worksWellStepShown(view) ? ONBOARDING_STEPS : ONBOARDING_STEPS.filter(s => s !== "works");
+}
+
+/** Reads in a row that may come back `unknown` before the list stops asking (a slow first read fills in on the next). */
+export const UNKNOWN_RETRIES = 5;
+
+/**
+ * Whether the open list reads again soon: while an install it started runs, and a few times while Paseo's plugin list
+ * reads `unknown` (`unknownReads` in a row so far). Never for the idle view (invariant 18).
+ */
+export function worksWellPolls(view: WorksWellView | null | undefined, unknownReads: number): boolean {
+  const plugins = view?.plugins ?? [];
+  return plugins.some(p => p.state === "installing") || (plugins.some(p => p.state === "unknown") && unknownReads < UNKNOWN_RETRIES);
 }
 export const stepOn = (steps: readonly OnboardingStep[], saved: OnboardingStep): OnboardingStep => steps.includes(saved) ? saved : steps[steps.length - 1];

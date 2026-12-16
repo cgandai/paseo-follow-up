@@ -24,7 +24,7 @@ import { closeSetup, setupSession, useSetupSession } from "./setup-ui";
 import { SendToPaseoCard, useSendToPaseo } from "./send-to-paseo";
 import { SidebarSetup } from "./sidebar-rows";
 import { WorksWellList, useWorksWell } from "./works-well";
-import { setupSteps, stepOn } from "../shared/works-well";
+import { setupSteps, stepOn, worksWellStepShown } from "../shared/works-well";
 import { textNow, useText } from "./i18n";
 
 /**
@@ -87,7 +87,10 @@ export function Setup({ theme, compact, view, deps, open = true }: { theme: Them
   // Works well with, the last step, only while a recommended plugin isn't installed (shared/works-well.ts).
   const works = useWorksWell();
   const tr = useText();
-  const steps = setupSteps(works.data);
+  // On the step with a plugin missing: it stays after the last install, so the Installed result stays in view.
+  const keepWorks = useRef(false);
+  if (saved === "works" && works.data && worksWellStepShown(works.data)) keepWorks.current = true;
+  const steps = setupSteps(works.data, keepWorks.current);
   const step = stepOn(steps, saved);
   const index = steps.indexOf(step);
   const move = useMutation({
