@@ -89,7 +89,7 @@ export function useSidebarViewMounted() {
   }, []);
 }
 /** Paseo 0.21's `client.sidebarView`, limited to what Follow-up uses. */
-export type SidebarViewController = { isActive(viewId: string): boolean; select(viewId: string): Promise<void>; subscribe(listener: () => void): () => void };
+export type SidebarViewController = { isActive(viewId: string): boolean; select(viewId: string): Promise<void>; subscribe(listener: () => void): () => void; selectDefault?(): Promise<void> };
 /** The host's controller, or null on Paseo < 0.21 (no `client.sidebarView`, or a shape this copy doesn't know). */
 export function sidebarViewController(client: PluginClientContext): SidebarViewController | null {
   const c = (client as { sidebarView?: Partial<SidebarViewController> }).sidebarView;
@@ -112,6 +112,13 @@ export function useSidebarViewSelectable(): boolean {
 export async function selectSidebarView(): Promise<boolean> {
   if (!controller) return false;
   try { await controller.select(SIDEBAR_VIEW_ID); return true; } catch { return false; }
+}
+
+/** Puts Paseo's own sidebar list back on this device (an agent's `use_sidebar_view` view=default): `selectDefault`,
+ * else `select("default")`, Paseo's id for its own list. False when this Paseo can't (or the switch failed). */
+export async function selectDefaultSidebarView(): Promise<boolean> {
+  if (!controller) return false;
+  try { if (typeof controller.selectDefault === "function") await controller.selectDefault(); else await controller.select("default"); return true; } catch { return false; }
 }
 
 /**
@@ -160,7 +167,7 @@ export function installSidebarViewChoice(client: PluginClientContext): () => voi
     const at = (request as { at?: unknown } | undefined)?.at;
     if (!sidebarRequestDue(request, typeof at === "string" ? appliedRequest(at) : null, now)) return;
     markApplied(request.at, now);
-    void selectSidebarView();
+    void (request.view === "default" ? selectDefaultSidebarView() : selectSidebarView());
   });
   return () => {
     offDoc(); try { offController(); } catch { /* already gone */ }

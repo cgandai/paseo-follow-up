@@ -127,6 +127,20 @@ test("use_sidebar_view: planned, audited, writes Display sidebar_view_request; s
   assert.deepEqual(f.notes, ["agent:orchestrator>orchestrator:use_sidebar_view"], "audited in the ledger as the agent");
 });
 
+test("use_sidebar_view view=default: the request names Paseo's default view; the plan says which (one-click-sidebar-where-paseo-allows-it)", async () => {
+  const f = rpcFixture();
+  const plan = await f.agent.run("orchestrator", "use_sidebar_view", { view: "default" }) as { planId: string; view: string; next: string };
+  assert.equal(plan.view, "Paseo's default sidebar");
+  assert.match(plan.next, /view=default/);
+  await f.agent.run("orchestrator", "use_sidebar_view", { confirm: true, planId: plan.planId });
+  const written = (f.writes as { values: { sidebar_view_request: { view?: string } } }[])[0].values;
+  assert.equal(written.sidebar_view_request.view, "default");
+  const fu = await f.agent.run("orchestrator", "use_sidebar_view", {}) as { planId: string };
+  await f.agent.run("orchestrator", "use_sidebar_view", { confirm: true, planId: fu.planId });
+  assert.equal((f.writes as { values: { sidebar_view_request: { view?: string } } }[])[1].values.sidebar_view_request.view, "follow-up", "no view: Follow-up's, as before");
+  await assert.rejects(f.agent.run("orchestrator", "use_sidebar_view", { view: "other" }));
+});
+
 test("question_settings and set_question_mode: the questions document Settings writes, planned and confirmed (invariant 437)", async () => {
   let doc = { revision: "q1", values: { mode: "work-around" } as Record<string, unknown> };
   const writes: unknown[] = [];

@@ -32,7 +32,7 @@ const useButton = (r: Awaited<ReturnType<typeof render>>) => r.root.findAll(n =>
 const hasPicture = (r: Awaited<ReturnType<typeof render>>) => r.root.findAll(n => typeof n.props.accessibilityLabel === "string" && /Settings, Sidebar page/.test(n.props.accessibilityLabel as string)).length > 0;
 
 /** A fake Paseo 0.21 controller: Follow-up's view is "needs-you"; select resolves or rejects. */
-function fakeController(o: { fail?: boolean } = {}) {
+function fakeController(o: { fail?: boolean; noSelectDefault?: boolean } = {}) {
   let selected = "default"; const listeners = new Set<() => void>(); const selects: string[] = [];
   return {
     selects, set(id: string) { selected = id; listeners.forEach(l => l()); },
@@ -40,6 +40,7 @@ function fakeController(o: { fail?: boolean } = {}) {
       isActive: (id: string) => selected === `p/${id}`,
       select: async (id: string) => { selects.push(id); if (o.fail) throw new Error("refused"); selected = `p/${id}`; listeners.forEach(l => l()); },
       subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; },
+      ...(o.noSelectDefault ? {} : { selectDefault: async () => { selects.push("<default>"); selected = "default"; listeners.forEach(l => l()); } }),
     },
   };
 }
@@ -131,4 +132,18 @@ test("Paseo 0.21 refusing the switch: the group says so and names the place", as
   assert.match(texts(r), /Paseo didn't switch/);
   assert.match(texts(r), /Settings → Sidebar → View → Follow-up: Needs you/);
   r.unmount(); off();
+});
+
+test("an agent's request for Paseo's default view switches back with selectDefault, else select(\"default\")", async () => {
+  try { (globalThis as { localStorage?: Storage }).localStorage?.clear(); } catch { /* none */ }
+  for (const noSelectDefault of [false, true]) {
+    const fake = fakeController({ noSelectDefault });
+    fake.set("p/needs-you");
+    const off = inbox.installSidebarViewChoice({ sidebarView: fake.api } as never);
+    const at = new Date(Date.now() - (noSelectDefault ? 2_000 : 1_000)).toISOString();
+    await act(async () => { publishDisplayDoc({ status: "ready", values: { sidebar_view_request: { at, by: "a", view: "default" } } }); await Promise.resolve(); });
+    assert.deepEqual(fake.selects, [noSelectDefault ? "default" : "<default>"], "back to Paseo's own list, never Follow-up's");
+    assert.equal(fake.api.isActive("needs-you"), false);
+    off(); forgetDisplayDoc();
+  }
 });

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Platform, View } from "react-native";
 import { Pressable, Text } from "./text";
 import { Icon } from "@getpaseo/plugin/client/ui";
@@ -19,10 +19,11 @@ import { disabledPrimary, withAlpha, type Colors } from "./theme";
 type Hover = { hovered?: boolean; pressed?: boolean };
 
 /** A tappable list of choices under a control (More's actions; New's pickers). */
-export function Choices<T extends string>({ items, onPick, c, compact }: { items: { id: T; label: string; hint?: string; on?: boolean }[]; onPick: (id: T) => void; c: Colors; compact: boolean }) {
+export function Choices<T extends string>({ items, onPick, c, compact }: { items: { id: T; label: string; hint?: string; on?: boolean; /** Drawn before the label (a project's icon). */ lead?: ReactNode }[]; onPick: (id: T) => void; c: Colors; compact: boolean }) {
   return <View style={{ borderWidth: 1, borderColor: c.border, borderRadius: 8, backgroundColor: c.surface0, overflow: "hidden", marginTop: 6 }}>
     {items.map((it, i) => <Pressable key={it.id} accessibilityRole="button" accessibilityState={{ selected: !!it.on }} onPress={() => onPick(it.id)}
       style={(s: Hover) => ({ flexDirection: "row", alignItems: "center", gap: 8, minHeight: compact ? 44 : 32, paddingHorizontal: 10, borderTopWidth: i ? 1 : 0, borderTopColor: c.border, backgroundColor: s.hovered || s.pressed ? c.surface2 : "transparent" })}>
+      {it.lead}
       <Text numberOfLines={1} style={{ color: c.foreground, fontSize: compact ? 14 : 13, flexShrink: 1 }}>{it.label}</Text>
       {it.hint && <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: 12, flexShrink: 1 }}>{it.hint}</Text>}
       <View style={{ flex: 1 }} />

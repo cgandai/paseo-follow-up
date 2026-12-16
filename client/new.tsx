@@ -39,6 +39,8 @@ import type { FleetCopy, FleetSources } from "./fleet";
 import { assistantRpc } from "./assistant-host";
 import { carryOverrides, defaultDispatchHost, dispatchHostOptions, hostReason, hostTag, hostWhyLine, lastDispatchHost, projectChoices, showHostRow, type DispatchHostOption, type HostWhy } from "../shared/dispatch-host";
 import { DictatedField } from "./dictation";
+import { ProjectMark, projectRef } from "./project-icon";
+import { notedHost } from "./last-known";
 
 /**
  * New (docs/dispatch.md): start work from a Linear issue, a GitHub issue or PR, a link or a sentence. One dialog over
@@ -99,21 +101,29 @@ function Kbd({ label, c }: { label: string; c: Colors }) {
  * A value chip: tapping opens its choices (a trailing ▾), or, with `choice`, commits at once (no ▾: it's a choice, not
  * a menu). A guess is dashed in the muted foreground, which keeps 3:1 against the surface in both themes.
  */
-function Chip({ label, icon, onPress, c, compact, dashed, mono, accessibilityLabel, open, choice, tag }: { label: string; icon?: string; onPress?: () => void; c: Colors; compact: boolean; dashed?: boolean; mono?: boolean; accessibilityLabel: string; open?: boolean; choice?: boolean; tag?: string }) {
+function Chip({ label, icon, lead, onPress, c, compact, dashed, mono, accessibilityLabel, open, choice, tag }: { label: string; icon?: string; /** Drawn in place of `icon` (a project's own icon). */ lead?: ReactNode; onPress?: () => void; c: Colors; compact: boolean; dashed?: boolean; mono?: boolean; accessibilityLabel: string; open?: boolean; choice?: boolean; tag?: string }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={choice ? {} : { expanded: !!open }} disabled={!onPress} onPress={onPress}
     style={(s: Hover & { focused?: boolean }) => ({ flexDirection: "row", alignItems: "center", gap: 6, minHeight: compact ? 44 : 30, paddingHorizontal: 10, borderRadius: 6, borderWidth: 1,
       borderStyle: dashed ? "dashed" : "solid", borderColor: open ? c.accent : dashed ? c.foregroundMuted : c.border, backgroundColor: s.pressed ? c.surface2 : s.hovered ? c.surface1 : c.surface0, alignSelf: "flex-start", maxWidth: "100%", ...focusRing(c, s.focused) })}>
-    {icon && <Icon name={icon} size={14} color={c.foregroundMuted} />}
+    {lead ?? (icon && <Icon name={icon} size={14} color={c.foregroundMuted} />)}
     <Text numberOfLines={1} style={{ color: c.foreground, fontSize: compact ? 14 : 13, flexShrink: 1, ...(mono ? { fontFamily: MONO, fontSize: 12 } : {}) }}>{label}</Text>
     {tag && <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: 11 }}>{tag}</Text>}
     {onPress && !choice && <Icon name="ChevronDown" size={13} color={c.foregroundMuted} />}
   </Pressable>;
 }
 
+/**
+ * A project's mark in New (project-rows-wear-paseo-s-icon, invariant 480): Paseo 0.21's icon for the project on
+ * `hostId` (the chosen host, else this client's own), else the folder New always drew.
+ */
+export function ProjectLead({ projectId, name, hostId, c, size = 14 }: { projectId: string | null | undefined; name: string; hostId: string | null; c: Colors; size?: number }) {
+  return <ProjectMark project={projectId && hostId ? projectRef(hostId, projectId) : null} name={name} size={size} fallback={<Icon name="Folder" size={size} color={c.foregroundMuted} />} />;
+}
+
 /** The ambiguous project's chips: the first CHOICES_SHOWN candidates, then "Other…" when there are more. */
-function ProjectChips({ plan, c, compact, onPick, other }: { plan: DispatchPlan; c: Colors; compact: boolean; onPick: (projectId: string) => void; other: { open: boolean; onPress: () => void } }) {
+function ProjectChips({ plan, c, compact, onPick, other, hostId }: { plan: DispatchPlan; c: Colors; compact: boolean; onPick: (projectId: string) => void; other: { open: boolean; onPress: () => void }; hostId: string | null }) {
   return <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-    {plan.where.candidates.slice(0, CHOICES_SHOWN).map(p => <Chip key={p.id} c={c} compact={compact} icon="Folder" choice label={p.name} tag={p.named ? "in your words" : p.lastUsed ? "last used" : undefined} accessibilityLabel={`Start in ${p.name}`} onPress={() => onPick(p.id)} />)}
+    {plan.where.candidates.slice(0, CHOICES_SHOWN).map(p => <Chip key={p.id} c={c} compact={compact} lead={<ProjectLead projectId={p.id} name={p.name} hostId={hostId} c={c} />} choice label={p.name} tag={p.named ? "in your words" : p.lastUsed ? "last used" : undefined} accessibilityLabel={`Start in ${p.name}`} onPress={() => onPick(p.id)} />)}
     {plan.where.candidates.length > CHOICES_SHOWN && <Chip c={c} compact={compact} label="Other…" open={other.open} accessibilityLabel="Another project" onPress={other.onPress} />}
   </View>;
 }
@@ -122,11 +132,11 @@ function ProjectChips({ plan, c, compact, onPick, other }: { plan: DispatchPlan;
  * The phone dock's ask while the project is unknown (D-P2-1): the preview card's question and chips, in thumb reach on
  * the list screen. "Other…" opens the preview, where the full list is.
  */
-function ProjectAsk({ plan, c, compact, onPick, onOther }: { plan: DispatchPlan; c: Colors; compact: boolean; onPick: (projectId: string) => void; onOther: () => void }) {
+function ProjectAsk({ plan, c, compact, onPick, onOther, hostId }: { plan: DispatchPlan; c: Colors; compact: boolean; onPick: (projectId: string) => void; onOther: () => void; hostId: string | null }) {
   const { ask } = ambiguousNote(plan.source.team, plan.where.reason);
   return <View style={{ gap: 8 }}>
     <Text accessibilityRole="header" style={{ color: c.foreground, fontSize: 14, lineHeight: 20, fontWeight: "600" }}>{ask}</Text>
-    <ProjectChips plan={plan} c={c} compact={compact} onPick={onPick} other={{ open: false, onPress: onOther }} />
+    <ProjectChips plan={plan} c={c} compact={compact} onPick={onPick} other={{ open: false, onPress: onOther }} hostId={hostId} />
   </View>;
 }
 
@@ -184,7 +194,9 @@ function agentText(plan: DispatchPlan): string {
   return p?.mode ? `${plan.agent} · ${p.mode}` : plan.agent || `${NEW_OF} default agent`;
 }
 
-function Preview({ plan, overrides, setOverrides, c, compact, busy, catalog, loadCatalog, projects, loadProjects, saveBase, instructions, setInstructions, reopen, img, hostRow, pickProject }: {
+function Preview({ plan, overrides, setOverrides, c, compact, busy, catalog, loadCatalog, projects, loadProjects, saveBase, instructions, setInstructions, reopen, img, hostRow, pickProject, projectHost }: {
+  /** The host whose projects these are (the chosen host, else this client's): their icons come from it. */
+  projectHost: string | null;
   /** Dispatch's Host row (two hosts or more, invariant 505), first above Project. */
   hostRow?: ReactNode;
   /** A project picked from the full list; with a Host row it may be another host's (that host comes with it). */
@@ -192,7 +204,7 @@ function Preview({ plan, overrides, setOverrides, c, compact, busy, catalog, loa
   /** The dialog's pasted images: a paste or drop on the note adds them too (shown here on a phone, under the task field on desktop). */
   img: ImageAttachments;
   plan: DispatchPlan; overrides: Overrides; setOverrides: (o: Overrides) => void; c: Colors; compact: boolean; busy: boolean;
-  catalog: Catalog | null; loadCatalog: () => void; projects: { id: string; name: string; hint?: string }[] | null; loadProjects: () => void; saveBase: (projectId: string, base: string) => void;
+  catalog: Catalog | null; loadCatalog: () => void; projects: { id: string; name: string; hint?: string; hostId?: string; projectId?: string }[] | null; loadProjects: () => void; saveBase: (projectId: string, base: string) => void;
   instructions: boolean; setInstructions: (v: boolean) => void; reopen?: "agent" | "base" | null;
 }) {
   const [open, setOpen] = useState<Open>(reopen ?? null);
@@ -202,7 +214,9 @@ function Preview({ plan, overrides, setOverrides, c, compact, busy, catalog, loa
   const pr = plan.source.kind === "pr";
   const ambiguous = plan.where.how === "ambiguous";
   const { ask: askLine, note: noteLine } = ambiguousNote(plan.source.team, plan.where.reason);
-  const candidates = (projects ?? plan.where.candidates.map(x => ({ id: x.id, name: x.name }))).map(p => ({ id: p.id, label: p.name, on: p.id === plan.where.projectId, hint: (p as { hint?: string }).hint ?? (plan.where.candidates.find(x => x.id === p.id)?.lastUsed ? "last used" : undefined) }));
+  const candidates = (projects ?? plan.where.candidates.map(x => ({ id: x.id, name: x.name }))).map(p => ({ id: p.id, label: p.name, on: p.id === plan.where.projectId, hint: (p as { hint?: string }).hint ?? (plan.where.candidates.find(x => x.id === p.id)?.lastUsed ? "last used" : undefined),
+    // Another host's project (a Host row's "other:N") wears that host's icon.
+    lead: <ProjectLead projectId={(p as { projectId?: string }).projectId ?? p.id} name={p.name} hostId={(p as { hostId?: string }).hostId ?? projectHost} c={c} /> }));
   const provider = catalog?.providers.find(p => p.id === (overrides.agent?.provider ?? plan.agentPick.picked?.provider));
   return <View style={{ gap: compact ? 16 : 14, opacity: busy ? 0.6 : 1 }} pointerEvents={busy ? "none" : "auto"}>
     <SourceCard plan={plan} c={c} compact={compact} images={img.images.length} />
@@ -217,10 +231,10 @@ function Preview({ plan, overrides, setOverrides, c, compact, busy, catalog, loa
     {ambiguous ? <View style={{ gap: 8, padding: 12, borderRadius: 8, borderWidth: 1, borderColor: withAlpha(c.statusWarning, 0.5), backgroundColor: tint(c.statusWarning, c) }}>
       <Text style={{ color: c.foreground, fontSize: 13, fontWeight: "600" }}>{askLine}</Text>
       {!!noteLine && <Text style={{ color: c.foreground, fontSize: 12 }}>{noteLine}</Text>}
-      <ProjectChips plan={plan} c={c} compact={compact} onPick={projectId => set({ projectId })} other={{ open: open === "project", onPress: () => { loadProjects(); toggle("project"); } }} />
+      <ProjectChips plan={plan} c={c} compact={compact} onPick={projectId => set({ projectId })} other={{ open: open === "project", onPress: () => { loadProjects(); toggle("project"); } }} hostId={projectHost} />
     </View>
       : <Field c={c} compact={compact} label="Project" reason={<Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{plan.where.how === "words" ? plan.where.reason : plan.where.guess ? "Guess: last used project" : plan.where.how === "picked" && plan.source.team ? `Saved for ${plan.source.team} · change it in Settings → ${NEW_WORK}` : plan.where.reason}</Text>}>
-        <Chip c={c} compact={compact} icon="Folder" label={plan.where.projectName ?? "Pick"} dashed={plan.where.guess} open={open === "project"} accessibilityLabel={`Project: ${plan.where.projectName}. Change`} onPress={() => { loadProjects(); toggle("project"); }} />
+        <Chip c={c} compact={compact} lead={<ProjectLead projectId={plan.where.projectId} name={plan.where.projectName ?? ""} hostId={projectHost} c={c} />} label={plan.where.projectName ?? "Pick"} dashed={plan.where.guess} open={open === "project"} accessibilityLabel={`Project: ${plan.where.projectName}. Change`} onPress={() => { loadProjects(); toggle("project"); }} />
       </Field>}
     {open === "project" && <Choices c={c} compact={compact} items={candidates} onPick={id => { if (pickProject) pickProject(id); else set({ projectId: id }); setOpen(null); }} />}
     {ambiguous ? <Text style={{ color: c.foregroundMuted, fontSize: 13 }}>From, branch and agent fill in once you pick a project.</Text> : <View style={{ gap: compact ? 16 : 14 }}>
@@ -669,7 +683,8 @@ export function NewDialog({ request, theme, layout, navigation, onClose, openSet
     if (!projects) readSettings({}).then(v => setProjects((v as { projects: Projects }).projects)).catch(() => undefined);
   };
   const choices = multi && byHost && host ? projectChoices(host.hostId, byHost) : null;
-  const shownProjects = choices ? choices.map((p, i) => p.hostId === host!.hostId ? { id: p.id, name: p.name } : { id: `other:${i}`, name: p.name, hint: tr("dispatch.host.on", { host: hostLabel(p.hostId) }) }) : projects;
+  const shownProjects = choices ? choices.map((p, i) => p.hostId === host!.hostId ? { id: p.id, name: p.name } : { id: `other:${i}`, name: p.name, hint: tr("dispatch.host.on", { host: hostLabel(p.hostId) }), hostId: p.hostId, projectId: p.id }) : projects;
+  const projectHost = host?.hostId ?? notedHost();
   /** Moves Dispatch to another host: the developer's words stay, the project carries by name, the old host's base and agent go. */
   const switchHost = async (hostId: string, pick?: { id: string; name: string }) => {
     if (!host || hostId === host.hostId) return;
@@ -696,7 +711,7 @@ export function NewDialog({ request, theme, layout, navigation, onClose, openSet
     if (compact) setScreen("preview");
   };
 
-  const right = planNow ? <Preview plan={planNow} overrides={overrides} setOverrides={setOverrides} c={c} compact={compact} busy={busy} catalog={catalog} loadCatalog={loadCatalog} projects={shownProjects} loadProjects={loadProjects} saveBase={saveBase} instructions={instructions} setInstructions={setInstructions} reopen={reopen} img={img} hostRow={hostRow} pickProject={pickProject} />
+  const right = planNow ? <Preview plan={planNow} overrides={overrides} setOverrides={setOverrides} c={c} compact={compact} busy={busy} catalog={catalog} loadCatalog={loadCatalog} projects={shownProjects} loadProjects={loadProjects} saveBase={saveBase} instructions={instructions} setInstructions={setInstructions} reopen={reopen} img={img} hostRow={hostRow} pickProject={pickProject} projectHost={projectHost} />
     : source ? <View style={{ padding: 16 }}><Spinner color={c.foregroundMuted} size={14} label="Reading the source" /></View>
     : row?.kind === "fold" ? <TakenPane row={row} rows={rows} c={c} />
     : <View style={{ padding: 24, gap: 6 }}>
@@ -727,7 +742,7 @@ export function NewDialog({ request, theme, layout, navigation, onClose, openSet
         <>
           {/* D-P2-1: "Pick a project first" never shows without a way to pick one. On the list screen the preview's
               project chips aren't on screen, so the dock asks itself: the question, then the same chips. */}
-          {planNow && askInDock ? <ProjectAsk plan={planNow} c={c} compact onPick={projectId => setOverrides({ ...overrides, projectId })} onOther={() => setScreen("preview")} />
+          {planNow && askInDock ? <ProjectAsk plan={planNow} c={c} compact onPick={projectId => setOverrides({ ...overrides, projectId })} onOther={() => setScreen("preview")} hostId={projectHost} />
             : planNow && <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 6 }}>
             <KindGlyph kind={planNow.source.kind} color={c.foregroundMuted} />
             <Text numberOfLines={2} style={{ color: c.foregroundMuted, fontSize: 13, flex: 1 }}>{[targetLine(planNow, host && multi ? tr("dispatch.host.on", { host: hostLabel(host.hostId) }) : null), img.images.length ? imagesWord(img.images.length) : ""].filter(Boolean).join(" · ")}</Text>
