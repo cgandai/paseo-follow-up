@@ -349,6 +349,15 @@ of its own ([wait-for-checks.md](wait-for-checks.md)).
 are read every 2 minutes instead of 30 s (invariant `long-running-checks-read-every-2-min`; 2026-11-12, 25 stacked
 PRs with checks running for hours cost ~3000 GraphQL points an hour).
 
+**A full read never bursts** (`a-full-read-never-bursts`). Full PR reads on one account spend at most `FULL_READ_SHARE`
+(5 %) of its limit in any `FULL_READ_WINDOW_MS` (5 minutes), whatever asked for them: the timer, the safety read, a
+Refresh, opening a workspace (which sends a Refresh), Done. Within that room, hot, watched and never-read PRs go first,
+then open ones, then merged and closed ones. The rest keep their last answer, without an error, and the ones asked for
+fresh are kept as owed (`Github.owed`, up to `OWED_MAX_MS`) and read on the next ticks. The cost per PR comes from each
+answer's `rateLimit.cost` (`FULL_READ_POINTS_PER_PR` until the first one). 2026-12-16 live: opening one workspace that
+tracked hundreds of PRs, most of them merged, read all of them at once, close to half a counter in two minutes,
+several times a day, and one of GitHub's counters for the account ran out.
+
 **Budget.** Each query asks for `rateLimit { cost remaining resetAt limit }`. PR statistics feed the same per-owner budget (`Github.noteRateLimit`, `Github.noteLimited`) and stop already under 40 % (invariant 67, [pr-stats.md](pr-stats.md)). Under 40 % of the limit (2000 of 5000),
 settled PRs wait 5 minutes and only in repositories with something moving. Under 20 % (the reserve, 1000), Follow-up's
 background reads stop until the reset, so agents, gt and other plugins keep the rest (2026-11-19 live: Follow-up read

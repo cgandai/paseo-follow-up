@@ -6,7 +6,7 @@ import type { PrWorkflow } from "../shared/pr-workflow";
 import type { Pr, Snapshot } from "../shared/model";
 import type { Deployments } from "./deployments";
 import { notSetUpEvidence } from "../shared/task-trigger";
-import { budgetTier, cadence, dueForRead, probeVerdict, SAFETY_READ_MS, type Budget, type Fingerprint } from "../shared/poll";
+import { budgetTier, cadence, dueForRead, FULL_READ_POINTS_PER_PR, FULL_READ_SHARE, FULL_READ_WINDOW_MS, OWED_MAX_MS, probeVerdict, SAFETY_READ_MS, type Budget, type Fingerprint } from "../shared/poll";
 import { cliApi, githubApi, type GithubApi } from "./github-api";
 import { ReadBackoff } from "./read-backoff";
 import { githubUsage, withGithub } from "./github-usage";
@@ -270,6 +270,12 @@ export class Github {
   private ruleBackoff = new ReadBackoff(() => this.now());
   private readAt = new Map<string, number>();
   private budgets = new Map<string, Budget>();
+  /** Points each owner's full reads spent, newest last, kept for FULL_READ_WINDOW_MS (`a-full-read-never-bursts`). */
+  private fullSpent = new Map<string, { at: number; cost: number }[]>();
+  /** What a full read cost per PR on each owner's account, from the last answer. */
+  private perPr = new Map<string, number>();
+  /** PRs asked for fresh that the cap left for later, with when they were asked: read on the next ticks as if fresh. */
+  private owed = new Map<string, number>();
   private last = new Map<string, Observation>();
   private prints = new Map<string, string>();
   private changedAt = new Map<string, number>();
@@ -498,7 +504,7 @@ export class Github {
   /** A due PR that a probe may settle: read in full before, nothing wrong with that read, not asked for fresh. */
   private probeable(p: Pr, o: { background?: boolean; fresh?: Set<string> }): boolean {
     const last = this.last.get(p.key);
-    return !!o.background && !o.fresh?.has(p.key) && !!last?.snapshot?.complete && !last.error && !p.error && this.fingerprints.has(p.key) && this.now() - (this.fullAt.get(p.key) ?? 0) < SAFETY_READ_MS;
+    return !!o.background && !o.fresh?.has(p.key) && !this.owed.has(p.key) && !!last?.snapshot?.complete && !last.error && !p.error && this.fingerprints.has(p.key) && this.now() - (this.fullAt.get(p.key) ?? 0) < SAFETY_READ_MS;
   }
   /**
    * Reads every PR fresh, unless `background` (the engine's timer tick) allows backoff. Then only `fresh` keys,
@@ -570,15 +576,16 @@ export class Github {
       const repoUrgent = targets.some(p => pinned(p) || this.hot(p));
       // Per-PR backoff (shared/poll.ts): only due PRs go into this tick's queries; the rest reuse their last
       // observation.
+      const asked = (p: Pr) => !!o.fresh?.has(p.key) || this.owed.has(p.key);
       const due = targets.filter(p => {
         // Merged or closed is final: one whose status is known isn't read again, not even on a cold start. Only the
         // developer's Refresh of its workspace (fresh) reads it.
         // A stored error doesn't undo that (2.0.1-beta.0 left some behind): the skip below reports no error, clearing it.
-        if (finalMerged(p) && !o.fresh?.has(p.key)) return false;
+        if (finalMerged(p) && !asked(p)) return false;
         if (tier === "critical") return false;
         // Under the reserve, background reads stop; the developer's Refresh and foreground reads (agent tools) still go.
-        if (tier === "reserve" && o.background && !o.fresh?.has(p.key)) return false;
-        if (!o.background || !this.last.has(p.key) || o.fresh?.has(p.key) || o.hot?.has(p.key)) return true;
+        if (tier === "reserve" && o.background && !asked(p)) return false;
+        if (!o.background || !this.last.has(p.key) || asked(p) || o.hot?.has(p.key)) return true;
         const last = this.last.get(p.key)!;
         return dueForRead({ snapshot: last.snapshot, error: p.error || last.error, changedAt: this.changedAt.get(p.key) ?? null, readAt: this.readAt.get(p.key) ?? 0, now: this.now(), tier, repoUrgent, since: this.changedAt.get(p.key) ?? this.seenAt.get(p.key) ?? null, watchedSince: o.watched?.get(p.key) ?? null });
       });
@@ -620,10 +627,21 @@ export class Github {
         }
       }
     }
-    for (const [repo, due] of full) {
+    // A full read never bursts (`a-full-read-never-bursts`): each owner's full reads fit its room, most needed first.
+    for (const [key, at] of this.owed) if (this.now() - at > OWED_MAX_MS) this.owed.delete(key);
+    const rank = (p: Pr) => o.hot?.has(p.key) || o.watched?.has(p.key) || !this.last.has(p.key) && !p.snapshot ? 0 : (this.last.get(p.key)?.snapshot ?? p.snapshot)?.state === "OPEN" ? 1 : 2;
+    const ordered = [...full].map(([repo, due]) => [repo, [...due].sort((a, b) => rank(a) - rank(b))] as const).sort(([, a], [, b]) => rank(a[0]!) - rank(b[0]!));
+    for (const [repo, due] of ordered) {
       const owner = repo.split("/")[0];
       for (let offset = 0; offset < due.length; offset += CHUNK) {
-        const group = due.slice(offset, offset + CHUNK);
+        let group = due.slice(offset, offset + CHUNK);
+        const fit = this.fullRoom(owner, group.length);
+        if (fit < group.length) {
+          for (const p of [...group.slice(fit), ...due.slice(offset + CHUNK)]) this.defer(p, o, result);
+          group = group.slice(0, fit);
+          if (!group.length) break;
+          offset = due.length;
+        }
         // A probe (or an earlier chunk) that hit the limit stops the rest of this tick's reads on that account.
         if (budgetTier(this.budgets.get(owner), this.now()) === "critical") { for (const p of group) result.set(p.key, this.standIn(p, owner)); continue; }
         const [, name] = repo.split("/");
@@ -633,6 +651,8 @@ export class Github {
           const askedAt = new Date(this.now()).toISOString(); // asked, not answered (checks-belong-to-the-current-head)
           const payload = await withGithub({ path: "pr-read" }, () => this.api.graphql(repo, query, { owner, name }));
           this.noteBudget(owner, payload.data?.rateLimit);
+          this.noteFullCost(owner, group.length, Number(payload.data?.rateLimit?.cost));
+          for (const p of group) this.owed.delete(p.key);
           for (const p of group) this.readAt.set(p.key, this.now());
           // A partial response fails only the PRs its errors point at. An error outside any PR fails the group.
           const broken = new Set<string>(); const rulesBroken = new Set<string>();
@@ -736,6 +756,30 @@ export class Github {
     if (why) return { snapshot: null, error: why };
     const reset = this.budgets.get(owner)?.resetAt;
     return { snapshot: null, error: `GitHub's API limit for this account is used up${reset ? `; Follow-up reads again after ${new Date(reset).toISOString().slice(11, 16)} UTC` : ""}` };
+  }
+  /**
+   * How many of the next `want` PRs a full read on this owner's account may take now (`a-full-read-never-bursts`):
+   * what FULL_READ_SHARE of its limit leaves in the last FULL_READ_WINDOW_MS, at what a PR cost there last.
+   */
+  private fullRoom(owner: string, want: number): number {
+    const from = this.now() - FULL_READ_WINDOW_MS;
+    const spent = (this.fullSpent.get(owner) ?? []).filter(s => s.at > from);
+    this.fullSpent.set(owner, spent);
+    const limit = this.budgets.get(owner)?.limit || 5000;
+    const room = limit * FULL_READ_SHARE - spent.reduce((a, s) => a + s.cost, 0);
+    return Math.max(0, Math.min(want, Math.floor(room / (this.perPr.get(owner) ?? FULL_READ_POINTS_PER_PR))));
+  }
+  private noteFullCost(owner: string, prs: number, cost: number): void {
+    const points = Number.isFinite(cost) && cost > 0 ? cost : prs * (this.perPr.get(owner) ?? FULL_READ_POINTS_PER_PR);
+    (this.fullSpent.get(owner) ?? this.fullSpent.set(owner, []).get(owner)!).push({ at: this.now(), cost: points });
+    if (prs > 0) this.perPr.set(owner, points / prs);
+  }
+  /** A PR the cap leaves for later: its last answer stands, without an error, and it's read on a coming tick. */
+  private defer(p: Pr, o: ObserveOptions, result: Map<string, Observation>): void {
+    if (o.fresh?.has(p.key) && !this.owed.has(p.key)) this.owed.set(p.key, this.now());
+    const known = this.last.get(p.key)?.snapshot ?? (p.snapshot?.complete ? p.snapshot : null);
+    // Never read yet: nothing to show and nothing wrong; it goes first on the next tick (`rank`).
+    result.set(p.key, known ? { snapshot: { ...known }, error: this.last.get(p.key)?.error ?? null } : { snapshot: null, error: null });
   }
   /** Each owner's GraphQL budget from the last query's rateLimit (owners on one account report the same). */
   budget(owner: string): Budget | undefined { return this.budgets.get(owner); }

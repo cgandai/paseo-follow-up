@@ -1,0 +1,1 @@
+- Opening a workspace that tracks hundreds of pull requests no longer uses up your GitHub limit in a minute: open pull requests update at once, and merged ones catch up over the next few minutes.
