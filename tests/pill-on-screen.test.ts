@@ -36,7 +36,7 @@ for (const name of ${JSON.stringify([...names])}) exports[name] = special[name] 
 // 40 agents the developer follows, each with a pill to show (Done's undo window: every row has one).
 const rows = Array.from({ length: 40 }, (_, i) => ({ agentId: `agent-${i}`, workspaceId: `ws-${i}`, status: "idle", needs: [], snooze: null, brief: null, enable_finish_flags: true }));
 const deps = () => ({
-  inbox: { rows: () => rows, recent: () => null, doneWindow: () => true, subscribe: () => () => undefined, version: () => 0 },
+  inbox: { rows: () => rows, subagents: () => ({}), recent: () => null, doneWindow: () => true, subscribe: () => () => undefined, version: () => 0 },
   live: { all: () => [], get: () => undefined, subscribe: () => () => undefined, version: () => 0 },
   openPanel() {}, openNext() {},
 });
