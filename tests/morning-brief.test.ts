@@ -1,4 +1,5 @@
 import { FAKE_SERVERS, discoveryReply, toolOf } from "./fixtures/mcpproxy-tools";
+import { SourceDirectory } from "../server/source-tools";
 import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { testStore, tempDir } from "./support/store-temp-dir";
@@ -167,7 +168,7 @@ test("chat replies: the link and channel are read from markdown or plain text; i
 
 test("the mcpproxy chat search calls only read-only tools", async () => {
   const args: string[][] = [];
-  const chat = mcpproxyChat(async (_c, a) => { const found = discoveryReply(a); if (found) return found; args.push(a); return JSON.stringify({ content: [{ text: "{}" }], isError: false }); });
+  const chat = mcpproxyChat({ tools: new SourceDirectory(async (_c, a) => { const found = discoveryReply(a); if (found) return found; args.push(a); return JSON.stringify({ content: [{ text: "{}" }], isError: false }); }) });
   await chat.people("al"); await chat.channels("pl");
   assert.ok(args.every(a => a[0] === "call" && a[1] === "tool-read"), "tool-read only");
   // Whichever server has the chat recipe's tools, found by their shape; each call carries only its tool's inputs.

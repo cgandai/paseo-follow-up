@@ -1,4 +1,5 @@
 import test from "node:test";
+import { SourceDirectory } from "../server/source-tools";
 import assert from "node:assert/strict";
 import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
@@ -353,9 +354,9 @@ test("sources: a Linear reply mcpproxy cut off keeps its whole issues but says i
   assert.equal(parseIssuePage(JSON.stringify({ issues: [issue(4)], hasNextPage: true, cursor: "c2" })).next, "c2");
   const run = async () => { throw new Error("the ranker makes no Linear call of its own"); };
   const queued = [{ key: "ACME-8", title: "Eight", priority: 2, state: "Todo", stateType: "unstarted", due: null, team: "ACME", project: null, milestone: null, url: null, updatedAt: null, createdAt: null, creator: null, creatorId: null, change: "raised Low → High" }];
-  const src = liveRankSources(new AiJobs(), { run, slackUser: null, queue: { forRanker: async () => queued } });
+  const src = liveRankSources(new AiJobs(), { tools: new SourceDirectory(run), slackUser: null, queue: { forRanker: async () => queued } });
   assert.deepEqual((await src.linear()).map(i => [i.key, i.priority, i.change]), [["ACME-8", "High", "raised Low → High"]]);
-  const failing = liveRankSources(new AiJobs(), { run, slackUser: null, queue: { forRanker: async () => { throw new Error("Linear couldn't be read."); } } });
+  const failing = liveRankSources(new AiJobs(), { tools: new SourceDirectory(run), slackUser: null, queue: { forRanker: async () => { throw new Error("Linear couldn't be read."); } } });
   await assert.rejects(failing.linear(), /couldn't be read/, "health says failed, not ok with nothing");
 });
 
@@ -363,16 +364,16 @@ test("sources: review requests come from the one shared reader (invariant 373), 
   assert.deepEqual(ghAccounts("✓ Logged in to github.com account tomgrin10 (keyring)\n  - Active account: true\n✓ Logged in to github.com account work-account (keyring)"), ["tomgrin10", "work-account"]);
   const run = async () => { throw new Error("no process for GitHub reads"); };
   const asked: { fresh?: boolean }[] = [];
-  const src = liveRankSources(new AiJobs(), { run, slackUser: null, reviews: async o => { asked.push(o); return [{ repo: "w/r", number: 7, title: "Review me", url: "https://github.com/w/r/pull/7", author: "uri" }]; } });
+  const src = liveRankSources(new AiJobs(), { tools: new SourceDirectory(run), slackUser: null, reviews: async o => { asked.push(o); return [{ repo: "w/r", number: 7, title: "Review me", url: "https://github.com/w/r/pull/7", author: "uri" }]; } });
   assert.deepEqual((await src.github()).map(r => `${r.repo}#${r.number}`), ["w/r#7"]);
   await src.github({ fresh: true });
   assert.deepEqual(asked, [{}, { fresh: true }], "Retry asks for a fresh read");
-  await assert.rejects(liveRankSources(new AiJobs(), { run, slackUser: null, reviews: async () => { throw new Error("2 gh account(s) couldn't search"); } }).github(), /couldn't search/);
-  await assert.rejects(liveRankSources(new AiJobs(), { run, slackUser: null }).github(), /off/, "no reader: the source is off, not empty");
-  await assert.rejects(liveRankSources(new AiJobs(), { run, slackUser: null, gate: async () => ({ on: false }), reviews: async () => [] }).github(), /off/);
+  await assert.rejects(liveRankSources(new AiJobs(), { tools: new SourceDirectory(run), slackUser: null, reviews: async () => { throw new Error("2 gh account(s) couldn't search"); } }).github(), /couldn't search/);
+  await assert.rejects(liveRankSources(new AiJobs(), { tools: new SourceDirectory(run), slackUser: null }).github(), /off/, "no reader: the source is off, not empty");
+  await assert.rejects(liveRankSources(new AiJobs(), { tools: new SourceDirectory(run), slackUser: null, gate: async () => ({ on: false }), reviews: async () => [] }).github(), /off/);
 });
 
 test("sources: a plan read that comes back empty counts as failed", async () => {
   const jobs = new AiJobs({ runner: async () => ({ text: JSON.stringify({ title: "Week", items: [] }), costUsd: 0.01, inputTokens: 1, outputTokens: 1 }) });
-  await assert.rejects(liveRankSources(jobs, { run: async () => "", slackUser: null }).planning("https://claude.ai/artifact/x"), /came back empty/);
+  await assert.rejects(liveRankSources(jobs, { tools: new SourceDirectory(async () => ""), slackUser: null }).planning("https://claude.ai/artifact/x"), /came back empty/);
 });

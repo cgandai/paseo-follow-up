@@ -39,6 +39,7 @@ export const SETTING_SCOPE = {
   /** Paseo host settings document `display` (shared/display.ts). */
   display: {
     enable_header_button: "yours", enable_follow_up_sidebar_row: "yours", showSidebar: "record", enable_composer_pill: "yours",
+    enable_one_sidebar_row: "yours",
     enable_inbox: "yours", enable_inbox_pr_closed: "yours", enable_brief_nudge: "yours", enable_overseer: "yours", enable_ranker: "yours",
     enable_trust_bypass: "yours", home_sort: "yours", view_choices: "yours", sidebar_sort: "yours", home_active: "yours", sidebar_active: "yours",
     notices_seen: "yours", home_view: "yours", home_detail_fraction: "yours", catch_up_rail_fraction: "yours", search_shortcut: "yours",

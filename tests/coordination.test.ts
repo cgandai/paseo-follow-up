@@ -10,7 +10,8 @@ import { FEATURE_IDS, featureById, featureOn } from "../shared/features.mjs";
 import { actionTools, tools } from "../server/mcp.mjs";
 import { parseAgentSettings } from "../shared/agent-settings";
 import type { Obligation, State } from "../shared/model";
-import { clock, workspace } from "./fixtures";
+import { clock, pr, snapshot, workspace } from "./fixtures";
+import { pickNudges } from "../shared/turn-checks.mjs";
 
 /**
  * Coordination (docs/coordination.md). 2026-12-15: one orchestrator ran about 30 agents in a day; hand-offs went quiet
@@ -61,7 +62,7 @@ test("coordination: every update_obligation write stamps updatedAt", () => {
 test("quiet-hand-offs-are-said-at-the-source: the main agent hears of an owner gone quiet", () => {
   const quiet = COORDINATION.handoffQuietMinutes * MIN;
   const w = (state: "working" | "idle" | "closed" | "archived", patch: Partial<Obligation> = {}) => workspace({
-    obligations: [task({ workingAgentId: "copy-pass", updatedAt: iso(NOW - quiet - MIN), ...patch })],
+    obligations: [task({ workingAgentId: "copy-pass", status: "pending", updatedAt: iso(NOW - quiet - MIN), ...patch })],
     taskAgents: { "copy-pass": { title: "Copy pass", state } },
   });
   const [entry] = quietHandoffs(w("idle"));
@@ -75,9 +76,34 @@ test("quiet-hand-offs-are-said-at-the-source: the main agent hears of an owner g
   assert.deepEqual(quietHandoffs(workspace({ obligations: [task({ workingAgentId: "copy-pass", updatedAt: iso(NOW) })] })), [], "an owner Follow-up can't see says nothing");
   // In the main agent's due list, next to due tasks; a task that is due by its own fact isn't said twice.
   const due = dueByAgent(w("idle"), NOW);
-  assert.deepEqual(due["main-agent"].map(e => e.key), [`handoff:copy-pass:${iso(NOW - quiet - MIN)}`, `recheck:${iso(NOW + 2 * 86_400_000)}`], "a future re-check waits in the list behind it");
+  assert.deepEqual(due["main-agent"].map(e => e.key), [`handoff:t1-handed:copy-pass`, `recheck:${iso(NOW + 2 * 86_400_000)}`], "a future re-check waits in the list behind it");
   const own = dueByAgent(w("idle", { recheckAt: iso(NOW - MIN) }), NOW);
   assert.deepEqual(own["main-agent"].map(e => e.key.split(":")[0]), ["recheck"], "due by its own fact: said once, as due");
+});
+
+test("a-parked-hand-off-waits-for-its-wake (964): a recheck date or open PRs keep it quiet; the owner's idle turns never re-arm it", () => {
+  const quiet = COORDINATION.handoffQuietMinutes * MIN;
+  const prs = (state: "OPEN" | "MERGED") => [pr({ key: "acme/widgets#41", number: 41, snapshot: snapshot({ state, ...(state === "MERGED" ? { mergedAt: iso(NOW - MIN) } : {}) }) }), pr({ key: "acme/widgets#42", number: 42 })];
+  const w = (now: number, patch: Partial<Obligation> = {}, state: "OPEN" | "MERGED" = "OPEN") => workspace({
+    prs: prs(state),
+    obligations: [task({ workingAgentId: "coord-b", status: "waiting", afterPrs: ["acme/widgets#41", "acme/widgets#42"], recheckAt: iso(NOW + 86_400_000), updatedAt: iso(now - quiet - MIN), ...patch })],
+    taskAgents: { "coord-b": { title: "Docs coordinator", state: "idle" } },
+  });
+  const said = (ws: ReturnType<typeof w>, now: number, receipt = {}) => pickNudges(dueByAgent(ws, now)["main-agent"] ?? [], receipt, now);
+  // Waiting on open PRs with a recheck tomorrow: nothing, at this turn or at any later idle turn of the owner.
+  for (const at of [NOW, NOW + 30 * MIN, NOW + 90 * MIN]) assert.deepEqual(said(w(at), at).lines, [], `quiet at +${(at - NOW) / MIN} min`);
+  // A recheck-only write by the owner moves the stamp; it never re-arms a line either.
+  assert.deepEqual(said(w(NOW, { updatedAt: iso(NOW - quiet - 5 * MIN), revision: 3 }), NOW).lines, []);
+  assert.deepEqual(quietHandoffs(w(NOW, { afterPrs: [] }), NOW), [], "a waiting task with a future recheck date is parked too");
+  // A PR merges: the line comes once, and later idle turns (new stamps, new revisions) don't bring it back.
+  const merged = said(w(NOW, {}, "MERGED"), NOW);
+  assert.equal(merged.lines.length, 1);
+  assert.match(merged.lines[0], /^Hand-off quiet: task t1-hande/);
+  for (const [i, at] of [NOW + 30 * MIN, NOW + 60 * MIN].entries()) assert.deepEqual(said(w(at, { revision: i + 1 }, "MERGED"), at, merged.receipt).lines, [], "said once");
+  // The recheck date passes: the task is due by its own fact, said once.
+  const due = said(w(NOW + 2 * 86_400_000), NOW + 2 * 86_400_000);
+  assert.equal(due.lines.length, 1);
+  assert.deepEqual(said(w(NOW + 2 * 86_400_000 + 30 * MIN), NOW + 2 * 86_400_000 + 30 * MIN, due.receipt).lines, []);
 });
 
 test("quiet-hand-offs-are-said-at-the-source: an owner in another workspace gets its tasks and their due lines", () => {

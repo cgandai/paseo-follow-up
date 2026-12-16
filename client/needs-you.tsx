@@ -13,7 +13,8 @@ import { Spinner } from "./motion";
 import { useRoutedRpc as useRpc } from "./fleet";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { resyncLists } from "./live-copies";
-import { alertActRpc, answerQuestionRpc, checkPrActionRpc, controlRpc, queueActionRpc, sendRpc } from "../shared/contracts";
+import { AlertAction } from "./alert-press";
+import { answerQuestionRpc, checkPrActionRpc, controlRpc, queueActionRpc, sendRpc } from "../shared/contracts";
 import { agentName, ungroupedNeeds, waitingOnOthers, workspaceSnoozed, type NeedItem } from "../shared/attention";
 import { groupNeeds, memberItems, waitingLine } from "../shared/needs-group";
 import { laterLabel } from "./inbox";
@@ -102,9 +103,7 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
   const queueAct = useMutation({ mutationFn: (input: { itemId: string; action: "retry" | "cancel" }) => queueAction(input),
     onSuccess: (_r, input) => { toast.show(input.action === "retry" ? textNow()("needsYou.needsYou.sendingItAgain") : textNow()("needsYou.needsYou.cancelledItWonTBeSent"), { variant: "info" }); refresh(); actions.after?.(); }, onError: fail });
   // Another plugin's button: runs its action on that plugin (follow.alert-act). The row stays until the plugin clears it.
-  const alertAct = useRpc(alertActRpc);
   // A row already gone (the plugin cleared it; this screen was behind): the lists read whole and the toast says so (invariant 290).
-  const runAlert = useMutation({ mutationFn: (id: string) => alertAct({ id }), onSuccess: reply => { if (reply.gone) resyncLists(); toast.show(reply.text, { variant: reply.ok ? "success" : reply.gone ? "info" : "warning" }); refresh(); actions.after?.(); }, onError: fail });
   const inspect = useMutation({ mutationFn: (actionId: string) => check({ workspaceId: w.id, actionId }), onSuccess: reply => { toast.show(reply.result, { variant: reply.state === "failed" ? "warning" : "info" }); refresh(); }, onError: fail });
   const reviewerControl = useReviewerButtons(w);
   // a-clicked-row-holds-its-place: a row clicked here keeps its spot (with its outcome) after the next read drops it,
@@ -115,7 +114,7 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
   const mergeControl = useMergeButtons(w);
   const dismiss = useDismiss();
   if (!items.length) return null;
-  const busy = runAlert.isPending || resume.isPending || retry.isPending || retryTask.isPending || deliver.isPending || resendAnswer.isPending || queueAct.isPending || inspect.isPending;
+  const busy = resume.isPending || retry.isPending || retryTask.isPending || deliver.isPending || resendAnswer.isPending || queueAct.isPending || inspect.isPending;
   const openMain = actions.openAgent ? () => actions.openAgent!(w.mainAgentId) : undefined;
   const action = (item: NeedItem) => {
     switch (item.kind) {
@@ -146,8 +145,11 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
       // The run's own agent (who keeps it moving), named for screen readers when several rows are stuck.
       case "stuck": { const to = w.outsideRun?.agentId ?? w.mainAgentId;
         return actions.openAgent && <Button theme={theme} compact={compact} icon="MessageSquare" title={tr("needsYou.needsYou.openChat")} accessibilityLabel={tr("needsYou.needsYou.openTheAgentSChat", { title: item.title })} onPress={() => actions.openAgent!(to)} />; }
+      // Another plugin's button, with its link and its one input (client/alert-press.tsx).
       case "alert": return item.label
-        ? <Button theme={theme} compact={compact} kind={item.severity === "critical" ? "primary" : "secondary"} title={item.label} accessibilityLabel={`${item.label}: ${item.title}`} loading={runAlert.isPending && runAlert.variables === item.key.slice("alert:".length)} disabled={busy} onPress={() => runAlert.mutate(item.key.slice("alert:".length))} />
+        ? <AlertAction theme={theme} compact={compact} id={item.key.slice("alert:".length)} action={{ label: item.label!, opens: item.opens, field: item.field }} workspaceId={w.id}
+            after={reply => { if (reply.gone) resyncLists(); refresh(); actions.after?.(); }}
+            button={(press, pressing, shape) => <Button theme={theme} compact={compact} kind={item.severity === "critical" ? "primary" : "secondary"} icon={shape.link ? "ExternalLink" : undefined} title={shape.label} accessibilityLabel={`${shape.label}: ${item.title}`} loading={pressing} disabled={busy || pressing} onPress={press} />} />
         : item.agentId && actions.openAgent ? <Button theme={theme} compact={compact} icon="MessageSquare" title={tr("needsYou.needsYou.openChat")} onPress={() => actions.openAgent!(item.agentId!)} /> : null;
       case "question": return actions.openQuestion && <Button theme={theme} compact={compact} icon="MessageCircleReply" title={tr("needsYou.needsYou.answer")} accessibilityLabel={tr("needsYou.needsYou.answer2", { detail: questionSpoken({ id: item.questionId, title: item.title }) })} onPress={() => actions.openQuestion!(item.questionId)} />;
       case "answer": return <>
