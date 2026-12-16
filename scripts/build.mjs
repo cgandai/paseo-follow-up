@@ -26,6 +26,12 @@ if (settingsIndex) {
   try { built = settingsIndex.buildSettingsIndex(); } catch (error) { if (error?.code !== "MODULE_NOT_FOUND") throw error; }
   if (built) await writeFile(at(settingsIndex.OUT), settingsIndex.renderSettingsIndex(built));
 }
+// The list schemas' fingerprint (scripts/list-fingerprint.ts, invariant 908): needs tsx, a dev dependency, so an install
+// from the npm package (which ships shared/list-fingerprint.ts already built) skips it.
+{
+  const tsx = (() => { try { return fileURLToPath(import.meta.resolve("tsx/cli")); } catch { return null; } })();
+  if (tsx) execFileSync(process.execPath, [tsx, fileURLToPath(at("scripts/list-fingerprint.ts")), "--write"], { stdio: "pipe" });
+}
 // The invariants' index (scripts/invariants.mjs): generated, not committed, so a new clone or worktree gets it at install.
 // The npm package ships no invariants/, and the script skips a missing folder.
 await import("./invariants.mjs").then(m => m.writeIndex()).catch(() => null);
