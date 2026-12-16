@@ -60,8 +60,8 @@ async function sentShots({ shoot, call }) {
   // Sent: a More context ask the card's agent answered (context_reply), the round trip scripts/shots/catch-up.mjs drives:
   // the fixture provider never confirms a plain send here, and an answered ask reached its agent for real.
   const ASKED = "When a CSV row matches an existing contact";
-  const reachSent = async page => {
-    const size = page.viewportSize().width < 600 ? PHONE : DESKTOP;
+  // The shot's size comes in: openHome sizes the window to its default, so the page can't tell a phone shot yet.
+  const reachSent = async (page, size) => {
     await openHome(page); if (size === PHONE) await page.setViewportSize(PHONE);
     await openCatchUp(page);
     const card = () => page.locator("[data-catch-up-card]").getByText(ASKED).filter({ visible: true }).first();
@@ -81,8 +81,8 @@ async function sentShots({ shoot, call }) {
     await card().waitFor({ timeout: 30000 });
     await markState(page, "sent"); await page.waitForTimeout(600);
   };
-  const reachFailed = async page => {
-    await toMerge(page, page.viewportSize().width < 600 ? PHONE : DESKTOP); await sendNote(page);
+  const reachFailed = async (page, size) => {
+    await toMerge(page, size); await sendNote(page);
     const { items } = await call("follow.queue-list", {});
     // The newest note: the one just sent from the card on screen.
     const note = items.filter(i => /:note-[0-9a-f]{8}$/.test(i.id)).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
@@ -92,8 +92,8 @@ async function sentShots({ shoot, call }) {
     await markState(page, "failed"); await page.waitForTimeout(400);
   };
   for (const [state, reach] of [["sent", reachSent], ["failed", reachFailed]]) for (const [tag, size, theme] of [["desktop", DESKTOP, "light"], ["phone", PHONE, "dark"]]) {
-    await shoot(`cus-${state}-footer-${tag}-${theme}`, size, theme, async page => { await reach(page); await sentMark(page).scrollIntoViewIfNeeded(); }, { noWide: true });
-    await shoot(`cus-${state}-panel-${tag}-${theme}`, size, theme, async page => { await reach(page); await more(page); }, { noWide: true });
+    await shoot(`cus-${state}-footer-${tag}-${theme}`, size, theme, async page => { await reach(page, size); await sentMark(page).scrollIntoViewIfNeeded(); }, { noWide: true });
+    await shoot(`cus-${state}-panel-${tag}-${theme}`, size, theme, async page => { await reach(page, size); await more(page); }, { noWide: true });
   }
   if (process.env.CUS_ONLY_STATES) return;
   for (const theme of ["light", "dark"]) {
