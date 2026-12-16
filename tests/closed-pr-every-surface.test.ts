@@ -71,7 +71,7 @@ test("task waits: a task after a closed PR comes due, with or without a merge or
 });
 
 test("checks: a watch on a closed PR ends at once with a closed notice", () => {
-  const watch: CheckWatch = { agentId: "a", workspaceId: "workspace", prKey: "acme/app#7", url: "", createdAt: iso(clock - 60_000), until: iso(clock + 3_600_000), answering: false, runningHead: null };
+  const watch: CheckWatch = { id: "w1", agentId: "a", workspaceId: "workspace", prKey: "acme/app#7", url: "", createdAt: iso(clock - 60_000), until: iso(clock + 3_600_000), answering: false, runningHead: null };
   const v = watchVerdict(watch, closed() as never, clock);
   assert.equal(v.fire?.kind, "closed");
   assert.match(v.fire!.text, /closed without merging/);
