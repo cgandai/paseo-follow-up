@@ -112,10 +112,19 @@ export type Budget = { remaining: number; resetAt: number; limit?: number; pace?
  * dropped once their reset passes, and the bucket is its lowest counter still running.
  */
 export function noteCounter<T extends { remaining: number; resetAt: number }>(counters: readonly T[] | undefined, next: T, now: number): T[] {
-  const same = (counters ?? []).find(c => c.resetAt === next.resetAt);
-  const kept = (counters ?? []).filter(c => c.resetAt > now && c.resetAt !== next.resetAt);
-  return [...kept, same && same.remaining < next.remaining ? { ...next, remaining: same.remaining } : next];
+  const near = (c: T) => Math.abs(c.resetAt - next.resetAt) <= COUNTER_SAME_RESET_MS;
+  const same = (counters ?? []).find(near);
+  const kept = (counters ?? []).filter(c => c.resetAt > now && !near(c));
+  return [...kept, same && same.remaining < next.remaining ? { ...next, remaining: same.remaining } : next].slice(-MAX_COUNTERS);
 }
+/**
+ * Resets this close are one counter, and a bucket keeps at most MAX_COUNTERS (the most recently reported): a reset that
+ * moves with every reply (a server that answers "an hour from now", as the scale check's fake GitHub does) once kept a
+ * new counter per reply for an hour, and the worker's idle memory and CPU grew past their budgets (#955 scale-live,
+ * 2026-12-16). GitHub reports a counter's reset to the second and never moves it.
+ */
+export const COUNTER_SAME_RESET_MS = 60_000;
+export const MAX_COUNTERS = 4;
 /** The bucket a set of counters makes: the lowest still running; with none running, the one that reset last. */
 export function lowestCounter<T extends { remaining: number; resetAt: number }>(counters: readonly T[] | undefined, now: number): T | undefined {
   const running = (counters ?? []).filter(c => c.resetAt > now);

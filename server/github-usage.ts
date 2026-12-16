@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
-import { lowestCounter, noteCounter } from "../shared/poll";
+import { lowestCounter, noteCounter, MAX_COUNTERS } from "../shared/poll";
 import { bucketKey, budgetSchema, commandRowSchema, githubUsageView, holds, holdSchema, KEEP_MS, minuteRowSchema, pathTimesSchema, tierOf, type CommandRow, type GithubBucket, type GithubBudget, type GithubHold, type GithubPath, type GithubPriority, type GithubUsageView, type HoldReason, type MinuteRow, type Outcome, type PathTimes } from "../shared/github-usage";
 
 /**
@@ -119,7 +119,7 @@ export class GithubUsage {
     const parsed = raw ? savedSchema.safeParse((() => { try { return JSON.parse(raw); } catch { return null; } })()) : null;
     if (!parsed?.success) return;
     for (const r of parsed.data.rows) this.rows.set(`${r.m}|${r.path}|${r.bucket}|${r.account}`, r);
-    for (const b of parsed.data.budgets) this.counters.set(`${b.account}|${b.bucket}`, [...(this.counters.get(`${b.account}|${b.bucket}`) ?? []).filter(c => c.resetAt !== b.resetAt), b]);
+    for (const b of parsed.data.budgets) this.counters.set(`${b.account}|${b.bucket}`, [...(this.counters.get(`${b.account}|${b.bucket}`) ?? []).filter(c => c.resetAt !== b.resetAt), b].slice(-MAX_COUNTERS));
     for (const c of parsed.data.commands) this.commands.set(`${c.m}|${c.command}`, c);
     for (const h of parsed.data.holds) this.holdsNow.set(`${h.account}|${h.bucket}`, h);
     for (const t of parsed.data.times) this.times.set(`${t.path}|${t.bucket}`, t);
