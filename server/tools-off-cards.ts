@@ -45,10 +45,13 @@ export class ToolsOffCards {
   }
   private async deliver(): Promise<void> {
     // Cards in chats off (off-means-fully-off): nothing is appended, and nothing waits for later.
-    if (this.o.enabled && !await this.o.enabled().catch(() => true)) { this.pending.clear(); return; }
+    const off = async () => !!this.o.enabled && !await this.o.enabled().catch(() => true);
+    if (await off()) { this.pending.clear(); return; }
     for (const [agentId, card] of [...this.pending]) {
       try {
         if (!isLoaded(await this.o.loaded(agentId))) continue;
+        // Asked again right before each append: the setting can turn off while an agent loads.
+        if (await off()) { this.pending.clear(); return; }
         await this.o.append(agentId, card);
         this.pending.delete(agentId);
         this.carded = [...this.carded.filter(id => id !== agentId), agentId].slice(-CARDED_MAX);
