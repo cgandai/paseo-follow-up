@@ -31,7 +31,7 @@ export default {
  * - leave / pill (1440): the pointer leaving the list, or the pill's press, draws the new order.
  * - refused (1440 after leave, 390 touch): a press on the row that moved within 500 ms shows the hint (covering no
  *   title, tab or head) and sends no
- *   follow.pr-batch; the same press 600 ms later (the page's clock moved on) sends one. Batch frames are recorded and
+ *   follow.pr-batch; the same press once the move is a second old (real time: the press windows run on performance.now) sends one. Batch frames are recorded and
  *   swallowed, so nothing merges.
  * - unconfirmed (1440, 390): a merge the forge never confirmed (an `uncertain` outcome put into the page's read):
  *   "Merge not confirmed: …" with Check, no Retry, drawn whole with its "check the PR" advice.
@@ -80,7 +80,7 @@ async function prsSteadyShots({ shoot, call }) {
   };
   const visible = l => l.filter({ visible: true }).first();
   const rowOf = (page, key) => visible(page.locator(`[data-pr-key="${key}"]`));
-  const mergeOf = (page, key) => visible(rowOf(page, key).getByRole("button", { name: /^Merge\b/ }));
+  const mergeOf = (page, key) => visible(rowOf(page, key).getByRole("button", { name: /^Merge\b(?!:)/ }));
   /** The page's drawn order (section|key) and the PR under (x, y). */
   const state = (page, at) => page.evaluate(({ x, y, on }) => {
     const order = [...document.querySelectorAll("[data-pr-key]")].filter(el => el.getBoundingClientRect().width > 0).map(el => `${el.getAttribute("data-pr-section")}|${el.getAttribute("data-pr-key")}`);
@@ -244,13 +244,13 @@ async function prsSteadyShots({ shoot, call }) {
     }, { noWide: true, ws: route(sent, false) });
     results.push({ shot: `prs-steady-refused-1440-${theme}`, ...refused, ok: !!refused && refused.hint && refused.batchesAfterFastPress === 0 && Array.isArray(refused.covers) && !refused.covers.length });
     await mark(shotFile(`prs-steady-refused-1440-${theme}`), [refused?.hintBox, refused?.mergeBox]);
-    // The same press after the move is 600 ms old runs (the page's clock moves on; the harness freezes it).
+    // The same press once the move is a second old runs.
     await reset(); await arm();
     let late = null;
     await shoot(`prs-steady-late-1440-${theme}`, DESK, theme, async page => {
       await open(page, DESK); await land(page);
-      await page.mouse.move(DESK.width - 4, 4, { steps: 4 }); await page.waitForTimeout(400);
-      await page.clock.setFixedTime(BASE + VIEW + 600);
+      // The press windows time with performance.now (invariant 883): the move ages in real time, never the page's clock.
+      await page.mouse.move(DESK.width - 4, 4, { steps: 4 }); await page.waitForTimeout(1000);
       const m = mergeOf(page, JUMPER); const b = await m.boundingBox();
       const n0 = sent.length;
       await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2); await page.waitForTimeout(800);
@@ -273,7 +273,7 @@ async function prsSteadyShots({ shoot, call }) {
     }, { noWide: true });
     results.push({ shot: `prs-steady-pill-1440-${theme}`, ...pill, ok: !!pill && !!pill.was && !pill.pill && pill.top === `ready|${JUMPER}` && pill.changed });
     await mark(shotFile(`prs-steady-pill-1440-${theme}`), [pill?.box]);
-    // 3 (touch). A phone has no hover: the rows move; a tap on the moved row within 500 ms is refused, 600 ms later it runs.
+    // 3 (touch). A phone has no hover: the rows move; a tap on the moved row within 500 ms is refused, a second later it runs.
     await reset(); await arm();
     let touch = null;
     await shoot(`prs-steady-refused-390-${theme}`, PHONE_W, theme, async page => {
@@ -286,13 +286,13 @@ async function prsSteadyShots({ shoot, call }) {
     }, { mobile: true, ws: route(sent, false) });
     results.push({ shot: `prs-steady-refused-390-${theme}`, ...touch, ok: !!touch && touch.moved && touch.hint && touch.batchesAfterFastTap === 0 && Array.isArray(touch.covers) && !touch.covers.length });
     await mark(shotFile(`prs-steady-refused-390-${theme}`), [touch?.hintBox, touch?.mergeBox]);
-    // The same tap once the move is 600 ms old runs.
+    // The same tap once the move is a second old runs.
     await reset(); await arm();
     let lateTouch = null;
     await shoot(`prs-steady-late-390-${theme}`, PHONE_W, theme, async page => {
       await open(page, PHONE_W); await land(page, { touch: true });
       const m = mergeOf(page, JUMPER); await m.waitFor({ timeout: 10_000 });
-      await page.clock.setFixedTime(BASE + VIEW + 600);
+      await page.waitForTimeout(1000);
       const n0 = sent.length; await m.tap(); await page.waitForTimeout(800);
       lateTouch = { hint: (await state(page, null)).hint, batches: sent.length - n0, frame: sent.at(-1)?.frame ?? null };
       lateTouch.rowBox = await rectOf(page, rowOf(page, JUMPER), 2);
