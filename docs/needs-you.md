@@ -225,6 +225,14 @@ one-group filter, keyboard walk, Display's filters, search, phones), but its num
   During the window the composer pill reads Done and its Undo cancels the same toast (`client/done-windows.ts`, one
   window per agent); Ctrl+Z (Cmd+Z on a Mac) presses the showing toast's Undo, never inside a text field.
 - **`needs_you`** (`follow.needs-you`) is the agent's end-of-turn statement.
+  - **A long done ask is cut, never refused** (`needs-you-done-ask-is-cut`). The ask is one line of at most 120
+    characters (`ASK_MAX`, `shared/brief.ts`). The tool schema takes up to 1000, so an over-long ask never comes back
+    with the schema's refusal and the whole input schema. `validateNeedsYou` cuts a kind=done ask at a word and marks
+    it with "…" (`cutAsk`): a done item asks nothing of the developer. Any other kind over 120 gets one short taught
+    refusal. The session text bounds the done ask too ("<what you finished, briefly>"). Measured 2026-12-16 (Q235
+    remeasure): in 2 of 3 Sonnet runs the first call was a done ask of 140–160 characters, refused with ~1.8k
+    characters of schema, then retried, about 6k weighted tokens a session. Guarded by
+    `tests/needs-you-ask-limit.test.ts`.
   - **Point, don't restate.** To refer to questions already open, pass `questions: ["Qn"]` instead of restating
     them as decisions.
   - **Same turn.** A later call in the same turn replaces only the questions the earlier call created.
