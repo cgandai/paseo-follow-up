@@ -464,7 +464,7 @@ waiting one, and a waiting one says what moves it ("Check alert emails in stagin
     last hour · 14 from agents" (the inbox row carries the turn times, `load`, and the client counts them on its own
     clock, so the phrase leaves when the hour passes with no new read; a time ahead of that clock, from a device behind
     the host's, counts as now).
-  - **Hand-offs link their task** (invariant `a-hand-off-carries-its-task`; switch
+  - **Hand-offs link their task** (invariant 977, `a-hand-off-carries-its-task`; switch
     `enable_task_links`, feature `task-links`, on by default). `shared/task-links.ts` holds the rules, `server/task-links.ts`
     the worker's side. Paseo's `agent.created` carries no prompt and the session opens before the first one, so a
     created agent (not a background one) is remembered for up to 10 minutes and its first turn's start reads its
