@@ -15,7 +15,7 @@ import { githubOffText, type GithubOff } from "../shared/github-setup";
 import { splitReviewers, TEAM_SLUG, USER_LOGIN } from "../shared/reviewers";
 import { forgeOf, repoOfKey } from "../shared/forge";
 import { RERUN_CONCLUSIONS } from "../shared/rerun-checks";
-import { queueEventsOf, resolveQueue, type MergeQueueSetting } from "../shared/merge-queue";
+import { queueEventsOf, requeue, resolveQueue, type MergeQueueSetting } from "../shared/merge-queue";
 import type { Gitlab } from "./gitlab";
 const exec = promisify(execFile);
 type Node = Record<string, any>;
@@ -490,10 +490,28 @@ export class Github {
     // GitLab merge requests go to their own reader (invariant 335), loaded on first use; GitHub's off state, budget,
     // Graphite and deploy checks never apply to them, and a host with none never loads that reader.
     const lab = prs.filter(p => forgeOf(p.repo) === "gitlab");
-    if (!lab.length) return this.observeGithub(prs, o);
+    if (!lab.length) return this.withSettledQueues(await this.observeGithub(prs, o));
     const hub = prs.filter(p => forgeOf(p.repo) !== "gitlab");
     const [result, gitlab] = await Promise.all([hub.length ? this.observeGithub(hub, o) : new Map<string, Observation>(), this.observeGitlab(lab, o)]);
     for (const [key, value] of gitlab) { this.remember(key, value); result.set(key, value); }
+    return this.withSettledQueues(result);
+  }
+  /**
+   * Every observation leaves with the merge queue the developer's setting gives now (invariant 829), whatever path made
+   * it: a full read resolved it then, but a backed-off tick, a stand-in or a read that began before the setting changed
+   * carries the queue of its time, and writing it would undo the re-resolve a saved setting just did. Unchanged setting:
+   * the same queue (`requeue` keeps what the read found), so this only ever applies a change.
+   */
+  private withSettledQueues(result: Map<string, Observation>): Map<string, Observation> {
+    if (!this.queueSetting) return result;
+    for (const [key, value] of result) {
+      const snap = value.snapshot;
+      if (!snap || forgeOf(repoOfKey(key)) === "gitlab") continue;
+      const setting = this.queueSetting(repoOfKey(key));
+      if (snap.queue === undefined && !setting) continue;
+      const queue = requeue(snap, setting);
+      if (JSON.stringify(queue) !== JSON.stringify(snap.queue)) result.set(key, { ...value, snapshot: { ...snap, queue } });
+    }
     return result;
   }
   /** The GitLab reader, imported the first time a GitLab PR is observed. Tests replace it. */

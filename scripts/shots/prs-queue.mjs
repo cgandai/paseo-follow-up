@@ -106,10 +106,13 @@ async function prsQueueShots({ shoot: shootAny, call }) {
     });
   }
   PRS_FIXTURE.queue = false;
-  // Later sets merge example/app's PRs plainly ("Merge #250"): the override goes with the set, and a fresh read of the
-  // repository's PRs carries the cleared setting into their snapshots before the next set runs.
+  // Later sets merge example/app's PRs plainly ("Merge #250"): the override goes with the set. Saving it re-resolves the
+  // stored snapshots before it answers, and every later observation leaves with the cleared setting (Github.observe,
+  // invariant 829), so nothing waits on a background read. Checked here, so a later set never starts on a stale queue.
   await call("follow.set-pr-workflow", { repo: "example/app", mergeQueue: null });
-  await call("follow.refresh", {}).catch(() => {});
+  const after = await call("follow.pr-inbox", { fresh: true, wait: true });
+  const stale = (after.prs ?? []).filter(p => p.repo === "example/app" && p.queue?.from === "setting");
+  if (stale.length) throw new Error(`prs-queue: example/app still reads the cleared override on ${stale.map(p => `#${p.number}`).join(", ")}`);
   await fs.writeFile(join(out, "prs-queue.json"), JSON.stringify(results, null, 2));
   log(`prs-queue: ${results.length} shots, ${results.filter(r => r.error || r.overflow).length} with an error or overflow`);
 }
