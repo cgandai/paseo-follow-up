@@ -21,7 +21,7 @@ const { create, act } = await import("react-test-renderer" as string) as { creat
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const root = join(import.meta.dirname, "..");
-type Probe = { texts: number; inert: number; layouts: { testID?: string; onLayout: (e: unknown) => void }[] };
+type Probe = { texts: number; inert: number; layouts: { testID?: string; onLayout: (e: unknown) => void }[]; rect?: (testID?: string) => { width: number; height: number }; slotMounts?: number };
 type ViewModule = { WorkspaceView: (p: Record<string, unknown>) => unknown; publishDisplay: (v: Record<string, unknown>) => void };
 /** WorkspaceView bundled for Node: React Native's views draw their children, and the probe counts every Text drawn. */
 async function bundleView(): Promise<ViewModule> {
@@ -44,8 +44,11 @@ const deep = new Proxy(function Stub() {}, { get: (_t, k) => typeof k === "symbo
   apply: (_t, _self, args) => args[0] && typeof args[0] === "object" && !Array.isArray(args[0]) && args.length <= 2 ? pass(args[0]) : deep });
 // A view that takes no clicks (pointerEvents "none") marks what it draws: the probe counts those texts apart.
 const Inert = R.createContext(false);
-const View = R.forwardRef((p, _ref) => {
+// With probe.rect, a view is "in the page": its ref reads a size (getBoundingClientRect) before any paint.
+const View = R.forwardRef((p, ref) => {
+  R.useImperativeHandle(ref, () => probe.rect ? { getBoundingClientRect: () => probe.rect(p.testID) } : null);
   if (p.onLayout) probe.layouts.push({ testID: p.testID, onLayout: p.onLayout });
+  R.useEffect(() => { if (p.onLayout && String(p.onLayout).includes("onHeight(")) probe.slotMounts = (probe.slotMounts ?? 0) + 1; }, []);
   const inert = R.useContext(Inert);
   return p.pointerEvents === "none" && !inert ? R.createElement(Inert.Provider, { value: true }, pass(p)) : pass(p);
 });
@@ -74,7 +77,7 @@ const busy = workspace({
 });
 
 
-test("content-you-cannot-see-takes-no-click: the panel's cards take clicks only once it's measured and placed", { timeout: 60_000 }, async () => {
+test("content-you-cannot-see-takes-no-click: where the size is only known after a paint, the cards take clicks once measured and placed", { timeout: 60_000 }, async () => {
   const probe: Probe = { texts: 0, inert: 0, layouts: [] };
   (globalThis as { __panelHeldProbe?: Probe }).__panelHeldProbe = probe;
   const { WorkspaceView, publishDisplay } = await bundleView();
@@ -104,3 +107,30 @@ test("content-you-cannot-see-takes-no-click: the panel's cards take clicks only 
   }
 });
 
+test("content-you-cannot-see-takes-no-click: on the web the width and heights are read before the first paint, so the columns come first", { timeout: 60_000 }, async () => {
+  const probe: Probe = { texts: 0, inert: 0, layouts: [], slotMounts: 0, rect: id => id === "follow-up-view-panel" ? { width: 1600, height: 900 } : { width: 400, height: 200 } };
+  (globalThis as { __panelHeldProbe?: Probe }).__panelHeldProbe = probe;
+  const { WorkspaceView, publishDisplay } = await bundleView();
+  publishDisplay({ enable_workspace_view_beta: false });
+  const theme = { colors: new Proxy({}, { get: () => "#000" }) };
+  const open = new Set<string>(["needs", "prs", "tasks", "activity"]);
+  const props = { theme, layout: { compact: false }, workspace: busy, folds: { isOpen: (k: string) => open.has(k), toggle: () => undefined }, openSettings: () => undefined, openOverview: () => undefined, resize: null, place: "panel" };
+  const client = testQueryClient({ defaultOptions: { queries: { retry: false } } });
+  let r: { unmount(): void } | undefined;
+  try {
+    // One act: the mount and its layout effects, the part before the browser paints. No onLayout is ever called.
+    await act(() => { r = create(createElement(QueryClientProvider, { client }, createElement(WorkspaceView as never, props as never))); });
+    const slots = probe.layouts.filter(l => !l.testID && /\bonHeight\(/.test(String(l.onLayout)));
+    assert.ok(slots.length >= 5, `the first paint is the columns, every card in a measured slot (${slots.length})`);
+    probe.inert = 0; probe.texts = 0;
+    await act(() => { (r as unknown as { update(el: unknown): void }).update(createElement(QueryClientProvider, { client }, createElement(WorkspaceView as never, { ...props } as never))); });
+    assert.ok(probe.texts > 20 && probe.inert < 5, `placed from real heights and nothing held, with no onLayout (${probe.texts} live, ${probe.inert} inert)`);
+    // A card that stays in its column is the same element from here on: a later onLayout mounts nothing again.
+    const mounts = probe.slotMounts!;
+    await act(() => { for (const s of slots) s.onLayout({ nativeEvent: { layout: { width: 400, height: 200, x: 0, y: 0 } } }); });
+    assert.equal(probe.slotMounts, mounts, "the onLayout that follows the paint remounts no card");
+  } finally {
+    await act(() => { r?.unmount(); });
+    client.clear();
+  }
+});
