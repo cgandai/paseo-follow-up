@@ -1081,9 +1081,65 @@
       "text": "The engine couldn't transcribe it.",
       "context": "Dictation bar's reason when the dictation plugin's engine failed without saying why."
     },
-    "app.dictation.errorSaved": {
-      "text": "{{error}} Your recording is saved.",
-      "context": "Dictation bar when finishing failed. {{error}} is the error's text."
+    "app.dictation.offline": {
+      "text": "Saved on this device. It goes to your host when you're back online.",
+      "context": "Dictation bar while the connection to the host is down: the recording is kept on this phone or computer and sent later by itself."
+    },
+    "app.dictation.notConnected": {
+      "text": "Follow-up isn't connected to its host.",
+      "context": "Dictation error when no box can reach the host right now; the recording is kept and sent once it can."
+    },
+    "app.dictation.micWentQuiet": {
+      "text": "The mic stopped sending sound, so the recording stopped there. What you said is kept.",
+      "context": "Dictation bar when the microphone went silent on its own (for example a phone back from the lock screen); the words so far are transcribed."
+    },
+    "app.dictation.micWentQuietNothing": {
+      "text": "The mic stopped sending sound, so the recording stopped there.",
+      "context": "Dictation bar when the microphone went silent on its own before anything was said."
+    },
+    "app.dictation.micTaken": {
+      "text": "The recording stopped when the screen locked or another app took the mic. What you said is kept.",
+      "context": "Dictation bar when a phone locked, a call came or another app took the microphone; the words so far are transcribed."
+    },
+    "app.dictation.micBackground": {
+      "text": "The recording stopped when Paseo went to the background. What you said is kept.",
+      "context": "Dictation bar when the Paseo phone app went to the background mid-recording; phones stop the mic there."
+    },
+    "app.dictation.micNotAllowed": {
+      "text": "Paseo isn't allowed to use the microphone. Allow it in your system or browser settings, then try again.",
+      "context": "Dictation error when the browser or desktop app refused microphone access."
+    },
+    "app.dictation.micNotAllowedPhone": {
+      "text": "Paseo isn't allowed to use the microphone. Allow it in Settings, then try again.",
+      "context": "Dictation error in the phone app when microphone access is refused; Settings is the phone's Settings app."
+    },
+    "app.dictation.micNotFound": {
+      "text": "No microphone was found.",
+      "context": "Dictation error when the device has no microphone."
+    },
+    "app.dictation.micBusy": {
+      "text": "The microphone is busy in another app.",
+      "context": "Dictation error when another app holds the microphone."
+    },
+    "app.dictation.micPaseoBusy": {
+      "text": "Paseo's own dictation is using the microphone. Stop it, then try again.",
+      "context": "Dictation error in the phone app while Paseo's built-in dictation is recording."
+    },
+    "app.dictation.micDidntStart": {
+      "text": "The microphone didn't start. Another app may be using it.",
+      "context": "Dictation error in the phone app when the microphone failed to open."
+    },
+    "app.dictation.noPluginMic": {
+      "text": "This app doesn't give plugins the microphone yet.",
+      "context": "Dictation error on a Paseo app version that has no microphone for plugins."
+    },
+    "app.dictation.micNeedsHttps": {
+      "text": "This browser can't use the microphone here. Open Paseo over https, then try again.",
+      "context": "Dictation error when the browser refuses the microphone because the page isn't https (phones do this); https stays as is."
+    },
+    "app.dictation.micDidntStartTry": {
+      "text": "The microphone didn't start. Try again, or check that no other app is using it.",
+      "context": "Dictation error when the microphone failed to open for a reason the browser didn't name."
     },
     "app.dictation.orphaned": {
       "text": "Your dictation finished after its box closed. It's saved in Settings → Dictation.",
@@ -1092,6 +1148,50 @@
     "common.retry": {
       "text": "Retry",
       "context": "Button. Reads or sends again what just failed (a pull request that couldn't be read, its description)."
+    },
+    "compass.endpoint.title": {
+      "text": "MCP endpoint",
+      "context": "Fold title in Settings → Sources → Connections for one MCP server address Follow-up reads its sources from first. Keep MCP as is."
+    },
+    "compass.endpoint.off": {
+      "text": "Not set. Sources are read through your MCP servers as usual.",
+      "context": "Line under the MCP endpoint fold when no endpoint is set."
+    },
+    "compass.endpoint.readsThrough_one": {
+      "text": "Reads go through the endpoint · {{count}} read since Follow-up started",
+      "context": "Line when the MCP endpoint served the sources; count is how many reads went through it."
+    },
+    "compass.endpoint.readsThrough_other": {
+      "text": "Reads go through the endpoint · {{count}} reads since Follow-up started",
+      "context": "Plural of the line when the MCP endpoint served the sources."
+    },
+    "compass.endpoint.url": {
+      "text": "Endpoint URL",
+      "context": "Label of the field for the MCP endpoint's address, like http://127.0.0.1:8080/mcp."
+    },
+    "compass.endpoint.keyFile": {
+      "text": "Key file",
+      "context": "Label of the field for the path of a file that holds the endpoint's key. The key itself is never typed here."
+    },
+    "compass.endpoint.keyFileHint": {
+      "text": "A file only you can read (chmod 600) holding the key. Follow-up reads it when it connects and never stores or shows the key.",
+      "context": "Hint under the Key file field."
+    },
+    "compass.endpoint.header": {
+      "text": "Key header",
+      "context": "Label of the field for the HTTP header the key is sent in, like Authorization or X-API-Key."
+    },
+    "compass.endpoint.headerHint": {
+      "text": "Authorization sends Bearer and the key; any other header sends the key as it is.",
+      "context": "Hint under the Key header field."
+    },
+    "compass.endpoint.save": {
+      "text": "Save and check",
+      "context": "Button that saves the MCP endpoint and asks it for its tools at once."
+    },
+    "compass.endpoint.stop": {
+      "text": "Stop using it",
+      "context": "Button that removes the MCP endpoint setting; sources are then read the usual way."
     },
     "dispatch.actions.readingThePlan": {
       "text": "Reading the plan",
@@ -2025,6 +2125,10 @@
       "text": "Claude Code in Bypass and Codex in Full access still stop on some tool prompts. Follow-up approves those while the agent is in that mode, and logs each one. Agents in any other mode still ask, and questions and plan approvals still come to you.",
       "context": "Settings → Agents. Hint under the automatic-prompt-approval switch explaining eligible modes, logging, and prompts that still reach the developer."
     },
+    "settings.reviewers.loadingReviewers": {
+      "text": "Loading reviewers",
+      "context": "Settings → Pull requests → Reviewer lists. Screen-reader label on the placeholder card while the reviewer lists load; the lists replace it."
+    },
     "settings.reviewers.reviewerLists": {
       "text": "Reviewer lists",
       "context": "Settings → Pull requests → Reviewer lists. Section heading above the default and per-repository reviewer lists."
@@ -2623,7 +2727,7 @@
     },
     "settings.stats.loadingPRStatisticsSettings": {
       "text": "Loading PR statistics settings",
-      "context": "Settings → Pull requests → PR statistics. Screen-reader label on the spinner while PR-statistics preferences load."
+      "context": "Settings → Pull requests → PR statistics. Screen-reader label on the placeholder card while PR-statistics preferences load; the real settings replace it."
     },
     "settings.stats.couldnTLoadPRStatistics": {
       "text": "Couldn't load PR statistics",
@@ -2950,8 +3054,8 @@
       "context": "Settings → Pull requests → PR statistics. Primary button label in the consent sheet; pressing enables this repository's PR-statistics reads."
     },
     "settings.stats.countingPRsChangedInTheLast90": {
-      "text": "Counting PRs changed in the last 90 days…",
-      "context": "Settings → Pull requests → PR statistics. Loading sentence in the consent sheet while estimating the initial number of PRs to read."
+      "text": "Counting PRs changed in the last 90 days",
+      "context": "Settings → Pull requests → PR statistics. Screen-reader label on the placeholder lines in the consent sheet while the number of PRs to read is estimated; the estimate replaces them."
     },
     "settings.stats.stillCountingYouCanTurnStatsOn": {
       "text": "Still counting. You can turn stats on now; they show their progress here.",
