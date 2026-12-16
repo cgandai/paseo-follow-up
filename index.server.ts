@@ -39,9 +39,9 @@ import type { PluginServerContext, PluginHandlerContext, PluginHookContext, Plug
 import type { PluginRpcContract, PluginSubscriptionContract } from "@getpaseo/plugin";
 import { ValueFeed, WorkspacesFeed } from "./server/feeds";
 import { subscription, type Cleanup } from "./server/subscription";
-import { ContextRequests, contextRecipient, questionRecipient } from "./server/context-requests";
+import { ContextRequests, contextRecipient, noteRecipient, questionRecipient } from "./server/context-requests";
 import { agentQuestionPrompt, noteQuestionNext, questionHistory, questionsByWorkspace, questionTask } from "./shared/your-questions";
-import { agentContextPrompt, contextFor, deckCards, needsSource, type ContextVia } from "./shared/catch-up";
+import { agentContextPrompt, contextFor, deckCards, needsSource, sentOnCard, type ContextVia } from "./shared/catch-up";
 import { buildHome, followUpLog, lastWorkdayEnd, raisedLeads } from "./shared/home";
 import { arrangeHome, needsNow, parseHomeView } from "./shared/home-arrange";
 import { filterOf } from "./shared/filters";
@@ -656,6 +656,11 @@ export default function contribute(server: PluginServerContext) {
       if (item.messageId?.startsWith("ctx-")) {
         if (item.state === "sent") await contextRequests.delivered(item.messageId, item.settledAt ?? new Date().toISOString());
         else if (item.state === "cancelled" || item.state === "failed" && item.gone) await contextRequests.fail(item.messageId, item.reason ?? "The ask couldn't reach the agent.");
+      }
+      // A note from Catch up rides the queue the same way (catch-up-says-what-it-sent): sent, or failed for good.
+      if (item.messageId?.startsWith("note-")) {
+        if (item.state === "sent") await contextRequests.noteDelivered(item.messageId, item.settledAt ?? new Date().toISOString());
+        else if (item.state === "cancelled" || item.state === "failed" && item.gone) await contextRequests.noteFailed(item.messageId, item.reason ?? "The note couldn't reach the agent.");
       }
       const w = (await store.snapshot()).workspaces.find(w => w.id === item.key && w.enable_tracking && !w.archived);
       if (!w) return;
@@ -1959,6 +1964,22 @@ export default function contribute(server: PluginServerContext) {
     const out = await askAgent(ask, actorBy(actor), actor.kind === "agent" ? actor.agentId : null, images);
     return input.target === "overseer" ? { ...out, note: "More context always asks the card's own main agent, which can answer on the card; the Assistant can't, so target is ignored." } : out;
   });
+  // catch-up-says-what-it-sent: a note from Catch up goes straight to the card's own agent (noteRecipient: never the
+  // Assistant or the Overseer in between), recorded first and sent through the queue (invariant 36), so the card's
+  // footer, the More context panel and catch_up_deck can say it was sent. The developer's own words: agents message
+  // each other with Paseo's send_agent_prompt.
+  handle(rpc.catchUpNoteRpc, async (input, context) => {
+    await requireReady();
+    const actor = actorOf(context);
+    if (actor.kind === "agent") throw new Error("A Catch up note is the developer's own; message an agent with send_agent_prompt instead.");
+    const to = noteRecipient(input.agentId, id => { const a = gateway.directory.cached(id); return a ? a.workspaceId ?? null : undefined; }, null);
+    if ("error" in to) throw new Error(to.error);
+    return withImages(input.images, async refs => {
+      const note = await contextRequests.sendNote({ workspaceId: input.workspaceId ?? to.workspaceId, agentId: to.agentId, cardKey: input.cardKey, words: input.text }, "developer");
+      enqueueMessage(to.agentId, input.text, note.id, "developer", refs);
+      return { note };
+    });
+  });
   // What happens to a question after it is asked (Your questions): every act is the developer's click or an agent's
   // confirmed question_action, by the same path; an agent's never reads the answer for the developer.
   handle(rpc.questionActionRpc, async ({ id, action, text, images }, context) => {
@@ -2007,7 +2028,7 @@ export default function contribute(server: PluginServerContext) {
   // directory's cached workspace list.
   handle(rpc.catchUpDeckRpc, async () => {
     await requireReady();
-    const [state, list, paseoList, priorities, settings, context] = await Promise.all([store.snapshot(), inbox.list(), paseoWorkspaces(), priorityStore.read(), inboxSettings(), contextRequests.list()]);
+    const [state, list, paseoList, priorities, settings, context, notes] = await Promise.all([store.snapshot(), inbox.list(), paseoWorkspaces(), priorityStore.read(), inboxSettings(), contextRequests.list(), contextRequests.notes()]);
     const tracked = state.workspaces.filter(w => w.enable_tracking);
     const byId = new Map(tracked.map(w => [w.id, w]));
     const model = buildHome({ rows: list.rows, tracked, paseo: paseoList, now: Date.now(), sort: (settings as { home_sort?: SortMode }).home_sort, priorities, questions: context });
@@ -2020,7 +2041,8 @@ export default function contribute(server: PluginServerContext) {
     return { filter: filterOf(view), outsideFilter: arranged.outsideFilter, cards: cards.map(c => {
       const r = contextFor(context, { workspaceId: c.s.workspaceId, cardKey: c.key });
       return { key: c.key, kind: c.kind, workspaceId: c.s.workspaceId, agentId: c.s.agentId, title: c.s.title, line: c.s.line, questionId: c.questionId ?? null,
-        item: c.item && "title" in c.item ? String((c.item as { title?: unknown }).title ?? "") || null : null, context: r ? { id: r.id, state: r.state, target: r.target } : null };
+        item: c.item && "title" in c.item ? String((c.item as { title?: unknown }).title ?? "") || null : null, context: r ? { id: r.id, state: r.state, target: r.target } : null,
+        sent: sentOnCard(notes, context, { workspaceId: c.s.workspaceId, cardKey: c.key }) };
     }) };
   });
   // The daily message (invariant 323): the file the row, the card and daily_message read; opened marks it host-wide.
@@ -3297,7 +3319,7 @@ export default function contribute(server: PluginServerContext) {
       const [items, rank, overseerView] = await Promise.all([shownPriorities(), ranker!.status(), overseerStatus()]);
       // The worker's live resources change every tick: the client reads those once when Home opens (follow.usage).
       const meters = governor.allowsExtras() ? await withOwn(await usage.read()) : NO_USAGE;
-      return { priorities: items, rank, overseer: overseerView, usage: { available: meters.available, source: meters.source, accounts: meters.accounts, ...(meters.own ? { own: meters.own } : {}), activity: await activityDot() }, usageLive: !!usageWatch, context: await contextRequests.list(), prStats: await prStats.anyOn(), dispatches: await homeDispatches(), queue: await nobodyOnIt(), alerts: await homeAlerts(), compass: await compassLines(), day: await daySignalNow(),
+      return { priorities: items, rank, overseer: overseerView, usage: { available: meters.available, source: meters.source, accounts: meters.accounts, ...(meters.own ? { own: meters.own } : {}), activity: await activityDot() }, usageLive: !!usageWatch, context: await contextRequests.list(), notes: await contextRequests.notes(), prStats: await prStats.anyOn(), dispatches: await homeDispatches(), queue: await nobodyOnIt(), alerts: await homeAlerts(), compass: await compassLines(), day: await daySignalNow(),
         // The installed version: a reconnected or reloaded app learns of an update from the first value (invariant 198).
         version: await selfInstall().then(s => s.version, () => undefined) };
     },
