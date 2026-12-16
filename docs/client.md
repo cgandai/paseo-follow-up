@@ -780,7 +780,7 @@ keep never saves over the document before it was read. Keys carry their version 
 sessionStorage keys are removed on start. Records older than three days are not drawn. A host is a single-user
 daemon, so records kept per host are kept per developer; a host change removes the other host's records.
 
-The sidebar view keeps what it drew, not its inputs: at 171 workspaces the tracked list is 2.3 MB of JSON, over every
+The sidebar view keeps what it drew, not its inputs: at about 170 workspaces the tracked list is 2.3 MB of JSON, over every
 cap, while the drawn rows are a few hundred bytes each. `client/kept-sidebar.ts` registers a `sidebar` record holding
 the last live model (`shared/kept-sidebar.ts`: its groups and counts, no Maps), tagged with the plugin version. At
 read time the record is checked against this copy's version and the fields a row draws and a tap reads; anything else
@@ -791,7 +791,7 @@ A kept row opens its workspace on a tap (it carries the key and ids); its row me
 once the live model draws.
 
 The first frame after Follow-up loads is one long task on a phone: Paseo decodes and compiles the bundle, the client
-starts, and the sidebar renders, with nothing painted in between (about 1.9 s at 4x CPU on 171 workspaces). It carries
+starts, and the sidebar renders, with nothing painted in between (about 1.9 s at 4x CPU on about 170 workspaces). It carries
 only what that frame shows (`shared/first-paint.ts`): on a touch layout the list's first commit draws
 `FIRST_DRAW_ROWS.touch` rows (a phone shows about five) and the rest come in its next batches below the fold, and work
 the frame never reads, such as the timezone report, runs `afterFirstPaint` (invariant 885, `a-phone-open-paints-first`). `tests/first-paint.test.ts`.
