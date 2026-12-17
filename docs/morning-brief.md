@@ -101,7 +101,7 @@ elsewhere) unless Settings picks the days. The ranker's automatic runs use the s
 
 ## Who reads it
 
-- **The ranker** (`forRanker`, [ai-roles.md](ai-roles.md#priority-ranker-beta)): the queue's top 40 by priority plus
+- **The ranker** (`forRanker`, [ai-roles.md](ai-roles.md#priority-ranker-beta)): the queue's top 100 by priority plus
   every issue changed since the last workday's sweep (stable all day, so opening the brief doesn't re-rank), each with
   its change. Its "not started" list is read from the queue: Urgent, or raised to High or Urgent, with no workstream.
 - **Agents:** `linear_queue` (read: the queue by priority, filtered all / no-workspace / changed, each issue's workspace

@@ -18,5 +18,4 @@
    (invariant 193) hold at both ends: Agent cards off draws no card item and Questions you ask in chat off no question
    item, in the transform (`featuresOff`) and at render. 2026-12-01, the developer: "More nice timeline items for
    follow-up stuff, when creating a custom panel for example, or user questions, I really like the new agent and new
-   workspace timeline items". Guarded by `tests/moment-cards.test.ts`, `tests/chat-grouping.test.ts` and
-   `scripts/check-moment-cards.mjs` (renders).
+   workspace timeline items". Guarded by `tests/moment-cards.test.ts` and `tests/chat-grouping.test.ts`.

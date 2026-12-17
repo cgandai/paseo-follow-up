@@ -166,7 +166,7 @@ export function toolRow(tool: FollowTool, status: "running" | "completed" | "fai
  * see on its own becomes a row or card. A new tool must be added here (tests/chat-grouping.test.ts fails otherwise).
  */
 export const TOOL_PRESENTATION: Record<string, "routine" | "moment"> = {
-  workspace_status: "routine", workspace_now: "routine", sync_workspace: "routine", enroll_workspace: "routine", register_pr: "routine", exclude_stack: "routine",
+  workspace_status: "routine", workspace_now: "routine", agent_tree: "routine", sync_workspace: "routine", enroll_workspace: "routine", register_pr: "routine", exclude_stack: "routine",
   update_obligation: "routine", acknowledge_batch: "routine", record_answer: "routine", withdraw_question: "routine", workspace_cards: "routine", card_action: "routine",
   workspace_about: "routine", agent_settings: "routine", needs_you: "routine", list_prs: "routine", add_reviewers: "routine",
   enable_merge_when_ready: "routine", disable_merge_when_ready: "routine", send_repairs: "routine", set_auto_send: "routine", clear_hold: "routine", snooze_workspace: "routine", ai_rename: "routine", pin_workspace: "routine", mark_important: "routine", use_sidebar_view: "routine",
@@ -179,7 +179,7 @@ export const TOOL_PRESENTATION: Record<string, "routine" | "moment"> = {
   rerank_priorities: "routine", overseer_status: "routine", overseer_start: "routine", overseer_restart: "routine", overseer_ask: "routine", catch_up_deck: "routine", daily_brief: "routine", daily_message: "routine", regenerate_day: "routine", sources_scan: "routine", source_test: "routine", source_connect: "routine", source_sign_in: "routine", context_requests: "routine", ask_context: "routine", context_reply: "routine", question_action: "routine", wait_for_checks: "routine",
   inbox_brief: "routine", brief_action: "routine", queue_list: "routine", queue_action: "routine", inbox_act: "routine", answer_question: "routine", dismiss_question: "routine", dismiss_item: "routine", alert_action: "routine", run_recovery: "routine",
   set_workspace_spec: "routine", link_item: "routine", unlink_item: "routine", link_items: "routine", set_linked_items: "routine", set_task_trigger: "routine", waive_task: "routine", pr_controls: "routine", browser_status: "routine", trust_bypass_status: "routine",
-  release_notes: "routine", updates_status: "routine", check_updates: "routine", set_updates: "routine", install_update: "routine", send_to_paseo_status: "routine", set_up_send_to_paseo: "routine", retry_move: "routine", report_issue: "routine", report_send: "routine", make_main_agent: "routine", find_action: "routine", run_action: "routine", wait_prepare_job: "routine", wait_for_job: "routine", wait_get_job: "routine",
+  release_notes: "routine", updates_status: "routine", check_updates: "routine", set_updates: "routine", install_update: "routine", send_to_paseo_status: "routine", set_up_send_to_paseo: "routine", recommended_plugins: "routine", install_recommended: "routine", retry_move: "routine", report_issue: "routine", report_send: "routine", make_main_agent: "routine", find_action: "routine", run_action: "routine", wait_prepare_job: "routine", wait_for_job: "routine", wait_get_job: "routine",
   // The developer's moments: the workspace is done, or the agent asked them something. needs_you runs every turn, so a
   // card there would be noise; the inbox already carries it.
   // note_question: the developer's chat question went on Your questions, one quiet line under their message.

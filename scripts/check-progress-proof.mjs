@@ -13,7 +13,7 @@
 //   4. control   a turn that edits a tracked file and moves a ticket: the Stop hook's sync reminder still comes.
 // Also records the run line the hook said (`runOpenLine`, said only when it changes).
 //
-// Claude runs as check-agent-guidance's does: the real claude CLI on the harness-only Claude login
+// Claude runs as agent-check-harness.mjs runs it: the real claude CLI on the harness-only Claude login
 // (~/paseo-harness/logins/claude, in place as its CLAUDE_CONFIG_DIR; never the live ~/.claude, a copy or an env token;
 // scripts/harness-agents.mjs), settingSources [] and only the installed hooks, Follow-up's each through a logging shim.
 // Without that login it fails at once with "no harness Claude login". Its transcripts move out of that dir afterwards.
@@ -25,9 +25,8 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { createRequire } from "node:module";
-import { access, mkdtemp, mkdir, writeFile, readFile, readdir, rm, realpath, copyFile, cp } from "node:fs/promises";
-import { join, dirname, delimiter, resolve } from "node:path";
+import { access, mkdtemp, mkdir, writeFile, readFile, readdir, rm, copyFile, cp } from "node:fs/promises";
+import { join, delimiter, resolve } from "node:path";
 import { tmpdir, homedir } from "node:os";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { freePort } from "./free-port.mjs";
@@ -45,18 +44,7 @@ if (!progressPackage || !await exists(join(progressPackage, "paseo-plugin.json")
 const claudeDir = claudeDirFor(claudeLoginOrExit("check-progress-proof"));
 
 await harness();
-let cli;
-for (const directory of (process.env.PATH ?? "").split(delimiter)) { try { cli = await realpath(join(directory, "paseo")); break; } catch {} }
-if (!cli) throw new Error("The installed Paseo CLI is required");
-const requireInstalled = createRequire(cli);
-const load = async name => import(pathToFileURL(requireInstalled.resolve(name)).href);
-const { createPaseoDaemon } = await load("@getpaseo/server");
-const { BUILTIN_PROVIDER_IDS } = await load("@getpaseo/protocol/provider-manifest");
-const { DaemonClient } = await load("@getpaseo/client/internal/daemon-client");
-const serverRoot = dirname(requireInstalled.resolve("@getpaseo/server"));
-const { ClaudeAgentClient } = await import(pathToFileURL(join(serverRoot, "agent/providers/claude/agent.js")).href);
-const { query } = await load("@anthropic-ai/claude-agent-sdk");
-const { default: pino } = await load("pino");
+const { cli, createPaseoDaemon, BUILTIN_PROVIDER_IDS, DaemonClient, ClaudeAgentClient, query, pino } = await import("./installed-paseo.mjs");
 const paseoVersion = (await exec("paseo", ["--version"], { timeout: 30000 })).stdout.trim();
 const { runOpenLine, stopReason, nudgeReason, named: providerNamed } = await import(pathToFileURL(join(source, "shared/agent-text.mjs")).href);
 

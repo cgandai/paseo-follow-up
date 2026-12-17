@@ -1,4 +1,5 @@
 import { guardedProvider } from "./provider-support";
+import { toolsOffRowSchema } from "./tools-off";
 import { z } from "zod";
 import { waitStatusSchema } from "./wait";
 import { NEW_NAME, NEW_WORK } from "./new-name";
@@ -92,7 +93,7 @@ export const ROLE_DEFAULTS: Record<AgentRole, Omit<RoleConfig, "role" | "isDefau
   about: { provider: "claude", model: "haiku", thinking: null, mode: null, same: false, dailyCap: 60, maxPromptChars: 40_000, cadenceMinutes: null, renameWords: NAME_WORDS.default, renameChars: NAME_CHARS.default },
   overseer: { provider: "claude", model: null, thinking: null, mode: "bypassPermissions", same: false, dailyCap: null, maxPromptChars: null, cadenceMinutes: null, renameWords: null, renameChars: null },
   recovery: { provider: "claude", model: null, thinking: null, mode: "bypassPermissions", same: true, dailyCap: null, maxPromptChars: null, cadenceMinutes: null, renameWords: null, renameChars: null },
-  ranker: { provider: "claude", model: "sonnet", thinking: null, mode: null, same: false, dailyCap: 24, maxPromptChars: 60_000, cadenceMinutes: 60, renameWords: null, renameChars: null },
+  ranker: { provider: "claude", model: "sonnet", thinking: null, mode: null, same: false, dailyCap: 24, maxPromptChars: 120_000, cadenceMinutes: 60, renameWords: null, renameChars: null },
   dispatch: { provider: "claude", model: null, thinking: null, mode: "bypassPermissions", same: true, dailyCap: null, maxPromptChars: null, cadenceMinutes: null, renameWords: null, renameChars: null },
 };
 
@@ -227,6 +228,11 @@ export const agentSettingsViewSchema = lazySchema(() => z.object({
    * and Progress's own question mode for the Questions line. Optional so an older worker's reply still parses.
    */
   outsideRuns: z.object({ plugin: z.string().default("Progress"), enabled: z.boolean(), seen: z.boolean(), unknownFormat: z.string().nullable(), answersUnknown: z.boolean(), ownerQuestionMode: z.enum(["stop", "work-around", "keep-building"]) }).optional(),
+  /**
+   * Providers whose last session got none of Follow-up's tools, newest first, with why and the `notices_seen` key that
+   * closes Home's notice and the chat card (shared/tools-off.ts). Optional so an older worker's reply still parses.
+   */
+  toolsOff: z.array(toolsOffRowSchema).optional(),
   /** Agent-started turns an hour from which the main agent's load speaks (docs/coordination.md section 3); set_agent_setting `agent_messages_per_hour`. */
   agentMessagesPerHour: z.number().optional(),
 }));

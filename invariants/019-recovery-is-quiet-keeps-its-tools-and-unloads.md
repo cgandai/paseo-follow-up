@@ -5,5 +5,5 @@
    through every "root agents only" gate it needs (`mayEnroll` for `enroll_workspace`). "Unloads" means
    host-collectable: no plugin API closes an agent by id, so a settled batch (acknowledged or failed) leaves no running
    turn, pending permission or background work, and Paseo's idle-runtime cleanup releases it. Guarded by
-   `tests/recovery-background.test.ts` and `scripts/check-recovery-background.mjs`
+   `tests/recovery-background.test.ts`
    ([docs/workspaces.md](docs/workspaces.md)).

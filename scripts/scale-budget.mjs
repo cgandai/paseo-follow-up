@@ -738,8 +738,15 @@ export const BURST_RETURN_BUDGET_MB = 260;
  * MB floor over baseline (45 runs, 11-28 to 12-15) and #827 (docs and scripts only) failed at 81 against 75; the two
  * worst main runs read 8 and 22 MB settle to settle. Derived from CI_BURST_SETTLE (tests/fixtures/ci-burst-settle.txt,
  * main's scale-live runs 2026-11-28 to 12-15): its median plus BURST_SETTLE_SDS standard deviations, rounded up.
- * --leak-mb-per-min and memory kept after the bursts still fail; a last gap with no settle fails (the settler not
- * running in a quiet gap is the 2.1.0-beta.2 bug).
+ * --leak-mb-per-min and memory kept after the bursts still fail.
+ *
+ * A last gap with no settle is judged at its trough (`burst-return-reads-a-return-without-a-settle`): the gap's lowest
+ * sample over the baseline, against the same budget. The settler runs only once RSS is 48 MB over its last settle
+ * (server/memory.ts, HeapSettler.observe), and V8 sometimes gives a burst back on its own at the gap's start, before the
+ * settler's quiet minute opens: 2026-12-16/17 three runs (main 49931034112 among them) dropped 473 -> 230 MB ~20 s into
+ * the last gap and never again reached the trigger, so no settle was due and "no settle" failed a daemon whose memory
+ * came back (troughs 13-16 MB over the baseline). A trough is RSS itself, never below what a compaction leaves, so it
+ * can't hide memory kept: the 2.1.0-beta.2 bug (no settler, gaps 130+ MB over) and a leak still fail on it.
  */
 export const CI_BURST_SETTLE_P50_MB = 13;
 export const CI_BURST_SETTLE_SD_MB = 4.43;
@@ -759,8 +766,9 @@ export function burstSettleMb(settles, lastGapS) {
 /**
  * The burst-return verdict: each gap's median and the last gap's floor (its lower quartile) are reported. With a
  * baseline it judges `settleMb` (the settler's floor after the last burst, burstSettleMb) over it against
- * `growthBudgetMb`, and a last gap with no settle fails (`noSettle`); without one, the floor against the absolute
- * `budgetMb`. `opts` may be a number (the old absolute budget, kept for --burst-return-budget).
+ * `growthBudgetMb`; a last gap with no settle (`noSettle`) is judged at its lowest sample (`troughMb`) instead
+ * (`returnFrom` says which); without a baseline, the floor against the absolute `budgetMb`. `opts` may be a number
+ * (the old absolute budget, kept for --burst-return-budget).
  */
 export function burstReturnVerdict(gapsMb, opts = {}) {
   const { baselineMb = null, settleMb = null, growthBudgetMb = BURST_RETURN_GROWTH_MB, budgetMb = BURST_RETURN_BUDGET_MB } = typeof opts === "number" ? { budgetMb: opts } : opts;
@@ -768,12 +776,15 @@ export function burstReturnVerdict(gapsMb, opts = {}) {
   const last = gapsMb.length ? gapsMb[gapsMb.length - 1] : [];
   const lastMb = medians.length ? medians[medians.length - 1] : 0;
   const floorMb = Math.round(quantile(last, 0.25));
+  const troughMb = last.length ? Math.round(Math.min(...last)) : null;
   const relative = baselineMb !== null;
-  const returnMb = relative && settleMb !== null ? Math.round(settleMb - baselineMb) : null;
   const noSettle = relative && last.length > 0 && settleMb === null;
+  const returnFrom = !relative ? null : settleMb !== null ? "settle" : noSettle ? "trough" : null;
+  const afterMb = returnFrom === "settle" ? settleMb : returnFrom === "trough" ? troughMb : null;
+  const returnMb = afterMb !== null ? Math.round(afterMb - baselineMb) : null;
   const judged = last.length > 0 && (relative ? !!growthBudgetMb : !!budgetMb);
-  const over = judged && (relative ? noSettle || returnMb > growthBudgetMb : floorMb > budgetMb);
-  return { gapMediansMb: medians, lastMb, floorMb, baselineMb, settleMb, returnMb, noSettle, growthBudgetMb, budgetMb, over };
+  const over = judged && (relative ? returnMb > growthBudgetMb : floorMb > budgetMb);
+  return { gapMediansMb: medians, lastMb, floorMb, troughMb, baselineMb, settleMb, returnMb, returnFrom, noSettle, growthBudgetMb, budgetMb, over };
 }
 
 /** The idle verdict: the window's median against the budget. The peak is reported, never judged. */

@@ -19,6 +19,10 @@
 - **The Follow-up sidebar row** is the Display field `enable_follow_up_sidebar_row` (2.9; 2.8 called it `showSidebar`).
   The host moves a saved `showSidebar` to the new name once, on start (`followUpRowMigration`), every reader goes
   through `followUpRowOn`, and `set_display` still takes `showSidebar` for a release.
+- **One sidebar row** is the Display field `enable_one_sidebar_row` (off by default, one of yours in settings sync):
+  Follow-up's row with the other rows as buttons ([client.md](client.md#one-row)). Settings → Chats & display → In the
+  sidebar's One row switch writes it, disabled while Follow-up's row is off; `set_display` sets it with
+  `{ values: { enable_one_sidebar_row: true } }`.
 - **Booleans** use positive `enable_` names. Fields only ever gain defaults, so documents saved by older versions
   keep parsing.
 - **Home's order** is the Display field `home_sort` (absent until first chosen, read as Priority), and **the sidebar
@@ -222,6 +226,16 @@ be read, or an older host doesn't say whether the session takes MCP), the note l
 numbered in the order to check them. Paseo picks a session's tools when it opens, so every fix ends with starting a
 new agent.
 
+The developer also sees it where they look (`shared/tools-off.ts`, `client/tools-off.tsx`): the first time a session
+opens without Follow-up's tools, Home shows a notice in the one-time notices' slot and that agent's chat gets a card
+(`server/tools-off-cards.ts`: once per agent, after it loads; `tools-off-cards.json`; never with Cards in chats off),
+both naming the provider, the reason and its fix in the words above, with Settings (Settings → Agents) and Read. Read on
+either closes both: Display `notices_seen["tools-off:<provider>:<reasons>"]` (a provider id too long for 60 characters is
+cut and ends in a digest of the whole id), which an agent writes with `set_display`;
+`agent_settings` returns each provider whose last session got none as `toolsOff`, with that key. A new reason is a new
+key, so it shows again; a session that gets the tools takes its provider off the list. A session Follow-up gave only its
+stdio bridge (Paseo's tools off in the config) counts as none when it takes no MCP servers.
+
 ## Search
 
 One field on top of every settings category ("Search all settings", `client/settings-search.tsx`) searches every
@@ -321,6 +335,20 @@ First, pick where it lives:
   - Skip, on every screen size, keeps the defaults and writes nothing. Finish saves the Updates choice through
     `follow.set-updates` only when no mode is saved yet (`finishSavesUpdates`, invariant 436).
   Models, AI priority, shipping, reviewer lists, cards and the pill are Settings only.
+- **Works well with** (`works-well-with-is-optional`, invariant 917): setup's last step (`works`) and Settings →
+  General show one list, `WorksWellList` (`client/works-well.tsx`), of the Paseo plugins Follow-up recommends:
+  Navigator (`paseo-switcher`) and Smart Session (`smart-session`), `WORKS_WELL` in `shared/works-well.ts`. One card per
+  plugin that isn't installed: its icon and name, what it adds with Follow-up (worded from its own README), its state
+  (`absent`, `installing`, `installed`, `unknown`: an unreadable plugin list is never absent) and Install, which is
+  Paseo's own plugin install of its npm package (`installPluginSource`, the path Send to Paseo's Install takes), or, only
+  where this Paseo can't, the `paseo plugin install npm:<package>` command. No state line for a plain absent card. A plugin already installed when the list opened never shows;
+  one installed from it reads Installed until the page closes (`worksWellCards`). The step is in the list only while
+  one plugin isn't installed (`setupSteps`), so setup counts 1 of 5, or 1 of 4 when both are there; a saved `works`
+  step whose page left resumes on Send to Paseo (`stepOn`). Settings' section goes the same way. The worker reads
+  Paseo's shared plugin list (`server/works-well.ts`, 10 s cache, answers within 300 ms) only when the list is on
+  screen, every 2 s only while an install it started runs; nothing is in Needs you, Home or a notice. Agents:
+  `recommended_plugins` and the planned `install_recommended`, whose confirm becomes an Approve/Decline row
+  (invariant 310). Guarded by `tests/works-well.test.ts`; renders: `scripts/screenshots.mjs --only works-well`.
 - **Choices** write through the same RPCs and settings document the Settings screen uses (`CHOICE_WRITES`).
 - **Settings → Agents' job rows** come from one component, `client/job-rows.tsx` (`JobRows`);
   `shared/job-rows.ts` decides what each row says (`jobRow`: what the job does, the current pick, the Recommended
@@ -352,8 +380,9 @@ First, pick where it lives:
   settled record left on its welcome page with no recorded restart (`repairReopened`). The rules are
   `shared/setup-popup.ts`; the frame, welcome and done pages are `client/setup-dialog.tsx`; the session (which surface
   draws it, the done page) is `client/setup-ui.ts`. The desktop dialog keeps one height, so steps never resize it.
-- **RPCs:** `follow.onboarding`, `follow.set-onboarding`, `follow.onboarding-checks`. **Tools:**
-  `onboarding_status`, `onboarding_checks`, `set_onboarding`. **UI:** `client/onboarding.tsx` (the steps),
+- **RPCs:** `follow.onboarding`, `follow.set-onboarding`, `follow.onboarding-checks`, `follow.works-well`,
+  `follow.install-recommended`. **Tools:** `onboarding_status`, `onboarding_checks`, `set_onboarding`,
+  `recommended_plugins`, `install_recommended`. **UI:** `client/onboarding.tsx` (the steps), `client/works-well.tsx`,
   `client/setup-gate.tsx`, `client/setup-dialog.tsx`.
 
 ## Release notes, What's new and updates

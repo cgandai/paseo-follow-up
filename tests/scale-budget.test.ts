@@ -84,9 +84,9 @@ test("memory-returns-after-a-burst: the settler's floor after the bursts is judg
   // Harness 2026-11-16, live-sized, 3-minute bursts: 2.1.0-beta.2's gaps 320-369 MB over a ~190 MB settled floor.
   const kept = [Array.from({ length: 36 }, (_, i) => 325 + (i % 5)), Array.from({ length: 36 }, (_, i) => 329 + (i % 4))];
   const returned = [Array.from({ length: 36 }, (_, i) => (i < 12 ? 316 : 197) + (i % 3)), Array.from({ length: 36 }, (_, i) => (i < 12 ? 318 : 199) + (i % 3))];
-  // The settler not running in the quiet gap (the bug): no settle after the last burst fails, whatever the samples say.
+  // The settler not running in the quiet gap (the bug): no settle after the last burst, and the gap's trough kept the burst.
   const bug = burstReturnVerdict(kept, { baselineMb: 190, settleMb: null });
-  assert.ok(bug.over && bug.noSettle, "no settle in the last gap fails");
+  assert.ok(bug.over && bug.noSettle && bug.returnFrom === "trough", "no settle and memory kept fails");
   assert.equal(burstReturnVerdict(returned, { baselineMb: 190, settleMb: 199 }).over, false, "a settle back near the baseline passes");
   // Memory a burst keeps: the settle can't return it, so its floor sits over the baseline by what was kept.
   assert.equal(burstReturnVerdict(returned, { baselineMb: 190, settleMb: 190 + BURST_RETURN_GROWTH_MB + 1 }).over, true, "kept just over the budget fails");
@@ -108,6 +108,36 @@ test("memory-returns-after-a-burst: the settler's floor after the bursts is judg
   assert.equal(burstBaselineMb([{ s: 174, after: 203 }]), null);
   assert.equal(burstSettleMb([{ s: -40, after: 192 }, { s: 174, after: 203 }, { s: 480, after: 226 }, { s: 600, after: 231 }], 420), 226, "the lowest settle from the last gap on");
   assert.equal(burstSettleMb([{ s: -40, after: 192 }, { s: 174, after: 203 }], 420), null);
+});
+
+// burst-return-reads-a-return-without-a-settle. 2026-12-16/17: scale-live failed "No HeapSettler settle in the quiet gap
+// after the last burst" in 3 of ~30 runs, main with no PR code among them (49931034112). In each, V8 gave the burst back
+// on its own within ~20 s of the last gap (473 -> 230 MB) and the gap never again reached the settler's trigger (its
+// last settle's after + 48 MB), so the settler rightly had nothing to do; the check failed a daemon whose memory came back.
+test("burst-return-reads-a-return-without-a-settle: CI's no-settle runs pass, and memory kept without a settle still fails", async () => {
+  const { burstBaselineMb, burstReturnVerdict, burstSettleMb, BURST_RETURN_GROWTH_MB } = await import("../scripts/scale-budget.mjs");
+  const { HeapSettler } = await import("../server/memory");
+  const { runs } = JSON.parse(await readFile("tests/fixtures/ci-burst-no-settle.json", "utf8")) as { runs: Record<string, { edges: { gapS: number }[]; gapsMb: number[][]; settles: { s: number; after: number }[] }> };
+  assert.equal(Object.keys(runs).length, 3);
+  for (const [id, r] of Object.entries(runs)) {
+    const lastGapS = r.edges.at(-1)!.gapS; const last = r.gapsMb.at(-1)!;
+    const baselineMb = burstBaselineMb(r.settles); const settleMb = burstSettleMb(r.settles, lastGapS);
+    assert.equal(settleMb, null, `${id}: no settle from the last gap on`);
+    // The settler was right: from V8's own return on, even a fully quiet worker never reaches its trigger.
+    const prior = r.settles.filter(x => x.s < lastGapS).at(-1)!.after;
+    let fired = 0; let now = 0;
+    const s = new HeapSettler({ growthMb: 48, minGapMs: 120_000, now: () => now, rssMb: () => prior, cpuMs: () => 0, compact: () => { fired++; return true; } });
+    s.observe(prior); const returnedAt = last.findIndex(x => x < prior + 48);
+    for (const mb of last.slice(returnedAt)) { now += 5_000; s.observe(mb, 0); }
+    assert.equal(fired, 0, `${id}: nothing left for the settler after V8's return`);
+    const v = burstReturnVerdict(r.gapsMb, { baselineMb, settleMb });
+    assert.equal(v.over, false, `${id}: memory came back (trough ${v.troughMb} MB, ${v.returnMb} over ${baselineMb})`);
+    assert.ok(v.noSettle && v.returnFrom === "trough", `${id}: the verdict says it read the trough`);
+    // The same run with the burst kept (the 2.1.0-beta.2 bug: no settler, the gap held 130+ MB over) fails ...
+    assert.equal(burstReturnVerdict([...r.gapsMb.slice(0, -1), last.map(x => Math.max(x, baselineMb! + 130))], { baselineMb, settleMb }).over, true, `${id}: kept fails`);
+    // ... and so does memory kept just over the budget with no settle.
+    assert.equal(burstReturnVerdict([...r.gapsMb.slice(0, -1), last.map(x => Math.max(x, baselineMb! + BURST_RETURN_GROWTH_MB + 1))], { baselineMb, settleMb }).over, true, `${id}: just over fails`);
+  }
 });
 
 // burst-return-is-settle-to-settle. 2026-12-15: the gap's lower quartile against the baseline settle read 31-79 MB on

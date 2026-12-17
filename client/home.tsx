@@ -69,6 +69,7 @@ import { finishSetupLine } from "../shared/setup-popup";
 import type { OnboardingView } from "../shared/onboarding";
 import { mergedColor, type Colors } from "./theme";
 import { OutsideRunsNotice, UpdateNotice, VersionMark } from "./updates";
+import { ToolsOffNotice } from "./tools-off";
 import { WhatsNewGate } from "./release-notes";
 import { ViewSync, useViewVersion } from "./view-store";
 import { CatchUp, CatchUpButton, KeysSheet } from "./catch-up";
@@ -380,7 +381,7 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
     setSelected(next?.key ?? null);
   }, [inbox, kept]);
 
-  const updateNotice = <><UpdateNotice theme={theme} compact={compact} openSettings={deps.openSettings} /><OutsideRunsNotice theme={theme} compact={compact} openSettings={deps.openSettings} /></>;
+  const updateNotice = <><UpdateNotice theme={theme} compact={compact} openSettings={deps.openSettings} /><OutsideRunsNotice theme={theme} compact={compact} openSettings={deps.openSettings} /><ToolsOffNotice theme={theme} compact={compact} openSettings={deps.openSettings} /></>;
   const updateSheets = <>
     <ViewSync />
     <WhatsNewGate surface="home" theme={theme} compact={compact} />

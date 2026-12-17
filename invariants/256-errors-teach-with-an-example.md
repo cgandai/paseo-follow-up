@@ -8,6 +8,8 @@
    (`shared/agent-text.mjs`) for the tools agents get wrong most, else built from the tool's input schema; never a
    per-tool error string. 2026-12-05, the compaction report:
    after a compaction agents retried from memory (update_obligation without its title, needs_you `questions` with
-   kind=action, an ask over 120 characters) and the errors pointed at a schema they couldn't see. Guarded by
+   kind=action, an ask over 120 characters) and the errors pointed at a schema they couldn't see. Since 2026-12-16 the
+   schema takes a needs_you ask up to 1000 characters: a kind=done ask over 120 is cut on the server (`cutAsk`), and any
+   other kind gets the server's short taught refusal, never the schema dump (`tests/needs-you-ask-limit.test.ts`). Guarded by
    `tests/tool-errors.test.ts` (every tool's error carries an example that passes its own schema) and
    `tests/task-id.test.ts` (title-kept-by-id).
