@@ -122,29 +122,33 @@ export async function selectDefaultSidebarView(): Promise<boolean> {
 }
 
 /**
- * Which agent requests this device applied: one key per request (`follow-up:sidebar-view-applied:<at>`), never one
+ * Which agent requests this device applied: one key per request (`follow-up:sidebar-view-applied:<at>`, `<at>#default` for
+ * a request for Paseo's own list), set only once the switch worked, never one
  * fixed key (shared-browser-storage-is-written-per-entry, invariant 314): each host's copy applies its own host's
  * requests over one localStorage. Keys past the fresh window are dropped when a request is applied.
  */
 const APPLIED_PREFIX = "follow-up:sidebar-view-applied:";
 const appliedInMemory = new Set<string>();
 const local = (): Storage | undefined => { try { return (globalThis as { localStorage?: Storage }).localStorage; } catch { return undefined; } };
-const appliedRequest = (at: string): string | null => {
-  if (appliedInMemory.has(at)) return at;
-  try { return local()?.getItem(APPLIED_PREFIX + at) != null ? at : null; } catch { return null; }
+const inFlight = new Set<string>();
+/** A request's applied id: its `at`, plus `#default` for a request to put Paseo's own list back. */
+const appliedId = (at: string, view: "follow-up" | "default") => view === "default" ? `${at}#default` : at;
+const appliedRequest = (id: string): string | null => {
+  if (appliedInMemory.has(id)) return id;
+  try { return local()?.getItem(APPLIED_PREFIX + id) != null ? id : null; } catch { return null; }
 };
-const markApplied = (at: string, now: number) => {
-  appliedInMemory.add(at);
+const markApplied = (id: string, now: number) => {
+  appliedInMemory.add(id);
   const store = local();
   if (!store) return;
   try {
     const stale: string[] = [];
     for (let i = 0; i < store.length; i++) {
       const key = store.key(i);
-      if (key?.startsWith(APPLIED_PREFIX) && !(now - Date.parse(key.slice(APPLIED_PREFIX.length)) <= 2 * SIDEBAR_REQUEST_FRESH_MS)) stale.push(key);
+      if (key?.startsWith(APPLIED_PREFIX) && !(now - Date.parse(key.slice(APPLIED_PREFIX.length).split("#")[0]) <= 2 * SIDEBAR_REQUEST_FRESH_MS)) stale.push(key);
     }
     for (const key of stale) store.removeItem(key);
-    store.setItem(APPLIED_PREFIX + at, "1");
+    store.setItem(APPLIED_PREFIX + id, "1");
   } catch { /* memory only */ }
 };
 
@@ -165,9 +169,17 @@ export function installSidebarViewChoice(client: PluginClientContext): () => voi
     const request = (doc.values as { sidebar_view_request?: unknown } | undefined)?.sidebar_view_request;
     const now = Date.now();
     const at = (request as { at?: unknown } | undefined)?.at;
-    if (!sidebarRequestDue(request, typeof at === "string" ? appliedRequest(at) : null, now)) return;
-    markApplied(request.at, now);
-    void (request.view === "default" ? selectDefaultSidebarView() : selectSidebarView());
+    const view = (request as { view?: unknown } | undefined)?.view === "default" ? "default" : "follow-up";
+    // The applied mark names the view too, so two hosts' requests stamped the same millisecond for different views
+    // both switch; a Follow-up request keeps the bare `at` key earlier copies wrote.
+    const id = typeof at === "string" ? appliedId(at, view) : null;
+    if (!id || inFlight.has(id) || !sidebarRequestDue(request, appliedRequest(id) ? at as string : null, now)) return;
+    // Applied only once the switch worked: a refused or failed one is tried again on the request's next delivery while
+    // it is fresh; the in-flight guard keeps a second delivery from switching twice meanwhile.
+    inFlight.add(id);
+    void (view === "default" ? selectDefaultSidebarView() : selectSidebarView())
+      .then(ok => { if (ok) markApplied(id, Date.now()); })
+      .finally(() => inFlight.delete(id));
   });
   return () => {
     offDoc(); try { offController(); } catch { /* already gone */ }

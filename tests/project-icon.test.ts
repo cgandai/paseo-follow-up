@@ -74,8 +74,8 @@ test("New's project chip, its candidate chips and the picker rows wear the proje
   assert.equal(noHost.props.project, null, "no host known: the folder");
   let r!: Rendered;
   await act(() => { r = create(createElement(icons.ProjectMark, { ...lead.props, icon: HostIcon })); });
-  assert.equal(r.root.findAll(n => n.type === "HostProjectIcon").length, 1);
-  await act(() => r.unmount());
+  try { assert.equal(r.root.findAll(n => n.type === "HostProjectIcon").length, 1); }
+  finally { await act(() => r.unmount()); }
 
   const src = await readFile(join(ROOT, "client/new.tsx"), "utf8");
   assert.doesNotMatch(src, /icon="Folder" choice/, "candidate chips: the project's icon, not a folder");
