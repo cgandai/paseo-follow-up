@@ -8,8 +8,6 @@ export default texts(() => ({
       stats: ["Stats", "Tab on the Pull requests page's header: PR statistics."],
       issues: ["Issues", "Tab on the Pull requests page's header: issue triage (only while Issue triage is on)."],
     },
-    linkPreviewLoading: ["Loading the preview",
-      "Screen-reader label on the small spinner that shows next to a pull request link the moment the pointer rests on it, until the link's hover preview has loaded."],
     draftMark: ["Draft",
       "Muted label beside the draft pull request icon, wherever a draft PR shows: its row on the Pull requests page, its page's header, the hover preview of a PR link, and the PR chip on a workspace row. GitHub's own word for a PR not ready for review."],
     tipChecksPassed: ["Checks: {{passed}} passed",

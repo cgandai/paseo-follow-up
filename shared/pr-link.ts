@@ -96,12 +96,3 @@ export function previewTouches(link: { left: number; top: number; bottom: number
   const dy = Math.max(box.top - link.bottom, link.top - box.bottom, 0);
   return dx <= slop && dy <= slop;
 }
-
-/**
- * Whether a link shows its loading mark: from the moment the pointer (or focus) arrives, through the hover's intent,
- * until the open preview's content is in. `reading`: the open preview's read is still out.
- */
-export function linkLoading(peek: { open: string | null; pending: { id: string; at?: number } | null }, id: string, reading: boolean): boolean {
-  if (peek.open === id) return reading;
-  return peek.pending?.id === id;
-}

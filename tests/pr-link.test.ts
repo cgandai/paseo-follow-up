@@ -2,7 +2,7 @@
 // press on it goes. Invented repositories and numbers.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { browserTarget, fallbackShown, FALLBACK_MS, linkLoading, linkPressGoes, prLinkOf, previewBox, previewPlace, previewTouches, PREVIEW_W } from "../shared/pr-link";
+import { browserTarget, fallbackShown, FALLBACK_MS, linkPressGoes, prLinkOf, previewBox, previewPlace, previewTouches, PREVIEW_W } from "../shared/pr-link";
 
 test("a link names a PR on GitHub, Graphite and GitLab, and nothing else", () => {
   assert.deepEqual(prLinkOf("https://github.com/acme/garden/pull/418"), { key: "acme/garden#418", repo: "acme/garden", number: 418, url: "https://github.com/acme/garden/pull/418" });
@@ -65,14 +65,4 @@ test("invariant: the preview's box touches or overlaps its link's box, inside th
   assert.equal(previewTouches(link, { left: 100, top: 121, right: 740, bottom: 500 }), true);
   assert.equal(previewTouches(link, { left: 100, top: 124, right: 740, bottom: 500 }), false, "the old 6 px gap");
   assert.equal(previewTouches(link, { left: 766, top: 100, right: 1406, bottom: 500 }), false, "beside the column");
-});
-
-test("the link shows loading from the pointer's arrival until the preview's content is in", () => {
-  const id = "acme/app#7";
-  assert.equal(linkLoading({ open: null, pending: null }, id, false), false, "nothing before the pointer");
-  assert.equal(linkLoading({ open: null, pending: { id, at: 1 } }, id, false), true, "at once on enter, inside the hover's intent");
-  assert.equal(linkLoading({ open: null, pending: { id: "acme/app#8", at: 1 } }, id, false), false, "another link's wait");
-  assert.equal(linkLoading({ open: id, pending: null }, id, true), true, "open, its read still out");
-  assert.equal(linkLoading({ open: id, pending: null }, id, false), false, "open with its content");
-  assert.equal(linkLoading({ open: id, pending: { id, at: 1 } }, id, false), false, "re-entering an open, loaded preview");
 });
