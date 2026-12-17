@@ -19,9 +19,11 @@ import { buildClientEntry, CLIENT_EXTERNALS } from "../scripts/build-client.mjs"
  * 2026-12-17 (PR #1006, tools-turn-on-waits-for-a-person, landing #916/#918): main 2,461,256 / 750,132, with the PR
  * 2,466,443 / 751,555. Turn on beside the tools-off reason (client/tools-off.tsx TurnOn, its confirm line and result, the
  * notice's lead slot) and its words, +5,187 / +1,423; nothing in it was dead (its config helpers already tree-shake out).
- * Raw raised by the 1,443 it went over, rounded up; gzip still fits.
+ * Raw raised by the 1,443 it went over, rounded up; gzip still fits. Its review fixes (a Turn on result cleared when
+ * the switch reads off again, the confirm closed when the switch went back on elsewhere, re-asking while Paseo's patch
+ * runs) took it to 2,467,001: +558, raised by that, rounded up.
  */
-export const CLIENT_BUDGET = { raw: 2_467_000, gzip: 755_000 };
+export const CLIENT_BUDGET = { raw: 2_467_600, gzip: 755_000 };
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const shipped: string = await buildClientEntry();

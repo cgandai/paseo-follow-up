@@ -58,7 +58,9 @@ export function toolsOffCardView(card: ToolsOffCard, seen: Readonly<Record<strin
 export type TurnOnTarget = "host" | "provider";
 export const TURN_ON_TARGETS = ["host", "provider"] as const;
 export function turnOnTargets(why: ToolsOffWhy, config: unknown, provider: string): TurnOnTarget[] {
-  if (!why.sure || !config || typeof config !== "object") return [];
+  // A provider that can't take MCP servers stays without tools whatever the switches say: no button (a Turn on that
+  // "succeeds" would replace the real reason).
+  if (!why.sure || why.reasons.includes("no-mcp") || !config || typeof config !== "object") return [];
   const out: TurnOnTarget[] = [];
   if (why.reasons.includes("host") && hostToolsOff(config)) out.push("host");
   if (why.reasons.includes("provider") && providerToolsOff(config, provider)) out.push("provider");

@@ -28,9 +28,42 @@ export async function turnOnTools(input: { provider: string; turn_on: TurnOnTarg
   const off = input.turn_on.filter(target => !config || (target === "host" ? hostToolsOff(config) : providerToolsOff(config, input.provider)));
   if (!off.length) return { changed: [], text: words.already };
   const out = await d.patch(turnOnPatch(off, input.provider));
-  // Read back Paseo's answer: a switch still off is a failure, never a "turned on".
-  const after = out?.config as { tools?: { enabled?: unknown }; providers?: Record<string, { paseoTools?: { enabled?: unknown } } | undefined> } | undefined;
-  const stillOff = after ? off.filter(target => target === "host" ? after.tools?.enabled === false : after.providers?.[input.provider]?.paseoTools?.enabled === false) : [];
+  // Read back: a switch is on only when Paseo's config file now says so, read the way Paseo resolves it (hostToolsOff
+  // covers the legacy daemon.mcp keys an older Paseo uses). No file to read: Paseo's answer must say `true` for each
+  // target; a missing value is never "turned on".
+  const file = await d.config().catch(() => null);
+  const answer = out?.config as { tools?: { enabled?: unknown }; providers?: Record<string, { paseoTools?: { enabled?: unknown } } | undefined> } | undefined;
+  const stillOff = off.filter(target => file
+    ? (target === "host" ? hostToolsOff(file) : providerToolsOff(file, input.provider))
+    : (target === "host" ? answer?.tools?.enabled !== true : answer?.providers?.[input.provider]?.paseoTools?.enabled !== true));
   if (stillOff.length) throw new Error(t("settings.toolPolicy.turnOn.failed", { error: `Paseo still reports it off (${stillOff.join(", ")})` }));
   return { changed: off, text: words.done };
+}
+
+/**
+ * Turn on replies fast (docs/architecture.md, every client RPC replies fast): Paseo's config patch can be slow, and
+ * Paseo gives a plugin RPC 30 s. The first call starts the patch and waits up to `waitMs`; past that it answers
+ * `pending`, and the client asks again with the same input, which joins the same run (never a second patch). A finished
+ * run's answer (or error) is kept `keepMs` for that next ask.
+ */
+export class TurnOnRuns {
+  private runs = new Map<string, { result: Promise<{ changed: TurnOnTarget[]; text: string }>; done: number | null }>();
+  constructor(private waitMs = 300, private keepMs = 60_000, private now = Date.now) {}
+  async ask(input: { provider: string; turn_on: TurnOnTarget[] }, start: () => Promise<{ changed: TurnOnTarget[]; text: string }>): Promise<{ changed: TurnOnTarget[]; text: string; pending?: true }> {
+    const key = `${input.provider}\u0000${[...input.turn_on].sort().join(",")}`;
+    for (const [k, r] of this.runs) if (r.done !== null && this.now() - r.done > this.keepMs) this.runs.delete(k);
+    let run = this.runs.get(key);
+    if (!run) {
+      const entry: { result: Promise<{ changed: TurnOnTarget[]; text: string }>; done: number | null } = { result: start(), done: null };
+      entry.result.then(() => { entry.done = this.now(); }, () => { entry.done = this.now(); });
+      this.runs.set(key, run = entry);
+    }
+    const pending = Symbol("pending");
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const raced = await Promise.race([run.result, new Promise<typeof pending>(r => { timer = setTimeout(() => r(pending), this.waitMs); })]).finally(() => clearTimeout(timer));
+    if (raced === pending) return { changed: [], text: "", pending: true };
+    // Answered: the next press starts a fresh run.
+    this.runs.delete(key);
+    return raced;
+  }
 }

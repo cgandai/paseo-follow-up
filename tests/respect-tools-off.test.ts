@@ -69,3 +69,26 @@ test("an explicit off shows in Settings with why, though Follow-up attached noth
   assert.deepEqual(seen.row("codex", null), { acp: false, blockedTools: "all", toolsWhy: { reasons: ["provider"], sure: true } });
   await seen.flush();
 });
+
+// Review of #1006 (2026-12-17). All data invented.
+import { turnEndDecision } from "../shared/turn-checks.mjs";
+
+test("an explicit off on a Paseo without capabilities (before 0.21) still shows in Settings with why", async t => {
+  const dir = await tempDir(t, "respect-off-old-");
+  const seen = trackPersistence(dir, new SessionCapabilities(join(dir, "provider-capabilities.json"), () => 1000));
+  seen.record("codex", { agentId: "a2" } as never, [], { daemon: { tools: { enabled: false } } }, { off: true });
+  const row = seen.toolsOff(p => p);
+  assert.equal(row.length, 1, "the off session is recorded though the host sent no capabilities");
+  assert.deepEqual(row[0]!.why, { reasons: ["host"], sure: true });
+  assert.deepEqual(seen.row("codex", null), { acp: false, blockedTools: "all", toolsWhy: { reasons: ["host"], sure: true } }, "the prompt state is the config's guess, never a made-up capability");
+  seen.record("codex", { agentId: "a3" } as never, ["sync_workspace"], {}, {});
+  assert.equal(seen.toolsOff(p => p).length, 1, "a capability-less session that isn't an explicit off says nothing new");
+  await seen.flush();
+});
+
+test("with the tools off, a turn end asks for nothing the session can't do", () => {
+  const base = { trigger: "hook" as const, role: "main" as const, root: true, nudgeOn: true, changed: true, synced: false, bookkeeping: false, due: [], receipt: {}, now: 5, stillOpen: ["card"], startedAt: 1, needsYouCalled: false, askedElsewhere: false };
+  assert.equal(turnEndDecision(base).any, true, "with tools: sync and Needs you are asked for");
+  const off = turnEndDecision({ ...base, toolsOff: true });
+  assert.deepEqual({ any: off.any, sync: off.sync, nudge: off.nudge, stillOpen: off.stillOpen }, { any: false, sync: false, nudge: false, stillOpen: [] });
+});

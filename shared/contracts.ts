@@ -528,7 +528,8 @@ export const setWaitRpc = defineRpc({ name: "follow.set-wait", input: lazySchema
  * those still off in Paseo's config are written. An agent reaches it only through a Needs-you approval (OUTSIDE_CODE).
  */
 export const turnOnToolsRpc = defineRpc({ name: "follow.turn-on-tools", input: lazySchema(() => z.strictObject({ provider: z.string().trim().min(1).max(120), turn_on: z.array(z.enum(TURN_ON_TARGETS)).min(1).max(TURN_ON_TARGETS.length) })),
-  output: lazySchema(() => z.object({ changed: z.array(z.enum(["host", "provider"])), text: z.string() })) });
+  // pending: Paseo's patch is still running past the reply-fast wait; ask again with the same input (server/tools-turn-on.ts TurnOnRuns).
+  output: lazySchema(() => z.object({ changed: z.array(z.enum(["host", "provider"])), text: z.string(), pending: z.literal(true).optional() })) });
 /** Settings → Agents → "Show Progress runs" (agents.json `enable_outside_runs`, docs/outside-runs.md). */
 export const setOutsideRunsRpc = defineRpc({ name: "follow.set-outside-runs", input: lazySchema(() => z.strictObject({ progress: z.boolean() })), output: agentSettingsViewSchema });
 /**

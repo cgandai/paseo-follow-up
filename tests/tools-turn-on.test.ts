@@ -106,3 +106,35 @@ test("an agent's plan and its own confirm change nothing; only the developer's A
   await until(() => p.patches.length > 0, "the approved change");
   assert.deepEqual(p.patches, [{ tools: { enabled: true } }]);
 });
+
+// Review of #1006 (2026-12-17). All data invented.
+import { TurnOnRuns } from "../server/tools-turn-on";
+
+test("a provider that can't take MCP servers gets no Turn on, even with a switch off", () => {
+  assert.deepEqual(turnOnTargets({ reasons: ["host", "no-mcp"], sure: true }, HOST_OFF, "pi"), []);
+  assert.deepEqual(turnOnTargets({ reasons: ["provider", "no-mcp"], sure: true }, PI_OFF, "pi"), []);
+});
+
+test("Turn on says turned on only when Paseo's config reads on afterwards", async () => {
+  // A Paseo before 0.19: the host switch is daemon.mcp.injectIntoAgents, and the patch's tools key changes nothing.
+  const legacy = { daemon: { mcp: { injectIntoAgents: false } } };
+  await assert.rejects(turnOnTools({ provider: "codex", turn_on: ["host"] }, { config: async () => legacy, patch: async () => ({ config: { tools: { enabled: true } } }) }), /still reports it off \(host\)/);
+  // No file to read: Paseo's answer must say true; a missing value is not "on".
+  await assert.rejects(turnOnTools({ provider: "pi", turn_on: ["provider"] }, { config: async () => null, patch: async () => ({}) }), /still reports it off \(provider\)/);
+  const ok = await turnOnTools({ provider: "pi", turn_on: ["provider"] }, { config: async () => null, patch: async () => ({ config: { providers: { pi: { paseoTools: { enabled: true } } } } }) });
+  assert.deepEqual(ok.changed, ["provider"]);
+});
+
+test("Turn on replies fast while Paseo's patch hangs, and asking again joins the same run", async () => {
+  const runs = new TurnOnRuns(20);
+  let starts = 0; let finish!: (v: { changed: ("host" | "provider")[]; text: string }) => void;
+  const start = () => { starts++; return new Promise<{ changed: ("host" | "provider")[]; text: string }>(r => { finish = r; }); };
+  const input = { provider: "codex", turn_on: ["host" as const] };
+  const t0 = Date.now();
+  assert.deepEqual(await runs.ask(input, start), { changed: [], text: "", pending: true });
+  assert.ok(Date.now() - t0 < 500, "the reply doesn't wait on Paseo");
+  assert.deepEqual(await runs.ask(input, start), { changed: [], text: "", pending: true });
+  finish({ changed: ["host"], text: "Turned on." });
+  assert.deepEqual(await runs.ask(input, start), { changed: ["host"], text: "Turned on." });
+  assert.equal(starts, 1, "one patch for every ask of the same press");
+});

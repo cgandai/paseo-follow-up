@@ -5,7 +5,11 @@
    `explicitToolsOff`), Wait attaches nothing (`server/wait.ts`), and an ACP agent gets no instructions tool. The
    session runs with `FOLLOW_UP_TOOLS=off`; its system prompt (or first turn-end message) carries invariant 911's line
    with which switch and where to turn it on, and Settings → Agents and invariant 913's notice and card treat it as a
-   session without the tools (`SessionCapabilities.record` `off`). An unset or default setting, the legacy
+   session without the tools (`SessionCapabilities.record` `off`, on Paseo before 0.21 too, which sends no
+   capabilities). With the tools off the Stop hook sends no continuation (`turnEndDecision` `toolsOff`): each one asks
+   for a sync, Needs you or an answer the session can't make. An untracked ACP agent (no system prompt, no turn-end
+   message: Follow-up never messages an agent it doesn't track) gets the line only through invariant 913's card in its
+   chat and the provider's notice and Settings row. An unset or default setting, the legacy
    `daemon.mcp.*` keys and a `disabledTools` entry keep today's delivery, the stdio fallback included. 2026-12-16 (the
    lead's ruling on the tools-blocked report): Follow-up slipped its tools in through its bridge after the developer
    turned Paseo's tools off for a provider. Guarded by `tests/respect-tools-off.test.ts`.

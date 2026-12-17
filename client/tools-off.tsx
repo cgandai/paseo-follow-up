@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { useSettings, type PluginClientContext, type PluginTimelineItemProps } from "@getpaseo/plugin/client";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
@@ -13,6 +13,7 @@ import { TimelineCard } from "./timeline-card";
 import { useRoutedRpc } from "./fleet";
 import { Text } from "./text";
 import { RunNoticeView } from "./updates";
+import { agentSettingsKey } from "./job-rows";
 import { useChatCardsOn } from "./display-store";
 import { useText } from "./i18n";
 
@@ -54,19 +55,40 @@ function useGotIt() {
  * `onDone` the parent shows it in place of the reason (the reason is no longer true), and the button goes away.
  * `onAsking` tells the parent the confirm is open, so it hides its other buttons and the row holds only the answer.
  */
+/**
+ * A Turn on result held while it is still true. Cleared once fresh data shows the switch off again after having shown it
+ * on (someone turned it off elsewhere), so the button comes back; kept while the refetch after the press is pending.
+ */
+export function useTurnOnResult<T>(turnOn: readonly string[] | undefined): [T | null, (value: T | null) => void] {
+  const [value, set] = useState<T | null>(null);
+  const sawOn = useRef(false);
+  const off = (turnOn?.length ?? 0) > 0;
+  useEffect(() => {
+    if (value === null) { sawOn.current = false; return; }
+    if (!off) sawOn.current = true;
+    else if (sawOn.current) { sawOn.current = false; set(null); }
+  }, [off, value]);
+  return [value, set];
+}
+
 export function TurnOn({ row, theme, compact, onDone, onAsking }: { row: Pick<ToolsOffRow, "provider" | "label" | "turnOn"> | undefined; theme: Theme; compact: boolean; onDone?: (text: string) => void; onAsking?: (asking: boolean) => void }) {
   const tr = useText(); const run = useRoutedRpc(turnOnToolsRpc); const cache = useQueryClient();
   const [phase, setPhaseNow] = useState<"idle" | "confirm" | "busy">("idle");
   const setPhase = (next: "idle" | "confirm" | "busy") => { setPhaseNow(next); onAsking?.(next === "confirm"); };
-  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const [result, setResult] = useTurnOnResult<{ ok: boolean; text: string }>(row?.turnOn);
   const targets = (row?.turnOn ?? []) as TurnOnTarget[];
+  // The switch went back on elsewhere while the confirm was open: close it and give the parent its buttons back.
+  useEffect(() => { if (phase === "confirm" && !targets.length) setPhase("idle"); }, [phase, targets.length]);
   if (!row || (!targets.length && !result)) return null;
   const c = theme.colors;
   const w = turnOnWords(targets, row.label, tr);
   const go = () => {
     setPhase("busy");
-    void run({ provider: row.provider, turn_on: targets }).then(
-      out => { if (onDone) onDone(out.text); else setResult({ ok: true, text: out.text }); void cache.invalidateQueries({ queryKey: toolsOffQueryKey }); },
+    // The worker answers `pending` while Paseo's patch runs past its reply-fast wait; asking again joins that run.
+    const ask = (delay: number): Promise<{ changed: TurnOnTarget[]; text: string; pending?: true }> => run({ provider: row.provider, turn_on: targets })
+      .then(out => out.pending ? new Promise(r => setTimeout(r, delay)).then(() => ask(Math.min(delay * 2, 3_000))) : out);
+    void ask(500).then(
+      out => { if (onDone) onDone(out.text); else setResult({ ok: true, text: out.text }); void cache.invalidateQueries({ queryKey: toolsOffQueryKey }); void cache.invalidateQueries({ queryKey: agentSettingsKey }); },
       error => setResult({ ok: false, text: tr("settings.toolPolicy.turnOn.failed", { error: errorText(error) }) }),
     ).finally(() => setPhase("idle"));
   };
@@ -91,8 +113,10 @@ export function TurnOn({ row, theme, compact, onDone, onAsking }: { row: Pick<To
 export function ToolsOffNotice({ theme, compact, openSettings }: { theme: Theme; compact: boolean; openSettings: (category?: SettingsCategory) => void }) {
   const rows = useToolsOff(); const tr = useText();
   const { ready, seen, gotIt } = useGotIt();
+  const doneKey = useRef<string | null>(null);
   // After Turn on, the reason is stale: the result line takes its place (tools-turn-on-waits-for-a-person).
-  const [done, setDone] = useState<{ key: string; text: string } | null>(null);
+  // Cleared when that provider's switch reads off again after the press (useTurnOnResult): the button comes back.
+  const [done, setDone] = useTurnOnResult<{ key: string; text: string }>(rows.data?.find(r => r.key === doneKey.current)?.turnOn);
   const [asking, setAsking] = useState(false);
   if (!ready) return null;
   const n = toolsOffNotice(rows.data, seen, tr);
@@ -101,7 +125,7 @@ export function ToolsOffNotice({ theme, compact, openSettings }: { theme: Theme;
   const turned = done?.key === n.key ? done.text : null;
   return <RunNoticeView notice={turned ? { ...n, detail: turned } : n} theme={theme} compact={compact} onSettings={() => openSettings("agents")} onGotIt={() => gotIt(n.key)}
     testID="follow-up-tools-off-notice" leadOnly={asking && !turned}
-    lead={turned ? undefined : <TurnOn row={row} theme={theme} compact={compact} onAsking={setAsking} onDone={text => setDone({ key: n.key, text })} />} />;
+    lead={turned ? undefined : <TurnOn row={row} theme={theme} compact={compact} onAsking={setAsking} onDone={text => { doneKey.current = n.key; setDone({ key: n.key, text }); }} />} />;
 }
 
 /** The card in that agent's chat: the same words, Settings and Got it. */
@@ -110,7 +134,7 @@ function ToolsOffCardView({ card, theme, compact, openSettings }: { card: ToolsO
   // Turn on reads what is off in Paseo now (the provider's row), not what the card saw when the session opened.
   const rows = useToolsOff();
   const { ready, seen, gotIt } = useGotIt();
-  const [done, setDone] = useState<string | null>(null);
+  const [done, setDone] = useTurnOnResult<string>(rows.data?.find(r => r.provider === card.provider)?.turnOn);
   const [asking, setAsking] = useState(false);
   if (!ready) return null;
   const view = toolsOffCardView(card, seen, tr);

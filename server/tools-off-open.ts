@@ -41,7 +41,8 @@ export type OpenDeps = {
 export async function noteOpen(provider: string, request: Request, ours: readonly string[], config: unknown, how: { off?: boolean; stdio?: boolean }, d: OpenDeps): Promise<void> {
   const openedAt = d.now();
   const caps = openCapabilities(request);
-  if (!caps || !how.off && blockedTools(caps, ours, how.stdio) !== "all") { d.record(provider, request, ours, config, { ...how, openedAt }); return; }
+  // An explicit off is a session without tools on any host, Paseo before 0.21 (no capabilities) included.
+  if (!how.off && (!caps || blockedTools(caps, ours, how.stdio) !== "all")) { d.record(provider, request, ours, config, { ...how, openedAt }); return; }
   const agentId = typeof request.agentId === "string" ? request.agentId : "";
   if (!agentId || !await isDevelopersAgent(agentId, d.refresh, d.sleep, d.delays)) return;
   d.record(provider, request, ours, config, { ...how, openedAt });
