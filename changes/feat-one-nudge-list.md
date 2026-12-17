@@ -1,1 +1,1 @@
-- The main agent now hears about handed-off tasks that nothing is moving in one short list, at most once an hour and each task once, with what shows nothing moves it. Tasks whose agent below is still working, whose checks are watched or whose PRs are still running stay quiet. Turn it off in Settings → Agents → One list of tasks nothing moves.
+- The main agent hears tasks nothing moves in one list, at most hourly and each once; tasks still being worked on stay quiet. Off: Settings → Agents → One list of tasks nothing moves.
