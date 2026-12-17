@@ -205,7 +205,10 @@ export const RPC_TOOLS: readonly RpcTool[] = [
     guard: (a, caller) => a.agentId === caller ? "dismiss_item dismisses another agent's brief for the developer; your own brief is the developer's to dismiss." : null },
   // Another plugin's Needs-you row (shared/alerts.ts): its one button, run on the plugin that sent it.
   // `value` fills the row's field (`action.field`): sent to the plugin for that one press, never shown back or kept.
+  // A secret request's row (follow-up/secret:…) is the developer's to fill: an agent's value would have passed through
+  // its model, so alert_action refuses it (invariant 930); Remove (dismiss_item) stays an agent action.
   { name: "alert_action", rpc: "follow.alert-act", kind: "planned", before: { rpc: "follow.alerts", input: () => ({}) }, hidden: ["value"],
+    guard: a => typeof a.id === "string" && a.id.startsWith("follow-up/secret:") ? "A secret request is the developer's to fill: they paste the value in Needs you, so it never passes through an agent. Remove it with dismiss_item if it isn't needed." : null,
     input: z.strictObject({ id: z.string().min(3).max(200).optional(), value: z.string().max(4000).optional(), ...confirm }) },
   { name: "dismiss_question", rpc: "follow.dismiss-question", kind: "planned",
     input: z.strictObject({ workspaceId: id.optional(), questionId: z.string().regex(QUESTION_REF).optional(), undo: z.boolean().optional(), ...confirm }),
@@ -241,6 +244,8 @@ export const RPC_TOOLS: readonly RpcTool[] = [
   { name: "telegram_status", rpc: "follow.telegram-status", kind: "read", input: none },
   { name: "telegram_act", rpc: "follow.telegram-act", kind: "planned", before: { rpc: "follow.telegram-status" },
     input: z.strictObject({ action: z.enum(["connect", "pair", "unpair", "disconnect"]).optional(), secret_file: z.string().trim().min(1).max(4096).optional(), who: z.string().trim().min(1).max(80).optional(), ...confirm }) },
+  // An agent's message to the developer (audited like every write; once per key, so a retry never sends twice).
+  { name: "telegram_send", rpc: "follow.telegram-send", kind: "write", input: z.strictObject({ text: z.string().trim().min(1).max(4096), key: z.string().trim().min(1).max(120), to: z.string().trim().min(1).max(80).optional() }) },
   // Works well with: setup's last step and Settings → General (shared/works-well.ts)
   { name: "recommended_plugins", rpc: "follow.works-well", kind: "read", input: z.strictObject({ fresh: z.boolean().optional() }) },
   { name: "install_recommended", rpc: "follow.install-recommended", kind: "planned", before: { rpc: "follow.works-well", input: () => ({}) },
@@ -479,7 +484,7 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
  */
 export const VIEW_PARITY: Record<string, { tools: readonly string[]; note: string }> = {
   "sidebar-view": { tools: ["use_sidebar_view"], note: "Use Follow-up's view (setup's In your sidebar and Settings → In the sidebar, Paseo 0.21+) calls Paseo's client.sidebarView.select on that device; Paseo keeps the choice per device, so there is no RPC. use_sidebar_view (planned, audited) writes Display sidebar_view_request and every open client switches once (invariant 801)." },
-  "catch-up": { tools: ["catch_up_deck", "answer_question", "dismiss_question", "dismiss_item", "brief_action", "inbox_act", "snooze", "ask_context"], note: "Catch up deals Needs you one card at a time; moving between cards (Skip, Back, the phone's drag) changes only the developer's view, so it has no server state and no tool. catch_up_deck reads the same deck, and every act on a card is a tool: answer_question, brief_action, inbox_act and snooze (Later), ask_context (More context). A permission is Paseo's own respond_to_permission." },
-  "agent-peek": { tools: ["workspace_now"], note: "Resting on an agent's line shows a small live view of its chat; it changes nothing and has no server state. workspace_now gives the same line, Paseo's get_agent_activity the agent's recent activity, and Allow/Deny in it is Paseo's own respond_to_permission." },
+  "catch-up": { tools: ["catch_up_deck", "answer_question", "dismiss_question", "dismiss_item", "brief_action", "inbox_act", "snooze", "ask_context"], note: "Catch up deals Needs you one card at a time; moving between cards (Skip, Back, the phone's drag) changes only the developer's view, so it has no server state and no tool. catch_up_deck reads the same deck, and every act on a card is a tool: answer_question, brief_action, inbox_act and snooze (Later), ask_context (More context). A permission is Paseo's own respond_to_permission, which answers only the calling agent's own subagents (its descendants); any other agent's permission is the developer's." },
+  "agent-peek": { tools: ["workspace_now"], note: "Resting on an agent's line shows a small live view of its chat; it changes nothing and has no server state. workspace_now gives the same line, Paseo's get_agent_activity the agent's recent activity, and Allow/Deny in it is Paseo's own respond_to_permission (an agent answers only its own subagents' prompts; any other is the developer's)." },
   "section-search": { tools: ["workspace_status", "list_prs"], note: "The panel's Pull requests, Tasks and Activity search filters lists an agent already reads whole: workspace_status returns the workspace's PRs (title, branch, failed checks), tasks with their evidence, questions with their answers, and the sends, merges and PR actions the timeline is drawn from; list_prs returns every tracked PR with its checks." },
 };

@@ -55,9 +55,9 @@ test("telegram-stays-off-start-up: the worker's static imports never reach Teleg
   }
 });
 
-test("telegram-stays-off-start-up: at start the worker builds inbound only for saved work, else on a bot's first update", async () => {
+test("telegram-stays-off-start-up: at start the worker builds inbound only for saved work, else on a bot's first update or a send", async () => {
   const src = await readFile(join(root, "index.server.ts"), "utf8");
   const calls = [...src.matchAll(/telegramInbound\(\)/g)].map(m => src.slice(src.lastIndexOf("\n", m.index) + 1, src.indexOf("\n", m.index)).trim());
-  assert.ok(calls.length >= 3, "start-up, a message and a press build it");
-  for (const line of calls) assert.match(line, /existsSync\(inboundFile\)|onMessage|onPress/, `only saved work or an update builds inbound: ${line.slice(0, 140)}`);
+  assert.ok(calls.length >= 4, "start-up, a message, a press and telegram_send build it");
+  for (const line of calls) assert.match(line, /existsSync\(inboundFile\)|onMessage|onPress|someone is paired/, `only saved work, an update or a send to a paired person builds inbound: ${line.slice(0, 140)}`);
 });
