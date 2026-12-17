@@ -27,6 +27,7 @@ import { TICK_MS } from "./shared/poll";
 import { PluginMove } from "./server/plugin-move";
 import { recordDrop } from "./server/client-drops";
 import { TelegramChannel } from "./server/telegram";
+import type { ChannelTarget } from "./shared/channel";
 import { searchRows } from "./shared/search";
 import { moveData, dataDirs, writeLegacyHeartbeat, type DataMove } from "./server/data-move";
 import { isRecovery, withRuntimePrelude, invokeSelf, PLUGIN_ID } from "./shared/legacy";
@@ -1674,6 +1675,22 @@ export default function contribute(server: PluginServerContext) {
   handle(rpc.telegramActRpc, async ({ action, secret_file, who }) => {
     if (action === "connect") { if (!secret_file) throw new Error("Connect needs secret_file: the file Attach Secrets wrote for the bot token."); return telegram.connect(secret_file); }
     return action === "pair" ? telegram.pair() : action === "unpair" ? telegram.unpair(who) : telegram.disconnect();
+  });
+  // telegram_send (docs/channels.md#outbound): to a paired person (by name, else whoever wrote last, else the only
+  // one), once per key. A reply to it goes back to the agent that sent it; the Assistant's to the Assistant.
+  handle(rpc.telegramSendRpc, async ({ text, key, to }, context) => {
+    const paired = await telegram.chats();
+    if (!paired.length) throw new Error("Nobody is paired on Telegram yet. telegram_act { action: \"pair\" } makes a code.");
+    const named = to ? paired.find(u => u.name === to || String(u.userId) === to) : null;
+    if (to && !named) throw new Error(`No paired person is called ${to}. Paired: ${paired.map(u => u.name).join(", ")}.`);
+    const inbound = await telegramInbound(); // someone is paired, so a bot is connected: inbound loads now if it hasn't
+    const last = await inbound.lastChat();
+    const chatId = named?.chatId ?? (paired.some(u => u.chatId === last) ? last! : paired.length === 1 ? paired[0].chatId : null);
+    if (chatId === null) throw new Error(`Several people are paired; pass to: ${paired.map(u => u.name).join(", ")}.`);
+    const actor = actorOf(context);
+    const assistantId = overseer ? (await overseer.state()).agentId : null;
+    const target: ChannelTarget = actor.kind === "agent" && actor.agentId !== assistantId ? { kind: "agent", agentId: actor.agentId, label: actor.title || "Agent" } : { kind: "assistant" };
+    return inbound.reply(chatId, text, `${actorBy(actor)}:${key}`, target);
   });
   handle(rpc.sendToPaseoRpc, async ({ fresh }) => sendToPaseo.view(!!fresh));
   handle(rpc.setUpSendToPaseoRpc, async ({ action }) => action === "install" ? sendToPaseo.install() : sendToPaseo.enable());

@@ -241,6 +241,8 @@ export const RPC_TOOLS: readonly RpcTool[] = [
   { name: "telegram_status", rpc: "follow.telegram-status", kind: "read", input: none },
   { name: "telegram_act", rpc: "follow.telegram-act", kind: "planned", before: { rpc: "follow.telegram-status" },
     input: z.strictObject({ action: z.enum(["connect", "pair", "unpair", "disconnect"]).optional(), secret_file: z.string().trim().min(1).max(4096).optional(), who: z.string().trim().min(1).max(80).optional(), ...confirm }) },
+  // An agent's message to the developer (audited like every write; once per key, so a retry never sends twice).
+  { name: "telegram_send", rpc: "follow.telegram-send", kind: "write", input: z.strictObject({ text: z.string().trim().min(1).max(4096), key: z.string().trim().min(1).max(120), to: z.string().trim().min(1).max(80).optional() }) },
   // Works well with: setup's last step and Settings → General (shared/works-well.ts)
   { name: "recommended_plugins", rpc: "follow.works-well", kind: "read", input: z.strictObject({ fresh: z.boolean().optional() }) },
   { name: "install_recommended", rpc: "follow.install-recommended", kind: "planned", before: { rpc: "follow.works-well", input: () => ({}) },
