@@ -60,8 +60,8 @@ async function chatQuestionsShots({ shoot, call, seeded, home, cli }) {
   // tool row): its label reads "<question>. <Asking|Answered>. Your question · …" only once it found the kept request,
   // so the fixture's tool output carries the id the server made ({{rpc.requestId}}).
   const moment = (page, word) => visible(page.locator(`[aria-label^="${NOTED.slice(0, 40)}"][aria-label*=". ${word}. Your question"]`));
-  // A finished turn folds behind its summary row and folds its steps ("Read 1 file"), so the answered shot opens both.
-  const chat = async (page, vp, folded = false) => { await openChat(page, spec.title, spec.prompt); if (vp === PHONE) await page.setViewportSize(PHONE); const line = moment(page, folded ? "Answered" : "Asking"); if (folded) { await openTurnsFor(page, visible(page.getByText(/^Read 1 file$/))); await visible(page.getByText(/^Read 1 file$/)).click(); } await line.waitFor({ timeout: 60_000 }); await line.evaluate(el => el.scrollIntoView({ block: "center" })); await page.waitForTimeout(400); };
+  // A finished turn folds behind its summary row ("Read 1 file and follow note question"), so the answered shot opens it.
+  const chat = async (page, vp, folded = false) => { await openChat(page, spec.title, spec.prompt); if (vp === PHONE) await page.setViewportSize(PHONE); const line = moment(page, folded ? "Answered" : "Asking"); if (folded) await openTurnsFor(page, line); await line.waitFor({ timeout: 60_000 }); await line.evaluate(el => el.scrollIntoView({ block: "center" })); await page.waitForTimeout(400); };
   const panel = async (page, vp, text) => {
     if (vp !== PHONE) await page.setViewportSize(TALL);
     await openChat(page, spec.title, spec.prompt);
@@ -109,7 +109,8 @@ async function chatQuestionsShots({ shoot, call, seeded, home, cli }) {
     await fs.writeFile(join(home, "fixture-gate-cq2"), "");
     await until("second chat answer read while its chat is on screen", async () => !!(await rows()).find(r => r.ask === ASK2)?.readAt);
     await visible(page.getByText(ANSWER2, { exact: true })).waitFor({ timeout: 30_000 });
-  });
+    // The second question is asked and answered once: a wide copy would ask it again and wait for an ask that's over.
+  }, { noWide: true });
   const settled = await row();
   if (settled.answer?.startsWith("The other two repos") !== true) throw new Error(`chat-questions: capture kept ${JSON.stringify(settled.answer?.slice(0, 80))}`);
 }
