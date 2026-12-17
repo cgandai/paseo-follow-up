@@ -1289,5 +1289,5 @@ other group) and its header (`client/header.tsx`, `client/view-r-header.tsx`, fe
 workspace list, no read of its own) show them. Each label is `WorkspaceLabel` (`client/workspace-labels.tsx`): on hover
 it says what it is (`workspaceLabelTip`, `shared/workspace-labels.ts`, the same `hoverTitle` rule as invariant 1009),
 and a phone long-presses the header's label for the same words. Paseo's label catalog keeps only a name and a colour,
-so the tip says "Workspace label"; once Paseo records who set a label, pass it as `source` and the tip names it.
+so the tip says "Workspace label"; once Paseo records who set a label, the tip should name it.
 Guarded by `tests/workspace-labels-off-items.test.ts` and the status invariant of the same id.

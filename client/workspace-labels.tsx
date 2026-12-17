@@ -3,7 +3,7 @@ import { View } from "react-native";
 import { Pressable, Text } from "./text";
 import { hoverTitle } from "./hover-title";
 import { useText } from "./i18n";
-import { workspaceLabelsSpoken, workspaceLabelTip } from "../shared/workspace-labels";
+import { workspaceLabelTip } from "../shared/workspace-labels";
 import type { PaseoWorkspaces } from "./home-data";
 import type { Colors } from "./theme";
 
@@ -15,7 +15,7 @@ import type { Colors } from "./theme";
  */
 export function WorkspaceLabel({ name, c, size, pressable = false }: { name: string; c: Colors; size: number; /** The header's: a long-press shows the tip where there is no hover. */ pressable?: boolean }) {
   const t = useText();
-  const tip = workspaceLabelTip(name, null, t);
+  const tip = workspaceLabelTip(name, t);
   const body = <>
     <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c.foregroundMuted }} />
     <Text numberOfLines={1} style={{ flexShrink: 1, color: c.foregroundMuted, fontSize: size }}>{name}</Text>
@@ -27,11 +27,9 @@ export function WorkspaceLabel({ name, c, size, pressable = false }: { name: str
 
 /** The header's line of labels (client/header.tsx, client/view-r-header.tsx); nothing when the workspace has none. */
 export function WorkspaceLabels({ labels, c, size }: { labels: readonly string[]; c: Colors; size: number }) {
-  const t = useText();
-  if (!labels.length) return null;
-  return <View testID="follow-up-workspace-labels" accessibilityLabel={workspaceLabelsSpoken(labels, t)} style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 10, rowGap: 2 }}>
+  return labels.length ? <View testID="follow-up-workspace-labels" style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 10, rowGap: 2 }}>
     {labels.map(l => <WorkspaceLabel key={l} name={l} c={c} size={size} pressable />)}
-  </View>;
+  </View> : null;
 }
 
 const noSubscribe = () => () => undefined;

@@ -5,7 +5,7 @@
    and its header, in both the default and the new view, show them. Each label says on hover what it is, with the same
    `hoverTitle` rule as invariant 1009 ("Workspace label: Deferred. It describes this workspace, not one ask or pull
    request."; `workspaceLabelTip`, `shared/workspace-labels.ts`), and a phone long-presses the header's label for the
-   same words. It names who set the label once Paseo records that (its catalog keeps a name and a colour today).
+   same words. It should name who set the label once Paseo records that (its catalog keeps a name and a colour today).
    2026-12-17, the developer on a Needs-you Question row ending in "● Deferred": "why does it say deferred here if you
    don't have deferred messages?" Guarded by `tests/workspace-labels-off-items.test.ts` and the status invariant of the
    same id (`shared/status-invariants.ts`).

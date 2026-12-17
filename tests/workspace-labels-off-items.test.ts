@@ -41,9 +41,8 @@ test("the status invariant guards it", () => {
   assert.equal(inv!.check({} as never, Date.now()), null);
 });
 
-test("a label's hover says what it is; it names who set it once Paseo says", () => {
+test("a label's hover says what it is", () => {
   assert.equal(workspaceLabelTip("Snoozed"), "Workspace label: Snoozed. It describes this workspace, not one ask or pull request.");
-  assert.match(workspaceLabelTip("Snoozed", "Acme Timer"), /Snoozed, set by Acme Timer\./);
 });
 
 test("every drawn workspace label wears the tip (hoverTitle), and both workspace headers draw them", async () => {
