@@ -54,7 +54,7 @@ function heard(lists: ReturnType<typeof run>["lists"]) {
   let receipt = {};
   const said: { at: number; lines: string[] }[] = [];
   for (const l of lists.filter((_, i) => i % 10 === 0)) {
-    const d = turnEndDecision({ trigger: "hook", role: "main", root: true, changed: false, now: l.at, nothingMoving: l.keys.map((key, i) => ({ id: key.split("@")[0]!, key, line: l.lines[i]! })), nothingMovingSaid: receipt });
+    const d = turnEndDecision({ trigger: "hook", role: "main", root: true, nudgeOn: false, changed: false, synced: true, needsYouCalled: false, askedElsewhere: false, now: l.at, nothingMoving: l.keys.map((key, i) => ({ id: key.split("@")[0]!, key, line: l.lines[i]! })), nothingMovingSaid: receipt });
     if (d.moving?.receipt) { receipt = d.moving.receipt; said.push({ at: l.at, lines: d.moving.lines }); }
   }
   return said;
@@ -153,7 +153,7 @@ test("a-nudge-checks-the-leaf-first: lines don't arrive per sync reply; one list
   assert.deepEqual(next.lines, ["b"], "the next hour: only what wasn't said");
   assert.deepEqual(pickNothingMoving([a, b], next.receipt, t0 + 5 * HOUR).lines, []);
   // Only the main agent hears it.
-  assert.equal(turnEndDecision({ trigger: "hook", role: "contributor", now: t0, nothingMoving: [a] }).moving?.lines.length ?? 0, 0);
+  assert.equal(turnEndDecision({ trigger: "hook", role: "contributor", root: false, nudgeOn: false, changed: false, synced: true, needsYouCalled: false, askedElsewhere: false, now: t0, nothingMoving: [a] }).moving?.lines.length ?? 0, 0);
 });
 
 test("a-nudge-checks-the-leaf-first: a live wake about the stop inside escalate_minutes says it instead", () => {

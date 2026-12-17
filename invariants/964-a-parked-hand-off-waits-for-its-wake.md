@@ -4,3 +4,5 @@
    fixed revision: no write and no idle turn of the owner re-arms it; only a new owner does. 2026-12-16: two tasks
    waiting on open PRs, re-check the next day, came back as "Hand-off quiet" every 30 minutes because each write minted
    a new key. Guarded by `tests/coordination.test.ts` ([docs/workspaces.md](docs/workspaces.md#tasks-obligations)).
+   With One list of tasks nothing moves on, `a-nudge-checks-the-leaf-first` and `a-recheck-holds-a-nudge-once` replace this: the PR is the wait only while it
+   runs or is unread, and a re-check date holds once.
