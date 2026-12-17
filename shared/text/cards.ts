@@ -3,6 +3,28 @@ import { texts } from "./define";
 
 export default texts(() => ({
   cards: {
+    secret: {
+      hidden: ["hidden",
+        "A card's secret block (a password or key the agent made for the developer): the word after the secret's name while its value is hidden (STAGING_DB_PASSWORD · hidden)."],
+      expired: ["Expired",
+        "A card's secret block: the word after the secret's name once its file was deleted (its lifetime ran out, or the workspace was archived). Nothing can be shown or copied any more."],
+      reveal: ["Show {{name}}",
+        "A card's secret block: the accessible name of the eye button that shows the value. {{name}} is the secret's name (STAGING_DB_PASSWORD)."],
+      hide: ["Hide {{name}}",
+        "A card's secret block: the accessible name of the eye button while the value shows. {{name}} is the secret's name."],
+      copy: ["Copy",
+        "A card's secret block: the button that copies the value without showing it."],
+      copyLabel: ["Copy {{name}}",
+        "A card's secret block: the accessible name of Copy. {{name}} is the secret's name."],
+      copied: ["Copied {{name}}",
+        "A card's secret block: the toast after Copy. {{name}} is the secret's name, never its value."],
+      reading: ["Reading {{name}}",
+        "A card's secret block: the spoken name of the small spinner while the value is read from its file."],
+      failed: ["Couldn't read {{name}}: {{why}}",
+        "A card's secret block: the line under it when the value couldn't be read. {{name}} is the secret's name, {{why}} the reason."],
+      expiredHint: ["Its file was deleted. Ask the agent for a new one if you still need it.",
+        "A card's secret block: the line under an Expired secret."],
+    },
     prs: {
       openAll: ["Open all in Pull requests",
         "A card of pull requests in an agent's chat (an Assistant answer): the link that opens the Pull requests page."],
