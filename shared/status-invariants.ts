@@ -17,7 +17,7 @@ import { answerMessage, chatPick, duplicateOpenQuestions, findTaskCover, isOpen,
 import { askExpired, briefAnswer, briefAnswers, briefAsks, briefStep, pickBrief, quietDone, reviewersBriefPr, shouldReopen, shownBrief, type Brief } from "./brief";
 import { workspaceHeadline, sayNew, repeatsRow, flagHeadline, HEADLINE_WORD, FYI_KEYS, isAsk } from "./headline";
 import { endedPrs, finishOutlived, flagFate, inboxRowSchema, newEntry, prEndEvent, REASONS, reduce, subagentsOf, type InboxRow } from "./inbox";
-import { blockedOnDeveloper, completionCheck, liveWorkingTask, summary } from "./model";
+import { blockedOnDeveloper, completionCheck, liveWorkingTask, summary, type Pr } from "./model";
 import { isDismissedNeed, liveLine, liveNeedItems, needsYou, needsYouShown, reviewersAskStands, type NeedItem } from "./attention";
 import { alertLive, alertNeedKey } from "./alerts";
 import { HOME_GROUPS, homeCounts, prChip, trackedGroup, type HomeModel, type Workstream } from "./home";
@@ -332,7 +332,8 @@ export const INVARIANTS: Invariant[] = [
         const s = p.snapshot;
         if (s?.state !== "OPEN" || !s.complete || realPrError(p.error)) continue;
         // Every open PR as if its base were a merged PR's branch, and the ones that really are.
-        const dead = s.baseMerged ? p : { ...p, snapshot: { ...s, baseMerged: { number: p.number + 1, into: "main" } } };
+        // Only the fields Merge's blockers read: spreading the PR would read its parent again per check (a-check-costs-linear-in-its-workspace).
+        const dead = { key: p.key, repo: p.repo, number: p.number, snapshot: s.baseMerged ? s : { ...s, baseMerged: { number: p.number + 1, into: "main" } } } as Pr;
         if (landingBranch(dead.snapshot) !== null) return `${refOf(p.repo, p.number)}: a merged PR's branch reads as a landing branch`;
         if (mergeBlockers(dead)[0] !== baseMergedLine(dead.snapshot!.baseMerged!, p.repo)) return `${refOf(p.repo, p.number)}: Merge doesn't say its base merged first`;
       }

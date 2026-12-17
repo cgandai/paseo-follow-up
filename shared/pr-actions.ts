@@ -2,7 +2,7 @@ import { checksState } from "./pr-status";
 import { z } from "zod";
 import { idSchema, textSchema } from "./model";
 import type { ListPr as Pr, ListSnapshot as Snapshot, ListWorkspace as Workspace } from "./list";
-import { findPr, forgeOf, githubRepoSchema, prRef, sameRepo } from "./forge";
+import { findPr, forgeOf, githubRepoSchema, prRef, refOf, sameRepo } from "./forge";
 import { inQueue, prQueueState, repoQueueSchema } from "./merge-queue";
 export { prQueue, prQueueState } from "./merge-queue";
 import { lazySchema } from "./lazy-schema";
@@ -199,9 +199,9 @@ export function mergedBase(pr: { number?: unknown; baseRefName?: unknown; baseRe
  */
 export const MERGED_BASE_FIELDS = "target{oid} mergedPrs:associatedPullRequests(first:3,states:[MERGED],orderBy:{field:UPDATED_AT,direction:DESC}){nodes{number headRefOid baseRefName}}";
 /** Merge's refusal on such a PR, in the words its row, sheet and confirm use. */
-export const baseMergedLine = (b: BaseMerged, repo: string) => english("prs.baseMerged.blocker", { pr: prRef(`${repo}#${b.number}`), branch: b.into });
+export const baseMergedLine = (b: BaseMerged, repo: string) => english("prs.baseMerged.blocker", { pr: refOf(repo, b.number), branch: b.into });
 /** What the Pull requests page shows beside its Retarget button: what happened, never the action again. */
-export const baseMergedStatus = (b: BaseMerged, repo: string) => english("prs.baseMerged.status", { pr: prRef(`${repo}#${b.number}`) });
+export const baseMergedStatus = (b: BaseMerged, repo: string) => english("prs.baseMerged.status", { pr: refOf(repo, b.number) });
 
 /**
  * The bottom of the stack holding `key`: walking down its tracked parents, merged ones included. Null on a cycle.
