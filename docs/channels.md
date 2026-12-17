@@ -94,6 +94,11 @@ installs the packed tarball with Paseo's exact npm flags and decodes a fake voic
 A paired developer's messages go through `server/telegram-inbound.ts` (`TelegramInbound`): the channel hands it each
 message and button press from the poller's journal.
 
+- **Nothing at start without a bot.** The worker loads inbound and voice (`server/telegram-inbound.ts`,
+  `server/telegram-voice.ts` and what they import) with `import()` on a paired bot's first update, or at start when
+  `telegram/inbound.json` holds saved work. With no bot connected, neither loads and nothing is read
+  (tests/telegram-stays-off-start-up.test.ts).
+
 - **A stream of thoughts is one input.** Messages, text and voice mixed, collect per chat until it's been quiet for
   `QUIET_MS` (30 s) and no voice note is still being transcribed. Then they go as ONE message
   (`channelInput` in `shared/channel.ts`: a "Telegram, from <name> (N messages, M voice notes):" line, then each
