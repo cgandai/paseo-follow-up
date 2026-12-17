@@ -105,6 +105,7 @@ import { BrowserBridge } from "./server/browser-bridge";
 import { PrActions } from "./server/pr-actions";
 import { AgentActions, AGENT_TOOLS, controlAndSend, type AgentTool } from "./server/agent-actions";
 import { SendToPaseoSetup, installSource, serverIdFrom, CACHE_MS as SEND_CACHE_MS } from "./server/send-to-paseo";
+import { WorksWell, CACHE_MS as WORKS_CACHE_MS } from "./server/works-well";
 import { PluginList, type DaemonPluginRow } from "./server/plugin-list";
 import type { PluginRow } from "./shared/send-to-paseo";
 import { PaseoGateway, paseoHome, clientEntry, daemonOptions, daemonPasswords, closeConnections, sessionGuardOwnsInterruption, compactionJustDelivered } from "./server/daemon";
@@ -1601,17 +1602,18 @@ export default function contribute(server: PluginServerContext) {
   });
   handle(rpc.browserStatusRpc, async () => { await requireReady(); return browser.status(); });
   // Send to Paseo's setup card and Settings section (invariant 260): read on demand, never on a timer.
+  // Paseo's own plugin install (what `paseo plugin install` runs): Send to Paseo's and Works well with's Install.
+  const installPlugin = (from: string) => withDaemon(async c => {
+    const d = c as unknown as { installPluginSource?: (i: { source: string }) => Promise<unknown>; installDirectoryPlugin?: (path: string) => Promise<unknown> };
+    // A harness's stub is a directory (paseo plugin install <dir>); everyone else's is the npm package.
+    if (from.startsWith("/") && d.installDirectoryPlugin) { await d.installDirectoryPlugin(from); return; }
+    if (!d.installPluginSource) throw new Error("This Paseo can't install plugins for Follow-up.");
+    await d.installPluginSource({ source: from });
+  });
   const sendToPaseo = new SendToPaseoSetup({
     listPlugins: fresh => pluginList.read(fresh ? { fresh: true } : { maxAgeMs: SEND_CACHE_MS }) as Promise<readonly PluginRow[] | null>,
     invoke: (id, method, input) => withDaemon(c => c.invokePluginRpc(id, method, input)),
-    install: source => withDaemon(async c => {
-      const d = c as unknown as { installPluginSource?: (i: { source: string }) => Promise<unknown>; installDirectoryPlugin?: (path: string) => Promise<unknown> };
-      const from = installSource(source);
-      // A harness's stub is a directory (paseo plugin install <dir>); everyone else's is the npm package.
-      if (from.startsWith("/") && d.installDirectoryPlugin) { await d.installDirectoryPlugin(from); return; }
-      if (!d.installPluginSource) throw new Error("This Paseo can't install plugins for Follow-up.");
-      await d.installPluginSource({ source: from });
-    }),
+    install: source => installPlugin(installSource(source)),
     enable: id => withDaemon(async c => { const d = c as unknown as { enablePlugin?: (id: string) => Promise<unknown> }; if (!d.enablePlugin) throw new Error("This Paseo can't turn plugins on for Follow-up."); await d.enablePlugin(id); }),
     serverId: serverIdFrom(paseoHome),
     log: line => console.warn(`[follow-up] ${line}`),
@@ -1674,6 +1676,14 @@ export default function contribute(server: PluginServerContext) {
   });
   handle(rpc.sendToPaseoRpc, async ({ fresh }) => sendToPaseo.view(!!fresh));
   handle(rpc.setUpSendToPaseoRpc, async ({ action }) => action === "install" ? sendToPaseo.install() : sendToPaseo.enable());
+  // Works well with (shared/works-well.ts): read on demand, never on a timer; Install through Paseo's own plugin install.
+  const worksWell = new WorksWell({
+    listPlugins: fresh => pluginList.read(fresh ? { fresh: true } : { maxAgeMs: WORKS_CACHE_MS }) as Promise<readonly PluginRow[] | null>,
+    install: installPlugin,
+    log: line => console.warn(`[follow-up] ${line}`),
+  });
+  handle(rpc.worksWellRpc, async ({ fresh }) => worksWell.view(!!fresh));
+  handle(rpc.installRecommendedRpc, async ({ pluginId }) => worksWell.install(pluginId));
   handle(rpc.browserExchangeRpc, async ({ clientId, ready: browserReady, acceptJobs, results, repositories }) => { await requireReady(); return { ...browser.exchange(clientId, browserReady, results, acceptJobs, repositories), repositories: browserRepositories(await store.snapshot()) }; });
   handle(rpc.prControlStatusRpc, async ({ workspaceId, prKey }) => { await requireReady(); return actions.status(workspaceId, prKey); });
   // GitHub off (works-without-github): GitHub's own actions answer in one line at once, without waiting on the worker.
