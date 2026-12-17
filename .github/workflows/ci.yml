@@ -32,10 +32,12 @@ jobs:
     # ready_for_review and every push after it. 2026-12-16: 196 draft pushes held runners for a full verify each.
     name: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft && 'verify (draft, quick)' || 'verify' }}
     # One of Follow-up's five PR runner slots (a FIFO queue each), so PR CI never holds more than half the account's
-    # 20 concurrent jobs. Expressions have no arithmetic: the run id's last digit picks the slot. Push runs take no slot
-    # (their workflow-level group already holds one per branch).
+    # 20 concurrent jobs. Expressions have no arithmetic, so the run number's last digit picks the slot. It counts up by
+    # one per run of this workflow, so runs round-robin over the five. (The run id didn't: on 2026-12-17 a push's CI and
+    # Scale live runs kept landing on the same residue, nine jobs piled into one slot and three slots sat idle.)
+    # Push runs take no slot (their workflow-level group already holds one per branch).
     concurrency:
-      group: ${{ github.event_name == 'pull_request' && format('follow-up-pr-runner-{0}', (endsWith(github.run_id, '0') || endsWith(github.run_id, '5')) && 'a' || (endsWith(github.run_id, '1') || endsWith(github.run_id, '6')) && 'b' || (endsWith(github.run_id, '2') || endsWith(github.run_id, '7')) && 'c' || (endsWith(github.run_id, '3') || endsWith(github.run_id, '8')) && 'd' || 'e') || format('ci-verify-{0}', github.run_id) }}
+      group: ${{ github.event_name == 'pull_request' && format('follow-up-pr-runner-{0}', (endsWith(format('{0}', github.run_number), '0') || endsWith(format('{0}', github.run_number), '5')) && 'a' || (endsWith(format('{0}', github.run_number), '1') || endsWith(format('{0}', github.run_number), '6')) && 'b' || (endsWith(format('{0}', github.run_number), '2') || endsWith(format('{0}', github.run_number), '7')) && 'c' || (endsWith(format('{0}', github.run_number), '3') || endsWith(format('{0}', github.run_number), '8')) && 'd' || 'e') || format('ci-verify-{0}', github.run_id) }}
       queue: max
     env:
       QUICK: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft }}
