@@ -6,6 +6,7 @@ export const actionTools: ToolTuple[];
 export const overseerTools: ToolTuple[];
 export function overseerList(list?: ToolTuple[], off?: string[]): ToolTuple[];
 export const SETUP_ACTIONS: string[];
+export const OVERSEER_ACTIONS: string[];
 export function toolList(recovery?: boolean, contributor?: boolean, brief?: boolean, briefOnly?: boolean, actions?: boolean, off?: string[]): ToolTuple[];
 export function schemas(list: ToolTuple[], workflows?: "graphite" | "github" | "gitlab" | "mixed" | null): ToolSchema[];
 export function validate(value: unknown, schema: unknown, path?: string): void;
