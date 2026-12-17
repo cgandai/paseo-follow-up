@@ -635,7 +635,7 @@ export default function contribute(server: PluginServerContext) {
   // Other plugins' asks (follow.attention-set, server/alerts.ts): the button calls the owning plugin through the
   // kit's callPlugin on the shared daemon connection (a-worker-builds-one-daemon-client).
   const callPlugin = pluginCaller((plugin, method, input) => withDaemon(client => (client as unknown as { invokePluginRpc: (p: string, m: string, i: unknown) => Promise<unknown> }).invokePluginRpc(plugin, method, input)), { absentTtlMs: 0 });
-  // Forgejo PRs through paseo-forgejo (invariant 981): asked only when Paseo's plugin list shows it installed.
+  // Forgejo PRs through paseo-forgejo (invariant 1004): asked only when Paseo's plugin list shows it installed.
   github.forgejo = new Forgejo(async () => forgejoInstalled(await pluginList.read()), input => callPlugin(FORGEJO_PLUGIN_ID, FORGEJO_DETAIL_RPC, input, { timeoutMs: FORGEJO_TIMEOUT_MS }));
   const alerts = new Alerts(directory, store, callPlugin, Date.now, writeHealth);
   const queue = new MessageQueue(directory, { deliverTo: (target, text, messageId, by, images) => gateway.deliverTo(target, text, messageId, by, images), arrived: (agentId, messageId, since, marker) => gateway.arrivedMessage(agentId, messageId, since, marker), probe: () => gateway.probe() }, { health: writeHealth, images: imageStore });

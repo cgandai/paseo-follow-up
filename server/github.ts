@@ -537,10 +537,10 @@ export class Github {
     for (const [key, value] of gitlab) { this.remember(key, value); result.set(key, value); }
     return this.withSettledQueues(result);
   }
-  /** The Forgejo reader (server/forgejo.ts, invariant 981); null when the worker has none (tests, no daemon). */
+  /** The Forgejo reader (server/forgejo.ts, invariant 1004); null when the worker has none (tests, no daemon). */
   forgejo: Pick<Forgejo, "known" | "available" | "observe" | "forget"> | null = null;
   /**
-   * `owner/name` PRs: GitHub's read, then paseo-forgejo for what GitHub couldn't read (invariant 981,
+   * `owner/name` PRs: GitHub's read, then paseo-forgejo for what GitHub couldn't read (invariant 1004,
    * `forgejo-reads-through-its-plugin`). A repository the plugin answered for skips GitHub. Without the plugin installed
    * (or no reader) this is exactly observeGithub: nothing else is asked.
    */

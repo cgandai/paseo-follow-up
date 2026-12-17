@@ -120,7 +120,7 @@ logs each JSON body (`--input`) and upload (`--form`), answers raw bytes (`{"$fi
 
 A Forgejo repository is `owner/name`, the same shape as GitHub's, so a key can't say which forge it is on. Follow-up
 reads every `owner/name` PR on GitHub first; a PR GitHub couldn't read (an error and no complete status) is then asked
-about through the paseo-forgejo plugin, when it is installed (`server/forgejo.ts`, invariant FORGEJO_INV,
+about through the paseo-forgejo plugin, when it is installed (`server/forgejo.ts`, invariant 1004,
 `forgejo-reads-through-its-plugin`). The call is `callPlugin("paseo-forgejo", "forgejo.items.detail",
 { owner, repo, number, kind: "pull", force })`, `force` only on a Refresh. Its answer becomes an ordinary snapshot:
 state, URL, head, branches, mergeability as `conflict`, reviews as `reviewDecision` and `changesRequested`, and the

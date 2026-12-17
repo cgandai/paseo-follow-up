@@ -4,7 +4,7 @@ import type { PluginCallResult } from "./call-plugin";
 import type { Observation } from "./github";
 
 /**
- * Forgejo pull requests, read through the paseo-forgejo plugin (invariant 981, `forgejo-reads-through-its-plugin`).
+ * Forgejo pull requests, read through the paseo-forgejo plugin (invariant 1004, `forgejo-reads-through-its-plugin`).
  *
  * A Forgejo repository is `owner/name`, the same shape as GitHub's, so nothing in a key says which forge it lives on.
  * Follow-up reads every `owner/name` PR on GitHub first. Only a PR GitHub couldn't read (no complete status and an
