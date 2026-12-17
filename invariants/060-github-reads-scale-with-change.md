@@ -2,7 +2,7 @@
    (`github-reads-scale-with-change`). A due PR read in full before is probed first (one query per account for all due
    PRs: scalars, unresolved thread ids, check counts by state; ~1 point per 33 PRs), and read in full only when the
    probe moved something the full read decides on (`probeVerdict`, `shared/poll.ts`), or `SAFETY_READ_MS` after its
-   last full read. Merged and closed PRs with a known status aren't read again (only Refresh reads them). Under 20 % of
+   last full read. Merged and closed PRs with a known status aren't read again (a Refresh only probes closed ones for a reopen, invariant 961). Under 20 % of
    the account's limit (the reserve) background reads stop until GitHub's reset and the workspace says until when
    (`githubWait`, "GitHub limit low · updates again at <time>"; `workspace_status` too); Refresh and agent tools still read
    their own workspace above 100 points. Following a workspace reads only its own PRs fresh. 2026-11-19, Tom: "Github

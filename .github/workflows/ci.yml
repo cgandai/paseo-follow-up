@@ -99,14 +99,14 @@ jobs:
             exit 1
           fi
       - run: npm pack --dry-run
-      # vendored-kit-matches-its-tag: server/daemon-endpoint/, server/call-plugin/, server/report-issue/, shared/report-issue-sheet/ and client/popover-canvas/ are paseo-plugin-kit's modules, copied at the tag its
+      # vendored-kit-matches-its-tag: server/daemon-endpoint/, server/call-plugin/, server/report-issue/, shared/report-issue-sheet/, shared/layout-swap/ and client/popover-canvas/ are paseo-plugin-kit's modules, copied at the tag its
       # headers name. The kit is checked out at that tag, not installed (.npmrc allows no git dependencies), and its
       # own `vendor --check` compares the copy. Last, so nothing above scans the checkout. tests/vendored-kit.test.ts
       # finds every copy by its header and keeps this ref and these checks in step with them.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: tomgrin10/paseo-plugin-kit
-          ref: v0.5.0
+          ref: v0.5.1-beta.0
           path: .paseo-plugin-kit
           persist-credentials: false
       - name: Vendored kit modules match the kit
@@ -119,6 +119,8 @@ jobs:
         run: node .paseo-plugin-kit/bin/paseo-kit.mjs vendor --check report-issue server/report-issue
       - name: Vendored report sheet words match the kit
         run: node .paseo-plugin-kit/bin/paseo-kit.mjs vendor --check report-issue-sheet shared/report-issue-sheet
+      - name: Vendored layout search matches the kit
+        run: node .paseo-plugin-kit/bin/paseo-kit.mjs vendor --check layout-swap shared/layout-swap
 
   # idle-budget-follows-main: main's latest test:scale idle readings against the budget's median
   # (scripts/scale-readings.mjs --drift). A step either way fails here, on main, where its commits are, instead of

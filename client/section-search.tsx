@@ -7,7 +7,7 @@ import { matchCount, noMatchLine, queryFor, SECTION_PLACEHOLDER, type SectionId,
 import { QueryField } from "./home-chrome";
 import { LayoutNotice } from "./layout-notice";
 import { usePhysicalQuery } from "./layout-capture";
-import { layoutHint } from "../shared/layout-swap.mjs";
+import { layoutHint } from "../shared/layout-swap/index.mjs";
 import { RichText } from "./rich-text";
 import { focusSoon, IconButton, text, type Theme } from "./kit";
 

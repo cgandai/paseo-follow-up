@@ -1,6 +1,6 @@
 # Searching with another keyboard layout
 
-`shared/layout-swap.mjs` owns layout conversion, physical-key reconstruction and the one fallback every human
+`shared/layout-swap/` (vendored from paseo-plugin-kit's `layout-swap`) owns layout conversion, physical-key reconstruction and the one fallback every human
 search box uses (invariant 283, `every-search-forgives-the-keyboard-layout`): `withLayouts` runs a search for the
 typed query, then for each converted one, typed matches first and converted ones after, never twice; `filterWithLayouts`
 does the same for a list filtered by a predicate; `layoutHint` decides the quiet "Showing results for" line (only
