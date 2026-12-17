@@ -1,1 +1,1 @@
-- Merge never lands a stacked PR in its parent's branch after the parent merged: it says "Base #12 merged: retarget to main" instead, and the Pull requests page shows "Base #12 merged" with a Retarget button in one click (with Undo).
+- Merging a stacked pull request after its parent merged no longer lands it in the parent's leftover branch. The Pull requests page says the parent merged and offers Retarget to main in one click, with Undo.
