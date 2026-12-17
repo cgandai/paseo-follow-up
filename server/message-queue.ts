@@ -7,6 +7,7 @@ import { ConversationGone, DeliveryDeferred, idRefused, realTimers, stableMessag
 import { WriteBehind, type WriteHealth } from "./write-behind";
 import type { Workspace } from "../shared/model";
 import type { ImageRef } from "../shared/images";
+import { forwardMarker } from "../shared/message-sender";
 
 /** The image files a queue item references (server/image-store.ts ImageStore). */
 export interface QueueImages {
@@ -334,7 +335,8 @@ export class MessageQueue {
   }
   private async check(item: QueueItem, target: Target): Promise<{ found: string | null; unknown: boolean }> {
     const env = item.envelope!;
-    const marker = item.text.split("\n")[0]!.slice(0, 200);
+    // A forward's line differs by how it went (shorter under the Assistant's header): look for its words.
+    const marker = forwardMarker(item.text.split("\n")[0]!).slice(0, 200);
     // Every id it went out under: a resend under a fresh id (a refused one) mustn't hide that the first one landed.
     const ids = [...new Set([...item.sentIds, env.messageId])];
     // An earlier id went out before this envelope: read back to the item's start for it.

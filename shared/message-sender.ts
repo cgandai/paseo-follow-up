@@ -38,11 +38,30 @@ export type MessageSender =
  * recognised whichever one shared/overseer.ts sends today.
  */
 export const FORWARD_PREFIXES = ["From the developer via the Assistant:", "From the developer via Overseer:", "From Tom via Overseer:"] as const;
-/** The developer's words in an Assistant forward (its prefix stripped), or null when `text` isn't one. */
-function forwardBody(text: string): string | null {
+/**
+ * The line an Assistant forward opens with when Paseo shows it under the Assistant's own "Sent by Assistant" header
+ * (assistant-forwards-come-from-the-assistant): the header names the Assistant, so the line doesn't repeat it. It is a
+ * forward only inside an agent sender's shapes (a marked agent message, a projected agent note): the developer's own
+ * message never carries one, so a developer who types these words is still the developer.
+ */
+export const SENT_FORWARD_PREFIX = "From the developer:";
+/**
+ * The developer's words in an Assistant forward (its prefix stripped), or null when `text` isn't one. `underSender`:
+ * the text came with an agent sender, where the shorter line counts too.
+ */
+function forwardBody(text: string, underSender = false): string | null {
   const t = text.trim();
-  const prefix = FORWARD_PREFIXES.find(p => t.startsWith(p));
+  const prefix = (underSender ? [...FORWARD_PREFIXES, SENT_FORWARD_PREFIX] : FORWARD_PREFIXES).find(p => t.startsWith(p));
   return prefix ? t.slice(prefix.length).trim() : null;
+}
+/** A forward's text as it goes under the Assistant's own header: the shorter line. Anything else is unchanged. */
+export function forwardUnderSender(text: string): string {
+  const words = forwardBody(text);
+  return words === null ? text : `${SENT_FORWARD_PREFIX} ${words}`;
+}
+/** The words to look for when checking a forward arrived: its line without either prefix, which both forms carry. */
+export function forwardMarker(line: string): string {
+  return forwardBody(line, true) ?? line;
 }
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** Follow-up's own message prefixes, any version's spelling (shared/legacy.ts keeps 1.x's). */
@@ -153,8 +172,10 @@ export function forwardNote(item: unknown): { type: "user_message"; text: string
   if (!isAgentNote(item)) return null;
   const i = item as { agentMessage?: { event?: unknown; text?: unknown }; detail?: { text?: unknown } };
   const text = i.agentMessage ? i.agentMessage.text : i.detail?.text;
-  if (typeof text !== "string" || (i.agentMessage?.event ?? "message") !== "message" || forwardBody(text) === null) return null;
-  return { type: "user_message", text, messageId: agentNoteId(item) };
+  const words = typeof text === "string" && (i.agentMessage?.event ?? "message") === "message" ? forwardBody(text, true) : null;
+  if (words === null) return null;
+  // Its canonical line, whichever line it went with: a reader that classifies the text sees a forward either way.
+  return { type: "user_message", text: `${FORWARD_PREFIXES[0]} ${words}`, messageId: agentNoteId(item) };
 }
 /** A projected agent note's delivery id (the messageId it was sent under), from its call id; null for anything else. */
 export function agentNoteId(item: unknown): string | null {
@@ -168,7 +189,7 @@ function markedSender(messages: { attrs: Map<string, string>; body: string }[]):
   if (kind === "user-message") return { kind: "developer", text: messages.map(m => m.body).join("\n\n") };
   if (kind === "agent-message" || kind === "agent-notification") {
     // The Assistant sends the developer's words as itself (assistant-forwards-come-from-the-assistant): still a forward.
-    const forward = kind === "agent-message" && messages.length === 1 ? forwardBody(messages[0].body) : null;
+    const forward = kind === "agent-message" && messages.length === 1 ? forwardBody(messages[0].body, true) : null;
     if (forward !== null) return { kind: "overseer-forward", text: forward };
     const event = kind === "agent-message" ? "message" : EVENTS.has(first.get("event") as AgentEvent) ? first.get("event") as AgentEvent : "finished";
     const bodies = messages.map(m => m.attrs.get("kind") === "agent-notification" ? notificationText(m.body) : m.body.trim());

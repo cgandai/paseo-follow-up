@@ -187,9 +187,10 @@ One long-lived agent the developer talks to about all workspaces. It routes asks
   agent, as Dispatch's Agent chip does) and `rerank`.
 - **A forward comes from the Assistant.** `send_to_agent` queues the developer's words with the Assistant's own agent
   as the sender (`from` on the queue item, Paseo's `sourceAgentId`), so the agent's chat shows Paseo's "Sent by
-  Assistant" bubble instead of a bubble that reads as the developer typing there. The text still opens with
-  `From the developer via the Assistant:`, so the agent knows whose words they are. A forward to an agent on another
-  host goes through that host's copy and stays a plain message there for now.
+  Assistant" bubble instead of a bubble that reads as the developer typing there. Under that header the text opens with
+  `From the developer:`. Where Paseo can't name the sender (a host before 0.21.5, without `agentMessageProvenance`; the
+  Assistant's agent not loaded or archived; an agent on another host, which goes through that host's copy) it goes as a
+  plain message opening `From the developer via the Assistant:`. Either way the agent knows whose words they are.
 - **Past conversations.** Transcript Search's native tools (`transcript_search_conversations`,
   `transcript_read_conversation`) reach the Assistant like any interactive Claude or Codex agent with a workspace;
   Follow-up adds nothing. The prompt points "when did we decide X" questions at them with scope `host`, since the

@@ -1,4 +1,4 @@
-import { agentNoteId } from "../shared/message-sender";
+import { agentNoteId, forwardUnderSender } from "../shared/message-sender";
 import type { OutsideRuns } from "./outside-runs";
 import { MAIN_UNAVAILABLE } from "../shared/coordination";
 import type { OutsideRun } from "../shared/outside-run";
@@ -736,7 +736,11 @@ export class PaseoGateway implements Gateway {
         // A recipient that can't take images gets the words and a line saying so, never a send that fails on every try.
         const support = images?.length ? imageSupport(a as { provider?: string | null }) : null;
         const words = support && !support.ok ? text + imagesLeftOff(images!.length, support) : text;
-        try { receipt = await client.sendMessage(id, words, { messageId, activeTurnBehavior: "steer", ...(from ? { sourceAgentId: from } : {}), ...(images?.length && support?.ok ? { images } : {}) }); }
+        // As the sender only where Paseo can name it (assistant-forwards-come-from-the-assistant); otherwise today's plain
+        // message with the long line, never dropped and never an error.
+        const sender = from && await namedSender(client, from) ? from : null;
+        const body = sender ? forwardUnderSender(words) : words;
+        try { receipt = await client.sendMessage(id, body, { messageId, activeTurnBehavior: "steer", ...(sender ? { sourceAgentId: sender } : {}), ...(images?.length && support?.ok ? { images } : {}) }); }
         catch (error) { if (conversationGone(error)) throw new ConversationGone(id, error instanceof Error ? error.message : String(error)); throw error; }
         return { to: id, receipt: deliveryReceipt(receipt) };
       }
@@ -888,6 +892,19 @@ export function handBackMainAgent(roots: Agent[], w: { mainAgentId: string; hand
 }
 
 /** Whether the agent's chat holds `messageId`, read back from the tail to `sinceMs` (at most 5 pages). Null: unknown. */
+/**
+ * Whether Paseo can show `agentId` as a message's sender: the host takes agent senders (agentMessageProvenance, Paseo
+ * 0.21.5+) and the agent is loaded and not archived (Paseo names a sender by a loaded agent's title). A read that fails
+ * says no, so the message goes plain.
+ */
+async function namedSender(client: Daemon, agentId: string): Promise<boolean> {
+  try {
+    const info = (client as unknown as { getLastServerInfoMessage?: () => { features?: Record<string, unknown> | null } | null }).getLastServerInfoMessage?.();
+    if (info?.features?.agentMessageProvenance !== true) return false;
+    const a = (await client.fetchAgent(agentId))?.agent;
+    return !!a && !a.archivedAt && isLoaded(a);
+  } catch { return false; }
+}
 async function timelineHas(client: Daemon, agentId: string, messageId: string, sinceMs: number): Promise<boolean | null> {
   let cursor: Cursor | null = null;
   for (let pageIndex = 0; pageIndex < 5; pageIndex++) {

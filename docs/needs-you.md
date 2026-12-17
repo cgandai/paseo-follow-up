@@ -130,7 +130,8 @@ one-group filter, keyboard walk, Display's filters, search, phones), but its num
   - `overseer-forward`: `From the developer via the Assistant:` or a legacy spelling (`FORWARD_PREFIXES`), prefix
     stripped. It counts as the developer only through the ledger (the forwarded-message rule). The Assistant sends it
     as its own Paseo agent (`assistant-forwards-come-from-the-assistant`), so it also arrives in Paseo's agent-message
-    shapes: a marked user message (still `overseer-forward`, never `agent`) and the live projection, an `agent_message`
+    shapes, where its line may be the shorter `From the developer:` (`SENT_FORWARD_PREFIX`, a forward only in these
+    shapes; typed by the developer it stays theirs): a marked user message (still `overseer-forward`, never `agent`) and the live projection, an `agent_message`
     tool call that `forwardNote` reads back as the user message it stands for (its call id is the delivery id the
     ledger matches, `agentNoteId`). `latestPrompt`, `turnPrompt`, Home's tail and linked items ask `forwardNote` before
     `isAgentNote`.
