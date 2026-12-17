@@ -121,7 +121,7 @@ test("from is a plain file of the agent's own, inside the workspace or the temp 
   // The temp folder counts when it is one of the places.
   const temp = join(dir, "tmp"); await mkdir(temp); await writeFile(join(temp, "acme-pw.txt"), "sk_test_example123\n");
   await assert.rejects(cards.show("w1", author, block(join(temp, "acme-pw.txt"))), /outside/);
-  const withTemp = new Cards(new CardsStore(join(dir, "data2")), join(dir, "data2"));
+  const withTemp = new Cards(trackPersistence(join(dir, "data2"), new CardsStore(join(dir, "data2"))), join(dir, "data2"));
   withTemp.setSecretGiving({ store: createSecretStore({ root }), lifetime: async () => "1d", temp: [temp] });
   const out = await withTemp.show("w1", author, block(join(temp, "acme-pw.txt")));
   assert.equal(out.shown, true);

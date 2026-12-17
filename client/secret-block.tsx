@@ -20,6 +20,8 @@ import type { BlockCtx } from "./card-blocks";
  */
 const mono = Platform.select({ ios: "Menlo", android: "monospace", default: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" });
 const wrapAnywhere: object = Platform.OS === "web" ? { overflowWrap: "anywhere" } : {};
+/** The name and the value: monospace, wrapping anywhere (a key has no spaces). */
+const monoText = (compact: boolean | undefined, color: string, extra?: object) => [{ fontFamily: mono, fontSize: compact ? 13 : 12, lineHeight: 18, color, ...extra }, wrapAnywhere];
 type Hover = { hovered?: boolean; pressed?: boolean };
 /** How long Copy says "Copied" on itself (no toast: the button already says it). */
 export const COPIED_MS = 1500;
@@ -88,20 +90,18 @@ export function SecretBlockView({ block, ctx }: { block: SecretBlock; ctx: Block
         <Icon name="KeyRound" size={14} color={expired ? c.foregroundMuted : c.foreground} />
       </View>
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-        <Text style={[{ fontFamily: mono, fontSize: ctx.compact ? 13 : 12, lineHeight: 17, color: expired ? c.foregroundMuted : c.foreground, fontWeight: "600" }, wrapAnywhere]}>{block.name}</Text>
+        <Text style={monoText(ctx.compact, expired ? c.foregroundMuted : c.foreground, { fontWeight: "600", lineHeight: 17 })}>{block.name}</Text>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, minHeight: expired ? undefined : ctx.compact ? 44 : 28 }}>
           <Text style={[t.small, { flexShrink: 1 }, expired ? { color: readable(c.statusWarning, c), fontWeight: "600" } : null]}>{expired ? tr("cards.secret.expired") : shown ? "" : tr("cards.secret.hidden")}</Text>
           {!expired && <View style={{ flexDirection: "row", gap: 6, flexShrink: 0 }}>
             {button(shown ? "EyeOff" : "Eye", tr(shown ? "cards.secret.hide" : "cards.secret.reveal", { name: block.name }), eyeHost, () => shown ? setValue(null) : void read("show"), undefined, busy === "show")}
-            {copied
-              ? <View accessibilityLiveRegion="polite">{button("Check", tr("cards.secret.copied"), copyHost, () => void read("copy"), tr("cards.secret.copied"))}</View>
-              : button("Copy", tr("cards.secret.copyLabel", { name: block.name }), copyHost, () => void read("copy"), tr("cards.secret.copy"), busy === "copy")}
+            <View accessibilityLiveRegion="polite">{button(copied ? "Check" : "Copy", copied ? tr("cards.secret.copied") : tr("cards.secret.copyLabel", { name: block.name }), copyHost, () => void read("copy"), tr(copied ? "cards.secret.copied" : "cards.secret.copy"), busy === "copy")}</View>
           </View>}
         </View>
       </View>
     </View>
     {shown && <View style={{ borderRadius: 6, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface1, paddingHorizontal: 10, paddingVertical: 8 }}>
-      <Text selectable style={[{ fontFamily: mono, fontSize: ctx.compact ? 13 : 12, lineHeight: 18, color: c.foreground }, wrapAnywhere]}>{value}</Text>
+      <Text selectable style={monoText(ctx.compact, c.foreground)}>{value}</Text>
     </View>}
     {expired && <Text style={t.meta}>{tr("cards.secret.expiredHint")}</Text>}
     {!!error && <Text accessibilityRole="alert" style={[t.meta, { color: readable(c.statusDanger, c) }]}>{error}</Text>}
