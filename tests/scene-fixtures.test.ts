@@ -76,6 +76,12 @@ test("scene fixtures: no scene drives a question by a selector the app no longer
   }
 });
 
+test("scene fixtures: a card in a finished turn is reached by opening the turn, never past it", () => {
+  // Paseo 0.17+ folds a finished turn behind its summary row ("Collapse turns"); the chat-card scenes open it first.
+  for (const f of ["scripts/shots/chat-questions.mjs", "scripts/shots/question-number.mjs"]) assert.match(readFileSync(f, "utf8"), /openTurnsFor\(page, /, `${f} opens the finished turn (scripts/ui-turns.mjs)`);
+  assert.match(readFileSync("scripts/ui-turns.mjs", "utf8"), /data-testid="turn-summary"\] \[aria-expanded="false"\]/);
+});
+
 function loadScenesFiles(): string[] {
   return readdirSync("scripts/shots").filter(f => f.endsWith(".mjs") && f !== "index.mjs").map(f => `scripts/shots/${f}`);
 }

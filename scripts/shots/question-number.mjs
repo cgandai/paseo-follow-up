@@ -1,4 +1,5 @@
 // --only question-number: moved from scripts/screenshots.mjs (one file per scene, AGENTS.md "Screenshots and the gallery").
+import { openTurnsFor } from "../ui-turns.mjs";
 import * as fs from "node:fs/promises";
 import { homeRow } from "../ui-home.mjs";
 import { join } from "node:path";
@@ -48,7 +49,7 @@ async function qnShots({ shoot: shootAny, call, seeded, home, cli }) {
   const scriptsFile = join(home, "fixture-scripts.json");
   const scripts = JSON.parse(await fs.readFile(scriptsFile, "utf8").catch(() => "{}"));
   scripts[QN_SHOW] = [...qs.map(q => ({ item: { type: "tool_call", callId: `qn-ask-${q.id}`, name: "mcp__paseo__follow_ask_question", status: "completed", error: null,
-    detail: { type: "unknown", input: { title: q.title, question: q.question }, output: { content: [{ type: "text", text: JSON.stringify({ workspaceId: long.workspaceId, question: { id: q.id, title: q.title }, instruction: "Keep building with A meanwhile." }) }] } } } })),
+    detail: { type: "unknown", input: { title: q.title, question: q.question }, output: JSON.stringify({ workspaceId: long.workspaceId, question: { id: q.id, title: q.title }, instruction: "Keep building with A meanwhile." }) } } })),
     msg("Both questions are above; I keep building with A meanwhile.")];
   await fs.writeFile(scriptsFile, JSON.stringify(scripts));
   const showFile = join(home, "qn-show.txt");
@@ -96,7 +97,7 @@ async function qnShots({ shoot: shootAny, call, seeded, home, cli }) {
     await openChat(page, spec("qn-long").title, spec("qn-long").prompt); if (vp === PHONE) await page.setViewportSize(PHONE);
     const card = visible(page.getByText(longRe));
     // The card's header (its title) at the top of the view, and the mouse off the sidebar row's hover card.
-    await card.waitFor({ timeout: 60_000 }); await card.evaluate(el => el.scrollIntoView({ block: "start" })); await page.mouse.move(Math.round(page.viewportSize().width * 0.7), 8); await page.waitForTimeout(800);
+    await openTurnsFor(page, card); await card.evaluate(el => el.scrollIntoView({ block: "start" })); await page.mouse.move(Math.round(page.viewportSize().width * 0.7), 8); await page.waitForTimeout(800);
   };
   for (const theme of ["light", "dark"]) {
     await shoot(`qn-needs-you-sidebar-desktop-${theme}`, DESKTOP, theme, async page => {

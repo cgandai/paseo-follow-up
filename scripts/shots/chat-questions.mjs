@@ -1,6 +1,7 @@
 // --only chat-questions: moved from scripts/screenshots.mjs (one file per scene, AGENTS.md "Screenshots and the gallery").
 import * as fs from "node:fs/promises";
 import { join } from "node:path";
+import { openTurnsFor } from "../ui-turns.mjs";
 
 /** The screenshot script's helpers and run state (scripts/screenshots.mjs `kit`), set before the scene runs. */
 let kit;
@@ -59,8 +60,8 @@ async function chatQuestionsShots({ shoot, call, seeded, home, cli }) {
   // tool row): its label reads "<question>. <Asking|Answered>. Your question · …" only once it found the kept request,
   // so the fixture's tool output carries the id the server made ({{rpc.requestId}}).
   const moment = (page, word) => visible(page.locator(`[aria-label^="${NOTED.slice(0, 40)}"][aria-label*=". ${word}. Your question"]`));
-  // A finished turn folds its steps ("Read 1 file") like every step, so the answered shot opens the fold.
-  const chat = async (page, vp, folded = false) => { await openChat(page, spec.title, spec.prompt); if (vp === PHONE) await page.setViewportSize(PHONE); if (folded) await visible(page.getByText(/^Read 1 file$/)).click(); const line = moment(page, folded ? "Answered" : "Asking"); await line.waitFor({ timeout: 60_000 }); await line.evaluate(el => el.scrollIntoView({ block: "center" })); await page.waitForTimeout(400); };
+  // A finished turn folds behind its summary row and folds its steps ("Read 1 file"), so the answered shot opens both.
+  const chat = async (page, vp, folded = false) => { await openChat(page, spec.title, spec.prompt); if (vp === PHONE) await page.setViewportSize(PHONE); const line = moment(page, folded ? "Answered" : "Asking"); if (folded) { await openTurnsFor(page, visible(page.getByText(/^Read 1 file$/))); await visible(page.getByText(/^Read 1 file$/)).click(); } await line.waitFor({ timeout: 60_000 }); await line.evaluate(el => el.scrollIntoView({ block: "center" })); await page.waitForTimeout(400); };
   const panel = async (page, vp, text) => {
     if (vp !== PHONE) await page.setViewportSize(TALL);
     await openChat(page, spec.title, spec.prompt);
