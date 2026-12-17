@@ -1,13 +1,12 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { DraftMark } from "./draft-mark";
 import { isOpenDraft, prGlyph } from "../shared/pr-glyph";
 import { Platform, View, useWindowDimensions } from "react-native";
-import { AfterDelay, Skeleton, Spinner, skeletonColor } from "./motion";
+import { AfterDelay, Skeleton, skeletonColor } from "./motion";
 import { Icon, Modal, ScrollView } from "@getpaseo/plugin/client/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { Layer } from "./layer";
 import { Text } from "./text";
-import { useText } from "./i18n";
 import { Button, IconButton, text, useNow, type Theme } from "./kit";
 import { isLight, raised } from "./theme";
 import { featureOnNow, useFeatureOn } from "./features";
@@ -15,7 +14,7 @@ import { openLinkQuietly } from "./open-link";
 import { PRS_KEY } from "./prs-entry";
 import { Facts, PrDetailBody, PrHeadline, toneInk, useDescription, type FactsCtx } from "./pr-detail";
 import { PEEK_CLOSED, peekStep, peekWait } from "../shared/peek";
-import { browserTarget, linkLoading, linkPressGoes, prLinkOf, previewPlace, type LinkPress, type PrLinkTarget } from "../shared/pr-link";
+import { browserTarget, linkPressGoes, prLinkOf, previewPlace, type LinkPress, type PrLinkTarget } from "../shared/pr-link";
 import { linkedRow, mergeState, type PrInboxView } from "../shared/pr-inbox";
 import { subjectOfInbox, type PrSubject } from "../shared/pr-subject";
 import { changeNoun, refOf } from "../shared/forge";
@@ -31,8 +30,7 @@ import { changeNoun, refOf } from "../shared/forge";
  *   (invariant 287: DOM enter and leave, never a Pressable's), with the peek's grace, and closes on
  *   leave, Esc or a click outside. One preview at a time app-wide. Its read is the page's (`useDescription`: the same
  *   `follow.pr-detail`, cache and budget, invariants 328/329/331), made only once it opens: a pointer passing over costs
- *   nothing. Off with the Pull requests feature (nothing reads for it then). The moment the pointer arrives, a small
- *   spinner shows at the link (`LoadingMark`, `linkLoading`), through the hover's intent until the preview's content is in.
+ *   nothing. Off with the Pull requests feature (nothing reads for it then).
  * - Press: with the feature on, a plain press opens the PR's page in the Pull requests tab; Cmd/Ctrl/Shift and the
  *   middle button open the browser, as off does (`linkPressGoes`).
  * - Touch: a tap is the press; a long-press opens the same preview as a sheet.
@@ -90,8 +88,6 @@ export function usePrLink(url: string | null | undefined, node: { current: unkno
   const [state, dispatch] = useReducer(peekStep, PEEK_CLOSED);
   const [sheet, setSheet] = useState(false);
   const [box, setBox] = useState<Rect | null>(null);
-  // The open preview's read is still out: the link keeps its loading mark (linkLoading).
-  const [reading, setReading] = useState(false);
   const pop = useRef<El | null>(null);
   const opener = useRef<unknown>(null);
   const browserRef = useRef(browser); browserRef.current = browser;
@@ -123,7 +119,7 @@ export function usePrLink(url: string | null | undefined, node: { current: unkno
   const close = useCallback(() => dispatch({ type: "close" }), []);
   // Opening: measure the link, close any other preview, and remember what had focus (a hover gives it back).
   useEffect(() => {
-    if (!open) { setBox(null); setReading(false); return; }
+    if (!open) { setBox(null); return; }
     const r = (node.current as El | null)?.getBoundingClientRect?.() ?? null;
     if (!r) { close(); return; }
     setBox(r);
@@ -180,12 +176,10 @@ export function usePrLink(url: string | null | undefined, node: { current: unkno
   if (!target) return null;
   const fromFocus = opener.current === "focus";
   if (!state.open) opener.current = null;
-  const loading = on && web && !sheet && !!theme && linkLoading(state, id, reading);
-  const mark = loading && theme ? <LoadingMark key="loading" theme={theme} node={node} /> : null;
   const preview = !on || !theme ? null
     : sheet ? <PreviewSheet theme={theme} target={target} font={fontOf(node.current)} onClose={() => setSheet(false)} />
-    : open && box ? <>{mark}<PreviewPopover theme={theme} target={target} link={box} font={fontOf(node.current)} popRef={pop} keepFocus={fromFocus} onClose={close}
-        onPointer={inside => dispatch({ type: inside ? "peekEnter" : "peekLeave", t: clock() })} onReading={setReading} /></> : mark;
+    : open && box ? <PreviewPopover theme={theme} target={target} link={box} font={fontOf(node.current)} popRef={pop} keepFocus={fromFocus} onClose={close}
+        onPointer={inside => dispatch({ type: inside ? "peekEnter" : "peekLeave", t: clock() })} /> : null;
   return { onPress, ...(on ? { onLongPress: () => { close(); setSheet(true); } } : {}), preview };
 }
 
@@ -208,38 +202,6 @@ export function PrLinkText({ url, label, linkColor, open, children }: { url: str
 }
 
 // ---------- the preview ----------
-
-/** The loading mark's size and its distance from the link. */
-const MARK = 12;
-const MARK_GAP = 4;
-
-/**
- * The link's loading mark (web, hover only): the shared `Spinner` (invariants 207, 819) just after the link's last line,
- * vertically centred on it, or inside its end when the window's edge is too near. It draws wherever the caller puts the
- * link's `preview` and takes no room: absolutely placed, then moved by what it measured, so the containing block it
- * lands in (a transformed card, a text run) never matters. It takes no pointer, so the hover is the link's alone.
- */
-function LoadingMark({ theme, node }: { theme: Theme; node: { current: unknown } }) {
-  const tr = useText();
-  const ref = useRef<unknown>(null);
-  useLayoutEffect(() => {
-    type D = El & { getClientRects?(): ArrayLike<Rect>; style?: Record<string, string> };
-    const el = ref.current as D | null, link = node.current as D | null;
-    if (!el?.style || !el.getBoundingClientRect || !link?.getBoundingClientRect) return;
-    const rects = link.getClientRects?.();
-    const r = rects && rects.length ? rects[rects.length - 1]! : link.getBoundingClientRect();
-    const vw = (globalThis as { innerWidth?: number }).innerWidth ?? Infinity;
-    const x = r.right + MARK_GAP + MARK <= vw - 2 ? r.right + MARK_GAP : r.right - MARK - 2;
-    const y = r.top + r.height / 2 - MARK / 2;
-    el.style.left = "0px"; el.style.top = "0px";
-    const o = el.getBoundingClientRect();
-    el.style.left = `${x - o.left}px`; el.style.top = `${y - o.top}px`; el.style.visibility = "visible";
-  });
-  return <View ref={ref as never} pointerEvents="none" {...({ dataSet: { followPrLoading: "" } } as object)}
-    style={{ position: "absolute", left: 0, top: 0, width: MARK, height: MARK, zIndex: 10, ...(Platform.OS === "web" ? { visibility: "hidden" } as object : {}) }}>
-    <Spinner color={theme.colors.foregroundMuted} size={MARK} label={tr("prs.linkPreviewLoading")} />
-  </View>;
-}
 
 /** The pointer passes through the Layer's page-wide shield to the page; only the popover takes it. */
 function passThrough(node: unknown) {
@@ -277,7 +239,7 @@ function resetButtons() {
   d.head.appendChild(el);
 }
 
-function PreviewPopover({ theme, target, link, font, popRef, keepFocus, onClose, onPointer, onReading }: { theme: Theme; target: PrLinkTarget; link: Rect; font: string; popRef: { current: El | null }; keepFocus: boolean; onClose: () => void; onPointer: (inside: boolean) => void; onReading: (reading: boolean) => void }) {
+function PreviewPopover({ theme, target, link, font, popRef, keepFocus, onClose, onPointer }: { theme: Theme; target: PrLinkTarget; link: Rect; font: string; popRef: { current: El | null }; keepFocus: boolean; onClose: () => void; onPointer: (inside: boolean) => void }) {
   const c = theme.colors;
   const win = useWindowDimensions();
   const place = previewPlace(link, win);
@@ -301,7 +263,7 @@ function PreviewPopover({ theme, target, link, font, popRef, keepFocus, onClose,
         backgroundColor: isLight(c) ? c.surface0 : c.surface1, borderRadius: 10, overflow: "hidden", ...raised(c),
         ...(Platform.OS === "web" ? { boxShadow: `${(raised(c) as { boxShadow?: string }).boxShadow ?? "none"}, 0px 12px 32px rgba(0, 0, 0, ${isLight(c) ? 0.14 : 0.45})` } as object : {}) }}>
       <ScrollView style={[STABLE_GUTTER, { flexShrink: 1, minHeight: 0, ...(Platform.OS === "web" ? { overscrollBehavior: "contain" } as object : {}) }]} contentContainerStyle={{ padding: 16, gap: 12 }}>
-        <PreviewBody theme={theme} compact={false} target={target} onLeave={onClose} onReading={onReading} />
+        <PreviewBody theme={theme} compact={false} target={target} onLeave={onClose} />
       </ScrollView>
     </View>
   </Layer>;
@@ -327,14 +289,12 @@ function useKnown(target: PrLinkTarget) {
  * The preview's body: the PR's head (repository and number, Open full page and its forge's page), its title and line,
  * then the Pull requests page's PR detail (invariant 377: the same `PrDetailBody` and facts, read-only here).
  */
-function PreviewBody({ theme, compact, target, onLeave, onReading }: { theme: Theme; compact: boolean; target: PrLinkTarget; onLeave: () => void; onReading?: (reading: boolean) => void }) {
+function PreviewBody({ theme, compact, target, onLeave }: { theme: Theme; compact: boolean; target: PrLinkTarget; onLeave: () => void }) {
   const c = theme.colors; const t = text(c, compact);
   const now = useNow(30_000);
   const known = useKnown(target);
   const subject: PrSubject = known.pr ? subjectOfInbox(known.pr, known.logins) : { key: target.key, repo: target.repo, number: target.number, url: target.url, headSha: "", updatedAt: 0 };
   const description = useDescription(subject);
-  // The link's loading mark stays until the description is in (or its read ended in an error).
-  useEffect(() => { onReading?.(description.loading); }, [onReading, description.loading]);
   const p = known.pr ?? description.detail?.pr ?? null;
   const row = p ? linkedRow(p, known.logins, now) : null;
   const state = row ? mergeState(row) : description.detail?.state === "CLOSED" ? { text: "Closed", tone: "muted" as const } : null;
