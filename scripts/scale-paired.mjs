@@ -17,7 +17,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { promisify } from "node:util";
 import { deadline, killGroup } from "./deadline.mjs";
-import { budgetLine, pairedBase, pairOrder, pairedLine, pairedVerdict, roundReadings, scaleDiagReadings } from "./scale-budget.mjs";
+import { budgetLine, moreSettled, pairedBase, pairOrder, pairedLine, pairedVerdict, roundReadings, scaleDiagReadings } from "./scale-budget.mjs";
 
 const exec = promisify(execFile);
 // Deadlines from CI's real durations (2026-12-17, 170 verify jobs): a plain read took ~8 to 12.5 min, npm ci of the base
@@ -60,13 +60,14 @@ const runArgs = legs.includes("peak") ? args : args.filter((a, i) => a !== "--rs
 // verify's own head reading started the round; it is never one of its pairs (pairOrder says why).
 const reads = [];
 await read(pairOrder());
-async function read(order) {
+async function read(order, settled = () => false) {
   for (const tree of order) {
     console.log(`SCALE-PAIRED-TREE ${tree}`);
     phase = `read ${reads.length + 1} (${tree}), ${reads.length} done`;
     const out = await run("node", ["scripts/scale-check.mjs", ...runArgs, "--budgets-report-only"], tree === "base" ? baseDir : process.cwd(), true, { minutes: READ_DEADLINE_MIN, what: `scale-paired's read ${reads.length + 1} (${tree})` });
     const [r] = scaleDiagReadings(out);
     reads.push({ tree, idleMb: r?.idleMb ?? null, peakMb: r?.peakMb ?? null, roundPeakMb: r?.roundPeakMb ?? null, inPhase: r ? r.inPhase : false });
+    if (settled()) { console.log(`The last pair can't change any leg's verdict (moreSettled): stopping after ${reads.length} reads.`); return; }
   }
 }
 let readings = roundReadings(first, reads);
@@ -74,7 +75,7 @@ let verdicts = legs.map(leg => pairedVerdict(readings, { leg }));
 // pairs-that-disagree-read-more: a leg whose first pairs split, or read close under the limit, reads up to SPLIT_PAIRS pairs.
 if (verdicts.some(v => v.more)) {
   for (const v of verdicts.filter(v => v.more)) console.log(pairedLine(v));
-  await read(pairOrder());
+  await read(pairOrder(), () => moreSettled(roundReadings(first, reads), legs));
   readings = roundReadings(first, reads);
   verdicts = legs.map(leg => pairedVerdict(readings, { leg }));
 }

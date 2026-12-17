@@ -989,3 +989,21 @@ export function feedIdleVerdict(events, windowMs, budgetKb = FEED_IDLE_BUDGET_KB
   const kbPerMin = Math.round(kb / Math.max(windowMs, 1) * 60_000 * 10) / 10;
   return { pushes: diffs.length, fullPushes: events.length - diffs.length, kbPerMin, maxPushKb: Math.round(Math.max(0, ...diffs.map(e => e.bytes)) / 1024), budgetKb, over: kbPerMin > budgetKb };
 }
+/**
+ * pairs-that-disagree-read-more, stopped once settled (invariant 1038): a round reading more stops after its third pair
+ * when the fourth can't change any leg's verdict. pairedVerdict only moves toward "over" as one more pair reads higher
+ * (the median, the mean and the count of pairs over the limit all rise with it), so the verdict is the same for every
+ * fourth pair when one read at -∞ and one at +∞ agree, and agree with the round that never forms it (judged on three).
+ * Same verdict as reading all four, in every case, so neither the false-pass nor the false-fail rate moves; it only
+ * saves two test:scale reads (~16 to 25 min) on the rounds it settles. Only after an exact pair boundary (every read
+ * paired), so the stand-in pair is the fourth pair itself.
+ */
+export function moreSettled(readings, legs) {
+  const BIG = 1e6;
+  const stand = x => [...readings, { tree: "base", idleMb: 0, peakMb: 0, roundPeakMb: 0, inPhase: true }, { tree: "head", idleMb: x, peakMb: x, roundPeakMb: x, inPhase: true }];
+  return legs.every(leg => {
+    const now = pairedVerdict(readings, { leg });
+    if (now.state === "incomplete" || now.more || now.pairs !== SPLIT_PAIRS - 1 || readings.length !== 2 * now.pairs) return false;
+    return pairedVerdict(stand(-BIG), { leg }).over === now.over && pairedVerdict(stand(BIG), { leg }).over === now.over;
+  });
+}
