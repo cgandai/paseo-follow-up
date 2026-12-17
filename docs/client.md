@@ -779,9 +779,23 @@ workspace list (`paseo`, which registers the header buttons at once; a kept row 
 is removed then). Each store registers what it keeps (`registerLastKnown`) and recalls it once (`recallLastKnown`);
 `keepLastKnown` writes them when the client stops, first in its cleanup, on `pagehide`, and each time the app leaves
 the foreground, never on a push. The feeds' first events replace what was drawn, and nothing is settled against a kept value. A record is
-bounded (`LAST_KNOWN_MAX_CHARS` per store, `LAST_KNOWN_MAX_TOTAL_CHARS` in all), dropped when older than `LAST_KNOWN_MAX_AGE_MS`, when its format or shape
-changed, and when two Follow-up clients are alive on one page (two hosts), since they can't tell their records apart.
+bounded (`LAST_KNOWN_MAX_CHARS` per store, `LAST_KNOWN_MAX_TOTAL_CHARS` in all), dropped when older than `LAST_KNOWN_MAX_AGE_MS` and when its format or shape
+changed. With two hosts on one page see [Several hosts](#a-restart-with-several-hosts).
 Storage that throws keeps nothing and draws as before. Each record names the host whose client kept it (the `host.id` a mounted surface was given, else the `/h/<serverId>/` route when the client started), and a client that knows its host draws only records kept for it, so switching hosts in one page (the desktop app) never draws one host's lists under another; with no host known on either side, one host per page is assumed. Once a host keeps something, every record kept for another host is removed (one host's records at a time).
+
+### A restart with several hosts
+
+With Follow-up on two hosts the page runs two copies, each its own module, and Paseo doesn't tell a copy its host
+when it starts (`a-restart-with-two-hosts-draws-every-host`, amending invariant 213). Each copy keeps its records under
+its own host's keys (`hostedKey`, `follow-up:last-known:v2:host:<serverId>:<store>`), within its share of the total
+(`hostShare`), and the fleet marks (`fleetMarkKey`: one entry per host that kept, with when, never one shared map, invariant 314) say the page had several
+hosts. A copy starting with two copies alive or the marker on waits for its host before it draws: a mounted surface's
+`host.id` (`noteLastKnownHost`), its place in the merged list (`noteHost` on its fleet entry, `client/fleet-view.tsx`),
+or its worker's `fleet.here` (`follow.fleet-facts`, asked only then: `needsFleetHost`). The stores' `late` callbacks
+then draw that host's records, unless the feed answered first. The route's host is never taken as a copy's own there.
+A copy that never learns its host keeps nothing and leaves the others' records alone. A host whose mark is older than
+`LAST_KNOWN_MAX_AGE_MS` is dropped with its records; with one host left marked the page is one host's again (its next
+keep writes one host's records and removes the marker). One host never asks and draws on the first frame, as before.
 
 ### A phone open (invariant 873)
 
