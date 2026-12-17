@@ -63,7 +63,7 @@ function readExternalsOnce({ types: t }) {
 export const TEXT_AREA_FILE = /[\\/]shared[\\/]text[\\/][^\\/]+\.ts$/;
 
 /**
- * Translator notes never ship (`translator-notes-never-ship`, invariant 1031). Each UI string is `[English, note]`
+ * Translator notes never ship (`translator-notes-never-ship`, invariant 1027). Each UI string is `[English, note]`
  * (shared/text/define.ts) and the note is for translators only: `npm run i18n:export` reads it from source through tsx,
  * and nothing in the client reads `textNotes()`. So the client bundle loads each area file with every leaf cut to
  * `[English]` (`textOf` reads `[0]`, `isLeaf` asks only for an array): 1,303 notes, ~145 KB of source, 2026-12-17.

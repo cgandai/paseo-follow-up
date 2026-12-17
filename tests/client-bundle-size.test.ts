@@ -21,7 +21,7 @@ import { englishText, textNotes } from "../shared/i18n";
  * 2026-12-17 (PR #900, a-list-carries-live-work): main 2,445,084 / 745,356, with the PR 2,453,735 / 748,250. The client
  * projects a read's whole workspace into the lite list form itself (shared/list.ts listEntry -> shared/lite-list.ts
  * liteHistory, schemas for patches), +8,651 / +2,894; raised to cover that, not to restore headroom.
- * 2026-12-17 (translator notes stripped, invariant 1031): 2,461,256 / 750,132 on main, 2,309,677 / 721,605 with every
+ * 2026-12-17 (translator notes stripped, invariant 1027): 2,461,256 / 750,132 on main, 2,309,677 / 721,605 with every
  * `[English, note]` leaf cut to `[English]` (-151,579 / -28,527). Lowered to the new size, rounded up by ~2 KB raw and
  * ~1.4 KB gzip, so the freed bytes are not headroom a later change fills without a reason in its PR.
  */
@@ -67,7 +67,7 @@ test("the shipped entry's own names are minified", () => {
 const unescaped = compiled.replace(/\\u\{([0-9a-f]+)\}|\\u([0-9a-f]{4})|\\x([0-9a-f]{2})|\\(.)/gi, (_, cp, u, x, ch) =>
   cp || u || x ? String.fromCodePoint(parseInt(cp || u || x, 16)) : ({ n: "\n", t: "\t", r: "\r" } as Record<string, string>)[ch] ?? ch);
 
-test("translator notes never ship: no note reaches the compiled client, every English string does (invariant 1031)", () => {
+test("translator notes never ship: no note reaches the compiled client, every English string does (invariant 1027)", () => {
   const notes = Object.entries(textNotes());
   assert.ok(notes.length > 1000, "the tables still carry their notes in source, for npm run i18n:export");
   const shipped = notes.filter(([, note]) => unescaped.includes(note)).map(([key]) => key);

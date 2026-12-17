@@ -1,4 +1,4 @@
-1031. **Translator notes never ship in the client** (`translator-notes-never-ship`). Each UI string is
+1027. **Translator notes never ship in the client** (`translator-notes-never-ship`). Each UI string is
    `[English, note]` (`shared/text/<area>.ts`) and the note is for translators only. The note stays in source, where
    `npm run i18n:export` reads it, and the packed client never carries it: `scripts/build-client.mjs`
    (`stripTranslatorNotes`) loads every area file with each leaf cut to `[English]`, and a leaf that isn't two plain
