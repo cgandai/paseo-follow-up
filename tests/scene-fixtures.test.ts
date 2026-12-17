@@ -5,7 +5,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { NARROWS_SEED, seedConflict } from "../scripts/shots/index.mjs";
+import { NARROWS_SEED, RIDES_ON_SEED, loadScenes, seedConflict } from "../scripts/shots/index.mjs";
 import { drawnHeadline } from "../scripts/shots/brief-design.mjs";
 import { withNeeds } from "../shared/daily-message.ts";
 
@@ -23,6 +23,20 @@ test("scene fixtures: a seed-narrowing scene runs on its own", () => {
   assert.equal(seedConflict(["brief-design"], of), null);
   assert.equal(seedConflict(["prs-gitlab", "restart"], of), null);
   assert.match(seedConflict(["activity", "brief-design", "prs-gitlab", "restart"], of) ?? "", /^brief-design narrows the shared seed .* not with activity, prs-gitlab, restart$/);
+  // dictation-boxes rides on the set it names and uses that set's seed as it is (docs/testing.md).
+  assert.deepEqual(RIDES_ON_SEED, ["dictation-boxes"]);
+  const withPanel = (n: string) => n === "overseer-panel" ? ["seed-audit-billing-email"] : of(n);
+  assert.equal(seedConflict(["dictation-boxes", "overseer-panel"], withPanel), null);
+  assert.match(seedConflict(["dictation-boxes", "brief-design", "prs-gitlab"], of) ?? "", /^brief-design narrows the shared seed .* not with prs-gitlab$/);
+});
+
+test("scene fixtures: every scene file's names are accepted by --only", async () => {
+  // The beta cut renders every scene by name (docs/releasing.md); a scene the name check refuses never renders.
+  // 2026-12-17: overseer-pane had no review flag, so --only overseer-pane failed as an unknown shot.
+  const text = readFileSync("scripts/screenshots.mjs", "utf8");
+  const known = text.match(/^const REVIEW_SHOTS = \[.*\];$/m)?.[0] ?? "";
+  assert.match(known, /\.\.\.SCENES\.flatMap\(s => s\.names\)\]/, "REVIEW_SHOTS takes every scene file's names, not only review ones");
+  assert.ok((await loadScenes()).some(s => s.names.includes("overseer-pane")));
 });
 
 test("scene fixtures: brief-design waits for today's headline as the page draws it", () => {

@@ -56,10 +56,10 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-// Scenes in scripts/shots/ add themselves (review: true); this list is the ones still written here. Add new scenes as
+// Every scene in scripts/shots/ adds itself (all of them are opt-in, whatever their review flag); this list is the ones still written here. Add new scenes as
 // files, never to this list.
 const SCENES = await loadScenes();
-const REVIEW_SHOTS = ["badges", "spinner-phase", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "tasks-view", "not-needed", "local-titles", "search-focus", "needs-you-states", "done-brief", "pick-notes", "feeds", "layout-search", "older-briefs", "onboarding", "setup-popup", "setup-twice", "slash-commands", "agent-card", "notes-after-update", "task-ask", "send-setup", "sidebar-setup", "replied-open", "done-check", "phone-sidebar", "sidebar-overlap", "overseer-panel", "overseer-panel-rows", "important", "sidebar-rows", "sidebar-rows-empty", "show-wide", "pane-width", "dictation-boxes", ...SCENES.filter(s => s.review).flatMap(s => s.names)];
+const REVIEW_SHOTS = ["badges", "spinner-phase", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "tasks-view", "not-needed", "local-titles", "search-focus", "needs-you-states", "done-brief", "pick-notes", "feeds", "layout-search", "older-briefs", "onboarding", "setup-popup", "setup-twice", "slash-commands", "agent-card", "notes-after-update", "task-ask", "send-setup", "sidebar-setup", "replied-open", "done-check", "phone-sidebar", "sidebar-overlap", "overseer-panel", "overseer-panel-rows", "important", "sidebar-rows", "sidebar-rows-empty", "show-wide", "pane-width", "dictation-boxes", ...SCENES.flatMap(s => s.names)];
 // Traits a scene needs from the shared setup (fixture owners, the PR page's fake API, ...). Scene files list theirs; these
 // are the scenes still written here.
 const INLINE_TRAITS = {

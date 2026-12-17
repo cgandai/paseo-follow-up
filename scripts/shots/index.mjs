@@ -24,12 +24,16 @@ export const DIR = fileURLToPath(new URL(".", import.meta.url));
  * requests and restart with an empty Home). tests/scene-fixtures.test.ts keeps this list in step with the script.
  */
 export const NARROWS_SEED = ["seed-audit-billing-email"];
+/** Names that ride on another set's seed and render only their own shots (`--only dictation-boxes,<set>`). */
+export const RIDES_ON_SEED = ["dictation-boxes"];
 
 /**
  * Why a run of `only` can't share one seed, or null. `traitsOf(name)` gives a name's traits (a scene file's or the
- * script's inline ones). A name with a seed-narrowing trait runs on its own.
+ * script's inline ones). A name with a seed-narrowing trait runs on its own;
+ * a name in RIDES_ON_SEED doesn't count, since it uses the set's seed as it is.
  */
 export function seedConflict(only, traitsOf) {
+  only = only.filter(n => !RIDES_ON_SEED.includes(n));
   if (only.length < 2) return null;
   const narrow = only.filter(n => traitsOf(n).some(t => NARROWS_SEED.includes(t)));
   return narrow.length ? `${narrow[0]} narrows the shared seed to its own workspaces; run it on its own, not with ${only.filter(n => n !== narrow[0]).join(", ")}` : null;

@@ -69,12 +69,12 @@ stop.
      lists, and it cuts what is stale. The README ships in the npm package, so fix it in a PR before the tag.
    - `check:notes` also fails when a stable version or an rc has no section for the version it carries. Never edit a released
      section, except to fix wording.
-3. **For a beta, render every kept scene once** on the VM, before its notes images are picked. Run each scene on its own (a
-   run with several `--only` names is refused, invariant 976), through the VM's `harness-slot` wrapper (`scripts/shots/` holds only kept scenes):
+3. **For a beta, render every kept scene once** on the VM, before its notes images are picked. Run each scene on its own, so no
+   scene's seed cuts another's (invariant 976), through the VM's `harness-slot` wrapper (`scripts/shots/` holds only kept scenes):
 
    ```sh
-   for f in scripts/shots/*.mjs; do n=$(basename "$f" .mjs); [ "$n" = index ] && continue
-     harness-slot node scripts/screenshots.mjs --out "shots-beta/$n" --only "$n" || echo "FAILED $n"; done
+   names=$(node -e 'import("./scripts/shots/index.mjs").then(async m => console.log((await m.loadScenes()).flatMap(s => s.names).join(" ")))')
+   for n in $names; do harness-slot node scripts/screenshots.mjs --out "shots-beta/$n" --only "$n" || echo "FAILED $n"; done
    ```
 
    A failing scene blocks that beta's notes images until it is fixed (the fixture or the scene, never a longer
