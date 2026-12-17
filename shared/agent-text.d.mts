@@ -45,6 +45,7 @@ export const backgroundWorkInstruction: string;
 export const waitInstruction: string;
 export const needsYouInstruction: string;
 export const overseerInstruction: string;
+export const channelReplyInstruction: string;
 export const actionInstruction: string;
 export function batchInstructions(workflow?: Workflow): string;
 export function bridgeInstructions(o: { role: string | null; brief: boolean; acting: boolean; overseeing: boolean; workflow?: Workflow; off?: readonly string[] }): string;
@@ -57,6 +58,7 @@ export function runLineChange(run: RunEntry | null | undefined, said: { line?: s
 export const BAND_NOTES: { team: string; coordinators: string };
 export function ownerLine(id: string, title: string): string;
 export function handoffLine(id: string, title: string, who: string, state: string, minutes: number): string;
+export const unlinkedBriefLine: string;
 export const ownerDueHeader: string;
 export function loadLine(agents: number, total: number): string;
 export function hotFileLine(path: string, where: string): string;

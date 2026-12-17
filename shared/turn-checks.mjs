@@ -305,3 +305,42 @@ export function turnEndMessage(d, native = true) {
   ].filter(Boolean);
   return `${turnEndPrefix} your turn ended with this still open. Handle it, then stop without repeating your reply.\n\n${parts.join("\n\n")}`;
 }
+
+/**
+ * a-hand-off-carries-its-task (shared/task-links.ts): the brief of a call that starts another agent, or null. Paseo's
+ * create_agent (`initialPrompt`, any provider's spelling of the tool) and a shell `paseo run` (the whole command: the
+ * brief is in it). Told by name and shape, read from the hook's own event; nothing is fetched.
+ */
+export function handoffBrief(tool, input) {
+  const name = String(tool ?? "");
+  if (/^(?:mcp__)?paseo(?:__|\.|\/|:)create_agent$/.test(name)) return typeof input?.initialPrompt === "string" ? input.initialPrompt : null;
+  const cmd = typeof input?.command === "string" ? input.command : typeof input?.cmd === "string" ? input.cmd : "";
+  return /\bpaseo\s+(?:agent\s+)?run\b/.test(cmd) ? cmd : null;
+}
+const TC_ID = /(?<![0-9a-z-])([0-9a-f]{8})(?:-([0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}))?(?![0-9a-z])/gi;
+/** How many characters of a brief are searched for task ids (a brief names its task near the top). */
+export const BRIEF_SCAN_CHARS = 20_000;
+/** The id-shaped words of a text, in order, lowercased: a full id whole, any other as its 8-character head. */
+export function idWords(text) {
+  const out = [];
+  for (const m of String(text ?? "").slice(0, BRIEF_SCAN_CHARS).matchAll(TC_ID)) out.push(m[2] ? `${m[1]}-${m[2]}`.toLowerCase() : m[1].toLowerCase());
+  return out;
+}
+/** Whether a brief names any of these task ids (their first 8 characters, full or short in the brief). */
+export function namesAnyTask(text, ids) {
+  if (!ids?.length) return false;
+  const heads = new Set(ids.map(id => String(id).slice(0, 8).toLowerCase()));
+  return idWords(text).some(word => heads.has(word.slice(0, 8)));
+}
+/**
+ * The hook's check (a-hand-off-carries-its-task): this call starts another agent, the caller has open tasks (its
+ * workspace's from scopes.json `tasks`, and the tasks handed to it), and the brief names none of them. `tasks` absent
+ * means Hand-offs link their task is off: nothing is said.
+ */
+export function unlinkedHandoff(tool, input, tasks, workspaceId, owned) {
+  if (!tcRecord(tasks)) return false;
+  const brief = handoffBrief(tool, input);
+  if (brief === null) return false;
+  const ids = [...(workspaceId && Array.isArray(tasks[workspaceId]) ? tasks[workspaceId] : []), ...(Array.isArray(owned) ? owned.map(t => String(t?.id ?? "")).filter(Boolean) : [])];
+  return ids.length > 0 && !namesAnyTask(brief, ids);
+}

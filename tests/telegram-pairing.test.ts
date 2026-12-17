@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdir, readFile, stat, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { CODE_TRIES, codeIn, TelegramChannel, TOKEN_FILE, type InboundMessage } from "../server/telegram";
+import { CODE_TRIES, codeIn, redactWithin, TelegramChannel, TOKEN_FILE, type InboundMessage } from "../server/telegram";
+import { riskyPattern } from "../shared/channel";
 import { fakeTelegram, type FakeTelegram } from "./support/fake-telegram";
 import { tempDir } from "./support/store-temp-dir";
 import { until } from "./support/until";
@@ -151,4 +152,48 @@ test("telegram token: only the channel reads the kept copy; sync, transfer and r
   for (const f of ["server/settings-sync.ts", "shared/settings-sync.ts", "shared/workspace-transfer.ts", "server/report-issue-adapter.ts", "server/report-send.ts", "server/report-local.ts", ...(await readdir("server/report-issue")).map(f => `server/report-issue/${f}`)]) {
     assert.ok(!/telegram/i.test(await readFile(f, "utf8")), `${f} never reads the Telegram folder`);
   }
+});
+
+test("telegram redaction: off by default, the token always cut out, rules apply only while on and survive a restart and disconnect", async t => {
+  const fake = await fakeTelegram(); t.after(() => fake.close());
+  const { root, secrets, secretFile, channel } = await setup(t, fake);
+  await channel.connect(secretFile);
+  const before = await channel.status();
+  assert.deepEqual(before.redaction, { enable_redaction: false, rules: [] }, "off, no rules, no exclusions by default");
+  assert.match(before.privacy, /cloud chats, not end-to-end encrypted/);
+  // Off: the words go as written, but the token never does.
+  assert.equal(await channel.outgoing(`ticket ACME-42 is done; token ${fake.token}`), "ticket ACME-42 is done; token <token>");
+  await assert.rejects(channel.setRedaction({ rules: [{ pattern: "(", replace: "x" }] }), "a broken pattern is refused, nothing kept");
+  await channel.setRedaction({ enable_redaction: true, rules: [{ pattern: "ACME-\\d+", replace: "[issue]" }, { pattern: "dana@example\\.com", ignoreCase: true }] });
+  assert.equal(await channel.outgoing("ACME-42 for DANA@example.com"), "[issue] for [redacted]");
+  // Kept server side: a new channel on the same folder reads it back, and disconnect keeps it.
+  const again = new TelegramChannel({ directory: join(root, "telegram"), secretsDirectory: secrets, base: fake.base });
+  assert.equal((await again.redaction()).rules.length, 2);
+  await channel.disconnect();
+  assert.equal((await channel.status()).redaction.enable_redaction, true);
+  await channel.setRedaction({ enable_redaction: false });
+  assert.equal(await channel.outgoing("ACME-42"), "ACME-42", "off again: rules kept, not applied");
+  assert.equal((await channel.redaction()).rules.length, 2);
+});
+
+test("telegram redaction: a ReDoS pattern is refused when set, and a slow rule at send time drops the message, never stalls", async t => {
+  // Known catastrophic patterns, refused by the set-time check; ordinary ones pass.
+  for (const p of ["(a+)+$", "(a|aa)*b", "(\\w+\\s?)*$", "^(a*)*$", "(x+x+)+y", "(a)\\1"]) assert.equal(riskyPattern(p), true, p);
+  for (const p of ["ACME-\\d+", "dana@example\\.com", "(?:ACME|DEMO)-\\d+", "[a-z]+-\\d{2,4}", "\\b(token|key)\\b"]) assert.equal(riskyPattern(p), false, p);
+  const fake = await fakeTelegram(); t.after(() => fake.close());
+  const { secretFile, channel, logs } = await setup(t, fake);
+  await channel.connect(secretFile);
+  await assert.rejects(channel.setRedaction({ enable_redaction: true, rules: [{ pattern: "(a+)+$" }] }), /exponential time/);
+  await assert.rejects(channel.setRedaction({ rules: [{ pattern: "a".repeat(201) }] }), "too long");
+  await assert.rejects(channel.setRedaction({ rules: Array.from({ length: 21 }, (_, i) => ({ pattern: `r${i}` })) }), "too many rules");
+  assert.deepEqual((await channel.redaction()).rules, [], "nothing kept from a refused change");
+  // Past the static check (a rule written to the file by hand): the time limit holds. 30 a's then a b take minutes
+  // to backtrack without it.
+  const evil = { enable_redaction: true, rules: [{ pattern: "(a+)+$", replace: "x" }] };
+  const started = Date.now();
+  assert.throws(() => redactWithin("a".repeat(30) + "b", evil, 50), /timed out/i);
+  assert.ok(Date.now() - started < 2_000, "stopped at the limit");
+  (channel as unknown as { redactionKept: unknown }).redactionKept = evil;
+  assert.equal(await channel.outgoing("a".repeat(30) + "b"), null, "fail closed: not sent unchecked");
+  assert.ok(logs.some(l => l.includes("redaction rule failed")) && !logs.some(l => l.includes("a".repeat(30))), "logged without the words");
 });

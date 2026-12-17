@@ -17,6 +17,8 @@ import { openLink } from "./open-link";
 import { DATA_ACCESS_URL } from "../shared/github-setup";
 import { ScrollView } from "./keyboard";
 import { QUESTION_MODES, QUESTION_MODE_RULES, questionPreferences, type QuestionMode } from "../shared/questions";
+import { SECRET_LIFETIMES, secretLifetimeOf, type SecretLifetime } from "../shared/secret-requests";
+const SECRET_LIFETIME_KEYS = { "1d": "settings.questions.secretLifetime1d", "7d": "settings.questions.secretLifetime7d", "30d": "settings.questions.secretLifetime30d", archive: "settings.questions.secretLifetimeArchive" } as const;
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { followSettingsRpc, projectSettingsRpc, reportDestinationRpc, setFollowSettingsRpc, setProjectTrackingRpc, setReportDestinationRpc } from "../shared/contracts";
 import { REPORT_HINT, reportHint } from "../shared/report-send";
@@ -70,12 +72,17 @@ function QuestionSettings({ theme }: Pick<PluginSurfaceProps, "theme">) {
       <SettingsSelect<QuestionMode> label={tr("settings.questions.whileAQuestionIsOpen")} hint={QUESTION_MODE_RULES[settings.values.mode].hint} value={settings.values.mode} disabled={settings.saving}
         options={QUESTION_MODES.map(mode => ({ value: mode, label: QUESTION_MODE_RULES[mode].label }))}
         onValueChange={mode => { void settings.save({ ...settings.values, mode }, settings.revision).then(saved => { if (saved) toast.show(tr("settings.questions.questions", { mode: QUESTION_MODE_RULES[mode].label }), { variant: "success" }); }, () => undefined); }} />
+      {/* How long a secret pasted into an agent's request stays on disk (shared/secret-requests.ts). */}
+      <SettingsSelect<SecretLifetime> label={tr("settings.questions.secretFiles")} hint={tr("settings.questions.secretFilesHint")} value={secretLifetimeOf(settings.values.secret_lifetime)} disabled={settings.saving}
+        options={SECRET_LIFETIMES.map(value => ({ value, label: tr(SECRET_LIFETIME_KEYS[value]) }))}
+        onValueChange={secret_lifetime => { void settings.save({ ...settings.values, secret_lifetime }, settings.revision).then(saved => { if (saved) toast.show(tr("settings.questions.secretLifetimeSaved", { lifetime: tr(SECRET_LIFETIME_KEYS[secret_lifetime]) }), { variant: "success" }); }, () => undefined); }} />
       <OwnerQuestionLine theme={theme} />
     </SettingsCard>}
     {settings.status === "ready" && settings.saveError && <Text accessibilityRole="alert" style={{ color: c.statusDanger }}>{settings.saveError}</Text>}
     <AgentDisplaySwitches theme={theme} />
     <WaitSettings theme={theme} />
     <FeatureSwitch id="coordination" />
+    <FeatureSwitch id="task-links" />
   </SettingsSection>;
 }
 
