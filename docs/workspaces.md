@@ -482,6 +482,17 @@ waiting one, and a waiting one says what moves it ("Check alert emails in stagin
     tasks handed to it) gets one hook line after the call (`unlinkedHandoff`, `unlinkedBriefLine`). Off: no new link,
     no timeline read, no tools for linked agents and no line; links already made stay listed. The stdio bridge
     serves no linked role.
+  - **A task's agent updates its task** (`a-task-s-agent-updates-its-task`, the same switch). The narrow write a
+    linked agent has is also open to the task's working agent (`workingAgentId`) and any agent it started, at any
+    depth: `writerTask` takes the caller and its ancestors (Paseo's parent label, at most 8 up) and the id the call
+    names, and returns the task as `owner` or, through the link, `linked`. update_obligation then goes through
+    `taskCaller` and re-checks inside the write (`taskWorkspace`). Either way the call may set that one task's status,
+    evidence, recheck and afterPrs, never create (no id), reassign (another `workingAgentId`) or waive (`linkedUpdate`
+    refuses with the call that works), and each write is audited on the task (`Obligation.audit`: caller, `via`, the
+    status it set, time; at most 20, `auditTask`). A root agent keeps its usual path for its own workspace's tasks; a
+    task it works on in another workspace takes this one. The session gets the linked role's tools when it or an
+    agent above it works on an open task (`linkPossible`, `ownsOpenTask`, from the directory the worker holds, so
+    nothing wakes). register_pr stays link-only, and every other tool keeps the root guard.
   - **PR routing** (invariant `pr-events-go-to-the-pr-owner`, docs/coordination.md question 1 = A). A workspace's
     **coordinators** (`coordinatorsOf`) are the main agents of other active workspaces (tracked, not archived, not
     dormant, the last read found them neither gone nor `MAIN_UNAVAILABLE`) that own one of its open handed-off tasks,

@@ -126,7 +126,7 @@ import { Wait, waitStatus, type WaitPaseoConfig } from "./server/wait";
 import { removeGlobalRegistrations } from "./server/mcp-registrations";
 import { TrustBypass } from "./server/trust-bypass";
 import { scopes } from "./server/scopes";
-import { TASK_LINK_KEY, briefTask, firstPrompt, linkPossible, linkTask, linkedUpdate, openLink, type TaskRef } from "./shared/task-links";
+import { TASK_LINK_KEY, ancestry, auditTask, briefTask, firstPrompt, linkPossible, linkTask, linkedUpdate, openLink, ownsOpenTask, writerTask, type TaskRef, type WriteVia } from "./shared/task-links";
 import { resolveTask } from "./shared/task-dup";
 import { TaskLinker } from "./server/task-links";
 import { TurnEnd, isTurnEndItem, turnEndDelivery, turnEndItemId } from "./server/turn-end";
@@ -1064,7 +1064,10 @@ export default function contribute(server: PluginServerContext) {
   gateway.rowBadges = hostAtLeast(ROW_BADGES_SINCE, () => withDaemon(async client => (client as ServerInfoClient).getLastServerInfoMessage?.()));
   const wait = new Wait(join(directory, "wait"), { enabled: () => gate("wait:run"), config: async () => await paseoConfig() as WaitPaseoConfig | null, hostBackgroundWork, legacyDirectory: existsSync(dataDirs(paseoHome).legacy) ? join(dataDirs(paseoHome).legacy, "wait") : null });
   const currentWait = async () => waitStatus(await gate("wait:run"), await paseoConfig() as WaitPaseoConfig | null, await hostBackgroundWork());
-  const live = async (agentId: string): Promise<Live> => { const display = await inboxSettings(); const state = await store.snapshot(); return { role: scopes(state)[agentId]?.role ?? null, inbox: display.enable_inbox, off: agentText.featuresOff(display), linked: !!openLink(state, agentId) && await gate("task-links:tools") }; };
+  /** An agent's parent from the directory the worker holds (Paseo's parent label), never a fetch: nothing wakes. */
+  const cachedParent = (id: string): string | null => { const a = gateway.directory.cached(id) as { labels?: Record<string, string>; parentAgentId?: string | null } | undefined; return a?.labels?.["paseo.parent-agent-id"] ?? a?.parentAgentId ?? null; };
+  // a-task-s-agent-updates-its-task: linked, or it (or an agent above it) works on an open task.
+  const live = async (agentId: string): Promise<Live> => { const display = await inboxSettings(); const state = await store.snapshot(); return { role: scopes(state)[agentId]?.role ?? null, inbox: display.enable_inbox, off: agentText.featuresOff(display), linked: (!!openLink(state, agentId) || ownsOpenTask(state, [agentId, ...await ancestry(cachedParent(agentId), cachedParent)])) && await gate("task-links:tools") }; };
   const invoke: Invoke = async (method, input, context) => {
     const handler = handlers.get(method); if (!handler) throw new Error(`Unknown Follow-up method ${method}.`);
     // Native agent tools run as an agent's request (invariant 439).
@@ -1186,7 +1189,34 @@ export default function contribute(server: PluginServerContext) {
     if (agent.workspaceId && await isWorkspaceRoot(agent, async id => (await paseo.agents.ref(id).refresh())?.agent)) return null;
     return link;
   };
-  /** The linked task's workspace inside a write: still tracked, the task still open, or the call is refused. */
+  /**
+   * a-task-s-agent-updates-its-task: update_obligation's caller when it writes a task as a non-root agent, through its
+   * link or as the task's working agent or one of that agent's descendants (`writerTask`); null takes the usual path,
+   * where the root guard applies. A root agent keeps its usual path for its own workspace's tasks and its link; a task
+   * it works on in another workspace takes this one. Re-checked inside the write (`taskWorkspace`).
+   */
+  type TaskCall = TaskRef & { via: WriteVia; chain: string[] };
+  const taskCaller = async (agentId: string, id: string | undefined, paseo: PluginHandlerContext["paseo"]): Promise<TaskCall | null> => {
+    const state = await store.snapshot();
+    const own = scopes(state)[agentId];
+    if (!await gate("task-links:tools")) return null;
+    const agent = (await paseo.agents.ref(agentId).refresh())?.agent;
+    if (!agent || agent.archivedAt) return null;
+    const parentOf = async (id: string) => (await paseo.agents.ref(id).refresh().catch(() => null))?.agent?.labels?.["paseo.parent-agent-id"] ?? null;
+    const chain = [agentId, ...await ancestry(agent.labels?.["paseo.parent-agent-id"], parentOf)];
+    const ref = writerTask(state, chain, id);
+    if (!ref) return null;
+    const root = !!own || (!!agent.workspaceId && await isWorkspaceRoot(agent, async id => (await paseo.agents.ref(id).refresh())?.agent));
+    if (root && (ref.via === "linked" || own?.workspaceId === ref.workspaceId)) return null;
+    return { ...ref, chain };
+  };
+  /** The task's workspace inside a write: still tracked, the task still open and still the caller's, or the call is refused. */
+  const taskWorkspace = (state: State, call: TaskCall): Workspace => {
+    const now = writerTask(state, call.chain, call.taskId);
+    if (!now || now.taskId !== call.taskId) throw new Error("The task you were updating is no longer open or no longer yours; report to the agent that started you.");
+    return findWorkspace(state, call.workspaceId);
+  };
+  /** register_pr's linked caller (#977) re-checks only its link. */
   const linkedWorkspace = (state: State, agentId: string, link: TaskRef): Workspace => {
     const now = openLink(state, agentId);
     if (!now || now.taskId !== link.taskId) throw new Error("The task your brief named is no longer open; report to the agent that started you.");
@@ -1407,16 +1437,17 @@ export default function contribute(server: PluginServerContext) {
   });
   handle(rpc.obligationRpc, async ({ agentId, workingAgentId, ...input }, { paseo }) => {
     await requireReady();
-    // a-hand-off-carries-its-task: a linked builder updates only its own task (shared/task-links.ts linkedUpdate).
-    const link = await linkedCaller(agentId, paseo);
+    // a-hand-off-carries-its-task, a-task-s-agent-updates-its-task: a linked builder, or the task's working agent or one
+    // of its descendants, updates only that task's status, evidence, recheck and afterPrs (shared/task-links.ts).
+    const link = await taskCaller(agentId, input.id, paseo);
     const workspaceId = link ? link.workspaceId : await callerWorkspaceId(agentId, paseo);
     // Coordination tips (docs/coordination.md): asked before the write, so the mutation stays synchronous.
     const tips = !link && await gate("coordination:note");
     // A named worker must be an agent Paseo knows (directory metadata; nothing is loaded).
-    if (workingAgentId && workingAgentId !== agentId && !(gateway.directory.cached(workingAgentId) ?? (await gateway.directory.read({ fresh: "agents" })).agents.find(r => r.agent.id === workingAgentId)?.agent)) throw new Error("workingAgentId isn't an agent Paseo knows. Pass the id of the agent doing the task, or leave it out to record yourself.");
+    if (!link && workingAgentId && workingAgentId !== agentId && !(gateway.directory.cached(workingAgentId) ?? (await gateway.directory.read({ fresh: "agents" })).agents.find(r => r.agent.id === workingAgentId)?.agent)) throw new Error("workingAgentId isn't an agent Paseo knows. Pass the id of the agent doing the task, or leave it out to record yourself.");
     const result = await store.mutate(state => {
-      const w = link ? linkedWorkspace(state, agentId, link) : agentWorkspace(state, agentId, "write", workspaceId);
-      const asked = link ? linkedUpdate({ ...input, workingAgentId }, w.obligations.find(o => o.id === link.taskId)!, id => { try { return resolveTask(w, id).id === link.taskId; } catch { return false; } }) : { ...input, workingAgentId };
+      const w = link ? taskWorkspace(state, link) : agentWorkspace(state, agentId, "write", workspaceId);
+      const asked = link ? linkedUpdate({ ...input, workingAgentId }, w.obligations.find(o => o.id === link.taskId)!, id => { try { return resolveTask(w, id).id === link.taskId; } catch { return false; } }, link.via) : { ...input, workingAgentId };
       // A refusal is taught with one valid call (errors-teach-with-an-example), except one that lists the workspace's
       // tasks by id (an unknown id, a similar open task): its lines are the fix.
       let obligation: ReturnType<typeof updateObligation>;
@@ -1424,6 +1455,7 @@ export default function contribute(server: PluginServerContext) {
       const before = tips ? lanesOf(w) : null;
       try { obligation = updateObligation(w, { ...asked, caller: agentId }); }
       catch (error) { throw listsTasks(error) ? error : new Error(teach("update_obligation", (error as Error).message)); }
+      if (link) auditTask(obligation, { agentId, via: link.via, at: new Date().toISOString() });
       syncTaskQuestions(w, Date.now());
       // one-decision-one-card: say so when the blocked task is already asked (or answered) as a question.
       // The rules of the fields this call set (trigger, communication) come with its reply (agent-text-has-one-home).
@@ -3986,7 +4018,7 @@ export default function contribute(server: PluginServerContext) {
       if (!w) {
         // Root agents get the action tools (agent parity) and, while the inbox is on, needs_you.
         // a-hand-off-carries-its-task: a non-root agent that is, or may become, linked to a task gets that role's tools.
-        if (!root) return !isRecovery(request.labels) && !request.background && linkPossible(saved, request.agentId, request.workspaceId, request.labels["paseo.parent-agent-id"] ?? null) && await gate("task-links:tools") ? withTools(request, false, null, false, false, true) : request;
+        if (!root) return !isRecovery(request.labels) && !request.background && linkPossible(saved, request.agentId, request.workspaceId, await ancestry(request.labels["paseo.parent-agent-id"], cachedParent)) && await gate("task-links:tools") ? withTools(request, false, null, false, false, true) : request;
         return withTools({ ...request, env: { ...request.env, ...(brief ? { FOLLOW_UP_BRIEF: brief } : {}) } }, false, brief, true);
       }
       const recovery = w.mainAgentId !== request.agentId && !w.contributorAgentIds?.includes(request.agentId);
