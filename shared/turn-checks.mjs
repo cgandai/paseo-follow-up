@@ -7,7 +7,7 @@
  * Plain JS that imports only ./agent-text.mjs, so scripts/build.mjs can inline it into the hook (types:
  * turn-checks.d.mts). Internal helpers carry a `tc` prefix so the inlined copy can't collide with the file it lands in.
  */
-import { dueHeader, named, ownerDueHeader, nudgeReason, stillOpenLine, stopReason, syncBookkeeping, syncCall, turnEndPrefix } from "./agent-text.mjs";
+import { dueHeader, named, restartToolsLine, ownerDueHeader, nudgeReasonFor, stillOpenLine, stopReason, syncBookkeeping, syncCall, turnEndPrefix } from "./agent-text.mjs";
 
 const tcRecord = v => typeof v === "object" && v !== null && !Array.isArray(v);
 const tcAsks = v => tcRecord(v) && typeof v.question === "string" && v.question.trim().length > 0 && Array.isArray(v.options) && v.options.length > 0;
@@ -256,17 +256,19 @@ export function turnEndDecision(f) {
   // and its prompt says so; every continuation below asks for one of those, so none is sent.
   if (f.toolsOff) return { sync: false, nudge: false, due: [], receipt: null, stillOpen: [], owner: { lines: [], due: [], receipt: null }, rollup: null, any: false };
   const tracked = f.role === "main" || f.role === "contributor";
-  const sync = tracked && f.changed && !f.synced && !f.bookkeeping;
+  // checks-ask-only-for-tools-the-session-has (invariant 921): each part is said only to a session that can call its tool.
+  const can = part => hasPartTool(f.tools, part);
+  const sync = tracked && f.changed && !f.synced && !f.bookkeeping && can("sync");
   // needs-you-only-after-a-changing-turn (Q235): the report follows sync's rule. A turn changed what the developer's
   // report says when it changed the work, asked or answered a question, updated a task or batch, or left the agent's
   // card stale (the developer replied to it this turn, invariant 280's "card"). A words-only turn keeps the last item.
   const reportable = f.changed || f.reportChanged === true || (Array.isArray(f.stillOpen) && f.stillOpen.includes("card"));
   const nudge = reportable && f.role !== "contributor" && f.role !== "recovery" && f.root && f.nudgeOn && !f.needsYouCalled && !f.askedElsewhere && !f.bookkeeping
-    && (f.trigger === "hook" || f.developerTurn === true);
-  const picked = tracked && f.due?.length ? pickNudges(f.due, f.receipt ?? {}, f.now) : { lines: [], receipt: null };
+    && (f.trigger === "hook" || f.developerTurn === true) && can("nudge");
+  const picked = tracked && f.due?.length && can("due") ? pickNudges(f.due, f.receipt ?? {}, f.now) : { lines: [], receipt: null };
   // no-record-answer-loop (invariant 432): "card" is the card the developer wrote to; a turn that called needs_you
   // replaced it, so there is nothing left to record. Stored questions outlive the card and stay named (invariant 280).
-  const stillOpen = f.role !== "contributor" && f.role !== "recovery" && (f.role === "main" || f.root) && Array.isArray(f.stillOpen) ? f.stillOpen.filter(id => id !== "card" || !f.needsYouCalled) : [];
+  const stillOpen = f.role !== "contributor" && f.role !== "recovery" && (f.role === "main" || f.root) && can("stillOpen") && Array.isArray(f.stillOpen) ? f.stillOpen.filter(id => id !== "card" || !f.needsYouCalled) : [];
   // coordination: an agent that owns tasks handed to it, after a turn that did work and told nobody where they stand.
   const owns = (f.ownerTasks?.length || f.ownerDue?.length) && f.changed && !f.reported && !f.bookkeeping && f.startedAt > 0;
   const lines = owns && f.ownerTasks?.length ? pickOwnerLines(f.ownerTasks, f.ownerReceipt?.lines ?? {}, f.startedAt, f.now) : { lines: [], receipt: null };
@@ -276,7 +278,41 @@ export function turnEndDecision(f) {
   // pr-events-go-to-the-pr-owner: the main agent hears its coordinators' PRs once per change of what's green or failing.
   const said = f.rollupSaid && typeof f.rollupSaid === "object" ? f.rollupSaid : {};
   const rollup = f.role === "main" && f.rollup?.line && Object.entries(f.rollup.prs ?? {}).some(([k, v]) => said[k] !== v) ? f.rollup.line : null;
-  return { sync, nudge, due: picked.lines, receipt: picked.lines.length ? picked.receipt : null, stillOpen, owner, rollup, any: sync || nudge || picked.lines.length > 0 || stillOpen.length > 0 || ownerAny || !!rollup };
+  // The nudge's update_obligation clause only for a session that has it (nudgeReasonFor).
+  return { sync, nudge, nudgeTasks: can("due"), due: picked.lines, receipt: picked.lines.length ? picked.receipt : null, stillOpen, owner, rollup, any: sync || nudge || picked.lines.length > 0 || stillOpen.length > 0 || ownerAny || !!rollup };
+}
+
+/**
+ * Invariant 921, checks-ask-only-for-tools-the-session-has: the Follow-up tool each turn-end part asks the agent to
+ * call. A session's tools are fixed when it opens, while its role (and the inbox, and Display switches) can change
+ * mid-session, so a part goes only to a session that has its tool (`tools`, from hook-state/tools-<agent>.json,
+ * server/session-tools.ts). A part that names a Follow-up tool has an entry here (tests/checks-follow-session-tools.test.ts).
+ */
+export const PART_TOOLS = Object.freeze({ sync: "sync_workspace", nudge: "needs_you", due: "update_obligation", stillOpen: "record_answer" });
+/** Whether a session with these tools can do this part; `tools` null or absent: not recorded (an older session), the role decides. */
+export const hasPartTool = (tools, part) => !Array.isArray(tools) || tools.includes(PART_TOOLS[part]);
+/**
+ * The Follow-up tools a session can call now: its record's list for the role it has now (null: not recorded). `role`:
+ * "main", "contributor", "recovery", or null for a root agent outside any tracked workspace ("untracked").
+ */
+/**
+ * The once-per-role notice for tools the agent's role lists now that its session wasn't opened with (record.missing,
+ * computed at open with Paseo's tool policy applied, so a blocked tool is never promised), or null. needs_you counts
+ * only while the inbox is on. `told`: the record's roles with this one added, for the caller to save.
+ */
+export function restartNoticeFor(record, role, { inbox = true, native = true } = {}) {
+  if (role === "recovery" || !record || typeof record !== "object") return null;
+  const key = role ?? "untracked";
+  const told = Array.isArray(record.told) ? record.told.filter(r => typeof r === "string") : [];
+  if (told.includes(key)) return null;
+  const list = record.missing && typeof record.missing === "object" ? record.missing[key] : null;
+  const names = Array.isArray(list) ? list.filter(n => typeof n === "string" && (inbox || n !== "needs_you")) : [];
+  return names.length ? { text: named(restartToolsLine(names), native), told: [...told, key] } : null;
+}
+export function sessionToolsFor(record, role) {
+  const byRole = record && typeof record === "object" ? record.byRole : null;
+  const list = byRole && typeof byRole === "object" ? byRole[role ?? "untracked"] : null;
+  return Array.isArray(list) ? list.filter(n => typeof n === "string") : null;
 }
 
 /** The owner lines and the owned tasks that came due, as one block (coordination). */
@@ -290,8 +326,47 @@ export function turnEndMessage(d, native = true) {
   const parts = [
     d.due.length ? dueBlock(d.due, native) : null,
     d.sync ? `${stopReason} ${syncBookkeeping} ${named(syncCall, native)}` : null,
-    d.nudge ? named(nudgeReason, native) : null,
+    d.nudge ? named(nudgeReasonFor(d.nudgeTasks !== false), native) : null,
     d.stillOpen?.length ? named(stillOpenLine(d.stillOpen), native) : null,
   ].filter(Boolean);
   return `${turnEndPrefix} your turn ended with this still open. Handle it, then stop without repeating your reply.\n\n${parts.join("\n\n")}`;
+}
+
+/**
+ * a-hand-off-carries-its-task (shared/task-links.ts): the brief of a call that starts another agent, or null. Paseo's
+ * create_agent (`initialPrompt`, any provider's spelling of the tool) and a shell `paseo run` (the whole command: the
+ * brief is in it). Told by name and shape, read from the hook's own event; nothing is fetched.
+ */
+export function handoffBrief(tool, input) {
+  const name = String(tool ?? "");
+  if (/^(?:mcp__)?paseo(?:__|\.|\/|:)create_agent$/.test(name)) return typeof input?.initialPrompt === "string" ? input.initialPrompt : null;
+  const cmd = typeof input?.command === "string" ? input.command : typeof input?.cmd === "string" ? input.cmd : "";
+  return /\bpaseo\s+(?:agent\s+)?run\b/.test(cmd) ? cmd : null;
+}
+const TC_ID = /(?<![0-9a-z-])([0-9a-f]{8})(?:-([0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}))?(?![0-9a-z])/gi;
+/** How many characters of a brief are searched for task ids (a brief names its task near the top). */
+export const BRIEF_SCAN_CHARS = 20_000;
+/** The id-shaped words of a text, in order, lowercased: a full id whole, any other as its 8-character head. */
+export function idWords(text) {
+  const out = [];
+  for (const m of String(text ?? "").slice(0, BRIEF_SCAN_CHARS).matchAll(TC_ID)) out.push(m[2] ? `${m[1]}-${m[2]}`.toLowerCase() : m[1].toLowerCase());
+  return out;
+}
+/** Whether a brief names any of these task ids (their first 8 characters, full or short in the brief). */
+export function namesAnyTask(text, ids) {
+  if (!ids?.length) return false;
+  const heads = new Set(ids.map(id => String(id).slice(0, 8).toLowerCase()));
+  return idWords(text).some(word => heads.has(word.slice(0, 8)));
+}
+/**
+ * The hook's check (a-hand-off-carries-its-task): this call starts another agent, the caller has open tasks (its
+ * workspace's from scopes.json `tasks`, and the tasks handed to it), and the brief names none of them. `tasks` absent
+ * means Hand-offs link their task is off: nothing is said.
+ */
+export function unlinkedHandoff(tool, input, tasks, workspaceId, owned) {
+  if (!tcRecord(tasks)) return false;
+  const brief = handoffBrief(tool, input);
+  if (brief === null) return false;
+  const ids = [...(workspaceId && Array.isArray(tasks[workspaceId]) ? tasks[workspaceId] : []), ...(Array.isArray(owned) ? owned.map(t => String(t?.id ?? "")).filter(Boolean) : [])];
+  return ids.length > 0 && !namesAnyTask(brief, ids);
 }

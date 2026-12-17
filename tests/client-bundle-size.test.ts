@@ -20,8 +20,10 @@ import { buildClientEntry, CLIENT_EXTERNALS } from "../scripts/build-client.mjs"
  * 2,468,402 / 752,311, +5,749 / +1,639. Turn on beside the tools-off reason (client/tools-off.tsx TurnOn, its confirm
  * line and result, cleared when the switch reads off again, re-asked while Paseo's patch runs) and its words; nothing in
  * it was dead (its config helpers already tree-shake out). Raw raised to cover that, rounded up; gzip still fits.
+ * Re-measured on main 75a3ba9b (after #921): main 2,464,463 / 751,264, with the PR 2,470,212 / 752,846, the same
+ * +5,749 raw / +1,582 gzip; raw raised again to cover it.
  */
-export const CLIENT_BUDGET = { raw: 2_469_000, gzip: 755_000 };
+export const CLIENT_BUDGET = { raw: 2_471_000, gzip: 755_000 };
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const shipped: string = await buildClientEntry();

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { AgentToolDefinition, AgentToolContext, PluginSessionOpenRequest } from "@getpaseo/plugin/server";
-import { actionTools, callableTools, checkArgs, compact, overseerList, runTool, schemas, OVERSEER_ACTIONS, toolList, type ToolTuple } from "./mcp.mjs";
+import { actionTools, callableTools, linkedTools, checkArgs, compact, overseerList, runTool, schemas, OVERSEER_ACTIONS, toolList, type ToolTuple } from "./mcp.mjs";
 import type { Role } from "./scopes";
 import { featureOffError } from "../shared/agent-text.mjs";
 
@@ -18,11 +18,14 @@ export const PREFIX = "follow_";
 
 /** What session_open knew about the agent; the per-call check also reads the agent's current role. */
 /** `off`: tools a Display switch took away at session open (featuresOff); `Live.off` is the same, read per call. */
-export type SessionFlags = { recovery: boolean; brief: boolean; root: boolean; overseer: boolean; off?: string[] };
-export type Live = { role: Role | null; inbox: boolean; off?: string[] };
+/** `linked`: a non-root agent opened where a task link can apply (a-hand-off-carries-its-task); it lists only the linked role's tools. */
+export type SessionFlags = { recovery: boolean; brief: boolean; root: boolean; overseer: boolean; off?: string[]; linked?: boolean };
+/** `linked`: the agent is linked to an open task now and Hand-offs link their task is on. */
+export type Live = { role: Role | null; inbox: boolean; off?: string[]; linked?: boolean };
 
 /** The same rule as the stdio bridge's per-request list: what the agent's current role may call (ROLE_TOOLS). */
 export function availableTools(flags: SessionFlags, live: Live): ToolTuple[] {
+  if (flags.linked) return live.linked && !live.role ? linkedTools() : [];
   const brief = flags.brief && live.inbox && !flags.recovery;
   const acting = flags.root && !flags.recovery;
   const role = live.role === "main" && flags.recovery ? "recovery" : live.role;
@@ -44,6 +47,7 @@ function withOverseer(list: ToolTuple[], overseer: boolean, acting: boolean, off
  * The long tail of actions stays behind find_action/run_action (agent-tools-by-role).
  */
 export function attachableTools(flags: SessionFlags): ToolTuple[] {
+  if (flags.linked) return linkedTools();
   if (flags.recovery) return toolList(true, false, false, false, false);
   const all: ToolTuple[] = [];
   const off = flags.off ?? [];
