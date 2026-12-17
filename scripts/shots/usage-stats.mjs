@@ -95,7 +95,8 @@ async function usageStatsShots({ shoot: shootAny, home, call, seeded }) {
     await setDaemonClock(NOW); await page.setViewportSize(vp);
     if (via === "settings") { await openSettingsAt(page, "agents", vp); await page.getByText("What each one used →").filter({ visible: true }).first().click({ timeout: 60_000 }); }
     else { await openHome(page); await page.getByRole("link", { name: /Open Follow-up's usage/ }).filter({ visible: true }).first().click({ timeout: 60_000 }); }
-    await page.getByText("Follow-up's usage", { exact: true }).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
+    // The usage page is the Activity page's AI section since f1d6a9406 (client/activity.tsx, view=usage lands there).
+    await page.getByTestId("activity-ai").filter({ visible: true }).first().waitFor({ timeout: 30_000 });
     if (period) await page.getByRole("radio", { name: period }).filter({ visible: true }).first().click();
     await page.getByText(wait).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
     await page.waitForTimeout(400); const body = await healthy(page, vp);
