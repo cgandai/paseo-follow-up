@@ -236,6 +236,9 @@ export function inboxSidebarView(own: HomeSources, openOverseer: () => void, own
 /** The view held while off screen (client/off-screen-hold.tsx). It still counts as mounted for the sidebar item's badge. */
 function HeldSidebar({ visible, children }: { visible: unknown; children: ReactNode }) {
   useSidebarViewMounted();
+  // The phone's device document stays loaded and writable here, outside the hold: a held list's effects are cleaned up,
+  // and the records saved when the app goes to the background must not depend on the sidebar being on screen.
+  useKeptDevice();
   return <HoldWhileHidden visible={visible}>{children}</HoldWhileHidden>;
 }
 

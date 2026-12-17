@@ -83,3 +83,39 @@ test("the registered sidebar view is held", async () => {
   assert.match(src, /const NeedsYouSidebar = \(view: SidebarViewProps\) => <HeldSidebar visible=\{\(view as \{ visible\?: unknown \}\)\.visible\}>/);
   assert.match(src, /return <HoldWhileHidden visible=\{visible\}>\{children\}<\/HoldWhileHidden>;/);
 });
+
+test("a held view shown again still draws its kept rows once the phone's device document arrives", async () => {
+  // Activity's hide then show runs the view's effect cleanups and setups again on the same state; StrictMode's
+  // mount, cleanup, mount is that cycle. The kept rows' wait for the device document must survive it.
+  const { StrictMode } = await import("react");
+  const { useSidebarModel } = await import("../client/kept-sidebar");
+  const lastKnown = await import("../client/last-known");
+  const { LAST_KNOWN_PREFIX, encodeLastKnown } = await import("../shared/last-known");
+  const { keptSidebar } = await import("../shared/kept-sidebar");
+  const { buildHome } = await import("../shared/home");
+  const { OWN_VERSION } = await import("../shared/own-version");
+  const { workspace } = await import("./fixtures");
+  const { listEntry } = await import("../shared/list");
+  const now = Date.now();
+  const keptHome = buildHome({ rows: [], tracked: [workspace({ id: "w1", title: "Lantern repair" })].map(listEntry) as never, paseo: [], now });
+  const liveHome = buildHome({ rows: [], tracked: [], paseo: [], now });
+  const store = { subscribe: () => () => undefined, heard: () => false, listed: () => false };
+  const sources = { live: store, inbox: store, paseo: store, extras: {} } as never;
+  const seen: { kept: boolean }[] = [];
+  function View() { seen.push(useSidebarModel(sources, liveHome)); return null; }
+  lastKnown.resetDeviceRecords(); lastKnown.expectDeviceRecords(true);
+  try {
+    let r!: Rendered;
+    await act(() => { r = create(createElement(StrictMode, null, createElement(View, null))); });
+    assert.equal(seen.at(-1)!.kept, false, "nothing kept to draw before the document loads");
+    await act(() => { lastKnown.loadDeviceRecords({ [LAST_KNOWN_PREFIX + "sidebar"]: encodeLastKnown(keptSidebar(keptHome, OWN_VERSION), now)! }); });
+    assert.equal(seen.at(-1)!.kept, true, "the kept rows draw after the effect ran again");
+    await act(() => r.unmount());
+  } finally { lastKnown.expectDeviceRecords(false); lastKnown.resetDeviceRecords(); }
+});
+
+test("the sidebar's device document stays loaded and writable outside the hold", async () => {
+  const src = await readFile(join(ROOT, "client/sidebar-view.tsx"), "utf8");
+  const held = src.slice(src.indexOf("function HeldSidebar("), src.indexOf("return <HoldWhileHidden visible={visible}>"));
+  assert.match(held, /useKeptDevice\(\);/, "useKeptDevice runs in HeldSidebar, above HoldWhileHidden");
+});
