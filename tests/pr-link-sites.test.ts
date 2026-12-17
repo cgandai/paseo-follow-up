@@ -33,7 +33,10 @@ test("the wrapper hovers through DOM events, reads through the page's read, and 
   assert.match(s, /const preview = !on \|\| !theme \? null/, "nothing previews (or reads) with the feature off");
   assert.match(s, /linkPressGoes\(pressOf\(e\), featureOnNow\("prs"\)\)/);
   // The preview body mounts only while open, so its read happens only then.
-  assert.match(s, /open && box \? <PreviewPopover/);
+  assert.match(s, /open && box \? <>\{mark\}<PreviewPopover/);
+  // The loading mark: from the pointer's arrival (the pending open) until the open preview's read is in, hover only.
+  assert.match(s, /const loading = on && web && !sheet && !!theme && linkLoading\(state, id, reading\)/);
+  assert.match(s, /onReading\?\.\(description\.loading\)/);
 });
 
 test("the page opens a PR the list doesn't hold, with the forge button from the first frame", () => {
