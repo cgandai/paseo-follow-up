@@ -1,7 +1,8 @@
+import { prUrl } from "./forge";
 import { z } from "zod";
 import { batchSchema, deploymentSchema, obligationSchema, prObjectSchema, snapshotSchema, workspaceSchema, type Workspace } from "./model";
 import { isOpen, questionSchema } from "./questions";
-import { boundHistory } from "./history";
+import { liteHistory, settledCountsSchema, settledPrSchema, settledQuestionSchema, settledTaskSchema, type SettledCounts, type SettledPr, type SettledTask } from "./lite-list";
 import { lazySchema } from "./lazy-schema";
 
 /**
@@ -50,6 +51,10 @@ export const listWorkspaceSchema = lazySchema(() => workspaceSchema.omit(WORKSPA
   // A task's evidence goes out only while it's blocked: the list line reads "Blocked · waits for Q1" from it (shared/task-status.ts blockedLine).
   prs: z.array(listPrSchema), obligations: z.array(obligationSchema.omit(OBLIGATION_DETAIL).extend({ evidence: obligationSchema.shape.evidence.optional() })), batches: z.array(listBatchSchema),
   questions: z.array(listQuestionSchema).default([]),
+  // a-list-carries-live-work: what the list left out, as counts, and the settled PRs, tasks and questions in link form
+  // (shared/lite-list.ts). Optional: an older worker sends every item and none of these.
+  settled: settledCountsSchema.optional(), settledPrs: z.array(settledPrSchema).optional(),
+  settledTasks: z.array(settledTaskSchema).optional(), settledQuestions: z.array(settledQuestionSchema).optional(),
 }));
 /** An archived workspace, only for search ("Archived" at the bottom of results): its name and its PRs' numbers, titles and stacks. */
 export const archivedListWorkspaceSchema = lazySchema(() => z.object({
@@ -71,8 +76,15 @@ const drop = <T extends object, K extends string>(value: T, keys: Readonly<Recor
 
 /** The list form of one stored workspace. Pure; ListCache keeps one per saved workspace object, so an unchanged workspace isn't projected again. */
 export function listEntry(whole: Workspace): ListEntry {
-  // Settled history beyond the newest few goes out only as follow.activity pages (shared/history.ts).
-  const w = boundHistory(whole);
+  // Settled history goes out only as counts (a-list-carries-live-work, shared/lite-list.ts); follow.get, follow.activity
+  // and follow.log read the rest. An archived workspace is a search hit, with every PR.
+  return listForm(whole.archived ? whole : liteHistory(whole));
+}
+/**
+ * The list form of a workspace with every item it holds: listEntry's projection without the settled cut. What an
+ * older worker sent (with its 30-item history cap, shared/history.ts boundHistory); tests compare the two.
+ */
+export function listForm(w: Workspace & Pick<ListWorkspace, "settled" | "settledPrs" | "settledTasks" | "settledQuestions">): ListEntry {
   if (w.archived) return { id: w.id, title: w.title, updatedAt: w.updatedAt, archived: true, enable_tracking: w.enable_tracking,
     prs: w.prs.map(p => ({ key: p.key, number: p.number, stack: p.stack, snapshot: p.snapshot ? { title: p.snapshot.title } : null })) };
   return {
@@ -151,6 +163,19 @@ export function withReadStamps<E extends ListEntry>(entry: E, stamps: ReadStamps
   }) } as E;
 }
 
+/** A settled PR's link form (shared/lite-list.ts) as a list PR: settled, its read complete, nothing else known. */
+function settledListPr(p: SettledPr): ListPr {
+  return { key: p.key, repo: p.repo, number: p.number, stack: p.stack, parent: p.parent, disposition: null, error: null,
+    ...(p.snapshot ? { snapshot: { title: p.snapshot.title, url: p.snapshot.url ?? prUrl(p.repo, p.number), state: p.state, complete: true, ...(p.snapshot.prWorkflow ? { prWorkflow: p.snapshot.prWorkflow } : {}) } }
+      : { snapshot: null, recordedState: p.state }) } as ListPr;
+}
+
+/** A settled task's link form as a task: finished (or moved), counted and titled, nothing else known. */
+function settledListTask(o: SettledTask): ListObligation {
+  return { id: o.id, title: o.title, status: o.status, afterPrs: [], evidence: "", enable_follow_up: true, revision: 0, category: "follow_up",
+    ...(o.finishedAt ? { finishedAt: o.finishedAt } : {}), ...(o.movedTo ? { movedTo: o.movedTo } : {}) } as ListObligation;
+}
+
 /**
  * The workspace view's first frame (the-view-draws-before-its-read): a full-shaped workspace from the list copy the
  * client already holds, so the view draws at once while `follow.get` reads the detail. Every dropped field gets the
@@ -159,10 +184,15 @@ export function withReadStamps<E extends ListEntry>(entry: E, stamps: ReadStamps
  * row for it until the read lands (client/workspace-data.ts). Pure; no copy of a field the list keeps.
  */
 export function provisionalWorkspace(entry: ListWorkspace): Workspace {
+  // a-list-carries-live-work: the settled PRs the list carries in link form come back as PRs, so the first frame counts,
+  // folds and orders every PR as the read will; their checks, deploy and reviews wait for it (drawn as nothing). The
+  // settled tasks come back too ("N tasks done", the Tasks card's finished and this week). Settled questions don't:
+  // their chat cards read the link form (shared/moments.ts), and the view's question lists wait for the read.
+  const { settled: _counts, settledPrs = [], settledTasks = [], settledQuestions: _questions, ...rest } = entry;
   return {
-    ...entry,
+    ...rest,
     inventory: null, excludedStacks: [], nextMessage: undefined,
-    prs: entry.prs.map(p => {
+    prs: [...entry.prs, ...settledPrs.map(settledListPr)].map(p => {
       const s = p.snapshot;
       if (!s) return { ...p, snapshot: null };
       const { deployment, ...rest } = s;
@@ -172,7 +202,7 @@ export function provisionalWorkspace(entry: ListWorkspace): Workspace {
         ...(deployment !== undefined ? { deployment: deployment && { ...deployment, commits: [], evidence: "", observedAt: deployment.observedAt ?? "" } } : {}),
       } };
     }),
-    obligations: entry.obligations.map(o => ({ ...o, evidence: o.evidence ?? "" })),
+    obligations: [...entry.obligations, ...settledTasks.map(settledListTask)].map(o => ({ ...o, evidence: o.evidence ?? "" })),
     batches: entry.batches.map(b => ({ ...b, contextPath: null, recoveryHandoffs: [], acknowledgmentError: null })),
     questions: entry.questions.map(q => ({ ...q, background: q.background ?? null, links: q.links ?? [] })),
   } satisfies Workspace;
