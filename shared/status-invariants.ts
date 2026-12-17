@@ -332,7 +332,7 @@ export const INVARIANTS: Invariant[] = [
         const s = p.snapshot;
         if (s?.state !== "OPEN" || !s.complete || realPrError(p.error)) continue;
         // Every open PR as if its base were a merged PR's branch, and the ones that really are.
-        const dead = s.baseMerged ? p : { ...p, snapshot: { ...s, baseMerged: { number: p.number + 1, into: s.trunk || "main" } } };
+        const dead = s.baseMerged ? p : { ...p, snapshot: { ...s, baseMerged: { number: p.number + 1, into: "main" } } };
         if (landingBranch(dead.snapshot) !== null) return `${refOf(p.repo, p.number)}: a merged PR's branch reads as a landing branch`;
         if (mergeBlockers(dead)[0] !== baseMergedLine(dead.snapshot!.baseMerged!)) return `${refOf(p.repo, p.number)}: Merge doesn't say its base merged first`;
       }
