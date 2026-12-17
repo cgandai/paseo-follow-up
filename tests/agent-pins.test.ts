@@ -1,0 +1,54 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import { readPins, mcpMismatch, installedDrift, npmSpecs, PACKAGES } from "../scripts/pins.mjs";
+
+/**
+ * agent-pins-one-source. 2026-12-13: the harness pinned Paseo 0.15.4 with claude 2.1.220 (scripts/harness-pins.json)
+ * while CI pinned Paseo 0.15.2 with claude 2.1.300 in five workflow lines; 2.1.300 asks for MCP 2026-07-28, 0.15.x
+ * serves through 2025-11-25, so a real agent on CI's pins got no Paseo tools, and no CI check noticed (2026-12-17). One
+ * file, scripts/agent-pins.json, now pins the set; workflows install through scripts/pins.mjs and harness-slot through
+ * install-agent-clis.mjs, and check-agent-tools (test:install) proves a real agent on the pins lists Follow-up's tools.
+ */
+const pins = readPins();
+const workflows = readdirSync(new URL("../.github/workflows/", import.meta.url)).filter(f => f.endsWith(".yml"))
+  .map(name => ({ name, text: readFileSync(new URL(`../.github/workflows/${name}`, import.meta.url), "utf8") }));
+const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+
+test("one exact set, a 0.15 host, and a claude that speaks its MCP protocol", () => {
+  for (const name of Object.values(PACKAGES)) assert.match(pins[name], /^\d+\.\d+\.\d+$/, `${name} is an exact version`);
+  assert.match(pins[PACKAGES.paseo], /^0\.15\./, "a 0.15 host: 0.16+ runs background work itself and Wait's job cases never attach");
+  assert.equal(mcpMismatch(pins), null);
+});
+
+test("a pair that can't agree on MCP is refused, with both versions named", () => {
+  assert.equal(mcpMismatch({ ...pins, [PACKAGES.claude]: "2.1.300" }), `claude 2.1.300 asks for MCP 2026-07-28, Paseo ${pins[PACKAGES.paseo]} supports through 2025-11-25`);
+  assert.equal(mcpMismatch({ ...pins, [PACKAGES.claude]: "2.1.221" })?.startsWith("claude 2.1.221 asks for MCP 2026-07-28"), true);
+  assert.equal(mcpMismatch({ ...pins, [PACKAGES.claude]: "2.1.200" }), null);
+  assert.match(mcpMismatch({ ...pins, [PACKAGES.paseo]: "0.14.9" }) ?? "", /no MCP protocol recorded for Paseo 0\.14\.9/);
+});
+
+test("no workflow installs Paseo or an agent CLI at a version of its own", () => {
+  for (const { name, text } of workflows) {
+    for (const pkgName of Object.values(PACKAGES)) assert.doesNotMatch(text, new RegExp(`${pkgName.replace(/[/.]/g, "\\$&")}@\\d`), `${name} pins ${pkgName} itself; install it with $(node scripts/pins.mjs --npm ...)`);
+    for (const line of text.split("\n").filter(l => /npm (install|i) (-g|--global)\b/.test(l) && !/--global npm@/.test(l))) assert.match(line, /scripts\/pins\.mjs --npm/, `${name}: ${line.trim()}`);
+  }
+  const installers = workflows.filter(w => /scripts\/pins\.mjs --npm/.test(w.text)).map(w => w.name).sort();
+  assert.ok(installers.includes("ci.yml") && installers.includes("publish-npm.yml"), JSON.stringify(installers));
+});
+
+test("npm specs and drift read the same file", async () => {
+  assert.deepEqual(npmSpecs(pins), Object.values(PACKAGES).map(n => `${n}@${pins[n]}`));
+  assert.throws(() => npmSpecs(pins, ["left-pad"]), /pins no left-pad/);
+  const on = (versions: Record<string, string | null>) => async (command: string) => { const v = versions[command]; if (v == null) throw new Error("ENOENT"); return `${v} (fixture)\n`; };
+  assert.deepEqual(await installedDrift(pins, on({ paseo: pins[PACKAGES.paseo], claude: pins[PACKAGES.claude], codex: pins[PACKAGES.codex] })), []);
+  assert.deepEqual(await installedDrift(pins, on({ paseo: "0.15.2", claude: "2.1.300", codex: null })), [
+    `paseo on PATH is 0.15.2, the pin is @getpaseo/cli@${pins[PACKAGES.paseo]}`,
+    `claude on PATH is 2.1.300, the pin is @anthropic-ai/claude-code@${pins[PACKAGES.claude]}`,
+    `codex on PATH is missing, the pin is @openai/codex@${pins[PACKAGES.codex]}`,
+  ]);
+});
+
+test("test:install runs a real agent on the pins (check-agent-tools)", () => {
+  assert.match(pkg.scripts["test:install"], /node scripts\/check-agent-tools\.mjs/);
+});

@@ -99,7 +99,7 @@ jobs:
       - run: npm ci
       # npm ci's prepare builds server/*-source.ts from their sources (scripts/build.mjs); they're never committed.
       - name: Install CLIs for isolated integration checks
-        run: npm install --global @getpaseo/cli@0.15.2 @anthropic-ai/claude-code@2.1.300 @openai/codex@0.162.1
+        run: npm install --global $(node scripts/pins.mjs --npm)
       - run: npm run verify
       - run: npm run test:install
       - run: npm pack --dry-run
