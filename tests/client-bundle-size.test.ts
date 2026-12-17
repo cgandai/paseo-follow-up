@@ -16,8 +16,10 @@ import { buildClientEntry, CLIENT_EXTERNALS } from "../scripts/build-client.mjs"
  * 2026-12-17 (PR #900, a-list-carries-live-work): main 2,445,084 / 745,356, with the PR 2,453,735 / 748,250. The client
  * projects a read's whole workspace into the lite list form itself (shared/list.ts listEntry -> shared/lite-list.ts
  * liteHistory, schemas for patches), +8,651 / +2,894; raised to cover that, not to restore headroom.
+ * 2026-12-17 (what moves a task): main 2,463,913, with it 2,469,448; the task rows' mover text and the shared
+ * pure logic. Raised only as far as that needs (next 1,000), not to restore headroom.
  */
-export const CLIENT_BUDGET = { raw: 2_465_000, gzip: 755_000 };
+export const CLIENT_BUDGET = { raw: 2_470_000, gzip: 755_000 };
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const shipped: string = await buildClientEntry();
