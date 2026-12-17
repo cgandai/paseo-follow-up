@@ -1,0 +1,2 @@
+- A PR link's hover preview now opens right under the link (above it near the bottom of the window), so the pointer reaches it without crossing a gap.
+- A small spinner shows at a PR link as soon as the pointer is on it, until the preview has loaded.
