@@ -10,9 +10,9 @@
 // <textarea> on <body> (absolute, visibility:hidden, z-index:-1), sized at the window's width when it mounts and never
 // resized. A harness opens every page at desktop width and then narrows it, so on a phone that node stayed about twice
 // the window's width and every "scrolls sideways" check (documentElement.scrollWidth) failed though nothing visible crossed the edge
-// (2026-12-17 full scan: 12 scenes, agent-card, now-line, paged-lists among them). Every harness page takes such
-// a hidden <textarea> on <body> out of the page's scrollable width (position: fixed keeps their size, so their measurements
-// don't change); visible content past the edge still fails every check.
+// (2026-12-17 full scan: 12 scenes, agent-card, now-line, paged-lists among them). Every harness page reads its
+// scrollWidth without such a node (WIDTH_WITHOUT_MEASURERS), inside the read only: the page's own layout is never changed
+// (a lasting CSS rule did: it broke agent-card's side panel in 3 of 4 runs). Visible content past the edge still fails.
 //
 // Use launchBrowser / launchPersistentContext instead of playwright's own; tests/harness-browser.test.ts fails on a
 // script that launches Chromium itself.
@@ -22,28 +22,37 @@ export const PLUGIN_BYPASS_KEY = "@paseo:plugin-execution-approval-bypass";
 /** Runs in the page before the app (addInitScript): plugins run without the approval prompt. */
 export const RUN_PLUGINS = key => { try { localStorage.setItem(key, "true"); } catch {} };
 
-/**
- * The rule that takes a hidden body-level <textarea> (a text measurer, no children) out of the page's scrollable width.
- * Only a textarea: a hidden body-level layer can hold children that show later, and moving it would move them.
- */
-export const HIDDEN_MEASURER_RULE = 'body > textarea[style*="visibility: hidden"] { position: fixed !important; }';
+/** What a hidden text measurer looks like: a hidden <textarea> placed directly on <body> (no children). */
+export const HIDDEN_MEASURER = 'body > textarea[style*="visibility: hidden"]';
 
-/** Runs in the page before the app (addInitScript): installs HIDDEN_MEASURER_RULE once the document has a head. */
-export const HIDDEN_OUT_OF_FLOW = rule => {
-  const add = () => {
-    try {
-      if (!document.head || document.getElementById("harness-hidden-measurer")) return;
-      const style = document.createElement("style"); style.id = "harness-hidden-measurer"; style.textContent = rule;
-      document.head.appendChild(style);
-    } catch {}
-  };
-  try { if (document.head) add(); else document.addEventListener("DOMContentLoaded", add, { once: true }); } catch {}
+/**
+ * Runs in the page before the app (addInitScript): the page's scrollWidth, as every "scrolls sideways" check reads it,
+ * leaves hidden measurers out. Within the one synchronous read they are made fixed, measured past, and put back, so
+ * the page never paints, lays out or observes the change; nothing else in the page is touched.
+ */
+export const WIDTH_WITHOUT_MEASURERS = selector => {
+  try {
+    const own = Object.getOwnPropertyDescriptor(Element.prototype, "scrollWidth");
+    if (!own?.get) return;
+    Object.defineProperty(Element.prototype, "scrollWidth", {
+      configurable: true, enumerable: own.enumerable,
+      get() {
+        const native = own.get.call(this);
+        if (this !== document.documentElement || native <= this.clientWidth + 1) return native;
+        const nodes = [...document.querySelectorAll(selector)];
+        if (!nodes.length) return native;
+        const kept = nodes.map(n => [n, n.style.getPropertyValue("position"), n.style.getPropertyPriority("position")]);
+        try { for (const [n] of kept) n.style.setProperty("position", "fixed", "important"); return own.get.call(this); }
+        finally { for (const [n, v, p] of kept) v ? n.style.setProperty("position", v, p) : n.style.removeProperty("position"); }
+      },
+    });
+  } catch {}
 };
 
-/** Adds the approval switch and the hidden-measurer rule to a context: its open pages on their next navigation, and every page after. */
+/** Adds the approval switch and the measurer-free page width to a context: its open pages on their next navigation, and every page after. */
 export async function runPlugins(context) {
   await context.addInitScript(RUN_PLUGINS, PLUGIN_BYPASS_KEY);
-  await context.addInitScript(HIDDEN_OUT_OF_FLOW, HIDDEN_MEASURER_RULE);
+  await context.addInitScript(WIDTH_WITHOUT_MEASURERS, HIDDEN_MEASURER);
   return context;
 }
 

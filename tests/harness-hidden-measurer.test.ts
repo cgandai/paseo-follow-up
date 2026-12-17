@@ -1,8 +1,8 @@
 // A hidden measuring node never widens the page (invariant 1025). 2026-12-17 full scan on Paseo 0.21.5: 12 phone scenes
 // failed "scrolls sideways" (scrollWidth about twice the window) with nothing visible past the edge. Paseo's composer measures text in a
 // hidden <textarea> on <body>, sized at the desktop width a harness page opens at and never resized after the scene
-// narrows to phone width. Every harness context gets a rule that takes such a node out of the scrollable width; the scenes'
-// own checks stay as they are.
+// narrows to phone width. Every harness page reads documentElement.scrollWidth without such a node, inside the read only (a lasting
+// CSS rule broke agent-card's side panel); the scenes' own checks stay as they are.
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as harnessBrowser from "../scripts/harness-browser.mjs";
@@ -15,18 +15,14 @@ const fakeContext = () => {
   const scripts: Script[] = [];
   return { scripts, async addInitScript(fn: unknown, arg: unknown) { scripts.push({ fn, arg }); }, async newPage() { return { once() {} }; }, async close() {} };
 };
-const hasRule = (scripts: Script[]) => scripts.some(s => s.fn === mod.HIDDEN_OUT_OF_FLOW && s.arg === mod.HIDDEN_MEASURER_RULE && s.fn !== undefined);
+const installs = (scripts: Script[]) => mod.WIDTH_WITHOUT_MEASURERS !== undefined && scripts.some(s => s.fn === mod.WIDTH_WITHOUT_MEASURERS && s.arg === mod.HIDDEN_MEASURER);
 
-test("the rule takes a hidden body-level textarea out of the flow and keeps their size", () => {
-  const rule = mod.HIDDEN_MEASURER_RULE as string;
-  assert.equal(typeof rule, "string", "scripts/harness-browser.mjs exports HIDDEN_MEASURER_RULE");
-  // Only a hidden textarea directly on <body>: visible content past the edge still widens the page.
-  assert.match(rule, /^body > textarea\[style\*="visibility: hidden"\] \{/, "only a hidden textarea: a hidden layer's children can show later");
-  assert.match(rule, /position: fixed !important/);
-  assert.doesNotMatch(rule, /width|display|overflow/, "the node keeps its size, so what it measures doesn't change");
+test("a measurer is only a hidden textarea placed directly on <body>", () => {
+  // A hidden layer can hold children that show later; only a childless textarea is a pure measurer.
+  assert.equal(mod.HIDDEN_MEASURER, 'body > textarea[style*="visibility: hidden"]');
 });
 
-test("every launched context and a persistent context install the rule", async () => {
+test("every launched context and a persistent context read the width without measurers", async () => {
   const contexts: ReturnType<typeof fakeContext>[] = [];
   const chromium = { launch: async () => ({ newContext: async () => { const c = fakeContext(); contexts.push(c); return c; } }) };
   const browser = await launchBrowser(chromium, { headless: true });
@@ -35,31 +31,33 @@ test("every launched context and a persistent context install the rule", async (
   const persistent = fakeContext();
   await launchPersistentContext({ launchPersistentContext: async () => persistent }, "/tmp/profile", {});
   assert.equal(contexts.length, 2);
-  assert.ok([...contexts, persistent].every(c => hasRule(c.scripts)), "every harness page gets HIDDEN_OUT_OF_FLOW");
+  assert.ok([...contexts, persistent].every(c => installs(c.scripts)), "every harness page gets WIDTH_WITHOUT_MEASURERS");
 });
 
-test("the page script adds the rule once, waits for <head>, and never throws", () => {
-  const fn = mod.HIDDEN_OUT_OF_FLOW as (rule: string) => void;
+test("the page width leaves a hidden measurer out, counts what is drawn, and restores the node", () => {
+  const fn = mod.WIDTH_WITHOUT_MEASURERS as (selector: string) => void;
   assert.equal(typeof fn, "function");
-  const g = globalThis as { document?: unknown };
-  const before = g.document;
-  const added: { id: string; textContent: string }[] = [];
-  let ready: (() => void) | null = null;
-  const doc: any = {
-    head: null,
-    getElementById: (id: string) => added.find(e => e.id === id) ?? null,
-    createElement: () => ({ id: "", textContent: "" }),
-    addEventListener: (_: string, f: () => void) => { ready = f; },
-  };
-  g.document = doc;
+  const g = globalThis as Record<string, unknown>;
+  const saved = { Element: g.Element, document: g.document };
+  // A fake page: the window is 100 wide, a drawn box reaches `drawn`, and the measurer reaches 200 unless it is fixed.
+  let drawn = 100;
+  const measurer = { style: { props: new Map<string, [string, string]>([["position", ["absolute", ""]]]),
+    getPropertyValue(k: string) { return this.props.get(k)?.[0] ?? ""; }, getPropertyPriority(k: string) { return this.props.get(k)?.[1] ?? ""; },
+    setProperty(k: string, v: string, p = "") { this.props.set(k, [v, p]); }, removeProperty(k: string) { this.props.delete(k); } } };
+  class Element { clientWidth = 100; }
+  Object.defineProperty(Element.prototype, "scrollWidth", { configurable: true,
+    get() { return Math.max(this.clientWidth, drawn, measurer.style.getPropertyValue("position") === "fixed" ? 0 : 200); } });
+  const root = new Element();
+  g.Element = Element;
+  g.document = { documentElement: root, querySelectorAll: (sel: string) => sel === "SEL" ? [measurer] : [] };
   try {
-    fn("RULE");
-    assert.equal(added.length, 0, "no <head> yet");
-    doc.head = { appendChild: (e: { id: string; textContent: string }) => added.push(e) };
-    ready!(); fn("RULE");
-    assert.equal(added.length, 1);
-    assert.equal(added[0]!.textContent, "RULE");
-    g.document = { get head() { throw new Error("detached"); } };
-    assert.doesNotThrow(() => fn("RULE"));
-  } finally { g.document = before; }
+    fn("SEL");
+    assert.equal((root as any).scrollWidth, 100, "the measurer alone doesn't widen the page");
+    assert.equal(measurer.style.getPropertyValue("position"), "absolute", "the node is put back as it was");
+    drawn = 150;
+    assert.equal((root as any).scrollWidth, 150, "drawn content past the edge still counts");
+    assert.equal((new Element() as any).scrollWidth, 200, "any other element reads its own width unchanged");
+    g.Element = undefined;
+    assert.doesNotThrow(() => fn("SEL"), "a page without Element never breaks");
+  } finally { g.Element = saved.Element; g.document = saved.document; }
 });
