@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 import { homedir } from "node:os";
 
 /**
- * Shared pieces of the opt-in real-agent checks (check-agent-guidance, check-progress-proof, check-tool-text,
+ * Shared pieces of the opt-in real-agent checks (measure-tokens, check-progress-proof, check-tool-text,
  * check-wait, check-wait-for-checks): the harness-only logins their agents run on, and reading an agent's timeline.
  *
  * Logins (`harness-never-uses-a-live-login`). 2026-12-05: these checks gave the real claude CLI the developer's live

@@ -335,6 +335,20 @@ First, pick where it lives:
   - Skip, on every screen size, keeps the defaults and writes nothing. Finish saves the Updates choice through
     `follow.set-updates` only when no mode is saved yet (`finishSavesUpdates`, invariant 436).
   Models, AI priority, shipping, reviewer lists, cards and the pill are Settings only.
+- **Works well with** (`works-well-with-is-optional`, invariant 917): setup's last step (`works`) and Settings →
+  General show one list, `WorksWellList` (`client/works-well.tsx`), of the Paseo plugins Follow-up recommends:
+  Navigator (`paseo-switcher`) and Smart Session (`smart-session`), `WORKS_WELL` in `shared/works-well.ts`. One card per
+  plugin that isn't installed: its icon and name, what it adds with Follow-up (worded from its own README), its state
+  (`absent`, `installing`, `installed`, `unknown`: an unreadable plugin list is never absent) and Install, which is
+  Paseo's own plugin install of its npm package (`installPluginSource`, the path Send to Paseo's Install takes), or, only
+  where this Paseo can't, the `paseo plugin install npm:<package>` command. No state line for a plain absent card. A plugin already installed when the list opened never shows;
+  one installed from it reads Installed until the page closes (`worksWellCards`). The step is in the list only while
+  one plugin isn't installed (`setupSteps`), so setup counts 1 of 5, or 1 of 4 when both are there; a saved `works`
+  step whose page left resumes on Send to Paseo (`stepOn`). Settings' section goes the same way. The worker reads
+  Paseo's shared plugin list (`server/works-well.ts`, 10 s cache, answers within 300 ms) only when the list is on
+  screen, every 2 s only while an install it started runs; nothing is in Needs you, Home or a notice. Agents:
+  `recommended_plugins` and the planned `install_recommended`, whose confirm becomes an Approve/Decline row
+  (invariant 310). Guarded by `tests/works-well.test.ts`; renders: `scripts/screenshots.mjs --only works-well`.
 - **Choices** write through the same RPCs and settings document the Settings screen uses (`CHOICE_WRITES`).
 - **Settings → Agents' job rows** come from one component, `client/job-rows.tsx` (`JobRows`);
   `shared/job-rows.ts` decides what each row says (`jobRow`: what the job does, the current pick, the Recommended
@@ -366,8 +380,9 @@ First, pick where it lives:
   settled record left on its welcome page with no recorded restart (`repairReopened`). The rules are
   `shared/setup-popup.ts`; the frame, welcome and done pages are `client/setup-dialog.tsx`; the session (which surface
   draws it, the done page) is `client/setup-ui.ts`. The desktop dialog keeps one height, so steps never resize it.
-- **RPCs:** `follow.onboarding`, `follow.set-onboarding`, `follow.onboarding-checks`. **Tools:**
-  `onboarding_status`, `onboarding_checks`, `set_onboarding`. **UI:** `client/onboarding.tsx` (the steps),
+- **RPCs:** `follow.onboarding`, `follow.set-onboarding`, `follow.onboarding-checks`, `follow.works-well`,
+  `follow.install-recommended`. **Tools:** `onboarding_status`, `onboarding_checks`, `set_onboarding`,
+  `recommended_plugins`, `install_recommended`. **UI:** `client/onboarding.tsx` (the steps), `client/works-well.tsx`,
   `client/setup-gate.tsx`, `client/setup-dialog.tsx`.
 
 ## Release notes, What's new and updates
