@@ -7,7 +7,7 @@ import { chipSpoken, labelPx, rowChips, type RowChip } from "../shared/row-chips
 import { optionWords } from "../shared/option-label";
 import { answerDraft } from "../shared/questions";
 
-// Invariant 945 (option-labels-render-one-way): a question's option labels render one way on every surface. Drawn,
+// Invariant 1029 (option-labels-render-one-way): a question's option labels render one way on every surface. Drawn,
 // through OptionLabel (client/option-label.tsx: RichText, so the agent's Markdown shows as code and bold); named in
 // words (a spoken label, a toast, a cut chip's hover card, a heading, the width a chip fits), through optionWords.
 // 2026-12-17, the steps-md render scene: Home's answer chips drew "`30_000` ms | `60_000` ms" with their backticks
