@@ -1,1 +1,1 @@
-- Telegram pairing guides you: the Assistant gives a one-tap link (or the code), and the bot says what to send, when a code is wrong or expired, and that you're connected. The code you send to pair never reaches the Assistant, a lone message now goes in about 3 s instead of 30, a 👀 or 👍 that fails to send is tried again, and `telegram_act` can turn the reactions off.
+- Telegram pairing now guides you with a one-tap link and clear bot replies, the pairing code never reaches the Assistant, a lone message goes in about 3 s instead of 30, and a failed reaction is tried again.
