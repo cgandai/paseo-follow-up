@@ -1867,6 +1867,7 @@ export default function contribute(server: PluginServerContext) {
   });
   let gitlabReviewMade: Promise<import("./server/gitlab-review").GitlabReview> | null = null;
   let prInboxKept: import("./server/pr-inbox").PrInbox | null = null;
+  let issueTriageMade: Promise<import("./server/issue-triage").IssueTriage> | null = null;
   handle(rpc.prInboxRpc, async ({ fresh, wait }) => { await requireReady(); return (await prInbox()).read({ fresh, wait }); });
   handle(rpc.prInboxBadgeRpc, async () => { await requireReady(); return (await prInbox()).badge(); });
   handle(rpc.prDetailRpc, async ({ key, after, filesAfter, head }) => { await requireReady(); const p = await prInbox(); return after ? { key, body: "", ...await p.threadsPage(key, after) } : filesAfter ? { key, body: "", images: {}, ...await p.filesPage(key, filesAfter) } : { ...await p.detail(key, { head }), review: await (await prReviews()).view(key) }; });
@@ -1887,6 +1888,18 @@ export default function contribute(server: PluginServerContext) {
     },
   }))).then(a => a.read(keys)) }));
   handle(rpc.prSeenRpc, async ({ key, updatedAt }) => (await prInbox()).markSeen(key, updatedAt));
+  // Issue triage (the Pull requests page's Issues view, docs/prs.md#issues): read only while the view is on screen.
+  const issueTriage = () => issueTriageMade ??= import("./server/issue-triage").then(({ IssueTriage }) => new IssueTriage({
+    dir: directory, api: githubApi(),
+    repos: async () => {
+      const fromPrs = (prInboxKept?.lastPrs() ?? []).map(p => p.repo);
+      const tracked = (await store.snapshot()).workspaces.filter(w => !w.archived).flatMap(w => [w.repo ?? "", ...w.prs.map(p => p.repo)]);
+      return [...new Set([...fromPrs, ...tracked].filter(r => r && forgeOf(r) === "github"))].sort();
+    },
+    workspaceOf: async key => { const h = (await issueHolders()).get(key.toUpperCase()); return h ? { id: h.workspaceId, title: h.title } : null; },
+  }));
+  handle(rpc.issueTriageRpc, async ({ repo, fresh }) => { await requireReady(); return (await issueTriage()).read(repo ?? null, !!fresh); });
+  handle(rpc.issueDecideRpc, async ({ undo, ...input }) => { await requireReady(); const t = await issueTriage(); return undo ? t.undo(input) : t.decide({ ...input, by: "developer" }); });
   handle(rpc.prSectionsRpc, async () => (await prInbox()).sections());
   handle(rpc.setPrSectionsRpc, async input => (await prInbox()).setSections(input));
   handle(rpc.prBatchPlanRpc, async ({ action, keys, reviewers }) => { await requireReady(); return (await prInbox()).plan(action, keys, reviewers); });
