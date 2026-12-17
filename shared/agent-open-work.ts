@@ -27,7 +27,7 @@ export const agentOpenWorkRpc = defineRpc({
   output: lazySchema(() => z.object({
     tasks: z.array(z.object({ id: z.string().max(8), title: z.string().max(OPEN_WORK.titleChars), status: z.enum(STATUS), why: z.enum(["owner", "linked", "main"]) })).max(OPEN_WORK.maxTasks),
     more: z.number().int().nonnegative(),
-    /** Developer turns still without a task or an answer (every-developer-turn-has-a-disposition); [] while that switch is off. */
+    /** Developer turns still without a task or an answer (every-developer-turn-has-a-disposition); [] while that switch is off or in its dry run. */
     undisposed: z.array(z.object({ turn: z.string().max(8), at: z.string().max(40), words: z.string().max(OPEN_WORK.wordsChars) })).max(OPEN_WORK.maxTurns),
   })),
 });
@@ -46,6 +46,13 @@ function whyOwned(w: Pick<Workspace, "mainAgentId">, o: Obligation, agentId: str
   if (w.mainAgentId === agentId && (!o.workingAgentId || o.workingAgentId === w.mainAgentId)) return "main";
   return null;
 }
+
+/**
+ * Whether the pending developer turns go out at all: only while "Ask for a task when a request has none" is on AND out
+ * of its dry run. In the dry run the line's rule is still being judged (its replay fell on too many finished turns),
+ * so nothing it flagged may reach an agent through another plugin either. Unknown counts as dry. Pure.
+ */
+export const turnsGoOut = (on: boolean, dryRun: boolean | undefined): boolean => on && dryRun === false;
 
 /** The agent's open tasks in every tracked workspace, live work first, newest change first within a status. Pure. */
 export function agentOpenWork(workspaces: readonly Workspace[], agentId: string, pendingFile: unknown, now: number): AgentOpenWork {

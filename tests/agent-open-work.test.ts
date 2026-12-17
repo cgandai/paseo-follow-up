@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { agentOpenWork, agentOpenWorkRpc, OPEN_WORK } from "../shared/agent-open-work";
+import { agentOpenWork, agentOpenWorkRpc, OPEN_WORK, turnsGoOut } from "../shared/agent-open-work";
 import type { Obligation } from "../shared/model";
 import { clock, workspace } from "./fixtures";
 
@@ -59,6 +59,20 @@ test("open-tasks-survive-compaction: the worker serves it read-only and reads pe
   const at = src.indexOf("handle(agentOpenWorkRpc");
   assert.ok(at > 0, "the RPC is registered");
   const body = src.slice(at, src.indexOf("});", at));
-  assert.match(body, /dispositionsOn &&/);
+  assert.match(body, /turnsGoOut\(dispositionsOn, await agentSettings\.turnDispositionSettings\(\)\.then\(s => s\.dryRun, \(\) => true\)\)/);
+  assert.match(body, /live && /, "the pending file is read only when the turns go out");
   assert.doesNotMatch(body, /store\.(update|write|mutate)|send|wake/i, "never writes or sends");
+});
+
+test("open-tasks-survive-compaction: no pending turn reaches another plugin while the line is off or in its dry run", () => {
+  assert.equal(turnsGoOut(true, true), false, "dry run on (the default): nothing");
+  assert.equal(turnsGoOut(true, undefined), false, "unknown dry run counts as dry");
+  assert.equal(turnsGoOut(false, false), false, "switch off: nothing");
+  assert.equal(turnsGoOut(true, false), true, "live: the turns go out");
+  // Dry run on: the worker passes no pending file, so the reply carries an empty list and Smart Session's
+  // request_compaction reply adds nothing (its undisposedLines([]) is []).
+  const file = { pending: [{ turn: "c3d4", at: iso(clock - 60_000), words: "please also add a retry" }] };
+  const gated = agentOpenWork([], "area-7", turnsGoOut(true, true) ? file : null, clock);
+  assert.deepEqual(gated.undisposed, []);
+  assert.deepEqual(agentOpenWork([], "area-7", turnsGoOut(true, false) ? file : null, clock).undisposed.map(u => u.turn), ["c3d4"]);
 });
