@@ -13,6 +13,7 @@ import { z } from "zod";
 import { realPrError } from "./pr-error";
 import { PAGE } from "./paged";
 import { changeNoun, forgeOf, prKeyOf, type ChangeNoun, type Forge, refOf, prRef } from "./forge";
+import { baseMergedStatus } from "./pr-actions";
 import { waitingOnWords } from "./pr-ownership";
 import { reviewerConfig, reviewerConfigSchema, type ReviewerConfig } from "./reviewers";
 import { NO_PRESET, lastAskedSchema, presetWords, reviewerPreset, type LastAsked, type ReviewerPreset } from "./reviewer-preset";
@@ -469,7 +470,7 @@ function stackedWord(p: InboxPr, parent: InboxPr): { text: string; tone: Tone } 
 export function wordOf(p: InboxPr, section: SectionId, parent: InboxPr | null, now: number, logins: readonly string[] = []): Row["word"] {
   if (p.state === "MERGED") return { text: `Merged ${ago(now - (p.mergedAt ?? now))} ago`, tone: "merged" };
   // Above everything else on the developer's own PR: a merge now would land in a dead branch (invariant 1014).
-  if (p.baseMerged && mineOf(p, logins)) return { text: english("prs.baseMerged.blocker", { branch: p.baseMerged.into }), tone: "warning" };
+  if (p.baseMerged && mineOf(p, logins)) return { text: baseMergedStatus(p.baseMerged, p.repo), tone: "warning" };
   const queue = inboxQueueState(p, now);
   if (section === "merging") return queue && inQueue(queue) ? { ...queueWords(queue), queue: true } : { text: p.inQueue ? "In merge queue" : "Auto-merge on", tone: "muted" };
   // Let go by its queue (invariant 829): said in red until it's queued again or the removal is old.
@@ -768,7 +769,7 @@ export function mergeGlyph(p: InboxPr): Glyph {
   // it can't merge until it is marked ready. Conflicts still say so: the author has that work either way.
   if (p.draft && p.mergeable !== "conflicts") return { what, kind: "blocked", tone: "muted", words: "Draft" };
   // GitHub calls a merge into a merged PR's branch clean; it would land nowhere (invariant 1014).
-  if (p.baseMerged) return { what, kind: "blocked", tone: "warning", words: english("prs.baseMerged.blocker", { branch: p.baseMerged.into }) };
+  if (p.baseMerged) return { what, kind: "blocked", tone: "warning", words: baseMergedStatus(p.baseMerged, p.repo) };
   switch (p.mergeable) {
     case "clean": return { what, kind: "clean", tone: "approved", words: "Can merge" };
     case "conflicts": return { what, kind: "conflicts", tone: "danger", words: "Conflicts with the base branch" };
@@ -1005,7 +1006,7 @@ export function mergeState(r: Row, now = Date.now()): { text: string; tone: Tone
   const queue = inboxQueueState(p, now);
   if (queue) return queueWords(queue);
   // The pane head says what the row says: a merge would land in a dead branch (invariant 1014).
-  if (p.baseMerged) return { text: english("prs.baseMerged.blocker", { branch: p.baseMerged.into }), tone: "warning" };
+  if (p.baseMerged) return { text: baseMergedStatus(p.baseMerged, p.repo), tone: "warning" };
   // Merge N's scope takes the PRs below it, so a ready row's word says what its button does, not that it's blocked.
   if (r.parent && r.section === "ready" && r.primary?.action === "merge") return { text: `Merges ${refOf(r.parent.repo, r.parent.number)} first`, tone: "approved" };
   // Its own blocker first (a review it still needs), then the PR below it.
@@ -1064,7 +1065,7 @@ export function railItems(prs: readonly InboxPr[], current: string, expanded: bo
 export function railPill(p: InboxPr, parent: InboxPr | null): { text: string; tone: Tone } {
   if (p.state === "MERGED") return { text: "Merged", tone: "merged" };
   // On a merged PR's branch (invariant 1014): what the rail's Retarget fixes, above every other state.
-  if (p.baseMerged) return { text: english("prs.baseMerged.blocker", { branch: p.baseMerged.into }), tone: "warning" };
+  if (p.baseMerged) return { text: baseMergedStatus(p.baseMerged, p.repo), tone: "warning" };
   if (p.draft) return { text: "Draft", tone: "muted" };
   if (p.threads.fromOthers && p.threads.total > p.threads.resolved) return { text: "Unresolved comments", tone: "warning" };
   if (p.checks.state === "failed") return { text: "Checks failed", tone: "danger" };

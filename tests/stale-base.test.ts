@@ -12,7 +12,7 @@ import { BrowserBridge } from "../server/browser-bridge";
 import { Store } from "../server/store";
 import { parsePrNode } from "../server/pr-inbox";
 import { landingBranch, mergeBlockers, mergedBase } from "../shared/pr-actions";
-import { batchPlan, buildInbox, mergeGlyph, mergeState, refuseWhy } from "../shared/pr-inbox";
+import { batchPlan, buildInbox, mergeGlyph, mergeState, railPill, refuseWhy } from "../shared/pr-inbox";
 import { UNDO_OF, undoToast } from "../shared/pr-undo";
 import type { Pr, Snapshot } from "../shared/model";
 import { pr, snapshot, workspace } from "./fixtures";
@@ -20,7 +20,9 @@ import { NOW, pr as inboxPr } from "./support/inbox-pr";
 
 const repoMerge = { methods: ["squash", "merge"] as ("squash" | "merge" | "rebase")[], preferred: "squash" as const, autoMerge: true, mergeQueue: false };
 const ghSnapshot = (patch: Partial<Snapshot> = {}) => snapshot({ prWorkflow: "github", mergeStateStatus: "CLEAN", reviewDecision: "APPROVED", repoMerge, ...patch });
-const BLOCKER = "Base merged: retarget to main";
+// What a merge path and an agent read (what to do), and what the page shows beside its Retarget button (what happened).
+const BLOCKER = "Base #31 merged: retarget to main";
+const STATUS = "Base #31 merged";
 
 // The base branch `feat-a` was #31's head; #31 merged into main and the branch stayed, its tip still #31's merged head.
 const staleRef = (tip = "a9", mergedHead = "a9") => ({
@@ -86,7 +88,7 @@ test("stale-base: the Pull requests page's merge (inboxAct) is refused, and Reta
   const f = await fixture(ghSnapshot({ base: "feat-a", headBranch: "feat-b", head: "b1", baseIsPr: false, baseMerged: { number: 31, into: "main" } }));
   try {
     const merged = await f.actions.inboxAct("merge", [f.child], {});
-    assert.equal(merged.state, "failed"); assert.match(merged.result, /Base merged: retarget to main/);
+    assert.equal(merged.state, "failed"); assert.match(merged.result, /Base #31 merged: retarget to main/);
     assert.deepEqual(f.calls, [], "nothing merged into the dead branch");
     const moved = await f.actions.inboxAct("retarget", [f.child], {});
     assert.equal(moved.state, "submitted", moved.result);
@@ -112,10 +114,11 @@ test("stale-base: the page's read marks the row, which offers Retarget instead o
   const inbox = buildInbox({ prs: [row], logins: ["kai-dev"], now: NOW });
   const r = inbox.rows.get("example/app#32")!;
   assert.equal(r.primary?.action, "retarget");
-  assert.equal(r.word.text, BLOCKER);
+  assert.equal(r.word.text, STATUS, "the row says what happened; its button says what to do");
   assert.match(refuseWhy("merge", r) ?? "", /base merged/);
   // Every word about it agrees: the pane head and the merge fact never say "Ready to merge" or "Can merge".
-  assert.equal(mergeState(r).text, BLOCKER); assert.equal(mergeGlyph(r.pr).words, BLOCKER);
+  assert.equal(mergeState(r).text, STATUS); assert.equal(mergeGlyph(r.pr).words, STATUS); assert.equal(railPill(r.pr, null).text, STATUS);
+  assert.ok(!/retarget/i.test(STATUS) && r.primary?.label === "Retarget to main", "the status never repeats the button");
   assert.deepEqual(batchPlan("retarget", [r.key], inbox).runs.map(x => x.key), [r.key]);
   // A PR on a live base has nothing to retarget.
   const fine = buildInbox({ prs: [inboxPr({ number: 33 })], logins: ["kai-dev"], now: NOW });

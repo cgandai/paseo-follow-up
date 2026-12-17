@@ -409,9 +409,11 @@ the cold start's spawns and compares).
   a merged PR had it as head with the branch's tip still that PR's merged head (`baseRef { target { oid } }` and
   `mergedPrs`, `MERGED_BASE_FIELDS`, inside the requests GitHub's full read and the Pull requests page already make).
   A `dev` that once merged through a PR has moved on since, so it stays a landing branch. Such a PR's snapshot and page
-  row carry `baseMerged` (`{ number, into }`): `landingBranch` returns null, `mergeBlockers` says "Base merged:
-  retarget to main" first, so the workspace merge, the page's merge (`inboxAct`), `pr_batch` and every agent merge
-  refuse with that reason. The page shows the same words on the row and the pane's stack rail, and offers Retarget
+  row carry `baseMerged` (`{ number, into }`): `landingBranch` returns null, `mergeBlockers` says "Base #12 merged:
+  retarget to main" first (`baseMergedLine`), so the workspace merge, the page's merge (`inboxAct`), `pr_batch` and every
+  agent merge refuse with that reason: an agent has no button, so it says what to do. The page says what happened,
+  "Base #12 merged" (`baseMergedStatus`), on the row, the pane head, the merge fact and the stack rail's pill, and the
+  Retarget button beside it says what to do (2026-12-17 review: the status never repeats the button). It offers Retarget
   (row button, pane, rail header, row menu; `pr_batch` `retarget`) in place of Merge: `gh pr edit --base <into>`
   through `Github.retarget`, the write that retargets a child after its parent merges. Its Undo (`unretarget`) moves it back to the branch it left, which the worker
   keeps with its own write for `WRITE_KEEP_MS`. GitLab merge requests aren't read this way yet.

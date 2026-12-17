@@ -199,7 +199,9 @@ export function mergedBase(pr: { number?: unknown; baseRefName?: unknown; baseRe
  */
 export const MERGED_BASE_FIELDS = "target{oid} mergedPrs:associatedPullRequests(first:3,states:[MERGED],orderBy:{field:UPDATED_AT,direction:DESC}){nodes{number headRefOid baseRefName}}";
 /** Merge's refusal on such a PR, in the words its row, sheet and confirm use. */
-export const baseMergedLine = (b: BaseMerged) => english("prs.baseMerged.blocker", { branch: b.into });
+export const baseMergedLine = (b: BaseMerged, repo: string) => english("prs.baseMerged.blocker", { pr: prRef(`${repo}#${b.number}`), branch: b.into });
+/** What the Pull requests page shows beside its Retarget button: what happened, never the action again. */
+export const baseMergedStatus = (b: BaseMerged, repo: string) => english("prs.baseMerged.status", { pr: prRef(`${repo}#${b.number}`) });
 
 /**
  * The bottom of the stack holding `key`: walking down its tracked parents, merged ones included. Null on a cycle.
@@ -228,7 +230,7 @@ export function mergeBlockers(pr: Pr): string[] {
   const blockers: string[] = [];
   const github = forgeMerges(s);
   // First: no other blocker matters while a merge would land in a dead branch (invariant 1014).
-  if (s.baseMerged) blockers.push(baseMergedLine(s.baseMerged));
+  if (s.baseMerged) blockers.push(baseMergedLine(s.baseMerged, pr.repo));
   if (s.draft) blockers.push("Draft status");
   if (github ? !githubApproved(s) : s.reviewDecision !== "APPROVED") blockers.push(github && s.reviewDecision === "CHANGES_REQUESTED" ? "Requested changes" : "A missing approval");
   if (s.conflict) blockers.push("Merge conflicts");

@@ -76,8 +76,10 @@ export default texts(() => ({
         "Pull requests page. Line under a row whose action the forge never confirmed. {{verb}} is the action (Merge), {{reason}} what the forge said."],
     },
     baseMerged: {
-      blocker: ["Base merged: retarget to {{branch}}",
-        "Why Merge is refused, on a PR's row, sheet and merge confirm: the PR's base branch belongs to a PR that already merged, so merging now would land it in that dead branch, never in {{branch}}. {{branch}} is where the parent merged, e.g. \"main\"."],
+      blocker: ["Base {{pr}} merged: retarget to {{branch}}",
+        "Why Merge is refused, in the merge confirm, the workspace's PR sheet and what an agent's merge tools return (an agent has no button, so it says what to do): the PR's base branch belongs to a PR that already merged, so merging now would land it in that dead branch, never in {{branch}}. {{pr}} is the merged PR's reference, e.g. \"#12\"; {{branch}} is where it merged, e.g. \"main\"."],
+      status: ["Base {{pr}} merged",
+        "Pull requests page: a PR's status on its row, the pane head and the stack rail, beside the Retarget button: the PR its base branch belonged to has merged. {{pr}} is that merged PR's reference, e.g. \"#12\". Says what happened; the button says what to do."],
       retarget: ["Retarget to {{branch}}",
         "Button shown instead of Merge on such a PR: moves its base branch to {{branch}}, where its parent merged."],
       refused: ["base merged",

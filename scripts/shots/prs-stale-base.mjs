@@ -1,5 +1,5 @@
 // --only prs-stale-base (invariant 1014): a PR whose parent merged while its branch stayed. The row, the pane and the
-// stack rail say "Base merged: retarget to main" and offer Retarget in place of Merge. Invented data only.
+// stack rail say "Base #2236 merged" (what happened) beside Retarget to main (what to do), in place of Merge. Invented data only.
 import * as fs from "node:fs/promises";
 import { join } from "node:path";
 
@@ -20,7 +20,7 @@ async function prsStaleBaseShots({ shoot, call }) {
   const view = await call("follow.pr-inbox", { fresh: true, wait: true });
   for (const p of view.prs ?? []) await call("follow.pr-seen", { key: `${p.repo}#${p.number}`, updatedAt: p.updatedAt });
   const results = [];
-  const word = page => page.getByText("Base merged: retarget to main").filter({ visible: true }).first();
+  const word = page => page.getByText("Base #2236 merged", { exact: true }).filter({ visible: true }).first();
   for (const theme of ["light", "dark"]) {
     // The list: #2237's row says why it can't merge and offers Retarget to main.
     await shoot(`prs-stale-base-list-1440-${theme}`, { width: 1440, height: 900 }, theme, async page => {
@@ -28,7 +28,7 @@ async function prsStaleBaseShots({ shoot, call }) {
       // The row's word: the list redraws once its read lands, so wait for it to settle before scrolling to it.
       await word(page).waitFor({ timeout: 60_000 }); await page.waitForTimeout(1500);
       await page.getByText("Stream invoice exports to storage").filter({ visible: true }).first().scrollIntoViewIfNeeded({ timeout: 10_000 }).catch(() => undefined);
-      results.push({ shot: `prs-stale-base-list-1440-${theme}`, retarget: await page.getByText("Retarget to main").count() > 0, overflow: await scrollsSideways(page) });
+      results.push({ shot: `prs-stale-base-list-1440-${theme}`, retarget: await page.getByText("Retarget to main").count() > 0, repeats: await page.getByText("merged: retarget").count() > 0, overflow: await scrollsSideways(page) });
     });
     // The pane on #2237: the stack rail with #2236 merged, its pill and the Retarget buttons.
     for (const [size, vp] of [["1440", { width: 1440, height: 900 }], ["phone", PHONE]]) await shoot(`prs-stale-base-pane-${size}-${theme}`, vp, theme, async page => {
@@ -36,7 +36,7 @@ async function prsStaleBaseShots({ shoot, call }) {
       const rail = page.locator('[aria-label="Stack"]').filter({ visible: true }).first();
       await rail.waitFor({ timeout: 60_000 }); await page.waitForTimeout(1500); await rail.scrollIntoViewIfNeeded();
       const text = await rail.innerText();
-      results.push({ shot: `prs-stale-base-pane-${size}-${theme}`, pill: /Base merged: retarget to main/.test(text), button: /Retarget to main/.test(text), noMerge: !/Merge stack/.test(text), overflow: await scrollsSideways(page) });
+      results.push({ shot: `prs-stale-base-pane-${size}-${theme}`, pill: /Base #2236 merged/.test(text), repeats: /Base #2236 merged: retarget/.test(text), button: /Retarget to main/.test(text), noMerge: !/Merge stack/.test(text), overflow: await scrollsSideways(page) });
     });
   }
   await fs.writeFile(join(out, "prs-stale-base.json"), JSON.stringify(results, null, 2));

@@ -326,7 +326,7 @@ export const INVARIANTS: Invariant[] = [
   },
   {
     id: "a-pr-never-merges-into-a-merged-branch",
-    why: "2026-12-17 (#916/#918, invariant 1014): #918's base was #916's branch; #916 merged, the branch stayed, and Merge merged #918 into it, so its code never reached main. A base that is a merged PR's branch is never a landing branch, and Merge names it first: \"Base merged: retarget to …\".",
+    why: "2026-12-17 (#916/#918, invariant 1014): #918's base was #916's branch; #916 merged, the branch stayed, and Merge merged #918 into it, so its code never reached main. A base that is a merged PR's branch is never a landing branch, and Merge names it first: \"Base #… merged: retarget to …\".",
     check(w) {
       for (const p of w.prs) {
         const s = p.snapshot;
@@ -334,7 +334,7 @@ export const INVARIANTS: Invariant[] = [
         // Every open PR as if its base were a merged PR's branch, and the ones that really are.
         const dead = s.baseMerged ? p : { ...p, snapshot: { ...s, baseMerged: { number: p.number + 1, into: "main" } } };
         if (landingBranch(dead.snapshot) !== null) return `${refOf(p.repo, p.number)}: a merged PR's branch reads as a landing branch`;
-        if (mergeBlockers(dead)[0] !== baseMergedLine(dead.snapshot!.baseMerged!)) return `${refOf(p.repo, p.number)}: Merge doesn't say its base merged first`;
+        if (mergeBlockers(dead)[0] !== baseMergedLine(dead.snapshot!.baseMerged!, p.repo)) return `${refOf(p.repo, p.number)}: Merge doesn't say its base merged first`;
       }
       return null;
     },
