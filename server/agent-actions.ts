@@ -37,7 +37,7 @@ import { reportInputSchema } from "./report-issue";
 import type { RenameStatus } from "../shared/rename";
 import { isLanguageChoice, LOCALES, SAME_AS_PASEO } from "../shared/i18n";
 import { DEFAULT_FILES_VIEW, FILES_VIEWS } from "../shared/file-tree";
-import { SIDEBAR_REQUEST_FRESH_MS, SIDEBAR_SETUP_PLACE } from "../shared/sidebar-setup";
+import { SIDEBAR_REQUEST_FRESH_MS, SIDEBAR_SETUP_PLACE, SIDEBAR_VIEW_CHOICES, type SidebarViewChoice } from "../shared/sidebar-setup";
 import { DISPLAY_KEYS, displayPreferences, HOME_DETAIL_DEFAULT, CATCH_UP_RAIL_DEFAULT, DEFAULT_OPEN_WORKSPACE_ON, OPEN_WORKSPACE_ON, DEFAULT_HEADER_BUTTON_OPENS, HEADER_BUTTON_OPENS, followUpRowOn, rankerEnabled, trustBypassEnabled } from "../shared/display";
 import { mergeViewChoices } from "../shared/view-choices";
 import { QUESTION_MODES, QUESTION_MODE_RULES, DEFAULT_QUESTION_MODE, type QuestionMode } from "../shared/questions";
@@ -313,7 +313,7 @@ export const TOOL_INPUT = {
   set_finish_flags: z.strictObject({ agentIds: agentIds.optional(), value: z.boolean().optional(), ...confirm }),
   set_priorities: z.strictObject({ priorities: z.array(priorityInputSchema).max(SCALE.workspaces).optional(), replace: z.boolean().optional(), ...confirm }),
   display_settings: z.strictObject({}),
-  use_sidebar_view: z.strictObject({ ...confirm }),
+  use_sidebar_view: z.strictObject({ view: z.enum(SIDEBAR_VIEW_CHOICES).optional(), ...confirm }),
   question_settings: z.strictObject({}),
   set_question_mode: z.strictObject({ mode: z.enum(QUESTION_MODES).optional(), ...confirm }),
   make_main_agent: z.strictObject({ agentId: id.optional(), reason: z.string().trim().min(1).max(200).optional(), requested: z.enum(["developer", "self"]).optional(), ...confirm }),
@@ -367,7 +367,7 @@ export class AgentActions {
     const rpcTool = RPC_TOOL.get(tool);
     if (rpcTool) return this.runRpc(caller, rpcTool, args);
     if (tool === "display_settings" || tool === "set_display") return this.displayTool(caller, tool, args);
-    if (tool === "use_sidebar_view") return this.planSidebarView(caller);
+    if (tool === "use_sidebar_view") return this.planSidebarView(caller, (args.view as SidebarViewChoice | undefined) ?? "follow-up");
     if (tool === "question_settings" || tool === "set_question_mode") return this.questionTool(caller, tool, args);
     if (tool === "make_main_agent") return this.planMakeMain(caller, args);
     // Its own planned flow (dry run, planId, confirm with screenshot consent), so it isn't in PLANNED_TOOLS.
@@ -556,17 +556,19 @@ export class AgentActions {
    * and every open client on Paseo 0.21+ switches Follow-up's view on once (`installSidebarViewChoice`). Older Paseo
    * can't be switched by a plugin: the reply names the place for the developer.
    */
-  private async planSidebarView(caller: string) {
+  private async planSidebarView(caller: string, view: SidebarViewChoice) {
     if (!this.d.display) throw new Error("use_sidebar_view isn't available in this Follow-up.");
+    const back = view === "default";
     const planId = this.plan(caller, "use_sidebar_view", async () => {
       const at = new Date().toISOString();
       const now = await this.d.display!.read();
-      await this.d.display!.write(now.revision, { ...now.values, sidebar_view_request: { at, by: caller } });
+      await this.d.display!.write(now.revision, { ...now.values, sidebar_view_request: { at, by: caller, view } });
       await this.note(caller, caller, "use_sidebar_view");
-      return { requested: at, applies: `Open Paseo apps (0.21 and later) switch the sidebar to Follow-up's view within a few seconds, each once. A device opened more than ${SIDEBAR_REQUEST_FRESH_MS / 60_000} minutes from now doesn't.`, older: `Older Paseo can't be switched by a plugin: tell the developer to pick ${SIDEBAR_SETUP_PLACE}.` };
+      return { requested: at, view, applies: `Open Paseo apps (0.21 and later) switch the sidebar to ${back ? "Paseo's default list" : "Follow-up's view"} within a few seconds, each once. A device opened more than ${SIDEBAR_REQUEST_FRESH_MS / 60_000} minutes from now doesn't.`,
+        older: back ? "Older Paseo can't be switched by a plugin: tell the developer to pick Paseo's default in Paseo's Settings → Sidebar → View." : `Older Paseo can't be switched by a plugin: tell the developer to pick ${SIDEBAR_SETUP_PLACE}.` };
     }, 5 * 60_000);
-    return { dryRun: true, planId, view: "Follow-up: Needs you",
-      next: `Only when the developer asked for this: call use_sidebar_view with confirm=true and planId=${planId} within 5 minutes. They switch back in Paseo's Settings → Sidebar.` };
+    return { dryRun: true, planId, view: back ? "Paseo's default sidebar" : "Follow-up: Needs you",
+      next: `Only when the developer asked for this: call use_sidebar_view with confirm=true and planId=${planId} within 5 minutes.${back ? " (planned with view=default)" : " They switch back with use_sidebar_view view=default, or in Paseo's Settings → Sidebar."}` };
   }
 
   /**
