@@ -171,7 +171,7 @@ function ChatBody({ chat, agentId, name, theme, compact, steps, height, reply, p
   const Paseo = chat.paseoDraws && agentId ? hostAgentChat() : null;
   return <>
     <View style={{ paddingHorizontal: compact ? 14 : 12, paddingBottom: reply ? 0 : 12 }}>
-      {Paseo ? <PaseoChatBody Chat={Paseo} agentId={agentId!} height={height ?? stepsHeight(steps, compact) + PASEO_CHAT_CHROME} /> : <StepsBody key={agentId ?? ""} height={height ?? stepsHeight(steps, compact)} theme={theme} compact={compact} turn={chat.turn.turn} error={chat.turn.turn ? null : chat.turn.error} waiting={!!agentId && phase === "reading"} none={phase === "none"}
+      {Paseo ? <PaseoChatBody Chat={Paseo} agentId={agentId!} height={height ?? stepsHeight(steps, compact)} /> : <StepsBody key={agentId ?? ""} height={height ?? stepsHeight(steps, compact)} theme={theme} compact={compact} turn={chat.turn.turn} error={chat.turn.turn ? null : chat.turn.error} waiting={!!agentId && phase === "reading"} none={phase === "none"}
         empty={empty ?? (reply ? "No messages yet. Write to the agent below, or open its chat." : "No messages yet. Open its chat to write to it.")}
         prs={prs} turns={chat.turns} onEarlier={chat.earlier} />}
     </View>
@@ -211,18 +211,22 @@ export function RecentSteps({ agentId, name, theme, compact, steps, height, plac
  * than Follow-up's body and shows hook feedback (measured, docs/client.md#chat-section).
  */
 function PaseoChatBody({ Chat, agentId, height }: { Chat: NonNullable<ReturnType<typeof hostAgentChat>>; agentId: string; height: number }) {
-  return <View style={{ height, marginHorizontal: -4 }} {...({ dataSet: { followSteps: "", followPaseoChat: "" } } as object)}>
-    <InChatSection.Provider value={true}><Chat key={agentId} agentId={agentId} composer={false} testID="follow-paseo-chat" /></InChatSection.Provider>
+  return <View style={{ height, overflow: "hidden", marginHorizontal: -4 }} {...({ dataSet: { followSteps: "", followPaseoChat: "" } } as object)}>
+    <View style={{ marginTop: -PASEO_CHAT_TOP, height: height + PASEO_CHAT_TOP + PASEO_CHAT_TAIL }}>
+      <InChatSection.Provider value={true}><Chat key={agentId} agentId={agentId} composer={false} testID="follow-paseo-chat" /></InChatSection.Provider>
+    </View>
   </View>;
 }
 
 /**
- * Room for the rows Paseo's chat adds that Follow-up's body doesn't draw: its agent line, the turn footer (copy, fork,
- * "Worked for") and the tail space under it, which no prop turns off. At the steady height alone the newest reply's
- * first line and its card's title opened out of view at 1440 (#1008's renders). Fixed, so the body still never moves
- * with what it holds; an owner that sizes the body itself (the Overview's tile) keeps its height.
+ * Paseo's chat draws rows Follow-up's body doesn't, and no prop turns them off: its agent line ("Agent · Default"),
+ * fixed above the list and repeating the card's own header, and empty space under the turn footer (the footer's
+ * bottom spacing, the list's bottom padding and the composer slot left by `composer={false}`). The section crops both
+ * inside its own box, so the reply opens in view at the old steady height. Measured on Paseo 0.21.5 in #1008's DOM
+ * probe: the agent line is 23 px; under the footer's text line sit 60 px, of which 52 are cropped.
  */
-export const PASEO_CHAT_CHROME = 140;
+export const PASEO_CHAT_TOP = 23;
+export const PASEO_CHAT_TAIL = 52;
 
 /** Agents whose Chat body Paseo's chat draws this app session (#683): a reply with a foreign fence was read. */
 const paseoBody = new Set<string>();

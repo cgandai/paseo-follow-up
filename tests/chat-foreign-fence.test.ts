@@ -61,12 +61,18 @@ test("the Chat section hands a reply with a foreign fence to Paseo's chat, witho
   assert.ok(embedded.some(e => e.agentId === "a-card"), "AgentChat drew the agent's chat");
   assert.ok(embedded.every(e => e.composer === false), "never with its composer");
   assert.ok(embedded.every(e => e.inSection), "its timeline items know they're in the Chat section");
-  // Paseo's chat adds its own rows (agent line, turn footer, tail space) that Follow-up's body doesn't draw; at the
-  // steady height alone the reply's first line and its card's title opened out of view (1440 render, #1008).
-  const { stepsHeight, PASEO_CHAT_CHROME } = await import("../client/agent-card") as unknown as { stepsHeight(r: number, c: boolean): number; PASEO_CHAT_CHROME: number };
+  // Paseo's chat adds rows Follow-up's body doesn't draw: its agent line (fixed above the list, repeating the card's
+  // header) and empty space under the turn footer. The section crops both inside its own box, at the old steady height,
+  // so the reply opens in view without making the section taller (#1008's renders and DOM probe).
+  const { stepsHeight, PASEO_CHAT_TOP, PASEO_CHAT_TAIL } = await import("../client/agent-card") as unknown as { stepsHeight(r: number, c: boolean): number; PASEO_CHAT_TOP: number; PASEO_CHAT_TAIL: number };
   const box = r.root.findAll(n => !!n.props?.dataSet && "followPaseoChat" in n.props.dataSet)[0];
-  assert.ok(PASEO_CHAT_CHROME >= 120, "room for Paseo's own rows");
-  assert.equal(box?.props.style.height, stepsHeight(6, false) + PASEO_CHAT_CHROME, "taller by Paseo's own rows, fixed");
+  const h = stepsHeight(6, false);
+  assert.equal(box?.props.style.height, h, "the old steady height");
+  assert.equal(box?.props.style.overflow, "hidden", "crops inside its own box");
+  const inner = (box as unknown as { findAll(f: (n: Node) => boolean): Node[] }).findAll(n => n !== box && typeof n.props?.style?.marginTop === "number")[0];
+  assert.equal(inner?.props.style.marginTop, -PASEO_CHAT_TOP, "the agent line sits above the box");
+  assert.equal(inner?.props.style.height, h + PASEO_CHAT_TOP + PASEO_CHAT_TAIL, "the empty tail sits below it");
+  assert.ok(PASEO_CHAT_TOP > 0 && PASEO_CHAT_TAIL > 0);
   assert.ok(!textOf(r.root).includes("week 3 4 9 2"), "the fence source is not drawn as a code box");
   r.unmount(); uiStub.setHostChat();
 });
