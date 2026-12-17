@@ -17,11 +17,11 @@ const fakeContext = () => {
 };
 const hasRule = (scripts: Script[]) => scripts.some(s => s.fn === mod.HIDDEN_OUT_OF_FLOW && s.arg === mod.HIDDEN_MEASURER_RULE && s.fn !== undefined);
 
-test("the rule takes body-level hidden nodes out of the flow and keeps their size", () => {
+test("the rule takes a hidden body-level textarea out of the flow and keeps their size", () => {
   const rule = mod.HIDDEN_MEASURER_RULE as string;
   assert.equal(typeof rule, "string", "scripts/harness-browser.mjs exports HIDDEN_MEASURER_RULE");
-  // Only a direct child of <body> that is hidden: visible content past the edge still widens the page.
-  assert.match(rule, /^body > \[style\*="visibility: hidden"\] \{/);
+  // Only a hidden textarea directly on <body>: visible content past the edge still widens the page.
+  assert.match(rule, /^body > textarea\[style\*="visibility: hidden"\] \{/, "only a hidden textarea: a hidden layer's children can show later");
   assert.match(rule, /position: fixed !important/);
   assert.doesNotMatch(rule, /width|display|overflow/, "the node keeps its size, so what it measures doesn't change");
 });

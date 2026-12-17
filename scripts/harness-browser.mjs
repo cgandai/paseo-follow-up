@@ -11,7 +11,7 @@
 // resized. A harness opens every page at desktop width and then narrows it, so on a phone that node stayed about twice
 // the window's width and every "scrolls sideways" check (documentElement.scrollWidth) failed though nothing visible crossed the edge
 // (2026-12-17 full scan: 12 scenes, agent-card, now-line, paged-lists among them). Every harness page takes such
-// body-level hidden nodes out of the page's scrollable width (position: fixed keeps their size, so their measurements
+// a hidden <textarea> on <body> out of the page's scrollable width (position: fixed keeps their size, so their measurements
 // don't change); visible content past the edge still fails every check.
 //
 // Use launchBrowser / launchPersistentContext instead of playwright's own; tests/harness-browser.test.ts fails on a
@@ -22,8 +22,11 @@ export const PLUGIN_BYPASS_KEY = "@paseo:plugin-execution-approval-bypass";
 /** Runs in the page before the app (addInitScript): plugins run without the approval prompt. */
 export const RUN_PLUGINS = key => { try { localStorage.setItem(key, "true"); } catch {} };
 
-/** The rule that takes a hidden body-level node out of the page's scrollable width. */
-export const HIDDEN_MEASURER_RULE = 'body > [style*="visibility: hidden"] { position: fixed !important; }';
+/**
+ * The rule that takes a hidden body-level <textarea> (a text measurer, no children) out of the page's scrollable width.
+ * Only a textarea: a hidden body-level layer can hold children that show later, and moving it would move them.
+ */
+export const HIDDEN_MEASURER_RULE = 'body > textarea[style*="visibility: hidden"] { position: fixed !important; }';
 
 /** Runs in the page before the app (addInitScript): installs HIDDEN_MEASURER_RULE once the document has a head. */
 export const HIDDEN_OUT_OF_FLOW = rule => {
