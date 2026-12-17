@@ -417,6 +417,9 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
     const question = <RichText selectable style={[inline ? text(c, compact).body : [t.body, { fontSize: dense ? 13 : 15, lineHeight: dense ? 19 : 22 }], { flex: 1, minWidth: 0 }]}>{words}</RichText>;
     return top && dismissX && dismissAt === "top" ? <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>{question}<View style={{ marginTop: -2, marginRight: -5 }}>{dismissX}</View></View> : question;
   };
+  // ask-to-run-shows-the-command: a Done card's command, after its reason (the note), verbatim with Copy and Open in
+  // terminal, while it's open.
+  const commandRow = open && !!q.command ? <CommandRow command={q.command} workspaceId={w.id} theme={theme} compact={compact} /> : null;
   const body = <View style={{ gap: dense ? 10 : 14 }}>
     <View style={{ gap: 6 }}>
       {/* The newspaper's lead is drawn above both columns, so the left column starts with the rest of the question. */}
@@ -429,8 +432,6 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
       </View>}
       {state && <StateLine state={state} theme={theme} />}
     </View>
-    {/* ask-to-run-shows-the-command: a Done card's command, verbatim with Copy and Open in terminal, while it's open. */}
-    {open && !!q.command && <CommandRow command={q.command} workspaceId={w.id} theme={theme} compact={compact} />}
     {afterAsk}
     {q.closed && <View style={{ flexDirection: "row", gap: 6 }}>
       <View style={{ paddingTop: 2 }}><Icon name={isDismissed(q) ? "X" : "MessageCircleOff"} size={12} color={c.foregroundMuted} /></View>
@@ -438,7 +439,8 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
     </View>}
     {/* The question's own context (its note, links, PR, task), then More context: one block on every surface that
         shows a question, the brief card in the chat included (one-answer-flow-for-every-question). */}
-    {!paper?.beside && <QuestionContextBlock workspace={w} question={q} theme={theme} compact={compact} dense={dense} inline={inline} unfold={!!paper && !paper.lead} open={open} moreContext={moreContext} openAgent={openAgent} pressed={asking} asking={{ open: asking, setOpen: setAsking }} />}
+    {paper?.beside && commandRow}
+    {!paper?.beside && <QuestionContextBlock workspace={w} question={q} theme={theme} compact={compact} dense={dense} inline={inline} unfold={!!paper && !paper.lead} open={open} moreContext={moreContext} openAgent={openAgent} pressed={asking} asking={{ open: asking, setOpen: setAsking }} afterNote={commandRow} />}
   </View>;
   // A wide reader's third column (invariant 301): the question's context whole (the note unfolded, its links and PR)
   // and More context's ask open, beside the answers instead of folded under the question.
