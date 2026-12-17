@@ -377,3 +377,85 @@ test("sources: a plan read that comes back empty counts as failed", async () => 
   const jobs = new AiJobs({ runner: async () => ({ text: JSON.stringify({ title: "Week", items: [] }), costUsd: 0.01, inputTokens: 1, outputTokens: 1 }) });
   await assert.rejects(liveRankSources(jobs, { tools: new SourceDirectory(async () => ""), slackUser: null }).planning("https://claude.ai/artifact/x"), /came back empty/);
 });
+
+// ---------- a broken reply never costs the whole ranking (ranker-reply-kept-item-by-item) ----------
+
+test("ranker reply: JSON with a stray closing brace, a trailing comma or a cut-off end is repaired", async () => {
+  const { parseJsonReply } = await import("../server/ai-jobs");
+  // The shape Sonnet sent in 6 of 60 eval runs: one `}` too many after an item.
+  const stray = '{"priorities":[{"workspace":"a","score":90,"reason":"ACME-1 · Urgent","sources":[{"kind":"linear","label":"ACME-1"}]}},{"workspace":"b","score":70,"reason":"Review requested by Avi","sources":[]}]}';
+  assert.deepEqual((parseJsonReply(stray) as { priorities: { workspace: string }[] }).priorities.map(p => p.workspace), ["a", "b"]);
+  assert.deepEqual(parseJsonReply('{"priorities":[{"workspace":"a","score":1,},]}'), { priorities: [{ workspace: "a", score: 1 }] });
+  assert.deepEqual(parseJsonReply('{"priorities":[{"workspace":"a","score":1},{"workspace":"b","sco'), { priorities: [{ workspace: "a", score: 1 }] }, "a cut-off reply keeps its whole items");
+  assert.deepEqual(parseJsonReply('{"a":"text with } and ] inside"}}'), { a: "text with } and ] inside" }, "braces inside strings are text");
+  assert.equal(parseJsonReply("Sorry, I can't rank these."), undefined, "no JSON stays no JSON");
+});
+
+test("ranker reply: one bad item is dropped and counted, the rest are kept", async () => {
+  const { rankReplySchema } = await import("../shared/ranker");
+  const r = rankReplySchema.safeParse({ priorities: [
+    { workspace: "a", score: 80, reason: "ACME-1 · Urgent", sources: [] },
+    { workspace: "b", score: "high", reason: "no number" },
+    { score: 50, reason: "no workspace" },
+    { workspace: "c", score: "65", reason: "a number as text" },
+    { workspace: "d", score: 140, reason: "over the top" },
+  ] });
+  assert.equal(r.success, true);
+  assert.deepEqual(r.data!.priorities.map(p => [p.workspace, p.score]), [["a", 80], ["c", 65], ["d", 100]]);
+  assert.equal(r.data!.invalid, 2);
+});
+
+test("ranker: a reply that isn't JSON is asked once more; a second failure fails the run after two calls", async t => {
+  let n = 0;
+  const f = await fixture(t, { reply: () => (n++ === 0 ? "Sorry, here is my ranking in prose." : reply()) });
+  const r = await f.ranker.run({ trigger: "manual" });
+  assert.equal(r.ok, true, r.error ?? "");
+  assert.equal(f.calls.length, 2);
+  assert.deepEqual((await f.priorities.read()).map(p => p.workspaceId), ["export", "scim"]);
+  assert.equal(r.costUsd, 0.024, "both calls are counted");
+
+  const g = await fixture(t, { reply: () => "still not JSON" });
+  const bad = await g.ranker.run({ trigger: "manual" });
+  assert.equal(bad.ok, false);
+  assert.equal(g.calls.length, 2, "one retry, never more");
+});
+
+test("ranker: a reply whose every item is bad is asked once more too", async t => {
+  let n = 0;
+  const f = await fixture(t, { reply: () => (n++ === 0 ? JSON.stringify({ priorities: [{ score: "x" }, { reason: "no id" }] }) : reply()) });
+  const r = await f.ranker.run({ trigger: "manual" });
+  assert.equal(r.ok, true); assert.equal(f.calls.length, 2);
+});
+
+test("ranker: chat and mail reach back to the start of the last workday, at most 7 days, never less than the setting", async t => {
+  const { rankChatSince, RANK_CHAT_MAX_DAYS } = await import("../shared/ranker");
+  const jlm = { timeZone: "Asia/Jerusalem", workdays: defaultWorkdays("Asia/Jerusalem") }; // Sunday to Thursday
+  // Tuesday 09:30: Monday began 33.5 h ago, so the 48 h setting reaches further.
+  assert.equal(rankChatSince(NOW, jlm, 48), NOW - 48 * 3_600_000);
+  // Sunday 09:30: the last workday is Thursday, from 00:00 local (Wednesday 22:00 UTC).
+  const sunday = Date.parse("2026-11-15T07:30:00.000Z");
+  assert.equal(new Date(rankChatSince(sunday, jlm, 48)).toISOString(), "2026-11-11T22:00:00.000Z");
+  // A week whose one workday is Sunday: last Sunday began more than 7 days ago, so the read is capped at 7 days.
+  assert.equal(RANK_CHAT_MAX_DAYS, 7);
+  assert.equal(rankChatSince(sunday, { timeZone: "UTC", workdays: ["Sun"] }, 24), sunday - 7 * 86_400_000);
+  // The ranker reads chat from there and says how far back it read.
+  const f = await fixture(t, { sources: { async slack(since) { seen.push(since); return []; } } });
+  const seen: number[] = [];
+  f.setNow(sunday);
+  await f.ranker.run({ trigger: "manual" });
+  assert.equal(new Date(seen[0]).toISOString(), "2026-11-11T22:00:00.000Z");
+  assert.match(f.calls[0].prompt, /SLACK \(DMs and mentions, last 82 h/);
+});
+
+test("ranker: the queue and the chat reads carry about 100 items", async () => {
+  const { RANK_LIMITS, RANK_READS } = await import("../shared/ranker");
+  const { QUEUE } = await import("../shared/linear-queue");
+  assert.equal(QUEUE.rankerTop, 100);
+  assert.equal(RANK_LIMITS.issues, 100);
+  assert.equal(RANK_LIMITS.messages, 100);
+  assert.deepEqual(RANK_READS, { chatPerSearch: 50, mail: 50 });
+  // The larger caps fit the prompt (about 75k characters at real sizes on 2026-12-16), so the default cap is 120k.
+  const { ROLE_DEFAULTS } = await import("../shared/agent-settings");
+  assert.equal(RANKER_ROLE_DEFAULT.maxPromptChars, 120_000);
+  assert.equal(ROLE_DEFAULTS.ranker.maxPromptChars, 120_000);
+});

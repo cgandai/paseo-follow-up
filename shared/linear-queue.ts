@@ -170,7 +170,7 @@ export const QUEUE = {
   /** Opens closer together than this are one viewing session: "since" stays put while the developer reads. */
   sessionGapMs: 4 * 3_600_000,
   /** The ranker's view: the queue's top issues by priority, plus every changed one. */
-  rankerTop: 40,
+  rankerTop: 100,
 } as const;
 
 // ---------- the diff ----------
