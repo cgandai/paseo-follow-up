@@ -83,16 +83,23 @@ const named = (names: readonly string[]) => names.length > 6 ? `${names.slice(0,
 
 /**
  * Why Paseo gives an interactive session no plugin tools (tools-blocked-says-why). Paseo's resolveSessionToolSupport
- * (agent-manager.ts, 0.21) turns `tools` off when any of these holds, and Follow-up tells apart what it can:
+ * (agent-manager.ts, 0.21.x) turns `tools` off when any of these holds, and Follow-up tells apart what it can:
  * - `host`: the host's Enable tools is off (Paseo's config `daemon.tools.enabled`, or before it the legacy
  *   `daemon.mcp.enabled` / `daemon.mcp.injectIntoAgents`, as Paseo's config.ts resolves them).
  * - `provider`: Paseo tools are off for this provider id (`agents.providers.<id>.paseoTools.enabled: false`).
  * - `no-mcp`: the provider takes no MCP servers (`capabilities.mcpServers` false), the only way a plugin's tools reach
- *   a provider without native Paseo tools: Pi before 0.99 without pi-mcp-adapter, a provider that takes none.
- * - `daemon`: Paseo's agent MCP endpoint isn't running, which nothing a plugin can read says.
+ *   a provider without native Paseo tools: Pi before 0.99 without pi-mcp-adapter, an ACP provider set to take none.
+ * - `daemon`: the session opened before Paseo's agent tools endpoint was up (Paseo's `mcpBaseUrl` is set once its HTTP
+ *   listener starts: agents reopened while Paseo starts). Only a provider without native Paseo tools needs that
+ *   endpoint (NATIVE_TOOL_PROVIDERS have their own way), and starting a new agent once Paseo is up fixes it.
+ * - `unknown`: Paseo's config and the session rule out every reason above. Follow-up never guesses a setting then
+ *   (real-cause-or-none): it says the settings are on and asks for Paseo's version.
+ * Paseo's own helper agents (0.21.5's commit-message and branch-name agents, `internal`) also get no tools by design;
+ * they aren't the developer's agents, so they never reach the developer (server/tools-off-open.ts drops them).
  * `sure`: Paseo's config or the session said so. Otherwise `reasons` are the candidates in the order to check them.
  */
-export type ToolsOffReason = "host" | "provider" | "no-mcp" | "daemon";
+export const TOOLS_OFF_REASONS = ["host", "provider", "no-mcp", "daemon", "unknown"] as const;
+export type ToolsOffReason = typeof TOOLS_OFF_REASONS[number];
 export type ToolsOffWhy = { reasons: ToolsOffReason[]; sure: boolean };
 type ToolsConfig = {
   daemon?: { tools?: { enabled?: unknown } | null; mcp?: { enabled?: unknown; injectIntoAgents?: unknown } | null } | null;
@@ -107,6 +114,11 @@ export function hostToolsOff(config: unknown): boolean {
 }
 /** Paseo tools turned off for this exact provider id (Paseo resolves `agents.providers.<id>.paseoTools` by id, never by `extends`). */
 export const providerToolsOff = (config: unknown, provider: string) => (config as ToolsConfig)?.agents?.providers?.[provider]?.paseoTools?.enabled === false;
+/**
+ * Providers whose Paseo sessions get Paseo's tools natively (Paseo 0.21 `supportsNativePaseoTools`: Claude Code, Oh My
+ * Pi), never through Paseo's agent tools endpoint, so that endpoint not being up yet is never why they got none.
+ */
+export const NATIVE_TOOL_PROVIDERS = ["claude", "omp"] as const;
 /** Why this session gets no plugin tools: from its capabilities and Paseo's config (null when it couldn't be read). */
 export function toolsOffWhy(provider: string, caps: Pick<OpenCapabilities, "mcpServers"> | null, config: unknown): ToolsOffWhy {
   const mcp = caps?.mcpServers ?? null;
@@ -116,13 +128,16 @@ export function toolsOffWhy(provider: string, caps: Pick<OpenCapabilities, "mcpS
   if (read && providerToolsOff(config, provider)) reasons.push("provider");
   if (mcp === false) reasons.push("no-mcp");
   if (reasons.length) return { reasons, sure: true };
-  // Nothing Follow-up can read says which: every one it couldn't rule out, in the order to check them.
-  return { reasons: [...(read ? [] : ["host", "provider"] as const), ...(mcp === null ? ["no-mcp"] as const : []), "daemon"], sure: false };
+  // Nothing Follow-up can read says which: every one it couldn't rule out, in the order to check them. The endpoint
+  // only for a provider that needs it; nothing left is said as such, never as a setting (real-cause-or-none).
+  const left: ToolsOffReason[] = [...(read ? [] : ["host", "provider"] as const), ...(mcp === null ? ["no-mcp"] as const : []), ...(has(NATIVE_TOOL_PROVIDERS, baseProvider(provider)) ? [] : ["daemon"] as const)];
+  return { reasons: left.length ? left : ["unknown"], sure: false };
 }
 /** The reason as words, with its fix and where to click: the one source for the agent's line, Settings and the notices. */
 function reasonText(reason: ToolsOffReason, provider: string, label: string, t: Tr): string {
   if (reason === "no-mcp") return baseProvider(provider) === "pi" ? t("settings.toolPolicy.why.noMcpPi", { provider: label }) : t("settings.toolPolicy.why.noMcp", { provider: label });
   if (reason === "provider") return t("settings.toolPolicy.why.provider", { provider: label, id: provider });
+  if (reason === "unknown") return t("settings.toolPolicy.why.unknown", { provider: label });
   return t(reason === "host" ? "settings.toolPolicy.why.host" : "settings.toolPolicy.why.daemon", { provider: label });
 }
 /** Why, in words: the reason and its fix when Paseo said so, else the candidates numbered in the order to check them. */

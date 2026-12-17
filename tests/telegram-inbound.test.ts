@@ -39,11 +39,13 @@ async function line(t: { after(fn: () => unknown): void }, over: Partial<Inbound
   });
   inbound = new TelegramInbound({
     directory: join(root, "telegram"), quietMs: 150,
+    bot: () => channel.botId(), // as the worker wires it: the state and the keys are per bot
     withApi: fn => channel.withApi(api => fn(api)),
     transcribe: async fileId => (await channel.withApi(async api => transcribeVoice(api.download((await api.getFile(fileId)).file_path!), { pool, engine, sleep: async () => {} })))!,
     deliver: async (target, body, key) => { delivered.push({ target, text: body, key }); },
     targets: async query => [{ agentId: "agent-checkout", label: "Fix the acme checkout total" }, { agentId: "agent-docs", label: "Rewrite the acme docs index" }]
-      .filter(c => !query || c.label.toLowerCase().includes(query.toLowerCase()) || c.agentId === query),
+      // Like production's targets() (index.server.ts): a query searches names only, never agent ids.
+      .filter(c => !query || c.label.toLowerCase().includes(query.toLowerCase())),
     ...over,
   });
   t.after(() => { inbound.stop(); return channel.stop(); });
@@ -64,7 +66,7 @@ async function line(t: { after(fn: () => unknown): void }, over: Partial<Inbound
 test("inbound: a stream of thoughts (text and voice) is acked one by one and delivered as ONE input", async t => {
   // A quiet time well above a loaded runner's gap between two polled messages (CI split a 150 ms one in two):
   // the batch is what's under test, not the timer.
-  const { fake, delivered } = await line(t, { quietMs: 1_000 });
+  const { fake, delivered, channel } = await line(t, { quietMs: 1_000 });
   const a = fake.push(text("ship the checkout fix today"));
   const id = fake.addFile(oggOpus(25));
   const b = fake.push(voice(id, 25));
@@ -74,7 +76,7 @@ test("inbound: a stream of thoughts (text and voice) is acked one by one and del
   assert.equal(delivered.length, 1, "one input, not one per message");
   assert.deepEqual(delivered[0].target, { kind: "assistant" });
   assert.equal(delivered[0].text, "Telegram, from Dana (3 messages, 1 voice note):\n\nship the checkout fix today\n\n[voice 0:25] heard 5 parts\n\nand ping me when it's green\n\n" + channelReplyInstruction);
-  assert.equal(delivered[0].key, `telegram:${DANA}:${a.update_id}-${c.update_id}`);
+  assert.equal(delivered[0].key, `telegram:${await channel.botId()}:${DANA}:${a.update_id}-${c.update_id}`);
   const ids = [a, b, c].map(u => u.message!.message_id);
   // Each message: an ack as soon as it's saved (✍ for the voice note while it's transcribed), 👍 once delivered.
   assert.deepEqual(fake.reactions.filter(r => r.messageId === ids[0]).map(r => r.emoji), ["👀", "👍"]);
@@ -208,4 +210,83 @@ test("outbound: the Assistant lists telegram_send directly; any acting agent rea
   const listed = (overseer: boolean) => availableTools({ recovery: false, brief: true, root: true, overseer }, { role: null, inbox: true }).map(t => t[0]);
   assert.ok(listed(true).includes("telegram_send"));
   assert.ok(callableTools(false, false, true, false, true).some(t => t[0] === "telegram_send"), "the main agent may run it");
+});
+
+// The worker's own calls, without Telegram (withApi answers null: not connected): what inbound.json keeps and when.
+function bare(t: { after(fn: () => unknown): void }, root: string, over: Partial<InboundOptions> = {}) {
+  const delivered: { target: ChannelTarget; text: string; key: string }[] = [];
+  const inbound = new TelegramInbound({
+    directory: join(root, "telegram"), quietMs: 60_000, retryMs: 20,
+    withApi: async () => null, transcribe: async () => { throw new Error("no voice here"); },
+    deliver: async (target, text, key) => { delivered.push({ target, text, key }); },
+    targets: async query => [{ agentId: "agent-checkout", label: "Fix the acme checkout total" }].filter(c => !query || c.label.toLowerCase().includes(query.toLowerCase())),
+    ...over,
+  });
+  t.after(() => inbound.stop());
+  return { inbound, delivered };
+}
+let nextUpdate = 5000;
+const said = (body: string, updateId = nextUpdate++) => ({ channel: "telegram" as const, updateId, chatId: DANA, messageId: updateId, userId: DANA, name: "Dana", at: 1_700_000_000_000, message: { message_id: updateId, date: 1_700_000_000, chat: { id: DANA, type: "private" }, from, text: body } as never });
+
+test("inbound: an update whose save failed isn't kept as handled: the poller's retry delivers it", async t => {
+  const root = await tempDir(t, "tg-in-unit-");
+  let fail = 1;
+  const { inbound, delivered } = bare(t, root, { write: async (path, text) => { if (fail-- > 0) throw new Error("disk full"); await mkdir(join(root, "telegram"), { recursive: true }); await writeFile(path, text); } });
+  const m = said("ship the checkout fix today");
+  await assert.rejects(inbound.message(m), /disk full/);
+  await inbound.message(m); // the poller's retry
+  await inbound.message(said("/send"));
+  await until(() => delivered.length === 1, "one delivery");
+  assert.match(delivered[0].text, /ship the checkout fix today/);
+});
+
+test("inbound: a failed batch goes again whole under its first key, on its own timer; later messages make the next batch", async t => {
+  const root = await tempDir(t, "tg-in-unit-");
+  let fail = 1;
+  const keys: string[] = [];
+  const { inbound } = bare(t, root, { deliver: async (_t, text, key) => { keys.push(`${key} ${text.split("\n\n").slice(1).filter(p => p !== channelReplyInstruction).join("|")}`); if (fail-- > 0) throw new Error("the Assistant is restarting"); } });
+  const a = said("first thought");
+  await inbound.message(a);
+  await inbound.message(said("/send"));
+  const b = said("a later thought");
+  await inbound.message(b); // during the retry's backoff: must not join the batch or push the retry back
+  await until(() => keys.length === 2, "the retry");
+  assert.equal(keys[0], keys[1], "the same items under the same key");
+  assert.match(keys[0], new RegExp(`:${a.updateId}-${a.updateId} first thought$`));
+  assert.deepEqual(await inbound.pending(), [{ chatId: DANA, items: 1, transcribing: 0, to: "Assistant" }], "the later thought waits for its own quiet time");
+});
+
+test("inbound: another bot starts clean: its update ids aren't the old bot's, so nothing of it is skipped", async t => {
+  const root = await tempDir(t, "tg-in-unit-");
+  let bot = "4242";
+  const { inbound, delivered } = bare(t, root, { bot: async () => bot });
+  await inbound.message(said("to the old bot", 7));
+  await inbound.message(said("/send"));
+  bot = "9999"; // connected another bot: update ids start over
+  await inbound.message(said("to the new bot", 7));
+  await inbound.message(said("/send"));
+  await until(() => delivered.length === 2, "both delivered");
+  assert.deepEqual(delivered.map(d => d.key), ["telegram:4242:7001:7-7", "telegram:9999:7001:7-7"]);
+});
+
+test("inbound: a command counts as handled only once it ran: a /to whose lookup failed runs again on the retry", async t => {
+  const root = await tempDir(t, "tg-in-unit-");
+  let fail = 1;
+  const { inbound } = bare(t, root, { targets: async query => { if (fail-- > 0) throw new Error("Paseo is restarting"); return [{ agentId: "agent-checkout", label: "Fix the acme checkout total" }].filter(c => !query || c.label.toLowerCase().includes(query.toLowerCase())); } });
+  const m = said("/to checkout");
+  await assert.rejects(inbound.message(m), /Paseo is restarting/);
+  await inbound.message(m); // the poller's retry
+  await inbound.message(said("fix the total"));
+  assert.deepEqual((await inbound.pending()).map(p => p.to), ["Fix the acme checkout total"]);
+});
+
+test("inbound: a long note's transcript echo fits Telegram's 4096 characters; the batch carries every word", async t => {
+  const long = Array.from({ length: 1500 }, (_, i) => `word${i}`).join(" ");
+  const { fake, delivered } = await line(t, { quietMs: 100, transcribe: async () => ({ text: long, seconds: 600, parts: 20 }) });
+  const v = fake.push(voice("long-note", 600));
+  await until(() => delivered.length === 1, "one delivery");
+  const echo = fake.sent.find(m => (m.options as { reply_to_message_id?: number }).reply_to_message_id === v.message!.message_id);
+  assert.ok(echo, "the echo went out (the fake refuses over 4096, like Telegram)");
+  assert.ok(echo.text.startsWith("<blockquote expandable>word0 word1"));
+  assert.ok(delivered[0].text.includes("word1499"), "the whole transcript is delivered");
 });

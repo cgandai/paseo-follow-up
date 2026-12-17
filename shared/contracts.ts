@@ -84,6 +84,19 @@ const activityRowSchema = lazySchema(() => z.object({ key: z.string(), at: z.str
  * across every row on the worker (`query`), then [offset, offset + limit). follow.get carries only the newest settled
  * history (boundHistory), so the card reads its rows here. A question row is the stored question, for the question dialog.
  */
+/** The most lines one follow.log answer carries (a busy host's month); the Activity page pages what it gets. */
+export const LOG_LINES_MAX = 2000;
+/** Home's filter ids one follow.log call carries (every host's shown workspaces); past it the client filters what comes back. */
+export const LOG_WORKSPACE_IDS_MAX = 5000;
+/**
+ * What Follow-up did on its own since `since` (shared/home.ts followUpLog), over this host's stored workspaces: the
+ * Activity page's "What it did" rows. The list carries no settled batches (a-list-carries-live-work), so the page reads
+ * them here; newest first, at most LOG_LINES_MAX (`more` when it cut).
+ */
+export const logRpc = defineRpc({ name: "follow.log", input: lazySchema(() => z.object({ since: z.number(),
+  /** Only these workspaces (Home's filters), applied before LOG_LINES_MAX cuts; absent: every tracked workspace. */
+  workspaceIds: z.array(z.string()).max(LOG_WORKSPACE_IDS_MAX).optional() })),
+  output: lazySchema(() => z.object({ lines: z.array(activityRowSchema.extend({ workspaceId: z.string(), workspaceTitle: z.string(), agentId: z.string() })), more: z.boolean(), error: z.string().nullable() })) });
 export const activityRpc = defineRpc({ name: "follow.activity", input: lazySchema(() => z.object({ workspaceId: idSchema, tab: z.enum(["timeline", "questions"]), query: z.string().max(200).optional(), ...pageInput })),
   output: lazySchema(() => z.object({ tab: z.enum(["timeline", "questions"]).optional(), timeline: z.array(z.object({ row: activityRowSchema, hit: hitSchema })), questions: z.array(z.object({ question: questionSchema, hit: hitSchema })), offset: z.number(), total: z.number(), counts: z.object({ timeline: z.number(), questions: z.number() }), all: z.number(), error: z.string().nullable() })) });
 /** `prWorkflow` (1.4.0-beta.14): how this workspace ships PRs (graphite | github) and its review-fix command (null: built-in steps). */
