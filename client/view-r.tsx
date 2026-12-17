@@ -73,6 +73,7 @@ import type { Activity as ActivityRow, ActivityTone } from "../shared/activity";
 const GOAL_FOLD_CHARS = 140;
 import type { ViewPlace } from "./agent-card";
 import type { BlockBrief } from "../shared/needs-block";
+import { liteMarks } from "../shared/ask-ended";
 import { allQuestions } from "../shared/outside-run";
 import { finishedAgent, finishedLink, finishedPr, finishedTask } from "../shared/finished";
 import type { LinkedViewItem } from "../shared/linked";
@@ -139,7 +140,7 @@ type Row = { key: string; section: IndexSection; icon: string; color: string; ti
 type OnChip = (s: ChipRow, chip: RowChip) => void;
 
 /** What the view's Needs-you list is built from: the permissions, the brief (folding into its question) and the questions. */
-export const needsExtra = (w: Workspace, parts: Pick<ReaderParts, "permissionCount" | "brief" | "asked">) => ({ permissions: parts.permissionCount, brief: parts.brief?.ask ?? null, questions: allQuestions(w), answers: parts.asked });
+export const needsExtra = (w: Workspace, parts: Pick<ReaderParts, "permissionCount" | "brief" | "asked">) => ({ permissions: parts.permissionCount, brief: parts.brief?.ask ?? null, questions: allQuestions(w), lite: liteMarks(w), answers: parts.asked });
 
 const SECTION_LABEL: Record<IndexSection, string> = { goal: "", needs: "Needs you", prs: "Pull requests", cards: "Cards", tasks: "Tasks", resources: "Resources", agents: "Agents" };
 

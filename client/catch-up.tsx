@@ -30,6 +30,8 @@ import { bottomInset, Button, errorText, focusSoon, IconButton, SubmitScope, tex
 import { glyphColor } from "./home-list";
 import { catchUpFilterLine } from "../shared/filters";
 import { useArranged, useHomeModel, type HomeSources } from "./home-data";
+import { ProjectMark, sectionProject } from "./project-icon";
+import { notedHost } from "./last-known";
 import { useInbox } from "./inbox";
 import { QuestionBody, QuestionDismissX, type SendReady } from "./questions";
 import { DismissReveal, useDismiss } from "./dismiss";
@@ -438,10 +440,18 @@ function CardViewBody({ card, w, theme, compact, deps, navigation, gone, more, s
   const head = <View style={{ gap: 6 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
       <Icon name={cardIcon(card)} size={14} color={color} />
-      <Text numberOfLines={1} style={[t.meta, { flex: 1 }]}>
+      <Text numberOfLines={1} style={[t.meta, { flexShrink: 0, maxWidth: "60%" }]}>
         <Text style={{ color, fontWeight: "600" }}>{word}</Text>
         {/* one-age-per-ask: a question card is as old as its question, whatever its row's flag says. */}
-        {[cardAt ? agoText(age(cardAt, Date.now())) : "", s.project].filter(Boolean).map(x => ` · ${x}`).join("")}
+        {cardAt ? ` · ${agoText(age(cardAt, Date.now()))}` : ""}
+      </Text>
+      {/* The project with Paseo's own icon for it (project-rows-wear-paseo-s-icon, invariant 480); older Paseo: the name alone. */}
+      {s.project ? <View testID="follow-up-catch-up-project" style={{ flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 1, minWidth: 0 }}>
+        <Text style={t.meta}>·</Text>
+        <ProjectMark project={sectionProject([s], id => deps.sources.paseo.get(id), notedHost())} name={s.project} size={14} fallback={null} />
+        <Text numberOfLines={1} style={[t.meta, { flexShrink: 1 }]}>{s.project}</Text>
+      </View> : null}
+      <Text numberOfLines={1} style={[t.meta, { flex: 1, minWidth: 0 }]}>
         {sameWorkspace.length > 1 ? ` · ${nth + 1} of ${sameWorkspace.length} here` : ""}
         {/* Important (invariant 319): the same quiet star Home's rows wear, in words here. */}
         {s.important ? <Text testID="follow-up-important" style={{ color: c.foregroundMuted }}>{` ·${IMPORTANT_STAR} Important`}</Text> : null}
