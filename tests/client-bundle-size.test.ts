@@ -16,8 +16,12 @@ import { buildClientEntry, CLIENT_EXTERNALS } from "../scripts/build-client.mjs"
  * 2026-12-17 (PR #900, a-list-carries-live-work): main 2,445,084 / 745,356, with the PR 2,453,735 / 748,250. The client
  * projects a read's whole workspace into the lite list form itself (shared/list.ts listEntry -> shared/lite-list.ts
  * liteHistory, schemas for patches), +8,651 / +2,894; raised to cover that, not to restore headroom.
+ * 2026-12-17 (PR #1017 on PR #1009): main 2,457,012 / 749,158; #1009 alone 2,467,174 / 752,462 (+10,162 / +3,304: every
+ * icon's hover title and long-press label, client/label-tip.tsx, shared/hover-title.ts, the new tip strings); with #1017
+ * 2,468,590 / 752,970 (+1,416 / +508: workspace labels move off item rows into both headers, each with its hover,
+ * client/workspace-labels.tsx, after trimming its unused source path and spoken-label string). Raised to cover both.
  */
-export const CLIENT_BUDGET = { raw: 2_465_000, gzip: 755_000 };
+export const CLIENT_BUDGET = { raw: 2_470_000, gzip: 755_000 };
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const shipped: string = await buildClientEntry();
