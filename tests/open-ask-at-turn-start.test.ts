@@ -87,3 +87,13 @@ test("the worker keeps the asks note: written when the card asks, pruned as its 
   await new RepliedOpen(dir, () => 5, "asks").note("a1", [], []);
   await assert.rejects(readFile(file, "utf8"), /ENOENT/);
 });
+
+test("the turn-start line is said only to a session that can call record_answer (invariant 921)", async t => {
+  const f = await fixture(t);
+  await f.scopes(null, null);
+  await words(f.directory, ["Q1"]);
+  await writeFile(join(f.directory, "hook-state", "tools-a1.json"), JSON.stringify({ byRole: { main: ["sync_workspace", "needs_you"] }, told: ["main"] }));
+  assert.ok(!(await f.fire({ hook_event_name: "UserPromptSubmit", prompt: "unrelated: rename the staging banner" })).includes("still open"));
+  await writeFile(join(f.directory, "hook-state", "tools-a1.json"), JSON.stringify({ byRole: { main: ["sync_workspace", "needs_you", "record_answer"] }, told: ["main"] }));
+  assert.ok((await f.fire({ hook_event_name: "UserPromptSubmit", prompt: "unrelated: rename the staging banner" })).includes("Q1 on your card is still open"));
+});
