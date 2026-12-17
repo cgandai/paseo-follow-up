@@ -20,8 +20,10 @@ import { buildClientEntry, CLIENT_EXTERNALS } from "../scripts/build-client.mjs"
  * icon's hover title and long-press label, client/label-tip.tsx, shared/hover-title.ts, the new tip strings); with #1017
  * 2,468,590 / 752,970 (+1,416 / +508: workspace labels move off item rows into both headers, each with its hover,
  * client/workspace-labels.tsx, after trimming its unused source path and spoken-label string). Raised to cover both.
+ * 2026-12-17 (#1017 merging main again): main grew to 2,461,256 / 750,132 under its 2,465,000 budget; with #1009 and
+ * #1017 2,472,296 / 753,869 (+11,040 / +3,737, the same two changes as above). Raised by main's growth only.
  */
-export const CLIENT_BUDGET = { raw: 2_470_000, gzip: 755_000 };
+export const CLIENT_BUDGET = { raw: 2_475_000, gzip: 755_000 };
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const shipped: string = await buildClientEntry();
