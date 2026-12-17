@@ -19,6 +19,30 @@ by default; betas need no ask.
 - **No version bump.** Don't bump `package.json` or tag in a feature PR.
 - **Rebase onto main** before opening, and keep the diff focused.
 
+## Merging a PR
+
+CI runs in two steps so Follow-up leaves runners for the owner's other repositories (invariant 963,
+`follow-up-leaves-runner-headroom`):
+
+1. **While a PR is a draft**, each push runs a quick check, `verify (draft, quick)`, and nothing else.
+2. **When the PR is marked ready**, the full `verify` and `release-note` run, and on every later push too.
+3. **Right before merging**, after the PR's last push, add the `ready-to-merge` label. That starts `scale-live`, the
+   third required check. Once a PR has the label, every later push runs `scale-live` again, so add it only once.
+4. **Merge when all three are green**: `verify`, `scale-live` and `release-note`.
+
+Until the label is on, the PR shows `scale-live (waits for ready-to-merge)`, which is skipped and isn't the required
+check, so GitHub keeps the merge button blocked.
+
+**Add the label only after main is merged in and the last push is done.** A label event runs the workflows saved in the
+PR's merge ref (`refs/pull/N/merge`), and GitHub doesn't refresh that ref when `main` moves. Opening the PR page, or
+reading the PR through the API, makes GitHub recompute it. The harness's `merge-at.sh` does this for you: it waits
+until the merge ref is current `main` plus the PR's head, adds the label, and stops with a plain message (exit 7) if
+`scale-live` hasn't started within 5 minutes.
+
+**Merging by hand:** mark the PR ready, wait for `verify` and `release-note`, open the PR page, add `ready-to-merge`,
+check within a few minutes that `scale-live` shows as queued or running (if it doesn't, remove the label, reload the
+page and add it again), and merge once it's green.
+
 ## Cutting a release (the orchestrator's job)
 
 The orchestrator is Tom, or the coordinating agent he runs releases from. Feature agents report their PR to it and
@@ -182,8 +206,9 @@ harness's `evidence/security/`.
 - **Publishing:** only `publish-npm.yml`'s `publish` job can publish, through npm trusted publishing (no npm token).
   It runs in the `npm-publish` environment, which only `main`, `release/v*` and `v*` tags may deploy to, and npm's
   trusted publisher requires that environment. A workflow run from any other branch can't publish.
-- **Rulesets:** `main` can't be deleted or force-pushed, by anyone. Merging into `main` needs a PR with `verify` and
-  `scale-live` green; repository admins bypass that rule, because the release commit is pushed straight to `main`.
+- **Rulesets:** `main` can't be deleted or force-pushed, by anyone. Merging into `main` needs a PR with `verify`,
+  `scale-live` and `release-note` green (`scale-live` runs once the PR has the `ready-to-merge` label, see
+  [Merging a PR](#merging-a-pr)); repository admins bypass that rule, because the release commit is pushed straight to `main`.
   `v*` tags can't be moved or deleted once pushed, and only admins create them. `release/**` branches can't be
   force-pushed; only admins delete them (after the reconcile PR).
 - **Actions:** GitHub-owned actions only, pinned by full commit SHA (required). The default workflow token is

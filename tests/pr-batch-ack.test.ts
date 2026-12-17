@@ -141,7 +141,7 @@ test("a-page-batch-replies-once-queued: the reply's running outcomes go into the
   // A local edit of the read (markSeen, sections) keeps them, so it can't settle the batch as unconfirmed.
   assert.equal(batchResults({ ...queuedOutcomes("b1", "add_reviewers", [{ key: "example/app#1", state: "running" }], 5) }, "b1", ["example/app#1"]), null);
   const page = await readFile("client/prs.tsx", "utf8");
-  assert.match(page, /cache\.cancelQueries\(\{ queryKey: PRS_KEY \}\);\s*cache\.setQueryData<PrInboxView>\(PRS_KEY, old => old && \{ \.\.\.old, outcomes: \{ \.\.\.old\.outcomes, \.\.\.queuedOutcomes\(/);
+  assert.match(page, /cache\.cancelQueries\(\{ queryKey: pageKey \}\);\s*cache\.setQueryData<PrInboxView>\(pageKey, old => old && \{ \.\.\.old, outcomes: \{ \.\.\.old\.outcomes, \.\.\.queuedOutcomes\(/);
   const server = await readFile("index.server.ts", "utf8");
   assert.match(server, /stopWorker\(\{ prs: prInboxKept \?\? undefined,/, "the worker's stop closes the page's queue");
 });

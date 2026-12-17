@@ -12,6 +12,8 @@ export const COORDINATION = {
   bands: { team: 3, coordinators: 6 },
   /** How long a handed-off task may sit unchanged with its owner not running before the main agent hears of it. */
   handoffQuietMinutes: 30,
+  /** Pieces of work (open PRs and open tasks) a file is in from which it's hot (coordination-lanes-follow-files). */
+  hotFile: 3,
 } as const;
 
 export type Band = "solo" | "team" | "coordinators";
@@ -20,12 +22,13 @@ const RANK: Record<Band, number> = { solo: 0, team: 1, coordinators: 2 };
 /** The open (unfinished) tasks of a workspace. */
 export const openTasks = (w: Pick<Workspace, "obligations">): Obligation[] => w.obligations.filter(o => !finishedTask(o));
 
+/** `bandOf` counts lanes (lanesOf below); a lane is at least one open task, so the open-task count caps it. */
 export function bandOf(open: number): Band {
   return open >= COORDINATION.bands.coordinators ? "coordinators" : open >= COORDINATION.bands.team ? "team" : "solo";
 }
 
 /**
- * The note for a write that moved the open-task count from `before` to `after`: only a move up into Team or
+ * The note for a write that moved the lane count from `before` to `after`: only a move up into Team or
  * Coordinators says anything, once (coordination-tips-say-it-once). A move down, or within a band, says nothing.
  */
 export function bandNote(before: number, after: number): string | null {
@@ -60,20 +63,33 @@ export function ownedByAgent(workspaces: readonly Workspace[]): Record<string, O
 }
 
 /**
+ * a-parked-hand-off-waits-for-its-wake (invariant 964): a task that names its wake (open `afterPrs`, or `waiting` with a re-check date
+ * ahead) is parked until a PR merges or closes, or the date passes. An owner idle meanwhile is the plan, not a stall.
+ */
+export function parkedHandoff(w: Pick<Workspace, "prs">, o: Obligation, now: number): boolean {
+  const recheck = o.recheckAt ? Date.parse(o.recheckAt) : NaN;
+  if (recheck <= now) return false;
+  if (!o.afterPrs.length) return o.status === "waiting" && recheck > now;
+  return !o.afterPrs.some(key => { const state = w.prs.find(p => p.key === key)?.snapshot?.state; return state === "MERGED" || state === "CLOSED"; });
+}
+
+/**
  * The main agent's quiet hand-off entries, in the due list's shape (shared/task-due.ts DueEntry), so the Stop hook's
  * pickNudges caps them like any due task (at most 3 a turn, each twice, once a day): a handed-off task whose owner
- * isn't running (idle, closed, archived) and which nobody updated for `handoffQuietMinutes`. A task without
- * `updatedAt` (written before 2.9) or whose owner's state isn't known says nothing: no guess.
+ * isn't running (idle, closed, archived), which nobody updated for `handoffQuietMinutes`, and which isn't parked on
+ * its own wake (parkedHandoff). A task without `updatedAt` (written before 2.9) or whose owner's state isn't known
+ * says nothing: no guess. The key is the task and its owner, with a fixed revision: a write or an idle turn moves
+ * when it comes due, never re-arms one already said (only a new owner does).
  */
-export function quietHandoffs(w: Workspace): Array<{ id: string; key: string; revision: number; dueAt: string; line: string }> {
+export function quietHandoffs(w: Workspace, now = Date.now()): Array<{ id: string; key: string; revision: number; dueAt: string; line: string }> {
   const minutes = COORDINATION.handoffQuietMinutes;
   const out = [];
   for (const o of w.obligations) {
-    if (!handedOff(w, o) || !o.updatedAt) continue;
+    if (!handedOff(w, o) || !o.updatedAt || parkedHandoff(w, o, now)) continue;
     const live = w.taskAgents?.[o.workingAgentId];
     if (!live || live.state === "working") continue;
     const dueAt = new Date(Date.parse(o.updatedAt) + minutes * 60_000).toISOString();
-    out.push({ id: o.id, key: `handoff:${o.workingAgentId}:${o.updatedAt}`, revision: o.revision, dueAt, line: handoffLine(o.id.slice(0, 8), shortTitle(o.title), live.title ?? "its agent", live.state, minutes) });
+    out.push({ id: o.id, key: `handoff:${o.id}:${o.workingAgentId}`, revision: 0, dueAt, line: handoffLine(o.id.slice(0, 8), shortTitle(o.title), live.title ?? "its agent", live.state, minutes) });
   }
   return out;
 }
@@ -208,4 +224,129 @@ export const toldState = (kind: string): RollupState | null => kind === "passed"
 export function routedVerdictText(text: string, kind: string, route: PrRoute | undefined, agentId: string): string {
   if (!route || route.agentId === agentId) return text;
   return `${text} ${routedVerdictLine(route.title ?? "its coordinator", toldState(kind) === "failing")}`;
+}
+
+/**
+ * Lanes and hot files (docs/coordination.md section 2; coordination-lanes-follow-files). A task's files are the paths or
+ * globs it declares (update_obligation `touches`) plus the files its open afterPrs change (GitHub's full read). Open
+ * tasks whose files overlap are one lane; a task with no files is a lane of its own (nothing says it overlaps), so
+ * lanes never outnumber open tasks. A hot file is a path in COORDINATION.hotFile or more pieces of work: open PRs that
+ * change it, and open tasks that declare it and don't already count through one of those PRs.
+ */
+export type Lane = { tasks: string[]; owners: string[]; shared: string[] };
+export type HotFile = { path: string; prs: number; tasks: number };
+export type Lanes = { band: Band; lanes: Lane[]; hot: HotFile[] };
+
+/** A declared path as compared: no leading "./" or "/", and a trailing "/" means everything under it. */
+export function normPath(p: string): string {
+  const s = p.trim().replace(/^(\.\/)+/, "").replace(/^\/+/, "");
+  return s.endsWith("/") ? `${s}**` : s;
+}
+const WILD = /[*?]/;
+const globCache = new Map<string, RegExp>();
+/** `**` any path, `*` within one segment, `?` one character. Compiled once per pattern, bounded. */
+function globRe(glob: string): RegExp {
+  let re = globCache.get(glob);
+  if (re) return re;
+  const body = glob.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*\*\/|\*\*|\*|\?/g, m => m === "?" ? "[^/]" : m === "*" ? "[^/]*" : m === "**" ? ".*" : "(?:.*/)?");
+  re = new RegExp(`^${body}$`);
+  if (globCache.size > 500) globCache.clear();
+  globCache.set(glob, re);
+  return re;
+}
+/** Whether two declared paths can name the same file: equal, one matches the other, or a `**` covers the other's start. */
+export function overlaps(a: string, b: string): boolean {
+  if (a === b) return true;
+  const wa = WILD.test(a), wb = WILD.test(b);
+  if (!wa && !wb) return false;
+  if (wa && globRe(a).test(b)) return true;
+  if (wb && globRe(b).test(a)) return true;
+  if (wa && wb) {
+    const pa = a.slice(0, a.search(WILD)), pb = b.slice(0, b.search(WILD));
+    return (a.slice(pa.length).startsWith("**") && pb.startsWith(pa)) || (b.slice(pb.length).startsWith("**") && pa.startsWith(pb));
+  }
+  return false;
+}
+
+const openPrState = (p: Workspace["prs"][number]) => !!p.snapshot && p.snapshot.state === "OPEN" && p.recordedState !== "MERGED" && p.recordedState !== "CLOSED";
+
+/**
+ * A workspace's lanes, band and hot files. Pure and on demand (workspace_status, update_obligation's write, the tasks
+ * fold): nothing is kept between calls, and a workspace with no open task and no PR files allocates nothing past the
+ * empty result.
+ */
+export function lanesOf(w: Pick<Workspace, "obligations" | "prs" | "mainAgentId">): Lanes {
+  const open = openTasks(w);
+  const prFiles = new Map<string, readonly string[]>();
+  for (const p of w.prs) if (openPrState(p) && p.snapshot?.files?.length) prFiles.set(p.key, p.snapshot.files);
+  if (!open.length && !prFiles.size) return { band: "solo", lanes: [], hot: [] };
+  // Each task's own patterns, and the PRs it counts through.
+  const declared = open.map(o => (o.touches ?? []).map(normPath).filter(Boolean));
+  const through = open.map(o => o.afterPrs.filter(k => prFiles.has(k)));
+  const filesOf = (i: number) => [...declared[i], ...through[i].flatMap(k => prFiles.get(k)!)];
+  // Union-find over open tasks: a shared concrete path joins directly; a glob joins whatever it overlaps.
+  const parent = open.map((_, i) => i);
+  const find = (i: number): number => parent[i] === i ? i : (parent[i] = find(parent[i]));
+  const why = new Map<number, Set<string>>();
+  const join = (i: number, j: number, path: string) => {
+    const a = find(i), b = find(j);
+    const s = why.get(a) ?? why.get(b) ?? new Set<string>();
+    if (a !== b) { parent[b] = a; for (const x of why.get(b) ?? []) s.add(x); why.delete(b); }
+    s.add(path); why.set(a, s);
+  };
+  const byPath = new Map<string, number>();
+  const globs: Array<[string, number]> = [];
+  for (let i = 0; i < open.length; i++) for (const f of filesOf(i)) {
+    if (WILD.test(f)) { globs.push([f, i]); continue; }
+    const at = byPath.get(f);
+    if (at === undefined) byPath.set(f, i); else if (at !== i) join(at, i, f);
+  }
+  for (const [g, i] of globs) {
+    for (const [f, j] of byPath) if (j !== i && overlaps(g, f)) join(i, j, f);
+    for (const [h, j] of globs) if (j !== i && overlaps(g, h)) join(i, j, g);
+  }
+  const groups = new Map<number, number[]>();
+  for (let i = 0; i < open.length; i++) { const r = find(i); const g = groups.get(r); if (g) g.push(i); else groups.set(r, [i]); }
+  const lanes: Lane[] = [...groups.entries()].map(([r, ids]) => ({
+    tasks: ids.map(i => open[i].id),
+    owners: [...new Set(ids.map(i => open[i].workingAgentId ?? w.mainAgentId))],
+    shared: ids.length > 1 ? [...(why.get(r) ?? [])].slice(0, 3) : [],
+  }));
+  // Hot files: concrete paths only (a PR's, or a task's literal one), counted by piece of work.
+  const counts = new Map<string, { prs: Set<string>; tasks: number }>();
+  for (const [key, files] of prFiles) for (const f of files) {
+    const c = counts.get(f); if (c) c.prs.add(key); else counts.set(f, { prs: new Set([key]), tasks: 0 });
+  }
+  for (let i = 0; i < open.length; i++) for (const d of declared[i]) if (!WILD.test(d) && !counts.has(d)) counts.set(d, { prs: new Set(), tasks: 0 });
+  const hot: HotFile[] = [];
+  for (const [path, c] of counts) {
+    let tasks = 0;
+    for (let i = 0; i < open.length; i++) {
+      if (through[i].some(k => c.prs.has(k))) continue;
+      if (declared[i].some(d => d === path || (WILD.test(d) && overlaps(d, path)))) tasks++;
+    }
+    if (c.prs.size + tasks >= COORDINATION.hotFile) hot.push({ path, prs: c.prs.size, tasks });
+  }
+  hot.sort((a, b) => (b.prs + b.tasks) - (a.prs + a.tasks) || a.path.localeCompare(b.path));
+  return { band: bandOf(lanes.length), lanes, hot };
+}
+/** Lanes counted for the band note: each open task's lane, so lanes never outnumber open tasks. */
+export const laneCount = (w: Pick<Workspace, "obligations" | "prs" | "mainAgentId">): number => lanesOf(w).lanes.length;
+
+/** Where a hot file is, in plain words: "4 open PRs", "2 tasks", "4 open PRs and 2 tasks". */
+export function hotWhere(h: Pick<HotFile, "prs" | "tasks">): string {
+  const prs = h.prs ? `${h.prs} open PR${h.prs === 1 ? "" : "s"}` : "", tasks = h.tasks ? `${h.tasks} task${h.tasks === 1 ? "" : "s"}` : "";
+  return prs && tasks ? `${prs} and ${tasks}` : prs || tasks;
+}
+/** The tasks fold's line (facts, shown with Coordination tips off): "AGENTS.md is in 4 open PRs · docs/x.md is in 3 tasks". Null when none. */
+export function hotFilesLine(hot: readonly HotFile[]): string | null {
+  return hot.length ? hot.map(h => `${h.path} is in ${hotWhere(h)}`).join(" · ") : null;
+}
+/**
+ * The hot file for a write's note (advice, Coordination tips on): the first one this write made hot, else, when the
+ * band note speaks, the hottest. Said once: a file that was already hot says nothing on its own.
+ */
+export function hotNote(before: readonly HotFile[], after: readonly HotFile[], banded: boolean): HotFile | null {
+  const was = new Set(before.map(h => h.path));
+  return after.find(h => !was.has(h.path)) ?? (banded ? after[0] ?? null : null);
 }

@@ -9,7 +9,10 @@
 //             "compass-claude", "fake-cgroup", "seed-audit-billing-email", "reviewer-ravi", "repo-ops",
 //             "needs-you-states", "pick-notes-states", "overseer-provider". A list applies to every name; an object
 //             ({ name: [traits] }) gives each name its own
+//   paseo     optional: the lowest Paseo CLI minor it needs (16 for a scene that opens Paseo's sidebar view); the
+//             preflight refuses an older CLI instead of letting its shots time out
 //   states()  optional: the scene's own workspaces, added to the seed when it runs (instead of joining seed()'s list)
+//   pulls()   optional: the scene's own PRs for the fake GitHub, by number (`files`: the paths it changes)
 //   init(kit) receives the script's helpers and run state before anything runs (keep it in a module `let kit`)
 //   run(ctx)  shoots: ctx is { shoot, seeded, plugin, home, cli, call, billing, out }
 import { readdirSync } from "node:fs";
