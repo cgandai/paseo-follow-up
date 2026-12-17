@@ -1070,7 +1070,7 @@ takes away can be under the pointer.
 
 ## Icons say what they are
 
-Invariant INV (`an-icon-says-what-it-is`). A control whose face is only an icon (a ×, a gear, a source's mark in the
+Invariant 1009 (`an-icon-says-what-it-is`). A control whose face is only an icon (a ×, a gear, a source's mark in the
 Assistant's row, a status glyph) says what it is: `{...hoverTitle(label)}` (`client/hover-title.ts`, the DOM side pure
 in `shared/hover-title.ts`) sets the node's `title` on desktop and shows the same text as a toast on a long-press where
 there is no hover; the same words are its `accessibilityLabel`. React Native Web drops a `title` prop on a Pressable or

@@ -4,7 +4,7 @@ import { applyTitle, type TitleNode } from "../shared/hover-title";
 import { pushToast } from "./toast-store";
 
 /**
- * Invariant INV (`an-icon-says-what-it-is`): an icon-only control says what it is on hover. Spread it on the control,
+ * Invariant 1009 (`an-icon-says-what-it-is`): an icon-only control says what it is on hover. Spread it on the control,
  * `<Pressable {...hoverTitle(label)} accessibilityLabel={label} …>`: the text becomes the node's DOM `title` on desktop
  * (React Native Web drops a `title` prop on a Pressable or View, so it is set on the node), and a long-press shows the
  * same text as a toast where there is no hover (phones, touch screens). Not a hook, so it works in a list's map and
