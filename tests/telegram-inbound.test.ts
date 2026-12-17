@@ -4,6 +4,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { TelegramChannel } from "../server/telegram";
 import { TelegramInbound, type InboundOptions } from "../server/telegram-inbound";
+import { TelegramError, withRetries } from "../server/telegram-api";
 import { DecoderPool, transcribeVoice } from "../server/telegram-voice";
 import type { ChannelTarget } from "../shared/channel";
 import { channelReplyInstruction } from "../shared/agent-text.mjs";
@@ -301,7 +302,10 @@ test("inbound: a long note's transcript echo fits Telegram's 4096 characters; th
 });
 
 test("inbound: a reaction that fails on the network goes again (the 👀 isn't lost)", async t => {
-  const { fake } = await line(t);
+  // The delivery waits for the 👀: once a 👍 is asked for, a 👀 still retrying is obsolete and never sent.
+  let fake: FakeTelegram | undefined;
+  const eyes = () => !!fake?.reactions.some(r => r.emoji === "👀");
+  ({ fake } = await line(t, { deliver: async () => { await until(eyes, "the 👀 before the delivery", 15_000); } }));
   fake.fail("setMessageReaction", 502, "Bad Gateway"); // Telegram unreachable for a moment, as on beta.9
   const m = fake.push(text("did you get this?"));
   await until(() => fake.reactions.some(r => r.messageId === m.message!.message_id && r.emoji === "👀"), "the 👀 after a retry", 15_000);
@@ -389,4 +393,46 @@ test("inbound: the /to picker's button labels pass the redaction filter; a label
   const picker = fake.sent.find(m => m.text === "Where should your messages go?")!;
   const buttons = (picker.options as { reply_markup: { inline_keyboard: { text: string; callback_data: string }[][] } }).reply_markup.inline_keyboard.flat();
   assert.deepEqual(buttons.map(b => [b.text, b.callback_data]), [["Assistant", "to:assistant"], ["Fix the [redacted] checkout total", "to:agent-checkout"]]);
+});
+
+// CodeRabbit on #1021 (review 6398113084).
+test("telegram api: a 429 waits the retry_after Telegram asked for before trying again", async () => {
+  const at: number[] = [];
+  await withRetries(async () => { at.push(Date.now()); if (at.length === 1) throw new TelegramError(429, "Too Many Requests", 0.4); return true; }, { minMs: 10 });
+  assert.ok(at[1]! - at[0]! >= 390, `retried after ${at[1]! - at[0]!} ms`);
+});
+
+test("telegram api: a retry stopped during its wait never calls again", async () => {
+  let stop = false, calls = 0;
+  await assert.rejects(withRetries(async () => { calls++; setImmediate(() => { stop = true; }); throw new TelegramError(502, "Bad Gateway"); }, { minMs: 100, stopped: () => stop }));
+  assert.equal(calls, 1);
+});
+
+test("inbound: a slow reactions read for the 👀 never lands it over the 👍", async t => {
+  let reads = 0, firstRead = false;
+  let fake: FakeTelegram | undefined;
+  const thumbs = () => !!fake?.reactions.some(r => r.emoji === "👍");
+  const sets = () => fake!.calls.filter(c => c.method === "setMessageReaction").length;
+  const line_ = await line(t, { firstMs: 50, reactions: async () => {
+    if (++reads === 1) { await until(thumbs, "the 👍 first (never, once fixed)", 2_000).catch(() => {}); firstRead = true; }
+    return true;
+  } });
+  fake = line_.fake;
+  const m = fake.push(text("order matters"));
+  await until(() => line_.delivered.length === 1, "delivered");
+  await until(() => firstRead && sets() >= 1, "the slow read answered and a reaction went", 5_000);
+  await until(() => sets() >= 2, "a second reaction (none, once fixed)", 1_000).catch(() => {});
+  assert.deepEqual(fake.reactions.filter(r => r.messageId === m.message!.message_id).map(r => r.emoji), ["👍"]);
+});
+
+test("inbound: reactions turned off while a 👀 waits to retry: the retry never sends it", async t => {
+  let on = true;
+  const { fake, delivered } = await line(t, { reactions: async () => on });
+  fake.fail("setMessageReaction", 502, "Bad Gateway");
+  const m = fake.push(text("quiet now"));
+  await until(() => fake.calls.some(c => c.method === "setMessageReaction"), "the first, failed 👀");
+  on = false;
+  await until(() => delivered.length === 1, "delivered");
+  await until(() => fake.calls.filter(c => c.method === "setMessageReaction").length >= 2, "a retry (none, once fixed)", 3_000).catch(() => {});
+  assert.deepEqual(fake.reactions.filter(r => r.messageId === m.message!.message_id), [], "no reaction after the setting went off");
 });

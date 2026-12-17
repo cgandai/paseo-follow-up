@@ -36,14 +36,20 @@ export function worthRetry(error: unknown): boolean {
   return error.status === 0 || error.status === 429 || error.status >= 500;
 }
 
-/** `fn` again after a network failure, with backoff (1 s doubling), up to `tries` times; the last error is thrown. */
+/**
+ * `fn` again after a network failure, with backoff (1 s doubling, or longer when a 429 says how long), up to `tries`
+ * times; the last error is thrown. `stopped` is asked before each wait and again after it, so a retry that became
+ * pointless while it waited never calls again.
+ */
 export async function withRetries<T>(fn: () => Promise<T>, o: { tries?: number; minMs?: number; stopped?: () => boolean } = {}): Promise<T> {
   const tries = o.tries ?? 4;
   for (let attempt = 1; ; attempt++) {
     try { return await fn(); } catch (error) {
       if (attempt >= tries || !worthRetry(error) || o.stopped?.()) throw error;
-      const wait = backoffMs(attempt, { min: o.minMs ?? 1_000, max: 30_000 });
+      const asked = error instanceof TelegramError && error.retryAfterS ? error.retryAfterS * 1000 : 0;
+      const wait = Math.max(backoffMs(attempt, { min: o.minMs ?? 1_000, max: 30_000 }), asked);
       await new Promise(resolve => { const t = setTimeout(resolve, wait); (t as { unref?: () => void }).unref?.(); });
+      if (o.stopped?.()) throw error;
     }
   }
 }

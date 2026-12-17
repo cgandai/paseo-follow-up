@@ -54,8 +54,11 @@ what to tell the developer word for word: tap `https://t.me/<bot>?start=<code>` 
 The bot guides whoever is pairing (`botText` in `server/telegram-text.ts`, worker-only, so never in the client bundle): "Paired." with what works
 now (and what 👀 and 👍 mean, while reactions are on); a wrong code with the tries left; a code used up, expired or not
 expected, each with how to get a new one; and to someone not paired who wrote without a code, what to send. It answers
-someone not paired only while a code is open or nobody is paired yet, and at most once per chat every 5 minutes
-(`HINT_EVERY_MS`): a bot in use never explains itself to strangers. A paired person who sends `/start` or the code again
+someone not paired only while a code is open or nobody is paired yet: a bot in use never explains itself to strangers.
+Its hints (what to send, a code used up, expired or not expected) go at most once per chat every 5 minutes
+(`HINT_EVERY_MS`). A wrong code's answer isn't throttled, so the tries left always show: it can only come while a code
+is open, at most 5 times per code. These answers go through the redaction rules like every text the line sends, and
+only through the bot that got the message. A paired person who sends `/start` or the code again
 hears "Already connected". Groups and other bots are never answered. Everything that didn't pair is counted. Unpair
 (`unpair`) removes one person or everyone.
 

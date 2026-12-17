@@ -262,8 +262,8 @@ export class TelegramChannel {
     const code = Array.from({ length: CODE_LENGTH }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join("");
     await this.locked(async () => {
       const p = await this.read();
-      this.shown = code;
       await this.save({ ...p, code: { hash: sha(code), expiresAt: this.now() + CODE_TTL_MS, tries: 0 } });
+      this.shown = code; // only once the hash it matches is on disk
     });
     return this.status();
   }
@@ -314,8 +314,9 @@ export class TelegramChannel {
       const outcome = await this.tryCode(code, message, update.update_id);
       if (outcome.kind === "paired") return this.answer(message.chat.id, await this.pairedText());
       if (outcome.kind === "wrong") return this.answer(message.chat.id, botText.wrongCode(outcome.left));
-      if (outcome.kind === "used-up" && this.hintDue(message.chat.id, !!outcome.now)) return this.answer(message.chat.id, botText.usedUp);
-      if (outcome.kind === "expired" && this.hintDue(message.chat.id)) return this.answer(message.chat.id, botText.expired);
+      // The guess that used the code up was made while it was open; any later one is a stranger's once someone is paired.
+      if (outcome.kind === "used-up" && (outcome.now || await this.guiding()) && this.hintDue(message.chat.id, !!outcome.now)) return this.answer(message.chat.id, botText.usedUp);
+      if (outcome.kind === "expired" && await this.guiding() && this.hintDue(message.chat.id)) return this.answer(message.chat.id, botText.expired);
       if (outcome.kind === "unexpected" && await this.guiding() && this.hintDue(message.chat.id)) return this.answer(message.chat.id, botText.unexpectedCode);
       return;
     }
@@ -369,20 +370,28 @@ export class TelegramChannel {
         outcome = tries >= CODE_TRIES ? { kind: "used-up", now: true } : { kind: "wrong", left: CODE_TRIES - tries };
       } else {
         const user: PairedUser = { userId: message.from!.id, chatId: message.chat.id, name: nameOf(message), at: this.now() };
-        this.shown = null;
         next = { ...next, code: null, used: { hash, at: this.now() }, paired: [...p.paired.filter(u => u.userId !== user.userId), user] };
         outcome = { kind: "paired" };
       }
       if (outcome.kind !== "paired") next = { ...next, dropped: { count: p.dropped.count + 1, lastAt: this.now() } };
       await this.save(next);
+      if (outcome.kind === "paired") this.shown = null;
       return outcome;
     });
   }
 
-  /** The bot's answer while pairing: retried on a network failure, in the background (the update is done). */
+  /**
+   * The bot's answer while pairing: through the redaction rules like every text the line sends, retried on a network
+   * failure in the background (the update is done), and only through the bot that got the message: another bot
+   * connected during a retry's wait means the answer is dropped.
+   */
   private answer(chatId: number, text: string): void {
-    void withRetries(() => this.withApi(api => api.sendMessage(chatId, text)))
-      .catch(error => this.o.log?.(`telegram: pairing reply failed: ${String((error as Error)?.message ?? error)}`));
+    void (async () => {
+      const bot = await this.token();
+      const kept = bot ? await this.outgoing(text) : null;
+      if (!bot || kept === null) return;
+      await withRetries(() => this.withApi((api, token) => token === bot ? api.sendMessage(chatId, kept) : Promise.resolve(null)));
+    })().catch(error => this.o.log?.(`telegram: pairing reply failed: ${String((error as Error)?.message ?? error)}`));
   }
 
   private async consume(updateId: number): Promise<void> {

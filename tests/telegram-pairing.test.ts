@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdir, readFile, stat, symlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { CODE_TRIES, CODE_TTL_MS, codeIn, HINT_EVERY_MS, redactWithin, TelegramChannel, TOKEN_FILE, type InboundMessage } from "../server/telegram";
 import { redactionRuleSchema, riskyPattern } from "../shared/channel";
@@ -208,8 +208,8 @@ const CONNECTED = "Already connected. Just write or send a voice note.";
 const update = (id: number, text: string, from = DANA) => ({ update_id: id, ...msg(text, from) });
 
 /** A connected channel driven by hand (`handle`, as the poller's journal calls it), with a clock the test moves. */
-async function byHand(t: { after(fn: () => unknown): void }) {
-  const fake = await fakeTelegram(); t.after(() => fake.close());
+async function byHand(t: { after(fn: () => unknown): void }, alsoTokens: string[] = []) {
+  const fake = await fakeTelegram({ alsoTokens }); t.after(() => fake.close());
   const root = await tempDir(t, "tg-pair-hand-");
   const secrets = join(root, "secrets");
   await mkdir(join(secrets, "s1"), { recursive: true });
@@ -221,7 +221,7 @@ async function byHand(t: { after(fn: () => unknown): void }) {
   const channel = new TelegramChannel({ directory: join(root, "telegram"), secretsDirectory: secrets, base: fake.base, onMessage: async m => { got.push(m); }, now: clock.now });
   await channel.connect(secretFile);
   const said = async (n: number) => { await until(() => fake.sent.length >= n, `${n} bot answers`); return fake.sent.map(m => m.text); };
-  return { fake, channel, got, clock, said };
+  return { fake, channel, got, clock, said, root, secrets };
 }
 
 test("telegram pairing (1021): the link pairs, then the same code typed again is consumed, not forwarded", async t => {
@@ -333,4 +333,58 @@ test("telegram redaction: a pattern over the length limit is refused for its len
   const issues = redactionRuleSchema.safeParse({ pattern: "[".repeat(5_000) });
   assert.equal(issues.success, false);
   assert.deepEqual(issues.error!.issues.map(i => i.code), ["too_big"]);
+});
+
+// CodeRabbit on #1021 (review 6398113084).
+test("telegram pairing: once someone is paired, a used-up or expired code gets a stranger no answer", async t => {
+  const { channel, clock, fake, said } = await byHand(t);
+  const { pairing } = await channel.pair();
+  await channel.handle(update(1101, pairing!.code));
+  await said(1);
+  await channel.pair();
+  for (let i = 0; i < CODE_TRIES; i++) await channel.handle(update(1110 + i, "ZZZZZZ", MALLORY));
+  await said(1 + CODE_TRIES); // four tries left notes, then used up for the guess that used it up (the code was open)
+  clock.move(HINT_EVERY_MS);
+  await channel.handle(update(1120, "YYYYYY", MALLORY)); // no code open now, someone is paired: silent
+  const { pairing: late } = await channel.pair();
+  clock.move(CODE_TTL_MS + HINT_EVERY_MS);
+  await channel.handle(update(1121, late!.code, MALLORY)); // expired, no code open: silent
+  await channel.handle(update(1122, late!.code)); // Dana sends it: answered, so every answer before it went out
+  const texts = await said(2 + CODE_TRIES);
+  assert.equal(texts.at(-1), CONNECTED);
+  assert.equal(fake.sent.length, 2 + CODE_TRIES, "no used-up or expired answer to a stranger once someone is paired");
+});
+
+test("telegram pairing: the bot's own answers go through the redaction rules too", async t => {
+  const { channel, said } = await byHand(t);
+  await channel.setRedaction({ enable_redaction: true, rules: [{ pattern: "Assistant", replace: "[helper]" }] });
+  await channel.handle(update(1201, "/start", MALLORY));
+  assert.deepEqual(await said(1), [ASK.replaceAll("Assistant", "[helper]")]);
+});
+
+test("telegram pairing: a pairing answer still retrying never goes out through a bot connected meanwhile", async t => {
+  const other = "4343:another-fake-token-for-the-tests-xyz";
+  const { channel, fake, secrets } = await byHand(t, [other]);
+  const { pairing } = await channel.pair();
+  fake.fail("sendMessage", 502, "Bad Gateway");
+  await channel.handle(update(1301, pairing!.code));
+  await until(() => fake.calls.some(c => c.method === "sendMessage"), "the first, failed answer");
+  await writeFile(join(secrets, "s1", "OTHER"), other + "\n", { mode: 0o600 });
+  await channel.connect(join(secrets, "s1", "OTHER"));
+  await until(() => fake.calls.filter(c => c.token === other).length > 0, "the new bot connected");
+  await channel.handle(update(1, "/start", MALLORY)); // the new bot answers this one
+  await until(() => fake.sent.length >= 1, "the new bot's answer");
+  await until(() => fake.calls.filter(c => c.method === "sendMessage").length >= 3, "the old answer's retry ran", 4_000).catch(() => {});
+  assert.deepEqual(fake.sent.map(m => m.text), [ASK], "Paired. never goes through the other bot");
+});
+
+test("telegram pairing: the code shown changes only once its write landed", async t => {
+  const { channel, root } = await byHand(t);
+  const { pairing } = await channel.pair();
+  const file = join(root, "telegram", "pairing.json");
+  await rm(file); await mkdir(join(file, "x"), { recursive: true }); // the next write can't land, even as root
+  await assert.rejects(channel.pair());
+  assert.equal((await channel.status()).pairing?.code, pairing!.code, "a failed pair keeps showing the code that still works");
+  await assert.rejects(channel.handle(update(1401, pairing!.code)));
+  assert.equal((await channel.status()).pairing?.code, pairing!.code, "a pairing whose write failed keeps the code shown");
 });

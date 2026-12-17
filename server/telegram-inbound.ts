@@ -433,10 +433,10 @@ export class TelegramInbound {
   /**
    * A message's reaction (unless the setting is off). It never holds up the caller: a send that fails on the network
    * goes again with backoff, and only the latest reaction asked for a message is sent (a 👍 is never undone by a late
-   * 👀). Resolves once this one is sent or given up (tests wait on it).
+   * 👀). The latest is recorded before anything is awaited, and the setting is read before every attempt: turned off,
+   * nothing more is sent. Resolves once this one is sent or given up (tests wait on it).
    */
   private async react(chatId: number, messageId: number, emoji: string | null): Promise<void> {
-    if (this.o.reactions && !await this.o.reactions().catch(() => true)) return;
     const id = `${chatId}:${messageId}`;
     const mark = this.marks.get(id);
     if (mark) { mark.emoji = emoji; if (mark.running) return; }
@@ -445,11 +445,15 @@ export class TelegramInbound {
     m.running = true;
     try {
       for (;;) {
+        let off = false;
         const want = m.emoji;
         try {
-          await withRetries(() => this.o.withApi(api => api.setMessageReaction(chatId, messageId, want)), { stopped: () => this.stopped || m.emoji !== want });
+          await withRetries(async () => {
+            if (this.o.reactions && !await this.o.reactions().catch(() => true)) { off = true; return null; }
+            return m.emoji === want ? this.o.withApi(api => api.setMessageReaction(chatId, messageId, want)) : null;
+          }, { stopped: () => this.stopped || m.emoji !== want });
         } catch (error) { this.o.log?.(`telegram: reaction failed: ${String((error as Error)?.message ?? error)}`); }
-        if (m.emoji === want) break;
+        if (off || this.stopped || m.emoji === want) break;
       }
     } finally {
       m.running = false;
