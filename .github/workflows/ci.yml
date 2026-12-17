@@ -42,9 +42,10 @@ jobs:
     env:
       QUICK: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft }}
     runs-on: ubuntu-latest
-    # About twice a normal run (~21 min, 2026-12-06): a hung test fails in minutes, not after GitHub's 6 h. Plus ~30 min
-    # for the same-runner pairs, which only a run over the idle or peak budget pays for (over-budget-is-paired).
-    timeout-minutes: 80
+    # About twice a normal run (~21 min, 2026-12-06): a hung test fails in minutes, not after GitHub's 6 h. Plus ~45 min
+    # for the same-runner pairs (a base build and four test:scale reads, ~11 min each), which only a run over the idle or
+    # peak budget pays for (over-budget-is-paired).
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
