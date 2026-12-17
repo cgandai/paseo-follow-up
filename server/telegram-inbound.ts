@@ -19,7 +19,7 @@ import { english } from "../shared/i18n";
  *   once its batch is delivered, never before. A reaction that fails on the network goes again (backoff), and only the
  *   latest one for a message is sent. The reactions setting turns them off. A voice note's transcript comes back as a
  *   reply under it.
- * - **Commands and presses happen once (invariant NNNN).** `/send`, `/to`, `/start` and a button press are marked
+ * - **Commands and presses happen once (invariant 1021).** `/send`, `/to`, `/start` and a button press are marked
  *   handled before they run: a replay or a retry never runs one twice, and none is ever delivered as a message.
  * - **Routing.** To the Assistant by default. A reply to a message that's about a workspace (the bot's own messages
  *   and echoes are remembered with their target) goes to that workspace's agent. `/to` picks where messages go from
@@ -134,7 +134,7 @@ export class TelegramInbound {
       const s = await this.current();
       if (s.seen.includes(m.updateId)) return null;
       s.seen = [...s.seen, m.updateId].slice(-SEEN_KEPT);
-      // A command is handled once (invariant NNNN): saved as seen before it runs (see once).
+      // A command is handled once (invariant 1021): saved as seen before it runs (see once).
       if (!voice && text.startsWith("/")) { await this.save(); return { kind: "command" as const, text }; }
       const chat = this.chat(s, m.chatId, m.name);
       if (!voice && !text) { await this.save(); return { kind: "unsupported" as const }; }
@@ -158,7 +158,7 @@ export class TelegramInbound {
 
   /** A button under the bot's messages (the `/to` picker). */
   async press(p: InboundPress): Promise<void> {
-    // Handled once (invariant NNNN): marked before it runs, so a replay or a retry never routes twice.
+    // Handled once (invariant 1021): marked before it runs, so a replay or a retry never routes twice.
     const fresh = await this.locked(async () => {
       const s = await this.current();
       if (s.seen.includes(p.updateId)) return false;

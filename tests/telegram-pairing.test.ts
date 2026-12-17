@@ -203,7 +203,7 @@ test("telegram redaction: a ReDoS pattern is refused when set, and a slow rule a
   assert.ok(logs.some(l => l.includes("redaction rule failed")) && !logs.some(l => l.includes("a".repeat(30))), "logged without the words");
 });
 
-// Invariant NNNN: what the pairing step handles never reaches the Assistant, also on a replay or a retry.
+// Invariant 1021: what the pairing step handles never reaches the Assistant, also on a replay or a retry.
 const CONNECTED = "Already connected. Just write or send a voice note.";
 const update = (id: number, text: string, from = DANA) => ({ update_id: id, ...msg(text, from) });
 
@@ -224,7 +224,7 @@ async function byHand(t: { after(fn: () => unknown): void }) {
   return { fake, channel, got, clock, said };
 }
 
-test("telegram pairing (NNNN): the link pairs, then the same code typed again is consumed, not forwarded", async t => {
+test("telegram pairing (1021): the link pairs, then the same code typed again is consumed, not forwarded", async t => {
   const { channel, got, said } = await byHand(t);
   const { pairing } = await channel.pair();
   // Tapping t.me/<bot>?start=<code> shows "/start" in the chat but sends "/start <code>".
@@ -240,7 +240,7 @@ test("telegram pairing (NNNN): the link pairs, then the same code typed again is
   assert.deepEqual(got.map(m => m.message.text), ["ship the fix"], "after it, messages go through");
 });
 
-test("telegram pairing (NNNN): a replayed or retried pairing update does nothing the second time", async t => {
+test("telegram pairing (1021): a replayed or retried pairing update does nothing the second time", async t => {
   const { channel, got, fake, said } = await byHand(t);
   const { pairing } = await channel.pair();
   const pairs = update(601, pairing!.code);

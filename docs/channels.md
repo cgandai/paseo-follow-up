@@ -59,7 +59,7 @@ someone not paired only while a code is open or nobody is paired yet, and at mos
 hears "Already connected". Groups and other bots are never answered. Everything that didn't pair is counted. Unpair
 (`unpair`) removes one person or everyone.
 
-**Consumed (invariant NNNN).** An update the pairing step handles, whatever came of it, never reaches the Assistant: its
+**Consumed (invariant 1021).** An update the pairing step handles, whatever came of it, never reaches the Assistant: its
 id is saved as consumed in the same write as its effect (`pairing.json`), so the poller's replay or retry of it does
 nothing. The code that just paired someone stays known for an hour: the link paired them, and the code they typed
 after it is consumed too (beta.9 forwarded it to the Assistant).
@@ -134,7 +134,7 @@ message and button press from the poller's journal.
 - **Nothing lost or twice.** Everything is saved to `telegram/inbound.json` before the update leaves the poller's
   journal, and an update counts as handled only once that save landed (a failed save leaves nothing in memory, so
   the poller's retry runs it again). A command (`/send`, `/to`, `/start`) or a button is saved as handled before it
-  runs (invariant NNNN): a replay never runs it twice, and one that throws is unmarked so the retry runs it. A batch is frozen and saved
+  runs (invariant 1021): a replay never runs it twice, and one that throws is unmarked so the retry runs it. A batch is frozen and saved
   before its first try: a retry sends the same items under the same key (`telegram:<bot>:<chat>:<first>-<last>`) on
   its own timer, and later messages make the next batch. It counts as delivered once the message queue has the key on
   disk; a key the queue has, live or settled, is never enqueued again. The state is per bot: another bot's update ids

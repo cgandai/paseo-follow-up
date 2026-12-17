@@ -19,7 +19,7 @@ import { english, englishText } from "../shared/i18n";
  *   paired user ids in a private chat are accepted. The bot guides someone pairing (`settings.telegram.bot.*`): what to
  *   send, a wrong or an expired code; at most once per chat every `HINT_EVERY_MS`, and only while a code is open or
  *   nobody is paired yet (a bot in use doesn't explain itself to strangers). Everything else is dropped and counted.
- * - **Consumed (invariant NNNN).** An update the pairing step handles, whatever came of it, never reaches `onMessage`:
+ * - **Consumed (invariant 1021).** An update the pairing step handles, whatever came of it, never reaches `onMessage`:
  *   its id is saved as consumed in the same write as its effect, so a replay or a retry of it does nothing, and a
  *   paired person sending the code again (the link paired them; they typed it too) gets "Already connected".
  */
@@ -59,7 +59,7 @@ type Pairing = {
   code: { hash: string; expiresAt: number; tries: number } | null;
   /** The code that last paired someone (its hash): sending it again is consumed, never forwarded. */
   used?: { hash: string; at: number } | null;
-  /** Update ids the pairing step handled: a replay or a retry of one does nothing (invariant NNNN). */
+  /** Update ids the pairing step handled: a replay or a retry of one does nothing (invariant 1021). */
   consumed?: number[];
   dropped: { count: number; lastAt: number | null };
 };
@@ -275,7 +275,7 @@ export class TelegramChannel {
 
   /**
    * One update from the poller's journal: a pairing step, a paired developer's message or press, or dropped and counted.
-   * What the pairing step handles is consumed (invariant NNNN): never `onMessage`, also on a replay or a retry.
+   * What the pairing step handles is consumed (invariant 1021): never `onMessage`, also on a replay or a retry.
    */
   async handle(update: TgUpdate): Promise<void> {
     if ((await this.read()).consumed?.includes(update.update_id)) return;

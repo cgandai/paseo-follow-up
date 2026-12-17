@@ -313,13 +313,17 @@ test("inbound: a reaction that fails on the network goes again (the 👀 isn't l
 test("inbound: 👍 only once the delivery really went; a failed delivery leaves the 👀", async t => {
   let fail = 2;
   const delivered: string[] = [];
-  const { fake } = await line(t, { retryMs: 300, deliver: async (_t, body) => { if (fail-- > 0) throw new Error("the Assistant is restarting"); delivered.push(body); } });
+  const thumbsWhileFailing: boolean[] = [];
+  let mine = (): (string | null)[] => [];
+  const { fake } = await line(t, { retryMs: 300, deliver: async (_t, body) => {
+    if (fail-- > 0) { thumbsWhileFailing.push(mine().includes("👍")); throw new Error("the Assistant is restarting"); }
+    delivered.push(body);
+  } });
   const m = fake.push(text("ship it"));
-  const mine = () => fake.reactions.filter(r => r.messageId === m.message!.message_id).map(r => r.emoji);
+  mine = () => fake.reactions.filter(r => r.messageId === m.message!.message_id).map(r => r.emoji);
   await until(() => mine().includes("👀"), "👀");
-  await until(() => fail < 0, "two failed deliveries", 10_000);
-  assert.ok(!mine().includes("👍"), "no 👍 while the delivery fails");
   await until(() => delivered.length === 1, "delivered on a retry", 10_000);
+  assert.deepEqual(thumbsWhileFailing, [false, false], "no 👍 while the delivery fails");
   await until(() => mine().includes("👍"), "👍 after it went");
 });
 
@@ -350,7 +354,7 @@ test("inbound: a lone message goes within about 3 s; a stream still goes as one 
   assert.ok(["first", "second", "third"].every(w => stream.delivered[0].text.includes(`${w} thought`)));
 });
 
-test("inbound (NNNN): a replayed /send, /to or button press runs once; /start answers and is never delivered", async t => {
+test("inbound (1021): a replayed /send, /to or button press runs once; /start answers and is never delivered", async t => {
   const root = await tempDir(t, "tg-in-once-");
   let routed = 0;
   const sent: string[] = [];
