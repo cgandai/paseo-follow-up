@@ -33,6 +33,7 @@ import { HISTORY_FILTERS, QUESTION_ACTIONS } from "./your-questions";
 import { ONBOARDING_ACTIONS, stepSchema, checksSchema, onboardingViewSchema } from "./onboarding";
 import { sendToPaseoViewSchema } from "./send-to-paseo";
 import { telegramStatusSchema } from "./channel";
+import { WORKS_WELL_IDS, worksWellViewSchema } from "./works-well";
 import { z } from "zod";
 import { HISTORY_KINDS, pageInput } from "./paged";
 import { batchGlanceSchema, prGlanceSchema, questionGlanceSchema, taskGlanceSchema, prActionGlanceSchema } from "./history";
@@ -535,6 +536,12 @@ export const telegramStatusRpc = defineRpc({ name: "follow.telegram-status", inp
 /** connect (`secret_file`: the file Attach Secrets wrote), pair (a one-time code), unpair (`who`, or everyone), disconnect. */
 export const telegramActRpc = defineRpc({ name: "follow.telegram-act", input: lazySchema(() => z.strictObject({ action: z.enum(["connect", "pair", "unpair", "disconnect"]), secret_file: z.string().trim().min(1).max(4096).optional(), who: z.string().trim().min(1).max(80).optional() })), output: telegramStatusSchema });
 export const setUpSendToPaseoRpc = defineRpc({ name: "follow.set-up-send-to-paseo", input: lazySchema(() => z.strictObject({ action: z.enum(["install", "turn-on"]) })), output: sendToPaseoViewSchema });
+/**
+ * Works well with (shared/works-well.ts): which recommended plugins this Paseo has. Read while setup's last step or
+ * Settings → General shows it, cached 10 s; `fresh` is Check again. Install: Paseo installs one from npm.
+ */
+export const worksWellRpc = defineRpc({ name: "follow.works-well", input: lazySchema(() => z.object({ fresh: z.boolean().optional() })), output: worksWellViewSchema });
+export const installRecommendedRpc = defineRpc({ name: "follow.install-recommended", input: lazySchema(() => z.strictObject({ pluginId: z.enum(WORKS_WELL_IDS) })), output: worksWellViewSchema });
 /**
  * Settings → Pull requests → Shipping PRs, and onboarding's "How do you ship PRs?": the global default, each repository's
  * setting and what auto detected (filesystem checks only, cached; `refresh` re-checks). Never polled.

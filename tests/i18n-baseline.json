@@ -97,7 +97,7 @@
 
   "client/now-lines.tsx": 6,
 
-  "client/onboarding.tsx": 89,
+  "client/onboarding.tsx": 88,
 
   "client/option-list.tsx": 0,
 
@@ -164,6 +164,7 @@
   "client/send-control.tsx": 0,
 
   "client/send-to-paseo.tsx": 16,
+  "client/works-well.tsx": 0,
 
   "client/settings-screens.ts": 0,
 
