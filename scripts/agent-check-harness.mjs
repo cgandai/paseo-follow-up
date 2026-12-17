@@ -1,4 +1,4 @@
-// The isolated real-agent harness check-agent-guidance.mjs and measure-tokens.mjs share (docs/testing.md): flags, an
+// The isolated real-agent harness measure-tokens.mjs runs in (docs/testing.md): flags, an
 // in-process Paseo daemon with Follow-up packed and installed, real Claude (and Codex on a harness-only login), the hook
 // shim and the Codex RPC log, turn and transcript readers, renders, and the run that sets it all up, calls the script's
 // runProvider per provider and leaves the evidence. Importing it parses the flags and prepares the run; runChecks runs it.
@@ -36,7 +36,7 @@ if (rendersDir) createRequire(import.meta.url)("./harness-hostname.cjs");
 export const codexModel = arg("--codex-model", "gpt-6-luna");
 export const harnessCodexLogin = harnessLogin("codex", { required: false }) ?? join(homedir(), "paseo-harness", "logins", "codex");
 export const exists = path => access(path).then(() => true, () => false);
-export const claudeDir = claudeDirFor(codexOnly ? null : claudeLoginOrExit("check-agent-guidance"));
+export const claudeDir = claudeDirFor(codexOnly ? null : claudeLoginOrExit("agent-check-harness"));
 export const codexLogin = withCodex && !rendersDir && await exists(join(harnessCodexLogin, "auth.json"));
 
 await harness();
@@ -57,7 +57,7 @@ export const pluginId = "follow-up";
 export const REAL = codexLogin ? ["claude", "codex"] : ["claude"];
 export const log = (name, data = {}) => console.log(JSON.stringify({ event: name, ...data }));
 export const pause = ms => new Promise(r => setTimeout(r, ms));
-export const report = { paseo: paseoVersion, codex: null, providers: {}, anyProvider: "run separately: scripts/check-any-provider.mjs", out };
+export const report = { paseo: paseoVersion, codex: null, providers: {}, out };
 export let daemon, client; let codexHooksBackup; const configBackups = new Map();
 /** The harness env this run applied (harnessEnv), the base for every child it starts. */
 export let harnessed;

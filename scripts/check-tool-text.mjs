@@ -1,7 +1,7 @@
 // Follow-up's tool text on a real agent (agent-text-has-one-home, invariant 208): does a main agent still make the right
 // calls once each rule is said once? Run it on two checkouts (before and after a text change) and compare.
 //
-// The same isolated in-process daemon and Claude setup as check-agent-guidance.mjs (its own PASEO_HOME, HOME and
+// The same isolated in-process daemon and Claude setup as agent-check-harness.mjs (its own PASEO_HOME, HOME and
 // CLAUDE_CONFIG_DIR; the real claude CLI on the harness-only Claude login, never the live one (scripts/harness-agents.mjs),
 // settingSources [], only Follow-up's hooks), plus check-install's fake GitHub: one synthetic PR, example/app#1, open with a merge conflict.
 // One tracked main agent (Haiku by default) gets four plain requests that never name a tool:

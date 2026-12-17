@@ -196,6 +196,8 @@ const ms = (s: unknown) => typeof s === "string" ? Date.parse(s) || 0 : 0;
 /** One search node as the page's PR. Logins are the developer's own (every gh account); `requested` the keys asked of them. */
 export function parsePrNode(n: Node, logins: readonly string[], requested: ReadonlySet<string>): InboxPr | null {
   const key = keyOf(n); if (!key) return null;
+  // A closed PR has no row (closed-prs-are-settled): the page lists open and merged PRs, and a closed one never reads as open.
+  if (n.state === "CLOSED") return null;
   const me = (login: unknown) => typeof login === "string" && logins.some(l => l.toLowerCase() === login.toLowerCase());
   const commit = n.commits?.nodes?.[0]?.commit;
   const contexts: Node[] = latestChecks<Node>(commit?.statusCheckRollup?.contexts?.nodes ?? []);
