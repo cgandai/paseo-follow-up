@@ -122,7 +122,7 @@ export async function selectDefaultSidebarView(): Promise<boolean> {
 }
 
 /**
- * Which agent requests this device applied: one key per request (`follow-up:sidebar-view-applied:<at>`, `<at>#default` for
+ * Which agent requests this device applied: one key per request (`follow-up:sidebar-view-applied:<at>`, `<at>|default` for
  * a request for Paseo's own list), set only once the switch worked, never one
  * fixed key (shared-browser-storage-is-written-per-entry, invariant 314): each host's copy applies its own host's
  * requests over one localStorage. Keys past the fresh window are dropped when a request is applied.
@@ -131,8 +131,8 @@ const APPLIED_PREFIX = "follow-up:sidebar-view-applied:";
 const appliedInMemory = new Set<string>();
 const local = (): Storage | undefined => { try { return (globalThis as { localStorage?: Storage }).localStorage; } catch { return undefined; } };
 const inFlight = new Set<string>();
-/** A request's applied id: its `at`, plus `#default` for a request to put Paseo's own list back. */
-const appliedId = (at: string, view: "follow-up" | "default") => view === "default" ? `${at}#default` : at;
+/** A request's applied id: its `at`, plus `|default` for a request to put Paseo's own list back. */
+const appliedId = (at: string, view: "follow-up" | "default") => view === "default" ? `${at}|default` : at;
 const appliedRequest = (id: string): string | null => {
   if (appliedInMemory.has(id)) return id;
   try { return local()?.getItem(APPLIED_PREFIX + id) != null ? id : null; } catch { return null; }
@@ -145,7 +145,7 @@ const markApplied = (id: string, now: number) => {
     const stale: string[] = [];
     for (let i = 0; i < store.length; i++) {
       const key = store.key(i);
-      if (key?.startsWith(APPLIED_PREFIX) && !(now - Date.parse(key.slice(APPLIED_PREFIX.length).split("#")[0]) <= 2 * SIDEBAR_REQUEST_FRESH_MS)) stale.push(key);
+      if (key?.startsWith(APPLIED_PREFIX) && !(now - Date.parse(key.slice(APPLIED_PREFIX.length).replace(/\|default$/, "")) <= 2 * SIDEBAR_REQUEST_FRESH_MS)) stale.push(key);
     }
     for (const key of stale) store.removeItem(key);
     store.setItem(APPLIED_PREFIX + id, "1");
