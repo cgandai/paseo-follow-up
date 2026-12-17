@@ -21,5 +21,11 @@ export default texts(() => ({
     },
     retry: ["Retry",
       "Button. Reads or sends again what just failed (a pull request that couldn't be read, its description)."],
+    close: ["Close",
+      "Hover, long-press and screen-reader name of an X button that closes a dialog or viewer."],
+    clear: ["Clear",
+      "Hover, long-press and screen-reader name of the X that empties a search or task field."],
+    remove: ["Remove {{name}}",
+      "Hover, long-press and screen-reader name of a small X that removes one item (an image, a reviewer, a term). {{name}} is the item's own name."],
   },
 }));

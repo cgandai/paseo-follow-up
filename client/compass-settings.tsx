@@ -20,6 +20,7 @@ import { NEW_NAME, NEW_OF } from "../shared/new-name";
 import { Field } from "./field";
 import { DictatedField } from "./dictation";
 import { hoverTitle } from "./hover-title";
+import { useText } from "./i18n";
 
 export const compassKey = ["follow-up", "compass"];
 
@@ -265,6 +266,7 @@ type WhoMode = "people" | "anyone" | "me";
  * everyone there, or you; a tracker's or a calendar's items are read by rule, so nobody is picked.
  */
 function SourceEditor({ view, source, first, busy, onSave, onCancel, onRemove, theme, compact }: { view: View_; source?: CompassSource; first: boolean; busy: boolean; onSave: (c: CompassChange) => void; onCancel: () => void; onRemove?: () => void; theme: Theme; compact: boolean }) {
+  const tr = useText();
   const c = theme.colors; const t = text(c, compact);
   const [preset, setPreset] = useState<Preset | null>(source ? null : view.presets.find(p => p.offered) ?? null);
   const [people, setPeople] = useState<Found[]>(source ? source.who.kind === "person" ? [{ id: source.who.person.id, name: source.who.person.name, place: null! }] : source.who.kind === "people" ? source.who.people.map(p => ({ id: p.id, name: p.name, place: null! })) : [] : []);
@@ -293,7 +295,7 @@ function SourceEditor({ view, source, first, busy, onSave, onCancel, onRemove, t
   const save = () => who && onSave({ source: { ...(source ? { id: source.id } : {}), ...(label.trim() ? { label: label.trim() } : {}), who, places, roles, instructions: notes } });
   const chip = (title: string, onRemoveChip: () => void, key: string) => <View key={key} style={{ flexDirection: "row", alignItems: "center", gap: 4, minHeight: compact ? 44 : 28, maxWidth: "100%", paddingLeft: 10, paddingRight: 4, borderRadius: 6, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface0 }}>
     <Text numberOfLines={1} style={[t.body, { flexShrink: 1 }]}>{title}</Text>
-    <Pressable {...hoverTitle(`Remove ${title}`)} accessibilityRole="button" accessibilityLabel={`Remove ${title}`} onPress={onRemoveChip} hitSlop={6} style={{ minWidth: compact ? 36 : 22, minHeight: compact ? 36 : 22, alignItems: "center", justifyContent: "center" }}>
+    <Pressable {...hoverTitle(tr("common.remove", { name: title }))} accessibilityRole="button" accessibilityLabel={tr("common.remove", { name: title })} onPress={onRemoveChip} hitSlop={6} style={{ minWidth: compact ? 36 : 22, minHeight: compact ? 36 : 22, alignItems: "center", justifyContent: "center" }}>
       <Icon name="X" size={12} color={c.foregroundMuted} />
     </Pressable>
   </View>;
@@ -442,6 +444,7 @@ function ReadingNotes({ value, busy, onSave, theme, compact }: { value: string; 
 
 /** The glossary: your words → an issue key. Matching reads it before anything else, word for word. */
 function Glossary({ entries, busy, onSave, theme, compact }: { entries: GlossaryEntry[]; busy: boolean; onSave: (g: GlossaryEntry[]) => void; theme: Theme; compact: boolean }) {
+  const tr = useText();
   const c = theme.colors; const t = text(c, compact);
   const [words, setWords] = useState(""); const [key, setKey] = useState("");
   const means = (g: GlossaryEntry) => "issue" in g.means ? g.means.issue : "workspace" in g.means ? `workspace ${g.means.workspace}` : g.means.account;
@@ -454,7 +457,7 @@ function Glossary({ entries, busy, onSave, theme, compact }: { entries: Glossary
       <RichText plain style={[t.body, { color: c.foreground }]}>{`“${g.words}”`}</RichText>
       <Icon name="ArrowRight" size={12} color={c.foregroundMuted} />
       <Text style={[t.body, { fontFamily: "ui-monospace, Menlo, monospace", fontSize: 12 }]}>{means(g)}</Text>
-      <Pressable {...hoverTitle(`Remove ${g.words}`)} accessibilityRole="button" accessibilityLabel={`Remove ${g.words}`} disabled={busy} onPress={() => onSave(entries.filter(x => x !== g))} hitSlop={6}
+      <Pressable {...hoverTitle(tr("common.remove", { name: g.words }))} accessibilityRole="button" accessibilityLabel={tr("common.remove", { name: g.words })} disabled={busy} onPress={() => onSave(entries.filter(x => x !== g))} hitSlop={6}
         style={{ minWidth: compact ? 44 : 22, minHeight: compact ? 44 : 22, alignItems: "center", justifyContent: "center" }}>
         <Icon name="X" size={12} color={c.foregroundMuted} />
       </Pressable>

@@ -39,3 +39,8 @@ test("a hover title is set on the node, and taken away with its text", () => {
   assert.equal(attrs.has("title"), false);
   applyTitle(null, "x");
 });
+
+test("the fallback letter is a whole code point, not half of a surrogate pair", () => {
+  assert.equal(sourceFace(ask("𐐨zorbel")).letter, "𐐀");
+  assert.equal(sourceFace(ask("quillmoor")).letter, "Q");
+});

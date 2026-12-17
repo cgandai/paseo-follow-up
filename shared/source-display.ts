@@ -40,7 +40,7 @@ export function sourceFace(row: FaceOf): SourceFace {
   if (known) return { name: known[1], brand: known[2], icon: row.server ? "Database" : "Plug" };
   if (!row.server) return { name: row.label, brand: null, icon: "Plug" };
   const guess = GUESS.find(([re]) => re.test(row.server!) || re.test(row.label));
-  const letter = (row.label || row.server).replace(/[^\p{L}\p{N}]/gu, "").charAt(0).toUpperCase();
+  const letter = ([...(row.label || row.server).replace(/[^\p{L}\p{N}]/gu, "")][0] ?? "").toUpperCase(); // by code point: a letter outside the BMP is two UTF-16 units
   return guess ? { name: row.label, brand: null, icon: guess[1] } : { name: row.label, brand: null, icon: "Database", ...(letter ? { letter } : {}) };
 }
 

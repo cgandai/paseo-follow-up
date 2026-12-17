@@ -10,6 +10,7 @@ import type { MediaSource } from "../shared/cards";
 import { useMediaData } from "./card-data";
 import { BeforeAfter } from "./before-after";
 import { hoverTitle } from "./hover-title";
+import { useText } from "./i18n";
 
 /**
  * A card's images larger, inside Paseo (never a browser tab): the image fitted to the window over the dimmed app, at
@@ -25,6 +26,7 @@ const hashOf = (s: MediaSource | undefined) => s && "hash" in s ? s.hash : null;
 const SIDE_BY_SIDE_MIN = 900;
 
 export function MediaViewer({ viewed, workspaceId, theme, onClose }: { viewed: Viewed; workspaceId: string; theme: Theme; onClose: () => void }) {
+  const tr = useText();
   const win = useWindowDimensions();
   const [index, setIndex] = useState(viewed.index);
   const [side, setSide] = useState<"before" | "after">("after");
@@ -63,7 +65,7 @@ export function MediaViewer({ viewed, workspaceId, theme, onClose }: { viewed: V
         <Text numberOfLines={1} style={{ color: "#ffffff", fontSize: phone ? 15 : 14, lineHeight: 20, fontWeight: "600" }}>{label}</Text>
         <Text numberOfLines={1} style={{ color: "rgba(255,255,255,0.7)", fontSize: 12, lineHeight: 16 }}>{[count > 1 ? `${index + 1} of ${count}` : null, item.caption ?? null].filter(Boolean).join(" · ")}</Text>
       </View>
-      <Pressable {...hoverTitle("Close", close)} accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} hitSlop={8}
+      <Pressable {...hoverTitle(tr("common.close"), close)} accessibilityRole="button" accessibilityLabel={tr("common.close")} onPress={onClose} hitSlop={8}
         style={s => ({ width: 44, height: 44, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: s.pressed ? "rgba(255,255,255,0.18)" : (s as { hovered?: boolean }).hovered ? "rgba(255,255,255,0.1)" : "transparent" })}>
         <Icon name="X" size={phone ? 22 : 18} color="#ffffff" />
       </Pressable>
