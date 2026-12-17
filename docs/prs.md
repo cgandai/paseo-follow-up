@@ -895,7 +895,7 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
 - **Merged PRs in a stack** (invariant 488): the Stack section folds each run of two or more merged PRs into one
   "N merged" row where they sit, above the trunk (`railItems`); a press shows them inline and "Hide N merged" folds
   them again. The PR on screen always keeps its row.
-- **Group by stack** (the header's switch, kept per developer as the `prs_group` view choice, invariant 500;
+- **Group by stack** (the header's switch, invariant 1003, kept per developer as the `prs_group` view choice, invariant 500;
   `shared/pr-stacks.ts`, `client/prs-stacks.tsx`). On, every stack with two or more open PRs is one card above the
   sections, ordered by the earliest section any of its rows needs and then by its newest update (`groupByStack`). The
   card's header names it ("Stack · 3 open, 2 merged", the repository on a mixed page), draws the workspace panel's

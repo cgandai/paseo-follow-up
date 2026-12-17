@@ -76,7 +76,7 @@ export function GroupToggle({ theme, compact, on, onChange }: { theme: Theme; co
 }
 
 /** A stack card's bar: one mark per PR, base on the left, in the workspace panel's colours; a mark opens its PR. */
-function StackBar({ theme, card, onOpen, width }: { theme: Theme; card: StackCard; onOpen?: (key: string) => void; width: number }) {
+function StackBar({ theme, card, onOpen, width }: { theme: Theme; card: StackCard; onOpen?: (key: string) => void; width: number | "100%" }) {
   const tr = useText();
   const marks = barMarks(stackSegments(card));
   const h = 6;
@@ -111,25 +111,37 @@ export function StackCardView({ theme, compact, section, card, mixed, now, row, 
   const lines = cardLines(section, card, expanded);
   const merge = stackMergeLabel(card, tr);
   const blocker = card.blocker;
-  const header = <View style={{ gap: 6, paddingLeft: compact ? 16 : 12, paddingRight: compact ? 8 : 6, paddingTop: 8, paddingBottom: 8, backgroundColor: withAlpha(c.foregroundMuted, isLight(c) ? 0.04 : 0.06), borderBottomWidth: 1, borderBottomColor: c.border }}>
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap", rowGap: 6 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1, minWidth: 0 }}>
-        <Icon name="Layers" size={13} color={c.foregroundMuted} />
-        <Text accessibilityRole="header" numberOfLines={1} style={{ color: c.foreground, fontSize: compact ? 14 : 13, lineHeight: 18, fontWeight: "600" }}>{section.name}</Text>
-        {mixed && <Text numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: c.foregroundMuted, fontSize: 12, lineHeight: 18 }}>{card.repo}</Text>}
+  const copy = <IconButton theme={theme} compact={compact} icon="Copy" label={tr("prs.stack.copy")} tooltip onPress={() => void runAction({ label: tr("prs.stack.copy"), run: () => copyText(stackLines(card.prs)), success: tr("prs.stack.copied"), failure: tr("prs.stack.copyFailed") })} />;
+  const mergeButton = merge && card.merge ? <SmallButton theme={theme} compact={compact} title={merge} icon={compact ? undefined : "GitMerge"} spinning={mergeBusy} disabled={mergeBusy} onPress={() => onMerge(card.merge!.key)} /> : null;
+  const name = <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1, minWidth: 0 }}>
+    <Icon name="Layers" size={13} color={c.foregroundMuted} />
+    <Text accessibilityRole="header" numberOfLines={1} style={{ flexShrink: 0, color: c.foreground, fontSize: compact ? 14 : 13, lineHeight: 18, fontWeight: "600" }}>{section.name}</Text>
+    {mixed && <Text numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: c.foregroundMuted, fontSize: 12, lineHeight: 18 }}>{card.repo}</Text>}
+  </View>;
+  const next = card.next ? <View style={{ flexDirection: "row", alignItems: "center", gap: 5, flex: 1, minWidth: 0 }}>
+    <Icon name="ArrowDownToLine" size={12} color={c.foregroundMuted} />
+    <Text numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, fontSize: compact ? 13 : 12, lineHeight: 16, color: c.foregroundMuted }}>
+      {`${tr("prs.stack.next")} `}<Text style={{ color: c.foreground, fontVariant: ["tabular-nums"] }}>{refOf(card.next.repo, card.next.number)}</Text>
+      {blocker ? <Text>{" · "}<Text style={{ color: toneInk(c, blocker.tone) }}>{blocker.text}</Text></Text> : null}
+    </Text>
+  </View> : <View style={{ flex: 1 }} />;
+  // Wide: the name, the bar, Merge and Copy on one line, what holds it under. Narrow (a phone, a slim pane): the name
+  // and Copy, the bar across the card, then what holds it beside Merge, so no control wraps onto a line of its own.
+  const header = <View style={{ gap: compact ? 8 : 6, paddingLeft: compact ? 16 : 12, paddingRight: compact ? 8 : 6, paddingTop: 8, paddingBottom: compact ? 10 : 8, backgroundColor: withAlpha(c.foregroundMuted, isLight(c) ? 0.04 : 0.06), borderBottomWidth: 1, borderBottomColor: c.border }}>
+    {compact ? <>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>{name}<View style={{ flex: 1 }} />{copy}</View>
+      <View style={{ paddingRight: 8 }}><StackBar theme={theme} card={card} width="100%" /></View>
+      {(card.next || mergeButton) && <View style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: mergeButton ? 44 : undefined }}>{next}{mergeButton}</View>}
+    </> : <>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 28 }}>
+        {name}
+        <View style={{ flex: 1, minWidth: 8 }} />
+        <StackBar theme={theme} card={card} width={Math.min(160, 18 * card.prs.length + 24)} onOpen={onOpen} />
+        {mergeButton}
+        {copy}
       </View>
-      <View style={{ flex: 1, minWidth: 8 }} />
-      <StackBar theme={theme} card={card} width={compact ? 72 : Math.min(160, 18 * card.prs.length + 24)} onOpen={compact ? undefined : onOpen} />
-      {merge && card.merge && <SmallButton theme={theme} compact={compact} title={merge} icon={compact ? undefined : "GitMerge"} spinning={mergeBusy} disabled={mergeBusy} onPress={() => onMerge(card.merge!.key)} />}
-      <IconButton theme={theme} compact={compact} icon="Copy" label={tr("prs.stack.copy")} tooltip onPress={() => void runAction({ label: tr("prs.stack.copy"), run: () => copyText(stackLines(card.prs)), success: tr("prs.stack.copied"), failure: tr("prs.stack.copyFailed") })} />
-    </View>
-    {card.next && <View style={{ flexDirection: "row", alignItems: "center", gap: 5, minWidth: 0 }}>
-      <Icon name="ArrowDownToLine" size={12} color={c.foregroundMuted} />
-      <Text numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, fontSize: 12, lineHeight: 16, color: c.foregroundMuted }}>
-        {`${tr("prs.stack.next")} `}<Text style={{ color: c.foreground, fontVariant: ["tabular-nums"] }}>{refOf(card.next.repo, card.next.number)}</Text>
-        {blocker ? <Text>{" · "}<Text style={{ color: toneInk(c, blocker.tone) }}>{blocker.text}</Text></Text> : null}
-      </Text>
-    </View>}
+      {card.next && <View style={{ flexDirection: "row" }}>{next}</View>}
+    </>}
   </View>;
   let drawnRows = 0;
   return <View accessibilityLabel={section.name} style={compact ? { marginTop: 10, borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.border } : { borderWidth: 1, borderColor: c.border, borderRadius: 8, backgroundColor: c.surface0, overflow: "hidden" }}>

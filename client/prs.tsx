@@ -441,7 +441,7 @@ function PrsPageBody({ theme, compact, params, deps, stats, fleet }: PrsPageProp
   useEffect(() => { if (compact && params.item) markSeen(params.item); }, [compact, params.item, v === undefined]);
 
   const toasts = <ToastHost theme={theme} compact={compact} />;
-  const header = <PageHeader ctx={ctx} group={view === "list" && inbox.rows.size > 0 ? { on: grouped, set: setGrouped } : null} view={view} meta={metaLine(v, now)} warn={!!v?.error || !!v?.waitUntil} repo={repo} onRepo={setRepo} deps={deps} statsRepos={statsRepos}
+  const header = <PageHeader ctx={ctx} group={view === "list" && on ? { on: grouped, set: setGrouped } : null} view={view} meta={metaLine(v, now)} warn={!!v?.error || !!v?.waitUntil} repo={repo} onRepo={setRepo} deps={deps} statsRepos={statsRepos}
     selecting={selecting} onSelecting={() => { setSelecting(s => !s); clearSelection(); }} refreshing={refreshing || !!v?.reading} onRefresh={refresh} onSearch={openSearch} onKeys={listOn && Platform.OS === "web" ? () => setKeysOpen(o => !o) : undefined} />;
   if (view === "stats") {
     const body = <View style={{ flex: 1 }}>{stats?.({ repo, onRepo: setRepo, onChoices: setStatsRepos })}</View>;
@@ -610,7 +610,7 @@ function ViewSwitch({ theme, compact, view, onView }: { theme: Theme; compact: b
 function PageHeader({ ctx, group, view, meta, warn, repo, onRepo, deps, statsRepos, selecting, onSelecting, refreshing, onRefresh, onKeys, onSearch }: {
   /** The repositories Stats reads and the one it shows (its picker, invariant 428); null until Stats has read. */ statsRepos: { choices: RepoChoice[]; shown: string | null } | null;
   /** Opens the page's search ("/" from the keyboard). */ onSearch: () => void;
-  /** Group by stack's switch (list view with rows). */ group: { on: boolean; set: (on: boolean) => void } | null;
+  /** Group by stack's switch: on the list from its first frame, so nothing moves when the read lands. */ group: { on: boolean; set: (on: boolean) => void } | null;
   ctx: RowCtx; view: "list" | "stats"; meta: string | null; warn: boolean; repo: string | null; onRepo: (r: string | null) => void; deps: PrsDeps;
   selecting: boolean; onSelecting: () => void; refreshing: boolean; onRefresh: () => void;
   /** The keys sheet's way in for the mouse (S from the keyboard), as on Home. */ onKeys?: () => void;
@@ -688,7 +688,7 @@ function SectionsColumn({ ctx, focus, onFocus }: { ctx: RowCtx; focus: string | 
     {stacksItem && item(stacksItem)}
     {ctx.navSections.filter(builtIn).map(item)}
     <View style={{ height: 1, backgroundColor: c.border, marginVertical: 8, marginHorizontal: 10 }} />
-    {ctx.navSections.filter(s => !builtIn(s)).map(item)}
+    {ctx.navSections.filter(s => !builtIn(s) && !s.stack).map(item)}
     {ctx.addSection && <Pressable accessibilityRole="button" accessibilityLabel="Add section" onPress={ctx.addSection}
       style={state => ({ ...focusRing(focused(state), c, true), flexDirection: "row", alignItems: "center", gap: 6, minHeight: 30, paddingVertical: 4, paddingHorizontal: 10, borderRadius: 6, backgroundColor: hovered(state) ? c.surface1 : "transparent" })}>
       <Icon name="Plus" size={13} color={c.foregroundMuted} /><Text style={{ color: c.foregroundMuted, fontSize: 13, lineHeight: 18 }}>Add section</Text>
@@ -844,7 +844,7 @@ function StackSection({ ctx, section, wide, grid }: { ctx: RowCtx; section: Sect
   const busy = !!card.merge && ctx.outcomes[card.merge.key]?.phase === "running";
   return <StackCardView theme={ctx.theme} compact={ctx.compact} section={section} card={card} mixed={!ctx.inbox.oneRepo} now={ctx.now} mergeBusy={busy}
     onOpen={key => ctx.openRow(key)} onMerge={key => ctx.guard(key, () => ctx.act("merge", [key]))}
-    row={(r, first, rail) => wide && grid ? <WideRow key={r.key} ctx={ctx} row={r} first={first} grid={grid} section={section.id} rail={rail} /> : <NarrowRow key={r.key} ctx={ctx} row={r} first={first} section={section.id} rail={rail} />} />;
+    row={(r, first, rail) => wide && grid ? <WideRow key={r.key} ctx={ctx} row={r} first={first} grid={grid} section={section.id} rail={rail} inCard /> : <NarrowRow key={r.key} ctx={ctx} row={r} first={first} section={section.id} rail={rail} inCard />} />;
 }
 
 function SectionCard({ ctx, section, wide, grid }: { ctx: RowCtx; section: Section; wide: boolean; grid: Grid }) {
@@ -1058,8 +1058,9 @@ function MoreButton({ ctx, row, shown, always = false }: { ctx: RowCtx; row: Row
   </View>;
 }
 
-function WideRow({ ctx, row, first, grid, section, rail }: { ctx: RowCtx; row: Row; first: boolean; grid: Grid; section: string;
-  /** Its place on its stack's rail (shared/pr-stacks.ts `railLinks`, or a stack card's), when it is in a stack. */ rail?: { up: boolean; down: boolean } }) {
+function WideRow({ ctx, row, first, grid, section, rail, inCard = false }: { ctx: RowCtx; row: Row; first: boolean; grid: Grid; section: string;
+  /** Its place on its stack's rail (shared/pr-stacks.ts `railLinks`, or a stack card's), when it is in a stack. */ rail?: { up: boolean; down: boolean };
+  /** Drawn in a stack card, whose rail already says its place: the "2/3" is left out. */ inCard?: boolean }) {
   const { cols, widths, hoverAction } = grid;
   // Invariant 287: the checkbox and the hover-only action are drawn while the pointer is anywhere in the row, its own
   // controls included (a nested Pressable would end the row's own hover).
@@ -1115,9 +1116,9 @@ function WideRow({ ctx, row, first, grid, section, rail }: { ctx: RowCtx; row: R
           {/* Invariant 819: an action in flight turns beside its word, never a static "Approving…". */}
           {draft && <DraftMark muted={c.foregroundMuted} lineHeight={16} />}
           {!!word.text && <MetaPart theme={theme} lead={draft}>{o?.phase === "running" && <View style={{ marginRight: 4 }}><Spinner color={toneInk(c, word.tone)} size={11} /></View>}<Text numberOfLines={1} style={{ flexShrink: 0, color: toneInk(c, word.tone), fontSize: 12, lineHeight: 16, fontWeight: o && !failed ? "600" : "400" }}>{word.text}</Text></MetaPart>}
-          {row.stack && <MetaPart theme={theme} lead={draft || !!word.text}><StackPlace theme={theme} row={row} stack={inbox.stacks.get(row.key)?.prs} /></MetaPart>}
-          {p.threads.total > 0 && <MetaPart theme={theme} lead={draft || !!word.text || !!row.stack} label={threadsWords(p)}><Icon name="MessageSquare" size={12} color={toneInk(c, threadsTone(p))} /><Text style={{ color: toneInk(c, threadsTone(p)), fontSize: 12, lineHeight: 16, fontVariant: ["tabular-nums"] }}>{threadsShort(p)}</Text></MetaPart>}
-          {(draft || !!word.text || !!row.stack || p.threads.total > 0) && <MetaDot theme={theme} />}
+          {row.stack && !inCard && <MetaPart theme={theme} lead={draft || !!word.text}><StackPlace theme={theme} row={row} stack={inbox.stacks.get(row.key)?.prs} /></MetaPart>}
+          {p.threads.total > 0 && <MetaPart theme={theme} lead={draft || !!word.text || !!row.stack && !inCard} label={threadsWords(p)}><Icon name="MessageSquare" size={12} color={toneInk(c, threadsTone(p))} /><Text style={{ color: toneInk(c, threadsTone(p)), fontSize: 12, lineHeight: 16, fontVariant: ["tabular-nums"] }}>{threadsShort(p)}</Text></MetaPart>}
+          {(draft || !!word.text || !!row.stack && !inCard || p.threads.total > 0) && <MetaDot theme={theme} />}
           <Text numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: c.foregroundMuted, fontSize: 12, lineHeight: 16 }}>{rowSubLine(row, inbox.oneRepo || grid.repo, inbox.matchedBy?.get(row.key))}</Text>
         </View>
         {failed && <FailLine ctx={ctx} row={row} />}
@@ -1137,7 +1138,7 @@ function WideRow({ ctx, row, first, grid, section, rail }: { ctx: RowCtx; row: R
  * part is whole: one that doesn't fit wraps onto a second line the box clips, so the line drops parts from the end
  * (changes first) and never draws half a number.
  */
-function MetaLine({ ctx, row }: { ctx: RowCtx; row: Row }) {
+function MetaLine({ ctx, row, inCard = false }: { ctx: RowCtx; row: Row; inCard?: boolean }) {
   const { theme, now, compact } = ctx; const c = theme.colors;
   const p = row.pr; const fs = compact ? 13 : 12; const lh = compact ? 18 : 17; const ic = 12;
   const word = rowWord(ctx, row);
@@ -1148,7 +1149,7 @@ function MetaLine({ ctx, row }: { ctx: RowCtx; row: Row }) {
     <Text style={[num, { color: c.foregroundMuted }]}>{compactRef(p, ctx.inbox.oneRepo)}</Text>,
     !!ctx.inbox.matchedBy?.get(row.key) && <Text numberOfLines={1} style={{ maxWidth: compact ? 190 : 180, color: c.foregroundMuted, fontSize: fs, lineHeight: lh }}>{ctx.inbox.matchedBy.get(row.key)}</Text>,
     !!word.text && (o || narrowWord(row, false)) && <>{o?.phase === "running" && <Spinner color={toneInk(c, word.tone)} size={ic} />}<Text numberOfLines={1} style={{ maxWidth: compact ? 240 : 180, color: toneInk(c, word.tone), fontSize: fs, lineHeight: lh, fontWeight: o ? "600" : "400" }}>{word.text}</Text></>,
-    row.stack && <StackPlace theme={theme} row={row} stack={ctx.inbox.stacks.get(row.key)?.prs} size={ic} fontSize={fs} lineHeight={lh} />,
+    row.stack && !inCard && <StackPlace theme={theme} row={row} stack={ctx.inbox.stacks.get(row.key)?.prs} size={ic} fontSize={fs} lineHeight={lh} />,
     p.threads.total > 0 && <><Icon name="MessageSquare" size={ic} color={toneInk(c, threadsTone(p))} /><Text style={[num, { color: toneInk(c, threadsTone(p)) }]}>{threadsShort(p)}</Text></>,
     <View style={{ flexDirection: "row", marginHorizontal: -4 }}>{statusGlyphs(p, row.me).filter(g => !g.unknown).map(g => <GlyphIcon key={g.what} theme={theme} g={g} p={p} me={row.me} touch={compact} size={ic} />)}</View>,
     <Text style={[num, { color: c.foregroundMuted }]}>{age(p, now)}</Text>,
@@ -1161,7 +1162,7 @@ function MetaLine({ ctx, row }: { ctx: RowCtx; row: Row }) {
   </View>;
 }
 
-function NarrowRow({ ctx, row, first, section, rail }: { ctx: RowCtx; row: Row; first: boolean; section: string; rail?: { up: boolean; down: boolean } }) {
+function NarrowRow({ ctx, row, first, section, rail, inCard = false }: { ctx: RowCtx; row: Row; first: boolean; section: string; rail?: { up: boolean; down: boolean }; inCard?: boolean }) {
   const { theme, compact, open, selected } = ctx; const c = theme.colors;
   const hw = useHoverWithin(!compact);
   const p = row.pr; const on = selected.includes(row.key);
@@ -1177,7 +1178,7 @@ function NarrowRow({ ctx, row, first, section, rail }: { ctx: RowCtx; row: Row; 
       <Lead ctx={{ ...ctx, selecting: ctx.selecting || (!compact && hw.shown) }} row={row} size={compact ? 24 : 22} />
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <Text numberOfLines={compact ? 2 : 1} style={{ color: merged ? c.foregroundMuted : c.foreground, fontSize: compact ? 15 : 13, lineHeight: compact ? 20 : 18, fontWeight: row.unread ? "600" : "500" }}>{p.title}</Text>
-        <MetaLine ctx={ctx} row={row} />
+        <MetaLine ctx={ctx} row={row} inCard={inCard} />
         {ctx.outcomes[row.key]?.phase === "failed" && <FailLine ctx={ctx} row={row} />}
       </View>
       {/* The same primary at rest on every size (docs/prs.md › Actions): a phone has no hover, so a hover-only one is

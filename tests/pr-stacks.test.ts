@@ -52,6 +52,9 @@ test("prs-group-by-stack: the card says what holds it and merges what is ready (
   assert.equal(stackMergeLabel(app), "Merge 2 of 3");
   const api = sections.find(s => s.stack?.repo === "acme/api")!.stack!;
   assert.equal(api.merge, null, "nothing ready, no Merge");
+  // One ready PR: its row's own Merge is the one button, never the card's too.
+  const one = groupByStack(buildInbox({ prs: fixture().map(p => p.number === 3102 ? { ...p, decision: "required" as const } : p), logins: ME, now: NOW }));
+  assert.equal(one.find(s => s.stack?.repo === "example/app")!.stack!.merge, null);
   assert.ok(api.blocker?.text, "the card names what holds it");
 });
 

@@ -1,5 +1,5 @@
 /**
- * Group by stack on the Pull requests page (invariant `prs-group-by-stack`, docs/prs.md#group-by-stack). Pure: the page
+ * Group by stack on the Pull requests page (invariant 1003, `prs-group-by-stack`, docs/prs.md#group-by-stack). Pure: the page
  * and its tests read it, over the same `Inbox` the sections come from (shared/pr-inbox.ts), so a row in a stack card is
  * the very row its section would draw, with its word, status and actions.
  *
@@ -95,7 +95,8 @@ export function stackCard(inbox: Pick<Inbox, "rows" | "stacks">, prs: readonly I
   return {
     id: prKey(prs[0]!), repo: prs[0]!.repo, prs: [...prs], open: open.length, merged: prs.length - open.length, trunk: prs[0]!.baseRef, next,
     blocker: next ? nextRow ? (nextRow.word.text ? nextRow.word : null) : { text: t("prs.stack.member"), tone: "muted" } : null,
-    merge: highest && count > 0 ? { key: highest.key, count } : null,
+    // One PR's Merge is its row's own button; the card offers Merge only for a run of two or more, so it never says it twice.
+    merge: highest && count > 1 ? { key: highest.key, count } : null,
   };
 }
 
