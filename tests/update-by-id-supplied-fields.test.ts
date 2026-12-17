@@ -5,7 +5,7 @@ import { lifecycleWrite } from "../shared/follow-up";
 import { clock, pr, workspace } from "./fixtures";
 
 /**
- * an-update-is-judged-by-what-it-supplies. A task whose stored title starts with a lifecycle word ("Merge gate: ...")
+ * an-update-is-judged-by-what-it-supplies (invariant 1018). A task whose stored title starts with a lifecycle word ("Merge gate: ...")
  * was refused on every update by id, even one that changed only its status: the lifecycle check judged the stored
  * title, which an update by id keeps (title-kept-by-id), so the task could never be re-dated or closed. The check
  * judges only a title the write supplies: a new task's, or a changed one.
