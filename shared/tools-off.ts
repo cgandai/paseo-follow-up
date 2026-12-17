@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { lazySchema } from "./lazy-schema";
 import { english, type Tr } from "./i18n";
-import { toolsOffText, type ToolsOffWhy } from "./provider-support";
+import { toolsOffText, TOOLS_OFF_REASONS, type ToolsOffWhy } from "./provider-support";
 
 /**
  * Where the developer looks when Paseo gives a session none of Follow-up's tools (tools-off-shows-where-you-look): a
@@ -13,7 +13,7 @@ import { toolsOffText, type ToolsOffWhy } from "./provider-support";
 export const TOOLS_OFF_KIND = "follow-tools-off";
 export const TOOLS_OFF_VERSION = 1;
 
-export const toolsOffWhySchema = lazySchema(() => z.object({ reasons: z.array(z.enum(["host", "provider", "no-mcp", "daemon"])), sure: z.boolean() }));
+export const toolsOffWhySchema = lazySchema(() => z.object({ reasons: z.array(z.enum(TOOLS_OFF_REASONS)), sure: z.boolean() }));
 /** One provider whose last session got none of Follow-up's tools: what agent_settings returns as `toolsOff`. */
 export const toolsOffRowSchema = lazySchema(() => z.object({ provider: z.string(), label: z.string(), why: toolsOffWhySchema, key: z.string(), agentId: z.string().nullable(), at: z.number() }));
 export type ToolsOffRow = z.infer<typeof toolsOffRowSchema>;
