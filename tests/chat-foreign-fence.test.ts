@@ -1,0 +1,79 @@
+// #683: another plugin's chat card (an assistant reply whose fenced block a plugin's timeline transformer turns into a
+// card) showed in the Chat section as a code box. Follow-up can't run another plugin's renderers, and never parses
+// another plugin's fence format; only Paseo's <AgentChat> draws them. Until Paseo ships a one-message component
+// (<TimelineMessage>), the full Chat section hands its body to <AgentChat> for an agent whose read replies carry a fenced
+// block in a language Follow-up has no meaning for; the peek stays text. All data here is invented.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createElement as ce } from "react";
+import { CODE_LANGS, chatBodyDrawer, hasForeignFence, turnHasForeignFence } from "../shared/foreign-fence";
+import { until } from "./support/until";
+import { act, colors, create } from "./support/render";
+
+type Node = { type: unknown; props: Record<string, any>; children: unknown[] };
+type Rendered = { root: Node & { findAll(f: (n: Node) => boolean): Node[] }; unmount(): void };
+const host = await import("./support/native/plugin-client.mjs" as string) as { paseoHost: { set(api: unknown): void }; rpc: { reply: (name: string, input: unknown) => unknown } };
+const uiStub = await import("./support/native/plugin-ui.mjs" as string) as { setHostChat(c?: { agentChat?: unknown; timelineMessage?: unknown }): void };
+const { resetTurnCache } = await import("../client/turn-view");
+const { RecentSteps } = await import("../client/agent-card");
+const textOf = (n: unknown): string => typeof n === "string" ? n : n && typeof n === "object" && "children" in n ? ((n as Node).children ?? []).map(textOf).join("") : "";
+
+const CARD_REPLY = "Here is the run.\n\n```sparkline\nweek 3 4 9 2\n```";
+const CODE_REPLY = "The fix:\n\n```ts\nexport const retries = 3;\n```";
+
+test("a fence in a code language is Follow-up's; any other language may be another plugin's card", () => {
+  assert.equal(hasForeignFence(CARD_REPLY), true);
+  assert.equal(hasForeignFence(CODE_REPLY), false);
+  assert.equal(hasForeignFence("```\nplain\n```"), false);
+  assert.equal(hasForeignFence("~~~Diff\n+a\n~~~"), false, "case and tildes");
+  assert.equal(hasForeignFence("Use ``` inline, not a fence."), false);
+  assert.equal(hasForeignFence("no fences here"), false);
+  for (const lang of ["ts", "python", "bash", "json", "diff", "yaml", "sql"]) assert.ok(CODE_LANGS.has(lang), lang);
+  assert.equal(turnHasForeignFence({ rows: [{ kind: "you", text: CARD_REPLY }], empty: false }), false, "only the agent's replies count");
+  assert.equal(turnHasForeignFence({ rows: [{ kind: "reply", text: CODE_REPLY }, { kind: "reply", text: CARD_REPLY }], empty: false }), true);
+});
+
+test("chatBodyDrawer: Paseo's chat only on a host with AgentChat, without TimelineMessage, for a foreign fence", () => {
+  assert.equal(chatBodyDrawer({ hostAgentChat: true, hostTimelineMessage: false, foreignFence: true }), "paseo");
+  assert.equal(chatBodyDrawer({ hostAgentChat: false, hostTimelineMessage: false, foreignFence: true }), "ours");
+  assert.equal(chatBodyDrawer({ hostAgentChat: true, hostTimelineMessage: true, foreignFence: true }), "ours", "turns back when TimelineMessage lands");
+  assert.equal(chatBodyDrawer({ hostAgentChat: true, hostTimelineMessage: false, foreignFence: false }), "ours");
+});
+
+const embedded: { agentId: string; composer: unknown }[] = [];
+const AgentChatStub = (p: { agentId: string; composer?: unknown; testID?: string }) => { embedded.push({ agentId: p.agentId, composer: p.composer }); return ce("View", { testID: p.testID ?? "agent-chat" }); };
+
+async function renderChat(agentId: string, reply: string, chat: { agentChat?: unknown; timelineMessage?: unknown }) {
+  resetTurnCache(); embedded.length = 0; uiStub.setHostChat(chat);
+  host.paseoHost.set({ agents: { ref: () => ({ status: "closed", refresh: async () => null, current: () => null }) } });
+  host.rpc.reply = name => name === "follow.agent-turn" ? { turn: { rows: [{ kind: "you", text: "Show the week." }, { kind: "reply", text: reply }], empty: false }, at: "2026-03-03T08:58:00Z" } : null;
+  let r!: Rendered;
+  const orig = console.error; console.error = () => {};
+  try {
+    await act(() => { r = create(ce(RecentSteps as never, { agentId, name: "Main agent", theme: { colors }, compact: false, steps: 6, place: "home" } as never)); });
+    await act(() => until(() => textOf(r.root).includes("Show the week") || embedded.length > 0, "the chat to read", 5_000));
+  } finally { console.error = orig; }
+  return r;
+}
+
+test("the Chat section hands a reply with a foreign fence to Paseo's chat, without its composer", async () => {
+  const r = await renderChat("a-card", CARD_REPLY, { agentChat: AgentChatStub });
+  assert.ok(embedded.some(e => e.agentId === "a-card"), "AgentChat drew the agent's chat");
+  assert.ok(embedded.every(e => e.composer === false), "never with its composer");
+  assert.ok(!textOf(r.root).includes("week 3 4 9 2"), "the fence source is not drawn as a code box");
+  r.unmount(); uiStub.setHostChat();
+});
+
+test("a code fence, an older Paseo or a host with TimelineMessage keep Follow-up's own body", async () => {
+  for (const [id, reply, chat] of [
+    ["a-code", CODE_REPLY, { agentChat: AgentChatStub }],
+    ["a-old", CARD_REPLY, {}],
+    ["a-tm", CARD_REPLY, { agentChat: AgentChatStub, timelineMessage: () => null }],
+  ] as const) {
+    const r = await renderChat(id, reply, chat);
+    assert.equal(embedded.length, 0, `${id}: AgentChat not mounted`);
+    assert.ok(textOf(r.root).includes("Show the week"), `${id}: Follow-up's body drew the read`);
+    r.unmount();
+  }
+  uiStub.setHostChat();
+});

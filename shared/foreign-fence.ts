@@ -1,0 +1,45 @@
+// #683: a reply whose fenced block another plugin may draw as a card (charts, forms). Follow-up draws every fence as a
+// code box; a fence in a language it knows as code is meant that way. Any other language is one Follow-up has no
+// meaning for, so Paseo's chat (where installed plugins' timeline transformers run) may draw it differently. This
+// file never names another plugin's fence format: it only knows what reads as code.
+import { parseMarkdown } from "./markdown";
+import type { Turn } from "./turn";
+
+/** Fence languages Follow-up draws as code and means as code: programming, data, shell, markup and diff. */
+export const CODE_LANGS: ReadonlySet<string> = new Set([
+  "", "text", "txt", "plain", "plaintext", "console", "log", "output", "terminal",
+  "sh", "bash", "zsh", "fish", "shell", "shellsession", "ps", "ps1", "powershell", "bat", "cmd", "nu",
+  "js", "jsx", "mjs", "cjs", "javascript", "ts", "tsx", "mts", "cts", "typescript", "json", "jsonc", "json5", "jsonl", "ndjson",
+  "py", "python", "ipython", "rb", "ruby", "go", "golang", "rs", "rust", "java", "kt", "kotlin", "kts", "scala", "groovy", "gradle",
+  "c", "h", "cpp", "c++", "cc", "cxx", "hpp", "cs", "csharp", "c#", "fs", "fsharp", "f#", "swift", "objc", "objective-c", "m", "mm",
+  "php", "pl", "perl", "lua", "r", "jl", "julia", "dart", "elixir", "ex", "exs", "erl", "erlang", "hs", "haskell", "ml", "ocaml",
+  "clj", "clojure", "lisp", "scheme", "el", "elisp", "zig", "nim", "v", "vb", "vbnet", "asm", "nasm", "wasm", "wat", "sol", "solidity",
+  "sql", "psql", "pgsql", "mysql", "sqlite", "plsql", "graphql", "gql", "prisma", "proto", "protobuf", "thrift",
+  "html", "htm", "xml", "svg", "xhtml", "vue", "svelte", "astro", "css", "scss", "sass", "less", "styl", "stylus",
+  "md", "markdown", "mdx", "rst", "tex", "latex", "adoc", "asciidoc",
+  "yaml", "yml", "toml", "ini", "cfg", "conf", "env", "dotenv", "properties", "csv", "tsv",
+  "dockerfile", "docker", "containerfile", "makefile", "make", "cmake", "nix", "hcl", "tf", "terraform", "bicep", "nginx", "apache",
+  "diff", "patch", "git", "gitignore", "regex", "http", "curl", "jq", "awk", "sed", "vim", "viml", "applescript",
+]);
+
+/** The fenced blocks' languages in a Markdown text, lowercased ("" for a bare fence). */
+export const fenceLangs = (text: string): string[] =>
+  text.includes("```") || text.includes("~~~") ? parseMarkdown(text).flatMap(b => b.kind === "code" ? [b.lang.toLowerCase()] : []) : [];
+
+/** A fenced block in a language Follow-up has no meaning for (generic: no plugin's format is named). */
+export const hasForeignFence = (text: string): boolean => fenceLangs(text).some(lang => !CODE_LANGS.has(lang));
+
+/** Whether any of the agent's replies in a read carries such a block. */
+export const turnHasForeignFence = (turn: Turn | null | undefined): boolean =>
+  !!turn && turn.rows.some(r => r.kind === "reply" && hasForeignFence(r.text));
+
+/**
+ * Who draws the full Chat section's body (never the peek, which stays text):
+ * - `ours`: Follow-up's own body (`a-chat-section-keeps-what-it-read`), the default.
+ * - `paseo`: Paseo's `<AgentChat>`, only when the host has it, has no `<TimelineMessage>` (the one-message component
+ *   that lets Follow-up draw such a reply itself; with it this switch turns back to `ours`), and a read reply carries a
+ *   foreign fence. Measured on Paseo 0.21.5 (docs/client.md#chat-section): it opens slower and shows hook feedback.
+ */
+export function chatBodyDrawer(input: { hostAgentChat: boolean; hostTimelineMessage: boolean; foreignFence: boolean }): "ours" | "paseo" {
+  return input.hostAgentChat && !input.hostTimelineMessage && input.foreignFence ? "paseo" : "ours";
+}
