@@ -537,7 +537,8 @@ waiting one, and a waiting one says what moves it ("Check alert emails in stagin
   completion batch's fingerprint lists every task), an unsettled batch carrying it, an open question naming it.
   Batches and Activity keep their own copy of a task's title.
 - **Lifecycle-only tasks.** `shared/follow-up.ts` drops approve, merge and deploy checklist tasks (`lifecycleOnly`),
-  and decides `deployed` and recovery batches. `server/deployment-anchor.ts` pins the merge commit a deploy was
+  and a write is refused as one only for a title it brings, a new task's or a changed one (`lifecycleWrite`, invariant
+  `an-update-is-judged-by-what-it-supplies`): an update by id that keeps its title is never refused for it. It also decides `deployed` and recovery batches. `server/deployment-anchor.ts` pins the merge commit a deploy was
   seen for.
 - **Communication receipts** (`shared/communication.ts`): stakeholder replies need the developer's authorization and
   a sent-message receipt.
