@@ -12,3 +12,10 @@
    row of four identical database icons: "MAke sure that whne I hover on these it says what they are". Guarded by
    `tests/icon-hover-label.test.ts` (every icon-only pressable in client/, parsed, carries `hoverTitle` and an
    accessibility label, with a short allow list that says why) and `tests/source-tip.test.ts`.
+   **A hint shows too.** A control with an `accessibilityHint` (a Pressable, or a Text with onPress) says that hint on
+   hover and on a long-press, against the control, after its label when it is icon-only: Follow-up's own `Pressable`
+   and `Text` (`client/text.tsx`, `withHint`) do it for every control, keeping a control's own onLongPress;
+   `hintTitle={false}` only where the control opens its own preview on hover (a PR link, a peek row). A footer link's
+   few words never explain it alone, so `FooterLink` (`client/pill.tsx`) requires a hint. 2026-12-17, the developer on
+   the pill popover's "Don't flag finishes": "What does this mean? Explain on hover", then "also this" on "Read & mute
+   this turn", which had none. Guarded by `tests/hint-on-hover.test.ts`.

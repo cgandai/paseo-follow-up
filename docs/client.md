@@ -1083,7 +1083,9 @@ always carries it, and `SmallButton` and `Segmented` in their icon-only forms. T
 there and its state; a server no product or recipe names wears an icon from a word in its name or its first letter,
 so two of them never look alike. `tests/icon-hover-label.test.ts` parses every client file and fails on an icon-only
 pressable (no words always drawn: a word behind `&&` doesn't count) without `hoverTitle` or an accessibility label,
-with a short allow list (the hint ?, a PR link's preview) that says why.
+with a short allow list (the hint ?, a PR link's preview) that says why. A control with an `accessibilityHint` shows that hint the same way (`withHint` in
+Follow-up's own `Pressable` and `Text`, `client/text.tsx`), after the label when it is icon-only, unless it passes
+`hintTitle={false}` because it opens its own preview on hover; `FooterLink` in the pill popover requires a hint.
 
 ## Cut lines on hover
 
