@@ -35,6 +35,7 @@ import { fakeGithub } from "./fake-github.mjs";
 import { scaleGh } from "./scale-github.mjs";
 import { budgetLine, ACK_READ_MS, distinctSettles, IDLE_EXTRA_WINDOWS, idleInPhase, phasedWindowStart, SETTLE_CLEAR_MS, SETTLE_DROP_SAMPLES, settleDrops, BUSY_GROWTH_BUDGET_MB, BUSY_ITEM_BYTES, BUSY_TURN_ITEMS, BUSY_TURNS_PER_MIN, BURST_RETURN_BUDGET_MB, burstBaselineMb, burstReturnVerdict, burstSettleMb, BURST_RETURN_GROWTH_MB, busyVerdict, feedIdleVerdict, listPollEvent, pagedReplyVerdict, DRAIN_BOUND_MS, DRAIN_QUIET_MS, drainPlan, drainState, cpuBudgetPct, idleBudgetMb, idleVerdict, peakBudgetMb, peakVerdict, COLD_START_WINDOW_MS, PEAK_COLD_STARTS, LIVE_MALLOC_ENV, ONE_START_PEAK_MB, SEND_SETTLE_MS, settleBoundMs, settlesAround, settleState } from "./scale-budget.mjs";
 
+import { linkRuntimeDeps } from "./plugin-deps.mjs";
 const exec = promisify(execFile);
 // The check drives a real Paseo daemon, so it needs the paseo CLI (CI installs @getpaseo/cli). Without it, local
 // runs skip with a message; in CI a missing CLI is a failure, so the resource budget is always enforced there.
@@ -120,6 +121,7 @@ try {
     plugin = join(root, "plugin"); await mkdir(plugin);
     const packed = JSON.parse((await exec("npm", ["pack", "--json", "--pack-destination", root], { timeout: 60_000 })).stdout)[0];
     await exec("tar", ["-xzf", join(root, packed.filename), "--strip-components=1", "-C", plugin]);
+    await linkRuntimeDeps(plugin);
   }
   await start();
   await cli("plugin", "install", fixture);

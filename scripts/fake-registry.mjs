@@ -1,6 +1,6 @@
 // The fake npm registry and fake Paseo plugin registry check-move.mjs and check-registry-updates.mjs serve: the
 // packument with its dist-tags, each version's metadata with provenance attestations, the tarballs, and the install
-// document for the reviewed pin. `tarballs` maps version -> { bytes, integrity, shasum }; `tags` and `pin` are read on
+// document for the reviewed pin, and npm's own packument for any other package (the plugin's dependencies). `tarballs` maps version -> { bytes, integrity, shasum }; `tags` and `pin` are read on
 // every request, so a check moves them by assigning; `base()` is the registry's URL once it listens (with a trailing /).
 import { createServer as createHttp } from "node:http";
 import { SOURCE_REPOSITORY } from "../server/update-provenance.ts";
@@ -28,6 +28,12 @@ export function fakeRegistry({ name: NAME, registryId: REGISTRY_ID, tarballs, ta
     }
     m = /^\/tarballs\/(.+)\.tgz$/.exec(url);
     if (m && tarballs.has(m[1])) { res.writeHead(200, { "content-type": "application/octet-stream" }); return res.end(tarballs.get(m[1]).bytes); }
+    // Any other package (the plugin's runtime dependencies, scripts/plugin-deps.mjs): npm's own packument, whose
+    // tarball links point at npm, so `npm install` of the plugin gets its real dependencies.
+    if (/^\/(@[^/]+\/)?[^/@]+$/.test(url) && !url.startsWith("/plugins/")) {
+      return void fetch(`https://registry.npmjs.org${url}`).then(async r => { res.writeHead(r.status, { "content-type": "application/json" }); res.end(Buffer.from(await r.arrayBuffer())); })
+        .catch(() => { res.writeHead(502, { "content-type": "application/json" }); res.end("{}"); });
+    }
     res.writeHead(404, { "content-type": "application/json" }); res.end("{}");
   });
 }
