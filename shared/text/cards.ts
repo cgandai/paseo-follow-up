@@ -5,9 +5,9 @@ export default texts(() => ({
   cards: {
     secret: {
       hidden: ["hidden",
-        "A card's secret block (a password or key the agent made for the developer): the word after the secret's name while its value is hidden (STAGING_DB_PASSWORD · hidden)."],
+        "A card's secret block (a password or key the agent made for the developer): the word under the secret's name while its value is hidden."],
       expired: ["Expired",
-        "A card's secret block: the word after the secret's name once its file was deleted (its lifetime ran out, or the workspace was archived). Nothing can be shown or copied any more."],
+        "A card's secret block: the word under the secret's name once its file was deleted (its lifetime ran out, or the workspace was archived). Nothing can be shown or copied any more."],
       reveal: ["Show {{name}}",
         "A card's secret block: the accessible name of the eye button that shows the value. {{name}} is the secret's name (STAGING_DB_PASSWORD)."],
       hide: ["Hide {{name}}",

@@ -116,7 +116,7 @@ show_card({ id: "pw", title: "New database password", blocks: [
   store path, how to use it by path, and to delete its own copy now.
 - **A refusal** (a path rule, a bad value, a cap, another block) names the secret and the path, never the file's
   contents, and deletes any secret the same call already stored.
-- **On the card** the block draws "STAGING_DB_PASSWORD · hidden" with an eye and Copy. Both call
+- **On the card** the block draws the name with "hidden" under it, an eye and Copy. Both call
   `follow.secret-reveal` {workspaceId, card, block}, routed to the agent's host (invariant 903), which reads the store
   file at that moment and returns the value to that one client. The value lives in the block's state while it shows:
   no query cache, draft or storage. It hides again when the block scrolls out of view (web), the app leaves the

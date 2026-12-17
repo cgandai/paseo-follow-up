@@ -13,14 +13,14 @@ import type { SecretBlock } from "../shared/cards";
 import type { BlockCtx } from "./card-blocks";
 
 /**
- * A secret the agent gave the developer (docs/cards.md#a-secret, invariant 1020): "NAME · hidden" with an eye and
+ * A secret the agent gave the developer (docs/cards.md#a-secret, invariant 1020): the name, "hidden" under it, an eye and
  * Copy. Both read the value through `follow.secret-reveal` from the agent's host at that moment (routed there with the
  * fleet, invariant 903). The value lives only in this component's state while it shows: never a query cache, a draft or
  * storage. It hides again when the block scrolls out of view (web), when the app leaves the foreground, and on unmount.
  * After the store's lifetime the block reads "Expired".
  */
 const mono = Platform.select({ ios: "Menlo", android: "monospace", default: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" });
-const wrapAnywhere: object = Platform.OS === "web" ? { overflowWrap: "anywhere", wordBreak: "break-all" } : {};
+const wrapAnywhere: object = Platform.OS === "web" ? { overflowWrap: "anywhere" } : {};
 type Hover = { hovered?: boolean; pressed?: boolean };
 
 export function SecretBlockView({ block, ctx }: { block: SecretBlock; ctx: BlockCtx }) {
@@ -72,13 +72,13 @@ export function SecretBlockView({ block, ctx }: { block: SecretBlock; ctx: Block
       <View style={{ width: 28, height: 28, borderRadius: 7, backgroundColor: c.surface2, alignItems: "center", justifyContent: "center" }}>
         <Icon name="KeyRound" size={14} color={expired ? c.foregroundMuted : c.foreground} />
       </View>
-      <Text numberOfLines={1} style={[t.body, { flex: 1, minWidth: 0 }]}>
-        <Text style={{ fontFamily: mono, fontSize: ctx.compact ? 13 : 12, color: expired ? c.foregroundMuted : c.foreground, fontWeight: "600" }}>{block.name}</Text>
-        <Text style={{ color: expired ? readable(c.statusWarning, c) : c.foregroundMuted }}>{` · ${expired ? tr("cards.secret.expired") : shown ? "" : tr("cards.secret.hidden")}`.replace(/ · $/, "")}</Text>
-      </Text>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={[{ fontFamily: mono, fontSize: ctx.compact ? 13 : 12, lineHeight: 17, color: expired ? c.foregroundMuted : c.foreground, fontWeight: "600" }, wrapAnywhere]}>{block.name}</Text>
+        {(expired || !shown) && <Text style={[t.small, expired ? { color: readable(c.statusWarning, c), fontWeight: "600" } : null]}>{expired ? tr("cards.secret.expired") : tr("cards.secret.hidden")}</Text>}
+      </View>
       {!expired && <View style={{ flexDirection: "row", gap: 6, flexShrink: 0 }}>
         {button(shown ? "EyeOff" : "Eye", tr(shown ? "cards.secret.hide" : "cards.secret.reveal", { name: block.name }), () => shown ? setValue(null) : void read("show"), undefined, busy === "show")}
-        {button("Copy", tr("cards.secret.copyLabel", { name: block.name }), () => void read("copy"), tr("cards.secret.copy"), busy === "copy")}
+        {button("Copy", tr("cards.secret.copyLabel", { name: block.name }), () => void read("copy"), ctx.width >= 480 ? tr("cards.secret.copy") : undefined, busy === "copy")}
       </View>}
     </View>
     {shown && <View style={{ borderRadius: 6, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface1, paddingHorizontal: 10, paddingVertical: 8 }}>
