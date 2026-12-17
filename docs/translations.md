@@ -39,6 +39,8 @@ way. `scripts/screenshots.mjs --only i18n` renders the row by handing the page a
 - Client code reads `useText()` (`client/i18n.tsx`); pure code takes a `t` (`rowMenu`, `laterChoices`), English when
   absent; `textNow()` serves code outside React.
 - Agent-facing text (tool descriptions, hook text, `set_display`'s help) stays English and never goes through it.
+- The packed client keeps each English string but strips its translator note at build time. Notes stay in
+  `shared/text/` and the generated translator export; phone bundles carry only the UI text.
 
 ## Converting text, and the guard
 

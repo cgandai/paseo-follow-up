@@ -215,7 +215,7 @@ export function MorePanel({ theme, compact, onClose, onAsk, footnote: givenFootn
     {!!error && <Text accessibilityRole="alert" style={[t.meta, { color: c.statusDanger }]}>{error}</Text>}
     <View {...({ dataSet: { askAgent: "1" } } as object)} style={{ flexDirection: "row" }}>
       <Button theme={theme} compact={compact} grow={compact} kind="primary" icon="MessageSquareText" title={tr("home.morePanel.askTheAgent")} loading={busy} disabled={!words.trim() || busy || !!img.blocked}
-        accessibilityHint={compact ? tr("home.morePanel.asksThisWorkspaceSMainAgentWhichMay") : tr("home.morePanel.asksThisWorkspaceSMainAgentWhichMay2", { shortcut: keyLabel("⌘↵", isMac()) })} onPress={send} />
+        accessibilityHint={compact ? tr("home.morePanel.asksThisWorkspaceSMainAgentWhichMay") : tr("home.morePanel.asksThisWorkspaceSMainAgentWhichMay2", { keyHint: keyLabel("⌘↵", isMac()) })} onPress={send} />
     </View>
     </View>
   </View>;

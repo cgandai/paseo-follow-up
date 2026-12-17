@@ -11,7 +11,7 @@
 // every loop binding a closure keeps is its own and no `let` or `const` is left for Hermes to read as `var`. Written
 // by `prepack` and removed by `postpack`, so a working tree never holds a stale copy that would shadow the source
 // (a directory install, as the harness does, compiles index.client.tsx as before).
-import { writeFileSync, rmSync, realpathSync } from "node:fs";
+import { readFileSync, writeFileSync, rmSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 /**
@@ -59,6 +59,33 @@ function readExternalsOnce({ types: t }) {
   };
 }
 
+/** English is runtime data; translator context stays in source and i18n:export, outside the phone's bundle. */
+function clientTextTables(babel) {
+  return {
+    name: "client-text-without-translator-notes",
+    setup(build) {
+      build.onLoad({ filter: /[\\/]shared[\\/]text[\\/][^\\/]+\.ts$/ }, async ({ path }) => {
+        if (path.endsWith("/define.ts")) return;
+        const result = await babel.transformAsync(readFileSync(path, "utf8"), {
+          babelrc: false, configFile: false, filename: path, parserOpts: { plugins: ["typescript"] },
+          plugins: [({ types: t }) => ({
+            visitor: {
+              ArrayExpression(path) {
+                const values = path.node.elements;
+                // Only text-definition leaves: [English, translator note], as an object property's value.
+                if (path.parentPath.isObjectProperty() && path.parentPath.node.value === path.node &&
+                    values.length === 2 && values.every(v => t.isStringLiteral(v))) values[1] = t.stringLiteral("");
+              },
+            },
+          })],
+        });
+        if (!result?.code) throw new Error("Could not prepare client text table: " + path);
+        return { contents: result.code, loader: "ts" };
+      });
+    },
+  };
+}
+
 /** The shipped client entry's source text: index.client.tsx bundled (ESM, externals kept), then block-scoping lowered. */
 export async function buildClientEntry() {
   const { build } = await import("esbuild");
@@ -67,6 +94,7 @@ export async function buildClientEntry() {
     entryPoints: [`${root}index.client.tsx`], absWorkingDir: root, bundle: true, format: "esm", jsx: "automatic", platform: "neutral",
     target: "es2020", mainFields: ["module", "main"], external: CLIENT_EXTERNALS, write: false, logLevel: "silent", legalComments: "none",
     minifyIdentifiers: true,
+    plugins: [clientTextTables(babel)],
     // The packed client trusts its own worker's list without the shadow parse (shared/list-trust.ts, invariant 908);
     // tests and directory installs (dev) keep it.
     define: { FOLLOW_UP_SHADOW_PARSE: "false" },

@@ -52,3 +52,11 @@ test("the shipped entry's own names are minified", () => {
   // and object keys stay; a top-level function of ours never does.
   assert.doesNotMatch(shipped, /\bfunction (buildHome|createPaseoWorkspaces|reportDrop)\b/);
 });
+
+test("the packed client keeps English strings and leaves translator notes in the export", async () => {
+  const { english, textNotes } = await import("../shared/i18n");
+  const context = "Accessible label of the draggable divider; dragging changes the detail pane width.";
+  assert.ok(textNotes()["home.homeSplit.resizeTheDetailPane"].includes(context), "the translator export retains the complete note");
+  assert.ok(shipped.includes(english("home.homeSplit.resizeTheDetailPane")), "the packed client retains the English UI label");
+  assert.ok(!shipped.includes(context), "translator-only context is not shipped in the client bundle");
+});
