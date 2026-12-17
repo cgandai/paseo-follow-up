@@ -6,7 +6,7 @@
 // General → "Run plugins without asking", kept in the page's storage under PLUGIN_BYPASS_KEY; every page a harness
 // opens has it set before the app's first script runs. Older Paseo ignores the key.
 //
-// A hidden measuring node never widens the page (invariant 1024). Paseo 0.21's composer measures its text in a hidden
+// A hidden measuring node never widens the page (invariant 1025). Paseo 0.21's composer measures its text in a hidden
 // <textarea> on <body> (absolute, visibility:hidden, z-index:-1), sized at the window's width when it mounts and never
 // resized. A harness opens every page at desktop width and then narrows it, so on a phone that node stayed about twice
 // the window's width and every "scrolls sideways" check (documentElement.scrollWidth) failed though nothing visible crossed the edge

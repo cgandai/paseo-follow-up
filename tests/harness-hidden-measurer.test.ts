@@ -1,4 +1,4 @@
-// A hidden measuring node never widens the page (invariant 1024). 2026-12-17 full scan on Paseo 0.21.5: 12 phone scenes
+// A hidden measuring node never widens the page (invariant 1025). 2026-12-17 full scan on Paseo 0.21.5: 12 phone scenes
 // failed "scrolls sideways" (scrollWidth about twice the window) with nothing visible past the edge. Paseo's composer measures text in a
 // hidden <textarea> on <body>, sized at the desktop width a harness page opens at and never resized after the scene
 // narrows to phone width. Every harness context gets a rule that takes such a node out of the scrollable width; the scenes'
