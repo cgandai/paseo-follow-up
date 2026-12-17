@@ -7,7 +7,7 @@ import type { SecretBlock } from "../shared/cards";
 import { MAX_VALUE_BYTES, inside, usageLines, validateValue, type SecretStore } from "./secret-core/index";
 
 /**
- * The agent gives the developer a secret it made (docs/cards.md#a-secret, invariant INV_NUM): a show_card block
+ * The agent gives the developer a secret it made (docs/cards.md#a-secret, invariant 1020): a show_card block
  * `{ type: "secret", name, from }`. At show_card the worker reads `from` once, writes the value through the kit's store
  * (`source: "agent-made"`, owned by the workspace and agent) and keeps only the ref on the card. The value is read again
  * only by `follow.secret-reveal`, for the one client that pressed the eye or Copy.

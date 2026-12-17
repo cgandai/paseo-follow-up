@@ -309,7 +309,7 @@ export const showRpc = defineRpc({ name: "follow.show", input: lazySchema(() => 
 export const cardsRpc = defineRpc({ name: "follow.cards", input: lazySchema(() => z.strictObject({ workspaceId: idSchema })), output: lazySchema(() => z.object({ cards: z.array(cardOut), removed: z.array(z.object({ id: z.string(), title: z.string(), removedAt: z.string() })) })) });
 export const cardMediaRpc = defineRpc({ name: "follow.card-media", input: lazySchema(() => z.strictObject({ workspaceId: idSchema, hash: z.string().regex(/^[a-f0-9]{64}$/) })), output: lazySchema(() => z.object({ mime: z.string(), data: z.string(), bytes: z.number() })) });
 /**
- * A given secret's value for the one client that pressed the eye or Copy (docs/cards.md#a-secret, invariant INV_NUM):
+ * A given secret's value for the one client that pressed the eye or Copy (docs/cards.md#a-secret, invariant 1020):
  * read from the store on the agent's host at that moment, never kept. No agent tool reaches it (PARITY exempt).
  */
 export const secretRevealRpc = defineRpc({ name: "follow.secret-reveal", input: lazySchema(() => z.strictObject({ workspaceId: idSchema, card: z.string().min(1).max(40), block: z.string().min(1).max(40) })), output: lazySchema(() => z.discriminatedUnion("state", [z.object({ state: z.literal("shown"), name: z.string(), value: z.string() }), z.object({ state: z.literal("expired"), name: z.string() })])) });

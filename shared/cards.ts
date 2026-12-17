@@ -84,7 +84,7 @@ export const prsBlockInput = lazySchema(() => z.strictObject({
 export type PrsBlock = z.infer<typeof prsBlockInput>;
 
 /**
- * A secret the agent made and gives the developer (docs/cards.md#a-secret, invariant INV_NUM): its name and the file it is
+ * A secret the agent made and gives the developer (docs/cards.md#a-secret, invariant 1020): its name and the file it is
  * in now (`from`, in the workspace's folder or the system temp folder). At show_card the worker moves the value into the
  * secret store and keeps only the ref; the card draws the name hidden, with an eye and Copy. Reading the card back gives
  * the store's path as `from`, and showing that again keeps the same secret.

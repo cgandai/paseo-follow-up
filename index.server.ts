@@ -1468,7 +1468,7 @@ export default function contribute(server: PluginServerContext) {
     };
   });
   handle(rpc.cardMediaRpc, async ({ workspaceId, hash }) => { await requireReady(); return cards.media(findWorkspace(await store.snapshot(), workspaceId).id, hash); });
-  // The eye and Copy of a given secret (invariant INV_NUM): the value read now for this one client, never kept or logged.
+  // The eye and Copy of a given secret (invariant 1020): the value read now for this one client, never kept or logged.
   handle(rpc.secretRevealRpc, async ({ workspaceId, card, block }) => { await requireReady(); return cards.revealSecret(findWorkspace(await store.snapshot(), workspaceId).id, card, block); });
   handle(rpc.cardActRpc, async ({ workspaceId, id, action }) => {
     await requireReady();

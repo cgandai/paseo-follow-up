@@ -10,7 +10,7 @@ import { CARD_LIMITS, cardAsInput, showInputSchema } from "../shared/cards";
 import { PARITY } from "../server/agent-parity";
 import { trackPersistence, tempDir } from "./support/store-temp-dir";
 
-// The agent gives the developer a secret it made (docs/cards.md#a-secret, invariant INV_NUM): a show_card block
+// The agent gives the developer a secret it made (docs/cards.md#a-secret, invariant 1020): a show_card block
 // `{type: "secret", name, from}` moves the value into the secret store; the card keeps the ref; the eye and Copy read it
 // through follow.secret-reveal for the one client. The value never reaches a card record, a log, a reply or an error.
 

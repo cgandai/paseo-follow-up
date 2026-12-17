@@ -77,7 +77,7 @@ export class Cards {
 
   /**
    * `follow.secret-reveal`: a given secret's value, read from the store now, for the one client that pressed the eye or
-   * Copy (invariant INV_NUM). Nothing keeps it.
+   * Copy (invariant 1020). Nothing keeps it.
    */
   async revealSecret(workspaceId: string, cardId: string, blockId: string): Promise<Revealed> {
     const card = (await this.list(workspaceId)).cards.find(c => c.id === cardId);

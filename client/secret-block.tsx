@@ -13,7 +13,7 @@ import type { SecretBlock } from "../shared/cards";
 import type { BlockCtx } from "./card-blocks";
 
 /**
- * A secret the agent gave the developer (docs/cards.md#a-secret, invariant INV_NUM): "NAME · hidden" with an eye and
+ * A secret the agent gave the developer (docs/cards.md#a-secret, invariant 1020): "NAME · hidden" with an eye and
  * Copy. Both read the value through `follow.secret-reveal` from the agent's host at that moment (routed there with the
  * fleet, invariant 903). The value lives only in this component's state while it shows: never a query cache, a draft or
  * storage. It hides again when the block scrolls out of view (web), when the app leaves the foreground, and on unmount.

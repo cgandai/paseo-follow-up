@@ -99,7 +99,7 @@ update unless kept; else "Updated 25 m ago". Never a ticking clock.
 ## A secret
 
 The agent gives the developer a secret it made (a rotated password, a new API key) with a `secret` block (invariant
-INV_NUM). Code: `server/secret-gives.ts`, `client/secret-block.tsx`.
+1020). Code: `server/secret-gives.ts`, `client/secret-block.tsx`.
 
 ```
 show_card({ id: "pw", title: "New database password", blocks: [
@@ -126,7 +126,7 @@ show_card({ id: "pw", title: "New database password", blocks: [
   "Expired", with no eye or Copy.
 - **Read back** (the id alone, `workspace_cards`) a secret block gives the store's path as `from`; shown again like
   that it keeps the same secret, and nothing is read or written.
-- **The value goes only to its store file and the client that pressed reveal** (invariant INV_NUM): never a card
+- **The value goes only to its store file and the client that pressed reveal** (invariant 1020): never a card
   record, a log, the timeline (the tool call carries the name and the path) or a reply. Guarded by
   `tests/secret-gives.test.ts`, which sends a random canary through show, read-back, reveal and every refusal.
 - **Agents** never get the value back: `follow.secret-reveal` has no tool (a PARITY exemption, invariant 930). The
