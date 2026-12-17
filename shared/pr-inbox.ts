@@ -767,6 +767,8 @@ export function mergeGlyph(p: InboxPr): Glyph {
   // A draft never reads "Can merge" (invariant 446): GitHub's merge state for one can still be CLEAN or UNSTABLE, but
   // it can't merge until it is marked ready. Conflicts still say so: the author has that work either way.
   if (p.draft && p.mergeable !== "conflicts") return { what, kind: "blocked", tone: "muted", words: "Draft" };
+  // GitHub calls a merge into a merged PR's branch clean; it would land nowhere (invariant 1014).
+  if (p.baseMerged) return { what, kind: "blocked", tone: "warning", words: english("prs.baseMerged.blocker", { branch: p.baseMerged.into }) };
   switch (p.mergeable) {
     case "clean": return { what, kind: "clean", tone: "approved", words: "Can merge" };
     case "conflicts": return { what, kind: "conflicts", tone: "danger", words: "Conflicts with the base branch" };
@@ -1002,6 +1004,8 @@ export function mergeState(r: Row, now = Date.now()): { text: string; tone: Tone
   // Its place in the merge queue, or why the queue let it go (invariant 829): the pane head and the hover preview.
   const queue = inboxQueueState(p, now);
   if (queue) return queueWords(queue);
+  // The pane head says what the row says: a merge would land in a dead branch (invariant 1014).
+  if (p.baseMerged) return { text: english("prs.baseMerged.blocker", { branch: p.baseMerged.into }), tone: "warning" };
   // Merge N's scope takes the PRs below it, so a ready row's word says what its button does, not that it's blocked.
   if (r.parent && r.section === "ready" && r.primary?.action === "merge") return { text: `Merges ${refOf(r.parent.repo, r.parent.number)} first`, tone: "approved" };
   // Its own blocker first (a review it still needs), then the PR below it.

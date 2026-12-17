@@ -12,7 +12,7 @@ import { BrowserBridge } from "../server/browser-bridge";
 import { Store } from "../server/store";
 import { parsePrNode } from "../server/pr-inbox";
 import { landingBranch, mergeBlockers, mergedBase } from "../shared/pr-actions";
-import { batchPlan, buildInbox, refuseWhy } from "../shared/pr-inbox";
+import { batchPlan, buildInbox, mergeGlyph, mergeState, refuseWhy } from "../shared/pr-inbox";
 import { UNDO_OF, undoToast } from "../shared/pr-undo";
 import type { Pr, Snapshot } from "../shared/model";
 import { pr, snapshot, workspace } from "./fixtures";
@@ -114,6 +114,8 @@ test("stale-base: the page's read marks the row, which offers Retarget instead o
   assert.equal(r.primary?.action, "retarget");
   assert.equal(r.word.text, BLOCKER);
   assert.match(refuseWhy("merge", r) ?? "", /base merged/);
+  // Every word about it agrees: the pane head and the merge fact never say "Ready to merge" or "Can merge".
+  assert.equal(mergeState(r).text, BLOCKER); assert.equal(mergeGlyph(r.pr).words, BLOCKER);
   assert.deepEqual(batchPlan("retarget", [r.key], inbox).runs.map(x => x.key), [r.key]);
   // A PR on a live base has nothing to retarget.
   const fine = buildInbox({ prs: [inboxPr({ number: 33 })], logins: ["kai-dev"], now: NOW });
