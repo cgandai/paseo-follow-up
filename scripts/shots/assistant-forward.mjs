@@ -2,6 +2,8 @@
 // Assistant passed to an agent, in that agent's own Paseo chat. "Before" is what main sent (a plain message, the same
 // right-aligned bubble as the developer's typing); "after" goes through the real send_to_agent and the message queue,
 // sent as the Assistant's own agent, so Paseo draws its "Sent by" bubble. 1440 and 390, light and dark. All invented.
+// No version floor of its own: on a host that can't take agent senders (no agentMessageProvenance), "after" is the
+// plain fallback, and the scene checks that instead of a header.
 let kit;
 const msg = text => ({ item: { type: "assistant_message", text } });
 const rpc = (name, input) => ({ rpc: name, input });
@@ -15,7 +17,7 @@ const AFTER = { ...BEFORE, key: "fwd-after", title: "Export formats (after)", mi
 export default {
   names: ["assistant-forward"],
   review: true,
-  paseo: 21,
+  paseo: 16,
   traits: ["overseer-provider"],
   init: k => { kit = k; },
   states: () => [BEFORE, AFTER],
@@ -54,6 +56,8 @@ async function shots({ shoot, call, seeded, home }) {
   await call("follow.queue-action", { itemId: queued.id, action: "retry" });
   await answered(ws("fwd-after").agentId);
   const sentBy = page => page.getByText(/^Sent by /).filter({ visible: true });
+  // The same check the host side makes before it names a sender (server/daemon.ts namedSender).
+  const named = kit.client.getLastServerInfoMessage?.()?.features?.agentMessageProvenance === true;
   const TALL = { ...DESKTOP };
   for (const theme of ["light", "dark"]) for (const [vp, suffix] of [[TALL, "desktop"], [PHONE, "phone"]]) for (const spec of [BEFORE, AFTER]) {
     await shoot(`${spec.key}-${suffix}-${theme}`, vp, theme, async page => {
@@ -61,7 +65,8 @@ async function shots({ shoot, call, seeded, home }) {
       if (vp === PHONE) await page.setViewportSize(PHONE);
       await page.getByText(REPLY).filter({ visible: true }).first().waitFor({ timeout: 60_000 });
       const bubbles = await sentBy(page).count();
-      if (spec === AFTER && !bubbles) throw new Error("the forward has no Sent by header");
+      if (spec === AFTER && named && !bubbles) throw new Error("the forward has no Sent by header");
+      if (spec === AFTER && !named && bubbles) throw new Error("the plain fallback shows a Sent by header");
       if (spec === BEFORE && bubbles) throw new Error("main's plain send shows a Sent by header");
       await page.getByText(WORDS, { exact: false }).filter({ visible: true }).first().scrollIntoViewIfNeeded();
       await page.mouse.move(vp.width - 4, vp.height - 4); // no sidebar hover card over the chat
