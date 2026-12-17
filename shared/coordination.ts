@@ -230,13 +230,16 @@ export const DONE_ROLLUP = { hours: 72, max: 30 } as const;
 /**
  * 876.2: the workspace's tasks an agent other than its main agent owned and finished (status done, not waived or moved)
  * in the last DONE_ROLLUP.hours, newest first: a coordinator's own done and Follow-up's landed-work close alike. A
- * dry-run close changes no task, so it never shows here. A task done again after a reopen has a new key.
+ * dry-run close changes no task, so it never shows here. A task done again after a reopen has a new key. `since`: when
+ * the count first ran (`rollup-done-since.json`); nothing finished before it counts, so turning it on says no backlog.
  */
-export function coordinatorsDone(w: Pick<Workspace, "mainAgentId" | "obligations">, now: number): Record<string, string> {
+export function coordinatorsDone(w: Pick<Workspace, "mainAgentId" | "obligations">, now: number, since: string | null = null): Record<string, string> {
+  const from = since ? Date.parse(since) : NaN;
   const found: [string, string][] = [];
   for (const o of w.obligations) {
     if (o.status !== "done" || o.movedTo || !o.finishedAt || !o.workingAgentId || o.workingAgentId === w.mainAgentId) continue;
-    if (!(now - Date.parse(o.finishedAt) <= DONE_ROLLUP.hours * 3_600_000)) continue;
+    const at = Date.parse(o.finishedAt);
+    if (!(now - at <= DONE_ROLLUP.hours * 3_600_000) || at < from) continue;
     found.push([`${o.id.slice(0, 8)}@${o.finishedAt}`, o.finishedAt]);
   }
   return Object.fromEntries(found.sort((a, b) => b[1].localeCompare(a[1])).slice(0, DONE_ROLLUP.max));

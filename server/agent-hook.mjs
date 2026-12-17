@@ -8,7 +8,7 @@ import { createHash, randomUUID } from "node:crypto";
 // One place for Follow-up's words and the one turn-end decision (shared/agent-text.mjs, shared/turn-checks.mjs).
 // scripts/build.mjs inlines both into hook-source.ts, so the copy in the data directory still imports nothing else.
 import { featuresOff, named, detachedNotice, quietInstruction, stopReason, nudgeReason, syncBookkeeping, syncCall, checksLineFor, pollNudge, pollNudgeGitlab, workspaceText, demotedNotice, needsYouInstruction, actionInstruction, overseerInstruction, waitInstruction, backgroundWorkInstruction, runLineChange, stillOpenLine, unlinkedBriefLine, dispositionLine } from "../shared/agent-text.mjs";
-import { unlinkedHandoff, isAskInput, isAgentReport, ownerBlock, readOnlyCall, pickNudges, nothingMovingBlock, closedBlock, turnEndDecision, reportCall, answerPrompt, dueBlock, bookkeepingTurn, treeFingerprint, runStat, TREE_GIT_TIMEOUT_MS, developerText, developerAsk, turnId, disposingCall, clearedTurn, pickDisposition, openWork, promisesLater } from "../shared/turn-checks.mjs";
+import { unlinkedHandoff, isAskInput, isAgentReport, ownerBlock, readOnlyCall, pickNudges, nothingMovingBlock, closedBlock, turnEndDecision, reportCall, answerPrompt, dueBlock, bookkeepingTurn, treeFingerprint, runStat, TREE_GIT_TIMEOUT_MS, developerText, developerAsk, turnId, disposingCall, clearedTurn, pickDisposition, openWork, promisesLater, promptDone } from "../shared/turn-checks.mjs";
 import { ProgressLog, progressLines, reduceProgressRun } from "../shared/progress-run.mjs";
 
 /** Set by the worker's prelude (shared/legacy.ts withRuntimePrelude); absent when a test imports this file. */
@@ -393,8 +393,12 @@ async function main() {
     const words = dispositionsOn && workspace && !contributor && !(turn?.dispositionSaid && String(event.prompt ?? "").includes(`(turn ${turn.dispositionSaid})`)) ? developerText(event.prompt) : null;
     const ask = words && developerAsk(words).ask ? { turn: turnId(agentId, startedAt), at: startedAt, words: words.replace(/\s+/g, " ").slice(0, 120) } : null;
     await save(path, { startedAt, ...(ask ? { ask } : {}), dirtyAt: null, workAt: null, ...(answerPrompt(event.prompt) ? { reportAt: startedAt } : {}), tree, lastToolAt: null, stopped: false, quietRevision, contextHash: hash, ...(print ? { print } : {}), ...(turn?.detachedNotice ? { detachedNotice: turn.detachedNotice } : {}), ...(tellDemoted || turn?.demotedNotice ? { demotedNotice: tellDemoted ? demoted.at : turn.demotedNotice } : {}) });
-    const out = [text && shouldRepeat(env("PROVIDER"), turn, hash) ? text : null, tellDemoted ? demoted.text : null, line].filter(Boolean);
+    // a-count-never-costs-a-turn (876.2): the finished-task count a turn end didn't carry rides on this prompt's text.
+    const donePath = rollup?.done && /^[\w-]+$/.test(agentId) ? join(directory, "hook-state", `rollup-${agentId}.json`) : null;
+    const done = donePath ? promptDone("main", rollup, await json(donePath).catch(() => null)) : { line: null, receipt: null };
+    const out = [text && shouldRepeat(env("PROVIDER"), turn, hash) ? text : null, tellDemoted ? demoted.text : null, line, done.line ? say(done.line) : null].filter(Boolean);
     if (out.length) { emit(out.join("\n\n")); await recordSaid(out.join("\n\n")); }
+    if (done.receipt) await save(donePath, done.receipt).catch(() => undefined);
     return;
   }
   if (name === "PostToolUse") {

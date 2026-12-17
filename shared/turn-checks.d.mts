@@ -112,3 +112,7 @@ export const DISPOSITION_KEEP_MS: number;
 export function pickDisposition(file: { pending?: unknown } | null | undefined, change: { add?: PendingDisposition; clear?: string | null }, now: number): { pending: PendingDisposition[] };
 export function openWork(tool: unknown, input: unknown): "handoff" | "background" | "pr" | "scheduled" | "asked" | null;
 export function promisesLater(text: unknown): boolean;
+/** 876.2: the finished-task keys in the roll-up the agent hasn't heard counted. */
+export function freshDone(rollup: { done?: Record<string, string> } | null | undefined, heard: Record<string, unknown> | null | undefined): number;
+/** a-count-never-costs-a-turn (876.2): the count for the next prompt's hook text, and the receipt to save with it. */
+export function promptDone(role: string | null | undefined, rollup: { done?: Record<string, string> } | null | undefined, heard: { prs?: Record<string, string>; done?: Record<string, unknown> } | null | undefined): { line: string | null; receipt: { prs: Record<string, string>; done: Record<string, string>; at: number } | null };
