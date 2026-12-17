@@ -7,7 +7,7 @@ import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ContextRequests, CONTEXT_FILE, noteRecipient } from "../server/context-requests";
-import { sentOnCard, sentWords, type ContextRequest, type SentNote } from "../shared/catch-up";
+import { sentMarkInFooter, sentOnCard, sentWords, type ContextRequest, type SentNote } from "../shared/catch-up";
 import { catchUpDeckRpc, catchUpNoteRpc } from "../shared/contracts";
 import { PARITY } from "../server/agent-parity";
 import { rm, trackPersistence } from "./support/store-temp-dir";
@@ -125,4 +125,16 @@ test("the home feed pushes every field it carries: a note's change alone (queued
     if (field === "usage") continue;
     assert.notEqual(homeFeedKey(base), homeFeedKey({ ...base, [field]: { changed: field } }), `${field} is left out of the home feed's key`);
   }
+});
+
+test("the phone shows the mark once: while More context is open its sheet has it, so the bar above the footer doesn't", async () => {
+  const mark = { what: "note", state: "sent", at: "2026-11-17T10:04:00.000Z" } as const;
+  for (const state of ["sent", "failed", "queued"] as const) {
+    assert.equal(sentMarkInFooter({ ...mark, state }, { phone: true, moreOpen: true }), false, `${state}: hidden under the open sheet`);
+    assert.equal(sentMarkInFooter({ ...mark, state }, { phone: true, moreOpen: false }), true, `${state}: shown when the sheet is closed`);
+  }
+  assert.equal(sentMarkInFooter(null, { phone: true, moreOpen: false }), false);
+  // The phone's dock draws its footer mark through the rule, not on its own.
+  const src = await readFile(new URL("../client/catch-up.tsx", import.meta.url), "utf8");
+  assert.match(src, /sentMarkInFooter\(sent, \{ phone: compact, moreOpen: more \}\)/);
 });
