@@ -179,6 +179,19 @@ export class AgentSettingsStore {
     this.tail = next.catch(() => undefined);
     return next;
   }
+  /** A request with no task gets one turn-end line (every-developer-turn-has-a-disposition): on unless turned off. */
+  setTurnDispositions(enabled: boolean): Promise<AgentSettingsFile> {
+    const next = this.tail.then(async () => {
+      const { file, invalid } = await this.load();
+      const copy: AgentSettingsFile = { ...structuredClone(file), enable_turn_dispositions: enabled };
+      if (enabled) delete copy.enable_turn_dispositions;
+      this.cached = { file: copy, invalid };
+      this.persist.set(copy);
+      return copy;
+    });
+    this.tail = next.catch(() => undefined);
+    return next;
+  }
   /** Its dry run, settle time and release sources in use (defaults for what the file lacks). */
   async landedCloseSettings(): Promise<LandedSettings> { return landedSettings((await this.load()).file.landed_closes); }
   /** A change merged onto the saved one; null goes back to every default (the key leaves the file). */

@@ -1,0 +1,1 @@
+- When you ask the main agent for something and its turn ends with no task, it is asked once to record one or say the turn answered it. Settings has a switch.
