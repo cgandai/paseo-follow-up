@@ -89,6 +89,9 @@ export async function fakeTelegram({ token = "4242:fake-token-for-the-tests-only
       }
       case "sendMessage": {
         const { chat_id, text, ...options } = args;
+        // As strict as Telegram: an empty text or one over 4096 characters (after entities) is refused.
+        if (!String(text ?? "").trim()) return send(400, { ok: false, error_code: 400, description: "Bad Request: message text is empty" });
+        if (String(text).replace(/<[^>]*>/g, "").length > 4096) return send(400, { ok: false, error_code: 400, description: "Bad Request: message is too long" });
         const message = { message_id: nextMessage++, date: 1_700_000_000, chat: { id: Number(chat_id), type: "private" as const }, from: bot, text: String(text ?? ""), options };
         sent.push(message);
         return send(200, { ok: true, result: message });

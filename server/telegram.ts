@@ -129,6 +129,9 @@ export class TelegramChannel {
     }
   }
 
+  /** The connected bot's id (the inbound state is per bot), or null. */
+  async botId(): Promise<string | null> { const p = await this.read(); return p.bot ? String(p.bot.id) : null; }
+
   async status(): Promise<TelegramStatus> {
     const p = await this.read();
     const connected = !!await this.token() && !!p.bot;

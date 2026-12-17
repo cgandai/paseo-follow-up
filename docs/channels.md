@@ -94,6 +94,11 @@ installs the packed tarball with Paseo's exact npm flags and decodes a fake voic
 A paired developer's messages go through `server/telegram-inbound.ts` (`TelegramInbound`): the channel hands it each
 message and button press from the poller's journal.
 
+- **Nothing at start without a bot.** The worker loads inbound and voice (`server/telegram-inbound.ts`,
+  `server/telegram-voice.ts` and what they import) with `import()` on a paired bot's first update, or at start when
+  `telegram/inbound.json` holds saved work. With no bot connected, neither loads and nothing is read
+  (tests/telegram-stays-off-start-up.test.ts).
+
 - **A stream of thoughts is one input.** Messages, text and voice mixed, collect per chat until it's been quiet for
   `QUIET_MS` (30 s) and no voice note is still being transcribed. Then they go as ONE message
   (`channelInput` in `shared/channel.ts`: a "Telegram, from <name> (N messages, M voice notes):" line, then each
@@ -111,8 +116,13 @@ message and button press from the poller's journal.
   does an agent; when the Assistant isn't running, `overseer.ask` starts it. A failed delivery goes again with the
   same key, from 5 s doubling to a minute, without another quiet wait.
 - **Nothing lost or twice.** Everything is saved to `telegram/inbound.json` before the update leaves the poller's
-  journal. An update id seen before is skipped, a delivered key is never sent again, and a restart resumes
-  transcriptions and timers.
+  journal, and an update counts as handled only once that save landed (a failed save leaves nothing in memory, so
+  the poller's retry runs it again). A command or a button counts once its effect is done. A batch is frozen and saved
+  before its first try: a retry sends the same items under the same key (`telegram:<bot>:<chat>:<first>-<last>`) on
+  its own timer, and later messages make the next batch. It counts as delivered once the message queue has the key on
+  disk; a key the queue has, live or settled, is never enqueued again. The state is per bot: another bot's update ids
+  start clean. Inbound starts only once the worker is ready (never two workers on one file), and stops writing when it
+  stops. A restart resumes transcriptions, timers and frozen batches.
 - **Outgoing words pass one hook.** Every text the inbound path sends to Telegram (acks are reactions, so they
   carry none) goes through `filter`, a neutral hook that can change or drop it. What it allows is the data-scope
   decision (docs/data-access.md), so nothing is set here.

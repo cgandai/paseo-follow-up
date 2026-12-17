@@ -1,4 +1,4 @@
-import { guardedProvider } from "./provider-support";
+import { guardedProvider, TOOLS_OFF_REASONS } from "./provider-support";
 import { toolsOffRowSchema } from "./tools-off";
 import { z } from "zod";
 import { waitStatusSchema } from "./wait";
@@ -93,7 +93,7 @@ export const ROLE_DEFAULTS: Record<AgentRole, Omit<RoleConfig, "role" | "isDefau
   about: { provider: "claude", model: "haiku", thinking: null, mode: null, same: false, dailyCap: 60, maxPromptChars: 40_000, cadenceMinutes: null, renameWords: NAME_WORDS.default, renameChars: NAME_CHARS.default },
   overseer: { provider: "claude", model: null, thinking: null, mode: "bypassPermissions", same: false, dailyCap: null, maxPromptChars: null, cadenceMinutes: null, renameWords: null, renameChars: null },
   recovery: { provider: "claude", model: null, thinking: null, mode: "bypassPermissions", same: true, dailyCap: null, maxPromptChars: null, cadenceMinutes: null, renameWords: null, renameChars: null },
-  ranker: { provider: "claude", model: "sonnet", thinking: null, mode: null, same: false, dailyCap: 24, maxPromptChars: 60_000, cadenceMinutes: 60, renameWords: null, renameChars: null },
+  ranker: { provider: "claude", model: "sonnet", thinking: null, mode: null, same: false, dailyCap: 24, maxPromptChars: 120_000, cadenceMinutes: 60, renameWords: null, renameChars: null },
   dispatch: { provider: "claude", model: null, thinking: null, mode: "bypassPermissions", same: true, dailyCap: null, maxPromptChars: null, cadenceMinutes: null, renameWords: null, renameChars: null },
 };
 
@@ -207,7 +207,7 @@ export const roleConfigSchema = lazySchema(() => z.object({
 }));
 const catalogModelSchema = lazySchema(() => z.object({ id: z.string(), label: z.string(), isDefault: z.boolean(), description: z.string().optional(), thinking: z.array(z.object({ id: z.string(), label: z.string(), isDefault: z.boolean() })) }));
 export const catalogSchema = lazySchema(() => z.object({
-  providers: z.array(z.object({ id: z.string(), label: z.string(), available: z.boolean(), reason: z.string().nullable(), models: z.array(catalogModelSchema), modes: z.array(z.object({ id: z.string(), label: z.string() })), defaultMode: z.string().nullable(), acp: z.boolean().optional(), base: z.string().optional(), blockedTools: z.union([z.array(z.string()), z.literal("all")]).optional(), toolsWhy: z.object({ reasons: z.array(z.enum(["host", "provider", "no-mcp", "daemon"])), sure: z.boolean() }).optional() })),
+  providers: z.array(z.object({ id: z.string(), label: z.string(), available: z.boolean(), reason: z.string().nullable(), models: z.array(catalogModelSchema), modes: z.array(z.object({ id: z.string(), label: z.string() })), defaultMode: z.string().nullable(), acp: z.boolean().optional(), base: z.string().optional(), blockedTools: z.union([z.array(z.string()), z.literal("all")]).optional(), toolsWhy: z.object({ reasons: z.array(z.enum(TOOLS_OFF_REASONS)), sure: z.boolean() }).optional() })),
   error: z.string().nullable(), fetchedAt: z.string().nullable(),
 }));
 /** Settings → Agents: every role as used, which saved entries were invalid, and (when asked) the live catalog. */

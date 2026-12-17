@@ -323,3 +323,13 @@ test("fixture (2026-12-14, a restack held by the hourly pace): a-merged-parent-r
     batches: [{ ...restack, tasks: [{ key: "conflict:example/app#1", kind: "conflict", target: "example/app#1", title: "Resolve merge conflicts on example/app#1", fingerprint: "f" }] }] });
   assert.deepEqual(violations(conflict, now).filter(v => v.id === "a-held-send-says-since-when"), []);
 });
+
+test("fixture (2026-12-16, closed-PR audit): closed-prs-are-settled holds for a merge-triggered task after a PR closed unmerged", () => {
+  const inv = INVARIANTS.find(i => i.id === "closed-prs-are-settled")!;
+  const closedPr = pr({ key: "acme/app#7", repo: "acme/app", number: 7, snapshot: snapshot({ state: "CLOSED" }) });
+  const t: Obligation = { id: "t1", title: "Verify the rollout", status: "waiting", afterPrs: ["acme/app#7"], evidence: "", enable_follow_up: true, revision: 0, trigger: { event: "merge", delayDays: 0 } };
+  assert.equal(inv.check(workspace({ prs: [closedPr], obligations: [t] }), clock), null);
+  // A merged PR beside it stays a merge as before.
+  const merged = pr({ key: "acme/app#8", repo: "acme/app", number: 8, snapshot: snapshot({ state: "MERGED", mergedAt: new Date(clock).toISOString() }) });
+  assert.equal(inv.check(workspace({ prs: [closedPr, merged], obligations: [{ ...t, afterPrs: ["acme/app#8"] }] }), clock), null);
+});
