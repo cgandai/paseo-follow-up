@@ -1,4 +1,4 @@
-import { inlineText } from "./markdown";
+import { markdownText } from "./markdown";
 
 /**
  * An option's label (or its consequence) as the words it shows, one line: the Markdown an agent writes read, its marks
@@ -8,6 +8,7 @@ import { inlineText } from "./markdown";
  * which reads the same Markdown with RichText. Invariant 1029 (`option-labels-render-one-way`).
  */
 export function optionWords(text: string | null | undefined): string {
-  const line = (text ?? "").replace(/\s+/g, " ").trim();
-  return line ? inlineText(line) : "";
+  // Parsed whole first, as RichText parses it (a heading, paragraphs), then made one line: collapsing first would join
+  // "**Keep\n\nexport**" into one bold run the renderer never draws.
+  return markdownText(text ?? "").replace(/\s+/g, " ").trim();
 }

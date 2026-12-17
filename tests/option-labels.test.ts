@@ -22,6 +22,8 @@ test("optionWords: an option's words without their marks, one line", () => {
   assert.equal(optionWords("**Keep** the `nightly`\n export"), "Keep the nightly export");
   assert.equal(optionWords("[the docs](https://example.com/docs) first"), "the docs first");
   assert.equal(optionWords("2 * 3 or a lone ` tick"), "2 * 3 or a lone ` tick", "unpaired marks read as typed");
+  assert.equal(optionWords("# Keep nightly"), "Keep nightly", "a heading reads as RichText draws it");
+  assert.equal(optionWords("**Keep\n\nexport**"), "**Keep export**", "two paragraphs keep their unpaired marks, as drawn");
   assert.equal(optionWords(null), "");
 });
 
