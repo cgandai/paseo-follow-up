@@ -36,7 +36,7 @@ export function stillOpenAfterReply(note: { at: number; ids: string[] } | null, 
  * One note per agent, kept the same way under two names:
  * - `replied`: the developer's free text this turn left the card's asks open (the turn-end event path and the
  *   needs_you nudge's stale-card rule read it).
- * - `asks` (issue #928, invariant 928): the card's open asks, written when the card opens and gone once they settle.
+ * - `asks` (issue #928, invariant 995): the card's open asks, written when the card opens and gone once they settle.
  *   The UserPromptSubmit hook reads it to name the open ask at the turn's start, so the Stop hook never has to.
  */
 export class RepliedOpen {

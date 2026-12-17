@@ -273,7 +273,7 @@ export function turnEndDecision(f) {
   const picked = tracked && f.due?.length ? pickNudges(f.due, f.receipt ?? {}, f.now) : { lines: [], receipt: null };
   // no-record-answer-loop (invariant 432): "card" is the card the developer wrote to; a turn that called needs_you
   // replaced it, so there is nothing left to record. Stored questions outlive the card and stay named (invariant 280).
-  // Issue #928 (invariant 928): with the hook, the open ask was said at the turn's start, so the turn end never names
+  // Issue #928 (invariant 995): with the hook, the open ask was said at the turn's start, so the turn end never names
   // it: a continuation here makes its reply the turn's last message and hides the agent's answer. Only the event path
   // (a provider without hooks, nothing said at the start) still names it.
   const stillOpen = f.trigger !== "hook" && f.role !== "contributor" && f.role !== "recovery" && (f.role === "main" || f.root) && Array.isArray(f.stillOpen) ? f.stillOpen.filter(id => id !== "card" || !f.needsYouCalled) : [];

@@ -375,7 +375,7 @@ test("a developer message on a card with an open stored question leaves it open 
   assert.deepEqual(replied, [["main", ["Q20"]]]);
   await s.done();
 });
-// Issue #928 (invariant 928): the card's open asks are kept for the UserPromptSubmit hook from the moment the card opens,
+// Issue #928 (invariant 995): the card's open asks are kept for the UserPromptSubmit hook from the moment the card opens,
 // so the turn's start names them and the Stop hook never has to continue the turn for them.
 test("issue #928: a card that opens notes its open asks; one that asks nothing notes none", async () => {
   for (const [call, questionIds, want] of [[decision, ["Q20"], ["Q20"]], [{ ask: "Rotate the staging API key", kind: "action" as const }, [], ["card"]], [{ ask: "Nothing needed: the export runs nightly now", kind: "done" as const }, [], []]] as const) {

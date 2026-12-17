@@ -309,7 +309,7 @@ Queued with when it retries, Retrying, Failed with **Retry**, Not sent) and clea
   turn's card retires it as any new turn does; Retry has its own event. When the developer writes in chat while a card
   asks, the turn's start names the open ask ("Q7 on your card is still open. If the developer's message answers it,
   call record_answer; if not, just answer the message.", `openAskLine`, from the worker's
-  `hook-state/asks-<agent>.json`, invariant 928), so the agent decides in its reply and no turn-end check hides that
+  `hook-state/asks-<agent>.json`, invariant 995), so the agent decides in its reply and no turn-end check hides that
   reply; a provider without hooks hears it at the turn's end instead (`stillOpenLine`, from
   `hook-state/replied-<agent>.json`). Both notes drop an id the moment its question or card settles
   (`server/replied-open.ts`). `card` means the card the developer wrote to, so it is noted and named only while that card asks

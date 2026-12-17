@@ -63,7 +63,7 @@ export const stillOpenLine = ids => {
   ].filter(Boolean).join(" ");
 };
 /**
- * Issue #928 (invariant 928): the open ask on the agent's card, said at the turn's start when the developer writes
+ * Issue #928 (invariant 995): the open ask on the agent's card, said at the turn's start when the developer writes
  * (UserPromptSubmit, from the worker's `hook-state/asks-<agent>.json`). The agent decides in the same reply, so no
  * turn-end check continues the turn and hides its answer under the continuation's reply.
  */

@@ -296,7 +296,7 @@ export type BriefHost = {
    */
   replied?(agentId: string, questionIds: string[]): Promise<void>;
   /**
-   * Issue #928 (invariant 928): the card's open asks (its linked questions, or "card" while a card without stored
+   * Issue #928 (invariant 995): the card's open asks (its linked questions, or "card" while a card without stored
    * questions asks), written when a card opens and emptied when it settles. The worker keeps them in
    * `hook-state/asks-<agent>.json`, which the UserPromptSubmit hook reads to name the open ask at the turn's start.
    */

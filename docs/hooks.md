@@ -84,7 +84,7 @@ this path the SessionStart hook adds nothing.
 - **The Stop hook's sync reminder** is one line naming `syncCall` on every path; it never re-sends the workspace text
   (the hook already gave it this session; the old path re-sent ~5.8k chars per continuation). A turn that settled its
   batch (`acknowledge_batch` completed or blocked, `AgentHooks.acknowledged`) counts as synced and as its `needs_you`, so it draws no reminder and no nudge (`settled-<agent>.json`).
-- **A question still open when the developer writes** (invariants 280 and 928): with the hook, the open ask is said
+- **A question still open when the developer writes** (invariants 280 and 995): with the hook, the open ask is said
   at the turn's start, never at its end. The worker keeps the card's open asks (its linked questions, or the card
   itself as `card` while it asks, `cardHoldsRow`) in `hook-state/asks-<agent>.json` (`server/replied-open.ts`, written
   when the card opens, pruned as questions settle, removed when the card settles). On UserPromptSubmit, when the

@@ -225,7 +225,7 @@ export function repliedStillOpen(replied, turn, contributor) {
   return replied.ids.filter(id => typeof id === "string" && /^(Q\d+|card)$/.test(id));
 }
 /**
- * Issue #928 (invariant 928): the open ask on this agent's card, as one line for the turn's start, when the prompt is
+ * Issue #928 (invariant 995): the open ask on this agent's card, as one line for the turn's start, when the prompt is
  * the developer's own words. The worker keeps `hook-state/asks-<agent>.json` ({ ids }) current: written when a card
  * opens, gone once its asks settle. The agent decides in the same reply whether the words answered it, so nothing
  * continues the turn after its answer (a continuation's reply is the turn's last message, and Paseo folds the rest).
@@ -391,7 +391,7 @@ async function main() {
     // needs-you-only-after-a-changing-turn: a card's answer arriving (already recorded) changed the developer's report.
     const startedAt = Date.now();
     await save(path, { startedAt, dirtyAt: null, workAt: null, ...(answerPrompt(event.prompt) ? { reportAt: startedAt } : {}), tree, lastToolAt: null, stopped: false, quietRevision, contextHash: hash, ...(print ? { print } : {}), ...(turn?.detachedNotice ? { detachedNotice: turn.detachedNotice } : {}), ...(tellDemoted || turn?.demotedNotice ? { demotedNotice: tellDemoted ? demoted.at : turn.demotedNotice } : {}) });
-    // Issue #928 (invariant 928): the card's open ask, named here at the turn's start, never by a Stop continuation.
+    // Issue #928 (invariant 995): the card's open ask, named here at the turn's start, never by a Stop continuation.
     const ask = !contributor && provider ? await openAsk(agentId, event.prompt) : null;
     const out = [text && shouldRepeat(env("PROVIDER"), turn, hash) ? text : null, tellDemoted ? demoted.text : null, line, ask].filter(Boolean);
     if (out.length) { emit(out.join("\n\n")); await recordSaid(out.join("\n\n")); }
