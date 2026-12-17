@@ -100,3 +100,17 @@ test("Follow-up's turn-end card draws nothing inside the Chat section's embedded
   assert.equal(r.root.findAll(() => true).filter(n => typeof n.type === "string").length, 0, "nothing drawn");
   r.unmount();
 });
+
+test("the crop box can't be scrolled by code: a scrollIntoView inside the chat never shows the cropped tail", async () => {
+  const { holdCrop } = await import("../client/host-chat") as unknown as { holdCrop(n: unknown): () => void };
+  const listeners: Record<string, () => void> = {};
+  const node = { style: { overflow: "hidden" } as Record<string, string>, scrollTop: 0, scrollLeft: 0,
+    addEventListener: (k: string, f: () => void) => { listeners[k] = f; }, removeEventListener: (k: string) => { delete listeners[k]; } };
+  const stop = holdCrop(node);
+  assert.equal(node.style.overflow, "clip", "clip, which no script can scroll");
+  node.scrollTop = 52; node.scrollLeft = 4; listeners.scroll?.();
+  assert.equal(node.scrollTop, 0, "a browser without clip is put back");
+  assert.equal(node.scrollLeft, 0);
+  stop(); assert.equal(listeners.scroll, undefined);
+  assert.doesNotThrow(() => holdCrop(null)(), "native: no DOM node, nothing to do");
+});

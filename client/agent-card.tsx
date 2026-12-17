@@ -11,7 +11,7 @@ import { HintBubble, HintIcon, useHint } from "./hint";
 import { ReplyBox } from "./reply-box";
 import { LetListOut, RaiseSlot } from "./float-over";
 import { TurnView, useTurn } from "./turn-view";
-import { hostAgentChat, InChatSection } from "./host-chat";
+import { holdCrop, hostAgentChat, InChatSection } from "./host-chat";
 import { chatBodyDrawer, turnHasForeignFence } from "../shared/foreign-fence";
 import { useMarkTimelineOnScreen } from "./on-screen";
 import { Spinner } from "./motion";
@@ -211,7 +211,9 @@ export function RecentSteps({ agentId, name, theme, compact, steps, height, plac
  * than Follow-up's body and shows hook feedback (measured, docs/client.md#chat-section).
  */
 function PaseoChatBody({ Chat, agentId, height }: { Chat: NonNullable<ReturnType<typeof hostAgentChat>>; agentId: string; height: number }) {
-  return <View style={{ height, overflow: "hidden", marginHorizontal: -4 }} {...({ dataSet: { followSteps: "", followPaseoChat: "" } } as object)}>
+  const crop = useRef<View>(null);
+  useEffect(() => holdCrop(crop.current), []);
+  return <View ref={crop} style={{ height, overflow: "hidden", marginHorizontal: -4 }} {...({ dataSet: { followSteps: "", followPaseoChat: "" } } as object)}>
     <View style={{ marginTop: -PASEO_CHAT_TOP, height: height + PASEO_CHAT_TOP + PASEO_CHAT_TAIL }}>
       <InChatSection.Provider value={true}><Chat key={agentId} agentId={agentId} composer={false} testID="follow-paseo-chat" /></InChatSection.Provider>
     </View>

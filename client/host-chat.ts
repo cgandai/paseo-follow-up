@@ -21,3 +21,20 @@ export const hostAgentChat = () => component<AgentChatProps>("AgentChat");
  */
 export const InChatSection = createContext(false);
 export const useInChatSection = () => useContext(InChatSection);
+
+type ScrollableNode = { style?: Record<string, string>; scrollTop: number; scrollLeft: number;
+  addEventListener(k: "scroll", f: () => void): void; removeEventListener(k: "scroll", f: () => void): void };
+/**
+ * Keeps the Chat section's crop box (Paseo's agent line and empty tail cropped inside it, #1008) where it is. Web only:
+ * `overflow: hidden` can still be scrolled by code, so a `scrollIntoView` inside Paseo's chat (find in chat, jump to a
+ * message) would scroll the crop box and show the cropped tail. `clip` can't be scrolled; a browser without it is put
+ * back on scroll. On native the ref isn't a DOM node and nothing happens. Returns the cleanup.
+ */
+export function holdCrop(node: unknown): () => void {
+  const n = node as ScrollableNode | null;
+  if (!n || typeof n.addEventListener !== "function" || !n.style) return () => {};
+  n.style.overflow = "clip";
+  const back = () => { if (n.scrollTop) n.scrollTop = 0; if (n.scrollLeft) n.scrollLeft = 0; };
+  n.addEventListener("scroll", back);
+  return () => n.removeEventListener("scroll", back);
+}
