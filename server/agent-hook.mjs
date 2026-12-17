@@ -2,7 +2,8 @@
 import { readFile, writeFile, mkdir, rename, stat, appendFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { realpathSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 // One place for Follow-up's words and the one turn-end decision (shared/agent-text.mjs, shared/turn-checks.mjs).
 // scripts/build.mjs inlines both into hook-source.ts, so the copy in the data directory still imports nothing else.
@@ -478,4 +479,14 @@ export function stopOutput(provider, event, text) {
   return codex ? { decision: "block", reason: text } : { hookSpecificOutput: { hookEventName: "Stop", additionalContext: text } };
 }
 // Tests import shouldNudge without running the hook; the worker imports workspaceInstructions the same way.
-if (env("HOOK_IMPORT") !== "1" && !globalThis.followUpHookLibrary) main().catch(() => {});
+/**
+ * hook-import-never-runs-main: main() reads a hook event from stdin, so it runs only when this file is the script node
+ * was started with (the hook command, `node <path>`). An import (a test, the worker's system-prompt copy) only loads
+ * the functions, with or without FOLLOW_UP_HOOK_IMPORT: inside an agent's shell stdin never closes, and an import that
+ * ran main() waited on it forever.
+ */
+function runAsHook() {
+  if (env("HOOK_IMPORT") === "1" || globalThis.followUpHookLibrary) return false;
+  try { return !!process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href; } catch { return false; }
+}
+if (runAsHook()) main().catch(() => {});

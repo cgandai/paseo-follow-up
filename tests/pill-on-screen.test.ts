@@ -4,11 +4,10 @@
 // one per wanted agent.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
-import { build } from "esbuild";
 import * as React from "react";
+import { importNodeBundle } from "./support/node-bundle.ts";
 
 const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => { update(el: unknown): void; unmount(): void }; act: (f: () => Promise<void> | void) => Promise<void> };
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -18,29 +17,26 @@ type PillModule = { contributeFollowUpPill: (client: unknown, deps: unknown) => 
 async function bundlePill(): Promise<PillModule> {
   const dir = join(root, "node_modules", ".cache", "follow-pill-on-screen");
   await mkdir(dir, { recursive: true });
-  const stub = join(dir, "stub.cjs");
   const names = new Set<string>();
   for (const f of (await readdir(join(root, "client"))).filter(f => /\.tsx?$/.test(f))) {
     const src = await readFile(join(root, "client", f), "utf8");
     for (const m of src.matchAll(/import\s*(?:type\s*)?\{([^}]*)\}\s*from\s*"(react-native|@getpaseo\/plugin\/client(?:\/ui)?)"/g)) for (const n of m[1]!.split(",")) { const name = n.trim().replace(/^type\s+/, "").split(/\s+as\s+/)[0]; if (name) names.add(name); }
   }
-  await writeFile(stub, `const deep = new Proxy(function Stub() {}, { get: (_t, k) => typeof k === "symbol" || k === "then" || k === "prototype" ? undefined : deep, construct: () => deep, apply: () => deep });
+  const stubSource = `const deep = new Proxy(function Stub() {}, { get: (_t, k) => typeof k === "symbol" || k === "then" || k === "prototype" ? undefined : deep, construct: () => deep, apply: () => deep });
 const special = { Platform: { OS: "web", select: o => o.web ?? o.default }, StyleSheet: { create: s => s, hairlineWidth: 1, flatten: s => s } };
-for (const name of ${JSON.stringify([...names])}) exports[name] = special[name] ?? deep;`);
-  const out = join(dir, "pill.mjs");
-  await build({
+for (const name of ${JSON.stringify([...names])}) exports[name] = special[name] ?? deep;`;
+  return importNodeBundle<PillModule>({ dir, name: "pill", stub: stubSource, options: stub => ({
     stdin: { contents: `export { contributeFollowUpPill } from "./client/pill";`, resolveDir: root, loader: "ts" },
-    bundle: true, format: "esm", platform: "node", outfile: out, logLevel: "silent", jsx: "automatic",
+    bundle: true, format: "esm", platform: "node", logLevel: "silent", jsx: "automatic",
     alias: { "react-native": stub, "@getpaseo/plugin/client/ui": stub, "@getpaseo/plugin/client": stub },
     external: ["react", "react/*", "zod", "@tanstack/*", "@getpaseo/plugin", "lucide-react-native"],
-  });
-  return import(`${pathToFileURL(out).href}?t=${Date.now()}`) as Promise<PillModule>;
+  }) });
 }
 
 // 40 agents the developer follows, each with a pill to show (Done's undo window: every row has one).
 const rows = Array.from({ length: 40 }, (_, i) => ({ agentId: `agent-${i}`, workspaceId: `ws-${i}`, status: "idle", needs: [], snooze: null, brief: null, enable_finish_flags: true }));
 const deps = () => ({
-  inbox: { rows: () => rows, recent: () => null, doneWindow: () => true, subscribe: () => () => undefined, version: () => 0 },
+  inbox: { rows: () => rows, subagents: () => ({}), recent: () => null, doneWindow: () => true, subscribe: () => () => undefined, version: () => 0 },
   live: { all: () => [], get: () => undefined, subscribe: () => () => undefined, version: () => 0 },
   openPanel() {}, openNext() {},
 });

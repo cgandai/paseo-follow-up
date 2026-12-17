@@ -154,6 +154,7 @@ test("PagedRows draws one page of a long list, and Next moves on", async () => {
 /** Lists whose store caps them far below a page's worth of trouble, with the cap that bounds them. */
 const BOUNDED: Record<string, string> = {
   "client/linked.tsx": "linked items: at most LIMITS.items (50) a workspace, pruned on insert (shared/linked.ts)",
+  "client/agent-tree.tsx": "the agents tree: at most AGENT_TREE_MAX (200) nodes from the worker, the rest counted as \"N more not listed\" (shared/inbox.ts); Show N more lifts only the cap above the ask's moves",
   "client/card-blocks.tsx": "a card's table, list and code: show_card refuses past CARD_LIMITS (50 rows, 30 items, 60 lines; shared/cards.ts)",
 };
 

@@ -1,11 +1,10 @@
 // The workspace view's cost, counted in Node (invariant 220's budget, tests/view-r.test.ts and tests/support/view-r-cost.ts): the real
 // `WorkspaceView` bundled with React Native's host components stubbed so that each draws its children and counts
 // itself. A Text drawn is a unit of render work; an RPC call is a read or a write the view made.
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
-import { build } from "esbuild";
 import * as React from "react";
+import { importNodeBundle } from "./node-bundle.ts";
 
 export type ViewProbe = {
   /** Texts and host views drawn since the probe started (each render of one counts once). */
@@ -36,7 +35,6 @@ export async function bundleView(root: string, tag: string): Promise<{ Workspace
 export async function bundleClient(root: string, tag: string, entry: string, extra = ""): Promise<Record<string, unknown>> {
   const dir = join(root, "node_modules", ".cache", tag);
   await mkdir(dir, { recursive: true });
-  const stub = join(dir, "stub.cjs");
   // Named exports are listed (esbuild's CommonJS interop copies own keys), read from the client's own imports.
   const names = new Set<string>();
   for (const f of (await readdir(join(root, "client"))).filter(f => /\.tsx?$/.test(f))) {
@@ -44,7 +42,7 @@ export async function bundleClient(root: string, tag: string, entry: string, ext
     for (const m of src.matchAll(/import\s*(?:type\s*)?\{([^}]*)\}\s*from\s*"(react-native|@getpaseo\/plugin\/client(?:\/ui)?)"/g)) for (const n of m[1]!.split(",")) { const name = n.trim().replace(/^type\s+/, "").split(/\s+as\s+/)[0]; if (name) names.add(name); }
   }
   (globalThis as { __viewProbeReact?: unknown }).__viewProbeReact = React;
-  await writeFile(stub, `const R = globalThis.__viewProbeReact;
+  const stubSource = `const R = globalThis.__viewProbeReact;
 const probe = () => globalThis.__viewProbe;
 const pass = p => R.createElement(R.Fragment, null, typeof p.children === "function" ? p.children({}) : p.children ?? null);
 const statics = new Set(["prototype", "$$typeof", "defaultProps", "displayName", "contextType", "contextTypes", "childContextTypes", "getDerivedStateFromProps", "propTypes", "compare", "render", "type", "then"]);
@@ -70,13 +68,11 @@ const special = { View, Text, ActivityIndicator, Icon, TextInput, FlatList, Pres
   usePaseo: () => paseo,
   useToast: () => ({ show() {}, error() {} }), useTabState: (_k, _s, init) => R.useState(init), useAgent: () => null, useSubscription: () => undefined };
 { ${extra} }
-for (const name of ${JSON.stringify([...names])}) exports[name] = special[name] ?? deep;`);
-  const out = join(dir, "view.mjs");
-  await build({
+for (const name of ${JSON.stringify([...names])}) exports[name] = special[name] ?? deep;`;
+  return importNodeBundle<Record<string, unknown>>({ dir, name: "view", stub: stubSource, options: stub => ({
     stdin: { contents: entry, resolveDir: root, loader: "ts" },
-    bundle: true, format: "esm", platform: "node", outfile: out, logLevel: "silent", jsx: "automatic",
+    bundle: true, format: "esm", platform: "node", logLevel: "silent", jsx: "automatic",
     alias: { "react-native": stub, "@getpaseo/plugin/client/ui": stub, "@getpaseo/plugin/client": stub },
     external: ["react", "react/*", "zod", "@tanstack/*", "@getpaseo/plugin", "lucide-react-native"],
-  });
-  return import(`${pathToFileURL(out).href}?t=${Date.now()}`) as Promise<Record<string, unknown>>;
+  }) });
 }

@@ -1,5 +1,6 @@
 import { createRequire } from "node:module";
-import { existsSync, readdirSync, readFileSync, writeFileSync, realpathSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { writeFileAtomicSync } from "./atomic-write.mjs";
 import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { featureById } from "../shared/features.mjs";
@@ -424,7 +425,7 @@ ${entries.map(e => `  ${JSON.stringify(e)},`).join("\n")}
 if ((() => { try { return !!process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); } catch { return false; } })()) {
   const built = buildSettingsIndex();
   const { entries, unread } = built;
-  writeFileSync(resolve(ROOT, OUT), renderSettingsIndex(built));
+  writeFileAtomicSync(resolve(ROOT, OUT), renderSettingsIndex(built));
   console.log(`${OUT}: ${entries.length} entries`);
   if (unread.length) { console.log(`unread (${unread.length}):`); for (const u of unread) console.log(`  ${u.at}  ${u.what}`); }
 }
