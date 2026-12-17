@@ -26,7 +26,7 @@ not a patch for one instance.
   `--test-timeout=180000`. So a test that fails before its cleanup or never settles fails, it doesn't hang CI.
   (`--test-force-exit` cancels `markdown.test.ts`'s async tests, so it isn't used.) Unmount in a `finally`. A render
   test names the workspace view it means (Display `enable_workspace_view_beta`), never the default. Guarded by `tests/test-run-ends.test.ts`.
-- **The client's bytes: a PR pays for its own growth** (invariant 1034). `tests/client-bundle-size.test.ts` builds the
+- **The client's bytes: a PR pays for its own growth** (invariant 1031). `tests/client-bundle-size.test.ts` builds the
   compiled client twice on a PR run, the PR's merge ref and its first parent (the base as it is now), with
   `scripts/client-size.mjs`, and fails only when the PR grows it more than `GROWTH_ALLOWANCE` (4 KB raw, 1.25 KB gzip).
   A PR that needs more adds its own file, `tests/client-growth/<change>.md` (`raw: <bytes>`, `gzip: <bytes>`, then why),

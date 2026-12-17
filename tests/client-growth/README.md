@@ -1,4 +1,4 @@
-One file per PR that grows the compiled client past `GROWTH_ALLOWANCE` (`scripts/client-size.mjs`, invariant 1034):
+One file per PR that grows the compiled client past `GROWTH_ALLOWANCE` (`scripts/client-size.mjs`, invariant 1031):
 
 ```
 raw: 9000

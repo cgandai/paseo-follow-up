@@ -4,7 +4,7 @@
 // a cjs bundle, then a whitespace and syntax minify with identifiers kept).
 //
 // A PR is judged on its own growth against its base, built on the same runner; main's absolute cap is judged on a
-// push and at publish (scripts/client-size.mjs, invariant 1034, `a-pr-pays-only-for-its-own-bytes`).
+// push and at publish (scripts/client-size.mjs, invariant 1031, `a-pr-pays-only-for-its-own-bytes`).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";

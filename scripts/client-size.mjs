@@ -1,4 +1,4 @@
-// The compiled client's byte budget (invariant 1034, tests/client-bundle-size.test.ts).
+// The compiled client's byte budget (invariant 1031, tests/client-bundle-size.test.ts).
 //
 // A PR is judged on its own growth: the client it ships against the client its base ships, both built on the same
 // runner. 2026-12-17: the check was one absolute cap every PR measured against a moving main, so #1006 and #1009 each
