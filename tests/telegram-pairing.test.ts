@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, stat, symlink, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { CODE_TRIES, CODE_TTL_MS, codeIn, HINT_EVERY_MS, redactWithin, TelegramChannel, TOKEN_FILE, type InboundMessage } from "../server/telegram";
 import { redactionRuleSchema, riskyPattern } from "../shared/channel";
@@ -382,7 +382,7 @@ test("telegram pairing: the code shown changes only once its write landed", asyn
   const { channel, root } = await byHand(t);
   const { pairing } = await channel.pair();
   const file = join(root, "telegram", "pairing.json");
-  await rm(file); await mkdir(join(file, "x"), { recursive: true }); // the next write can't land, even as root
+  await unlink(file); await mkdir(join(file, "x"), { recursive: true }); // the next write can't land, even as root
   await assert.rejects(channel.pair());
   assert.equal((await channel.status()).pairing?.code, pairing!.code, "a failed pair keeps showing the code that still works");
   await assert.rejects(channel.handle(update(1401, pairing!.code)));
