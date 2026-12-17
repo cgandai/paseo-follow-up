@@ -103,6 +103,7 @@ import { AgentActions, AGENT_TOOLS, controlAndSend, type AgentTool } from "./ser
 import { SendToPaseoSetup, installSource, serverIdFrom, CACHE_MS as SEND_CACHE_MS } from "./server/send-to-paseo";
 import { WorksWell, CACHE_MS as WORKS_CACHE_MS } from "./server/works-well";
 import { PluginList, type DaemonPluginRow } from "./server/plugin-list";
+import { Forgejo, forgejoInstalled, FORGEJO_DETAIL_RPC, FORGEJO_PLUGIN_ID, FORGEJO_TIMEOUT_MS } from "./server/forgejo";
 import type { PluginRow } from "./shared/send-to-paseo";
 import { PaseoGateway, paseoHome, clientEntry, daemonOptions, daemonPasswords, closeConnections, sessionGuardOwnsInterruption, compactionJustDelivered } from "./server/daemon";
 import { mcpSource } from "./server/mcp-source";
@@ -634,6 +635,8 @@ export default function contribute(server: PluginServerContext) {
   // Other plugins' asks (follow.attention-set, server/alerts.ts): the button calls the owning plugin through the
   // kit's callPlugin on the shared daemon connection (a-worker-builds-one-daemon-client).
   const callPlugin = pluginCaller((plugin, method, input) => withDaemon(client => (client as unknown as { invokePluginRpc: (p: string, m: string, i: unknown) => Promise<unknown> }).invokePluginRpc(plugin, method, input)), { absentTtlMs: 0 });
+  // Forgejo PRs through paseo-forgejo (invariant 981): asked only when Paseo's plugin list shows it installed.
+  github.forgejo = new Forgejo(async () => forgejoInstalled(await pluginList.read()), input => callPlugin(FORGEJO_PLUGIN_ID, FORGEJO_DETAIL_RPC, input, { timeoutMs: FORGEJO_TIMEOUT_MS }));
   const alerts = new Alerts(directory, store, callPlugin, Date.now, writeHealth);
   const queue = new MessageQueue(directory, { deliverTo: (target, text, messageId, by, images) => gateway.deliverTo(target, text, messageId, by, images), arrived: (agentId, messageId, since, marker) => gateway.arrivedMessage(agentId, messageId, since, marker), probe: () => gateway.probe() }, { health: writeHealth, images: imageStore });
   engine.attachQueue(queue);
