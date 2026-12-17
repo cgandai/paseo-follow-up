@@ -551,6 +551,12 @@ export function sentOnCard(notes: readonly SentNote[], requests: readonly Contex
   return Date.parse(note!.at) >= Date.parse(r!.askedAt) ? mine : ask;
 }
 /** The mark's words, the queue's own: "Sent · 09:41", "Queued", "Failed" (moves.sentMark and its siblings). */
+/** Whether the card's footer draws the sent mark. On the phone the open More context sheet sits right above the
+ * footer and carries the mark itself, so the footer leaves it out then: one mark on screen, the panel's. */
+export function sentMarkInFooter(mark: SentMark | null, view: { phone: boolean; moreOpen: boolean }): boolean {
+  return !!mark && !(view.phone && view.moreOpen);
+}
+
 export function sentWords(mark: SentMark, now: number, timeZone?: string, tr: Tr = english): string {
   return mark.state === "sent" ? tr("moves.sentMark", { time: clockLabel(mark.at, now, timeZone) }) : tr(mark.state === "queued" ? "moves.queuedMark" : "moves.failedMark");
 }

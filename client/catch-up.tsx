@@ -24,7 +24,7 @@ import { liveBrief } from "../shared/brief";
 import { age, snoozeUntil } from "../shared/inbox";
 import { laterChoices } from "../shared/row-menu";
 import { CATCH_UP_RAIL_DEFAULT, CATCH_UP_RAIL_MAX, CATCH_UP_RAIL_MIN } from "../shared/display";
-import { CATCH_UP_KEYS, MODE, catchUpKey, contextFor, keyLabel, deckCards, groupOf, needsSource, park, prevPos, applySwipe, swipeLock, swipeOutcome, settle as settleCard, sentOnCard, startSession, statsOf, sync, type ContextRequest, type DeckCard, type SentMark, type SentNote, type Outcome, type Session } from "../shared/catch-up";
+import { CATCH_UP_KEYS, MODE, catchUpKey, contextFor, keyLabel, deckCards, groupOf, needsSource, park, prevPos, applySwipe, swipeLock, swipeOutcome, settle as settleCard, sentMarkInFooter, sentOnCard, startSession, statsOf, sync, type ContextRequest, type DeckCard, type SentMark, type SentNote, type Outcome, type Session } from "../shared/catch-up";
 import type { ListWorkspace } from "../shared/list";
 import { bottomInset, Button, errorText, focusSoon, IconButton, SubmitScope, text, type Theme } from "./kit";
 import { glyphColor } from "./home-list";
@@ -571,7 +571,7 @@ function CardViewBody({ card, w, theme, compact, deps, navigation, gone, more, s
     contentContainerStyle={{ padding: compact ? 16 : 28, gap: compact ? 16 : 18, ...(compact ? {} : { maxWidth: 720, width: "100%", alignSelf: "center" }) }}
     dock={({ yields, typingInContent }) => compact && (sheet && !typingInContent || !yields) && <View style={[{ borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.surface0 }, bottomInset(compact)]}>
       {sheet && !typingInContent && <MoveResult place="sheet" theme={theme} label={moreBlock ? "More context" : tr("moves.later")}>{sheet}</MoveResult>}
-      {!yields && sentMark && <View style={{ paddingHorizontal: 16, paddingTop: 8 }}>{sentMark}</View>}
+      {!yields && sentMarkInFooter(sent, { phone: compact, moreOpen: more }) && <View style={{ paddingHorizontal: 16, paddingTop: 8 }}>{sentMark}</View>}
       {!yields && moves}
     </View>}>
     {goneBanner}
