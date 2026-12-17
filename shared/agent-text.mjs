@@ -182,6 +182,12 @@ export const rollupLine = (green, failing, who, running) => `Coordinators' PRs: 
 export const routedVerdictLine = (who, failing) => `With ${who}${failing ? ", who gets the repair" : ""}; merges are yours.`;
 /** wait_for_checks' reply line for routed PRs: the coordinator hears too; the caller ends its turn as usual. */
 export const routedWaitLine = refs => `With their coordinators, who also get their results and repairs: ${refs.join(", ")}. Merges are yours.`;
+/**
+ * a-hand-off-carries-its-task (shared/task-links.ts): the hook's one line after a create_agent or `paseo run` whose brief
+ * names none of the caller's open tasks. Said once per such call, only while the caller has open tasks and Hand-offs
+ * link their task is on.
+ */
+export const unlinkedBriefLine = "No task id in this brief: Follow-up links a new agent to the open task its first prompt names, so it can register its PRs and update that task. Put the task's id in the next brief, or record a new task for this work.";
 export const linkInstruction = "Pin what this work turns on with link_item: the spec, a doc or site it follows, an artifact you publish for the developer, the issue or thread it starts from. Not things you only mention.";
 const atQuote = value => "'" + value.replaceAll("'", "'\\''") + "'";
 /**
@@ -227,12 +233,15 @@ function workspaceParagraphs({ contributor, workflow, clientEntry, bridge }) {
   // its description, a field's after-the-fact rules in its reply, and only turn-level behaviour and the "when X, call Y"
   // triggers here (a host with tool search may not show a tool's description until the agent loads it).
   const ask = "When the developer asks something to answer rather than do (an opinion, a how or why), call note_question once, just before your final reply, with their words and your answer (just the answer, not a status report).";
+  // A "when X, call Y" trigger (request_secrets is an action, so its description may not be loaded yet).
+  const secrets = "Need an API key, token or password? run_action request_secrets; never ask in chat.";
   if (contributor) return [
     "Keep PR tracking for this session's tracked workspace: read workspace_status now and after compaction, register each PR you submit with register_pr (also from secondary git worktrees), and before finishing a turn that changed something call sync_workspace {summary: \"<one line>\"}. The main agent retains the goal, tasks, scope and Done.",
     linkInstruction,
     quietInstruction,
     REPORT_LINE,
     ask,
+    secrets,
     `Prefer native Follow-up tools. CLI fallback: FOLLOW_UP_CLIENT_ENTRY=${atQuote(clientEntry)} node ${atQuote(bridge)} call <tool> '<json>' --compact. Do not ask the developer to maintain the sidebar.`,
   ];
   return [
@@ -241,6 +250,7 @@ function workspaceParagraphs({ contributor, workflow, clientEntry, bridge }) {
     REPORT_LINE,
     ask,
     "Ask each decision once, with ask_question. Answers arrive as messages starting \"Follow-up answer Q<n>\" and are already recorded; Something else — \"…\" is the developer's own answer. " + ENVELOPE_GUIDANCE,
+    secrets,
     linkInstruction,
     "What the developer should see to decide or follow along (renders, results, progress, a report) goes in show_card, not chat or a page.",
     batchParagraph(workflow) + (elsewhereLine(workflow) ? " " + elsewhereLine(workflow) : "") + " Post-deploy work waits for a verified serving revision that contains every dependency. Acknowledge the batch with acknowledge_batch before finishing. " + mergeLine(workflow),

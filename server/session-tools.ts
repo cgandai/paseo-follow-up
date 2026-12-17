@@ -26,9 +26,10 @@ type RecordRole = typeof ROLES[number];
  */
 export function sessionToolsRecord(flags: SessionFlags, native: boolean, blocked: readonly string[] | "all" = []): SessionToolsRecord {
   const byRole = callableByRole(flags, native, blocked);
+  // A linked session (a hand-off's agent, not a root agent) gets no role tools by restarting, so it never gets the notice.
   // What a session opened now would have for each role, under the same tool policy: a restart can't add a blocked tool,
   // so the notice never promises one (restartNoticeFor).
-  const fresh = flags.recovery ? null : callableByRole(openFlags({ recovery: false, root: true, overseer: flags.overseer, inbox: true, mainBrief: true, off: flags.off }), native, blocked);
+  const fresh = flags.recovery || flags.linked ? null : callableByRole(openFlags({ recovery: false, root: true, overseer: flags.overseer, inbox: true, mainBrief: true, off: flags.off }), native, blocked);
   const missing: SessionToolsRecord["missing"] = {};
   if (fresh) for (const role of ROLES) if (role !== "recovery") missing[role] = (fresh[role] ?? []).filter(n => !(byRole[role] ?? []).includes(n));
   return { byRole, missing, told: [] };

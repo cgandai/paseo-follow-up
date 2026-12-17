@@ -7,8 +7,8 @@ import { realpathSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 // One place for Follow-up's words and the one turn-end decision (shared/agent-text.mjs, shared/turn-checks.mjs).
 // scripts/build.mjs inlines both into hook-source.ts, so the copy in the data directory still imports nothing else.
-import { featuresOff, named, detachedNotice, quietInstruction, stopReason, nudgeReasonFor, syncBookkeeping, syncCall, checksLineFor, pollNudge, pollNudgeGitlab, workspaceText, demotedNotice, needsYouInstruction, actionInstruction, overseerInstruction, waitInstruction, backgroundWorkInstruction, runLineChange, stillOpenLine } from "../shared/agent-text.mjs";
-import { isAskInput, isAgentReport, ownerBlock, readOnlyCall, pickNudges, turnEndDecision, reportCall, answerPrompt, sessionToolsFor, restartNoticeFor, dueBlock, bookkeepingTurn, treeFingerprint, runStat, TREE_GIT_TIMEOUT_MS } from "../shared/turn-checks.mjs";
+import { featuresOff, named, detachedNotice, quietInstruction, stopReason, nudgeReasonFor, syncBookkeeping, syncCall, checksLineFor, pollNudge, pollNudgeGitlab, workspaceText, demotedNotice, needsYouInstruction, actionInstruction, overseerInstruction, waitInstruction, backgroundWorkInstruction, runLineChange, stillOpenLine, unlinkedBriefLine } from "../shared/agent-text.mjs";
+import { unlinkedHandoff, isAskInput, isAgentReport, ownerBlock, readOnlyCall, pickNudges, turnEndDecision, reportCall, answerPrompt, sessionToolsFor, restartNoticeFor, dueBlock, bookkeepingTurn, treeFingerprint, runStat, TREE_GIT_TIMEOUT_MS } from "../shared/turn-checks.mjs";
 import { ProgressLog, progressLines, reduceProgressRun } from "../shared/progress-run.mjs";
 
 /** Set by the worker's prelude (shared/legacy.ts withRuntimePrelude); absent when a test imports this file. */
@@ -410,6 +410,9 @@ async function main() {
     const reported = isAgentReport(event.tool_name, event.tool_input);
     // needs-you-only-after-a-changing-turn: a Follow-up call that changes the developer's report (reportCall).
     const reportChange = trackedTool && reportCall(`${tool} ${args}`);
+    // a-hand-off-carries-its-task: a brief that starts another agent and names none of the caller's open tasks gets one
+    // line. scopes.json carries `tasks` only while Hand-offs link their task is on.
+    const unlinked = unlinkedHandoff(event.tool_name, event.tool_input, scopes?.tasks, workspace?.id ?? null, owner?.tasks ?? []) ? say(unlinkedBriefLine) : null;
     if (!workspace) {
       // An owner outside any tracked workspace: its turn's work and reports count for the owner line at Stop. A root
       // agent's work and report changes count for its needs_you nudge (needs-you-only-after-a-changing-turn).
@@ -418,7 +421,7 @@ async function main() {
       const worked = (owning || rooted) && !trackedTool && !asked.askedAt && !readOnlyCall(tool, event.tool_input);
       const changedReport = rooted && reportChange;
       if (notice || polling || asked.askedAt || worked || changedReport || (owning && reported)) await save(path, { ...turn, ...asked, ...(worked ? { workAt: Date.now() } : {}), ...(changedReport ? { reportAt: Date.now() } : {}), ...(owning && reported ? { reportedAt: Date.now() } : {}), ...(notice ? { detachedNotice: instance.instance } : {}), ...(polling ? { pollNudged: turnId } : {}) });
-      if (notice || polling) emit([notice ? detachedNotice : null, polling ? say(nudge) : null].filter(Boolean).join("\n\n"));
+      if (notice || polling || unlinked) emit([notice ? detachedNotice : null, polling ? say(nudge) : null, unlinked].filter(Boolean).join("\n\n"));
       return;
     }
     const dirty = !trackedTool && /(bash|shell|exec_command|write_stdin|edit|write|apply_patch|notebook)/i.test(tool);
@@ -429,7 +432,7 @@ async function main() {
     const now = Date.now();
     const callStart = turn?.lastToolAt || turn?.startedAt || now;
     await save(path, { ...turn, ...asked, startedAt: turn?.startedAt ?? (dirty ? callStart : 0), stopped: turn?.stopped ?? false, ...(dirty ? { dirtyAt: callStart } : {}), ...(!trackedTool && !asked.askedAt && !readOnlyCall(tool, event.tool_input) ? { workAt: now } : {}), ...(trackedTool ? { followAt: now } : {}), ...(trackedTool && /record_answer/.test(`${tool} ${args}`) ? { answeredAt: now } : {}), ...(reportChange ? { reportAt: now } : {}), quietRevision, lastToolAt: now, ...(reported ? { reportedAt: now } : {}), ...(notice ? { detachedNotice: instance.instance } : {}), ...(polling ? { pollNudged: turnId } : {}) });
-    const text = [upgrade ? quietInstruction : null, notice ? detachedNotice : null, polling ? say(nudge) : null].filter(Boolean).join("\n\n");
+    const text = [upgrade ? quietInstruction : null, notice ? detachedNotice : null, polling ? say(nudge) : null, unlinked].filter(Boolean).join("\n\n");
     if (text) emit(text);
     return;
   }
