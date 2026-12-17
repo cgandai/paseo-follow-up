@@ -70,3 +70,8 @@ export const TREE_GIT_TIMEOUT_MS: number;
 export const RUN_ABSENT: { readonly size: -1; readonly mtimeMs: -1 };
 export function runStat(file: string, stat: (file: string) => Promise<{ size: number; mtimeMs: number }>): Promise<{ size: number; mtimeMs: number } | null>;
 export function bookkeepingTurn(before: TurnPrint | null | undefined, after: TurnPrint | null | undefined, followToolRan: boolean): boolean;
+export function handoffBrief(tool: unknown, input: unknown): string | null;
+export const BRIEF_SCAN_CHARS: number;
+export function idWords(text: string): string[];
+export function namesAnyTask(text: string, ids: readonly string[] | undefined): boolean;
+export function unlinkedHandoff(tool: unknown, input: unknown, tasks: unknown, workspaceId: string | null, owned: readonly { id?: unknown }[]): boolean;

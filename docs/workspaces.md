@@ -464,6 +464,24 @@ waiting one, and a waiting one says what moves it ("Check alert emails in stagin
     last hour · 14 from agents" (the inbox row carries the turn times, `load`, and the client counts them on its own
     clock, so the phrase leaves when the hour passes with no new read; a time ahead of that clock, from a device behind
     the host's, counts as now).
+  - **Hand-offs link their task** (invariant 977, `a-hand-off-carries-its-task`; switch
+    `enable_task_links`, feature `task-links`, on by default). `shared/task-links.ts` holds the rules, `server/task-links.ts`
+    the worker's side. Paseo's `agent.created` carries no prompt and the session opens before the first one, so a
+    created agent (not a background one) is remembered for up to 10 minutes and its first turn's start reads its
+    timeline tail once (6 items; the agent is live) for the first user message (`firstPrompt`). `briefTask` finds the
+    first id in it (a full task id or its 8-character head, as a whole word) that names exactly one open task of the
+    agent's or its parent's workspace, or one its parent owns (`workingAgentId`) anywhere; an agent with no parent
+    (another workspace's main agent made on purpose, `paseo run` with no caller) may name any tracked workspace's open
+    task. The link goes on the task (`Obligation.linked`: agent id, title, time; at most 20, linked once), which
+    `workspace_status` lists with the task, and on the agent's Paseo metadata (`follow-up.task` = workspace and task
+    ids; a host without entity metadata keeps only the task's). A linked agent that isn't a root agent gets the linked
+    role's tools ([rpcs-and-tools.md](rpcs-and-tools.md)); its calls take their own path (`linkedCaller`, never the
+    root path's recovery hand-off or contributor claim) and re-check the link inside the write (`linkedWorkspace`).
+    Root agents keep their own roles. A brief in Paseo's `create_agent` or a shell `paseo run` that names none of the
+    caller's open tasks (its workspace's, from `scopes.json` `tasks`, written only while the switch is on, and the
+    tasks handed to it) gets one hook line after the call (`unlinkedHandoff`, `unlinkedBriefLine`). Off: no new link,
+    no timeline read, no tools for linked agents and no line; links already made stay listed. The stdio bridge
+    serves no linked role.
   - **PR routing** (invariant `pr-events-go-to-the-pr-owner`, docs/coordination.md question 1 = A). A workspace's
     **coordinators** (`coordinatorsOf`) are the main agents of other active workspaces (tracked, not archived, not
     dormant, the last read found them neither gone nor `MAIN_UNAVAILABLE`) that own one of its open handed-off tasks,
