@@ -254,7 +254,7 @@ export const answerPrompt = text => /(?:^|\n)Follow-up answer\b/.test(String(tex
 /**
  * Whether a prompt holds the developer's own words (issue #928, the open ask said at the turn's start): not another
  * agent's message or Paseo's own prompt (`<paseo-message …/>`, `<paseo-system>`), not Follow-up's own message (an
- * answer already recorded, a batch, a recovery, the hook's texts). An Overseer forward is the developer's. Pure.
+ * answer already recorded, a batch, a recovery, the hook's texts). A forward through the Assistant is the developer's. Pure.
  */
 export const developerPrompt = text => {
   const t = String(text ?? "").trim();
