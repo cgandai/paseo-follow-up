@@ -299,3 +299,18 @@ test("inbound: a long note's transcript echo fits Telegram's 4096 characters; th
   assert.ok(echo.text.startsWith("<blockquote expandable>word0 word1"));
   assert.ok(delivered[0].text.includes("word1499"), "the whole transcript is delivered");
 });
+
+test("inbound (#998): a message still collecting when another bot connects keeps its own bot's key; the new bot's same update id still goes", async t => {
+  const root = await tempDir(t, "tg-in-unit-");
+  let bot = "4242";
+  const { inbound, delivered } = bare(t, root, { bot: async () => bot });
+  await inbound.message(said("from the old bot", 7)); // collecting (quiet time not over)
+  bot = "9999"; // another bot connects before it went
+  await inbound.message(said("/send", 8));
+  await until(() => delivered.length === 1, "the old bot's message delivered");
+  await inbound.message(said("from the new bot", 7)); // the new bot's own update 7
+  await inbound.message(said("/send", 9));
+  await until(() => delivered.length === 2, "the new bot's message delivered too", 5_000);
+  assert.deepEqual(delivered.map(d => d.key), ["telegram:4242:7001:7-7", "telegram:9999:7001:7-7"]);
+  assert.ok(delivered[1].text.includes("from the new bot"));
+});
