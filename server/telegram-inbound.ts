@@ -5,7 +5,7 @@ import { backoffMs, channelInput, type ChannelItem, type ChannelTarget } from ".
 import { UnreadableVoice, type VoiceResult } from "./telegram-voice";
 import type { InboundMessage, InboundPress } from "./telegram";
 import { TelegramError, withRetries, type SendOptions, type TelegramApi } from "./telegram-api";
-import { english } from "../shared/i18n";
+import { botText } from "./telegram-text";
 
 /**
  * A paired developer's messages, into Follow-up (docs/channels.md#inbound): collected, transcribed, routed, delivered
@@ -237,7 +237,7 @@ export class TelegramInbound {
     const verb = word.replace(/@\w+$/, "").toLowerCase();
     const arg = rest.join(" ").trim();
     if (verb === "send") { await this.flush(chatId, true); return; }
-    if (verb === "start") { await this.send(chatId, english("settings.telegram.bot.alreadyPaired")); return; }
+    if (verb === "start") { await this.send(chatId, botText.alreadyPaired); return; }
     if (verb === "to") {
       if (arg) { await this.route(chatId, null, arg); return; }
       const choices = (await this.o.targets()).slice(0, 8);

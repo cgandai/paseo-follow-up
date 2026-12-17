@@ -6,7 +6,9 @@ import { writeFileAtomic } from "./atomic-write";
 import { botKey, TelegramPoller } from "./telegram-poller";
 import { redact, telegramApi, TELEGRAM_API, withRetries, type TelegramApi, type TgMessage, type TgUpdate } from "./telegram-api";
 import { REDACTION_OFF, redactionSchema, type Redaction, type TransportStatus } from "../shared/channel";
-import { english, englishText } from "../shared/i18n";
+import { cacheAge } from "../shared/cache-age";
+import { botText } from "./telegram-text";
+import { englishText } from "../shared/i18n";
 
 /**
  * The Telegram channel (docs/channels.md#telegram): the bot token Follow-up keeps, pairing, and which messages count.
@@ -16,7 +18,7 @@ import { english, englishText } from "../shared/i18n";
  *   synced, exported or put in a report. Disconnect deletes it; connecting another bot replaces it and resets pairing.
  * - **Pairing.** Paseo shows a one-time code (10 minutes, five wrong tries over all senders); the developer sends it
  *   to the bot (or opens its `t.me/<bot>?start=<code>` link: Telegram shows only "/start" but sends the code). Only
- *   paired user ids in a private chat are accepted. The bot guides someone pairing (`settings.telegram.bot.*`): what to
+ *   paired user ids in a private chat are accepted. The bot guides someone pairing (`botText`, server/telegram-text.ts): what to
  *   send, a wrong or an expired code; at most once per chat every `HINT_EVERY_MS`, and only while a code is open or
  *   nobody is paired yet (a bot in use doesn't explain itself to strangers). Everything else is dropped and counted.
  * - **Consumed (invariant 1021).** An update the pairing step handles, whatever came of it, never reaches `onMessage`:
@@ -160,7 +162,7 @@ export class TelegramChannel {
       paired: connected ? p.paired.map(u => ({ name: u.name, at: u.at })) : [],
       pairing: connected && code && p.code ? {
         code, link: `https://t.me/${p.bot!.username}?start=${code}`, expiresAt: p.code.expiresAt,
-        say: english("settings.telegram.bot.pairSteps", { bot: p.bot!.username, code }),
+        say: botText.pairSteps(p.bot!.username, code),
       } : null,
       dropped: p.dropped.count, transport: this.poller.status(),
       redaction: await this.redaction(), reactions: await this.reactions(), privacy: englishText().settings.telegram.cloud,
@@ -302,7 +304,7 @@ export class TelegramChannel {
       // The code again (the link paired them, then they typed it), or a fresh one: consumed, never forwarded.
       if (code && await this.isPairingCode(code)) {
         await this.consume(update.update_id);
-        return this.answer(message.chat.id, english("settings.telegram.bot.alreadyPaired"));
+        return this.answer(message.chat.id, botText.alreadyPaired);
       }
       // A throw here leaves the update in the journal for another try (server/telegram-poller.ts).
       await this.o.onMessage?.({ channel: "telegram", updateId: update.update_id, chatId: message.chat.id, messageId: message.message_id, userId, name: paired.name, at: message.date * 1000, message });
@@ -311,19 +313,19 @@ export class TelegramChannel {
     if (code) {
       const outcome = await this.tryCode(code, message, update.update_id);
       if (outcome.kind === "paired") return this.answer(message.chat.id, await this.pairedText());
-      if (outcome.kind === "wrong") return this.answer(message.chat.id, english("settings.telegram.bot.wrongCode", { count: outcome.left }));
-      if (outcome.kind === "used-up" && this.hintDue(message.chat.id, !!outcome.now)) return this.answer(message.chat.id, english("settings.telegram.bot.usedUp"));
-      if (outcome.kind === "expired" && this.hintDue(message.chat.id)) return this.answer(message.chat.id, english("settings.telegram.bot.expired"));
-      if (outcome.kind === "unexpected" && await this.guiding() && this.hintDue(message.chat.id)) return this.answer(message.chat.id, english("settings.telegram.bot.unexpectedCode"));
+      if (outcome.kind === "wrong") return this.answer(message.chat.id, botText.wrongCode(outcome.left));
+      if (outcome.kind === "used-up" && this.hintDue(message.chat.id, !!outcome.now)) return this.answer(message.chat.id, botText.usedUp);
+      if (outcome.kind === "expired" && this.hintDue(message.chat.id)) return this.answer(message.chat.id, botText.expired);
+      if (outcome.kind === "unexpected" && await this.guiding() && this.hintDue(message.chat.id)) return this.answer(message.chat.id, botText.unexpectedCode);
       return;
     }
     await this.drop(update.update_id);
-    if (await this.guiding() && this.hintDue(message.chat.id)) await this.answer(message.chat.id, english("settings.telegram.bot.askForCode"));
+    if (await this.guiding() && this.hintDue(message.chat.id)) await this.answer(message.chat.id, botText.askForCode);
   }
 
   /** "Paired." and what works now; the reactions' meaning only while they're on. */
   private async pairedText(): Promise<string> {
-    return [english("settings.telegram.bot.paired"), ...(await this.reactions() ? [english("settings.telegram.bot.marks")] : []), english("settings.telegram.bot.pairedTo")].join(" ");
+    return [botText.paired, ...(await this.reactions() ? [botText.marks] : []), botText.pairedTo].join(" ");
   }
 
   /** The bot answers someone not paired only while pairing is possible: a code is open, or nobody is paired yet. */
@@ -336,7 +338,7 @@ export class TelegramChannel {
   /** One guiding reply per chat every `HINT_EVERY_MS` (in memory: a restart may answer once more, never a flood). */
   private hintDue(chatId: number, force = false): boolean {
     const last = this.hinted.get(chatId);
-    if (!force && last !== undefined && this.now() - last < HINT_EVERY_MS) return false;
+    if (!force && last !== undefined && cacheAge(this.now(), last) < HINT_EVERY_MS) return false;
     this.hinted.set(chatId, this.now());
     if (this.hinted.size > 500) this.hinted.delete(this.hinted.keys().next().value!);
     return true;
@@ -347,7 +349,7 @@ export class TelegramChannel {
   private async isPairingCode(code: string): Promise<boolean> {
     const p = await this.read();
     const hash = sha(code);
-    return (!!p.code && sameHash(hash, p.code.hash)) || (!!p.used && this.now() - p.used.at < USED_KEPT_MS && sameHash(hash, p.used.hash));
+    return (!!p.code && sameHash(hash, p.code.hash)) || (!!p.used && cacheAge(this.now(), p.used.at) < USED_KEPT_MS && sameHash(hash, p.used.hash));
   }
 
   /** A code from someone not paired. Its effect and the update's id are saved together: a replay changes nothing. */

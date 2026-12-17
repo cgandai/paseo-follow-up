@@ -51,7 +51,7 @@ alphabet without look-alikes, valid 10 minutes (`CODE_TTL_MS`), voided after 5 w
 what to tell the developer word for word: tap `https://t.me/<bot>?start=<code>` then Start (Telegram shows only
 "/start" in the chat but sends the code), or send the code itself. Whoever sends it in a private chat is paired.
 
-The bot guides whoever is pairing (`settings.telegram.bot.*` in `shared/text/settings.ts`): "Paired." with what works
+The bot guides whoever is pairing (`botText` in `server/telegram-text.ts`, worker-only, so never in the client bundle): "Paired." with what works
 now (and what 👀 and 👍 mean, while reactions are on); a wrong code with the tries left; a code used up, expired or not
 expected, each with how to get a new one; and to someone not paired who wrote without a code, what to send. It answers
 someone not paired only while a code is open or nobody is paired yet, and at most once per chat every 5 minutes
