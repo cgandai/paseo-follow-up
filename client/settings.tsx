@@ -78,6 +78,7 @@ function QuestionSettings({ theme }: Pick<PluginSurfaceProps, "theme">) {
     <FeatureSwitch id="coordination" />
     <FeatureSwitch id="task-links" />
     <FeatureSwitch id="task-movers" />
+    <FeatureSwitch id="task-wakes" />
   </SettingsSection>;
 }
 

@@ -47,7 +47,7 @@ export function mergeWakeSettings(saved: WakeSettingsFile | undefined, change: W
 }
 
 /** One task's wake record: when nothing first moved it (Follow-up's own clock), how far up it went, and the last wake. */
-const taskWakeSchema = z.object({
+const taskWakeSchema = lazySchema(() => z.object({
   stoppedAt: z.string(),
   /** Ladder steps used: the next wake goes to step `level`. */
   level: z.number().int().min(0).max(64),
@@ -59,7 +59,7 @@ const taskWakeSchema = z.object({
   toldMain: z.string().optional(),
   /** Why the due wake waits, last logged (each reason is logged once). */
   held: z.string().optional(),
-});
+}));
 export type TaskWake = z.infer<typeof taskWakeSchema>;
 export const wakeBookSchema = lazySchema(() => z.object({
   version: z.literal(1),
@@ -67,8 +67,8 @@ export const wakeBookSchema = lazySchema(() => z.object({
   mode: z.enum(["dry-run", "live"]),
   /** By `<workspaceId>:<taskId>`. */
   tasks: z.record(z.string(), taskWakeSchema),
-  /** Wake times per agent, the last hour only (the cap). */
-  sent: z.record(z.string(), z.array(z.string()).max(64)),
+  /** Wake times per agent, the last hour only (the cap): at most per_hour each, pruned every pass. */
+  sent: z.record(z.string(), z.array(z.string())),
   /** The last "nothing moves" list per workspace. */
   main: z.record(z.string(), z.string()),
 }));
@@ -97,6 +97,17 @@ export function wakeLadder(o: Pick<Obligation, "workingAgentId">, leaf: string |
   const ladder = up.length > 1 && up[0] !== o.workingAgentId ? up.slice(1) : up;
   if (mainAgentId && !ladder.includes(mainAgentId)) ladder.push(mainAgentId);
   return ladder;
+}
+
+/** The agents above `ids` (by parent, a few levels) and the main agent: what the worker reads for the ladders. */
+export function wakeLadderIds(ids: readonly string[], mainAgentId: string | null | undefined, parentOf: (id: string) => string | null): string[] {
+  const out = new Set<string>(mainAgentId ? [mainAgentId] : []);
+  const known = new Set(ids);
+  for (const id of ids) {
+    let p = parentOf(id);
+    for (let depth = 0; p && depth < MOVER_DEPTH && !known.has(p); depth++) { if (out.has(p)) break; out.add(p); p = parentOf(p); }
+  }
+  return [...out].filter(id => !known.has(id));
 }
 
 const minutes = (ms: number) => {

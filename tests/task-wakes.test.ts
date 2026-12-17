@@ -173,3 +173,49 @@ test("settings: defaults, a change merged, a default value leaves the file; work
   const off = shape(); off.taskMovers = false;
   assert.deepEqual(run([off], 60).wakes, []);
 });
+
+test("the worker: dry run logs every wake (whom, task, words) and sends nothing; live queues one wake message", async t => {
+  const { mkdtemp, readFile, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { TaskWakes, WAKE_LOG } = await import("../server/task-wakes");
+  const dir = await mkdtemp(join(tmpdir(), "follow-wakes-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  let now = t0; let settings: WakeSettings = WAKE_DEFAULTS; let on = true;
+  let ws = [shape()];
+  let agent: { status: string; archived: boolean } | null = { status: "idle", archived: false };
+  const wakes = new TaskWakes(dir, { snapshot: async () => ({ workspaces: ws }) as never, enabled: async () => on, settings: async () => settings, agent: async () => agent, now: () => now });
+  const enqueued: { id: string; kind: string; text: string; ref: Record<string, string> }[] = [];
+  let channel: { resolve: (i: unknown) => Promise<unknown> } | null = null;
+  wakes.attachQueue({ enqueue: (i: never) => { enqueued.push(i); return i; }, register: (_k: string, c: never) => { channel = c; } } as never);
+  const pass = async (minutes: number) => { for (let m = 0; m < minutes; m++) { now += MIN; await wakes.evaluate(); } };
+  await wakes.evaluate(); await pass(16);
+  assert.equal(enqueued.length, 0, "dry run sends nothing");
+  const log = (await readFile(join(dir, WAKE_LOG), "utf8")).trim().split("\n").map(l => JSON.parse(l));
+  const owner = log.find(l => l.event === "wake" && l.kind === "owner");
+  assert.equal(owner.dryRun, true);
+  assert.equal(owner.to, "coord-1"); assert.equal(owner.toTitle, "Coordinator Reed");
+  assert.deepEqual(owner.tasks.map((x: { id: string }) => x.id), ["task-aa11bb22"]);
+  assert.match(owner.text, /^Follow-up: task task-aa1/);
+  assert.equal(log.filter(l => l.event === "wake").length, 2, "the owner wake and the nothing-moves list, once each");
+  assert.deepEqual((await wakes.view("ws-lark", ws[0]!.taskAgents as never))[0]!.lastWake?.dryRun, true);
+  // The switch off: nothing is planned or logged.
+  on = false; const before = log.length; await pass(60);
+  assert.equal((await readFile(join(dir, WAKE_LOG), "utf8")).trim().split("\n").length, before);
+  // Live: a fresh book, then one queued wake at 15 minutes.
+  on = true; settings = { ...WAKE_DEFAULTS, dryRun: false };
+  await pass(16);
+  const queued = enqueued.filter(i => i.ref.agentId === "coord-1");
+  assert.equal(queued.length, 1); assert.equal(queued[0]!.kind, "wake");
+  // At send time: a running turn waits, an archived agent cancels, a task that moved again cancels.
+  const item = { ...queued[0]!, state: "queued" };
+  agent = { status: "running", archived: false };
+  assert.deepEqual(await channel!.resolve(item), { defer: "waits for the agent's turn to end" });
+  agent = { status: "closed", archived: false };
+  assert.deepEqual(await channel!.resolve(item), { target: { workspaceId: "ws-lark", recipients: ["coord-1"] } }, "a closed agent is reopened by the send: owed work");
+  agent = { status: "idle", archived: true };
+  assert.ok("cancel" in (await channel!.resolve(item) as object));
+  agent = { status: "idle", archived: false };
+  ws = [shape({ "build-1": { title: "Builder Fen", state: "working", parentAgentId: "coord-1" } })];
+  assert.ok("cancel" in (await channel!.resolve(item) as object), "its task moves again");
+});
