@@ -33,7 +33,7 @@ async function drawTitle(page, locator) {
     const tip = document.createElement("div");
     tip.setAttribute("data-harness", "drawn-title");
     tip.textContent = title;
-    Object.assign(tip.style, { position: "fixed", left: `${x}px`, top: `${y}px`, maxWidth: "420px", padding: "4px 8px", font: "12px system-ui, sans-serif",
+    Object.assign(tip.style, { position: "fixed", left: `${Math.max(8, Math.min(x, innerWidth - 300))}px`, top: `${y}px`, maxWidth: "290px", padding: "4px 8px", font: "12px system-ui, sans-serif",
       color: "#1f1f1f", background: "#f7f7f7", border: "1px solid #a0a0a0", borderRadius: "3px", boxShadow: "0 2px 6px rgba(0,0,0,0.25)", zIndex: 99999, pointerEvents: "none" });
     document.body.appendChild(tip);
   }, { title, x: box.x + box.width / 2 + 6, y: box.y + box.height + 8 });
@@ -58,7 +58,7 @@ async function sourceHoverShots({ shoot, call, home }) {
     await visible(page.getByTestId("follow-up-source-row")).waitFor({ timeout: 60_000 });
     await page.waitForTimeout(900);
   };
-  const chip = page => visible(page.getByTestId("follow-up-source-row").getByRole("button", { name: /^kestrel\. / }));
+  const chip = (page, name = "kestrel") => visible(page.getByTestId("follow-up-source-row").getByRole("button", { name: new RegExp(`^${name}\\. `) }));
   await shoot("source-hover-desktop-light", DESKTOP, "light", async page => {
     await open(null)(page);
     await drawTitle(page, await chip(page));
@@ -70,13 +70,14 @@ async function sourceHoverShots({ shoot, call, home }) {
   // A phone has no hover: a long-press on the mark shows the same words as a toast (a real touch, held).
   await shoot("source-hover-phone-dark", PHONE, "dark", async page => {
     await open(PHONE)(page);
-    const box = await (await chip(page)).boundingBox();
+    // A phone fits fewer marks; warehouse (a database server) is the first generic one in its row.
+    const box = await (await chip(page, "warehouse")).boundingBox();
     const cdp = await page.context().newCDPSession(page);
     const at = [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }];
     await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at });
     await page.waitForTimeout(900);
     await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-    await visible(page.getByText(/^kestrel\. /)).waitFor({ timeout: 10_000 });
+    await visible(page.getByText(/^warehouse\. /)).waitFor({ timeout: 10_000 });
     await page.waitForTimeout(300);
   }, { mobile: true });
 }
