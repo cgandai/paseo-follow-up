@@ -4,6 +4,8 @@ import { featuresOff } from "./agent-text.mjs";
 import { answerLine, questionLine } from "./your-questions";
 import type { ContextRequest } from "./catch-up";
 import type { ListQuestion } from "./list";
+import type { SettledQuestion } from "./lite-list";
+import { lazySchema } from "./lazy-schema";
 import { prsBlockInput, type PrsBlock } from "./cards";
 
 /**
@@ -15,7 +17,7 @@ import { prsBlockInput, type PrsBlock } from "./cards";
 export const MOMENT_KIND = "follow-moment";
 export const MOMENT_VERSION = 1;
 
-export const momentCardSchema = z.discriminatedUnion("kind", [
+export const momentCardSchema = lazySchema(() => z.discriminatedUnion("kind", [
   /** show_card: the first show of each card in a chat. */
   /**
    * `prs`: the card's blocks of Follow-up objects (references only, docs/assistant-cards.md), which the chat draws in
@@ -26,7 +28,7 @@ export const momentCardSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("question"), workspaceId: z.string().nullable(), id: z.string(), title: z.string() }),
   /** note_question: the developer's chat question, kept on Your questions with its answer. */
   z.object({ kind: z.literal("chat-question"), requestId: z.string(), question: z.string() }),
-]);
+]));
 export type MomentCard = z.infer<typeof momentCardSchema>;
 
 /** The tools whose finished call is a moment card, and the Display switch that turns each one's card off (#457). */
@@ -129,9 +131,14 @@ export type MomentView = {
   answer: string | null;
 };
 
+/** What a question card reads: the list's question, or a settled one's link form. */
+type MomentQuestion = { title: string; options?: readonly { letter: string; label: string }[]; answer: { choice: string; by: string; agentTitle?: string | null; words?: string } | null;
+  closed: { reason: string; dismissed?: boolean } | null };
 /** Live facts: the workspace's list form from the live store, and Your questions' requests. Undefined: not read yet. */
 export type MomentLive = {
-  workspace?: { shownCards?: { id: string; title: string }[] | null; questions: Pick<ListQuestion, "id" | "title" | "answer" | "closed" | "options">[] } | null;
+  workspace?: { shownCards?: { id: string; title: string }[] | null; questions: Pick<ListQuestion, "id" | "title" | "answer" | "closed" | "options">[];
+    /** The questions the list carries only in link form (shared/lite-list.ts): how each ended, without a read. */
+    settledQuestions?: readonly SettledQuestion[] } | null;
   request?: Pick<ContextRequest, "state" | "answer" | "workspaceId" | "via"> | null;
   /** The new workspace view (Display enable_workspace_view_beta on): its reader has no Your questions, so a chat question opens nothing there and its line never names it. */
   newView?: boolean;
@@ -149,7 +156,7 @@ export function momentView(card: MomentCard, live: MomentLive): MomentView {
     return { title: shown.title || card.title, meta: "Agent card · in Follow-up", word: "", tone: "muted", opens: "card", answer: null };
   }
   if (card.kind === "question") {
-    const q = live.workspace?.questions.find(x => x.id === card.id);
+    const q: MomentQuestion | undefined = live.workspace?.questions.find(x => x.id === card.id) ?? live.workspace?.settledQuestions?.find(x => x.id === card.id);
     // "Q4" alone while waiting: the status word says the rest.
     const meta = card.id;
     if (!q) return { title: card.title, meta, word: "", tone: "muted", opens: null, answer: null };

@@ -7,15 +7,18 @@
  * Input is the search result of every GitHub account, already flattened into `InboxPr`s (server/pr-inbox.ts).
  * Nothing here reads GitHub.
  */
+import { english } from "./i18n";
 import { RERUN_DONE, RERUN_RUNNING, RERUN_SHORT, rerunBlock } from "./rerun-checks";
 import { z } from "zod";
 import { realPrError } from "./pr-error";
 import { PAGE } from "./paged";
-import { changeNoun, forgeOf, prKeyOf, numberOfKey, type ChangeNoun, type Forge, refOf, prRef } from "./forge";
+import { changeNoun, forgeOf, prKeyOf, type ChangeNoun, type Forge, refOf, prRef } from "./forge";
 import { waitingOnWords } from "./pr-ownership";
 import { reviewerConfig, reviewerConfigSchema, type ReviewerConfig } from "./reviewers";
 import { NO_PRESET, lastAskedSchema, presetWords, reviewerPreset, type LastAsked, type ReviewerPreset } from "./reviewer-preset";
 import { filterItems } from "./search";
+import { inQueue, queueButton, queueEntrySchema, queueEventSchema, queueState, queueWords, repoQueueSchema, type QueueState } from "./merge-queue";
+import { lazySchema } from "./lazy-schema";
 
 /** The page's name before any read, and in Settings (the feature's own name; the settings index reads static labels). */
 export const PRS_NAME = "Pull requests";
@@ -23,9 +26,8 @@ export const PRS_NAME = "Pull requests";
 export type ReviewState = "approved" | "changes" | "waiting" | "commented";
 export type Reviewer = { login: string; name?: string; team?: boolean; bot?: boolean; state: ReviewState };
 export type ChecksState = "passed" | "failed" | "running" | "none";
-export type Mergeable = "clean" | "conflicts" | "behind" | "blocked";
 
-export const inboxPrSchema = z.object({
+export const inboxPrSchema = lazySchema(() => z.object({
   repo: z.string(), number: z.number().int(), title: z.string(), url: z.string(),
   author: z.object({ login: z.string(), name: z.string() }),
   state: z.enum(["OPEN", "MERGED"]),
@@ -83,7 +85,14 @@ export const inboxPrSchema = z.object({
   optionalChecks: z.object({ failed: z.array(z.string().max(200)), added: z.array(z.string().max(200)) }).optional(),
   labels: z.array(z.string()).optional(),
   assignees: z.array(z.string()).optional(),
-});
+  /**
+   * The merge queue its repository uses (invariant 829, shared/merge-queue.ts) as the worker resolved it, GitHub's
+   * queue entry for it, and its latest queue and label events. Absent (an older read): no queue known.
+   */
+  queue: repoQueueSchema.optional(),
+  queueEntry: queueEntrySchema.optional(),
+  queueEvents: z.array(queueEventSchema).max(10).optional(),
+}));
 export type InboxPr = z.infer<typeof inboxPrSchema>;
 
 export const SECTION_IDS = ["review", "returned", "ready", "noreviewers", "waiting", "author", "drafts", "merging"] as const;
@@ -108,14 +117,14 @@ export const RECENT_MS = 24 * 3600_000;
 /** At most this many custom sections: each is one more alias in the same search request. */
 export const CUSTOM_MAX = 6;
 
-export type Action = "approve" | "open" | "merge" | "add_reviewers" | "auto_merge" | "ready" | "send_fix" | "rerun_checks";
+export type Action = "approve" | "open" | "merge" | "add_reviewers" | "auto_merge" | "ready" | "send_fix" | "rerun_checks" | "dequeue" | "fast_track";
 /**
  * pr_batch's actions; `draft`, `auto_merge_off` and `remove_reviewers` are also the Undo of Ready for review, Auto-merge
  * and Add reviewers, and `unapprove` (GitLab only, invariant 409) the Undo of Approve on GitLab (shared/pr-undo.ts).
  */
 /** PRs one pr_batch call takes: a screen of selected rows, never every PR the developer is on (the bar sends what is selected). */
 export const BATCH_KEYS_MAX = 100;
-export const BATCH_ACTIONS = ["merge", "approve", "auto_merge", "ready", "add_reviewers", "draft", "auto_merge_off", "remove_reviewers", "send_fix", "unapprove", "rerun_checks"] as const;
+export const BATCH_ACTIONS = ["merge", "approve", "auto_merge", "ready", "add_reviewers", "draft", "auto_merge_off", "remove_reviewers", "send_fix", "unapprove", "rerun_checks", "dequeue", "fast_track"] as const;
 export type BatchKind = typeof BATCH_ACTIONS[number];
 export type Tone = "danger" | "warning" | "approved" | "merged" | "muted";
 export const SORT_KEYS = ["updated", "waiting", "title", "changes"] as const;
@@ -123,16 +132,16 @@ export type SortKey = typeof SORT_KEYS[number];
 export const SORTS: Record<SortKey, string> = { updated: "Updated", waiting: "Waiting longest", title: "Title", changes: "Changes" };
 
 /** The per-host section settings (`pr-sections.json`): custom sections, and each section's sort, fold and hide. */
-export const customSectionSchema = z.object({ id: z.string().regex(/^[a-z0-9-]{1,24}$/), name: z.string().trim().min(1).max(40), filter: z.string().trim().min(1).max(200) });
-export const sectionPrefSchema = z.object({ sort: z.enum(SORT_KEYS).optional(), folded: z.boolean().optional(), hidden: z.boolean().optional() });
-export const prSectionsSchema = z.object({ custom: z.array(customSectionSchema).max(CUSTOM_MAX), prefs: z.record(z.string(), sectionPrefSchema) });
+export const customSectionSchema = lazySchema(() => z.object({ id: z.string().regex(/^[a-z0-9-]{1,24}$/), name: z.string().trim().min(1).max(40), filter: z.string().trim().min(1).max(200) }));
+export const sectionPrefSchema = lazySchema(() => z.object({ sort: z.enum(SORT_KEYS).optional(), folded: z.boolean().optional(), hidden: z.boolean().optional() }));
+export const prSectionsSchema = lazySchema(() => z.object({ custom: z.array(customSectionSchema).max(CUSTOM_MAX), prefs: z.record(z.string(), sectionPrefSchema) }));
 export type PrSections = z.infer<typeof prSectionsSchema>;
 export type CustomSection = z.infer<typeof customSectionSchema>;
 export type SectionPref = z.infer<typeof sectionPrefSchema>;
 export const EMPTY_SECTIONS: PrSections = { custom: [], prefs: {} };
 
 /** What the page reads (`follow.pr-inbox`): every account's PRs, the developer's logins, read marks, sections and outcomes. */
-export const prInboxViewSchema = z.object({
+export const prInboxViewSchema = lazySchema(() => z.object({
   prs: z.array(inboxPrSchema), logins: z.array(z.string()), seen: z.record(z.string(), z.number()),
   sections: prSectionsSchema, customKeys: z.record(z.string(), z.array(z.string())),
   /** A custom section whose filter GitHub refused: its id → GitHub's words (invariant 375; never an empty card). */
@@ -143,7 +152,7 @@ export const prInboxViewSchema = z.object({
   /** Outcomes of actions run from the page in the last 10 minutes, by PR key. */
   outcomes: z.record(z.string(), z.object({ action: z.string(), state: z.enum(["running", "submitted", "failed", "uncertain"]), result: z.string(), at: z.number(),
     /** The page's batch this outcome belongs to (a-page-batch-replies-once-queued), and whom an add asked. */
-    batch: z.string().optional(), reviewers: z.array(z.string()).optional() })),
+    batch: z.string().optional(), reviewers: z.array(z.string()).optional(), queued: z.boolean().optional() })),
   /** A search is running: the page reads again shortly instead of waiting for it (the reply never waits on GitHub). */
   reading: z.boolean().optional(),
   /** The worker's boot (PrInbox.boot): a page batch queued under another boot settles as unconfirmed (invariant 871). */
@@ -161,7 +170,7 @@ export const prInboxViewSchema = z.object({
    */
   reviewers: reviewerConfigSchema.optional(),
   lastAsked: lastAskedSchema.optional(),
-});
+}));
 export type PrInboxView = z.infer<typeof prInboxViewSchema>;
 /** Whether the page is offered for a read: only a host with nothing to list says no (unknown is listable). */
 export const pageOffered = (v: Pick<PrInboxView, "listable"> | null | undefined) => v?.listable !== false;
@@ -172,48 +181,47 @@ export const pageOffered = (v: Pick<PrInboxView, "listable"> | null | undefined)
  */
 export const readFailedEmpty = (v: Pick<PrInboxView, "error" | "prs"> | null | undefined) => !!v && !!realPrError(v.error) && v.prs.length === 0;
 /** One comment on a review thread. `author` is the login, `name` the display name when GitHub gives one. */
-export const threadCommentSchema = z.object({ id: z.string(), author: z.string(), name: z.string().optional(), body: z.string(), at: z.number(), url: z.string() });
+export const threadCommentSchema = lazySchema(() => z.object({ id: z.string(), author: z.string(), name: z.string().optional(), body: z.string(), at: z.number(), url: z.string() }));
 /**
  * One review thread as the pane draws it and an agent reads it (pr_detail). `line` is null for a thread on a file or
  * on lines the PR no longer has (`outdated`). `more` counts comments past the ones read (THREAD_COMMENTS).
  */
-export const reviewThreadSchema = z.object({
+export const reviewThreadSchema = lazySchema(() => z.object({
   id: z.string(), path: z.string(), line: z.number().nullable(), resolved: z.boolean(), outdated: z.boolean(),
   canReply: z.boolean(), canResolve: z.boolean(), canUnresolve: z.boolean(),
   comments: z.array(threadCommentSchema), more: z.number(),
-});
+}));
 export type ReviewThread = z.infer<typeof reviewThreadSchema>;
-export type ThreadComment = z.infer<typeof threadCommentSchema>;
 /**
  * The pane's read (invariant 329, `pr-threads-ride-the-description-read`): the description, its signed images and the
  * first THREADS_PAGE review threads, in one request. `threadsCursor` pages the rest on ask.
  */
 export const FILE_CHANGES = ["added", "modified", "removed", "renamed", "copied", "changed"] as const;
 /** One changed file as the pane lists it and an agent reads it (pr_detail): its path, what changed and its +/−. */
-export const prFileSchema = z.object({ path: z.string(), change: z.enum(FILE_CHANGES), additions: z.number(), deletions: z.number() });
+export const prFileSchema = lazySchema(() => z.object({ path: z.string(), change: z.enum(FILE_CHANGES), additions: z.number(), deletions: z.number() }));
 export type PrFile = z.infer<typeof prFileSchema>;
 /** One check run or status on the PR's head, as the pane's View all lists it (invariant 376). */
 export const CHECK_STATES = ["failed", "running", "passed", "skipped"] as const;
-export const prCheckSchema = z.object({ name: z.string(), state: z.enum(CHECK_STATES), url: z.string().nullable() });
+export const prCheckSchema = lazySchema(() => z.object({ name: z.string(), state: z.enum(CHECK_STATES), url: z.string().nullable() }));
 export type PrCheck = z.infer<typeof prCheckSchema>;
 /**
  * An issue the PR is about (invariant 376): a GitHub issue it closes, a Linear key in its branch, or an issue its
  * workspace has linked (shared/linked.ts `prIssueLinks`). `url` null: nothing says where it lives, so it isn't a link.
  */
-export const prIssueSchema = z.object({ kind: z.enum(["issue", "linear"]), key: z.string(), title: z.string().nullable(), url: z.string().nullable(), status: z.string().nullable(), tone: z.enum(["done", "active", "todo", "cancelled"]).nullable() });
+export const prIssueSchema = lazySchema(() => z.object({ kind: z.enum(["issue", "linear"]), key: z.string(), title: z.string().nullable(), url: z.string().nullable(), status: z.string().nullable(), tone: z.enum(["done", "active", "todo", "cancelled"]).nullable() }));
 export type PrIssue = z.infer<typeof prIssueSchema>;
-export const prPersonSchema = z.object({ login: z.string(), name: z.string().optional() });
+export const prPersonSchema = lazySchema(() => z.object({ login: z.string(), name: z.string().optional() }));
 /**
  * A review someone sent on the PR, with words (a bare approval says nothing to read): the pane's Conversation shows its
  * body, and Follow-up draws its own sections back (boxes on images, quotes that jump to their place; invariant 386).
  */
 export const REVIEW_STATES = ["approved", "changes_requested", "commented", "dismissed"] as const;
-export const submittedReviewSchema = z.object({ id: z.string(), author: z.string(), name: z.string().optional(), state: z.enum(REVIEW_STATES), body: z.string(), at: z.number(), url: z.string() });
+export const submittedReviewSchema = lazySchema(() => z.object({ id: z.string(), author: z.string(), name: z.string().optional(), state: z.enum(REVIEW_STATES), body: z.string(), at: z.number(), url: z.string() }));
 export type SubmittedReview = z.infer<typeof submittedReviewSchema>;
 /** Sent reviews the pane's read carries (the newest), and the longest body kept of each. */
 export const REVIEWS_PAGE = 20;
 export const REVIEW_BODY_MAX = 20_000;
-export const prDetailSchema = z.object({
+export const prDetailSchema = lazySchema(() => z.object({
   key: z.string(), body: z.string(), images: z.record(z.string(), z.string()),
   // Invariant 376 (`pr-facts-ride-the-pane-read`): assignees, the issues it closes and every check on its head ride the
   // pane's one request; `linked` adds the branch's Linear keys and the workspace's linked issues from linked.json.
@@ -236,7 +244,7 @@ export const prDetailSchema = z.object({
   // Invariant 807: the logins that row was built with, so the pane drawn before the list (no list logins yet) builds
   // the row the list will (your review, your PR), and nothing in the pane's head changes when the list lands.
   logins: z.array(z.string()).optional(),
-});
+}));
 export type PrDetail = z.infer<typeof prDetailSchema>;
 /** The pane's line over a kept read while GitHub's limit holds (invariant 438). */
 export function limitLine(until: number, at: (ms: number) => string = ms => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })): string { return `GitHub limit reached, updates again at ${at(until)}`; }
@@ -246,11 +254,11 @@ export const THREAD_COMMENTS = 30;
 /** Changed files per read (GitHub's REST files page is the same 100, so one page of patches covers one page of files). */
 export const FILES_PAGE = 100;
 /** One file's patch, read when it opens (`follow.pr-patch`). `patch` is null when GitHub gives none (binary, too large). */
-export const prPatchSchema = z.object({ key: z.string(), path: z.string(), patch: z.string().nullable(), why: z.string().nullable(),
+export const prPatchSchema = lazySchema(() => z.object({ key: z.string(), path: z.string(), patch: z.string().nullable(), why: z.string().nullable(),
   // Invariant 434: the worker's highlighting, one entry per drawn line (`patchLines`): its runs (`k6_1f4`, the kinds
   // in shared/highlight.ts) and its changed range (`start,length`, else ""). Absent: an older worker, or a language
   // Follow-up doesn't read; the client draws the line plain.
-  marks: z.array(z.string()).optional(), changed: z.array(z.string()).optional() });
+  marks: z.array(z.string()).optional(), changed: z.array(z.string()).optional() }));
 export type PrPatch = z.infer<typeof prPatchSchema>;
 /** Lines of a patch the pane draws; the rest is a line saying how many, with the file on GitHub. */
 export const PATCH_LINES = 400;
@@ -259,15 +267,15 @@ export const REPLY_MAX = 10_000;
 export const THREAD_ACTIONS = ["reply", "resolve", "unresolve"] as const;
 export type ThreadAction = typeof THREAD_ACTIONS[number];
 /** What a thread action would do (`follow.pr-thread-plan`, pr_reply's and pr_resolve's dry run). */
-export const threadPlanSchema = z.object({
+export const threadPlanSchema = lazySchema(() => z.object({
   key: z.string(), thread: z.string(), where: z.string(), action: z.enum(THREAD_ACTIONS), resolved: z.boolean(),
   last: z.object({ author: z.string(), text: z.string() }).nullable(), body: z.string().optional(), refused: z.string().nullable(),
-});
+}));
 export type ThreadPlan = z.infer<typeof threadPlanSchema>;
 
 /** What an action on a row is doing or did (drawn on the row; rows keep their place: keepInPlace). */
 /** `unconfirmed`: a failed phase whose write may have gone through (the forge never answered): no Retry, a Check instead. */
-export type Outcome = { action: Action; phase: "running" | "done" | "failed"; reason?: string; unconfirmed?: boolean };
+export type Outcome = { action: Action; phase: "running" | "done" | "failed"; reason?: string; unconfirmed?: boolean; queued?: boolean };
 
 /** The row's and the pane's button once review comments are written (invariant 385): "Submit review · 2". */
 export const submitLabel = (n: number) => `Submit review · ${n}`;
@@ -295,6 +303,10 @@ export const FORGE_ACTIONS: Record<Forge, readonly BatchKind[]> = {
   github: BATCH_ACTIONS.filter(a => a !== "unapprove"),
   gitlab: ["merge", "approve", "unapprove", "auto_merge", "auto_merge_off", "add_reviewers", "remove_reviewers", "send_fix", "rerun_checks"],
 };
+/** Where a row's PR stands in its repository's merge queue (invariant 829), from the page's read. */
+export function inboxQueueState(p: InboxPr, now: number): QueueState | null {
+  return queueState({ open: p.state === "OPEN", inMergeQueue: p.inQueue, entry: p.queueEntry, labels: p.labels, events: p.queueEvents }, p.queue, now);
+}
 /** Whether the page can take this action on a change in `repo`. */
 export const forgeActs = (repo: string, action: BatchKind) => FORGE_ACTIONS[forgeOf(repo)].includes(action);
 /**
@@ -313,7 +325,6 @@ export function pageNoun(repos: readonly string[], listed: readonly Forge[] = LI
 }
 /** One PR's own abbreviation, by its forge. */
 const abbrOf = (repo: string) => changeNoun([repo]).short;
-export const allGithub = (repos: readonly string[]) => repos.every(r => forgeOf(r) === "github");
 
 /** Each PR's stack: base→head chains inside the result (a PR whose base is another PR's head in the same repo). */
 export type Stack = { id: string; prs: InboxPr[] };
@@ -393,7 +404,7 @@ function needOf(p: InboxPr, logins: readonly string[], now: number): SectionId |
     return null;
   }
   if (changesAsk(p) || p.threads.fromOthers && p.threads.total > p.threads.resolved) return "returned";
-  if (p.inQueue || p.autoMerge) return "merging";
+  if (p.inQueue || p.autoMerge || inQueue(inboxQueueState(p, now))) return "merging";
   if (p.mergeable === "clean" && p.canMerge && (p.decision === "approved" || p.decision === "none") && p.checks.state !== "failed" && p.checks.state !== "running") return "ready";
   if (!p.reviewers.length && p.decision === "required") return "noreviewers";
   return "waiting";
@@ -404,7 +415,8 @@ export type Row = {
   stack: { at: number; of: number; id: string } | null;
   /** The open PR right under it in its stack, when there is one. */
   parent: InboxPr | null;
-  word: { text: string; tone: Tone };
+  /** `queue`: a merge queue word (invariant 829), which says more than its section, so narrow rows keep it. */
+  word: { text: string; tone: Tone; queue?: true };
   primary: { action: Action; label: string } | null;
   /** The primary shows at rest (else on hover). Send fix always does: it is the one thing to do there (invariant 397). */
   restful: boolean;
@@ -449,9 +461,12 @@ function stackedWord(p: InboxPr, parent: InboxPr): { text: string; tone: Tone } 
 }
 
 /** The row's word, in its tone; empty when the section's name already says it (red to fix, amber needs you, green approved, purple merged). */
-export function wordOf(p: InboxPr, section: SectionId, parent: InboxPr | null, now: number, logins: readonly string[] = []): { text: string; tone: Tone } {
+export function wordOf(p: InboxPr, section: SectionId, parent: InboxPr | null, now: number, logins: readonly string[] = []): Row["word"] {
   if (p.state === "MERGED") return { text: `Merged ${ago(now - (p.mergedAt ?? now))} ago`, tone: "merged" };
-  if (section === "merging") return { text: p.inQueue ? "In merge queue" : "Auto-merge on", tone: "muted" };
+  const queue = inboxQueueState(p, now);
+  if (section === "merging") return queue && inQueue(queue) ? { ...queueWords(queue), queue: true } : { text: p.inQueue ? "In merge queue" : "Auto-merge on", tone: "muted" };
+  // Let go by its queue (invariant 829): said in red until it's queued again or the removal is old.
+  if (queue?.state === "removed" && (section === "ready" || section === "waiting")) return queueWords(queue);
   if (section === "review") return p.checks.state === "failed" ? { text: "Checks failed", tone: "danger" } : { text: p.requested && p.requested !== "you" ? `via ${p.requested}` : "", tone: "warning" };
   if (section === "returned") {
     const open = p.threads.total - p.threads.resolved;
@@ -508,14 +523,17 @@ export const canAsk = (p: Pick<InboxPr, "canMerge" | "canRequest">) => p.canRequ
 export const ONLY_MAINTAINERS_ASK = "Only maintainers can add reviewers here";
 /** A tracked PR whose repair is queued: one click sends it to the workspace's main agent (invariant 397). */
 const SEND_FIX = { action: "send_fix" as const, label: "Send fix" };
-function primaryOf(section: SectionId, p: InboxPr, n: number, asks = true): { action: Action; label: string } | null {
+function primaryOf(section: SectionId, p: InboxPr, n: number, asks = true, bottom: InboxPr = p): { action: Action; label: string } | null {
   // An action the forge can't take here is absent (FORGE_ACTIONS): Approve reads Open, Ready for review nothing.
   if (section === "review" && !forgeActs(p.repo, "approve")) return { action: "open", label: "Open" };
   if (section === "drafts" && !forgeActs(p.repo, "ready")) return null;
   switch (section) {
     case "review": return { action: "approve", label: "Approve" };
     case "returned": return p.workspace && p.repair ? SEND_FIX : { action: "open", label: "Open" };
-    case "ready": return n === 0 ? null : { action: "merge", label: n > 1 ? `Merge ${n}` : "Merge" };
+    // A queued repository's Merge adds to its queue and says so (invariant 829), the scope still in the label.
+    // GitHub's queue takes the stack's base only, the rest after it lands, so the label names that PR; Graphite's takes
+    // the whole stack at once.
+    case "ready": return n === 0 ? null : { action: "merge", label: p.queue?.kind === "github" && n > 1 ? english("prs.queue.addPr", { pr: refOf(bottom.repo, bottom.number) }) : p.queue && p.queue.kind !== "none" ? queueButton(n) : n > 1 ? `Merge ${n}` : "Merge" };
     // Nobody to suggest: the same button opens the picker (invariant 395), never a click that fails.
     case "noreviewers": return canAsk(p) ? { action: "add_reviewers", label: asks ? "Add reviewers" : "Pick reviewers…" } : null;
     case "waiting": return p.workspace && p.repair && p.checks.state === "failed" ? SEND_FIX : p.draft ? null : { action: "auto_merge", label: p.autoMerge ? "Auto-merge on" : "Auto-merge" };
@@ -571,7 +589,7 @@ export function buildInbox({ prs, logins, now, seen = {}, repo = null, sections:
     const word = section === "noreviewers" && !parent ? { text: !canAsk(p) ? ONLY_MAINTAINERS_ASK : preset ? presetWords(preset) : NO_PRESET, tone: "muted" as const } : wordOf(p, section, parent, now, logins);
     const reviewing = p.state === "OPEN" ? reviews[key] ?? 0 : 0;
     // Ready for review is the author's: someone else's draft in Drafts has no primary.
-    const first = section === "drafts" && !mineOf(p, logins) ? null : primaryOf(section, p, n, !!preset);
+    const first = section === "drafts" && !mineOf(p, logins) ? null : primaryOf(section, p, n, !!preset, n > 1 ? open[0] : p);
     // Written comments go with the review (invariant 385): the row's Approve reads Submit review · N.
     const primary = first?.action === "approve" && reviewing ? { action: "approve" as const, label: submitLabel(reviewing) } : first;
     rows.set(key, {
@@ -794,21 +812,24 @@ export function rowLabel(r: Row, now: number): string {
 
 // ---------- outcomes ----------
 
-const RUNNING: Record<Action, string> = { approve: "Approving…", open: "Opening…", merge: "Merging…", add_reviewers: "Adding…", auto_merge: "Turning on…", ready: "Marking ready…", send_fix: "Sending…", rerun_checks: RERUN_RUNNING };
+const RUNNING: Record<Action, string> = { approve: "Approving…", open: "Opening…", merge: "Merging…", add_reviewers: "Adding…", auto_merge: "Turning on…", ready: "Marking ready…", send_fix: "Sending…", rerun_checks: RERUN_RUNNING, dequeue: "Removing…", fast_track: "Queueing…" };
 const DONE: Record<Action, { text: string; tone: Tone }> = {
   approve: { text: "Approved", tone: "approved" }, open: { text: "Opened", tone: "muted" }, merge: { text: "Merged", tone: "merged" },
   add_reviewers: { text: "Reviewers asked", tone: "muted" }, auto_merge: { text: "Auto-merge on", tone: "muted" }, ready: { text: "Ready for review", tone: "muted" },
   send_fix: { text: "Fix sent to its agent", tone: "muted" },
   rerun_checks: { text: RERUN_DONE, tone: "muted" },
+  dequeue: { text: "Removed from merge queue", tone: "muted" }, fast_track: { text: "Added to merge queue", tone: "muted" },
 };
 /** The row's word while an action runs or after it ran: it replaces the section's word in place. */
 export function outcomeWord(o: Outcome): { text: string; tone: Tone; running: boolean } {
   if (o.phase === "running") return { text: RUNNING[o.action], tone: "muted", running: true };
   if (o.phase === "failed") return { text: o.reason ?? "Failed", tone: "danger", running: false };
+  // A merge that went into the repository's merge queue says so, never "Merged" (invariant 829).
+  if (o.action === "merge" && o.queued) return { text: "Added to merge queue", tone: "muted", running: false };
   return { ...DONE[o.action], running: false };
 }
 /** What the row's own action is called on its button (the section's primary words). */
-const ACTION_LABEL: Record<Action, string> = { approve: "Approve", open: "Open", merge: "Merge", add_reviewers: "Add reviewers", auto_merge: "Auto-merge", ready: "Ready for review", send_fix: "Send fix", rerun_checks: RERUN_SHORT };
+const ACTION_LABEL: Record<Action, string> = { approve: "Approve", open: "Open", merge: "Merge", add_reviewers: "Add reviewers", auto_merge: "Auto-merge", ready: "Ready for review", send_fix: "Send fix", rerun_checks: RERUN_SHORT, dequeue: "Remove from merge queue", fast_track: "Fast-track" };
 /**
  * The row's action cell while an action runs or after it ran. The row's word already says what is happening
  * (`outcomeWord`), so the cell never says it again: running, the button keeps its own name and spins; done, the cell
@@ -832,7 +853,7 @@ export const NOBODY_TO_ASK = "nobody to suggest: pick reviewers";
 const bareLogin = (login: string) => login.replace(/^@/, "").toLowerCase();
 /** What a refusal says Follow-up can't do on a forge yet (`FORGE_ACTIONS`), as "…where Follow-up can't <verb> yet". */
 const UNBUILT_VERB: Record<BatchKind, string> = { merge: "merge", approve: "approve", auto_merge: "turn on auto-merge", auto_merge_off: "turn off auto-merge",
-  ready: "mark it ready", draft: "mark it as a draft", add_reviewers: "ask reviewers", remove_reviewers: "take back a review request", send_fix: "send a fix", unapprove: "take an approval back", rerun_checks: "rerun checks" };
+  ready: "mark it ready", draft: "mark it as a draft", add_reviewers: "ask reviewers", remove_reviewers: "take back a review request", send_fix: "send a fix", unapprove: "take an approval back", rerun_checks: "rerun checks", dequeue: "remove it from a merge queue", fast_track: "fast-track it" };
 export function refuseWhy(action: BatchKind, r: Row, picked?: readonly string[]): string | null {
   const p = r.pr;
   if (p.state !== "OPEN") return "already merged";
@@ -879,6 +900,17 @@ export function refuseWhy(action: BatchKind, r: Row, picked?: readonly string[])
     case "remove_reviewers":
       if (!r.mine) return theirs;
       return p.reviewers.some(x => x.state === "waiting") ? null : "no review requests";
+    case "dequeue":
+      // Remove from merge queue (invariant 829): the developer's own PR, in its repository's queue now.
+      if (!r.mine) return theirs;
+      return inQueue(inboxQueueState(p, Date.now())) ? null : "not in the merge queue";
+    case "fast_track":
+      // GitHub's queue only: Graphite fast-tracks from its own queue dialog (the menu opens it there instead).
+      if (!r.mine) return theirs;
+      if (p.queue?.kind === "graphite") return "Graphite fast-tracks from its queue dialog";
+      if (p.queue?.kind !== "github") return "no merge queue";
+      if (r.parent) return "waits on the PRs below it";
+      return r.section === "ready" ? null : inQueue(inboxQueueState(p, Date.now())) ? "already in the merge queue" : "not ready";
     case "unapprove":
       // Approve's Undo on GitLab (invariant 409): only the developer's own approval, which the page's write shows at once.
       if (r.mine) return `your own ${abbrOf(p.repo)}`;
@@ -944,9 +976,12 @@ export const PREVIEW = PAGE.preview;
 // ---------- the pane ----------
 
 /** The merge state's word in the pane head: what blocks it, in plain words. */
-export function mergeState(r: Row): { text: string; tone: Tone } {
+export function mergeState(r: Row, now = Date.now()): { text: string; tone: Tone } {
   const p = r.pr;
   if (p.state === "MERGED") return { text: "Merged", tone: "merged" };
+  // Its place in the merge queue, or why the queue let it go (invariant 829): the pane head and the hover preview.
+  const queue = inboxQueueState(p, now);
+  if (queue) return queueWords(queue);
   // Merge N's scope takes the PRs below it, so a ready row's word says what its button does, not that it's blocked.
   if (r.parent && r.section === "ready" && r.primary?.action === "merge") return { text: `Merges ${refOf(r.parent.repo, r.parent.number)} first`, tone: "approved" };
   // Its own blocker first (a review it still needs), then the PR below it.
@@ -973,7 +1008,7 @@ export function mergeState(r: Row): { text: string; tone: Tone } {
 export function narrowWord(row: Pick<Row, "word" | "parent">, running: boolean): Row["word"] | null {
   const w = row.word;
   if (!w.text) return null;
-  if (running || w.tone !== "muted") return w;
+  if (running || w.tone !== "muted" || w.queue) return w;
   return row.parent && w.text.includes(refOf(row.parent.repo, row.parent.number)) ? w : null;
 }
 

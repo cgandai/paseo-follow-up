@@ -1,4 +1,6 @@
 import { machineCostOf, ownWindow, usageStats, type MeterWindow, type UsagePeriod, type UsageStats } from "./shared/usage-stats";
+import { FOLDED_CONTEXT_NOTE } from "./shared/one-ask";
+import { NO_QUEUE, requeue, resolveQueue, type RepoQueue } from "./shared/merge-queue";
 import { mergeUsageStats, seenParts, type UsageHostInput, type UsageSeen } from "./shared/usage-fleet";
 import { githubUsage, ingestCommands, withGithub } from "./server/github-usage";
 import { jobRuns } from "./server/job-runs";
@@ -24,11 +26,12 @@ import { actorBy, actorOf, type Actor } from "./shared/actor";
 import { TICK_MS } from "./shared/poll";
 import { PluginMove } from "./server/plugin-move";
 import { recordDrop } from "./server/client-drops";
+import { TelegramChannel } from "./server/telegram";
 import { moveData, dataDirs, writeLegacyHeartbeat, type DataMove } from "./server/data-move";
 import { isRecovery, withRuntimePrelude, invokeSelf, PLUGIN_ID } from "./shared/legacy";
 import { displayPreferences, followUpRowMigration, rankerEnabled, trustBypassEnabled } from "./shared/display";
 import { DEFAULT_QUESTION_MODE, QUESTION_DEDUPE_MIGRATION, anyAnsweredInChat, dropUnsentAnswers, collapseDuplicateQuestions, questionPreferences, type QuestionMode } from "./shared/questions";
-import { askQuestion, coverNote, needsYouQuestions, recordAnswer, settleTaskAsks, syncTaskQuestions, withdrawQuestion } from "./server/questions";
+import { askQuestion, coverNote, needsYouQuestions, recordAnswer, settleTaskAsks, syncTaskQuestions, turnQuestionsRecord, withdrawQuestion } from "./server/questions";
 import { dismissItem, dismissedNeeds, undoDismissItem } from "./server/dismiss";
 import { developerSetSpec } from "./server/spec";
 import { Cards, CardsStore } from "./server/cards";
@@ -41,7 +44,7 @@ import { ContextRequests, contextRecipient, questionRecipient } from "./server/c
 import { agentQuestionPrompt, noteQuestionNext, questionHistory, questionsByWorkspace, questionTask } from "./shared/your-questions";
 import { agentContextPrompt, contextFor, deckCards, needsSource, type ContextVia } from "./shared/catch-up";
 import { buildHome, followUpLog, lastWorkdayEnd, raisedLeads } from "./shared/home";
-import { arrangeHome, parseHomeView } from "./shared/home-arrange";
+import { arrangeHome, needsNow, parseHomeView } from "./shared/home-arrange";
 import { filterOf } from "./shared/filters";
 import { workspaceNow } from "./shared/now";
 import { needsYou } from "./shared/attention";
@@ -63,7 +66,7 @@ import { GithubOffError, githubOffText } from "./shared/github-setup";
 import { browserRepositories, browserWorkspaces, prClaims, prOwner } from "./server/pr-owner";
 import { bundleCounts, exportBundle, importLinks, importWorkspace, markMoved, parseBundle } from "./shared/workspace-transfer";
 import { type Workspace } from "./shared/model";
-import { bandNote, openTasks } from "./shared/coordination";
+import { bandNote, hotNote, hotWhere, lanesOf } from "./shared/coordination";
 import { createdItems } from "./server/created-items";
 import { registerPr } from "./server/register-pr";
 import { TurnLoad } from "./server/turn-load";
@@ -98,6 +101,7 @@ import { BrowserBridge } from "./server/browser-bridge";
 import { PrActions } from "./server/pr-actions";
 import { AgentActions, AGENT_TOOLS, controlAndSend, type AgentTool } from "./server/agent-actions";
 import { SendToPaseoSetup, installSource, serverIdFrom, CACHE_MS as SEND_CACHE_MS } from "./server/send-to-paseo";
+import { WorksWell, CACHE_MS as WORKS_CACHE_MS } from "./server/works-well";
 import { PluginList, type DaemonPluginRow } from "./server/plugin-list";
 import type { PluginRow } from "./shared/send-to-paseo";
 import { PaseoGateway, paseoHome, clientEntry, daemonOptions, daemonPasswords, closeConnections, sessionGuardOwnsInterruption, compactionJustDelivered } from "./server/daemon";
@@ -124,7 +128,7 @@ import { updateObligation, waiveTask } from "./server/obligations";
 import { Inbox, INBOX_WRITE_MS, type GuardPause } from "./server/inbox";
 import { BriefTimeline } from "./server/brief-timeline";
 import { DailyMessages, DailyMessageStore, DayTimeline, type MessageGround } from "./server/daily-message";
-import { ASK_CANDIDATES_MAX, DAY_CARD_KIND, DAY_CARD_VERSION, askReplySchema, chatLabel, daySignal, sourceErrorLine } from "./shared/daily-message";
+import { ASK_CANDIDATES_MAX, DAY_CARD_KIND, DAY_CARD_VERSION, askReplySchema, chatLabel, daySignal, liveDay, sourceErrorLine, withNeeds } from "./shared/daily-message";
 import { sinceBlock } from "./shared/brief-since";
 import { zoned } from "./shared/linear-queue";
 import { daemonDirectory, guardPath } from "./server/inbox-directory";
@@ -167,8 +171,10 @@ import { hostAtLeast, hostFeature, ROW_BADGES_SINCE, type ServerInfo } from "./s
 import { WorkspaceStatePublisher } from "./server/workspace-state";
 import { workspaceStates as statesOf, WORKSPACE_STATE_KEY } from "./shared/workspace-state";
 import { CHANGED_INSTRUCTIONS_HEADER, CODEX_PROMPT_MIN, atLeast, changedInstructions, codexVersion, promptRecordPath, withSystemPrompt, type BridgeTexts, type PromptDeps, type PromptRecord } from "./server/session-prompt";
-import { baseProvider, isAcp, providerKinds, providerNotes, setProviderKinds } from "./shared/provider-support";
+import { baseProvider, blockedTools, isAcp, openCapabilities, providerKinds, providerNotes, setProviderKinds, toolsOffWhy } from "./shared/provider-support";
 import { SessionCapabilities, withoutCapabilities } from "./server/session-capabilities";
+import { ToolsOffCards } from "./server/tools-off-cards";
+import { TOOLS_OFF_KIND, TOOLS_OFF_VERSION, toolsOffKey } from "./shared/tools-off";
 import { ReportWorkspaces, reportPlace } from "./server/report-send";
 type ServerInfoClient = { getLastServerInfoMessage?: () => ServerInfo };
 import { inboxAnswer } from "./server/etag";
@@ -202,8 +208,9 @@ import { LinkedService, LinkedStore, liveLinkedSources, type LinkResult } from "
 import { workspaceRefs } from "./shared/linked-extract";
 import { knownTeams } from "./shared/linked";
 import { readTranscript, transcriptTurn } from "./server/transcript";
+import { lineReader } from "./server/agent-tree-lines";
 import { OutsideRuns } from "./server/outside-runs";
-import { AgentSettingsStore, ProviderCatalog, type CatalogSource } from "./server/agent-settings";
+import { AgentSettingsStore, enabledHarnesses, ProviderCatalog, type CatalogSource } from "./server/agent-settings";
 import { labelsFor, providerName, resolveRole, roleSummary, type AgentSettingsView } from "./shared/agent-settings";
 import type { LoadSignals } from "./shared/agent-load";
 import { OnboardingStore, ReadinessChecks, nativeAgentCount } from "./server/onboarding";
@@ -379,6 +386,8 @@ export default function contribute(server: PluginServerContext) {
   const graphite = new Graphite();
   const github = new Github(undefined, graphite, new Deployments(undefined, undefined, undefined, undefined, repo => prWorkflow.current().repos[repoKey(repo)]?.deploy));
   github.workflow = repo => prWorkflow.workflow(repo);
+  // The developer's merge queue setting per repository (invariant 829); Settings and set_pr_workflow write it.
+  github.queueSetting = repo => prWorkflow.queueSetting(repo);
   workspaceRepos = gateway.workspaceRepos;
   prWorkflow.paths = async () => {
     const paths = new Map<string, string[]>();
@@ -506,7 +515,18 @@ export default function contribute(server: PluginServerContext) {
     today: async () => zoned(Date.now(), (await briefClock()).timeZone).day,
     enabled: async () => (await inboxSettings()).enable_chat_cards !== false,
   });
-  gateway.directory.onAgentsChanged = () => { void briefTimeline.changed(); void dayTimeline.changed(); };
+  // The card in an agent's chat the first time its session opens without Follow-up's tools (tools-off-shows-where-you-look).
+  const toolsOffCards = new ToolsOffCards(join(directory, "tools-off-cards.json"), {
+    loaded: id => isLoaded(gateway.directory.cached(id))
+      ? withDaemon(async client => (await client.fetchAgent(id))?.agent ?? null)
+      : Promise.resolve(null),
+    append: async (agentId, card) => {
+      if (!api) throw new Error("The plugin session isn't ready");
+      await api.agents.ref(agentId).timeline.append({ type: "plugin", id: `tools-off:${agentId}`, kind: TOOLS_OFF_KIND, version: TOOLS_OFF_VERSION, data: card });
+    },
+    enabled: async () => (await inboxSettings()).enable_chat_cards !== false,
+  });
+  gateway.directory.onAgentsChanged = () => { void briefTimeline.changed(); void dayTimeline.changed(); void toolsOffCards.changed(); };
   // heartbeat.json's `directory`: whether a re-read is owed, written when it flips (the-idle-window-starts-with-a-clean-directory).
   gateway.directory.onPending = pending => { void writeHeartbeat(join(directory, "heartbeat.json"), { directory: { pending, at: Date.now() } }).catch(() => undefined); };
   let catalogKicked = false;
@@ -515,7 +535,7 @@ export default function contribute(server: PluginServerContext) {
     // The first Paseo handle: read the provider catalog once in the background, so a helper left on its default runs
     // on a provider Paseo has from its first job (runnableRole), without any RPC waiting on it.
     if (!catalogKicked) { catalogKicked = true; queueMicrotask(() => void providerCatalog.read().catch(() => undefined)); }
-    void briefTimeline.changed(); void dayTimeline.changed();
+    void briefTimeline.changed(); void dayTimeline.changed(); void toolsOffCards.changed();
   };
   const needsYouPath = (agentId: string) => join(directory, "hook-state", `needs-you-${agentId}.json`);
   const trackedMain = async (agentId: string) => (await store.snapshot()).workspaces.find(w => w.enable_tracking && !w.archived && w.mainAgentId === agentId) ?? null;
@@ -554,6 +574,11 @@ export default function contribute(server: PluginServerContext) {
         return prStates((await store.snapshot()).workspaces.find(w => w.enable_tracking && !w.archived && (w.mainAgentId === agentId || w.prs.some(p => p.registeredAgentId === agentId))));
       },
       async workspaceId(agentId) { return (await trackedMain(agentId))?.id ?? null; },
+      // Invariant 905: a turn that asked questions and ended without needs_you has them as its ask.
+      async turnQuestions(agentId, since, until, turnId) {
+        const w = await trackedMain(agentId);
+        return w ? turnQuestionsRecord(w, agentId, since, until, Date.now(), turnId) : null;
+      },
       // Decisions stored as questions follow the brief: a picked option is the developer's answer; a brief the agent
       // moved past closes its still-open questions so the panel doesn't keep stale ones.
       async sentByDeveloper(agentId, text) {
@@ -1113,6 +1138,8 @@ export default function contribute(server: PluginServerContext) {
     void engine.nudge(workspace?.workspaceId);
     return followSettings();
   });
+  // The agents tree's lines (sources 1-5): the store and the transcript tail on disk, stat-cached (server/agent-tree-lines.ts).
+  const treeLines = lineReader({ paseoHome, loadedTail: id => inboxDirectory.tail(id, 20), workspaces: async () => (await store.snapshot()).workspaces.filter(w => w.enable_tracking && !w.archived) });
   // The peek of an agent that isn't loaded (shared/turn.ts): its transcript on disk, never the daemon (invariant 1).
   handle(rpc.agentTurnRpc, async ({ agentId, turns }) => { const read = await transcriptTurn(paseoHome, agentId, undefined, turns); return { turn: read?.turn ?? null, at: read?.at ?? null }; });
   // The reply box's `/` list (server/agent-commands.ts): asked of Paseo only while the agent is loaded, since its
@@ -1139,11 +1166,11 @@ export default function contribute(server: PluginServerContext) {
   handle(rpc.dictationRpc, input => relayDictation(engineLink, input));
   handle(rpc.attentionSetRpc, async input => { await requireReady(); return alerts.set(input); });
   handle(rpc.alertsRpc, async () => { await requireReady(); return alerts.list(); });
-  handle(rpc.alertActRpc, async ({ id }) => {
+  handle(rpc.alertActRpc, async ({ id, value }) => {
     await requireReady();
     const parsed = parseAlertId(id);
     if (!parsed) throw new Error(`${id} isn't an item id (<plugin>/<key>).`);
-    return alerts.act(parsed.source, parsed.key);
+    return alerts.act(parsed.source, parsed.key, value);
   });
   handle(rpc.prOwnerRpc, async ({ repo, number }, { paseo }) => {
     await requireReady();
@@ -1190,6 +1217,14 @@ export default function contribute(server: PluginServerContext) {
     lastHour: (await inboxSettings().catch(() => null))?.enable_inbox ? turnLoad.counts(w.mainAgentId) : null,
     handoffsWaiting: handoffsWaiting(w), agentMessagesPerHour: await agentSettings.agentMessagesPerHour(),
   });
+  /**
+   * workspace_status `coordination` (coordination-lanes-follow-files): the band, the lanes (task ids, owners, the files
+   * that joined them) and the hot files. Facts, so Coordination tips off keeps them. Absent with no open task and no hot file.
+   */
+  const coordinationOf = (w: Workspace) => {
+    const { band, lanes, hot } = lanesOf(w);
+    return lanes.length || hot.length ? { coordination: { band, lanes: lanes.map(l => ({ tasks: l.tasks.map(id => id.slice(0, 8)), owners: l.owners, ...(l.shared.length ? { shared: l.shared } : {}) })), hotFiles: hot.slice(0, 10) } } : {};
+  };
   handle(rpc.syncWorkspaceRpc, async ({ agentId, summary, milestone }, { paseo }) => {
     await requireReady();
     const workspaceId = await callerWorkspaceId(agentId, paseo, false);
@@ -1222,7 +1257,7 @@ export default function contribute(server: PluginServerContext) {
     return { workspaceId: w.id, agents: workspaceNow(w, rows, Date.now()) };
   });
   // Finished items are a count plus the newest few, paged by history/offset/limit (shared/history.ts agentView), summary and full alike.
-  handle(rpc.agentStatusRpc, async ({ agentId, detail, history, live, offset, limit }, { paseo }) => { await requireReady(); const workspaceId = await callerWorkspaceId(agentId, paseo); const w = agentWorkspace(await store.snapshot(), agentId, "read", workspaceId, "pr"); return agentView(w, { kind: history, live, offset, limit }, { dismissed: dismissedNeeds(w, Date.now()), dismissedAsk: await inbox.dismissedAsk(agentId), prWorkflow: prWorkflow.agentWorkflow(workspaceRepo(w), touchedRepos(w)), nextMessageInfo: nextMessageInfo(w, Date.now()), sending: sendingOf(w, Date.now(), { held: !governor.allowsBackground() }), cards: (await cards.list(w.id)).cards.map(c => ({ id: c.id, title: c.title, updatedAt: c.updatedAt, by: c.by })), load: await mainLoad(w) }, detail === "full" ? undefined : view => compact("workspace_status", {}, view)); });
+  handle(rpc.agentStatusRpc, async ({ agentId, detail, history, live, offset, limit }, { paseo }) => { await requireReady(); const workspaceId = await callerWorkspaceId(agentId, paseo); const w = agentWorkspace(await store.snapshot(), agentId, "read", workspaceId, "pr"); return agentView(w, { kind: history, live, offset, limit }, { dismissed: dismissedNeeds(w, Date.now()), dismissedAsk: await inbox.dismissedAsk(agentId), prWorkflow: prWorkflow.agentWorkflow(workspaceRepo(w), touchedRepos(w)), nextMessageInfo: nextMessageInfo(w, Date.now()), sending: sendingOf(w, Date.now(), { held: !governor.allowsBackground() }), cards: (await cards.list(w.id)).cards.map(c => ({ id: c.id, title: c.title, updatedAt: c.updatedAt, by: c.by })), load: await mainLoad(w), ...coordinationOf(w) }, detail === "full" ? undefined : view => compact("workspace_status", {}, view)); });
   handle(rpc.activateRpc, async ({ workspaceId }) => { await requireReady(); return engine.activate(workspaceId); });
   handle(rpc.sendRpc, async ({ workspaceId, batchId }) => { await requireReady(); return engine.sendPending(workspaceId, batchId); });
   handle(rpc.recoverRpc, async ({ workspaceId }) => { await requireReady(); return engine.startRecovery(workspaceId); });
@@ -1286,14 +1321,19 @@ export default function contribute(server: PluginServerContext) {
       // A refusal is taught with one valid call (errors-teach-with-an-example), except one that lists the workspace's
       // tasks by id (an unknown id, a similar open task): its lines are the fix.
       let obligation: ReturnType<typeof updateObligation>;
-      const openBefore = openTasks(w).length;
+      // Lanes and hot files before the write (coordination-lanes-follow-files): only with tips on, nothing otherwise.
+      const before = tips ? lanesOf(w) : null;
       try { obligation = updateObligation(w, { ...input, caller: agentId, workingAgentId }); }
       catch (error) { throw listsTasks(error) ? error : new Error(teach("update_obligation", (error as Error).message)); }
       syncTaskQuestions(w, Date.now());
       // one-decision-one-card: say so when the blocked task is already asked (or answered) as a question.
       // The rules of the fields this call set (trigger, communication) come with its reply (agent-text-has-one-home).
-      // A write that moves the open tasks into a bigger band carries one coordination tip, once (coordination-tips-say-it-once).
-      const note = [coverNote(w, obligation.id), ...agentText.fieldNotes(input), tips ? bandNote(openBefore, openTasks(w).length) : null].filter(Boolean).join(" ");
+      // A write that moves the lanes into a bigger band carries one coordination tip, once (coordination-tips-say-it-once),
+      // and names a file it made hot (or, with the band tip, the hottest one).
+      const after = before ? lanesOf(w) : null;
+      const band = before && after ? bandNote(before.lanes.length, after.lanes.length) : null;
+      const hot = before && after ? hotNote(before.hot, after.hot, !!band) : null;
+      const note = [coverNote(w, obligation.id), ...agentText.fieldNotes(input), band, hot ? agentText.hotFileLine(hot.path, hotWhere(hot)) : null].filter(Boolean).join(" ");
       changed(w); return { ...w, updatedObligationId: obligation.id, ...(note ? { note } : {}) };
     });
     void engine.nudge(result.id); return result;
@@ -1453,18 +1493,27 @@ export default function contribute(server: PluginServerContext) {
     if (agentId) return inbox.dismiss(agentId, !!undo, actor);
     if (note) return compass!.removeSuggestion(note, !!undo);
     if (alert === `follow-up/${INVITE_KEY}`) return sourceSetup!.removeInvite(!!undo);
-    if (alert) { const id = parseAlertId(alert); if (!id) throw new Error(`${alert} isn't an item id (<plugin>/<key>).`); return alerts.dismissHome(id.source, id.key, !!undo); }
+    // Another plugin's row: Remove also tells the plugin when it asked to be told (`dismissRpc`); the note says which.
+    if (alert) {
+      const id = parseAlertId(alert); if (!id) throw new Error(`${alert} isn't an item id (<plugin>/<key>).`);
+      const out = await alerts.dismissHome(id.source, id.key, !!undo);
+      const told = undo ? null : await alerts.tellRemoved(id.source, id.key, null).catch(() => null);
+      return told ? { ...out, note: told } : out;
+    }
     // "Nobody's on it" is one row per issue: its Remove takes the queue's raise and every Compass ask on it.
     if (issue) {
       const asks = await compass?.removeIssue(issue, !!undo).catch(() => 0) ?? 0;
       try { return await linearQueue!.dismissRaise(issue, !!undo); }
       catch (error) { if (asks) return { name: issue.toUpperCase() }; throw error; }
     }
-    return store.mutateWorkspace(workspaceId!, w => {
+    const out = await store.mutateWorkspace(workspaceId!, w => {
       const r = undo ? undoDismissItem(w, key!, actor) : dismissItem(w, key!, actor, Date.now());
       w.updatedAt = new Date().toISOString();
       return r;
     });
+    const plugin = !undo && key!.startsWith("alert:") ? parseAlertId(key!) : null;
+    const told = plugin ? await alerts.tellRemoved(plugin.source, plugin.key, workspaceId!).catch(() => null) : null;
+    return told ? { ...out, note: told } : out;
   });
   handle(rpc.answerQuestionRpc, async ({ workspaceId, questionId, choice, words, action, images }, context) => {
     await requireReady();
@@ -1549,23 +1598,40 @@ export default function contribute(server: PluginServerContext) {
   });
   handle(rpc.browserStatusRpc, async () => { await requireReady(); return browser.status(); });
   // Send to Paseo's setup card and Settings section (invariant 260): read on demand, never on a timer.
+  // Paseo's own plugin install (what `paseo plugin install` runs): Send to Paseo's and Works well with's Install.
+  const installPlugin = (from: string) => withDaemon(async c => {
+    const d = c as unknown as { installPluginSource?: (i: { source: string }) => Promise<unknown>; installDirectoryPlugin?: (path: string) => Promise<unknown> };
+    // A harness's stub is a directory (paseo plugin install <dir>); everyone else's is the npm package.
+    if (from.startsWith("/") && d.installDirectoryPlugin) { await d.installDirectoryPlugin(from); return; }
+    if (!d.installPluginSource) throw new Error("This Paseo can't install plugins for Follow-up.");
+    await d.installPluginSource({ source: from });
+  });
   const sendToPaseo = new SendToPaseoSetup({
     listPlugins: fresh => pluginList.read(fresh ? { fresh: true } : { maxAgeMs: SEND_CACHE_MS }) as Promise<readonly PluginRow[] | null>,
     invoke: (id, method, input) => withDaemon(c => c.invokePluginRpc(id, method, input)),
-    install: source => withDaemon(async c => {
-      const d = c as unknown as { installPluginSource?: (i: { source: string }) => Promise<unknown>; installDirectoryPlugin?: (path: string) => Promise<unknown> };
-      const from = installSource(source);
-      // A harness's stub is a directory (paseo plugin install <dir>); everyone else's is the npm package.
-      if (from.startsWith("/") && d.installDirectoryPlugin) { await d.installDirectoryPlugin(from); return; }
-      if (!d.installPluginSource) throw new Error("This Paseo can't install plugins for Follow-up.");
-      await d.installPluginSource({ source: from });
-    }),
+    install: source => installPlugin(installSource(source)),
     enable: id => withDaemon(async c => { const d = c as unknown as { enablePlugin?: (id: string) => Promise<unknown> }; if (!d.enablePlugin) throw new Error("This Paseo can't turn plugins on for Follow-up."); await d.enablePlugin(id); }),
     serverId: serverIdFrom(paseoHome),
     log: line => console.warn(`[follow-up] ${line}`),
   });
+  // The Telegram channel (docs/channels.md): one poller, running only while a bot is connected.
+  const telegram = new TelegramChannel({ directory: join(directory, "telegram"), secretsDirectory: join(paseoHome, "secrets"), log: line => console.warn(`[follow-up] ${line}`) });
+  telegram.start();
+  handle(rpc.telegramStatusRpc, async () => telegram.status());
+  handle(rpc.telegramActRpc, async ({ action, secret_file, who }) => {
+    if (action === "connect") { if (!secret_file) throw new Error("Connect needs secret_file: the file Attach Secrets wrote for the bot token."); return telegram.connect(secret_file); }
+    return action === "pair" ? telegram.pair() : action === "unpair" ? telegram.unpair(who) : telegram.disconnect();
+  });
   handle(rpc.sendToPaseoRpc, async ({ fresh }) => sendToPaseo.view(!!fresh));
   handle(rpc.setUpSendToPaseoRpc, async ({ action }) => action === "install" ? sendToPaseo.install() : sendToPaseo.enable());
+  // Works well with (shared/works-well.ts): read on demand, never on a timer; Install through Paseo's own plugin install.
+  const worksWell = new WorksWell({
+    listPlugins: fresh => pluginList.read(fresh ? { fresh: true } : { maxAgeMs: WORKS_CACHE_MS }) as Promise<readonly PluginRow[] | null>,
+    install: installPlugin,
+    log: line => console.warn(`[follow-up] ${line}`),
+  });
+  handle(rpc.worksWellRpc, async ({ fresh }) => worksWell.view(!!fresh));
+  handle(rpc.installRecommendedRpc, async ({ pluginId }) => worksWell.install(pluginId));
   handle(rpc.browserExchangeRpc, async ({ clientId, ready: browserReady, acceptJobs, results, repositories }) => { await requireReady(); return { ...browser.exchange(clientId, browserReady, results, acceptJobs, repositories), repositories: browserRepositories(await store.snapshot()) }; });
   handle(rpc.prControlStatusRpc, async ({ workspaceId, prKey }) => { await requireReady(); return actions.status(workspaceId, prKey); });
   // GitHub off (works-without-github): GitHub's own actions answer in one line at once, without waiting on the worker.
@@ -1581,7 +1647,7 @@ export default function contribute(server: PluginServerContext) {
     // Remember still saves while GitHub is off: the developer's choice, for when it's on.
     if (githubOffNow() && forgeOf(repoOfKey(prKey)) !== "gitlab") { if (reviewers && remember) await reviewerStore.save(repoOfKey(prKey), reviewers); await githubFirst("Adding reviewers"); }
     await requireReady();
-    // "Remember for <repo>" saves first: it's the developer's choice whatever GitHub answers.
+    // "Remember these reviewers for <repo>" saves first: it's the developer's choice whatever GitHub answers.
     if (reviewers && remember) await reviewerStore.save(repoOfKey(prKey), reviewers);
     const result = await actions.requestReviewers(workspaceId, prKey, reviewers?.map(r => r.login)); void engine.nudge(workspaceId); return result;
   });
@@ -1626,7 +1692,18 @@ export default function contribute(server: PluginServerContext) {
     }
     return newest;
   };
-  const prWorkflowView = async (fresh = false) => { const [merges, access] = await Promise.all([repoMerges(), repoAccess()]); return prWorkflow.view(await prWorkflowRepos(), fresh, repo => merges.get(repo)?.value ?? null, repo => access.get(repo)?.canMerge ?? null); };
+  // The merge queue each repository resolved to on its newest read (invariant 829): a tracked PR's, else the page's.
+  const repoQueues = async () => {
+    const newest = new Map<string, { at: string; value: RepoQueue }>();
+    for (const w of (await store.snapshot()).workspaces) for (const p of w.prs) {
+      const s = p.snapshot; if (!s?.queue) continue;
+      const key = repoKey(p.repo); const seen = newest.get(key);
+      if (!seen || s.observedAt > seen.at) newest.set(key, { at: s.observedAt, value: s.queue });
+    }
+    for (const p of prInboxKept?.lastPrs() ?? []) if (p.queue && !newest.has(repoKey(p.repo))) newest.set(repoKey(p.repo), { at: "", value: p.queue });
+    return newest;
+  };
+  const prWorkflowView = async (fresh = false) => { const [merges, access, queues] = await Promise.all([repoMerges(), repoAccess(), repoQueues()]); return prWorkflow.view(await prWorkflowRepos(), fresh, repo => merges.get(repo)?.value ?? null, repo => access.get(repo)?.canMerge ?? null, repo => queues.get(repo)?.value ?? null); };
   handle(rpc.prWorkflowRpc, async ({ refresh }) => {
     await requireReady();
     const view = await prWorkflowView(!!refresh);
@@ -1639,6 +1716,21 @@ export default function contribute(server: PluginServerContext) {
     await prWorkflow.mutate(config => applyChange(config, input, reviewRules().logins));
     // A changed workflow changes readiness and merge: check the PRs again now rather than on the next poll.
     void engine.nudge();
+    // A changed merge queue setting (invariant 829) shows at once: the stored snapshots of that repository's PRs take the
+    // queue the rule now gives from what their last read found, and those PRs' next read is a full one (a probe can't
+    // apply a setting). No extra tick: only the timer and Refresh tick (a-turn-end-never-reads-other-workspaces-prs).
+    if (input.mergeQueue !== undefined && input.repo) {
+      const key = repoKey(input.repo);
+      const setting = prWorkflow.queueSetting(input.repo);
+      github.fullReadNext(key);
+      await store.mutate(state => {
+        for (const w of state.workspaces) for (const p of w.prs) {
+          const snap = p.snapshot; if (!snap || repoKey(p.repo) !== key) continue;
+          const queue = requeue(snap, setting);
+          if (JSON.stringify(queue) !== JSON.stringify(snap.queue)) p.snapshot = { ...snap, queue };
+        }
+      });
+    }
     return prWorkflowView();
   });
   // PR statistics: reads load a repository's records for that read only; writes save stats.json behind the reply.
@@ -1717,6 +1809,14 @@ export default function contribute(server: PluginServerContext) {
     },
     // Rerun failed checks (invariant 476): the page's row, pane, batch bar and pr_batch reach the same action.
     rerunChecks: t => actions.rerunChecks(t),
+    // The page's merge queue per repository (invariant 829): the developer's setting, else what the read found, a
+    // Graphite label only where the repository ships through Graphite.
+    queueFor: async (repo, found) => {
+      const setting = prWorkflow.queueSetting(repo);
+      if (setting) return resolveQueue({ setting, githubQueue: found.kind === "github", graphite: false });
+      if (found.kind !== "graphite") return found;
+      return await prWorkflow.workflow(repo).catch(() => "github") === "graphite" ? found : NO_QUEUE;
+    },
     sendFix: async workspaceId => {
       await requireReady();
       const w = findWorkspace(await store.snapshot(), workspaceId);
@@ -1734,7 +1834,8 @@ export default function contribute(server: PluginServerContext) {
       if (workspace && (action === "merge" || action === "auto_merge" || action === "auto_merge_off")) {
         const plan = await actions.prepare(workspace, target.key, action === "merge" ? "merge" : action === "auto_merge" ? "enable_mwr" : "disable_mwr");
         const blocked = [...plan.blockers, ...plan.prs.flatMap(p => p.blockers.map(b => `${refOf(p.repo, p.number)}: ${b}`))];
-        if (blocked.length) return { state: "failed" as const, result: blocked[0]! };
+        // Refused only because an earlier request is still unconfirmed: said as that (Check, never a blind Retry).
+        if (blocked.length) return { state: plan.pending ? "uncertain" as const : "failed" as const, result: blocked[0]! };
         return actions.confirm(plan.id, action === "merge" && plan.prs.length > 1 ? "downstack" : "target");
       }
       if (workspace && action === "add_reviewers") return actions.requestReviewers(workspace, target.key, reviewers);
@@ -1980,11 +2081,24 @@ export default function contribute(server: PluginServerContext) {
     }) };
   });
   // The daily message (invariant 323): the file the row, the card and daily_message read; opened marks it host-wide.
-  handle(rpc.dailyMessageRpc, async () => {
+  // An agent (daily_message) reads the headline and title as the app draws them (#884, invariant 904): the stored words
+  // plus what waits on the developer now (`liveDay`, the pill's number from `needsNow`). The app reads the stored words
+  // and adds its own count, every host's (invariant 402), where it draws them.
+  handle(rpc.dailyMessageRpc, async (_input, context) => {
     await requireReady();
     const [file, clock] = await Promise.all([dailyMessageStore.read(), briefClock()]);
-    return { message: file.message, signal: daySignal(file.message, file.seenAt, Date.now(), clock.timeZone), seenAt: file.seenAt, timeZone: clock.timeZone, running: !!dailyMessages?.isRunning(), lastRegenAt: file.lastRegenAt };
+    const signal = daySignal(file.message, file.seenAt, Date.now(), clock.timeZone);
+    const needs = actorOf(context).kind === "agent" && file.message ? await homeNeedsNow() : 0;
+    return { message: file.message && liveDay(file.message, needs), signal: signal && { ...signal, line: withNeeds(signal.line, needs) }, seenAt: file.seenAt, timeZone: clock.timeZone, running: !!dailyMessages?.isRunning(), lastRegenAt: file.lastRegenAt };
   });
+  // The Needs-you number the pill shows (useHomeCounts: Display's arrangement, raised issues in Needs you), built when read.
+  const homeNeedsNow = async (): Promise<number> => {
+    const [state, list, paseoList, priorities, settings, context, queue] = await Promise.all([store.snapshot(), inbox.list(), paseoWorkspaces(), priorityStore.read(), inboxSettings(), contextRequests.list(), nobodyOnIt().catch(() => undefined)]);
+    const raised = raisedLeads(countedAlerts(await homeAlerts().catch(() => [])), queue?.needs ?? []);
+    const model = buildHome({ rows: list.rows, tracked: state.workspaces.filter(w => w.enable_tracking), paseo: paseoList, now: Date.now(), sort: (settings as { home_sort?: SortMode }).home_sort, priorities, questions: context, raised: raised.length });
+    const byPaseo = new Map(paseoList.map(w => [w.id, w]));
+    return needsNow(model, parseHomeView((settings as { home_view?: unknown }).home_view), id => byPaseo.get(id));
+  };
   // The row's signal on the home feed: today's title, the dot, and whether a build runs (its key moves with each).
   const daySignalNow = async () => {
     const [file, clock] = await Promise.all([dailyMessageStore.read(), briefClock()]);
@@ -2040,6 +2154,8 @@ export default function contribute(server: PluginServerContext) {
   agentSettings.catalog = async () => { const last = providerCatalog.peek(); if (!last && api) void providerCatalog.read().catch(() => undefined); return last; };
   // What the last session on each provider said it takes (Paseo 0.21+), for Settings → Agents and agent_settings.
   const seenCapabilities = new SessionCapabilities(join(directory, "provider-capabilities.json"));
+  /** A provider's name as Paseo's catalog shows it ("Pi"), from the last read; its id before one. */
+  const providerLabel = (provider: string) => providerCatalog.peek()?.providers.find(p => p.id === provider)?.label ?? provider;
   const agentSettingsView = async (catalog: boolean, fresh = false): Promise<AgentSettingsView> => {
     // The catalog first, so the roles show what runs (a default on a provider Paseo lacks moves: runnableRole).
     const cat = catalog ? await providerCatalog.read(fresh) : null;
@@ -2050,7 +2166,8 @@ export default function contribute(server: PluginServerContext) {
     const shown = cat ? { ...cat, providers: cat.providers.map(p => ({ ...p, ...seenCapabilities.row(p.id, config), base: baseProvider(p.id) })) } : null;
     // The same lines Settings draws under the rows, for the agent_settings tool (agent parity).
     const notes = shown ? providerNotes(shown.providers, roles.about.provider) : undefined;
-    return { notes, roles: Object.values(roles).map(r => ({ ...r, summary: roleSummary(r, labelsFor(r, cat)) })), invalid, catalog: shown, wait: await currentWait(), outsideRuns: await outsideRuns.status(), agentMessagesPerHour: await agentSettings.agentMessagesPerHour() };
+    // Providers whose last session got none of Follow-up's tools, with why: Home's notice, and agents (agent parity).
+    return { notes, toolsOff: seenCapabilities.toolsOff(providerLabel), roles: Object.values(roles).map(r => ({ ...r, summary: roleSummary(r, labelsFor(r, cat)) })), invalid, catalog: shown, wait: await currentWait(), outsideRuns: await outsideRuns.status(), agentMessagesPerHour: await agentSettings.agentMessagesPerHour() };
   };
   // What's new and Settings → General. Follow-up's own install comes from Paseo's plugin list, read once per worker.
   const versions = new VersionsStore(directory);
@@ -2347,7 +2464,7 @@ export default function contribute(server: PluginServerContext) {
     return g.allowed;
   };
   morningBrief = new MorningBrief({
-    store: morningBriefStore, chat: mcpproxyChat(undefined, { allowed: chatAllowed }), env: () => process.env.FOLLOW_UP_PLAN_URL, deviceZone: () => clientTimeZone,
+    store: morningBriefStore, chat: mcpproxyChat({ allowed: chatAllowed }), env: () => process.env.FOLLOW_UP_PLAN_URL, deviceZone: () => clientTimeZone,
     readPlan: url => ranker!.readPlan(url),
     // The plan's items matched to issues and workspaces (the one predicate New reads): "14 items, 3 without an issue".
     lastRead: async () => {
@@ -2433,10 +2550,12 @@ export default function contribute(server: PluginServerContext) {
     workstreams: () => overseer!.workstreams(), planningUrl: () => morningBrief!.planUrl(), clock: briefClock,
     windows: async () => { const q = await morningBrief!.settings(); return { chatHours: q.chatHours, calendarDays: q.calendarDays }; },
     sources: { ...rankSources, asks: async () => await gate("compass:inputs") ? briefSources!.askedItems() : [], compass: async () => compass && await gate("compass:show") ? compass.forRanker() : [] } });
-  // sources-need-no-proxy (server/source-hosts.ts): without mcpproxy, the servers the developer's own Claude Code and
-  // Codex list serve every outside read, through guarded jobs on this runner. Only servers turned on are read.
+  // sources-need-no-proxy (server/source-hosts.ts): without mcpproxy, the servers the developer's own Claude Code
+  // lists serve every outside read (Codex's and Pi's are listed, not read), through guarded jobs on this runner. Only servers turned on are read.
   const agentReader = new AgentReader({
     jobs: aiJobs, store: new SourceToolsStore(directory), run: liveRun,
+    // Only the harnesses on in Paseo's provider settings: the last catalog read, else one read (cached ten minutes).
+    harnesses: async () => enabledHarnesses(providerCatalog.peek() ?? (api ? await providerCatalog.read().catch(() => null) : null)),
     role: async () => { const r = await agentSettings.role("about"); return { provider: r.provider, model: r.model }; },
     wanted: async () => new Set(Object.entries((await morningBriefStore.read()).sources.on).filter(([id, on]) => on && id.startsWith("mcp:")).map(([id]) => id.slice(4))),
   });
@@ -3143,6 +3262,14 @@ export default function contribute(server: PluginServerContext) {
       machine: { rssMb: r.worker?.rssMb ?? null, cpuPct: governor.ownCpuPct(), paseoMemoryPct: r.memoryPct, hostCpuPct: r.cpuPct, level: r.level, spans: governor.heldSpans() },
       log: followUpLog(tracked, from), workspaces: tracked.length });
   });
+  // The Activity page's What it did rows (a-list-carries-live-work: the list carries no settled batches).
+  handle(rpc.logRpc, async ({ since, workspaceIds }) => {
+    const state = await store.snapshot();
+    // Home's filters first, so LOG_LINES_MAX cuts the lines the page shows, not lines it would filter out.
+    const only = workspaceIds ? new Set(workspaceIds) : null;
+    const lines = followUpLog(state.workspaces.filter(w => w.enable_tracking && !w.archived && (!only || only.has(w.id))), since);
+    return { lines: lines.slice(0, rpc.LOG_LINES_MAX), more: lines.length > rpc.LOG_LINES_MAX, error: null };
+  });
   // The page's Retry on a failing job: that job's own pass, started now. The reply comes once it has started, never
   // after (an-ack-never-waits: the pass reads GitHub, Paseo or a model); the register records how it went and the page
   // shows it. A job with no pass to run here says so.
@@ -3184,9 +3311,13 @@ export default function contribute(server: PluginServerContext) {
     return result;
   });
   // Home, the sidebar badge and the pills poll this; an unchanged list answers in a few bytes (see inboxAnswer).
-  handle(rpc.agentTreeRpc, async ({ agentId, all }) => {
+  handle(rpc.agentTreeRpc, async ({ agentId, all, lines }) => {
     await requireReady();
-    return inbox.tree(agentId, !!all);
+    const tree = await inbox.tree(agentId, !!all);
+    if (!lines) return tree;
+    // The agents pill's tree: each node's line, never a model call and never through the daemon (server/agent-tree-lines.ts).
+    const read = await treeLines.lines(tree.nodes);
+    return { ...tree, nodes: tree.nodes.map(n => read.has(n.agentId) ? { ...n, line: read.get(n.agentId) ?? null } : n) };
   });
   handle(rpc.inboxListRpc, async ({ etag }) => { await requireReady(); const handedBack = anyNoReview() ? (await store.snapshot()).workspaces.flatMap(w => w.prs.filter(handsMergeBack).map(p => p.key)) : [];
     return inboxAnswer({ ...await inbox.list(), error: inboxError, ...(handedBack.length ? { handedBack } : {}) }, etag); });
@@ -3337,7 +3468,7 @@ export default function contribute(server: PluginServerContext) {
     const turn = inbox.currentTurn(agentId);
     const previous = await readFile(needsYouPath(agentId), "utf8").then(t => JSON.parse(t) as NeedsYouRecord).catch(() => null);
     const sameTurn = !!previous && (turn?.turnId ? previous.turnId === turn.turnId : !!turn && previous.at >= turn.at);
-    let questionIds: string[] = []; let createdIds: string[] = []; let dismissed: string[] = [];
+    let questionIds: string[] = []; let createdIds: string[] = []; let dismissed: string[] = []; let folded = false;
     if (tracked) {
       const mode = await questionMode();
       const linked = await store.mutate(state => {
@@ -3356,6 +3487,9 @@ export default function contribute(server: PluginServerContext) {
       const { questions: _refs, ...rest } = call;
       call = { ...rest, ...(linked.decisions.length ? { decisions: linked.decisions } : {}) };
       if (!linked.decisions.length) delete call.decisions;
+      // one-needs-you-item-per-ask: a brief that is question cards carries no context of its own. A decision's context
+      // went onto the question it made; one folded into cards the server found (a pointer, a task card) is said back.
+      if (questionIds.length && call.context) { if (!createdIds.length) folded = true; delete call.context; }
     } else if (call.questions?.length) throw new Error(stillArchived ? "questions point at a tracked workspace's open questions, and Paseo has this workspace archived. Leave questions out and state the ask in ask and decisions; ask the developer to unarchive the workspace." : "questions point at a tracked workspace's open questions, and this workspace isn't tracked.");
     // dismissing-anything-in-needs-you-sends-the-agent-nothing: an ask the developer dismissed, stated again with nothing
     // new to decide, isn't flagged again: the turn ends quiet, and the call says why.
@@ -3371,6 +3505,7 @@ export default function contribute(server: PluginServerContext) {
     return { ok: true as const, briefId: `brief:${turn?.turnId ?? record.at}`, ...(due ? { due } : {}),
       ...(restated ? { note: DISMISSED_ASK_NOTE }
         : stillArchived && call.kind !== "done" ? { note: ARCHIVED_NEEDS_YOU_NOTE }
+        : folded ? { note: FOLDED_CONTEXT_NOTE }
         : dismissed.length ? { note: `The developer dismissed ${dismissed.join(", ")}: ${dismissed.length === 1 ? "it no longer matters, so it was" : "they no longer matter, so they were"} left off the card. Don't raise ${dismissed.length === 1 ? "it" : "them"} again.` } : {}) };
   });
   // Replies once the answer is recorded; the send runs after (Inbox.briefAction), so a dormant agent's slow resume never
@@ -3475,6 +3610,8 @@ export default function contribute(server: PluginServerContext) {
     // opens (at most CODEX_OPEN_WAIT_MS; unknown keeps the hook, as before).
     hooksRun: async request => baseProvider(request.provider) === "codex" ? codexHooks.hooksRun(await askCodex()) : null,
     pending: (agentId, text) => turnEnd.pending(agentId, text),
+    config: paseoConfig,
+    label: provider => providerLabel(provider),
     acp: async provider => isAcp(provider, await paseoConfig() as Parameters<typeof isAcp>[1]),
     hostSupports: hostPrompt,
     providerSupports: async provider => baseProvider(provider) === "claude" || baseProvider(provider) === "codex" && await (codexPrompt ??= codexVersion().then(v => atLeast(v, CODEX_PROMPT_MIN))),
@@ -3507,7 +3644,18 @@ export default function contribute(server: PluginServerContext) {
     // The tools Follow-up attached to this session (its own and Wait's), for what Paseo 0.21's tool policy blocks.
     const before = new Set((input.request.tools ?? []).map(t => t.name));
     const ours = (opened.tools ?? []).map(t => t.name).filter(name => !before.has(name));
-    if (!background && opened.purpose === "interactive") seenCapabilities.record(opened.provider, input.request, ours);
+    // Or its stdio bridge, when Paseo's tools are off in the config (withSessionMcp), which needs MCP servers.
+    const stdio = !!opened.mcpServers?.["follow-up"] && !input.request.mcpServers?.["follow-up"];
+    if (!background && opened.purpose === "interactive") {
+      const config = await paseoConfig();
+      seenCapabilities.record(opened.provider, input.request, ours, config, stdio);
+      // None of Follow-up's tools: a card in this agent's chat, the first time (tools-off-shows-where-you-look).
+      const caps = openCapabilities(input.request);
+      if (caps && blockedTools(caps, ours, stdio) === "all") {
+        const why = toolsOffWhy(opened.provider, caps, config);
+        void toolsOffCards.offer(opened.agentId, { provider: opened.provider, label: providerLabel(opened.provider), why, key: toolsOffKey(opened.provider, why) });
+      }
+    }
     return withoutCapabilities(await withSystemPrompt({ ...opened, capabilities: input.request.capabilities }, promptDeps, { background, ours }));
   };
   /** When each agent's current turn started, for the usage record's Follow-up-started turns (removed at its end). */
@@ -3687,7 +3835,7 @@ export default function contribute(server: PluginServerContext) {
     restoreConsole();
     gateway.directory.onAgentsChanged = () => {};
     gateway.directory.onWorkspacesRead = () => {}; workspaceStates.stop();
-    stopped = true; wait.close(); updater.stop(); pluginMove.stop(); governor.stop(); if (timer) clearTimeout(timer); if (aboutTimer) clearTimeout(aboutTimer); if (linkedTimer) clearTimeout(linkedTimer); if (titleTimer) clearTimeout(titleTimer); if (reportTimer) clearTimeout(reportTimer); aiJobs.stop(); sourceSetup?.close(); dispatcher.stop(); ranker = null; if (inboxTimer) clearTimeout(inboxTimer); inbox.stop(); queue.stop(); rpcTiming.stop(); if (hookTimer) clearInterval(hookTimer); clearInterval(ghCommandsTimer); if (dueTimer) clearInterval(dueTimer); if (prsWarmTimer) clearTimeout(prsWarmTimer); memoryWatch?.stop(); displayOff?.(); usageWatch?.close(); removers.forEach(remove => remove());
+    stopped = true; wait.close(); updater.stop(); pluginMove.stop(); governor.stop(); if (timer) clearTimeout(timer); if (aboutTimer) clearTimeout(aboutTimer); if (linkedTimer) clearTimeout(linkedTimer); if (titleTimer) clearTimeout(titleTimer); if (reportTimer) clearTimeout(reportTimer); aiJobs.stop(); void telegram.stop(); sourceSetup?.close(); dispatcher.stop(); ranker = null; if (inboxTimer) clearTimeout(inboxTimer); inbox.stop(); queue.stop(); rpcTiming.stop(); if (hookTimer) clearInterval(hookTimer); clearInterval(ghCommandsTimer); if (dueTimer) clearInterval(dueTimer); if (prsWarmTimer) clearTimeout(prsWarmTimer); memoryWatch?.stop(); displayOff?.(); usageWatch?.close(); removers.forEach(remove => remove());
     // One deadline for every wait (worker-stop-never-waits-on-a-stuck-pass, server/teardown.ts): start-up and the work
     // in flight may be stuck on a daemon or CLI that never answers. Work that ends inside the deadline is saved; what
     // outlives it can't write, because the store closes before the lock is released.

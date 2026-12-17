@@ -7,7 +7,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useGrowHeight } from "./grow";
 import { Platform, View, useWindowDimensions, type ViewStyle } from "react-native";
 import { Pressable, Text } from "./text";
-import { useRpc, type PluginHostProps } from "@getpaseo/plugin/client";
+import { type PluginHostProps } from "@getpaseo/plugin/client";
+import { useRoutedRpc as useRpc } from "./fleet";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { BRAND_ICONS } from "./brand-icons";
 import { ScrollView } from "./keyboard";
@@ -26,6 +27,7 @@ import {
 import { followDispatch, isFollowed } from "./dispatch-toast";
 import { bottomInset, errorText, useNow } from "./kit";
 import { ActionRow, Choices, focusRing } from "./action-row";
+import { inPickSearch } from "../shared/pick-list";
 import { AfterDelay, Skeleton, Spinner, skeletonColor } from "./motion";
 import { pushToast } from "./toast-store";
 import { tint, withAlpha, type Colors, type Theme } from "./theme";
@@ -221,7 +223,7 @@ function Preview({ plan, overrides, setOverrides, c, compact, busy, catalog, loa
       : <Field c={c} compact={compact} label="Project" reason={<Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{plan.where.how === "words" ? plan.where.reason : plan.where.guess ? "Guess: last used project" : plan.where.how === "picked" && plan.source.team ? `Saved for ${plan.source.team} · change it in Settings → ${NEW_WORK}` : plan.where.reason}</Text>}>
         <Chip c={c} compact={compact} icon="Folder" label={plan.where.projectName ?? "Pick"} dashed={plan.where.guess} open={open === "project"} accessibilityLabel={`Project: ${plan.where.projectName}. Change`} onPress={() => { loadProjects(); toggle("project"); }} />
       </Field>}
-    {open === "project" && <Choices c={c} compact={compact} items={candidates} onPick={id => { if (pickProject) pickProject(id); else set({ projectId: id }); setOpen(null); }} />}
+    {open === "project" && <Choices c={c} compact={compact} items={candidates} onPick={id => { if (pickProject) pickProject(id); else set({ projectId: id }); setOpen(null); }} onClose={() => setOpen(null)} />}
     {ambiguous ? <Text style={{ color: c.foregroundMuted, fontSize: 13 }}>From, branch and agent fill in once you pick a project.</Text> : <View style={{ gap: compact ? 16 : 14 }}>
       {plan.base && <Field c={c} compact={compact} label="From" reason={<Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{plan.base.reason}</Text>}>
         {open === "base" ? <EditLine c={c} compact={compact} label="Base branch" value={plan.base.name} onDone={v => { setOpen(null); if (v && v !== plan.base?.name) { set({ base: v }); if (plan.where.projectId) saveBase(plan.where.projectId, v); } }} />
@@ -248,7 +250,7 @@ function Preview({ plan, overrides, setOverrides, c, compact, busy, catalog, loa
       </Field>
       {open === "agent" && (!catalog ? <AfterDelay><View accessible accessibilityLabel="Loading agents" style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>{[88, 72, 96].map(w => <Skeleton key={w} width={w} height={compact ? 44 : 32} radius={8} color={skeletonColor(c)} />)}</View></AfterDelay> : <View style={{ gap: 6 }}>
         <Choices c={c} compact={compact} items={catalog.providers.filter(p => p.available).map(p => ({ id: p.id, label: p.label, on: p.id === provider?.id }))} onPick={id => set({ agent: { provider: id } })} />
-        {provider && provider.models.length > 0 && <Choices c={c} compact={compact} items={provider.models.map(m => ({ id: m.id, label: m.label, on: m.id === (overrides.agent?.model ?? plan.agentPick.picked?.model) }))} onPick={id => set({ agent: { ...overrides.agent, provider: provider.id, model: id } })} />}
+        {provider && provider.models.length > 0 && <Choices c={c} compact={compact} items={provider.models.map(m => ({ id: m.id, label: m.label, on: m.id === (overrides.agent?.model ?? plan.agentPick.picked?.model) }))} onPick={id => set({ agent: { ...overrides.agent, provider: provider.id, model: id } })} onClose={() => setOpen(null)} />}
         {provider && provider.modes.length > 0 && <Choices c={c} compact={compact} items={provider.modes.map(m => ({ id: m.id, label: m.label, on: m.id === (overrides.agent?.mode ?? plan.agentPick.picked?.mode) }))} onPick={id => { set({ agent: { ...overrides.agent, provider: provider.id, mode: id } }); setOpen(null); }} />}
       </View>)}
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: instructions }} accessibilityLabel={instructions ? "Hide instructions" : "Show instructions"} onPress={() => setInstructions(!instructions)}
@@ -640,7 +642,8 @@ export function NewDialog({ request, theme, layout, navigation, onClose, openSet
     const doc = (globalThis as { document?: { addEventListener(t: string, f: (e: DomKey) => void, cap: boolean): void; removeEventListener(t: string, f: (e: DomKey) => void, cap: boolean): void } }).document;
     if (!doc) return;
     const onKey = (e: DomKey) => {
-      const k = newKey(e, isMac(), keyTarget(e.target as Parameters<typeof keyTarget>[0]));
+      const at = e.target as Parameters<typeof keyTarget>[0];
+      const k = newKey(e, isMac(), { ...keyTarget(at), list: inPickSearch(at) });
       if (!k) return;
       const s = live.current;
       if (k === "close") { e.preventDefault(); e.stopPropagation(); onClose(); return; }

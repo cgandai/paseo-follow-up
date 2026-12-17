@@ -67,7 +67,9 @@ export function tasksFor(w: Workspace, now = Date.now(), wording: TaskWording = 
   }
   for (const o of followUpObligations(w)) {
     if (!o.enable_follow_up || !["pending", "waiting"].includes(o.status) || !communicationReady(o.communication)) continue;
-    if (taskSchedule(o, w, now).ready) add("obligation", o.id, o.title, [o.id, o.revision]);
+    const due = taskSchedule(o, w, now);
+    // closed-prs-are-settled: the message says the PR closed, so the agent never reads it as a merge or a deploy.
+    if (due.ready) add("obligation", o.id, due.closed ? `${o.title} (${due.label}, so it never ${o.trigger?.event === "deploy" ? "deploys" : "merges"}: decide whether the task still applies, then update or close it with evidence)` : o.title, [o.id, o.revision]);
   }
   // a-merged-dependency-reaches-its-agent (invariant 433): a task the main agent recorded as waiting on PRs that reached
   // their stage joins the next message like a merge or deploy trigger's, with Auto-send, the hold, the active window and

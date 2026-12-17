@@ -11,9 +11,14 @@ name: Scale live
 #   name is never the required one: GitHub doesn't evaluate a skipped job's name, so on a draft the check reports under
 #   the expression's own text, and its id isn't "scale-live" either; a job that runs evaluates it to "scale-live".
 #   Nothing skipped ever reports under a required name (tests/scale-live-ready.test.ts; seen on #865).
+#
+# follow-up-leaves-runner-headroom: on a PR it runs only once the PR carries the ready-to-merge label (the merge captain
+# adds it when the PR is next to merge), and on each push while it does. It reports its budgets without failing on them
+# (--budgets-report-only), and main runs it after every merge, so a run on every ready push bought little: 2026-12-16,
+# PR scale-live took 3183 job-min, 26 % of the day's Follow-up runner time, on a pool other repositories share.
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
   push:
     branches: [main, "release/**"]
 
@@ -23,14 +28,20 @@ permissions:
 
 # The same shape as ci.yml's (invariant 497, superseded-push-runs-never-queue), under this workflow's own name: a
 # newer PR event cancels this workflow's older run on that PR, never ci.yml's verify.
+# An event that skips the job (another label, a PR without ready-to-merge) gets a group of its own, so it never cancels
+# the run that reports scale-live on the PR's head.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('push-{0}', github.ref) }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ !(github.event_name != 'pull_request' || (!github.event.pull_request.draft && contains(github.event.pull_request.labels.*.name, 'ready-to-merge') && (github.event.action != 'labeled' || github.event.label.name == 'ready-to-merge'))) && format('skip-{0}', github.run_id) || github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('push-{0}', github.ref) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && (github.event_name != 'pull_request' || (!github.event.pull_request.draft && contains(github.event.pull_request.labels.*.name, 'ready-to-merge') && (github.event.action != 'labeled' || github.event.label.name == 'ready-to-merge'))) }}
 
 jobs:
   live:
-    name: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft && 'scale-live (not on drafts)' || 'scale-live' }}
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    name: ${{ (github.event_name != 'pull_request' || (!github.event.pull_request.draft && contains(github.event.pull_request.labels.*.name, 'ready-to-merge') && (github.event.action != 'labeled' || github.event.label.name == 'ready-to-merge'))) && 'scale-live' || 'scale-live (waits for ready-to-merge)' }}
+    if: (github.event_name != 'pull_request' || (!github.event.pull_request.draft && contains(github.event.pull_request.labels.*.name, 'ready-to-merge') && (github.event.action != 'labeled' || github.event.label.name == 'ready-to-merge')))
+    # One of Follow-up's five PR runner slots, shared with ci.yml's verify (follow-up-leaves-runner-headroom).
+    concurrency:
+      group: ${{ github.event_name == 'pull_request' && format('follow-up-pr-runner-{0}', (endsWith(format('{0}', github.run_number), '0') || endsWith(format('{0}', github.run_number), '5')) && 'a' || (endsWith(format('{0}', github.run_number), '1') || endsWith(format('{0}', github.run_number), '6')) && 'b' || (endsWith(format('{0}', github.run_number), '2') || endsWith(format('{0}', github.run_number), '7')) && 'c' || (endsWith(format('{0}', github.run_number), '3') || endsWith(format('{0}', github.run_number), '8')) && 'd' || 'e') || format('scale-live-{0}', github.run_id) }}
+      queue: max
     runs-on: ubuntu-latest
     # About twice a normal run (~21 min, 2026-12-06): a hung test fails in minutes, not after GitHub's 6 h.
     timeout-minutes: 45

@@ -19,6 +19,10 @@
 - **The Follow-up sidebar row** is the Display field `enable_follow_up_sidebar_row` (2.9; 2.8 called it `showSidebar`).
   The host moves a saved `showSidebar` to the new name once, on start (`followUpRowMigration`), every reader goes
   through `followUpRowOn`, and `set_display` still takes `showSidebar` for a release.
+- **One sidebar row** is the Display field `enable_one_sidebar_row` (off by default, one of yours in settings sync):
+  Follow-up's row with the other rows as buttons ([client.md](client.md#one-row)). Settings → Chats & display → In the
+  sidebar's One row switch writes it, disabled while Follow-up's row is off; `set_display` sets it with
+  `{ values: { enable_one_sidebar_row: true } }`.
 - **Booleans** use positive `enable_` names. Fields only ever gain defaults, so documents saved by older versions
   keep parsing.
 - **Home's order** is the Display field `home_sort` (absent until first chosen, read as Priority), and **the sidebar
@@ -186,7 +190,8 @@ follow the Display feed, so a switch flipped anywhere takes effect live without 
 | Coordination tips | agents.json `enable_coordination_tips`, Settings → Agents under Wait for background jobs | `coordination:note` (the tip in `update_obligation`'s reply), `coordination:load` (the load line in `sync_workspace`'s reply; task owners, quiet hand-offs and the load counts stay on, [workspaces.md](workspaces.md#tasks-obligations)) |
 
 - **One switch, one write path.** Settings (`FeatureSwitch`, the first card of the feature's section, with
-  `FeatureBody` muting the rest while it's off; the job rows' switches in Settings → Agents), the usage page and the
+  `FeatureBody` muting the rest while it's off, but not while anything inside is live: a recording's bar raises
+  `useLiveInside` from `client/live-inside.ts`, and a focused field counts too; the job rows' switches in Settings → Agents), the usage page and the
   agent action `set_feature` (planned, then confirmed) all call `follow.set-feature`; `follow.features` (and the
   `features` action) reads every state with what it does and what off stops. The older per-feature writes
   (`set_display`'s fields, `set_wait_for_jobs`, `set_outside_runs`) still work and land in the same field.
@@ -201,6 +206,35 @@ follow the Display feed, so a switch flipped anywhere takes effect live without 
 - Guarded by `tests/off-means-fully-off.test.ts`: each gate is called where the registry says, each guarded call
   (`compass.tick()`, `linearQueue.tick()`, `briefSources!.set(`, the dispatch retry's kick…) has its gate in the 8
   lines above it, no unregistered gate is called, off refuses and on resumes.
+
+## When agents get no Follow-up tools
+
+Paseo decides per session whether an agent gets plugin tools (Paseo 0.21+ says so in each session's capabilities).
+When a session gets none, the agent's system prompt (or its instructions tool) and the note in Settings → Agents say
+why, with the fix, in the same words (`shared/provider-support.ts` `toolsOffWhy` and `toolsOffText`, text keys
+`settings.toolPolicy.why.*`). Follow-up tells the reasons apart from Paseo's `config.json` and the session:
+
+| Reason | How Follow-up knows | Fix it names |
+| --- | --- | --- |
+| The host's Enable tools is off | `daemon.tools.enabled: false` (or the legacy `daemon.mcp.enabled` / `injectIntoAgents: false`) | Paseo Settings → this host → Agent tools → Enable tools |
+| Paseo tools are off for that provider | `agents.providers.<id>.paseoTools.enabled: false` (exact id) | Remove it, or set it to true, in `~/.paseo/config.json` |
+| The provider takes no MCP servers | the session's `mcpServers` is false | Pi: update to 0.99 or later, or install pi-mcp-adapter; others: use a provider that takes them |
+| Paseo's agent tools server isn't running | nothing else explains it | Restart Paseo's daemon |
+
+Several can hold at once; each is listed in that order. When nothing Follow-up can read says which (the config can't
+be read, or an older host doesn't say whether the session takes MCP), the note lists every reason it couldn't rule out,
+numbered in the order to check them. Paseo picks a session's tools when it opens, so every fix ends with starting a
+new agent.
+
+The developer also sees it where they look (`shared/tools-off.ts`, `client/tools-off.tsx`): the first time a session
+opens without Follow-up's tools, Home shows a notice in the one-time notices' slot and that agent's chat gets a card
+(`server/tools-off-cards.ts`: once per agent, after it loads; `tools-off-cards.json`; never with Cards in chats off),
+both naming the provider, the reason and its fix in the words above, with Settings (Settings → Agents) and Read. Read on
+either closes both: Display `notices_seen["tools-off:<provider>:<reasons>"]` (a provider id too long for 60 characters is
+cut and ends in a digest of the whole id), which an agent writes with `set_display`;
+`agent_settings` returns each provider whose last session got none as `toolsOff`, with that key. A new reason is a new
+key, so it shows again; a session that gets the tools takes its provider off the list. A session Follow-up gave only its
+stdio bridge (Paseo's tools off in the config) counts as none when it takes no MCP servers.
 
 ## Search
 
@@ -301,6 +335,20 @@ First, pick where it lives:
   - Skip, on every screen size, keeps the defaults and writes nothing. Finish saves the Updates choice through
     `follow.set-updates` only when no mode is saved yet (`finishSavesUpdates`, invariant 436).
   Models, AI priority, shipping, reviewer lists, cards and the pill are Settings only.
+- **Works well with** (`works-well-with-is-optional`, invariant 917): setup's last step (`works`) and Settings →
+  General show one list, `WorksWellList` (`client/works-well.tsx`), of the Paseo plugins Follow-up recommends:
+  Navigator (`paseo-switcher`) and Smart Session (`smart-session`), `WORKS_WELL` in `shared/works-well.ts`. One card per
+  plugin that isn't installed: its icon and name, what it adds with Follow-up (worded from its own README), its state
+  (`absent`, `installing`, `installed`, `unknown`: an unreadable plugin list is never absent) and Install, which is
+  Paseo's own plugin install of its npm package (`installPluginSource`, the path Send to Paseo's Install takes), or, only
+  where this Paseo can't, the `paseo plugin install npm:<package>` command. No state line for a plain absent card. A plugin already installed when the list opened never shows;
+  one installed from it reads Installed until the page closes (`worksWellCards`). The step is in the list only while
+  one plugin isn't installed (`setupSteps`), so setup counts 1 of 5, or 1 of 4 when both are there; a saved `works`
+  step whose page left resumes on Send to Paseo (`stepOn`). Settings' section goes the same way. The worker reads
+  Paseo's shared plugin list (`server/works-well.ts`, 10 s cache, answers within 300 ms) only when the list is on
+  screen, every 2 s only while an install it started runs; nothing is in Needs you, Home or a notice. Agents:
+  `recommended_plugins` and the planned `install_recommended`, whose confirm becomes an Approve/Decline row
+  (invariant 310). Guarded by `tests/works-well.test.ts`; renders: `scripts/screenshots.mjs --only works-well`.
 - **Choices** write through the same RPCs and settings document the Settings screen uses (`CHOICE_WRITES`).
 - **Settings → Agents' job rows** come from one component, `client/job-rows.tsx` (`JobRows`);
   `shared/job-rows.ts` decides what each row says (`jobRow`: what the job does, the current pick, the Recommended
@@ -332,8 +380,9 @@ First, pick where it lives:
   settled record left on its welcome page with no recorded restart (`repairReopened`). The rules are
   `shared/setup-popup.ts`; the frame, welcome and done pages are `client/setup-dialog.tsx`; the session (which surface
   draws it, the done page) is `client/setup-ui.ts`. The desktop dialog keeps one height, so steps never resize it.
-- **RPCs:** `follow.onboarding`, `follow.set-onboarding`, `follow.onboarding-checks`. **Tools:**
-  `onboarding_status`, `onboarding_checks`, `set_onboarding`. **UI:** `client/onboarding.tsx` (the steps),
+- **RPCs:** `follow.onboarding`, `follow.set-onboarding`, `follow.onboarding-checks`, `follow.works-well`,
+  `follow.install-recommended`. **Tools:** `onboarding_status`, `onboarding_checks`, `set_onboarding`,
+  `recommended_plugins`, `install_recommended`. **UI:** `client/onboarding.tsx` (the steps), `client/works-well.tsx`,
   `client/setup-gate.tsx`, `client/setup-dialog.tsx`.
 
 ## Release notes, What's new and updates

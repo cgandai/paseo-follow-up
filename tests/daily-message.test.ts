@@ -83,7 +83,7 @@ test("action items are capped", () => {
 
 test("the row's signal: today's title with a dot until opened; yesterday's message is no signal", () => {
   const m = buildDailyMessage(base({ linear: [since("ACME-4", true)] }));
-  assert.deepEqual(daySignal(m, null, NOW, TZ), { line: m.title, dot: true });
+  assert.deepEqual(daySignal(m, null, NOW, TZ), { line: m.title, dot: true, day: m.day });
   assert.equal(daySignal(m, "2026-03-03T09:05:00Z", NOW, TZ)!.dot, false);
   assert.equal(daySignal(m, "2026-03-03T08:00:00Z", NOW, TZ)!.dot, true);
   assert.equal(daySignal(m, null, NOW + 86_400_000, TZ), null);

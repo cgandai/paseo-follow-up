@@ -7,7 +7,7 @@ import { createFleetSources, setFleetRouter, type FleetCopy, type FleetSources, 
 import { assistantChoice, useAssistantFleet, useAssistantHostLabel, type AssistantCopy } from "./assistant-host";
 import { Text } from "./text";
 import type { PaseoWorkspaceLite } from "../shared/home";
-import type { HomeSources } from "./home-data";
+import { useHomeCounts, type HomeSources } from "./home-data";
 import type { SidebarViewProps } from "./sidebar-view";
 import type { Theme } from "./theme";
 
@@ -36,6 +36,8 @@ export type SidebarSection = {
   subscribe(listener: () => void): () => void;
   /** The host a mounted surface of this copy was given, if any. */
   knownHost(): string | null;
+  /** Tells the copy which host the merged list placed it on (its kept records are that host's, invariant 213). */
+  noteHost?(serverId: string): void;
   Body: ComponentType<{ hostId: string | null; view: SidebarViewProps }>;
   /** The fleet contract; absent on copies before it (2.8.0-beta.0), which then draw as plain rows. */
   contract?: number;
@@ -143,6 +145,19 @@ export function WithFleet({ own, openView, dockSide, children }: { own: HomeSour
   return hosts.length > 1 ? <FleetCore hosts={hosts} own={own} openView={openView} dockSide={dockSide}>{children}</FleetCore> : <>{children(single)}</>;
 }
 
+/**
+ * The pill's Needs-you number over every host (invariants 249, 402: `useHomeCounts(...).needs` of the merged sources),
+ * for a surface that draws it outside a merged list: today's headline clause on the Assistant's side panel and its
+ * day card (#884).
+ */
+export function FleetNeeds({ own, children }: { own: HomeSources; children: (needs: number) => ReactNode }) {
+  return <WithFleet own={own} openView={noFleetOpen} dockSide={noFleetOpen}>{f => <NeedsOf sources={f.sources}>{children}</NeedsOf>}</WithFleet>;
+}
+const noFleetOpen = () => undefined;
+function NeedsOf({ sources, children }: { sources: HomeSources; children: (needs: number) => ReactNode }) {
+  return <>{children(useHomeCounts(sources).needs)}</>;
+}
+
 /** The foot lines under a merged list: a host down, a host on an older Follow-up (only when they show rows). */
 export function FleetFoot({ lines, theme, touch, inset }: { lines: readonly string[]; theme: Theme; touch: boolean; inset?: number }) {
   if (!lines.length) return null;
@@ -166,6 +181,9 @@ export function FleetCore({ hosts, own, openView: ownView, dockSide: ownDock, ch
       return was ? { ...p, section: was[0] } : p;
     });
   for (const h of hosts) if (h.status === "online") lastOnline.set(h.serverId, Date.now());
+  // a-restart-with-two-hosts-draws-every-host: each placed copy learns its host, so it keeps its records under it.
+  const placedKey = placed.filter(p => p.section && p.host.status === "online").map(p => `${p.section}=${p.host.serverId}`).join("|");
+  useEffect(() => { for (const p of placed) if (p.section && p.host.status === "online") sections.get(p.section)?.noteHost?.(p.host.serverId); }, [placedKey]);
   const copies: FleetCopy[] = [];
   const older: SidebarHost[] = [];
   const plainHosts: string[] = [];

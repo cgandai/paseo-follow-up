@@ -1,8 +1,9 @@
 import { forwardRef, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useLiveInside } from "./live-inside";
 import { Field, type FieldProps, type FieldRef } from "./field";
 import { Keyboard, Platform, StyleSheet, View, type ViewStyle } from "react-native";
 import * as pluginClient from "@getpaseo/plugin/client";
-import { useRpc } from "@getpaseo/plugin/client";
+import { useRoutedRpc as useRpc } from "./fleet";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { Text } from "./text";
 import { Button, IconButton, text, type Theme } from "./kit";
@@ -275,6 +276,8 @@ const BAR_WORDS_MIN = 170;
 
 /** The line under the field while the engine has the box's recording. */
 function EngineBar({ view, theme, compact, session }: { view: EngineView; theme: Theme; compact: boolean; session: EngineSession }) {
+  // Live while it shows: a muted area around the box (an Off feature's settings) lifts its mute (live-inside-lifts-the-mute).
+  useLiveInside(true);
   const c = theme.colors; const t = text(c, compact);
   const tr = useText();
   const bar = engineBar(view, tr);

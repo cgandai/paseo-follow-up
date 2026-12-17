@@ -13,7 +13,8 @@ import { Text } from "./text";
 import { CardBoundary, orLogged } from "./card-boundary";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { ScrollView } from "./keyboard";
-import { useAgent, useRpc, useTabState, type PluginHostProps, type PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
+import { useAgent, useTabState, type PluginHostProps, type PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
+import { useRoutedRpc as useRpc } from "./fleet";
 import { z } from "zod";
 import type { InboxStore } from "./inbox-store";
 import { useInbox } from "./inbox";
@@ -74,6 +75,7 @@ import { useShownCards } from "./shown-cards";
 import { useReportTabShowing, useTabShowing } from "./tab-showing";
 import { RaiseSlot } from "./float-over";
 import { STABLE_GUTTER } from "./scroll-gutter";
+import { lazySchema } from "../shared/lazy-schema";
 
 export { overviewKey, workspaceKey };
 
@@ -429,7 +431,7 @@ export function useSessionFolds(workspaceId: string): Folds {
   return { isOpen: key => open.includes(key), toggle: key => { const next = open.includes(key) ? open.filter(k => k !== key) : [...open, key]; sessionFolds.set(workspaceId, next); setOpen(next); } };
 }
 
-const folds = z.object({ open: z.array(z.string()) });
+const folds = lazySchema(() => z.object({ open: z.array(z.string()) }));
 
 /**
  * A view's size read from the page before the browser paints (web; null elsewhere, or before it's in the page).

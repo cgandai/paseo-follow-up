@@ -1,6 +1,7 @@
 import { Children, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
+import { usePrRpc } from "./prs-fleet";
 import { Image, Platform, View, type LayoutChangeEvent, type TextInput } from "react-native";
-import { useRpc } from "@getpaseo/plugin/client";
+import { useRoutedRpc as useRpc } from "./fleet";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useText } from "./i18n";
@@ -13,6 +14,7 @@ import { usePagedList } from "./paged-list";
 import { ReviewerPicker } from "./reviewers";
 import { RichText } from "./rich-text";
 import { PrImagesContext } from "./text-image";
+import { Raisable } from "./raise-over";
 import { ReviewBodyView, ReviewDescription } from "./pr-review";
 import { changeNoun, forgeOf, parsePrKey, refOf } from "../shared/forge";
 import { AddCheckToRepairs } from "./check-actions";
@@ -75,9 +77,11 @@ export function PrDetailBody({ ctx, s, description, facts, rail, anchors, edit, 
   // Reviews on the description work on both forges (invariants 384, 410); Conversation and Files are GitHub's for now.
   const reviewable = github || forgeOf(s.repo) === "gitlab";
   // Invariant 443: every image in the PR's words draws from what the daemon read, fitted to the column.
-  const reading = description.enabled ? <PrImagesContext.Provider value={description.shown ?? {}}><View style={{ flex: 1, minWidth: 0, gap: 18 }}>
+  // Each section is a Raisable (client/raise-over.tsx): what draws past one (the selection's Comment button) takes
+  // clicks over the sections after it.
+  const reading = description.enabled ? <PrImagesContext.Provider value={description.shown ?? {}}><Raisable style={{ flex: 1, minWidth: 0, gap: 18 }}>
     {description.detail?.limitedUntil && description.detail.limitedUntil > ctx.now ? <Text testID="follow-up-pr-limit" style={[t.body, { color: c.foregroundMuted, maxWidth: READING_MAX }]}>{limitLine(description.detail.limitedUntil)}</Text> : null}
-    <View ref={anchors?.description} collapsable={false} style={{ maxWidth: READING_MAX }}><Block theme={theme} label="Description" action={edit ? <IconButton theme={theme} compact={compact} icon="Pencil" label={edit.label} tooltip onPress={() => ctx.openLink(edit.url)} /> : undefined}>
+    <Raisable viewRef={anchors?.description} style={{ maxWidth: READING_MAX }}><Block theme={theme} label="Description" action={edit ? <IconButton theme={theme} compact={compact} icon="Pencil" label={edit.label} tooltip onPress={() => ctx.openLink(edit.url)} /> : undefined}>
       {description.body ? reviewable && description.detail ? <ReviewDescription ctx={ctx} s={s} body={description.body} raw={description.detail.body} shown={description.shown ?? {}} style={t.body} /> : <RichText markdown={c} style={t.body}>{bodyMarkdown(description.body)}</RichText>
         : description.loading ? <AfterDelay><SkeletonText lines={4} lineHeight={compact ? 20 : 18} color={skeletonColor(c)} widths={["94%", "86%", "90%", "58%"]} label="Reading the description" /></AfterDelay>
         : description.error ? <View style={{ gap: 8, alignItems: "flex-start" }}>
@@ -85,10 +89,10 @@ export function PrDetailBody({ ctx, s, description, facts, rail, anchors, edit, 
           {description.retry && <SmallButton theme={theme} compact={compact} icon="RotateCw" title={tr("common.retry")} onPress={description.retry} />}
         </View>
         : <Text style={[t.body, { color: c.foregroundMuted }]}>No description.</Text>}
-    </Block></View>
+    </Block></Raisable>
     {/* Threads and files are GitHub's only for now: a merge request's detail has its description (absent, not empty). */}
-    {description.detail && github && <View ref={anchors?.conversation} collapsable={false} style={{ maxWidth: READING_MAX }}><Conversation ctx={ctx} s={s} detail={description.detail} queryKey={description.queryKey} shown={description.shown} /></View>}
-  </View></PrImagesContext.Provider> : null;
+    {description.detail && github && <Raisable viewRef={anchors?.conversation} style={{ maxWidth: READING_MAX }}><Conversation ctx={ctx} s={s} detail={description.detail} queryKey={description.queryKey} shown={description.shown} /></Raisable>}
+  </Raisable></PrImagesContext.Provider> : null;
   // Files sits under the row, not in the reading column, so beside the facts it still spans the pane's whole width:
   // a patch uses a wide window, the prose keeps its reading width (invariant 434).
   const files = description.enabled && description.detail && github
@@ -113,7 +117,7 @@ export function PrDetailBody({ ctx, s, description, facts, rail, anchors, edit, 
  * the body draws it in place. An image that doesn't load stays a link chip (invariant 185).
  */
 export function useDescription(s: PrSubject, enabled = true): Description {
-  const read = useRpc(prDetailRpc); const image = useRpc(prImageRpc);
+  const read = usePrRpc(prDetailRpc); const image = useRpc(prImageRpc);
   const client = useQueryClient();
   const queryKey = ["follow-up", "pr-detail", s.key, s.headSha, s.updatedAt] as const;
   // Invariant 807: the PR's newest kept read under any head (the hover preview's, a link's, the list's older one)
@@ -174,7 +178,7 @@ export const MONO = "ui-monospace, SFMono-Regular, Menlo, monospace";
 export function Conversation({ ctx, s, detail, queryKey, shown = {} }: { ctx: DetailCtx; s: PrSubject; detail: PrDetail; queryKey: readonly unknown[]; shown?: Record<string, string> }) {
   const { theme, compact } = ctx; const c = theme.colors;
   const queryClient = useQueryClient(); const toast = useToast();
-  const write = useRpc(prThreadRpc); const read = useRpc(prDetailRpc);
+  const write = usePrRpc(prThreadRpc); const read = usePrRpc(prDetailRpc);
   const [showResolved, setShowResolved] = useKept(`prs:${s.key}:resolved-open`, false);
   const [paging, setPaging] = useState(false);
   const { open, resolved } = conversation(detail.threads);
@@ -284,7 +288,7 @@ function useFilesView(): [FilesView, (v: FilesView) => void] {
 export function Files({ ctx, s, detail, queryKey }: { ctx: DetailCtx; s: PrSubject; detail: PrDetail; queryKey: readonly unknown[] }) {
   const { theme, compact } = ctx; const c = theme.colors;
   const queryClient = useQueryClient(); const toast = useToast();
-  const read = useRpc(prDetailRpc);
+  const read = usePrRpc(prDetailRpc);
   const [paging, setPaging] = useState(false);
   const [view, setView] = useFilesView();
   const [query, setQuery] = useKept(`prs:${s.key}:files-filter`, "");
@@ -444,7 +448,7 @@ export function linePainter(text: string, marks: string | undefined, changed: st
  */
 function Patch({ ctx, s, file: f }: { ctx: DetailCtx; s: PrSubject; file: PrFile }) {
   const { theme, compact } = ctx; const c = theme.colors;
-  const read = useRpc(prPatchRpc);
+  const read = usePrRpc(prPatchRpc);
   const q = useQuery({ queryKey: ["follow-up", "pr-patch", s.key, s.headSha, f.path], queryFn: () => read({ key: s.key, path: f.path }), staleTime: 30 * 60_000 });
   const lines = useMemo(() => q.data?.patch ? patchLines(q.data.patch) : [], [q.data]);
   const all = q.data?.patch ? q.data.patch.split("\n").length : 0;
@@ -804,8 +808,8 @@ function ReviewersFacts({ ctx, row, detail, compact, folded }: { ctx: FactsCtx; 
       <Text numberOfLines={1} style={[t.body, { flex: 1 }]}>{reviewerName(r, row.me ?? [])}{r.bot ? <Text style={{ color: c.foregroundMuted }}> · bot</Text> : null}</Text>
       {/* The decision's own reviewers show no state word: Status already says it with who (reviewWords). */}
       {reviewerStateWord(r, p) && <Text style={{ flexShrink: 0, color: r.state === "approved" ? c.statusSuccess : r.state === "changes" ? warnInk(c) : c.foregroundMuted, fontSize: 12 }}>{reviewerStateWord(r, p)}</Text>}
-    </View>) : <Text style={t.meta}>Nobody asked yet</Text>}
-    {picking && <ReviewerPicker key={row.key} repo={p.repo} author={p.author.login} theme={theme} compact={compact} busy={ctx.outcomes[row.key]?.phase === "running"}
+    </View>) : folded ? null : <Text style={t.meta}>Nobody asked yet</Text>}
+    {picking && <ReviewerPicker key={row.key} repo={p.repo} author={p.author.login} suggested={row.preset?.reviewers} theme={theme} compact={compact} busy={ctx.outcomes[row.key]?.phase === "running"}
       onCancel={() => ctx.setPicking(null)} onRequest={(picked, remember) => ctx.pickReviewers(row.key, picked, remember)} />}
     {!picking && <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
       {!ctx.readOnly && canAddReviewers(row) && <SmallButton theme={theme} compact={compact} title="Add" icon="UserPlus" kind="secondary" disabled={ctx.outcomes[row.key]?.phase === "running"} onPress={() => ctx.setPicking(row.key)} />}

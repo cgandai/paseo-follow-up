@@ -1,3 +1,4 @@
+import { linkablePrs } from "../shared/lite-list";
 import { PrHover, pressLink } from "./pr-link";
 import { onlyFailingPr, useRerun } from "./check-actions";
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -9,7 +10,8 @@ import { browserKey, liveBriefKey, LIVE_BRIEF_POLL_MS, workspaceKey } from "./ke
 import { Platform, View, useWindowDimensions } from "react-native";
 import { Pressable, Text } from "./text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRpc, type PluginClientContext, type PluginTimelineItemProps } from "@getpaseo/plugin/client";
+import { type PluginClientContext, type PluginTimelineItemProps } from "@getpaseo/plugin/client";
+import { useRoutedRpc as useRpc } from "./fleet";
 import { deliveryStatus } from "../shared/queue";
 import { Icon, copyText, useToast } from "@getpaseo/plugin/client/ui";
 import { wholeBrief, BRIEF_KIND, briefCardAsk, BRIEF_VERSION, askedDecisions, cardPicks, decisionQuestion, notedCount, pickedCount, briefSchema, collapsedLine, outcomeLabel, extrasFit, hasOriginal, nothingNeededLine, quietDone, isTight, pastRows, pastTone, selectsFirst, sendBar, shownBrief, pastAsk, liveBrief, newAnswerId, answeredOutcome, type Brief, type BriefDecision, type BriefMove } from "../shared/brief";
@@ -44,6 +46,7 @@ import { clearPendingAnswer, confirmPendingAnswer, failPendingAnswer, markSentHe
 import { DictatedField } from "./dictation";
 import type { Theme } from "./theme";
 import { NoteLink } from "./note-link";
+import { askEnded } from "../shared/ask-ended";
 
 /**
  * The brief card (design §2): the ask in one line, decisions as option rows, only the context needed, and the one
@@ -392,8 +395,23 @@ type BriefCardProps = PluginTimelineItemProps<Brief> & { deps: BriefDeps; embedd
 /** A brief names its PRs ("#240 is merged"): each "#N" its workspace tracks opens that PR (a-row-that-names-a-pr-opens-it-in-one-click). */
 export function BriefCard(props: BriefCardProps) {
   const workspace = props.item.data.workspaceId ? props.deps.workspace(props.item.data.workspaceId) : undefined;
-  const prs = useMemo(() => workspace ? prLinksByNumber(workspace.prs) : undefined, [workspace?.prs]);
-  return <LinkWorkspaceProvider workspaceId={props.item.data.workspaceId}><PrLinksProvider prs={prs}><BriefCardBody {...props} /></PrLinksProvider></LinkWorkspaceProvider>;
+  const prs = useMemo(() => workspace ? prLinksByNumber(linkablePrs(workspace)) : undefined, [workspace]);
+  const also = props.item.data.also;
+  // one-needs-you-item-per-ask: the agent's own ask under a blocker (a permission, a pause, a failed turn) is its own
+  // card below the blocker's, never a paragraph inside it.
+  return <LinkWorkspaceProvider workspaceId={props.item.data.workspaceId}><PrLinksProvider prs={prs}><BriefCardBody {...props} />
+    {!!also && props.item.data.state === "open" && <AgentAskCard ask={also.ask} context={also.context} theme={props.theme} compact={!!props.layout?.compact} bare={!!props.bare} />}
+  </PrLinksProvider></LinkWorkspaceProvider>;
+}
+
+/** The agent's own ask that a blocker card headlines over: a card of its own, its words only. */
+function AgentAskCard({ ask, context, theme, compact, bare }: { ask: string; context: string | null; theme: Theme; compact: boolean; bare: boolean }) {
+  const c = theme.colors;
+  return <View testID="follow-up-agent-ask" accessibilityRole="summary" style={[{ marginTop: bare ? 12 : 8, gap: 3, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 10, borderWidth: 1, borderColor: c.border }]}>
+    <Text style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 16, fontWeight: "600" }}>From the agent</Text>
+    <RichText style={{ color: c.foreground, fontSize: compact ? 15 : 14, lineHeight: 20 }}>{ask}</RichText>
+    {!!context && <RichText linkColor={c.foreground} numberOfLines={3} style={{ color: c.foregroundMuted, fontSize: 13, lineHeight: 19 }}>{context}</RichText>}
+  </View>;
 }
 
 function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, snoozed = false, bare = false, onDismissed }: BriefCardProps) {
@@ -406,7 +424,7 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
   const workspace = row.workspaceId ? deps.workspace(row.workspaceId) : undefined;
   const merges = useMergeButtons(workspace);
   const asks = useReviewerButtons(workspace);
-  const checked = shownBrief(row, live.data, workspace?.questions ?? []);
+  const checked = shownBrief(row, live.data, workspace?.questions ?? [], workspace?.settledQuestions ?? []);
   // The check itself failed (or there's no agent to ask): don't leave a dead card. The server still validates every
   // action against the stored brief, and a moot refusal reconciles, so acting on the row is safe.
   const unverifiable = live.isError || !agentId;
@@ -446,7 +464,13 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
   useDrafts(b.decisions.map(d => draftKeyOf(b, where, d.id)));
   const { picks, words, notes, notesOpen } = cardDrafts(b, where);
   // A brief that's no longer open, or a decision whose question was answered, withdrawn or removed: its draft goes.
-  const settled = b.state !== "open" ? b.decisions.map(d => d.id) : b.decisions.filter(d => { const q = workspace?.questions.find(x => x.id === d.id && b.questionIds.includes(d.id)); return !!q && !isOpen(q); }).map(d => d.id);
+  const settled = b.state !== "open" ? b.decisions.map(d => d.id) : b.decisions.filter(d => {
+    // A question in the list reads isOpen; one that left it reads askEnded (link form: ended; in neither list on a lite
+    // entry: not here yet, so its typed draft stays).
+    if (!workspace || !b.questionIds.includes(d.id)) return false;
+    const q = workspace.questions.find(x => x.id === d.id);
+    return q ? !isOpen(q) : askEnded(workspace, d.id);
+  }).map(d => d.id);
   useEffect(() => { for (const id of settled) clearDraft(draftKeyOf(b, where, id)); }, [settled.join(","), b.id, row.workspaceId, agentId]);
   const keyOf = (decisionId: string) => draftKeyOf(b, where, decisionId);
   // Picking the picked letter again clears it, so a decision can be skipped on a multi-decision card.
@@ -700,11 +724,6 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
 
       {!!error && !multi && <Text accessibilityRole="alert" style={{ color: c.statusDanger, fontSize: 13, lineHeight: 18 }}>{error}</Text>}
 
-      {!!b.also && <View style={{ gap: 3, borderTopWidth: 1, borderTopColor: c.border, paddingTop: 10 }}>
-        <Text style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 16, fontWeight: "600" }}>Also, from the agent:</Text>
-        <RichText style={{ color: c.foreground, fontSize: 14, lineHeight: 20 }}>{b.also.ask}</RichText>
-        {!tight && !!b.also.context && <RichText linkColor={c.foreground} numberOfLines={3} style={{ color: c.foregroundMuted, fontSize: 13, lineHeight: 19 }}>{b.also.context}</RichText>}
-      </View>}
     </SubmitScope>
     {/* Desktop: the card's source line is its footer, always shown when the card has one. */}
     {!compact && !!b.sourceLine && <View style={{ borderTopWidth: 1, borderTopColor: c.border, paddingHorizontal: pad, paddingVertical: 8 }}><SourceLine b={{ sourceLine: b.sourceLine }} c={c} /></View>}

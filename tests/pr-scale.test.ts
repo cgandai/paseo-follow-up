@@ -207,6 +207,12 @@ test("pr-scale: prRefs and browserBatches", () => {
  * until someone decides which it is (invariant pr-scale-lists-batch-not-throw).
  */
 const FIXED_CAPS: Record<string, string> = {
+  "shared/model.ts:labels:100": "one PR's labels (GitHub's read asks for its first 30): a PR's own list, it doesn't grow with a workspace",
+  "shared/model.ts:files:100": "one open PR's changed paths (GitHub's full read asks for its first 100, coordination's hot files): a PR's own list, it doesn't grow with a workspace",
+  "shared/model.ts:touches:50": "the paths or globs one task declares it edits (update_obligation touches): one task's own list, it doesn't grow with a workspace",
+  "shared/contracts.ts:touches:50": "the same task's touches as update_obligation takes them, under the same bound",
+  "shared/model.ts:queueEvents:10": "one PR's latest merge queue and label events (queueEventsOf keeps the last 10)",
+  "shared/pr-inbox.ts:queueEvents:10": "one PR's latest merge queue and label events (queueEventsOf keeps the last 10)",
   "shared/cards.ts:keys:CARD_LIMITS.prs": "PRs one Assistant card lists (a show_card prs block, docs/assistant-cards.md): the agent picks a few to show, the rest stay on the Pull requests page; never grows with a workspace",
   "shared/cards.ts:more:CARD_LIMITS.prs": "the same card's quiet more-line keys, under the same bound; never grows with a workspace",
   "shared/contracts.ts:keys:AVATARS_PER_READ": "faces one follow.avatars read asks for (invariant 393); the client batches past it (AvatarLoader), so a big page sends several reads",

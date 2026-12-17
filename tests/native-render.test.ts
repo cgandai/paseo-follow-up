@@ -10,7 +10,8 @@ import { act, create, createElement, theme } from "./support/render";
 
 // Untyped on purpose: react-test-renderer ships no types, and the stand-in is plain JavaScript.
 const { MoveResult, MorePanel, ContextAnswer, Finished, KeysSheet } = await import("../client/catch-up");
-const { QuestionMoreContext, setContextSource } = await import("../client/more-context");
+const { QuestionMoreContext } = await import("../client/more-context");
+const { setContextSource } = await import("../client/context-source");
 const { ANDROID_ROLES } = await import("./support/native/react-native.mjs" as string) as { ANDROID_ROLES: Set<string> };
 
 

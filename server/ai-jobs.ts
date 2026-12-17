@@ -175,7 +175,40 @@ export function parseJsonReply(text: string): unknown {
   const start = trimmed.indexOf("{"), end = trimmed.lastIndexOf("}");
   if (start >= 0 && end > start) candidates.push(trimmed.slice(start, end + 1));
   for (const c of candidates) { try { return JSON.parse(c); } catch { /* next */ } }
+  // Almost JSON (ranker-reply-kept-item-by-item): a stray closer, a trailing comma, a reply cut off mid-item.
+  if (start >= 0) { const fixed = repairJson(trimmed.slice(start)); if (fixed !== null) try { return JSON.parse(fixed); } catch { /* not repairable */ } }
   return undefined;
+}
+
+/**
+ * One pass over an object that is almost JSON, outside strings: a closer that doesn't match the open bracket is
+ * dropped, a comma before a closer is dropped, and at the end a cut-off value is cut back to the last whole one and
+ * the open brackets are closed. Null when there was no object to repair.
+ */
+export function repairJson(text: string): string | null {
+  let out = ""; const open: string[] = []; let inString = false; let escaped = false;
+  let lastWhole = -1; // out's length after the last closed object or array: a cut-off reply keeps whole items only
+  for (const ch of text) {
+    if (inString) { out += ch; if (escaped) escaped = false; else if (ch === "\\") escaped = true; else if (ch === '"') inString = false; continue; }
+    if (ch === '"') { inString = true; out += ch; continue; }
+    if (ch === "{" || ch === "[") { open.push(ch === "{" ? "}" : "]"); out += ch; continue; }
+    if (ch === "}" || ch === "]") {
+      if (open[open.length - 1] !== ch) continue; // stray closer
+      out = out.replace(/,\s*$/, ""); open.pop(); out += ch;
+      if (!open.length) return out;
+      lastWhole = out.length; continue;
+    }
+    out += ch;
+  }
+  if (!open.length) return null;
+  // Cut off: keep what ended at the last whole value, then close what is still open there.
+  const kept = (lastWhole >= 0 ? out.slice(0, lastWhole) : out).replace(/,\s*$/, "");
+  const stack: string[] = []; let s = false, e = false;
+  for (const ch of kept) {
+    if (s) { if (e) e = false; else if (ch === "\\") e = true; else if (ch === '"') s = false; continue; }
+    if (ch === '"') s = true; else if (ch === "{") stack.push("}"); else if (ch === "[") stack.push("]"); else if (ch === "}" || ch === "]") stack.pop();
+  }
+  return kept + stack.reverse().join("");
 }
 
 /** The `claude -p --output-format json` envelope: the reply text, its cost and token counts. */

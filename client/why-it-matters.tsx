@@ -3,7 +3,6 @@ import { useRoutedRpc } from "./fleet";
 import { useState } from "react";
 import { openLinkQuietly } from "./open-link";
 import { View } from "react-native";
-import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, copyText, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pressable, Text } from "./text";
@@ -12,7 +11,8 @@ import { AfterDelay, SkeletonRows, skeletonColor } from "./motion";
 import { RichText } from "./rich-text";
 import { useChatComposer } from "./put-in-chat";
 import { putInChat } from "../shared/put-in-chat";
-import { compassNoteRpc, compassRpc, listRpc } from "../shared/contracts";
+import { compassNoteRpc, compassRpc } from "../shared/contracts";
+import { listRead } from "./list-read";
 import { HAND_LABEL, HAND_SOURCE, STRENGTHS, noteWho, type CompassNote, type CompassSource, type NoteAction, type Place } from "../shared/compass";
 import { PRIORITY_SOURCE_LABEL, type PrioritySourceKind } from "../shared/priorities";
 import { compassKey } from "./compass-settings";
@@ -180,7 +180,7 @@ function NoteEditor({ note: n, busy, onSave, onCancel, theme, compact }: { note:
 /** Pick the workspace a note is about: the workspaces Follow-up tracks, by title. */
 function MovePicker({ current, busy, onPick, onCancel, theme, compact }: { current: string; busy: boolean; onPick: (id: string) => void; onCancel: () => void; theme: Theme; compact: boolean }) {
   const c = theme.colors; const t = text(c, compact);
-  const list = useRpc(listRpc);
+  const list = useRoutedRpc(listRead);
   const [q, setQ] = useState("");
   const all = useQuery({ queryKey: ["follow-up", "compass-move"], staleTime: 60_000, queryFn: async () => (await list({})).workspaces.filter(w => !w.archived && w.id !== current).map(w => ({ id: w.id, title: w.title })) });
   const found = (all.data ?? []).filter(w => w.title.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 6);

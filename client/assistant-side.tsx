@@ -1,7 +1,10 @@
 import { useSyncExternalStore } from "react";
 import { View } from "react-native";
 import type { PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
+import { withNeeds } from "../shared/daily-message";
 import { overseerRowState } from "../shared/overseer";
+import { FleetNeeds } from "./fleet-view";
+import { useText } from "./i18n";
 import { useHomeModel } from "./home-data";
 import type { HomeDeps } from "./home";
 import { useInbox } from "./inbox";
@@ -19,12 +22,13 @@ export function AssistantSide({ props, deps }: { props: PluginWorkspacePanelProp
   const status = useSyncExternalStore(extras.subscribe, extras.overseer, extras.overseer);
   const row = useInbox(inbox, () => inbox.overseer());
   const day = useSyncExternalStore(extras.subscribe, extras.day, extras.day);
-  const o = overseerRowState(status, row, day?.line ? day : null);
+  const tr = useText();
   const compact = props.layout.compact;
-  return <View style={{ flex: 1 }}>
-    <OverseerPanel theme={props.theme as Theme} compact={compact} o={o} model={model} chat={false}
+  // What waits on the developer, the pill's number over every host (#884): the row's line and the headline carry it.
+  return <FleetNeeds own={deps.sources}>{needs => <View style={{ flex: 1 }}>
+    <OverseerPanel theme={props.theme as Theme} compact={compact} o={overseerRowState(status, row, day?.line ? { ...day, line: withNeeds(day.line, needs, tr) } : null)} model={model} chat={false} needs={needs}
       onRow={key => deps.openItem?.(key, { at: String(Date.now()) })}
       agentId={status?.agentId ?? null} agentModel={status?.model ?? null} restartWith={status?.restartWith ?? null} configured={status?.configured ?? null}
       deps={deps} navigation={props.navigation as never} />
-  </View>;
+  </View>}</FleetNeeds>;
 }

@@ -17,7 +17,7 @@
      retained heap +5 MB of source, compiled code and native, no single merge). One start is allocator luck
      (2026-11-30: one run's five starts read 314-324 MB); judged on one start the gate never failed at a steady level
      but caught 2026-11-28's real +13 MB step in only 7 of 58 runs, so a regression looked like a flake. When CI's level
-     moves without the code (2026-11-30: 79b9994f read 308, then 314-317 hours later), the budget is re-derived from
+     moves without the code (2026-11-30: e663533b read 308, then 314-317 hours later), the budget is re-derived from
      readings at the new level, with the probe that shows the old code moved too.
      **Seed dates are ages** (`seed-dates-are-ages`): every date the harness seeds (merged PRs, review comments, due
      dates) is an age from the run's start, never a fixed day, or the measured cold start moves with the calendar.
@@ -59,7 +59,7 @@
      minute; the bare plugin process is ~120 MB. Headroom (~15 % peak, ~20 % idle) covers live's extras the seed lacks
      (archived agents, real transcripts, AI jobs) and CI noise. The old 240 MB budget was checked on an empty-workspace
      seed and only after start-up, so a 450 MB live worker passed it.
-   - `test:scale:live` (PR CI, the `scale-live` check of `.github/workflows/scale-live.yml` beside `verify`, on a PR once it is ready for review, `scale-live-waits-for-ready`): the same budgets on the **live-sized** seed
+   - `test:scale:live` (PR CI, the `scale-live` check of `.github/workflows/scale-live.yml` beside `verify`, on a PR once it is ready for review and labelled `ready-to-merge`, `scale-live-waits-for-ready`, `follow-up-leaves-runner-headroom`): the same budgets on the **live-sized** seed
       (`--live-sized`: plus one 153-PR workspace and a live-shaped 120 KB inbox) after a 180 s **busy window** (awake
       agents end 20 turns a minute
      with live-sized timelines), plus **busy-window growth** under `BUSY_GROWTH_BUDGET_MB` (`scripts/scale-budget.mjs`).
@@ -128,12 +128,20 @@
      `JSON.stringify(state)`. 2.0.2-beta.1 live mix: the whole-inbox stringify was 26.5 of the inbox's 76 MB per 5 min;
      a one-entry change and its write now allocate 93 KB (main 181). Guarded by the same test (byte-identical after a
      mix of changes; ≤ 130 KB a write).
+   - **An alloc budget reads the same under load** (`an-alloc-budget-reads-the-same-under-load`): an allocation budget
+     measured with V8's sampling heap profiler reads the least-noisy of several rounds (`tests/support/alloc-sample.ts`,
+     the one helper every such test uses), never a median or a mean. The profiler counts the whole process, so a timer
+     (`tests/hermetic-env.mjs`'s 1 s orphan check, ~10 KB a tick), code not yet optimized, or another test's leftovers
+     add to whichever rounds they land in and never take away; a loaded machine stretches the rounds and more of them
+     catch it. 2026-12-16: the 130 KB write budget read 81-102 idle and failed the captain's gate on every PR at load
+     15-20 (the median of 5 moved once 3 rounds did). A failure message lists every round. Guarded by
+     `tests/alloc-sample.test.ts` (foreign allocation in 6 of 7 rounds leaves a fixed call's reading at its own cost).
    - **A derived view is built when it is read** (`a-derived-view-is-built-when-read`): a view only one reader uses is
      built for that read, never on a timer in case it is read. The Overseer's digest (`Overseer.writeDigest`) is built
      when the Overseer's turn starts (`agent.turn_started`), at start() and recreation, and by a 10-min backstop
      (`DIGEST_BACKSTOP_MS`) that bounds how old the hook's fallback can be. Its prompt hook (`freshDigest`,
      `server/agent-hook.mjs`) takes a build newer than the last one it consumed and under 5 s old, else polls 100 ms
-     for up to 1.5 s, then uses what is there. 2026-11-14 (main 8c54f00, live mix): the 15 s inbox tick rebuilt it
+     for up to 1.5 s, then uses what is there. 2026-11-14 (main db5f455, live mix): the 15 s inbox tick rebuilt it
      from the whole Home model, 2.7 MB at 139 workspaces, ~55 of the worker's ~480 MB per 5 min, for a file nothing
      else reads. Guarded by `tests/overseer.test.ts` (`a-derived-view-is-built-when-read`).
    - **An ack never waits on the disk** (`an-ack-never-waits-on-the-disk`): no client RPC's reply waits on an fsync,
@@ -160,8 +168,8 @@
      pill's popover) draws the newer (`openRowCopy`), and a sheet waiting on the read closes with the error toast if
      the read fails (`useDetailGate`), never a click that does nothing. Agent tools read the stored workspace. List
      views take `ListWorkspace`, so reading a dropped field there doesn't compile. A full reply on the live-sized seed
-     stays under `LIST_REPLY_BUDGET_KB`. Guarded by `tests/list-reply-budget.test.ts`, `tests/open-row-copy.test.ts`
-     and the type check.
+     stays under `LIST_REPLY_BUDGET_KB`; settled history leaves as counts (invariant 900, `a-list-carries-live-work`).
+     Guarded by `tests/list-reply-budget.test.ts`, `tests/open-row-copy.test.ts` and the type check.
    - **The inbox writes at most once per window** (`the-inbox-writes-at-most-once-per-window`): the worker's
      `InboxStore` holds a real change in memory, where every reader in the worker reads it, and writes `inbox.json`
      once per `INBOX_WRITE_MS` (2 s) for all of the window's changes; stop flushes it, so only a crash loses at most

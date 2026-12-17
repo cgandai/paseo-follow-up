@@ -15,7 +15,7 @@ your attention instead. The work comes to you, in one place, ranked.
 
 <img alt="Follow-up: Every agent, one inbox. Home lists every workspace by what it needs from you, with an agent's question and its lettered options open beside the list" src="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-slide-1-cover.png">
 
-[![Follow-up in 36 seconds: Home, Catch up, automatic follow-ups, the Assistant](https://cdn.jsdelivr.net/gh/tomgrin10/paseo-follow-up@4b3fc08b7c8176d751c83c37ca471f61db4001ec/docs/screenshots/follow-up-demo-v2-poster.png)](https://cdn.jsdelivr.net/gh/tomgrin10/paseo-follow-up@4b3fc08b7c8176d751c83c37ca471f61db4001ec/docs/screenshots/follow-up-demo-v2.mp4)
+[![Follow-up in 36 seconds: Home, Catch up, automatic follow-ups, the Assistant](https://cdn.jsdelivr.net/gh/tomgrin10/paseo-follow-up@1bb255922d5fe15ba5090b2aed42dace8597b455/docs/screenshots/follow-up-demo-v2-poster.png)](https://cdn.jsdelivr.net/gh/tomgrin10/paseo-follow-up@1bb255922d5fe15ba5090b2aed42dace8597b455/docs/screenshots/follow-up-demo-v2.mp4)
 
 36 seconds: Home, Catch up, automatic follow-ups, the Assistant.
 
@@ -44,14 +44,17 @@ is working on now, and the Linear issues, Slack threads and docs it's about. It'
 sidebar, with your pinned workspaces on top and status counts you tap to filter. Display → Active hides workspaces
 idle for longer than a day, week or month, unless they need you. Filter to one project, or with several hosts to one
 host, and every list, count and Catch up shows only its work, with one quiet line saying how many need you elsewhere.
-Mark a workspace important and its rows lead Needs you. Running Paseo on more than one machine? Home, Catch up, the
-sidebar and every count are one list across your hosts, and each row acts on its own host. There's one Assistant,
-on one host (its header says which), and that host alone writes today's message and runs Compass, AI priority and
-PR statistics, while the Assistant still sees and reaches the work on every host. Your settings are the same on every host too: change one anywhere and the others follow, with
-one card to pick from if two hosts were set up differently before. Settings → General starts with a Hosts card: every
-host's Follow-up version and what its update is doing, with Update per host and Update all, which bring every host to
-the same version (each still installs when its own agents are idle). Dispatch has a Host row to pick which machine
-new work starts on, starting where you last did.
+Mark a workspace important and its rows lead Needs you.
+
+Running Paseo on more than one machine? Follow-up acts as one across them. Home, Catch up, the sidebar and every count
+are one list across your hosts, and each row acts on its own host. There's one Assistant, on one host (its header says
+which); that host alone writes today's message and runs Compass, AI priority and PR statistics, and the Assistant still
+sees and reaches the work on every host. Your settings are the same everywhere: change one on any host and the others
+follow, with one card to pick from if two hosts were set up differently before. Settings → General starts with a Hosts
+card: each host's Follow-up version and what its update is doing, with Update per host and Update all to bring every
+host to the same version (each still installs when its own agents are idle). Dispatch has a Host row to pick which
+machine new work starts on, starting where you last did, and Follow-up activity adds up the model use of every host,
+naming any host it couldn't count and why. Agents get the same through their tools.
 
 <img alt="Follow-up as Paseo's sidebar: status counts under the filter, the Assistant and two pinned workspaces on top, then Needs you" src="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-notes-260-sidebar.png" width="321">
 
@@ -223,6 +226,19 @@ click Install or approve an agent's request.
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-send-to-paseo-dark.png">
   <img alt="Send to Paseo open on a GitHub pull request: a Workspace for this PR section with Follow-up's icon, the workspace webhook-retries marked Needs you · Merge ready · agent idle and an Open button, and below it a box to send the agent an instruction" src="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-send-to-paseo-light.png">
 </picture>
+
+## Works well with
+
+Follow-up works fully on its own. Two more Paseo plugins make it nicer to use, and setup's last page (also in
+Settings → General) installs either with one click through Paseo's own plugin install:
+
+- [Navigator](https://paseo.sh/plugins/tomgrin10/switcher): back and forward between Follow-up's pages, pull requests
+  and workspaces, from arrows at the top of the sidebar, your mouse's side buttons or the keyboard.
+- [Smart Session](https://paseo.sh/plugins/tomgrin10/smart-session): long-running main agents save their task state and
+  compact at a safe point, so they keep their place; its Session Guard pauses them at your plan's limit and resumes
+  them after the reset.
+
+A plugin you already have doesn't show, and nothing asks again.
 
 ## Docs
 

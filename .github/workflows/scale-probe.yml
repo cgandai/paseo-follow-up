@@ -34,10 +34,15 @@ jobs:
     timeout-minutes: 80
     strategy:
       fail-fast: false
-      # Four pairs: enough for a median of the differences (#875: four pairs read +3 +3 +1 -2), and at most four runners.
-      max-parallel: 4
+      # Four pairs: enough for a median of the differences (#875: four pairs read +3 +3 +1 -2).
+      max-parallel: 2
       matrix:
         n: [1, 2, 3, 4]
+    # follow-up-leaves-runner-headroom: every probe and planted run shares two runner slots (a FIFO queue each), so
+    # measurements never take more than two of the account's 20 concurrent jobs, however many are started.
+    concurrency:
+      group: follow-up-probe-runner-${{ contains(fromJSON('[1, 3]'), matrix.n) && 'a' || 'b' }}
+      queue: max
     name: pair (${{ matrix.n }})
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -60,6 +65,10 @@ jobs:
       - name: Paired runs
         env:
           N: ${{ matrix.n }}
+          # ci-measures-a-capped-young-generation: the budgets describe the worker under CI_YOUNG_CAP_MB (scale-budget.mjs).
+          # A base tree older than test:scale's --young-cap would run uncapped, so both trees get the cap here; the
+          # harness passes NODE_OPTIONS on to the daemon and so to the worker. Keep it equal to CI_YOUNG_CAP_MB.
+          NODE_OPTIONS: --max-semi-space-size=8
         run: |
           if [ $(( N % 2 )) -eq 1 ]; then order="base head"; else order="head base"; fi
           for t in $order; do

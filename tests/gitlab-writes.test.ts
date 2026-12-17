@@ -1,4 +1,5 @@
 import test from "node:test";
+import { SourceDirectory } from "../server/source-tools";
 import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -388,7 +389,7 @@ test("the Summary reads a linked GitLab MR through glab, never GitHub REST", asy
   const log = join(dir, "calls.log");
   const { liveSources } = await import("../server/about");
   const rest: string[] = [];
-  const sources = liveSources(async () => { throw new Error("mcpproxy not needed"); }, { rest: async (_repo: string, path: string) => { rest.push(path); return null; } }, async () => glabApi(env(log)));
+  const sources = liveSources(new SourceDirectory(async () => { throw new Error("mcpproxy not needed"); }), { rest: async (_repo: string, path: string) => { rest.push(path); return null; } }, async () => glabApi(env(log)));
   const open = await sources.pr(REPO, 18);
   assert.equal(open?.title, "Add retry to the export job");
   assert.equal(open?.state, "OPEN");
@@ -567,6 +568,7 @@ const RAW_ERROR_ALLOWED: [file: RegExp, receivers: string[], line: RegExp | null
   [/^shared\/presentation\.ts$/, ["pr"], /Last checked/, "display: the 'Last checked' hint"],
   [/^shared\/send-decision\.ts$/, ["prUnread"], /waits until GitHub answers/, "display: the wait's words"],
   [/^server\/engine\.ts$/, ["observed", "observation"], null, "copies an observation into the stored PR"],
+  [/^shared\/list-trust\.ts$/, ["v"], /listReplyShape|v\.error === null/, "the list trust path's shape check: the worker's error line's type, not a PR error"],
   [/^server\/engine\.ts$/, ["seen", "p"], /seen\.error === p\.error/, "compares stored and observed (a copy check)"],
   [/^server\/pr-actions\.ts$/, ["observed"], /p\.error = observed\.error/, "copies an observation into the stored PR"],
   [/^server\/pr-actions\.ts$/, ["observed"], /allAssigned/, "the confirm read after a review request: a paused read is no confirmation"],
@@ -594,6 +596,7 @@ const RAW_ERROR_ALLOWED: [file: RegExp, receivers: string[], line: RegExp | null
   [/^(server|shared)\/source-setup\.ts$/, ["p", "check", "o"], null, "setup by conversation: a source's probe, check or read, never a PR"],
   [/^server\/engine\.ts$/, ["acknowledgmentError"], null, "a batch's acknowledgment refusal, in its result text"],
   [/^server\/report-issue\/diagnostics\.ts$/, ["target"], null, "a console patch"],
+  [/^server\/telegram-voice\.ts$/, ["recording"], null, "the dictation engine's recording result: a transcription's failure, never a PR"],
   [/./, ["r", "result", "reply", "answer", "failed", "failure", "e", "j", "c", "l", "next", "after", "cursor", "read", "gh", "asked", "a", "sub", "this", "meta", "members", "m",
     "engine", "snap", "status", "rank", "parsed", "i", "d", "shape", "view", "st", "catalog", "children", "history", "page"], null, "job, RPC, tool, fetch and history results: never a PR in this codebase"],
 ];
