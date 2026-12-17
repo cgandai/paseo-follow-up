@@ -1,6 +1,8 @@
 import type { NeedItem } from "./attention";
 import { pointedQuestions, type Question } from "./questions";
 import { repairBriefPrs, reviewersBriefPr, type Brief } from "./brief";
+import { askEnded, type AskCopy } from "./ask-ended";
+type AskQuestion = { id: string; answer?: unknown; closed?: unknown };
 
 /**
  * What one surface's Needs you block shows (the workspace panel, Home's detail pane): one "Needs you · N" frame whose
@@ -32,12 +34,18 @@ export type NeedsBlock = { cards: AskCard[]; rows: NeedItem[]; count: number; /*
 
 /** `items`: needsYou(w) (or the snooze-aware activeNeeds). `brief`: the agent's open brief this surface would show, or null. */
 export type BlockBrief = { questionIds: readonly string[]; kind?: string; prKey?: string; moves?: readonly { kind: string; prKey?: string | null }[]; source?: string; factsPr?: string | null; ask?: string };
-export function needsYouBlock(items: readonly NeedItem[], brief: BlockBrief | null, questions: readonly Pick<Question, "id" | "answer" | "closed">[] = []): NeedsBlock {
+/**
+ * `copy`: the questions this surface holds, as the workspace copy (lite or whole) or its question list; required, so a
+ * caller can't drop briefs by omitting it. null: no question data (a check over items alone), nothing has ended.
+ */
+export function needsYouBlock(items: readonly NeedItem[], brief: BlockBrief | null, copy: AskCopy | readonly AskQuestion[] | null): NeedsBlock {
+  const asks: AskCopy | null = Array.isArray(copy) ? { questions: copy as readonly AskQuestion[] } : copy as AskCopy | null;
   const open = items.filter((i): i is Extract<NeedItem, { kind: "question" }> => i.kind === "question").map(i => i.questionId);
   const linked = brief ? brief.questionIds.filter((id, i, all) => open.includes(id) && all.indexOf(id) === i) : [];
   // Every question the brief points at is answered or withdrawn: the brief is resolving (briefQuestionsEvent), so the
   // answered question never comes back as the brief's own card while the server catches up.
-  const resolving = !!brief?.questionIds.length && brief.questionIds.every(id => questions.some(q => q.id === id && (q.answer || q.closed)));
+  // Read against a lite copy too: a question in settledQuestions has ended; one in neither list hasn't arrived yet (askEnded).
+  const resolving = !!brief?.questionIds.length && brief.questionIds.every(id => askEnded(asks, id));
   const reviewersPr = brief?.kind ? reviewersBriefPr(brief as { kind: string }) : null;
   const repairPrs = brief ? repairBriefPrs(brief) : null;
   // A reviewers row folded into a group (alike-asks-are-one-row) takes the brief with it: the group asks that PR too.
@@ -59,7 +67,7 @@ export function needsYouBlock(items: readonly NeedItem[], brief: BlockBrief | nu
 export function onceViolation(items: readonly NeedItem[], briefs: readonly (BlockBrief | null)[]): string | null {
   const open = items.filter(i => i.kind === "question").map(i => (i as Extract<NeedItem, { kind: "question" }>).questionId);
   for (const brief of briefs) {
-    const block = needsYouBlock(items, brief);
+    const block = needsYouBlock(items, brief, null);
     const shown = block.cards.flatMap(c => c.kind === "question" ? [c.questionId] : []);
     const label = brief ? `brief → [${brief.questionIds.join(", ")}]` : "no brief";
     for (const id of open) {

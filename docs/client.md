@@ -656,8 +656,9 @@ pages"). One component, `client/paged-list.tsx`: `usePagedList` returns the rows
   presses them; 44 pt tall on phones.
 - **Search pages its hits** from the first page, with no fold. A new query, tab or filter (`resetKey`) goes back to
   page 1; `follow` keeps a row's page in view (Catch up's rail follows the card on screen).
-- **Data is bounded too.** `follow.get` and `follow.list` carry what is live in full and the newest `HISTORY_KEPT`
-  settled questions, batches and PR actions (`boundHistory`, `shared/history.ts`); the Activity card reads its rows a
+- **Data is bounded too.** `follow.get` carries what is live in full and the newest `HISTORY_KEPT` settled questions,
+  batches and PR actions (`boundHistory`, `shared/history.ts`); `follow.list` carries live work and counts of the rest
+  (`shared/lite-list.ts`, [architecture](architecture.md)); the Activity card reads its rows a
   page at a time from `follow.activity` (`activityPage`), which searches the whole history on the worker. The panel's
   own copy draws the first page until the worker answers. History lifecycle predicates live in `shared/finished.ts`:
   withdrawn and dismissed questions are finished even without answers or with old task references. Unsent answers

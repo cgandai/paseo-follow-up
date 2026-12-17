@@ -19,6 +19,8 @@ export type FakeTelegram = {
   push(update: Omit<TgUpdate, "update_id"> & { update_id?: number }): TgUpdate;
   /** The next `count` calls to `method` answer with this status and description. */
   fail(method: string, status: number, description: string, count?: number, extra?: Record<string, unknown>): void;
+  /** Serve a file through getFile and /file/bot<token>/<path>, sent in `piece`-byte writes. Returns its file_id. */
+  addFile(bytes: Uint8Array, piece?: number): string;
   /** Requests currently held open by getUpdates. */
   open(): number;
   close(): Promise<void>;
@@ -33,6 +35,7 @@ export async function fakeTelegram({ token = "4242:fake-token-for-the-tests-only
   let nextUpdate = 1000;
   let nextMessage = 1;
   let held = 0;
+  const files = new Map<string, { bytes: Uint8Array; piece: number }>();
 
   const body = async (req: IncomingMessage): Promise<Record<string, unknown>> => {
     const chunks: Buffer[] = [];
@@ -43,6 +46,17 @@ export async function fakeTelegram({ token = "4242:fake-token-for-the-tests-only
 
   const server: Server = createServer(async (req, res) => {
     const send = (status: number, payload: unknown) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(payload)); };
+    const file = /^\/file\/bot([^/]+)\/(.+)$/.exec(req.url ?? "");
+    if (file) {
+      const served = files.get(decodeURIComponent(file[2]));
+      calls.push({ method: "file", token: file[1], body: { path: file[2] } });
+      if (file[1] !== token || !served) return send(404, { ok: false, error_code: 404, description: "Not Found" });
+      res.writeHead(200, { "content-type": "application/octet-stream" });
+      for (let i = 0; i < served.bytes.length; i += served.piece) {
+        if (!res.write(served.bytes.subarray(i, i + served.piece))) await new Promise(r => res.once("drain", r));
+      }
+      return res.end();
+    }
     const match = /^\/bot([^/]+)\/(\w+)$/.exec(req.url ?? "");
     if (!match) return send(404, { ok: false, error_code: 404, description: "Not Found" });
     const [, given, method] = match;
@@ -75,6 +89,12 @@ export async function fakeTelegram({ token = "4242:fake-token-for-the-tests-only
         sent.push(message);
         return send(200, { ok: true, result: message });
       }
+      case "getFile": {
+        const path = `voice/${String(args.file_id)}.oga`;
+        const served = files.get(path);
+        if (!served) return send(400, { ok: false, error_code: 400, description: "Bad Request: invalid file_id" });
+        return send(200, { ok: true, result: { file_id: args.file_id, file_unique_id: `u${args.file_id}`, file_size: served.bytes.length, file_path: path } });
+      }
       default: return send(404, { ok: false, error_code: 404, description: `Not Found: method ${method}` });
     }
   });
@@ -90,6 +110,7 @@ export async function fakeTelegram({ token = "4242:fake-token-for-the-tests-only
       return full;
     },
     fail(method, status, description, count = 1, extra) { failures.push({ method, status, description, count, extra }); },
+    addFile(bytes, piece = 4096) { const id = `file${files.size + 1}`; files.set(`voice/${id}.oga`, { bytes, piece }); return id; },
     open: () => held,
     async close() { for (const wake of [...waiters]) wake(); server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); },
   };

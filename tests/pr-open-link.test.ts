@@ -63,7 +63,8 @@ test("pr-open-link: every surface that draws Needs-you rows renders the link bes
   // NeedsYouList is the one renderer: the panel's and Home's Needs you block, and the composer pill's sheet.
   assert.match(src, /item\.pr \? <PrLinkButton link=\{item\.pr\}/);
   assert.match(src, /<>\{act\}\{link\}<\/>/, "the link sits after the row's action");
-  assert.match(src, /<PrLinksProvider prs=\{prLinksByNumber\(w\.prs\)\}>/, "the rows' text links the PRs it names");
+  // linkablePrs: the settled PRs the list carries only in link form too (a-list-carries-live-work).
+  assert.match(src, /<PrLinksProvider prs=\{prLinksByNumber\(linkablePrs\(w\)\)\}>/, "the rows' text links the PRs it names");
   for (const surface of ["pill.tsx", "home.tsx", "panel.tsx"]) {
     const s = await readFile(join(import.meta.dirname, "../client", surface), "utf8");
     assert.match(s, /<NeedsYou(List|Block) /, `${surface} draws Needs you through NeedsYouList`);
