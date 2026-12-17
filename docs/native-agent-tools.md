@@ -76,6 +76,17 @@ token code of your own.
 9. **Reuse your handlers.** Follow-up records every `server.handle` handler in a map and calls it in-process from
    `execute` with `{ paseo: context.paseo }`, so the stdio bridge and the native tools run the same code.
 
+10. **Be there on the first turn** (invariant `tools-are-there-on-the-first-turn`). Claude Code serves plugin tools as
+   deferred MCP tools behind ToolSearch, and since 2.1.3xx it connects MCP servers without blocking: an SDK session
+   with ToolSearch starts its first turn before Paseo's MCP is up, and a ToolSearch then finds nothing (it neither waits
+   for the still-connecting server nor says so in Paseo's session). The agent does the work without the tool. On every
+   Claude Code session it attaches tools to, Follow-up sets Claude Code's own `CLAUDE_CODE_MCP_STARTUP_WAIT_MS` (10 s
+   cap; a local server connects well under a second), unless the session or the daemon already sets it
+   (`shared/tools-at-first-turn.ts`). Names were never the problem: a bare `select:wait_prepare_job` resolves to
+   `mcp__paseo__wait_prepare_job` once the server is up, and `tests/tools-at-first-turn.test.ts` checks that every tool
+   name in Follow-up's agent text resolves to a tool a session has. Claude Code before 2.1.300 has no bounded hold
+   (only `MCP_CONNECTION_NONBLOCKING`, which also blocks on every claude.ai connector), so Follow-up leaves it alone.
+
 ## Testing it
 
 `scripts/check-native-tools.mjs` starts an isolated daemon with its agent MCP on, attaches tools to fixture

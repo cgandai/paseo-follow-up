@@ -139,6 +139,8 @@ async function runCase(workspaceId, label, command, maxWait, action) {
   // Codex may already have its receipt by the first observation; its shell launch and terminal receipt are checked below.
   if (!codex) assert.equal(lifecycle, "running", "the agent stays Running while it waits");
   if (!codex) assert.equal(launches.get(agent.id)?.env?.CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS, "0");
+  // tools-are-there-on-the-first-turn: Claude Code holds the first turn until Paseo's MCP (Wait's tools) is up.
+  if (!codex) assert.equal(launches.get(agent.id)?.env?.CLAUDE_CODE_MCP_STARTUP_WAIT_MS, "10000");
   assert.ok(!Object.keys(launches.get(agent.id)?.mcpServers ?? {}).some(name => /wait/.test(name)), "no Wait MCP server of its own");
   let actionMs;
   if (action) {

@@ -172,6 +172,7 @@ import { WorkspaceStatePublisher } from "./server/workspace-state";
 import { workspaceStates as statesOf, WORKSPACE_STATE_KEY } from "./shared/workspace-state";
 import { CHANGED_INSTRUCTIONS_HEADER, CODEX_PROMPT_MIN, atLeast, changedInstructions, codexVersion, promptRecordPath, withSystemPrompt, type BridgeTexts, type PromptDeps, type PromptRecord } from "./server/session-prompt";
 import { baseProvider, blockedTools, isAcp, openCapabilities, providerKinds, providerNotes, setProviderKinds, toolsOffWhy } from "./shared/provider-support";
+import { holdFirstTurnForTools } from "./shared/tools-at-first-turn";
 import { SessionCapabilities, withoutCapabilities } from "./server/session-capabilities";
 import { ToolsOffCards } from "./server/tools-off-cards";
 import { TOOLS_OFF_KIND, TOOLS_OFF_VERSION, toolsOffKey } from "./shared/tools-off";
@@ -3656,7 +3657,9 @@ export default function contribute(server: PluginServerContext) {
         void toolsOffCards.offer(opened.agentId, { provider: opened.provider, label: providerLabel(opened.provider), why, key: toolsOffKey(opened.provider, why) });
       }
     }
-    return withoutCapabilities(await withSystemPrompt({ ...opened, capabilities: input.request.capabilities }, promptDeps, { background, ours }));
+    // tools-are-there-on-the-first-turn: Claude Code holds the first turn until the server serving them connects.
+    const held = { ...opened, env: holdFirstTurnForTools(opened.provider, opened.env, { tools: ours, stdio }, process.env) ?? opened.env };
+    return withoutCapabilities(await withSystemPrompt({ ...held, capabilities: input.request.capabilities }, promptDeps, { background, ours }));
   };
   /** When each agent's current turn started, for the usage record's Follow-up-started turns (removed at its end). */
   const turnStarts = new Map<string, number>();
