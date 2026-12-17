@@ -13,20 +13,22 @@ import { newestActivity } from "./shared/home-arrange";
 import { plainError } from "./shared/errors";
 import { TranscriptTitleLookup, TranscriptTitleStore, trackedTitleTranscripts } from "./server/transcript-titles";
 import { fillLinkedTitles, fillWorkspaceTitles, localTitles, workspaceNeedsTitles, type TitleIndex } from "./shared/local-titles";
-import { stopWorker } from "./server/teardown";
+import { settleWithin, stopWorker } from "./server/teardown";
 import { Alerts } from "./server/alerts";
 import { AgentApprovals } from "./server/approvals";
 import { rpcBridge as makeRpcBridge } from "./server/rpc-bridge";
 import { realpathNearest } from "./server/write-through";
 import { pluginCaller } from "./server/call-plugin/index";
 import { EngineLink, engineSocketPath, relayDictation } from "./server/dictation-engine";
-import { parseAlertId } from "./shared/alerts";
+import { ALERT_TTL, parseAlertId } from "./shared/alerts";
 import { WriteHealth } from "./server/write-behind";
 import { actorBy, actorOf, type Actor } from "./shared/actor";
 import { TICK_MS } from "./shared/poll";
 import { PluginMove } from "./server/plugin-move";
 import { recordDrop } from "./server/client-drops";
 import { TelegramChannel } from "./server/telegram";
+import type { ChannelTarget } from "./shared/channel";
+import { searchRows } from "./shared/search";
 import { moveData, dataDirs, writeLegacyHeartbeat, type DataMove } from "./server/data-move";
 import { isRecovery, withRuntimePrelude, invokeSelf, PLUGIN_ID } from "./shared/legacy";
 import { displayPreferences, followUpRowMigration, rankerEnabled, trustBypassEnabled } from "./shared/display";
@@ -55,6 +57,7 @@ import { DISMISSED_ASK_NOTE, isTimeZone, sameAsk } from "./shared/inbox";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
+import { hostname } from "node:os";
 import { activityPage, agentView, boundHistory } from "./shared/history";
 import * as rpc from "./shared/contracts";
 import { LogRing } from "./server/report-issue/diagnostics";
@@ -205,6 +208,9 @@ import { AgentReader, SourceToolsStore } from "./server/source-hosts";
 import { HttpMcpHost } from "./server/http-mcp";
 import { anySourceOn, SourceSetup, SourceSetupStore } from "./server/source-setup";
 import { countedAlerts, INVITE_KEY } from "./shared/source-setup";
+import { SecretRequests, withSecretWrites } from "./server/secret-requests";
+import { SECRET_SOURCE, secretLifetimeOf, secretRequestIdOf } from "./shared/secret-requests";
+import { SecretGuard, createSecretStore } from "./server/secret-core/index";
 import { AboutService, AboutStore, liveSources, rootHistory, type AboutContext } from "./server/about";
 import { LinkedService, LinkedStore, liveLinkedSources, type LinkResult } from "./server/linked";
 import { workspaceRefs } from "./shared/linked-extract";
@@ -636,7 +642,36 @@ export default function contribute(server: PluginServerContext) {
   // Other plugins' asks (follow.attention-set, server/alerts.ts): the button calls the owning plugin through the
   // kit's callPlugin on the shared daemon connection (a-worker-builds-one-daemon-client).
   const callPlugin = pluginCaller((plugin, method, input) => withDaemon(client => (client as unknown as { invokePluginRpc: (p: string, m: string, i: unknown) => Promise<unknown> }).invokePluginRpc(plugin, method, input)), { absentTtlMs: 0 });
-  const alerts = new Alerts(directory, store, callPlugin, Date.now, writeHealth);
+  // Secret requests (server/secret-requests.ts, invariant 930): the kit's store at <paseo home>/secrets, the same
+  // root and layout as Attach Secrets, and one guard per root (whichever plugin holds the lease serves it).
+  const secretStore = createSecretStore({ root: join(paseoHome, "secrets") });
+  const secretGuard = new SecretGuard({ pluginId: "follow-up", store: secretStore, paseoHome, log: m => console.warn(`[follow-up] secrets ${m}`) });
+  const secretRequests = new SecretRequests({
+    directory, store: secretStore, guard: secretGuard,
+    lifetime: async () => { try { const s = await questionSettings.read(); return secretLifetimeOf(s.status === "ready" ? (s.values as { secret_lifetime?: unknown }).secret_lifetime : undefined); } catch { return secretLifetimeOf(undefined); } },
+    tell: (agentId, text) => enqueueMessage(agentId, text, randomUUID()),
+    changed: () => void publishSecretRows(),
+    host: () => fleet.record()?.hosts.find(h => h.id === fleet.record()?.here)?.label ?? hostname(),
+  });
+  // Follow-up's own rows ride the alerts it holds for other plugins, under the source "follow-up", which no other
+  // plugin may send (follow.attention-set refuses it). Sent again well inside the longest row lifetime.
+  const publishSecretRows = async () => {
+    try { await alerts.set({ source: SECRET_SOURCE, ttlMs: ALERT_TTL.max, items: await secretRequests.rows() }); }
+    catch (error) { console.warn(`[follow-up] secret rows: ${error instanceof Error ? error.message : error}`); }
+  };
+  // Housekeeping (every 10 minutes, and when a workspace is archived): requests of archived workspaces close and their
+  // files go, expired files go, the rows are sent again well inside their lifetime and the guard's lease is renewed.
+  const tidySecrets = async (archived?: string) => {
+    const { workspaces } = await store.snapshot();
+    const live = new Set(workspaces.filter(w => !w.archived && w.id !== archived).map(w => w.id));
+    await secretRequests.sweep(id => live.has(id)).catch(error => console.warn(`[follow-up] secrets sweep: ${error instanceof Error ? error.message : error}`));
+    await publishSecretRows();
+  };
+  let secretTimer: NodeJS.Timeout | null = null;
+  // The row's press for a secret calls Follow-up itself: handled in the worker, never through the daemon, so no other
+  // plugin or agent can reach the write (server/secret-requests.ts withSecretWrites).
+  const callAlertPlugin = withSecretWrites(callPlugin, secretRequests);
+  const alerts = new Alerts(directory, store, callAlertPlugin, Date.now, writeHealth);
   const queue = new MessageQueue(directory, { deliverTo: (target, text, messageId, by, images) => gateway.deliverTo(target, text, messageId, by, images), arrived: (agentId, messageId, since, marker) => gateway.arrivedMessage(agentId, messageId, since, marker), probe: () => gateway.probe() }, { health: writeHealth, images: imageStore });
   engine.attachQueue(queue);
   // A message the agent asked for or another agent sent is its own use; a repair, a recovery or a turn-end check
@@ -1166,7 +1201,8 @@ export default function contribute(server: PluginServerContext) {
   const engineLink = new EngineLink(engineSocketPath(paseoHome));
   handle(rpc.dictationCheckRpc, ({}) => engineLink.check());
   handle(rpc.dictationRpc, input => relayDictation(engineLink, input));
-  handle(rpc.attentionSetRpc, async input => { await requireReady(); return alerts.set(input); });
+  // "follow-up" is Follow-up's own rows (secret requests): another plugin can't send or replace them.
+  handle(rpc.attentionSetRpc, async input => { await requireReady(); if (input.source === SECRET_SOURCE) throw new Error("The source \"follow-up\" is Follow-up's own; send your plugin's id."); return alerts.set(input); });
   handle(rpc.alertsRpc, async () => { await requireReady(); return alerts.list(); });
   handle(rpc.alertActRpc, async ({ id, value }) => {
     await requireReady();
@@ -1499,7 +1535,8 @@ export default function contribute(server: PluginServerContext) {
     if (alert) {
       const id = parseAlertId(alert); if (!id) throw new Error(`${alert} isn't an item id (<plugin>/<key>).`);
       const out = await alerts.dismissHome(id.source, id.key, !!undo);
-      const told = undo ? null : await alerts.tellRemoved(id.source, id.key, null).catch(() => null);
+      const secret = undo ? null : secretRequestIdOf(alert);
+      const told = undo ? null : secret ? await secretRequests.decline(secret).catch(() => null) : await alerts.tellRemoved(id.source, id.key, null).catch(() => null);
       return told ? { ...out, note: told } : out;
     }
     // "Nobody's on it" is one row per issue: its Remove takes the queue's raise and every Compass ask on it.
@@ -1514,7 +1551,9 @@ export default function contribute(server: PluginServerContext) {
       return r;
     });
     const plugin = !undo && key!.startsWith("alert:") ? parseAlertId(key!) : null;
-    const told = plugin ? await alerts.tellRemoved(plugin.source, plugin.key, workspaceId!).catch(() => null) : null;
+    // A secret request's Remove declines it: no file, and the agent hears so (server/secret-requests.ts).
+    const secret = plugin ? secretRequestIdOf(key!) : null;
+    const told = secret ? await secretRequests.decline(secret).catch(() => null) : plugin ? await alerts.tellRemoved(plugin.source, plugin.key, workspaceId!).catch(() => null) : null;
     return told ? { ...out, note: told } : out;
   });
   handle(rpc.answerQuestionRpc, async ({ workspaceId, questionId, choice, words, action, images }, context) => {
@@ -1617,12 +1656,79 @@ export default function contribute(server: PluginServerContext) {
     log: line => console.warn(`[follow-up] ${line}`),
   });
   // The Telegram channel (docs/channels.md): one poller, running only while a bot is connected.
-  const telegram = new TelegramChannel({ directory: join(directory, "telegram"), secretsDirectory: join(paseoHome, "secrets"), log: line => console.warn(`[follow-up] ${line}`) });
-  telegram.start();
+  // A paired developer's messages: collected, voice transcribed on the dictation engine, delivered once (docs/channels.md#inbound).
+  // Built on first use (telegram-stays-off-start-up): a paired bot's first update, or saved inbound work at start. With
+  // no bot, neither module loads and nothing is read.
+  const telegramLog = (line: string) => console.warn(`[follow-up] ${line}`);
+  const inboundFile = join(directory, "telegram", "inbound.json");
+  let inboundKept: import("./server/telegram-inbound").TelegramInbound | null = null;
+  let voicePoolKept: import("./server/telegram-voice").DecoderPool | null = null;
+  let inboundMade: Promise<import("./server/telegram-inbound").TelegramInbound> | null = null;
+  const telegramInbound = () => inboundMade ??= Promise.all([import("./server/telegram-inbound"), import("./server/telegram-voice")]).then(([{ TelegramInbound }, voice]) => {
+    const voicePool = voicePoolKept = new voice.DecoderPool();
+    const inbound = inboundKept = new TelegramInbound({
+      directory: join(directory, "telegram"), log: telegramLog,
+      bot: () => telegram.botId(),
+      withApi: fn => telegram.withApi(api => fn(api)),
+      transcribe: async fileId => {
+        const done = await telegram.withApi(async api => voice.transcribeVoice(api.download((await api.getFile(fileId)).file_path ?? ""), { pool: voicePool, engine: voice.engineTranscriber(engineLink) }));
+        if (!done) throw new Error("Telegram isn't connected.");
+        return done;
+      },
+      // Through the message queue, like any message from the developer: to the Assistant (started first when it isn't
+      // running, then sent like the rest) or a workspace's agent. A key goes once, live or settled, and the batch counts
+      // as delivered only once the queue has it on disk (docs/channels.md#inbound).
+      deliver: async (target, text, key) => {
+        let agentId: string;
+        if (target.kind === "agent") agentId = target.agentId;
+        else {
+          if (!overseer) throw new Error("The Assistant isn't ready yet.");
+          if (!api) throw new Error("Follow-up isn't connected to Paseo yet.");
+          agentId = (await overseer.begin(api as unknown as OverseerPaseo)).agentId!;
+        }
+        if (queue.get(`message:${agentId}:${key}`)) return;
+        enqueueMessage(agentId, text, key, "developer");
+        await queue.flush();
+      },
+      targets: async query => {
+        const names = new Map((await paseoWorkspaces()).map(w => [w.id, w.name]));
+        const live = (await store.snapshot()).workspaces.filter(w => w.enable_tracking && !w.archived && w.mainAgentId)
+          .map(w => ({ agentId: w.mainAgentId!, label: names.get(w.id) || w.title || "Workspace" }));
+        return query ? searchRows(live, c => [{ field: "name", text: c.label }], query) : live;
+      },
+    });
+    if (stopped) inbound.stop(); else void inbound.start();
+    return inbound;
+  });
+  const telegram = new TelegramChannel({ directory: join(directory, "telegram"), secretsDirectory: join(paseoHome, "secrets"), log: telegramLog,
+    onMessage: async m => (await telegramInbound()).message(m), onPress: async p => (await telegramInbound()).press(p) });
+  // Only once this worker is the one (ready waits for the previous worker's lock): two workers must never read the
+  // same updates or flush the same inbound.json. Saved inbound work resumes at start; otherwise inbound waits for an update.
+  void ready.then(() => {
+    if (stopped || loadError) return;
+    if (existsSync(inboundFile)) void telegramInbound();
+    telegram.start();
+  }, () => undefined);
   handle(rpc.telegramStatusRpc, async () => telegram.status());
   handle(rpc.telegramActRpc, async ({ action, secret_file, who }) => {
     if (action === "connect") { if (!secret_file) throw new Error("Connect needs secret_file: the file Attach Secrets wrote for the bot token."); return telegram.connect(secret_file); }
     return action === "pair" ? telegram.pair() : action === "unpair" ? telegram.unpair(who) : telegram.disconnect();
+  });
+  // telegram_send (docs/channels.md#outbound): to a paired person (by name, else whoever wrote last, else the only
+  // one), once per key. A reply to it goes back to the agent that sent it; the Assistant's to the Assistant.
+  handle(rpc.telegramSendRpc, async ({ text, key, to }, context) => {
+    const paired = await telegram.chats();
+    if (!paired.length) throw new Error("Nobody is paired on Telegram yet. telegram_act { action: \"pair\" } makes a code.");
+    const named = to ? paired.find(u => u.name === to || String(u.userId) === to) : null;
+    if (to && !named) throw new Error(`No paired person is called ${to}. Paired: ${paired.map(u => u.name).join(", ")}.`);
+    const inbound = await telegramInbound(); // someone is paired, so a bot is connected: inbound loads now if it hasn't
+    const last = await inbound.lastChat();
+    const chatId = named?.chatId ?? (paired.some(u => u.chatId === last) ? last! : paired.length === 1 ? paired[0].chatId : null);
+    if (chatId === null) throw new Error(`Several people are paired; pass to: ${paired.map(u => u.name).join(", ")}.`);
+    const actor = actorOf(context);
+    const assistantId = overseer ? (await overseer.state()).agentId : null;
+    const target: ChannelTarget = actor.kind === "agent" && actor.agentId !== assistantId ? { kind: "agent", agentId: actor.agentId, label: actor.title || "Agent" } : { kind: "assistant" };
+    return inbound.reply(chatId, text, `${actorBy(actor)}:${key}`, target);
   });
   handle(rpc.sendToPaseoRpc, async ({ fresh }) => sendToPaseo.view(!!fresh));
   handle(rpc.setUpSendToPaseoRpc, async ({ action }) => action === "install" ? sendToPaseo.install() : sendToPaseo.enable());
@@ -3098,7 +3204,17 @@ export default function contribute(server: PluginServerContext) {
     agents: async workspaceId => ((await gateway.directory.read().catch(() => null))?.agents ?? []).map(r => r.agent).filter(a => a.workspaceId === workspaceId && !a.background)
       .map(a => ({ id: a.id, title: a.title ?? null, provider: a.provider, status: a.status, archived: !!a.archivedAt, lastActivityAt: a.lastUserMessageAt ?? a.createdAt })),
   });
-  const agentActions = new AgentActions({ fleet: { record: () => fleet.record(), queueDispatch: (host, input, text) => fleet.queueDispatch(host, input, text) }, timeZone: () => clientTimeZone, autoSendsHeld: () => !governor.allowsBackground(), store, prActions: actions, engine, inbox, priorities: priorityStore, about, agentSettings, wait: { status: currentWait }, outsideRuns, prWorkflows: () => prWorkflowView(), rpc: rpcBridge, approvals: agentApprovals, display: displayBridge, questions: questionsBridge, filters: filtersNow, installKind: () => onboarding.init().then(f => f.install, () => null), report: { run: (caller, args) => reportKit.reporter.run(caller, args) }, agentTitle: async id => (await api?.agents.ref(id).refresh().catch(() => null))?.agent?.title ?? null,
+  // request_secrets (an action, server/secret-requests.ts): the main agent and contributors may ask, and a contributor's
+  // row names it. Read access, so an ask never moves work or reopens anything.
+  const askSecrets = async (agentId: string, input: Record<string, any>) => {
+    await requireReady();
+    const agent = (await api?.agents.ref(agentId).refresh().catch(() => null))?.agent;
+    if (!agent?.workspaceId) throw new Error(`Cannot locate the caller's workspace: expected agent in a recorded workspace, received agent ${agentId}.`);
+    const w = agentWorkspace(await store.snapshot(), agentId, "read", agent.workspaceId, "pr");
+    const asker = { workspaceId: w.id, agentId, askedBy: w.mainAgentId === agentId ? "main" as const : "contributor" as const, agentTitle: agent.title?.trim() || null };
+    return { workspaceId: w.id, ...await secretRequests.ask(asker, input as { why: string; secrets: { name: string; kind?: "text" | "pem" | "json"; label?: string }[] }) };
+  };
+  const agentActions = new AgentActions({ fleet: { record: () => fleet.record(), queueDispatch: (host, input, text) => fleet.queueDispatch(host, input, text) }, timeZone: () => clientTimeZone, autoSendsHeld: () => !governor.allowsBackground(), store, prActions: actions, engine, inbox, priorities: priorityStore, about, agentSettings, wait: { status: currentWait }, outsideRuns, prWorkflows: () => prWorkflowView(), rpc: rpcBridge, approvals: agentApprovals, display: displayBridge, questions: questionsBridge, filters: filtersNow, installKind: () => onboarding.init().then(f => f.install, () => null), report: { run: (caller, args) => reportKit.reporter.run(caller, args) }, secrets: { ask: askSecrets }, agentTitle: async id => (await api?.agents.ref(id).refresh().catch(() => null))?.agent?.title ?? null,
     pins: {
       async read(workspaceId) {
         const w = await api?.workspaces.ref(workspaceId).refresh().catch(() => null) as { name?: string; title?: string | null; pinnedAt?: string | null } | null | undefined;
@@ -3405,6 +3521,16 @@ export default function contribute(server: PluginServerContext) {
   gateway.directory.onWorkspacesRead = (rows, startedAt) => { void workspaceStates.reconcile(rows, startedAt); };
   { const rows = gateway.directory.snapshot(); if (rows) void workspaceStates.reconcile(rows.workspaces, 0); }
   alerts.onHomeChanged = feeds.home;
+  // Secret requests start once the store is ready: the guard's lease, the first sweep, the rows, then every 10 minutes.
+  // The stop waits for this start, then stops the guard: a stop that lands mid-start would leave its socket listening.
+  const secretsStarted = ready.then(async () => {
+    if (stopped) return;
+    await secretGuard.start().catch(error => console.warn(`[follow-up] secrets guard: ${error instanceof Error ? error.message : error}`));
+    if (stopped) return;
+    await tidySecrets();
+    if (stopped) return;
+    secretTimer = setInterval(() => void tidySecrets(), 10 * 60_000); secretTimer.unref?.();
+  }).catch(() => undefined);
   // A worker's first home value can come before Paseo's plugin list shows it: push the version once it is known.
   void ready.then(() => selfInstall()).then(() => homeFeed.changed(), () => undefined);
   // The daytime read runs only while an app client is open (the-brief-has-one-timer): a subscriber on the home feed,
@@ -3664,7 +3790,10 @@ export default function contribute(server: PluginServerContext) {
     // A value in Paseo's provider settings for this provider id wins too: Paseo applies the session env over it.
     const providerEnv = (await paseoConfig() as { agents?: { providers?: Record<string, { env?: Record<string, string> } | null> } } | null)?.agents?.providers?.[opened.provider]?.env ?? {};
     const held = { ...opened, env: holdFirstTurnForTools(opened.provider, opened.env, { tools: ours, stdio }, { ...providerEnv, ...process.env }) ?? opened.env };
-    return withoutCapabilities(await withSystemPrompt({ ...held, capabilities: input.request.capabilities }, promptDeps, { background, ours }));
+    const prompted = await withSystemPrompt({ ...held, capabilities: input.request.capabilities }, promptDeps, { background, ours });
+    // The secrets rules (the kit's agentRules), only while this plugin holds the store's guard (one plugin per root).
+    const rules = background ? null : secretGuard.rules();
+    return withoutCapabilities(rules && prompted.appendSystemPrompt ? { ...prompted, appendSystemPrompt: [...prompted.appendSystemPrompt, rules] } : prompted);
   };
   /** When each agent's current turn started, for the usage record's Follow-up-started turns (removed at its end). */
   const turnStarts = new Map<string, number>();
@@ -3829,7 +3958,7 @@ export default function contribute(server: PluginServerContext) {
       // context_reply takes the agent's last message after it as its answer (null items: "answered in its chat").
       await contextRequests.turnEnded(event.agent.id, items).catch(() => undefined);
     }),
-    server.on("workspace.archived", async event => { await ready; if (!loadError && !stopped) await store.mutate(state => { const w = state.workspaces.find(w => w.id === event.workspace.id); if (w) w.archived = true; }); }),
+    server.on("workspace.archived", async event => { await ready; if (!loadError && !stopped) void tidySecrets(event.workspace.id); if (!loadError && !stopped) await store.mutate(state => { const w = state.workspaces.find(w => w.id === event.workspace.id); if (w) w.archived = true; }); }),
   ];
   // a-new-worker-starts-once-the-old-one-exits, the old side: when Paseo's process goes away without stopping this one
   // (2026-11-16: the daemon worker exited at its own 10 s force-exit, before it stopped any plugin, and its tree kill
@@ -3841,13 +3970,16 @@ export default function contribute(server: PluginServerContext) {
   const stop = () => stopping ??= (async () => {
     process.off("disconnect", hostGone);
     restoreConsole();
+    if (secretTimer) clearInterval(secretTimer);
     gateway.directory.onAgentsChanged = () => {};
     gateway.directory.onWorkspacesRead = () => {}; workspaceStates.stop();
-    stopped = true; wait.close(); updater.stop(); pluginMove.stop(); governor.stop(); if (timer) clearTimeout(timer); if (aboutTimer) clearTimeout(aboutTimer); if (linkedTimer) clearTimeout(linkedTimer); if (titleTimer) clearTimeout(titleTimer); if (reportTimer) clearTimeout(reportTimer); aiJobs.stop(); void telegram.stop(); sourceSetup?.close(); dispatcher.stop(); ranker = null; if (inboxTimer) clearTimeout(inboxTimer); inbox.stop(); queue.stop(); rpcTiming.stop(); if (hookTimer) clearInterval(hookTimer); clearInterval(ghCommandsTimer); if (dueTimer) clearInterval(dueTimer); if (prsWarmTimer) clearTimeout(prsWarmTimer); memoryWatch?.stop(); displayOff?.(); usageWatch?.close(); removers.forEach(remove => remove());
+    stopped = true; wait.close(); updater.stop(); pluginMove.stop(); governor.stop(); if (timer) clearTimeout(timer); if (aboutTimer) clearTimeout(aboutTimer); if (linkedTimer) clearTimeout(linkedTimer); if (titleTimer) clearTimeout(titleTimer); if (reportTimer) clearTimeout(reportTimer); aiJobs.stop(); inboundKept?.stop(); void telegram.stop(); voicePoolKept?.close(); sourceSetup?.close(); dispatcher.stop(); ranker = null; if (inboxTimer) clearTimeout(inboxTimer); inbox.stop(); queue.stop(); rpcTiming.stop(); if (hookTimer) clearInterval(hookTimer); clearInterval(ghCommandsTimer); if (dueTimer) clearInterval(dueTimer); if (prsWarmTimer) clearTimeout(prsWarmTimer); memoryWatch?.stop(); displayOff?.(); usageWatch?.close(); removers.forEach(remove => remove());
     // One deadline for every wait (worker-stop-never-waits-on-a-stuck-pass, server/teardown.ts): start-up and the work
     // in flight may be stuck on a daemon or CLI that never answers. Work that ends inside the deadline is saved; what
     // outlives it can't write, because the store closes before the lock is released.
     engineLink.close();
+    // The secrets guard's socket and lease, after its start (bounded: a stuck start never holds the stop).
+    await settleWithin(secretsStarted.then(() => secretGuard.stop()).catch(() => undefined));
     await stopWorker({ prs: prInboxKept ?? undefined, files: [contextRequests, checkWatches, reviewerStore, agentSettings, prWorkflow, queue, prStats, alerts, prInboxFile, githubUsage(), jobRuns()], ready, hooks: hooksStarted ? () => agentHooks.stop() : undefined, actions, closeConnections, engine, store, inbox: inbox.store, unlock: async () => store.releaseLock() });
   })();
   return stop;

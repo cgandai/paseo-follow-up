@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { AgentToolDefinition, AgentToolContext, PluginSessionOpenRequest } from "@getpaseo/plugin/server";
-import { actionTools, callableTools, checkArgs, compact, overseerList, runTool, schemas, SETUP_ACTIONS, toolList, type ToolTuple } from "./mcp.mjs";
+import { actionTools, callableTools, checkArgs, compact, overseerList, runTool, schemas, OVERSEER_ACTIONS, toolList, type ToolTuple } from "./mcp.mjs";
 import type { Role } from "./scopes";
 import { featureOffError } from "../shared/agent-text.mjs";
 
@@ -30,11 +30,11 @@ export function availableTools(flags: SessionFlags, live: Live): ToolTuple[] {
   const base = role ? callableTools(role === "recovery", role === "contributor", brief, false, acting, off) : callableTools(false, false, brief, true, acting, off);
   return withOverseer(base, flags.overseer && !flags.recovery, acting, off);
 }
-/** The Overseer's own tools, and its setup actions listed directly (setup by conversation), once each. */
+/** The Overseer's own tools, and the actions it lists directly (setup by conversation, telegram_send), once each. */
 function withOverseer(list: ToolTuple[], overseer: boolean, acting: boolean, off: string[]): ToolTuple[] {
   if (!overseer) return list;
   // Setup actions need the actions lease, as every action does.
-  const setup = acting ? (actionTools as ToolTuple[]).filter(t => SETUP_ACTIONS.includes(t[0]) && !off.includes(t[0]) && !list.some(a => a[0] === t[0])) : [];
+  const setup = acting ? (actionTools as ToolTuple[]).filter(t => OVERSEER_ACTIONS.includes(t[0]) && !off.includes(t[0]) && !list.some(a => a[0] === t[0])) : [];
   return [...list, ...overseerList(list, off), ...setup];
 }
 
