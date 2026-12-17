@@ -212,6 +212,15 @@ test("outbound: the Assistant lists telegram_send directly; any acting agent rea
   assert.ok(callableTools(false, false, true, false, true).some(t => t[0] === "telegram_send"), "the main agent may run it");
 });
 
+test("outbound: the filter is the channel's redaction setting, as the worker wires it (async), on every send", async t => {
+  let channel: TelegramChannel | null = null;
+  const made = await line(t, { filter: body => channel!.outgoing(body) });
+  channel = made.channel;
+  await channel.setRedaction({ enable_redaction: true, rules: [{ pattern: "ACME-\\d+", replace: "[issue]" }] });
+  await made.inbound.reply(DANA, `ACME-7 merged (${made.fake.token})`, "k-redact", { kind: "assistant" });
+  assert.equal(made.fake.sent.at(-1)?.text, "[issue] merged (<token>)");
+});
+
 // The worker's own calls, without Telegram (withApi answers null: not connected): what inbound.json keeps and when.
 function bare(t: { after(fn: () => unknown): void }, root: string, over: Partial<InboundOptions> = {}) {
   const delivered: { target: ChannelTarget; text: string; key: string }[] = [];
