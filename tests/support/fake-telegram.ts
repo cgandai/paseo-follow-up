@@ -24,7 +24,7 @@ export type FakeTelegram = {
   close(): Promise<void>;
 };
 
-export async function fakeTelegram({ token = "4242:fake-token-for-tests", bot = { id: 4242, is_bot: true, first_name: "Acme Assistant", username: "acme_assistant_bot" } as TgUser } = {}): Promise<FakeTelegram> {
+export async function fakeTelegram({ token = "4242:fake-token-for-the-tests-only-abcdef", bot = { id: 4242, is_bot: true, first_name: "Acme Assistant", username: "acme_assistant_bot" } as TgUser } = {}): Promise<FakeTelegram> {
   const calls: FakeCall[] = [];
   const sent: TgMessage[] = [];
   const updates: TgUpdate[] = [];

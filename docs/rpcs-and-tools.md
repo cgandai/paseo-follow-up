@@ -194,6 +194,8 @@ the developer's; it never clears a Needs-you flag and never passes the Assistant
 | `link_items`, `set_linked_items` | `follow.linked-items`, `follow.set-linked-items` (add, remove, undo) | read / planned. The Linked sheet calls both; `link_item` and `unlink_item` also count for `follow.set-linked-items`. |
 | `link_items` (per workspace) | `follow.linked-index` | read. Home's search over every workspace's linked keys and titles, fetched only while the search field has text. |
 | `pr_controls`, `browser_status` | `follow.pr-control-status`, `follow.browser-status` | read |
+| `telegram_status` | `follow.telegram-status` (the Telegram channel: connected, the bot's @username, who is paired, an open pairing code and its link, dropped messages, the poller's state; never the token; [channels.md](channels.md#settings-and-tools)) | read |
+| `telegram_act` | `follow.telegram-act` (`connect` with `secret_file`, the file Attach Secrets wrote, read once and kept as Follow-up's own 0600 copy; `pair`, a one-time code; `unpair` with `who`, or everyone; `disconnect`, which deletes the copy and forgets pairing) | planned |
 | `send_to_paseo_status` | `follow.send-to-paseo` (Send to Paseo's setup state: absent, installing, off, unpaired, working, unknown, checking; [prs.md](prs.md#setting-it-up)) | read |
 | `recommended_plugins` | `follow.works-well` (setup's Works well with: Navigator and Smart Session, each absent, installing, installed or unknown; [settings.md](settings.md#getting-started-onboarding)) | read |
 | `install_recommended` | `follow.install-recommended` (`pluginId`: Paseo installs that recommended plugin from npm, only when absent) | planned, behind the developer's approval like `set_up_send_to_paseo` (invariant 310). |
