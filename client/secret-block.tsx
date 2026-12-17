@@ -7,7 +7,6 @@ import { Pressable, Text } from "./text";
 import { Spinner } from "./motion";
 import { text } from "./kit";
 import { readable } from "./theme";
-import { notice } from "./toast-store";
 import { secretRevealRpc } from "../shared/contracts";
 import type { SecretBlock } from "../shared/cards";
 import type { BlockCtx } from "./card-blocks";
@@ -22,6 +21,8 @@ import type { BlockCtx } from "./card-blocks";
 const mono = Platform.select({ ios: "Menlo", android: "monospace", default: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" });
 const wrapAnywhere: object = Platform.OS === "web" ? { overflowWrap: "anywhere" } : {};
 type Hover = { hovered?: boolean; pressed?: boolean };
+/** How long Copy says "Copied" on itself (no toast: the button already says it). */
+export const COPIED_MS = 1500;
 
 export function SecretBlockView({ block, ctx }: { block: SecretBlock; ctx: BlockCtx }) {
   const c = ctx.theme.colors; const t = text(c, ctx.compact);
@@ -31,6 +32,8 @@ export function SecretBlockView({ block, ctx }: { block: SecretBlock; ctx: Block
   const [busy, setBusy] = useState<"show" | "copy" | null>(null);
   const [expired, setExpired] = useState(!!block.expired);
   const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => { if (!copied) return; const t = setTimeout(() => setCopied(false), COPIED_MS); return () => clearTimeout(t); }, [copied]);
   const node = useRef<View>(null);
   useEffect(() => setExpired(!!block.expired), [block.expired]);
   // Out of sight, out of the screen: hidden again when the block leaves the viewport or the app the foreground.
@@ -53,33 +56,49 @@ export function SecretBlockView({ block, ctx }: { block: SecretBlock; ctx: Block
       const out = await reveal({ workspaceId: ctx.workspaceId, card: ctx.cardId, block: block.id });
       if (out.state === "expired") { setExpired(true); setValue(null); return; }
       if (why === "show") setValue(out.value);
-      else await copyText(out.value).then(() => notice(tr("cards.secret.copied", { name: block.name })));
+      else { await copyText(out.value); setCopied(true); }
     } catch (e) {
       setError(tr("cards.secret.failed", { name: block.name, why: e instanceof Error ? e.message : String(e) }));
     } finally { setBusy(null); }
   };
 
   const shown = value !== null;
-  const button = (icon: string, label: string, onPress: () => void, word?: string, spinning?: boolean) =>
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} disabled={!!busy} hitSlop={ctx.compact ? 0 : 4}
+  // Every icon says what it does on hover: the repo's hover title (IconButton's and Catch up's Tip), set on a wrapping
+  // web View through its ref, since react-native-web drops `title` on a Pressable. The accessible names stay the buttons'.
+  const eyeTip = tr(shown ? "cards.secret.hideTip" : "cards.secret.showTip"), copyTip = tr("cards.secret.copyTip");
+  const eyeHost = useRef<View>(null), copyHost = useRef<View>(null);
+  useEffect(() => {
+    if (Platform.OS !== "web") return;
+    for (const [host, tip] of [[eyeHost, eyeTip], [copyHost, copyTip]] as const) (host.current as unknown as { setAttribute?: (k: string, v: string) => void } | null)?.setAttribute?.("title", tip);
+  });
+  const button = (icon: string, label: string, host: typeof eyeHost, onPress: () => void, word?: string, spinning?: boolean) => {
+    const pressable = <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} disabled={!!busy} hitSlop={ctx.compact ? 0 : 4}
       style={(s: Hover) => ({ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, minWidth: ctx.compact ? 44 : 28, minHeight: ctx.compact ? 44 : 28, paddingHorizontal: word ? 9 : 0, borderRadius: 6, borderWidth: 1, borderColor: c.border, backgroundColor: s.pressed ? c.surface2 : s.hovered ? c.surface1 : "transparent", opacity: busy && !spinning ? 0.6 : 1 })}>
-      {spinning ? <Spinner color={c.foregroundMuted} size={13} label={tr("cards.secret.reading", { name: block.name })} /> : <Icon name={icon as never} size={14} color={c.foreground} />}
+      {spinning ? <Spinner color={c.foregroundMuted} size={13} label={tr("cards.secret.reading", { name: block.name })} /> : <Icon name={icon as never} size={14} color={icon === "Check" ? readable(c.statusSuccess, c) : c.foreground} />}
       {!!word && <Text style={[t.meta, { color: c.foreground, fontWeight: "600" }]}>{word}</Text>}
     </Pressable>;
+    return <View ref={host}>{pressable}</View>;
+  };
 
   return <View ref={node} style={{ gap: 6 }}>
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+    {/* The name has the row to itself; "hidden" and the buttons share the line under it, so "Copied" never squeezes the
+        name at panel or phone width. */}
+    <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 10 }}>
       <View style={{ width: 28, height: 28, borderRadius: 7, backgroundColor: c.surface2, alignItems: "center", justifyContent: "center" }}>
         <Icon name="KeyRound" size={14} color={expired ? c.foregroundMuted : c.foreground} />
       </View>
-      <View style={{ flex: 1, minWidth: 0 }}>
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <Text style={[{ fontFamily: mono, fontSize: ctx.compact ? 13 : 12, lineHeight: 17, color: expired ? c.foregroundMuted : c.foreground, fontWeight: "600" }, wrapAnywhere]}>{block.name}</Text>
-        {(expired || !shown) && <Text style={[t.small, expired ? { color: readable(c.statusWarning, c), fontWeight: "600" } : null]}>{expired ? tr("cards.secret.expired") : tr("cards.secret.hidden")}</Text>}
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, minHeight: expired ? undefined : ctx.compact ? 44 : 28 }}>
+          <Text style={[t.small, { flexShrink: 1 }, expired ? { color: readable(c.statusWarning, c), fontWeight: "600" } : null]}>{expired ? tr("cards.secret.expired") : shown ? "" : tr("cards.secret.hidden")}</Text>
+          {!expired && <View style={{ flexDirection: "row", gap: 6, flexShrink: 0 }}>
+            {button(shown ? "EyeOff" : "Eye", tr(shown ? "cards.secret.hide" : "cards.secret.reveal", { name: block.name }), eyeHost, () => shown ? setValue(null) : void read("show"), undefined, busy === "show")}
+            {copied
+              ? <View accessibilityLiveRegion="polite">{button("Check", tr("cards.secret.copied"), copyHost, () => void read("copy"), tr("cards.secret.copied"))}</View>
+              : button("Copy", tr("cards.secret.copyLabel", { name: block.name }), copyHost, () => void read("copy"), tr("cards.secret.copy"), busy === "copy")}
+          </View>}
+        </View>
       </View>
-      {!expired && <View style={{ flexDirection: "row", gap: 6, flexShrink: 0 }}>
-        {button(shown ? "EyeOff" : "Eye", tr(shown ? "cards.secret.hide" : "cards.secret.reveal", { name: block.name }), () => shown ? setValue(null) : void read("show"), undefined, busy === "show")}
-        {button("Copy", tr("cards.secret.copyLabel", { name: block.name }), () => void read("copy"), ctx.width >= 480 ? tr("cards.secret.copy") : undefined, busy === "copy")}
-      </View>}
     </View>
     {shown && <View style={{ borderRadius: 6, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface1, paddingHorizontal: 10, paddingVertical: 8 }}>
       <Text selectable style={[{ fontFamily: mono, fontSize: ctx.compact ? 13 : 12, lineHeight: 18, color: c.foreground }, wrapAnywhere]}>{value}</Text>

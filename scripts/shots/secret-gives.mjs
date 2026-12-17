@@ -54,6 +54,36 @@ async function shots({ shoot: shootAny, call, seeded }) {
     await eye(page).click({ timeout: 30_000 });
     await value(page).waitFor({ timeout: 30_000 }).catch(() => failures.push(`secret-gives: ${shot}: the eye showed no value`));
   };
+  // Every icon explained on hover: Copy's title, drawn as the browser draws a tooltip (headless Chromium draws none,
+  // as prs-drafts does), and the button's own "Copied" right after a press.
+  const openPanel = async page => {
+    await page.setViewportSize({ ...DESKTOP, height: 900 }); await openHome(page); await openChat(page, TITLE, PROMPT);
+    await page.keyboard.press("Control+k"); await page.keyboard.type("Follow-up: open in the side panel");
+    await page.getByText("Follow-up: open in the side panel").first().waitFor(); await page.keyboard.press("Enter");
+    await name(page).waitFor({ timeout: 60_000 });
+  };
+  const copy = page => page.getByRole("button", { name: `Copy ${NAME}` }).filter({ visible: true }).first();
+  await shoot("sg-copy-tip-1440-light", { ...DESKTOP, height: 900 }, "light", async page => {
+    await openPanel(page); await settle(page, "sg-copy-tip-1440-light"); await copy(page).hover();
+    const tip = await copy(page).evaluate(button => {
+      const host = button.closest("[title]"); const tip = host?.getAttribute("title");
+      if (!tip) return null;
+      const r = button.getBoundingClientRect(); const box = document.createElement("div");
+      box.textContent = tip;
+      Object.assign(box.style, { position: "fixed", left: `${Math.min(r.left, window.innerWidth - 120)}px`, top: `${r.bottom + 6}px`, zIndex: "99999", font: "12px system-ui, sans-serif", padding: "3px 7px", background: "#fffff6", color: "#111", border: "1px solid #767676", boxShadow: "1px 2px 4px rgba(0,0,0,.25)", whiteSpace: "nowrap", pointerEvents: "none" });
+      document.body.appendChild(box);
+      return tip;
+    });
+    log(`secret-gives: Copy's tooltip ${JSON.stringify(tip)}`);
+    if (tip !== "Copy value") failures.push(`secret-gives: Copy's tooltip is ${JSON.stringify(tip)}, not "Copy value"`);
+  });
+  await shoot("sg-copied-1440-light", { ...DESKTOP, height: 900 }, "light", async page => {
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => undefined);
+    await openPanel(page); await settle(page, "sg-copied-1440-light");
+    await copy(page).click();
+    await page.getByRole("button", { name: "Copied" }).filter({ visible: true }).first().waitFor({ timeout: 1400 }).catch(() => failures.push("secret-gives: Copy didn't say Copied"));
+    await page.mouse.move(Math.round(page.viewportSize().width / 2), 6);
+  });
   for (const theme of ["light", "dark"]) {
     for (const shown of [false, true]) {
       const panel = `sg-panel-1440-${theme}-${shown ? "shown" : "hidden"}`;

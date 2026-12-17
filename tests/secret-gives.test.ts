@@ -157,3 +157,19 @@ test("reveal is the developer's alone: no agent tool returns a value (PARITY exe
   assert.ok(entry && "exempt" in entry, "follow.secret-reveal has a PARITY exemption");
   assert.match((entry as { exempt: string }).exempt, /invariant 930/);
 });
+
+test("the eye and Copy explain themselves on hover, and Copy confirms on the button (2026-12-17, Tom: every icon explained on hover)", async () => {
+  const { englishText } = await import("../shared/i18n");
+  const s = englishText().cards.secret as Record<string, string>;
+  assert.equal(s.showTip, "Show value");
+  assert.equal(s.hideTip, "Hide value");
+  assert.equal(s.copyTip, "Copy value");
+  assert.equal(s.copied, "Copied", "the button's own confirmation");
+  const { readFile } = await import("node:fs/promises");
+  const block = await readFile(join(import.meta.dirname, "../client/secret-block.tsx"), "utf8");
+  // The repo's hover title (IconButton, Catch up's Tip): set on a wrapping web View, since react-native-web drops `title`.
+  assert.match(block, /setAttribute\?\.\("title", tip\)/, "each button's wrapper carries its hover title");
+  assert.match(block, /const eyeTip = tr\(shown \? "cards\.secret\.hideTip" : "cards\.secret\.showTip"\), copyTip = tr\("cards\.secret\.copyTip"\)/, "the eye's tip follows what it will do");
+  assert.match(block, /COPIED_MS = 1500/, "Copied shows on the button for about 1.5 s");
+  assert.doesNotMatch(block, /notice\(/, "no toast repeating what the button already says");
+});

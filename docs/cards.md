@@ -120,7 +120,8 @@ show_card({ id: "pw", title: "New database password", blocks: [
   `follow.secret-reveal` {workspaceId, card, block}, routed to the agent's host (invariant 903), which reads the store
   file at that moment and returns the value to that one client. The value lives in the block's state while it shows:
   no query cache, draft or storage. It hides again when the block scrolls out of view (web), the app leaves the
-  foreground, or the card unmounts. Copy copies without showing.
+  foreground, or the card unmounts. Copy copies without showing, and the button itself says "Copied" (a check) for
+  1.5 s, with no toast. Both buttons say what they do on hover ("Show value" or "Hide value", "Copy value").
 - **Expired.** The secret's lifetime is the store's (Settings → Agents → Secrets, 30 days by default, and every
   secret of a workspace goes when it is archived). After that `follow.cards` marks the block `expired` and it reads
   "Expired", with no eye or Copy.
