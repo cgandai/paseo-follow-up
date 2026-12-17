@@ -98,7 +98,7 @@ export type InboxPr = z.infer<typeof inboxPrSchema>;
 export const SECTION_IDS = ["review", "returned", "ready", "noreviewers", "waiting", "author", "drafts", "merging"] as const;
 export type SectionId = typeof SECTION_IDS[number];
 /** A built-in section, All, or a custom one (`custom:<id>`). */
-export type AnySection = SectionId | "all" | `custom:${string}`;
+export type AnySection = SectionId | "all" | `custom:${string}` | `stack:${string}`;
 export const SECTION_NAMES: Record<SectionId | "all", string> = {
   review: "Needs your review", returned: "Returned to you", ready: "Ready to merge", noreviewers: "No reviewers yet",
   waiting: "Waiting on others", author: "Waiting for author", drafts: "Drafts", merging: "Merging and recently merged", all: "All",
@@ -431,7 +431,8 @@ export type Row = {
 
 export type Section = { id: AnySection; name: string; nav: string; rows: Row[]; count: number; folded: boolean; hidden: boolean; sort: SortKey; custom?: CustomSection;
   /** A custom section GitHub refused the filter of, in GitHub's words. */ filterError?: string;
-  /** A custom section not searched yet (just added or its filter changed). */ reading?: boolean };
+  /** A custom section not searched yet (just added or its filter changed). */ reading?: boolean;
+  /** Group by stack: this card is one stack (shared/pr-stacks.ts), its rows head first. */ stack?: import("./pr-stacks").StackCard };
 
 export const ago = (ms: number) => {
   const m = Math.max(0, Math.round(ms / 60_000));
@@ -629,7 +630,7 @@ export function linkedRow(p: InboxPr, logins: readonly string[], now: number): R
 }
 
 /**
- * Rows in a sort. Updated and Waiting longest keep a stack whole and in order (base first), placed by its newest
+ * Rows in a sort. Updated and Waiting longest keep a stack whole and in order (head first, base last), placed by its newest
  * (or oldest) PR; Title and Changes go flat. Merged rows sort by when they merged, newest first.
  */
 export function sortRows(rows: Row[], sort: SortKey, stacks: Map<string, Stack>, section: AnySection): Row[] {
@@ -640,7 +641,8 @@ export function sortRows(rows: Row[], sort: SortKey, stacks: Map<string, Stack>,
   for (const r of rows) { const id = stacks.get(r.key)?.id ?? r.key; groups.set(id, [...groups.get(id) ?? [], r]); }
   const ordered = [...groups.values()].map(g => {
     const order = stacks.get(g[0]!.key)?.prs.map(prKey) ?? [];
-    return g.sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
+    // Head first, base last by its trunk: the order the PR pane's Stack rail and a stack card draw (bottom = next to merge).
+    return g.sort((a, b) => order.indexOf(b.key) - order.indexOf(a.key));
   });
   const pick = (g: Row[]) => sort === "waiting" ? Math.min(...g.map(when)) : Math.max(...g.map(when));
   ordered.sort((a, b) => sort === "waiting" ? pick(a) - pick(b) : pick(b) - pick(a));
@@ -648,7 +650,7 @@ export function sortRows(rows: Row[], sort: SortKey, stacks: Map<string, Stack>,
 }
 
 /** The wrapping count line once the pane is open ("Needs your review 4 · Ready to merge 3"): built-in sections with rows. */
-export const countLine = (sections: readonly Section[]) => sections.filter(s => s.count && !s.hidden && s.id !== "all" && !s.custom).map(s => ({ id: s.id, text: `${s.nav} ${s.count}`, name: s.name }));
+export const countLine = (sections: readonly Section[]) => sections.filter(s => s.count && !s.hidden && s.id !== "all" && !s.custom && !s.stack).map(s => ({ id: s.id, text: `${s.nav} ${s.count}`, name: s.name }));
 
 // ---------- the columns ----------
 
@@ -1089,6 +1091,7 @@ export function searchInbox(inbox: Inbox, query: string): Inbox {
  * search draws each hit once (invariant 379); while searching, a section with no match isn't drawn.
  */
 export function drawnSections(inbox: Pick<Inbox, "sections">, focus: string | null, query: string): Section[] {
+  if (focus === "stacks") return inbox.sections.filter(s => s.id.startsWith("stack:"));
   if (focus) return inbox.sections.filter(s => s.id === focus);
   const typed = !!query.trim();
   return inbox.sections.filter(s => !s.hidden && s.id !== "all" && (typed ? s.count > 0 : !s.custom ? s.count > 0 : true));
