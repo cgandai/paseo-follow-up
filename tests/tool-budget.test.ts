@@ -94,7 +94,7 @@ test("find_action finds by words, gives schemas by name and lists everything wit
   // 20,800 (was 20,500; 2026-12-16, the-agents-pill-counts-the-whole-tree): agent_tree took the list from ~20,420 to ~20,610.
   // 21,200 (was 20,800; 2026-12-16, invariant 917): recommended_plugins + install_recommended on top of agent_tree.
   // 21,300 (2026-12-17): the Telegram line's two actions (telegram_status, telegram_act; one act for its four buttons)
-  // took it to ~21,120.
+  // took it to ~21,120. turn_on_paseo_tools (tools-turn-on-waits-for-a-person, landed 2026-12-17) took it to ~21,240.
   assert.ok(JSON.stringify(all).length < 21_300, "the whole list stays a few thousand tokens");
   assert.equal(findActions({}, callableTools(...ROLES.contributor)).actions.length, 3, "a contributor sees only its own three");
 });
