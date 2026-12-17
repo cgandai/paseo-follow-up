@@ -1,1 +1,1 @@
-- When nothing has moved a task for a while, the agent nearest above it can now hear it once, with the task, and the next agent up if nothing moves. It starts as a dry run that only logs what it would send; turn it off in Settings → Agents → Wake a task's owner when nothing moves it.
+- When nothing moves a task for a while, the agent above it can hear it once, then the next one up. It starts as a dry run that only logs. Off: Settings → Agents → Wake a task's owner when nothing moves it.
