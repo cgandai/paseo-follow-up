@@ -23,11 +23,11 @@ test("a server's name picks a fitting icon when one fits", () => {
 
 test("the tip names the source, its server when different, and what the Assistant reads there", () => {
   const recipe: Row = { id: "mcp:acme-cal", kind: "recipe", recipe: "calendar", label: "Calendar", server: "acme-cal", adds: "Your meetings" };
-  assert.equal(sourceTip(recipe), "Calendar (acme-cal). Reads your meetings.");
-  assert.equal(sourceTip(recipe, "sign-in"), "Calendar (acme-cal). Reads your meetings. Needs a sign-in.");
-  assert.equal(sourceTip(ask("kestrel")), "kestrel. Asked each workday morning · a fast model picks the reads.");
+  assert.equal(sourceTip(recipe), "Calendar (acme-cal): reads your meetings.");
+  assert.equal(sourceTip(recipe, "sign-in"), "Calendar (acme-cal): reads your meetings. Needs a sign-in.");
+  assert.equal(sourceTip(ask("kestrel")), "Kestrel: asked each workday morning · a fast model picks the reads.");
   const known: Row = { id: "mcp:linear", kind: "recipe", recipe: "linear", label: "Linear", server: "linear", adds: "Your issue queue, swept each workday morning" };
-  assert.equal(sourceTip(known, "failed"), "Linear. Reads your issue queue, swept each workday morning. Isn't answering.");
+  assert.equal(sourceTip(known, "failed"), "Linear: reads your issue queue, swept each workday morning. Isn't answering.");
 });
 
 test("a hover title is set on the node, and taken away with its text", () => {
@@ -43,4 +43,11 @@ test("a hover title is set on the node, and taken away with its text", () => {
 test("the fallback letter is a whole code point, not half of a surrogate pair", () => {
   assert.equal(sourceFace(ask("𐐨zorbel")).letter, "𐐀");
   assert.equal(sourceFace(ask("quillmoor")).letter, "Q");
+});
+
+test("the tip leads with the source's name as a title, in its own casing", () => {
+  const fresh: Row = { ...ask("warehouse"), adds: "Not read yet. Preview to see what it would add." };
+  assert.equal(sourceTip(fresh), "Warehouse: not read yet. Preview to see what it would add.");
+  const cased: Row = { ...ask("mossbank"), label: "mossBank CRM", adds: "Reads accounts." };
+  assert.equal(sourceTip(cased), "mossBank CRM (mossbank): reads accounts.");
 });

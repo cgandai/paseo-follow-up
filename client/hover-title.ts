@@ -1,6 +1,6 @@
 import type { Ref } from "react";
 import { Platform } from "react-native";
-import { applyTitle, type TitleNode } from "../shared/hover-title";
+import { applyTitle, type LabelRect, type TitleNode } from "../shared/hover-title";
 import { showLabel } from "./label-tip";
 
 /**
@@ -14,14 +14,27 @@ import { showLabel } from "./label-tip";
  * pressable in client/ without it.
  */
 export function hoverTitle<T = unknown>(text: string | null | undefined, outer?: Ref<T>): { ref: (node: unknown) => void; onLongPress?: () => void } {
+  let held: unknown = null;
   const ref = (node: unknown) => {
+    held = node;
     if (typeof outer === "function") outer(node as T);
     else if (outer && typeof outer === "object") (outer as { current: unknown }).current = node;
     if (Platform.OS === "web") applyTitle(node as TitleNode | null, text);
   };
   const t = text?.trim();
   // No words, no handler: an onLongPress, even an empty one, makes a held press skip onPress (a labeled button).
-  return t ? { ref, onLongPress: () => { if (noHover()) showLabel(t); } } : { ref };
+  // The label stands against the pressed control (labelPlace), so it reads as that control's.
+  return t ? { ref, onLongPress: () => { if (noHover()) boxOf(held, box => showLabel(t, box)); } } : { ref };
 }
 
 const noHover = () => Platform.OS !== "web" || !!(globalThis as { matchMedia?(q: string): { matches: boolean } }).matchMedia?.("(hover: none)")?.matches;
+
+type Boxed = { getBoundingClientRect?(): { left: number; top: number; right: number; bottom: number }; measureInWindow?(cb: (x: number, y: number, w: number, h: number) => void): void };
+/** A control's box in window coordinates: the DOM's on the web, measureInWindow on native; null when neither answers. */
+export function boxOf(node: unknown, then: (box: LabelRect | null) => void): void {
+  const n = node as Boxed | null;
+  const r = n?.getBoundingClientRect?.();
+  if (r) { then({ left: r.left, top: r.top, right: r.right, bottom: r.bottom }); return; }
+  if (n?.measureInWindow) { n.measureInWindow((x, y, w, h) => then({ left: x, top: y, right: x + w, bottom: y + h })); return; }
+  then(null);
+}
