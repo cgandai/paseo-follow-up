@@ -117,13 +117,17 @@ test("public-code-carries-no-host-identifiers: the probe reads only repositories
   assert.ok(f.calls.some(c => c === `fetch run.googleapis.com/apis/serving.knative.dev/v1/namespaces/acme-prod/services?labelSelector=${encodeURIComponent("rollout-group=app")}`), "reads the configured project's services, by its label");
   assert.equal(new Deployments().configured("acme/acme-poc"), false, "the default: no repository has a deploy check"); // real-clock: reads only the default config
 });
-test("all post-deploy dependencies must be freshly deployed; closed, partial, missing and stale do not qualify", () => {
+test("all post-deploy dependencies must be freshly deployed; partial, missing and stale do not qualify, and a closed one comes due as closed", () => {
   const d = { state: "deployed" as const, environment: "production", commits: [current], evidence: "Serving image contains the merge", observedAt: new Date(clock).toISOString() };
   const w = workspace({ prs: [pr({ snapshot: snapshot({ state: "MERGED", deployment: d }) }), pr({ key: "example/app#2", number: 2, snapshot: snapshot({ state: "MERGED", deployment: d }) })], obligations: [{ id: "verify", title: "Verify production behavior", status: "waiting", afterPrs: ["example/app#1", "example/app#2"], dependencyStage: "deployed", trigger: { event: "deploy", delayDays: 0 }, enable_follow_up: true, revision: 0, evidence: "" }] });
   assert.equal(tasksFor(w, clock).filter(t => t.kind === "obligation").length, 1);
   assert.equal(tasksFor(w, clock + 121_000).length, 0);
   for (const state of ["partial", "unknown", "pending"] as const) { w.prs[1].snapshot!.deployment = { ...d, state }; assert.equal(tasksFor(w, clock).length, 0); }
-  w.prs[1].snapshot!.deployment = d; w.prs[1].snapshot!.state = "CLOSED"; w.prs[1].disposition = "Superseded"; assert.equal(tasksFor(w, clock).length, 0);
+  w.prs[1].snapshot!.deployment = d; w.prs[1].snapshot!.state = "CLOSED"; w.prs[1].disposition = "Superseded";
+  // closed-prs-are-settled: a closed dependency never counts as deployed, and never leaves the task waiting either: the
+  // agent is told it closed and decides.
+  const sent = tasksFor(w, clock).filter(t => t.kind === "obligation");
+  assert.equal(sent.length, 1); assert.match(sent[0]!.title, /#2 closed unmerged, so it never deploys/);
 });
 test("lifecycle-only requirements stay in history without duplicating Tasks or blocking completion", () => {
   const o = { id: "merge", title: "Merge the approved PR", status: "waiting" as const, afterPrs: ["example/app#1"], enable_follow_up: true, revision: 0, evidence: "Original record" };
