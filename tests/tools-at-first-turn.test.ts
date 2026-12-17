@@ -7,9 +7,9 @@ import { WAIT_TOOLS } from "../server/wait";
 import { FIRST_TURN_HOLD_ENV, FIRST_TURN_HOLD_MS, holdFirstTurnForTools } from "../shared/tools-at-first-turn";
 
 /**
- * Invariant `tools-are-there-on-the-first-turn`. Claude Code 2.1.3xx connects MCP servers without blocking and starts
+ * Invariant `tools-are-there-on-the-first-turn`. Claude Code connects MCP servers without blocking and starts
  * an SDK session's first turn before Paseo's MCP (which serves follow_* and wait_*) is up; ToolSearch then finds none
- * of them and the agent does the work without them (check-wait --cases adoption on 2.1.337, 2026-12-17: "No matching
+ * of them and the agent does the work without them (check-wait --cases adoption on 2.1.220, 2026-12-17, an intermittent race: "No matching
  * deferred tools found", plain Bash, then needs_you kind=done). Follow-up holds the first turn with Claude Code's own
  * setting on every Claude Code session it attaches tools to. The live side: scripts/check-wait.mjs asserts the env
  * and the adoption case runs on the installed CLI.
