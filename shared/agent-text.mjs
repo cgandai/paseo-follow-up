@@ -170,6 +170,12 @@ export const rollupLine = (green, failing, who, running) => `Coordinators' PRs: 
 export const routedVerdictLine = (who, failing) => `With ${who}${failing ? ", who gets the repair" : ""}; merges are yours.`;
 /** wait_for_checks' reply line for routed PRs: the coordinator hears too; the caller ends its turn as usual. */
 export const routedWaitLine = refs => `With their coordinators, who also get their results and repairs: ${refs.join(", ")}. Merges are yours.`;
+/**
+ * a-hand-off-carries-its-task (shared/task-links.ts): the hook's one line after a create_agent or `paseo run` whose brief
+ * names none of the caller's open tasks. Said once per such call, only while the caller has open tasks and Hand-offs
+ * link their task is on.
+ */
+export const unlinkedBriefLine = "No task id in this brief: Follow-up links a new agent to the open task its first prompt names, so it can register its PRs and update that task. Put the task's id in the next brief, or record a new task for this work.";
 export const linkInstruction = "Pin what this work turns on with link_item: the spec, a doc or site it follows, an artifact you publish for the developer, the issue or thread it starts from. Not things you only mention.";
 const atQuote = value => "'" + value.replaceAll("'", "'\\''") + "'";
 /**

@@ -36,7 +36,8 @@ is missing from AGENTS.md or docs/, so add a line here when you add one.
 | Recovery agent | Core tools except `declare_done`, `sync_workspace`, the question tools, `show_card`, `link_item`, `unlink_item`, `note_question`, `context_reply` and `wait_for_checks`. | Nothing. |
 | Untracked root agent | `wait_for_checks` (it names where else to wait), `make_main_agent`, `find_action`, `run_action`, and `needs_you` while the inbox is on. | Every action. |
 | Assistant | The untracked root agent's list and the Assistant tools. | Every action. |
-| Subagents | None (Wait still applies: [wait.md](wait.md)). |
+| Linked agent (not a root agent; its first prompt named an open task: [workspaces.md](workspaces.md#tasks-obligations), Hand-offs link their task) | `register_pr` and `update_obligation`, natively only (`ROLE_TOOLS.linked`). A session opens with them when a link can apply (`linkPossible`: its workspace has open tasks or its parent owns one); each call needs the link (`Live.linked`). update_obligation takes only its task's id and keeps the task's recorded owner; register_pr registers in that task's workspace with the agent as the PR's owner. | Nothing. |
+| Other subagents | None (Wait still applies: [wait.md](wait.md)). |
 | Any interactive Claude session | `wait_prepare_job`, `wait_for_job`, `wait_get_job` while Wait is on. |
 
 - **Recognising tool calls in chat.** `shared/chat.ts` recognises Follow-up's tool calls in every spelling (native,
