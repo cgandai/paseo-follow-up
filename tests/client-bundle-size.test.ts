@@ -18,8 +18,10 @@ import { buildClientEntry, CLIENT_EXTERNALS } from "../scripts/build-client.mjs"
  * liteHistory, schemas for patches), +8,651 / +2,894; raised to cover that, not to restore headroom.
  * 2026-12-17 (stopped-task wakes): before it 2,464,358, with it 2,466,576; the feature's client text and its shared
  * pure logic. Raised only as far as that needs (next 1,000), not to restore headroom.
+ * 2026-12-17 (one nudge list): before it 2,466,576, with it 2,467,602; the feature's client text and its shared
+ * pure logic. Raised only as far as that needs (next 1,000), not to restore headroom.
  */
-export const CLIENT_BUDGET = { raw: 2_467_000, gzip: 755_000 };
+export const CLIENT_BUDGET = { raw: 2_468_000, gzip: 755_000 };
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const shipped: string = await buildClientEntry();
