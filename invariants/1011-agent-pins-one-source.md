@@ -1,0 +1,14 @@
+1011. **One set of CLI pins, and a real agent on it sees the tools** (`agent-pins-one-source`, `a-real-agent-sees-the-tools`).
+   `scripts/agent-pins.json` is the only place Paseo's CLI and the agent CLIs (claude, codex) are pinned. Every
+   workflow installs them through `node scripts/pins.mjs --npm`, and harness-slot runs only what
+   `install-agent-clis.mjs scripts/agent-pins.json` installed: it refuses to run (exit 97) when that differs from the
+   checkout's pins. The pinned claude must ask for an MCP protocol the pinned Paseo serves (the file's `mcp` table).
+   `test:install` proves it on every non-draft PR: `scripts/check-agent-tools.mjs` starts a real claude agent on the
+   pinned CLIs, answers its model calls from a local fake Anthropic API (no credentials), and fails unless the CLI
+   lists every tool the daemon attached for Follow-up as `mcp__paseo__<name>`, or when the CLIs on PATH aren't the pins.
+   2026-12-17: CI ran Paseo 0.15.2 with claude 2.1.300 (asks for MCP 2026-07-28, while 0.15.x serves through 2025-11-25),
+   while the harness ran 0.15.4 with claude 2.1.220. A real agent on CI's pins would get no Paseo tools, and no CI
+   check noticed: check-install uses a fixture provider, check-native-tools speaks MCP itself, and check-wait skips.
+   Brief: "one consistent set of pins … used by CI and by harness-slot alike, from one source of truth, with a test
+   that fails when they drift apart". Guarded by `tests/agent-pins.test.ts`, `scripts/check-agent-tools.mjs` and
+   the harness tools' own pin-drift test (outside this repo).
