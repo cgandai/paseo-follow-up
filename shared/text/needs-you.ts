@@ -3,6 +3,26 @@ import { texts } from "./define";
 
 export default texts(() => ({
   needsYou: {
+    command: {
+      label: ["Command to run: {{command}}",
+        "Accessible name of the command line on an action card in Needs you (Home, the side panel, the pill above the composer, the chat card). {{command}}: the shell command the agent asked the developer to run."],
+      copy: ["Copy",
+        "Button beside the command on an action card in Needs you. Copies the command to the clipboard."],
+      copyLabel: ["Copy command",
+        "Accessible name of the Copy button beside the command on an action card in Needs you."],
+      copied: ["Command copied",
+        "Toast after Copy on an action card's command in Needs you."],
+      copyFailed: ["Couldn't copy the command",
+        "Toast when copying an action card's command to the clipboard failed."],
+      open: ["Open in terminal",
+        "Button under the command on an action card in Needs you. Opens a new terminal tab in that workspace with the command typed in, not run."],
+      openHint: ["Types the command into a new terminal tab without running it",
+        "Accessibility hint of Open in terminal on an action card in Needs you: the developer presses Enter in the terminal themselves."],
+      openFailed: ["Couldn't open a terminal. Copy the command instead.",
+        "Toast when Open in terminal on an action card failed (the host couldn't create or focus the terminal tab)."],
+      tabName: ["Command from agent",
+        "Name of the terminal tab Open in terminal creates, shown in the workspace's tab bar."],
+    },
     needsYou: {
       followUpResumed: ["Follow-up resumed",
         "Label or status in the workspace Needs you list."],

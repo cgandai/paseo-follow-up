@@ -45,6 +45,7 @@ import { DismissX, RevealScope, useDismiss } from "./dismiss";
 import { clearPendingAnswer, confirmPendingAnswer, failPendingAnswer, markSentHere, setPendingAnswer } from "./pending-answers";
 import { DictatedField } from "./dictation";
 import type { Theme } from "./theme";
+import { CommandRow } from "./command-row";
 import { NoteLink } from "./note-link";
 import { askEnded } from "../shared/ask-ended";
 
@@ -243,6 +244,9 @@ export function BriefBody({ b, c, compact, tight, embedded, height, mode, picks,
     {!!b.mono && !b.ask.endsWith(b.mono) && <View style={{ borderRadius: 8, backgroundColor: withAlpha(c.statusDanger, isLight(c) ? 0.07 : 0.1), paddingHorizontal: 10, paddingVertical: 8 }}>
       <RichText selectable numberOfLines={tight && !readonly ? 3 : undefined} style={{ color: c.foreground, fontFamily: mono(), fontSize: 12, lineHeight: 18 }}>{b.mono}</RichText>
     </View>}
+
+    {/* ask-to-run-shows-the-command: an Action's command, verbatim with Copy and Open in terminal, while it asks. */}
+    {!readonly && !!b.command && <CommandRow command={b.command} workspaceId={b.workspaceId ?? workspace?.id ?? null} theme={{ colors: c } as Theme} compact={compact} />}
 
     {!readonly && extra && tight && !extrasFit(b, height) && <Pressable accessibilityRole="button" aria-expanded={details} accessibilityLabel={details ? "Hide details" : "Show details"} onPress={() => setDetails(v => !v)} hitSlop={6}
       style={{ flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start", minHeight: compact ? 44 : 24 }}>

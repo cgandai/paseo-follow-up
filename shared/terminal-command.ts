@@ -48,3 +48,33 @@ export function commandFromContext(context: string | null | undefined): { comman
   const rest = context.replace(blocks[0][0], " ").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").replace(/[ \t]{2,}/g, " ").trim().replace(/[:\s]+$/, "");
   return { command, context: rest || null };
 }
+
+/** The slice of Paseo's plugin API Open in terminal uses (`paseo.terminals` on @getpaseo/plugin 0.21). */
+export type TerminalApi = {
+  create(options: { workspaceId: string; name?: string }): Promise<{ id: string; write(data: string): number }>;
+  ref(terminal: { kind: "terminal"; key: string; hostId: string; id: string }): { focus?: () => void };
+};
+
+/**
+ * Whether this host can open a terminal tab and focus it, so the card shows Open in terminal. Paseo before 0.21 has no
+ * `terminals` on the plugin API, or a `ref` that can't focus; a read that throws counts as no. Copy shows either way.
+ */
+export function canOpenTerminal(terminals: unknown, hostId: string | null): terminals is TerminalApi {
+  if (!hostId || !terminals || typeof terminals !== "object") return false;
+  const t = terminals as Partial<TerminalApi>;
+  if (typeof t.create !== "function" || typeof t.ref !== "function") return false;
+  try { return typeof t.ref({ kind: "terminal", key: JSON.stringify([hostId, ""]), hostId, id: "" })?.focus === "function"; } catch { return false; }
+}
+
+/**
+ * Open in terminal: a new terminal tab in the workspace (on its host: `create` is that host's API), the command typed
+ * in as literal text, and the tab focused through the mounted app (`focus`, whose ref names the host). Never a newline
+ * or Enter: the developer reads it and runs it. A command that isn't one line is refused here as well as at the tool.
+ */
+export async function openInTerminal(input: { create: TerminalApi["create"]; focus: TerminalApi["ref"]; workspaceId: string; hostId: string; command: string; name: string }): Promise<string> {
+  const command = checkedCommand(input.command);
+  const terminal = await input.create({ workspaceId: input.workspaceId, name: input.name });
+  terminal.write(command);
+  input.focus({ kind: "terminal", key: JSON.stringify([input.hostId, terminal.id]), hostId: input.hostId, id: terminal.id }).focus?.();
+  return terminal.id;
+}

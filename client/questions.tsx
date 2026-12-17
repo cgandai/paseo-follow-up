@@ -16,6 +16,7 @@ import { activityRpc, answerQuestionRpc } from "../shared/contracts";
 import { AttachImageButton, ImageField, PICKER_ON, useImageAttachments } from "./image-attach";
 import type { Workspace } from "../shared/model";
 import type { ListQuestion, ListWorkspace } from "../shared/list";
+import { CommandRow } from "./command-row";
 import { OTHER, OTHER_LABEL, answerMarker, closedLine, isDismissed, answerDraft, answerHeading, answerLabel, answerStatus, answerHasActions, resendTitle, isOpen, isOther, isDoneOnly, questionState, questionText, TASK_DONE, type Question } from "../shared/questions";
 import { ago } from "../shared/attention";
 import { RETRYING_DETAIL, deliveryStatus, receiptNote } from "../shared/queue";
@@ -428,6 +429,8 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
       </View>}
       {state && <StateLine state={state} theme={theme} />}
     </View>
+    {/* ask-to-run-shows-the-command: a Done card's command, verbatim with Copy and Open in terminal, while it's open. */}
+    {open && !!q.command && <CommandRow command={q.command} workspaceId={w.id} theme={theme} compact={compact} />}
     {afterAsk}
     {q.closed && <View style={{ flexDirection: "row", gap: 6 }}>
       <View style={{ paddingTop: 2 }}><Icon name={isDismissed(q) ? "X" : "MessageCircleOff"} size={12} color={c.foregroundMuted} /></View>
