@@ -52,6 +52,8 @@ export type TelegramStatus = {
 /** A message from a paired developer, as the rest of Follow-up sees it. */
 export type InboundMessage = { channel: "telegram"; updateId: number; chatId: number; messageId: number; userId: number; name: string; at: number; message: TgMessage };
 
+export type InboundPress = { channel: "telegram"; updateId: number; chatId: number; messageId: number; userId: number; name: string; id: string; data: string };
+
 export type TelegramChannelOptions = {
   /** `plugin-data/follow-up/telegram`. */
   directory: string;
@@ -60,6 +62,8 @@ export type TelegramChannelOptions = {
   base?: string;
   fetch?: typeof globalThis.fetch;
   onMessage?: (message: InboundMessage) => Promise<void>;
+  /** A paired person pressed a button under one of the bot's messages. */
+  onPress?: (press: InboundPress) => Promise<void>;
   log?: (line: string) => void;
   now?: () => number;
   /** The poller's long-poll and backoff, for tests. */
@@ -104,8 +108,15 @@ export class TelegramChannel {
   async withApi<T>(fn: (api: TelegramApi, token: string) => Promise<T>): Promise<T | null> {
     const token = await this.token();
     if (!token) return null;
-    try { return await fn(this.api(token), token); } catch (error) { throw new Error(redact(String((error as Error)?.message ?? error), token)); }
+    try { return await fn(this.api(token), token); } catch (error) {
+      // The same error (its class tells callers what it means), with the token cut out of its words.
+      if (error instanceof Error) { error.message = redact(error.message, token); if (error.stack) error.stack = redact(error.stack, token); throw error; }
+      throw new Error(redact(String(error), token));
+    }
   }
+
+  /** The connected bot's id (the inbound state is per bot), or null. */
+  async botId(): Promise<string | null> { const p = await this.read(); return p.bot ? String(p.bot.id) : null; }
 
   async status(): Promise<TelegramStatus> {
     const p = await this.read();
@@ -181,6 +192,14 @@ export class TelegramChannel {
 
   /** One update from the poller's journal: a pairing code, a paired developer's message, or dropped and counted. */
   async handle(update: TgUpdate): Promise<void> {
+    const press = update.callback_query;
+    if (press) {
+      // A button under one of the bot's messages: only a paired person's counts.
+      const paired = (await this.read()).paired.find(u => u.userId === press.from.id);
+      if (!paired || !press.message || press.message.chat.type !== "private") return this.drop();
+      await this.o.onPress?.({ channel: "telegram", updateId: update.update_id, chatId: press.message.chat.id, messageId: press.message.message_id, userId: paired.userId, name: paired.name, id: press.id, data: press.data ?? "" });
+      return;
+    }
     const message = update.message;
     if (!message?.from || message.from.is_bot || message.chat.type !== "private") return this.drop();
     const userId = message.from.id;

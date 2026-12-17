@@ -853,7 +853,7 @@ const NEEDS_YOU_STATES = [
       ask("Limit scope", "Should the limit apply per tenant or per API key?", ["Per tenant", "Per API key"]),
       ask("Over-limit response", "What should a request over the limit get?", ["429 with Retry-After", "Queue it for up to 5 seconds"]),
       msg("The limiter is in place behind a flag. Two choices decide how it behaves."),
-      rpc("follow.needs-you", { kind: "decision", ask: "Pick how the rate limit applies", questions: ["Q1", "Q2"], context: "Both choices change what customers see when they hit the limit, so they go out together." })] },
+      rpc("follow.needs-you", { kind: "decision", ask: "Pick how the rate limit applies", questions: ["Q1", "Q2"] })] },
   { key: "ny-lone", title: "Locale fallback", minute: 162, prompt: "WEB-30: fall back to the base language when a regional translation is missing.", flag: false,
     steps: [rpc("follow.enroll", { goal: "WEB-30 Locale fallback" }),
       ask("Missing keys", "When a key is missing in both the regional and the base language, what should show?", ["The English text", "The key itself"]),
@@ -4466,9 +4466,13 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
       await page.waitForTimeout(800);
       await view().evaluate(el => { el.setAttribute("style", el.dataset.was); delete el.dataset.was; });
       await page.waitForTimeout(1200);
-      // Scroll every scroller in the view to its end, as a swipe to the bottom would.
-      await view().evaluate(el => { for (const n of el.querySelectorAll("*")) if (n.scrollHeight > n.clientHeight + 1 && getComputedStyle(n).overflowY !== "visible") n.scrollTop = n.scrollHeight; });
-      await page.waitForTimeout(600);
+      // Scroll every scroller in the view to its end, as swipes to the bottom would: again while the list grows under the
+      // scroll (rows it draws as they come into view), until nothing moves.
+      for (let i = 0; i < 6; i++) {
+        const moved = await view().evaluate(el => { let m = false; for (const n of el.querySelectorAll("*")) if (n.scrollHeight > n.clientHeight + 1 && getComputedStyle(n).overflowY !== "visible" && n.scrollTop < n.scrollHeight - n.clientHeight - 1) { n.scrollTop = n.scrollHeight; m = true; } return m; });
+        await page.waitForTimeout(600);
+        if (!moved) break;
+      }
       return view();
     };
     const measure = view => view.evaluate(el => {
