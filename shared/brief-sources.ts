@@ -338,6 +338,11 @@ export function upstreamHealth(u: Upstream | undefined): { health: SourceHealthS
  */
 export function briefSources(input: {
   upstreams: readonly Upstream[]; matched: readonly Matched[]; on: Readonly<Record<string, boolean>>;
+  /**
+   * When the host listed `upstreams` (ISO). A read that worked after it clears the list's failure for that server: the
+   * server answered since, so an older "not connected" or "no longer list it" isn't true any more (null: no listing).
+   */
+  listedAt?: string | null;
   reads: Readonly<Record<string, SourceRead | undefined>>; github: { accounts: number | null; off?: GithubOff | null };
   asked?: Readonly<Record<string, AskedEntry | undefined>>;
   /** The worker's clock: whether a preview is fresh enough to turn Ask on. */
@@ -354,7 +359,11 @@ export function briefSources(input: {
     const m = matchedBy.get(server);
     const r = m?.recipe ? recipe(m.recipe) : null;
     const read = input.reads[id];
-    const up = upstreamHealth(u);
+    // A read that worked since the host's list answers for the server now: the list's older failure is cleared.
+    const listed = upstreamHealth(u);
+    const answeredSince = (at: string | null | undefined) => !!at && !!input.listedAt && at > input.listedAt;
+    const readOk = r ? !!read?.ok && answeredSince(read.at) : (a => !!a && !a.preview && !a.error && answeredSince(a.at))(input.asked?.[id]);
+    const up = (listed.health === "failed" || listed.health === "sign-in") && readOk ? { health: "ok" as const, detail: null } : listed;
     const via = u?.host ?? (m ? "mcpproxy" : null);
     if (r) {
       const on = input.on[id] ?? (input.defaultsOff ? false : r.defaultOn);

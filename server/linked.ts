@@ -3,7 +3,7 @@ import { fillLinkedTitles, localTitles, titleKey, type TitleIndex } from "../sha
 import { join } from "node:path";
 import { JsonFileStore } from "./json-file-store";
 import { liveSources } from "./about";
-import { liveRun, sourceDirectory } from "./source-tools";
+import { sourceDirectory, type SourceDirectory } from "./source-tools";
 import { LINKED_FULL, TEAMS_TTL_MS, applyCheck, classifyLink, emptyWorkspaceLinks, excludeItem, linkedView, noteCandidate, noteRefs, setTeams, dueChecks, emptyLinkedFile, linkedFileSchema, workspaceLinksSchema, linkedSearchIndex, migrateAboutLinks, takeBudget, teamOf, toneOf, unexcludeItem, upsertItem, type LinearIssueFacts, type LinkedFile, type LinkedItem, type LinkRef, type LinkedView } from "../shared/linked";
 
 /**
@@ -190,12 +190,12 @@ export type LinkResult = { ok: false; reason: string } | { ok: true; pending: tr
 const excludedReason = (key: string) => `${key} was removed from this workspace's linked items, so it stays out. The developer can add it back in the Linked items list.`;
 
 /** The live reads, through mcpproxy like the Summary: Linear's get_issue and list_teams. */
-export function liveLinkedSources(run: (command: string, args: string[], timeoutMs: number) => Promise<string> = liveRun): LinkedSources {
-  const about = liveSources(run);
+export function liveLinkedSources(tools: SourceDirectory = sourceDirectory()): LinkedSources {
+  const about = liveSources(tools);
   return {
     async issue(key) { const i = await about.linear(key); return i ? { title: i.title, state: i.state, url: i.url } : null; },
     async teams() {
-      return parseLinearTeams(await sourceDirectory(run).call("linear", "list_teams", {}, { reason: "which Linear keys are real", timeoutMs: 45_000, fit: false }));
+      return parseLinearTeams(await tools.call("linear", "list_teams", {}, { reason: "which Linear keys are real", timeoutMs: 45_000, fit: false }));
     },
   };
 }

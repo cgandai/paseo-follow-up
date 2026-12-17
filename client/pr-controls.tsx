@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useText } from "./i18n";
 import { View } from "react-native";
 import { Text } from "./text";
-import { useRpc } from "@getpaseo/plugin/client";
+import { useRoutedRpc as useRpc } from "./fleet";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { confirmPrActionRpc, preparePrActionRpc, prControlStatusRpc, requestReviewersRpc } from "../shared/contracts";
@@ -12,7 +12,7 @@ import { mergeQueued, mergeReady } from "../shared/attention";
 import type { Pr, Workspace } from "../shared/model";
 import { Button, Switch, errorText, text, type Theme } from "./kit";
 import { maintainersLine, reviewersMissing, whoMerges } from "../shared/pr-workflow";
-import { resolveReviewers, withoutAuthor, type ReviewerEntry } from "../shared/reviewers";
+import { askedFor, type ReviewerEntry } from "../shared/reviewers";
 import { ReviewerPicker, reviewerSettingsKey, useReviewerSettings, willAsk } from "./reviewers";
 import { runAction } from "./toasts";
 import { useMergeButtons } from "./merge-button";
@@ -61,7 +61,9 @@ export function PrControls({ pr, workspace, theme, compact, browserReady: compan
   const canMerge = mergeReady(pr, workspace) && !actual?.merging;
   const disabled = busy || reviewRequest.isPending || pendingAction || workspace.archived;
   const missingReviewers = reviewersMissing(pr);
-  const reviewers = reviewerSettings.data ? withoutAuthor(resolveReviewers(reviewerSettings.data.config, pr.repo).reviewers, pr.snapshot?.reviewers?.author) : [];
+  // Whom Add reviewers asks: the server's own rule (askedFor: the saved list, the default, else whoever was last asked on
+  // this repository), so the sheet names the same people as Needs you and the Pull requests page's Reviewers.
+  const reviewers = reviewerSettings.data ? askedFor(pr.repo, pr.snapshot?.reviewers?.author, reviewerSettings.data.config).reviewers : [];
   const begin = (kind: PrActionKind) => { setPlan(null); setNotice(null); submit.reset(); checking.reset(); checking.mutate(kind); };
   const failure = checking.error ?? submit.error ?? reviewRequest.error;
   const error = failure ? errorText(failure) : (browserReady ? status.data?.error : null) ?? null;
@@ -106,7 +108,7 @@ export function PrControls({ pr, workspace, theme, compact, browserReady: compan
         <Button title={reviewers.length ? "Choose others…" : "Add reviewers…"} kind={reviewers.length ? "ghost" : "secondary"} icon={reviewers.length ? undefined : "UserPlus"} accessibilityLabel={reviewers.length ? "Pick different reviewers for this PR" : `Pick reviewers for ${pr.repo} pull request ${pr.number}`} theme={theme} compact={compact} disabled={disabled} onPress={() => { setNotice(null); setPicking(true); }} />
       </>}
     </View>}
-    {missingReviewers && !pr.snapshot?.draft && picking && <ReviewerPicker repo={pr.repo} author={pr.snapshot?.reviewers?.author ?? null} theme={theme} compact={compact} busy={reviewRequest.isPending}
+    {missingReviewers && !pr.snapshot?.draft && picking && <ReviewerPicker repo={pr.repo} author={pr.snapshot?.reviewers?.author ?? null} suggested={reviewers} theme={theme} compact={compact} busy={reviewRequest.isPending}
       onCancel={() => setPicking(false)} onRequest={(picked, remember) => {
         // Quick action: the picker closes at once; a toast says what GitHub did (Retry and Open on failure).
         setPicking(false);

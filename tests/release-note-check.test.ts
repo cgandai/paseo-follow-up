@@ -20,7 +20,9 @@ test("user-visible-change-has-a-note: CI runs the check on every pull request an
   assert.match(wf, /run: node scripts\/check-release-note\.mjs/);
   assert.match(wf, /types: \[[^\]]*\bopened\b[^\]]*\bsynchronize\b[^\]]*\blabeled\b[^\]]*\bunlabeled\b[^\]]*\]/);
   assert.match(wf, /fetch-depth: 0/, "the diff needs the base branch");
-  assert.match(wf, /^  release-note:$/m, "the check's job is named release-note, the name the merge gate requires");
+  // The check's name is release-note, the name the merge gate requires, when it runs (not on drafts:
+  // follow-up-leaves-runner-headroom, tests/scale-live-ready.test.ts).
+  assert.match(wf, /^    name: \$\{\{ github\.event\.pull_request\.draft && 'release-note \(not on drafts\)' \|\| 'release-note' \}\}$/m);
   assert.match(wf, /^permissions:\n  contents: read$/m, "read-only token");
   assert.doesNotMatch(wf, /run:\s*npm (ci|install)/, "plain node: nothing installed");
 });
@@ -31,6 +33,7 @@ test("user-visible-change-has-a-note: CI runs the check on every pull request an
 test("release-note-check-runs-alone: a label change never re-runs ci.yml's verify and scale-live", () => {
   const ci = readFileSync(".github/workflows/ci.yml", "utf8");
   const types = ci.match(/pull_request:\n(?:\s*#.*\n)*\s+types: \[([^\]]*)\]/)?.[1] ?? "";
-  assert.deepEqual(types.split(",").map(t => t.trim()), ["opened", "synchronize", "reopened"]);
+  // ready_for_review runs the full verify after a draft's quick one (follow-up-leaves-runner-headroom); never a label.
+  assert.deepEqual(types.split(",").map(t => t.trim()), ["opened", "synchronize", "reopened", "ready_for_review"]);
   assert.doesNotMatch(ci, /check-release-note/, "the check runs only in release-note.yml");
 });

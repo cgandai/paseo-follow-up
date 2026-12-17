@@ -714,6 +714,8 @@ const msOf = (s: unknown) => typeof s === "string" ? Date.parse(s) || 0 : 0;
 /** One GitLab list item as the page's row. `approved`: keys the developer approved; `canMerge`: by repository, unknown is no. */
 export function parseMrRow(mr: Node, host: string, me: string, approved: ReadonlySet<string>, canMerge: ReadonlyMap<string, boolean>): InboxPr | null {
   const iid = Number(mr?.iid); if (!Number.isInteger(iid) || iid <= 0) return null;
+  // A closed merge request has no row (closed-prs-are-settled), never an open one.
+  if (mr.state === "closed") return null;
   const full = typeof mr.references?.full === "string" ? mr.references.full : "";
   const repo = prOfUrl(String(mr.web_url ?? ""))?.repo ?? (full.includes("!") ? `${host}/${full.slice(0, full.lastIndexOf("!"))}` : null);
   if (!repo) return null;

@@ -6,7 +6,7 @@ import type { PrWorkflow } from "../shared/pr-workflow";
 import type { Pr, Snapshot } from "../shared/model";
 import type { Deployments } from "./deployments";
 import { notSetUpEvidence } from "../shared/task-trigger";
-import { budgetTier, cadence, dueForRead, probeVerdict, SAFETY_READ_MS, type Budget, type Fingerprint } from "../shared/poll";
+import { budgetTier, cadence, dueForRead, FULL_READ_POINTS_PER_PR, FULL_READ_SHARE, FULL_READ_WINDOW_MS, lowestCounter, noteCounter, OWED_MAX_MS, probeVerdict, SAFETY_READ_MS, type Budget, type Fingerprint } from "../shared/poll";
 import { cliApi, githubApi, type GithubApi } from "./github-api";
 import { ReadBackoff } from "./read-backoff";
 import { githubUsage, withGithub } from "./github-usage";
@@ -117,6 +117,8 @@ export function parsePr(pr: Node, trunk: string, observedAt: string, required: s
     mergeWhenReady: "unknown",
     threads: threads.nodes.filter((t: Node) => !t.isResolved).map((t: Node) => threadOf(t, observedAt)),
     ...(typeof pr.viewerDidAuthor === "boolean" ? { mine: pr.viewerDidAuthor } : {}),
+    // Coordination's lanes and hot files: an open PR's changed paths (none kept once it merges or closes).
+    ...(pr.state === "OPEN" && Array.isArray(pr.files?.nodes) ? { files: pr.files.nodes.map((f: Node) => String(f?.path ?? "")).filter((f: string) => f && f.length <= 500).slice(0, 100) } : {}),
     failedChecks, otherFailedChecks, ...(cancelledChecks.length ? { cancelledChecks } : {}), checksPending, checksRunning, ...(checksHead ? { checksHead } : {}), checksSeen,
     complete: !threads.pageInfo.hasNextPage && !contexts?.pageInfo.hasNextPage && (pr.state !== "OPEN" || pr.mergeable !== "UNKNOWN"), observedAt,
     ...(typeof pr.mergeStateStatus === "string" ? { mergeStateStatus: pr.mergeStateStatus } : {}),
@@ -192,11 +194,34 @@ commits(last:1){nodes{commit{oid statusCheckRollup{contexts(first:100){${COUNTS}
 }}}}}}`;
 
 /**
- * Merged or closed with a complete snapshot: final. Never read again except on its workspace's Refresh, and never in
- * error. Closed joined merged on 2026-11-19: closed PRs were re-read every minute forever. A reopened PR shows on
- * the workspace's Refresh, or when its agent registers it again.
+ * An open PR's changed paths (coordination's lanes and hot files, `Snapshot.files`). Asked only of a PR that needs them
+ * (`needsFiles`): only a push changes them, and asking on every full read cost up to a point more per chunk (measured
+ * with rateLimit(dryRun:true): 15 PRs 31 → 32 points, one PR 2 → 2).
+ */
+export const FILES_FIELD = "files(first:100){nodes{path}}";
+/**
+ * Whether a full read asks for a PR's files: it may be open and either has none stored or a probe saw its head move
+ * since they were read. A head that moves unseen (no probe this pass) drops the stored files on the read (`keptFiles`),
+ * and the next read asks: the files are current or absent, never another head's.
+ */
+export function needsFiles(stored: Pr["snapshot"], probedHead: string | undefined): boolean {
+  if (stored?.state === "MERGED" || stored?.state === "CLOSED") return false;
+  return !stored?.files || (probedHead !== undefined && probedHead !== stored.head);
+}
+/** The stored files a read that didn't ask for them keeps: only for the same head of a PR that's still open. */
+export function keptFiles(stored: Pr["snapshot"], data: Node): string[] | undefined {
+  return data.state === "OPEN" && stored?.files && stored.head === data.headRefOid ? stored.files : undefined;
+}
+
+/**
+ * Merged or closed with a complete snapshot: final. Never read in full again, and never in error. Closed joined merged
+ * on 2026-11-19: closed PRs were re-read every minute forever. A merged PR can't change, not even on a Refresh (its
+ * deploy status comes from `deployments`, not from this read); a closed one can be reopened, so its workspace's
+ * Refresh checks its state in the probe (`closedCheck`) and reads it in full only when it's open again
+ * (`a-full-read-never-bursts`, 2026-12-16: a Refresh read every merged PR of a 1000-PR workspace in full).
  */
 const finalMerged = (p: Pr): boolean => (p.snapshot?.state === "MERGED" || p.snapshot?.state === "CLOSED") && !!p.snapshot.complete;
+const finalClosed = (p: Pr): boolean => finalMerged(p) && p.snapshot!.state === "CLOSED";
 
 /** `limited`: the forge refused it for its rate limit (certain); retrying soon only meets the same pause. */
 export class GithubWriteError extends Error { constructor(message: string, readonly uncertain: boolean, readonly limited = false) { super(message); } }
@@ -248,6 +273,20 @@ export class Github {
   private ruleBackoff = new ReadBackoff(() => this.now());
   private readAt = new Map<string, number>();
   private budgets = new Map<string, Budget>();
+  /** Each owner's GraphQL counters by reset (invariant 955); `budgets` holds their lowest for the GitLab reader's map. */
+  private counters = new Map<string, Budget[]>();
+  /** The owner's bucket: its lowest counter still running (invariant 955, `a-bucket-is-its-lowest-counter`). */
+  private budgetOf(owner: string): Budget | undefined { return lowestCounter(this.counters.get(owner), this.now()) ?? this.budgets.get(owner); }
+  private keepCounter(owner: string, next: Budget): void {
+    this.counters.set(owner, noteCounter(this.counters.get(owner), next, this.now()));
+    this.budgets.set(owner, this.budgetOf(owner)!);
+  }
+  /** Points each owner's full reads spent, newest last, kept for FULL_READ_WINDOW_MS (`a-full-read-never-bursts`). */
+  private fullSpent = new Map<string, { at: number; cost: number }[]>();
+  /** What a full read cost per PR on each owner's account, from the last answer. */
+  private perPr = new Map<string, number>();
+  /** PRs asked for fresh that the cap left for later, with when they were asked: read on the next ticks as if fresh. */
+  private owed = new Map<string, number>();
   private last = new Map<string, Observation>();
   private prints = new Map<string, string>();
   private changedAt = new Map<string, number>();
@@ -456,7 +495,7 @@ export class Github {
   }
   private noteBudget(owner: string, rate: Node | undefined): void {
     if (!rate || typeof rate.remaining !== "number") return;
-    this.budgets.set(owner, { remaining: rate.remaining, resetAt: Date.parse(rate.resetAt) || this.now() + 3_600_000, ...(typeof rate.limit === "number" ? { limit: rate.limit } : {}) });
+    this.keepCounter(owner, { remaining: rate.remaining, resetAt: Date.parse(rate.resetAt) || this.now() + 3_600_000, ...(typeof rate.limit === "number" ? { limit: rate.limit } : {}) });
     this.stats.points += Number(rate.cost) || 0;
   }
   /**
@@ -466,17 +505,18 @@ export class Github {
    */
   noteRateLimit(owner: string, rate: { remaining?: number; resetAt?: string; limit?: number }): void {
     if (typeof rate.remaining !== "number") return;
-    this.budgets.set(owner, { remaining: rate.remaining, resetAt: Date.parse(rate.resetAt ?? "") || this.now() + 3_600_000, ...(typeof rate.limit === "number" ? { limit: rate.limit } : {}) });
+    this.keepCounter(owner, { remaining: rate.remaining, resetAt: Date.parse(rate.resetAt ?? "") || this.now() + 3_600_000, ...(typeof rate.limit === "number" ? { limit: rate.limit } : {}) });
   }
   /** GitHub refused another reader for the limit: nothing on this account is read until `resetAt`. */
   noteLimited(owner: string, resetAt: number): void { this.outOfBudget(owner, { resetAt }); }
   private outOfBudget(owner: string, error: unknown): void {
-    this.budgets.set(owner, { remaining: 0, resetAt: (error as { resetAt?: number }).resetAt ?? this.now() + 10 * 60_000 });
+    // A refusal for the limit is a counter at zero until its reset, kept beside the others.
+    this.keepCounter(owner, { remaining: 0, resetAt: (error as { resetAt?: number }).resetAt ?? this.now() + 10 * 60_000 });
   }
   /** A due PR that a probe may settle: read in full before, nothing wrong with that read, not asked for fresh. */
   private probeable(p: Pr, o: { background?: boolean; fresh?: Set<string> }): boolean {
     const last = this.last.get(p.key);
-    return !!o.background && !o.fresh?.has(p.key) && !!last?.snapshot?.complete && !last.error && !p.error && this.fingerprints.has(p.key) && this.now() - (this.fullAt.get(p.key) ?? 0) < SAFETY_READ_MS;
+    return !!o.background && !o.fresh?.has(p.key) && !this.owed.has(p.key) && !!last?.snapshot?.complete && !last.error && !p.error && this.fingerprints.has(p.key) && this.now() - (this.fullAt.get(p.key) ?? 0) < SAFETY_READ_MS;
   }
   /**
    * Reads every PR fresh, unless `background` (the engine's timer tick) allows backoff. Then only `fresh` keys,
@@ -538,29 +578,32 @@ export class Github {
     for (const repo of repositories) modes.set(repo, this.workflow ? await this.workflow(repo).catch((): PrWorkflow => "github") : "graphite");
     const full = new Map<string, Pr[]>();
     const probes = new Map<string, Pr[]>();
+    // The heads this pass's probes saw for PRs they send to a full read (needsFiles): made only when one does, dropped with the pass.
+    let probedHeads: Map<string, string> | null = null;
     for (const repo of repositories) {
       const targets = [...new Map(prs.filter(p => p.repo === repo).map(p => [p.key, p])).values()];
       const owner = repo.split("/")[0];
-      const tier = budgetTier(this.budgets.get(owner), this.now());
+      const tier = budgetTier(this.budgetOf(owner), this.now());
       const pinned = (p: Pr) => o.hot?.has(p.key) || o.fresh?.has(p.key);
       const repoUrgent = targets.some(p => pinned(p) || this.hot(p));
       // Per-PR backoff (shared/poll.ts): only due PRs go into this tick's queries; the rest reuse their last
       // observation.
+      const asked = (p: Pr) => !!o.fresh?.has(p.key) || this.owed.has(p.key);
       const due = targets.filter(p => {
-        // Merged or closed is final: one whose status is known isn't read again, not even on a cold start. Only the
-        // developer's Refresh of its workspace (fresh) reads it.
+        // Merged or closed is final: one whose status is known isn't read again, not even on a cold start or a Refresh.
+        // Only a closed one asked for fresh is checked (cheaply, in the probe) for a reopen.
         // A stored error doesn't undo that (2.0.1-beta.0 left some behind): the skip below reports no error, clearing it.
-        if (finalMerged(p) && !o.fresh?.has(p.key)) return false;
+        if (finalMerged(p) && !(finalClosed(p) && o.fresh?.has(p.key))) return false;
         if (tier === "critical") return false;
         // Under the reserve, background reads stop; the developer's Refresh and foreground reads (agent tools) still go.
-        if (tier === "reserve" && o.background && !o.fresh?.has(p.key)) return false;
-        if (!o.background || !this.last.has(p.key) || o.fresh?.has(p.key) || o.hot?.has(p.key)) return true;
+        if (tier === "reserve" && o.background && !asked(p)) return false;
+        if (!o.background || !this.last.has(p.key) || asked(p) || o.hot?.has(p.key)) return true;
         const last = this.last.get(p.key)!;
         return dueForRead({ snapshot: last.snapshot, error: p.error || last.error, changedAt: this.changedAt.get(p.key) ?? null, readAt: this.readAt.get(p.key) ?? 0, now: this.now(), tier, repoUrgent, since: this.changedAt.get(p.key) ?? this.seenAt.get(p.key) ?? null, watchedSince: o.watched?.get(p.key) ?? null });
       });
       const dueKeys = new Set(due.map(p => p.key));
       for (const p of targets) if (!dueKeys.has(p.key)) { this.stats.skipped++; result.set(p.key, finalMerged(p) ? { snapshot: { ...p.snapshot! }, error: null } : this.standIn(p, owner)); }
-      for (const p of due) { const into = this.probeable(p, o) ? probes : full; into.set(into === probes ? owner : repo, [...(into.get(into === probes ? owner : repo) ?? []), p]); }
+      for (const p of due) { const into = finalClosed(p) || this.probeable(p, o) ? probes : full; into.set(into === probes ? owner : repo, [...(into.get(into === probes ? owner : repo) ?? []), p]); }
     }
     // Probes: one query per account (owner) for up to PROBE_CHUNK PRs across its repositories.
     for (const [owner, group] of probes) {
@@ -571,7 +614,7 @@ export class Github {
           const [o, n] = repo.split("/");
           return `r${r}:repository(owner:${JSON.stringify(o)},name:${JSON.stringify(n)}){${chunk.filter(p => p.repo === repo).map(p => `p${p.number}:pullRequest(number:${p.number}){${PROBE}}`).join(" ")}}`;
         }).join(" ")}}`;
-        const reread = (p: Pr) => full.set(p.repo, [...(full.get(p.repo) ?? []), p]);
+        const reread = (p: Pr, head?: unknown) => { if (typeof head === "string") (probedHeads ??= new Map()).set(p.key, head); full.set(p.repo, [...(full.get(p.repo) ?? []), p]); };
         try {
           this.stats.graphql++; this.stats.probes++;
           // A read counts from when it was asked, never answered: an answer that lands after an agent's push and wait
@@ -582,33 +625,51 @@ export class Github {
           this.noteBudget(owner, payload.data?.rateLimit);
           for (const p of chunk) {
             const data = payload.data?.[`r${byRepo.indexOf(p.repo)}`]?.[`p${p.number}`];
+            // A closed PR on its workspace's Refresh: still closed (or not found) keeps its final status; reopened reads.
+            if (finalClosed(p)) { if (data?.state && data.state !== "CLOSED") reread(p, data.headRefOid); else result.set(p.key, { snapshot: { ...p.snapshot! }, error: null }); continue; }
             const seen = data ? fingerprint(data) : null;
             const before = this.fingerprints.get(p.key)!;
-            if (!seen || probeVerdict(before, seen, this.now() - (this.fullAt.get(p.key) ?? 0)) === "read") { reread(p); continue; }
+            if (!seen || probeVerdict(before, seen, this.now() - (this.fullAt.get(p.key) ?? 0)) === "read") { reread(p, data?.headRefOid); continue; }
             // Nothing the full read decides on moved: the last observation is current as of now.
             this.stats.unchanged++; this.readAt.set(p.key, this.now());
             result.set(p.key, { snapshot: { ...this.last.get(p.key)!.snapshot!, observedAt: askedAt }, error: null });
           }
         } catch (error) {
           if (rateLimited(error)) { if (!heldBack(error)) this.outOfBudget(owner, error); for (const p of chunk) result.set(p.key, this.standIn(p, owner)); continue; }
-          // Any other probe failure: the full read decides (and reports) for these PRs.
-          for (const p of chunk) reread(p);
+          // Any other probe failure: the full read decides (and reports) for these PRs; a closed one stays final.
+          for (const p of chunk) if (finalClosed(p)) result.set(p.key, { snapshot: { ...p.snapshot! }, error: null }); else reread(p);
         }
       }
     }
-    for (const [repo, due] of full) {
+    // A full read never bursts (`a-full-read-never-bursts`): hot, watched and open PRs are read at once (what the
+    // developer sees); every other full read fits its owner's room, never-read first.
+    for (const [key, at] of this.owed) if (this.now() - at > OWED_MAX_MS) this.owed.delete(key);
+    const urgent = (p: Pr) => !!(o.hot?.has(p.key) || o.watched?.has(p.key) || (this.last.get(p.key)?.snapshot ?? p.snapshot)?.state === "OPEN");
+    const rank = (p: Pr) => urgent(p) ? 0 : !this.last.has(p.key) && !p.snapshot ? 1 : 2;
+    const ordered = [...full].map(([repo, due]) => [repo, [...due].sort((a, b) => rank(a) - rank(b))] as const).sort(([, a], [, b]) => rank(a[0]!) - rank(b[0]!));
+    for (const [repo, due] of ordered) {
       const owner = repo.split("/")[0];
       for (let offset = 0; offset < due.length; offset += CHUNK) {
-        const group = due.slice(offset, offset + CHUNK);
+        let group = due.slice(offset, offset + CHUNK);
+        const now = group.filter(urgent).length; // sorted first: they never wait, but they count against the room
+        const fit = now + this.fullRoom(owner, group.length - now);
+        if (fit < group.length) {
+          for (const p of [...group.slice(fit), ...due.slice(offset + CHUNK)]) this.defer(p, o, result);
+          group = group.slice(0, fit);
+          if (!group.length) break;
+          offset = due.length;
+        }
         // A probe (or an earlier chunk) that hit the limit stops the rest of this tick's reads on that account.
-        if (budgetTier(this.budgets.get(owner), this.now()) === "critical") { for (const p of group) result.set(p.key, this.standIn(p, owner)); continue; }
+        if (budgetTier(this.budgetOf(owner), this.now()) === "critical") { for (const p of group) result.set(p.key, this.standIn(p, owner)); continue; }
         const [, name] = repo.split("/");
-        const query = `query($owner:String!,$name:String!){rateLimit{cost remaining resetAt limit} repository(owner:$owner,name:$name){defaultBranchRef{name branchProtectionRule{requiredStatusCheckContexts} ${RULES}} squashMergeAllowed mergeCommitAllowed rebaseMergeAllowed autoMergeAllowed viewerDefaultMergeMethod viewerPermission mergeQueue{id} ${QUEUE_LABELS} ${group.map((p, i) => `p${i}:pullRequest(number:${p.number}){${fields}}`).join(" ")}}}`;
+        const query = `query($owner:String!,$name:String!){rateLimit{cost remaining resetAt limit} repository(owner:$owner,name:$name){defaultBranchRef{name branchProtectionRule{requiredStatusCheckContexts} ${RULES}} squashMergeAllowed mergeCommitAllowed rebaseMergeAllowed autoMergeAllowed viewerDefaultMergeMethod viewerPermission mergeQueue{id} ${QUEUE_LABELS} ${group.map((p, i) => `p${i}:pullRequest(number:${p.number}){${fields}${needsFiles(p.snapshot, probedHeads?.get(p.key)) ? ` ${FILES_FIELD}` : ""}}`).join(" ")}}}`;
         try {
           this.stats.graphql++;
           const askedAt = new Date(this.now()).toISOString(); // asked, not answered (checks-belong-to-the-current-head)
           const payload = await withGithub({ path: "pr-read" }, () => this.api.graphql(repo, query, { owner, name }));
           this.noteBudget(owner, payload.data?.rateLimit);
+          this.noteFullCost(owner, group.length, Number(payload.data?.rateLimit?.cost));
+          for (const p of group) this.owed.delete(p.key);
           for (const p of group) this.readAt.set(p.key, this.now());
           // A partial response fails only the PRs its errors point at. An error outside any PR fails the group.
           const broken = new Set<string>(); const rulesBroken = new Set<string>();
@@ -644,6 +705,7 @@ export class Github {
             const trunkChecks = open && stacked(data) ? [...(repository.defaultBranchRef.branchProtectionRule?.requiredStatusCheckContexts ?? []), ...await rulesFor(trunk, trunkRules)] : [];
             const required = [...new Set([...(data.baseRef?.branchProtectionRule?.requiredStatusCheckContexts ?? []), ...base, ...trunkChecks])];
             const snapshot = parsePr(data, trunk, askedAt, required);
+            if (!data.files) { const kept = keptFiles(p.snapshot, data); if (kept) snapshot.files = kept; }
             // Whether the base is another open PR's branch: a stack may land on a base no PR owns (invariant 419).
             if (data.baseRefName !== trunk && data.baseRef?.associatedPullRequests) snapshot.baseIsPr = !!stacked(data);
             const print = fingerprint(data);
@@ -709,11 +771,35 @@ export class Github {
     if (p.snapshot?.complete) return { snapshot: { ...p.snapshot }, error: null };
     if (last) return { snapshot: null, error: last.error };
     if (why) return { snapshot: null, error: why };
-    const reset = this.budgets.get(owner)?.resetAt;
+    const reset = this.budgetOf(owner)?.resetAt;
     return { snapshot: null, error: `GitHub's API limit for this account is used up${reset ? `; Follow-up reads again after ${new Date(reset).toISOString().slice(11, 16)} UTC` : ""}` };
   }
+  /**
+   * How many of the next `want` PRs a full read on this owner's account may take now (`a-full-read-never-bursts`):
+   * what FULL_READ_SHARE of its limit leaves in the last FULL_READ_WINDOW_MS, at what a PR cost there last.
+   */
+  private fullRoom(owner: string, want: number): number {
+    const from = this.now() - FULL_READ_WINDOW_MS;
+    const spent = (this.fullSpent.get(owner) ?? []).filter(s => s.at > from);
+    this.fullSpent.set(owner, spent);
+    const limit = this.budgetOf(owner)?.limit || 5000;
+    const room = limit * FULL_READ_SHARE - spent.reduce((a, s) => a + s.cost, 0);
+    return Math.max(0, Math.min(want, Math.floor(room / (this.perPr.get(owner) ?? FULL_READ_POINTS_PER_PR))));
+  }
+  private noteFullCost(owner: string, prs: number, cost: number): void {
+    const points = Number.isFinite(cost) && cost > 0 ? cost : prs * (this.perPr.get(owner) ?? FULL_READ_POINTS_PER_PR);
+    (this.fullSpent.get(owner) ?? this.fullSpent.set(owner, []).get(owner)!).push({ at: this.now(), cost: points });
+    if (prs > 0) this.perPr.set(owner, points / prs);
+  }
+  /** A PR the cap leaves for later: its last answer stands, without an error, and it's read on a coming tick. */
+  private defer(p: Pr, o: ObserveOptions, result: Map<string, Observation>): void {
+    if (o.fresh?.has(p.key) && !this.owed.has(p.key)) this.owed.set(p.key, this.now());
+    const known = this.last.get(p.key)?.snapshot ?? (p.snapshot?.complete ? p.snapshot : null);
+    // Never read yet: nothing to show and nothing wrong; it goes first on the next tick (`rank`).
+    result.set(p.key, known ? { snapshot: { ...known }, error: this.last.get(p.key)?.error ?? null } : { snapshot: null, error: null });
+  }
   /** Each owner's GraphQL budget from the last query's rateLimit (owners on one account report the same). */
-  budget(owner: string): Budget | undefined { return this.budgets.get(owner); }
+  budget(owner: string): Budget | undefined { return this.budgetOf(owner); }
   /**
    * While Follow-up holds back reads on this repository's account for the budget (the reserve or less), when they
    * resume (GitHub's reset); null when reads run. Feeds the workspace's "GitHub budget low" line (Workspace.githubWait).
@@ -721,7 +807,7 @@ export class Github {
   /** When this PR's content last changed, else when this worker first read it; null before any read (wait for checks' settle rule). */
   quietSince(key: string): number | null { return this.changedAt.get(key) ?? this.seenAt.get(key) ?? null; }
   waitUntil(repo: string): number | null {
-    const budget = this.budgets.get(repo.split("/")[0]);
+    const budget = this.budgetOf(repo.split("/")[0]);
     const tier = budgetTier(budget, this.now());
     return tier === "reserve" || tier === "critical" ? budget!.resetAt : null;
   }

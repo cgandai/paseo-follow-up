@@ -21,7 +21,7 @@ import { act, create, createElement, theme } from "./support/render";
 
 type Node = { type: unknown; props: Record<string, any> };
 const { QuestionBody } = await import("../client/questions");
-const { setContextSource } = await import("../client/more-context");
+const { setContextSource } = await import("../client/context-source");
 const use = (next: unknown) => act(() => { setContextSource(next as never); });
 
 

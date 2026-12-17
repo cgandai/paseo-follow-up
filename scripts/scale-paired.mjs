@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // over-budget-is-paired: verify's test:scale read idle or peak over its budget (scale-check wrote the over-budget legs to
 // the file SCALE_PAIRED_FALLBACK names instead of failing), so judge those legs once more on this runner: build the PR's
-// base next to the checkout and read both trees, base, base, head (scale-budget.mjs pairOrder), then pairedVerdict per
+// base next to the checkout and read both trees, base, head, base, head, all fresh (scale-budget.mjs pairOrder), then pairedVerdict per
 // over-budget leg. One round, no retries. Exit 0: every over-budget leg read as this runner's level. Exit 1: a step, or
 // too few pairs to tell (an over-budget reading never passes unconfirmed).
 //
@@ -15,7 +15,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { promisify } from "node:util";
-import { budgetLine, pairedBase, pairOrder, pairedLine, pairedVerdict, scaleDiagReadings } from "./scale-budget.mjs";
+import { budgetLine, pairedBase, pairOrder, pairedLine, pairedVerdict, roundReadings, scaleDiagReadings } from "./scale-budget.mjs";
 
 const exec = promisify(execFile);
 const git = async (...args) => (await exec("git", args)).stdout.trim();
@@ -43,14 +43,15 @@ const pkg = JSON.parse(readFileSync("package.json", "utf8"));
 const args = pkg.scripts["test:scale"].replace(/^node scripts\/scale-check\.mjs\s*/, "").split(/\s+/);
 const runArgs = legs.includes("peak") ? args : args.filter((a, i) => a !== "--rss-budget" && args[i - 1] !== "--rss-budget");
 
-// verify's own head reading is the first head; out of phase, it can't pair for idle, so a head run goes first.
-const readings = [{ tree: "head", idleMb: first.idleMb, peakMb: first.peakMb, inPhase: first.inPhase }];
-for (const tree of pairOrder({ headUsable: !(legs.includes("idle") && first.inPhase === false) })) {
+// verify's own head reading started the round; it is never one of its pairs (pairOrder says why).
+const reads = [];
+for (const tree of pairOrder()) {
   console.log(`SCALE-PAIRED-TREE ${tree}`);
   const out = await run("node", ["scripts/scale-check.mjs", ...runArgs, "--budgets-report-only"], tree === "base" ? baseDir : process.cwd(), true);
   const [r] = scaleDiagReadings(out);
-  readings.push({ tree, idleMb: r?.idleMb ?? null, peakMb: r?.peakMb ?? null, inPhase: r ? r.inPhase : false });
+  reads.push({ tree, idleMb: r?.idleMb ?? null, peakMb: r?.peakMb ?? null, inPhase: r ? r.inPhase : false });
 }
+const readings = roundReadings(first, reads);
 const verdicts = legs.map(leg => pairedVerdict(readings, { leg }));
 const minutes = Math.round((Date.now() - started) / 60_000);
 console.log(`scale-paired ${JSON.stringify({ base, head, readings, verdicts, minutes })}`);
