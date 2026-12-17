@@ -44,6 +44,7 @@ export function sourceFace(row: FaceOf): SourceFace {
   return guess ? { name: row.label, brand: null, icon: guess[1] } : { name: row.label, brand: null, icon: "Database", ...(letter ? { letter } : {}) };
 }
 
+const upperFirst = (s: string) => s ? s[0]!.toUpperCase() + s.slice(1) : s;
 const lowerFirst = (s: string) => s && /^[A-Z][a-z]/.test(s) ? s[0]!.toLowerCase() + s.slice(1) : s;
 
 /**
@@ -57,7 +58,10 @@ export function sourceTip(row: Pick<BriefSource, "id" | "kind" | "label" | "serv
   const name = row.server && row.server.toLowerCase() !== face.name.toLowerCase() ? t("compass.sourceTip.named", { name: face.name, server: row.server }) : face.name;
   const reads = row.kind === "recipe" || row.id === GITHUB_SOURCE || row.id === PASEO_SOURCE ? t("compass.sourceTip.reads", { what: lowerFirst(row.adds) }) : row.adds;
   const now = state === "failed" ? t("compass.sourceTip.failed") : state === "sign-in" ? t("compass.sourceTip.signIn") : state === "off" ? t("compass.sourceTip.off") : null;
-  return [name, reads.replace(/[.\s]+$/, ""), now].filter(Boolean).join(". ") + ".";
+  // The name leads as a title, in the source's own casing; a bare server name gets a capital (2026-12-17 review).
+  const title = name === row.server ? upperFirst(name) : name;
+  const rest = [lowerFirst(reads.replace(/[.\s]+$/, "")), now].filter(Boolean).join(". ") + ".";
+  return t("compass.sourceTip.titled", { name: title, rest });
 }
 
 /** One state vocabulary: fine (no mark), needs a sign-in (amber), failed (red), off (muted). */

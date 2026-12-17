@@ -28,6 +28,8 @@ export default texts(() => ({
         "Button that removes the MCP endpoint setting; sources are then read the usual way."],
     },
     sourceTip: {
+      titled: ["{{name}}: {{rest}}",
+        "Hover and long-press text of a source icon in the Assistant's row: the source's name as a title, then what it reads and its state. rest starts lower case."],
       named: ["{{name}} ({{server}})",
         "A source's name with its MCP server's name, on hover over a source icon in the Assistant's row, when the two differ."],
       reads: ["Reads {{what}}",

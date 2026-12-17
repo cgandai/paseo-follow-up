@@ -58,7 +58,7 @@ async function sourceHoverShots({ shoot, call, home }) {
     await visible(page.getByTestId("follow-up-source-row")).waitFor({ timeout: 60_000 });
     await page.waitForTimeout(900);
   };
-  const chip = (page, name = "kestrel") => visible(page.getByTestId("follow-up-source-row").getByRole("button", { name: new RegExp(`^${name}\\. `) }));
+  const chip = (page, name = "kestrel") => visible(page.getByTestId("follow-up-source-row").getByRole("button", { name: new RegExp(`^${name}: `, "i") }));
   await shoot("source-hover-desktop-light", DESKTOP, "light", async page => {
     await open(null)(page);
     await drawTitle(page, await chip(page));
@@ -77,7 +77,11 @@ async function sourceHoverShots({ shoot, call, home }) {
     await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at });
     await page.waitForTimeout(900);
     await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-    await visible(page.getByText(/^warehouse\. /)).waitFor({ timeout: 10_000 });
+    await visible(page.getByText(/^Warehouse: /)).waitFor({ timeout: 10_000 });
     await page.waitForTimeout(300);
+    // Invariant 1009: the label stands against the pressed icon (within 3 px), never at the screen's foot.
+    const tip = await page.locator("#follow-up-label-tip").boundingBox();
+    const gap = Math.max(tip.x - (box.x + box.width), box.x - (tip.x + tip.width), tip.y - (box.y + box.height), box.y - (tip.y + tip.height), 0);
+    if (gap > 3) throw new Error(`long-press label is ${gap}px from its icon: ${JSON.stringify({ tip, box })}`);
   }, { mobile: true });
 }
