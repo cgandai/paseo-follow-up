@@ -9,6 +9,7 @@ import { reviewersAsk } from "./reviewers";
 import { ANSWER_PREFIX, OTHER_LABEL, answerLabel, answerTitle, isOther, type Question } from "./questions";
 import { numberOfKey, prRef, refsIn } from "./forge";
 import { lazySchema } from "./lazy-schema";
+import { checkedCommand, commandFromContext } from "./terminal-command";
 
 /**
  * The brief: "what you need to do", appended as one card at the end of an agent's timeline when it needs
@@ -75,6 +76,8 @@ export const briefSchema = lazySchema(() => z.object({
   decisions: z.array(briefDecisionSchema).default([]),
   context: z.string().nullable().default(null),
   mono: z.string().nullable().default(null),
+  /** An Action's one-line command the developer runs (`ask-to-run-shows-the-command`): Copy and Open in terminal. */
+  command: z.string().nullable().default(null),
   facts: z.array(briefFactSchema).default([]),
   /** The PR whose state `facts` shows: one the brief references (its review's PR or a PR it links). Null: no PR facts. */
   factsPr: z.string().nullable().default(null),
@@ -137,6 +140,8 @@ export type NeedsYouCall = {
   questions?: string[];
   context?: string;
   links?: { label: string; url?: string; path?: string; pr?: string }[];
+  /** kind action only: the one line the developer runs (shared/terminal-command.ts). */
+  command?: string;
 };
 /** What the bridge records after a valid call; the turn end reads the newest one for the turn. */
 export type NeedsYouRecord = { at: number; turnId: string | null; call: NeedsYouCall; questionIds?: string[];
@@ -191,6 +196,11 @@ export function validateNeedsYou(input: NeedsYouCall, resolvePr: (ref: string) =
     if (!options.length && d.recommend !== undefined) throw new Error(`decisions[${i}] has no options to recommend.`);
   }
   if (questions.length && input.context?.trim()) throw new Error(QUESTIONS_CONTEXT_ERROR);
+  // ask-to-run-shows-the-command: one line, refused otherwise; an older ```sh block in context still becomes one.
+  if (input.command !== undefined && input.kind !== "action") throw new Error("command is only for kind \"action\": a command the developer runs.");
+  let command = input.command !== undefined ? checkedCommand(input.command) : undefined;
+  let context = input.context;
+  if (command === undefined && input.kind === "action") { const found = commandFromContext(context); if (found) { command = found.command; context = found.context ?? undefined; } }
   if ((input.context?.length ?? 0) > 400) throw new Error("Keep context to 400 characters: only what's needed to decide or act.");
   const links = input.links ?? [];
   if (links.length > 4) throw new Error("Give at most 4 links.");
@@ -201,7 +211,7 @@ export function validateNeedsYou(input: NeedsYouCall, resolvePr: (ref: string) =
     if (l.url !== undefined && !/^https?:\/\//i.test(l.url)) throw new Error(`links[${i}].url must be an http(s) link.`);
     return l.pr !== undefined ? { ...l, pr: resolvePr(l.pr) } : l;
   });
-  return { ask, kind: input.kind, ...(decisions.length ? { decisions } : {}), ...(questions.length ? { questions: [...new Set(questions)] } : {}), ...(input.context?.trim() ? { context: input.context.trim() } : {}), ...(checked.length ? { links: checked } : {}) };
+  return { ask, kind: input.kind, ...(decisions.length ? { decisions } : {}), ...(questions.length ? { questions: [...new Set(questions)] } : {}), ...(context?.trim() ? { context: context.trim() } : {}), ...(checked.length ? { links: checked } : {}), ...(command ? { command } : {}) };
 }
 
 // ---------- sources and precedence (§5) ----------
@@ -226,7 +236,7 @@ export type BriefSources = {
   /** S6 extraction is out of scope (Phase 2); kept so the precedence reads like the design. */
   extracted?: null;
 };
-export type BriefContent = Pick<Brief, "source" | "kind" | "ask" | "askedAt" | "slim" | "decisions" | "context" | "mono" | "facts" | "factsPr" | "links" | "moves" | "also" | "sourceLine">;
+export type BriefContent = Pick<Brief, "source" | "kind" | "ask" | "askedAt" | "slim" | "decisions" | "context" | "mono" | "command" | "facts" | "factsPr" | "links" | "moves" | "also" | "sourceLine">;
 
 const line = (text: string, max = 140) => { const t = text.replace(/\s+/g, " ").trim(); return t.length > max ? `${t.slice(0, max - 1)}…` : t; };
 const letter = (i: number) => String.fromCharCode(65 + i);
@@ -238,9 +248,9 @@ export const NO_ASK_LINE = "See its last message";
 /** The finish detail Follow-up writes for a turn that ended while it was offline: its own note, never the agent's words. */
 export const OFFLINE_FINISH = "Finished while Follow-up was offline";
 
-function fromAgent(call: NeedsYouCall): Pick<BriefContent, "kind" | "ask" | "decisions" | "context" | "links"> {
+function fromAgent(call: NeedsYouCall): Pick<BriefContent, "kind" | "ask" | "decisions" | "context" | "links" | "command"> {
   return {
-    kind: call.kind, ask: line(call.ask), context: call.context ?? null,
+    kind: call.kind, ask: line(call.ask), context: call.context ?? null, command: call.kind === "action" ? call.command ?? null : null,
     decisions: (call.decisions ?? []).map((d, i) => ({ id: `D${i + 1}`, question: d.question, options: (d.options ?? []).map((o, j) => ({ letter: letter(j), label: o.label, consequence: o.consequence ?? null })), recommend: d.recommend !== undefined && d.options?.length ? letter(d.recommend) : null, chosen: null, words: null })),
     links: (call.links ?? []).map(l => ({ label: l.label, url: l.url ?? null, path: l.path ?? null, pr: l.pr ?? null })),
   };
@@ -279,7 +289,7 @@ export function askExpired(brief: Pick<Brief, "state" | "source" | "kind" | "que
  * when nothing else exists; otherwise the honest fallback. Never invents an ask.
  */
 export function pickBrief(s: BriefSources): BriefContent {
-  const base = { decisions: [], context: null, mono: null, facts: [], factsPr: null, links: [], moves: [], also: null } satisfies Partial<BriefContent>;
+  const base = { decisions: [], context: null, mono: null, command: null, facts: [], factsPr: null, links: [], moves: [], also: null } satisfies Partial<BriefContent>;
   const also = s.agent ? { ask: line(s.agent.ask), context: s.agent.context ?? null } : null;
   if (s.permission) {
     const sub = s.permission.subagent;

@@ -116,6 +116,8 @@ export const questionSchema = lazySchema(() => z.object({
    * me when they've picked"), not to decide: one Done option (TASK_DONE), never "write the decision" (one-ask-one-item).
    */
   need: z.enum(["decision", "action"]).optional(),
+  /** A Done card's command, from its task (`ask-to-run-shows-the-command`): drawn with Copy and Open in terminal. */
+  command: z.string().max(2000).optional(),
   /**
    * Another plugin's ask (shared/outside-run.ts outsideQuestions), built at read and never stored: who owns it, its own
    * id, whether it was answered in that plugin's UI, and whether a sent answer came back as still open there.
