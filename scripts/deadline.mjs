@@ -11,16 +11,22 @@ export function timeoutLine({ what, minutes, phase }) {
   return `::error::${what} timed out after ${minutes} min while ${phase || "starting"}`;
 }
 
+const defaultExit = c => process.exit(c);
+
 /**
  * Arms a deadline for this process. At `minutes`, prints timeoutLine with `phase()`'s current answer, gives
  * `onTimeout` (cleanup: stop a daemon, kill a child) up to `graceMs` to finish, then exits with `code` (124, as
  * timeout(1) does). The timer is unref'd, so a run that ends in time never waits for it. Returns `clear()`.
  */
-export function deadline({ minutes, what, phase = () => null, onTimeout = async () => {}, graceMs = 30_000, code = 124, exit = c => process.exit(c), log = line => console.error(line), timers = globalThis }) {
+export function deadline({ minutes, what, phase = () => null, onTimeout = async () => {}, graceMs = 30_000, code = 124, exit = defaultExit, log = line => console.error(line), timers = globalThis }) {
   let fired = false;
   const timer = timers.setTimeout(async () => {
     fired = true;
     log(timeoutLine({ what, minutes, phase: phase() }));
+    // Cleanup (stopping a daemon) makes the run's own pending calls reject, and a rejected top-level await would end the
+    // process with 1 before the deadline's code: from here on, those failures are noted and the exit is the deadline's.
+    // 2026-12-17's real run: "timed out after 1 min while installing the plugin", then exit 1, not 124.
+    if (exit === defaultExit) for (const event of ["uncaughtException", "unhandledRejection"]) process.on(event, e => log(`(after the deadline) ${e?.message ?? e}`));
     let grace;
     await Promise.race([Promise.resolve().then(onTimeout).catch(() => {}), new Promise(r => { grace = timers.setTimeout(r, graceMs); grace?.unref?.(); })]);
     timers.clearTimeout(grace);

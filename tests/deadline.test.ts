@@ -32,6 +32,21 @@ test("measurement-steps-say-where-they-stuck: a hung run ends at its deadline an
   assert.ok(r.ms < 20_000, `ended in ${r.ms} ms`);
 });
 
+test("measurement-steps-say-where-they-stuck: the run's own calls failing during cleanup still exit with the deadline's code", async () => {
+  // scale-check's cleanup stops its daemon, so the call the run was waiting on rejects (2026-12-17: exit 1, not 124).
+  const r = await run(`
+    import { deadline } from ${JSON.stringify(mod)};
+    let fail;
+    const pending = new Promise((_, reject) => { fail = reject; });
+    deadline({ minutes: 0.002, what: "fake-check", phase: () => "installing the plugin", onTimeout: async () => { fail(new Error("isolated daemon exited")); await new Promise(r => setTimeout(r, 100)); } });
+    setInterval(() => {}, 1000); // the run's daemon and sockets keep it alive
+    try { await pending; } finally { console.error("finally ran"); }
+  `);
+  assert.equal(r.code, 124, r.stderr);
+  assert.match(r.stderr, /timed out after 0\.002 min while installing the plugin/);
+  assert.match(r.stderr, /\(after the deadline\) isolated daemon exited/);
+});
+
 test("measurement-steps-say-where-they-stuck: a run that ends in time never waits for its deadline", async () => {
   const r = await run(`
     import { deadline } from ${JSON.stringify(mod)};
@@ -85,8 +100,9 @@ test("measurement-steps-say-where-they-stuck: CI's measurement steps carry a tim
   const num = (name: string) => Number(new RegExp(`const ${name} = (\\d+);`).exec(paired)![1]);
   assert.ok(num("ROUND_DEADLINE_MIN") < stepMin("node scripts/scale-paired.mjs"), "the round's own deadline speaks before the step's timeout");
   assert.ok(num("READ_DEADLINE_MIN") > 25, "a read's deadline sits above scale-check's own, so scale-check names its phase first");
-  const job = Number(/^ {4}timeout-minutes: (\d+)$/m.exec(ci)![1]);
-  assert.ok(stepMin("run: npm run verify\n") <= job && stepMin("node scripts/scale-paired.mjs") <= job);
+  const jobMin = (id: string) => Number(new RegExp(`^  ${id}:\\n(?:(?: {4}.*)?\\n)*? {4}timeout-minutes: (\\d+)$`, "m").exec(ci)![1]);
+  assert.ok(stepMin("run: npm run verify\n") + stepMin("run: npm run test:install") <= jobMin("tests"), "the tests job covers its steps");
+  assert.ok(stepMin("node scripts/scale-paired.mjs") <= jobMin("paired"), "the paired job covers its round");
   const check = readFileSync("scripts/scale-check.mjs", "utf8");
   assert.match(check, /deadline\(\{ minutes: DEADLINE_MIN, what: "scale-check", phase: \(\) => phase/);
   for (const phase of ["the send phase", "the idle window", "cold start", "installing the plugin"]) assert.ok(check.includes(phase), phase);
