@@ -48,7 +48,7 @@ import { openHome as openHomeAt, homeRow, openHomeRow, homeUrl, openCatchUp } fr
 import { seedOrder, seedClock } from "./seed-order.mjs";
 import { launchBrowser } from "./harness-browser.mjs";
 import { isNodesRead, isPageSearch, nodesReply, rememberSearch } from "./split-search-stub.mjs";
-import { loadScenes, traitsFor } from "./shots/index.mjs";
+import { loadScenes, seedConflict, traitsFor } from "./shots/index.mjs";
 
 const exec = promisify(execFile);
 const argv = process.argv.slice(2);
@@ -56,10 +56,10 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-// Scenes in scripts/shots/ add themselves (review: true); this list is the ones still written here. Add new scenes as
+// Every scene in scripts/shots/ adds itself (all of them are opt-in, whatever their review flag); this list is the ones still written here. Add new scenes as
 // files, never to this list.
 const SCENES = await loadScenes();
-const REVIEW_SHOTS = ["badges", "spinner-phase", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "tasks-view", "not-needed", "local-titles", "search-focus", "needs-you-states", "done-brief", "pick-notes", "feeds", "layout-search", "older-briefs", "onboarding", "setup-popup", "setup-twice", "slash-commands", "agent-card", "notes-after-update", "task-ask", "send-setup", "sidebar-setup", "replied-open", "done-check", "phone-sidebar", "sidebar-overlap", "overseer-panel", "overseer-panel-rows", "important", "sidebar-rows", "sidebar-rows-empty", "show-wide", "pane-width", "dictation-boxes", ...SCENES.filter(s => s.review).flatMap(s => s.names)];
+const REVIEW_SHOTS = ["badges", "spinner-phase", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "tasks-view", "not-needed", "local-titles", "search-focus", "needs-you-states", "done-brief", "pick-notes", "feeds", "layout-search", "older-briefs", "onboarding", "setup-popup", "setup-twice", "slash-commands", "agent-card", "notes-after-update", "task-ask", "send-setup", "sidebar-setup", "replied-open", "done-check", "phone-sidebar", "sidebar-overlap", "overseer-panel", "overseer-panel-rows", "important", "sidebar-rows", "sidebar-rows-empty", "show-wide", "pane-width", "dictation-boxes", ...SCENES.flatMap(s => s.names)];
 // Traits a scene needs from the shared setup (fixture owners, the PR page's fake API, ...). Scene files list theirs; these
 // are the scenes still written here.
 const INLINE_TRAITS = {
@@ -182,6 +182,7 @@ const minimumMinor = Math.max(sceneMinor, only.some(n => needs017.includes(n)) ?
   : only.some(n => needs016.includes(n)) || argv.includes("--sidebar-review") ? 16 : 15);
 if (!paseoAtLeast(paseoVersion, 0, minimumMinor)) fail(`${only.join(", ")} needs the Paseo CLI 0.${minimumMinor}.0 or later on PATH (found ${paseoVersion ?? "none"}); run through harness-slot with a compatible HARNESS_PASEO`);
 if (changelogArg && !existsSync(changelogArg)) fail(`--whats-new-changelog: no file at ${changelogArg}`);
+{ const conflict = seedConflict(only, n => INLINE_TRAITS[n] ?? traitsOfScene(n)); if (conflict) fail(conflict); }
 const optimiser = await findOptimiser();
 await harness();
 const desktopScale = Number(arg("--scale", optimiser ? 2 : 1.25));
