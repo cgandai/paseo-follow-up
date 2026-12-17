@@ -59,6 +59,7 @@ export function ownerBlock(owner: OwnerDecision, native: boolean): string;
 export const REPORT_CALL: RegExp;
 export function reportCall(text: unknown): boolean;
 export function answerPrompt(text: unknown): boolean;
+export function developerPrompt(text: unknown): boolean;
 export function turnEndDecision(f: TurnEndFacts): TurnEndDecision;
 export function dueBlock(lines: readonly string[], native: boolean): string;
 export function turnEndMessage(d: TurnEndDecision, native?: boolean): string;

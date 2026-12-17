@@ -7,8 +7,8 @@ import { realpathSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 // One place for Follow-up's words and the one turn-end decision (shared/agent-text.mjs, shared/turn-checks.mjs).
 // scripts/build.mjs inlines both into hook-source.ts, so the copy in the data directory still imports nothing else.
-import { featuresOff, named, detachedNotice, quietInstruction, stopReason, nudgeReason, syncBookkeeping, syncCall, checksLineFor, pollNudge, pollNudgeGitlab, workspaceText, demotedNotice, needsYouInstruction, actionInstruction, overseerInstruction, waitInstruction, backgroundWorkInstruction, runLineChange, stillOpenLine } from "../shared/agent-text.mjs";
-import { isAskInput, isAgentReport, ownerBlock, readOnlyCall, pickNudges, turnEndDecision, reportCall, answerPrompt, dueBlock, bookkeepingTurn, treeFingerprint, runStat, TREE_GIT_TIMEOUT_MS } from "../shared/turn-checks.mjs";
+import { featuresOff, named, detachedNotice, quietInstruction, stopReason, nudgeReason, syncBookkeeping, syncCall, checksLineFor, pollNudge, pollNudgeGitlab, workspaceText, demotedNotice, needsYouInstruction, actionInstruction, overseerInstruction, waitInstruction, backgroundWorkInstruction, runLineChange, stillOpenLine, openAskLine } from "../shared/agent-text.mjs";
+import { isAskInput, isAgentReport, ownerBlock, readOnlyCall, pickNudges, turnEndDecision, reportCall, answerPrompt, developerPrompt, dueBlock, bookkeepingTurn, treeFingerprint, runStat, TREE_GIT_TIMEOUT_MS } from "../shared/turn-checks.mjs";
 import { ProgressLog, progressLines, reduceProgressRun } from "../shared/progress-run.mjs";
 
 /** Set by the worker's prelude (shared/legacy.ts withRuntimePrelude); absent when a test imports this file. */
@@ -224,6 +224,18 @@ export function repliedStillOpen(replied, turn, contributor) {
   if (replied.at < startedAt - 30_000 || (turn.answeredAt && turn.answeredAt >= startedAt)) return [];
   return replied.ids.filter(id => typeof id === "string" && /^(Q\d+|card)$/.test(id));
 }
+/**
+ * Issue #928 (invariant 928): the open ask on this agent's card, as one line for the turn's start, when the prompt is
+ * the developer's own words. The worker keeps `hook-state/asks-<agent>.json` ({ ids }) current: written when a card
+ * opens, gone once its asks settle. The agent decides in the same reply whether the words answered it, so nothing
+ * continues the turn after its answer (a continuation's reply is the turn's last message, and Paseo folds the rest).
+ */
+export async function openAsk(agentId, prompt, dir = directory) {
+  if (!/^[\w-]+$/.test(String(agentId)) || !developerPrompt(prompt)) return null;
+  const note = await json(join(dir, "hook-state", `asks-${agentId}.json`)).catch(() => null);
+  const ids = Array.isArray(note?.ids) ? note.ids.filter(id => typeof id === "string" && /^(Q\d+|card)$/.test(id)) : [];
+  return ids.length ? say(openAskLine(ids)) : null;
+}
 /** R2: whether the Stop hook nudges this root agent to call needs_you; the provider never decides it. Pure, so every skip is testable. */
 export function shouldNudge({ brief, agentId, contributor, recovery, subagent, stopHookActive, turn, called }) {
   if (recovery || subagent || stopHookActive) return false;
@@ -379,7 +391,9 @@ async function main() {
     // needs-you-only-after-a-changing-turn: a card's answer arriving (already recorded) changed the developer's report.
     const startedAt = Date.now();
     await save(path, { startedAt, dirtyAt: null, workAt: null, ...(answerPrompt(event.prompt) ? { reportAt: startedAt } : {}), tree, lastToolAt: null, stopped: false, quietRevision, contextHash: hash, ...(print ? { print } : {}), ...(turn?.detachedNotice ? { detachedNotice: turn.detachedNotice } : {}), ...(tellDemoted || turn?.demotedNotice ? { demotedNotice: tellDemoted ? demoted.at : turn.demotedNotice } : {}) });
-    const out = [text && shouldRepeat(env("PROVIDER"), turn, hash) ? text : null, tellDemoted ? demoted.text : null, line].filter(Boolean);
+    // Issue #928 (invariant 928): the card's open ask, named here at the turn's start, never by a Stop continuation.
+    const ask = !contributor && provider ? await openAsk(agentId, event.prompt) : null;
+    const out = [text && shouldRepeat(env("PROVIDER"), turn, hash) ? text : null, tellDemoted ? demoted.text : null, line, ask].filter(Boolean);
     if (out.length) { emit(out.join("\n\n")); await recordSaid(out.join("\n\n")); }
     return;
   }
