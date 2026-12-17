@@ -207,6 +207,20 @@ export function idleDriftVerdicts(readings, { images = CI_IDLE_IMAGES, p50Mb = C
     out.push({ image, ...idleDriftVerdict(readings.filter(r => r.image === image).map(r => r.idleMb), { p50Mb: c.p50Mb, limitMb: imageLimitMb(c.robustSdMb, limitMb), window }) });
   return out;
 }
+/**
+ * round-peak-is-the-cold-start-mean: the peak the same-runner round compares (pairedVerdict), from one reading's
+ * scale-diag: the mean of its cold-start peaks, to 0.1 MB, else its judged peak. The judged peak (the median of the cold
+ * starts) stays every budget's measure. 2026-12-17: a plain tree's cold starts read in two groups on one runner
+ * (#1010's base: 232, 248, 238, 248, 253; the planted run's plain reads 227-237 against 243-249), as a collection lands
+ * before or after the peak, so the median jumps the whole gap with one start. Planted rounds (scale-planted 49859120441):
+ * plain-vs-plain pairs read 1, -7, 0, 4, 0, 5, -2, -9 on the median, +10 pairs as low as 6; on the mean, plain stays
+ * within 5.2 and +10 reads 12.6 or more (a held +10 MB keeps every start in the upper group).
+ */
+export function roundPeakMb(d) {
+  const cold = Array.isArray(d?.coldPeaksMb) ? d.coldPeaksMb.filter(x => typeof x === "number") : [];
+  if (cold.length) return Math.round(cold.reduce((n, x) => n + x, 0) / cold.length * 10) / 10;
+  return d?.judgedPeakMb ?? null;
+}
 /** The readings in a CI log: one per `scale-diag` line (scale-check prints it once per run), in log order. */
 export function scaleDiagReadings(logText) {
   const out = [];
@@ -216,7 +230,7 @@ export function scaleDiagReadings(logText) {
     if (typeof d.idleMedianMb !== "number") continue;
     // inPhase: scale-check's own verdict, else the settles' (lines from before it judged the phase); null: unknown.
     const inPhase = typeof d.idleInPhase === "boolean" ? d.idleInPhase : idleInPhase(d.idleSettles, d.idleWindowS ?? IDLE_WINDOW_S);
-    out.push({ idleMb: d.idleMedianMb, peakMb: d.judgedPeakMb ?? null, cpu: d.runner?.model ?? null, image: runnerImage(d.runner), youngCapMb: typeof d.youngCapMb === "number" ? d.youngCapMb : null, ...(typeof d.cpuPct === "number" ? { cpuPct: d.cpuPct } : {}), ...(inPhase === null ? {} : { inPhase }) });
+    out.push({ idleMb: d.idleMedianMb, peakMb: d.judgedPeakMb ?? null, roundPeakMb: roundPeakMb(d), cpu: d.runner?.model ?? null, image: runnerImage(d.runner), youngCapMb: typeof d.youngCapMb === "number" ? d.youngCapMb : null, ...(typeof d.cpuPct === "number" ? { cpuPct: d.cpuPct } : {}), ...(inPhase === null ? {} : { inPhase }) });
   }
   return out;
 }
@@ -527,21 +541,32 @@ const fmt = x => (x === null || x === undefined ? "-" : `${x >= 0 ? "+" : ""}${x
 export const PAIRS = 2;
 export const PAIR_SDS = 3;
 // 2026-12-16 later, 761939803's fixture: idle 2.31, peak 1.43 (limits 6.9 and 4.3; 0ee65638's read 2.37 and 2.56).
+// 2026-12-17, peak re-derived from real same-runner reads (tests/fixtures/ci-round-peaks.txt): the round's peak is each
+// read's cold-start mean (roundPeakMb), whose same-runner SD is 2.56 over CI's own rounds (2.73) and the planted plain
+// reads (2.49), df 28. The 1.43 came from runs whose cold starts read in one group; main's now read in two
+// (round-peak-is-the-cold-start-mean), and the median of five then had a same-runner SD of 3.66: 4.3 failed about one
+// over-budget round in eight on a tree that changed nothing (#965 twice, #1010).
 export const CI_SAME_RUNNER_IDLE_SD_MB = 2.31;
-export const CI_SAME_RUNNER_PEAK_SD_MB = 1.43;
+export const CI_SAME_RUNNER_PEAK_SD_MB = 2.56;
 export const PAIRED_IDLE_LIMIT_MB = Math.round(PAIR_SDS * CI_SAME_RUNNER_IDLE_SD_MB * 10) / 10;
 export const PAIRED_PEAK_LIMIT_MB = Math.round(PAIR_SDS * CI_SAME_RUNNER_PEAK_SD_MB * 10) / 10;
 /**
- * pairs-that-disagree-read-more (2026-12-17, #965 job 154155207775): the round's two peak pairs read +11 and +0 (its first
- * base read 236, its second 243, on one runner) and their mean, +5.5 against 4.3, failed the PR on one pair. Two pair
- * differences on one runner differ with SD 2 × CI_SAME_RUNNER_*_SD_MB (each has √2 of it), so first pairs further apart
- * than PAIR_SDS of those are no noise a mean of two can average: the round reads more pairs, up to SPLIT_PAIRS in all, and
- * judges their median, which one wild read can't move, together with their mean (a quarter each): over when either is
- * over the limit. It never asks the pairs to agree, and the mean keeps a step on only half the runs failing where the
- * runner's noise splits the median (see pairedVerdict). The extra pairs cost
- * four more test:scale reads (~12.5 min each on #965's runner), paid only by a round whose pairs split.
+ * pairs-that-disagree-read-more (2026-12-17, #965 job 154155207775, #1010 job 154206874973): the round's two peak pairs
+ * read +11 and +0, and +11 and +1, and their means failed wording-only PRs on one pair. The first PAIRS pairs decide alone
+ * only when they are clear: the round reads more pairs, up to SPLIT_PAIRS in all, when they split (further apart than
+ * PAIR_SPLIT_*_MB: PAIR_SDS SDs of a difference of two pair differences, 2 × CI_SAME_RUNNER_*_SD_MB) or when their mean
+ * sits within CLOSE_SDS of its SDs under the limit (close). With more pairs the
+ * limit shrinks with the mean's SD (limit × √(PAIRS / n)), and the round fails when their mean or their median is over
+ * it: one wild read never decides, the pairs never have to agree, and a step on only half the runs still fails. The extra
+ * pairs cost four more test:scale reads (~12.5 min each on #965's runner), paid only by a round that needs them.
  */
 export const SPLIT_PAIRS = 4;
+/**
+ * How far under the limit two pairs still read more: CLOSE_SDS SDs of their mean (2.6 MB of peak, 2.3 of idle). Two
+ * keeps a step on half the runs failing (+12 MB of peak on two of four pairs reads a two-pair mean of about 4.5); a
+ * +10 MB step passes on two pairs about one round in 500. Noise reads more about one over-budget round in six.
+ */
+export const CLOSE_SDS = 2;
 export const PAIR_SPLIT_IDLE_MB = Math.round(PAIR_SDS * 2 * CI_SAME_RUNNER_IDLE_SD_MB * 10) / 10;
 export const PAIR_SPLIT_PEAK_MB = Math.round(PAIR_SDS * 2 * CI_SAME_RUNNER_PEAK_SD_MB * 10) / 10;
 /**
@@ -566,27 +591,36 @@ export function roundReadings(first, reads) {
  * again; a round that can't read more keeps the mean, as before).
  */
 export function pairedVerdict(readings, { leg, limitMb = leg === "peak" ? PAIRED_PEAK_LIMIT_MB : PAIRED_IDLE_LIMIT_MB, splitMb = leg === "peak" ? PAIR_SPLIT_PEAK_MB : PAIR_SPLIT_IDLE_MB, pairs: want = PAIRS }) {
-  const key = leg === "peak" ? "peakMb" : "idleMb";
+  // The peak leg compares each read's cold-start mean (roundPeakMb, round-peak-is-the-cold-start-mean) when it has one.
+  const value = r => (leg === "peak" ? r.roundPeakMb ?? r.peakMb : r.idleMb);
   const pairs = []; let open = null;
   for (const r of readings) {
-    if ((leg === "idle" && r.inPhase === false) || typeof r[key] !== "number") { open = null; continue; }
-    if (open && open.tree !== r.tree) { pairs.push(open.tree === "head" ? { head: open[key], base: r[key] } : { head: r[key], base: open[key] }); open = null; }
+    if ((leg === "idle" && r.inPhase === false) || typeof value(r) !== "number") { open = null; continue; }
+    if (open && open.tree !== r.tree) { pairs.push(open.tree === "head" ? { head: value(open), base: value(r) } : { head: value(r), base: value(open) }); open = null; }
     else open = r;
   }
   const all = pairs.map(p => p.head - p.base);
   const firstDiffs = all.slice(0, want);
-  if (firstDiffs.length < want) return { leg, state: "incomplete", pairs: firstDiffs.length, diffsMb: firstDiffs, stepMb: null, limitMb, over: true, split: false, more: false, by: null, spreadMb: null, splitMb };
+  if (firstDiffs.length < want) return { leg, state: "incomplete", pairs: firstDiffs.length, diffsMb: firstDiffs, stepMb: null, meanMb: null, limitMb, over: true, split: false, more: false, reason: null, by: null, spreadMb: null, splitMb };
+  const avg = xs => Math.round(xs.reduce((n, d) => n + d, 0) / xs.length * 10) / 10;
   const spreadMb = Math.max(...firstDiffs) - Math.min(...firstDiffs);
+  const firstMean = avg(firstDiffs);
   const split = spreadMb > splitMb;
-  const judged = split && all.length > want ? all.slice(0, SPLIT_PAIRS) : firstDiffs;
-  const by = judged.length > want ? "median" : "mean";
-  const meanMb = Math.round(judged.reduce((n, d) => n + d, 0) / judged.length * 10) / 10;
-  const stepMb = by === "median" ? Math.round(median(judged) * 10) / 10 : meanMb;
-  // The median alone would pass a step on only half the runs whenever the runner's noise splits the middle two pairs
-  // (fixture job 153374316064: +12 on two of four pairs read 18, -1, 7, 0, median 3.5, mean 6); the mean of the four,
-  // where one wild pair counts a quarter, keeps it failing. Either over the limit is a step.
-  const over = stepMb > limitMb || meanMb > limitMb;
-  return { leg, state: over ? "step" : "noise", pairs: judged.length, diffsMb: judged, stepMb, meanMb, limitMb, over, split, more: split && by === "mean", by, spreadMb, splitMb };
+  // Close: within CLOSE_SDS SDs of the two-pair mean (limit / PAIR_SDS each) under the limit.
+  const close = !split && firstMean <= limitMb && firstMean > limitMb - CLOSE_SDS * limitMb / PAIR_SDS;
+  const reason = split ? "split" : close ? "close" : null;
+  if (reason && all.length > want) {
+    const judged = all.slice(0, SPLIT_PAIRS);
+    const nLimitMb = Math.round(limitMb * Math.sqrt(want / judged.length) * 10) / 10;
+    const meanMb = avg(judged); const stepMb = Math.round(median(judged) * 10) / 10;
+    // The median alone would pass a step on only half the runs whenever the runner's noise splits the middle two pairs
+    // (fixture job 153374316064: +12 on two of four pairs read 18, -1, 7, 0, median 3.5, mean 6); the mean of the pairs,
+    // where one wild pair counts a quarter, keeps it failing. Either over the limit is a step.
+    const over = stepMb > nLimitMb || meanMb > nLimitMb;
+    return { leg, state: over ? "step" : "noise", pairs: judged.length, diffsMb: judged, stepMb, meanMb, limitMb: nLimitMb, over, split, more: false, reason, by: "median", spreadMb, splitMb };
+  }
+  const over = firstMean > limitMb;
+  return { leg, state: over ? "step" : "noise", pairs: firstDiffs.length, diffsMb: firstDiffs, stepMb: firstMean, meanMb: firstMean, limitMb, over, split, more: !!reason, reason, by: "mean", spreadMb, splitMb };
 }
 /**
  * planted-steps-are-caught (scripts/scale-planted.mjs, .github/workflows/scale-planted.yml): each job reads test:scale on
@@ -638,7 +672,7 @@ export function plantedTable(jobs, { idleBudgetMb, peakBudgetMb, idleLimitMb = P
       const roundSize = ranRound && (mb === 0 || mb === ROUND_MB);
       if (!ranRound && mb === 0) continue;
       const round = roundSize ? job.filter(r => role(r) === "base" || (role(r) === "head" && r.mb === mb)) : [];
-      const verdict = roundSize ? pairedVerdict(round.map(r => ({ tree: r.role, idleMb: r.idleMb, peakMb: r.peakMb, inPhase: r.inPhase })), { leg, limitMb }) : null;
+      const verdict = roundSize ? pairedVerdict(round.map(r => ({ tree: r.role, idleMb: r.idleMb, peakMb: r.peakMb, roundPeakMb: r.roundPeakMb, inPhase: r.inPhase })), { leg, limitMb }) : null;
       const plain = job.filter(r => role(r) === "verify" && r.mb === 0 && usable(r)).map(r => r[key]);
       for (const r of job.filter(r => role(r) === "verify" && r.mb === mb && usable(r))) {
         runs++;
@@ -685,7 +719,8 @@ export function budgetLine({ leg, mb, budgetMb }) {
 export function pairedLine(v) {
   const what = v.leg === "peak" ? "peak" : "idle";
   if (v.state === "incomplete") return `Same-runner check (${what}): only ${v.pairs} of ${PAIRS} base/head pairs could be read, so the over-budget ${what} reading stands.`;
-  const how = v.by === "median" ? `the median of ${v.pairs} pairs (mean ${signed(v.meanMb)}), read because the first ${PAIRS} disagree by ${v.spreadMb} MB (same-runner noise allows ${v.splitMb})` : v.more ? `the first ${PAIRS} pairs disagree by ${v.spreadMb} MB (same-runner noise allows ${v.splitMb}), so the round reads more pairs` : null;
+  const why = v.reason === "split" ? `the first ${PAIRS} disagree by ${v.spreadMb} MB (same-runner noise allows ${v.splitMb})` : v.reason === "close" ? `the first ${PAIRS} read close under the limit` : "";
+  const how = v.by === "median" ? `the median of ${v.pairs} pairs (mean ${signed(v.meanMb)}), read because ${why}` : v.more ? `${why}, so the round reads more pairs` : null;
   return `Same-runner check (${what}): this PR reads ${signed(v.stepMb)} against its base on this runner (pairs ${v.diffsMb.map(signed).join(", ")}${how ? `; ${how}` : ""}), limit ${v.limitMb} MB: ${v.over ? "a real step, the change grew memory" : "within, so the over-budget reading was this runner's level, not the change"}.`;
 }
 /**

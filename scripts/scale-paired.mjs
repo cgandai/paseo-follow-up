@@ -2,9 +2,9 @@
 // over-budget-is-paired: verify's test:scale read idle or peak over its budget (scale-check wrote the over-budget legs to
 // the file SCALE_PAIRED_FALLBACK names instead of failing), so judge those legs once more on this runner: build the PR's
 // base next to the checkout and read both trees, base, head, base, head, all fresh (scale-budget.mjs pairOrder), then pairedVerdict per
-// over-budget leg. One round, no retries; a leg whose two pairs split reads two more pairs and is judged by the median of
-// four (pairs-that-disagree-read-more). Exit 0: every over-budget leg read as this runner's level. Exit 1: a step, or
-// too few pairs to tell (an over-budget reading never passes unconfirmed).
+// over-budget leg. One round, no retries; a leg whose two pairs split or read close under the limit reads two more pairs
+// and is judged by their median and mean (pairs-that-disagree-read-more). The peak compares each read's cold-start mean. Exit 0:
+// every over-budget leg read as this runner's level. Exit 1: a step, or too few pairs to tell (an over-budget reading never passes unconfirmed).
 //
 //   node scripts/scale-paired.mjs <reading.json>
 //
@@ -52,12 +52,12 @@ async function read(order) {
     console.log(`SCALE-PAIRED-TREE ${tree}`);
     const out = await run("node", ["scripts/scale-check.mjs", ...runArgs, "--budgets-report-only"], tree === "base" ? baseDir : process.cwd(), true);
     const [r] = scaleDiagReadings(out);
-    reads.push({ tree, idleMb: r?.idleMb ?? null, peakMb: r?.peakMb ?? null, inPhase: r ? r.inPhase : false });
+    reads.push({ tree, idleMb: r?.idleMb ?? null, peakMb: r?.peakMb ?? null, roundPeakMb: r?.roundPeakMb ?? null, inPhase: r ? r.inPhase : false });
   }
 }
 let readings = roundReadings(first, reads);
 let verdicts = legs.map(leg => pairedVerdict(readings, { leg }));
-// pairs-that-disagree-read-more: a leg whose first pairs split reads up to SPLIT_PAIRS pairs and is judged by their median.
+// pairs-that-disagree-read-more: a leg whose first pairs split, or read close under the limit, reads up to SPLIT_PAIRS pairs.
 if (verdicts.some(v => v.more)) {
   for (const v of verdicts.filter(v => v.more)) console.log(pairedLine(v));
   await read(pairOrder());

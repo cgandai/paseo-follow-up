@@ -15,6 +15,24 @@ const pooledSd = (key: "idleMb" | "peakMb") => {
   for (const job of jobs) { const v = plainOf(job).map(r => r[key]); const m = v.reduce((n, x) => n + x, 0) / v.length; ss += v.reduce((n, x) => n + (x - m) ** 2, 0); df += v.length - 1; }
   return Math.sqrt(ss / df);
 };
+/**
+ * tests/fixtures/ci-round-peaks.txt: real same-runner reads with every cold-start peak ("source job tree mb cold,..."):
+ * CI's own rounds (each tree read twice on its job's runner) and the planted runs. One group per (job, tree or plain/+10).
+ */
+type ColdRead = { source: string; job: string; tree: string; mb: number; cold: number[] };
+const coldReads: ColdRead[] = (await readFile("tests/fixtures/ci-round-peaks.txt", "utf8")).split("\n").filter(l => l.trim() && !l.startsWith("#"))
+  .map(l => { const [source, job, tree, mb, cold] = l.trim().split(/\s+/); return { source: source!, job: job!, tree: tree!, mb: Number(mb), cold: cold!.split(",").map(Number) }; });
+const groupKey = (r: ColdRead) => (r.source === "ci" ? `${r.job} ${r.tree}` : `${r.job} ${r.mb}`);
+const roundPeakSd = (() => {
+  let ss = 0, df = 0;
+  const plain = coldReads.filter(r => r.mb === 0);
+  for (const k of new Set(plain.map(groupKey))) {
+    const v = plain.filter(r => groupKey(r) === k).map(r => b.roundPeakMb({ coldPeaksMb: r.cold })!);
+    if (v.length < 2) continue;
+    const m = v.reduce((n, x) => n + x, 0) / v.length; ss += v.reduce((n, x) => n + (x - m) ** 2, 0); df += v.length - 1;
+  }
+  return Math.sqrt(ss / df);
+})();
 /** A round as the fallback reads it: base, head, base, head, all fresh. */
 const round = (h1: Partial<Run>, b1: Partial<Run>, b2: Partial<Run>, h2: Partial<Run>, step = 0) => [
   { tree: "base" as const, idleMb: b1.idleMb, peakMb: b1.peakMb, inPhase: true },
@@ -26,7 +44,8 @@ const round = (h1: Partial<Run>, b1: Partial<Run>, b2: Partial<Run>, h2: Partial
 test("scale paired: the limits come from the fixture's same-runner spread, as the code comment says", () => {
   assert.ok(jobs.length >= 12 && jobs.every(j => plainOf(j).length >= 3), `${jobs.length} jobs, 3 plain runs each`);
   assert.ok(Math.abs(b.CI_SAME_RUNNER_IDLE_SD_MB - pooledSd("idleMb")) <= 0.05, `idle ${b.CI_SAME_RUNNER_IDLE_SD_MB} vs ${pooledSd("idleMb").toFixed(2)}`);
-  assert.ok(Math.abs(b.CI_SAME_RUNNER_PEAK_SD_MB - pooledSd("peakMb")) <= 0.05, `peak ${b.CI_SAME_RUNNER_PEAK_SD_MB} vs ${pooledSd("peakMb").toFixed(2)}`);
+  // The peak's SD is the round's own measure, the cold-start mean, read from real same-runner reads (round-peak-is-the-cold-start-mean).
+  assert.ok(Math.abs(b.CI_SAME_RUNNER_PEAK_SD_MB - roundPeakSd) <= 0.05, `peak ${b.CI_SAME_RUNNER_PEAK_SD_MB} vs ${roundPeakSd.toFixed(2)} (tests/fixtures/ci-round-peaks.txt)`);
   assert.equal(b.PAIRED_IDLE_LIMIT_MB, Math.round(b.PAIR_SDS * b.CI_SAME_RUNNER_IDLE_SD_MB * 10) / 10);
   assert.equal(b.PAIRED_PEAK_LIMIT_MB, Math.round(b.PAIR_SDS * b.CI_SAME_RUNNER_PEAK_SD_MB * 10) / 10);
   assert.equal(b.PAIRS, 2);
@@ -268,32 +287,40 @@ const pairsOf = (diffs: number[], baseMb = 243) => diffs.flatMap(d => [{ tree: "
 test("scale paired: the split limits come from the same-runner SD of a difference of two pair differences", () => {
   assert.equal(b.SPLIT_PAIRS, 4);
   assert.equal(b.PAIR_SPLIT_PEAK_MB, Math.round(b.PAIR_SDS * 2 * b.CI_SAME_RUNNER_PEAK_SD_MB * 10) / 10);
+  // Every CI round in the fixture is a PR that grew nothing measurable: none fails on the cold-start mean.
   assert.equal(b.PAIR_SPLIT_IDLE_MB, Math.round(b.PAIR_SDS * 2 * b.CI_SAME_RUNNER_IDLE_SD_MB * 10) / 10);
-  // No plain round built from the fixture's own runs (one tree, one runner) splits: it stays a two-pair mean.
+  // No plain round built from the fixture's own runs (one tree, one runner) splits.
   for (const job of jobs) {
     const [p1, p2, p3] = plainOf(job);
     for (const [h1, b1, b2, h2] of [[p1, p2, p3, p1], [p2, p1, p3, p3], [p3, p1, p2, p2]])
-      for (const leg of ["idle", "peak"] as const) assert.equal(b.pairedVerdict(round(h1, b1, b2, h2), { leg }).more, false, `${leg} ${job[0].job}`);
+      for (const leg of ["idle", "peak"] as const) assert.equal(b.pairedVerdict(round(h1, b1, b2, h2), { leg }).split, false, `${leg} ${job[0].job}`);
   }
 });
 
-test("scale paired: a split pair reads more and is judged by the median (#965's +11, +0)", () => {
+test("scale paired: pairs that split or read close under the limit read more, judged by median and mean (#965, #1010)", () => {
+  // As CI judged them (the median of the cold starts): #965's +11, +0 and #1010's +11, +1 read close under 7.7 now.
   const first = b.pairedVerdict(r965, { leg: "peak" });
-  assert.equal(first.split, true, JSON.stringify(first));
-  assert.equal(first.more, true, "the round asks for more pairs");
-  assert.match(b.pairedLine(first), /disagree/);
-  // The extra pairs read the runner's level: the median clears it.
+  assert.deepEqual([first.over, first.more, first.reason], [false, true, "close"], JSON.stringify(first));
+  assert.match(b.pairedLine(first), /close under the limit, so the round reads more pairs/);
   const more = [...r965, ...pairsOf([1, -1])];
   const v = b.pairedVerdict(more, { leg: "peak" });
-  assert.deepEqual([v.state, v.by, v.pairs, v.stepMb, v.over], ["noise", "median", 4, 0.5, false], JSON.stringify(v));
+  assert.deepEqual([v.state, v.by, v.pairs, v.over], ["noise", "median", 4, false], JSON.stringify(v));
+  assert.equal(v.limitMb, Math.round(b.PAIRED_PEAK_LIMIT_MB * Math.sqrt(b.PAIRS / 4) * 10) / 10, "four pairs: the limit shrinks with the mean's SD");
   assert.match(b.pairedLine(v), /median of 4 pairs/);
-  // Up to SPLIT_PAIRS: a fifth pair is never judged.
-  assert.equal(b.pairedVerdict([...more, ...pairsOf([30])], { leg: "peak" }).pairs, 4);
-  // The extra reads couldn't make a pair (failed runs): the two-pair mean stands, as before.
+  assert.equal(b.pairedVerdict([...more, ...pairsOf([30])], { leg: "peak" }).pairs, 4, "never a fifth pair");
   const none = b.pairedVerdict([...r965, { tree: "base", idleMb: null, peakMb: null, inPhase: false }], { leg: "peak" });
-  assert.deepEqual([none.by, none.stepMb, none.over], ["mean", 5.5, true]);
-  // Idle on the same round split too (-16 and +11, 27 apart): it reads more as well.
-  assert.equal(b.pairedVerdict(r965, { leg: "idle" }).split, true);
+  assert.deepEqual([none.by, none.stepMb, none.over], ["mean", 5.5, false], "no extra pairs: the two-pair mean stands");
+  // A split: two pairs further apart than PAIR_SPLIT_PEAK_MB read more, and one wild pair never decides.
+  const split = b.pairedVerdict(pairsOf([b.PAIR_SPLIT_PEAK_MB + 4, 0]), { leg: "peak" });
+  assert.deepEqual([split.reason, split.more], ["split", true]);
+  assert.match(b.pairedLine(split), /disagree by/);
+  assert.equal(b.pairedVerdict(pairsOf([b.PAIR_SPLIT_PEAK_MB + 4, 0, 1, -1]), { leg: "peak" }).over, false);
+  // On the round's own measure (each read's cold-start mean), CI's real rounds from the fixture.
+  for (const job of ["154155207775", "154206874973", "154208507975", "154147375370"]) {
+    const reads = coldReads.filter(r => r.job === job).map(r => ({ tree: r.tree as "base" | "head", idleMb: 226, peakMb: Math.round(r.cold.slice().sort((x, y) => x - y)[2]!), roundPeakMb: b.roundPeakMb({ coldPeaksMb: r.cold }), inPhase: true }));
+    const w = b.pairedVerdict(reads, { leg: "peak" });
+    assert.equal(w.over, false, `${job}: ${JSON.stringify(w)}`);
+  }
 });
 
 test("scale paired: a consistent step still fails, split or not; an intermittent step still fails", () => {
@@ -303,9 +330,8 @@ test("scale paired: a consistent step still fails, split or not; an intermittent
     const consistent = b.pairedVerdict(steps([10, 11]), { leg });
     assert.deepEqual([consistent.split, consistent.by, consistent.over], [false, "mean", true], `${leg}: +10 +11`);
     // A real step whose pairs read far apart (a noisy base read) is still a step on the median.
-    const splitStep = b.pairedVerdict(steps([10, 10 + (leg === "peak" ? 12 : 18), 9, 11]), { leg });
+    const splitStep = b.pairedVerdict(steps([10, 10 + (leg === "peak" ? 17 : 18), 9, 11]), { leg });
     assert.deepEqual([splitStep.by, splitStep.over], ["median", true], `${leg}: split real step`);
-    let medianJudged = jobs.length;
     // Planted intermittent: a step on half the head reads (the change grows memory on some runs only), on the fixture's
     // runners. Big enough that half of it is over the limit (peak +12, idle +18): its first two pairs mostly split, so
     // the four pairs judge it, and it fails as the two-pair mean failed it before (153374316064's peak reads 18, -1, 7,
@@ -318,10 +344,23 @@ test("scale paired: a consistent step still fails, split or not; an intermittent
         { tree: "head" as const, idleMb: plain[(i + 1) % 4]!.idleMb + (i % 2 ? 0 : 18), peakMb: plain[(i + 1) % 4]!.peakMb + (i % 2 ? 0 : 12), inPhase: true },
       ]);
       const v = b.pairedVerdict(reads, { leg });
-      if (v.split) assert.equal(v.by, "median", `${leg} ${job[0].job}: a split reads more: ${JSON.stringify(v)}`);
-      else medianJudged--;
+      if (v.reason) assert.equal(v.by, "median", `${leg} ${job[0].job}: a split or close pair reads more: ${JSON.stringify(v)}`);
       assert.equal(v.over, true, `${leg} ${job[0].job}: intermittent step on 2 of 4 pairs: ${JSON.stringify(v)}`);
     }
-    assert.ok(medianJudged >= jobs.length / 2, `${leg}: most of these split and go through the four-pair judgement (${medianJudged})`);
+  }
+});
+
+test("round-peak-is-the-cold-start-mean: on the planted run's real rounds, +10 is caught on every runner and plain on none", () => {
+  // scale-planted 49859120441: each job's round reads base 0, head +10, head 0, base 0, head +10, head 0 on one runner.
+  const jobsWithRounds = [...new Set(coldReads.filter(r => r.source === "planted" && r.tree !== "verify").map(r => r.job))];
+  assert.equal(jobsWithRounds.length, 4);
+  for (const job of jobsWithRounds) {
+    const round = coldReads.filter(r => r.job === job && r.tree !== "verify");
+    const arm = (mb: number) => round.filter(r => r.tree === "base" || r.mb === mb).map(r => ({ tree: r.tree as "base" | "head", roundPeakMb: b.roundPeakMb({ coldPeaksMb: r.cold }), peakMb: null, idleMb: 226, inPhase: true }));
+    const ten = b.pairedVerdict(arm(10), { leg: "peak" }); const plain = b.pairedVerdict(arm(0), { leg: "peak" });
+    assert.equal(ten.over, true, `${job} +10: ${JSON.stringify(ten)}`);
+    assert.equal(plain.over, false, `${job} plain: ${JSON.stringify(plain)}`);
+    // On the judged peak (the median of the cold starts) the same plain pairs read as far as -9 and +10 as low as +6.
+    assert.ok(ten.stepMb! >= 10, `${job}: +10 reads at least +10 on the cold-start mean (${ten.stepMb})`);
   }
 });
