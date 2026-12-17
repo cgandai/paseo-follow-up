@@ -56,7 +56,8 @@ test("stale-base: GitHub's full read marks the base, and Merge is refused with a
   assert.match(query.join(" "), /target\s*\{\s*oid\s*\}/); assert.match(query.join(" "), /states:\s*\[MERGED\]/);
 });
 
-async function fixture(snap: Snapshot) {
+async function fixture(first: Snapshot) {
+  let snap = first;
   const root = await mkdtemp(join(tmpdir(), "follow-stale-base-")); const store = testStore(Store, root);
   const child = pr({ key: "example/app#32", number: 32, snapshot: snap });
   await store.mutate(s => s.workspaces.push(workspace({ prs: [child] })));
@@ -69,7 +70,7 @@ async function fixture(snap: Snapshot) {
   };
   const actions = new PrActions(store, github, { invalidate() {}, merge: async () => { calls.push("graphite merge"); } }, new BrowserBridge());
   actions.settle = async () => undefined; actions.savedMethod = () => "merge";
-  return { child, calls, actions, close: async () => { await actions.close(); await rm(root, { recursive: true, force: true }); } };
+  return { child, calls, actions, read: (s: Snapshot) => { snap = s; }, close: async () => { await actions.close(); await rm(root, { recursive: true, force: true }); } };
 }
 
 test("stale-base: a workspace merge of a PR whose untracked parent merged is refused, saying the base merged", async () => {
@@ -91,6 +92,7 @@ test("stale-base: the Pull requests page's merge (inboxAct) is refused, and Reta
     assert.equal(moved.state, "submitted", moved.result);
     assert.deepEqual(f.calls, ["retarget #32 main"]);
     assert.equal(moved.from, "feat-a", "the branch it left, for Undo");
+    f.read(ghSnapshot({ base: "main", headBranch: "feat-b", head: "b1" }));
     // Undo puts it back where it was (invariant 372).
     const back = await f.actions.inboxAct("unretarget", [f.child], {}, undefined, "feat-a");
     assert.equal(back.state, "submitted", back.result);
@@ -118,5 +120,6 @@ test("stale-base: the page's read marks the row, which offers Retarget instead o
   assert.equal(refuseWhy("retarget", fine.rows.get("example/app#33")!), "base not merged");
   // Undo takes it back to the branch it left.
   assert.equal(UNDO_OF.retarget, "unretarget");
-  assert.deepEqual(undoToast("retarget", [{ key: r.key, state: "submitted", result: "", from: "feat-a" }])?.runs, [{ action: "unretarget", keys: [r.key], base: "feat-a" }]);
+  // The worker keeps the branch each PR left (its write record), so the Undo run names only the keys.
+  assert.deepEqual(undoToast("retarget", [{ key: r.key, state: "submitted", result: "" }])?.runs, [{ action: "unretarget", keys: [r.key] }]);
 });

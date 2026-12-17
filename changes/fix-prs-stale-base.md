@@ -1,0 +1,1 @@
+- Merge never lands a stacked PR in its parent's branch after the parent merged: it says "Base merged: retarget to main" instead, and the Pull requests page offers Retarget in one click (with Undo).

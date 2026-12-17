@@ -33,6 +33,11 @@ export const inboxPrSchema = lazySchema(() => z.object({
   state: z.enum(["OPEN", "MERGED"]),
   draft: z.boolean(),
   baseRef: z.string(), headRef: z.string(), headSha: z.string(),
+  /**
+   * Its base is a merged PR's branch (invariant 1014, `mergedBase`): that PR and where it merged. The row offers
+   * Retarget to that branch instead of Merge, and a merge is refused. Absent: a live base, or not read.
+   */
+  baseMerged: z.object({ number: z.number().int(), into: z.string() }).optional(),
   /** Last push (ms). */
   pushedAt: z.number(),
   /** Last push, review or comment (ms): the Updated column. */
@@ -117,14 +122,14 @@ export const RECENT_MS = 24 * 3600_000;
 /** At most this many custom sections: each is one more alias in the same search request. */
 export const CUSTOM_MAX = 6;
 
-export type Action = "approve" | "open" | "merge" | "add_reviewers" | "auto_merge" | "ready" | "send_fix" | "rerun_checks" | "dequeue" | "fast_track";
+export type Action = "approve" | "open" | "merge" | "add_reviewers" | "auto_merge" | "ready" | "send_fix" | "rerun_checks" | "dequeue" | "fast_track" | "retarget";
 /**
  * pr_batch's actions; `draft`, `auto_merge_off` and `remove_reviewers` are also the Undo of Ready for review, Auto-merge
  * and Add reviewers, and `unapprove` (GitLab only, invariant 409) the Undo of Approve on GitLab (shared/pr-undo.ts).
  */
 /** PRs one pr_batch call takes: a screen of selected rows, never every PR the developer is on (the bar sends what is selected). */
 export const BATCH_KEYS_MAX = 100;
-export const BATCH_ACTIONS = ["merge", "approve", "auto_merge", "ready", "add_reviewers", "draft", "auto_merge_off", "remove_reviewers", "send_fix", "unapprove", "rerun_checks", "dequeue", "fast_track"] as const;
+export const BATCH_ACTIONS = ["merge", "approve", "auto_merge", "ready", "add_reviewers", "draft", "auto_merge_off", "remove_reviewers", "send_fix", "unapprove", "rerun_checks", "dequeue", "fast_track", "retarget", "unretarget"] as const;
 export type BatchKind = typeof BATCH_ACTIONS[number];
 export type Tone = "danger" | "warning" | "approved" | "merged" | "muted";
 export const SORT_KEYS = ["updated", "waiting", "title", "changes"] as const;
@@ -463,6 +468,8 @@ function stackedWord(p: InboxPr, parent: InboxPr): { text: string; tone: Tone } 
 /** The row's word, in its tone; empty when the section's name already says it (red to fix, amber needs you, green approved, purple merged). */
 export function wordOf(p: InboxPr, section: SectionId, parent: InboxPr | null, now: number, logins: readonly string[] = []): Row["word"] {
   if (p.state === "MERGED") return { text: `Merged ${ago(now - (p.mergedAt ?? now))} ago`, tone: "merged" };
+  // Above everything else on the developer's own PR: a merge now would land in a dead branch (invariant 1014).
+  if (p.baseMerged && mineOf(p, logins)) return { text: english("prs.baseMerged.blocker", { branch: p.baseMerged.into }), tone: "warning" };
   const queue = inboxQueueState(p, now);
   if (section === "merging") return queue && inQueue(queue) ? { ...queueWords(queue), queue: true } : { text: p.inQueue ? "In merge queue" : "Auto-merge on", tone: "muted" };
   // Let go by its queue (invariant 829): said in red until it's queued again or the removal is old.
@@ -501,7 +508,7 @@ export function wordOf(p: InboxPr, section: SectionId, parent: InboxPr | null, n
  * another PR's branch; that is the stack's order, which Merge N handles base first.
  */
 export function stackReady(p: InboxPr): boolean {
-  return p.state === "OPEN" && p.canMerge && !p.draft && p.mergeable !== "conflicts" && (p.decision === "approved" || p.decision === "none")
+  return p.state === "OPEN" && p.canMerge && !p.draft && !p.baseMerged && p.mergeable !== "conflicts" && (p.decision === "approved" || p.decision === "none")
     && p.checks.state !== "failed" && p.checks.state !== "running";
 }
 
@@ -524,6 +531,9 @@ export const ONLY_MAINTAINERS_ASK = "Only maintainers can add reviewers here";
 /** A tracked PR whose repair is queued: one click sends it to the workspace's main agent (invariant 397). */
 const SEND_FIX = { action: "send_fix" as const, label: "Send fix" };
 function primaryOf(section: SectionId, p: InboxPr, n: number, asks = true, bottom: InboxPr = p): { action: Action; label: string } | null {
+  // A PR on a merged PR's branch: Retarget in place of whatever it would offer (invariant 1014), in every section of
+  // the developer's own PRs, since that is the one thing that moves it.
+  if (p.baseMerged && p.state === "OPEN" && p.canMerge && forgeActs(p.repo, "retarget") && section !== "review" && section !== "author") return { action: "retarget", label: english("prs.baseMerged.retarget", { branch: p.baseMerged.into }) };
   // An action the forge can't take here is absent (FORGE_ACTIONS): Approve reads Open, Ready for review nothing.
   if (section === "review" && !forgeActs(p.repo, "approve")) return { action: "open", label: "Open" };
   if (section === "drafts" && !forgeActs(p.repo, "ready")) return null;
@@ -594,7 +604,7 @@ export function buildInbox({ prs, logins, now, seen = {}, repo = null, sections:
     const primary = first?.action === "approve" && reviewing ? { action: "approve" as const, label: submitLabel(reviewing) } : first;
     rows.set(key, {
       key, pr: p, section, mine: mineOf(p, logins), stack, parent, me: logins, preset, ...(reviewing ? { reviewing } : {}),
-      word, primary, restful: RESTFUL.includes(section) || primary?.action === "send_fix",
+      word, primary, restful: RESTFUL.includes(section) || primary?.action === "send_fix" || primary?.action === "retarget",
       unread: p.state === "OPEN" && (seen[key] ?? 0) < p.updatedAt,
     });
   }
@@ -812,13 +822,14 @@ export function rowLabel(r: Row, now: number): string {
 
 // ---------- outcomes ----------
 
-const RUNNING: Record<Action, string> = { approve: "Approving…", open: "Opening…", merge: "Merging…", add_reviewers: "Adding…", auto_merge: "Turning on…", ready: "Marking ready…", send_fix: "Sending…", rerun_checks: RERUN_RUNNING, dequeue: "Removing…", fast_track: "Queueing…" };
+const RUNNING: Record<Action, string> = { approve: "Approving…", open: "Opening…", merge: "Merging…", add_reviewers: "Adding…", auto_merge: "Turning on…", ready: "Marking ready…", send_fix: "Sending…", rerun_checks: RERUN_RUNNING, dequeue: "Removing…", fast_track: "Queueing…", retarget: "Retargeting…" };
 const DONE: Record<Action, { text: string; tone: Tone }> = {
   approve: { text: "Approved", tone: "approved" }, open: { text: "Opened", tone: "muted" }, merge: { text: "Merged", tone: "merged" },
   add_reviewers: { text: "Reviewers asked", tone: "muted" }, auto_merge: { text: "Auto-merge on", tone: "muted" }, ready: { text: "Ready for review", tone: "muted" },
   send_fix: { text: "Fix sent to its agent", tone: "muted" },
   rerun_checks: { text: RERUN_DONE, tone: "muted" },
   dequeue: { text: "Removed from merge queue", tone: "muted" }, fast_track: { text: "Added to merge queue", tone: "muted" },
+  retarget: { text: "Retargeted", tone: "muted" },
 };
 /** The row's word while an action runs or after it ran: it replaces the section's word in place. */
 export function outcomeWord(o: Outcome): { text: string; tone: Tone; running: boolean } {
@@ -829,7 +840,7 @@ export function outcomeWord(o: Outcome): { text: string; tone: Tone; running: bo
   return { ...DONE[o.action], running: false };
 }
 /** What the row's own action is called on its button (the section's primary words). */
-const ACTION_LABEL: Record<Action, string> = { approve: "Approve", open: "Open", merge: "Merge", add_reviewers: "Add reviewers", auto_merge: "Auto-merge", ready: "Ready for review", send_fix: "Send fix", rerun_checks: RERUN_SHORT, dequeue: "Remove from merge queue", fast_track: "Fast-track" };
+const ACTION_LABEL: Record<Action, string> = { approve: "Approve", open: "Open", merge: "Merge", add_reviewers: "Add reviewers", auto_merge: "Auto-merge", ready: "Ready for review", send_fix: "Send fix", rerun_checks: RERUN_SHORT, dequeue: "Remove from merge queue", fast_track: "Fast-track", retarget: "Retarget" };
 /**
  * The row's action cell while an action runs or after it ran. The row's word already says what is happening
  * (`outcomeWord`), so the cell never says it again: running, the button keeps its own name and spins; done, the cell
@@ -853,7 +864,7 @@ export const NOBODY_TO_ASK = "nobody to suggest: pick reviewers";
 const bareLogin = (login: string) => login.replace(/^@/, "").toLowerCase();
 /** What a refusal says Follow-up can't do on a forge yet (`FORGE_ACTIONS`), as "…where Follow-up can't <verb> yet". */
 const UNBUILT_VERB: Record<BatchKind, string> = { merge: "merge", approve: "approve", auto_merge: "turn on auto-merge", auto_merge_off: "turn off auto-merge",
-  ready: "mark it ready", draft: "mark it as a draft", add_reviewers: "ask reviewers", remove_reviewers: "take back a review request", send_fix: "send a fix", unapprove: "take an approval back", rerun_checks: "rerun checks", dequeue: "remove it from a merge queue", fast_track: "fast-track it" };
+  ready: "mark it ready", draft: "mark it as a draft", add_reviewers: "ask reviewers", remove_reviewers: "take back a review request", send_fix: "send a fix", unapprove: "take an approval back", rerun_checks: "rerun checks", dequeue: "remove it from a merge queue", fast_track: "fast-track it", retarget: "retarget it", unretarget: "retarget it" };
 export function refuseWhy(action: BatchKind, r: Row, picked?: readonly string[]): string | null {
   const p = r.pr;
   if (p.state !== "OPEN") return "already merged";
@@ -862,6 +873,7 @@ export function refuseWhy(action: BatchKind, r: Row, picked?: readonly string[])
   switch (action) {
     case "merge":
       if (!r.mine) return theirs;
+      if (p.baseMerged) return english("prs.baseMerged.refused");
       if (r.section === "ready") return null;
       return p.draft ? "draft" : p.checks.state === "failed" ? "checks failed" : p.mergeable === "conflicts" ? "conflicts" : p.checks.state === "running" ? "checks running" : !p.canMerge ? "waits on maintainers" : p.decision === "changes" ? "changes requested" : p.decision === "required" ? "needs review" : "not ready";
     case "approve":
@@ -911,6 +923,14 @@ export function refuseWhy(action: BatchKind, r: Row, picked?: readonly string[])
       if (p.queue?.kind !== "github") return "no merge queue";
       if (r.parent) return "waits on the PRs below it";
       return r.section === "ready" ? null : inQueue(inboxQueueState(p, Date.now())) ? "already in the merge queue" : "not ready";
+    case "retarget":
+      // Invariant 1014: only a PR whose base is a merged PR's branch, moved to where that PR merged.
+      if (!r.mine) return theirs;
+      if (!p.canMerge) return "waits on maintainers";
+      return p.baseMerged ? null : english("prs.baseMerged.notMerged");
+    case "unretarget":
+      // Retarget's Undo: the worker checks it has the branch this PR left (its own write), else refuses there.
+      return r.mine ? null : theirs;
     case "unapprove":
       // Approve's Undo on GitLab (invariant 409): only the developer's own approval, which the page's write shows at once.
       if (r.mine) return `your own ${abbrOf(p.repo)}`;
@@ -1039,6 +1059,8 @@ export function railItems(prs: readonly InboxPr[], current: string, expanded: bo
 
 export function railPill(p: InboxPr, parent: InboxPr | null): { text: string; tone: Tone } {
   if (p.state === "MERGED") return { text: "Merged", tone: "merged" };
+  // On a merged PR's branch (invariant 1014): what the rail's Retarget fixes, above every other state.
+  if (p.baseMerged) return { text: english("prs.baseMerged.blocker", { branch: p.baseMerged.into }), tone: "warning" };
   if (p.draft) return { text: "Draft", tone: "muted" };
   if (p.threads.fromOthers && p.threads.total > p.threads.resolved) return { text: "Unresolved comments", tone: "warning" };
   if (p.checks.state === "failed") return { text: "Checks failed", tone: "danger" };
@@ -1121,7 +1143,8 @@ export function inboxForAgent(v: PrInboxView, now: number, query?: string) {
         ...(r.pr.workspace ? { workspace: r.pr.workspace } : {}),
         ...(r.pr.workspaceTitle ? { workspaceTitle: r.pr.workspaceTitle } : {}),
         ...(r.reviewing ? { unsentReviewComments: r.reviewing } : {}),
-        actions: BATCH_ACTIONS.filter(a => !refuseWhy(a, r)),
+        // unretarget is only Retarget's Undo, never a row's own action.
+        actions: BATCH_ACTIONS.filter(a => a !== "unretarget" && !refuseWhy(a, r)),
         ...(r.pr.repair ? { repair: r.pr.repair } : {}),
         // Whom add_reviewers without reviewers asks here (invariant 395); nobody: pass reviewers, as Pick reviewers… does.
         ...(!refuseWhy("add_reviewers", r) ? { addReviewers: r.preset ? { asks: r.preset.reviewers.map(x => x.login), from: presetWords(r.preset) } : { asks: [], from: `${NO_PRESET}: pass reviewers` } } : {}),

@@ -6,6 +6,7 @@ import { findPr, forgeOf, githubRepoSchema, prRef, sameRepo } from "./forge";
 import { inQueue, prQueueState, repoQueueSchema } from "./merge-queue";
 export { prQueue, prQueueState } from "./merge-queue";
 import { lazySchema } from "./lazy-schema";
+import { english } from "./i18n";
 
 export const prActionKind = lazySchema(() => z.enum(["merge", "enable_mwr", "disable_mwr"]));
 export const actionPrSchema = lazySchema(() => z.object({ key: idSchema, repo: z.string(), number: z.number(), title: z.string(), head: z.string(), parent: idSchema.nullable(), base: z.string(), trunk: z.string(), blockers: z.array(z.string()) }));
@@ -168,10 +169,37 @@ export function githubBlocker(s: Snapshot): string | null {
  * head (a long-lived integration branch such as `dev`). Null while the base is another PR's branch or isn't known yet.
  * The default branch is one landing branch, not the only one (invariant 419).
  */
-export function landingBranch(s: { base?: string; trunk?: string; baseIsPr?: boolean } | null | undefined): string | null {
-  if (!s?.base) return null;
+export function landingBranch(s: { base?: string; trunk?: string; baseIsPr?: boolean; baseMerged?: BaseMerged } | null | undefined): string | null {
+  if (!s?.base || s.baseMerged) return null;
   return s.base === s.trunk || s.baseIsPr === false ? s.base : null;
 }
+
+/** A base branch that is a merged PR's branch: that PR and the branch it merged into (Retarget's destination). */
+export type BaseMerged = { number: number; into: string };
+type RefPr = { number?: unknown; state?: unknown; headRefName?: unknown; headRefOid?: unknown; baseRefName?: unknown };
+type BaseRefNode = { target?: { oid?: unknown } | null; associatedPullRequests?: { nodes?: RefPr[] | null } | null; mergedPrs?: { nodes?: RefPr[] | null } | null } | null | undefined;
+/**
+ * Whether a PR's base is a merged PR's branch (invariant 1014, `a-pr-never-merges-into-a-merged-branch`): no open PR
+ * owns it, and a merged PR had it as head and the branch's tip is still that PR's merged head. A long-lived branch such
+ * as `dev` that once merged through a PR has moved on since, so it stays a landing branch (invariant 419). One rule for
+ * every read that asks (GitHub's full read, the Pull requests page's read): both ask `baseRef { target { oid }
+ * associatedPullRequests(states: [OPEN]) mergedPrs: associatedPullRequests(states: [MERGED]) }`. Null when not read.
+ */
+export function mergedBase(pr: { number?: unknown; baseRefName?: unknown; baseRef?: BaseRefNode }, trunk: string | null | undefined): BaseMerged | null {
+  const ref = pr.baseRef; const base = typeof pr.baseRefName === "string" ? pr.baseRefName : "";
+  const tip = typeof ref?.target?.oid === "string" ? ref.target.oid : "";
+  if (!ref || !base || !tip || !trunk || base === trunk) return null;
+  if ((ref.associatedPullRequests?.nodes ?? []).some(p => p?.state !== "MERGED" && p?.state !== "CLOSED" && p?.number !== pr.number)) return null;
+  const merged = (ref.mergedPrs?.nodes ?? []).find(p => p?.number !== pr.number && p?.headRefOid === tip && typeof p?.number === "number" && typeof p?.baseRefName === "string" && p.baseRefName !== base);
+  return merged ? { number: merged.number as number, into: merged.baseRefName as string } : null;
+}
+/**
+ * What `mergedBase` reads beyond the open PRs a read already asks for, inside `baseRef { … }`: the branch's tip and the
+ * last merged PRs that had it as head. A few nodes of plain fields: no REST call, no extra request.
+ */
+export const MERGED_BASE_FIELDS = "target{oid} mergedPrs:associatedPullRequests(first:3,states:[MERGED],orderBy:{field:UPDATED_AT,direction:DESC}){nodes{number headRefOid baseRefName}}";
+/** Merge's refusal on such a PR, in the words its row, sheet and confirm use. */
+export const baseMergedLine = (b: BaseMerged) => english("prs.baseMerged.blocker", { branch: b.into });
 
 /**
  * The bottom of the stack holding `key`: walking down its tracked parents, merged ones included. Null on a cycle.
@@ -199,6 +227,8 @@ export function mergeBlockers(pr: Pr): string[] {
   if (s.state !== "OPEN") return [s.state === "MERGED" ? "Already merged" : "PR is closed"];
   const blockers: string[] = [];
   const github = forgeMerges(s);
+  // First: no other blocker matters while a merge would land in a dead branch (invariant 1014).
+  if (s.baseMerged) blockers.push(baseMergedLine(s.baseMerged));
   if (s.draft) blockers.push("Draft status");
   if (github ? !githubApproved(s) : s.reviewDecision !== "APPROVED") blockers.push(github && s.reviewDecision === "CHANGES_REQUESTED" ? "Requested changes" : "A missing approval");
   if (s.conflict) blockers.push("Merge conflicts");
