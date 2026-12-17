@@ -85,7 +85,7 @@ token code of your own.
    (`shared/tools-at-first-turn.ts`). Names were never the problem: a bare `select:wait_prepare_job` resolves to
    `mcp__paseo__wait_prepare_job` once the server is up, and `tests/tools-at-first-turn.test.ts` checks that every tool
    name in Follow-up's agent text resolves to a tool a session has. Claude Code before 2.1.300 has no bounded hold
-   (only `MCP_CONNECTION_NONBLOCKING`, which also blocks on every claude.ai connector), so Follow-up leaves it alone; there the race stays (it is intermittent: a ToolSearch on the first step can beat the connect).
+   (only `MCP_CONNECTION_NONBLOCKING`, which also blocks on every claude.ai connector), so Follow-up leaves it alone. The backstop for every version is in Wait's text: a search that found no Wait tool is retried once after a few seconds. Claude Code's `CLAUDE_CODE_MCP_PREWAIT_SERVERS` (wait for named servers only) applies only to a remote session (`--sdk-url`), which Paseo never launches. Measured on 2.1.337 with 12 claude.ai connectors (2026-12-17, 3 runs each): first tool call 3.0 to 3.8 s with the hold, 3.3 to 4.1 s without, so the hold costs nothing you can see.
 
 ## Testing it
 
