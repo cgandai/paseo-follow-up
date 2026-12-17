@@ -19,6 +19,7 @@ import { type PlanView } from "../shared/morning-brief";
 import { NEW_NAME, NEW_OF } from "../shared/new-name";
 import { Field } from "./field";
 import { DictatedField } from "./dictation";
+import { hoverTitle } from "./hover-title";
 
 export const compassKey = ["follow-up", "compass"];
 
@@ -292,7 +293,7 @@ function SourceEditor({ view, source, first, busy, onSave, onCancel, onRemove, t
   const save = () => who && onSave({ source: { ...(source ? { id: source.id } : {}), ...(label.trim() ? { label: label.trim() } : {}), who, places, roles, instructions: notes } });
   const chip = (title: string, onRemoveChip: () => void, key: string) => <View key={key} style={{ flexDirection: "row", alignItems: "center", gap: 4, minHeight: compact ? 44 : 28, maxWidth: "100%", paddingLeft: 10, paddingRight: 4, borderRadius: 6, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface0 }}>
     <Text numberOfLines={1} style={[t.body, { flexShrink: 1 }]}>{title}</Text>
-    <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${title}`} onPress={onRemoveChip} hitSlop={6} style={{ minWidth: compact ? 36 : 22, minHeight: compact ? 36 : 22, alignItems: "center", justifyContent: "center" }}>
+    <Pressable {...hoverTitle(`Remove ${title}`)} accessibilityRole="button" accessibilityLabel={`Remove ${title}`} onPress={onRemoveChip} hitSlop={6} style={{ minWidth: compact ? 36 : 22, minHeight: compact ? 36 : 22, alignItems: "center", justifyContent: "center" }}>
       <Icon name="X" size={12} color={c.foregroundMuted} />
     </Pressable>
   </View>;
@@ -453,7 +454,7 @@ function Glossary({ entries, busy, onSave, theme, compact }: { entries: Glossary
       <RichText plain style={[t.body, { color: c.foreground }]}>{`“${g.words}”`}</RichText>
       <Icon name="ArrowRight" size={12} color={c.foregroundMuted} />
       <Text style={[t.body, { fontFamily: "ui-monospace, Menlo, monospace", fontSize: 12 }]}>{means(g)}</Text>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${g.words}`} disabled={busy} onPress={() => onSave(entries.filter(x => x !== g))} hitSlop={6}
+      <Pressable {...hoverTitle(`Remove ${g.words}`)} accessibilityRole="button" accessibilityLabel={`Remove ${g.words}`} disabled={busy} onPress={() => onSave(entries.filter(x => x !== g))} hitSlop={6}
         style={{ minWidth: compact ? 44 : 22, minHeight: compact ? 44 : 22, alignItems: "center", justifyContent: "center" }}>
         <Icon name="X" size={12} color={c.foregroundMuted} />
       </Pressable>

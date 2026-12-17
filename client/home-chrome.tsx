@@ -34,6 +34,7 @@ import type { FilterStepOwner } from "../shared/search-focus";
 import { useLinkedIndex } from "./linked";
 import { Field } from "./field";
 import { STABLE_GUTTER } from "./scroll-gutter";
+import { hoverTitle } from "./hover-title";
 
 /**
  * Home's chrome above the list (1.3.0-beta.2): the omnibox, the sort menu, the status strip and the provider
@@ -197,7 +198,7 @@ export function QueryField({ theme, value, onChange, placeholder, icon, dense, i
       style={{ flex: 1, minWidth: 0, color: c.foreground, fontSize: dense ? 15 : 13, paddingVertical: 0, ...(Platform.OS === "web" ? { outlineStyle: "none" } as object : {}) }} />
     {trailing}
     {count !== undefined ? !!count && <Text accessibilityLiveRegion="polite" style={{ color: c.foregroundMuted, fontSize: dense ? 13 : 12, fontVariant: ["tabular-nums"] }}>{count}</Text>
-      : !!value && <Pressable accessibilityRole="button" accessibilityLabel={`Clear ${fullPlaceholder(placeholder).toLowerCase()}`} hitSlop={dense ? 14 : 8} onPress={() => { onChange(""); inputRef.current?.focus(); }}>
+      : !!value && <Pressable {...hoverTitle(`Clear ${fullPlaceholder(placeholder).toLowerCase()}`)} accessibilityRole="button" accessibilityLabel={`Clear ${fullPlaceholder(placeholder).toLowerCase()}`} hitSlop={dense ? 14 : 8} onPress={() => { onChange(""); inputRef.current?.focus(); }}>
       <Icon name="X" size={dense ? 16 : 13} color={c.foregroundMuted} />
     </Pressable>}
     {/* field-controls-hold-still (invariant 902): focus hides the chip but keeps its room, so the mic and Add image
@@ -443,7 +444,7 @@ export function DisplayMenu({ theme, mode, onSort, view, onView, projects, label
     </>;
   }
   return <View style={{ position: "relative", zIndex: 20 }}>
-    <Pressable accessibilityRole="button" accessibilityLabel={`Display: grouping ${GROUPING_LABEL[view.grouping]}, sort ${SORT_LABEL[sort]}${filtered ? ", filtered" : ""}${running ? ", ranking" : ""}`}
+    <Pressable {...hoverTitle(`Display: grouping ${GROUPING_LABEL[view.grouping]}, sort ${SORT_LABEL[sort]}${filtered ? ", filtered" : ""}${running ? ", ranking" : ""}`)} accessibilityRole="button" accessibilityLabel={`Display: grouping ${GROUPING_LABEL[view.grouping]}, sort ${SORT_LABEL[sort]}${filtered ? ", filtered" : ""}${running ? ", ranking" : ""}`}
       aria-expanded={!!page} accessibilityState={{ expanded: !!page }} onPress={() => setPage(p => p ? null : "root")}
       style={state => ({ alignItems: "center", justifyContent: "center", height: touch ? 44 : 32, width: touch ? 44 : 32, borderRadius: touch ? 8 : 6, backgroundColor: page || (state as { hovered?: boolean }).hovered ? c.surface2 : "transparent" })}>
       {running ? <Spinner color={c.foreground} size={12} label="Ranking" /> : <Icon name="Settings2" size={touch ? 18 : 14} color={page ? c.foreground : c.foregroundMuted} />}

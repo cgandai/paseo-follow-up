@@ -47,6 +47,7 @@ import { DictatedField } from "./dictation";
 import type { Theme } from "./theme";
 import { NoteLink } from "./note-link";
 import { askEnded } from "../shared/ask-ended";
+import { hoverTitle } from "./hover-title";
 
 /**
  * The brief card (design §2): the ask in one line, decisions as option rows, only the context needed, and the one
@@ -150,7 +151,7 @@ function OptionRow({ option, recommended, sending, disabled, tight, open, onTogg
     role={radio ? "radio" : readonly ? "text" : "button"} a11yLabel={label} a11yHint={mode === "select" && selected ? "Tap again to clear" : option.consequence ?? undefined}
     a11yState={radio ? { checked: selected, disabled } : { disabled: disabled || readonly, busy: sending }} onPress={onPress}
     below={compact ? chip : null} aside={compact ? null : chip}
-    trailing={tight && !!option.consequence ? <Pressable accessibilityRole="button" aria-expanded={open} accessibilityLabel={`${open ? "Hide" : "Show"} what ${option.letter} means`} onPress={onToggle}
+    trailing={tight && !!option.consequence ? <Pressable {...hoverTitle(`${open ? "Hide" : "Show"} what ${option.letter} means`)} accessibilityRole="button" aria-expanded={open} accessibilityLabel={`${open ? "Hide" : "Show"} what ${option.letter} means`} onPress={onToggle}
       style={({ pressed, focused }: { pressed: boolean; focused?: boolean }) => ({ ...ring(focused, c), width: 44, alignItems: "center", justifyContent: "center", borderLeftWidth: 1, borderLeftColor: c.border, backgroundColor: pressed ? c.surface2 : "transparent" })}>
       <View style={{ transform: [{ rotate: open ? "180deg" : "0deg" }] }}><Icon name="ChevronDown" size={16} color={c.foregroundMuted} /></View>
     </Pressable> : null} />;

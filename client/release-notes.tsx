@@ -18,6 +18,7 @@ import { useReducedMotion } from "./motion";
 import { NOTES_SCROLL_ATTR, notesScrollbarCss } from "../shared/notes-scrollbar";
 import { ImageViewer, ImageViewerContext, refocus, useImageViewer, type ViewedImage } from "./image-viewer";
 import { STABLE_GUTTER } from "./scroll-gutter";
+import { hoverTitle } from "./hover-title";
 
 /**
  * Release notes on the client: What's new, one scroll of every stable version's notes, shown after an update and from
@@ -261,10 +262,10 @@ function NotesDialog({ title, open, onDismiss, theme, width, releases, openUrl, 
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: DIALOG_INSET, paddingRight: DIALOG_INSET - 8, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: c.surface2 }}>
           <Icon name="Gift" size={16} color={c.foregroundMuted} />
           <Text role="heading" numberOfLines={1} style={{ flex: 1, minWidth: 0, color: c.foreground, fontSize: 14, fontWeight: "500" }}>{title}</Text>
-          {releases && <Pressable accessibilityRole="link" accessibilityLabel="Release notes on GitHub" accessibilityHint="Every version's full changelog, in your browser" onPress={() => openUrl(releases)} style={state => headerButton(state as { hovered?: boolean })}>
+          {releases && <Pressable {...hoverTitle("Release notes on GitHub")} accessibilityRole="link" accessibilityLabel="Release notes on GitHub" accessibilityHint="Every version's full changelog, in your browser" onPress={() => openUrl(releases)} style={state => headerButton(state as { hovered?: boolean })}>
             {state => <Icon name="ExternalLink" size={16} color={state.pressed ? c.foreground : c.foregroundMuted} />}
           </Pressable>}
-          <Pressable ref={close} accessibilityRole="button" accessibilityLabel="Close" onPress={onDismiss} style={state => headerButton(state as { hovered?: boolean })}>
+          <Pressable {...hoverTitle("Close", close)} accessibilityRole="button" accessibilityLabel="Close" onPress={onDismiss} style={state => headerButton(state as { hovered?: boolean })}>
             {state => <Icon name="X" size={16} color={state.pressed ? c.foreground : c.foregroundMuted} />}
           </Pressable>
         </View>

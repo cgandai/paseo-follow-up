@@ -11,6 +11,7 @@ import { withAlpha, type Colors } from "./theme";
 import { notice } from "./toast-store";
 import { FILE_LINK, hasImage, imageAt, looksLikeMarkdown, ownImage, parseMarkdown, tableFits, taskGlyph, type MdAlign, type MdBlock, type MdSpan } from "../shared/markdown";
 import { ImageChip, InlinePicture, isBadge, PrImagesContext, prPicture, TextImage } from "./text-image";
+import { hoverTitle } from "./hover-title";
 
 /** A search hit's words: the hit colour, semibold, on a light warning tint (Home's rows, the sidebar filter, section search). */
 export const hitStyle = (c: Colors): TextStyle => ({ color: c.foreground, fontWeight: "600", backgroundColor: withAlpha(c.statusWarning, 0.22), borderRadius: 2 });
@@ -69,7 +70,7 @@ function LinkRun({ url, label, linkColor, open, children }: { url: string; label
  * context, a reply, a Needs-you row) is one press from the clipboard, on every surface RichText draws.
  */
 function CopyCode({ text, c }: { text: string; c?: Colors }) {
-  return <Pressable accessibilityRole="button" accessibilityLabel="Copy code" hitSlop={8}
+  return <Pressable {...hoverTitle("Copy code")} accessibilityRole="button" accessibilityLabel="Copy code" hitSlop={8}
     onPress={() => { void copyText(text).then(() => notice("Copied"), () => undefined); }}
     style={state => ({ position: "absolute", top: 4, right: 4, padding: 2, borderRadius: 4, backgroundColor: (state as { hovered?: boolean }).hovered && c ? c.surface2 : "transparent" })}>
     <Icon name="Copy" size={13} color={c?.foregroundMuted ?? NEUTRAL} />

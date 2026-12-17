@@ -69,6 +69,7 @@ import {
 } from "../shared/pr-inbox";
 import { STABLE_GUTTER } from "./scroll-gutter";
 import { PrsFleetRouter, prsPageKey, usePrsFleet, type PrsCopy, type PrsFleet } from "./prs-fleet";
+import { hoverTitle } from "./hover-title";
 
 /**
  * The Pull requests page (screen `prs`, docs/prs.md#the-pull-requests-page). Every open PR the developer is on, in
@@ -638,10 +639,10 @@ function PageHeader({ ctx, view, meta, warn, repo, onRepo, deps, statsRepos, sel
   return <View style={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: 10, gap: 8 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
       <Text accessibilityRole="header" numberOfLines={1} style={[t.headline, { flex: 1, minWidth: 0 }]}>{view === "stats" ? `${noun} · Stats` : noun}</Text>
-      {view === "list" && inbox.rows.size > 0 && <IconButton theme={theme} icon="Search" label="Search (/)" tooltip onPress={onSearch} />}
-      {view === "list" && onKeys && <IconButton theme={theme} icon="Keyboard" label="Keys (S)" tooltip onPress={onKeys} />}
-      {view === "list" && <IconButton theme={theme} icon="RefreshCw" label={`Read ${inbox.noun.site} now`} tooltip spinning={refreshing} disabled={refreshing} onPress={onRefresh} />}
-      <IconButton theme={theme} icon="Settings" label={`${noun} settings`} tooltip onPress={() => deps.openSettings?.()} />
+      {view === "list" && inbox.rows.size > 0 && <IconButton theme={theme} icon="Search" label="Search (/)" onPress={onSearch} />}
+      {view === "list" && onKeys && <IconButton theme={theme} icon="Keyboard" label="Keys (S)" onPress={onKeys} />}
+      {view === "list" && <IconButton theme={theme} icon="RefreshCw" label={`Read ${inbox.noun.site} now`} spinning={refreshing} disabled={refreshing} onPress={onRefresh} />}
+      <IconButton theme={theme} icon="Settings" label={`${noun} settings`} onPress={() => deps.openSettings?.()} />
     </View>
     <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", columnGap: 12, rowGap: 6 }}>
       {sw}
@@ -911,7 +912,7 @@ function Lead({ ctx, row, size }: { ctx: RowCtx; row: Row; size: number }) {
   const on = selected.includes(row.key);
   return <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
     {selecting || on
-      ? <Pressable accessibilityRole="checkbox" aria-checked={on} accessibilityState={{ checked: on }} accessibilityLabel={`Select ${refOf(row.pr.repo, row.pr.number)}`} onPress={e => shiftPress(e) && ctx.extendTo ? ctx.extendTo(row.key) : ctx.guard(row.key, () => toggle(row.key))} hitSlop={8}
+      ? <Pressable {...hoverTitle(`Select ${refOf(row.pr.repo, row.pr.number)}`)} accessibilityRole="checkbox" aria-checked={on} accessibilityState={{ checked: on }} accessibilityLabel={`Select ${refOf(row.pr.repo, row.pr.number)}`} onPress={e => shiftPress(e) && ctx.extendTo ? ctx.extendTo(row.key) : ctx.guard(row.key, () => toggle(row.key))} hitSlop={8}
         style={{ width: 16, height: 16, borderRadius: 4, borderWidth: 1.5, borderColor: on ? c.accent : withAlpha(c.foregroundMuted, 0.7), backgroundColor: on ? c.accent : "transparent", alignItems: "center", justifyContent: "center" }}>
         {on && <Icon name="Check" size={11} color={c.accentForeground} />}
       </Pressable>
@@ -1029,7 +1030,7 @@ function MoreButton({ ctx, row, shown, always = false }: { ctx: RowCtx; row: Row
   if (ctx.compact && !always) return null;
   const at = (): MenuAnchor => { const b = (ref.current as unknown as DomNode | null)?.getBoundingClientRect?.() as { right?: number; left: number; bottom: number } | undefined; return b ? { x: (b.right ?? b.left) - 220, y: b.bottom + 4 } : null; };
   return <View ref={ref} collapsable={false} style={{ width: DOTS_W, alignItems: "center", opacity: on ? 1 : 0 }} pointerEvents={on ? "auto" : "none"}>
-    <IconButton theme={ctx.theme} compact={ctx.compact} icon="Ellipsis" label={`More for ${refOf(row.pr.repo, row.pr.number)}`} tooltip onPress={() => ctx.guard(row.key, () => ctx.openMenu(row.key, at(), ref.current as unknown as DomNode | null))} />
+    <IconButton theme={ctx.theme} compact={ctx.compact} icon="Ellipsis" label={`More for ${refOf(row.pr.repo, row.pr.number)}`} onPress={() => ctx.guard(row.key, () => ctx.openMenu(row.key, at(), ref.current as unknown as DomNode | null))} />
   </View>;
 }
 
@@ -1195,7 +1196,7 @@ function GearButton({ ctx, section }: { ctx: RowCtx; section: Section }) {
   const ref = useRef<View>(null);
   const at = (): MenuAnchor => { const b = (ref.current as unknown as DomNode | null)?.getBoundingClientRect?.() as { right?: number; left: number; bottom: number } | undefined; return b ? { x: (b.right ?? b.left) - 220, y: b.bottom + 4 } : null; };
   return <View ref={ref} collapsable={false}>
-    <IconButton theme={ctx.theme} compact={ctx.compact} icon="Settings2" label={`${section.name} settings`} tooltip onPress={() => ctx.openGear(section.id, at(), ref.current as unknown as DomNode | null)} />
+    <IconButton theme={ctx.theme} compact={ctx.compact} icon="Settings2" label={`${section.name} settings`} onPress={() => ctx.openGear(section.id, at(), ref.current as unknown as DomNode | null)} />
   </View>;
 }
 
@@ -1349,10 +1350,10 @@ function PrPane({ ctx, row, width, phone = false, onSwitch, onClose, read, forge
       <Text style={[t.meta, { flexShrink: 1 }]}>{`${p.repo} ${refOf(p.repo, p.number)}`}</Text>
       {isOpenDraft(p) && <DraftMark muted={c.foregroundMuted} fontSize={t.meta.fontSize} />}
       <View style={{ flex: 1 }} />
-      <IconButton theme={theme} compact={compact} icon="ExternalLink" label={`Open on ${forge?.site ?? changeNoun([p.repo]).site}`} tooltip onPress={() => ctx.openLink(forge?.url ?? p.url)} />
+      <IconButton theme={theme} compact={compact} icon="ExternalLink" label={`Open on ${forge?.site ?? changeNoun([p.repo]).site}`} onPress={() => ctx.openLink(forge?.url ?? p.url)} />
       {/* The row's ⋯ menu (invariant 371): the same items and handlers, here where a phone has no row beside the pane. */}
       {!read && <MoreButton ctx={ctx} row={row} shown always />}
-      {onClose && <IconButton theme={theme} icon="X" label="Close the pane (Esc)" tooltip onPress={onClose} />}
+      {onClose && <IconButton theme={theme} icon="X" label="Close the pane (Esc)" onPress={onClose} />}
     </View>
     <PrHeadline theme={theme} compact={compact} p={p} title={p.title} now={now} />
     {!phone && <ActionsRow ctx={ctx} row={row} state={state} />}
@@ -1496,7 +1497,7 @@ function StackRail({ ctx, row, prs, compact, onSwitch }: { ctx: RowCtx; row: Row
       <Icon name="Layers" size={13} color={c.foregroundMuted} />
       <Text style={{ flex: 1, color: c.foreground, fontSize: 13, fontWeight: "600" }}>{`Stack · ${open.length} open${merged ? `, ${merged} merged` : ""}`}</Text>
       {highest && <SmallButton theme={theme} compact={compact} title={count === open.length ? `Merge stack · ${count}` : `Merge ${count} of ${open.length}`} icon="GitMerge" kind="secondary" onPress={() => ctx.act("merge", [highest])} />}
-      <IconButton theme={theme} compact={compact} icon="Copy" label="Copy stack" tooltip onPress={() => void runAction({ label: "Copy stack", run: () => copyText(stackLines(prs)), success: "Stack copied", failure: "Couldn't copy the stack" })} />
+      <IconButton theme={theme} compact={compact} icon="Copy" label="Copy stack" onPress={() => void runAction({ label: "Copy stack", run: () => copyText(stackLines(prs)), success: "Stack copied", failure: "Couldn't copy the stack" })} />
     </View>
     {items.map((item, i) => {
       if (item.kind === "merged") return <Pressable key="merged" accessibilityRole="button" accessibilityState={{ expanded: item.expanded }}
@@ -1550,7 +1551,7 @@ function StackRail({ ctx, row, prs, compact, onSwitch }: { ctx: RowCtx; row: Row
 
 /** Back to where a PR link was pressed (invariant 462): the app's own history, so the place comes back as it was. */
 function BackButton({ theme }: { theme: Theme }) {
-  return <IconButton theme={theme} icon="ArrowLeft" label="Back" tooltip onPress={goBack} />;
+  return <IconButton theme={theme} icon="ArrowLeft" label="Back" onPress={goBack} />;
 }
 
 /**
@@ -1583,8 +1584,8 @@ function LinkedPane({ ctx, target, via, logins, width, phone, onSwitch, onClose 
         <Icon name={prGlyph(d)} size={13} color={c.foregroundMuted} />
         <Text style={[t.meta, { flexShrink: 1 }]}>{`${target.repo} ${refOf(target.repo, target.number)}`}</Text>
         <View style={{ flex: 1 }} />
-        <IconButton theme={theme} compact={phone} icon="ExternalLink" label={`Open on ${forge.site}`} tooltip onPress={() => ctx.openLink(forge.url)} />
-        {onClose && <IconButton theme={theme} icon="X" label="Close the pane (Esc)" tooltip onPress={onClose} />}
+        <IconButton theme={theme} compact={phone} icon="ExternalLink" label={`Open on ${forge.site}`} onPress={() => ctx.openLink(forge.url)} />
+        {onClose && <IconButton theme={theme} icon="X" label="Close the pane (Esc)" onPress={onClose} />}
       </View>
       {d ? <>
         <PrHeadline theme={theme} compact={phone} p={null} title={d.title ?? `${changeNoun([target.repo]).One} ${ref}`} now={now} />

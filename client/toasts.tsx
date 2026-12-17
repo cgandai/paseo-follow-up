@@ -19,6 +19,7 @@ import { composerBox, toastPlace, type Box } from "./toast-place";
 
 export { pushToast, dismissToast, notice, runAction, runUndoable, openQuestion, useQuestionOpener, hasToastHost } from "./toast-store";
 import { dismissToast, emit, holdToast, hosts, shownToasts, subscribe, undoShortcut, type KeyLike, type ToastItem } from "./toast-store";
+import { hoverTitle } from "./hover-title";
 type UndoKey = KeyLike & { preventDefault(): void; stopPropagation(): void };
 const isMac = () => /Mac|iPhone|iPad/.test((globalThis as { navigator?: { platform?: string } }).navigator?.platform ?? "");
 /** Web only: the Undo button's name says its key, so screen readers and hover-less users can find it. */
@@ -236,7 +237,7 @@ function ToastView({ item, theme, compact }: { item: ToastItem; theme: Theme; co
         style={(s: { pressed: boolean; hovered?: boolean }) => ({ minHeight: compact ? 44 : 20, minWidth: compact ? 44 : undefined, alignItems: "center", paddingHorizontal: compact ? 4 : 8, borderRadius: 8, justifyContent: "center", backgroundColor: s.pressed || s.hovered ? c.surface2 : "transparent" })}>
         <Text style={{ color: c.foreground, fontSize: 13, lineHeight: 18, fontWeight: "600" }}>{a.label}</Text>
       </Pressable>)}
-      {item.sticky && <Pressable accessibilityRole="button" accessibilityLabel={tr("app.toasts.dismiss")} hitSlop={compact ? 10 : 6} onPress={() => dismissToast(item.id)}
+      {item.sticky && <Pressable {...hoverTitle(tr("app.toasts.dismiss"))} accessibilityRole="button" accessibilityLabel={tr("app.toasts.dismiss")} hitSlop={compact ? 10 : 6} onPress={() => dismissToast(item.id)}
         style={(s: { pressed: boolean; hovered?: boolean }) => ({ padding: compact ? 6 : 4, minWidth: compact ? 28 : 24, minHeight: compact ? 28 : 24, alignItems: "center", justifyContent: "center", borderRadius: 8, backgroundColor: s.pressed || s.hovered ? c.surface2 : "transparent" })}>
         <Icon name="X" size={14} color={c.foregroundMuted} />
       </Pressable>}

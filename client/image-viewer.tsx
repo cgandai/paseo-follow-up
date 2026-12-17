@@ -9,6 +9,7 @@ import { KEY_BOX, boxAt, boxFromDrag, composerSpot, fitImage, nudgeBox, type Fra
 import { boxKey } from "../shared/prs-keys";
 import { boxWhere } from "../shared/pr-review";
 import { STABLE_GUTTER } from "./scroll-gutter";
+import { hoverTitle } from "./hover-title";
 export type { ViewedImage };
 
 /**
@@ -51,7 +52,7 @@ export function ImageViewer({ image, onClose, draw }: { image: ViewedImage; onCl
         <Pressable accessible={false} onPress={onClose}>{picture}</Pressable>
       </ScrollView>
       : <View pointerEvents="none" style={{ marginTop: phone ? 36 : 0 }}>{picture}</View>}
-    <Pressable ref={close} accessibilityRole="button" accessibilityLabel="Close image" onPress={onClose} hitSlop={8}
+    <Pressable {...hoverTitle("Close image", close)} accessibilityRole="button" accessibilityLabel="Close image" onPress={onClose} hitSlop={8}
       style={state => ({ position: "absolute", top: phone ? 8 : 12, right: phone ? 8 : 12, width: phone ? 44 : 36, height: phone ? 44 : 36, borderRadius: 8, alignItems: "center", justifyContent: "center",
         backgroundColor: state.pressed ? "rgba(255,255,255,0.18)" : (state as { hovered?: boolean }).hovered ? "rgba(255,255,255,0.1)" : "transparent" })}>
       <Icon name="X" size={phone ? 22 : 18} color="#ffffff" />
@@ -183,7 +184,7 @@ function DrawLayer({ image, draw, size, phone, onClose, onStop, closeRef }: { im
       : <View style={spot ? { position: "absolute", left: spot.left, top: spot.top, width: COMPOSER.width } : { position: "absolute", left: 0, right: 0, bottom: 32, alignItems: "center" }}>
         <View style={{ width: COMPOSER.width }}>{composer}</View>
       </View>)}
-    <Pressable ref={closeRef} accessibilityRole="button" accessibilityLabel="Close image" onPress={onClose} hitSlop={8}
+    <Pressable {...hoverTitle("Close image", closeRef)} accessibilityRole="button" accessibilityLabel="Close image" onPress={onClose} hitSlop={8}
       style={state => ({ position: "absolute", top: phone ? 8 : 12, right: phone ? 8 : 12, width: phone ? 44 : 36, height: phone ? 44 : 36, borderRadius: 8, alignItems: "center", justifyContent: "center",
         backgroundColor: state.pressed ? "rgba(255,255,255,0.18)" : (state as { hovered?: boolean }).hovered ? "rgba(255,255,255,0.1)" : "transparent" })}>
       <Icon name="X" size={phone ? 22 : 18} color="#ffffff" />

@@ -8,6 +8,7 @@ import { FOLLOW_UP_DOT, FOLLOW_UP_ICON } from "./follow-up-icon";
 import { bottomInset, text, type Theme } from "./kit";
 import { useReducedMotion } from "./motion";
 import { isLight, raised, tint, withAlpha } from "./theme";
+import { hoverTitle } from "./hover-title";
 
 /**
  * Setup's popup: one dialog (desktop) or sheet (phone) from the welcome page through the steps to done. Home never
@@ -69,7 +70,7 @@ export function SetupShell({ theme, compact, open, page, onClose, footer, scroll
   </Modal>;
 
   const headerButton = (state: { hovered?: boolean }) => ({ padding: 8, borderRadius: 8, backgroundColor: state.hovered ? c.surface1 : "transparent" });
-  const closeButton = <Pressable ref={close} accessibilityRole="button" accessibilityLabel="Close" accessibilityHint="Setup stays where you left it. Finish setup on Follow-up's Home opens it again."
+  const closeButton = <Pressable {...hoverTitle("Close", close)} accessibilityRole="button" accessibilityLabel="Close" accessibilityHint="Setup stays where you left it. Finish setup on Follow-up's Home opens it again."
     onPress={onClose} style={state => headerButton(state as { hovered?: boolean })}>
     {state => <Icon name="X" size={16} color={state.pressed ? c.foreground : c.foregroundMuted} />}
   </Pressable>;

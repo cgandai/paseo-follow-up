@@ -2,6 +2,7 @@
 // (a known product's mark, or a generic icon by the source's shape) and one state vocabulary, for both questions the
 // developer asks: what today's brief was built from, and what the Assistant can read now. Pure.
 import { GITHUB_SOURCE, PASEO_SOURCE, type BriefSource, type RecipeId } from "./brief-sources";
+import { english, type Tr } from "./i18n";
 
 /** The marks client/brand-icons.ts carries (Simple Icons, CC0). */
 export type BrandKey = "linear" | "slack" | "github" | "notion" | "googleDocs" | "claude" | "gmail" | "googleCalendar";
@@ -15,17 +16,48 @@ const KNOWN: readonly [RegExp, string, BrandKey][] = [
 /** A source's shape when no product is known: the recipe it matched. */
 const SHAPE: Record<RecipeId, string> = { linear: "ListTodo", chat: "MessageSquare", calendar: "Calendar", mail: "Mail", doc: "FileText" };
 
-export type SourceFace = { name: string; brand: BrandKey | null; icon: string };
+/**
+ * A server no recipe or product matches: an icon by a word in its name when one fits, else its first letter, so two
+ * such servers never wear the same mark (2026-12-17, four identical database icons in the Assistant's row).
+ */
+const GUESS: readonly [RegExp, string][] = [
+  [/calendar|\bcal\b|meeting|zoom/i, "Calendar"], [/mail|inbox/i, "Mail"], [/chat|teams|discord|messag/i, "MessageSquare"],
+  [/doc|wiki|drive|confluence|page|note/i, "FileText"], [/issue|jira|ticket|task|asana|monday|todo|project/i, "ListTodo"],
+  [/git|repo|code/i, "GitBranch"], [/crm|hubspot|salesforce|intercom|customer|contact/i, "Users"],
+  [/sentry|bug|error|incident|pager/i, "Bug"], [/metric|analytic|grafana|datadog|monitor|log/i, "Activity"],
+  [/sql|postgres|mongo|database|\bdb\b|warehouse|bigquery|snowflake|data/i, "Database"],
+];
+
+export type SourceFace = { name: string; brand: BrandKey | null; icon: string; letter?: string };
 export type FaceOf = { id?: string; label: string; server?: string | null; recipe: RecipeId | null };
 
 /** A source's name and icon: a known product by its server or label, else its recipe's label and shape, else its server. */
 export function sourceFace(row: FaceOf): SourceFace {
   if (row.id === GITHUB_SOURCE) return { name: "GitHub", brand: "github", icon: "Github" };
   if (row.id === PASEO_SOURCE) return { name: "Paseo", brand: null, icon: "LayoutGrid" };
-  const shape = row.recipe ? SHAPE[row.recipe] : row.server ? "Database" : "Plug";
   const known = KNOWN.find(([re]) => re.test(row.server ?? "") || re.test(row.label));
-  if (known) return { name: known[1], brand: known[2], icon: shape };
-  return { name: row.label, brand: null, icon: shape };
+  if (row.recipe) return known ? { name: known[1], brand: known[2], icon: SHAPE[row.recipe] } : { name: row.label, brand: null, icon: SHAPE[row.recipe] };
+  if (known) return { name: known[1], brand: known[2], icon: row.server ? "Database" : "Plug" };
+  if (!row.server) return { name: row.label, brand: null, icon: "Plug" };
+  const guess = GUESS.find(([re]) => re.test(row.server!) || re.test(row.label));
+  const letter = (row.label || row.server).replace(/[^\p{L}\p{N}]/gu, "").charAt(0).toUpperCase();
+  return guess ? { name: row.label, brand: null, icon: guess[1] } : { name: row.label, brand: null, icon: "Database", ...(letter ? { letter } : {}) };
+}
+
+const lowerFirst = (s: string) => s && /^[A-Z][a-z]/.test(s) ? s[0]!.toLowerCase() + s.slice(1) : s;
+
+/**
+ * What a source's icon says on hover and long-press, and its accessibility label (an-icon-says-what-it-is): its name
+ * (with its server's, when they differ, so two servers of one kind are told apart), what the Assistant reads there,
+ * and its state when it isn't fine. Every word but the source's own line is a `compass.sourceTip.*` key. 2026-12-17,
+ * the developer on the Assistant's row of source icons: "MAke sure that whne I hover on these it says what they are".
+ */
+export function sourceTip(row: Pick<BriefSource, "id" | "kind" | "label" | "server" | "adds" | "recipe">, state: SourceState = "ok", t: Tr = english): string {
+  const face = sourceFace(row);
+  const name = row.server && row.server.toLowerCase() !== face.name.toLowerCase() ? t("compass.sourceTip.named", { name: face.name, server: row.server }) : face.name;
+  const reads = row.kind === "recipe" || row.id === GITHUB_SOURCE || row.id === PASEO_SOURCE ? t("compass.sourceTip.reads", { what: lowerFirst(row.adds) }) : row.adds;
+  const now = state === "failed" ? t("compass.sourceTip.failed") : state === "sign-in" ? t("compass.sourceTip.signIn") : state === "off" ? t("compass.sourceTip.off") : null;
+  return [name, reads.replace(/[.\s]+$/, ""), now].filter(Boolean).join(". ") + ".";
 }
 
 /** One state vocabulary: fine (no mark), needs a sign-in (amber), failed (red), off (muted). */

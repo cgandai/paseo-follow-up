@@ -17,6 +17,7 @@ import { ImageViewer, refocus, type ViewedImage } from "./image-viewer";
 import { base64Bytes, IMAGE_TYPES, imageRefusal, MAX_IMAGES, imageTargetKey, mb, type ImageSupport, type ImageTarget, type ImageUpload } from "../shared/images";
 import { unsentImages, updateUnsentImages } from "./unsent-images";
 import { keptImages, loadImages, setImages as saveDraftImages } from "./reply-draft";
+import { hoverTitle } from "./hover-title";
 
 export const IMAGES_ON = Platform.OS === "web";
 
@@ -280,7 +281,7 @@ export function ImageAttachmentsRow({ model, theme, compact = false }: { model: 
           <Image source={{ uri: i.uri }} accessibilityIgnoresInvertColors resizeMode="cover"
             style={{ width: size, height: size, borderRadius: 6, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface2 }} />
         </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${i.name}`} onPress={() => model.remove(i.id)} hitSlop={compact ? 10 : 6}
+        <Pressable {...hoverTitle(`Remove ${i.name}`)} accessibilityRole="button" accessibilityLabel={`Remove ${i.name}`} onPress={() => model.remove(i.id)} hitSlop={compact ? 10 : 6}
           style={(state) => { const { hovered, focused } = state as { hovered?: boolean; focused?: boolean }; return { position: "absolute", top: -6, right: -6, width: 20, height: 20, borderRadius: 10, alignItems: "center", justifyContent: "center",
             backgroundColor: hovered || focused ? c.foreground : withAlpha(c.foreground, 0.85), borderWidth: 1, borderColor: c.surface0 }; }}>
           <Icon name="X" size={12} color={c.surface0} />

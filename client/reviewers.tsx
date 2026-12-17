@@ -16,6 +16,7 @@ import { Button, Switch, errorText, text, type Theme, SubmitScope } from "./kit"
 import { Disclosure } from "./settings-shell";
 import { repoSummary, reposSummary, reviewersConfigured } from "../shared/settings-nav";
 import { Field } from "./field";
+import { hoverTitle } from "./hover-title";
 
 export const reviewerSettingsKey = ["follow-up", "reviewer-settings"];
 
@@ -55,7 +56,7 @@ function ReviewerChip({ r, theme, compact, onRemove }: { r: ReviewerEntry; theme
     <Icon name={isTeam(r.login) ? "Users" : "User"} size={12} color={c.foregroundMuted} />
     <Text numberOfLines={1} style={{ color: c.foreground, fontSize: 12, lineHeight: 16, fontWeight: "500", maxWidth: 200 }}>{label}</Text>
     {label !== r.login && <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: 11, lineHeight: 16, maxWidth: 160 }}>{r.login}</Text>}
-    {onRemove && <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${label}`} onPress={onRemove} hitSlop={compact ? 0 : 5}
+    {onRemove && <Pressable {...hoverTitle(`Remove ${label}`)} accessibilityRole="button" accessibilityLabel={`Remove ${label}`} onPress={onRemove} hitSlop={compact ? 0 : 5}
       style={({ pressed }) => ({ width: compact ? 44 : 24, height: compact ? 44 : 24, borderRadius: 4, alignItems: "center", justifyContent: "center", backgroundColor: pressed ? c.surface1 : "transparent" })}>
       <Icon name="X" size={12} color={c.foregroundMuted} />
     </Pressable>}
