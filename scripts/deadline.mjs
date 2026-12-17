@@ -1,4 +1,4 @@
-// measurement-steps-say-where-they-stuck: a CI measurement (test:scale, the same-runner round, a probe) ends at its own
+// measurement-steps-say-where-they-stuck (invariant 1038): a CI measurement (test:scale, the same-runner round, a probe) ends at its own
 // deadline with one plain line saying how long it ran and what it was doing, instead of running into the job's
 // timeout-minutes, which GitHub reports only as "The job has exceeded the maximum execution time" and cancels without
 // a word of where. 2026-12-17: #1024's paired round (run 50144439018) held a PR runner slot for 73 min and was cancelled
