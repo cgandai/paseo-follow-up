@@ -190,7 +190,7 @@ one-group filter, keyboard walk, Display's filters, search, phones), but its num
 - **A brief's links are the worker's call.** A brief resolves once no stored question it links is open; an id the
   workspace never stored doesn't hold it open. A pick on a brief decision whose question the worker's store has
   answered or removed is refused ("Q1 was already removed, so nothing was sent."), so a screen whose bounded history
-  (`HISTORY_KEPT`) no longer holds that question can't send it.
+  (`HISTORY_KEPT`, or the list, which carries no settled questions) no longer holds that question can't send it.
 - **Times.** The row menu resolves "Tonight 18:00" and "Tomorrow 09:00" on the device that picks them. An agent tool's
   `tonight`/`tomorrow` resolves on the daemon, in the timezone the developer's Follow-up client last reported
   (`follow.client-time-zone`, kept in `client-time-zone.json`); before any client has reported, the host's clock.

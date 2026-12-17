@@ -78,10 +78,57 @@ export function routeHost(pathname: string | null | undefined): string | null {
 }
 
 /**
- * Whose state is kept. One page can run Follow-up for several hosts (the desktop app with two hosts): their clients
- * can't tell their own record from another host's, so with more than one alive nothing is drawn from or kept, and
- * what was kept is dropped.
+ * Whose state is kept (a-restart-with-two-hosts-draws-every-host, which amends invariant 213). One page can run
+ * Follow-up for several hosts (the desktop app with two hosts), and a copy isn't told its host when it starts. One
+ * host: the records are kept and drawn as above, on the first frame. Several: each copy keeps its records under its own
+ * host's keys (`hostedKey`) once it knows its host (a mounted surface's `host.id`, its place in the merged list, or
+ * its worker's `fleet.here`), and the fleet marks (`fleetMarkKey`, one per host) say the page had several hosts, so the next
+ * page's copies wait for their host before they draw, and draw only their own.
  */
 export function lastKnownAllowed(aliveClients: number): boolean {
   return aliveClients <= 1;
 }
+
+/**
+ * The fleet marks: one entry per host that kept records on this device in a page with several hosts, holding when it
+ * last did. One key per host (invariant 314): two copies writing one shared map would drop each other's host.
+ */
+const FLEET_MARK_PREFIX = `${LAST_KNOWN_PREFIX}fleet:`;
+const HOSTED_PREFIX = `${LAST_KNOWN_PREFIX}host:`;
+/** One host's fleet mark. */
+export const fleetMarkKey = (host: string): string => `${FLEET_MARK_PREFIX}${encodeURIComponent(host)}`;
+export const isFleetMarkKey = (key: string): boolean => key.startsWith(FLEET_MARK_PREFIX);
+/** One host's record of one store, in a page with several hosts. */
+export const hostedKey = (host: string, name: string): string => `${HOSTED_PREFIX}${encodeURIComponent(host)}:${name}`;
+export const isHostedKey = (key: string): boolean => key.startsWith(HOSTED_PREFIX);
+/** The host a hosted key belongs to, or null for any other key. */
+export function hostOfKey(key: string): string | null {
+  if (!isHostedKey(key)) return null;
+  const rest = key.slice(HOSTED_PREFIX.length); const at = rest.indexOf(":");
+  if (at <= 0) return null;
+  try { return decodeURIComponent(rest.slice(0, at)); } catch { return null; }
+}
+
+export const encodeFleetMark = (at: number): string => JSON.stringify({ format: LAST_KNOWN_FORMAT, at });
+/** When a fleet mark's host last kept, or null for a mark past `LAST_KNOWN_MAX_AGE_MS`, from the future, or unreadable. */
+export function decodeFleetMark(text: string | null, now: number): number | null {
+  if (!text) return null;
+  try {
+    const m = JSON.parse(text) as { format?: unknown; at?: unknown };
+    return m.format === LAST_KNOWN_FORMAT && typeof m.at === "number" && now - m.at <= LAST_KNOWN_MAX_AGE_MS && m.at - now <= 60_000 ? m.at : null;
+  } catch { return null; }
+}
+/** Every host with a fresh fleet mark among `keys`, each with when it last kept. */
+export function readFleetMarks(keys: Iterable<string>, get: (key: string) => string | null, now: number): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const k of keys) {
+    if (!isFleetMarkKey(k)) continue;
+    const at = decodeFleetMark(get(k), now); if (at === null) continue;
+    try { out.set(decodeURIComponent(k.slice(FLEET_MARK_PREFIX.length)), at); } catch { /* not a mark */ }
+  }
+  return out;
+}
+/** Whether the marker says the last page had several hosts (two or more kept recently). */
+export const fleetMarked = (hosts: ReadonlyMap<string, number>): boolean => hosts.size > 1;
+/** One host's share of `LAST_KNOWN_MAX_TOTAL_CHARS` when `hosts` keep on one device (the phone keeps them in one entry). */
+export const hostShare = (hosts: number): number => Math.floor(LAST_KNOWN_MAX_TOTAL_CHARS / Math.max(1, hosts));

@@ -1,7 +1,9 @@
 name: Scale planted
 
 # planted-steps-are-caught: how often the test:scale gate (budget plus the same-runner round) catches a planted +10, +15
-# and +20 MB. Each job runs test:scale on one runner plain, +10, +15, +20 (scale-check --retain-mb), plain again.
+# and +20 MB. Each job runs test:scale on one runner the way verify reads it, plain, +10, +15, +20 (scale-check --retain-mb),
+# then the same-runner round as CI runs it (base, head, base, head, all fresh) for +10 against plain and plain against
+# plain, interleaved: base, +10, plain, base, +10, plain.
 # scripts/scale-planted.mjs starts it (--start) and prints the catch-rate table (--verdict --run <id>). Rerun it whenever a
 # budget is re-derived; the PR that moves a budget carries the table. Never part of a PR's checks, and its runs are not
 # ci.yml's, so scale-readings never counts them as gate readings.
@@ -24,8 +26,8 @@ concurrency:
 jobs:
   planted:
     runs-on: ubuntu-latest
-    # Five test:scale runs (~12 min each) and an install.
-    timeout-minutes: 100
+    # Ten test:scale runs (~11 min each) and an install.
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       max-parallel: 2
@@ -51,8 +53,6 @@ jobs:
       # A run over its budget still prints its scale-diag line; the table reads the line, not the exit code.
       - name: Plain and planted runs
         run: |
-          for mb in 0 10 15 20 0; do
-            echo "PLANTED-RUN $mb"
-            if [ "$mb" = 0 ]; then npm run test:scale 2>&1 | grep -E 'scale-diag|MB, budget' || true
-            else npm run test:scale -- --retain-mb "$mb" 2>&1 | grep -E 'scale-diag|MB, budget' || true; fi
-          done
+          scale() { if [ "$1" = 0 ]; then npm run test:scale; else npm run test:scale -- --retain-mb "$1"; fi 2>&1 | grep -E 'scale-diag|MB, budget' || true; }
+          for mb in 0 10 15 20; do echo "PLANTED-RUN $mb"; scale "$mb"; done
+          for step in "base 0" "head 10" "head 0" "base 0" "head 10" "head 0"; do echo "PLANTED-ROUND $step"; scale "${step#* }"; done

@@ -55,6 +55,8 @@ function MomentCardView({ item, theme, layout, deps }: PluginTimelineItemProps<M
   const [expanded, setExpanded] = useState(false);
   const workspaceId = card.kind === "chat-question" ? null : card.workspaceId;
   const workspace = useLive(deps.store, () => workspaceId ? deps.store.get(workspaceId) ?? null : null);
+  // a-list-carries-live-work: a question that has left the list is in its settledQuestions link form, which says how it
+  // ended, so the card reads nothing (momentView).
   if ((card.kind === "card" && !cardsOn) || (card.kind === "chat-question" && !chatOn)) return null;
   // A card of Follow-up objects draws in place, live (docs/assistant-cards.md), instead of a link to the workspace view.
   if (card.kind === "card" && card.prs?.length) return <PrsCard title={card.title} blocks={card.prs as PrsBlock[]} theme={theme} compact={layout.compact} deps={{ openPrs: deps.openPrs }} {...(card.workspaceId ? {} : { card: card.id })} />;

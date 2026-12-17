@@ -32,6 +32,8 @@ import { CONTEXT_ANSWER_MAX, CONTEXT_TARGETS, contextRequestSchema } from "./cat
 import { HISTORY_FILTERS, QUESTION_ACTIONS } from "./your-questions";
 import { ONBOARDING_ACTIONS, stepSchema, checksSchema, onboardingViewSchema } from "./onboarding";
 import { sendToPaseoViewSchema } from "./send-to-paseo";
+import { telegramStatusSchema } from "./channel";
+import { WORKS_WELL_IDS, worksWellViewSchema } from "./works-well";
 import { z } from "zod";
 import { HISTORY_KINDS, pageInput } from "./paged";
 import { batchGlanceSchema, prGlanceSchema, questionGlanceSchema, taskGlanceSchema, prActionGlanceSchema } from "./history";
@@ -82,6 +84,19 @@ const activityRowSchema = lazySchema(() => z.object({ key: z.string(), at: z.str
  * across every row on the worker (`query`), then [offset, offset + limit). follow.get carries only the newest settled
  * history (boundHistory), so the card reads its rows here. A question row is the stored question, for the question dialog.
  */
+/** The most lines one follow.log answer carries (a busy host's month); the Activity page pages what it gets. */
+export const LOG_LINES_MAX = 2000;
+/** Home's filter ids one follow.log call carries (every host's shown workspaces); past it the client filters what comes back. */
+export const LOG_WORKSPACE_IDS_MAX = 5000;
+/**
+ * What Follow-up did on its own since `since` (shared/home.ts followUpLog), over this host's stored workspaces: the
+ * Activity page's "What it did" rows. The list carries no settled batches (a-list-carries-live-work), so the page reads
+ * them here; newest first, at most LOG_LINES_MAX (`more` when it cut).
+ */
+export const logRpc = defineRpc({ name: "follow.log", input: lazySchema(() => z.object({ since: z.number(),
+  /** Only these workspaces (Home's filters), applied before LOG_LINES_MAX cuts; absent: every tracked workspace. */
+  workspaceIds: z.array(z.string()).max(LOG_WORKSPACE_IDS_MAX).optional() })),
+  output: lazySchema(() => z.object({ lines: z.array(activityRowSchema.extend({ workspaceId: z.string(), workspaceTitle: z.string(), agentId: z.string() })), more: z.boolean(), error: z.string().nullable() })) });
 export const activityRpc = defineRpc({ name: "follow.activity", input: lazySchema(() => z.object({ workspaceId: idSchema, tab: z.enum(["timeline", "questions"]), query: z.string().max(200).optional(), ...pageInput })),
   output: lazySchema(() => z.object({ tab: z.enum(["timeline", "questions"]).optional(), timeline: z.array(z.object({ row: activityRowSchema, hit: hitSchema })), questions: z.array(z.object({ question: questionSchema, hit: hitSchema })), offset: z.number(), total: z.number(), counts: z.object({ timeline: z.number(), questions: z.number() }), all: z.number(), error: z.string().nullable() })) });
 /** `prWorkflow` (1.4.0-beta.14): how this workspace ships PRs (graphite | github) and its review-fix command (null: built-in steps). */
@@ -529,7 +544,23 @@ export const onboardingChecksRpc = defineRpc({ name: "follow.onboarding-checks",
  */
 export const sendToPaseoRpc = defineRpc({ name: "follow.send-to-paseo", input: lazySchema(() => z.object({ fresh: z.boolean().optional() })), output: sendToPaseoViewSchema });
 /** Install: Paseo installs the plugin from npm; turn-on: an installed plugin that is turned off in Paseo. */
+/** The Telegram channel (docs/channels.md#settings-and-tools): connect a bot from an attached secret, pair, disconnect. */
+export const telegramStatusRpc = defineRpc({ name: "follow.telegram-status", input: lazySchema(() => z.object({})), output: telegramStatusSchema });
+/** connect (`secret_file`: the file Attach Secrets wrote), pair (a one-time code), unpair (`who`, or everyone), disconnect. */
+export const telegramActRpc = defineRpc({ name: "follow.telegram-act", input: lazySchema(() => z.strictObject({ action: z.enum(["connect", "pair", "unpair", "disconnect"]), secret_file: z.string().trim().min(1).max(4096).optional(), who: z.string().trim().min(1).max(80).optional() })), output: telegramStatusSchema });
+/**
+ * An agent's message to the developer on Telegram (telegram_send, docs/channels.md#outbound): HTML, once per `key`,
+ * to `to` (a paired person's name) or whoever wrote last. A reply to it comes back to the sender.
+ */
+export const telegramSendRpc = defineRpc({ name: "follow.telegram-send", input: lazySchema(() => z.strictObject({ text: z.string().trim().min(1).max(4096), key: z.string().trim().min(1).max(120), to: z.string().trim().min(1).max(80).optional() })),
+  output: lazySchema(() => z.object({ sent: z.boolean(), messageId: z.number().int().nullable(), duplicate: z.literal(true).optional(), filtered: z.literal(true).optional(), plain: z.literal(true).optional() })) });
 export const setUpSendToPaseoRpc = defineRpc({ name: "follow.set-up-send-to-paseo", input: lazySchema(() => z.strictObject({ action: z.enum(["install", "turn-on"]) })), output: sendToPaseoViewSchema });
+/**
+ * Works well with (shared/works-well.ts): which recommended plugins this Paseo has. Read while setup's last step or
+ * Settings → General shows it, cached 10 s; `fresh` is Check again. Install: Paseo installs one from npm.
+ */
+export const worksWellRpc = defineRpc({ name: "follow.works-well", input: lazySchema(() => z.object({ fresh: z.boolean().optional() })), output: worksWellViewSchema });
+export const installRecommendedRpc = defineRpc({ name: "follow.install-recommended", input: lazySchema(() => z.strictObject({ pluginId: z.enum(WORKS_WELL_IDS) })), output: worksWellViewSchema });
 /**
  * Settings → Pull requests → Shipping PRs, and onboarding's "How do you ship PRs?": the global default, each repository's
  * setting and what auto detected (filesystem checks only, cached; `refresh` re-checks). Never polled.

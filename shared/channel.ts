@@ -1,3 +1,7 @@
+import { z } from "zod";
+import { lazySchema } from "./lazy-schema";
+import { channelReplyInstruction } from "./agent-text.mjs";
+
 /**
  * Channels: outside chat lines into the Assistant (docs/channels.md). A channel brings the developer's text in from
  * somewhere other than Paseo (Telegram is the first) and carries the Assistant's replies back. Everything here is
@@ -29,6 +33,40 @@ export type TransportStatus = {
 };
 
 export const TRANSPORT_OFF: TransportStatus = { state: "off", failures: 0, lastError: null, lastOkAt: null, retryInMs: null };
+
+/** The Telegram channel as Settings and agents see it: never the token (docs/channels.md#settings-and-tools). */
+export const telegramStatusSchema = lazySchema(() => z.object({
+  connected: z.boolean(),
+  /** The bot's @username while connected. */
+  bot: z.string().nullable(),
+  paired: z.array(z.object({ name: z.string(), at: z.number() })),
+  /** The open one-time code and its t.me link, while one is open. */
+  pairing: z.object({ code: z.string(), link: z.string(), expiresAt: z.number() }).nullable(),
+  /** Messages from anyone not paired (and wrong codes), dropped unanswered. */
+  dropped: z.number(),
+  transport: z.object({ state: z.enum(["off", "polling", "backoff", "conflict", "unauthorized"]), failures: z.number(), lastError: z.string().nullable(), lastOkAt: z.number().nullable(), retryInMs: z.number().nullable() }),
+}));
+
+/** Where a channel's messages go: the Assistant, or one agent (a workspace's main agent, picked with `/to`). */
+export type ChannelTarget = { kind: "assistant" } | { kind: "agent"; agentId: string; label: string };
+
+/** One collected message: typed, or a voice note's transcript. */
+export type ChannelItem = { kind: "text" | "voice"; text: string; at: number; seconds?: number };
+
+const CHANNEL_NAMES: Record<ChannelId, string> = { telegram: "Telegram" };
+const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, "0")}`;
+
+/**
+ * A batch of a developer's channel messages as one input for the Assistant or an agent: a header line that says where
+ * it came from (so the receiver knows to answer there), then each message in order, voice notes marked with their
+ * length. Their words are passed as they are.
+ */
+export function channelInput({ channel, name, items }: { channel: ChannelId; name: string; items: ChannelItem[] }): string {
+  const voices = items.filter(i => i.kind === "voice").length;
+  const count = items.length === 1 ? (voices ? "a voice note" : "a message") : `${items.length} messages${voices ? `, ${voices === 1 ? "1 voice note" : `${voices} voice notes`}` : ""}`;
+  const head = `${CHANNEL_NAMES[channel]}, from ${name || "the developer"} (${count}):`;
+  return [head, ...items.map(i => i.kind === "voice" ? `[voice ${clock(i.seconds ?? 0)}] ${i.text}` : i.text), channelReplyInstruction].join("\n\n");
+}
 
 /** Exponential backoff with full jitter: `min * 2^(failures-1)`, capped at `max`, then a random part of it (at least `min`). */
 export function backoffMs(failures: number, { min = 1_000, max = 60_000, random = Math.random } = {}): number {

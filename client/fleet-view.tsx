@@ -36,6 +36,8 @@ export type SidebarSection = {
   subscribe(listener: () => void): () => void;
   /** The host a mounted surface of this copy was given, if any. */
   knownHost(): string | null;
+  /** Tells the copy which host the merged list placed it on (its kept records are that host's, invariant 213). */
+  noteHost?(serverId: string): void;
   Body: ComponentType<{ hostId: string | null; view: SidebarViewProps }>;
   /** The fleet contract; absent on copies before it (2.8.0-beta.0), which then draw as plain rows. */
   contract?: number;
@@ -179,6 +181,9 @@ export function FleetCore({ hosts, own, openView: ownView, dockSide: ownDock, ch
       return was ? { ...p, section: was[0] } : p;
     });
   for (const h of hosts) if (h.status === "online") lastOnline.set(h.serverId, Date.now());
+  // a-restart-with-two-hosts-draws-every-host: each placed copy learns its host, so it keeps its records under it.
+  const placedKey = placed.filter(p => p.section && p.host.status === "online").map(p => `${p.section}=${p.host.serverId}`).join("|");
+  useEffect(() => { for (const p of placed) if (p.section && p.host.status === "online") sections.get(p.section)?.noteHost?.(p.host.serverId); }, [placedKey]);
   const copies: FleetCopy[] = [];
   const older: SidebarHost[] = [];
   const plainHosts: string[] = [];

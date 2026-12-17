@@ -4,7 +4,8 @@ The GitHub account's concurrent jobs (20) are shared by every repository of its 
 more than half of them at once:
 - Every PR job that holds a runner for minutes (ci.yml's `verify`, scale-live.yml's `live`) takes one of five slots,
   `follow-up-pr-runner-{a..e}`: job-level `concurrency` with `queue: max`, so a busy slot queues its runs in order
-  instead of cancelling them. The slot comes from the run id's last digit, because expressions have no arithmetic.
+  instead of cancelling them. The slot comes from the workflow's run number's last digit (it counts up by one per run, so runs round-robin; the run
+  id clustered, 2026-12-17), because expressions have no arithmetic.
 - `scale-probe` and `scale-planted` legs share two slots, `follow-up-probe-runner-{a,b}`.
 - Main and release pushes run one CI and one Scale live per branch, and publish runs one at a time.
 - The seconds-long checks (release-note, the watch) share one slot, `follow-up-short-runner`. So Follow-up holds at

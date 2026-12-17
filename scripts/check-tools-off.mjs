@@ -24,6 +24,7 @@ import { harnessEnv, harnessConfig } from "./harness-env.mjs";
 import { assertNoRealNames } from "./real-names.mjs";
 import { launchBrowser } from "./harness-browser.mjs";
 import { openHome } from "./ui-home.mjs";
+import { linkRuntimeDeps } from "./plugin-deps.mjs";
 await harness();
 
 const exec = promisify(execFile);
@@ -48,6 +49,7 @@ try {
   await fs.writeFile(join(home, "config.json"), JSON.stringify(harnessConfig({ port, mcp: true, webUi: true, providers: { [PROVIDER]: acme }, tools: { enabled: false } })));
   const packed = JSON.parse((await exec("npm", ["pack", "--json", "--pack-destination", root], { timeout: 120_000 })).stdout)[0];
   await exec("tar", ["-xzf", join(root, packed.filename), "--strip-components=1", "-C", plugin]);
+  await linkRuntimeDeps(plugin);
   const env = harnessEnv(root, { home, set: { PASEO_DAEMON_URL: url, PASEO_RELAY_ENABLED: "false", PASEO_WEB_UI_ENABLED: "true" } });
   // The plugin install compiles the plugin first (over 100 s on a busy host); the CLI waiting less cancels the start.
   const cli = async (...args) => JSON.parse((await exec("paseo", ["--home", home, "--json", ...args], { env, timeout: args[0] === "plugin" ? 600_000 : 120_000, maxBuffer: 1 << 22 })).stdout);

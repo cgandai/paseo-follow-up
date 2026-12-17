@@ -71,7 +71,12 @@ feature carry its switch.
 ### What it did
 
 The period's counts (repairs sent, answers delivered, summaries written, Home ranked, PRs checked) and Follow-up's own
-log rows, scoped to Home's filters and paged. A line first says how many things it left for the developer on Home. A pass
+log rows, scoped to Home's filters and paged. The rows come from each host's worker (`follow.log`, newest first, at most
+`LOG_LINES_MAX` after Home's filters), read again when the list moves, at most every 15 s, and once more when a change
+lands inside those 15 s: the list carries no settled batches. The rows stay on screen while a new read runs. A host
+gets 10 s; one that is offline or slow drops out without holding the others. A host on an older Follow-up has no
+`follow.log`; its rows come from its own list, which still carries them. Any other failure is not
+replaced by the local copy. A line first says how many things it left for the developer on Home. A pass
 over no followed workspace counts no PR check.
 
 ### What it cost
