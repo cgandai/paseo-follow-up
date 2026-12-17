@@ -16,6 +16,15 @@ export type AskCopy = {
  * patch that carries its question), so it is open. Only a copy without link forms (an older worker's whole list,
  * or follow.get's bounded history) can have dropped a settled one, and there missing means settled.
  */
+/**
+ * The lite marks a copy carries (`settled`, `settledQuestions`), for a caller that hands askEnded a question list: the
+ * view's first frame is the lite list copy (shared/list.ts provisionalWorkspace), so it keeps them; a read has none.
+ */
+export function liteMarks(copy: object): Pick<AskCopy, "settled" | "settledQuestions"> {
+  const c = copy as AskCopy;
+  return { ...(c.settled !== undefined ? { settled: c.settled } : {}), ...(c.settledQuestions ? { settledQuestions: c.settledQuestions } : {}) };
+}
+
 export function askEnded(copy: AskCopy | null, id: string): boolean {
   if (!copy) return false;
   const q = copy.questions?.find(x => x.id === id);
