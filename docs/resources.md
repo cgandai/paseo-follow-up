@@ -79,7 +79,7 @@ loaded for an hour.
   - Harness, live-sized, 3-minute bursts: 320–369 MB after each burst without it, 195–208 MB with it.
   - The young generation's cap is V8's default; `--max-semi-space-size` would lower it, but only as a flag on the
     process that starts the worker (Paseo does), not from inside the plugin.
-- **The worker's code is one byte a character** (`server-bundle-is-latin1`). Paseo compiles `index.server.ts` and
+- **The worker's code is one byte a character** (invariant 1024, `server-bundle-is-latin1`). Paseo compiles `index.server.ts` and
   everything it imports into one bundle, and the worker holds it as one V8 string: ~4.4 MB when every character is
   U+00FF or below, twice that if a single one isn't. esbuild escapes non-ASCII in string and template literals, but it
   keeps many comments as written and leaves regex literals alone, so in the sources the server bundles, comments are

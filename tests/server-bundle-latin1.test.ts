@@ -1,4 +1,4 @@
-// The worker's code stays one byte a character in memory (server-bundle-is-latin1). Paseo compiles index.server.ts with
+// The worker's code stays one byte a character in memory (invariant 1024, server-bundle-is-latin1). Paseo compiles index.server.ts with
 // esbuild (compiler-build.js compileTarget: cjs, node20, platform node, the plugin SDK and zod external) and the worker
 // holds the whole bundle as one V8 string. V8 stores a string as one byte a character only when every character is
 // U+00FF or below: one arrow in one comment makes the whole ~4.4 MB bundle two bytes a character, ~4.4 MB more heap in
