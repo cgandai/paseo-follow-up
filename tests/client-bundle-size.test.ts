@@ -22,8 +22,10 @@ import { buildClientEntry, CLIENT_EXTERNALS } from "../scripts/build-client.mjs"
  * pure logic. Raised only as far as that needs (next 1,000), not to restore headroom.
  * 2026-12-17 (landed-work closes and Reopen): before it 2,467,602, with it 2,470,203; the feature's client text and its shared
  * pure logic. Raised only as far as that needs (next 1,000), not to restore headroom.
+ * 2026-12-17 (turn dispositions): before it 2,470,203, with it 2,471,836; the feature's client text and its shared
+ * pure logic. Raised only as far as that needs (next 1,000), not to restore headroom.
  */
-export const CLIENT_BUDGET = { raw: 2_471_000, gzip: 755_000 };
+export const CLIENT_BUDGET = { raw: 2_472_000, gzip: 755_000 };
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const shipped: string = await buildClientEntry();
