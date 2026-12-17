@@ -59,7 +59,7 @@ export const PREVIEW_MAX_H = 640;
 /** Below this room under the link (and more above it), the preview opens above. */
 export const PREVIEW_MIN_ROOM = 320;
 const MARGIN = 8;
-/** How near the preview's box must be to its link's to count as touching it (invariant NNNN). */
+/** How near the preview's box must be to its link's to count as touching it (invariant 1015). */
 export const TOUCH_PX = 3;
 
 export type PreviewSide = "below" | "above";
@@ -89,7 +89,7 @@ export function previewBox(p: Place, view: { width: number; height: number }): {
   return { left: p.left, top, right: p.left + p.width, bottom: top + p.maxHeight };
 }
 
-/** Whether two boxes touch or overlap, within TOUCH_PX (invariant NNNN: no gap the pointer has to cross). */
+/** Whether two boxes touch or overlap, within TOUCH_PX (invariant 1015: no gap the pointer has to cross). */
 export function previewTouches(link: { left: number; top: number; bottom: number; right?: number }, box: { left: number; top: number; right: number; bottom: number }, slop = TOUCH_PX): boolean {
   const right = link.right ?? link.left;
   const dx = Math.max(box.left - right, link.left - box.right, 0);

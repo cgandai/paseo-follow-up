@@ -26,7 +26,7 @@ import { changeNoun, refOf } from "../shared/forge";
  *
  * - Hover (desktop web): resting on the link for the peek's intent (OPEN_MS), or keyboard focus on it, opens the Pull
  *   requests page's PR detail in a popover against it (under it, or above near the window's bottom: no gap to cross,
- *   invariant NNNN); it stays while the pointer or focus is in the link or the popover
+ *   invariant 1015); it stays while the pointer or focus is in the link or the popover
  *   (invariant 287: DOM enter and leave, never a Pressable's), with the peek's grace, and closes on
  *   leave, Esc or a click outside. One preview at a time app-wide. Its read is the page's (`useDescription`: the same
  *   `follow.pr-detail`, cache and budget, invariants 328/329/331), made only once it opens: a pointer passing over costs
