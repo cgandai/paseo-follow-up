@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { Github } from "../server/github";
 import { GithubUsage } from "../server/github-usage";
 import { tempDir, trackPersistence } from "./support/store-temp-dir";
+import { MAX_COUNTERS } from "../shared/poll";
 
 /** A recorder never attached to a directory writes nothing; invariant 39 still wants every one registered. */
 const UNATTACHED = "github-budget-counters-unattached";
@@ -69,4 +70,24 @@ test("a-bucket-is-its-lowest-counter: the PR poller's tier and wait read the low
   github.noteLimited("acme", resetB);
   assert.equal(github.budget("acme")?.remaining, 0);
   assert.equal(github.waitUntil("acme/app"), resetB);
+});
+
+test("a-bucket-is-its-lowest-counter: counters stay few when every reply guesses a new reset", () => {
+  // A reply without a reset gets a guessed one (now + 1 h, or 10 min after a refusal), and a fake GitHub stamps
+  // each reply with now + 1 h: every reply is a "new" counter that runs for an hour. They stay bounded.
+  let now = clock;
+  const usage = trackPersistence(UNATTACHED, new GithubUsage({ now: () => now }));
+  const github = new Github(undefined, undefined, undefined, undefined, () => now);
+  usage.noteBudget("acme-dev", "graphql", 5000, 700, clock + 30 * 60_000);
+  github.noteRateLimit("acme", { remaining: 700, resetAt: new Date(clock + 30 * 60_000).toISOString() });
+  for (let i = 0; i < 500; i++) {
+    now += 1500;
+    usage.noteBudget("acme-dev", "graphql", 5000, 4900 - i, now + 3_600_000 + (i % 7));
+    github.noteRateLimit("acme", { remaining: 4900 - i });
+  }
+  const counters = (o: object) => [...((o as unknown as { counters: Map<string, unknown[]> }).counters.values())].flat().length;
+  assert.ok(counters(usage) <= MAX_COUNTERS, `usage keeps ${counters(usage)} counters`);
+  assert.ok(counters(github) <= MAX_COUNTERS, `the poller keeps ${counters(github)} counters`);
+  assert.equal(usage.budget("acme-dev", "graphql")?.remaining, 700, "the low counter is never the one dropped");
+  assert.equal(github.budget("acme")?.remaining, 700);
 });
