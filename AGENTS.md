@@ -209,7 +209,8 @@ up-to-date image is always to hand. It stays out of the npm package; the README'
   checks the names, the traits and that every helper a scene uses is in `kit`. A scene that needs a newer Paseo than
   harness-slot's default 0.15.4 says so with `paseo: 16` in its export (e.g. it opens Paseo's sidebar view), so the
   preflight refuses an older CLI instead of its shots timing out; a phone shot narrows the page itself (`capture`
-  fails a phone shot drawn at desktop width).
+  fails a phone shot drawn at desktop width). A seeded `needs_you` call passes the tool's own rules
+  (`tests/screenshot-seeds-valid.test.ts`, invariant 1023), so a rule change fails a test, not a render.
 - `npm run shots:gallery` (`scripts/gallery-shots.sh`, through the harness slot) re-shoots the whole gallery;
   `-- --shot '^gallery-(home|pill)-'` re-shoots some surfaces. Details in [docs/testing.md](docs/testing.md#screenshots).
 
