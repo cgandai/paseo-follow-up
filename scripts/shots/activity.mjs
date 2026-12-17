@@ -141,7 +141,7 @@ async function activityShots({ shoot: shootAny, home, call, seeded, cli, out }) 
   // failing state has it; the others put the log back as it was.
   const updatesLog = join(dir, "updates.jsonl");
   const updatesBefore = await fs.readFile(updatesLog, "utf8").catch(() => null);
-  const running = JSON.parse(await fs.readFile(new URL("../package.json", import.meta.url), "utf8")).version;
+  const running = JSON.parse(await fs.readFile(new URL("../../package.json", import.meta.url), "utf8")).version;
   const [maj, min] = running.split(".").map(Number);
   const rolledBack = async on => {
     if (!on) { if (updatesBefore == null) await fs.rm(updatesLog, { force: true }); else await fs.writeFile(updatesLog, updatesBefore); return; }
