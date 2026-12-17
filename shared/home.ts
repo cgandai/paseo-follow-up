@@ -13,6 +13,7 @@ import { followUpObligations, recoveryBatch } from "./follow-up";
 import { rowLine, rowWord, flagAt, flagHeadline, FYI_KEYS, isNewsOnly, HEADLINE_ICON, HEADLINE_TONE, HEADLINE_WORD, workspaceHeadline, withoutBriefQuestions, type Headline, type HeadlineKey, type HeadlineTone } from "./headline";
 import { agentRunning, flagFate, quietFinish, rowTitle, sectionOf, type InboxRow } from "./inbox";
 import { settled, summary } from "./model";
+import { prTotal } from "./lite-list";
 import type { ListPr as Pr, ListWorkspace as Workspace } from "./list";
 import { isOpen as questionOpen } from "./questions";
 import { withSettledBrief } from "./optimistic-answers";
@@ -260,7 +261,8 @@ export function prChip(w: Workspace | undefined): PrChip | null {
   if (!w?.prs.length) return null;
   const ordered = stackOrder(w.prs);
   const open = ordered.filter(p => !settled(p));
-  const more = (open.length || ordered.length) - 1;
+  // The list leaves most settled PRs out (shared/lite-list.ts): they still count in "+n" (prTotal).
+  const more = (open.length || prTotal(w)) - 1;
   if (open.length <= 1) {
     const pr: Pr = open[0] ?? ordered.at(-1)!;
     return { label: `${refOf(pr.repo, pr.number)}${more > 0 ? `+${more}` : ""}`, tone: prTone(pr), checks: prChecks(pr.snapshot), url: pr.snapshot?.url ?? null, draft: chipDraft(pr) };
@@ -887,10 +889,13 @@ export function nextNeeds(model: HomeModel, after: string | null): Workstream | 
 
 /**
  * The workspace's waiting Needs-you item (its first, in Home's order), for the Pull requests pane's line beside Open
- * workspace: Home's own word and line, so the ask reads the same in both places. Null when it waits on nothing.
+ * workspace: Home's own word and line, so the ask reads the same in both places; the item about the pane's own PR
+ * (`prKey`) when the workspace has one. Null when it waits on nothing.
  */
-export function waitingFor(model: Pick<HomeModel, "groups">, workspaceId: string): { key: string; word: string | null; line: string } | null {
-  const s = model.groups.find(g => g.id === "needs")?.items.find(x => x.workspaceId === workspaceId);
+export function waitingFor(model: Pick<HomeModel, "groups">, workspaceId: string, prKey?: string): { key: string; word: string | null; line: string } | null {
+  const mine = model.groups.find(g => g.id === "needs")?.items.filter(x => x.workspaceId === workspaceId) ?? [];
+  // This PR's own ask first (pr-page-offers-what-the-panels-offer): the pane of #9 never leads with #7's.
+  const s = (prKey ? mine.find(x => !!x.pr?.url && prLinkOf(x.pr.url)?.key === prKey) : undefined) ?? mine[0];
   return s ? { key: s.key, word: s.word, line: s.line } : null;
 }
 

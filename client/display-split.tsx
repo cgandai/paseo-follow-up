@@ -1,7 +1,8 @@
 // A resizable side pane whose share is a Display field. Home's detail pane and Catch up's queue rail use it
 // (invariant 357).
 import { type ReactNode, useEffect, useState } from "react";
-import { useRpc, useSettings } from "@getpaseo/plugin/client";
+import { useSettings } from "@getpaseo/plugin/client";
+import { useRoutedRpc as useRpc } from "./fleet";
 import { useToast } from "@getpaseo/plugin/client/ui";
 import { errorText } from "../shared/errors";
 import type { Theme } from "./kit";

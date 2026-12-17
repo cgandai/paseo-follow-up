@@ -50,7 +50,8 @@ test("follow.get and follow.list carry live history in full and only the newest 
   const full = JSON.stringify(w).length, list = JSON.stringify(listEntry(w)).length, get = JSON.stringify(bounded).length;
   assert.ok(full > 500_000, `the fixture is busy (${full} chars)`);
   assert.ok(get < 120_000, `follow.get stays bounded (${get} chars)`);
-  assert.ok(list < 60_000, `follow.list's entry stays bounded (${list} chars)`);
+  // Settled questions and tasks travel in link form (a-list-carries-live-work): on this fixture, ~170 of them.
+  assert.ok(list < 75_000, `follow.list's entry stays bounded (${list} chars)`);
   assert.equal(boundHistory(workspaceSchema.parse(bigHistory({ questions: 10, batches: 10 }))).questions.length, 10, "a small workspace is unchanged");
 });
 
@@ -153,6 +154,7 @@ test("PagedRows draws one page of a long list, and Next moves on", async () => {
 /** Lists whose store caps them far below a page's worth of trouble, with the cap that bounds them. */
 const BOUNDED: Record<string, string> = {
   "client/linked.tsx": "linked items: at most LIMITS.items (50) a workspace, pruned on insert (shared/linked.ts)",
+  "client/agent-tree.tsx": "the agents tree: at most AGENT_TREE_MAX (200) nodes from the worker, the rest counted as \"N more not listed\" (shared/inbox.ts); Show N more lifts only the cap above the ask's moves",
   "client/card-blocks.tsx": "a card's table, list and code: show_card refuses past CARD_LIMITS (50 rows, 30 items, 60 lines; shared/cards.ts)",
 };
 
@@ -213,7 +215,9 @@ test("closed unanswered questions are bounded on get and list, even with stale l
   assert.equal(boundHistory(w).batches.length, HISTORY_KEPT, "unsent cancelled and superseded batches are history too");
   const entry = listEntry(w);
   assert.ok(!entry.archived);
-  assert.equal(entry.questions.length, HISTORY_KEPT);
+  // a-list-carries-live-work: the list keeps only the questions a live task still reads, and counts the rest.
+  assert.ok(entry.questions.length < HISTORY_KEPT, `${entry.questions.length} questions in the list`);
+  assert.equal(entry.questions.length + (entry.settled?.questions ?? 0), w.questions.length);
   assert.deepEqual(boundHistory(w).questions.map(q => q.id), w.questions.slice(-HISTORY_KEPT).map(q => q.id));
   assert.equal(activityPage(w, { tab: "questions" }).total, 175, "all history remains pageable");
 });

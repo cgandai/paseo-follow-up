@@ -1,0 +1,97 @@
+# Channels: outside chat lines into the Assistant
+
+A channel is a chat line to the Assistant from outside Paseo. The developer writes there, the Assistant gets the
+message marked with its channel, and it answers there through a tool. Telegram is the first channel. Everything
+channel-neutral lives in `shared/channel.ts` (`CHANNELS`, `TransportStatus`, `backoffMs`). Each channel adds its own
+transport files and nothing else, so another channel fits later without new concepts.
+
+## Telegram
+
+### Transport
+
+- **Outbound only.** Follow-up calls the Bot API over HTTPS (`server/telegram-api.ts`: `getMe`, `getUpdates`,
+  `sendMessage`). Messages come in through long polling. There is no webhook, no listening port and no tunnel.
+- **One poller per worker** (`server/telegram-poller.ts`, `TelegramPoller`). At most one `getUpdates` request is open
+  at a time, however many agents or windows there are. With no token nothing runs: no request and no timer, until
+  `wake()`.
+- **Nothing lost, nothing twice.** Each poll's updates are written first to a journal, `telegram/inbox.json`
+  (atomic, deduped by `update_id`). Only then does the offset (`telegram/offset.json`) move past them. The journal
+  drains in order: each update goes to the handler and is marked done once the handler returns. A throw or a crash
+  leaves it pending, and it's tried again with backoff and on the next start. After `MAX_TRIES` failures it's set
+  aside as failed (kept, counted and logged), so one bad message never blocks the rest. An update Telegram sends
+  twice or late is recognised by its id (the last `DONE_KEPT` done ids are kept) and handled once. Stopping waits
+  `STOP_WAIT_MS` at most for the update in hand. Both files key their content by a one-way hash of the token
+  (`botKey`), because update ids are per bot.
+- **Backoff.** A failed request waits 1 s, doubling up to 60 s with jitter. Telegram's 429 `retry_after` wins when
+  it is longer. A 409 (another poller or a webhook holds the bot) is `conflict` and waits the maximum. A 401/404
+  (the token is wrong or revoked) is `unauthorized`: polling stops until the token changes.
+- **The token never leaves the API module.** It is part of every request URL (`/bot<token>/...`), so every error,
+  log line and status goes through `redact`. A network failure, a timeout or an API error never carries it
+  (tests/telegram-poller.test.ts forces each one).
+
+### The token
+
+The developer attaches the bot token with Attach Secrets (`TELEGRAM_BOT_TOKEN`), and Connect (`follow.telegram-act` `connect`) gets that file's path. Attach Secrets deletes its file after a day, so the worker reads it once:
+only a regular, token-shaped file under `$PASEO_HOME/secrets`, never a link out of that folder. It checks the token
+with Telegram (`getMe`, which must be a bot) and keeps its own copy at `telegram/token`, mode 0600
+(`server/telegram.ts`, `TelegramChannel`).
+
+- Only `server/telegram.ts` and the poller read the copy. No RPC, tool, status, log line or error carries it.
+  Settings show only whether a bot is connected and its @username.
+- The copy stays out of settings sync, workspace transfer bundles and Report an issue's diagnostics. None of them
+  reads `telegram/` (tests/telegram-pairing.test.ts guards it).
+- Disconnect (`follow.telegram-act` `disconnect`) deletes the copy, the offset, the journal and pairing. Connecting another
+  bot replaces the copy and resets pairing (the same bot again keeps it).
+
+### Pairing
+
+Only paired people reach the Assistant. Pair (`follow.telegram-act` `pair`) makes a one-time code: 6 characters from an
+alphabet without look-alikes, valid 10 minutes (`CODE_TTL_MS`), voided after 5 wrong tries over all senders
+(`CODE_TRIES`), kept in `pairing.json` as a hash and on screen only while it's open. The developer sends it to the
+bot, or opens `https://t.me/<bot>?start=<code>`, and whoever sends it in a private chat is paired. Everything else
+(people not paired, groups, other bots, wrong codes) is dropped unanswered and counted. Unpair
+(`unpair`) removes one person or everyone.
+
+### Settings and tools
+
+`follow.telegram-status` (`telegram_status`) reads the channel. `follow.telegram-act` (`telegram_act`, planned) runs the
+same handler as each button: `connect` (it takes the secret's path, and the agent never reads the file), `pair`,
+`unpair` and `disconnect`.
+
+### Voice notes
+
+A voice note becomes text through the same engine as Follow-up's dictation boxes: the paseo-dictation plugin's engine
+socket (`server/dictation-engine.ts`, invariant 482). The developer's model, cloud key and saved vocabulary apply,
+and a part the cloud returns empty falls back to the local model there (`server/telegram-voice.ts`,
+`transcribeVoice`, `engineTranscriber`; the recording's source is `follow-up-telegram`).
+
+- **Decoding.** Telegram sends OGG/Opus, and the engine takes 16 kHz PCM16 parts. Follow-up demuxes the Ogg itself
+  (`server/ogg-demux.ts`: streaming, CRC-checked, first logical stream only, OpusHead read first) and decodes with
+  `opus-decoder` (libopus in WASM, MIT), straight to 16 kHz. It's Follow-up's one runtime dependency
+  (THIRD_PARTY_NOTICES.md). `ogg-opus-decoder` was turned down because its Ogg parser, `codec-parser`, is LGPL.
+- **Streamed.** The note downloads (`getFile`, then the file's path) and decodes packet by packet as bytes arrive.
+  Samples go into the dictation kit's `ChunkCutter` half a second at a time and leave as 6-10 s parts cut at pauses.
+  A note of any length holds about one part in memory, never its whole PCM or its whole file (a 20-minute note
+  stays under 25 MB in tests/telegram-voice.test.ts). Telegram serves files up to 20 MB (`VOICE_MAX_BYTES`), about
+  80 minutes of voice.
+- **Resident only while used.** The `opus-decoder` module is imported on the first voice note. One decoder
+  (`DecoderPool`) serves note after note, one at a time and reset between notes, and is freed after
+  `DECODER_IDLE_MS` (60 s) with nothing to decode, so no WASM memory sits between notes.
+- **Unreadable notes.** A file that isn't OGG/Opus, is damaged, or holds no audio raises `UnreadableVoice`
+  ("Couldn't read that voice note"). Its engine recording is cancelled. It's an answer, not a retry: the developer
+  is told, and the update leaves the journal.
+
+### The decoder dependency
+
+`opus-decoder` is Follow-up's first runtime dependency. Paseo installs a plugin from npm by writing an installation
+`package.json` that names the plugin as a dependency and running `npm install --omit=dev --ignore-scripts`
+(`acquireNpm` in Paseo's server), so the decoder is installed next to the package and resolves from it.
+`paseo plugin install <folder>` runs no npm install, so the checks that install the unpacked tarball link the runtime
+dependencies in first (`scripts/plugin-deps.mjs`). `scripts/check-voice-install.mjs` (in `npm run test:install`)
+installs the packed tarball with Paseo's exact npm flags and decodes a fake voice note with the installed copy.
+
+### Tests
+
+`tests/support/fake-telegram.ts` is a local fake of the Bot API on 127.0.0.1. It serves `getMe`, a real long-polling
+`getUpdates` that answers early when a test pushes an update, and `sendMessage`. It can also fail calls on purpose and serve files (`addFile`) for `getFile` and the download. `tests/support/ogg.ts` builds real OGG/Opus notes of any length without an encoder (each packet a 20 ms frame of silence). `tests/support/fake-dictation.ts` is a fake engine that counts the parts it gets.
+Tests and CI never call the real API. Every name and number in them is invented.

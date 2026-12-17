@@ -29,7 +29,8 @@ export const checksLineBoth: string;
 export const linkInstruction: string;
 export const triggerNote: string;
 export const communicationNote: string;
-export function fieldNotes(input: { trigger?: unknown; communication?: unknown } | null | undefined): string[];
+export const touchesNote: string;
+export function fieldNotes(input: { trigger?: unknown; communication?: unknown; touches?: unknown } | null | undefined): string[];
 export function workspaceText(o: { contributor?: boolean; workflow?: Workflow; native?: boolean; clientEntry: string; bridge: string; off?: readonly string[] }): string;
 /** Display switch → the agent tool it takes away while off. */
 export const FEATURE_TOOLS: { enable_cards: "show_card"; enable_chat_questions: "note_question" };
@@ -57,6 +58,7 @@ export function ownerLine(id: string, title: string): string;
 export function handoffLine(id: string, title: string, who: string, state: string, minutes: number): string;
 export const ownerDueHeader: string;
 export function loadLine(agents: number, total: number): string;
+export function hotFileLine(path: string, where: string): string;
 export function rollupLine(green: readonly string[], failing: number, who: string, running: number): string;
 export function routedVerdictLine(who: string, failing: boolean): string;
 export function routedWaitLine(refs: readonly string[]): string;

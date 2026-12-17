@@ -148,11 +148,27 @@ export type NeedsYouRecord = { at: number; turnId: string | null; call: NeedsYou
  * Validates a needs_you call the way ask_question is validated (§7.1). Throws with a message the agent can act on.
  * `resolvePr` maps a PR reference to a registered PR key, or throws.
  */
+/** The longest ask a Needs-you item shows: one line. */
+export const ASK_MAX = 120;
+/**
+ * needs-you-done-ask-is-cut: a kind=done ask asks nothing of the developer, so one over ASK_MAX is cut at a word and
+ * marked with "…", never refused. Agents wrote "Nothing needed. <a summary>" at 140-160 characters, and the schema's
+ * refusal (with its whole input schema) cost a retry of about 6k weighted tokens a session.
+ */
+export function cutAsk(ask: string): string {
+  if (ask.length <= ASK_MAX) return ask;
+  const head = ask.slice(0, ASK_MAX - 1);
+  const space = head.lastIndexOf(" ");
+  return `${(space > ASK_MAX / 2 ? head.slice(0, space) : head).replace(/[\s,.;:–-]+$/, "")}…`;
+}
+
 export function validateNeedsYou(input: NeedsYouCall, resolvePr: (ref: string) => string): NeedsYouCall {
-  const ask = input.ask?.trim() ?? "";
-  if (!ask) throw new Error("ask is required: one line with what the developer does next.");
-  if (ask.length > 120) throw new Error("Keep ask to one line of at most 120 characters.");
+  const said = input.ask?.trim() ?? "";
+  if (!said) throw new Error("ask is required: one line with what the developer does next.");
   if (!NEEDS_YOU_KINDS.includes(input.kind)) throw new Error(`kind must be one of ${NEEDS_YOU_KINDS.join(", ")}.`);
+  // The schema takes up to 1000 so a long ask never comes back with the schema; only a done ask is cut (cutAsk).
+  if (said.length > ASK_MAX && input.kind !== "done") throw new Error(`Keep ask to one line of at most ${ASK_MAX} characters.`);
+  const ask = input.kind === "done" ? cutAsk(said) : said;
   // one-needs-you-item-per-ask: one ask per call; every other thing the developer must do is its own item.
   const asks = joinedAsks(ask, input.kind);
   if (asks.length > 1) throw new Error(joinedAskError(asks));
@@ -646,7 +662,9 @@ export const newAnswerId = (): string => `a${Date.now().toString(36)}-${Math.ran
  *  - every question it points at is answered: answered, even if the stored brief hasn't caught up.
  * Decisions backed by a stored question show that question's live, full text and its recorded answer.
  */
-export function shownBrief(row: Brief, live: { brief: Brief | null } | undefined, questions: readonly (Pick<Question, "id" | "question" | "options" | "answer"> & { closed?: Question["closed"] })[] = []): { brief: Brief; actionable: boolean } {
+export function shownBrief(row: Brief, live: { brief: Brief | null } | undefined, questions: readonly (Pick<Question, "id" | "question" | "options" | "answer"> & { closed?: Question["closed"] })[] = [],
+  /** The questions the list carries only in link form (shared/lite-list.ts): read for how each ended, never for its options. */
+  settled: readonly { id: string; answer: unknown; closed: unknown }[] = []): { brief: Brief; actionable: boolean } {
   const mine = wholeBrief(live?.brief?.id === row.id ? live.brief! : row);
   const byId = new Map(questions.map(q => [q.id, q]));
   const decisions = mine.decisions.map(d => {
@@ -662,8 +680,10 @@ export function shownBrief(row: Brief, live: { brief: Brief | null } | undefined
   const openLinked = new Set(brief.questionIds.filter(id => { const q = byId.get(id); return !!q && !q.answer && !q.closed; }));
   if (brief.state === "answered" && shouldReopen(brief, openLinked)) brief = { ...brief, state: "open", outcome: null, outcomeAt: null };
   if (brief.state === "open") {
-    const linked = brief.questionIds.filter(id => byId.has(id));
-    const allAnswered = linked.length > 0 && linked.length === brief.questionIds.length && linked.every(id => byId.get(id)!.answer);
+    const settledById = new Map(settled.map(q => [q.id, q]));
+    const ended = (id: string) => byId.get(id) ?? settledById.get(id);
+    const linked = brief.questionIds.filter(id => !!ended(id));
+    const allAnswered = linked.length > 0 && linked.length === brief.questionIds.length && linked.every(id => !!ended(id)!.answer);
     const elsewhere = !!live && live.brief?.id !== row.id;
     if (allAnswered) brief = { ...brief, state: "answered", outcome: answeredOutcome(decisions), outcomeAt: brief.outcomeAt ?? null };
     else if (elsewhere) brief = { ...brief, state: "superseded", outcome: live!.brief ? RESOLVED.replaced : RESOLVED.movedOn, outcomeAt: brief.outcomeAt ?? null };

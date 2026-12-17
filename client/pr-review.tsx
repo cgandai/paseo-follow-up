@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { usePrRpc } from "./prs-fleet";
 import { useRaiseWhile } from "./raise-over";
 import { Image, Platform, View } from "react-native";
-import { useRpc } from "@getpaseo/plugin/client";
+import { useRoutedRpc as useRpc } from "./fleet";
 import { Icon, Modal } from "@getpaseo/plugin/client/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pressable, Text } from "./text";
@@ -43,7 +44,7 @@ export const reviewKey = (key: string) => ["follow-up", "pr-review", key] as con
 
 /** One PR's review: the pending comments and summary (no GitHub read), and one change at a time. */
 export function useReview(s: Pick<PrSubject, "key" | "repo" | "headSha">, enabled = true) {
-  const read = useRpc(prReviewRpc); const write = useRpc(prReviewActRpc);
+  const read = usePrRpc(prReviewRpc); const write = usePrRpc(prReviewActRpc);
   const queryClient = useQueryClient();
   // GitHub and GitLab (invariants 384, 410): one store, one review box; the server sends each its forge's way.
   const on = enabled && (forgeOf(s.repo) === "github" || forgeOf(s.repo) === "gitlab");

@@ -24,7 +24,7 @@ import { developerMerges, maintainersWait, whoMerges } from "./pr-workflow";
 import { isOpen as questionOpen, questionState, type QuestionState } from "./questions";
 import { isOutsideId, outsideQuestions, runOpen } from "./outside-run";
 import { flagFate, sectionOf, type InboxRow } from "./inbox";
-import { alertLive, alertNeedKey, alertOrder, type Alert } from "./alerts";
+import { alertLive, alertNeedKey, alertOrder, type Alert, type AlertField } from "./alerts";
 import { fixHandled, shownTone } from "./overview-waits";
 import { refOf, prRef, changeNoun, refsIn, hasRef, dropRepoFromRefs } from "./forge";
 import { type PrTone, prTone } from "./pr-tone";
@@ -195,7 +195,9 @@ type NeedItemBase =
    * plugin wrote them, and at most one button that runs the plugin's own RPC (`label`; null: none). `failed`: the
    * button's last failure, shown on the row until the plugin clears the item.
    */
-  | { kind: "alert"; key: string; source: string; alertKey: string; severity: "warning" | "critical"; label: string | null; failed: string | null; agentId: string | null; title: string; detail: string }
+  | { kind: "alert"; key: string; source: string; alertKey: string; severity: "warning" | "critical"; label: string | null; failed: string | null; agentId: string | null; title: string; detail: string;
+      /** The button opens the link its plugin answers; `field`: one input on the row (shared/alerts.ts). */
+      opens?: "link"; field?: AlertField }
   | { kind: "answer"; key: string; questionId: string; title: string; detail: string }
   | { kind: "check"; key: string; actionId: string; title: string; detail: string }
   /** A forward or report to an agent that didn't go out (Workspace.undelivered): Retry or Cancel its queue item. */
@@ -420,7 +422,8 @@ export const sendAsk = (items: readonly NeedItem[]): Extract<NeedItem, { kind: "
 /** A workspace's live alerts (shared/alerts.ts), critical first, then the oldest. */
 export const liveAlerts = (w: Pick<Workspace, "alerts">, now: number): Alert[] => (w.alerts ?? []).filter(a => alertLive(a, now)).sort(alertOrder);
 const alertItem = (a: Alert): NeedItem => ({ kind: "alert", key: alertNeedKey(a), source: a.source, alertKey: a.key, severity: a.severity, label: a.action?.label ?? null,
-  failed: a.failed ? `Didn't work: ${a.failed.text}` : null, agentId: a.agentId, title: a.title, detail: a.detail ?? "" });
+  failed: a.failed ? `Didn't work: ${a.failed.text}` : null, agentId: a.agentId, title: a.title, detail: a.detail ?? "",
+  ...(a.action?.opens ? { opens: a.action.opens } : {}), ...(a.action?.field ? { field: a.action.field } : {}) });
 /** A workspace whose Needs you is shown: tracked and not archived. Every other one lists nothing, on purpose. */
 export const needsYouShown = (w: Pick<Workspace, "enable_tracking" | "archived">): boolean => !!w.enable_tracking && !w.archived;
 function computeAllNeeds(w: Workspace, now: number): NeedItem[] {
@@ -662,17 +665,18 @@ export function liveLine(w: Workspace, now = Date.now()): { icon: LiveIcon; text
   // PR is still in review). Stale says so: the agent was told twice and didn't answer.
   const owed = owedTask(w, now);
   if (owed) return { icon: "waiting", text: `${owed.stale ? "Stale" : "Due"}: ${owed.o.title}`, since: null };
-  const working = followUpObligations(w).find(o => o.status === "working");
+  // A task moved to another host is finished here (finishedTask): never this line.
+  const working = followUpObligations(w).find(o => o.status === "working" && !o.movedTo);
   if (working) return { icon: "waiting", text: `${working.title} · ${workingLine(working, w.taskAgents ?? {}).text}`, since: null };
   // A wait the agent declared (a waiting task: a release, a reload window, a detached job) says what it waits on. The
   // waiting icon, Home's Waiting group and the brief's "Waiting on others" already say it waits, so the line doesn't.
   // With what moves it ("· after #232 merges"), so the line never reads as if that task were happening now.
   // A wait with its own check-back time names the time (the soonest one): "Registry publish · checks back 12:15".
-  const timed = followUpObligations(w).filter(o => o.status === "waiting" && o.enable_follow_up && pendingAt(o.trigger)).sort((a, b) => a.trigger!.at!.localeCompare(b.trigger!.at!))[0];
+  const timed = followUpObligations(w).filter(o => o.status === "waiting" && !o.movedTo && o.enable_follow_up && pendingAt(o.trigger)).sort((a, b) => a.trigger!.at!.localeCompare(b.trigger!.at!))[0];
   // A running agent recorded on it comes first (waitingOn, a-waiting-task-names-its-blocker).
   const named = (o: typeof timed, moves: string | null) => { const on = waitingOn(o!, w, w.taskAgents ?? {}, moves)?.text ?? moves; return { icon: "waiting" as const, text: on ? `${o!.title} · ${on[0].toLowerCase()}${on.slice(1)}` : o!.title, since: null }; };
   if (timed) return named(timed, `Checks back ${clockLabel(timed.trigger!.at!, now)}`);
-  const waiting = followUpObligations(w).find(o => o.status === "waiting");
+  const waiting = followUpObligations(w).find(o => o.status === "waiting" && !o.movedTo);
   if (waiting) { const d = taskDue(waiting, w, now); return named(waiting, d && !d.due && !titleSaysTrigger(waiting.title, d.label) ? d.label : null); }
   // GitHub off (works-without-github): nothing is retrying and the statuses below are from before, so the line says
   // why, in the Pull requests card's words (githubOffLine), never "retrying".

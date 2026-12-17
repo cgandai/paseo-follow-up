@@ -3,7 +3,7 @@ import { recordedSettled } from "./finished";
 import type { ListPr as Pr } from "./list";
 import { deployed } from "./follow-up";
 
-export const graphitePrUrl = (pr: Pick<Pr, "repo" | "number">): string => `https://app.graphite.com/github/pr/${pr.repo}/${pr.number}`;
+export const graphitePrUrl = (pr: { repo: string; number: number }): string => `https://app.graphite.com/github/pr/${pr.repo}/${pr.number}`;
 
 /** A PR as a row links it: where one click opens it, and what a screen reader says. */
 export type PrLink = { key: string; number: number; ref: string; url: string; label: string };
@@ -11,7 +11,9 @@ export type PrLink = { key: string; number: number; ref: string; url: string; la
  * Where a row's "Open #N" goes (a-row-that-names-a-pr-opens-it-in-one-click): Graphite for a PR its repository ships
  * through Graphite, else the PR on GitHub (the PR sheet's primary link). Every surface that names a PR links it through this, so they agree.
  */
-export function prLink(pr: Pick<Pr, "key" | "repo" | "number" | "snapshot">): PrLink {
+/** What a link reads of a PR: a settled PR's link form (shared/lite-list.ts SettledPr) is enough. */
+type LinkPr = { key: string; repo: string; number: number; snapshot: { url?: string | null; prWorkflow?: "graphite" | "github" | "gitlab" } | null };
+export function prLink(pr: LinkPr): PrLink {
   const s = pr.snapshot;
   // The PR sheet's rule: a read PR not in GitHub mode ships through Graphite (forgeMerges); unread, GitHub.
   const url = s && viaGraphite(pr) ? graphitePrUrl(pr) : s?.url || prUrl(pr.repo, pr.number);
@@ -21,7 +23,7 @@ export function prLink(pr: Pick<Pr, "key" | "repo" | "number" | "snapshot">): Pr
  * A workspace's PRs by number, for linking a bare "#43" in a row's text. A number two tracked repositories share is
  * left out: "#12" alone can't say which one it means.
  */
-export function prLinksByNumber(prs: readonly Pick<Pr, "key" | "repo" | "number" | "snapshot">[]): ReadonlyMap<number, PrLink> {
+export function prLinksByNumber(prs: readonly LinkPr[]): ReadonlyMap<number, PrLink> {
   const out = new Map<number, PrLink>(); const twice = new Set<number>();
   for (const pr of prs) { if (out.has(pr.number) && out.get(pr.number)!.key !== pr.key) twice.add(pr.number); else out.set(pr.number, prLink(pr)); }
   for (const n of twice) out.delete(n);

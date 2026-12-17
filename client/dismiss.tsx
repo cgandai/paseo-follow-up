@@ -3,7 +3,7 @@ import { useText, textNow } from "./i18n";
 import { removedMessage } from "../shared/outside-run";
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { AccessibilityInfo, Animated, Easing, Platform, View, type StyleProp, type ViewProps, type ViewStyle } from "react-native";
-import { useRpc } from "@getpaseo/plugin/client";
+import { useRoutedRpc as useRpc } from "./fleet";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { dismissRpc } from "../shared/contracts";
@@ -104,7 +104,8 @@ export function useDismiss(after?: () => void): (target: DismissTarget, options?
       // whole and the toast says so; never silent (a-delta-feed-heals-itself, invariant 290).
       reconcile: () => { settled(t); refresh(t); resyncLists(); if (hasToastHost()) pushToast("info", textNow()("needsYou.dismiss.itWasAlreadyGoneFromNeedsYou")); else toast.show(textNow()("needsYou.dismiss.itWasAlreadyGoneFromNeedsYou"), { variant: "info" }); },
       success: r => {
-        const message = removedMessage(r.name, "owner" in r ? r.owner : undefined);
+        // Another plugin's row: its note says whether the plugin was told or still has it (shared/alerts.ts dismissRpc).
+        const message = r.note ? `${removedMessage(r.name)} ${r.note}` : removedMessage(r.name, "owner" in r ? r.owner : undefined);
         if (!hasToastHost()) return message;
         pushToast("success", message, [{ label: tr("needsYou.dismiss.undo"), onPress: () => undo(t, r.name, options.restore ?? {}) }], { durationMs: DISMISS_UNDO_MS, keep: true });
         return null;

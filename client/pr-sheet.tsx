@@ -5,7 +5,7 @@ import { View, useWindowDimensions } from "react-native";
 import { Text } from "./text";
 import { Icon, Modal, useToast } from "@getpaseo/plugin/client/ui";
 import type { Pr, Workspace } from "../shared/model";
-import { useRpc } from "@getpaseo/plugin/client";
+import { useRoutedRpc as useRpc } from "./fleet";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { controlRpc } from "../shared/contracts";
 import { compactPrStatus, graphitePrUrl, prLink, staleHint } from "../shared/presentation";

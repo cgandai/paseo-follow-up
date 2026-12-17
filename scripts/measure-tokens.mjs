@@ -1,6 +1,6 @@
 // What Follow-up costs an agent in tokens (a measurement, not a check; docs/testing.md): the same synthetic three-turn
 // task with Follow-up on or off, per provider. The usage each provider's transcript records is the measurement: Claude's
-// message.usage per request, Codex's token_count. Built on check-agent-guidance.mjs's isolated daemon; fictional data.
+// message.usage per request, Codex's token_count. Built on agent-check-harness.mjs's isolated daemon; fictional data.
 //   HARNESS_PASEO=system \
 //     ~/paseo-harness/tools/harness-slot node scripts/measure-tokens.mjs --follow-up on|off [--model haiku] [--codex] [--codex-only] [--codex-trust] [--task goal-step] --out <dir>
 // --task goal-step is a check too: turn 1 states a two-part goal and does only its first part, so the agent must not

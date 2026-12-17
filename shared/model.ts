@@ -111,6 +111,12 @@ export const snapshotSchema = lazySchema(() => z.object({
   queueEntry: queueEntrySchema.nullable().optional(),
   labels: z.array(z.string().max(100)).max(100).optional(),
   queueEvents: z.array(queueEventSchema).max(10).optional(),
+  /**
+   * An open PR's changed files (paths, the first 100), asked on GitHub's full read only when none are stored or a
+   * probe saw the head move (server/github.ts needsFiles; a push is what changes them). Coordination's lanes and hot
+   * files read them (shared/coordination.ts). Absent when merged or closed, on GitLab, and before the first such read.
+   */
+  files: z.array(z.string().max(500)).max(100).optional(),
   /** What the repository allows, read with the PR (no extra request): merge methods, auto-merge and a merge queue. */
   repoMerge: z.object({ methods: z.array(z.enum(["squash", "merge", "rebase"])), preferred: z.enum(["squash", "merge", "rebase"]).nullable(), autoMerge: z.boolean(), mergeQueue: z.boolean() }).optional(),
   /** The developer's GitHub permission in the PR's repository is below WRITE (`viewerPermission`, read with the PR): only the
@@ -186,6 +192,11 @@ export const obligationSchema = lazySchema(() => z.object({
    * (workingAgentId, e.g. an orchestrator's subagent). The task's line reads that agent's live state (shared/task-status.ts).
    */
   workingAgentId: idSchema.optional(),
+  /**
+   * The files the task edits, as paths or globs (update_obligation `touches`; docs/coordination.md section 2). With its
+   * open PRs' changed files, it sets the task's lane and the workspace's hot files (shared/coordination.ts lanesOf).
+   */
+  touches: z.array(z.string().max(300)).max(50).optional(),
   /** The agent whose update_obligation made it (a-new-task-is-checked-once): its exact-title repeat updates this task. */
   createdBy: idSchema.optional(),
   /**
@@ -529,7 +540,7 @@ export const quotaHold = (w: { hold?: string | null; interruption?: { kind: stri
 export type Status = "active" | "handling" | "waiting" | "needs-you" | "done";
 /** The first working task whose recorded agent is running right now (invariant `a-task-only-says-working-when-its-agent-is`). */
 export function liveWorkingTask<W extends ListWorkspace>(w: W): W["obligations"][number] | undefined {
-  return followUpObligations(w).find(o => o.status === "working" && !!o.workingAgentId && w.taskAgents?.[o.workingAgentId]?.state === "working");
+  return followUpObligations(w).find(o => o.status === "working" && !o.movedTo && !!o.workingAgentId && w.taskAgents?.[o.workingAgentId]?.state === "working");
 }
 export function summary(w: ListWorkspace, now = Date.now()): { status: Status; label: string; reason: string } {
   const obligations = followUpObligations(w);
