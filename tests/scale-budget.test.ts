@@ -721,15 +721,16 @@ test("scale drift: the job log names each reading's runner image, and a red idle
  * floored at the pooled limit (imageLimitMb). Replayed through scale-readings --drift on the fixture's own readings:
  * the fixture as it was stays green, and a +5 MB level step on that image alone goes red and names it.
  */
-test("scale drift: with the floor, a +5 MB step on the known image still goes red, and the fixture's own readings don't", async () => {
-  const { writeFile, mkdtemp, readFile } = await import("node:fs/promises");
-  const { tmpdir } = await import("node:os"); const { join } = await import("node:path");
+test("scale drift: with the floor, a +5 MB step on the known image still goes red, and the fixture's own readings don't", async t => {
+  const { writeFile, readFile } = await import("node:fs/promises");
+  const { join } = await import("node:path");
+  const { tempDir } = await import("./support/store-temp-dir.ts");
   const { spawnSync } = await import("node:child_process");
   const b = await import("../scripts/scale-budget.mjs");
   const rows = idleFixture(await readFile("tests/fixtures/ci-idle-rss.txt", "utf8"));
   const [known] = Object.keys(b.CI_IDLE_IMAGES);
   assert.ok(known, "the fixture has a known image");
-  const dir = await mkdtemp(join(tmpdir(), "drift-floor-"));
+  const dir = await tempDir(t, "drift-floor-");
   const replay = async (readings: { idleMb: number; image: string | null }[]) => {
     const f = join(dir, `r${Math.random()}.jsonl`);
     await writeFile(f, readings.map((r, i) => JSON.stringify({ youngCapMb: 8, at: new Date(Date.UTC(2026, 11, 16, 0, 0) + i * 1_800_000).toISOString(), sha: `c0ffee${String(i).padStart(2, "0")}`, peakMb: b.CI_PEAK_P50_MB, idleMb: r.idleMb, image: r.image })).join("\n") + "\n");

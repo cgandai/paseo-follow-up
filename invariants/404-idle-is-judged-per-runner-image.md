@@ -11,9 +11,10 @@
    two-image gap plus the mix's window spread (3 + 0.8 = 3.8 MB under the young-generation cap, invariant 919.2; 10.7
    uncapped). An image with fewer readings has no verdict of its
    own and counts only in the pooled window, and the log says so: a new image rolling out starts quiet instead of red,
-   and gets its entry at the next re-derivation. 2026-12-16: no image has `MIN_READINGS` capped readings yet, so
-   `CI_IDLE_IMAGES` is empty and only the pooled window judges. The per-run idle budget stays one number for every
+   and gets its entry at the next re-derivation. 2026-12-16: v24.22.3 7.0.0-1020-azure has 33 of the 36 capped
+   readings, so it has its own verdict again, judged at the pooled floor (3.8 MB); the other images count only in the
+   pooled window. The per-run idle budget stays one number for every
    image (231 MB, capped in-phase readings only, invariants 474 and 919.2): +10 MB fails nearly every run, +15 every run;
    smaller steps are the drift check's. Guarded by `tests/scale-budget.test.ts` (no fixture window fires any verdict; a window wholly
-   on either image group or on a new image stays quiet; ±6 MB on a known image (a synthetic entry while none has its own) and ±12 MB on every image fire; the
+   on either image group or on a new image stays quiet; ±6 MB on the known image (a synthetic entry if the fixture has none) and ±12 MB on every image fire; the
    job log names each reading's image and the image that moved).

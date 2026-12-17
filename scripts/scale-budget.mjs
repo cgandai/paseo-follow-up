@@ -595,32 +595,36 @@ export function plantedRuns(logText) {
 }
 /**
  * The catch rates over every planted job's runs: per size (0 = plain, whose catches are false alarms) and leg, the share
- * of verify-style readings over budget, the share whose step is confirmed (by the job's round when it ran one for that
- * size, `by: "round"`, else by the stand-in, `by: "plain runs"`), and both.
+ * of verify-style readings over budget, the share whose step is confirmed, and both. A size the job ran its round for
+ * (ROUND_MB and plain) is confirmed only by that round's verdict being a step (`by: "round"`); a round that couldn't read
+ * its pairs (missing or out-of-phase reads) is counted as `unavailable`, never as confirmed and never judged by the
+ * stand-in, because the stand-in reuses the verify reading the round exists to leave out. Other sizes, and jobs from
+ * before the round (no round reads at all), are judged by the stand-in (`by: "plain runs"`).
  */
 export function plantedTable(jobs, { idleBudgetMb, peakBudgetMb, idleLimitMb = PAIRED_IDLE_LIMIT_MB, peakLimitMb = PAIRED_PEAK_LIMIT_MB } = {}) {
   const rows = [];
   const role = r => r.role ?? "verify";
   for (const mb of [0, ...PLANTED_MB]) for (const [leg, key, budgetMb, limitMb] of [["idle", "idleMb", idleBudgetMb, idleLimitMb], ["peak", "peakMb", peakBudgetMb, peakLimitMb]]) {
-    let runs = 0, over = 0, confirmed = 0, caught = 0; const by = new Set();
+    let runs = 0, over = 0, confirmed = 0, caught = 0, unavailable = 0; const by = new Set();
     for (const job of jobs) {
       const usable = r => typeof r[key] === "number" && !(leg === "idle" && r.inPhase === false);
-      const round = job.filter(r => role(r) === "base" || (role(r) === "head" && r.mb === mb));
-      const hasRound = round.some(r => role(r) === "head");
-      const roundOver = hasRound ? pairedVerdict(round.map(r => ({ tree: r.role, idleMb: r.idleMb, peakMb: r.peakMb, inPhase: r.inPhase })), { leg, limitMb }).over : null;
+      const ranRound = job.some(r => role(r) !== "verify");
+      const roundSize = ranRound && (mb === 0 || mb === ROUND_MB);
+      if (!ranRound && mb === 0) continue;
+      const round = roundSize ? job.filter(r => role(r) === "base" || (role(r) === "head" && r.mb === mb)) : [];
+      const verdict = roundSize ? pairedVerdict(round.map(r => ({ tree: r.role, idleMb: r.idleMb, peakMb: r.peakMb, inPhase: r.inPhase })), { leg, limitMb }) : null;
       const plain = job.filter(r => role(r) === "verify" && r.mb === 0 && usable(r)).map(r => r[key]);
-      if (!hasRound && mb === 0) continue;
       for (const r of job.filter(r => role(r) === "verify" && r.mb === mb && usable(r))) {
         runs++;
         const isOver = r[key] > budgetMb;
         let isConfirmed;
-        if (hasRound) { isConfirmed = roundOver; by.add("round"); }
+        if (verdict) { by.add("round"); if (verdict.state === "incomplete") { unavailable++; isConfirmed = false; } else isConfirmed = verdict.state === "step"; }
         else { const step = plain.length ? r[key] - plain.reduce((n, x) => n + x, 0) / plain.length : null; isConfirmed = step !== null && step > limitMb; by.add("plain runs"); }
         if (isOver) over++; if (isConfirmed) confirmed++; if (isOver && isConfirmed) caught++;
       }
     }
     if (mb === 0 && runs === 0) continue;
-    rows.push({ mb, leg, runs, by: [...by].join(", ") || null, overRate: runs ? over / runs : null, confirmedRate: runs ? confirmed / runs : null, caughtRate: runs ? caught / runs : null });
+    rows.push({ mb, leg, runs, unavailable, by: [...by].join(", ") || null, overRate: runs ? over / runs : null, confirmedRate: runs ? confirmed / runs : null, caughtRate: runs ? caught / runs : null });
   }
   return rows;
 }

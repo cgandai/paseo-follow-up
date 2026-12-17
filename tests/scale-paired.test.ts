@@ -230,3 +230,24 @@ test("scale planted: +10 and plain are judged through the round itself, so a pla
   assert.deepEqual(steps.filter(([t, mb]) => t === "base" || mb === b.ROUND_MB).map(([t]) => t), b.pairOrder());
   assert.deepEqual(steps.filter(([t, mb]) => t === "base" || (t === "head" && mb === 0)).map(([t]) => t), b.pairOrder());
 });
+
+test("scale planted: a round that couldn't read its pairs is unavailable, never confirmed and never judged by the stand-in", () => {
+  // #929 review: the over-budget verify reading (233) against the plain one (224) is a 9 MB stand-in step; a job whose
+  // +10 round reads went missing, or whose round was incomplete (a head out of phase), must not fall back to it.
+  const diag = (idle: number, peak: number) => ({ idleMb: idle, peakMb: peak, inPhase: true });
+  const verify = [{ role: "verify" as const, mb: 0, ...diag(224, 241) }, { role: "verify" as const, mb: 10, ...diag(233, 252) }];
+  const bases = [{ role: "base" as const, mb: 0, ...diag(224, 241) }, { role: "base" as const, mb: 0, ...diag(225, 241) }];
+  const missing = [...verify, ...bases];
+  const incomplete = [...verify, bases[0]!, { role: "head" as const, mb: 10, ...diag(224, 242) }, bases[1]!, { role: "head" as const, mb: 10, idleMb: 225, peakMb: 242, inPhase: false }];
+  for (const job of [missing, incomplete]) {
+    const idle = b.plantedTable([job], { idleBudgetMb: 231, peakBudgetMb: 247.6 }).find(r => r.mb === 10 && r.leg === "idle")!;
+    assert.equal(idle.by, "round", "a job with round reads is judged by its round");
+    assert.equal(idle.overRate, 1);
+    assert.equal(idle.unavailable, 1, "reported as unavailable");
+    assert.equal(idle.confirmedRate, 0, "not confirmed");
+    assert.equal(idle.caughtRate, 0);
+  }
+  // A job from before the round (verify reads only) keeps the stand-in.
+  const legacy = b.plantedTable([verify], { idleBudgetMb: 231, peakBudgetMb: 247.6 }).find(r => r.mb === 10 && r.leg === "idle")!;
+  assert.equal(legacy.by, "plain runs"); assert.equal(legacy.confirmedRate, 1);
+});

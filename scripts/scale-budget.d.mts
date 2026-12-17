@@ -124,7 +124,7 @@ export const PLANTED_MB: readonly number[];
 export const ROUND_MB: number;
 export type PlantedRun = { mb: number; role?: "verify" | "base" | "head"; idleMb: number; peakMb: number | null; inPhase?: boolean; [key: string]: unknown };
 export function plantedRuns(logText: string): PlantedRun[];
-export type PlantedRow = { mb: number; leg: Leg; runs: number; by: string | null; overRate: number | null; confirmedRate: number | null; caughtRate: number | null };
+export type PlantedRow = { mb: number; leg: Leg; runs: number; unavailable: number; by: string | null; overRate: number | null; confirmedRate: number | null; caughtRate: number | null };
 export function plantedTable(jobs: readonly (readonly PlantedRun[])[], budgets: { idleBudgetMb: number; peakBudgetMb: number; idleLimitMb?: number; peakLimitMb?: number }): PlantedRow[];
 export function pairedBase(input: { event: string; ref?: string; head: string; parents?: string[]; before?: string | null; beforeIsAncestor?: boolean; releaseTag?: string | null; mergeBase?: string | null }): { base: string | null; from: string; error: string | null };
 export function imageLimitMb(robustSd: number, pooledMb?: number): number;
