@@ -6,5 +6,5 @@
    when it loads, never the default in between; a write made while the document loads is replayed into it when it
    arrives (`writes-while-loading-reach-the-document`), so a tab opened at start-up isn't forgotten. Needs you opens on
    every mount. Guarded by
-   `tests/view-settings.test.ts` (including the `home_sort` host-scope scan) and `scripts/check-view-settings.mjs`
+   `tests/view-settings.test.ts` (including the `home_sort` host-scope scan)
    ([docs/settings.md](docs/settings.md)).
