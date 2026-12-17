@@ -19,7 +19,7 @@ const tracked = () => {
   return { w, owned, other };
 };
 const short = (id: string) => id.slice(0, 8);
-type Writer = (state: { workspaces: unknown[] }, chain: readonly string[], id: string | undefined) => { workspaceId: string; taskId: string; via: string } | null;
+type Writer = (state: { workspaces: unknown[] }, agentId: string, owners: readonly string[], id: string | undefined) => { workspaceId: string; taskId: string; via: string } | null;
 const writerTask = () => (links as unknown as { writerTask?: Writer }).writerTask;
 
 test("a-task-s-agent-updates-its-task: the working agent and its descendants find their task by id; nobody else does", () => {
@@ -27,16 +27,16 @@ test("a-task-s-agent-updates-its-task: the working agent and its descendants fin
   const find = writerTask();
   assert.ok(find, "shared/task-links.ts exports writerTask");
   const state = { workspaces: [w] };
-  assert.deepEqual(find(state, ["builder-9"], short(owned.id)), { workspaceId: "ws-alpha", taskId: owned.id, via: "owner" });
-  assert.deepEqual(find(state, ["helper-3", "sub-2", "builder-9"], owned.id), { workspaceId: "ws-alpha", taskId: owned.id, via: "owner" }, "a grandchild of the owner");
-  assert.equal(find(state, ["builder-9"], short(other.id)), null, "a task it doesn't own");
-  assert.equal(find(state, ["stranger-1"], short(owned.id)), null, "an unrelated agent");
-  assert.equal(find(state, ["builder-9"], undefined), null, "no id: no task (never a create)");
+  assert.deepEqual(find(state, "builder-9", ["builder-9"], short(owned.id)), { workspaceId: "ws-alpha", taskId: owned.id, via: "owner" });
+  assert.deepEqual(find(state, "helper-3", ["helper-3", "sub-2", "builder-9"], owned.id), { workspaceId: "ws-alpha", taskId: owned.id, via: "owner" }, "a grandchild of the owner");
+  assert.equal(find(state, "builder-9", ["builder-9"], short(other.id)), null, "a task it doesn't own");
+  assert.equal(find(state, "stranger-1", ["stranger-1"], short(owned.id)), null, "an unrelated agent");
+  assert.equal(find(state, "builder-9", ["builder-9"], undefined), null, "no id: no task (never a create)");
   // A linked agent (#977) keeps its link through the same lookup.
   linkTask(w, other.id, { id: "child-4", title: null }, new Date(clock).toISOString());
-  assert.deepEqual(find(state, ["child-4", "main-alpha"], short(other.id)), { workspaceId: "ws-alpha", taskId: other.id, via: "linked" });
+  assert.deepEqual(find(state, "child-4", [], short(other.id)), { workspaceId: "ws-alpha", taskId: other.id, via: "linked" });
   updateObligation(w, { id: owned.id, status: "done", evidence: "Merged", now: clock });
-  assert.equal(find(state, ["builder-9"], short(owned.id)), null, "a finished task takes no more writes");
+  assert.equal(find(state, "builder-9", ["builder-9"], short(owned.id)), null, "a finished task takes no more writes");
 });
 
 test("a-task-s-agent-updates-its-task: such a write may set status, evidence, recheck and afterPrs only; never create, reassign or waive", () => {
@@ -54,9 +54,9 @@ test("a-task-s-agent-updates-its-task: such a write may set status, evidence, re
 test("a-task-s-agent-updates-its-task: the working agent's session gets update_obligation", () => {
   const { w } = tracked();
   // An agent outside the workspace with no parent, named as a task's working agent.
-  assert.equal(linkPossible({ workspaces: [w] }, "builder-9", "ws-elsewhere", null), true);
-  assert.equal(linkPossible({ workspaces: [w] }, "helper-3", "ws-elsewhere", ["sub-2", "builder-9"]), true, "a grandchild of the owner");
-  assert.equal(linkPossible({ workspaces: [w] }, "stranger-1", "ws-elsewhere", null), false);
+  assert.equal(linkPossible({ workspaces: [w] }, "builder-9", "ws-elsewhere", null, ["builder-9"]), true);
+  assert.equal(linkPossible({ workspaces: [w] }, "helper-3", "ws-elsewhere", "sub-2", ["helper-3", "sub-2", "builder-9"]), true, "a grandchild of the owner");
+  assert.equal(linkPossible({ workspaces: [w] }, "stranger-1", "ws-elsewhere", null, ["stranger-1"]), false);
 });
 
 test("a-task-s-agent-updates-its-task: the worker writes through writerTask, re-checks it inside the write and audits the caller", async () => {
@@ -64,7 +64,7 @@ test("a-task-s-agent-updates-its-task: the worker writes through writerTask, re-
   const start = source.indexOf("handle(rpc.obligationRpc,");
   const body = source.slice(start, source.indexOf("handle(rpc.", start + 10));
   assert.match(body, /const link = await taskCaller\(agentId, input\.id, paseo\);/);
-  assert.match(body, /link \? taskWorkspace\(state, link\)/);
+  assert.match(body, /link \? taskWorkspace\(state, agentId, link\)/);
   assert.match(body, /auditTask\(/);
   // The root guard elsewhere is untouched: agent_act still refuses non-root agents.
   assert.match(source, /Follow-up's action tools are for root agents\. Ask your parent agent\./);
@@ -77,4 +77,66 @@ test("a-task-s-agent-updates-its-task: the audit keeps the caller, how it may wr
   for (let i = 0; i < 30; i++) audit(owned, { agentId: `helper-${i}`, via: "owner", at: new Date(clock + i).toISOString() });
   assert.equal(owned.audit?.length, links.TASK_AUDIT_MAX, "bounded");
   assert.deepEqual(owned.audit?.at(-1), { agentId: "helper-29", via: "owner", status: "working", at: new Date(clock + 29).toISOString() });
+});
+
+/**
+ * Coordinator review of #1041: the ancestry ran up through the root agent, which is often a task's working agent, so
+ * nearly every agent matched the root's tasks. The chain now stops below the first root agent and leaves it out: only a
+ * non-root working agent and its descendants qualify, and a root's task stays the root's.
+ */
+type OwnerChain = (agentId: string, lookup: (id: string) => Promise<{ parent: string | null; root: boolean } | null>) => Promise<string[]>;
+const ownerChain = () => (links as unknown as { ownerChain?: OwnerChain }).ownerChain;
+type Refusal = (state: { workspaces: unknown[] }, agentId: string, owners: readonly string[], id: string) => string | null;
+const writerRefusal = () => (links as unknown as { writerRefusal?: Refusal }).writerRefusal;
+const tree = (): Record<string, { parent: string | null; root: boolean }> => ({
+  "main-alpha": { parent: null, root: true },
+  "sub-2": { parent: "main-alpha", root: false },
+  "builder-5": { parent: "sub-2", root: false },
+  "coord-2": { parent: "main-alpha", root: false },
+  "builder-6": { parent: "coord-2", root: false },
+});
+const rooted = () => {
+  const w = workspace({ id: "ws-alpha", mainAgentId: "main-alpha", obligations: [] });
+  const rootTask = updateObligation(w, { title: "Plan the release", status: "working", workingAgentId: "main-alpha", now: clock });
+  const coordTask = updateObligation(w, { title: "Polish the settings page", status: "working", workingAgentId: "coord-2", now: clock });
+  const mine = updateObligation(w, { title: "Fix the date picker", status: "pending", now: clock });
+  return { w, rootTask, coordTask, mine };
+};
+
+test("a-task-s-agent-updates-its-task: a builder under the root can't update the root's task, and the refusal names the call that works", async () => {
+  const chainOf = ownerChain(); const refuse = writerRefusal();
+  assert.ok(chainOf && refuse, "shared/task-links.ts exports ownerChain and writerRefusal");
+  const { w, rootTask, mine } = rooted();
+  const t = tree();
+  const owners = await chainOf("builder-5", async id => t[id] ?? null);
+  assert.deepEqual(owners, ["builder-5", "sub-2"], "the chain stops below the root and leaves it out");
+  assert.equal(await chainOf("main-alpha", async id => t[id] ?? null).then(c => c.length), 0, "a root has no owner chain");
+  assert.equal(await chainOf("ghost-1", async () => null).then(c => c.length), 0, "an unknown agent has none");
+  const state = { workspaces: [w] };
+  assert.equal(writerTask()!(state, "builder-5", owners, short(rootTask.id)), null);
+  // Linked to its own task: the refusal names that call.
+  linkTask(w, mine.id, { id: "builder-5", title: null }, new Date(clock).toISOString());
+  assert.match(refuse(state, "builder-5", owners, short(rootTask.id)) ?? "", new RegExp(`update_obligation \\{id: "${short(mine.id)}"`));
+  // Nothing of its own: report to the agent that started it.
+  assert.match(refuse(state, "builder-9", ["builder-9", "sub-2"], short(rootTask.id)) ?? "", /agent that started you \(sub-2\)/);
+  assert.equal(refuse(state, "builder-5", owners, "deadbeef"), null, "an id that names no open task takes the usual path");
+});
+
+test("a-task-s-agent-updates-its-task: a builder gets no linked tools from the root's tasks alone", async () => {
+  const { w } = rooted();
+  w.obligations = w.obligations.filter(o => o.workingAgentId === "main-alpha");
+  const t = tree();
+  const owners = await ownerChain()!("builder-5", async id => t[id] ?? null);
+  assert.equal(links.ownsOpenTask({ workspaces: [w] }, owners), false);
+  assert.equal(linkPossible({ workspaces: [w] }, "builder-5", "ws-elsewhere", "sub-2", owners), false);
+});
+
+test("a-task-s-agent-updates-its-task: a coordinator below the root keeps its task writable by its builder", async () => {
+  const { w, coordTask } = rooted();
+  const t = tree();
+  const owners = await ownerChain()!("builder-6", async id => t[id] ?? null);
+  assert.deepEqual(owners, ["builder-6", "coord-2"]);
+  assert.deepEqual(writerTask()!({ workspaces: [w] }, "builder-6", owners, short(coordTask.id)), { workspaceId: "ws-alpha", taskId: coordTask.id, via: "owner" });
+  assert.equal(links.ownsOpenTask({ workspaces: [w] }, owners), true);
+  assert.equal(linkPossible({ workspaces: [w] }, "builder-6", "ws-elsewhere", "coord-2", owners), true);
 });

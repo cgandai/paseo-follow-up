@@ -173,7 +173,7 @@ test("a-hand-off-carries-its-task: the worker wires the link, the tools and the 
   const source = await readFile(new URL("../index.server.ts", import.meta.url), "utf8");
   const handler = (rpcName: string) => source.slice(source.indexOf(`handle(rpc.${rpcName},`), source.indexOf("handle(rpc.", source.indexOf(`handle(rpc.${rpcName},`) + 10));
   // update_obligation goes through taskCaller (a-task-s-agent-updates-its-task, tests/task-owner-writes.test.ts).
-  for (const [name, caller, recheck] of [["registerPrRpc", /const link = await linkedCaller\(agentId, paseo\);/, /link \? linkedWorkspace\(state, agentId, link\)/], ["obligationRpc", /const link = await taskCaller\(agentId, input\.id, paseo\);/, /link \? taskWorkspace\(state, link\)/]] as const) {
+  for (const [name, caller, recheck] of [["registerPrRpc", /const link = await linkedCaller\(agentId, paseo\);/, /link \? linkedWorkspace\(state, agentId, link\)/], ["obligationRpc", /const link = await taskCaller\(agentId, input\.id, paseo\);/, /link \? taskWorkspace\(state, agentId, link\)/]] as const) {
     const body = handler(name);
     assert.match(body, new RegExp(`${caller.source}\\s*const workspaceId = link \\? link\\.workspaceId : await callerWorkspaceId\\(agentId, paseo\\);`), `${name}: a linked caller never takes the root path (no recovery hand-off, no contributor claim)`);
     assert.match(body, recheck, `${name}: the write re-checks the link inside the mutation`);
