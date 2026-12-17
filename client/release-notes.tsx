@@ -19,6 +19,7 @@ import { NOTES_SCROLL_ATTR, notesScrollbarCss } from "../shared/notes-scrollbar"
 import { ImageViewer, ImageViewerContext, refocus, useImageViewer, type ViewedImage } from "./image-viewer";
 import { STABLE_GUTTER } from "./scroll-gutter";
 import { hoverTitle } from "./hover-title";
+import { useText } from "./i18n";
 
 /**
  * Release notes on the client: What's new, one scroll of every stable version's notes, shown after an update and from
@@ -250,6 +251,7 @@ const NOTES_COLUMN = 720; const DIALOG_INSET = 24;
  * the release pages and Close. `onDismiss` is the notes' own close: Esc, the dim and the X all go through it.
  */
 function NotesDialog({ title, open, onDismiss, theme, width, releases, openUrl, children, overlay }: { title: string; open: boolean; onDismiss: () => void; theme: Theme; width: number; releases: string | null; openUrl: (url: string) => void; children: ReactNode; overlay?: ReactNode }) {
+  const tr = useText();
   const c = theme.colors;
   const reduced = useReducedMotion();
   const close = useRef<View>(null);
@@ -262,10 +264,10 @@ function NotesDialog({ title, open, onDismiss, theme, width, releases, openUrl, 
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: DIALOG_INSET, paddingRight: DIALOG_INSET - 8, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: c.surface2 }}>
           <Icon name="Gift" size={16} color={c.foregroundMuted} />
           <Text role="heading" numberOfLines={1} style={{ flex: 1, minWidth: 0, color: c.foreground, fontSize: 14, fontWeight: "500" }}>{title}</Text>
-          {releases && <Pressable {...hoverTitle("Release notes on GitHub")} accessibilityRole="link" accessibilityLabel="Release notes on GitHub" accessibilityHint="Every version's full changelog, in your browser" onPress={() => openUrl(releases)} style={state => headerButton(state as { hovered?: boolean })}>
+          {releases && <Pressable {...hoverTitle(tr("app.iconLabel.notesOnGitHub"))} accessibilityRole="link" accessibilityLabel={tr("app.iconLabel.notesOnGitHub")} accessibilityHint="Every version's full changelog, in your browser" onPress={() => openUrl(releases)} style={state => headerButton(state as { hovered?: boolean })}>
             {state => <Icon name="ExternalLink" size={16} color={state.pressed ? c.foreground : c.foregroundMuted} />}
           </Pressable>}
-          <Pressable {...hoverTitle("Close", close)} accessibilityRole="button" accessibilityLabel="Close" onPress={onDismiss} style={state => headerButton(state as { hovered?: boolean })}>
+          <Pressable {...hoverTitle(tr("common.close"), close)} accessibilityRole="button" accessibilityLabel={tr("common.close")} onPress={onDismiss} style={state => headerButton(state as { hovered?: boolean })}>
             {state => <Icon name="X" size={16} color={state.pressed ? c.foreground : c.foregroundMuted} />}
           </Pressable>
         </View>
@@ -285,6 +287,7 @@ function NotesDialog({ title, open, onDismiss, theme, width, releases, openUrl, 
  * notes; Esc or a click closes the viewer first, then the notes.
  */
 export function WhatsNewSheet({ open, name, feed, releases, theme, compact, onClose, openUrl = openReleases }: { open: boolean; name: string; feed: readonly FeedNote[]; releases: string | null; theme: Theme; compact: boolean; onClose: () => void; openUrl?: (url: string) => void }) {
+  const tr = useText();
   const c = theme.colors;
   const [viewing, setViewing] = useState<{ image: ViewedImage; from: unknown } | null>(null);
   const win = useWindowDimensions();
@@ -304,7 +307,7 @@ export function WhatsNewSheet({ open, name, feed, releases, theme, compact, onCl
       <View {...LAYER_PROPS} />
       <NotesScroll theme={theme} style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: SHEET_INSET, paddingTop: 16, paddingBottom: 24 }}>{body}</NotesScroll>
       <View style={{ borderTopWidth: 1, borderTopColor: c.border, flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: c.surface1, paddingHorizontal: SHEET_INSET - 8, paddingTop: 8, paddingBottom: 12 }}>
-        {releases && <Button title="On GitHub" icon="ExternalLink" kind="ghost" theme={theme} compact accessibilityLabel="Release notes on GitHub" accessibilityHint="Every version's full changelog, in your browser" onPress={() => openUrl(releases)} />}
+        {releases && <Button title="On GitHub" icon="ExternalLink" kind="ghost" theme={theme} compact accessibilityLabel={tr("app.iconLabel.notesOnGitHub")} accessibilityHint="Every version's full changelog, in your browser" onPress={() => openUrl(releases)} />}
         <Button title="Close" kind="secondary" theme={theme} compact grow onPress={onClose} />
       </View>
       {viewer}

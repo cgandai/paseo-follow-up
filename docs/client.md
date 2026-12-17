@@ -1072,8 +1072,10 @@ takes away can be under the pointer.
 
 Invariant 1009 (`an-icon-says-what-it-is`). A control whose face is only an icon (a ×, a gear, a source's mark in the
 Assistant's row, a status glyph) says what it is: `{...hoverTitle(label)}` (`client/hover-title.ts`, the DOM side pure
-in `shared/hover-title.ts`) sets the node's `title` on desktop and shows the same text as a toast on a long-press where
-there is no hover; the same words are its `accessibilityLabel`. React Native Web drops a `title` prop on a Pressable or
+in `shared/hover-title.ts`) sets the node's `title` on desktop and shows the same text on a long-press where there is
+no hover (`showLabel`, `client/label-tip.tsx`: on the web one element at the end of the body, above every layer; on
+native the topmost `LabelHost`, which every `Layer` and `ToastHost` mounts; never a toast, so it can't push out an
+Undo); with no words it returns no `onLongPress`; the same words are its `accessibilityLabel`. React Native Web drops a `title` prop on a Pressable or
 View, so it is set on the node through a callback ref; it is not a hook, so it works in a list's `map`. `IconButton`
 always carries it, and `SmallButton` and `Segmented` in their icon-only forms. The Assistant's source icons read
 `sourceTip` (`shared/source-display.ts`): the source's name, its server's when they differ, what the Assistant reads

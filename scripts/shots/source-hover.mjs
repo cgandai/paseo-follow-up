@@ -67,7 +67,7 @@ async function sourceHoverShots({ shoot, call, home }) {
     await open(null)(page);
     await drawTitle(page, visible(page.getByTestId("follow-up-source-row").getByRole("button", { name: /^Connect a source/ })));
   }, { noWide: true });
-  // A phone has no hover: a long-press on the mark shows the same words as a toast (a real touch, held).
+  // A phone has no hover: a long-press on the mark shows the same words as a label (a real touch, held).
   await shoot("source-hover-phone-dark", PHONE, "dark", async page => {
     await open(PHONE)(page);
     // A phone fits fewer marks; warehouse (a database server) is the first generic one in its row.

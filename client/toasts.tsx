@@ -20,6 +20,7 @@ import { composerBox, toastPlace, type Box } from "./toast-place";
 export { pushToast, dismissToast, notice, runAction, runUndoable, openQuestion, useQuestionOpener, hasToastHost } from "./toast-store";
 import { dismissToast, emit, holdToast, hosts, shownToasts, subscribe, undoShortcut, type KeyLike, type ToastItem } from "./toast-store";
 import { hoverTitle } from "./hover-title";
+import { LabelHost } from "./label-tip";
 type UndoKey = KeyLike & { preventDefault(): void; stopPropagation(): void };
 const isMac = () => /Mac|iPhone|iPad/.test((globalThis as { navigator?: { platform?: string } }).navigator?.platform ?? "");
 /** Web only: the Undo button's name says its key, so screen readers and hover-less users can find it. */
@@ -126,7 +127,8 @@ export function ToastHost({ theme, compact }: { theme: Theme; compact: boolean }
     return () => doc.removeEventListener("keydown", onKey, true);
   }, [leader]);
   if (layered) return null;
-  return leader ? <ToastStack theme={theme} compact={compact} /> : null;
+  // The long-press labels' host on native (client/label-tip.tsx); the web draws them on the body instead.
+  return <>{leader && <ToastStack theme={theme} compact={compact} />}<LabelHost /></>;
 }
 
 // ---------- web: a top-level layer outside every Follow-up container ----------
