@@ -14,9 +14,9 @@ import { lazySchema } from "./lazy-schema";
 /**
  * A workspace's history is sent in pages, never whole (invariant pr-scale-lists-batch-not-throw, "every list pages").
  * Questions, sent batches and PR actions only grow; a busy workspace (175 questions, 400 sent batches) made follow.get
- * ~680 KB and its follow.list entry ~515 KB, read on every change. follow.get and follow.list carry what is live in
- * full and the newest `HISTORY_KEPT` settled items of each; the rest is one `follow.activity` page away (the Activity
- * card, which searches every page on the worker). Agent tools read the stored workspace.
+ * ~680 KB and its follow.list entry ~515 KB, read on every change. follow.get carries what is live in full and the
+ * newest `HISTORY_KEPT` settled items of each; the rest is one `follow.activity` page away (the Activity card, which
+ * searches every page on the worker). follow.list carries less (shared/lite-list.ts). Agent tools read the stored workspace.
  */
 export const HISTORY_KEPT = 30;
 
