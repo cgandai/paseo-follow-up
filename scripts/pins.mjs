@@ -1,7 +1,7 @@
 // The pinned Paseo CLI and agent CLIs, from scripts/agent-pins.json: the one source CI's workflows and
 // ~/paseo-harness/tools/harness-slot (through install-agent-clis.mjs) install from (invariant agent-pins-one-source).
 //   node scripts/pins.mjs --npm [package...]   prints `name@version` specs for npm install --global (all by default)
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 export const PACKAGES = { paseo: "@getpaseo/cli", claude: "@anthropic-ai/claude-code", codex: "@openai/codex" };
@@ -47,7 +47,7 @@ export const npmSpecs = (pins, names = Object.values(PACKAGES)) => names.map(nam
   return `${name}@${pins[name]}`;
 });
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   if (args[0] !== "--npm") { console.error("Usage: node scripts/pins.mjs --npm [package...]"); process.exit(2); }
   const pins = readPins();
