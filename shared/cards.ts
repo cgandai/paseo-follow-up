@@ -69,7 +69,6 @@ export function recommendRow(rows: readonly (readonly unknown[])[], recommend: n
  * (invariant 503, a-card-button-does-what-it-says).
  */
 export const PRS_ACTIONS = ["add_reviewers"] as const;
-export type PrsAction = typeof PRS_ACTIONS[number];
 /**
  * A block of pull requests by reference (invariant 504, a-card-draws-follow-up-objects-live): the PR keys, the rows'
  * action, one action for all of them, and `more`, keys drawn as one quiet line by what they are waiting on now.

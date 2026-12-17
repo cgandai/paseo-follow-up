@@ -102,7 +102,7 @@ test("one-repository-for-list-and-stats: one repository with no All is named, no
 test("one-repository-for-list-and-stats: one kept repository, the header's picker in both views, the sections column in Stats", async () => {
   const src = await readFile(join(root, "client/prs.tsx"), "utf8");
   assert.match(src, /useViewChoice<string \| null>\("prs_repo"/, "one selection, kept across the views' screens and saved (invariant 500)");
-  assert.match(src, /useInboxRead\(on\)/, "Stats reads the list too, for its column");
+  assert.match(src, /useInboxRead\(on(, fleet)?\)/, "Stats reads the list too, for its column");
   const stats = src.slice(src.indexOf('if (view === "stats") {'), src.indexOf("if (!on) return"));
   assert.match(stats, /<SectionsColumn /, "Stats keeps the sections column, so the header holds its place");
   assert.match(stats, /onRepo: setRepo/, "Stats picks the page's repository");

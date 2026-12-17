@@ -8,6 +8,8 @@ let kit;
 
 export default {
   names: ["brief-design"],
+  // Opens Paseo's sidebar view (Settings > Sidebar > Default view), which Paseo 0.15 doesn't draw.
+  paseo: 16,
   review: true,
   traits: ["overseer-provider", "seed-audit-billing-email"],
   init: k => { kit = k; },
@@ -40,7 +42,7 @@ async function briefDesignShots({ shoot, call, home }) {
   await call("follow.set-feature", { id: "compass", on: true });
   const now = Date.parse(first.createdAt) + 60_000;
   const iso = ago => new Date(now - ago).toISOString();
-  const { buildDailyMessage, validAsks } = await tsImport("../shared/daily-message.ts", import.meta.url);
+  const { buildDailyMessage, validAsks } = await tsImport("../../shared/daily-message.ts", import.meta.url);
   const list = await call("follow.list", {});
   const ws = (list.workspaces ?? list).filter(w => w.id).slice(0, 3);
   const working = w => w.title === "Audit log export";

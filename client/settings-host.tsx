@@ -1,7 +1,7 @@
 import { useText } from "./i18n";
 import * as sdk from "@getpaseo/plugin/client";
 import type { PluginClientContext } from "@getpaseo/plugin/client";
-import { useCallback, useEffect, useReducer, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useEffect, useReducer, useSyncExternalStore } from "react";
 import { View } from "react-native";
 import { Pressable, Text } from "./text";
 import { focusRing, text, type Theme } from "./kit";
@@ -136,4 +136,17 @@ export function SettingsHostBar({ own, host, category, theme, compact }: { own: 
   </View>
     <SettingsMeetingCard theme={theme} compact={compact} inset={false} />
   </View>;
+}
+
+/**
+ * Every online host's copy with its client, this copy's first (one-pull-requests-page-over-every-host): the Pull requests
+ * page reads each and merges them. One host: just this copy.
+ */
+export function useHostCopies(own: { key: string; hostId: string }): readonly { hostId: string; rpc: NonNullable<SettingsCopy["rpc"]> }[] {
+  const hosts = useFollowUpHosts(own);
+  const reg = registry();
+  const list = hosts.flatMap(h => { const rpc = reg.copies.get(h.key)?.rpc; return rpc && h.host.status === "online" ? [{ hostId: h.host.serverId, rpc }] : []; });
+  const sig = list.map(c => c.hostId).join("|");
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => list, [sig]);
 }

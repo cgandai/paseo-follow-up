@@ -24,6 +24,7 @@ import { DEFAULT_MAX_AUTO_SENDS, MAX_AUTO_SENDS_RANGE } from "../shared/send-dec
 import { Button, Switch, bottomInset, errorText, space, text, type Theme } from "./kit";
 import { autoSendWrites } from "../shared/onboarding";
 import { AgentDisplaySwitches, DisplaySections, LanguageSection } from "./display";
+import { WorksWellSection } from "./works-well";
 import { ReviewerSettings } from "./reviewers";
 import { AgentSettings, OutsideRunsSettings, OwnerQuestionLine, WaitSettings, agentSettingsKey } from "./agents";
 import { ShippingSettings } from "./shipping";
@@ -279,6 +280,8 @@ function GeneralCategory({ theme, compact, setup, openReport, hostLabel }: { the
     {setup && <SettingsSection title={tr("settings.general.setup")}>
       <SettingsCard><SettingsAction label={setup.entry.label} hint={setup.entry.hint} actionLabel={setup.entry.action} onPress={setup.open} /></SettingsCard>
     </SettingsSection>}
+    {/* Works well with (shared/works-well.ts): setup's last step, here for people who finished setup; gone once installed. */}
+    <WorksWellSection theme={theme} compact={compact} />
     <LanguageSection theme={theme} />
     <UpdatesSections theme={theme} compact={compact} hostLabel={hostLabel} />
     {/* What it changes and how to undo it (setup-says-what-it-changes, invariant 436): the welcome page's words, here for good. */}

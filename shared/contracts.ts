@@ -32,6 +32,7 @@ import { CONTEXT_ANSWER_MAX, CONTEXT_TARGETS, contextRequestSchema } from "./cat
 import { HISTORY_FILTERS, QUESTION_ACTIONS } from "./your-questions";
 import { ONBOARDING_ACTIONS, stepSchema, checksSchema, onboardingViewSchema } from "./onboarding";
 import { sendToPaseoViewSchema } from "./send-to-paseo";
+import { WORKS_WELL_IDS, worksWellViewSchema } from "./works-well";
 import { z } from "zod";
 import { HISTORY_KINDS, pageInput } from "./paged";
 import { batchGlanceSchema, prGlanceSchema, questionGlanceSchema, taskGlanceSchema, prActionGlanceSchema } from "./history";
@@ -56,7 +57,7 @@ import { SCALE } from "./scale";
 import { IMAGE_TYPES, imageSupportSchema, imageTargetSchema, imageUploadsSchema } from "./images";
 import { actionPlanSchema, actionResultSchema, browserCommandSchema, browserExchangeSchema, browserPrSchema, browserStatusSchema, prActionKind } from "./pr-actions";
 import { agentCommandSchema, COMMAND_SOURCES } from "./agent-commands";
-import { alertSchema, attentionSetInput, attentionSetOutput } from "./alerts";
+import { FIELD_VALUE_MAX, alertSchema, attentionSetInput, attentionSetOutput } from "./alerts";
 import { GITHUB_REPO, prKeySchema, repoSchema } from "./forge";
 import { AVATARS_PER_READ, avatarKeySchema } from "./avatars";
 /** Each workspace's first live Compass note as one line (shared/compass.ts noteLines). */
@@ -279,8 +280,9 @@ export const dismissRpc = defineRpc({ name: "follow.dismiss", input: lazySchema(
   /** A Home-level row another plugin sent (no workspace Follow-up tracks), as `<source>/<key>` (shared/alerts.ts). */
   alert: z.string().min(3).max(200).optional(), undo: z.boolean().optional() })
   .refine(i => [!!i.agentId, !!(i.workspaceId && i.key), !!i.issue, !!i.compass, !!i.alert].filter(Boolean).length === 1, "Give workspaceId and key for a Needs-you item, agentId for an agent's brief, issue for a Nobody's-on-it row, compass for a Compass suggestion, or alert for another plugin's Home-level row.")),
-  /** `owner`: an outside run's item was hidden in Follow-up only and its owner still shows it open ("Progress"). */
-  output: lazySchema(() => z.object({ name: z.string(), owner: z.string().optional() })) });
+  /** `owner`: an outside run's item was hidden in Follow-up only and its owner still shows it open ("Progress"). `note`: what
+   * removing another plugin's row did beyond hiding it (the plugin was told, or it still has it). */
+  output: lazySchema(() => z.object({ name: z.string(), owner: z.string().optional(), note: z.string().optional() })) });
 /** `questionId`: Follow-up's "Q1", or an outside run's ask, "Progress Q1" (server/outside-answers.ts). */
 export const answerQuestionRpc = defineRpc({ name: "follow.answer-question", input: lazySchema(() => z.object({ workspaceId: idSchema, questionId: z.string().regex(QUESTION_REF), choice: z.string().trim().min(1).max(200), words: z.string().trim().max(2000).optional(), action: z.enum(["send", "resend"]),
   /** Pasted images (shared/images.ts): they ride the answer's message, on Send only. */
@@ -330,7 +332,7 @@ export const linkedIndexRpc = defineRpc({ name: "follow.linked-index", input: la
  * `{ unchanged: true }` with empty rows instead of the whole list again. Older clients omit it and get full answers.
  */
 /** A root agent's subagents as a tree (invariant 221), from the worker's directory snapshot: never a daemon read or a wake. */
-export const agentTreeRpc = defineRpc({ name: "follow.agent-tree", input: lazySchema(() => z.strictObject({ agentId: idSchema, /** Closed subagents too ("Show all N"). */ all: z.boolean().optional() })), output: lazySchema(() => z.object({ nodes: z.array(agentTreeNodeSchema), more: z.number().int().nonnegative() })) });
+export const agentTreeRpc = defineRpc({ name: "follow.agent-tree", input: lazySchema(() => z.strictObject({ agentId: idSchema, /** Closed subagents too ("Show all N"). */ all: z.boolean().optional(), /** Each node's `line` too (the agents pill's tree; server/agent-tree-lines.ts). */ lines: z.boolean().optional() })), output: lazySchema(() => z.object({ nodes: z.array(agentTreeNodeSchema), more: z.number().int().nonnegative() })) });
 export const inboxListRpc = defineRpc({ name: "follow.inbox-list", input: lazySchema(() => z.object({ etag: z.string().max(64).optional() })), output: lazySchema(() => z.object({ etag: z.string().optional(), unchanged: z.boolean().optional(), enabled: z.boolean(), rows: z.array(inboxRowSchema), unsorted: z.array(inboxRowSchema).nullable(), firstRun: z.boolean(), batchUndo: z.object({ at: z.string(), count: z.number().int() }).nullable(), signOffs: z.number().int(), error: z.string().nullable(),
   /** Adoption share of needs_you over the last 7 days of flagged turns (R2). Optional for older daemons. */
   briefStats: z.object({ days: z.number().int(), total: z.number().int(), tool: z.number().int(), structured: z.number().int(), extraction: z.number().int(), fallback: z.number().int() }).optional(),
@@ -529,6 +531,12 @@ export const onboardingChecksRpc = defineRpc({ name: "follow.onboarding-checks",
 export const sendToPaseoRpc = defineRpc({ name: "follow.send-to-paseo", input: lazySchema(() => z.object({ fresh: z.boolean().optional() })), output: sendToPaseoViewSchema });
 /** Install: Paseo installs the plugin from npm; turn-on: an installed plugin that is turned off in Paseo. */
 export const setUpSendToPaseoRpc = defineRpc({ name: "follow.set-up-send-to-paseo", input: lazySchema(() => z.strictObject({ action: z.enum(["install", "turn-on"]) })), output: sendToPaseoViewSchema });
+/**
+ * Works well with (shared/works-well.ts): which recommended plugins this Paseo has. Read while setup's last step or
+ * Settings → General shows it, cached 10 s; `fresh` is Check again. Install: Paseo installs one from npm.
+ */
+export const worksWellRpc = defineRpc({ name: "follow.works-well", input: lazySchema(() => z.object({ fresh: z.boolean().optional() })), output: worksWellViewSchema });
+export const installRecommendedRpc = defineRpc({ name: "follow.install-recommended", input: lazySchema(() => z.strictObject({ pluginId: z.enum(WORKS_WELL_IDS) })), output: worksWellViewSchema });
 /**
  * Settings → Pull requests → Shipping PRs, and onboarding's "How do you ship PRs?": the global default, each repository's
  * setting and what auto detected (filesystem checks only, cached; `refresh` re-checks). Never polled.
@@ -744,7 +752,8 @@ export const attentionSetRpc = defineRpc({ name: "follow.attention-set", input: 
 export const alertsRpc = defineRpc({ name: "follow.alerts", input: lazySchema(() => z.object({})), output: lazySchema(() => z.object({
   home: z.array(alertSchema), workspaces: z.array(z.object({ workspaceId: idSchema, title: z.string().nullable(), alerts: z.array(alertSchema) })) })) });
 /** The row's one button: runs the item's action on the plugin that sent it. `id` is `<source>/<key>`. */
-export const alertActRpc = defineRpc({ name: "follow.alert-act", input: lazySchema(() => z.strictObject({ id: z.string().min(3).max(200) })), output: lazySchema(() => z.object({ ok: z.boolean(), gone: z.boolean().optional(), text: z.string() })) });
+/** `value`: what the row's field holds (`action.field`), sent to the plugin for this one press and never kept. `url`: a link button's https link. */
+export const alertActRpc = defineRpc({ name: "follow.alert-act", input: lazySchema(() => z.strictObject({ id: z.string().min(3).max(200), value: z.string().max(FIELD_VALUE_MAX).optional() })), output: lazySchema(() => z.object({ ok: z.boolean(), gone: z.boolean().optional(), text: z.string(), url: z.string().optional() })) });
 // Approve or Decline on an agent's request to install or start outside code (shared/approvals.ts, invariant 310). The
 // developer's only: an agent's call is refused, so no agent tool runs it.
 export const approvalActRpc = defineRpc({ name: "follow.approval-act", input: approvalActInput, output: approvalActOutput });

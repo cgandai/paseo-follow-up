@@ -59,7 +59,7 @@ gets "Stop hook feedback" and the hook worked as designed. So:
   "block"`, the only way its Stop hook continues a turn; Codex turns it into a hidden hook prompt Paseo doesn't draw.
 - **Never twice in one turn**: the turn marker's `stopped`, as before.
 
-Measured on the harness's agent runs (`scripts/check-agent-guidance.mjs` hook logs): see the PR.
+Measured on the harness's agent runs (the hook logs of `scripts/agent-check-harness.mjs`): see the PR.
 
 ## Session text in the system prompt (Paseo 0.17)
 
@@ -288,8 +288,11 @@ The worker sets these at `agent.session_open`:
 - `FOLLOW_UP_WAIT`.
 - `FOLLOW_UP_BACKGROUND_WORK` (Paseo 0.16, instead of `FOLLOW_UP_WAIT`).
 
-Tests: `tests/agent-hooks.test.ts` and `tests/hook-native.test.ts` (the hook is imported with
-`FOLLOW_UP_HOOK_IMPORT=1`, so `main()` doesn't run), plus `tests/session-mcp.test.ts`.
+Tests: `tests/agent-hooks.test.ts` and `tests/hook-native.test.ts`, plus `tests/session-mcp.test.ts`. The hook's
+`main()` runs only when the file is the script node started (the hook command, `node <path>`). Importing it, whether
+from a test or from the worker's system-prompt copy, only loads its functions, with or without `FOLLOW_UP_HOOK_IMPORT=1`.
+Inside an agent's shell `PASEO_AGENT_ID` is set and stdin never closes, so an import that ran `main()` waited forever
+(hook-import-never-runs-main, `tests/hook-import-never-runs.test.ts`).
 
 ## Another plugin's ask
 

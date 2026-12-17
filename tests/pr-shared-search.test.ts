@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { SourceDirectory } from "../server/source-tools";
 import assert from "node:assert/strict";
 import { tempDir, trackPersistence } from "./support/store-temp-dir";
 import { PrInbox, BADGE_MS, type PrInboxDeps } from "../server/pr-inbox";
@@ -55,7 +56,7 @@ async function hour(page: "open" | "closed" | "off", t: { name: string }, before
   const box = inbox(dir, clock, gh.api, page !== "off");
   // `before`: main up to 2026-12-09, where the ranker's source ran its own REST search per gh account.
   const own = async () => (await Promise.all(ACCOUNTS.map(() => gh.api.restAs()))).flatMap(() => [{ repo: "example/app", number: 901, title: "Invented change 901", url: null, author: null }]).slice(0, 1);
-  const sources = liveRankSources(new AiJobs(), { run: async () => { throw new Error("no process"); }, slackUser: null, reviews: before ? own : async o => (await box.reviewRequests(o)).map(p => ({ repo: p.repo, number: p.number, title: p.title, url: p.url, author: p.author.login })) });
+  const sources = liveRankSources(new AiJobs(), { tools: new SourceDirectory(async () => { throw new Error("no process"); }), slackUser: null, reviews: before ? own : async o => (await box.reviewRequests(o)).map(p => ({ repo: p.repo, number: p.number, title: p.title, url: p.url, author: p.author.login })) });
   if (page === "closed") await box.read({ wait: true }); // opened once since start-up, then left
   const found: string[][] = [];
   for (let m = 0; m < 60; m++) {

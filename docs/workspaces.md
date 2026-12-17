@@ -422,7 +422,11 @@ waiting one, and a waiting one says what moves it ("Check alert emails in stagin
     `COORDINATION.handoffQuietMinutes` (30): "Hand-off quiet: task <id> "<title>": Copy pass is idle and hasn't
     updated it in 30 min. Ask it where the task stands, or take the task back." It rides `pickNudges` like any due
     task (3 a turn, twice, once a day) and never wakes an agent. A task already due by its own fact says that instead;
-    a task with no `updatedAt` (before 2.9) or an owner whose state isn't known says nothing.
+    a task with no `updatedAt` (before 2.9) or an owner whose state isn't known says nothing. A parked task says
+    nothing until its wake (`parkedHandoff`, invariant 964): open `afterPrs` until
+    one merges or closes, or `waiting` with a re-check date ahead until it passes. The entry's key is the task and its
+    owner with a fixed revision, so a later write or idle turn only moves when it comes due, never re-arms a line
+    already said; a new owner does.
   - **Tips** (invariant `coordination-tips-say-it-once`, the Coordination tips switch, `coordination:note`).
     `update_obligation`'s reply `note` carries one tip (`BAND_NOTES` in `shared/agent-text.mjs`) only on the write that
     moves the workspace's lanes into a bigger band (`bandNote`: Team from 3, Coordinators from 6, data in
@@ -721,7 +725,7 @@ and the queue keeps it on the item (`receipt`, shown by `queue_list`), the batch
 the agent's current turn ends." for a held message, "Sent" plus "The agent's turn was stopped so it could read it." for
 a steer that fell back to interrupt (`deliveryStatus`, `receiptNote` in `shared/queue.ts`). Paseo 0.17.1 and older
 answer nothing, and nothing changes. A harness on an older host can render the wording with
-`FOLLOW_UP_HARNESS_RECEIPT` (`check-message-queue.mjs --receipt`), honoured only under the temp dir.
+`FOLLOW_UP_HARNESS_RECEIPT` (a receipt as JSON in the harness daemon's env), honoured only under the temp dir.
 
 - **One message per agent.** Everything due for one agent goes as one envelope, answers first (Q and brief answers,
   then forwards, reports and turn-end checks, then repairs; `envelopeRank`), each part with its own

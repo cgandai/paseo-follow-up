@@ -19,6 +19,8 @@ type PillItemHost = { addComposerPillItem?: (item: { id: string; title: string; 
 export interface VisibleAgents {
   /** Whether the agent's composer is on screen in that workspace. */
   has(agentId: string, workspaceId: string): boolean;
+  /** Every agent whose composer is on screen, with its workspace. */
+  list(): { agentId: string; workspaceId: string }[];
   subscribe(listener: () => void): () => void;
   dispose(): void;
 }
@@ -52,6 +54,7 @@ export function visibleAgents(client: PluginClientContext, title: string): Visib
   const remove = host.addComposerPillItem({ id: "follow-up-composers", title, Component: FollowUpPillItem });
   return {
     has: (agentId, workspaceId) => shown.has(`${agentId}\n${workspaceId}`),
+    list: () => [...shown.keys()].map(key => { const [agentId = "", workspaceId = ""] = key.split("\n"); return { agentId, workspaceId }; }),
     subscribe(listener) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     dispose() { void remove(); listeners.clear(); shown.clear(); },
   };
