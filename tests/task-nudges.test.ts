@@ -104,6 +104,21 @@ test("a-nudge-checks-the-leaf-first: an open PR still running or unread is the w
   assert.match(green.at(30).lines[0]!, /PR acme\/gauges#90 is green and nobody is on it\.$/);
 });
 
+test("a-nudge-checks-the-leaf-first: a task waiting only on a queued PR, its owner idle, gets no line (was: Hand-off quiet)", () => {
+  // The owner queued its PR to merge and went idle: the queue is the wait, in both paths, past any re-check date.
+  const queued = (s: Partial<Parameters<typeof snapshot>[0]>) => [pr({ key: "acme/gauges#93", repo: "acme/gauges", number: 93, registeredAgentId: "coord-7", snapshot: snapshot(s) })];
+  const ways = { "GitHub merge queue": { prWorkflow: "github", inMergeQueue: true }, "Graphite queue": { graphiteMergeStatus: "QUEUED_TO_MERGE" }, "merge when ready": { mergeWhenReady: "on" } } as const;
+  for (const [how, s] of Object.entries(ways)) {
+    const at = (m: number) => shape({ status: "waiting", afterPrs: ["acme/gauges#93"], recheckAt: iso(t0 + 20 * MIN), updatedAt: iso(t0 - 2 * HOUR) }, {}, queued(s));
+    assert.ok(run(at, 120).lists.every(l => !l.keys.length), `${how}: the list says nothing`);
+    // The old path (the list switched off): the passed re-check date no longer unparks a queued PR.
+    assert.equal(quietHandoffs(at(0), t0 + 2 * HOUR).length, 0, `${how}: no Hand-off quiet`);
+  }
+  // Out of the queue with a conflict, it is news again.
+  const kicked = run(() => shape({ status: "waiting", afterPrs: ["acme/gauges#93"] }, {}, queued({ mergeWhenReady: "on", conflict: true })), 40);
+  assert.match(kicked.at(30).lines[0]!, /PR acme\/gauges#93 has a merge conflict\.$/);
+});
+
 test("a-recheck-holds-a-nudge-once: a second recheck write does not extend the hold", () => {
   // A waiting task: at +5 min the owner sets a re-check at +3 h; at +60 min it writes a later one (+1 day).
   const recheck = (at: number) => at < t0 + 5 * MIN ? undefined : at < t0 + 60 * MIN ? iso(t0 + 3 * HOUR) : iso(t0 + 24 * HOUR);

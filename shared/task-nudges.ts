@@ -1,6 +1,6 @@
 import type { ListObligation, ListWorkspace } from "./list";
 import type { Obligation, Workspace } from "./model";
-import { COORDINATION, handedOff, shortTitle } from "./coordination";
+import { COORDINATION, handedOff, queuedToMerge, shortTitle } from "./coordination";
 import { movable, taskBacking, taskAgentIds, type MoverAgent } from "./task-movers";
 import { wakeKey, type WakeBook } from "./task-wakes";
 import { checksState } from "./pr-status";
@@ -18,7 +18,7 @@ import type { NothingMovingEntry } from "./turn-checks.mjs";
  *    question, no check-back, no Session Guard hold, no outside wait (taskBacking, shared/task-movers.ts);
  *  - no live check watch (wait_for_checks) by one of those agents or on one of its PRs;
  *  - its open PRs had an event (merged, closed, failing checks, a conflict, or green with nobody at work on it);
- *    while every one of them is still running or unread, the PR is the wait;
+ *    while every one of them is still running, unread or queued to merge, the PR is the wait;
  *  - a waiting task's first re-check date in this stop has passed (the hold is once: book `recheckHold`);
  *  - Follow-up's own stop clock (the wake book's `stoppedAt`) is `quietMinutes` old;
  *  - no live wake about it inside escalate_minutes (the wake already said it to the agent nearest the task).
@@ -56,6 +56,8 @@ export function prEvent(p: Pr | undefined): { news: boolean; text: string } | nu
   if (s.conflict) return { news: true, text: `PR ${ref} has a merge conflict` };
   const checks = checksState(s);
   if (checks === "failed") return { news: true, text: `PR ${ref} has failing checks` };
+  // Queued to merge (a merge queue, or merge when ready on): the queue is the wait, not an idle owner.
+  if (queuedToMerge(p)) return null;
   if (checks === "passed") return { news: false, text: `PR ${ref} is green and nobody is on it` };
   return null;
 }
