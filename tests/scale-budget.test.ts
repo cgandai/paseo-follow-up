@@ -111,7 +111,7 @@ test("memory-returns-after-a-burst: the settler's floor after the bursts is judg
 });
 
 // burst-return-reads-a-return-without-a-settle. 2026-12-16/17: scale-live failed "No HeapSettler settle in the quiet gap
-// after the last burst" in 3 of ~30 runs, main with no PR code among them (49931031112). In each, V8 gave the burst back
+// after the last burst" in 3 of ~30 runs, main with no PR code among them (49931034112). In each, V8 gave the burst back
 // on its own within ~20 s of the last gap (473 -> 230 MB) and the gap never again reached the settler's trigger (its
 // last settle's after + 48 MB), so the settler rightly had nothing to do; the check failed a daemon whose memory came back.
 test("burst-return-reads-a-return-without-a-settle: CI's no-settle runs pass, and memory kept without a settle still fails", async () => {

@@ -815,7 +815,7 @@ export const BURST_RETURN_BUDGET_MB = 260;
  * A last gap with no settle is judged at its trough (`burst-return-reads-a-return-without-a-settle`): the gap's lowest
  * sample over the baseline, against the same budget. The settler runs only once RSS is 48 MB over its last settle
  * (server/memory.ts, HeapSettler.observe), and V8 sometimes gives a burst back on its own at the gap's start, before the
- * settler's quiet minute opens: 2026-12-16/17 three runs (main 49931031112 among them) dropped 473 -> 230 MB ~20 s into
+ * settler's quiet minute opens: 2026-12-16/17 three runs (main 49931034112 among them) dropped 473 -> 230 MB ~20 s into
  * the last gap and never again reached the trigger, so no settle was due and "no settle" failed a daemon whose memory
  * came back (troughs 13-16 MB over the baseline). A trough is RSS itself, never below what a compaction leaves, so it
  * can't hide memory kept: the 2.1.0-beta.2 bug (no settler, gaps 130+ MB over) and a leak still fail on it.
