@@ -68,6 +68,11 @@ export type DecisionRecord = {
 };
 
 export type TriageView = {
+  /** The feature is off (shared/features.mjs `issues`): nothing was read, the view says so and offers the switch. */
+  off: boolean;
+  /** No GitHub sign-in on this host: nothing was read, the view says how to sign in. */
+  signedOut?: boolean;
+  settings: TriageSettings;
   repo: string | null;
   /** Repositories the developer can pick from: those with PRs on the page and the ones tracked workspaces follow. */
   repos: string[];
@@ -90,15 +95,52 @@ export const decisionRecordSchema = lazySchema(() => z.object({
   state: z.enum(["running", "done", "failed"]), reason: z.string().optional(), undone: z.number().optional(),
 }));
 export const triageViewSchema = lazySchema(() => z.object({
+  off: z.boolean(), signedOut: z.boolean().optional(), settings: triageSettingsSchema,
   repo: z.string().nullable(), repos: z.array(z.string()), queue: z.array(triageIssueSchema), decided: z.array(decisionRecordSchema),
   at: z.number().nullable(), reading: z.boolean(), error: z.string().nullable(), total: z.number().nullable(),
 }));
 
+// ---------- settings (Settings → Pull requests → Issue triage; Display `issue_triage`, saved per developer) ----------
+
+export const QUEUES = ["unassigned", "open"] as const;
+export type TriageSettings = {
+  /** Repositories the tab offers; empty: every GitHub repository the Pull requests page or a workspace follows. */
+  repos: string[];
+  /** What the queue holds: open issues nobody is assigned to (the default), or every open issue. */
+  queue: (typeof QUEUES)[number];
+  /** Only issues with any of these labels; empty: every label. */
+  labels: string[];
+  /** The decision buttons shown (and keys that work), in DECISION_ORDER. */
+  decisions: Decision[];
+  /** Looks like: open issues with a confident title match. */
+  lookalikes: boolean;
+};
+export const TRIAGE_DEFAULTS: TriageSettings = { repos: [], queue: "unassigned", labels: [], decisions: [...DECISION_ORDER], lookalikes: true };
+export const TRIAGE_REPOS_MAX = 30;
+export const TRIAGE_LABELS_MAX = 10;
+/** Lenient on read (invariant 7): anything it doesn't know falls back to the default, field by field. */
+export const triageSettingsSchema = lazySchema(() => z.object({
+  repos: z.array(z.string().min(3).max(200).regex(/^[^/\s]+\/[^/\s]+$/)).max(TRIAGE_REPOS_MAX).catch([]).default([]),
+  queue: z.enum(QUEUES).catch("unassigned").default("unassigned"),
+  labels: z.array(z.string().min(1).max(50)).max(TRIAGE_LABELS_MAX).catch([]).default([]),
+  decisions: z.array(z.enum(DECISIONS)).min(1).catch([...DECISION_ORDER]).default([...DECISION_ORDER]),
+  lookalikes: z.boolean().catch(true).default(true),
+}));
+export const triageSettingsOf = (v: unknown): TriageSettings => triageSettingsSchema.parse(v ?? {}) as TriageSettings;
+/** The decisions shown, in the bar's order. */
+export const shownDecisions = (s: Pick<TriageSettings, "decisions">): Decision[] => DECISION_ORDER.filter(d => s.decisions.includes(d));
+
+/** GitHub's search words for a repository's queue under these settings. */
+export function searchWords(repo: string, s: Pick<TriageSettings, "queue" | "labels"> = TRIAGE_DEFAULTS): string {
+  const labels = s.labels.length ? ` label:${s.labels.map(l => /[\s,"]/.test(l) ? `"${l.replace(/"/g, "")}"` : l).join(",")}` : "";
+  return `repo:${repo} is:issue is:open${s.queue === "unassigned" ? " no:assignee" : ""}${labels} sort:created-desc`;
+}
+
 /** Which decision a key press makes, or null (case-insensitive; modifiers never). */
-export function decisionOfKey(e: { key: string; metaKey?: boolean; ctrlKey?: boolean; altKey?: boolean }): Decision | null {
+export function decisionOfKey(e: { key: string; metaKey?: boolean; ctrlKey?: boolean; altKey?: boolean }, shown: readonly Decision[] = DECISION_ORDER): Decision | null {
   if (e.metaKey || e.ctrlKey || e.altKey || e.key.length !== 1) return null;
   const k = e.key.toUpperCase();
-  return DECISION_ORDER.find(d => DECISION[d].key === k) ?? null;
+  return shown.find(d => DECISION[d].key === k) ?? null;
 }
 
 /** The next issue to show after `number` is decided: the one below it, else the one above, else none. */
@@ -155,9 +197,9 @@ export function decisionLine(r: Pick<DecisionRecord, "number" | "decision" | "du
 }
 
 /** The keys sheet's lines for the Issues view, only the ones that work now. */
-export function triageKeysSheet(o: { issue: boolean; undo: boolean }) {
+export function triageKeysSheet(o: { issue: boolean; undo: boolean; shown?: readonly Decision[] }) {
   const walk = { title: "Move", keys: [{ key: "J / K", what: "Next or previous issue" }, { key: "↵ / O", what: "Open the issue" }, { key: "/", what: "Search" }] };
-  const decide = { title: "Decide", keys: DECISION_ORDER.map(d => ({ key: DECISION[d].key, what: DECISION[d].label.replace("…", "") })) };
+  const decide = { title: "Decide", keys: (o.shown ?? DECISION_ORDER).map(d => ({ key: DECISION[d].key, what: DECISION[d].label.replace("…", "") })) };
   const other = { title: "Other", keys: [...(o.undo ? [{ key: "U", what: "Undo the last decision" }] : []), { key: "S", what: "Show or hide these keys" }] };
   return o.issue ? [walk, decide, other] : [walk, other];
 }

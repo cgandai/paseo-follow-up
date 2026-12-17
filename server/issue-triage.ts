@@ -2,9 +2,10 @@ import { join } from "node:path";
 import { z } from "zod";
 import { JsonFileStore } from "./json-file-store";
 import { withGithub } from "./github-usage";
+import { featureOffMessage } from "../shared/features.mjs";
 import {
-  DECISION, DECISIONS_KEPT, TRIAGE_PAGE, canUndo, decisionRecordSchema,
-  type Decision, type DecisionRecord, type TriageIssue, type TriageView,
+  DECISION, DECISIONS_KEPT, TRIAGE_DEFAULTS, TRIAGE_PAGE, canUndo, decisionLine, decisionRecordSchema, searchWords, shownDecisions,
+  type Decision, type TriageSettings, type DecisionRecord, type TriageIssue, type TriageView,
 } from "../shared/issue-triage";
 
 /**
@@ -21,6 +22,15 @@ export type TriageDeps = {
   api: { accounts(): Promise<string[]>; graphqlAs?(account: string | null, query: string, variables: Record<string, unknown>): Promise<Node> };
   /** Repositories the picker offers: the Pull requests page's and the tracked workspaces'. */
   repos(): Promise<string[]>;
+  /**
+   * The feature's switch (shared/features.mjs `issues`, off by default). Asked before every read and write: while it is
+   * off nothing here calls GitHub (invariant 1012, issue-triage-off-means-zero-reads).
+   */
+  on(): Promise<boolean>;
+  /** The developer's Issue triage settings (Display `issue_triage`); absent: the defaults. */
+  settings?(): Promise<TriageSettings>;
+  /** Whether a GitHub sign-in is there to read with; false: the view says how to sign in and reads nothing. */
+  signedIn?(): boolean;
   /** A live workspace already on an issue (`owner/name#12`), for Hand to an agent. */
   workspaceOf?(issueKey: string): Promise<{ id: string; title: string } | null>;
   now?: () => number;
@@ -48,7 +58,6 @@ const REOPEN = `mutation ReopenIssue($id: ID!) { reopenIssue(input: { issueId: $
 const ASSIGN = `mutation Assign($id: ID!, $who: [ID!]!) { addAssigneesToAssignable(input: { assignableId: $id, assigneeIds: $who }) { clientMutationId } }`;
 const UNASSIGN = `mutation Unassign($id: ID!, $who: [ID!]!) { removeAssigneesFromAssignable(input: { assignableId: $id, assigneeIds: $who }) { clientMutationId } }`;
 
-export const searchWords = (repo: string) => `repo:${repo} is:issue is:open no:assignee sort:created-desc`;
 
 export function parseIssue(n: Node): TriageIssue | null {
   if (!n || typeof n.number !== "number" || typeof n.title !== "string") return null;
@@ -63,7 +72,7 @@ export function parseIssue(n: Node): TriageIssue | null {
 
 export class IssueTriage {
   private store: JsonFileStore<TriageFile>;
-  private cache = new Map<string, { at: number; queue: TriageIssue[]; total: number; account: string | null }>();
+  private cache = new Map<string, { at: number; words: string; queue: TriageIssue[]; total: number; account: string | null }>();
   constructor(private d: TriageDeps) {
     this.store = new JsonFileStore({ path: join(d.dir, "issue-triage.json"), schema: fileSchema as z.ZodType<TriageFile>, empty: () => ({ decisions: [] }) });
   }
@@ -71,30 +80,38 @@ export class IssueTriage {
 
   /** The view for one repository; `fresh` reads GitHub even when the last read is recent. */
   async read(repo: string | null, fresh = false): Promise<TriageView> {
-    const repos = await this.d.repos().catch((): string[] => []);
-    const shown = repo ?? repos[0] ?? null;
-    if (!shown) return { repo: null, repos, queue: [], decided: [], at: null, reading: false, error: null, total: null };
+    const empty = { repo: null, repos: [], queue: [], decided: [], at: null, reading: false, error: null, total: null };
+    if (!await this.d.on()) return { off: true, settings: TRIAGE_DEFAULTS, ...empty };
+    const settings = await this.settings();
+    if (this.d.signedIn && !this.d.signedIn()) return { off: false, signedOut: true, settings, ...empty };
+    const known = await this.d.repos().catch((): string[] => []);
+    const repos = settings.repos.length ? settings.repos : known;
+    const shown = repo && repos.includes(repo) ? repo : repos[0] ?? null;
+    if (!shown) return { off: false, settings, ...empty, repos };
     let error: string | null = null;
     let hit = this.cache.get(shown);
+    // Settings that change the search read again (the cache is per repository and search words).
+    if (hit && hit.words !== searchWords(shown, settings)) hit = undefined;
     if (fresh || !hit || this.now() - hit.at > 60_000) {
-      try { hit = await this.search(shown); this.cache.set(shown, hit); } catch (e) { error = e instanceof Error ? e.message : String(e); }
+      try { hit = await this.search(shown, settings); this.cache.set(shown, hit); } catch (e) { error = e instanceof Error ? e.message : String(e); }
     }
     const decided = await this.decided(shown);
     const out = new Set(decided.filter(r => !r.undone && r.state !== "failed" && r.decision !== "agent").map(r => r.number));
     const queue = await Promise.all((hit?.queue ?? []).filter(i => !out.has(i.number))
       .map(async i => ({ ...i, workspace: await this.d.workspaceOf?.(`${shown}#${i.number}`).catch(() => null) ?? null })));
-    return { repo: shown, repos: repos.includes(shown) ? repos : [shown, ...repos], queue, decided, at: hit?.at ?? null, reading: false, error, total: hit?.total ?? null };
+    return { off: false, settings, repo: shown, repos, queue, decided, at: hit?.at ?? null, reading: false, error, total: hit?.total ?? null };
   }
 
-  private async search(repo: string) {
+  private async settings(): Promise<TriageSettings> { return (await this.d.settings?.().catch(() => null)) ?? TRIAGE_DEFAULTS; }
+  private async search(repo: string, settings: TriageSettings) {
     if (!this.d.api.graphqlAs) throw new Error("GitHub isn't available here.");
     const accounts = await this.d.api.accounts();
     let last: unknown = null;
     for (const account of accounts.length ? accounts : [null]) {
       try {
-        const r = await withGithub({ path: "issue-triage" }, () => this.d.api.graphqlAs!(account, ISSUES_QUERY, { q: searchWords(repo), first: TRIAGE_PAGE }));
+        const r = await withGithub({ path: "issue-triage" }, () => this.d.api.graphqlAs!(account, ISSUES_QUERY, { q: searchWords(repo, settings), first: TRIAGE_PAGE }));
         const nodes: Node[] = r?.data?.search?.nodes ?? [];
-        return { at: this.now(), queue: nodes.map(parseIssue).filter((i): i is TriageIssue => !!i), total: r?.data?.search?.issueCount ?? nodes.length, account };
+        return { at: this.now(), words: searchWords(repo, settings), queue: nodes.map(parseIssue).filter((i): i is TriageIssue => !!i), total: r?.data?.search?.issueCount ?? nodes.length, account };
       } catch (e) { last = e; }
     }
     throw last ?? new Error("No GitHub account could read this repository.");
@@ -112,6 +129,8 @@ export class IssueTriage {
    * only: the page starts the workspace through Dispatch, and the record keeps its id. Refuses what GitHub would.
    */
   async decide(input: { repo: string; number: number; decision: Decision; duplicateOf?: number; workspaceId?: string; by: "developer" | "agent" }): Promise<DecisionRecord> {
+    await this.requireOn();
+    if (!shownDecisions(await this.settings()).includes(input.decision)) throw new Error(`${DECISION[input.decision].label.replace("…", "")} is hidden in Issue triage's settings.`);
     const spec = DECISION[input.decision];
     if (spec.needs === "issue" && !input.duplicateOf) throw new Error("Say which issue it duplicates.");
     if (input.duplicateOf === input.number) throw new Error("An issue can't duplicate itself.");
@@ -127,8 +146,32 @@ export class IssueTriage {
     return rec;
   }
 
+  /**
+   * decide_issue's dry run (planned tools, invariant 3): what the decision would do on GitHub, or why it is refused.
+   * Reads nothing from GitHub; the title comes from the last read of the queue.
+   */
+  async plan(input: { repo: string; number: number; decision: Decision; duplicateOf?: number; workspaceId?: string; undo?: boolean }) {
+    await this.requireOn();
+    const issue = this.cache.get(input.repo)?.queue.find(i => i.number === input.number);
+    const title = issue?.title ?? (await this.decided(input.repo)).find(r => r.number === input.number)?.title ?? `#${input.number}`;
+    const refuse = (why: string) => ({ repo: input.repo, number: input.number, title, decision: input.decision, does: null, refused: why });
+    if (input.undo) {
+      const rec = (await this.decided(input.repo)).find(r => r.number === input.number && !r.undone);
+      if (!rec) return refuse(`Nothing to undo on #${input.number}.`);
+      if (!canUndo(rec, this.now())) return refuse("Undo is no longer offered on this one.");
+      const how = DECISION[rec.decision].undo;
+      return { repo: input.repo, number: input.number, title, decision: rec.decision, does: how === "reopen" ? `Reopen #${input.number}` : how === "unassign" ? `Unassign you from #${input.number}` : `Put #${input.number} back in the queue`, refused: null };
+    }
+    if (!shownDecisions(await this.settings()).includes(input.decision)) return refuse(`${DECISION[input.decision].label.replace("…", "")} is hidden in Issue triage's settings.`);
+    if (DECISION[input.decision].needs === "issue" && !input.duplicateOf) return refuse("Say which issue it duplicates (duplicateOf).");
+    if (input.duplicateOf === input.number) return refuse("An issue can't duplicate itself.");
+    if (input.decision === "agent" && !input.workspaceId) return refuse("A hand-off starts a workspace first: run dispatch with the issue's URL, then decide_issue agent with its workspaceId.");
+    return { repo: input.repo, number: input.number, title, decision: input.decision, does: decisionLine({ number: input.number, decision: input.decision, duplicateOf: input.duplicateOf }), refused: null };
+  }
+
   /** Undo: reopen, unassign, or (a hand-off) put the issue back in the queue. Only inside the window. */
   async undo(input: { repo: string; number: number }): Promise<DecisionRecord> {
+    await this.requireOn();
     const rec = (await this.decided(input.repo)).find(r => r.number === input.number && !r.undone);
     if (!rec) throw new Error(`Nothing to undo on #${input.number}.`);
     if (!canUndo(rec, this.now())) throw new Error("Undo is no longer offered on this one.");
@@ -143,6 +186,7 @@ export class IssueTriage {
     return { ...rec, undone: at };
   }
 
+  private async requireOn() { if (!await this.d.on()) throw new Error(featureOffMessage("issues")); }
   private account(repo: string) { return this.cache.get(repo)?.account ?? null; }
   private async ids(repo: string, number: number, dup?: number) {
     const [owner, name] = repo.split("/");

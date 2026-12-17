@@ -866,4 +866,10 @@ export const issueTriageRpc = defineRpc({ name: "follow.issue-triage", input: la
 export const issueDecideRpc = defineRpc({ name: "follow.issue-decide", input: lazySchema(() => z.object({
   repo: z.string().min(3).max(200), number: z.number().int().positive(), decision: decisionSchema,
   duplicateOf: z.number().int().positive().optional(), workspaceId: z.string().max(200).optional(), undo: z.boolean().optional(),
+  by: z.enum(["developer", "agent"]).optional(),
 })), output: decisionRecordSchema });
+/** decide_issue's dry run: what the decision does on GitHub, or why it is refused. */
+export const issueDecidePlanRpc = defineRpc({ name: "follow.issue-decide-plan", input: lazySchema(() => z.object({
+  repo: z.string().min(3).max(200), number: z.number().int().positive(), decision: decisionSchema,
+  duplicateOf: z.number().int().positive().optional(), workspaceId: z.string().max(200).optional(), undo: z.boolean().optional(),
+})), output: lazySchema(() => z.object({ repo: z.string(), number: z.number(), title: z.string(), decision: decisionSchema, does: z.string().nullable(), refused: z.string().nullable() })) });

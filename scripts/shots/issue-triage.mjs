@@ -19,26 +19,53 @@ export default {
  * 2560 and 390, light and dark: the view with the first issue open (its decision bar, keys and Looks like), D's
  * duplicate box, N's decision (the row stays, marked, with Undo; the next issue comes up; the toast), the keys sheet,
  * and the phone's list and issue. Each decision is undone through the RPC after its shot, so every shot starts from the
- * same queue. Checks: no horizontal overflow; N reaches the fake GitHub as NOT_PLANNED. Writes issue-triage.json.
+ * same queue. First Settings → Pull requests → Issue triage at 1440 and on a phone, off (the default: the queue reads
+ * nothing) and then on. Checks: no horizontal overflow; nothing written while off; N reaches the fake GitHub as
+ * NOT_PLANNED. Writes issue-triage.json.
  */
 async function issueTriageShots({ shoot, call }) {
-  const { DESKTOP, PHONE, fail, openHome, out } = kit;
+  const { DESKTOP, PHONE, fail, openHome, openSettingsAt, out } = kit;
   const results = [];
   const url = () => `${kit.ORIGIN.replace(/\/$/, "")}/h/${kit.SERVER_ID}/plugin/follow-up/surface/prs?param.view=issues&param.repo=example%2Fapp&param.n=${Date.now()}`;
   const visible = l => l.filter({ visible: true }).first();
+  const MID = DESKTOP; const BIG = { width: 2560, height: 1440 };
+  const overflow = page => page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
   await call("follow.pr-inbox", { fresh: true, wait: true });
+  // Settings → Pull requests → Issue triage, off (its default: no tab, no reads) and then on with its settings.
+  const settings = async (page, vp, on) => {
+    await openSettingsAt(page, "reviewers", vp);
+    const head = visible(page.getByText("Issue triage", { exact: true }));
+    await head.waitFor({ timeout: 60_000 });
+    await head.evaluate(el => el.scrollIntoView({ block: "start" }));
+    if (on) await visible(page.getByText("The queue holds")).waitFor({ timeout: 10_000 });
+    await page.waitForTimeout(600);
+  };
+  const before = (await call("follow.issue-triage", { repo: "example/app" }));
+  if (!before.off) fail("issue-triage: the feature must start off");
+  for (const theme of ["light", "dark"]) for (const [device, vp] of [["1440", MID], ["phone", PHONE]]) {
+    await shoot(`issue-triage-settings-off-${device}-${theme}`, vp, theme, async page => {
+      await settings(page, vp, false);
+      results.push({ shot: `issue-triage-settings-off-${device}-${theme}`, ok: !(await overflow(page)) });
+    }, { noWide: true });
+  }
+  if (WRITES.length) fail("issue-triage: a GitHub write while off");
+  await call("follow.set-feature", { id: "issues", on: true });
+  for (const theme of ["light", "dark"]) for (const [device, vp] of [["1440", MID], ["phone", PHONE]]) {
+    await shoot(`issue-triage-settings-on-${device}-${theme}`, vp, theme, async page => {
+      await settings(page, vp, true);
+      results.push({ shot: `issue-triage-settings-on-${device}-${theme}`, ok: !(await overflow(page)) });
+    }, { noWide: true });
+  }
   const open = async (page, vp) => {
     await page.setViewportSize(vp); await openHome(page); await page.goto(url());
     await visible(page.getByText("Webhook retries hammer the endpoint after a 5xx")).waitFor({ timeout: 60_000 });
     await page.waitForTimeout(700);
   };
-  const overflow = page => page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
   const reset = async () => {
     const v = await call("follow.issue-triage", { repo: "example/app", fresh: true });
     for (const r of v.decided ?? []) if (!r.undone && r.state === "done") await call("follow.issue-decide", { repo: r.repo, number: r.number, decision: r.decision, undo: true }).catch(() => undefined);
     await call("follow.issue-triage", { repo: "example/app", fresh: true });
   };
-  const MID = DESKTOP; const BIG = { width: 2560, height: 1440 };
   for (const theme of ["light", "dark"]) {
     for (const [size, vp] of [["1440", MID], ["2560", BIG]]) {
       const opts = size === "2560" ? { noWide: true } : undefined;

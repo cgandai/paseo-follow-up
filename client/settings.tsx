@@ -32,6 +32,7 @@ import { MorningBriefCategory, briefSettingsKey, briefSourcesKey } from "./morni
 import type { SourcesView } from "../shared/brief-sources";
 import { briefSummary, type BriefSettingsView } from "../shared/morning-brief";
 import { PrStatsSettings } from "./pr-stats-settings";
+import { IssueTriageSettings } from "./issue-triage-settings";
 import { PrsSettings } from "./prs-entry";
 import { NewWorkCategory, newActionsKey, newSettingsKey } from "./new-settings";
 import { newWorkSummary, type SettingsView as NewSettingsView } from "../shared/new-settings";
@@ -264,6 +265,7 @@ function PullRequestsCategory({ theme, compact }: { theme: Theme; compact: boole
   const tr = useText();
   return <>
     <PrsSettings theme={theme} compact={compact} />
+    <IssueTriageSettings theme={theme} compact={compact} />
     <ShippingSettings theme={theme} compact={compact} />
     <SettingsSection title={tr("settings.reviewers.reviewerLists")} info={tr("settings.reviewers.whoAddReviewersAsksOnAPR")}><ReviewerSettings theme={theme} compact={compact} /></SettingsSection>
     <PrStatsSettings theme={theme} compact={compact} />

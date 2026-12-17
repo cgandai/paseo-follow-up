@@ -946,6 +946,36 @@ memory for hours, at most 8 MB of pictures in all (the oldest dropped first); th
 `data:` URL, so it never loads a remote image itself. The initials show while a picture loads and whenever there is none
 or it fails; a team request keeps the team glyph.
 
+## Issues
+
+Issue triage is the Pull requests page's third tab (List · Stats · Issues), **off by default** (feature `issues`,
+Display `enable_issues`; Tom, 2026-12-17: "Sure, just make it all configurable and off by default, for example I have
+no need for the issues page"). While it is off there is no Issues tab, `triage_issues` and `decide_issue` are not
+offered, and nothing about issues is read from GitHub (invariant 1012, `tests/issue-triage-off.test.ts`).
+
+- **The queue.** One repository at a time (the page's repository menu, without All): its open issues, newest first,
+  read with one GitHub search (`follow.issue-triage`, `server/issue-triage.ts`), kept 60 s per repository. Settings
+  (Settings → Pull requests → Issue triage, `client/issue-triage-settings.tsx`, Display `issue_triage`, yours on
+  every host) choose the repositories (none: the ones Follow-up already knows), what the queue holds (unassigned only,
+  the default, or all open), label filters, which decision buttons show and whether "Looks like" suggests a
+  duplicate.
+- **Decisions.** One key each, on a one-line bar: F mine (assigns the developer), D duplicate (asks which issue), N
+  not planned, C done, H to an agent (starts a workspace through Dispatch with the issue's link, then records it). The
+  cursor moves to the next issue; a decided row stays where it was, dimmed, with its word and Undo (U), for 10 minutes.
+  Closing asks nothing beyond GitHub's own reason. Decisions are kept in `issue-triage.json`.
+- **Looks like.** Only a confident match: at least two shared words and 40 % of the shorter title's
+  (`likelyDuplicates`); otherwise nothing shows.
+- **Steady rows.** A background read never moves rows under the pointer: while the pointer is on the list, a newer
+  read waits behind an "N updates" pill.
+- **Keys.** J/K walk, Enter or O opens the issue, S opens the keys sheet (`triageKeysSheet`).
+- **Without a GitHub sign-in** the tab says so and links to Settings; without a repository it says how to add one.
+- **Agents.** `triage_issues` reads the queue; `decide_issue` makes one decision or takes one back, planned then
+  confirmed, recorded with `by: "agent"` (a hand-off needs the workspace `dispatch` started). `set_feature issues`
+  turns the feature on or off.
+- Shared logic and copy: `shared/issue-triage.ts` (decisions, keys, the search words, look-alikes), text
+  `shared/text/issues.ts`, the view `client/issue-triage.tsx`. Renders: `scripts/shots/issue-triage.mjs` against the
+  fake GitHub's issues in `scripts/issue-fixture.mjs`.
+
 ## Reviewers
 
 - **Lists.** `shared/reviewers.ts` and `server/reviewer-config.ts` keep `reviewers.json`: per repository plus a

@@ -27,8 +27,14 @@ import { noteActionBase } from "../shared/compass";
 import { boundDone, newestFirst, pageInput } from "../shared/paged";
 import { compareVersions } from "../shared/version";
 import { githubRepoSchema, prKeySchema } from "../shared/forge";
+import { DECISIONS } from "../shared/issue-triage";
 import { QUOTE_MAX, REVIEW_EVENTS, REVIEW_IMAGES_MAX, REVIEW_OPS, boxSchema, reviewForAgent } from "../shared/pr-review";
 import { BATCH_ACTIONS, BATCH_KEYS_MAX, REPLY_MAX, inboxForAgent, prSectionsSchema, threadsForAgent, reviewsForAgent, filesForAgent, patchForAgent, factsForAgent } from "../shared/pr-inbox";
+
+/** decide_issue's arguments as the RPC and its dry run take them. */
+const issueArgs = (a: Record<string, any>) => ({ repo: a.repo, number: a.number, decision: a.decision,
+  ...(a.duplicateOf ? { duplicateOf: a.duplicateOf } : {}), ...(a.workspaceId ? { workspaceId: a.workspaceId } : {}), ...(a.undo ? { undo: true } : {}) });
+
 
 /**
  * Agent parity, part 2 (1.4.0-beta.21): tools that are a developer RPC one-to-one. A read runs the RPC's handler; a
@@ -112,6 +118,12 @@ export const RPC_TOOLS: readonly RpcTool[] = [
     input: z.strictObject({ action: z.enum(BATCH_ACTIONS), keys: z.array(prKeySchema("Use owner/repo#number keys from pr_inbox.")).min(1).max(BATCH_KEYS_MAX), reviewers: z.array(reviewerLoginSchema).min(1).max(MAX_REVIEWERS).optional(), ...confirm })
       .refine(a => !a.reviewers || a.action === "add_reviewers" || a.action === "remove_reviewers", { message: "reviewers goes only with add_reviewers (Pick reviewers…) or remove_reviewers." })
       .refine(a => a.action !== "remove_reviewers" || !!a.reviewers?.length, { message: "remove_reviewers needs reviewers: the logins whose review request to take back." }) },
+  // Issue triage (docs/prs.md#issues), off by default: the queue as the Issues view reads it, and one decision, planned.
+  // Both refuse while the switch is off (featureOffMessage), and neither is offered then (featuresOff).
+  { name: "triage_issues", rpc: "follow.issue-triage", kind: "read", input: z.strictObject({ repo: githubRepoSchema().optional(), fresh: z.boolean().optional() }) },
+  { name: "decide_issue", rpc: "follow.issue-decide", kind: "planned", before: { rpc: "follow.issue-decide-plan", input: a => issueArgs(a) },
+    input: z.strictObject({ repo: githubRepoSchema(), number: z.number().int().positive(), decision: z.enum(DECISIONS), duplicateOf: z.number().int().positive().optional(),
+      workspaceId: z.string().min(1).max(200).optional(), undo: z.boolean().optional(), ...confirm }), toRpc: a => ({ ...issueArgs(a), by: "agent" }) },
   { name: "set_pr_sections", rpc: "follow.set-pr-sections", kind: "planned", before: { rpc: "follow.pr-sections" }, input: prSectionsSchema.extend(confirm).strict() },
   { name: "pr_stats", rpc: "follow.pr-stats", kind: "read", input: prStatsInputSchema },
   // The agents pill's tree (docs/client.md#the-agents-pill): the same nodes and lines, the caller's own tree by default.
@@ -343,6 +355,8 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.plugin-activity": { tools: ["activity", "usage_stats", "set_feature", "retry_job"], note: "Follow-up activity: the headline, Right now, every job's last and next run, what it did and what it cost; its switches and buttons are those tools." },
   "follow.retry-job": { tools: ["retry_job"] },
   "follow.usage-stats": { tools: ["usage_stats", "set_agent_setting", "set_feature", "set_compass", "set_follow_settings"], note: "Follow-up's usage page: the number, each feature with its tip and switch, the Auto-send workspaces; its buttons and switches are those settings' own tools." },
+  "follow.issue-triage": { tools: ["triage_issues"], note: "The Issues view's queue (off by default; the switch is set_feature issues)." },
+  "follow.issue-decide": { tools: ["decide_issue"], note: "The Issues view's decision buttons and Undo (undo: true)." },
   "follow.pr-inbox": { tools: ["pr_inbox"], note: "The page's sections; fresh: true searches GitHub again." },
   "follow.pr-inbox-badge": { exempt: "The sidebar row's and Home's icon count: Needs your review's length from the page's last read, which pr_inbox returns whole." },
   "follow.pr-detail": { tools: ["pr_detail"] },

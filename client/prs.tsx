@@ -142,7 +142,9 @@ export function PrsPage(props: PrsPageProps) {
 function PrsPageBody({ theme, compact, params, deps, stats, fleet }: PrsPageProps & { fleet: PrsFleet | null }) {
   const c = theme.colors;
   const on = useFeatureOn("prs");
-  const view: PrsView = params.view === "stats" || params.view === "issues" ? params.view : "list";
+  // Issue triage starts off (invariant 1012): no Issues tab, and a saved or linked "issues" opens the list.
+  const issuesOn = useFeatureOn("issues");
+  const view: PrsView = params.view === "stats" || (params.view === "issues" && issuesOn) ? params.view : "list";
   // Both views read the list: Stats keeps its sections column, so the header holds its place (invariant 428).
   const query = useInboxRead(on, fleet);
   const pageKey = prsPageKey(PRS_KEY, fleet);
@@ -603,8 +605,11 @@ function CursorMark({ ctx, row }: { ctx: RowCtx; row: Row }) {
 // ---------- header, sections column, count line ----------
 
 /** The page's two-way switch: List or Stats (the host bar and the heading already name the page; say it once). */
-function ViewSwitch({ theme, compact, view, onView }: { theme: Theme; compact: boolean; view: PrsView; onView?: (v: PrsView) => void }) {
-  return <Segmented theme={theme} compact={compact} value={view} onChange={v => onView?.(v)} options={[{ value: "list", label: "List" }, { value: "stats", label: "Stats" }, { value: "issues", label: "Issues" }]} />;
+function ViewSwitch({ theme, compact, view, onView, issues }: { theme: Theme; compact: boolean; view: PrsView; onView?: (v: PrsView) => void; issues: boolean }) {
+  const tr = useText();
+  const options: { value: PrsView; label: string }[] = [{ value: "list", label: tr("prs.views.list") }, { value: "stats", label: tr("prs.views.stats") }];
+  if (issues) options.push({ value: "issues", label: tr("prs.views.issues") });
+  return <Segmented theme={theme} compact={compact} value={view} onChange={v => onView?.(v)} options={options} />;
 }
 
 function PageHeader({ ctx, view, meta, warn, repo, onRepo, deps, statsRepos, issueRepos, selecting, onSelecting, refreshing, onRefresh, onKeys, onSearch }: {
@@ -616,6 +621,7 @@ function PageHeader({ ctx, view, meta, warn, repo, onRepo, deps, statsRepos, iss
   /** The keys sheet's way in for the mouse (S from the keyboard), as on Home. */ onKeys?: () => void;
 }) {
   const { theme, compact, inbox } = ctx; const c = theme.colors; const t = text(c, compact);
+  const issuesOn = useFeatureOn("issues"); const tr = useText();
   const noun = inbox.noun.Many;
   const repos = inbox.repos;
   // A menu of All and each repository (invariant 421): a press opens it, only a pick filters.
@@ -634,7 +640,7 @@ function PageHeader({ ctx, view, meta, warn, repo, onRepo, deps, statsRepos, iss
       : <Text numberOfLines={1} style={[t.meta, { flexShrink: 1 }, warn ? { color: warnInk(c) } : null]}>{meta}</Text>}
     {!compact && useLink}
   </View>;
-  const sw = <ViewSwitch theme={theme} compact={compact} view={view} onView={deps.onView} />;
+  const sw = <ViewSwitch theme={theme} compact={compact} view={view} onView={deps.onView} issues={issuesOn} />;
   if (compact) return <View style={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: 6, gap: 8 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
       <View style={{ flex: 1, minWidth: 0 }}>{sw}</View>
@@ -647,7 +653,7 @@ function PageHeader({ ctx, view, meta, warn, repo, onRepo, deps, statsRepos, iss
   </View>;
   return <View style={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: 10, gap: 8 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-      <Text accessibilityRole="header" numberOfLines={1} style={[t.headline, { flex: 1, minWidth: 0 }]}>{view === "stats" ? `${noun} · Stats` : view === "issues" ? "Issues" : noun}</Text>
+      <Text accessibilityRole="header" numberOfLines={1} style={[t.headline, { flex: 1, minWidth: 0 }]}>{view === "stats" ? `${noun} · Stats` : view === "issues" ? tr("issues.title") : noun}</Text>
       {view === "list" && inbox.rows.size > 0 && <IconButton theme={theme} icon="Search" label="Search (/)" tooltip onPress={onSearch} />}
       {view === "list" && onKeys && <IconButton theme={theme} icon="Keyboard" label="Keys (S)" tooltip onPress={onKeys} />}
       {view === "list" && <IconButton theme={theme} icon="RefreshCw" label={`Read ${inbox.noun.site} now`} tooltip spinning={refreshing} disabled={refreshing} onPress={onRefresh} />}
