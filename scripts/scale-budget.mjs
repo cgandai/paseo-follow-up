@@ -615,8 +615,11 @@ export function pairedVerdict(readings, { leg, limitMb = leg === "peak" ? PAIRED
     const meanMb = avg(judged); const stepMb = Math.round(median(judged) * 10) / 10;
     // The median alone would pass a step on only half the runs whenever the runner's noise splits the middle two pairs
     // (fixture job 153374316064: +12 on two of four pairs read 18, -1, 7, 0, median 3.5, mean 6); the mean of the pairs,
-    // where one wild pair counts a quarter, keeps it failing. Either over the limit is a step.
-    const over = stepMb > nLimitMb || meanMb > nLimitMb;
+    // where one wild pair counts a quarter, keeps it failing. Either over the limit is a step, but the mean only with a
+    // second pair over the limit too: one wild read sits in one pair, and a 22 MB pair alone carries a mean of four over
+    // 5.4 (#1013 review), so one pair never decides.
+    const pairsOver = judged.filter(d => d > nLimitMb).length;
+    const over = stepMb > nLimitMb || (meanMb > nLimitMb && pairsOver >= 2);
     return { leg, state: over ? "step" : "noise", pairs: judged.length, diffsMb: judged, stepMb, meanMb, limitMb: nLimitMb, over, split, more: false, reason, by: "median", spreadMb, splitMb };
   }
   const over = firstMean > limitMb;
@@ -657,7 +660,8 @@ export function plantedRuns(logText) {
  * The catch rates over every planted job's runs: per size (0 = plain, whose catches are false alarms) and leg, the share
  * of verify-style readings over budget, the share whose step is confirmed, and both. A size the job ran its round for
  * (ROUND_MB and plain) is confirmed only by that round's verdict being a step (`by: "round"`); a round that couldn't read
- * its pairs (missing or out-of-phase reads) is counted as `unavailable`, never as confirmed and never judged by the
+ * its pairs (missing or out-of-phase reads), or that asked for more pairs than the job reads (`more`), is counted as
+ * `unavailable`, never as confirmed and never judged by the
  * stand-in, because the stand-in reuses the verify reading the round exists to leave out. Other sizes, and jobs from
  * before the round (no round reads at all), are judged by the stand-in (`by: "plain runs"`).
  */
@@ -678,7 +682,9 @@ export function plantedTable(jobs, { idleBudgetMb, peakBudgetMb, idleLimitMb = P
         runs++;
         const isOver = r[key] > budgetMb;
         let isConfirmed;
-        if (verdict) { by.add("round"); if (verdict.state === "incomplete") { unavailable++; isConfirmed = false; } else isConfirmed = verdict.state === "step"; }
+        // A round that asked for more pairs (split or close) has no verdict yet: the planted job reads two pairs only, so
+        // its provisional mean is counted as unavailable, never as a catch or a false alarm (#1013 review).
+        if (verdict) { by.add("round"); if (verdict.state === "incomplete" || verdict.more) { unavailable++; isConfirmed = false; } else isConfirmed = verdict.state === "step"; }
         else { const step = plain.length ? r[key] - plain.reduce((n, x) => n + x, 0) / plain.length : null; isConfirmed = step !== null && step > limitMb; by.add("plain runs"); }
         if (isOver) over++; if (isConfirmed) confirmed++; if (isOver && isConfirmed) caught++;
       }

@@ -266,6 +266,11 @@ test("scale planted: a round that couldn't read its pairs is unavailable, never 
     assert.equal(idle.confirmedRate, 0, "not confirmed");
     assert.equal(idle.caughtRate, 0);
   }
+  // #1013 review: a round that asks for more pairs (here +6, +6: close under the 7.7 limit) than the planted job reads
+  // has no verdict yet; it is unavailable, neither a catch nor a false alarm.
+  const close = [...verify, bases[0]!, { role: "head" as const, mb: 10, ...diag(230, 247) }, bases[1]!, { role: "head" as const, mb: 10, ...diag(231, 247) }];
+  const peak = b.plantedTable([close], { idleBudgetMb: 231, peakBudgetMb: 247.6 }).find(r => r.mb === 10 && r.leg === "peak")!;
+  assert.deepEqual([peak.by, peak.unavailable, peak.confirmedRate], ["round", 1, 0], JSON.stringify(peak));
   // A job from before the round (verify reads only) keeps the stand-in.
   const legacy = b.plantedTable([verify], { idleBudgetMb: 231, peakBudgetMb: 247.6 }).find(r => r.mb === 10 && r.leg === "idle")!;
   assert.equal(legacy.by, "plain runs"); assert.equal(legacy.confirmedRate, 1);
@@ -315,6 +320,12 @@ test("scale paired: pairs that split or read close under the limit read more, ju
   assert.deepEqual([split.reason, split.more], ["split", true]);
   assert.match(b.pairedLine(split), /disagree by/);
   assert.equal(b.pairedVerdict(pairsOf([b.PAIR_SPLIT_PEAK_MB + 4, 0, 1, -1]), { leg: "peak" }).over, false);
+  // #1013 review: one wild pair alone carries the mean of four over the limit (+22, 0, 0, 0: mean 5.5 against 5.4); the
+  // mean fails a round only with a second pair over the limit, as 153374316064's 18, -1, 7, 0 has.
+  const wild = b.pairedVerdict(pairsOf([22, 0, 0, 0]), { leg: "peak" });
+  assert.ok(wild.meanMb! > wild.limitMb, JSON.stringify(wild));
+  assert.equal(wild.over, false, `one wild pair never decides: ${JSON.stringify(wild)}`);
+  assert.equal(b.pairedVerdict(pairsOf([18, -1, 7, 0]), { leg: "peak" }).over, true, "two pairs over: the mean still fails it");
   // On the round's own measure (each read's cold-start mean), CI's real rounds from the fixture.
   for (const job of ["154155207775", "154206874973", "154208507975", "154147375370"]) {
     const reads = coldReads.filter(r => r.job === job).map(r => ({ tree: r.tree as "base" | "head", idleMb: 226, peakMb: Math.round(r.cold.slice().sort((x, y) => x - y)[2]!), roundPeakMb: b.roundPeakMb({ coldPeaksMb: r.cold }), inPhase: true }));

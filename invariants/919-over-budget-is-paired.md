@@ -9,8 +9,8 @@
    (`pairs-that-disagree-read-more`): when the first two differ by more than `PAIR_SPLIT_*_MB` (3 SDs of a difference
    of two same-runner pair differences), or their mean sits within `CLOSE_SDS` (2) of its SDs under the limit, the same
    round reads two more pairs, up to `SPLIT_PAIRS` (4), against the limit scaled to their mean's SD (× √(2 / n)), and
-   fails when their median or their mean is over it: one wild read never decides, the pairs never have to agree, and a
-   step on only half the runs still fails. The peak leg compares each read's cold-start mean (`roundPeakMb`,
+   fails when their median is over it, or their mean is with a second pair over it too: one wild read never decides,
+   the pairs never have to agree, and a step on only half the runs still fails. The peak leg compares each read's cold-start mean (`roundPeakMb`,
    `round-peak-is-the-cold-start-mean`), and its limit comes from real same-runner reads
    (`tests/fixtures/ci-round-peaks.txt`: CI's own rounds and the planted plain reads, SD 2.56, limit 7.7): main's
    cold starts read in two groups ~10 MB apart since 12-16, so the median of five jumped between them. 2026-12-17:
