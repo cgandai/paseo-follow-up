@@ -2854,6 +2854,16 @@ async function inboxTicks(_home, n) {
   await new Promise(r => setTimeout(r, n * 15_000 + 2_000));
 }
 
+/**
+ * A run that installs a fake `claude` that answers as a model (the Compass reads, the Sources Ask preview, the rename
+ * review) pins Summaries to it. The harness turns Paseo's stubbed claude provider off, and since 56d66eb52 a role left
+ * on its default runs on a provider Paseo has, which here is the fixture: Compass then refuses to read on it ("Reading
+ * your sources is paused on Followup-fixture"), and every shot of a read's notes timed out (2026-12-17, class 7). A scene
+ * that changes the Summaries role puts it back with SUMMARIES_ON_CLAUDE, never null.
+ */
+let summariesOnClaude = false;
+const SUMMARIES_ON_CLAUDE = { provider: "claude", model: null };
+
 async function until(label, check, { tries = 120, every = 250 } = {}) {
   for (let i = 0; i < tries; i++) { if (await check()) return; await new Promise(r => setTimeout(r, every)); }
   throw new Error(`timed out waiting for ${typeof label === "function" ? label() : label}`);
@@ -8270,6 +8280,7 @@ const kit = {
   SI_STATES,
   SIDEBAR,
   sourcesOn,
+  SUMMARIES_ON_CLAUDE,
   STALE_ROWS_STATES,
   statsHeaderAligned,
   STEPS_MD_STATES,
@@ -8362,11 +8373,11 @@ try {
     // read", far from its cause: check the fake parses before any shot uses it.
     await exec(process.execPath, ["--check", join(bin, "mcpproxy")]);
   }
-  if (argv.includes("--rename-review")) { await fs.writeFile(join(bin, "claude"), fakeClaude(join(home, "claude-mode"))); await fs.chmod(join(bin, "claude"), 0o700); }
-  else if (only.includes("morning-brief")) { await fs.writeFile(join(bin, "claude"), fakeAskClaude()); await fs.chmod(join(bin, "claude"), 0o700); }
+  if (argv.includes("--rename-review")) { await fs.writeFile(join(bin, "claude"), fakeClaude(join(home, "claude-mode"))); await fs.chmod(join(bin, "claude"), 0o700); summariesOnClaude = true; }
+  else if (only.includes("morning-brief")) { await fs.writeFile(join(bin, "claude"), fakeAskClaude()); await fs.chmod(join(bin, "claude"), 0o700); summariesOnClaude = true; }
   // overseer-setup: Claude Code with no MCP servers yet (`claude mcp list`), and nothing else it answers: no model runs.
   else if (only.includes("overseer-setup")) { await fs.writeFile(join(bin, "claude"), `#!/bin/sh\ncase "$1 $2" in "mcp list") echo "No MCP servers configured."; exit 0;; esac\ncase "$1" in --version|-v) echo "claude 1.0.0 (stand-in)"; exit 0;; esac\nexit 1\n`); await fs.chmod(join(bin, "claude"), 0o700); }
-  else if (wants("compass-claude")) { await fs.writeFile(join(bin, "claude"), fakeCompassClaude()); await fs.chmod(join(bin, "claude"), 0o700); }
+  else if (wants("compass-claude")) { await fs.writeFile(join(bin, "claude"), fakeCompassClaude()); await fs.chmod(join(bin, "claude"), 0o700); summariesOnClaude = true; }
   // switches only: every mcpproxy and claude run is logged (real ms, its arguments), for the off-means-off count.
   if (only.includes("switches")) for (const name of ["mcpproxy", "claude"]) {
     await fs.rename(join(bin, name), join(bin, `${name}-logged`));
@@ -8660,6 +8671,7 @@ try {
   if (variant) await shootOnboarding({ shoot, call });
   else {
     await call("follow.set-onboarding", { action: "finish" });
+    if (summariesOnClaude) await call("follow.set-agent-setting", { role: "about", entry: SUMMARIES_ON_CLAUDE });
     const seeded = await seed({ call, home });
     log(`seeded ${seeded.workspaces.length} synthetic workspaces`);
     if (keep) { console.log(JSON.stringify({ root, home, port, ...seeded })); log("--keep: daemon left running; Ctrl-C to stop it"); await new Promise(() => {}); }

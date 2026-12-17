@@ -59,7 +59,10 @@ test("scene fixtures: a scene that connects a source turns Sources on through ki
     const text = readFileSync(`scripts/shots/${s.file}`, "utf8");
     if (/sources-fixture\.json"\), JSON\.stringify\(\{ compass: true/.test(text)) assert.match(text, /kit\.sourcesOn\(call, home\)/, `${s.file} connects a source and must turn Sources on with kit.sourcesOn`);
     assert.doesNotMatch(text, /freshOffAt/, `${s.file}: wait for the fresh default through kit.sourcesOn, not its own copy`);
+    // Summaries left on its default runs on the harness's fixture, where Compass never reads: put it back on the fake claude.
+    assert.doesNotMatch(text, /role: "about", entry: null/, `${s.file} resets Summaries to the fixture; use kit.SUMMARIES_ON_CLAUDE`);
   }
+  assert.match(main, /if \(summariesOnClaude\) await call\("follow\.set-agent-setting", \{ role: "about", entry: SUMMARIES_ON_CLAUDE \}\)/, "a run with a model-answering fake claude pins Summaries to it");
 });
 
 test("scene fixtures: no scene waits for Home's removed brief pane", async () => {

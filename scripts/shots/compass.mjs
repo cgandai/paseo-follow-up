@@ -79,8 +79,8 @@ async function compassShots({ shoot, call, home, seeded }) {
   });
   await states("when", async page => { const h = page.getByText("When", { exact: true }).first(); await h.waitFor(); await h.evaluate(e => e.scrollIntoView({ block: "start" })); });
   await call("follow.set-agent-setting", { role: "about", entry: { provider: "gemini", model: null } });
-  await states("blocked", page => page.getByText(/Compass doesn't read on Gemini/).first().waitFor());
-  await call("follow.set-agent-setting", { role: "about", entry: null });
+  await states("blocked", page => page.getByText(/Reading your sources is paused on Gemini/).first().waitFor());
+  await call("follow.set-agent-setting", { role: "about", entry: kit.SUMMARIES_ON_CLAUDE });
   // Home's AI-priority reason line naming Compass (the ranker is off in the shots; the priorities write is its store's).
   const billing = seeded.workspaces.find(w => w.key === "billing");
   await actPlanned(call, billing.agentId, "set_display", { values: { home_sort: "priority" } });
