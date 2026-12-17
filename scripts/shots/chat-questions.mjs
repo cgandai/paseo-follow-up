@@ -16,7 +16,7 @@ export default {
  * chat-questions (docs/needs-you.md#your-questions, "Asked in chat"): the developer asks the billing agent something in
  * its chat; the fixture agent calls note_question first (the RPC as that agent, and the tool call in its timeline),
  * holds its turn at a gate (Asking), then answers and ends the turn (turn-end capture: "Answered · in chat"). The chat's
- * "Added to Your questions" row and the Your questions card, desktop and 390×844, light and dark, each state.
+ * "Your question" moment card and the Your questions card, desktop and phone, light and dark, each state.
  */
 async function chatQuestionsShots({ shoot, call, seeded, home, cli }) {
   const { DESKTOP, PHONE, WORKSPACES, log, openChat, paseoAtLeast, paseoVersion, rpc, tool, until } = kit;
@@ -33,14 +33,14 @@ async function chatQuestionsShots({ shoot, call, seeded, home, cli }) {
   const scripts = JSON.parse(await fs.readFile(scriptsFile, "utf8").catch(() => "{}"));
   scripts[ASK] = [
     rpc("follow.note-question", { question: NOTED }),
-    tool("mcp__paseo__follow_note_question", { type: "unknown", input: { question: NOTED }, output: { content: [{ type: "text", text: JSON.stringify({ requestId: "ctx-0c4f1a2e", already: false }) }] } }),
+    tool("mcp__paseo__follow_note_question", { type: "unknown", input: { question: NOTED }, output: { content: [{ type: "text", text: JSON.stringify({ requestId: "{{rpc.requestId}}", already: false }) }] } }),
     tool("Read", { type: "read", filePath: "docs/release.md" }),
     { gate: "cq" },
     { item: { type: "assistant_message", text: ANSWER } },
   ];
   scripts[ASK2] = [
     rpc("follow.note-question", { question: ASK2 }),
-    tool("mcp__paseo__follow_note_question", { type: "unknown", input: { question: ASK2 }, output: { content: [{ type: "text", text: JSON.stringify({ requestId: "ctx-5e7d2b19", already: false }) }] } }),
+    tool("mcp__paseo__follow_note_question", { type: "unknown", input: { question: ASK2 }, output: { content: [{ type: "text", text: JSON.stringify({ requestId: "{{rpc.requestId}}", already: false }) }] } }),
     { gate: "cq2" },
     { item: { type: "assistant_message", text: ANSWER2 } },
   ];
@@ -55,8 +55,12 @@ async function chatQuestionsShots({ shoot, call, seeded, home, cli }) {
   const visible = l => l.filter({ visible: true }).first();
   const card = page => visible(page.locator("[data-your-questions]"));
   const noOverflow = async (page, name) => { const o = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth); if (o > 1) throw new Error(`${name} scrolls sideways (${o}px)`); };
+  // The chat's moment card for the question (shared/moments.ts, since c0e136607 replaced the "Added to Your questions"
+  // tool row): its label reads "<question>. <Asking|Answered>. Your question · …" only once it found the kept request,
+  // so the fixture's tool output carries the id the server made ({{rpc.requestId}}).
+  const moment = (page, word) => visible(page.locator(`[aria-label^="${NOTED.slice(0, 40)}"][aria-label*=". ${word}. Your question"]`));
   // A finished turn folds its steps ("Read 1 file") like every step, so the answered shot opens the fold.
-  const chat = async (page, vp, folded = false) => { await openChat(page, spec.title, spec.prompt); if (vp === PHONE) await page.setViewportSize(PHONE); if (folded) await visible(page.getByText(/^Read 1 file$/)).click(); const line = visible(page.getByText("Added to Your questions", { exact: true })); await line.waitFor({ timeout: 60_000 }); await line.evaluate(el => el.scrollIntoView({ block: "center" })); await page.waitForTimeout(400); };
+  const chat = async (page, vp, folded = false) => { await openChat(page, spec.title, spec.prompt); if (vp === PHONE) await page.setViewportSize(PHONE); if (folded) await visible(page.getByText(/^Read 1 file$/)).click(); const line = moment(page, folded ? "Answered" : "Asking"); await line.waitFor({ timeout: 60_000 }); await line.evaluate(el => el.scrollIntoView({ block: "center" })); await page.waitForTimeout(400); };
   const panel = async (page, vp, text) => {
     if (vp !== PHONE) await page.setViewportSize(TALL);
     await openChat(page, spec.title, spec.prompt);

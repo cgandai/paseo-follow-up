@@ -48,7 +48,7 @@ async function qnShots({ shoot: shootAny, call, seeded, home, cli }) {
   const scriptsFile = join(home, "fixture-scripts.json");
   const scripts = JSON.parse(await fs.readFile(scriptsFile, "utf8").catch(() => "{}"));
   scripts[QN_SHOW] = [...qs.map(q => ({ item: { type: "tool_call", callId: `qn-ask-${q.id}`, name: "mcp__paseo__follow_ask_question", status: "completed", error: null,
-    detail: { type: "unknown", input: { title: q.title, question: q.question }, output: JSON.stringify({ workspaceId: long.workspaceId, question: { id: q.id, title: q.title }, instruction: "Keep building with A meanwhile." }) } } })),
+    detail: { type: "unknown", input: { title: q.title, question: q.question }, output: { content: [{ type: "text", text: JSON.stringify({ workspaceId: long.workspaceId, question: { id: q.id, title: q.title }, instruction: "Keep building with A meanwhile." }) }] } } } })),
     msg("Both questions are above; I keep building with A meanwhile.")];
   await fs.writeFile(scriptsFile, JSON.stringify(scripts));
   const showFile = join(home, "qn-show.txt");
