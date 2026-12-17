@@ -237,6 +237,10 @@ export const RPC_TOOLS: readonly RpcTool[] = [
   { name: "send_to_paseo_status", rpc: "follow.send-to-paseo", kind: "read", input: z.strictObject({ fresh: z.boolean().optional() }) },
   { name: "set_up_send_to_paseo", rpc: "follow.set-up-send-to-paseo", kind: "planned", before: { rpc: "follow.send-to-paseo", input: () => ({}) },
     input: z.strictObject({ action: z.enum(["install", "turn-on"]).optional(), ...confirm }) },
+  // The Telegram channel (docs/channels.md): the bot from an attached secret's file, pairing, disconnect. Never the token.
+  { name: "telegram_status", rpc: "follow.telegram-status", kind: "read", input: none },
+  { name: "telegram_act", rpc: "follow.telegram-act", kind: "planned", before: { rpc: "follow.telegram-status" },
+    input: z.strictObject({ action: z.enum(["connect", "pair", "unpair", "disconnect"]).optional(), secret_file: z.string().trim().min(1).max(4096).optional(), who: z.string().trim().min(1).max(80).optional(), ...confirm }) },
   // Works well with: setup's last step and Settings → General (shared/works-well.ts)
   { name: "recommended_plugins", rpc: "follow.works-well", kind: "read", input: z.strictObject({ fresh: z.boolean().optional() }) },
   { name: "install_recommended", rpc: "follow.install-recommended", kind: "planned", before: { rpc: "follow.works-well", input: () => ({}) },

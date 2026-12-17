@@ -14,7 +14,7 @@ const workflows = readdirSync(".github/workflows").filter(f => f.endsWith(".yml"
 /** Each job's id and its body (two-space job ids under `jobs:`). */
 const jobs = (yaml: string) => [...(yaml.split(/^jobs:\n/m)[1] ?? "").matchAll(/^  ([\w-]+):\n((?:(?: {4}.*)?\n)*)/gm)].map(([, id, body]) => ({ id, body }));
 const jobGroup = (body: string) => body.match(/^ {4}concurrency:\n {6}group: (.+)\n {6}queue: max$/m)?.[1] ?? null;
-const SLOT = "(endsWith(github.run_id, '0') || endsWith(github.run_id, '5')) && 'a' || (endsWith(github.run_id, '1') || endsWith(github.run_id, '6')) && 'b' || (endsWith(github.run_id, '2') || endsWith(github.run_id, '7')) && 'c' || (endsWith(github.run_id, '3') || endsWith(github.run_id, '8')) && 'd' || 'e'";
+const SLOT = "(endsWith(format('{0}', github.run_number), '0') || endsWith(format('{0}', github.run_number), '5')) && 'a' || (endsWith(format('{0}', github.run_number), '1') || endsWith(format('{0}', github.run_number), '6')) && 'b' || (endsWith(format('{0}', github.run_number), '2') || endsWith(format('{0}', github.run_number), '7')) && 'c' || (endsWith(format('{0}', github.run_number), '3') || endsWith(format('{0}', github.run_number), '8')) && 'd' || 'e'";
 const PR_SLOTS = 5;
 const PROBE_SLOTS = 2;
 
@@ -27,8 +27,8 @@ test("follow-up-leaves-runner-headroom: every PR job that holds a runner for min
     assert.ok(group.includes(`format('follow-up-pr-runner-{0}', ${SLOT})`), `${file} ${id}: a PR run takes a follow-up-pr-runner slot`);
     assert.match(group, /\|\| format\('[\w-]+-\{0\}', github\.run_id\) \}\}$/, `${file} ${id}: a push run takes no PR slot`);
   }
-  // The slot comes from the run id's last digit: ten digits, five slots, two digits each.
-  const pairs = [...SLOT.matchAll(/endsWith\(github\.run_id, '(\d)'\) \|\| endsWith\(github\.run_id, '(\d)'\)\) && '(\w)'/g)].map(m => [m[1], m[2], m[3]]);
+  // The slot comes from the run number's last digit: ten digits, five slots, two digits each.
+  const pairs = [...SLOT.matchAll(/endsWith\(format\('\{0\}', github\.run_number\), '(\d)'\) \|\| endsWith\(format\('\{0\}', github\.run_number\), '(\d)'\)\) && '(\w)'/g)].map(m => [m[1], m[2], m[3]]);
   assert.equal(pairs.length, PR_SLOTS - 1);
   assert.deepEqual(new Set(pairs.flatMap(p => [p[0], p[1]])).size, 8, "the last slot takes the two digits left");
   assert.equal(new Set([...pairs.map(p => p[2]), "e"]).size, PR_SLOTS);
@@ -152,4 +152,30 @@ test("follow-up-leaves-runner-headroom: an open alert stays open while a reposit
     "repos/acme/follow-up/issues": () => [{ number: 3 }],
   });
   assert.deepEqual(cleared, ["POST repos/acme/follow-up/issues/3/comments", "PATCH repos/acme/follow-up/issues/3"]);
+});
+
+/** The slot SLOT picks for a run number, read from the expression itself (its digit pairs, then 'e'). */
+const slotFor = (runNumber: number) => {
+  const digit = String(runNumber).slice(-1);
+  for (const m of SLOT.matchAll(/endsWith\(format\('\{0\}', github\.run_number\), '(\d)'\) \|\| endsWith\(format\('\{0\}', github\.run_number\), '(\d)'\)\) && '(\w)'/g)) {
+    if (digit === m[1] || digit === m[2]) return m[3];
+  }
+  return "e";
+};
+
+test("follow-up-leaves-runner-headroom: a burst of pushes spreads over all five slots", () => {
+  // 2026-12-17: slots came from the run id, and a push's CI and Scale live runs (consecutive ids across workflows) kept
+  // landing on the same residue: nine jobs queued in one slot while three slots sat idle. The run number counts up per
+  // workflow, so ten pushes to ready PRs put each workflow's ten runs two to a slot, whatever ids GitHub hands out.
+  const ciStart = 1000, liveStart = 1; // any starting points: each workflow keeps its own counter
+  const lanes: Record<string, number> = {};
+  for (let push = 0; push < 10; push++) {
+    for (const n of [ciStart + push, liveStart + push]) lanes[slotFor(n)] = (lanes[slotFor(n)] ?? 0) + 1;
+  }
+  assert.deepEqual(Object.keys(lanes).sort(), ["a", "b", "c", "d", "e"]);
+  assert.deepEqual(Object.values(lanes), [4, 4, 4, 4, 4], "20 jobs, four per slot");
+  for (const file of ["ci.yml", "scale-live.yml"]) {
+    const group = jobGroup(jobs(wf(file)).find(j => j.id === (file === "ci.yml" ? "verify" : "live"))!.body)!;
+    assert.ok(!group.includes("endsWith(github.run_id"), `${file}: the slot never comes from the run id`);
+  }
 });
