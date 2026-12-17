@@ -20,7 +20,19 @@ export const REPORT_LINE = "Report plugin bugs with the plugin's report tool (Fo
 export const quietInstruction = "Do routine bookkeeping silently. Don't announce tracker calls or recap the sidebar; put receipts and evidence in the tools. Tell the developer about the work, or a decision or blocker that is theirs; talk about the sidebar only when asked. If a continuation is bookkeeping only, use the tools and finish without another recap or repeating your answer.";
 export const stopReason = "Silently complete this workspace's sidebar bookkeeping before finishing.";
 // What the Stop hook and the turn-end message say to a root agent that ended its turn without needs_you.
-export const nudgeReason = "Before you stop, call needs_you once with what the developer has to do next: a decision with options (or questions=[\"Q18\"] for one that is already an open question), one action only they can take (each other one its own task: update_obligation status=blocked need=action), or kind=done (\"Nothing needed\" plus what you finished), which means nothing for the developer and won't flag you. Then stop; don't repeat your reply.";
+/**
+ * Invariant 921: said once per role to a session whose role now lists tools it wasn't opened with (shared/turn-checks.mjs
+ * restartNoticeFor), through whichever comes first: a Follow-up tool result (native or bridge) or the hook's next prompt.
+ */
+export const restartToolsLine = names => `Your role in this workspace changed after this session opened, so it doesn't have ${names.join(", ")}: don't try to call ${names.length > 1 ? "them" : "it"}, and Follow-up won't ask you to. ${names.length > 1 ? "They arrive" : "It arrives"} with this agent's next session (a restart or reload).`;
+/**
+ * Invariant 921: the nudge's clause that names update_obligation, said only to a session that has it (a root agent
+ * outside any tracked workspace has needs_you but no tasks: shared/turn-checks.mjs nudgeTasks).
+ */
+export const nudgeTaskClause = " (each other one its own task: update_obligation status=blocked need=action)";
+export const nudgeReason = `Before you stop, call needs_you once with what the developer has to do next: a decision with options (or questions=["Q18"] for one that is already an open question), one action only they can take${nudgeTaskClause}, or kind=done ("Nothing needed" plus what you finished), which means nothing for the developer and won't flag you. Then stop; don't repeat your reply.`;
+/** The nudge for a session with or without update_obligation (invariant 921). */
+export const nudgeReasonFor = (tasks = true) => tasks ? nudgeReason : nudgeReason.replace(nudgeTaskClause, "");
 /**
  * ask_question's reply for a new question (server/questions.ts): how to point at it if the turn stops on it, as the
  * duplicate reply says. The turn's open questions are its ask even without the call (invariant 905), so this only keeps
