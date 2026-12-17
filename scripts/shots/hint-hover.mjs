@@ -36,14 +36,16 @@ async function drawTitle(page, link) {
   await page.waitForTimeout(400);
   const title = await link.evaluate(n => n.closest("[title]")?.getAttribute("title") ?? null);
   if (!title) throw new Error("hint-hover: the hovered link has no title");
-  await page.evaluate(({ title, x, y }) => {
+  // Placed from the link's own box inside the page (the app may zoom, so Playwright's box isn't the page's pixels).
+  await link.evaluate((n, title) => {
+    const r = n.getBoundingClientRect(), x = r.left + 6, y = r.bottom + 6;
     const tip = document.createElement("div");
     tip.setAttribute("data-harness", "drawn-title");
     tip.textContent = title;
     Object.assign(tip.style, { position: "fixed", left: `${Math.max(8, Math.min(x, innerWidth - 330))}px`, top: `${y}px`, maxWidth: "320px", padding: "4px 8px", font: "12px system-ui, sans-serif",
       color: "#1f1f1f", background: "#f7f7f7", border: "1px solid #a0a0a0", borderRadius: "3px", boxShadow: "0 2px 6px rgba(0,0,0,0.25)", zIndex: 99999, pointerEvents: "none" });
     document.body.appendChild(tip);
-  }, { title, x: box.x + 6, y: box.y + box.height + 6 });
+  }, title);
   return title;
 }
 
@@ -60,8 +62,17 @@ async function shots({ shoot, call, seeded, home }) {
   }, { tries: 120, every: 500 });
   await inboxTicks(null, 1);
   const init = () => { try { localStorage.setItem("@paseo:plugin-execution-approval-bypass", "true"); } catch { /* none */ } };
-  const popover = async page => {
+  // A phone opens the chat at desktop width, then narrows (as chat-questions does): the phone's sidebar is a drawer.
+  const popover = async (page, vp) => {
+    if (vp) await page.setViewportSize(DESKTOP);
     await openChat(page, TITLE, PROMPT);
+    // The workspace may open on the helper's tab; the main agent's tab holds the prompt and the pill (running-needs).
+    const prompt = page.getByText(PROMPT).filter({ visible: true }).first();
+    if (!await prompt.waitFor({ timeout: 5000 }).then(() => true, () => false)) {
+      await kit.clickWorkspaceTab(page, kit.agentTitleFor({ title: TITLE, prompt: PROMPT }));
+      await prompt.waitFor({ timeout: 30_000 });
+    }
+    if (vp) { await page.setViewportSize(vp); await page.waitForTimeout(600); }
     await page.getByRole("button", { name: /^Follow-up · / }).last().click();
     const pop = page.getByTestId("follow-up-pill-popover").filter({ visible: true }).last();
     await pop.waitFor({ timeout: 30_000 });
@@ -79,10 +90,11 @@ async function shots({ shoot, call, seeded, home }) {
     }, { init });
     // A phone has no hover: a real touch held on the link shows its hint against it (labelPlace).
     await shoot(`hint-hover-${key}-phone-dark`, PHONE, "dark", async page => {
-      await page.setViewportSize(PHONE);
-      const pop = await popover(page);
+      const pop = await popover(page, PHONE);
       const l = link(pop, name);
       await l.waitFor({ timeout: 30_000 });
+      await l.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(300);
       const box = await l.boundingBox();
       const cdp = await page.context().newCDPSession(page);
       await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }] });
@@ -98,3 +110,4 @@ async function shots({ shoot, call, seeded, home }) {
     }, { init, mobile: true });
   }
 }
+
