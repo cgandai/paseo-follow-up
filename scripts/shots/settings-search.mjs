@@ -68,7 +68,8 @@ async function settingsSearchShots({ shoot, out }) {
     await shoot(`ss-many-${size}-${theme}`, vp, theme, async page => {
       await search(page, "general", vp, "review");
       const heads = await page.getByRole("heading").filter({ visible: true }).allTextContents();
-      check(`${size} ${theme} "review" reaches Following and Reviewers`, heads.some(h => /Following/i.test(h)) && heads.some(h => /Reviewers/i.test(h)), { heads });
+      // Reviewer lists and review comments live in Pull requests since e8232b0a0 (was Reviewers).
+      check(`${size} ${theme} "review" reaches Following and Pull requests`, heads.some(h => /Following/i.test(h)) && heads.some(h => /Pull requests/i.test(h)), { heads });
       check(`${size} ${theme} many: no horizontal page scroll`, !await overflow(page));
       return clip(page, vp);
     });

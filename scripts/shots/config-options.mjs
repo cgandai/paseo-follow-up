@@ -52,7 +52,7 @@ async function configOptionShots({ shoot, call, seeded }) {
         await actPlanned(call, billing.agentId, "set_pr_workflow", { reviewComments: choice });
         const label = { reply: "Fix and reply", fix: "Fix only", off: "Off" }[choice];
         await shoot(`cfg-shipping-${choice}-${device}-${theme}`, size, theme, async page => {
-          await page.setViewportSize(size); await openSettingsAt(page, "following", size);
+          await page.setViewportSize(size); await openSettingsAt(page, "prs", size);
           const ship = vis(page, "Ship PRs with");
           await ship.waitFor({ timeout: 60_000 });
           await ship.evaluate(el => el.scrollIntoView({ block: "center" }));

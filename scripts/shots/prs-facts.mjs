@@ -31,7 +31,8 @@ async function prsFactsShots({ shoot, call }) {
     await page.setViewportSize(vp); await openHome(page);
     if (phone) await page.goto(url({ item: "example/web#334" }));
     else { await page.goto(url()); await visible(page.getByRole("button", { name: new RegExp(title) })).click(); }
-    await visible(page.getByText("Edit on GitHub")).waitFor({ timeout: 60_000 });
+    // Description's Edit is an icon button named by its label, no words drawn (200451d47).
+    await visible(page.getByRole("button", { name: "Edit on GitHub", exact: true })).waitFor({ timeout: 60_000 });
     await page.waitForTimeout(900);
   };
   const state = page => page.evaluate(() => {

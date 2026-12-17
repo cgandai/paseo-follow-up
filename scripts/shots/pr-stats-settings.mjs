@@ -19,7 +19,7 @@ async function prStatsSettingsShots({ shoot, call, home }) {
   const TALL = { width: DESKTOP.width, height: 1400 }, PHONE_TALL = { width: PHONE.width, height: 1800 };
   const section = async (page, vp) => {
     await page.setViewportSize(vp);
-    await openSettingsAt(page, "following", vp);
+    await openSettingsAt(page, "prs", vp);
     const heading = page.getByText("PR statistics", { exact: true }).filter({ visible: true }).first();
     await heading.waitFor({ timeout: 30_000 });
     await page.getByText("example/docs", { exact: true }).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
