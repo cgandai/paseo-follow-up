@@ -2,7 +2,7 @@
    section reply whose fenced block is in a language Follow-up has no meaning for (`hasForeignFence`,
    `shared/foreign-fence.ts`: any fence language outside `CODE_LANGS`) may be another plugin's card, which only Paseo's
    chat can draw. On a host with `<AgentChat>`, the full Chat section then hands that
-   agent's body to `<AgentChat composer={false}>` for the app session, in the same steady height, and reads nothing
+   agent's body to `<AgentChat composer={false}>` for the app session, at the steady height plus fixed room for Paseo's own rows (`PASEO_CHAT_CHROME`), and reads nothing
    more itself (`chatBodyDrawer`). The peek stays text and the reply box stays Follow-up's. Inside it Follow-up's turn-end card draws nothing (`InChatSection`), so the section opens on the reply. Follow-up never names or
    parses another plugin's fence format. It turns back only in the change that draws such replies in Follow-up's own body. 2026-12-17, issue
    #683 (an outside report): a chart card from another plugin showed as its fence source in the reply panel while

@@ -171,7 +171,7 @@ function ChatBody({ chat, agentId, name, theme, compact, steps, height, reply, p
   const Paseo = chat.paseoDraws && agentId ? hostAgentChat() : null;
   return <>
     <View style={{ paddingHorizontal: compact ? 14 : 12, paddingBottom: reply ? 0 : 12 }}>
-      {Paseo ? <PaseoChatBody Chat={Paseo} agentId={agentId!} height={height ?? stepsHeight(steps, compact)} /> : <StepsBody key={agentId ?? ""} height={height ?? stepsHeight(steps, compact)} theme={theme} compact={compact} turn={chat.turn.turn} error={chat.turn.turn ? null : chat.turn.error} waiting={!!agentId && phase === "reading"} none={phase === "none"}
+      {Paseo ? <PaseoChatBody Chat={Paseo} agentId={agentId!} height={height ?? stepsHeight(steps, compact) + PASEO_CHAT_CHROME} /> : <StepsBody key={agentId ?? ""} height={height ?? stepsHeight(steps, compact)} theme={theme} compact={compact} turn={chat.turn.turn} error={chat.turn.turn ? null : chat.turn.error} waiting={!!agentId && phase === "reading"} none={phase === "none"}
         empty={empty ?? (reply ? "No messages yet. Write to the agent below, or open its chat." : "No messages yet. Open its chat to write to it.")}
         prs={prs} turns={chat.turns} onEarlier={chat.earlier} />}
     </View>
@@ -215,6 +215,14 @@ function PaseoChatBody({ Chat, agentId, height }: { Chat: NonNullable<ReturnType
     <InChatSection.Provider value={true}><Chat key={agentId} agentId={agentId} composer={false} testID="follow-paseo-chat" /></InChatSection.Provider>
   </View>;
 }
+
+/**
+ * Room for the rows Paseo's chat adds that Follow-up's body doesn't draw: its agent line, the turn footer (copy, fork,
+ * "Worked for") and the tail space under it, which no prop turns off. At the steady height alone the newest reply's
+ * first line and its card's title opened out of view at 1440 (#1008's renders). Fixed, so the body still never moves
+ * with what it holds; an owner that sizes the body itself (the Overview's tile) keeps its height.
+ */
+export const PASEO_CHAT_CHROME = 140;
 
 /** Agents whose Chat body Paseo's chat draws this app session (#683): a reply with a foreign fence was read. */
 const paseoBody = new Set<string>();

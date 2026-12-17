@@ -61,6 +61,12 @@ test("the Chat section hands a reply with a foreign fence to Paseo's chat, witho
   assert.ok(embedded.some(e => e.agentId === "a-card"), "AgentChat drew the agent's chat");
   assert.ok(embedded.every(e => e.composer === false), "never with its composer");
   assert.ok(embedded.every(e => e.inSection), "its timeline items know they're in the Chat section");
+  // Paseo's chat adds its own rows (agent line, turn footer, tail space) that Follow-up's body doesn't draw; at the
+  // steady height alone the reply's first line and its card's title opened out of view (1440 render, #1008).
+  const { stepsHeight, PASEO_CHAT_CHROME } = await import("../client/agent-card") as unknown as { stepsHeight(r: number, c: boolean): number; PASEO_CHAT_CHROME: number };
+  const box = r.root.findAll(n => !!n.props?.dataSet && "followPaseoChat" in n.props.dataSet)[0];
+  assert.ok(PASEO_CHAT_CHROME >= 120, "room for Paseo's own rows");
+  assert.equal(box?.props.style.height, stepsHeight(6, false) + PASEO_CHAT_CHROME, "taller by Paseo's own rows, fixed");
   assert.ok(!textOf(r.root).includes("week 3 4 9 2"), "the fence source is not drawn as a code box");
   r.unmount(); uiStub.setHostChat();
 });
