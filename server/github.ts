@@ -15,6 +15,7 @@ import { githubOffText, type GithubOff } from "../shared/github-setup";
 import { splitReviewers, TEAM_SLUG, USER_LOGIN } from "../shared/reviewers";
 import { forgeOf, repoOfKey } from "../shared/forge";
 import type { Forgejo } from "./forgejo";
+import { realPrError } from "../shared/pr-error";
 import { RERUN_CONCLUSIONS } from "../shared/rerun-checks";
 import { queueEventsOf, requeue, resolveQueue, type MergeQueueSetting } from "../shared/merge-queue";
 import type { Gitlab } from "./gitlab";
@@ -552,7 +553,7 @@ export class Github {
     if (onForgejo.length && !(await forgejo.available())) { forgejo.forget(); onForgejo = []; }
     const rest = onForgejo.length ? prs.filter(p => !forgejo.known(p.repo)) : prs;
     const result = rest.length ? await this.observeGithub(rest, o) : new Map<string, Observation>();
-    const unread = rest.filter(p => { const seen = result.get(p.key); return !!seen?.error && !seen.snapshot?.complete; });
+    const unread = rest.filter(p => { const seen = result.get(p.key); return !!realPrError(seen?.error) && !seen?.snapshot?.complete; });
     const ask = [...onForgejo, ...(unread.length && (onForgejo.length || await forgejo.available()) ? unread : [])];
     if (!ask.length) return result;
     const answers = await forgejo.observe(ask, o, p => result.get(p.key) ?? { snapshot: null, error: null });

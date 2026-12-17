@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Pr, Snapshot } from "../shared/model";
+import { cacheAge } from "../shared/cache-age";
 import type { PluginCallResult } from "./call-plugin";
 import type { Observation } from "./github";
 
@@ -29,6 +30,9 @@ const FORGEJO_PARALLEL = 4;
 export const FORGEJO_TIMEOUT_MS = 8_000;
 export const FORGEJO_UNAVAILABLE = "Forgejo status unavailable; check the paseo-forgejo plugin and its access to the repository";
 
+/** How many reviews and checks one answer may carry, and how many labels. */
+const FORGEJO_ITEMS_MAX = 500;
+const FORGEJO_LABELS_MAX = 100;
 const text = z.string().max(2_000);
 const check = z.object({
   name: text.optional(), context: text.optional(),
@@ -56,14 +60,14 @@ export const forgejoPullSchema = z.object({
   defaultBranch: text.optional(),
   mergeable: z.boolean().nullable().optional(),
   reviewDecision: text.optional(),
-  reviews: z.array(review).max(500).optional(),
-  checks: z.array(check).max(500).optional(),
+  reviews: z.array(review).max(FORGEJO_ITEMS_MAX).optional(),
+  checks: z.array(check).max(FORGEJO_ITEMS_MAX).optional(),
   checkState: text.optional(),
   checksError: text.nullable().optional(),
   mergedAt: text.nullable().optional(), merged_at: text.nullable().optional(),
   closedAt: text.nullable().optional(), closed_at: text.nullable().optional(),
   mergeCommit: text.nullable().optional(), merge_commit_sha: text.nullable().optional(),
-  labels: z.array(z.union([text, z.object({ name: text }).passthrough()])).max(100).optional(),
+  labels: z.array(z.union([text, z.object({ name: text }).passthrough()])).max(FORGEJO_LABELS_MAX).optional(),
 }).passthrough();
 export type ForgejoPull = z.infer<typeof forgejoPullSchema>;
 
@@ -104,7 +108,7 @@ export function forgejoSnapshot(pull: ForgejoPull, askedAt: string): { snapshot:
       mergedAt: pull.mergedAt ?? pull.merged_at ?? null,
       closedAt: state === "OPEN" ? null : pull.closedAt ?? pull.closed_at ?? pull.mergedAt ?? pull.merged_at ?? null,
       mergeCommit: pull.mergeCommit ?? pull.merge_commit_sha ?? null,
-      ...(pull.labels ? { labels: pull.labels.map(l => typeof l === "string" ? l : l.name).slice(0, 100) } : {}),
+      ...(pull.labels ? { labels: pull.labels.map(l => typeof l === "string" ? l : l.name).slice(0, FORGEJO_LABELS_MAX) } : {}),
       prWorkflow: "github",
     },
     error: checksError ? `Forgejo checks unavailable: ${checksError.slice(0, 200)}` : null,
@@ -172,7 +176,7 @@ export class Forgejo {
     const last = this.last.get(p.key);
     if (last && !fresh && o.background && !o.hot?.has(p.key)) {
       const settled = last.observation.snapshot?.complete && last.observation.snapshot.state !== "OPEN";
-      if (settled || this.now() - last.at < FORGEJO_OPEN_READ_MS) return last.observation;
+      if (settled || cacheAge(this.now(), last.at) < FORGEJO_OPEN_READ_MS) return last.observation;
     }
     const [owner, name] = p.repo.split("/");
     const askedAt = new Date(this.now()).toISOString();
