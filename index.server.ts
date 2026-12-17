@@ -26,6 +26,9 @@ import { actorBy, actorOf, type Actor } from "./shared/actor";
 import { TICK_MS } from "./shared/poll";
 import { PluginMove } from "./server/plugin-move";
 import { recordDrop } from "./server/client-drops";
+import { TelegramChannel } from "./server/telegram";
+import type { ChannelTarget } from "./shared/channel";
+import { searchRows } from "./shared/search";
 import { moveData, dataDirs, writeLegacyHeartbeat, type DataMove } from "./server/data-move";
 import { isRecovery, withRuntimePrelude, invokeSelf, PLUGIN_ID } from "./shared/legacy";
 import { displayPreferences, followUpRowMigration, rankerEnabled, trustBypassEnabled } from "./shared/display";
@@ -100,6 +103,7 @@ import { BrowserBridge } from "./server/browser-bridge";
 import { PrActions } from "./server/pr-actions";
 import { AgentActions, AGENT_TOOLS, controlAndSend, type AgentTool } from "./server/agent-actions";
 import { SendToPaseoSetup, installSource, serverIdFrom, CACHE_MS as SEND_CACHE_MS } from "./server/send-to-paseo";
+import { WorksWell, CACHE_MS as WORKS_CACHE_MS } from "./server/works-well";
 import { PluginList, type DaemonPluginRow } from "./server/plugin-list";
 import type { PluginRow } from "./shared/send-to-paseo";
 import { PaseoGateway, paseoHome, clientEntry, daemonOptions, daemonPasswords, closeConnections, sessionGuardOwnsInterruption, compactionJustDelivered } from "./server/daemon";
@@ -171,10 +175,11 @@ import { hostAtLeast, hostFeature, ROW_BADGES_SINCE, type ServerInfo } from "./s
 import { WorkspaceStatePublisher } from "./server/workspace-state";
 import { workspaceStates as statesOf, WORKSPACE_STATE_KEY } from "./shared/workspace-state";
 import { CHANGED_INSTRUCTIONS_HEADER, CODEX_PROMPT_MIN, atLeast, changedInstructions, codexVersion, promptRecordPath, withSystemPrompt, type BridgeTexts, type PromptDeps, type PromptRecord } from "./server/session-prompt";
-import { baseProvider, blockedTools, isAcp, openCapabilities, providerKinds, providerNotes, setProviderKinds, toolsOffWhy } from "./shared/provider-support";
+import { baseProvider, blockedTools, isAcp, openCapabilities, providerKinds, providerNotes, setProviderKinds } from "./shared/provider-support";
 import { SessionCapabilities, withoutCapabilities } from "./server/session-capabilities";
+import { noteOpen } from "./server/tools-off-open";
 import { ToolsOffCards } from "./server/tools-off-cards";
-import { TOOLS_OFF_KIND, TOOLS_OFF_VERSION, toolsOffKey } from "./shared/tools-off";
+import { TOOLS_OFF_KIND, TOOLS_OFF_VERSION } from "./shared/tools-off";
 import { ReportWorkspaces, reportPlace } from "./server/report-send";
 type ServerInfoClient = { getLastServerInfoMessage?: () => ServerInfo };
 import { inboxAnswer } from "./server/etag";
@@ -1180,11 +1185,11 @@ export default function contribute(server: PluginServerContext) {
   handle(rpc.dictationRpc, input => relayDictation(engineLink, input));
   handle(rpc.attentionSetRpc, async input => { await requireReady(); return alerts.set(input); });
   handle(rpc.alertsRpc, async () => { await requireReady(); return alerts.list(); });
-  handle(rpc.alertActRpc, async ({ id }) => {
+  handle(rpc.alertActRpc, async ({ id, value }) => {
     await requireReady();
     const parsed = parseAlertId(id);
     if (!parsed) throw new Error(`${id} isn't an item id (<plugin>/<key>).`);
-    return alerts.act(parsed.source, parsed.key);
+    return alerts.act(parsed.source, parsed.key, value);
   });
   handle(rpc.prOwnerRpc, async ({ repo, number }, { paseo }) => {
     await requireReady();
@@ -1507,18 +1512,27 @@ export default function contribute(server: PluginServerContext) {
     if (agentId) return inbox.dismiss(agentId, !!undo, actor);
     if (note) return compass!.removeSuggestion(note, !!undo);
     if (alert === `follow-up/${INVITE_KEY}`) return sourceSetup!.removeInvite(!!undo);
-    if (alert) { const id = parseAlertId(alert); if (!id) throw new Error(`${alert} isn't an item id (<plugin>/<key>).`); return alerts.dismissHome(id.source, id.key, !!undo); }
+    // Another plugin's row: Remove also tells the plugin when it asked to be told (`dismissRpc`); the note says which.
+    if (alert) {
+      const id = parseAlertId(alert); if (!id) throw new Error(`${alert} isn't an item id (<plugin>/<key>).`);
+      const out = await alerts.dismissHome(id.source, id.key, !!undo);
+      const told = undo ? null : await alerts.tellRemoved(id.source, id.key, null).catch(() => null);
+      return told ? { ...out, note: told } : out;
+    }
     // "Nobody's on it" is one row per issue: its Remove takes the queue's raise and every Compass ask on it.
     if (issue) {
       const asks = await compass?.removeIssue(issue, !!undo).catch(() => 0) ?? 0;
       try { return await linearQueue!.dismissRaise(issue, !!undo); }
       catch (error) { if (asks) return { name: issue.toUpperCase() }; throw error; }
     }
-    return store.mutateWorkspace(workspaceId!, w => {
+    const out = await store.mutateWorkspace(workspaceId!, w => {
       const r = undo ? undoDismissItem(w, key!, actor) : dismissItem(w, key!, actor, Date.now());
       w.updatedAt = new Date().toISOString();
       return r;
     });
+    const plugin = !undo && key!.startsWith("alert:") ? parseAlertId(key!) : null;
+    const told = plugin ? await alerts.tellRemoved(plugin.source, plugin.key, workspaceId!).catch(() => null) : null;
+    return told ? { ...out, note: told } : out;
   });
   handle(rpc.answerQuestionRpc, async ({ workspaceId, questionId, choice, words, action, images }, context) => {
     await requireReady();
@@ -1603,23 +1617,107 @@ export default function contribute(server: PluginServerContext) {
   });
   handle(rpc.browserStatusRpc, async () => { await requireReady(); return browser.status(); });
   // Send to Paseo's setup card and Settings section (invariant 260): read on demand, never on a timer.
+  // Paseo's own plugin install (what `paseo plugin install` runs): Send to Paseo's and Works well with's Install.
+  const installPlugin = (from: string) => withDaemon(async c => {
+    const d = c as unknown as { installPluginSource?: (i: { source: string }) => Promise<unknown>; installDirectoryPlugin?: (path: string) => Promise<unknown> };
+    // A harness's stub is a directory (paseo plugin install <dir>); everyone else's is the npm package.
+    if (from.startsWith("/") && d.installDirectoryPlugin) { await d.installDirectoryPlugin(from); return; }
+    if (!d.installPluginSource) throw new Error("This Paseo can't install plugins for Follow-up.");
+    await d.installPluginSource({ source: from });
+  });
   const sendToPaseo = new SendToPaseoSetup({
     listPlugins: fresh => pluginList.read(fresh ? { fresh: true } : { maxAgeMs: SEND_CACHE_MS }) as Promise<readonly PluginRow[] | null>,
     invoke: (id, method, input) => withDaemon(c => c.invokePluginRpc(id, method, input)),
-    install: source => withDaemon(async c => {
-      const d = c as unknown as { installPluginSource?: (i: { source: string }) => Promise<unknown>; installDirectoryPlugin?: (path: string) => Promise<unknown> };
-      const from = installSource(source);
-      // A harness's stub is a directory (paseo plugin install <dir>); everyone else's is the npm package.
-      if (from.startsWith("/") && d.installDirectoryPlugin) { await d.installDirectoryPlugin(from); return; }
-      if (!d.installPluginSource) throw new Error("This Paseo can't install plugins for Follow-up.");
-      await d.installPluginSource({ source: from });
-    }),
+    install: source => installPlugin(installSource(source)),
     enable: id => withDaemon(async c => { const d = c as unknown as { enablePlugin?: (id: string) => Promise<unknown> }; if (!d.enablePlugin) throw new Error("This Paseo can't turn plugins on for Follow-up."); await d.enablePlugin(id); }),
     serverId: serverIdFrom(paseoHome),
     log: line => console.warn(`[follow-up] ${line}`),
   });
+  // The Telegram channel (docs/channels.md): one poller, running only while a bot is connected.
+  // A paired developer's messages: collected, voice transcribed on the dictation engine, delivered once (docs/channels.md#inbound).
+  // Built on first use (telegram-stays-off-start-up): a paired bot's first update, or saved inbound work at start. With
+  // no bot, neither module loads and nothing is read.
+  const telegramLog = (line: string) => console.warn(`[follow-up] ${line}`);
+  const inboundFile = join(directory, "telegram", "inbound.json");
+  let inboundKept: import("./server/telegram-inbound").TelegramInbound | null = null;
+  let voicePoolKept: import("./server/telegram-voice").DecoderPool | null = null;
+  let inboundMade: Promise<import("./server/telegram-inbound").TelegramInbound> | null = null;
+  const telegramInbound = () => inboundMade ??= Promise.all([import("./server/telegram-inbound"), import("./server/telegram-voice")]).then(([{ TelegramInbound }, voice]) => {
+    const voicePool = voicePoolKept = new voice.DecoderPool();
+    const inbound = inboundKept = new TelegramInbound({
+      directory: join(directory, "telegram"), log: telegramLog,
+      bot: () => telegram.botId(),
+      withApi: fn => telegram.withApi(api => fn(api)),
+      transcribe: async fileId => {
+        const done = await telegram.withApi(async api => voice.transcribeVoice(api.download((await api.getFile(fileId)).file_path ?? ""), { pool: voicePool, engine: voice.engineTranscriber(engineLink) }));
+        if (!done) throw new Error("Telegram isn't connected.");
+        return done;
+      },
+      // Through the message queue, like any message from the developer: to the Assistant (started first when it isn't
+      // running, then sent like the rest) or a workspace's agent. A key goes once, live or settled, and the batch counts
+      // as delivered only once the queue has it on disk (docs/channels.md#inbound).
+      deliver: async (target, text, key) => {
+        let agentId: string;
+        if (target.kind === "agent") agentId = target.agentId;
+        else {
+          if (!overseer) throw new Error("The Assistant isn't ready yet.");
+          if (!api) throw new Error("Follow-up isn't connected to Paseo yet.");
+          agentId = (await overseer.begin(api as unknown as OverseerPaseo)).agentId!;
+        }
+        if (queue.get(`message:${agentId}:${key}`)) return;
+        enqueueMessage(agentId, text, key, "developer");
+        await queue.flush();
+      },
+      targets: async query => {
+        const names = new Map((await paseoWorkspaces()).map(w => [w.id, w.name]));
+        const live = (await store.snapshot()).workspaces.filter(w => w.enable_tracking && !w.archived && w.mainAgentId)
+          .map(w => ({ agentId: w.mainAgentId!, label: names.get(w.id) || w.title || "Workspace" }));
+        return query ? searchRows(live, c => [{ field: "name", text: c.label }], query) : live;
+      },
+    });
+    if (stopped) inbound.stop(); else void inbound.start();
+    return inbound;
+  });
+  const telegram = new TelegramChannel({ directory: join(directory, "telegram"), secretsDirectory: join(paseoHome, "secrets"), log: telegramLog,
+    onMessage: async m => (await telegramInbound()).message(m), onPress: async p => (await telegramInbound()).press(p) });
+  // Only once this worker is the one (ready waits for the previous worker's lock): two workers must never read the
+  // same updates or flush the same inbound.json. Saved inbound work resumes at start; otherwise inbound waits for an update.
+  void ready.then(() => {
+    if (stopped || loadError) return;
+    if (existsSync(inboundFile)) void telegramInbound();
+    telegram.start();
+  }, () => undefined);
+  handle(rpc.telegramStatusRpc, async () => telegram.status());
+  handle(rpc.telegramActRpc, async ({ action, secret_file, who }) => {
+    if (action === "connect") { if (!secret_file) throw new Error("Connect needs secret_file: the file Attach Secrets wrote for the bot token."); return telegram.connect(secret_file); }
+    return action === "pair" ? telegram.pair() : action === "unpair" ? telegram.unpair(who) : telegram.disconnect();
+  });
+  // telegram_send (docs/channels.md#outbound): to a paired person (by name, else whoever wrote last, else the only
+  // one), once per key. A reply to it goes back to the agent that sent it; the Assistant's to the Assistant.
+  handle(rpc.telegramSendRpc, async ({ text, key, to }, context) => {
+    const paired = await telegram.chats();
+    if (!paired.length) throw new Error("Nobody is paired on Telegram yet. telegram_act { action: \"pair\" } makes a code.");
+    const named = to ? paired.find(u => u.name === to || String(u.userId) === to) : null;
+    if (to && !named) throw new Error(`No paired person is called ${to}. Paired: ${paired.map(u => u.name).join(", ")}.`);
+    const inbound = await telegramInbound(); // someone is paired, so a bot is connected: inbound loads now if it hasn't
+    const last = await inbound.lastChat();
+    const chatId = named?.chatId ?? (paired.some(u => u.chatId === last) ? last! : paired.length === 1 ? paired[0].chatId : null);
+    if (chatId === null) throw new Error(`Several people are paired; pass to: ${paired.map(u => u.name).join(", ")}.`);
+    const actor = actorOf(context);
+    const assistantId = overseer ? (await overseer.state()).agentId : null;
+    const target: ChannelTarget = actor.kind === "agent" && actor.agentId !== assistantId ? { kind: "agent", agentId: actor.agentId, label: actor.title || "Agent" } : { kind: "assistant" };
+    return inbound.reply(chatId, text, `${actorBy(actor)}:${key}`, target);
+  });
   handle(rpc.sendToPaseoRpc, async ({ fresh }) => sendToPaseo.view(!!fresh));
   handle(rpc.setUpSendToPaseoRpc, async ({ action }) => action === "install" ? sendToPaseo.install() : sendToPaseo.enable());
+  // Works well with (shared/works-well.ts): read on demand, never on a timer; Install through Paseo's own plugin install.
+  const worksWell = new WorksWell({
+    listPlugins: fresh => pluginList.read(fresh ? { fresh: true } : { maxAgeMs: WORKS_CACHE_MS }) as Promise<readonly PluginRow[] | null>,
+    install: installPlugin,
+    log: line => console.warn(`[follow-up] ${line}`),
+  });
+  handle(rpc.worksWellRpc, async ({ fresh }) => worksWell.view(!!fresh));
+  handle(rpc.installRecommendedRpc, async ({ pluginId }) => worksWell.install(pluginId));
   handle(rpc.browserExchangeRpc, async ({ clientId, ready: browserReady, acceptJobs, results, repositories }) => { await requireReady(); return { ...browser.exchange(clientId, browserReady, results, acceptJobs, repositories), repositories: browserRepositories(await store.snapshot()) }; });
   handle(rpc.prControlStatusRpc, async ({ workspaceId, prKey }) => { await requireReady(); return actions.status(workspaceId, prKey); });
   // GitHub off (works-without-github): GitHub's own actions answer in one line at once, without waiting on the worker.
@@ -3250,6 +3348,14 @@ export default function contribute(server: PluginServerContext) {
       machine: { rssMb: r.worker?.rssMb ?? null, cpuPct: governor.ownCpuPct(), paseoMemoryPct: r.memoryPct, hostCpuPct: r.cpuPct, level: r.level, spans: governor.heldSpans() },
       log: followUpLog(tracked, from), workspaces: tracked.length });
   });
+  // The Activity page's What it did rows (a-list-carries-live-work: the list carries no settled batches).
+  handle(rpc.logRpc, async ({ since, workspaceIds }) => {
+    const state = await store.snapshot();
+    // Home's filters first, so LOG_LINES_MAX cuts the lines the page shows, not lines it would filter out.
+    const only = workspaceIds ? new Set(workspaceIds) : null;
+    const lines = followUpLog(state.workspaces.filter(w => w.enable_tracking && !w.archived && (!only || only.has(w.id))), since);
+    return { lines: lines.slice(0, rpc.LOG_LINES_MAX), more: lines.length > rpc.LOG_LINES_MAX, error: null };
+  });
   // The page's Retry on a failing job: that job's own pass, started now. The reply comes once it has started, never
   // after (an-ack-never-waits: the pass reads GitHub, Paseo or a model); the register records how it went and the page
   // shows it. A job with no pass to run here says so.
@@ -3640,13 +3746,15 @@ export default function contribute(server: PluginServerContext) {
     const stdio = !!opened.mcpServers?.["follow-up"] && !input.request.mcpServers?.["follow-up"];
     if (!background && opened.purpose === "interactive") {
       const config = await paseoConfig();
-      seenCapabilities.record(opened.provider, input.request, ours, config, stdio);
-      // None of Follow-up's tools: a card in this agent's chat, the first time (tools-off-shows-where-you-look).
-      const caps = openCapabilities(input.request);
-      if (caps && blockedTools(caps, ours, stdio) === "all") {
-        const why = toolsOffWhy(opened.provider, caps, config);
-        void toolsOffCards.offer(opened.agentId, { provider: opened.provider, label: providerLabel(opened.provider), why, key: toolsOffKey(opened.provider, why) });
-      }
+      // None of Follow-up's tools: the provider's row and a card in this agent's chat, the first time
+      // (tools-off-shows-where-you-look), once Paseo shows it's the developer's agent (tools-off-is-the-developers-agent).
+      void noteOpen(opened.provider, input.request, ours, config, stdio, {
+        record: (...args) => seenCapabilities.record(...args),
+        offer: (agentId, card) => void toolsOffCards.offer(agentId, card),
+        label: providerLabel,
+        refresh: async id => (await context.paseo.agents.ref(id).refresh())?.agent as { internal?: unknown } | undefined,
+        now: Date.now,
+      }).catch(() => undefined);
     }
     return withoutCapabilities(await withSystemPrompt({ ...opened, capabilities: input.request.capabilities }, promptDeps, { background, ours }));
   };
@@ -3828,7 +3936,7 @@ export default function contribute(server: PluginServerContext) {
     restoreConsole();
     gateway.directory.onAgentsChanged = () => {};
     gateway.directory.onWorkspacesRead = () => {}; workspaceStates.stop();
-    stopped = true; wait.close(); updater.stop(); pluginMove.stop(); governor.stop(); if (timer) clearTimeout(timer); if (aboutTimer) clearTimeout(aboutTimer); if (linkedTimer) clearTimeout(linkedTimer); if (titleTimer) clearTimeout(titleTimer); if (reportTimer) clearTimeout(reportTimer); aiJobs.stop(); sourceSetup?.close(); dispatcher.stop(); ranker = null; if (inboxTimer) clearTimeout(inboxTimer); inbox.stop(); queue.stop(); rpcTiming.stop(); if (hookTimer) clearInterval(hookTimer); clearInterval(ghCommandsTimer); if (dueTimer) clearInterval(dueTimer); if (prsWarmTimer) clearTimeout(prsWarmTimer); memoryWatch?.stop(); displayOff?.(); usageWatch?.close(); removers.forEach(remove => remove());
+    stopped = true; wait.close(); updater.stop(); pluginMove.stop(); governor.stop(); if (timer) clearTimeout(timer); if (aboutTimer) clearTimeout(aboutTimer); if (linkedTimer) clearTimeout(linkedTimer); if (titleTimer) clearTimeout(titleTimer); if (reportTimer) clearTimeout(reportTimer); aiJobs.stop(); inboundKept?.stop(); void telegram.stop(); voicePoolKept?.close(); sourceSetup?.close(); dispatcher.stop(); ranker = null; if (inboxTimer) clearTimeout(inboxTimer); inbox.stop(); queue.stop(); rpcTiming.stop(); if (hookTimer) clearInterval(hookTimer); clearInterval(ghCommandsTimer); if (dueTimer) clearInterval(dueTimer); if (prsWarmTimer) clearTimeout(prsWarmTimer); memoryWatch?.stop(); displayOff?.(); usageWatch?.close(); removers.forEach(remove => remove());
     // One deadline for every wait (worker-stop-never-waits-on-a-stuck-pass, server/teardown.ts): start-up and the work
     // in flight may be stuck on a daemon or CLI that never answers. Work that ends inside the deadline is saved; what
     // outlives it can't write, because the store closes before the lock is released.

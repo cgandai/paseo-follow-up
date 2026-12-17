@@ -97,8 +97,8 @@ test("idle-daemon-reads-are-shared: a failed read isn't cached, a late read neve
 // A new idle poll must go through the one owner of its kind: the plugin list through PluginList (wired once in
 // index.server.ts), agents, workspaces and projects through DaemonDirectory. Scans the worker's sources.
 const OWNERS: Record<string, string[]> = {
-  // The worker reads it in one place; OutsideRuns and SendToPaseoSetup call the seam index.server.ts points at it.
-  listPlugins: ["index.server.ts:new PluginList", "server/outside-runs/index.ts:this.listPlugins()", "server/send-to-paseo.ts:this.deps.listPlugins("],
+  // The worker reads it in one place; OutsideRuns, SendToPaseoSetup and WorksWell call the seam index.server.ts points at it.
+  listPlugins: ["index.server.ts:new PluginList", "server/outside-runs/index.ts:this.listPlugins()", "server/send-to-paseo.ts:this.deps.listPlugins(", "server/works-well.ts:this.deps.listPlugins("],
   fetchAgents: ["server/directory.ts"],
   fetchWorkspaces: ["server/directory.ts", "server/rename.ts"], // rename: the developer's Rename, an id lookup (invariant 12), never idle
   listProjects: ["server/directory.ts"],

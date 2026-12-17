@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import { LAST_KNOWN_MAX_AGE_MS, LAST_KNOWN_MAX_CHARS, LAST_KNOWN_MAX_TOTAL_CHARS, LAST_KNOWN_PREFIX, LEGACY_LAST_KNOWN_PREFIX, decodeLastKnown, encodeLastKnown, keptHost, lastKnownAllowed, routeHost } from "../shared/last-known";
+import { LAST_KNOWN_MAX_AGE_MS, LAST_KNOWN_MAX_CHARS, LAST_KNOWN_MAX_TOTAL_CHARS, LAST_KNOWN_PREFIX, LEGACY_LAST_KNOWN_PREFIX, decodeLastKnown, decodeFleetMark, encodeFleetMark, fleetMarkKey, isFleetMarkKey, readFleetMarks, encodeLastKnown, fleetMarked, hostOfKey, hostShare, hostedKey, isHostedKey, keptHost, lastKnownAllowed, routeHost } from "../shared/last-known";
 
 /**
  * a-client-restart-never-blanks-follow-up (invariant 213, shared/last-known.ts). A store registers what it would keep;
@@ -71,35 +71,82 @@ const sources = new Map<string, () => unknown>();
 let host: string | null = null;
 const pathname = (): string | null => { try { return (globalThis as { location?: { pathname?: string } }).location?.pathname ?? null; } catch { return null; } };
 
-/** Counts this client as alive until the returned stop; with two alive (two hosts), what was kept is dropped. */
+/**
+ * a-restart-with-two-hosts-draws-every-host. With several hosts on the page each copy (its own module, so its own
+ * variables) keeps and draws under its own host, which it learns after it starts: never the route's, which is
+ * whichever host is on screen. Stores that asked before it knew wait here (`late`), like the phone's records.
+ */
+let fleetHost: string | null = null;
+/** Whether the fleet marker was on when this client started (its records are waited for, not drawn at once). */
+let markedAtStart: boolean | null = null;
+const pending = new Set<() => boolean>();
+const marker = (s: KeptStorage | null, now: number) => { try { return s ? readFleetMarks([...s.keys()], k => s.getItem(k), now) : new Map<string, number>(); } catch { return new Map<string, number>(); } };
+/** Several hosts: this page now (two copies alive) or the last one on this device (the marker). */
+const fleetMode = (): boolean => {
+  if (alive().count > 1) return true;
+  // The phone reads the marker once its records have loaded.
+  if (markedAtStart === null && readable()) markedAtStart = fleetMarked(marker(storage(), Date.now()));
+  return markedAtStart === true;
+};
+const tryPending = () => { for (const p of [...pending]) { try { if (p()) pending.delete(p); } catch { pending.delete(p); } } };
+
+/** Counts this client as alive until the returned stop. One host: what was kept is drawn at once, as before. */
 export function startLastKnownClient(): () => void {
   host = routeHost(pathname());
+  fleetHost = null; pending.clear();
   dropLegacy();
   const a = alive();
   a.count++;
-  if (!lastKnownAllowed(a.count)) clearLastKnown();
-  return () => { a.count = Math.max(0, a.count - 1); };
+  markedAtStart = null;
+  // A second host's copy arrived on a page whose records are one host's: they can't be told apart, so they go.
+  if (!lastKnownAllowed(a.count) && readable() && !fleetMarked(marker(storage(), Date.now()))) clearSingle();
+  return () => { a.count = Math.max(0, a.count - 1); pending.clear(); };
+}
+
+/**
+ * Whether this client should ask its worker which host it is (`fleet.here`): only with several hosts, so a page with
+ * one host makes no extra call.
+ */
+export const needsFleetHost = (): boolean => fleetMode() && !fleetHost;
+
+/** This copy's host, learned after start (its place in the merged list, or its worker's `fleet.here`). */
+export function noteFleetHost(id: string | null | undefined): void {
+  if (!id || fleetHost === id) return;
+  fleetHost = id;
+  tryPending();
 }
 
 /**
  * The store's last value, if one was kept on this device and still fits `schema`. Where the records are still loading
- * (the phone, before a surface mounted), returns null and calls `late` with the value once they arrive; the returned
- * `cancel` (call it when the store's own data comes first, and when it stops) drops that call.
+ * (the phone, before a surface mounted), or with several hosts before this copy knows its own, returns null and calls
+ * `late` with the value once it can; the returned `cancel` (call it when the store's own data comes first, and when it
+ * stops) drops that call.
  */
 export function recallLastKnown<S extends z.ZodTypeAny>(name: string, schema: S, late?: (value: z.output<S>) => void, now = Date.now()): { value: z.output<S> | null; cancel: () => void } {
   const none = { value: null, cancel: () => undefined };
-  if (!lastKnownAllowed(alive().count)) return none;
-  const read = (at: number) => { try { return decodeLastKnown(storage()?.getItem(LAST_KNOWN_PREFIX + name) ?? null, schema, at, LAST_KNOWN_MAX_AGE_MS, host); } catch { return null; } };
-  if (readable() || !deviceExpected) return { value: read(now), cancel: () => undefined };
+  const single = (at: number) => { try { return decodeLastKnown(storage()?.getItem(LAST_KNOWN_PREFIX + name) ?? null, schema, at, LAST_KNOWN_MAX_AGE_MS, host); } catch { return null; } };
+  const hosted = (id: string, at: number) => { try { return decodeLastKnown(storage()?.getItem(hostedKey(id, name)) ?? null, schema, at, LAST_KNOWN_MAX_AGE_MS, id); } catch { return null; } };
+  if (readable() || !deviceExpected) {
+    if (!fleetMode()) return { value: single(now), cancel: () => undefined };
+    if (fleetHost) return { value: hosted(fleetHost, now), cancel: () => undefined };
+  }
   if (!late) return none;
-  const d = device();
-  const wait = () => { if (!lastKnownAllowed(alive().count)) return; const v = read(Date.now()); if (v != null) late(v); };
-  d.waiting.add(wait);
-  return { value: null, cancel: () => { d.waiting.delete(wait); } };
+  // Resolved once the records are readable and, with several hosts, this copy knows its host.
+  const attempt = () => {
+    if (!readable()) return false;
+    const at = Date.now();
+    let v: z.output<S> | null;
+    if (fleetMode()) { if (!fleetHost) return false; v = hosted(fleetHost, at); } else v = single(at);
+    if (v != null) late(v);
+    return true;
+  };
+  pending.add(attempt);
+  if (deviceExpected && !device().loaded) device().waiting.add(tryPending);
+  return { value: null, cancel: () => { pending.delete(attempt); } };
 }
 
 /** The host a mounted surface of this client was given (`props.host.id`): what this client keeps is that host's. */
-export function noteLastKnownHost(id: string | null | undefined): void { if (id) { host = id; noted = id; } }
+export function noteLastKnownHost(id: string | null | undefined): void { if (id) { host = id; noted = id; noteFleetHost(id); } }
 /** Only a host a mounted surface named (never the route's, which is whichever host is on screen). */
 let noted: string | null = null;
 export const notedHost = (): string | null => noted;
@@ -112,13 +159,15 @@ export function registerLastKnown(name: string, read: () => unknown): () => void
 
 /**
  * Writes every registered store's value. A value too large, past the total, or unreadable removes its record instead.
- * Records kept for another host are dropped once this host keeps something (one host's records at a time).
+ * One host: records kept for another host are dropped once this host keeps something (one host's records at a time).
+ * Several: each copy writes only its own host's records, within its share of the total, and marks the page as one
+ * with several hosts.
  */
 export function keepLastKnown(now = Date.now()): void {
   const s = storage(); if (!s) return;
   // The phone before its document loaded: writing now would save over what the device kept with nothing.
   if (!readable()) return;
-  if (!lastKnownAllowed(alive().count)) { clearLastKnown(); return; }
+  if (fleetMode()) { keepHosted(s, now); saveDevice(); return; }
   let total = 0; let wrote = false;
   for (const [name, read] of sources) {
     const key = LAST_KNOWN_PREFIX + name;
@@ -129,7 +178,43 @@ export function keepLastKnown(now = Date.now()): void {
       else if (text || !keptForOtherHost(s.getItem(key))) s.removeItem(key);
     } catch { try { s.removeItem(key); } catch { /* storage unavailable */ } }
   }
-  if (wrote && host) for (const k of s.keys()) if (k.startsWith(LAST_KNOWN_PREFIX) && keptForOtherHost(s.getItem(k))) s.removeItem(k);
+  if (wrote) {
+    for (const k of s.keys()) if (k.startsWith(LAST_KNOWN_PREFIX) && (isHostedKey(k) || isFleetMarkKey(k) || (host && keptForOtherHost(s.getItem(k))))) s.removeItem(k);
+  }
+  saveDevice();
+}
+
+/** Several hosts: this copy's records under its host's keys. A copy that doesn't know its host yet keeps nothing. */
+function keepHosted(s: KeptStorage, now: number): void {
+  const id = fleetHost; if (!id) return;
+  try {
+    const hosts = marker(s, now); hosts.set(id, now);
+    const share = hostShare(Math.max(2, hosts.size));
+    let total = 0;
+    for (const [name, read] of sources) {
+      const key = hostedKey(id, name);
+      try {
+        const text = encodeLastKnown(read(), now, LAST_KNOWN_MAX_CHARS, id);
+        if (text && total + text.length <= share) { s.setItem(key, text); total += text.length; }
+        else s.removeItem(key);
+      } catch { try { s.removeItem(key); } catch { /* storage unavailable */ } }
+    }
+    // One host's records (unhosted) can't be told apart here, and a host gone from the marker keeps nothing.
+    for (const k of s.keys()) {
+      if (!k.startsWith(LAST_KNOWN_PREFIX)) continue;
+      // A mark past its age goes (each entry its own key, so removing another host's stale one drops nothing live).
+      if (isFleetMarkKey(k)) { if (decodeFleetMark(s.getItem(k), now) === null) s.removeItem(k); continue; }
+      const of = hostOfKey(k);
+      if (of === null ? !isHostedKey(k) : !hosts.has(of)) s.removeItem(k);
+    }
+    s.setItem(fleetMarkKey(id), encodeFleetMark(now));
+  } catch { /* storage unavailable */ }
+}
+
+/** Removes the one-host records (a second host arrived): another host's copy can't tell them from its own. */
+function clearSingle(): void {
+  const s = storage(); if (!s) return;
+  try { for (const k of s.keys()) if (k.startsWith(LAST_KNOWN_PREFIX) && !isHostedKey(k) && !isFleetMarkKey(k)) s.removeItem(k); } catch { /* storage unavailable */ }
   saveDevice();
 }
 

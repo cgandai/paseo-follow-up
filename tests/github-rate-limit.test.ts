@@ -75,5 +75,5 @@ test("a merged PR whose status is known is never read again", async () => {
   assert.equal(result.get(merged.key)!.snapshot?.state, "MERGED");
   assert.equal(result.get(merged.key)!.error, null);
   await github.observe([merged], { background: true, fresh: new Set([merged.key]) });
-  assert.equal(graphql, 1, "the developer's Refresh of its workspace still reads it");
+  assert.equal(graphql, 0, "a Refresh doesn't read it either (a-full-read-never-bursts)");
 });

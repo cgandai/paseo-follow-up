@@ -7,7 +7,9 @@
    `daemon.tools.enabled` and the legacy `daemon.mcp.*`), Paseo tools off for that exact provider id
    (`providerToolsOff`), the provider takes no MCP servers (`capabilities.mcpServers` false; Pi gets its own fix:
    0.99+ or pi-mcp-adapter). Where none is known (`sure: false`), every candidate it couldn't rule out is listed,
-   numbered in the order to check, ending with Paseo's agent tools server. The words are one source (`toolsOffText`,
+   numbered in the order to check, ending with the agent having opened before Paseo's agent endpoint was up (only for a
+   provider that isn't native: `NATIVE_TOOL_PROVIDERS`); with nothing left, it says the settings are on (`unknown`, see
+   `real-cause-or-none`). The words are one source (`toolsOffText`,
    text keys `settings.toolPolicy.why.*`, invariant 473) for the agent and Settings, each fix names where to click or
    what to edit, and ends with starting a new agent (Paseo picks a session's tools when it opens). Settings keeps the
    reason the last session on each provider saw (`SessionCapabilities` `toolsWhy`). 2026-12-16: a developer on Pi was

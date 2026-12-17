@@ -59,3 +59,30 @@ test("the section head reads the icon through the guarded import", async () => {
   const data = await readFile(join(ROOT, "client/home-data.ts"), "utf8");
   assert.match(data, /projectId: w\.projectId \?\? null/, "Paseo's rows carry their project id");
 });
+
+test("New's project chip, its candidate chips and the picker rows wear the project's icon; Catch up's project too (invariant 480)", async () => {
+  const { ProjectLead } = await import("../client/new");
+  const colors = new Proxy({}, { get: () => "#888888" }) as never;
+  const HostIcon = (props: Record<string, unknown>) => createElement("HostProjectIcon", props);
+  // ProjectLead reads the module's host icon; the stand-in SDK may have none, so draw through ProjectMark's own seam.
+  const lead = ProjectLead({ projectId: "p-acme", name: "acme-web", hostId: "host-a", c: colors }) as unknown as { type: unknown; props: Record<string, any> };
+  assert.equal(lead.type, icons.ProjectMark, "drawn through ProjectMark (guarded for older Paseo)");
+  assert.deepEqual(lead.props.project, icons.projectRef("host-a", "p-acme"));
+  assert.equal(lead.props.name, "acme-web");
+  assert.equal((lead.props.fallback as { props: { name: string } }).props.name, "Folder", "older Paseo: the folder New always drew");
+  const noHost = ProjectLead({ projectId: "p-acme", name: "acme-web", hostId: null, c: colors }) as { props: Record<string, any> };
+  assert.equal(noHost.props.project, null, "no host known: the folder");
+  let r!: Rendered;
+  await act(() => { r = create(createElement(icons.ProjectMark, { ...lead.props, icon: HostIcon })); });
+  try { assert.equal(r.root.findAll(n => n.type === "HostProjectIcon").length, 1); }
+  finally { await act(() => r.unmount()); }
+
+  const src = await readFile(join(ROOT, "client/new.tsx"), "utf8");
+  assert.doesNotMatch(src, /icon="Folder" choice/, "candidate chips: the project's icon, not a folder");
+  assert.doesNotMatch(src, /icon="Folder" label=\{plan\.where\.projectName/, "the Project chip: the project's icon");
+  assert.match(src, /lead: <ProjectLead projectId=\{\(p as \{ projectId\?: string \}\)\.projectId \?\? p\.id\} name=\{p\.name\} hostId=\{\(p as \{ hostId\?: string \}\)\.hostId \?\? projectHost\}/, "picker rows, another host's on its host");
+  const rows = await readFile(join(ROOT, "client/action-row.tsx"), "utf8");
+  assert.match(rows, /\{it\.lead\}/, "Choices draws a row's lead");
+  const catchUp = await readFile(join(ROOT, "client/catch-up.tsx"), "utf8");
+  assert.match(catchUp, /<ProjectMark project=\{sectionProject\(\[s\], id => deps\.sources\.paseo\.get\(id\), notedHost\(\)\)\} name=\{s\.project\}/);
+});

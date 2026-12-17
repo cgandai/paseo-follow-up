@@ -540,7 +540,7 @@ export const quotaHold = (w: { hold?: string | null; interruption?: { kind: stri
 export type Status = "active" | "handling" | "waiting" | "needs-you" | "done";
 /** The first working task whose recorded agent is running right now (invariant `a-task-only-says-working-when-its-agent-is`). */
 export function liveWorkingTask<W extends ListWorkspace>(w: W): W["obligations"][number] | undefined {
-  return followUpObligations(w).find(o => o.status === "working" && !!o.workingAgentId && w.taskAgents?.[o.workingAgentId]?.state === "working");
+  return followUpObligations(w).find(o => o.status === "working" && !o.movedTo && !!o.workingAgentId && w.taskAgents?.[o.workingAgentId]?.state === "working");
 }
 export function summary(w: ListWorkspace, now = Date.now()): { status: Status; label: string; reason: string } {
   const obligations = followUpObligations(w);

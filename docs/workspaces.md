@@ -519,7 +519,8 @@ waiting one, and a waiting one says what moves it ("Check alert emails in stagin
   also holds a PR-made fact. A task blocked on a question the developer already answered or closed (`coveredBy`,
   `waitsOnDeveloper`) comes due at that answer ("Due · Q7 answered"): the agent acts on it and moves the task. A task
   still waiting on the developer (Needs you has it; it gets no default re-check) or on a trigger that hasn't sent it
-  yet (it is sent as a message) is left out. Due is a nudge, never an auto-send and never a done: the worker lists each agent's
+  yet (it is sent as a message) is left out. A merge or deploy trigger whose PR closed unmerged is sent at once,
+  labelled "#7 closed unmerged" (`taskSchedule`, invariant 63's `closed-prs-are-settled`): it never reads "After merge" for good. Due is a nudge, never an auto-send and never a done: the worker lists each agent's
   due tasks in `scopes.json` (`dueByAgent`: the task's working contributor and the main agent, oldest first, at most
   5), and the Stop hook names at most 3 whose time passed (`pickNudges`), each at most twice for the same fact and
   revision and at most once a day, sharing `hook-state/task-nudges-<workspace>.json`: "Task <id> "<title, 60 chars>":
@@ -725,7 +726,7 @@ and the queue keeps it on the item (`receipt`, shown by `queue_list`), the batch
 the agent's current turn ends." for a held message, "Sent" plus "The agent's turn was stopped so it could read it." for
 a steer that fell back to interrupt (`deliveryStatus`, `receiptNote` in `shared/queue.ts`). Paseo 0.17.1 and older
 answer nothing, and nothing changes. A harness on an older host can render the wording with
-`FOLLOW_UP_HARNESS_RECEIPT` (`check-message-queue.mjs --receipt`), honoured only under the temp dir.
+`FOLLOW_UP_HARNESS_RECEIPT` (a receipt as JSON in the harness daemon's env), honoured only under the temp dir.
 
 - **One message per agent.** Everything due for one agent goes as one envelope, answers first (Q and brief answers,
   then forwards, reports and turn-end checks, then repairs; `envelopeRank`), each part with its own

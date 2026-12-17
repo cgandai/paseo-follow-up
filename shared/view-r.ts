@@ -5,6 +5,7 @@ import { subagentsOf, type InboxRow, type SubagentCounts } from "./inbox";
 import { workspaceNow, type NowRow } from "./now";
 import { rowChips, type RowChips } from "./row-chips";
 import { needsYouBlock, type BlockBrief } from "./needs-block";
+import type { AskCopy } from "./ask-ended";
 import { briefKey, flagAt, flagHeadline, isNewsOnly, HEADLINE_ICON, HEADLINE_TONE, HEADLINE_WORD, rowWord, workspaceHeadline, type HeadlineKey, type HeadlineTone } from "./headline";
 import type { BriefKind } from "./brief";
 import type { Question } from "./questions";
@@ -77,6 +78,8 @@ export type NeedEntry = { kind: "permissions"; count: number } | { kind: "brief"
   /** An answer to the developer's own question they haven't opened (Your questions; Home's ANSWER_TIER row): last, never a blocker. */
   | { kind: "answer"; id: string; ask: string };
 export type EntriesExtra = { permissions: number; brief: BlockBrief | boolean | null; questions?: readonly (Pick<Question, "id" | "answer" | "closed"> & { taskId?: string | null })[];
+  /** The copy's lite marks (liteMarks): on the view's first frame a brief's question in neither list is on its way. */
+  lite?: Pick<AskCopy, "settled" | "settledQuestions">;
   /** This workspace's questions (Your questions, oldest first, as the store keeps them): the unread answers become rows. */
   answers?: readonly Pick<ContextRequest, "id" | "ask" | "state" | "readAt">[] };
 /**
@@ -96,7 +99,7 @@ export function needSubs(items: readonly NeedItem[]): Map<string, string> {
 }
 export function needsEntries(items: readonly NeedItem[], extra: EntriesExtra): NeedEntry[] {
   const brief: BlockBrief | null = extra.brief === true ? { questionIds: [] } : extra.brief || null;
-  const block = needsYouBlock(items, brief, extra.questions ?? []);
+  const block = needsYouBlock(items, brief, { questions: extra.questions ?? [], ...extra.lite });
   const asks: NeedEntry[] = block.cards.flatMap((c): NeedEntry[] => {
     if (c.kind === "brief") return [{ kind: "brief", briefKind: (brief?.kind as BriefKind | undefined) ?? null }];
     const item = items.find(i => i.kind === "question" && i.questionId === c.questionId);
@@ -248,13 +251,13 @@ export function prTallyText(t: ReturnType<typeof prTally>): string {
 export function sectionSummary(s: IndexSection, w: Workspace, now: number, ctx: {
   rows: readonly (Pick<InboxRow, "agentId" | "status"> & Partial<NowRow>)[];
   /** Every agent's subagent counts (follow.inbox-list `subagents`, invariant 316): never read off the rows. */
-  subagents?: SubagentCounts; needs: readonly NeedItem[]; cards: readonly { freshness: { kind: string } }[]; resources?: number; resourcesAll?: number; permissions: number; brief: EntriesExtra["brief"]; questions?: EntriesExtra["questions"]; answers?: EntriesExtra["answers"];
+  subagents?: SubagentCounts; needs: readonly NeedItem[]; cards: readonly { freshness: { kind: string } }[]; resources?: number; resourcesAll?: number; permissions: number; brief: EntriesExtra["brief"]; questions?: EntriesExtra["questions"]; answers?: EntriesExtra["answers"]; lite?: EntriesExtra["lite"];
   tasks?: readonly (TaskRef & { status: string })[];
 }): SectionSummary {
   void now;
   switch (s) {
     case "needs": {
-      const entries = needsEntries(ctx.needs, { permissions: ctx.permissions, brief: ctx.brief, questions: ctx.questions, answers: ctx.answers });
+      const entries = needsEntries(ctx.needs, { permissions: ctx.permissions, brief: ctx.brief, questions: ctx.questions, answers: ctx.answers, lite: ctx.lite });
       if (!entries.length) return { count: 0, state: null, tone: "plain" };
       const stopped = ctx.needs.some(n => n.kind === "question" && n.state === "stopped");
       return { count: entries.length, state: stopped ? "an agent stopped for your answer" : needLook(entries[0]!).state, tone: "warning" };
@@ -292,7 +295,7 @@ export function sectionSummary(s: IndexSection, w: Workspace, now: number, ctx: 
     case "tasks": {
       const tasks = ctx.tasks ?? w.obligations ?? [];
       const open = tasks.filter(t => !finishedTask(t));
-      const entries = needsEntries(ctx.needs, { permissions: ctx.permissions, brief: ctx.brief, questions: ctx.questions });
+      const entries = needsEntries(ctx.needs, { permissions: ctx.permissions, brief: ctx.brief, questions: ctx.questions, lite: ctx.lite });
       const waiting = open.filter(t => taskWaitsOnYou(t, entries, ctx.questions ?? [])).length;
       return { count: open.length, state: waiting ? `${waiting} waiting on you` : open.length ? null : tasks.length ? "all done" : null, tone: waiting ? "warning" : "plain", ...(tasks.length > open.length ? { all: tasks.length } : {}) };
     }

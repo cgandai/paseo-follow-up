@@ -128,8 +128,8 @@ test("harnessEnv resolves no external tool to a real binary outside the harness 
     assert.ok((await which("mcpproxy", live.PATH))?.startsWith(root), "everything else stays stubbed");
     const optOuts: string[] = [];
     for (const name of (await readdir("scripts")).filter(n => n.endsWith(".mjs") && n !== "harness-env.mjs")) if (/\breal:\s*(\[|REAL\b)/.test(await readFile(join("scripts", name), "utf8"))) optOuts.push(name);
-    // agent-check-harness: the harness of the opt-in real-agent check of Follow-up's agent text (check-agent-guidance; Claude,
-    // and Codex on a harness-only login) and of the token measurement (measure-tokens, docs/testing.md).
+    // agent-check-harness: the harness of the token measurement (measure-tokens, docs/testing.md; Claude, and Codex on a
+    // harness-only login).
     // check-progress-proof: the opt-in real-agent check of Follow-up reading a Progress run (Claude).
     // check-tool-text: the opt-in real-agent check that a main agent makes the right calls on Follow-up's tool text (invariant 208).
     // check-transfer: keeps Claude a real provider only so Paseo imports its written transcript; it never sends a turn.

@@ -1,7 +1,7 @@
 // Follow-up's tool text on a real agent (agent-text-has-one-home, invariant 208): does a main agent still make the right
 // calls once each rule is said once? Run it on two checkouts (before and after a text change) and compare.
 //
-// The same isolated in-process daemon and Claude setup as check-agent-guidance.mjs (its own PASEO_HOME, HOME and
+// The same isolated in-process daemon and Claude setup as agent-check-harness.mjs (its own PASEO_HOME, HOME and
 // CLAUDE_CONFIG_DIR; the real claude CLI on the harness-only Claude login, never the live one (scripts/harness-agents.mjs),
 // settingSources [], only Follow-up's hooks), plus check-install's fake GitHub: one synthetic PR, example/app#1, open with a merge conflict.
 // One tracked main agent (Haiku by default) gets four plain requests that never name a tool:
@@ -29,6 +29,7 @@ import { fakeGithub } from "./fake-github.mjs";
 import { claudeLoginOrExit, claudeDirFor, claudeProjectDir, timelineReader, agentMcpGuard, agentVersions, claudeEnv, PROVIDER_REFRESH_MS } from "./harness-agents.mjs";
 import { harnessEnv, applyEnv, harnessConfig, harnessDaemonProviders, assertProviderStubsUnused } from "./harness-env.mjs";
 
+import { linkRuntimeDeps } from "./plugin-deps.mjs";
 const exec = promisify(execFile);
 const source = fileURLToPath(new URL("../", import.meta.url));
 const arg = (name, fallback) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : fallback; };
@@ -191,6 +192,7 @@ try {
   await writeFile(join(home, "config.json"), JSON.stringify(harnessConfig({ port, mcp: true, real: REAL, extra: { plugins: { [pluginId]: { source: "directory", path: packedDirectory, enabled: true } } } })));
   const packageInfo = JSON.parse((await exec("npm", ["pack", "--json", "--pack-destination", root], { cwd: source, timeout: 120000, maxBuffer: 2 ** 22 })).stdout)[0];
   await exec("tar", ["-xzf", join(root, packageInfo.filename), "--strip-components=1", "-C", packedDirectory]);
+  await linkRuntimeDeps(packedDirectory);
   const logger = pino({ level: "warn" }, pino.destination(join(root, "daemon.log")));
   const settingsFile = join(process.env.CLAUDE_CONFIG_DIR, "settings.json");
   // Follow-up's installed hooks (server/agent-hooks.ts), each run through the shim.

@@ -16,6 +16,7 @@ import { prStatsInputSchema, setPrStatsInputSchema, statsRepoName } from "../sha
 import { MAX_REVIEWERS, reviewerListSchema, reviewerLoginSchema } from "../shared/reviewers";
 import { taskTriggerInputSchema } from "../shared/task-trigger";
 import { UPDATE_MODES } from "../shared/updates";
+import { WORKS_WELL_IDS } from "../shared/works-well";
 import { briefChoiceSchema, reportKindSchema } from "../shared/contracts";
 import { actionChangeSchema, settingsChangeSchema } from "../shared/dispatch";
 import { linearQueueInputSchema } from "../shared/contracts";
@@ -54,6 +55,8 @@ export type RpcTool = {
   guard?: (args: Record<string, any>, caller: string) => string | null;
   /** A read's answer as the agent gets it, from the RPC's answer and the tool's arguments (bounding a list that grows). */
   view?: (out: any, args: Record<string, any>) => unknown;
+  /** Arguments that are secrets (a row's field value): the dry run shows them as "(hidden)", never their text. */
+  hidden?: readonly string[];
 };
 
 /** pr_review's arguments as the pane's request: an agent's quote is the words alone (the server finds their place). */
@@ -201,8 +204,9 @@ export const RPC_TOOLS: readonly RpcTool[] = [
     toRpc: a => ({ ...(a.agentId ? { agentId: a.agentId } : a.issue ? { issue: a.issue } : a.compass ? { compass: a.compass } : a.alert ? { alert: a.alert } : { workspaceId: a.workspaceId, key: a.key }), ...(a.undo ? { undo: true } : {}) }),
     guard: (a, caller) => a.agentId === caller ? "dismiss_item dismisses another agent's brief for the developer; your own brief is the developer's to dismiss." : null },
   // Another plugin's Needs-you row (shared/alerts.ts): its one button, run on the plugin that sent it.
-  { name: "alert_action", rpc: "follow.alert-act", kind: "planned", before: { rpc: "follow.alerts", input: () => ({}) },
-    input: z.strictObject({ id: z.string().min(3).max(200).optional(), ...confirm }) },
+  // `value` fills the row's field (`action.field`): sent to the plugin for that one press, never shown back or kept.
+  { name: "alert_action", rpc: "follow.alert-act", kind: "planned", before: { rpc: "follow.alerts", input: () => ({}) }, hidden: ["value"],
+    input: z.strictObject({ id: z.string().min(3).max(200).optional(), value: z.string().max(4000).optional(), ...confirm }) },
   { name: "dismiss_question", rpc: "follow.dismiss-question", kind: "planned",
     input: z.strictObject({ workspaceId: id.optional(), questionId: z.string().regex(QUESTION_REF).optional(), undo: z.boolean().optional(), ...confirm }),
     toRpc: a => ({ workspaceId: a.workspaceId, questionId: a.questionId, ...(a.undo ? { undo: true } : {}) }) },
@@ -233,6 +237,16 @@ export const RPC_TOOLS: readonly RpcTool[] = [
   { name: "send_to_paseo_status", rpc: "follow.send-to-paseo", kind: "read", input: z.strictObject({ fresh: z.boolean().optional() }) },
   { name: "set_up_send_to_paseo", rpc: "follow.set-up-send-to-paseo", kind: "planned", before: { rpc: "follow.send-to-paseo", input: () => ({}) },
     input: z.strictObject({ action: z.enum(["install", "turn-on"]).optional(), ...confirm }) },
+  // The Telegram channel (docs/channels.md): the bot from an attached secret's file, pairing, disconnect. Never the token.
+  { name: "telegram_status", rpc: "follow.telegram-status", kind: "read", input: none },
+  { name: "telegram_act", rpc: "follow.telegram-act", kind: "planned", before: { rpc: "follow.telegram-status" },
+    input: z.strictObject({ action: z.enum(["connect", "pair", "unpair", "disconnect"]).optional(), secret_file: z.string().trim().min(1).max(4096).optional(), who: z.string().trim().min(1).max(80).optional(), ...confirm }) },
+  // An agent's message to the developer (audited like every write; once per key, so a retry never sends twice).
+  { name: "telegram_send", rpc: "follow.telegram-send", kind: "write", input: z.strictObject({ text: z.string().trim().min(1).max(4096), key: z.string().trim().min(1).max(120), to: z.string().trim().min(1).max(80).optional() }) },
+  // Works well with: setup's last step and Settings → General (shared/works-well.ts)
+  { name: "recommended_plugins", rpc: "follow.works-well", kind: "read", input: z.strictObject({ fresh: z.boolean().optional() }) },
+  { name: "install_recommended", rpc: "follow.install-recommended", kind: "planned", before: { rpc: "follow.works-well", input: () => ({}) },
+    input: z.strictObject({ pluginId: z.enum(WORKS_WELL_IDS).optional(), ...confirm }) },
   // What's new: the installed version, the one before it and when, and every shipped note (newest first)
 // The notes since the version this host updated from in full; older ones (they only grow) as the newest few and a count.
   { name: "release_notes", rpc: "follow.release-notes", kind: "read", input: z.strictObject({ ...pageInput }), toRpc: () => ({}),
@@ -317,6 +331,8 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.browser-status": { tools: ["browser_status"] },
   "follow.send-to-paseo": { tools: ["send_to_paseo_status"] },
   "follow.set-up-send-to-paseo": { tools: ["set_up_send_to_paseo"] },
+  "follow.works-well": { tools: ["recommended_plugins"] },
+  "follow.install-recommended": { tools: ["install_recommended"] },
   "follow.follow-settings": { tools: ["follow_settings"] },
   "follow.set-follow-settings": { tools: ["set_follow_settings"] },
   "follow.report-destination": { tools: ["set_report_destination"], note: "its dry run shows the current destination as before" },
@@ -325,6 +341,7 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.set-project-tracking": { tools: ["set_project_tracking"] },
   "follow.pr-workflow": { tools: ["pr_workflow", "agent_settings"] },
   "follow.set-pr-workflow": { tools: ["set_pr_workflow"] },
+  "follow.log": { tools: ["activity"], note: "The Activity page's What it did rows; the activity tool says what it did in the period." },
   "follow.plugin-activity": { tools: ["activity", "usage_stats", "set_feature", "retry_job"], note: "Follow-up activity: the headline, Right now, every job's last and next run, what it did and what it cost; its switches and buttons are those tools." },
   "follow.retry-job": { tools: ["retry_job"] },
   "follow.usage-stats": { tools: ["usage_stats", "set_agent_setting", "set_feature", "set_compass", "set_follow_settings"], note: "Follow-up's usage page: the number, each feature with its tip and switch, the Auto-send workspaces; its buttons and switches are those settings' own tools." },
