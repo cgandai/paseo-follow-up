@@ -61,8 +61,11 @@ export function riskyPattern(pattern: string): boolean {
 /** One redaction rule: a JavaScript regular expression (always global), and what replaces each match. */
 export const REDACTION_RULES_MAX = 20;
 export const redactionRuleSchema = lazySchema(() => z.strictObject({
-  pattern: z.string().min(1).max(REDACTION_PATTERN_MAX).refine(p => { try { new RegExp(p, "g"); return true; } catch { return false; } }, "Not a valid regular expression.")
-    .refine(p => !riskyPattern(p), "That pattern can take exponential time (a repeated group that repeats inside, or a backreference). Write it without nesting, e.g. ACME-\\d+."),
+  // Zod runs refinements even after .max fails: the compile and the scan check the length first, so an oversized
+  // pattern is refused for its length alone and never compiled or scanned.
+  pattern: z.string().min(1).max(REDACTION_PATTERN_MAX)
+    .refine(p => p.length > REDACTION_PATTERN_MAX || (() => { try { new RegExp(p, "g"); return true; } catch { return false; } })(), "Not a valid regular expression.")
+    .refine(p => p.length > REDACTION_PATTERN_MAX || !riskyPattern(p), "That pattern can take exponential time (a repeated group that repeats inside, or a backreference). Write it without nesting, e.g. ACME-\\d+."),
   ignoreCase: z.boolean().optional(),
   replace: z.string().max(80).default("[redacted]"),
 }));

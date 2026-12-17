@@ -176,26 +176,32 @@ export class TelegramChannel {
     let saved: { redaction?: unknown; reactions?: unknown } = {};
     try { saved = JSON.parse(await readFile(join(this.o.directory, SETTINGS_FILE), "utf8")) ?? {}; } catch { /* none yet */ }
     const parsed = redactionSchema.safeParse(saved.redaction);
-    this.settingsKept = { redaction: parsed.success ? parsed.data as Redaction : REDACTION_OFF, reactions: saved.reactions !== false };
+    // A change that landed while this read was out wins: a cold read never puts the old value back.
+    this.settingsKept ??= { redaction: parsed.success ? parsed.data as Redaction : REDACTION_OFF, reactions: saved.reactions !== false };
     return this.settingsKept;
   }
   private settingsKept: TelegramSettings | null = null;
-  private async saveSettings(next: TelegramSettings): Promise<void> {
-    await writeFileAtomic(join(this.o.directory, SETTINGS_FILE), JSON.stringify({ version: 1, ...next }), { mkdir: true });
-    this.settingsKept = next;
+  private settingsLock: Promise<unknown> = Promise.resolve();
+  /** One settings change at a time: read, merge, write and keep, so two changes at once both land. */
+  private changeSettings(change: (now: TelegramSettings) => TelegramSettings): Promise<void> {
+    const run = this.settingsLock.then(async () => {
+      const next = change(await this.settings());
+      await writeFileAtomic(join(this.o.directory, SETTINGS_FILE), JSON.stringify({ version: 1, ...next }), { mkdir: true });
+      this.settingsKept = next;
+    });
+    this.settingsLock = run.catch(() => undefined);
+    return run;
   }
 
   /** Turn redaction on or off and/or replace its rules (each a regular expression; checked before it's kept). */
   async setRedaction(change: { enable_redaction?: boolean; rules?: unknown }): Promise<TelegramStatus> {
-    const now = await this.settings();
-    const next = redactionSchema.parse({ enable_redaction: change.enable_redaction ?? now.redaction.enable_redaction, rules: change.rules ?? now.redaction.rules }) as Redaction;
-    await this.saveSettings({ ...now, redaction: next });
+    await this.changeSettings(now => ({ ...now, redaction: redactionSchema.parse({ enable_redaction: change.enable_redaction ?? now.redaction.enable_redaction, rules: change.rules ?? now.redaction.rules }) as Redaction }));
     return this.status();
   }
 
-  /** Turn message reactions on or off (Settings' switch and telegram_act `reactions`). */
+  /** Turn message reactions on or off (telegram_act `reactions`). */
   async setReactions(on: boolean): Promise<TelegramStatus> {
-    await this.saveSettings({ ...await this.settings(), reactions: on });
+    await this.changeSettings(now => ({ ...now, reactions: on }));
     return this.status();
   }
 

@@ -381,3 +381,12 @@ test("inbound (1021): a replayed /send, /to or button press runs once; /start an
   assert.equal(delivered.length, 1, "nothing more delivered: commands are never messages");
   assert.ok(sent.includes("Already connected. Just write or send a voice note."));
 });
+
+test("inbound: the /to picker's button labels pass the redaction filter; a label it drops isn't offered", async t => {
+  const { fake } = await line(t, { filter: async (body: string) => body.includes("docs") ? null : body.replace(/acme/gi, "[redacted]") });
+  fake.push(text("/to"));
+  await until(() => fake.sent.some(m => m.text === "Where should your messages go?"));
+  const picker = fake.sent.find(m => m.text === "Where should your messages go?")!;
+  const buttons = (picker.options as { reply_markup: { inline_keyboard: { text: string; callback_data: string }[][] } }).reply_markup.inline_keyboard.flat();
+  assert.deepEqual(buttons.map(b => [b.text, b.callback_data]), [["Assistant", "to:assistant"], ["Fix the [redacted] checkout total", "to:agent-checkout"]]);
+});

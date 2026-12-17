@@ -141,7 +141,8 @@ message and button press from the poller's journal.
   start clean. Inbound starts only once the worker is ready (never two workers on one file), and stops writing when it
   stops. A restart resumes transcriptions, timers and frozen batches.
 - **Outgoing words pass one hook.** Every text the inbound path sends to Telegram (acks are reactions, so they
-  carry none) goes through `filter`, a neutral hook that can change or drop it. What it allows is the data-scope
+  carry none) goes through `filter`, a neutral hook that can change or drop it. That includes the `/to` picker's button
+  labels (workspace names): a label the hook drops isn't offered. What it allows is the data-scope
   decision (docs/data-access.md), so nothing is set here.
 
 ### Outbound
@@ -179,9 +180,10 @@ The developer chose (Q315, 2026-12-16): the Assistant's words go to Telegram eve
 - **The token is cut out always**, whether redaction is on or not (`TelegramChannel.outgoing`). The worker reads no
   other secret.
 - **Agent parity.** `telegram_status` shows the setting. `telegram_act` action `redaction` (planned, audited) turns
-  it on or off and replaces the rules, like its Settings control.
-- **What it is, in plain words.** The status carries `privacy`, the text Settings shows (`settings.telegram.cloud`):
-  Telegram bot chats are cloud chats, not end-to-end encrypted. The README says the same.
+  it on or off and replaces the rules; it's the only control (there's no Settings screen for Telegram yet). Changes go
+  one at a time (`changeSettings`), so two at once both land.
+- **What it is, in plain words.** The status carries `privacy` (`settings.telegram.cloud`): Telegram bot chats are
+  cloud chats, not end-to-end encrypted, and only the bot token is always cut out. The README says the same.
 
 ### Tests
 

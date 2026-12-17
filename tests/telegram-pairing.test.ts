@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdir, readFile, stat, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { CODE_TRIES, CODE_TTL_MS, codeIn, HINT_EVERY_MS, redactWithin, TelegramChannel, TOKEN_FILE, type InboundMessage } from "../server/telegram";
-import { riskyPattern } from "../shared/channel";
+import { redactionRuleSchema, riskyPattern } from "../shared/channel";
 import { fakeTelegram, type FakeTelegram } from "./support/fake-telegram";
 import { tempDir } from "./support/store-temp-dir";
 import { until } from "./support/until";
@@ -318,4 +318,19 @@ test("telegram pairing: the pairing reply goes again when Telegram can't be reac
   fake.fail("sendMessage", 502, "Bad Gateway");
   await channel.handle(update(951, pairing!.code));
   assert.ok((await said(1))[0].startsWith("Paired."));
+});
+
+test("telegram settings: two changes at once both land (redaction on, and rules), never one over the other", async t => {
+  const fake = await fakeTelegram(); t.after(() => fake.close());
+  const { channel } = await setup(t, fake);
+  await Promise.all([channel.setRedaction({ enable_redaction: true }), channel.setRedaction({ rules: [{ pattern: "ACME-\\d+" }] }), channel.setReactions(false)]);
+  const fresh = new TelegramChannel({ directory: join((channel as unknown as { o: { directory: string } }).o.directory), secretsDirectory: "/nonexistent" });
+  const r = await fresh.redaction();
+  assert.deepEqual([r.enable_redaction, r.rules.map(x => x.pattern), await fresh.reactions()], [true, ["ACME-\\d+"], false]);
+});
+
+test("telegram redaction: a pattern over the length limit is refused for its length alone, never compiled or scanned", () => {
+  const issues = redactionRuleSchema.safeParse({ pattern: "[".repeat(5_000) });
+  assert.equal(issues.success, false);
+  assert.deepEqual(issues.error!.issues.map(i => i.code), ["too_big"]);
 });

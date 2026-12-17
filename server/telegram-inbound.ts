@@ -241,7 +241,9 @@ export class TelegramInbound {
     if (verb === "to") {
       if (arg) { await this.route(chatId, null, arg); return; }
       const choices = (await this.o.targets()).slice(0, 8);
-      const keyboard = [[{ text: "Assistant", callback_data: "to:assistant" }], ...choices.map(c => [{ text: c.label.slice(0, 60), callback_data: `to:${c.agentId}` }])];
+      // A button's label is outgoing text too: it passes the filter hook (redaction), and one it drops isn't offered.
+      const labels = await Promise.all(choices.map(async c => this.o.filter ? await this.o.filter(c.label) : c.label));
+      const keyboard = [[{ text: "Assistant", callback_data: "to:assistant" }], ...choices.flatMap((c, i) => labels[i] === null ? [] : [[{ text: labels[i]!.slice(0, 60), callback_data: `to:${c.agentId}` }]])];
       await this.send(chatId, "Where should your messages go?", { reply_markup: { inline_keyboard: keyboard } });
       return;
     }
