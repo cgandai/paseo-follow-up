@@ -78,7 +78,7 @@ test("a `/` list open in the dock is let out of the dock's scroller, and clipped
   let out: ((open: boolean) => void) | null = null;
   function List() { out = useContext(DockListOut); return null; }
   let r!: Rendered;
-  await act(async () => { r = create(createElement(DockedPane, { compact: true, dock: () => createElement(List) }, createElement(Text, null, "The card"))); });
+  await act(async () => { r = create(createElement(DockedPane, { compact: true, dock: () => createElement(List, null) }, createElement(Text, null, "The card"))); });
   assert.ok(out, "the dock hands its list the let-out call");
   const scroller = () => r.root.findAll(n => n.type === "ScrollView" && n.props.dataSet?.dockScroll === "1")[0];
   const flat = () => Object.assign({}, ...[scroller().props.style].flat(Infinity).filter(Boolean));
