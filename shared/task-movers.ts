@@ -2,6 +2,7 @@ import type { ListObligation as Obligation, ListWorkspace as Workspace } from ".
 import { checksState, mergeQueued, prReference } from "./pr-status";
 import { recordedSettled } from "./finished";
 import { fullRefOf } from "./forge";
+import { triggerWaits } from "./task-trigger";
 
 /**
  * What moves a task (working-means-something-is-moving, docs/coordination.md "What moves a task"). A task's stored
@@ -127,7 +128,7 @@ function agentsOf(o: Obligation, w: Pick<Workspace, "obligations">, agents: Read
 }
 
 /** What moves a task now (see the module comment). */
-export function taskBacking(o: Obligation, w: Pick<Workspace, "obligations" | "prs" | "questions" | "repo">, agents: Readonly<Record<string, MoverAgent>>, now: number): Backing {
+export function taskBacking(o: Obligation, w: Pick<Workspace, "obligations" | "prs" | "questions" | "repo"> & { parkedWakes?: boolean }, agents: Readonly<Record<string, MoverAgent>>, now: number): Backing {
   const movers: Mover[] = [];
   const candidates = agentsOf(o, w, agents);
   const working = candidates.filter(c => agents[c.id]?.state === "working").sort((a, b) => b.depth - a.depth);
@@ -146,7 +147,8 @@ export function taskBacking(o: Obligation, w: Pick<Workspace, "obligations" | "p
   }
   const paused = candidates.find(c => agents[c.id]?.paused);
   if (paused) movers.push({ kind: "pause", text: "Paused by Session Guard", agentId: paused.id });
-  if (o.trigger && !o.trigger.sentAt && !o.trigger.notSent) movers.push({ kind: "time", text: "Check-back set" });
+  // parked-names-its-wake: a trigger moves the task only while it can still fire (shared/task-trigger.ts triggerWaits).
+  if (w.parkedWakes === false ? o.trigger && !o.trigger.sentAt && !o.trigger.notSent : triggerWaits(o, w, now)) movers.push({ kind: "time", text: "Check-back set" });
   if (o.waitsFor) movers.push({ kind: "outside", text: `Waits for ${waitsForText(o.waitsFor.url)}` });
   const leaf = working[0]?.id ?? null;
   if (movers.length) return { movers, leaf, stopped: null };
