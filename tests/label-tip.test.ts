@@ -6,7 +6,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
-import { drawLabel, LABEL_ID, type LabelDoc, type LabelEl } from "../shared/hover-title";
+import { drawLabel, LABEL_ID, labelPalette, type LabelDoc, type LabelEl } from "../shared/hover-title";
 
 register("./support/native/hooks.mjs", import.meta.url);
 
@@ -54,4 +54,15 @@ test("native: a long-press label never enters the toast list, so an Undo keeps i
   hoverTitle("Close image").onLongPress!();
   assert.deepEqual(toastsNow().map(t => t.id), before);
   assert.equal(labelNow().host, null);
+});
+
+test("the label is the theme's inverse: a solid fill, a border and a shadow, never translucent", () => {
+  const { doc } = fakeDoc();
+  const dark = labelPalette({ foreground: "#ececef", surface0: "#161618", border: "#2e2e33" });
+  const el = drawLabel(doc, "Close image", dark)!;
+  assert.match(el.style.cssText, /background:#ececef;/);
+  assert.match(el.style.cssText, /color:#161618;/);
+  assert.match(el.style.cssText, /border:1px solid #2e2e33;/);
+  assert.match(el.style.cssText, /box-shadow:[^;]+;/);
+  assert.doesNotMatch(drawLabel(doc, "Clear")!.style.cssText, /background:rgba/);
 });
