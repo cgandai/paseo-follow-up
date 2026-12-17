@@ -42,7 +42,7 @@ test("a-task-s-agent-updates-its-task: the working agent and its descendants fin
 test("a-task-s-agent-updates-its-task: such a write may set status, evidence, recheck and afterPrs only; never create, reassign or waive", () => {
   const { owned } = tracked();
   const match = (id: string) => owned.id.startsWith(id);
-  const ok = linkedUpdate({ id: short(owned.id), status: "blocked" as const, evidence: "Waits on review", recheck: "2026-01-05", afterPrs: [] as string[] }, owned, match, "owner");
+  const ok = linkedUpdate({ id: short(owned.id), status: "waiting" as const, evidence: "Waits on review", recheck: "2026-01-05", afterPrs: [] as string[] }, owned, match, "owner");
   assert.equal(ok.id, owned.id);
   assert.equal(ok.workingAgentId, "builder-9", "the owner stays");
   assert.throws(() => linkedUpdate({ id: short(owned.id), status: "waived" as const, evidence: "Not needed" }, owned, match, "owner"), /can't waive/);
@@ -139,4 +139,14 @@ test("a-task-s-agent-updates-its-task: a coordinator below the root keeps its ta
   assert.deepEqual(writerTask()!({ workspaces: [w] }, "builder-6", owners, short(coordTask.id)), { workspaceId: "ws-alpha", taskId: coordTask.id, via: "owner" });
   assert.equal(links.ownsOpenTask({ workspaces: [w] }, owners), true);
   assert.equal(linkPossible({ workspaces: [w] }, "builder-6", "ws-elsewhere", "coord-2", owners), true);
+});
+
+test("a-task-s-agent-updates-its-task: a non-root writer never blocks a task (only the root puts things in Needs you), and a refusal points at waiting", () => {
+  const { w, owned, other } = tracked();
+  linkTask(w, other.id, { id: "child-4", title: null }, new Date(clock).toISOString());
+  for (const [task, via] of [[owned, "owner"], [other, "linked"]] as const) {
+    const match = (id: string) => task.id.startsWith(id);
+    assert.throws(() => linkedUpdate({ id: short(task.id), status: "blocked" as const, evidence: "Needs a call" }, task, match, via), /can't set status "blocked".*status "waiting" with evidence.*agent that started you/, via);
+    assert.throws(() => linkedUpdate({ id: short(task.id), status: "waived" as const, evidence: "Not needed" }, task, match, via), (e: Error) => /status "waiting"/.test(e.message) && !/blocked/.test(e.message), via);
+  }
 });

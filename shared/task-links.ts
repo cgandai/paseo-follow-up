@@ -97,8 +97,8 @@ const WRITABLE = new Set(["id", "status", "evidence", "recheck", "afterPrs", "wo
 
 /**
  * What a non-root agent's update_obligation may do: update its own task by id, setting only status, evidence, recheck
- * and afterPrs. A write with no id (a create) or another task's id, a new workingAgentId (a reassign), status waived,
- * or any other field is refused with the one call that works (errors-teach-with-an-example). The task's recorded owner
+ * and afterPrs. A write with no id (a create) or another task's id, a new workingAgentId (a reassign), status waived
+ * or blocked (blocked puts an item in Needs you, the root agent's call), or any other field is refused with the one call that works (errors-teach-with-an-example). The task's recorded owner
  * stays: the coordinator keeps it, and the link already says who builds.
  */
 export function linkedUpdate<T extends { id?: string; workingAgentId?: string; status?: string }>(input: T, task: Obligation, matches: (id: string) => boolean, via: WriteVia = "linked"): T & { id: string; workingAgentId?: string } {
@@ -107,7 +107,9 @@ export function linkedUpdate<T extends { id?: string; workingAgentId?: string; s
   const yours = via === "linked" ? "the task your brief named" : "the task you (or the agent that started you) work on";
   if (!input.id || !matches(input.id)) throw new Error(`You can update only ${yours}: ${key} "${task.title.slice(0, 80)}". ${example}; anything else goes to the agent that started you.`);
   if (input.workingAgentId !== undefined && input.workingAgentId !== task.workingAgentId) throw new Error(`You can't reassign task ${key}: leave workingAgentId out. ${example}; a new owner is the root agent's call.`);
-  if (input.status === "waived") throw new Error(`You can't waive task ${key}: only the root agent or the developer drops a task. Record what you found with status "blocked" and evidence, or report to the agent that started you.`);
+  if (input.status === "waived") throw new Error(`You can't waive task ${key}: only the root agent or the developer drops a task. Use status "waiting" with evidence, and send the decision to the agent that started you.`);
+  // Blocked waits on the developer and puts an item in Needs you; only the root agent decides what goes there.
+  if (input.status === "blocked") throw new Error(`You can't set status "blocked" on task ${key}: blocked puts it in the developer's Needs you, which only the root agent decides. Use status "waiting" with evidence, and send the decision to the agent that started you.`);
   const extra = Object.entries(input).filter(([k, v]) => v !== undefined && !WRITABLE.has(k)).map(([k]) => k);
   if (extra.length) throw new Error(`You can set only status, evidence, recheck and afterPrs on task ${key}, not ${extra.join(", ")}. ${example}.`);
   return { ...input, id: task.id, workingAgentId: input.workingAgentId ?? task.workingAgentId };

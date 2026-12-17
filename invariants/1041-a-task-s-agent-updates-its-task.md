@@ -3,8 +3,10 @@
    status, evidence, recheck and afterPrs through `update_obligation`, and a linked agent (invariant 977) may do the
    same for its linked task. The owner chain stops below the first root agent and leaves it out, so a task whose
    working agent is a root agent stays that root's: an agent under it is refused with the call that works, and gets no
-   tools from it. Such an agent may never create, reassign or waive, and every one of its writes is audited on the
-   task with the caller (`Obligation.audit`). Root agents keep their usual path; every other tool keeps the root
+   tools from it. Such an agent may never create, reassign or waive, nor set status blocked: blocked puts an item in
+   the developer's Needs you, which only the root agent decides, so it is told to use waiting with evidence and send
+   the decision to the agent that started it. Every one of its writes is audited on the task with the caller
+   (`Obligation.audit`). Root agents keep their usual path; every other tool keeps the root
    guard. Hand-offs link their task (`enable_task_links`) turns it off. 2026-12-17: agents named on a task
    couldn't update it, so every status change went through the root agent (12 of its 14 turns in one hour). Guarded by
    `tests/task-owner-writes.test.ts` ([docs/workspaces.md](docs/workspaces.md#tasks-obligations)).

@@ -490,8 +490,9 @@ waiting one, and a waiting one says what moves it ("Check alert emails in stagin
     `linked`; an id that names an open task the caller may not write is refused with the call that works
     (`writerRefusal`: its own task's update_obligation, else a report to the agent that started it). update_obligation then goes through
     `taskCaller` and re-checks inside the write (`taskWorkspace`). Either way the call may set that one task's status,
-    evidence, recheck and afterPrs, never create (no id), reassign (another `workingAgentId`) or waive (`linkedUpdate`
-    refuses with the call that works), and each write is audited on the task (`Obligation.audit`: caller, `via`, the
+    evidence, recheck and afterPrs, never create (no id), reassign (another `workingAgentId`), waive or block (blocked
+    puts an item in Needs you, the root agent's call; `linkedUpdate` refuses with the call that works: waiting with
+    evidence, the decision sent to the agent that started it), and each write is audited on the task (`Obligation.audit`: caller, `via`, the
     status it set, time; at most 20, `auditTask`). A root agent always keeps its usual path. The session gets the
     linked role's tools when an agent of its owner chain works on an open task (`linkPossible`, `ownsOpenTask`, the
     chain read from the directory the worker holds, so nothing wakes); a root agent's tasks alone give none. register_pr stays link-only, and every other tool keeps the root guard.
