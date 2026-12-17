@@ -32,12 +32,16 @@ export class SessionCapabilities {
    * no tools says nothing about blocked tools, so the provider's earlier answer for those stays. `config`: Paseo's
    * config as the session opened (null when unread), for why it got no tools (tools-blocked-says-why). `stdio`: it
    * attached its stdio bridge instead of tools (blockedTools). A session Follow-up offered tools to is the provider's
-   * newest: it keeps that session and time even when nothing else changed.
+   * newest: it keeps that session and time even when nothing else changed. `openedAt`: when the session opened, for a
+   * record made later than that.
    */
-  record(provider: string, request: { capabilities?: unknown }, ours: readonly string[], config: unknown = null, stdio = false): void {
+  record(provider: string, request: { capabilities?: unknown }, ours: readonly string[], config: unknown = null, stdio = false, openedAt?: number): void {
     const caps = openCapabilities(request);
     if (!caps) return;
     const before = this.seen[provider];
+    // Recorded late (a session without tools waits to be confirmed the developer's, server/tools-off-open.ts): a
+    // session that opened after it already said what the provider gives now.
+    if (openedAt !== undefined && before && before.at > openedAt) return;
     const observed = ours.length > 0 || stdio;
     const blocked = observed ? blockedTools(caps, ours, stdio) : before?.blockedTools ?? [];
     const toolsWhy = blocked !== "all" ? undefined : observed ? toolsOffWhy(provider, caps, config) : before?.toolsWhy;
