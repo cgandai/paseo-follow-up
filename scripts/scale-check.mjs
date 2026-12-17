@@ -36,6 +36,7 @@ import { scaleGh } from "./scale-github.mjs";
 import { budgetLine, ACK_READ_MS, distinctSettles, IDLE_EXTRA_WINDOWS, idleInPhase, phasedWindowStart, SETTLE_CLEAR_MS, SETTLE_DROP_SAMPLES, settleDrops, BUSY_GROWTH_BUDGET_MB, BUSY_ITEM_BYTES, BUSY_TURN_ITEMS, BUSY_TURNS_PER_MIN, BURST_RETURN_BUDGET_MB, burstBaselineMb, burstReturnVerdict, burstSettleMb, BURST_RETURN_GROWTH_MB, busyVerdict, feedIdleVerdict, listPollEvent, pagedReplyVerdict, DRAIN_BOUND_MS, DRAIN_QUIET_MS, drainPlan, drainState, cpuBudgetPct, idleBudgetMb, idleVerdict, peakBudgetMb, peakVerdict, COLD_START_WINDOW_MS, PEAK_COLD_STARTS, LIVE_MALLOC_ENV, ONE_START_PEAK_MB, SEND_SETTLE_MS, settleBoundMs, settlesAround, settleState } from "./scale-budget.mjs";
 
 import { linkRuntimeDeps } from "./plugin-deps.mjs";
+import { deadline } from "./deadline.mjs";
 const exec = promisify(execFile);
 // The check drives a real Paseo daemon, so it needs the paseo CLI (CI installs @getpaseo/cli). Without it, local
 // runs skip with a message; in CI a missing CLI is a failure, so the resource budget is always enforced there.
@@ -102,6 +103,13 @@ const preloads = [(RETAIN_MB > 0 || LEAK_MB > 0) && `--require ${join(dirname(fi
 const env = harnessEnv(root, { home, strip: github?.strip ?? [], set: { ...LIVE_MALLOC_ENV, ...(RETAIN_MB > 0 ? { SCALE_RETAIN_MB: String(RETAIN_MB) } : {}), ...(LEAK_MB > 0 ? { SCALE_LEAK_MB_PER_MIN: String(LEAK_MB) } : {}), ...(traceFile ? { FOLLOW_UP_REQUEST_TRACE: traceFile } : {}), ...(heapDir || cpuDir || allocDir || RETAIN_MB > 0 || LEAK_MB > 0 || YOUNG_CAP_MB > 0 ? { NODE_OPTIONS: [...preloads, heapDir && `--heapsnapshot-signal=SIGUSR2 --diagnostic-dir=${heapDir}`, cpuDir && `--cpu-prof --cpu-prof-dir=${cpuDir}`, allocDir && `--require ${join(dirname(fileURLToPath(import.meta.url)), "alloc-prof.cjs")}`].filter(Boolean).join(" ") } : {}), ...(allocDir ? { FOLLOW_UP_ALLOC_PROF: allocDir, ...(process.env.FOLLOW_UP_ALLOC_PROF_WINDOWS ? { FOLLOW_UP_ALLOC_PROF_WINDOWS: process.env.FOLLOW_UP_ALLOC_PROF_WINDOWS } : {}) } : {}), ...(arg("cycles", null) ? { SCALE_GH_EPOCH: join(root, "gh-epoch") } : {}), ...(titleIndexCheck ? { CLAUDE_CONFIG_DIR: join(root, "claude") } : {}), PASEO_DAEMON_URL: counted, PASEO_RELAY_ENABLED: "false", ...(github?.env ?? {}) } });
 const cli = async (...args) => JSON.parse((await exec("paseo", ["--home", home, "--json", ...args], { env, timeout: 120_000, maxBuffer: 8 << 20 })).stdout);
 let daemon = null; let client = null;
+// measurement-steps-say-where-they-stuck (scripts/deadline.mjs): the run ends at its deadline with a line naming the
+// phase it was in, stopping its daemon first. --deadline <min>; by default twice a plain read's slowest on CI (~12.5 min,
+// 2026-12-17: #965's runner), plus the windows the arguments add (--busy, --cycles). A plain test:scale read takes 25.
+const CYCLE_SPEC = arg("cycles", null)?.split(",").map(Number) ?? null;
+const DEADLINE_MIN = Number(arg("deadline", String(Math.ceil(25 + Number(arg("busy", "0")) / 60 + (CYCLE_SPEC ? CYCLE_SPEC[0] * (CYCLE_SPEC[1] + CYCLE_SPEC[2]) / 60 : 0)))));
+let phase = "starting the isolated daemon";
+deadline({ minutes: DEADLINE_MIN, what: "scale-check", phase: () => phase, onTimeout: async () => { await stop().catch(() => {}); await counter.close().catch(() => {}); await github?.close().catch(() => {}); if (!process.argv.includes("--keep")) await rm(root, { recursive: true, force: true }).catch(() => {}); } });
 const start = async () => {
   daemon = spawnDaemon(["daemon", "run", "--home", home], { env, stdio: ["ignore", openSync(join(root, "daemon.log"), "a"), openSync(join(root, "daemon.log"), "a")] });
   for (let i = 0; i < 120; i++) { try { await cli("workspace", "ls"); break; } catch { assert.equal(daemon.exitCode, null, "isolated daemon exited"); if (i === 119) throw new Error("isolated daemon did not start"); await sleep(250); } }
@@ -127,6 +135,7 @@ try {
   await cli("plugin", "install", fixture);
   const api = createPaseoApi(client);
   const created = [];
+  phase = `creating ${N} workspaces`;
   for (let i = 0; i < N; i++) {
     const dir = join(root, "projects", `w${i}`); await mkdir(dir, { recursive: true });
     const w = await api.workspaces.create({ title: `Synthetic workspace ${i}`, source: { kind: "directory", path: dir } });
@@ -158,6 +167,7 @@ try {
   for (const { agentId } of created.slice(0, AWAKE)) await client.sendMessage(agentId, "Synthetic: still working", { messageId: `awake-${agentId}` });
   await sleep(2_000);
   // The beta.2 state: every workspace followed with auto-send on, nothing cached.
+  phase = "seeding Follow-up's state";
   await mkdir(join(home, "plugin-data/follow-up"), { recursive: true });
   const now = new Date().toISOString();
   const churn = i => Array.from({ length: CHURN }, (_, k) => ({ id: `churn-${i}-${k}`, messageId: `churn-m-${i}-${k}`, tasks: [{ key: `completion:w${i}`, kind: "completion", target: `w${i}`, title: "Verify the workspace is finished and declare Done", fingerprint: `f${k}` }], state: "cancelled", createdAt: now, sentAt: null, settledAt: null, attempts: 1, result: "Conditions resolved before delivery", recipientAgentId: null, contextPath: null, activityAt: null, acknowledgmentError: null, recoveryHandoffs: [] }));
@@ -199,6 +209,7 @@ try {
   const before = loaded(await agents());
   // The seed as the first start reads it, so each later cold start (coldStartPeaks) reads the same one.
   const pristine = join(root, "pristine-follow-up"); await cp(join(home, "plugin-data/follow-up"), pristine, { recursive: true });
+  phase = "installing the plugin";
   await cli("plugin", "install", plugin);
   // From install on: the worker's RSS every 250 ms (steps over 10 MB, with when) and V8's heap every 5 s, so a
   // transient spike (V8 grows the heap, RSS keeps the high-water mark) shows when it happens. trace.memory splits each 5 s
@@ -251,6 +262,7 @@ try {
   const SETTLE_BOUND_MS = arg("settle-timeout", null) ? Number(arg("settle-timeout")) * 1000 : settleBoundMs();
   const seedLoadedAt = () => trace.workerAt || installedAt;
   const settleTicks = []; let still = []; let settle = { settled: false, expired: false }; let peakCpu = 0; let lastTicks = lockPid > 0 ? await cpuTicks() : 0; let lastAt = Date.now();
+  phase = "the send phase (waiting for sends to settle)";
   while (!settle.settled && !settle.expired) {
     await sleep(5_000);
     if (lockPid > 0) { const t = await cpuTicks().catch(() => lastTicks); peakCpu = Math.max(peakCpu, Math.round((t - lastTicks) / hzSend / ((Date.now() - lastAt) / 1000) * 1000) / 10); lastTicks = t; lastAt = Date.now(); }
@@ -304,6 +316,7 @@ try {
     // timelines. Judged on growth across the window; the idle window after it then judges the median it settles at.
     const BUSY_MS = Number(arg("busy", "0")) * 1000; const busySamples = []; let busyTurns = 0;
     if (BUSY_MS > 0) {
+      phase = "the busy window";
       const from = Date.now(); let nextBusy = from;
       while (Date.now() - from < BUSY_MS) {
         await sleep(500); busySamples.push(await rss());
@@ -315,6 +328,7 @@ try {
     // window, a different amount each run (2026-11-14 busy, 2026-11-16 a late send in plain test:scale).
     const plan = drainPlan({ busyMs: BUSY_MS });
     let drain = null;
+    phase = "draining before the idle window";
     {
       const from = Date.now(); const polls = []; const count = type => counter.snapshot().requests["follow-up-worker"]?.[type] ?? 0; const listedAtEnd = count("fetch_workspaces_request"); const ids = new Set(created.map(c => c.agentId));
       for (;;) {
@@ -335,7 +349,7 @@ try {
     // gh's epoch), and one agent asks (a permission prompt, answered in the gap). RSS is sampled every 5 s; the worker's
     // CPU seconds per burst are reported. The last gap's floor is judged against this run's settled baseline before the
     // bursts (burstReturnVerdict, BURST_RETURN_GROWTH_MB).
-    const cycleSpec = arg("cycles", null)?.split(",").map(Number) ?? null; let cycles = null; let cycleDiag = null;
+    const cycleSpec = CYCLE_SPEC; if (cycleSpec) phase = "the burst cycles"; let cycles = null; let cycleDiag = null;
     if (cycleSpec) {
       const { writeFileSync } = await import("node:fs"); const epochFile = join(root, "gh-epoch"); writeFileSync(epochFile, "0");
       const [n, burstS, gapS] = cycleSpec; const askAgent = created[Math.max(1, AWAKE) - 1].agentId; const turnAgents = created.slice(0, Math.max(1, AWAKE - 1));
@@ -368,6 +382,7 @@ try {
         cycles.push(c);
       }
     }
+    phase = "the idle window";
     const t0 = await ticks(); const started = Date.now(); const requestsBefore = counter.snapshot();
     // An open client's list through the idle window (feedIdleVerdict, read-stamps-never-count): with nothing on screen
     // changing, it carries read stamps alone. On a host with plugin subscriptions (Paseo 0.16+) it's the workspaces
@@ -485,6 +500,7 @@ try {
       worker.pagedReplies = pagedReplyVerdict(replies);
     }
   }
+  phase = "reporting";
   tracing = false; await tracer;
   // The runner and the worker's memory map: what differs between a run's RSS level and another's (scale-runner-facts).
   if (worker) {
@@ -500,7 +516,7 @@ try {
   // each on the pristine seed, read COLD_START_WINDOW_MS after the worker appears. Read after everything else above.
   if (worker) {
     const first = trace.coldPeakMb ?? worker.lifetimePeakRssMb; const later = [];
-    for (let k = 1; k < COLD_STARTS; k++) later.push(await laterColdStart());
+    for (let k = 1; k < COLD_STARTS; k++) { phase = `cold start ${k + 1} of ${COLD_STARTS}`; later.push(await laterColdStart()); }
     worker.coldPeaks = peakVerdict([first, ...later], budget.rssMb);
     console.log(`scale-diag ${JSON.stringify({ peakMb: worker.lifetimePeakRssMb, coldPeaksMb: worker.coldPeaks.peaksMb, judgedPeakMb: worker.coldPeaks.medianMb, idleMedianMb: worker.idleMedianRssMb, cpuPct: worker.cpuPct, idleSettles: worker.idleSettles, idleInPhase: worker.idleInPhase, idleWindows: worker.idleWindows, idleWaitS: worker.idleWaitS, idleWindowS: worker.idleWindowS, peakSplit: trace.peakSplit, heapTotalMb: trace.peakHeapTotalMb, runner: worker.runner, youngCapMb: YOUNG_CAP_MB || null })}`);
   }

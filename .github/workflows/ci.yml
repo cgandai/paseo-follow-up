@@ -74,13 +74,21 @@ jobs:
       # fails here as before. The publish workflow sets no file, so a release's gate stays the plain budget.
       - name: Quick verify (draft)
         if: env.QUICK == 'true'
+        timeout-minutes: 45
         run: npm run verify:quick
+      # Step timeouts (measurement-steps-say-where-they-stuck), from 170 verify jobs to 2026-12-17: verify took 18.6 min
+      # at the median and 25.9 at most; a same-runner round 51 at most so far, and up to npm ci plus eight reads of ~12.5
+      # (~101) when it reads more. Each measurement also has its own deadline that names the phase it stuck in
+      # (scripts/deadline.mjs: scale-check 25 min a read, scale-paired 28 a read and 105 the round), so the timeout here is
+      # only the backstop.
       - run: npm run verify
         env:
           SCALE_PAIRED_FALLBACK: ${{ runner.temp }}/scale-over-budget.json
         if: env.QUICK != 'true'
+        timeout-minutes: 45
       - name: Over budget, judged once against the PR's base on this runner
         if: env.QUICK != 'true'
+        timeout-minutes: 110
         env:
           READING: ${{ runner.temp }}/scale-over-budget.json
           # A push's base is the branch's tip before it (scale-budget.mjs pairedBase); empty on pull_request.
@@ -88,7 +96,9 @@ jobs:
         run: |
           if [ ! -f "$READING" ]; then echo "idle and peak within budget: nothing to pair"; exit 0; fi
           node scripts/scale-paired.mjs "$READING"
+      # test:install: 2.6 min at the median, 4.0 at most.
       - if: env.QUICK != 'true'
+        timeout-minutes: 10
         run: npm run test:install
       # a-test-run-leaves-the-tree-clean (invariant 498): a test that writes into the checkout (a data dir of "", a
       # tracked fixture rewritten) fails here instead of reaching a commit. Ignored outputs (.gitignore) don't count.
