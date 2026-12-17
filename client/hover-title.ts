@@ -1,7 +1,7 @@
 import type { Ref } from "react";
 import { Platform } from "react-native";
 import { applyTitle, type LabelRect, type TitleNode } from "../shared/hover-title";
-import { showLabel } from "./label-tip";
+import { showLabel } from "./label-store";
 
 /**
  * Invariant 1009 (`an-icon-says-what-it-is`): an icon-only control says what it is on hover. Spread it on the control,

@@ -1073,7 +1073,7 @@ takes away can be under the pointer.
 Invariant 1009 (`an-icon-says-what-it-is`). A control whose face is only an icon (a ×, a gear, a source's mark in the
 Assistant's row, a status glyph) says what it is: `{...hoverTitle(label)}` (`client/hover-title.ts`, the DOM side pure
 in `shared/hover-title.ts`) sets the node's `title` on desktop and shows the same text on a long-press where there is
-no hover (`showLabel`, `client/label-tip.tsx`, standing against the pressed control: `labelPlace` puts it under it, or above it
+no hover (`showLabel`, `client/label-store.ts`; `client/label-tip.tsx` draws it on native, standing against the pressed control: `labelPlace` puts it under it, or above it
 with no room, inside the window, touching within 3 px; on the web one element at the end of the body, above every layer; on
 native the topmost `LabelHost`, which every `Layer` and `ToastHost` mounts; never a toast, so it can't push out an
 Undo); with no words it returns no `onLongPress`; the same words are its `accessibilityLabel`. React Native Web drops a `title` prop on a Pressable or
