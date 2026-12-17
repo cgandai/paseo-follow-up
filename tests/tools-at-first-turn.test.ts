@@ -67,3 +67,8 @@ test("tools-are-there-on-the-first-turn: every tool name in Follow-up's agent te
   assert.equal(resolves("wait_prepare_job"), true, "a bare name resolves once the server is up");
   assert.equal(resolves("wait_prepare"), false);
 });
+
+test("tools-are-there-on-the-first-turn: on any Claude Code, Wait's text retries a search that found no Wait tool once", () => {
+  // The backstop for versions without the capped hold (before 2.1.300, the ones that speak Paseo 0.15's MCP).
+  assert.match(agentText.waitInstruction, /If a Wait tool isn't found, retry that search once after a few seconds\./);
+});

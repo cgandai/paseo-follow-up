@@ -7,6 +7,8 @@ callable from the session's first turn, under the name the text uses:
   connected. A value the session or the daemon already sets wins. Claude Code starts an SDK session's first turn without
   waiting for MCP servers (2.1.300+ has the capped hold that changes it), and a ToolSearch for a server still connecting finds nothing. Versions older
   than 2.1.300 have no capped hold, so Follow-up leaves them alone.
+- On any version, Wait's text (the text that names the tools to call) says to retry a search that found no Wait tool
+  once after a few seconds: the backstop where there is no hold.
 - Every tool name in that text resolves to a tool the session has: the exact name, or the part after
   `mcp__<server>__`, which is how ToolSearch resolves a bare name.
 
