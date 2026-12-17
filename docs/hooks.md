@@ -319,7 +319,7 @@ deps) and the run line in their next Follow-up tool result or turn-end message.
 
 ## A request with no task
 
-`every-developer-turn-has-a-disposition` (design cause 9): asks died when the agent acknowledged them in chat and never
+`every-developer-turn-has-a-disposition` (invariant 987; `a-disposition-is-asked-once`, 987.2): asks died when the agent acknowledged them in chat and never
 recorded them, or handed them to another agent with no task. At UserPromptSubmit the hook reads who wrote the prompt
 (`developerText` in `shared/turn-checks.mjs`, the hook's copy of `shared/message-sender.ts`'s rule: another agent's
 message, Follow-up's batches, answers and hook text, and harness wrappers are never the developer) and whether it carries

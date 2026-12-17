@@ -13,10 +13,10 @@ import { RPC_TOOLS } from "../server/agent-parity";
 import { fixture, WS } from "./support/outside-hook";
 import { workspace } from "./fixtures";
 
-// every-developer-turn-has-a-disposition (design cause 9, Layer A replay of the P1a ledger shapes): a developer's
+// every-developer-turn-has-a-disposition (invariant 987, design cause 9, Layer A replay of the P1a ledger shapes): a developer's
 // request ends its turn as a task or as "answered in this turn". Asks died when they were acknowledged in chat and never
 // recorded, or handed to another agent with no task. The Stop hook names one such turn once, and one call clears it.
-// a-disposition-is-asked-once: never twice for one turn, never re-armed. Fictional data only.
+// a-disposition-is-asked-once (987.2): never twice for one turn, never re-armed. Fictional data only.
 
 const TASK = "c0ffee11-2222-4333-8444-555566667777";
 const REQUEST = "add a retry button to the export screen so a failed upload can be sent again";
