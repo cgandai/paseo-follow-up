@@ -199,7 +199,7 @@ const actionTools = [
   ["browser_status", "Read whether Send to Paseo is paired and which repositories it may control." + read, "follow.agent-act", {}, []],
   ["send_to_paseo_status", "Read Send to Paseo's setup, like Settings → Chats & display → On pull requests: state absent|installing|off|unpaired|working|unknown|checking, detail, disabled (off in Paseo), canInstall. Send to Paseo is an optional Paseo plugin plus a Chrome extension that shows a PR's Follow-up state on GitHub and Graphite. fresh: true skips the 10 s cache." + read, "follow.agent-act", { fresh: boolean }, []],
   ["telegram_status", "Read the Telegram line. Connected, the bot, who is paired, an open pairing code, dropped messages." + read, "follow.agent-act", {}, []],
-  ["telegram_act", "Change the Telegram line. Like its Settings buttons: connect (secret_file: the file Attach Secrets wrote for TELEGRAM_BOT_TOKEN; pass the path, never read it), pair (a one-time code to send to the bot), unpair (who, or everyone), disconnect (deletes the token copy)." + ask, "follow.agent-act", { action: { type: "string", enum: ["connect", "pair", "unpair", "disconnect"] }, secret_file: string, who: string, ...planned }, []],
+  ["telegram_act", "Change the Telegram line. Like its Settings buttons: connect (secret_file: the file Attach Secrets wrote for TELEGRAM_BOT_TOKEN; pass the path, never read it), pair (a one-time code to send to the bot), unpair (who, or everyone), disconnect (deletes the token copy), redaction (enable_redaction, and/or rules: [{ pattern: a regex, ignoreCase, replace }] rewriting every outgoing text while on; off by default)." + ask, "follow.agent-act", { action: { type: "string", enum: ["connect", "pair", "unpair", "disconnect", "redaction"] }, secret_file: string, who: string, enable_redaction: { type: "boolean" }, rules: { type: "array", maxItems: 20, items: { type: "object", properties: { pattern: string, ignoreCase: { type: "boolean" }, replace: string }, required: ["pattern"] } }, ...planned }, []],
   ["telegram_send", "Send the developer a Telegram message: text is Telegram HTML (<b>, <i>, <code>, <pre>, <a href>, <blockquote expandable>; escape <, >, & elsewhere), at most 4096 characters. key: your own id for this message; sending again with the same key sends nothing new. to: a paired person's name (default: whoever wrote last). Their reply to it comes back to you.", "follow.agent-act", { text: string, key: string, to: string }, ["text", "key"]],
   ["recommended_plugins", "The plugins setup's Works well with recommends (Navigator, Smart Session), each: id, name, line, state absent|installing|installed|unknown, detail; canInstall. Optional: Follow-up works the same without them. fresh: true skips the 10 s cache." + read, "follow.agent-act", { fresh: boolean }, []],
   ["install_recommended", "Install a recommended plugin like its Install button: pluginId paseo-switcher (Navigator) or smart-session; Paseo installs it from npm, only when absent." + ask + approve, "follow.agent-act", { pluginId: { type: "string", enum: ["paseo-switcher", "smart-session"] }, ...planned }, []],
@@ -264,7 +264,14 @@ const ROLE_TOOLS = {
   recovery: { tools: CORE.filter(n => n !== "needs_you" && n !== "wait_for_checks" && !RECOVERY_DROPS.includes(n)), actions: [] },
   /** A root agent outside any tracked workspace: needs_you, wait_for_checks, the claim and the lookup. */
   untracked: { tools: ["needs_you", "wait_for_checks", "make_main_agent", ...LOOKUP], actions: "all" },
+  /**
+   * An agent that isn't a root agent, linked to a task by its first prompt (a-hand-off-carries-its-task): that task's
+   * PRs and updates. Served natively only (server/native-tools.ts); each call re-checks the link.
+   */
+  linked: { tools: ["register_pr", "update_obligation"], actions: [] },
 };
+/** The linked role's tools (ROLE_TOOLS.linked), in the table's order. */
+const linkedTools = () => tools.filter(t => ROLE_TOOLS.linked.tools.includes(t[0]));
 const roleOf = (recovery, contributor, briefOnly) => recovery ? "recovery" : contributor ? "contributor" : briefOnly ? "untracked" : "main";
 /** The action names a role may run (directly where listed, else through run_action); [] without the actions lease. */
 function roleActions(role, actions) {
@@ -593,7 +600,7 @@ async function call(method, input) {
 
 // The worker imports this file for the same tool tables, validation and receipts (1.4.0-beta.2: Follow-up's tools
 // served natively through Paseo's own MCP). Only a direct run is the CLI / stdio bridge.
-export { tools, actionTools, overseerTools, overseerList, SETUP_ACTIONS, OVERSEER_ACTIONS, lookupTools, ROLE_TOOLS, toolList, callableTools, roleActions, findActions, resolveAction, runTool, schemas, validate, checkArgs, teach, exampleArgs, compact, callInput, describeAction };
+export { linkedTools, tools, actionTools, overseerTools, overseerList, SETUP_ACTIONS, OVERSEER_ACTIONS, lookupTools, ROLE_TOOLS, toolList, callableTools, roleActions, findActions, resolveAction, runTool, schemas, validate, checkArgs, teach, exampleArgs, compact, callInput, describeAction };
 function isMain() {
   // 2.0's recovery shim (shared/legacy.ts) imports this file from the old data directory and asks for a bridge run.
   if (globalThis.followUpRunAsBridge === true) return true;
