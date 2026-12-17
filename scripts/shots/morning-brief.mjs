@@ -1,6 +1,7 @@
 // --only morning-brief: moved from scripts/screenshots.mjs (one file per scene, AGENTS.md "Screenshots and the gallery").
 import * as fs from "node:fs/promises";
 import { join } from "node:path";
+import { homeUrl } from "../ui-home.mjs";
 
 /** The screenshot script's helpers and run state (scripts/screenshots.mjs `kit`), set before the scene runs. */
 let kit;
@@ -15,7 +16,7 @@ export default {
 async function morningBriefShots({ shoot, call, home }) {
   const { ACT_TRUST, BASE, DESKTOP, PHONE, VIEW, activityLinkBox, openSettingsAt } = kit;
   // A fresh install starts with Sources off (its setup turns it on); this scene draws Sources, so it turns it on first.
-  await call("follow.set-feature", { id: "compass", on: true });
+  await kit.sourcesOn(call, home);
   const A1 = "https://claude.ai/artifact/0a1b2c3d-week-plan", A2 = "https://claude.ai/artifact/7e6f5a4b-week-plan";
   const setChat = v => fs.writeFile(join(home, "chat-fixture.json"), JSON.stringify(v));
   const setSources = v => fs.writeFile(join(home, "sources-fixture.json"), JSON.stringify(v));
@@ -125,18 +126,12 @@ async function briefSinceShots({ shoot, call, home }) {
       });
     }
   };
-  // Phones: the brief is its own row on Home's list; the Since block sits under the headline.
-  const brief = async (page, phone) => {
-    if (phone) await page.getByText("Morning brief", { exact: true }).filter({ visible: true }).first().click();
-    const head = page.getByText(/your Linear queue$/).filter({ visible: true }).first();
-    await head.waitFor({ timeout: 20_000 });
-    await head.evaluate(e => e.scrollIntoView({ block: "start" }));
-  };
-  await each("since", brief);
-  await each("queue-screen", async (page, phone) => {
-    await brief(page, phone);
-    await page.getByRole("link", { name: /Open your Linear queue/ }).filter({ visible: true }).first().click();
-    await page.getByText("Your Linear queue", { exact: true }).filter({ visible: true }).first().waitFor();
+  // Since 2.8.0 (f4ada8132) Home has no brief pane or Since block: the queue's changes are today's message's Since
+  // yesterday lines (brief-design and overseer-panel draw those), and the queue screen opens from that message's "Your
+  // Linear queue" button, a link to Home's `view=queue` (docs/morning-brief.md, "In the brief"). The screen by its link.
+  await each("queue-screen", async page => {
+    await page.goto(`${homeUrl(kit.ORIGIN, kit.SERVER_ID)}?param.view=queue&param.n=${Date.now()}`);
+    await page.getByText("Your Linear queue", { exact: true }).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
     await page.getByText(/^Urgent · 1$/).filter({ visible: true }).first().waitFor();
   });
   // The raised issue is the first row of Needs you; hovering it reveals its x (invariant 59).

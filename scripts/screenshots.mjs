@@ -45,6 +45,7 @@ import { fakeGithub } from "./fake-github.mjs";
 // shared/onboarding.ts imports without extensions, which plain node can't load: read its step list as text.
 const ONBOARDING_STEPS = JSON.parse((await fs.readFile(new URL("../shared/onboarding.ts", import.meta.url), "utf8")).match(/ONBOARDING_STEPS = (\[[^\]]*\])/)[1]);
 import { openHome as openHomeAt, homeRow, openHomeRow, homeUrl, openCatchUp } from "./ui-home.mjs";
+import { openAsk } from "./view-ask.mjs";
 import { seedOrder, seedClock } from "./seed-order.mjs";
 import { launchBrowser } from "./harness-browser.mjs";
 import { isNodesRead, isPageSearch, nodesReply, rememberSearch } from "./split-search-stub.mjs";
@@ -2856,6 +2857,17 @@ async function inboxTicks(_home, n) {
 async function until(label, check, { tries = 120, every = 250 } = {}) {
   for (let i = 0; i < tries; i++) { if (await check()) return; await new Promise(r => setTimeout(r, every)); }
   throw new Error(`timed out waiting for ${typeof label === "function" ? label() : label}`);
+}
+
+/**
+ * Sources (`compass`) on, as on a host with a source connected. A fresh install's first worker start turns Sources off
+ * once (server/source-setup.ts freshDefault, not awaited), so a scene that turns it on must wait for that write first,
+ * or the switch depends on which lands last (2026-12-09: brief-design 5 of 5; 2026-12-17: compass, compass-readers,
+ * compass-suggest and morning-brief never turned it on or raced it). Every scene that draws Sources calls this.
+ */
+async function sourcesOn(call, home) {
+  await until("the fresh install's Sources default", async () => !!JSON.parse(await fs.readFile(join(home, "plugin-data", "follow-up", "source-setup.json"), "utf8").catch(() => "{}")).freshOffAt, { tries: 120, every: 250 });
+  await call("follow.set-feature", { id: "compass", on: true });
 }
 
 // ---------- shooting ----------
@@ -6657,8 +6669,9 @@ async function doneCheckShots({ shoot: shootAny, call, dc }) {
     await view(page, "home").waitFor({ timeout: 60_000 }); await page.waitForTimeout(2000);
   };
   const openFinish = async page => {
-    await index(page).getByRole("button", { name: /^Ready to finish/ }).first().click({ position: { x: 48, y: 10 } });
-    await reader(page).getByRole("button", { name: /^Ask to finish/ }).first().waitFor({ timeout: 20_000 }); await page.waitForTimeout(800);
+    // The tab's index row, or the phone's Overview card (no ask rows there, invariant 343): openAsk finds it either way.
+    const holder = await openAsk(page, /^Ready to finish/);
+    await holder.getByRole("button", { name: /^Ask to finish/ }).first().waitFor({ timeout: 20_000 }); await page.waitForTimeout(800);
   };
   for (const theme of ["light", "dark"]) {
     await shoot(`dc-tab-${theme}`, TAB, theme, async page => { await openTab(page); await openFinish(page); await rest(page); await check(page, `dc-tab-${theme}`); });
@@ -7625,8 +7638,7 @@ async function overseerPanelShots({ shoot, call, home, rowsOnly = false, paneWid
   // "Your Linear queue" link draws only then (compass:since). This home is a fresh install, whose worker start turns
   // Sources off once (server/source-setup.ts freshDefault, not awaited): wait for that write, then turn it on, or the
   // footer depends on which lands last (2026-12-09: it failed 5 of 5 on main with the default written).
-  await until("the fresh install's Sources default", async () => !!JSON.parse(await fs.readFile(join(home, "plugin-data", "follow-up", "source-setup.json"), "utf8").catch(() => "{}")).freshOffAt, { tries: 120, every: 250 });
-  await call("follow.set-feature", { id: "compass", on: true });
+  await sourcesOn(call, home);
   const full = await seedFullDay({ call, home, now: Date.parse(zero.createdAt) + 60_000 });
   const reply = page => page.getByText(/^Two workspaces wait on you/);
   const check = async (page, name) => {
@@ -8257,6 +8269,7 @@ const kit = {
   settle,
   SI_STATES,
   SIDEBAR,
+  sourcesOn,
   STALE_ROWS_STATES,
   statsHeaderAligned,
   STEPS_MD_STATES,

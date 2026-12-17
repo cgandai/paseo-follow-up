@@ -1,5 +1,6 @@
 // --only config-options: moved from scripts/screenshots.mjs (one file per scene, AGENTS.md "Screenshots and the gallery").
 import { homeRow } from "../ui-home.mjs";
+import { askPlace } from "../view-ask.mjs";
 
 /** The screenshot script's helpers and run state (scripts/screenshots.mjs `kit`), set before the scene runs. */
 let kit;
@@ -96,7 +97,8 @@ async function configOptionShots({ shoot, call, seeded }) {
         await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
         if (device === "phone") await page.setViewportSize(PHONE);
         await page.waitForTimeout(2500);
-        await page.getByText(/^Needs you$/i).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
+        // The view is drawn: its index rows, or on a phone the Overview's Needs-you card (invariant 343).
+        await askPlace(page);
         if (state === "off" && await pill(page).count()) throw new Error("cfg-newview-off: the pill shows with it off");
         if (state === "off" && await cards(page).count()) throw new Error("cfg-newview-off: a Follow-up card shows with Cards in chats off");
         if (await page.getByText(/^Summary$|Writing a summary/).filter({ visible: true }).count() && state === "off") throw new Error("cfg-newview-off: a Summary shows");
