@@ -59,6 +59,7 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { activityPage, agentView, boundHistory } from "./shared/history";
 import * as rpc from "./shared/contracts";
+import { agentOpenWork, agentOpenWorkRpc } from "./shared/agent-open-work";
 import { LogRing } from "./server/report-issue/diagnostics";
 import { followUpReporter } from "./server/report-issue-adapter";
 import { reportDestinationView, reportTarget } from "./server/report-local";
@@ -1290,6 +1291,13 @@ export default function contribute(server: PluginServerContext) {
   handle(rpc.dictationCheckRpc, ({}) => engineLink.check());
   handle(rpc.dictationRpc, input => relayDictation(engineLink, input));
   handle(rpc.attentionSetRpc, async input => { await requireReady(); return alerts.set(input); });
+  // open-tasks-survive-compaction: Smart Session's post-compaction note and request_compaction reply (another plugin's
+  // server, the kit's callPlugin). Read-only; the pending turns only while "Ask for a task when a request has none" is on.
+  handle(agentOpenWorkRpc, async ({ agentId }) => {
+    await requireReady();
+    const pending = dispositionsOn && /^[\w-]+$/.test(agentId) ? await readFile(join(directory, "hook-state", `dispositions-${agentId}.json`), "utf8").then(t => JSON.parse(t) as unknown, () => null) : null;
+    return agentOpenWork((await store.snapshot()).workspaces, agentId, pending, Date.now());
+  });
   handle(rpc.alertsRpc, async () => { await requireReady(); return alerts.list(); });
   handle(rpc.alertActRpc, async ({ id, value }) => {
     await requireReady();
