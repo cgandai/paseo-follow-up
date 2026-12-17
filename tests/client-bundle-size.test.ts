@@ -5,8 +5,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { gzipSync } from "node:zlib";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build, transform } from "esbuild";
@@ -14,6 +13,7 @@ import { build, transform } from "esbuild";
 import { buildClientEntry, CLIENT_EXTERNALS, stripTranslatorNotes } from "../scripts/build-client.mjs";
 import * as babel from "@babel/core";
 import { englishText, textNotes } from "../shared/i18n";
+import { tempDir } from "./support/store-temp-dir";
 
 /**
  * Bytes of the compiled client, raw and gzip. 2026-12-16 at this budget's change: 2,276,214 raw / 700,141 gzip
@@ -87,8 +87,7 @@ test("stripping a table's notes leaves its English unchanged and only cuts notes
 });
 
 test("a text leaf that isn't two plain strings fails the client build instead of shipping its note", async t => {
-  const dir = await mkdtemp(join(tmpdir(), "follow-up-text-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t, "follow-up-text-");
   await mkdir(join(dir, "shared", "text"), { recursive: true });
   const area = join(dir, "shared", "text", "acme.ts");
   await writeFile(area, `import { texts } from "./define";\nconst lead = "Shown on the made-up Acme screen";\nexport default texts(() => ({ acme: { title: ["Acme", lead + " as its title."] } }));\n`);
