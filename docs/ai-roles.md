@@ -185,6 +185,11 @@ One long-lived agent the developer talks to about all workspaces. It routes asks
   unloaded agent, never its timeline), `route_candidates`, `send_to_agent`, `start_workspace` (dry run, then
   confirm; it runs as Dispatch's Create PR, [dispatch.md](dispatch.md); `provider`, `model` and `thinking` pick the new
   agent, as Dispatch's Agent chip does) and `rerank`.
+- **A forward comes from the Assistant.** `send_to_agent` queues the developer's words with the Assistant's own agent
+  as the sender (`from` on the queue item, Paseo's `sourceAgentId`), so the agent's chat shows Paseo's "Sent by
+  Assistant" bubble instead of a bubble that reads as the developer typing there. The text still opens with
+  `From the developer via the Assistant:`, so the agent knows whose words they are. A forward to an agent on another
+  host goes through that host's copy and stays a plain message there for now.
 - **Past conversations.** Transcript Search's native tools (`transcript_search_conversations`,
   `transcript_read_conversation`) reach the Assistant like any interactive Claude or Codex agent with a workspace;
   Follow-up adds nothing. The prompt points "when did we decide X" questions at them with scope `host`, since the

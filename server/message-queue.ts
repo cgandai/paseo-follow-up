@@ -57,7 +57,7 @@ export type Delivered = { to: string; receipt: DeliveryReceipt | null };
 /** How messages reach Paseo. PaseoGateway in the worker; fakes in tests. */
 export interface Courier {
   /** Sends to the first available recipient and returns it. DeliveryDeferred: nothing was sent. */
-  deliverTo(target: Target, text: string, messageId: string, by?: string, images?: { data: string; mimeType: string }[]): Promise<string | Delivered>;
+  deliverTo(target: Target, text: string, messageId: string, by?: string, images?: { data: string; mimeType: string }[], from?: string): Promise<string | Delivered>;
   /** Whether `messageId` is in the agent's chat since `since` (`marker`: the text to look for where ids aren't kept). Null: unknown. */
   arrived(agentId: string, messageId: string, since: string, marker: string): Promise<boolean | null>;
   /** Connect-only: whether Paseo answers, on the worker's one connection, without reading or waking any agent. */
@@ -278,13 +278,14 @@ export class MessageQueue {
     }
     const groups = new Map<string, { items: QueueItem[]; target: Target }>();
     for (const { item, target } of ready) {
-      const id = target.recipients.join(",");
+      // A part sent as another agent (the Assistant's forward) is its own envelope: Paseo names one sender per message.
+      const id = `${target.recipients.join(",")}|${item.from ?? ""}`;
       const group = groups.get(id) ?? { items: [], target };
       group.items.push(item); groups.set(id, group);
     }
     for (const group of groups.values()) {
       if (this.stopped) return;
-      if (group.items.some(i => i.priority === "now")) for (const [kind, channel] of this.channels) {
+      if (group.items.some(i => i.priority === "now") && !group.items.some(i => i.from)) for (const [kind, channel] of this.channels) {
         if (!channel.companions) continue;
         for (const extra of await channel.companions(key, group.target).catch(() => [])) {
           if (group.items.some(i => i.id === extra.id)) continue;
@@ -362,13 +363,14 @@ export class MessageQueue {
     for (const item of items) await this.project(item);
     if (this.stopped) return;
     const by = items.find(i => i.by === "developer")?.by ?? items.find(i => i.by)?.by;
+    const from = items[0]?.from;
     // Every part's pasted images ride the envelope, read from their files for this send (a resend reads them again).
     const refs = items.flatMap(i => i.images);
     const images = refs.length && this.images ? await this.images.read(refs) : [];
     try {
       this.sends++;
       for (const r of target.recipients) this.sentAt.set(r, this.now());
-      const sent = await withDeadline(this.courier.deliverTo(target, envelopeText(items.map(i => i.text)), messageId, by, ...(images.length ? [images] as const : [])), this.attemptMs * this.scale, "Paseo didn't confirm the message in time", this.timers);
+      const sent = await withDeadline(this.courier.deliverTo(target, envelopeText(items.map(i => i.text)), messageId, by, images.length ? images : undefined, from), this.attemptMs * this.scale, "Paseo didn't confirm the message in time", this.timers);
       // A stopped worker writes nothing: the next one owns queue.json and reads this send back as uncertain.
       if (this.stopped) return;
       const { to, receipt: real } = typeof sent === "string" ? { to: sent, receipt: null } : sent;

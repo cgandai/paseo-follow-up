@@ -38,6 +38,12 @@ export type MessageSender =
  * recognised whichever one shared/overseer.ts sends today.
  */
 export const FORWARD_PREFIXES = ["From the developer via the Assistant:", "From the developer via Overseer:", "From Tom via Overseer:"] as const;
+/** The developer's words in an Assistant forward (its prefix stripped), or null when `text` isn't one. */
+function forwardBody(text: string): string | null {
+  const t = text.trim();
+  const prefix = FORWARD_PREFIXES.find(p => t.startsWith(p));
+  return prefix ? t.slice(prefix.length).trim() : null;
+}
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** Follow-up's own message prefixes, any version's spelling (shared/legacy.ts keeps 1.x's). */
 const FOLLOW_UP: { prefix: RegExp; what: "batch" | "recovery" | "answer" }[] = [
@@ -137,12 +143,33 @@ export function isAgentNote(item: unknown): boolean {
   const i = item as { type?: unknown; name?: unknown; callId?: unknown; agentMessage?: unknown } | null;
   return !!i && typeof i === "object" && i.type === "tool_call" && (i.name === "agent_message" || !!i.agentMessage || typeof i.callId === "string" && i.callId.startsWith("paseo-agent-message:"));
 }
+/**
+ * An Assistant forward in Paseo's live projection (assistant-forwards-come-from-the-assistant): the Assistant sends the
+ * developer's words with itself as the sender, so Paseo projects them as an agent note. Every reader that asks
+ * `isAgentNote` asks this first and reads the forward as the user message it stands for (its text, and its delivery id
+ * as `messageId`, which the ledger matches), so it is never "another agent". Null for anything else.
+ */
+export function forwardNote(item: unknown): { type: "user_message"; text: string; messageId: string | null } | null {
+  if (!isAgentNote(item)) return null;
+  const i = item as { agentMessage?: { event?: unknown; text?: unknown }; detail?: { text?: unknown } };
+  const text = i.agentMessage ? i.agentMessage.text : i.detail?.text;
+  if (typeof text !== "string" || (i.agentMessage?.event ?? "message") !== "message" || forwardBody(text) === null) return null;
+  return { type: "user_message", text, messageId: agentNoteId(item) };
+}
+/** A projected agent note's delivery id (the messageId it was sent under), from its call id; null for anything else. */
+export function agentNoteId(item: unknown): string | null {
+  const callId = (item as { callId?: unknown } | null)?.callId;
+  return typeof callId === "string" && callId.startsWith("paseo-agent-message:") ? callId.slice("paseo-agent-message:".length) || null : null;
+}
 /** A marked prompt's sender: the first message decides who, and every body is kept (a batch Paseo joined). */
 function markedSender(messages: { attrs: Map<string, string>; body: string }[]): MessageSender {
   const first = messages[0].attrs;
   const kind = first.get("kind");
   if (kind === "user-message") return { kind: "developer", text: messages.map(m => m.body).join("\n\n") };
   if (kind === "agent-message" || kind === "agent-notification") {
+    // The Assistant sends the developer's words as itself (assistant-forwards-come-from-the-assistant): still a forward.
+    const forward = kind === "agent-message" && messages.length === 1 ? forwardBody(messages[0].body) : null;
+    if (forward !== null) return { kind: "overseer-forward", text: forward };
     const event = kind === "agent-message" ? "message" : EVENTS.has(first.get("event") as AgentEvent) ? first.get("event") as AgentEvent : "finished";
     const bodies = messages.map(m => m.attrs.get("kind") === "agent-notification" ? notificationText(m.body) : m.body.trim());
     return { kind: "agent", event, agentId: first.get("source-agent-id") ?? "", title: first.get("source-agent-title") || null, text: bodies.filter(Boolean).join("\n\n") };
@@ -179,8 +206,8 @@ export function messageSender(raw: string): MessageSender {
   const hook = hookBody(text);
   if (hook !== null) return isHookText(hook) ? { kind: "follow-up", what: "hook", text: hook } : { kind: "system", source: "harness", text: hook };
   if (isHookText(text)) return { kind: "follow-up", what: "hook", text };
-  const forward = FORWARD_PREFIXES.find(p => text.startsWith(p));
-  if (forward) return { kind: "overseer-forward", text: text.slice(forward.length).trim() };
+  const forward = forwardBody(text);
+  if (forward !== null) return { kind: "overseer-forward", text: forward };
   const own = FOLLOW_UP.find(f => f.prefix.test(text));
   if (own) return { kind: "follow-up", what: own.what, text };
   if (HARNESS.test(text)) return { kind: "system", source: "harness", text };

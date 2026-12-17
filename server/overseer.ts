@@ -85,7 +85,7 @@ export type OverseerDeps = {
    * Puts a forward on the message queue (server/message-queue.ts): saved, sent in the background, retried until it
    * lands. The tool replies once it is queued. Absent (tests), the forward is sent directly.
    */
-  enqueue?(agentId: string, text: string, messageId: string, by?: "developer"): void;
+  enqueue?(agentId: string, text: string, messageId: string, by?: "developer", from?: string): void;
   /** The "overseer" role from Settings → Agents. Default: Claude, newest Opus, bypass. */
   agent?: () => Promise<OverseerAgentSetting>;
   /** Harness override ("provider/model", from FOLLOW_UP_OVERSEER_PROVIDER): wins over the setting. */
@@ -494,7 +494,9 @@ export class Overseer {
     // Sending to an unloaded agent wakes it. That's Tom's explicit ask here, so it's allowed, and the reply says so.
     const woke = !isLoaded(agent);
     // Queued, not awaited: the forward is saved and goes out in the background, retried until it lands.
-    if (this.d.enqueue) this.d.enqueue(args.agentId, forwardText(args.text), messageId, sender === "developer" ? "developer" : undefined);
+    // Sent as the Assistant's own agent (assistant-forwards-come-from-the-assistant): the chat shows Paseo's "Sent by"
+    // bubble, never a bubble that reads as the developer's typing; the words still open with whose they are.
+    if (this.d.enqueue) this.d.enqueue(args.agentId, forwardText(args.text), messageId, sender === "developer" ? "developer" : undefined, s.agentId ?? undefined);
     else {
       try { await paseo.agents.ref(args.agentId).send(forwardText(args.text), { messageId }); }
       catch (error) { if (conversationGone(error)) throw new Error(`${agent.title ?? args.agentId}'s conversation is gone; it can't take messages. Offer the developer a new workspace instead.`); throw error; }
