@@ -132,6 +132,9 @@ Forgejo Actions commit statuses as `failedChecks`, `checksPending`/`checksRunnin
   the plugin is never called and GitHub's observation stands unchanged (`tests/forgejo.test.ts`).
 - **A repository it answered for skips GitHub.** It is remembered in memory, so GitHub isn't asked (and doesn't 404)
   on every pass; a restart or a removed plugin forgets it and GitHub is asked again first.
+- **GitHub off speaks only for GitHub PRs.** A workspace whose PRs are all in repositories paseo-forgejo answered for
+  shows no "GitHub not connected" line (`Github.onForgejo`, read by the engine); a workspace with any GitHub PR still
+  does.
 - **Pace.** An open PR is read at most every 30 s in the background (hot, fresh and Refresh reads every pass); a
   merged or closed one isn't read again. A failed read keeps the last known status with one line saying Forgejo's
   status is unavailable.

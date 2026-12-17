@@ -540,6 +540,8 @@ export class Github {
   }
   /** The Forgejo reader (server/forgejo.ts, invariant 1004); null when the worker has none (tests, no daemon). */
   forgejo: Pick<Forgejo, "known" | "available" | "observe" | "forget"> | null = null;
+  /** Whether an `owner/name` repository is read through paseo-forgejo, not GitHub (invariant 1004): GitHub off says nothing for it. */
+  onForgejo(repo: string): boolean { return !!this.forgejo?.known(repo); }
   /**
    * `owner/name` PRs: GitHub's read, then paseo-forgejo for what GitHub couldn't read (invariant 1004,
    * `forgejo-reads-through-its-plugin`). A repository the plugin answered for skips GitHub. Without the plugin installed

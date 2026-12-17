@@ -7,7 +7,11 @@ import type { PluginCallResult } from "../server/call-plugin";
 import { snapshotSchema } from "../shared/model";
 import { prPresentation, checksState } from "../shared/pr-status";
 import { checkedApi } from "./support/checked-graphql";
-import { clock, pr } from "./fixtures";
+import { clock, pr, workspace } from "./fixtures";
+import { testStore, tempDir } from "./support/store-temp-dir";
+import { Store } from "../server/store";
+import { Engine, type Gateway, type Runtime } from "../server/engine";
+import { liveLine } from "../shared/attention";
 
 // Invented data only: a Forgejo host at example.org, repository acme/app.
 const REPO = "acme/app";
@@ -150,4 +154,34 @@ test("installed means listed and on", () => {
   assert.equal(forgejoInstalled([{ id: FORGEJO_PLUGIN_ID, enabled: false }]), false);
   assert.equal(forgejoInstalled([{ id: FORGEJO_PLUGIN_ID, status: "error" }]), false);
   assert.equal(forgejoInstalled([{ id: FORGEJO_PLUGIN_ID, enabled: true, status: "running" }]), true);
+});
+
+test("GitHub off speaks only for a workspace with a PR on GitHub: all-Forgejo has no line, mixed and all-GitHub do", async t => {
+  const root = await tempDir(t, "follow-forgejo-off-");
+  const github2 = pr({ key: "example/app#2", number: 2, snapshot: null });
+  const store = testStore(Store, root);
+  await store.mutate(s => {
+    s.workspaces.push(workspace({ id: "forgejo", prs: [forgejoPr(42), forgejoPr(43)] }));
+    s.workspaces.push(workspace({ id: "mixed", prs: [forgejoPr(44), github2] }));
+    s.workspaces.push(workspace({ id: "github", prs: [pr()] }));
+  });
+  let reads = 0;
+  const github = new Github(undefined, undefined, undefined, checkedApi({ graphql: async () => { reads++; return {}; }, rest: async () => { reads++; return {}; } }), () => clock);
+  github.setup = { current: async () => ({ on: false, off: "missing" }), writeOff: async () => "missing" } as unknown as Github["setup"];
+  // paseo-forgejo knows acme/app and nothing on example/app.
+  github.forgejo = new Forgejo(async () => true, async input => input.owner === "acme" ? { status: "ok", value: pull() } : { status: "unknown", reason: "error", message: "not found" }, () => clock);
+  const runtime: Runtime = { busy: false, reason: null, archived: false };
+  const gateway: Gateway = { prepareRecovery: async () => ({ agentId: "r", contextPath: "/r" }), observe: async () => runtime, send: async () => undefined, label: async () => undefined };
+  await new Engine(store, github, gateway, () => clock).tick();
+  const byId = new Map((await store.snapshot()).workspaces.map(w => [w.id, w]));
+  assert.equal(reads, 0, "GitHub off: no GitHub read");
+  const forgejoOnly = byId.get("forgejo")!;
+  assert.equal(forgejoOnly.githubOff ?? null, null, "every PR is on Forgejo: no GitHub-off line");
+  assert.ok(forgejoOnly.prs.every(p => p.snapshot?.complete), "its PRs are read through paseo-forgejo");
+  assert.doesNotMatch(liveLine(forgejoOnly, clock).text ?? "", /GitHub not connected/);
+  const mixed = byId.get("mixed")!;
+  assert.equal(mixed.githubOff, "missing", "a GitHub PR beside Forgejo ones keeps the line");
+  assert.ok(mixed.prs.find(p => p.repo === REPO)!.snapshot?.complete);
+  assert.equal(byId.get("github")!.githubOff, "missing", "all-GitHub: the line as before");
+  assert.match(liveLine(byId.get("github")!, clock).text ?? "", /GitHub not connected/);
 });
