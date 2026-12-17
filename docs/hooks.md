@@ -337,7 +337,10 @@ field, or any disposing call after the line) drops the turn from `hook-state/dis
 to an idle agent. The switch is the feature `turn-dispositions` (`enable_turn_dispositions`, gate
 `turn-dispositions:line`): off, scopes.json carries no `dispositions` and the hook says nothing.
 
-Replayed against a long session's typed developer messages, fewer than one line in ten fell on a message with no ask
-at all. Many of the rest name asks that were finished within the turn; those take the one-call `answered`
-disposition. It names more than half of the asks that never became a task, and more than half of the tasks recorded
-more than a day late.
+**Dry run first** (on by default; agents.json `turn_dispositions.dry_run`, set_agent_setting `turn_dispositions`,
+shown in the agent settings view as `turnDispositions`). Replayed, the line fell on too many turns that were finished
+within the turn, and no signal of what the turn did (a hand-off, a background job, a PR, a schedule, a question, a
+promise of later work) separated them well enough. So scopes.json says `dispositions: "dry-run"` and the agent hears
+nothing: the Stop hook appends the line it would have said to `turn-dispositions.jsonl`, with the turn's open-work
+signals (`openWork` at PostToolUse, `promisesLater` on the last reply), for the shadow to judge. The turn still goes to
+`hook-state/dispositions-<agent>.json`, so the compaction check keeps the request. `dry_run: false` says the line.

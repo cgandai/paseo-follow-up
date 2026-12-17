@@ -355,9 +355,11 @@ export default function contribute(server: PluginServerContext) {
   // list as before (the switch off, or What moves a task off for it); else the main agent's list from the last wake pass.
   let taskNudgesOn = true;
   let dispositionsOn = true;
+  // Its dry run (on by default): scopes.json says "dry-run" and the hook logs the line instead of saying it.
+  let dispositionsDry = true;
   let nothingMovingOf: ((w: Workspace) => NothingMovingEntry[]) | null = null;
   const listOf = (w: Workspace) => taskNudgesOn && nothingMovingOf && w.taskMovers !== false && w.taskAgents ? nothingMovingOf(w) : null;
-  const writeScopes = scopeWriter(directory, { agent: w => prWorkflow.agentWorkflow(workspaceRepo(w), touchedRepos(w)), summary: state => workflowSummary([...knownRepos(state)].map(r => prWorkflow.agentMode(r))), runFile: w => gateway.outsideRuns?.file(w.id) ?? null, taskLinks: () => taskLinksOn, dispositions: () => dispositionsOn, nothingMoving: listOf });
+  const writeScopes = scopeWriter(directory, { agent: w => prWorkflow.agentWorkflow(workspaceRepo(w), touchedRepos(w)), summary: state => workflowSummary([...knownRepos(state)].map(r => prWorkflow.agentMode(r))), runFile: w => gateway.outsideRuns?.file(w.id) ?? null, taskLinks: () => taskLinksOn, dispositions: () => dispositionsOn ? (dispositionsDry ? "dry-run" : true) : false, nothingMoving: listOf });
   // Every write: scopes for the hooks, then any open brief whose questions are now all settled resolves (every answer
   // path writes here, so one check covers them all; tests/stale-brief.test.ts).
   // Not awaited: onChanged runs inside the store's write queue, and resolving a brief can write the store again
@@ -399,6 +401,7 @@ export default function contribute(server: PluginServerContext) {
   });
   // Settings → Agents: which agent each special role uses, in agents.json (defaults when absent).
   const agentSettings = new AgentSettingsStore(directory);
+  void agentSettings.turnDispositionSettings().then(s => { if (s.dryRun !== dispositionsDry) { dispositionsDry = s.dryRun; void store.snapshot().then(writeScopes).catch(() => undefined); } }).catch(() => undefined);
   // Outside runs (docs/outside-runs.md): another plugin's run per workspace, read on the engine's own tick, behind the
   // one switch Settings → Agents → "Show Progress runs" (agents.json enable_outside_runs; absent means on).
   // Paseo's plugin list: one cached read every reader shares (idle-daemon-reads-are-shared, server/plugin-list.ts).
@@ -2396,7 +2399,7 @@ export default function contribute(server: PluginServerContext) {
     // The same lines Settings draws under the rows, for the agent_settings tool (agent parity).
     const notes = shown ? providerNotes(shown.providers, roles.about.provider) : undefined;
     // Providers whose last session got none of Follow-up's tools, with why: Home's notice, and agents (agent parity).
-    return { notes, toolsOff: seenCapabilities.toolsOff(providerLabel), roles: Object.values(roles).map(r => ({ ...r, summary: roleSummary(r, labelsFor(r, cat)) })), invalid, catalog: shown, wait: await currentWait(), outsideRuns: await outsideRuns.status(), agentMessagesPerHour: await agentSettings.agentMessagesPerHour(), taskWakes: { ...await agentSettings.taskWakeSettings(), log: taskWakes.logPath }, landedCloses: { ...await agentSettings.landedCloseSettings(), log: landedCloses.logPath } };
+    return { notes, toolsOff: seenCapabilities.toolsOff(providerLabel), roles: Object.values(roles).map(r => ({ ...r, summary: roleSummary(r, labelsFor(r, cat)) })), invalid, catalog: shown, wait: await currentWait(), outsideRuns: await outsideRuns.status(), agentMessagesPerHour: await agentSettings.agentMessagesPerHour(), taskWakes: { ...await agentSettings.taskWakeSettings(), log: taskWakes.logPath }, landedCloses: { ...await agentSettings.landedCloseSettings(), log: landedCloses.logPath }, turnDispositions: { ...await agentSettings.turnDispositionSettings(), log: join(directory, "turn-dispositions.jsonl") } };
   };
   // What's new and Settings → General. Follow-up's own install comes from Paseo's plugin list, read once per worker.
   const versions = new VersionsStore(directory);
@@ -2514,12 +2517,13 @@ export default function contribute(server: PluginServerContext) {
   handle(rpc.retryMoveRpc, async () => { await pluginMove.retry(); return updatesView(); });
   handle(rpc.dismissUpdateNoticeRpc, async ({ id }) => { await updater.dismiss(id); return updatesView(); });
   handle(rpc.agentSettingsRpc, async ({ catalog, fresh }, { paseo }) => { await requireReady(); seen(paseo); return agentSettingsView(!!catalog, !!fresh); });
-  handle(rpc.setAgentSettingRpc, async ({ role, entry, agent_messages_per_hour: perHour, task_wakes: wakeChange, landed_closes: landedChange }, { paseo }) => {
+  handle(rpc.setAgentSettingRpc, async ({ role, entry, agent_messages_per_hour: perHour, task_wakes: wakeChange, landed_closes: landedChange, turn_dispositions: dispositionChange }, { paseo }) => {
     await requireReady(); seen(paseo);
     if (role && entry !== undefined) await agentSettings.save(role, entry);
     if (perHour !== undefined) await agentSettings.setAgentMessagesPerHour(perHour);
     if (wakeChange !== undefined) await agentSettings.setTaskWakeSettings(wakeChange);
     if (landedChange !== undefined) await agentSettings.setLandedCloseSettings(landedChange);
+    if (dispositionChange !== undefined) { await agentSettings.setTurnDispositionSettings(dispositionChange); dispositionsDry = (await agentSettings.turnDispositionSettings()).dryRun; void store.snapshot().then(writeScopes).catch(() => undefined); }
     return agentSettingsView(true);
   });
   // The developer's timezone, reported by their Follow-up client: an agent's "tonight"/"tomorrow" snooze resolves in it,

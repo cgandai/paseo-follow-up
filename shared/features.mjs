@@ -160,8 +160,8 @@ export const FEATURES = [
   },
   {
     id: "turn-dispositions", label: "Ask for a task when a request has none", category: "agents", store: "agents", field: "enable_turn_dispositions", default: true,
-    does: "When you ask the main agent for something and its turn ends with no task, no question and no hand-off naming a task, it hears one line once: record it as a task, or say the turn answered it.",
-    off: "Off: nothing is said at the end of the turn; requests become tasks only when the agent records them.",
+    does: "When you ask the main agent for something and its turn ends with no task, no question and no hand-off naming a task, Follow-up logs it (a dry run, on by default). With the dry run off, the agent hears one line once: record it as a task, or say the turn answered it.",
+    off: "Off: nothing is logged or said at the end of the turn; requests become tasks only when the agent records them.",
     tools: [],
     gates: [
       { id: "turn-dispositions:line", kind: "data", where: "index.server.ts", what: "the main agent's line in its Stop hook (scopes.json `dispositions`)" },

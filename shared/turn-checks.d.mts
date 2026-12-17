@@ -57,6 +57,8 @@ export type TurnEndFacts = {
   developerAsk?: { turn: string; at: number } | null;
   disposed?: boolean;
   dispositionSaid?: string | null;
+  /** The switch's dry run: the turn is logged for the shadow instead of said. */
+  dispositionDry?: boolean;
 };
 export type OwnedLine = { workspaceId: string; id: string; updatedAt: string | null; line: string };
 export type OwnerLineReceipt = Record<string, { updatedAt: string | null; count: number; at: string }>;
@@ -74,7 +76,7 @@ export type ClosedReceipt = { said?: Record<string, string> };
 export const CLOSED_KEEP_MS: number;
 export function pickClosed(entries: readonly ClosedEntry[] | null | undefined, receipt: ClosedReceipt | null | undefined, now: number): { lines: string[]; receipt: { said: Record<string, string> } | null };
 export function closedBlock(lines: readonly string[]): string;
-export type TurnEndDecision = { sync: boolean; nudge: boolean; due: string[]; receipt: NudgeReceipt | null; stillOpen: readonly string[]; owner?: OwnerDecision; rollup?: string | null; moving?: { lines: string[]; receipt: { at: string; said: Record<string, string> } | null }; closed?: { lines: string[]; receipt: { said: Record<string, string> } | null }; disposition?: { turn: string; at: number } | null; any: boolean };
+export type TurnEndDecision = { sync: boolean; nudge: boolean; due: string[]; receipt: NudgeReceipt | null; stillOpen: readonly string[]; owner?: OwnerDecision; rollup?: string | null; moving?: { lines: string[]; receipt: { at: string; said: Record<string, string> } | null }; closed?: { lines: string[]; receipt: { said: Record<string, string> } | null }; disposition?: { turn: string; at: number } | null; shadow?: { turn: string; at: number } | null; any: boolean };
 export function isAgentReport(tool: unknown, input: unknown): boolean;
 export function pickOwnerLines(tasks: readonly OwnedLine[], receipt: OwnerLineReceipt, startedAt: number, now: number): { lines: string[]; receipt: OwnerLineReceipt };
 export function ownerBlock(owner: OwnerDecision, native: boolean): string;
@@ -106,3 +108,5 @@ export type PendingDisposition = { turn: string; at: string; words: string };
 export const DISPOSITION_MAX: number;
 export const DISPOSITION_KEEP_MS: number;
 export function pickDisposition(file: { pending?: unknown } | null | undefined, change: { add?: PendingDisposition; clear?: string | null }, now: number): { pending: PendingDisposition[] };
+export function openWork(tool: unknown, input: unknown): "handoff" | "background" | "pr" | "scheduled" | "asked" | null;
+export function promisesLater(text: unknown): boolean;

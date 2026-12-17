@@ -323,8 +323,12 @@ export function turnEndDecision(f) {
   const closed = f.closed?.length ? pickClosed(f.closed, f.closedSaid ?? {}, f.now) : { lines: [], receipt: null };
   // every-developer-turn-has-a-disposition: the main agent's turn the developer started with a request, which recorded
   // nothing (no task, question or hand-off naming a task). a-disposition-is-asked-once: once per turn (`dispositionSaid`).
-  const disposition = f.role === "main" && f.developerAsk && !f.disposed && f.dispositionSaid !== f.developerAsk.turn ? f.developerAsk : null;
-  return { sync, nudge, due: picked.lines, receipt: picked.lines.length ? picked.receipt : null, stillOpen, owner, rollup, moving, closed, disposition, any: sync || nudge || picked.lines.length > 0 || stillOpen.length > 0 || ownerAny || !!rollup || moving.lines.length > 0 || closed.lines.length > 0 || !!disposition };
+  // In dry run (`dispositionDry`) it is only logged for the shadow (`shadow`): the agent hears nothing and no turn is
+  // held for it, so `any` leaves it out.
+  const due9 = f.role === "main" && f.developerAsk && !f.disposed && f.dispositionSaid !== f.developerAsk.turn ? f.developerAsk : null;
+  const disposition = due9 && !f.dispositionDry ? due9 : null;
+  const shadow = due9 && f.dispositionDry ? due9 : null;
+  return { sync, nudge, due: picked.lines, receipt: picked.lines.length ? picked.receipt : null, stillOpen, owner, rollup, moving, closed, disposition, shadow, any: sync || nudge || picked.lines.length > 0 || stillOpen.length > 0 || ownerAny || !!rollup || moving.lines.length > 0 || closed.lines.length > 0 || !!disposition };
 }
 
 /** The owner lines and the owned tasks that came due, as one block (coordination). */
@@ -479,3 +483,21 @@ export function pickDisposition(file, change, now) {
   if (change?.add) kept.push(change.add);
   return { pending: kept.slice(-DISPOSITION_MAX) };
 }
+/**
+ * What a call leaves open at the turn's end, for the dry run's shadow log (which signal, if any, tells a request that
+ * needed a task from one done in the turn): a hand-off, a background job, a PR opened or pushed, a scheduled or
+ * deferred message, or a question put to the developer. Null for anything else. Pure.
+ */
+export function openWork(tool, input) {
+  const name = String(tool ?? "");
+  const cmd = tcCommandOf(input) ?? "";
+  if (tcHandoffText(tool, input) !== null) return "handoff";
+  if ((tcRecord(input) && input.run_in_background === true) || /^(?:mcp__paseo__)?(?:follow_)?wait_/.test(name) || /\bnohup\b|\bharness-slot\b/.test(cmd)) return "background";
+  if (/register_pr/.test(name) || /\bgh\s+pr\s+create\b|\bgit\s+push\b|\bgt\s+(?:submit|ss)\b/.test(cmd)) return "pr";
+  if (/schedule|heartbeat|CronCreate|ScheduleWakeup/i.test(name) || /\bpaseo\s+(?:schedule|heartbeat)\b/.test(cmd)) return "scheduled";
+  if (/AskUserQuestion|needs_you/.test(name) || isAskInput(input)) return "asked";
+  return null;
+}
+/** Whether the turn's last reply promises later work ("I'll …", "once it lands"), for the shadow log. Pure. */
+const TC_LATER = /\b(?:I\x27ll|I\u2019ll|I will|will (?:do|add|build|fix|ship|open|send|look|check|merge|release|install|start|move|write|draft|post|make)|next (?:release|beta|version|turn)|later|once (?:it|that|the|#)|when (?:it|that|the) (?:lands|merges|finishes|is ready)|after (?:it|that|the|#))\b/i;
+export const promisesLater = text => TC_LATER.test(String(text ?? ""));

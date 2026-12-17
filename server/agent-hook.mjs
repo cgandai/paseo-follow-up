@@ -8,7 +8,7 @@ import { createHash, randomUUID } from "node:crypto";
 // One place for Follow-up's words and the one turn-end decision (shared/agent-text.mjs, shared/turn-checks.mjs).
 // scripts/build.mjs inlines both into hook-source.ts, so the copy in the data directory still imports nothing else.
 import { featuresOff, named, detachedNotice, quietInstruction, stopReason, nudgeReason, syncBookkeeping, syncCall, checksLineFor, pollNudge, pollNudgeGitlab, workspaceText, demotedNotice, needsYouInstruction, actionInstruction, overseerInstruction, waitInstruction, backgroundWorkInstruction, runLineChange, stillOpenLine, unlinkedBriefLine, dispositionLine } from "../shared/agent-text.mjs";
-import { unlinkedHandoff, isAskInput, isAgentReport, ownerBlock, readOnlyCall, pickNudges, nothingMovingBlock, closedBlock, turnEndDecision, reportCall, answerPrompt, dueBlock, bookkeepingTurn, treeFingerprint, runStat, TREE_GIT_TIMEOUT_MS, developerText, developerAsk, turnId, disposingCall, clearedTurn, pickDisposition } from "../shared/turn-checks.mjs";
+import { unlinkedHandoff, isAskInput, isAgentReport, ownerBlock, readOnlyCall, pickNudges, nothingMovingBlock, closedBlock, turnEndDecision, reportCall, answerPrompt, dueBlock, bookkeepingTurn, treeFingerprint, runStat, TREE_GIT_TIMEOUT_MS, developerText, developerAsk, turnId, disposingCall, clearedTurn, pickDisposition, openWork, promisesLater } from "../shared/turn-checks.mjs";
 import { ProgressLog, progressLines, reduceProgressRun } from "../shared/progress-run.mjs";
 
 /** Set by the worker's prelude (shared/legacy.ts withRuntimePrelude); absent when a test imports this file. */
@@ -196,7 +196,7 @@ function waitExtras() {
  * task or batch update) or a card the developer replied to (needs-you-only-after-a-changing-turn, Q235). A root agent is one launched with FOLLOW_UP_BRIEF (a tracked main, or a root agent outside any tracked
  * workspace); a turn whose start the hook never saw (no UserPromptSubmit) is not nudged.
  */
-export function stopDecision({ workspace, contributor, root, brief, agentId, turn, synced, called, settled = null, due, receipt, now, askedRun = false, bookkeeping = false, treeMoved = false, replied = null, owner = null, ownerReceipt = {}, rollup = null, rollupSaid = null, nothingMoving = null, nothingMovingSaid = null, closed = null, closedSaid = null }) {
+export function stopDecision({ workspace, contributor, root, brief, agentId, turn, synced, called, settled = null, due, receipt, now, askedRun = false, bookkeeping = false, treeMoved = false, replied = null, owner = null, ownerReceipt = {}, rollup = null, rollupSaid = null, nothingMoving = null, nothingMovingSaid = null, closed = null, closedSaid = null, dispositionDry = false }) {
   const startedAt = turn?.startedAt ?? 0;
   return turnEndDecision({
     trigger: "hook", role: workspace ? (contributor ? "contributor" : "main") : null, root: root && !!startedAt && !turn?.stopped,
@@ -212,7 +212,7 @@ export function stopDecision({ workspace, contributor, root, brief, agentId, tur
     reported: !!(turn?.reportedAt && turn.reportedAt >= startedAt),
     rollup, rollupSaid, nothingMoving, nothingMovingSaid, closed, closedSaid,
     // every-developer-turn-has-a-disposition: read from the turn record (UserPromptSubmit, PostToolUse).
-    developerAsk: turn?.ask && typeof turn.ask.turn === "string" ? { turn: turn.ask.turn, at: turn.ask.at } : null, disposed: !!(turn?.disposedAt && turn.disposedAt >= startedAt), dispositionSaid: turn?.dispositionSaid ?? null,
+    developerAsk: turn?.ask && typeof turn.ask.turn === "string" ? { turn: turn.ask.turn, at: turn.ask.at } : null, disposed: !!(turn?.disposedAt && turn.disposedAt >= startedAt), dispositionSaid: turn?.dispositionSaid ?? null, dispositionDry,
   });
 }
 /**
@@ -318,7 +318,9 @@ async function main() {
   // 985.2: tasks Follow-up closed that this agent owns or is linked to, in any workspace and any role.
   const closedList = Array.isArray(scopes?.closed?.[agentId]) && scopes.closed[agentId].length ? scopes.closed[agentId] : null;
   // every-developer-turn-has-a-disposition: scopes.json says `dispositions: true` only while the switch is on.
-  const dispositionsOn = scopes?.dispositions === true;
+  const dispositionsOn = scopes?.dispositions === true || scopes?.dispositions === "dry-run";
+  // Its dry run (on by default): the line is logged to turn-dispositions.jsonl for the shadow, never said.
+  const dispositionDry = scopes?.dispositions === "dry-run";
   const pendingPath = /^[\w-]+$/.test(agentId) ? join(directory, "hook-state", `dispositions-${agentId}.json`) : null;
   const pendingChange = async change => { if (pendingPath) await save(pendingPath, pickDisposition(await json(pendingPath).catch(() => null), change, Date.now())).catch(() => undefined); };
   if (scopes?.agents) { const entry = scopes.agents[agentId]; if (entry && entry.role !== "recovery") { workspace = { id: entry.workspaceId }; contributor = entry.role === "contributor"; workflow = entry.workflow; demoted = contributor ? demotedNotice(entry.demoted) : null; due = Array.isArray(entry.due) ? entry.due : []; run = entry.run && typeof entry.run === "object" ? entry.run : null; runFile = typeof entry.runFile === "string" && entry.runFile ? entry.runFile : null; rollup = entry.role === "main" && entry.rollup && typeof entry.rollup.line === "string" && entry.rollup.prs && typeof entry.rollup.prs === "object" ? entry.rollup : null; nothingMoving = entry.role === "main" && Array.isArray(entry.nothingMoving) && entry.nothingMoving.length ? entry.nothingMoving : null; } }
@@ -434,6 +436,8 @@ async function main() {
     const disposing = dispositionsOn && disposingCall(event.tool_name, event.tool_input, Array.isArray(scopes?.tasks?.[workspace.id]) ? [...scopes.tasks[workspace.id], ...(owner?.tasks ?? []).map(t => String(t?.id ?? ""))] : null);
     const cleared = dispositionsOn ? clearedTurn(tool, event.tool_input) ?? (disposing && turn?.dispositionSaid ? turn.dispositionSaid : null) : null;
     if (cleared) await pendingChange({ clear: cleared });
+    // The shadow's signals: what this call leaves open, unless it named a task (then it's the disposition).
+    const opened = dispositionsOn && turn?.ask && !disposing ? openWork(event.tool_name, event.tool_input) : null;
     const dirty = !trackedTool && /(bash|shell|exec_command|write_stdin|edit|write|apply_patch|notebook)/i.test(tool);
     const upgrade = turn?.quietRevision !== quietRevision;
     // A dirty call is dated from when it could have started (the previous tool's end), not when it ended: a call that
@@ -441,7 +445,7 @@ async function main() {
     // sync record the RPC handler wrote rather than tool names.
     const now = Date.now();
     const callStart = turn?.lastToolAt || turn?.startedAt || now;
-    await save(path, { ...turn, ...asked, startedAt: turn?.startedAt ?? (dirty ? callStart : 0), stopped: turn?.stopped ?? false, ...(dirty ? { dirtyAt: callStart } : {}), ...(!trackedTool && !asked.askedAt && !readOnlyCall(tool, event.tool_input) ? { workAt: now } : {}), ...(trackedTool ? { followAt: now } : {}), ...(disposing ? { disposedAt: now } : {}), ...(trackedTool && /record_answer/.test(`${tool} ${args}`) ? { answeredAt: now } : {}), ...(reportChange ? { reportAt: now } : {}), quietRevision, lastToolAt: now, ...(reported ? { reportedAt: now } : {}), ...(notice ? { detachedNotice: instance.instance } : {}), ...(polling ? { pollNudged: turnId } : {}) });
+    await save(path, { ...turn, ...asked, startedAt: turn?.startedAt ?? (dirty ? callStart : 0), stopped: turn?.stopped ?? false, ...(dirty ? { dirtyAt: callStart } : {}), ...(!trackedTool && !asked.askedAt && !readOnlyCall(tool, event.tool_input) ? { workAt: now } : {}), ...(trackedTool ? { followAt: now } : {}), ...(disposing ? { disposedAt: now } : {}), ...(opened && !(turn?.open ?? []).includes(opened) ? { open: [...(turn?.open ?? []), opened] } : {}), ...(trackedTool && /record_answer/.test(`${tool} ${args}`) ? { answeredAt: now } : {}), ...(reportChange ? { reportAt: now } : {}), quietRevision, lastToolAt: now, ...(reported ? { reportedAt: now } : {}), ...(notice ? { detachedNotice: instance.instance } : {}), ...(polling ? { pollNudged: turnId } : {}) });
     const text = [upgrade ? quietInstruction : null, notice ? detachedNotice : null, polling ? say(nudge) : null, unlinked].filter(Boolean).join("\n\n");
     if (text) emit(text);
     return;
@@ -477,7 +481,15 @@ async function main() {
   // 985.2: each close this agent hasn't heard, once (its own receipt).
   const closedPath = closedList && /^[\w-]+$/.test(agentId) ? join(directory, "hook-state", `closed-${agentId}.json`) : null;
   const closedSaid = closedPath ? await json(closedPath).catch(() => null) : null;
-  const decision = stopDecision({ workspace, contributor, root: !!provider, brief, agentId, turn, synced, called, settled, due: receiptPath ? due : [], receipt: receiptPath && due.length ? await json(receiptPath).catch(() => ({})) : {}, now: Date.now(), askedRun, bookkeeping, treeMoved, replied, owner: ownerPath ? owner : null, ownerReceipt, rollup: rollupPath ? rollup : null, rollupSaid, nothingMoving: movingPath ? nothingMoving : null, nothingMovingSaid, closed: closedPath ? closedList : null, closedSaid });
+  const decision = stopDecision({ workspace, contributor, root: !!provider, brief, agentId, turn, synced, called, settled, due: receiptPath ? due : [], receipt: receiptPath && due.length ? await json(receiptPath).catch(() => ({})) : {}, now: Date.now(), askedRun, bookkeeping, treeMoved, replied, owner: ownerPath ? owner : null, ownerReceipt, rollup: rollupPath ? rollup : null, rollupSaid, nothingMoving: movingPath ? nothingMoving : null, nothingMovingSaid, closed: closedPath ? closedList : null, closedSaid, dispositionDry });
+  // every-developer-turn-has-a-disposition, dry run: the turn the line would name goes to the shadow log and the pending
+  // list (the compaction check reads it); the agent hears nothing and its turn ends as it would have.
+  if (decision.shadow) {
+    const row = { v: 1, at: new Date().toISOString(), agentId, workspaceId: workspace?.id ?? null, turn: decision.shadow.turn, askedAt: new Date(decision.shadow.at).toISOString(), words: String(turn?.ask?.words ?? ""), open: [...(turn?.open ?? []), ...(promisesLater(event.last_assistant_message) ? ["promise"] : [])], line: dispositionLine(new Date(decision.shadow.at).toISOString().slice(11, 16) + " UTC", decision.shadow.turn) };
+    await appendFile(join(directory, "turn-dispositions.jsonl"), JSON.stringify(row) + "\n").catch(() => undefined);
+    await pendingChange({ add: { turn: decision.shadow.turn, at: row.askedAt, words: row.words } });
+    if (!decision.any) { await save(path, { ...turn, dispositionSaid: decision.shadow.turn }); return; }
+  }
   if (!decision.any) return;
   if (decision.receipt) await save(receiptPath, decision.receipt).catch(() => undefined);
   if (decision.owner?.receipt && ownerPath) await save(ownerPath, decision.owner.receipt).catch(() => undefined);
@@ -485,7 +497,7 @@ async function main() {
   if (decision.moving?.receipt && movingPath) await save(movingPath, decision.moving.receipt).catch(() => undefined);
   if (decision.closed?.receipt && closedPath) await save(closedPath, decision.closed.receipt).catch(() => undefined);
   if (decision.disposition) await pendingChange({ add: { turn: decision.disposition.turn, at: new Date(decision.disposition.at).toISOString(), words: String(turn?.ask?.words ?? "") } });
-  await save(path, { ...turn, startedAt: turn?.startedAt ?? Date.now(), stopped: true, ...(decision.nudge ? { nudgedAt: Date.now() } : {}), ...(decision.disposition ? { dispositionSaid: decision.disposition.turn } : {}) });
+  await save(path, { ...turn, startedAt: turn?.startedAt ?? Date.now(), stopped: true, ...(decision.nudge ? { nudgedAt: Date.now() } : {}), ...(decision.disposition || decision.shadow ? { dispositionSaid: (decision.disposition ?? decision.shadow).turn } : {}) });
   // The reply this Stop interrupts is the agent's real answer; what it says after the bookkeeping continuation answers
   // Follow-up. The inbox reports this one as the Finished reason (server/inbox-classifier.ts finishedReply).
   if (typeof event.last_assistant_message === "string" && event.last_assistant_message.trim()) await save(join(directory, "hook-state", `bookkeeping-${agentId}.json`), { at: Date.now(), reply: event.last_assistant_message.slice(0, 4000) }).catch(() => undefined);

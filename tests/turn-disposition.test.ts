@@ -3,12 +3,13 @@ import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { dispositionLine } from "../shared/agent-text.mjs";
-import { developerAsk, developerText, disposingCall, pickDisposition, DISPOSITION_MAX } from "../shared/turn-checks.mjs";
+import { developerAsk, developerText, disposingCall, openWork, pickDisposition, promisesLater, DISPOSITION_MAX } from "../shared/turn-checks.mjs";
 import { messageSender } from "../shared/message-sender";
 import { updateObligation } from "../server/obligations";
 import { NOT_A_STOP } from "../shared/landed-closes";
 import { featureById, featureOn } from "../shared/features.mjs";
-import { obligationRpc, syncWorkspaceRpc } from "../shared/contracts";
+import { obligationRpc, setAgentSettingRpc, syncWorkspaceRpc } from "../shared/contracts";
+import { parseAgentSettings, turnDispositionSettings } from "../shared/agent-settings";
 import { RPC_TOOLS } from "../server/agent-parity";
 import { fixture, WS } from "./support/outside-hook";
 import { workspace } from "./fixtures";
@@ -22,16 +23,17 @@ const TASK = "c0ffee11-2222-4333-8444-555566667777";
 const REQUEST = "add a retry button to the export screen so a failed upload can be sent again";
 const lineIn = (out: string) => /\(turn ([0-9a-f]{4})\)/.exec(out)?.[1] ?? null;
 
-async function hook(t: { after(fn: () => unknown): void }, opts: { on?: boolean; tasks?: string[] } = {}) {
+async function hook(t: { after(fn: () => unknown): void }, opts: { on?: boolean; dry?: boolean; tasks?: string[] } = {}) {
   const f = await fixture(t);
-  await writeFile(join(f.directory, "scopes.json"), JSON.stringify({ version: 1, agents: { a1: { role: "main", workspaceId: WS } }, ...(opts.on === false ? {} : { dispositions: true }), ...(opts.tasks ? { tasks: { [WS]: opts.tasks } } : {}) }));
-  const turn = async (prompt: string, calls: [string, object][] = []) => {
+  await writeFile(join(f.directory, "scopes.json"), JSON.stringify({ version: 1, agents: { a1: { role: "main", workspaceId: WS } }, ...(opts.on === false ? {} : { dispositions: opts.dry ? "dry-run" : true }), ...(opts.tasks ? { tasks: { [WS]: opts.tasks } } : {}) }));
+  const turn = async (prompt: string, calls: [string, object][] = [], reply?: string) => {
     await f.fire({ hook_event_name: "UserPromptSubmit", prompt });
     for (const [tool_name, tool_input] of calls) await f.fire({ hook_event_name: "PostToolUse", tool_name, tool_input });
-    return f.fire({ hook_event_name: "Stop", stop_hook_active: false });
+    return f.fire({ hook_event_name: "Stop", stop_hook_active: false, ...(reply ? { last_assistant_message: reply } : {}) });
   };
   const pending = async () => JSON.parse(await readFile(join(f.directory, "hook-state", "dispositions-a1.json"), "utf8").catch(() => "{}")).pending ?? [];
-  return { ...f, turn, pending };
+  const shadow = async () => (await readFile(join(f.directory, "turn-dispositions.jsonl"), "utf8").catch(() => "")).split("\n").filter(Boolean).map(l => JSON.parse(l));
+  return { ...f, turn, pending, shadow };
 }
 
 test("Layer A: a developer request turn with no task call gets one disposition line", async t => {
@@ -182,4 +184,44 @@ test("the contracts carry the clear and the source turn, and the switch is an ag
   assert.equal(featureOn("turn-dispositions", {}), true, "on unless turned off");
   assert.equal(featureOn("turn-dispositions", { enable_turn_dispositions: false }), false);
   assert.ok(RPC_TOOLS.some(r => r.name === "set_feature"), "set_feature turns it off (agent parity)");
+});
+
+test("dry run (the default): the agent hears nothing; the turn goes to the shadow log with what it left open, and stays pending", async t => {
+  const f = await hook(t, { dry: true });
+  const out = await f.turn(REQUEST, [["Bash", { command: "npm test", run_in_background: true }]], "Tests are running; I\u2019ll open the PR once they pass.");
+  assert.equal(lineIn(out), null, `dry run said something: ${out}`);
+  assert.ok(!/"decision"\s*:\s*"block"/.test(out), "and holds no turn");
+  const rows = await f.shadow();
+  assert.equal(rows.length, 1);
+  assert.match(rows[0].turn, /^[0-9a-f]{4}$/);
+  assert.deepEqual(rows[0].open, ["background", "promise"]);
+  assert.ok(rows[0].line.includes(`(turn ${rows[0].turn})`), "logs the line it would have said");
+  assert.deepEqual((await f.pending()).map((p: { turn: string }) => p.turn), [rows[0].turn], "the compaction check still reads it");
+  await f.turn(REQUEST);
+  assert.equal((await f.shadow()).length, 2, "the next request is its own row");
+});
+
+test("dry run logs a turn once and nothing for a disposed one", async t => {
+  const f = await hook(t, { dry: true });
+  await f.turn(REQUEST, [["mcp__paseo__follow_update_obligation", { status: "pending", title: "Retry button" }]]);
+  assert.equal((await f.shadow()).length, 0);
+  await f.fire({ hook_event_name: "Stop", stop_hook_active: false });
+  assert.equal((await f.shadow()).length, 0);
+});
+
+test("openWork and promisesLater name what a turn leaves open", () => {
+  assert.equal(openWork("Bash", { command: "npm test", run_in_background: true }), "background");
+  assert.equal(openWork("Bash", { command: "gh pr create --draft" }), "pr");
+  assert.equal(openWork("mcp__paseo__create_schedule", {}), "scheduled");
+  assert.equal(openWork("AskUserQuestion", { questions: [] }), "asked");
+  assert.equal(openWork("Read", { file_path: "a.txt" }), null);
+  assert.ok(promisesLater("I will ship it in the next beta."));
+  assert.ok(!promisesLater("Done: the button is in."));
+});
+
+test("the dry run is on by default and set_agent_setting turns it off (agent parity)", () => {
+  assert.equal(turnDispositionSettings(undefined).dryRun, true);
+  assert.equal(turnDispositionSettings(parseAgentSettings({ version: 1, roles: {}, turn_dispositions: { dry_run: false } }).file.turn_dispositions).dryRun, false);
+  assert.ok(setAgentSettingRpc.input.safeParse({ turn_dispositions: { dry_run: false } }).success);
+  assert.ok(!setAgentSettingRpc.input.safeParse({ turn_dispositions: { line: true } }).success);
 });

@@ -584,7 +584,7 @@ waiting one, and a waiting one says what moves it ("Check alert emails in stagin
     each kind of later work on a would-be-closed task once (`after`: a new `pr`, a `question`, an agent `update`, an
     agent at work on it `turn`, or the agent marking it done itself `agent-closed`), which is what the 24 h shadow
     measures harm with. `agent_settings` shows the settings as `landedCloses` with the log's path.
-  - **A request becomes a task** (`every-developer-turn-has-a-disposition`, [hooks.md](hooks.md#a-request-with-no-task)).
+  - **A request becomes a task** (`every-developer-turn-has-a-disposition`, [hooks.md](hooks.md#a-request-with-no-task)). The line starts as a dry run (`turn_dispositions.dry_run`, on by default): logged to `turn-dispositions.jsonl`, never said; `agent_settings` shows it as `turnDispositions`.
     A main agent's turn that started with the developer's request and recorded nothing hears one line at its Stop hook;
     `update_obligation` `fromTurn` records the turn on the task (`turns`, at most 10), and `sync_workspace` `answered`
     says the turn answered it. One ask, one task: a write whose `fromTurn` differs from a turn the task already holds

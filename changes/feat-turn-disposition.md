@@ -1,1 +1,1 @@
-- When you ask the main agent for something and its turn ends with no task, it is asked once to record one or say the turn answered it. Settings has a switch.
+- Follow-up now logs requests to the main agent that end their turn with no task, to judge a reminder before agents ever hear it. Settings has a switch.
