@@ -11,7 +11,7 @@
 // every loop binding a closure keeps is its own and no `let` or `const` is left for Hermes to read as `var`. Written
 // by `prepack` and removed by `postpack`, so a working tree never holds a stale copy that would shadow the source
 // (a directory install, as the harness does, compiles index.client.tsx as before).
-import { writeFileSync, rmSync, realpathSync } from "node:fs";
+import { readFileSync, writeFileSync, rmSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 /**
@@ -59,6 +59,43 @@ function readExternalsOnce({ types: t }) {
   };
 }
 
+/** An area's text file (`shared/text/<area>.ts`), whose leaves are `[English, note]`; define.ts is the helper, not an area. */
+export const TEXT_AREA_FILE = /[\\/]shared[\\/]text[\\/][^\\/]+\.ts$/;
+
+/**
+ * Translator notes never ship (`translator-notes-never-ship`, invariant 1031). Each UI string is `[English, note]`
+ * (shared/text/define.ts) and the note is for translators only: `npm run i18n:export` reads it from source through tsx,
+ * and nothing in the client reads `textNotes()`. So the client bundle loads each area file with every leaf cut to
+ * `[English]` (`textOf` reads `[0]`, `isLeaf` asks only for an array): 1,303 notes, ~145 KB of source, 2026-12-17.
+ * A leaf whose parts aren't plain strings (a literal, or a template with no `${}`) fails the build, so a note can't slip through in another shape.
+ */
+export function stripTranslatorNotes(babel) {
+  return {
+    name: "strip-translator-notes",
+    setup(build) {
+      build.onLoad({ filter: TEXT_AREA_FILE }, async args => {
+        if (/[\\/]define\.ts$/.test(args.path)) return undefined;
+        const { transform } = await import("esbuild");
+        const js = (await transform(readFileSync(args.path, "utf8"), { loader: "ts", format: "esm", target: "es2020", sourcefile: args.path })).code;
+        const out = await babel.transformAsync(js, {
+          babelrc: false, configFile: false, sourceType: "module", compact: false, comments: false, filename: args.path,
+          plugins: [({ types: t }) => ({ visitor: { ObjectProperty(path) {
+            const value = path.node.value;
+            if (!t.isArrayExpression(value)) return;
+            const plain = node => t.isStringLiteral(node) || (t.isTemplateLiteral(node) && node.expressions.length === 0);
+            const [text, note] = value.elements;
+            if (value.elements.length !== 2 || !plain(text) || !plain(note))
+              throw path.buildCodeFrameError("scripts/build-client.mjs: a text leaf is [English, note], two plain string literals");
+            value.elements = [text];
+          } } })],
+        });
+        if (!out?.code) throw new Error(`scripts/build-client.mjs: Babel produced no output for ${args.path}`);
+        return { contents: out.code, loader: "js" };
+      });
+    },
+  };
+}
+
 /** The shipped client entry's source text: index.client.tsx bundled (ESM, externals kept), then block-scoping lowered. */
 export async function buildClientEntry() {
   const { build } = await import("esbuild");
@@ -70,6 +107,7 @@ export async function buildClientEntry() {
     // The packed client trusts its own worker's list without the shadow parse (shared/list-trust.ts, invariant 908);
     // tests and directory installs (dev) keep it.
     define: { FOLLOW_UP_SHADOW_PARSE: "false" },
+    plugins: [stripTranslatorNotes(babel)],
   });
   const lowered = await babel.transformAsync(bundled.outputFiles[0].text, {
     babelrc: false, configFile: false, sourceType: "module", compact: false, comments: false,
