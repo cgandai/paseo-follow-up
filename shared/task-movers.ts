@@ -173,3 +173,8 @@ export function movingView(w: Pick<Workspace, "obligations" | "prs" | "questions
     return { id: o.id.slice(0, 8), row: rowText(o as Obligation), movers: b.movers.map(m => m.text), ...(b.stopped ? { stoppedSince: b.stopped.since } : {}) };
   });
 }
+
+/** Every agent that may move a task (owner, linked agents and the agents below them), for checks outside the movers (a live check watch, shared/task-nudges.ts). */
+export function taskAgentIds(o: Obligation, w: Pick<Workspace, "obligations">, agents: Readonly<Record<string, MoverAgent>>): string[] {
+  return agentsOf(o, w, agents).map(c => c.id);
+}
