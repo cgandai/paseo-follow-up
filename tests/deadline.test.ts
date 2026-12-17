@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { deadline, killGroup, timeoutLine } from "../scripts/deadline.mjs";
+import { until } from "./support/until";
 
 // measurement-steps-say-where-they-stuck (scripts/deadline.mjs). 2026-12-17: #1024's same-runner round ran 73 min and
 // was cancelled by hand, its log silent about whether a read was stuck. A measurement that runs past its deadline
@@ -38,7 +39,7 @@ test("measurement-steps-say-where-they-stuck: the run's own calls failing during
     import { deadline } from ${JSON.stringify(mod)};
     let fail;
     const pending = new Promise((_, reject) => { fail = reject; });
-    deadline({ minutes: 0.002, what: "fake-check", phase: () => "installing the plugin", onTimeout: async () => { fail(new Error("isolated daemon exited")); await new Promise(r => setTimeout(r, 100)); } });
+    deadline({ minutes: 0.002, what: "fake-check", phase: () => "installing the plugin", onTimeout: async () => { fail(new Error("isolated daemon exited")); for (let i = 0; i < 5; i++) await new Promise(r => setImmediate(r)); } });
     setInterval(() => {}, 1000); // the run's daemon and sockets keep it alive
     try { await pending; } finally { console.error("finally ran"); }
   `);
@@ -83,8 +84,7 @@ test("measurement-steps-say-where-they-stuck: a stuck child ends with everything
   assert.ok(alive(grandchild));
   await killGroup(child, 200);
   assert.ok(child.exitCode !== null || child.signalCode !== null, "the child is gone");
-  for (let i = 0; i < 50 && alive(grandchild); i++) await new Promise(r => setTimeout(r, 20));
-  assert.ok(!alive(grandchild), "its grandchild is gone too");
+  await until(() => !alive(grandchild), "its grandchild to be gone too");
 });
 
 test("measurement-steps-say-where-they-stuck: CI's measurement steps carry a timeout and the scripts a deadline", () => {
