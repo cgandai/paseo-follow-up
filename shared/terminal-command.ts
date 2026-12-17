@@ -50,9 +50,10 @@ export function commandFromContext(context: string | null | undefined): { comman
 }
 
 /** The slice of Paseo's plugin API Open in terminal uses (`paseo.terminals` on @getpaseo/plugin 0.21). */
+export type TerminalRef = { kind: "terminal"; key: string; hostId: string; id: string };
 export type TerminalApi = {
   create(options: { workspaceId: string; name?: string }): Promise<{ id: string; write(data: string): number }>;
-  ref(terminal: { kind: "terminal"; key: string; hostId: string; id: string }): { focus?: () => void };
+  ref(terminal: TerminalRef): { focus?: () => void };
 };
 
 /**
@@ -67,14 +68,28 @@ export function canOpenTerminal(terminals: unknown, hostId: string | null): term
 }
 
 /**
- * Open in terminal: a new terminal tab in the workspace (on its host: `create` is that host's API), the command typed
- * in as literal text, and the tab focused through the mounted app (`focus`, whose ref names the host). Never a newline
- * or Enter: the developer reads it and runs it. A command that isn't one line is refused here as well as at the tool.
+ * The app's own ref for a terminal, from its live list (`useTerminals()`, which gives the refs themselves), or null while the list hasn't heard of it. Paseo 0.21's app
+ * finds a terminal to open by the ref's identity (its interned ref, never an equal object), so a ref built here would
+ * be refused as "Terminal is no longer available".
  */
-export async function openInTerminal(input: { create: TerminalApi["create"]; focus: TerminalApi["ref"]; workspaceId: string; hostId: string; command: string; name: string }): Promise<string> {
+export function knownTerminal<R extends { hostId: string; id: string }>(list: readonly R[], hostId: string, id: string): R | null {
+  return list.find(r => r.hostId === hostId && r.id === id) ?? null;
+}
+
+/**
+ * Open in terminal: a new terminal tab in the workspace (on its host: `create` is that host's API), the command typed
+ * in as literal text, and the tab focused (`focus(id)`, which throws until the app's list has the new terminal; it is
+ * retried for a few seconds). Never a newline or Enter: the developer reads it and runs it. A command that isn't one
+ * line is refused here as well as at the tool. The terminal and its typed command exist even if the focus gives up.
+ */
+export async function openInTerminal(input: { create: TerminalApi["create"]; focus: (id: string) => void; workspaceId: string; command: string; name: string; wait?: (ms: number) => Promise<void> }): Promise<string> {
   const command = checkedCommand(input.command);
   const terminal = await input.create({ workspaceId: input.workspaceId, name: input.name });
   terminal.write(command);
-  input.focus({ kind: "terminal", key: JSON.stringify([input.hostId, terminal.id]), hostId: input.hostId, id: terminal.id }).focus?.();
+  const wait = input.wait ?? (ms => new Promise<void>(done => setTimeout(done, ms)));
+  for (let tries = 1; ; tries++) {
+    try { input.focus(terminal.id); break; } catch (error) { if (tries >= FOCUS_TRIES) throw error; await wait(FOCUS_RETRY_MS); }
+  }
   return terminal.id;
 }
+const FOCUS_TRIES = 40, FOCUS_RETRY_MS = 150;

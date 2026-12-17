@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pickBrief, validateNeedsYou, briefSchema } from "../shared/brief";
-import { COMMAND_LINES_ERROR, canOpenTerminal, commandError, commandFromContext, openInTerminal } from "../shared/terminal-command";
+import { COMMAND_LINES_ERROR, canOpenTerminal, commandError, commandFromContext, knownTerminal, openInTerminal, type TerminalRef } from "../shared/terminal-command";
 import { updateObligation } from "../server/obligations";
 import { syncTaskQuestions } from "../server/questions";
 import { isDoneOnly, isOpen } from "../shared/questions";
@@ -88,19 +88,33 @@ test("a task's command needs its own action ask", () => {
   assert.throws(() => updateObligation(w, { title: "Build", status: "blocked", evidence: "e", ask: "Run it", command: "a\nb", caller: MAIN }), { message: COMMAND_LINES_ERROR });
 });
 
-test("Open in terminal types the command without Enter and focuses the new tab on the workspace's host", async () => {
-  const writes: string[] = []; const created: unknown[] = []; const focused: unknown[] = [];
+test("Open in terminal types the command without Enter and focuses the new tab by the app's own ref", async () => {
+  const writes: string[] = []; const created: unknown[] = []; const focused: string[] = [];
   const id = await openInTerminal({
     create: async o => { created.push(o); return { id: "term-7", write: (d: string) => { writes.push(d); return d.length; } }; },
-    focus: r => ({ focus: () => focused.push(r) }),
-    workspaceId: "ws-1", hostId: "host-b", command: RUN, name: "Command from agent",
+    focus: id => { focused.push(id); },
+    workspaceId: "ws-1", command: RUN, name: "Command from agent",
   });
   assert.equal(id, "term-7");
   assert.deepEqual(created, [{ workspaceId: "ws-1", name: "Command from agent" }]);
   assert.deepEqual(writes, [RUN], "written once, literally");
   assert.ok(writes.every(w => !/[\r\n]/.test(w)), "never a newline, so nothing runs");
-  assert.deepEqual(focused, [{ kind: "terminal", key: JSON.stringify(["host-b", "term-7"]), hostId: "host-b", id: "term-7" }]);
-  await assert.rejects(openInTerminal({ create: async () => { throw new Error("must not open"); }, focus: () => ({}), workspaceId: "w", hostId: "h", command: "a\nb", name: "n" }), { message: COMMAND_LINES_ERROR });
+  assert.deepEqual(focused, ["term-7"]);
+  // The app's list hears of a new terminal a moment after create: the focus is retried until it can open the tab.
+  let refusals = 2; const waits: number[] = [];
+  await openInTerminal({ create: async () => ({ id: "term-8", write: () => 0 }), focus: () => { if (refusals-- > 0) throw new Error("not listed yet"); },
+    workspaceId: "ws-1", command: RUN, name: "n", wait: async ms => { waits.push(ms); } });
+  assert.equal(waits.length, 2);
+  await assert.rejects(openInTerminal({ create: async () => ({ id: "t", write: () => 0 }), focus: () => { throw new Error("gone"); }, workspaceId: "w", command: RUN, name: "n", wait: async () => undefined }), /gone/, "gives up after a few seconds");
+  await assert.rejects(openInTerminal({ create: async () => { throw new Error("must not open"); }, focus: () => undefined, workspaceId: "w", command: "a\nb", name: "n" }), { message: COMMAND_LINES_ERROR });
+});
+
+test("the focus uses the app's own ref from its list: Paseo finds a terminal by the ref's identity", () => {
+  const own: TerminalRef = Object.freeze({ kind: "terminal", key: JSON.stringify(["host-b", "term-7"]), hostId: "host-b", id: "term-7" });
+  const list: TerminalRef[] = [Object.freeze({ ...own, id: "term-1", key: "x" }), own];
+  assert.equal(knownTerminal(list, "host-b", "term-7"), own, "the same object, not an equal one");
+  assert.equal(knownTerminal(list, "host-a", "term-7"), null, "another host's terminal with the same id is not it");
+  assert.equal(knownTerminal([], "host-b", "term-7"), null, "not listed yet");
 });
 
 test("the button shows only where the host can open and focus a terminal", () => {
