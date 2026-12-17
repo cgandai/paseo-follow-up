@@ -36,10 +36,12 @@ export const turnHasForeignFence = (turn: Turn | null | undefined): boolean =>
 /**
  * Who draws the full Chat section's body (never the peek, which stays text):
  * - `ours`: Follow-up's own body (`a-chat-section-keeps-what-it-read`), the default.
- * - `paseo`: Paseo's `<AgentChat>`, only when the host has it, has no `<TimelineMessage>` (the one-message component
- *   that lets Follow-up draw such a reply itself; with it this switch turns back to `ours`), and a read reply carries a
- *   foreign fence. Measured on Paseo 0.21.5 (docs/client.md#chat-section): it opens slower and shows hook feedback.
+ * - `paseo`: Paseo's `<AgentChat>`, only when the host has it and a read reply carries a foreign fence. Measured on
+ *   Paseo 0.21.5 (docs/client.md#chat-section): it opens slower and shows hook feedback. This turns back to `ours` in
+ *   the same change that draws such a reply in Follow-up's body through Paseo's one-message component, once Paseo ships
+ *   one (asked for upstream; its name isn't settled), never on the export alone: until the body uses it, `ours` would
+ *   show the card's source again.
  */
-export function chatBodyDrawer(input: { hostAgentChat: boolean; hostTimelineMessage: boolean; foreignFence: boolean }): "ours" | "paseo" {
-  return input.hostAgentChat && !input.hostTimelineMessage && input.foreignFence ? "paseo" : "ours";
+export function chatBodyDrawer(input: { hostAgentChat: boolean; foreignFence: boolean }): "ours" | "paseo" {
+  return input.hostAgentChat && input.foreignFence ? "paseo" : "ours";
 }

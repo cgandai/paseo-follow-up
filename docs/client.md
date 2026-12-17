@@ -528,8 +528,9 @@ The Chat section's body (`StepsBody`, `client/agent-card.tsx`; invariant 172 `a-
   Follow-up has no meaning for (`hasForeignFence`, `shared/foreign-fence.ts`: anything but the code languages in
   `CODE_LANGS`; no plugin's format is named), the full Chat section hands its body to `<AgentChat composer={false}>` for
   that agent for the app session, in the same steady height, and reads nothing more itself (`chatBodyDrawer`). The peek
-  stays text. The reply box stays Follow-up's. A host with `<TimelineMessage>` (proposed upstream: one message drawn as
-  the chat draws it, no history read) keeps Follow-up's body, and the switch is dropped once Paseo ships it.
+  stays text. The reply box stays Follow-up's. The switch goes once Paseo ships a component that draws one message as
+  its chat does (asked for upstream, name not settled) and Follow-up's body draws such replies through it, in the same
+  change; the export alone never turns it back, or the card's source would show again.
   What it costs, measured on Paseo 0.21.5 (2026-12-17, invented chats, 3 runs, median; Follow-up's body against
   `<AgentChat>`): the newest message shows at 1.14 s vs 1.30 s (about 2,000 items), 0.64 s vs 1.07 s (10,000) and
   0.40 s vs 0.91 s (1,000 with four helpers) on desktop; 3.7 vs 6.5 s, 2.2 vs 3.7 s and 2.3 vs 10.5 s on a phone at

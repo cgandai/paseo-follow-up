@@ -11,7 +11,7 @@ import { HintBubble, HintIcon, useHint } from "./hint";
 import { ReplyBox } from "./reply-box";
 import { LetListOut, RaiseSlot } from "./float-over";
 import { TurnView, useTurn } from "./turn-view";
-import { hostAgentChat, hostHasTimelineMessage } from "./host-chat";
+import { hostAgentChat } from "./host-chat";
 import { chatBodyDrawer, turnHasForeignFence } from "../shared/foreign-fence";
 import { useMarkTimelineOnScreen } from "./on-screen";
 import { Spinner } from "./motion";
@@ -107,7 +107,7 @@ function useChat(agentId: string | null, place: ViewPlace, shown = true, onHint?
   const turn = useTurn(agentId, open && shown && !paseoDraws, turns);
   useEffect(() => {
     if (!agentId || paseoDraws) return;
-    if (chatBodyDrawer({ hostAgentChat: !!hostAgentChat(), hostTimelineMessage: hostHasTimelineMessage(), foreignFence: turnHasForeignFence(turn.turn) }) !== "paseo") return;
+    if (chatBodyDrawer({ hostAgentChat: !!hostAgentChat(), foreignFence: turnHasForeignFence(turn.turn) }) !== "paseo") return;
     paseoBody.add(agentId); setPaseoDraws(true);
   }, [agentId, paseoDraws, turn.turn]);
   const earlier = () => { if (!agentId) return; const next = Math.min(MAX_TURNS, turns + 1); turnsBack.set(agentId, next); setTurns(next); };

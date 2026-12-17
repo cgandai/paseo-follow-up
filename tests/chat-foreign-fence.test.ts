@@ -1,7 +1,7 @@
 // #683: another plugin's chat card (an assistant reply whose fenced block a plugin's timeline transformer turns into a
 // card) showed in the Chat section as a code box. Follow-up can't run another plugin's renderers, and never parses
-// another plugin's fence format; only Paseo's <AgentChat> draws them. Until Paseo ships a one-message component
-// (<TimelineMessage>), the full Chat section hands its body to <AgentChat> for an agent whose read replies carry a fenced
+// another plugin's fence format; only Paseo's <AgentChat> draws them. Until Follow-up's body draws such a reply through a
+// one-message component from Paseo, the full Chat section hands its body to <AgentChat> for an agent whose read replies carry a fenced
 // block in a language Follow-up has no meaning for; the peek stays text. All data here is invented.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -33,11 +33,10 @@ test("a fence in a code language is Follow-up's; any other language may be anoth
   assert.equal(turnHasForeignFence({ rows: [{ kind: "reply", text: CODE_REPLY }, { kind: "reply", text: CARD_REPLY }], empty: false }), true);
 });
 
-test("chatBodyDrawer: Paseo's chat only on a host with AgentChat, without TimelineMessage, for a foreign fence", () => {
-  assert.equal(chatBodyDrawer({ hostAgentChat: true, hostTimelineMessage: false, foreignFence: true }), "paseo");
-  assert.equal(chatBodyDrawer({ hostAgentChat: false, hostTimelineMessage: false, foreignFence: true }), "ours");
-  assert.equal(chatBodyDrawer({ hostAgentChat: true, hostTimelineMessage: true, foreignFence: true }), "ours", "turns back when TimelineMessage lands");
-  assert.equal(chatBodyDrawer({ hostAgentChat: true, hostTimelineMessage: false, foreignFence: false }), "ours");
+test("chatBodyDrawer: Paseo's chat only on a host with AgentChat, for a foreign fence", () => {
+  assert.equal(chatBodyDrawer({ hostAgentChat: true, foreignFence: true }), "paseo");
+  assert.equal(chatBodyDrawer({ hostAgentChat: false, foreignFence: true }), "ours");
+  assert.equal(chatBodyDrawer({ hostAgentChat: true, foreignFence: false }), "ours");
 });
 
 const embedded: { agentId: string; composer: unknown }[] = [];
@@ -64,11 +63,10 @@ test("the Chat section hands a reply with a foreign fence to Paseo's chat, witho
   r.unmount(); uiStub.setHostChat();
 });
 
-test("a code fence, an older Paseo or a host with TimelineMessage keep Follow-up's own body", async () => {
+test("a code fence or an older Paseo keeps Follow-up's own body", async () => {
   for (const [id, reply, chat] of [
     ["a-code", CODE_REPLY, { agentChat: AgentChatStub }],
     ["a-old", CARD_REPLY, {}],
-    ["a-tm", CARD_REPLY, { agentChat: AgentChatStub, timelineMessage: () => null }],
   ] as const) {
     const r = await renderChat(id, reply, chat);
     assert.equal(embedded.length, 0, `${id}: AgentChat not mounted`);
