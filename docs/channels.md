@@ -29,6 +29,35 @@ transport files and nothing else, so another channel fits later without new conc
   log line and status goes through `redact`. A network failure, a timeout or an API error never carries it
   (tests/telegram-poller.test.ts forces each one).
 
+### The token
+
+The developer attaches the bot token with Attach Secrets (`TELEGRAM_BOT_TOKEN`), and Connect (`follow.telegram-act` `connect`) gets that file's path. Attach Secrets deletes its file after a day, so the worker reads it once:
+only a regular, token-shaped file under `$PASEO_HOME/secrets`, never a link out of that folder. It checks the token
+with Telegram (`getMe`, which must be a bot) and keeps its own copy at `telegram/token`, mode 0600
+(`server/telegram.ts`, `TelegramChannel`).
+
+- Only `server/telegram.ts` and the poller read the copy. No RPC, tool, status, log line or error carries it.
+  Settings show only whether a bot is connected and its @username.
+- The copy stays out of settings sync, workspace transfer bundles and Report an issue's diagnostics. None of them
+  reads `telegram/` (tests/telegram-pairing.test.ts guards it).
+- Disconnect (`follow.telegram-act` `disconnect`) deletes the copy, the offset, the journal and pairing. Connecting another
+  bot replaces the copy and resets pairing (the same bot again keeps it).
+
+### Pairing
+
+Only paired people reach the Assistant. Pair (`follow.telegram-act` `pair`) makes a one-time code: 6 characters from an
+alphabet without look-alikes, valid 10 minutes (`CODE_TTL_MS`), voided after 5 wrong tries over all senders
+(`CODE_TRIES`), kept in `pairing.json` as a hash and on screen only while it's open. The developer sends it to the
+bot, or opens `https://t.me/<bot>?start=<code>`, and whoever sends it in a private chat is paired. Everything else
+(people not paired, groups, other bots, wrong codes) is dropped unanswered and counted. Unpair
+(`unpair`) removes one person or everyone.
+
+### Settings and tools
+
+`follow.telegram-status` (`telegram_status`) reads the channel. `follow.telegram-act` (`telegram_act`, planned) runs the
+same handler as each button: `connect` (it takes the secret's path, and the agent never reads the file), `pair`,
+`unpair` and `disconnect`.
+
 ### Tests
 
 `tests/support/fake-telegram.ts` is a local fake of the Bot API on 127.0.0.1. It serves `getMe`, a real long-polling
