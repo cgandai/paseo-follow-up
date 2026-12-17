@@ -3314,6 +3314,17 @@ async function openChat(page, title, prompt) {
   }
   await row.click({ timeout: 30000 });
   await page.getByText(prompt).first().waitFor();
+  await composerSettled(page);
+}
+
+// Paseo focuses an agent's composer on open and retries until it holds focus or 1.5 s pass by Date.now(); the scenes
+// pin the clock, so those 1.5 s never pass and the composer takes focus back from any field a scene clicks first (a
+// note's caret "lost on refresh" was this). A scene that opens a chat lets the composer take its focus first.
+async function composerSettled(page) {
+  for (let i = 0; i < 30; i++) {
+    if (await page.evaluate(() => { const a = document.activeElement; return a?.tagName === "TEXTAREA" && /^Message/.test(a.getAttribute("aria-label") ?? a.getAttribute("placeholder") ?? ""); }).catch(() => false)) return;
+    await page.waitForTimeout(100);
+  }
 }
 
 async function shootAll({ shoot, seeded, plugin, home, cli, call }) {

@@ -1,4 +1,5 @@
 // --only put-in-chat: moved from scripts/screenshots.mjs (one file per scene, AGENTS.md "Screenshots and the gallery").
+import { openTurnsFor } from "../ui-turns.mjs";
 import { answerButton, cardNote, openQuestion } from "../ui-question-card.mjs";
 import { openHomeRow } from "../ui-home.mjs";
 
@@ -95,11 +96,13 @@ async function putInChatShots({ shoot, seeded, call, billing }) {
   // turn start and end both read it).
   await shoot("pic-card-sent-light", DESKTOP, "light", async page => { await putInBox(null)(page);
     await box(page).press("Enter");
+    await openTurnsFor(page, page.getByText(/^Ran \d+ commands?$|^Answered/).locator("visible=true").first(), { timeout: 90000 });
     await page.getByText(/^Ran \d+ commands?$/).locator("visible=true").first().click({ timeout: 20000 }).catch(() => undefined);
     const answered = page.getByText(/^Answered/).locator("visible=true").first();
     await answered.waitFor({ timeout: 90000 });
     await answered.evaluate(el => el.scrollIntoView({ block: "center" })); });
   const settled = size => async page => { await openChat(page, "Billing retries", billing.prompt); if (size) await page.setViewportSize(size);
+    await openTurnsFor(page, page.getByText(/^Ran \d+ commands?$|^Answered/).locator("visible=true").first(), { timeout: 60000 });
     await page.getByText(/^Ran \d+ commands?$/).locator("visible=true").first().click({ timeout: 10000 }).catch(() => undefined);
     const answered = page.getByText(/^Answered/).locator("visible=true").first();
     await answered.waitFor({ timeout: 60000 });
