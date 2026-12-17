@@ -49,7 +49,7 @@ import type { Workstream } from "../shared/home";
 import { useKept } from "./kept";
 import { useViewChoice } from "./view-choice";
 import { GroupToggle, RailMark, StackCardView, StackPlace } from "./prs-stacks";
-import { GROUP_STACK, STACKS_FOCUS, groupByStack, isStackSection, railLinks } from "../shared/pr-stacks";
+import { GROUP_STACK, STACKS_FOCUS, groupByStack, isStackSection, railLinks, stackCounts, stackLabel } from "../shared/pr-stacks";
 import { ANCHOR_GAP, ANCHOR_H, AnchorLine, Disc, Facts, PrHeadline, GLYPH_ICON, MONO, PrDetailBody, PaneRerun, SmallButton, toneInk, warnInk, useDescription, type Anchor, type DetailAnchors, type Measured } from "./pr-detail";
 import { subjectOfInbox, type PrSubject } from "../shared/pr-subject";
 import { browserTarget, fallbackShown, FALLBACK_MS, PR_FROM_LINK, prLinkOf, type PrLinkTarget } from "../shared/pr-link";
@@ -636,12 +636,12 @@ function PageHeader({ ctx, group, view, meta, warn, repo, onRepo, deps, statsRep
   if (compact) return <View style={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: 6, gap: 8 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
       <View style={{ flex: 1, minWidth: 0 }}>{sw}</View>
-      {group && <GroupToggle theme={theme} compact on={group.on} onChange={group.set} />}
       {view === "list" && inbox.rows.size > 0 && <Button theme={theme} compact kind="ghost" title={selecting ? "Done" : "Select"} onPress={onSelecting} />}
       {view === "list" && inbox.rows.size > 0 && <IconButton theme={theme} compact icon="Search" label="Search" onPress={onSearch} />}
       <IconButton theme={theme} compact icon="Settings" label={`${noun} settings`} onPress={() => deps.openSettings?.()} />
     </View>
-    {view === "list" ? (picker ? <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>{picker}{metaText}</View> : metaText) : picker || null}
+    {/* Group by stack sits with the repository menu: the first row is full (List/Stats, Select, Search, Settings). */}
+    {view === "list" ? (picker || group ? <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>{picker}{group && <GroupToggle theme={theme} compact on={group.on} onChange={group.set} />}{metaText}</View> : metaText) : picker || null}
     {view === "list" && useLink}
   </View>;
   return <View style={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: 10, gap: 8 }}>
@@ -708,7 +708,7 @@ function ListColumn({ ctx, header, bar, empty, counts, sections, focusLine, add,
   /** Invariant 489: the list's pointer handlers (hold, pointerdown), what the held layout keeps back, and a refused press's hint. */ hold: { props: object; waiting: number; apply: () => void; hint: boolean };
   /** The search field under the header, and its "No PR matches" line (invariant 379). */ search: ReactNode; noMatch: ReactNode;
   /** Add section ends the cards (the sections column, which has it, isn't drawn: a PR is open). */ add: boolean }) {
-  const { theme, inbox } = ctx; const c = theme.colors;
+  const { theme, inbox } = ctx; const c = theme.colors; const tr = useText();
   const [w, setW] = useState(0);
   const wide = w >= WIDE_LIST;
   const grid = pageGrid(sections, ctx, w - 2 * LIST_PAD);
@@ -718,7 +718,7 @@ function ListColumn({ ctx, header, bar, empty, counts, sections, focusLine, add,
     {header}
     {search}
     {counts && !empty && <View accessibilityLabel="Sections" style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 4, rowGap: 2, paddingHorizontal: 20, paddingBottom: 8 }}>
-      {countLine(ctx.navSections).map((x, i, all) => <Text key={x.id} accessibilityLabel={`${x.name}, ${x.text.split(" ").pop()}`} style={{ color: i === 0 ? c.foreground : c.foregroundMuted, fontSize: 12, lineHeight: 18, fontVariant: ["tabular-nums"] }}>{x.text}{i < all.length - 1 ? " ·" : ""}</Text>)}
+      {countLine(ctx.navSections, tr("prs.stack.groupShort")).map((x, i, all) => <Text key={x.id} accessibilityLabel={`${x.name}, ${x.text.split(" ").pop()}`} style={{ color: i === 0 ? c.foreground : c.foregroundMuted, fontSize: 12, lineHeight: 18, fontVariant: ["tabular-nums"] }}>{x.text}{i < all.length - 1 ? " ·" : ""}</Text>)}
     </View>}
     {focusLine}
     {bar && <View style={{ paddingHorizontal: 20, paddingBottom: 10 }}>{bar}</View>}
@@ -1119,11 +1119,12 @@ function WideRow({ ctx, row, first, grid, section, rail, inCard = false }: { ctx
           {row.stack && !inCard && <MetaPart theme={theme} lead={draft || !!word.text}><StackPlace theme={theme} row={row} stack={inbox.stacks.get(row.key)?.prs} /></MetaPart>}
           {p.threads.total > 0 && <MetaPart theme={theme} lead={draft || !!word.text || !!row.stack && !inCard} label={threadsWords(p)}><Icon name="MessageSquare" size={12} color={toneInk(c, threadsTone(p))} /><Text style={{ color: toneInk(c, threadsTone(p)), fontSize: 12, lineHeight: 16, fontVariant: ["tabular-nums"] }}>{threadsShort(p)}</Text></MetaPart>}
           {(draft || !!word.text || !!row.stack && !inCard || p.threads.total > 0) && <MetaDot theme={theme} />}
-          <Text numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: c.foregroundMuted, fontSize: 12, lineHeight: 16 }}>{rowSubLine(row, inbox.oneRepo || grid.repo, inbox.matchedBy?.get(row.key))}</Text>
+          <Text numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: c.foregroundMuted, fontSize: 12, lineHeight: 16 }}>{rowSubLine(row, inbox.oneRepo || grid.repo || inCard, inbox.matchedBy?.get(row.key))}</Text>
         </View>
         {failed && <FailLine ctx={ctx} row={row} />}
       </View>
-      {grid.repo && <Text numberOfLines={1} style={{ width: REPO_W, color: c.foregroundMuted, fontSize: 12 }}>{p.repo}</Text>}
+      {/* In a stack card the header names the repository: the column keeps its width, so the columns still line up. */}
+      {grid.repo && <Text numberOfLines={1} style={{ width: REPO_W, color: c.foregroundMuted, fontSize: 12 }}>{inCard ? "" : p.repo}</Text>}
       {cols.map(k => k === "action" ? <Fragment key={k}><Spacer grid={grid} />{cell(k, state)}</Fragment> : cell(k, state))}
       {slackBefore(cols) === "end" && <Spacer grid={grid} />}
       <MoreButton ctx={ctx} row={row} shown={hw.shown} />
@@ -1146,7 +1147,7 @@ function MetaLine({ ctx, row, inCard = false }: { ctx: RowCtx; row: Row; inCard?
   const num = { fontSize: fs, lineHeight: lh, fontVariant: ["tabular-nums"] as ("tabular-nums")[] };
   const parts: ReactNode[] = [
     isOpenDraft(p) && <DraftMark muted={c.foregroundMuted} size={ic} fontSize={fs} lineHeight={lh} />,
-    <Text style={[num, { color: c.foregroundMuted }]}>{compactRef(p, ctx.inbox.oneRepo)}</Text>,
+    <Text style={[num, { color: c.foregroundMuted }]}>{compactRef(p, ctx.inbox.oneRepo || inCard)}</Text>,
     !!ctx.inbox.matchedBy?.get(row.key) && <Text numberOfLines={1} style={{ maxWidth: compact ? 190 : 180, color: c.foregroundMuted, fontSize: fs, lineHeight: lh }}>{ctx.inbox.matchedBy.get(row.key)}</Text>,
     !!word.text && (o || narrowWord(row, false)) && <>{o?.phase === "running" && <Spinner color={toneInk(c, word.tone)} size={ic} />}<Text numberOfLines={1} style={{ maxWidth: compact ? 240 : 180, color: toneInk(c, word.tone), fontSize: fs, lineHeight: lh, fontWeight: o ? "600" : "400" }}>{word.text}</Text></>,
     row.stack && !inCard && <StackPlace theme={theme} row={row} stack={ctx.inbox.stacks.get(row.key)?.prs} size={ic} fontSize={fs} lineHeight={lh} />,
@@ -1525,7 +1526,9 @@ function StackRail({ ctx, row, prs, compact, onSwitch }: { ctx: RowCtx; row: Row
   return <View accessibilityLabel="Stack" onLayout={(e: LayoutChangeEvent) => setW(e.nativeEvent.layout.width)} style={{ borderWidth: 1, borderColor: c.border, borderRadius: 8, paddingVertical: 6 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, paddingBottom: 4 }}>
       <Icon name="Layers" size={13} color={c.foregroundMuted} />
-      <Text style={{ flex: 1, color: c.foreground, fontSize: 13, fontWeight: "600" }}>{`Stack · ${open.length} open${merged ? `, ${merged} merged` : ""}`}</Text>
+      <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, color: c.foregroundMuted, fontSize: 13 }}>
+        <Text style={{ color: c.foreground, fontWeight: "600" }}>{`${tr("prs.stack.heading")} · ${stackLabel(prs)}`}</Text>{`  ${stackCounts({ open: open.length, merged }, tr)}`}
+      </Text>
       {highest && <SmallButton theme={theme} compact={compact} title={count === open.length ? `Merge stack · ${count}` : `Merge ${count} of ${open.length}`} icon="GitMerge" kind="secondary" onPress={() => ctx.act("merge", [highest])} />}
       <IconButton theme={theme} compact={compact} icon="Copy" label="Copy stack" tooltip onPress={() => void runAction({ label: "Copy stack", run: () => copyText(stackLines(prs)), success: "Stack copied", failure: "Couldn't copy the stack" })} />
     </View>

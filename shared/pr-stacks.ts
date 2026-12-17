@@ -70,7 +70,7 @@ export function groupByStack(inbox: Inbox, t: Tr = english): Section[] {
     const head = [...rows].sort((a, b) => order.indexOf(b.key) - order.indexOf(a.key));
     const card = stackCard(inbox, stack.prs, t);
     stackSections.push({
-      id: `${STACK_PREFIX}${id}`, name: stackName(card, t), nav: stackName(card, t), rows: head, count: head.length, folded: false, hidden: false, sort: "updated", stack: card,
+      id: `${STACK_PREFIX}${id}`, name: stackLabel(stack.prs), nav: stackLabel(stack.prs), rows: head, count: head.length, folded: false, hidden: false, sort: "updated", stack: card,
       order: [Math.min(...rows.map(r => rank(r.section))), -Math.max(...rows.map(r => r.pr.updatedAt))],
     });
   }
@@ -101,8 +101,34 @@ export function stackCard(inbox: Pick<Inbox, "rows" | "stacks">, prs: readonly I
 }
 
 /** A card's name: what the stack holds ("Stack · 3 open, 2 merged"), the words the PR pane's Stack section uses. */
-export function stackName(card: Pick<StackCard, "open" | "merged">, t: Tr = english): string {
+export function stackCounts(card: Pick<StackCard, "open" | "merged">, t: Tr = english): string {
   return card.merged ? t("prs.stack.nameMerged", { open: card.open, merged: card.merged }) : t("prs.stack.name", { open: card.open });
+}
+
+/**
+ * A stack's name (invariant 1003), the same on the card, the place's tooltip and the pane's Stack header: the name its
+ * agent registered (register_pr's `stack`), else the branch prefix its PRs share ("kai/roles-1", "kai/roles-2" →
+ * "kai/roles"), else the bottom open PR's title.
+ */
+export function stackLabel(prs: readonly InboxPr[]): string {
+  const open = prs.filter(p => p.state === "OPEN");
+  const bottom = open[0] ?? prs[0];
+  const registered = (open.length ? open : prs).map(p => p.stackName?.trim()).find(Boolean);
+  if (registered) return registered;
+  const prefix = sharedPrefix(prs.map(p => p.headRef));
+  return prefix ?? bottom?.title ?? "";
+}
+
+/** The branch prefix every head shares, cut back to a word end ("kai/roles-1", "kai/roles-2" → "kai/roles"); null when too short to name anything. */
+export function sharedPrefix(refs: readonly string[]): string | null {
+  if (refs.length < 2) return null;
+  let p = refs[0]!;
+  for (const r of refs) { let i = 0; while (i < p.length && i < r.length && p[i] === r[i]) i++; p = p.slice(0, i); }
+  // A prefix that stops inside a word ("kai/ro" of "kai/roles" and "kai/route") names nothing: cut to the last separator.
+  if (refs.some(r => /[a-z]/i.test(r[p.length] ?? "")) && /[a-z]$/i.test(p)) p = p.replace(/[a-z]+$/i, "");
+  p = p.replace(/[-_/.\d]+$/, "");
+  // Too short, or only the owner's folder ("kai" of "kai/roles", "kai/seats"), names nothing.
+  return p.length >= 3 && !refs.every(r => r.startsWith(`${p}/`)) ? p : null;
 }
 
 /** The card's Merge button: the whole stack, or how many of its open PRs. */
@@ -168,6 +194,7 @@ export function stackTip(row: Pick<Row, "stack" | "pr">, stack: readonly InboxPr
   const below = i > 0 ? open[i - 1]! : null; const above = i >= 0 && i < open.length - 1 ? open[i + 1]! : null;
   const merged = stack.length - open.length;
   return [
+    t("prs.stack.tipName", { name: stackLabel(stack) }),
     t("prs.stack.tipAt", { at: row.stack.at, of: row.stack.of }),
     below ? t("prs.stack.tipOn", { ref: refOf(below.repo, below.number) }) : t("prs.stack.tipNextInto", { trunk: stack[0]!.baseRef }),
     above ? t("prs.stack.tipUnder", { ref: refOf(above.repo, above.number) }) : "",

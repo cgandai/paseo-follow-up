@@ -232,7 +232,7 @@ import { ARCHIVED_NEEDS_YOU_NOTE, paseoShowsLive } from "./shared/reopen";
 import { ImageStore, readAttachmentImage } from "./server/image-store";
 import type { ImageRef, ImageUpload } from "./shared/images";
 import { imageSupport, trustHarnessImageProviders } from "./server/image-support";
-import { forgeOf, gitlabParts, prOfUrl, repoOfKey, prKeyOf, refOf } from "./shared/forge";
+import { forgeOf, gitlabParts, prOfUrl, repoOfKey, prKeyOf, refOf, samePrKey } from "./shared/forge";
 
 /** Agent calls that only the main agent makes: one of these from a successor means the handover is in use. */
 const MAIN_WORK = new Set(["follow.sync", "follow.register-pr", "follow.obligation", "follow.done", "follow.acknowledge", "follow.exclude-stack", "follow.ask-question", "follow.record-answer", "follow.withdraw-question", "follow.needs-you"]);
@@ -1792,6 +1792,8 @@ export default function contribute(server: PluginServerContext) {
     lastAsked: () => lastAsked(),
     workspaceOf: async key => (await store.snapshot()).workspaces.find(w => w.enable_tracking && !w.archived && w.prs.some(p => p.key === key))?.id ?? null,
     workspaceTitle: async id => (await store.snapshot()).workspaces.find(w => w.id === id)?.title ?? null,
+    // The stack's name on the page (invariant 1003): only a name an agent registered, never discovery's branch default.
+    stackNameOf: async (id, key) => { const p = (await store.snapshot()).workspaces.find(w => w.id === id)?.prs.find(x => samePrKey(x.key, key)); return p && !p.discoveredFromSubmission ? p.stack : null; },
     // Send fix (invariant 397): the tracked PR's queued repair, and the send Send now and send_repairs make.
     repairOf: async (workspaceId, key) => { const w = (await store.snapshot()).workspaces.find(x => x.id === workspaceId); return w ? repairOf(w, key) : null; },
     // Add to repairs from the pane (invariant 222): the tracked PR's failing optional checks and the ones already added.

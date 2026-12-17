@@ -898,8 +898,11 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
 - **Group by stack** (the header's switch, invariant 1003, kept per developer as the `prs_group` view choice, invariant 500;
   `shared/pr-stacks.ts`, `client/prs-stacks.tsx`). On, every stack with two or more open PRs is one card above the
   sections, ordered by the earliest section any of its rows needs and then by its newest update (`groupByStack`). The
-  card's header names it ("Stack · 3 open, 2 merged", the repository on a mixed page), draws the workspace panel's
-  stack bar (one mark per PR, base on the left, `barMarks`; a mark opens its PR), offers the stack's Merge (the
+  card's header names it (`stackLabel`: the stack name its agent registered with register_pr, else the branch prefix its
+  PRs share, "kai/roles" for kai/roles-1 and kai/roles-2, else the bottom PR's title; the same name in the place's hover
+  and the pane's Stack header), counts it ("3 open, 2 merged"), names the repository on a mixed page, and draws its
+  stack bar beside the name (one segment per PR, base on the left, `barMarks`, each filled with its state; hover names it,
+  "#2221 Needs review", and a press opens it). It offers the stack's Merge (the
   rail's `Merge stack · N` or `Merge N of M`, `stackMergeLabel`) and Copy stack, and says what holds it: "Next to merge
   #N" and that PR's own word (`StackCard.blocker`). Its rows are the page's own rows, head at the top, the next to merge
   at the bottom on one rail down to the trunk, a run of merged PRs folded into one line above it (`cardLines`,

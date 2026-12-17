@@ -9,7 +9,8 @@ import { Icon, copyText } from "@getpaseo/plugin/client/ui";
 import { Pressable, Text } from "./text";
 import { useText } from "./i18n";
 import { focusRing, type Theme } from "./kit";
-import { isLight, segmentPaint, withAlpha } from "./theme";
+import { isLight, segmentPaint, toneColor, withAlpha } from "./theme";
+import type { PrTone } from "../shared/pr-tone";
 import { SmallButton, MONO, toneInk } from "./pr-detail";
 import { IconButton } from "./kit";
 import { runAction } from "./toast-store";
@@ -17,7 +18,7 @@ import { barMarks } from "../shared/attention";
 import { refOf } from "../shared/forge";
 import { age, prKey, type InboxPr, type Row, type Section } from "../shared/pr-inbox";
 import { stackLines } from "../shared/pr-menu";
-import { cardLines, stackMergeLabel, stackProgress, stackSegments, stackTip, type CardLine, type StackCard } from "../shared/pr-stacks";
+import { cardLines, stackCounts, stackMergeLabel, stackProgress, stackSegments, stackTip, type CardLine, type StackCard } from "../shared/pr-stacks";
 
 const hovered = (s: unknown) => !!(s as { hovered?: boolean }).hovered;
 const focused = (s: unknown) => (s as { focused?: boolean }).focused;
@@ -63,34 +64,53 @@ export function StackPlace({ theme, row, stack, size = 12, fontSize = 12, lineHe
 export function GroupToggle({ theme, compact, on, onChange }: { theme: Theme; compact: boolean; on: boolean; onChange: (on: boolean) => void }) {
   const c = theme.colors; const tr = useText();
   const label = tr("prs.stack.group");
-  const node = useTitle(compact ? "" : label);
+  // Hover says what it is on every width (the phone's word is short); the switch's name is the whole label.
+  const node = useTitle(label);
   const ink = on ? c.accent : c.foregroundMuted;
   return <View ref={node} collapsable={false}>
     <Pressable accessibilityRole="switch" accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={label} onPress={() => onChange(!on)}
-      style={state => ({ ...focusRing(focused(state), c), flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, minHeight: compact ? 44 : 28, minWidth: compact ? 44 : undefined, paddingHorizontal: compact ? 0 : 10, borderRadius: 6, borderWidth: 1,
-        borderColor: on ? withAlpha(c.accent, 0.45) : compact ? "transparent" : c.border, backgroundColor: on ? withAlpha(c.accent, isLight(c) ? 0.08 : 0.16) : hovered(state) ? c.surface1 : "transparent" })}>
-      <Icon name="Layers" size={compact ? 18 : 13} color={ink} />
-      {!compact && <Text numberOfLines={1} style={{ color: on ? c.accent : c.foreground, fontSize: 12, lineHeight: 16, fontWeight: on ? "600" : "500" }}>{label}</Text>}
+      style={state => ({ ...focusRing(focused(state), c), flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, minHeight: compact ? 44 : 28, minWidth: compact ? 44 : undefined, paddingHorizontal: compact ? 10 : 10, borderRadius: 6, borderWidth: 1,
+        borderColor: on ? withAlpha(c.accent, 0.45) : c.border, backgroundColor: on ? withAlpha(c.accent, isLight(c) ? 0.08 : 0.16) : hovered(state) ? c.surface1 : "transparent" })}>
+      <Icon name="Layers" size={compact ? 16 : 13} color={ink} />
+      <Text numberOfLines={1} style={{ color: on ? c.accent : c.foreground, fontSize: compact ? 13 : 12, lineHeight: 16, fontWeight: on ? "600" : "500" }}>{compact ? tr("prs.stack.groupShort") : label}</Text>
     </Pressable>
   </View>;
 }
 
-/** A stack card's bar: one mark per PR, base on the left, in the workspace panel's colours; a mark opens its PR. */
-function StackBar({ theme, card, onOpen, width }: { theme: Theme; card: StackCard; onOpen?: (key: string) => void; width: number | "100%" }) {
+/** A stack bar segment's fill: its state is the colour of the whole slot (merged, approved, failing, threads), a draft hollow. */
+function stackFill(c: Theme["colors"], tone: PrTone): { backgroundColor: string; borderColor: string } {
+  const quiet = withAlpha(c.foregroundMuted, isLight(c) ? 0.22 : 0.3);
+  switch (tone) {
+    case "merged": case "closed": return { backgroundColor: segmentPaint(c, tone).fill, borderColor: "transparent" };
+    case "approved": case "danger": case "warning": return { backgroundColor: toneColor(c, tone), borderColor: "transparent" };
+    case "draft": return { backgroundColor: "transparent", borderColor: withAlpha(c.foregroundMuted, 0.7) };
+    default: return { backgroundColor: quiet, borderColor: "transparent" };
+  }
+}
+
+/** One segment: its PR and state on hover ("#2221 Needs review"); a press opens it. */
+function StackSegment({ theme, tip, tone, flex, onPress }: { theme: Theme; tip: string; tone: PrTone; flex: number; onPress?: () => void }) {
+  const node = useTitle(tip);
+  const style = { width: "100%" as const, height: 8, borderRadius: 2, borderWidth: 1.5, ...stackFill(theme.colors, tone) };
+  return <View ref={node} collapsable={false} style={{ flex, minWidth: 10, height: 8 }}>
+    {onPress
+      ? <Pressable accessibilityRole="button" accessibilityLabel={tip} hitSlop={{ top: 10, bottom: 10 }} onPress={onPress} style={state => [style, hovered(state) ? { opacity: 0.7 } : null]} />
+      : <View accessibilityLabel={tip} style={style} />}
+  </View>;
+}
+
+/**
+ * A stack card's bar: one segment per PR (invariant 65 folds a long stack's), base on the left, each filled with its
+ * state; hover names it ("#2221 Needs review"), a press opens it. `words`: what each listed PR's row says.
+ */
+function StackBar({ theme, card, words, onOpen, width }: { theme: Theme; card: StackCard; words: ReadonlyMap<string, string>; onOpen?: (key: string) => void; width: number | "100%" }) {
   const tr = useText();
   const marks = barMarks(stackSegments(card));
-  const h = 6;
-  return <View accessibilityRole="progressbar" accessibilityLabel={stackProgress(card, tr)} accessibilityValue={{ min: 0, max: card.prs.length, now: card.merged }}
-    style={{ flexDirection: "row", gap: 2, height: h, width, borderRadius: h / 2, overflow: "hidden" }}>
-    {marks.map((s, i) => {
-      const paint = segmentPaint(theme.colors, s.tone);
-      const fill = { flex: s.count, minWidth: 6, justifyContent: "center" as const, alignItems: "center" as const, backgroundColor: paint.fill, borderTopLeftRadius: i === 0 ? h / 2 : 0, borderBottomLeftRadius: i === 0 ? h / 2 : 0, borderTopRightRadius: i === marks.length - 1 ? h / 2 : 0, borderBottomRightRadius: i === marks.length - 1 ? h / 2 : 0 };
-      const line = paint.line ? <View style={{ width: "36%", minWidth: 4, height: 2, borderRadius: 1, backgroundColor: paint.line }} /> : null;
-      const ref = refOf(card.repo, s.number);
-      return onOpen
-        ? <Pressable key={s.key} accessibilityRole="button" accessibilityLabel={ref} hitSlop={{ top: 8, bottom: 8 }} onPress={() => onOpen(s.key)} style={state => [fill, hovered(state) ? { opacity: 0.75 } : null]}>{line}</Pressable>
-        : <View key={s.key} style={fill}>{line}</View>;
-    })}
+  const wordOf = (key: string) => words.get(key) ?? (card.prs.find(p => prKey(p) === key)?.state === "MERGED" ? tr("prs.stack.mergedWord") : tr("prs.stack.member"));
+  const tips = marks.map(m => m.count > 1 ? `${refOf(card.repo, m.from)}–${refOf(card.repo, m.to)} ${wordOf(m.key)}` : `${refOf(card.repo, m.number)} ${wordOf(m.key)}`);
+  return <View accessibilityRole="progressbar" accessibilityLabel={`${stackProgress(card, tr)}: ${tips.join(", ")}`} accessibilityValue={{ min: 0, max: card.prs.length, now: card.merged }}
+    style={{ flexDirection: "row", alignItems: "center", gap: 3, width }}>
+    {marks.map((m, i) => <StackSegment key={m.key} theme={theme} tip={tips[i]!} tone={m.tone} flex={m.count} onPress={onOpen ? () => onOpen(m.key) : undefined} />)}
   </View>;
 }
 
@@ -113,9 +133,11 @@ export function StackCardView({ theme, compact, section, card, mixed, now, row, 
   const blocker = card.blocker;
   const copy = <IconButton theme={theme} compact={compact} icon="Copy" label={tr("prs.stack.copy")} tooltip onPress={() => void runAction({ label: tr("prs.stack.copy"), run: () => copyText(stackLines(card.prs)), success: tr("prs.stack.copied"), failure: tr("prs.stack.copyFailed") })} />;
   const mergeButton = merge && card.merge ? <SmallButton theme={theme} compact={compact} title={merge} icon={compact ? undefined : "GitMerge"} spinning={mergeBusy} disabled={mergeBusy} onPress={() => onMerge(card.merge!.key)} /> : null;
-  const name = <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1, minWidth: 0 }}>
+  const words = new Map(section.rows.map(r => [r.key, r.word.text || tr("prs.stack.member")] as const));
+  const name = <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1, minWidth: 0 }}>
     <Icon name="Layers" size={13} color={c.foregroundMuted} />
-    <Text accessibilityRole="header" numberOfLines={1} style={{ flexShrink: 0, color: c.foreground, fontSize: compact ? 14 : 13, lineHeight: 18, fontWeight: "600" }}>{section.name}</Text>
+    <Text accessibilityRole="header" numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: c.foreground, fontSize: compact ? 14 : 13, lineHeight: 18, fontWeight: "600" }}>{section.name}</Text>
+    <Text numberOfLines={1} style={{ flexShrink: 0, color: c.foregroundMuted, fontSize: 12, lineHeight: 18, fontVariant: ["tabular-nums"] }}>{stackCounts(card, tr)}</Text>
     {mixed && <Text numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: c.foregroundMuted, fontSize: 12, lineHeight: 18 }}>{card.repo}</Text>}
   </View>;
   const next = card.next ? <View style={{ flexDirection: "row", alignItems: "center", gap: 5, flex: 1, minWidth: 0 }}>
@@ -130,13 +152,13 @@ export function StackCardView({ theme, compact, section, card, mixed, now, row, 
   const header = <View style={{ gap: compact ? 8 : 6, paddingLeft: compact ? 16 : 12, paddingRight: compact ? 8 : 6, paddingTop: 8, paddingBottom: compact ? 10 : 8, backgroundColor: withAlpha(c.foregroundMuted, isLight(c) ? 0.04 : 0.06), borderBottomWidth: 1, borderBottomColor: c.border }}>
     {compact ? <>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>{name}<View style={{ flex: 1 }} />{copy}</View>
-      <View style={{ paddingRight: 8 }}><StackBar theme={theme} card={card} width="100%" /></View>
+      <View style={{ paddingRight: 8 }}><StackBar theme={theme} card={card} words={words} onOpen={onOpen} width="100%" /></View>
       {(card.next || mergeButton) && <View style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: mergeButton ? 44 : undefined }}>{next}{mergeButton}</View>}
     </> : <>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 28 }}>
         {name}
+        <View style={{ width: Math.min(220, 30 * card.prs.length), flexShrink: 1, marginLeft: 4 }}><StackBar theme={theme} card={card} words={words} width="100%" onOpen={onOpen} /></View>
         <View style={{ flex: 1, minWidth: 8 }} />
-        <StackBar theme={theme} card={card} width={Math.min(160, 18 * card.prs.length + 24)} onOpen={onOpen} />
         {mergeButton}
         {copy}
       </View>

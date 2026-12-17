@@ -73,6 +73,8 @@ export const inboxPrSchema = lazySchema(() => z.object({
   workspace: z.string().optional(),
   /** That workspace's name, so the page's search finds a PR by it (invariant 379). */
   workspaceTitle: z.string().max(200).optional(),
+  /** The stack name its agent registered (register_pr's `stack`): the stack's name on the page (invariant 1003). */
+  stackName: z.string().max(120).optional(),
   /**
    * Its workspace has a repair queued about it (invariant 397): how many of the queued message's repairs are about this
    * PR. Send fix sends that message to the workspace's main agent, as Send now does.
@@ -650,7 +652,18 @@ export function sortRows(rows: Row[], sort: SortKey, stacks: Map<string, Stack>,
 }
 
 /** The wrapping count line once the pane is open ("Needs your review 4 · Ready to merge 3"): built-in sections with rows. */
-export const countLine = (sections: readonly Section[]) => sections.filter(s => s.count && !s.hidden && s.id !== "all" && !s.custom && !s.stack).map(s => ({ id: s.id, text: `${s.nav} ${s.count}`, name: s.name }));
+/**
+ * The one-line index while a PR is open: each built-in section's count; grouped by stack, the stack cards lead as one
+ * entry ("Stacks 7", the PRs they hold, as the sections column's item counts them), `stacks` naming it.
+ */
+export const countLine = (sections: readonly Section[], stacks?: string) => {
+  const cards = sections.filter(s => s.stack);
+  const held = cards.reduce((n, s) => n + s.count, 0);
+  return [
+    ...stacks && held ? [{ id: "stacks", text: `${stacks} ${held}`, name: stacks }] : [],
+    ...sections.filter(s => s.count && !s.hidden && s.id !== "all" && !s.custom && !s.stack).map(s => ({ id: s.id, text: `${s.nav} ${s.count}`, name: s.name })),
+  ];
+};
 
 // ---------- the columns ----------
 
