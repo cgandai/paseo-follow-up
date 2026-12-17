@@ -251,3 +251,77 @@ test("scale planted: a round that couldn't read its pairs is unavailable, never 
   const legacy = b.plantedTable([verify], { idleBudgetMb: 231, peakBudgetMb: 247.6 }).find(r => r.mb === 10 && r.leg === "idle")!;
   assert.equal(legacy.by, "plain runs"); assert.equal(legacy.confirmedRate, 1);
 });
+
+/**
+ * pairs-that-disagree-read-more (2026-12-17, #965 job 154155207775): the round's two peak pairs read +11 and +0 (its
+ * first base read 236, its second 243, on one runner), and their mean +5.5 against the 4.3 limit failed the PR on one
+ * pair. Two pair differences on one runner differ with SD 2 × CI_SAME_RUNNER_*_SD_MB (each difference has √2 of it), so
+ * a spread over PAIR_SDS of those is no longer noise the mean can average: the round reads more pairs, up to SPLIT_PAIRS
+ * in all, and judges their median. It never requires the pairs to agree.
+ */
+const r965 = [
+  { tree: "base" as const, idleMb: 235, peakMb: 236, inPhase: true }, { tree: "head" as const, idleMb: 219, peakMb: 247, inPhase: true },
+  { tree: "base" as const, idleMb: 227, peakMb: 243, inPhase: true }, { tree: "head" as const, idleMb: 238, peakMb: 243, inPhase: true },
+];
+const pairsOf = (diffs: number[], baseMb = 243) => diffs.flatMap(d => [{ tree: "base" as const, idleMb: 226, peakMb: baseMb, inPhase: true }, { tree: "head" as const, idleMb: 226, peakMb: baseMb + d, inPhase: true }]);
+
+test("scale paired: the split limits come from the same-runner SD of a difference of two pair differences", () => {
+  assert.equal(b.SPLIT_PAIRS, 4);
+  assert.equal(b.PAIR_SPLIT_PEAK_MB, Math.round(b.PAIR_SDS * 2 * b.CI_SAME_RUNNER_PEAK_SD_MB * 10) / 10);
+  assert.equal(b.PAIR_SPLIT_IDLE_MB, Math.round(b.PAIR_SDS * 2 * b.CI_SAME_RUNNER_IDLE_SD_MB * 10) / 10);
+  // No plain round built from the fixture's own runs (one tree, one runner) splits: it stays a two-pair mean.
+  for (const job of jobs) {
+    const [p1, p2, p3] = plainOf(job);
+    for (const [h1, b1, b2, h2] of [[p1, p2, p3, p1], [p2, p1, p3, p3], [p3, p1, p2, p2]])
+      for (const leg of ["idle", "peak"] as const) assert.equal(b.pairedVerdict(round(h1, b1, b2, h2), { leg }).more, false, `${leg} ${job[0].job}`);
+  }
+});
+
+test("scale paired: a split pair reads more and is judged by the median (#965's +11, +0)", () => {
+  const first = b.pairedVerdict(r965, { leg: "peak" });
+  assert.equal(first.split, true, JSON.stringify(first));
+  assert.equal(first.more, true, "the round asks for more pairs");
+  assert.match(b.pairedLine(first), /disagree/);
+  // The extra pairs read the runner's level: the median clears it.
+  const more = [...r965, ...pairsOf([1, -1])];
+  const v = b.pairedVerdict(more, { leg: "peak" });
+  assert.deepEqual([v.state, v.by, v.pairs, v.stepMb, v.over], ["noise", "median", 4, 0.5, false], JSON.stringify(v));
+  assert.match(b.pairedLine(v), /median of 4 pairs/);
+  // Up to SPLIT_PAIRS: a fifth pair is never judged.
+  assert.equal(b.pairedVerdict([...more, ...pairsOf([30])], { leg: "peak" }).pairs, 4);
+  // The extra reads couldn't make a pair (failed runs): the two-pair mean stands, as before.
+  const none = b.pairedVerdict([...r965, { tree: "base", idleMb: null, peakMb: null, inPhase: false }], { leg: "peak" });
+  assert.deepEqual([none.by, none.stepMb, none.over], ["mean", 5.5, true]);
+  // Idle on the same round split too (-16 and +11, 27 apart): it reads more as well.
+  assert.equal(b.pairedVerdict(r965, { leg: "idle" }).split, true);
+});
+
+test("scale paired: a consistent step still fails, split or not; an intermittent step still fails", () => {
+  for (const leg of ["idle", "peak"] as const) {
+    const key = leg === "peak" ? "peakMb" : "idleMb";
+    const steps = (diffs: number[]) => diffs.flatMap(d => [{ tree: "base" as const, idleMb: 226, peakMb: 243, inPhase: true }, { tree: "head" as const, idleMb: 226, peakMb: 243, inPhase: true, [key]: (key === "peakMb" ? 243 : 226) + d }]);
+    const consistent = b.pairedVerdict(steps([10, 11]), { leg });
+    assert.deepEqual([consistent.split, consistent.by, consistent.over], [false, "mean", true], `${leg}: +10 +11`);
+    // A real step whose pairs read far apart (a noisy base read) is still a step on the median.
+    const splitStep = b.pairedVerdict(steps([10, 10 + (leg === "peak" ? 12 : 18), 9, 11]), { leg });
+    assert.deepEqual([splitStep.by, splitStep.over], ["median", true], `${leg}: split real step`);
+    let medianJudged = jobs.length;
+    // Planted intermittent: a step on half the head reads (the change grows memory on some runs only), on the fixture's
+    // runners. Big enough that half of it is over the limit (peak +12, idle +18): its first two pairs mostly split, so
+    // the four pairs judge it, and it fails as the two-pair mean failed it before (153374316064's peak reads 18, -1, 7,
+    // 0: median 3.5, so the mean of four, 6, is what keeps it failing).
+    for (const job of jobs) {
+      const [p1, p2, p3] = plainOf(job);
+      const plain = [p1, p2, p3, p1];
+      const reads = [0, 1, 2, 3].flatMap(i => [
+        { tree: "base" as const, idleMb: plain[i]!.idleMb, peakMb: plain[i]!.peakMb, inPhase: true },
+        { tree: "head" as const, idleMb: plain[(i + 1) % 4]!.idleMb + (i % 2 ? 0 : 18), peakMb: plain[(i + 1) % 4]!.peakMb + (i % 2 ? 0 : 12), inPhase: true },
+      ]);
+      const v = b.pairedVerdict(reads, { leg });
+      if (v.split) assert.equal(v.by, "median", `${leg} ${job[0].job}: a split reads more: ${JSON.stringify(v)}`);
+      else medianJudged--;
+      assert.equal(v.over, true, `${leg} ${job[0].job}: intermittent step on 2 of 4 pairs: ${JSON.stringify(v)}`);
+    }
+    assert.ok(medianJudged >= jobs.length / 2, `${leg}: most of these split and go through the four-pair judgement (${medianJudged})`);
+  }
+});

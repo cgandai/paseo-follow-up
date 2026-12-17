@@ -532,6 +532,19 @@ export const CI_SAME_RUNNER_PEAK_SD_MB = 1.43;
 export const PAIRED_IDLE_LIMIT_MB = Math.round(PAIR_SDS * CI_SAME_RUNNER_IDLE_SD_MB * 10) / 10;
 export const PAIRED_PEAK_LIMIT_MB = Math.round(PAIR_SDS * CI_SAME_RUNNER_PEAK_SD_MB * 10) / 10;
 /**
+ * pairs-that-disagree-read-more (2026-12-17, #965 job 154155207775): the round's two peak pairs read +11 and +0 (its first
+ * base read 236, its second 243, on one runner) and their mean, +5.5 against 4.3, failed the PR on one pair. Two pair
+ * differences on one runner differ with SD 2 × CI_SAME_RUNNER_*_SD_MB (each has √2 of it), so first pairs further apart
+ * than PAIR_SDS of those are no noise a mean of two can average: the round reads more pairs, up to SPLIT_PAIRS in all, and
+ * judges their median, which one wild read can't move, together with their mean (a quarter each): over when either is
+ * over the limit. It never asks the pairs to agree, and the mean keeps a step on only half the runs failing where the
+ * runner's noise splits the median (see pairedVerdict). The extra pairs cost
+ * four more test:scale reads (~12.5 min each on #965's runner), paid only by a round whose pairs split.
+ */
+export const SPLIT_PAIRS = 4;
+export const PAIR_SPLIT_IDLE_MB = Math.round(PAIR_SDS * 2 * CI_SAME_RUNNER_IDLE_SD_MB * 10) / 10;
+export const PAIR_SPLIT_PEAK_MB = Math.round(PAIR_SDS * 2 * CI_SAME_RUNNER_PEAK_SD_MB * 10) / 10;
+/**
  * The order the round reads the trees in: base, head, base, head, every one read fresh on this runner. Verify's own head
  * reading started the round because it was over budget, so it was picked for reading high; kept in the mean it would
  * bias the step toward a failure (#929's planted run: a plain run read 233 against 231 and its job's other plain run
@@ -547,9 +560,12 @@ export function roundReadings(first, reads) {
 /**
  * One leg's paired verdict over the round's readings in the order they ran ({ tree, idleMb, peakMb, inPhase }).
  * Pairs are consecutive head/base readings; for idle, an out-of-phase reading is dropped before pairing (a settle moves
- * it ~40 MB). Fewer than PAIRS pairs: incomplete, which fails.
+ * it ~40 MB). Fewer than PAIRS pairs: incomplete, which fails. The first PAIRS pairs judge by their mean, unless they
+ * split (further apart than PAIR_SPLIT_*_MB, pairs-that-disagree-read-more): then the median of up to SPLIT_PAIRS pairs
+ * judges, or, before the round has read more, the mean stands with `more` set (the round reads more pairs and judges
+ * again; a round that can't read more keeps the mean, as before).
  */
-export function pairedVerdict(readings, { leg, limitMb = leg === "peak" ? PAIRED_PEAK_LIMIT_MB : PAIRED_IDLE_LIMIT_MB, pairs: want = PAIRS }) {
+export function pairedVerdict(readings, { leg, limitMb = leg === "peak" ? PAIRED_PEAK_LIMIT_MB : PAIRED_IDLE_LIMIT_MB, splitMb = leg === "peak" ? PAIR_SPLIT_PEAK_MB : PAIR_SPLIT_IDLE_MB, pairs: want = PAIRS }) {
   const key = leg === "peak" ? "peakMb" : "idleMb";
   const pairs = []; let open = null;
   for (const r of readings) {
@@ -557,10 +573,20 @@ export function pairedVerdict(readings, { leg, limitMb = leg === "peak" ? PAIRED
     if (open && open.tree !== r.tree) { pairs.push(open.tree === "head" ? { head: open[key], base: r[key] } : { head: r[key], base: open[key] }); open = null; }
     else open = r;
   }
-  const diffs = pairs.slice(0, want).map(p => p.head - p.base);
-  if (diffs.length < want) return { leg, state: "incomplete", pairs: diffs.length, diffsMb: diffs, stepMb: null, limitMb, over: true };
-  const stepMb = Math.round(diffs.reduce((n, d) => n + d, 0) / diffs.length * 10) / 10;
-  return { leg, state: stepMb > limitMb ? "step" : "noise", pairs: diffs.length, diffsMb: diffs, stepMb, limitMb, over: stepMb > limitMb };
+  const all = pairs.map(p => p.head - p.base);
+  const firstDiffs = all.slice(0, want);
+  if (firstDiffs.length < want) return { leg, state: "incomplete", pairs: firstDiffs.length, diffsMb: firstDiffs, stepMb: null, limitMb, over: true, split: false, more: false, by: null, spreadMb: null, splitMb };
+  const spreadMb = Math.max(...firstDiffs) - Math.min(...firstDiffs);
+  const split = spreadMb > splitMb;
+  const judged = split && all.length > want ? all.slice(0, SPLIT_PAIRS) : firstDiffs;
+  const by = judged.length > want ? "median" : "mean";
+  const meanMb = Math.round(judged.reduce((n, d) => n + d, 0) / judged.length * 10) / 10;
+  const stepMb = by === "median" ? Math.round(median(judged) * 10) / 10 : meanMb;
+  // The median alone would pass a step on only half the runs whenever the runner's noise splits the middle two pairs
+  // (fixture job 153374316064: +12 on two of four pairs read 18, -1, 7, 0, median 3.5, mean 6); the mean of the four,
+  // where one wild pair counts a quarter, keeps it failing. Either over the limit is a step.
+  const over = stepMb > limitMb || meanMb > limitMb;
+  return { leg, state: over ? "step" : "noise", pairs: judged.length, diffsMb: judged, stepMb, meanMb, limitMb, over, split, more: split && by === "mean", by, spreadMb, splitMb };
 }
 /**
  * planted-steps-are-caught (scripts/scale-planted.mjs, .github/workflows/scale-planted.yml): each job reads test:scale on
@@ -659,7 +685,8 @@ export function budgetLine({ leg, mb, budgetMb }) {
 export function pairedLine(v) {
   const what = v.leg === "peak" ? "peak" : "idle";
   if (v.state === "incomplete") return `Same-runner check (${what}): only ${v.pairs} of ${PAIRS} base/head pairs could be read, so the over-budget ${what} reading stands.`;
-  return `Same-runner check (${what}): this PR reads ${signed(v.stepMb)} against its base on this runner (pairs ${v.diffsMb.map(signed).join(", ")}), limit ${v.limitMb} MB: ${v.over ? "a real step, the change grew memory" : "within, so the over-budget reading was this runner's level, not the change"}.`;
+  const how = v.by === "median" ? `the median of ${v.pairs} pairs (mean ${signed(v.meanMb)}), read because the first ${PAIRS} disagree by ${v.spreadMb} MB (same-runner noise allows ${v.splitMb})` : v.more ? `the first ${PAIRS} pairs disagree by ${v.spreadMb} MB (same-runner noise allows ${v.splitMb}), so the round reads more pairs` : null;
+  return `Same-runner check (${what}): this PR reads ${signed(v.stepMb)} against its base on this runner (pairs ${v.diffsMb.map(signed).join(", ")}${how ? `; ${how}` : ""}), limit ${v.limitMb} MB: ${v.over ? "a real step, the change grew memory" : "within, so the over-budget reading was this runner's level, not the change"}.`;
 }
 /**
  * test:scale's idle CPU budget (realistic seed), derived from CI's own distribution like the RSS budgets. It was a

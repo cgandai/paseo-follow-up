@@ -2,7 +2,8 @@
 // over-budget-is-paired: verify's test:scale read idle or peak over its budget (scale-check wrote the over-budget legs to
 // the file SCALE_PAIRED_FALLBACK names instead of failing), so judge those legs once more on this runner: build the PR's
 // base next to the checkout and read both trees, base, head, base, head, all fresh (scale-budget.mjs pairOrder), then pairedVerdict per
-// over-budget leg. One round, no retries. Exit 0: every over-budget leg read as this runner's level. Exit 1: a step, or
+// over-budget leg. One round, no retries; a leg whose two pairs split reads two more pairs and is judged by the median of
+// four (pairs-that-disagree-read-more). Exit 0: every over-budget leg read as this runner's level. Exit 1: a step, or
 // too few pairs to tell (an over-budget reading never passes unconfirmed).
 //
 //   node scripts/scale-paired.mjs <reading.json>
@@ -45,14 +46,24 @@ const runArgs = legs.includes("peak") ? args : args.filter((a, i) => a !== "--rs
 
 // verify's own head reading started the round; it is never one of its pairs (pairOrder says why).
 const reads = [];
-for (const tree of pairOrder()) {
-  console.log(`SCALE-PAIRED-TREE ${tree}`);
-  const out = await run("node", ["scripts/scale-check.mjs", ...runArgs, "--budgets-report-only"], tree === "base" ? baseDir : process.cwd(), true);
-  const [r] = scaleDiagReadings(out);
-  reads.push({ tree, idleMb: r?.idleMb ?? null, peakMb: r?.peakMb ?? null, inPhase: r ? r.inPhase : false });
+await read(pairOrder());
+async function read(order) {
+  for (const tree of order) {
+    console.log(`SCALE-PAIRED-TREE ${tree}`);
+    const out = await run("node", ["scripts/scale-check.mjs", ...runArgs, "--budgets-report-only"], tree === "base" ? baseDir : process.cwd(), true);
+    const [r] = scaleDiagReadings(out);
+    reads.push({ tree, idleMb: r?.idleMb ?? null, peakMb: r?.peakMb ?? null, inPhase: r ? r.inPhase : false });
+  }
 }
-const readings = roundReadings(first, reads);
-const verdicts = legs.map(leg => pairedVerdict(readings, { leg }));
+let readings = roundReadings(first, reads);
+let verdicts = legs.map(leg => pairedVerdict(readings, { leg }));
+// pairs-that-disagree-read-more: a leg whose first pairs split reads up to SPLIT_PAIRS pairs and is judged by their median.
+if (verdicts.some(v => v.more)) {
+  for (const v of verdicts.filter(v => v.more)) console.log(pairedLine(v));
+  await read(pairOrder());
+  readings = roundReadings(first, reads);
+  verdicts = legs.map(leg => pairedVerdict(readings, { leg }));
+}
 const minutes = Math.round((Date.now() - started) / 60_000);
 console.log(`scale-paired ${JSON.stringify({ base, head, readings, verdicts, minutes })}`);
 for (const v of verdicts) (v.over ? console.error : console.log)(`${v.over ? "::error::" : ""}${pairedLine(v)}`);
