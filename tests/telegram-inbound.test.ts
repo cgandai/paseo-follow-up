@@ -299,3 +299,81 @@ test("inbound: a long note's transcript echo fits Telegram's 4096 characters; th
   assert.ok(echo.text.startsWith("<blockquote expandable>word0 word1"));
   assert.ok(delivered[0].text.includes("word1499"), "the whole transcript is delivered");
 });
+
+test("inbound: a reaction that fails on the network goes again (the 👀 isn't lost)", async t => {
+  const { fake } = await line(t);
+  fake.fail("setMessageReaction", 502, "Bad Gateway"); // Telegram unreachable for a moment, as on beta.9
+  const m = fake.push(text("did you get this?"));
+  await until(() => fake.reactions.some(r => r.messageId === m.message!.message_id && r.emoji === "👀"), "the 👀 after a retry", 15_000);
+  await until(() => fake.reactions.some(r => r.messageId === m.message!.message_id && r.emoji === "👍"), "then the 👍", 15_000);
+  const last = fake.reactions.filter(r => r.messageId === m.message!.message_id).at(-1);
+  assert.equal(last?.emoji, "👍", "a late 👀 retry never replaces the 👍");
+});
+
+test("inbound: 👍 only once the delivery really went; a failed delivery leaves the 👀", async t => {
+  let fail = 2;
+  const delivered: string[] = [];
+  const { fake } = await line(t, { retryMs: 300, deliver: async (_t, body) => { if (fail-- > 0) throw new Error("the Assistant is restarting"); delivered.push(body); } });
+  const m = fake.push(text("ship it"));
+  const mine = () => fake.reactions.filter(r => r.messageId === m.message!.message_id).map(r => r.emoji);
+  await until(() => mine().includes("👀"), "👀");
+  await until(() => fail < 0, "two failed deliveries", 10_000);
+  assert.ok(!mine().includes("👍"), "no 👍 while the delivery fails");
+  await until(() => delivered.length === 1, "delivered on a retry", 10_000);
+  await until(() => mine().includes("👍"), "👍 after it went");
+});
+
+test("inbound: with reactions off, the bot sets none", async t => {
+  const { fake, delivered } = await line(t, { reactions: async () => false });
+  fake.push(text("quietly"));
+  await until(() => delivered.length === 1, "delivered");
+  await new Promise(r => setTimeout(r, 100));
+  assert.deepEqual(fake.reactions, []);
+});
+
+test("inbound: a lone message goes within about 3 s; a stream still goes as one input", async t => {
+  // Arrival -> delivered with the defaults (firstMs 3 s, quietMs 30 s): before this change a lone message waited 30 s.
+  const at = new Map<string, number>();
+  const { fake, delivered } = await line(t, { quietMs: undefined, deliver: async (_t, body) => { at.set(body, Date.now()); delivered.push({ target: { kind: "assistant" }, text: body, key: "" }); } });
+  const sent = Date.now();
+  fake.push(text("is the build green?"));
+  await until(() => delivered.length === 1, "the lone message", 10_000);
+  const took = [...at.values()][0] - sent;
+  console.log(`telegram: lone message arrival -> delivered ${took} ms`);
+  assert.ok(took >= 2_500 && took <= 4_500, `about 3 s, took ${took} ms`);
+  // A stream (each within quietMs of the one before) waits for the quiet, then goes once.
+  const stream = await line(t, { quietMs: 1_000, firstMs: 200 });
+  stream.fake.push(text("first thought"));
+  stream.fake.push(text("second thought"));
+  stream.fake.push(text("third thought"));
+  await until(() => stream.delivered.length === 1, "one input", 10_000);
+  assert.ok(["first", "second", "third"].every(w => stream.delivered[0].text.includes(`${w} thought`)));
+});
+
+test("inbound (NNNN): a replayed /send, /to or button press runs once; /start answers and is never delivered", async t => {
+  const root = await tempDir(t, "tg-in-once-");
+  let routed = 0;
+  const sent: string[] = [];
+  const { inbound, delivered } = bare(t, root, {
+    withApi: async fn => fn({ sendMessage: async (_c: number, body: string) => { sent.push(body); return { message_id: 9000 + sent.length }; }, answerCallbackQuery: async () => true, setMessageReaction: async () => true } as never),
+    targets: async () => { routed++; return [{ agentId: "agent-checkout", label: "Fix the acme checkout total" }]; },
+  });
+  await inbound.message(said("ship it"));
+  const send = said("/send");
+  await inbound.message(send);
+  await until(() => delivered.length === 1, "sent");
+  await inbound.message(send); // the poller hands it over again
+  const to = said("/to checkout");
+  await inbound.message(to);
+  await inbound.message(to);
+  const press = { channel: "telegram" as const, updateId: nextUpdate++, chatId: DANA, messageId: 9001, userId: DANA, name: "Dana", id: "cb-1", data: "to:agent-checkout" };
+  await inbound.press(press);
+  await inbound.press(press);
+  assert.ok(routed > 0);
+  assert.equal(sent.filter(m => m.startsWith("Messages go to")).length, 2, "the /to and the press each routed once");
+  await inbound.message(said("/start"));
+  await inbound.message(said("/send"));
+  await new Promise(r => setTimeout(r, 50));
+  assert.equal(delivered.length, 1, "nothing more delivered: commands are never messages");
+  assert.ok(sent.includes("Already connected. Just write or send a voice note."));
+});

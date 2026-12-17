@@ -47,16 +47,28 @@ with Telegram (`getMe`, which must be a bot) and keeps its own copy at `telegram
 
 Only paired people reach the Assistant. Pair (`follow.telegram-act` `pair`) makes a one-time code: 6 characters from an
 alphabet without look-alikes, valid 10 minutes (`CODE_TTL_MS`), voided after 5 wrong tries over all senders
-(`CODE_TRIES`), kept in `pairing.json` as a hash and on screen only while it's open. The developer sends it to the
-bot, or opens `https://t.me/<bot>?start=<code>`, and whoever sends it in a private chat is paired. Everything else
-(people not paired, groups, other bots, wrong codes) is dropped unanswered and counted. Unpair
+(`CODE_TRIES`), kept in `pairing.json` as a hash and on screen only while it's open. Pair's result carries `pairing.say`,
+what to tell the developer word for word: tap `https://t.me/<bot>?start=<code>` then Start (Telegram shows only
+"/start" in the chat but sends the code), or send the code itself. Whoever sends it in a private chat is paired.
+
+The bot guides whoever is pairing (`settings.telegram.bot.*` in `shared/text/settings.ts`): "Paired." with what works
+now (and what 👀 and 👍 mean, while reactions are on); a wrong code with the tries left; a code used up, expired or not
+expected, each with how to get a new one; and to someone not paired who wrote without a code, what to send. It answers
+someone not paired only while a code is open or nobody is paired yet, and at most once per chat every 5 minutes
+(`HINT_EVERY_MS`): a bot in use never explains itself to strangers. A paired person who sends `/start` or the code again
+hears "Already connected". Groups and other bots are never answered. Everything that didn't pair is counted. Unpair
 (`unpair`) removes one person or everyone.
+
+**Consumed (invariant NNNN).** An update the pairing step handles, whatever came of it, never reaches the Assistant: its
+id is saved as consumed in the same write as its effect (`pairing.json`), so the poller's replay or retry of it does
+nothing. The code that just paired someone stays known for an hour: the link paired them, and the code they typed
+after it is consumed too (beta.9 forwarded it to the Assistant).
 
 ### Settings and tools
 
 `follow.telegram-status` (`telegram_status`) reads the channel. `follow.telegram-act` (`telegram_act`, planned) runs the
 same handler as each button: `connect` (it takes the secret's path, and the agent never reads the file), `pair`,
-`unpair` and `disconnect`.
+`unpair`, `disconnect`, `redaction` and `reactions` (`enable_reactions`: the bot's 👀 ✍ 👍 on messages, on by default).
 
 ### Voice notes
 
@@ -99,13 +111,17 @@ message and button press from the poller's journal.
   `telegram/inbound.json` holds saved work. With no bot connected, neither loads and nothing is read
   (tests/telegram-stays-off-start-up.test.ts).
 
-- **A stream of thoughts is one input.** Messages, text and voice mixed, collect per chat until it's been quiet for
-  `QUIET_MS` (30 s) and no voice note is still being transcribed. Then they go as ONE message
+- **A lone message goes soon; a stream of thoughts is one input.** A message with none in the 30 s before it goes after
+  `FIRST_MS` (3 s; it waited 30 s before). One that follows another within `QUIET_MS` (30 s) makes a stream: messages,
+  text and voice mixed, collect per chat until it's been quiet for `QUIET_MS` and no voice note is still being
+  transcribed. Then they go as ONE message
   (`channelInput` in `shared/channel.ts`: a "Telegram, from <name> (N messages, M voice notes):" line, then each
   message in order, a voice note as `[voice m:ss] <transcript>`, and a last line, `channelReplyInstruction` in
   `shared/agent-text.mjs`, saying to answer with `telegram_send`), so the receiver answers once. `/send` sends now.
 - **Acks.** Each message gets a reaction as soon as it's saved: 👀, or ✍ for a voice note while it's transcribed.
-  It gets 👍 once its batch is delivered. A voice note's transcript comes back as a reply under it, in an expandable
+  It gets 👍 once its batch is delivered, never before (a failed delivery keeps the 👀). A reaction that fails on the
+  network goes again with backoff, and only the latest one for a message is sent, so a late 👀 never replaces a 👍.
+  The reactions setting (`telegram_act` `reactions`) turns them all off. A voice note's transcript comes back as a reply under it, in an expandable
   quote. An unreadable note gets "Couldn't read that voice note" and stays out of the batch.
 - **Routing.** To the Assistant by default. `/to` shows buttons (the Assistant and the tracked workspaces' main
   agents), and `/to <words>` matches a workspace by name (`shared/search.ts`). Both set where messages go from then
@@ -117,7 +133,8 @@ message and button press from the poller's journal.
   same key, from 5 s doubling to a minute, without another quiet wait.
 - **Nothing lost or twice.** Everything is saved to `telegram/inbound.json` before the update leaves the poller's
   journal, and an update counts as handled only once that save landed (a failed save leaves nothing in memory, so
-  the poller's retry runs it again). A command or a button counts once its effect is done. A batch is frozen and saved
+  the poller's retry runs it again). A command (`/send`, `/to`, `/start`) or a button is saved as handled before it
+  runs (invariant NNNN): a replay never runs it twice, and one that throws is unmarked so the retry runs it. A batch is frozen and saved
   before its first try: a retry sends the same items under the same key (`telegram:<bot>:<chat>:<first>-<last>`) on
   its own timer, and later messages make the next batch. It counts as delivered once the message queue has the key on
   disk; a key the queue has, live or settled, is never enqueued again. The state is per bot: another bot's update ids

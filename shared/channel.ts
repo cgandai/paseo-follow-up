@@ -78,12 +78,16 @@ export const telegramStatusSchema = lazySchema(() => z.object({
   bot: z.string().nullable(),
   paired: z.array(z.object({ name: z.string(), at: z.number() })),
   /** The open one-time code and its t.me link, while one is open. */
-  pairing: z.object({ code: z.string(), link: z.string(), expiresAt: z.number() }).nullable(),
-  /** Messages from anyone not paired (and wrong codes), dropped unanswered. */
+  pairing: z.object({ code: z.string(), link: z.string(), expiresAt: z.number(),
+    /** What to tell the developer, word for word: the link to tap, and the code to send if it doesn't open. */
+    say: z.string() }).nullable(),
+  /** Messages from anyone not paired that didn't pair (wrong or expired codes, anything else). */
   dropped: z.number(),
   transport: z.object({ state: z.enum(["off", "polling", "backoff", "conflict", "unauthorized"]), failures: z.number(), lastError: z.string().nullable(), lastOkAt: z.number().nullable(), retryInMs: z.number().nullable() }),
   /** The redaction setting (docs/channels.md#redaction): off by default; when on, each rule rewrites outgoing text. */
   redaction: redactionSchema,
+  /** Whether the bot reacts to messages (👀 saved, ✍ transcribing, 👍 delivered). On by default. */
+  reactions: z.boolean(),
   /** What the chat is: Telegram bot chats are cloud chats, not end-to-end encrypted (Settings shows it as written). */
   privacy: z.string(),
 }));
