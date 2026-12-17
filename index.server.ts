@@ -1623,21 +1623,27 @@ export default function contribute(server: PluginServerContext) {
   const voicePool = new DecoderPool();
   const telegramInbound: TelegramInbound = new TelegramInbound({
     directory: join(directory, "telegram"), log: telegramLog,
+    bot: () => telegram.botId(),
     withApi: fn => telegram.withApi(api => fn(api)),
     transcribe: async fileId => {
       const done = await telegram.withApi(async api => transcribeVoice(api.download((await api.getFile(fileId)).file_path ?? ""), { pool: voicePool, engine: engineTranscriber(engineLink) }));
       if (!done) throw new Error("Telegram isn't connected.");
       return done;
     },
-    // To the Assistant through the message queue (saved before it's sent, taken once per key), starting it when it
-    // isn't running; to an agent the same way as any message from the developer.
+    // Through the message queue, like any message from the developer: to the Assistant (started first when it isn't
+    // running, then sent like the rest) or a workspace's agent. A key goes once, live or settled, and the batch counts
+    // as delivered only once the queue has it on disk (docs/channels.md#inbound).
     deliver: async (target, text, key) => {
-      if (target.kind === "agent") { enqueueMessage(target.agentId, text, key, "developer"); return; }
-      if (!overseer) throw new Error("The Assistant isn't ready yet.");
-      const s = await overseer.state();
-      if (s.agentId) { enqueueMessage(s.agentId, text, key, "developer"); return; }
-      if (!api) throw new Error("Follow-up isn't connected to Paseo yet.");
-      await overseer.ask(api as unknown as OverseerPaseo, text);
+      let agentId: string;
+      if (target.kind === "agent") agentId = target.agentId;
+      else {
+        if (!overseer) throw new Error("The Assistant isn't ready yet.");
+        if (!api) throw new Error("Follow-up isn't connected to Paseo yet.");
+        agentId = (await overseer.begin(api as unknown as OverseerPaseo)).agentId!;
+      }
+      if (queue.get(`message:${agentId}:${key}`)) return;
+      enqueueMessage(agentId, text, key, "developer");
+      await queue.flush();
     },
     targets: async query => {
       const names = new Map((await paseoWorkspaces()).map(w => [w.id, w.name]));
@@ -1648,8 +1654,9 @@ export default function contribute(server: PluginServerContext) {
   });
   const telegram = new TelegramChannel({ directory: join(directory, "telegram"), secretsDirectory: join(paseoHome, "secrets"), log: telegramLog,
     onMessage: m => telegramInbound.message(m), onPress: p => telegramInbound.press(p) });
-  void telegramInbound.start();
-  telegram.start();
+  // Only once this worker is the one (ready waits for the previous worker's lock): two workers must never read the
+  // same updates or flush the same inbound.json.
+  void ready.then(() => { if (stopped || loadError) return; void telegramInbound.start(); telegram.start(); }, () => undefined);
   handle(rpc.telegramStatusRpc, async () => telegram.status());
   handle(rpc.telegramActRpc, async ({ action, secret_file, who }) => {
     if (action === "connect") { if (!secret_file) throw new Error("Connect needs secret_file: the file Attach Secrets wrote for the bot token."); return telegram.connect(secret_file); }
