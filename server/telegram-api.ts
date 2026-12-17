@@ -34,6 +34,9 @@ export type TelegramApi = {
   getUpdates(args: { offset?: number; timeout: number; allowed_updates?: string[] }, signal?: AbortSignal): Promise<TgUpdate[]>;
   sendMessage(chatId: number, text: string, options?: SendOptions, signal?: AbortSignal): Promise<TgMessage>;
   getFile(fileId: string, signal?: AbortSignal): Promise<TgFile>;
+  /** A reaction on a message (an ack); `null` clears it. */
+  setMessageReaction(chatId: number, messageId: number, emoji: string | null, signal?: AbortSignal): Promise<true>;
+  answerCallbackQuery(id: string, text?: string, signal?: AbortSignal): Promise<true>;
   /** A file's bytes as they arrive (`getFile`'s `file_path`), for a voice note decoded while it downloads. */
   download(filePath: string, signal?: AbortSignal): AsyncIterable<Uint8Array>;
 };
@@ -76,6 +79,8 @@ export function telegramApi({ token, base = TELEGRAM_API, fetch = globalThis.fet
     getUpdates: (args, signal) => call<TgUpdate[]>("getUpdates", args, signal, args.timeout),
     sendMessage: (chatId, text, options = {}, signal) => call<TgMessage>("sendMessage", { chat_id: chatId, text, ...options }, signal),
     getFile: (fileId, signal) => call<TgFile>("getFile", { file_id: fileId }, signal),
+    setMessageReaction: (chatId, messageId, emoji, signal) => call<true>("setMessageReaction", { chat_id: chatId, message_id: messageId, reaction: emoji ? [{ type: "emoji", emoji }] : [] }, signal),
+    answerCallbackQuery: (id, text, signal) => call<true>("answerCallbackQuery", { callback_query_id: id, ...(text ? { text } : {}) }, signal),
     async *download(filePath, signal) {
       // The whole download may take as long as a slow phone link needs; only a stall of `timeoutMs` ends it.
       const controller = new AbortController();

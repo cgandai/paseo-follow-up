@@ -14,7 +14,9 @@ export type FakeTelegram = {
   token: string;
   bot: TgUser;
   calls: FakeCall[];
-  sent: TgMessage[];
+  sent: (TgMessage & { text: string; options?: Record<string, unknown> })[];
+  /** Every setMessageReaction, in order (`emoji` null when cleared). */
+  reactions: { chatId: number; messageId: number; emoji: string | null }[];
   /** Queue an update; an open getUpdates answers at once. */
   push(update: Omit<TgUpdate, "update_id"> & { update_id?: number }): TgUpdate;
   /** The next `count` calls to `method` answer with this status and description. */
@@ -28,7 +30,7 @@ export type FakeTelegram = {
 
 export async function fakeTelegram({ token = "4242:fake-token-for-the-tests-only-abcdef", bot = { id: 4242, is_bot: true, first_name: "Acme Assistant", username: "acme_assistant_bot" } as TgUser } = {}): Promise<FakeTelegram> {
   const calls: FakeCall[] = [];
-  const sent: TgMessage[] = [];
+  const sent: (TgMessage & { text: string; options?: Record<string, unknown> })[] = [];
   const updates: TgUpdate[] = [];
   const failures: { method: string; status: number; description: string; count: number; extra?: Record<string, unknown> }[] = [];
   const waiters = new Set<() => void>();
@@ -36,6 +38,7 @@ export async function fakeTelegram({ token = "4242:fake-token-for-the-tests-only
   let nextMessage = 1;
   let held = 0;
   const files = new Map<string, { bytes: Uint8Array; piece: number }>();
+  const reactions: { chatId: number; messageId: number; emoji: string | null }[] = [];
 
   const body = async (req: IncomingMessage): Promise<Record<string, unknown>> => {
     const chunks: Buffer[] = [];
@@ -85,10 +88,19 @@ export async function fakeTelegram({ token = "4242:fake-token-for-the-tests-only
         return send(200, { ok: true, result: updates.filter(u => u.update_id >= offset) });
       }
       case "sendMessage": {
-        const message: TgMessage = { message_id: nextMessage++, date: 1_700_000_000, chat: { id: Number(args.chat_id), type: "private" }, from: bot, text: String(args.text ?? "") };
+        const { chat_id, text, ...options } = args;
+        // As strict as Telegram: an empty text or one over 4096 characters (after entities) is refused.
+        if (!String(text ?? "").trim()) return send(400, { ok: false, error_code: 400, description: "Bad Request: message text is empty" });
+        if (String(text).replace(/<[^>]*>/g, "").length > 4096) return send(400, { ok: false, error_code: 400, description: "Bad Request: message is too long" });
+        const message = { message_id: nextMessage++, date: 1_700_000_000, chat: { id: Number(chat_id), type: "private" as const }, from: bot, text: String(text ?? ""), options };
         sent.push(message);
         return send(200, { ok: true, result: message });
       }
+      case "setMessageReaction": {
+        reactions.push({ chatId: Number(args.chat_id), messageId: Number(args.message_id), emoji: (args.reaction as { emoji?: string }[] | undefined)?.[0]?.emoji ?? null });
+        return send(200, { ok: true, result: true });
+      }
+      case "answerCallbackQuery": return send(200, { ok: true, result: true });
       case "getFile": {
         const path = `voice/${String(args.file_id)}.oga`;
         const served = files.get(path);
@@ -102,7 +114,7 @@ export async function fakeTelegram({ token = "4242:fake-token-for-the-tests-only
   const { port } = server.address() as AddressInfo;
 
   return {
-    base: `http://127.0.0.1:${port}`, token, bot, calls, sent,
+    base: `http://127.0.0.1:${port}`, token, bot, calls, sent, reactions,
     push(update) {
       const full = { ...update, update_id: update.update_id ?? nextUpdate++ } as TgUpdate;
       updates.push(full);
