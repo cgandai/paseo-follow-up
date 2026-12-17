@@ -30,7 +30,12 @@ async function optionLabelShots({ shoot }) {
   const before = process.env.OPTION_LABELS_BEFORE === "1";
   const option = page => page.getByText(/30_000/).filter({ visible: true }).first();
   const settle = async (page, name) => {
-    await option(page).waitFor({ timeout: 60_000 }); await option(page).scrollIntoViewIfNeeded(); await page.waitForTimeout(800);
+    // A row can redraw under the locator (a fresh list read): find it again until it holds still.
+    for (let i = 0; ; i++) {
+      try { await option(page).waitFor({ timeout: 60_000 }); await option(page).scrollIntoViewIfNeeded({ timeout: 5_000 }); break; }
+      catch (e) { if (i >= 5) throw e; await page.waitForTimeout(500); }
+    }
+    await page.waitForTimeout(800);
     const raw = await rawOptionMarks(page);
     if (raw.length && !before) throw new Error(`${name}: an option label shows raw Markdown: ${raw.slice(0, 3).join(" | ")}`);
   };
@@ -41,7 +46,7 @@ async function optionLabelShots({ shoot }) {
     await shoot(`option-labels-ask-${theme}`, { ...DESKTOP, height: 1000 }, theme, async page => {
       await openHome(page); await openHomeRow(page, spec.title);
       const title = page.locator('[data-testid^="follow-up-view-"]').getByText(/Default for maxBackoffMs/).filter({ visible: true }).first();
-      await title.waitFor({ timeout: 60_000 }); await title.scrollIntoViewIfNeeded();
+      await title.waitFor({ timeout: 60_000 });
       await settle(page, "option-labels-ask");
     });
     await shoot(`option-labels-panel-${theme}`, { ...DESKTOP, height: 1000 }, theme, async page => {
@@ -53,6 +58,8 @@ async function optionLabelShots({ shoot }) {
     await shoot(`option-labels-phone-${theme}`, PHONE, theme, async page => { await openHome(page); await page.setViewportSize(PHONE); await settle(page, "option-labels-phone"); });
     await shoot(`option-labels-catch-up-${theme}`, { ...DESKTOP, height: 1000 }, theme, async page => {
       await openHome(page); await openCatchUp(page);
+      // The deck starts on its first card; the queue rail jumps to this workspace's question.
+      await page.getByText(/^Default for/).filter({ visible: true }).first().click({ timeout: 60_000 });
       await settle(page, "option-labels-catch-up");
     });
   }
