@@ -13,7 +13,7 @@
 //   4. control   a turn that edits a tracked file and moves a ticket: the Stop hook's sync reminder still comes.
 // Also records the run line the hook said (`runOpenLine`, said only when it changes).
 //
-// Claude runs as check-agent-guidance's does: the real claude CLI on the harness-only Claude login
+// Claude runs as agent-check-harness.mjs runs it: the real claude CLI on the harness-only Claude login
 // (~/paseo-harness/logins/claude, in place as its CLAUDE_CONFIG_DIR; never the live ~/.claude, a copy or an env token;
 // scripts/harness-agents.mjs), settingSources [] and only the installed hooks, Follow-up's each through a logging shim.
 // Without that login it fails at once with "no harness Claude login". Its transcripts move out of that dir afterwards.

@@ -16,6 +16,7 @@ import { prStatsInputSchema, setPrStatsInputSchema, statsRepoName } from "../sha
 import { MAX_REVIEWERS, reviewerListSchema, reviewerLoginSchema } from "../shared/reviewers";
 import { taskTriggerInputSchema } from "../shared/task-trigger";
 import { UPDATE_MODES } from "../shared/updates";
+import { WORKS_WELL_IDS } from "../shared/works-well";
 import { briefChoiceSchema, reportKindSchema } from "../shared/contracts";
 import { actionChangeSchema, settingsChangeSchema } from "../shared/dispatch";
 import { linearQueueInputSchema } from "../shared/contracts";
@@ -242,6 +243,10 @@ export const RPC_TOOLS: readonly RpcTool[] = [
     input: z.strictObject({ action: z.enum(["connect", "pair", "unpair", "disconnect"]).optional(), secret_file: z.string().trim().min(1).max(4096).optional(), who: z.string().trim().min(1).max(80).optional(), ...confirm }) },
   // An agent's message to the developer (audited like every write; once per key, so a retry never sends twice).
   { name: "telegram_send", rpc: "follow.telegram-send", kind: "write", input: z.strictObject({ text: z.string().trim().min(1).max(4096), key: z.string().trim().min(1).max(120), to: z.string().trim().min(1).max(80).optional() }) },
+  // Works well with: setup's last step and Settings → General (shared/works-well.ts)
+  { name: "recommended_plugins", rpc: "follow.works-well", kind: "read", input: z.strictObject({ fresh: z.boolean().optional() }) },
+  { name: "install_recommended", rpc: "follow.install-recommended", kind: "planned", before: { rpc: "follow.works-well", input: () => ({}) },
+    input: z.strictObject({ pluginId: z.enum(WORKS_WELL_IDS).optional(), ...confirm }) },
   // What's new: the installed version, the one before it and when, and every shipped note (newest first)
 // The notes since the version this host updated from in full; older ones (they only grow) as the newest few and a count.
   { name: "release_notes", rpc: "follow.release-notes", kind: "read", input: z.strictObject({ ...pageInput }), toRpc: () => ({}),
@@ -326,6 +331,8 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.browser-status": { tools: ["browser_status"] },
   "follow.send-to-paseo": { tools: ["send_to_paseo_status"] },
   "follow.set-up-send-to-paseo": { tools: ["set_up_send_to_paseo"] },
+  "follow.works-well": { tools: ["recommended_plugins"] },
+  "follow.install-recommended": { tools: ["install_recommended"] },
   "follow.follow-settings": { tools: ["follow_settings"] },
   "follow.set-follow-settings": { tools: ["set_follow_settings"] },
   "follow.report-destination": { tools: ["set_report_destination"], note: "its dry run shows the current destination as before" },
