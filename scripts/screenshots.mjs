@@ -44,7 +44,7 @@ import { PROVIDER_TOOLS, daemonCrashes, harnessEnv, harnessConfig } from "./harn
 import { fakeGithub } from "./fake-github.mjs";
 // shared/onboarding.ts imports without extensions, which plain node can't load: read its step list as text.
 const ONBOARDING_STEPS = JSON.parse((await fs.readFile(new URL("../shared/onboarding.ts", import.meta.url), "utf8")).match(/ONBOARDING_STEPS = (\[[^\]]*\])/)[1]);
-import { cardNote, noteCard, questionRow, questionRowName } from "./ui-question-card.mjs";
+import { cardNote, noteCard, openQuestion, questionRowName } from "./ui-question-card.mjs";
 import { openHome as openHomeAt, homeRow, openHomeRow, homeUrl, openCatchUp } from "./ui-home.mjs";
 import { seedOrder, seedClock } from "./seed-order.mjs";
 import { launchBrowser } from "./harness-browser.mjs";
@@ -4767,8 +4767,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
     if (name === "questions") await shoot("questions", DESKTOP, "dark", async page => {
       await openChat(page, "Billing retries", billing.prompt);
       await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
-      await page.getByRole("tab", { name: /^Questions/ }).first().click();
-      await questionRow(page, "Q1").click();
+      await openQuestion(page, "Q1", page.getByText("Retry card_declined once after 24 hours"));
       // A pick opens its note field at once (one question block, invariant 206): no "Add a note" step.
       await page.getByText("Retry card_declined once after 24 hours").last().click();
       await cardNote(page).fill("Only for soft declines. Hard declines still go straight to dunning.");

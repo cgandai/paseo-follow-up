@@ -43,3 +43,25 @@ export async function noteCard(page, letter, note) {
  */
 export const questionRowName = id => new RegExp(`, ${id}(?=[,.]|$)`);
 export const questionRow = (page, id) => visible(page.getByRole("button", { name: questionRowName(id) }));
+
+/** A Needs-you item's Answer button for question `id` ("Answer <title>, Q1"; needsYou.needsYou.answer2). */
+export const answerButton = (page, id) => visible(page.getByRole("button", { name: new RegExp(`^Answer .*${questionRowName(id).source}`) }));
+
+/**
+ * Shows question `id` until `probe` (a locator inside its card) is visible. The workspace view draws an open question
+ * expanded in Needs you, and its row toggles it, so a row is pressed only while the card is not showing: pressing
+ * the first `, Q1` row blindly collapsed an open card (2026-12-17).
+ */
+export async function openQuestion(page, id, probe, { timeout = 30_000 } = {}) {
+  const shown = () => visible(probe).isVisible().catch(() => false);
+  const until = Date.now() + timeout;
+  await visible(probe).waitFor({ timeout: 3000 }).catch(() => undefined);
+  const rows = page.getByRole("button", { name: questionRowName(id) }).filter({ visible: true });
+  for (let i = 0; !(await shown()) && Date.now() < until; i++) {
+    const n = await rows.count();
+    if (!n) { await page.waitForTimeout(500); continue; }
+    await rows.nth(i % n).click();
+    await visible(probe).waitFor({ timeout: 2500 }).catch(() => undefined);
+  }
+  await visible(probe).waitFor({ timeout: Math.max(1000, until - Date.now()) });
+}

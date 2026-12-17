@@ -1,5 +1,5 @@
 // --only put-in-chat: moved from scripts/screenshots.mjs (one file per scene, AGENTS.md "Screenshots and the gallery").
-import { cardNote, questionRow } from "../ui-question-card.mjs";
+import { answerButton, cardNote, openQuestion } from "../ui-question-card.mjs";
 import { openHomeRow } from "../ui-home.mjs";
 
 /** The screenshot script's helpers and run state (scripts/screenshots.mjs `kit`), set before the scene runs. */
@@ -28,9 +28,8 @@ async function putInChatShots({ shoot, seeded, call, billing }) {
   const dialog = async page => {
     await openChat(page, "Billing retries", billing.prompt);
     await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
-    await page.getByRole("tab", { name: /^Questions/ }).first().click();
-    await questionRow(page, "Q1").click();
-    await page.getByText("Should charges that fail with card_declined retry").last().waitFor();
+    // The Follow-up tab shows Billing's Q1 in Needs you (expanded, or one press on its row away).
+    await openQuestion(page, "Q1", page.getByText("Should charges that fail with card_declined retry"));
   };
   const phone = async page => {
     await openHome(page); await page.setViewportSize(PHONE);
@@ -57,9 +56,8 @@ async function putInChatShots({ shoot, seeded, call, billing }) {
       if (await page.evaluate(() => document.documentElement.scrollWidth) > PHONE.width) throw new Error("scrolls sideways"); });
     await shoot(`pic-pill-${theme}`, DESKTOP, theme, async page => { await openChat(page, "Billing retries", billing.prompt);
       await page.getByRole("button", { name: /^Follow-up · / }).last().click();
-      // The pill's row has one action, Answer, which opens the same dialog: same buttons. Its label is plain "Answer"
-      // since the title leads the row (ccb2bd6d8); the question is found by its text below, not by the button.
-      await page.getByRole("button", { name: "Answer", exact: true }).locator("visible=true").last().click();
+      // The pill's row has one action, Answer ("Answer <title>, Q1"), which opens the same dialog: same buttons.
+      await answerButton(page, "Q1").click();
       await page.getByText("Should charges that fail with card_declined retry").last().waitFor(); await pickAnswer(page); await actionsRow(page); });
   }
   // Invariant 292 (a-draft-is-not-an-answer): Put in chat and Copy record nothing. The chat's own card over Billing's Q1
