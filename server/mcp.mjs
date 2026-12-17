@@ -2,7 +2,7 @@
 import { createInterface } from "node:readline";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { readFile, stat } from "node:fs/promises";
+import { readFile, rename, stat, writeFile } from "node:fs/promises";
 import { existsSync, realpathSync } from "node:fs";
 import { join, delimiter } from "node:path";
 import { homedir } from "node:os";
@@ -11,6 +11,7 @@ import { daemonAuth, daemonFailure, daemonSocketFactory, daemonUrl, socketBeside
 import { TOOL_EXAMPLES, bridgeInstructions, featureOffError, featuresOff } from "../shared/agent-text.mjs";
 import { settingsForAgent } from "../shared/settings-search.mjs";
 import { FEATURE_IDS } from "../shared/features.mjs";
+import { restartNoticeFor } from "../shared/turn-checks.mjs";
 
 /** Set by the worker's prelude (shared/legacy.ts withRuntimePrelude); absent when a test imports this file. */
 const runtime = globalThis.followUpRuntime ?? {};
@@ -450,6 +451,27 @@ async function scope(resolveRecovery = false) {
   } catch {}
   return null;
 }
+/**
+ * Invariant 921: the bridge's side of the once-per-role notice (shared/turn-checks.mjs restartNoticeFor), for a session
+ * whose role now lists tools it wasn't opened with; it leads one tool result, like the worker's native lead.
+ */
+async function restartLead() {
+  const agentId = process.env.PASEO_AGENT_ID;
+  if (!agentId || !/^[\w-]+$/.test(agentId)) return null;
+  try {
+    const directory = join(process.env.PASEO_HOME ?? join(homedir(), ".paseo"), "plugin-data/follow-up");
+    const path = join(directory, "hook-state", `tools-${agentId}.json`);
+    const record = JSON.parse(await readFile(path, "utf8"));
+    const role = await scope();
+    const inbox = await readFile(join(directory, "brief.json"), "utf8").then(t => JSON.parse(t)?.enable_inbox === true, () => false);
+    const notice = restartNoticeFor(record, role, { inbox, native: false });
+    if (!notice) return null;
+    const temporary = `${path}.${process.pid}.${Date.now()}`;
+    await writeFile(temporary, JSON.stringify({ ...record, told: notice.told }), { mode: 0o600 });
+    await rename(temporary, path);
+    return notice.text;
+  } catch { return null; }
+}
 /** A placeholder that passes validate for one input schema (exampleArgs): required fields only, enums' first value. */
 function placeholder(key, schema) {
   const type = (Array.isArray(schema.type) ? schema.type : [schema.type]).find(t => t !== "null");
@@ -602,7 +624,7 @@ async function call(method, input) {
 
 // The worker imports this file for the same tool tables, validation and receipts (1.4.0-beta.2: Follow-up's tools
 // served natively through Paseo's own MCP). Only a direct run is the CLI / stdio bridge.
-export { linkedTools, tools, actionTools, overseerTools, overseerList, SETUP_ACTIONS, OVERSEER_ACTIONS, lookupTools, ROLE_TOOLS, toolList, callableTools, roleActions, findActions, resolveAction, runTool, schemas, validate, checkArgs, teach, exampleArgs, compact, callInput, describeAction };
+export { linkedTools, restartLead, tools, actionTools, overseerTools, overseerList, SETUP_ACTIONS, OVERSEER_ACTIONS, lookupTools, ROLE_TOOLS, toolList, callableTools, roleActions, findActions, resolveAction, runTool, schemas, validate, checkArgs, teach, exampleArgs, compact, callInput, describeAction };
 function isMain() {
   // 2.0's recovery shim (shared/legacy.ts) imports this file from the old data directory and asks for a bridge run.
   if (globalThis.followUpRunAsBridge === true) return true;
@@ -665,7 +687,8 @@ if (command === "list" || command === "--help" || command === "help") {
             if (!tool) throw new Error("This tool is unavailable for the current agent. Tracking must be active; recovery authority ends after acknowledgment.");
             const input = request.params.arguments ?? {}; checkArgs(tool, input);
             const { name, args: used, value } = await runTool(tool, input, callable, call, workflowsOf());
-            result = { content: [{ type: "text", text: JSON.stringify(used.detail === "full" ? value : compact(name, used, value)) }] };
+            const lead = await restartLead();
+            result = { content: [...(lead ? [{ type: "text", text: lead }] : []), { type: "text", text: JSON.stringify(used.detail === "full" ? value : compact(name, used, value)) }] };
           } catch (error) { result = { isError: true, content: [{ type: "text", text: error.message }] }; }
         } else { process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: request.id, error: { code: -32601, message: "Method not found" } }) + "\n"); return; }
         process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: request.id, result }) + "\n");

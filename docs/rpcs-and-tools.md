@@ -27,6 +27,8 @@ is missing from AGENTS.md or docs/, so add a line here when you add one.
   by name), and `availableTools()` in `server/native-tools.ts` re-checks it on every native call. A native session
   lists everything a root agent's role could list for its lifetime (`attachableTools`: the main agent's, a
   contributor's and an untracked agent's lists together, about 22 tools), since the list is fixed at session open.
+  A root contributor's session gets `needs_you` too while the inbox is on, so being made main needs no new session;
+  what each role can call is recorded for the turn-end checks ([hooks.md](hooks.md#a-check-asks-only-for-tools-the-session-has)).
   The ~100 actions are not listed: [the action lookup](#the-action-lookup-find_action-run_action) reaches them.
 
 | Session | Lists | May also run (through `run_action`) |
