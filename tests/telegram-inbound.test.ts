@@ -238,7 +238,7 @@ test("inbound: a command counts as handled only once it ran: a /to whose lookup 
 
 test("inbound: a long note's transcript echo fits Telegram's 4096 characters; the batch carries every word", async t => {
   const long = Array.from({ length: 1500 }, (_, i) => `word${i}`).join(" ");
-  const { fake, delivered } = await line(t, { quietMs: 100, transcribe: async () => ({ text: long, seconds: 600 }) });
+  const { fake, delivered } = await line(t, { quietMs: 100, transcribe: async () => ({ text: long, seconds: 600, parts: 20 }) });
   const v = fake.push(voice("long-note", 600));
   await until(() => delivered.length === 1, "one delivery");
   const echo = fake.sent.find(m => (m.options as { reply_to_message_id?: number }).reply_to_message_id === v.message!.message_id);
