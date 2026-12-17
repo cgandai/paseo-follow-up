@@ -14,6 +14,40 @@
 // --settings: only step 7 (settings-name-their-host, invariant 453): Follow-up's settings on each host's route, the
 //   "Settings for host-a" line and its link to the other host's settings (both, landing on the same tab), none with one
 //   host; then shots of that screen at 390x844, 1024x768, 1440, 1920 and 2560, light and dark (7r-<size>-<scheme>).
+//   With both hosts, step 9 too (your-settings-are-the-same-on-every-host, invariant 481): each host starts with its
+//   own default reviewers, so the first-meeting card shows on Settings and Home; See what differs; then Use host-b's,
+//   read back from both hosts' reviewers.json, and the one top line (9r-<meeting|home|same>-<size>-<scheme>).
+// --assistant: one-assistant-on-one-host (invariant 478). Both hosts start an Assistant before the page opens (A's
+//   first, so A's is the one that stays); the app chooses A, tells both, and B's steps aside. Then: Home on B's route
+//   with the Assistant panel ("on host-a"), Settings on B (what runs on host-a, the one-time line), and after the
+//   courier's minute what A holds from B (follow.assistant-host); then those two screens at 1440, 2560 and the phone,
+//   light and dark (8r-<screen>-<size>-<scheme>).
+// --hosts-card: the-hosts-card-updates-every-host-to-one-version (invariant 493). Host B's updates view is a demo
+//   (FOLLOW_UP_UPDATES_DEMO, updates-demo.json: it runs 2.8.0, an update is ready), so Settings → General on host A
+//   shows the Hosts card with B behind and Update; then B waiting for its agents; then B stopped (its version when last
+//   seen); then what updates_status tells an agent on A; then the card at 1440, 2560 and the phone, light and dark
+//   (10r-<size>-<scheme>). Nothing is installed.
+// --usage: the-usage-page-sums-every-host (invariant 508). Each host's usage record is seeded with invented calls; Follow-up
+//   activity on host A at AI sums both (the "Every host" line, each line's split), host B's agent read (usage_stats)
+//   sums them once the page handed them over, and with B stopped the page names it as not counted. Renders at 1440,
+//   2560 and phone, light and dark.
+// --read-answer: row-actions-go-to-the-rows-host (invariant 903, issue 882). Host B gets an answered, unread question
+//   (follow.note-question with an answer: an answer in its chat); Home on host A lists it, Read is clicked there, and
+//   B's context.json is read back (readAt set, and no "Couldn't mark it read" on screen). Then the same flow at 1440
+//   and the phone, light and dark (13r-<size>-<scheme>-<before|after>), each on a fresh answer. `--pack` runs another
+//   build (main, to see the bug).
+// --dispatch: dispatch-starts-on-the-chosen-host (invariant 505). Dispatch on Home (host A) with its Host row; pick
+//   host-b; Start a task from words, read back from B's dispatch records (and none on A); dispatch's dry run on A
+//   with host "host-b"; then the dialog at 1440, 2560 and the phone, light and dark (11r-<size>-<scheme>).
+// --last-known: a-restart-with-two-hosts-draws-every-host (amends invariant 213). Home on host A until both hosts'
+//   rows show and each copy knows its host; then both hosts' Follow-up workers are paused (SIGSTOP on this run's own
+//   daemons' worker processes, so no feed or RPC answers) and the page reloads: Home and host B's side panel must draw
+//   each host's kept rows and asks from what the last page kept (the storage keys are recorded). Renders at 1440, the
+//   phone and host B's side panel, light and dark (13r-<surface>-<size>-<scheme>); then the workers resume.
+// --prs: one-pull-requests-page-over-every-host (invariant 938). Each host has its own fake GitHub listing the same
+//   three PRs; host B's first workspace tracks example/app#402. The Pull requests page on host A's route lists each PR
+//   once, #402 with B's workspace; its pane's read goes to host B's GitHub (counted per host); then the page at 1440
+//   and the phone, light and dark (14r-<size>-<scheme>), and the pane open on #402.
 // Shots: <out>/<mode>-<step>.png at 1440x1000, light. Prints one JSON summary (also <out>/<mode>-summary.json): per
 // surface, which seeded workspace titles it lists, by host, and any error text or console errors seen.
 // It reports what the app shows; it asserts only that the harness itself came up.
@@ -32,8 +66,11 @@ import { harnessEnv, harnessConfig, daemonCrashes } from "./harness-env.mjs";
 import { freePort } from "./free-port.mjs";
 import { launchBrowser } from "./harness-browser.mjs";
 import { homeUrl } from "./ui-home.mjs";
+import { fakeGithub } from "./fake-github.mjs";
+import { isNodesRead, isPageSearch, nodesReply, rememberSearch } from "./split-search-stub.mjs";
 import { REGISTRY_KEY, registryValue, pageOrigins, followUpHosts, titlesListed } from "./multi-host.mjs";
 
+import { linkRuntimeDeps } from "./plugin-deps.mjs";
 await harness();
 const exec = promisify(execFile);
 const argv = process.argv.slice(2);
@@ -68,6 +105,42 @@ const SEED = {
 if (arg("--empty") === "b") SEED.b = [];
 const TITLES = { a: SEED.a.map(w => w.title), b: SEED.b.map(w => w.title) };
 const byHost = titles => ({ a: titles.filter(t => TITLES.a.includes(t)), b: titles.filter(t => TITLES.b.includes(t)) });
+
+// --prs: the PRs both hosts' fake GitHub lists (invented), and each host's own GitHub requests.
+const PRS = argv.includes("--prs");
+const PR_SEED = [
+  { n: 401, title: "Retry export uploads on a timeout", author: ["dana-l", "Dana Lee"], asked: true },
+  { n: 402, title: "Default new accounts to mentions only", author: ["kai-dev", "Kai Doe"], fail: true },
+  { n: 403, title: "Attach the invoice PDF to receipts", author: ["kai-dev", "Kai Doe"], approved: true },
+];
+function prNode({ n, title, author, asked, fail, approved }) {
+  const iso = h => new Date(Date.now() - h * 3600_000).toISOString();
+  const check = (name, conclusion = "SUCCESS") => ({ __typename: "CheckRun", name, status: "COMPLETED", conclusion, databaseId: n * 10 + name.length, startedAt: iso(1) });
+  return { id: `PR_example/app#${n}`, number: n, title, url: `https://github.com/example/app/pull/${n}`, state: "OPEN", isDraft: false, updatedAt: iso(2), mergedAt: null,
+    additions: 40, deletions: 8, changedFiles: 3, baseRefName: "main", headRefName: `change-${n}`, headRefOid: `7d1e${n}a`,
+    author: { login: author[0], name: author[1] }, repository: { nameWithOwner: "example/app", viewerPermission: "WRITE", mergeQueue: null, queueLabels: { nodes: [] } },
+    reviewDecision: approved ? "APPROVED" : "REVIEW_REQUIRED", mergeStateStatus: approved ? "CLEAN" : "BLOCKED", mergeable: "MERGEABLE", isInMergeQueue: false, autoMergeRequest: null,
+    mergeQueueEntry: null, queueEvents: { nodes: [] },
+    commits: { nodes: [{ commit: { committedDate: iso(3), statusCheckRollup: { contexts: { nodes: [check("test", fail ? "FAILURE" : "SUCCESS"), check("lint")] } } } }] },
+    reviewRequests: { nodes: asked ? [{ requestedReviewer: { __typename: "User", login: "kai-dev", name: "Kai Doe" } }] : approved ? [] : [{ requestedReviewer: { __typename: "User", login: "rin-q", name: "Rin Quill" } }] },
+    latestReviews: { nodes: approved ? [{ state: "APPROVED", submittedAt: iso(1), commit: { oid: `7d1e${n}a` }, author: { __typename: "User", login: "rin-q", name: "Rin Quill" } }] : [] },
+    reviewThreads: { totalCount: 0, nodes: [] }, labels: { nodes: [] } };
+}
+const detailHits = { a: [], b: [] };
+const prsHandle = (known, host) => ({ path, body }) => {
+  if (path !== "graphql" || typeof body?.query !== "string") return undefined;
+  const now = Date.now(); const rate = { cost: 1, remaining: 4800, limit: 5000, resetAt: new Date(now + 3_600_000).toISOString() };
+  if (isPageSearch(body.query)) return { status: 200, body: rememberSearch({ data: { viewer: { login: "kai-dev" }, rateLimit: rate, open: { nodes: PR_SEED.map(prNode) }, merged: { nodes: [] }, requested: { nodes: [] } } }, known) };
+  if (isNodesRead(body.query)) return { status: 200, body: nodesReply(body.variables?.ids, known) };
+  const n = Number(/pullRequest\(number: (\d+)\)/.exec(body.query)?.[1]);
+  const seed = PR_SEED.find(p => p.n === n);
+  if (seed && /\bbodyHTML\b/.test(body.query)) { detailHits[host].push(n); const node = prNode(seed); return { status: 200, body: { data: { rateLimit: rate, repository: { pullRequest: { ...node, rowCommits: node.commits,
+    body: `${seed.title}.`, bodyHTML: `<p>${seed.title}.</p>`, viewerDidAuthor: seed.author[0] === "kai-dev", reviews: { nodes: [] }, submitted: { nodes: [] },
+    reviewThreads: { totalCount: 0, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] }, files: { totalCount: 0, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } } } } }; }
+  if (seed) return { status: 200, body: { data: { rateLimit: rate, repository: { pullRequest: prNode(seed) } } } };
+  return undefined;
+};
+const githubs = {};
 
 const hosts = {};
 const summary = { mode, followUp: withFollowUp, paseo: null, hosts: {}, steps: [] };
@@ -123,9 +196,14 @@ try {
   const pack = arg("--pack") ? resolve(arg("--pack")) : join(root, JSON.parse((await exec("npm", ["pack", "--json", "--pack-destination", root], { timeout: 180_000 })).stdout)[0].filename);
   const plugin = join(root, "follow-up"); await fs.mkdir(plugin);
   await exec("tar", ["-xzf", pack, "--strip-components=1", "-C", plugin]);
+  await linkRuntimeDeps(plugin);
   const bin = join(root, "bin"); await fs.mkdir(bin);
   await fs.copyFile("scripts/fake-acp-agent.mjs", join(bin, "fake-acp-agent.mjs"));
   const ports = { a: await freePort(), b: await freePort() };
+  if (PRS) {
+    const gh = join(bin, "gh"); await fs.writeFile(gh, "#!/bin/sh\necho '[]'\n"); await fs.chmod(gh, 0o755);
+    for (const name of ["a", "b"]) { const d = join(root, `github-${name}`); await fs.mkdir(d, { recursive: true }); githubs[name] = await fakeGithub({ dir: d, gh, handle: prsHandle(new Map(), name), handleGraphql: true, logins: ["fixture-kai"], active: "fixture-example" }); }
+  }
 
   for (const name of ["a", "b"]) {
     const dir = join(root, name), home = join(dir, "home"); await fs.mkdir(home, { recursive: true });
@@ -133,9 +211,16 @@ try {
     const acme = { extends: "acp", label: "Acme ACP", description: "A fictional ACP agent (harness only)", command: [process.execPath, join(bin, "fake-acp-agent.mjs")], env: { FAKE_ACP_RECORD: join(dir, "acp-record.jsonl") } };
     // The page is served by A; B accepts it as a browser origin.
     await fs.writeFile(join(home, "config.json"), JSON.stringify(harnessConfig({ port, webUi: name === "a", providers: { [PROVIDER]: acme }, cors: pageOrigins(ports.a) })));
-    const env = harnessEnv(dir, { home, set: { PASEO_DAEMON_URL: url, PASEO_RELAY_ENABLED: "false", ...(name === "a" ? { PASEO_WEB_UI_ENABLED: "true" } : {}) } });
+    // --assistant: the Assistant runs on the fictional ACP agent (FOLLOW_UP_OVERSEER_PROVIDER, harness only).
+    const env = harnessEnv(dir, { home, ...(PRS ? { strip: githubs[name].strip } : {}), set: { ...(PRS ? { ...githubs[name].env, PATH: `${bin}:${process.env.PATH}` } : {}), PASEO_DAEMON_URL: url, PASEO_RELAY_ENABLED: "false", ...(name === "a" ? { PASEO_WEB_UI_ENABLED: "true" } : {}), ...(argv.includes("--assistant") ? { FOLLOW_UP_OVERSEER_PROVIDER: `${PROVIDER}/acme-1` } : {}), ...(argv.includes("--hosts-card") && name === "b" ? { FOLLOW_UP_UPDATES_DEMO: "1" } : {}) } });
     const cli = async (...args) => JSON.parse((await exec("paseo", ["--home", home, "--json", ...args], { env, timeout: 600_000, maxBuffer: 8 << 20 })).stdout);
     const h = hosts[name] = { name, dir, home, port, url, env, cli, logFile: join(dir, "daemon.log"), followUp: withFollowUp.includes(name) };
+    // --settings: the two hosts were set up differently before they met (invariant 481): each has its own default
+    // reviewers on disk before its worker first starts, so neither value carries a stamp and the app asks once.
+    if (argv.includes("--settings") && withFollowUp.length === 2) {
+      const data = join(home, "plugin-data", "follow-up"); await fs.mkdir(data, { recursive: true });
+      await fs.writeFile(join(data, "reviewers.json"), JSON.stringify({ version: 1, repos: {}, defaults: [{ login: name === "a" ? "alice" : "bob", name: null }], migratedAt: new Date(Date.now() - 86_400_000).toISOString() }));
+    }
     await startDaemon(h);
     if (h.followUp) await cli("plugin", "install", plugin);
     await connect(h);
@@ -162,9 +247,13 @@ try {
       await call(h, "follow.enroll", { workspaceId: ws.id, agentId: agent.id, goal: w.goal });
       if (w.question) await call(h, "follow.ask-question", { agentId: agent.id, ...w.question, options: w.question.options.map((label, k) => ({ letter: "AB"[k], label })), recommend: "A" });
       await call(h, "follow.needs-you", { agentId: agent.id, ...w.need });
+      // --prs: host B's first workspace tracks example/app#402.
+      if (PRS && name === "b" && i === 0) await call(h, "follow.register-pr", { agentId: agent.id, repo: "example/app", number: 402, stack: "Push defaults" });
     }
     summary.hosts[name].serverId = h.serverId;
   }
+  // --assistant: two Assistants before the app has met both hosts (A's first: the one started first stays).
+  if (argv.includes("--assistant")) for (const name of ["a", "b"]) { await call(hosts[name], "follow.overseer-start", {}); await sleep(1500); }
   log("seeded", JSON.stringify(Object.fromEntries(Object.entries(hosts).map(([n, h]) => [n, h.workspaces.map(w => w.title)]))));
 
   // The page: served by A, with both hosts in its registry before the app's first script.
@@ -297,8 +386,12 @@ try {
     return { hostBar: shown ? (await bar.innerText()).replace(/\s+/g, " ").trim() : null };
   };
   const goSettings = async (serverId, screen) => { await page.goto(settingsUrl(serverId, screen)); await closeSheets(); await settle(6000); return { ...(await hostBar()), onHost: Object.values(hosts).find(h => page.url().includes(h.serverId))?.name ?? null }; };
+  // Invariant 481: hosts that keep settings the same show one line and no link (only a host on an older Follow-up keeps
+  // its link), so a missing link is the expected state there, recorded rather than failed.
   const followLink = async to => {
-    await page.getByTestId(`follow-up-settings-host-${to.serverId}`).filter({ visible: true }).first().click({ timeout: 10_000 }); await settle(5000);
+    const link = page.getByTestId(`follow-up-settings-host-${to.serverId}`).filter({ visible: true }).first();
+    if (!(await link.isVisible().catch(() => false))) return { ...(await hostBar()), link: "none: settings are kept the same on every host (invariant 481)" };
+    await link.click({ timeout: 10_000 }); await settle(5000);
     return { ...(await hostBar()), onHost: Object.values(hosts).find(h => page.url().includes(h.serverId))?.name ?? null, screen: page.url().split("/").pop() };
   };
   const settingsSteps = async () => {
@@ -327,8 +420,338 @@ try {
   // keeps the client mounted across the reconnect, getpaseo/paseo#12827, older hosts mount it again), and
   // clicks the Assistant. Each step records whether Dispatch's dialog is open (one-shot-route-requests-act-once).
   const REPRO = arg("--repro");
-  if (argv.includes("--settings")) {
+  // 8. one-assistant-on-one-host (invariant 478).
+  const readJson = async (h, file) => JSON.parse(await fs.readFile(join(h.home, "plugin-data", "follow-up", file), "utf8").catch(() => "null"));
+  const openAssistant = async serverId => {
+    // Follow-up's own route to the Assistant (a one-shot request, invariant 452), never Paseo's sidebar row for the
+    // Assistant's workspace, which opens its chat; the click below is only the fallback.
+    await page.goto(`${ORIGIN}/h/${serverId}/plugin/follow-up/surface/follow-up?param.item=overseer`); await closeSheets(); await settle(6000);
+    if (await page.getByTestId("follow-up-assistant-host").filter({ visible: true }).count()) {
+      const meta = page.getByTestId("follow-up-assistant-host").filter({ visible: true }).first();
+      return { header: (await meta.innerText()).trim(), onHost: Object.values(hosts).find(h => page.url().includes(h.serverId))?.name ?? null };
+    }
+    await goHome(serverId); await openDrawer();
+    // Follow-up's own Assistant row (Home's list, right of Paseo's sidebar on desktop; the drawer's sidebar view on a
+    // phone), never Paseo's sidebar row for the Assistant's workspace, which opens its chat.
+    const rows = page.getByText("Assistant", { exact: true }).filter({ visible: true });
+    for (let i = 0; i < await rows.count(); i++) {
+      const ours = await rows.nth(i).evaluate(e => !!e.closest('[data-testid="plugin-sidebar-view"]') || !e.closest('[data-testid="sidebar-nav-scroll"]')).catch(() => false);
+      if (ours) { await rows.nth(i).click({ timeout: 15_000 }).catch(() => {}); break; }
+    }
+    await settle(5000);
+    const meta = page.getByTestId("follow-up-assistant-host").filter({ visible: true }).first();
+    return { header: await meta.innerText({ timeout: 5000 }).then(t => t.trim(), () => null), onHost: Object.values(hosts).find(h => page.url().includes(h.serverId))?.name ?? null };
+  };
+  // Whose list draws each project group named like the Assistant's ("overseer-home"): Follow-up's sidebar view
+  // (plugin-sidebar-view) or Paseo's own workspace tree (sidebar-nav-scroll), with the rows each group holds.
+  const projectGroups = async () => page.evaluate(() => [...document.querySelectorAll("*")]
+    .filter(e => e.childElementCount === 0 && e.textContent?.trim() === "overseer-home" && e.offsetParent !== null)
+    .map(e => ({ inFollowUpView: !!e.closest('[data-testid="plugin-sidebar-view"]'), inPaseoTree: !!e.closest('[data-testid="sidebar-nav-scroll"]'),
+      testIds: (() => { const ids = []; for (let n = e.parentElement; n && ids.length < 6; n = n.parentElement) { const id = n.getAttribute("data-testid"); if (id) ids.push(id); } return ids; })() })));
+  const assistantSettings = async serverId => {
+    const r = await goSettings(serverId, "projects");
+    const line = await page.getByTestId("follow-up-settings-assistant").filter({ visible: true }).first().innerText({ timeout: 5000 }).catch(() => null);
+    const notice = await page.getByTestId("follow-up-settings-assistant-notice").filter({ visible: true }).first().innerText({ timeout: 2000 }).catch(() => null);
+    return { ...r, assistantLine: line, notice };
+  };
+  const fleetFiles = async () => ({
+    fleetA: (await readJson(hosts.a, "fleet.json"))?.record ?? null, fleetB: (await readJson(hosts.b, "fleet.json"))?.record ?? null,
+    retiredB: (await readJson(hosts.b, "fleet.json"))?.retired ?? null,
+    overseerB: await call(hosts.b, "follow.overseer-status", {}).then(s => ({ agentId: s.agentId, workspaceId: s.workspaceId }), e => String(e.message)),
+  });
+  const assistantSteps = async () => {
+    await step("8a-assistant-on-b-route", "Home on host B's route, the Assistant opened: the panel says it lives on host-a", async () => ({ ...(await openAssistant(hosts.b.serverId)), ...(await fleetFiles()) }));
+    await step("8b-settings-on-b", "Settings on host B: what runs on host-a, and that B's own Assistant stopped", async () => assistantSettings(hosts.b.serverId));
+    await step("8c-courier", "After the courier's minute: host A holds host B's rows (follow.assistant-host on A)", async () => {
+      await goHome(hosts.a.serverId); await settle(70_000);
+      const view = await call(hosts.a, "follow.assistant-host", {}).catch(e => String(e.message));
+      const onB = await call(hosts.b, "follow.assistant-host", {}).catch(e => String(e.message));
+      return { onA: view, onB };
+    });
+    for (const [size, viewport] of [["phone", { width: 390, height: 844 }], ["1440", { width: 1440, height: 1000 }], ["2560", { width: 2560, height: 1440 }]]) {
+      for (const scheme of ["light", "dark"]) {
+        await page.setViewportSize(viewport); await page.emulateMedia({ colorScheme: scheme });
+        await step(`8r-panel-${size}-${scheme}`, `The Assistant from host B's route at ${size}, ${scheme}`, async () => ({ ...(await openAssistant(hosts.b.serverId)), groups: await projectGroups() }));
+        await step(`8r-settings-${size}-${scheme}`, `Settings on host B at ${size}, ${scheme}`, async () => assistantSettings(hosts.b.serverId));
+      }
+    }
+    await page.setViewportSize(VIEWPORT); await page.emulateMedia({ colorScheme: "light" });
+  };
+  // 10. the-hosts-card-updates-every-host-to-one-version (invariant 493): every host's version on Settings → General.
+  const bDemo = async view => fs.writeFile(join(hosts.b.home, "plugin-data", "follow-up", "updates-demo.json"), JSON.stringify(view));
+  const hostsCard = async () => {
+    const card = page.getByTestId("follow-up-hosts-card").filter({ visible: true }).first();
+    const shown = await card.isVisible().catch(() => false);
+    return { hostsCard: shown ? (await card.innerText()).replace(/\s+/g, " ").trim().slice(0, 600) : null, updateAll: await page.getByTestId("follow-up-hosts-update-all").filter({ visible: true }).count() };
+  };
+  const hostsCardSteps = async () => {
+    await bDemo({ version: "2.8.0", installKind: "npm", mode: "notify", phase: { kind: "available", version: "2.8.1", publishedAt: null } });
+    await step("10a-card-ready", "Settings → General on host A: the Hosts card, host-b behind with Update", async () => { const r = await goSettings(hosts.a.serverId, "projects"); await settle(3000); return { ...r, ...(await hostsCard()) }; });
+    for (const [size, viewport] of [["1440", { width: 1440, height: 1000 }], ["2560", { width: 2560, height: 1440 }], ["phone", { width: 390, height: 844 }]]) for (const scheme of ["light", "dark"]) {
+      await page.setViewportSize(viewport); await page.emulateMedia({ colorScheme: scheme });
+      await step(`10r-${size}-${scheme}`, `The Hosts card at ${size}, ${scheme}`, async () => { await goSettings(hosts.a.serverId, "projects"); await settle(2000); return hostsCard(); });
+    }
+    await page.setViewportSize(VIEWPORT); await page.emulateMedia({ colorScheme: "light" });
+    await bDemo({ version: "2.8.0", installKind: "npm", mode: "notify", phase: { kind: "waiting", version: "2.8.1", busy: "2 agents are mid-turn", idleAt: null, capAt: "+86400000", capped: false } });
+    await step("10b-card-waiting", "Host B waits for its agents: Update now", async () => { await goSettings(hosts.b.serverId, "projects"); await settle(3000); return hostsCard(); });
+    await step("10c-agent-view", "updates_status's hosts on host A (follow.updates)", async () => ({ hostsOnA: (await call(hosts.a, "follow.updates", {}).catch(e => ({ error: String(e.message) })))?.hosts ?? null }));
+    await stopDaemon(hosts.b);
+    await step("10d-card-b-offline", "Host B stopped: its version when last seen", async () => { await goSettings(hosts.a.serverId, "projects"); await settle(4000); return hostsCard(); });
+    for (const scheme of ["light", "dark"]) { await page.emulateMedia({ colorScheme: scheme }); await step(`10r-offline-${scheme}`, `B offline, ${scheme}`, async () => { await goSettings(hosts.a.serverId, "projects"); await settle(2000); return hostsCard(); }); }
+    await page.emulateMedia({ colorScheme: "light" });
+  };
+  // 9. your-settings-are-the-same-on-every-host (invariant 481): the first-meeting card where the hosts already
+  // differ (Settings and Home), what differs, the developer's pick carried to both hosts, then the one top line.
+  const meeting = async () => {
+    const card = page.getByTestId("follow-up-settings-meeting").filter({ visible: true }).first();
+    const shown = await card.isVisible().catch(() => false);
+    return { meetingCard: shown ? (await card.innerText()).replace(/\s+/g, " ").trim().slice(0, 400) : null };
+  };
+  const sameLine = async () => ({ sameLine: await page.getByTestId("follow-up-settings-same").filter({ visible: true }).first().innerText({ timeout: 3000 }).catch(() => null) });
+  // What each worker holds for the reviewers (follow.settings-sync): the value hash, when and from which host.
+  const syncViews = async () => Object.fromEntries(await Promise.all(Object.values(hosts).map(async h => { const v = await call(h, "follow.settings-sync", {}).catch(e => String(e.message)); return [h.name, typeof v === "string" ? v : { reviewers: Object.fromEntries(Object.entries(v.fields).filter(([k]) => k.startsWith("reviewers."))), choice: v.choice }]; })));
+  // The app's side (client/settings-sync.ts keeps it on globalThis): which copies it has, what it found unsettled.
+  const appSync = async () => page.evaluate(() => { const s = globalThis.__followUpSettingsSync; return s ? { copies: s.copies.map(c => ({ hostId: c.hostId, label: c.label, online: c.online, client: !!c.client })), views: [...s.views.keys()], older: [...s.older], state: { synced: s.state.synced.length, unsettled: s.state.unsettled.map(d => d.key), offer: s.state.offer.map(o => o.label), pending: s.state.pending } } : null; }).catch(e => String(e.message));
+  const reviewersOn = async () => Object.fromEntries(await Promise.all(Object.values(hosts).map(async h => [h.name, (await readJson(h, "reviewers.json"))?.defaults?.map(r => r.login) ?? null])));
+  const sameSettingsSteps = async () => {
+    const SIZES = [["1440", { width: 1440, height: 1000 }], ["2560", { width: 2560, height: 1440 }], ["phone", { width: 390, height: 844 }]];
+    await step("9a-meeting-settings", "Settings on host A: the hosts differ, so the one-time card asks which to keep", async () => { const r = await goSettings(hosts.a.serverId, "projects"); await settle(4000); return { ...r, ...(await meeting()), reviewers: await reviewersOn(), sync: await syncViews(), app: await appSync() }; });
+    await step("9b-meeting-home", "Home on host A: the same card", async () => { await goHome(hosts.a.serverId); return meeting(); });
+    await step("9c-meeting-details", "What differs: open by default for three or fewer", async () => {
+      await goSettings(hosts.a.serverId, "projects"); await settle(3000);
+      // Three differences or fewer show open; a longer list opens on See what differs.
+      const toggle = page.getByTestId("follow-up-settings-meeting-details").filter({ visible: true }).first();
+      if (await toggle.isVisible().catch(() => false)) { await toggle.click({ timeout: 10_000 }); await settle(800); }
+      return { list: await page.getByTestId("follow-up-settings-meeting-list").filter({ visible: true }).first().innerText({ timeout: 3000 }).catch(() => null) };
+    });
+    for (const [size, viewport] of SIZES) for (const scheme of ["light", "dark"]) {
+      await page.setViewportSize(viewport); await page.emulateMedia({ colorScheme: scheme });
+      await step(`9r-meeting-${size}-${scheme}`, `The card on Settings at ${size}, ${scheme}`, async () => { await goSettings(hosts.a.serverId, "projects"); return meeting(); });
+      await step(`9r-home-${size}-${scheme}`, `The card on Home at ${size}, ${scheme}`, async () => { await goHome(hosts.a.serverId); return meeting(); });
+    }
+    await page.setViewportSize(VIEWPORT); await page.emulateMedia({ colorScheme: "light" });
+    await step("9d-use-host-b", "Use host-b's: both hosts take B's reviewers and the card leaves", async () => {
+      await goSettings(hosts.a.serverId, "projects"); await settle(3000);
+      await page.getByTestId(`follow-up-settings-use-${hosts.b.serverId}`).filter({ visible: true }).first().click({ timeout: 10_000 });
+      let reviewers = null;
+      for (let i = 0; i < 20; i++) { await settle(1500); reviewers = await reviewersOn(); if (reviewers.a?.[0] === "bob" && reviewers.b?.[0] === "bob") break; }
+      return { reviewers, ...(await meeting()), ...(await sameLine()) };
+    });
+    for (const [size, viewport] of SIZES) for (const scheme of ["light", "dark"]) {
+      await page.setViewportSize(viewport); await page.emulateMedia({ colorScheme: scheme });
+      await step(`9r-same-${size}-${scheme}`, `Settings once both hosts match, at ${size}, ${scheme}`, async () => { const r = await goSettings(hosts.b.serverId, "projects"); return { ...r, ...(await sameLine()), ...(await meeting()) }; });
+    }
+    await page.setViewportSize(VIEWPORT); await page.emulateMedia({ colorScheme: "light" });
+  };
+
+  // 11. dispatch-starts-on-the-chosen-host (invariant 505): Dispatch on Home (host A) shows the Host row with two
+  // hosts; picking host-b moves the dialog there, and Start creates the workspace on B (read back from B's records).
+  const dispatchDialog = () => page.getByRole("dialog", { name: "Dispatch" }).filter({ visible: true }).first();
+  const openDispatch = async () => { await page.goto(`${homeUrl(ORIGIN, hosts.a.serverId)}?param.new=${Date.now()}`); await closeSheets(); await settle(6000); return dispatchDialog().waitFor({ timeout: 15_000 }).then(() => true, () => false); };
+  const hostRow = async () => {
+    const row = page.getByTestId("follow-up-new-host").filter({ visible: true }).first();
+    if (!(await row.isVisible().catch(() => false))) return { hostRow: null };
+    const chips = await row.locator('[role="radio"]').evaluateAll(els => els.map(e => ({ label: e.getAttribute("aria-label"), checked: e.getAttribute("aria-checked"), text: e.textContent })));
+    return { hostRow: chips, why: await page.getByTestId("follow-up-new-host-why").filter({ visible: true }).first().innerText({ timeout: 2000 }).catch(() => null) };
+  };
+  const recordsOn = async h => (await call(h, "follow.dispatch-records", {}).catch(e => ({ records: [], error: String(e.message) }))).records?.map(r => ({ title: r.title ?? r.source?.title ?? null, state: r.state ?? r.status ?? null })) ?? null;
+  const dispatchSteps = async () => {
+    // The Host row is part of the preview, so it shows once there is a source: type the task first.
+    const describe = async () => { await page.getByPlaceholder("Describe the task, or paste a link").filter({ visible: true }).first().fill("Acme: add a CSV export for invoices"); await settle(4000);
+      // On a phone the preview is the next step: tap the source row to open it.
+      if ((page.viewportSize()?.width ?? 1440) < 600) { await page.getByRole("button", { name: /^Start from your words/ }).filter({ visible: true }).first().click({ timeout: 8000 }).catch(() => {}); await settle(3000); } };
+    const pickHostChip = async h => { await page.getByTestId(`follow-up-new-host-${h.serverId}`).filter({ visible: true }).first().click({ timeout: 8000 }); await settle(4000); };
+    await step("11a-host-row", "Dispatch on Home (host A), a task typed: the Host row with both hosts and why one is picked", async () => { const opened = await openDispatch(); await describe(); return { opened, ...(await hostRow()) }; });
+    await step("11a2-pick-a", "Pick host-a: the projects are A's", async () => { await pickHostChip(hosts.a); return hostRow(); });
+    await step("11b-pick-b", "Pick host-b: the dialog's projects and preview come from B", async () => { await pickHostChip(hosts.b); return hostRow(); });
+    await step("11c-start-on-b", "Pick B's project and Start: the workspace is created on host B", async () => {
+      const project = page.getByRole("button", { name: /^Start in acme-b-0/ }).filter({ visible: true }).first();
+      const picked = await project.click({ timeout: 8000 }).then(() => true, () => false); await settle(5000);
+      const go = page.getByRole("button", { name: /^Create PR/ }).filter({ visible: true }).first();
+      const started = await go.click({ timeout: 8000 }).then(() => true, () => false);
+      const onB = await waitUntil("B's dispatch record", async () => { const r = await recordsOn(hosts.b); return r?.length ? r : null; }, { baseMs: 30_000 }).catch(() => []);
+      return { picked, started, onB, onA: await recordsOn(hosts.a) };
+    });
+    // What the agent tools say: dispatch's dry run on A names both hosts (follow.agent-act, the tool's own path).
+    await step("11d-agent-dry-run", "dispatch's dry run on host A with host: host-b", async () => ({ dryRun: await call(hosts.a, "follow.agent-act", { agentId: hosts.a.workspaces[0].agentId, tool: "dispatch", args: { source: "Acme: add a CSV export for invoices", host: "host-b" } }).catch(e => ({ error: String(e.message) })) }));
+    for (const [size, viewport] of [["1440", { width: 1440, height: 1000 }], ["2560", { width: 2560, height: 1440 }], ["phone", { width: 390, height: 844 }]]) for (const scheme of ["light", "dark"]) {
+      await page.setViewportSize(viewport); await page.emulateMedia({ colorScheme: scheme });
+      await step(`11r-${size}-${scheme}`, `Dispatch's Host row at ${size}, ${scheme}`, async () => { const opened = await openDispatch(); await describe(); return { opened, ...(await hostRow()) }; });
+    }
+    await page.setViewportSize(VIEWPORT); await page.emulateMedia({ colorScheme: "light" });
+  };
+
+  // 12. the-usage-page-sums-every-host (invariant 508): invented calls in each host's usage record, summed on the page.
+  const usageSteps = async () => {
+    const now = Date.now();
+    const rec = (o) => JSON.stringify({ v: 1, at: new Date(now - o.min * 60_000).toISOString(), kind: o.kind ?? "job", name: o.name, trigger: o.trigger ?? "background", provider: "claude",
+      model: o.model ?? "claude-haiku-4-5", workspaceId: o.ws ?? null, ok: true, reason: null, inputTokens: o.tokens, cachedInputTokens: 0, outputTokens: Math.round(o.tokens / 10), costUsd: o.cost ?? o.tokens / 1e6, durationMs: 1200 });
+    const seed = {
+      a: [{ name: "about", min: 20, tokens: 30_000 }, { name: "about", min: 70, tokens: 26_000 }, { name: "rank", min: 50, tokens: 90_000 },
+        { name: "auto-send", kind: "agent-turn", ws: hosts.a.workspaces[0]?.workspaceId, min: 15, tokens: 420_000, model: "claude-sonnet-4-5", cost: 1.4 }],
+      b: [{ name: "auto-send", kind: "agent-turn", ws: hosts.b.workspaces[0]?.workspaceId, min: 35, tokens: 610_000, model: "claude-sonnet-4-5", cost: 2.1 },
+        { name: "compass-extract", min: 80, tokens: 120_000, model: "claude-sonnet-4-5" }, { name: "about", min: 40, tokens: 18_000 }],
+    };
+    for (const name of ["a", "b"]) await fs.writeFile(join(hosts[name].home, "plugin-data", "follow-up", "usage.jsonl"), seed[name].map(rec).join("\n") + "\n");
+    const openUsage = async () => { await page.goto(`${homeUrl(ORIGIN, hosts.a.serverId)}?param.view=activity&param.section=ai&param.period=today&param.n=${Date.now()}`); await closeSheets(); await settle(8000); };
+    const aiText = async () => (await page.getByTestId("activity-ai").filter({ visible: true }).first().innerText({ timeout: 10_000 }).catch(() => "")).replace(/\s+/g, " ").slice(0, 600);
+    const hostsLine = async () => (await page.getByTestId("usage-hosts").filter({ visible: true }).first().innerText({ timeout: 5000 }).catch(() => null));
+    const agentRead = async h => { const r = await call(h, "follow.agent-act", { agentId: h.workspaces[0].agentId, tool: "usage_stats", args: { period: "today" } }).catch(e => ({ error: String(e.message) }));
+      const s = r?.result ?? r?.output ?? r; return { tokens: s?.tokens ?? null, calls: s?.calls ?? null, hosts: s?.hosts?.map(x => ({ label: x.label, counted: x.counted, reason: x.reason, tokens: x.tokens })) ?? null, error: s?.error ?? null }; };
+    await step("12a-usage-every-host", "Follow-up activity on host A at AI: every host summed", async () => { await openUsage(); return { hostsLine: await hostsLine(), ai: await aiText() }; });
+    await step("12b-agent-read-b", "usage_stats on host B after the page handed the numbers over", async () => ({ b: await agentRead(hosts.b), a: await agentRead(hosts.a) }));
+    for (const [size, viewport] of [["1440", { width: 1440, height: 1000 }], ["2560", { width: 2560, height: 1440 }], ["phone", { width: 390, height: 844 }]]) for (const scheme of ["light", "dark"]) {
+      await page.setViewportSize(viewport); await page.emulateMedia({ colorScheme: scheme });
+      await step(`12r-${size}-${scheme}`, `Follow-up activity's AI over both hosts at ${size}, ${scheme}`, async () => { await openUsage(); return { hostsLine: await hostsLine() }; });
+    }
+    await page.setViewportSize(VIEWPORT); await page.emulateMedia({ colorScheme: "light" });
+    await stopDaemon(hosts.b);
+    await step("12c-usage-b-stopped", "Follow-up activity on host A with host B stopped: B named, not counted", async () => { await openUsage(); return { hostsLine: await hostsLine(), ai: await aiText() }; });
+  };
+
+  // --last-known: what a reload draws while neither host's Follow-up worker can answer.
+  const workerPids = async h => {
+    // This run's own daemon's descendants that run a plugin worker: only processes this script started.
+    const kids = async pid => { const out = []; const list = await fs.readFile(`/proc/${pid}/task/${pid}/children`, "utf8").catch(() => "");
+      for (const c of list.trim().split(/\s+/).filter(Boolean).map(Number)) { out.push(c, ...(await kids(c))); } return out; };
+    const all = await kids(h.daemon.pid);
+    const found = [];
+    for (const pid of all) { const cmd = (await fs.readFile(`/proc/${pid}/cmdline`, "utf8").catch(() => "")).replace(/\0/g, " "); if (/follow-up/.test(cmd)) found.push({ pid, cmd: cmd.slice(0, 160) }); }
+    return found;
+  };
+  const pauseWorkers = async (signal) => { const done = {}; for (const h of Object.values(hosts)) { const ws = await workerPids(h); for (const w of ws) { try { process.kill(w.pid, signal); } catch {} } done[h.name] = ws.length; } return done; };
+  const keptKeys = async () => page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith("follow-up:last-known:")).sort());
+  const lastKnownSteps = async () => {
+    await step("13a-home-live", "Home on host A with both hosts answered", async () => {
+      await goHome(hosts.a.serverId);
+      const both = await waitUntil("both hosts' rows on Home", async () => { const r = await homeList(); return r.home?.a?.length && r.home?.b?.length ? r : null; }, { baseMs: 90_000 }).catch(() => null);
+      const here = {}; for (const h of Object.values(hosts)) here[h.name] = (await call(h, "follow.fleet-facts", {}).catch(() => null))?.fleet?.here === h.serverId;
+      return { ...(both ?? (await homeList())), hereKnown: here };
+    });
+    let paused = null;
+    try {
+      await step("13b-home-after-reload", "Reload with both workers paused: Home draws both hosts' kept rows", async () => {
+        paused = await pauseWorkers("SIGSTOP");
+        await page.reload(); await closeSheets(); await settle(8000);
+        return { paused, ...(await homeList()), kept: await keptKeys() };
+      });
+      const [bWs] = hosts.b.workspaces;
+      const panelB = async () => { await page.goto(`${ORIGIN}/h/${hosts.b.serverId}/workspace/${bWs.workspaceId}`); await closeSheets(); await settle(6000); return openSidePanel(); };
+      await step("13c-panel-b-after-reload", "Host B's side panel with both workers paused", async () => ({ ...(await panelB()), listed: await listedIn(page, { left: 0, right: VIEWPORT.width }) }));
+      for (const [size, viewport] of [["1440", { width: 1440, height: 1000 }], ["phone", { width: 390, height: 844 }]]) for (const scheme of ["light", "dark"]) {
+        await page.setViewportSize(viewport); await page.emulateMedia({ colorScheme: scheme });
+        await step(`13r-home-${size}-${scheme}`, `Home after a reload, workers paused, ${size}, ${scheme}`, async () => { await page.goto(homeUrl(ORIGIN, hosts.a.serverId)); await closeSheets(); await settle(6000); return await homeList(); });
+        if (size === "1440") await step(`13r-panel-${size}-${scheme}`, `Host B's side panel after a reload, workers paused, ${scheme}`, async () => ({ ...(await panelB()) }));
+      }
+      await page.setViewportSize(VIEWPORT); await page.emulateMedia({ colorScheme: "light" });
+    } finally { await pauseWorkers("SIGCONT"); }
+    await step("13d-home-resumed", "Workers resumed: Home from the feeds again", async () => { await goHome(hosts.a.serverId); await settle(8000); return await homeList(); });
+  };
+
+  // 14. one-pull-requests-page-over-every-host (invariant 938).
+  const prsUrl = (serverId, params = {}) => `${ORIGIN}/h/${serverId}/plugin/follow-up/surface/prs?${new URLSearchParams({ ...Object.fromEntries(Object.entries(params).map(([k, v]) => [`param.${k}`, v])), "param.n": String(Date.now()) })}`;
+  // Which host's GitHub each PR description read reached (the pane's read goes to the PR's owner).
+  const detailReads = () => ({ a: [...detailHits.a], b: [...detailHits.b] });
+  const paneWords = async () => { const t = (await page.locator("body").innerText({ timeout: 5000 }).catch(() => "")).replace(/\s+/g, " "); return { openWorkspace: /Open workspace/.test(t), sendToAgent: /Send to an agent/.test(t) }; };
+  const prsList = async () => {
+    const text = (await page.locator("body").innerText({ timeout: 5000 }).catch(() => "")).replace(/\s+/g, " ");
+    const once = Object.fromEntries(PR_SEED.map(p => [p.n, (text.match(new RegExp(p.title, "g")) ?? []).length]));
+    return { titles: once, sendFix: /Send fix/.test(text) };
+  };
+  const prsSteps = async () => {
+    await step("14a-prs-host-a", "The Pull requests page on host A's route: each PR once, #402 with host B's workspace", async () => {
+      await page.goto(prsUrl(hosts.a.serverId)); await closeSheets(); await settle(10_000);
+      const b = await call(hosts.b, "follow.pr-inbox", {}).catch(e => ({ error: String(e?.message ?? e) }));
+      const r = b?.result ?? b?.output ?? b;
+      return { ...(await prsList()), bTracks402: r?.prs?.find(p => p.number === 402)?.workspace ?? r?.error ?? null, detailReads: detailReads() };
+    });
+    await step("14b-prs-pane-402", "#402's pane: its read goes to host B's GitHub", async () => {
+      detailHits.a.length = 0; detailHits.b.length = 0;
+      await page.goto(prsUrl(hosts.a.serverId, { item: "example/app#402" })); await closeSheets(); await settle(8000);
+      return { detailReads: detailReads(), ...(await paneWords()) };
+    });
+    await step("14b2-prs-pane-401", "#401's pane (no workspace tracks it): its read goes to the lead's GitHub", async () => {
+      detailHits.a.length = 0; detailHits.b.length = 0;
+      await page.goto(prsUrl(hosts.a.serverId, { item: "example/app#401" })); await closeSheets(); await settle(8000);
+      return { detailReads: detailReads(), ...(await paneWords()) };
+    });
+    await step("14c-prs-host-b", "The same page on host B's route: the same rows", async () => { await page.goto(prsUrl(hosts.b.serverId)); await closeSheets(); await settle(8000); return prsList(); });
+    for (const [size, viewport] of [["1440", { width: 1440, height: 1000 }], ["phone", { width: 390, height: 844 }]]) for (const scheme of ["light", "dark"]) {
+      await page.setViewportSize(viewport); await page.emulateMedia({ colorScheme: scheme });
+      await step(`14r-list-${size}-${scheme}`, `The merged page at ${size}, ${scheme}`, async () => { await page.goto(prsUrl(hosts.a.serverId)); await closeSheets(); await settle(7000); return prsList(); });
+      if (size === "1440") await step(`14r-pane-${size}-${scheme}`, `#402's pane at ${size}, ${scheme}`, async () => { await page.goto(prsUrl(hosts.a.serverId, { item: "example/app#402" })); await closeSheets(); await settle(7000); return { ...(await prsList()), ...(await paneWords()) }; });
+    }
+    await page.setViewportSize(VIEWPORT); await page.emulateMedia({ colorScheme: "light" });
+  };
+
+  // --read-answer (invariant 903): Read on another host's answer, from Home on host A.
+  const readAnswerSteps = async () => {
+    // B's second workspace: no open question there, so its row's ask is the answer (one row per workspace, invariant 279).
+    const bWs = hosts.b.workspaces[1];
+    const contextOnB = async () => JSON.parse(await fs.readFile(join(hosts.b.home, "plugin-data", "follow-up", "context.json"), "utf8").catch(() => "null"));
+    const asks = ["Which bucket should the invoice exports go to?", "Should the export keep the old column order?", "Is the nightly export run in UTC?", "Do refunds go in the same file?", "Should an empty month still write a file?"];
+    let n = 0;
+    const seedAnswer = async () => {
+      const question = asks[n++ % asks.length];
+      const out = await call(hosts.b, "follow.note-question", { agentId: bWs.agentId, question, answer: "The private exports bucket in the staging account. The public one is read-only." });
+      return { question, id: out?.requestId ?? null };
+    };
+    // The Read on the answer's row: hover the row (its chips show on hover), then the visible Read nearest below its text.
+    // The Read chip on the answer's row in Home's list (not Paseo's sidebar, which lists the same title further left).
+    const readOn = async () => {
+      const titles = page.getByText(bWs.title, { exact: true }).filter({ visible: true });
+      await titles.first().waitFor({ timeout: 20_000 });
+      const rows = await titles.evaluateAll(els => els.map(e => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y + r.height / 2 }; }));
+      const at = rows.sort((a, b) => b.x - a.x)[0];
+      const reads = page.getByText("Read", { exact: true }).filter({ visible: true });
+      const boxes = await reads.evaluateAll(els => els.map(e => { const r = e.getBoundingClientRect(); return { y: r.y + r.height / 2, x: r.x + r.width / 2 }; }));
+      const pick = boxes.map((b, i) => ({ ...b, i, d: Math.abs(b.y - at.y) })).filter(b => b.y > at.y - 20 && b.d < 140).sort((a, b) => a.d - b.d)[0];
+      if (!pick) return { clicked: false, reads: boxes.length, rowAt: at };
+      await reads.nth(pick.i).click({ timeout: 5000 });
+      await settle(1500);
+      return { clicked: true, reads: boxes.length, buttonAt: pick, rowAt: at };
+    };
+    const after = async id => {
+      const failed = await page.getByText(/Couldn.t mark it read/).filter({ visible: true }).allInnerTexts().catch(() => []);
+      const landed = await waitUntil("readAt on host B", async () => (await contextOnB())?.requests?.find(r => r.id === id)?.readAt ?? null, { baseMs: 15_000 }).catch(() => null);
+      return { readAtOnB: landed, failedToast: failed.map(t => t.replace(/\s+/g, " ").slice(0, 160)) };
+    };
+    let seeded = await seedAnswer();
+    await step("13a-answer-row", "Home on host A: host B's answered question, unread", async () => { await goHome(hosts.a.serverId); return { ...seeded, row: (await page.getByText(bWs.title, { exact: true }).filter({ visible: true }).count()), readButtons: await page.getByRole("button", { name: /^Read\b/ }).filter({ visible: true }).count() }; });
+    await step("13b-read", "Read clicked on host A's Home: marked read on host B", async () => ({ ...(await readOn()), ...(await after(seeded.id)) }));
+    for (const [size, viewport] of [["1440", { width: 1440, height: 1000 }], ["phone", { width: 390, height: 844 }]]) for (const scheme of ["light", "dark"]) {
+      await page.setViewportSize(viewport); await page.emulateMedia({ colorScheme: scheme });
+      seeded = await seedAnswer();
+      await step(`13r-${size}-${scheme}-before`, `Host B's answer on host A's Home at ${size}, ${scheme}`, async () => { await goHome(hosts.a.serverId); return { question: seeded.question, row: (await page.getByText(bWs.title, { exact: true }).filter({ visible: true }).count()), readButtons: await page.getByRole("button", { name: /^Read\b/ }).filter({ visible: true }).count() }; });
+      await step(`13r-${size}-${scheme}-after`, `After Read at ${size}, ${scheme}`, async () => ({ ...(await readOn()), ...(await after(seeded.id)) }));
+    }
+    await page.setViewportSize(VIEWPORT); await page.emulateMedia({ colorScheme: "light" });
+  };
+
+  if (argv.includes("--last-known")) {
+    if (mode !== "both") throw new Error("--last-known needs --follow-up both");
+    await lastKnownSteps();
+  } else if (PRS) {
+    if (mode !== "both") throw new Error("--prs needs --follow-up both");
+    await prsSteps();
+  } else if (argv.includes("--read-answer")) {
+    if (mode !== "both") throw new Error("--read-answer needs --follow-up both");
+    await readAnswerSteps();
+  } else if (argv.includes("--usage")) {
+    if (mode !== "both") throw new Error("--usage needs --follow-up both");
+    await usageSteps();
+  } else if (argv.includes("--hosts-card")) {
+    if (mode !== "both") throw new Error("--hosts-card needs --follow-up both");
+    await hostsCardSteps();
+  } else if (argv.includes("--dispatch")) {
+    if (mode !== "both") throw new Error("--dispatch needs --follow-up both");
+    await dispatchSteps();
+  } else if (argv.includes("--assistant")) {
+    if (mode !== "both") throw new Error("--assistant needs --follow-up both");
+    await assistantSteps();
+  } else if (argv.includes("--settings")) {
     await settingsSteps();
+    if (mode === "both") await sameSettingsSteps();
   } else if (REPRO === "dispatch") {
     const dialog = () => page.getByRole("dialog", { name: "Dispatch" }).filter({ visible: true });
     const dispatchOpen = async (ms = 4000) => dialog().first().waitFor({ timeout: ms }).then(() => true, () => false);
@@ -424,5 +847,6 @@ try {
 } finally {
   await browser?.close().catch(() => {});
   for (const h of Object.values(hosts)) await stopDaemon(h);
+  for (const g of Object.values(githubs)) await g.close().catch(() => {});
   if (!argv.includes("--keep")) await fs.rm(root, { recursive: true, force: true }); else log(`kept ${root}`);
 }

@@ -31,6 +31,8 @@ type Update = {
   workingAgentId?: string;
   /** Add it even when a similar open task exists (a-new-task-is-checked-once). */
   new?: boolean;
+  /** The files it edits, paths or globs (coordination's lanes and hot files). [] clears them; left out keeps them. */
+  touches?: string[];
 };
 /**
  * a-new-task-is-checked-once: a write without an id is checked against this workspace's open tasks, once, here. The
@@ -98,6 +100,8 @@ export function updateObligation(w: Workspace, input: Update): Obligation {
   // Who is working on it: set whenever status is working (the named agent, else the caller); kept as history otherwise.
   const worker = status === "working" ? input.workingAgentId ?? input.caller ?? existing?.workingAgentId : input.workingAgentId ?? existing?.workingAgentId;
   if (worker) Object.assign(record, { workingAgentId: worker });
+  // coordination: every write stamps the task, so a quiet hand-off counts from the last word on it.
+  Object.assign(record, { updatedAt: new Date(now).toISOString() });
   if (existing) {
     const reopened = ["done", "waived", "blocked"].includes(existing.status) && ["pending", "waiting"].includes(status);
     if (reopened || existing.title !== title || JSON.stringify(existing.afterPrs) !== JSON.stringify(afterPrs) || existing.dependencyStage !== stage || JSON.stringify(existing.communication) !== JSON.stringify(destination) || JSON.stringify(existing.trigger) !== JSON.stringify(trigger) || existing.enable_follow_up !== followUp || (existing.ask ?? "") !== (ask ?? "") || existing.need !== need || existing.recheckAt !== recheckAt) existing.revision++;
@@ -112,9 +116,10 @@ export function updateObligation(w: Workspace, input: Update): Obligation {
     if (status !== "waived") delete existing.waivedBy;
     if (pointed && ask) existing.coveredBy = pointed.id;
     if (input.note) existing.note = input.note;
+    if (input.touches) { if (input.touches.length) existing.touches = [...new Set(input.touches)]; else delete existing.touches; }
     return existing;
   }
-  const added = { ...record, ...(recheckAt ? { recheckAt } : {}), ...(finishedAt ? { finishedAt } : {}), ...(blockedAt ? { blockedAt } : {}), ...(ask ? { ask } : {}), ...(need ? { need } : {}), ...(pointed && ask ? { coveredBy: pointed.id } : {}), ...(input.caller ? { createdBy: input.caller } : {}), ...(input.note ? { note: input.note } : {}), id: randomUUID(), revision: 0 };
+  const added = { ...record, ...(recheckAt ? { recheckAt } : {}), ...(finishedAt ? { finishedAt } : {}), ...(blockedAt ? { blockedAt } : {}), ...(ask ? { ask } : {}), ...(need ? { need } : {}), ...(pointed && ask ? { coveredBy: pointed.id } : {}), ...(input.caller ? { createdBy: input.caller } : {}), ...(input.note ? { note: input.note } : {}), ...(input.touches?.length ? { touches: [...new Set(input.touches)] } : {}), id: randomUUID(), revision: 0 };
   w.obligations.push(added); return added;
 }
 

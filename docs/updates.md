@@ -43,6 +43,14 @@ Updates part of Settings → General (`UpdatesSections` in `client/updates.tsx`)
 - npm and Paseo-registry installs update themselves (`selfUpdates` in `shared/updates.ts`). A Git checkout, a local
   folder or an unknown source never checks or installs; Settings → General and setup still show the mode and channel,
   disabled, with the reason and `REINSTALL_COMMAND` (Copy command), never hidden (invariant 469).
+- Only an install from npm is ever replaced (invariant 953, `updates-replace-only-npm-installs`): a plain npm install, or a registry's
+  npm pin. A registry entry backed by Git counts as Git. The Updater looks at Paseo's list again right before it
+  starts the installer, and the installer (`fromNpm` in `server/update-watchdog.mjs`) reads the row again before
+  every step that changes the install: before applying or switching, on every probation look, and before a rollback
+  or a switch back. Finding a local folder, a linked checkout, a dev build or a Git checkout there (the developer can
+  swap it in at any time, even mid-probation), it ends with `failed` ("… so the installer left it alone") and
+  touches nothing. The 2.0 move does the same for the old id before disabling it and for the new id before its
+  rollback removes it (`move-failed`), and never enables the old id next to the developer's install.
 
 ## Registry installs (Paseo's plugin list)
 
@@ -119,7 +127,9 @@ old one. 1.x ran under an older id and data directory (`shared/legacy.ts` names 
   the watchdog copies `plugin-settings/<old>/` to `plugin-settings/follow-up/` (Paseo deletes a plugin's settings
   when it's removed), disables the old id (never two workers), installs the same version from npm (which takes the
   manifest's id), runs probation, and removes the old id only after it passed. Any failure removes the new id and
-  enables the old one again, which is still on disk. Each step goes to `updates.jsonl` (`moving`, `move-installed`,
+  enables the old one again, which is still on disk; the rollback counts as done when Paseo lists the old id running,
+  whatever the enable answered (a dropped connection retries an enable that landed, which then says "already running";
+  `move-rollback-failed` only when the old id stays down). Each step goes to `updates.jsonl` (`moving`, `move-installed`,
   `moved`, `move-rolling-back`, `move-rolled-back`, `move-failed`). A move that failed isn't retried by itself.
 - **What you see**: one quiet line in Settings → General ("Moved to Follow-up's new plugin id", or why it went back,
   with Try again). `updates_status` reports the same as `move`, and `retry_move` (planned) is Try again. Git and
@@ -135,6 +145,27 @@ old one. 1.x ran under an older id and data directory (`shared/legacy.ts` names 
   opened before the upgrade keep 1.x's env names, which the hook and bridge still read (the worker writes them with a
   prelude from `withRuntimePrelude`); the hook reconcile drops both markers; the bridge and the worker call the
   plugin under either id (`invokeSelf`).
+
+## Several hosts
+
+With Follow-up on two hosts or more (invariant 493, `client/hosts-card.tsx`), Settings → General starts with the
+Hosts card in place of the top line (other categories keep it): one row per host Paseo knows, in Paseo's order, tagged
+You're here (the route's host), The Assistant runs here (invariant 478) and Offline. Each row reads that host's own
+copy's `follow.updates` (no npm request) and says its version in its own updater's words (`hostRow`,
+`shared/hosts-card.ts`): up to date, ready, waiting for its agents (with Update now), installing, just updated,
+rolled back or failed (Try again, never retried on its own), not verified, updates by hand (a Git checkout or local
+folder: no button, Update all skips it), No Follow-up here (add it from Paseo's Settings → host → Plugins), or an
+offline host's version when last seen.
+
+Every host updates to one version (`targetVersion`): the newest any host runs or has been offered, never a downgrade.
+Update sends it to that host's own copy (`follow.install-update`, which still waits for that host's quiet moment and
+keeps its watchdog and rollback); Update all, shown when two hosts or more are behind, does the same for each. Nothing
+is queued for an offline host: with Install automatically it catches up on its own timer. The mode and channel are
+the same on every host (invariant 481), so the section below the card reads "How every host updates".
+
+The card hands every copy what it saw (`follow.hosts-seen`, kept in `hosts-seen.json`, `server/hosts-seen.ts`),
+when it changed. `updates_status` carries it as `hosts` (with `asOf` and `stale` after a day); `install_update { host }`
+installs only on this host, and another host's name is refused with how that host gets the update (U8).
 
 ## Data files (plugin-data/follow-up)
 

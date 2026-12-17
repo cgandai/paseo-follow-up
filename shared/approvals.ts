@@ -1,5 +1,7 @@
+import { recommendedById } from "./works-well";
 import { z } from "zod";
 import type { Alert } from "./alerts";
+import { lazySchema } from "./lazy-schema";
 
 /**
  * Agent actions that install, update, download or start code from outside Follow-up wait for the developer
@@ -26,6 +28,8 @@ export const OUTSIDE_CODE: Readonly<Record<string, (input: Record<string, unknow
   "follow.set-up-send-to-paseo": i => i.action === "install"
     ? { what: "Install and start Send to Paseo", from: "send-to-paseo from npm" }
     : { what: "Start Send to Paseo again", from: "send-to-paseo, already in Paseo" },
+  // Works well with (shared/works-well.ts): Install puts a recommended plugin from npm into Paseo and starts it.
+  "follow.install-recommended": i => { const p = recommendedById(String(i.pluginId ?? "")); return { what: `Install and start ${p?.name ?? "a recommended plugin"}`, from: `${p?.pkg ?? String(i.pluginId ?? "")} from npm` }; },
   "follow.install-update": i => ({ what: `Install Follow-up ${typeof i.version === "string" ? i.version : ""}`.trim(), from: FOLLOW_UP_NPM }),
   "follow.retry-move": () => ({ what: "Reinstall Follow-up under its new plugin id", from: FOLLOW_UP_NPM }),
   // Setup's connect (invariant 340): a stdio server is a command Claude Code will start, so an agent's confirm asks; a
@@ -50,7 +54,7 @@ export function outsideCode(rpc: string, input: unknown): OutsideCode | null {
 export const APPROVAL_TTL_MS = 24 * 3_600_000;
 export const APPROVALS_MAX = 10;
 
-export const approvalSchema = z.object({
+export const approvalSchema = lazySchema(() => z.object({
   id: z.string().min(1).max(80),
   /** The agent tool and the RPC it runs, with the input it checked at the dry run. */
   tool: z.string().max(80),
@@ -64,11 +68,11 @@ export const approvalSchema = z.object({
   expiresAt: z.string(),
   /** The last Approve's failure, shown on the row; the request stays so the developer can try again or decline. */
   failed: z.string().max(300).nullable().default(null),
-});
+}));
 export type Approval = z.infer<typeof approvalSchema>;
 
-export const approvalActInput = z.strictObject({ id: z.string().min(1).max(80), decision: z.enum(["approve", "decline"]) });
-export const approvalActOutput = z.object({ ok: z.boolean(), gone: z.boolean().optional(), text: z.string() });
+export const approvalActInput = lazySchema(() => z.strictObject({ id: z.string().min(1).max(80), decision: z.enum(["approve", "decline"]) }));
+export const approvalActOutput = lazySchema(() => z.object({ ok: z.boolean(), gone: z.boolean().optional(), text: z.string() }));
 
 const KEY_PREFIX = "approval/";
 /** Follow-up's own source id on the Needs-you rows it shares with other plugins' asks. */

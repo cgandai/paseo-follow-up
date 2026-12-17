@@ -1,9 +1,19 @@
 import { useMemo } from "react";
 import { useRpc } from "@getpaseo/plugin/client";
 import type { PluginClientContext } from "@getpaseo/plugin/client";
-import type { PaseoWorkspaceLite } from "../shared/home";
+import { followUpLog, type PaseoWorkspaceLite } from "../shared/home";
 import { labeledHosts, type SidebarHost } from "../shared/sidebar-hosts";
 import type { HomeSources } from "./home-data";
+import { contractName, ONE_HOST_RPCS } from "../shared/assistant-host";
+import { assistantRpc } from "./assistant-host";
+import { setFleetContextSource } from "./context-source";
+
+/** How long the Activity page waits for one host's log before showing the others without it. */
+export const LOG_HOST_TIMEOUT_MS = 10_000;
+const withTimeout = <T>(p: Promise<T>, ms: number, what: string): Promise<T> => new Promise<T>((resolve, reject) => {
+  const timer = setTimeout(() => reject(new Error(`${what} timed out after ${ms} ms`)), ms);
+  p.then(v => { clearTimeout(timer); resolve(v); }, e => { clearTimeout(timer); reject(e); });
+});
 
 /**
  * one-list-covers-every-host (invariant 356), fleet-sources-route-to-the-owner (invariant 363). Each host runs its own
@@ -23,6 +33,8 @@ export type FleetCopy = {
   /** This copy's own client, bound to its host: RPCs and Paseo's API for its workspaces. */
   rpc: PluginClientContext["rpc"];
   paseo: PluginClientContext["paseo"];
+  /** This copy's whole client, for its feeds (your-settings-are-the-same-on-every-host, invariant 481). Absent on older copies. */
+  client?: PluginClientContext;
   openView(workspaceId: string): void;
   dockSide(workspaceId: string): void;
 };
@@ -33,8 +45,8 @@ type HostedLite = PaseoWorkspaceLite;
 type Store = { subscribe(listener: () => void): () => void; version(): number };
 
 /** The sources the view draws: its own copy's with one host, else every copy merged (the 1a gate). */
-export function fleetSourcesFor(lead: FleetCopy, hosts: readonly SidebarHost[], copies: readonly FleetCopy[], plain: readonly PlainWorkspace[]): HomeSources {
-  return hosts.length > 1 ? createFleetSources(lead, copies, hosts, plain) : lead.sources;
+export function fleetSourcesFor(lead: FleetCopy, hosts: readonly SidebarHost[], copies: readonly FleetCopy[], plain: readonly PlainWorkspace[], assistant: FleetCopy | null = null): HomeSources {
+  return hosts.length > 1 ? createFleetSources(lead, copies, hosts, plain, assistant) : lead.sources;
 }
 
 export type FleetSources = HomeSources & {
@@ -44,13 +56,21 @@ export type FleetSources = HomeSources & {
   openView(workspaceId: string): void;
   dockSide(workspaceId: string): void;
   lead: FleetCopy;
+  /** The copy on the Assistant's host (one-assistant-on-one-host, invariant 478); the lead until the app has chosen. */
+  assistant: FleetCopy;
+  /** The Assistant's host's label (the panel's "Assistant · on dev-box"), null until chosen. */
+  assistantLabel: string | null;
   /** The host a workspace is on (a copy's or a plain host's), else null. */
   hostOf(workspaceId: string): string | null;
   /** That host's label, every host's included (the-detail-header-names-the-host, invariant 403). */
   hostLabelOf(workspaceId: string): string | null;
+  /** Every copy on the page, the mounted one first (Dispatch's Host row, invariant 505). */
+  copies: readonly FleetCopy[];
+  /** Every host Paseo lists, in its order (Dispatch's Host row draws the ones without a copy muted). */
+  hosts: readonly SidebarHost[];
 };
 
-export function createFleetSources(lead: FleetCopy, given: readonly FleetCopy[], hosts: readonly SidebarHost[], plain: readonly PlainWorkspace[]): FleetSources {
+export function createFleetSources(lead: FleetCopy, given: readonly FleetCopy[], hosts: readonly SidebarHost[], plain: readonly PlainWorkspace[], chosen: FleetCopy | null = null): FleetSources {
   // The mounted copy first: on a duplicate id (never expected, ids are random per host) its own row wins.
   const copies = [lead, ...given.filter(c => c !== lead)];
   const statusOf = new Map(hosts.map(h => [h.serverId, h.status]));
@@ -92,10 +112,13 @@ export function createFleetSources(lead: FleetCopy, given: readonly FleetCopy[],
     return online(hostId) ? out : { ...out, offline: true };
   };
 
+  // The Assistant's workspace and agent are hidden from every list, so they are found through its copy's own status.
+  const assistant = chosen ?? lead;
+  const assistantState = () => (assistant.sources.extras as Partial<HomeSources["extras"]>).overseer?.() ?? null;
   const ownerOf = (workspaceId: string): FleetCopy | null =>
-    copies.find(c => c.sources.live.get(workspaceId) || c.sources.paseo.get(workspaceId)) ?? null;
+    copies.find(c => c.sources.live.get(workspaceId) || c.sources.paseo.get(workspaceId)) ?? (assistantState()?.workspaceId === workspaceId ? assistant : null);
   const ownerOfAgent = (agentId: string): FleetCopy | null =>
-    copies.find(c => c.sources.inbox.rows().some(r => r.agentId === agentId) || c.sources.live.all().some(w => w.mainAgentId === agentId)) ?? null;
+    copies.find(c => c.sources.inbox.rows().some(r => r.agentId === agentId) || c.sources.live.all().some(w => w.mainAgentId === agentId)) ?? (assistantState()?.agentId === agentId ? assistant : null);
   /** Splits agent ids by owner and runs `run` once per copy; unknown ids go to the mounted copy, as before. */
   const byAgent = async (ids: readonly string[], run: (c: FleetCopy, ids: string[]) => Promise<unknown> | unknown) => {
     const groups = new Map<FleetCopy, string[]>();
@@ -109,7 +132,12 @@ export function createFleetSources(lead: FleetCopy, given: readonly FleetCopy[],
     subscribe: p.subscribe, version: p.version,
     all: () => p.memo("all", () => { const labels = labeled(); return [...copies.flatMap(c => c.sources.paseo.all().map(w => dress(c.hostId, w, labels))), ...plainLites()]; }),
     get: (id: string) => p.memo(`get:${id}`, () => { const c = ownerOf(id); const w = c?.sources.paseo.get(id); return w ? dress(c!.hostId, w) : plainLites().find(x => x.id === id); }),
+    // paseo-lists-come-from-the-host: a row's archive facts from its own host; search's PRs from every host.
+    details: (id: string) => ownerOf(id)?.sources.paseo.details?.(id),
+    whole: () => { for (const c of copies) c.sources.paseo.whole?.(); },
     stop: async () => undefined,
+    // a-phone-open-draws-the-last-sidebar (invariant 873): filled once every online host's copy has its answer.
+    listed: () => copies.every(c => !c.online || (c.sources.paseo.listed?.() ?? true)),
   }) as HomeSources["paseo"];
 
   const l = merged("live");
@@ -122,6 +150,18 @@ export function createFleetSources(lead: FleetCopy, given: readonly FleetCopy[],
     refresh: () => copies.forEach(c => c.sources.live.refresh()),
     nudge: () => copies.forEach(c => c.sources.live.nudge()),
     resync: () => copies.forEach(c => c.sources.live.resync()),
+    // a-list-carries-live-work: each host's own log (follow.log); a copy without log() (an older Follow-up) sends
+    // every batch in its list, so its own copy answers. Each host on its own clock: one offline or hung host drops out
+    // after LOG_HOST_TIMEOUT_MS and the others still show; only when every host fails does the read fail. A host known
+    // to be offline isn't asked (as heard skips it), so the page never waits LOG_HOST_TIMEOUT_MS on it.
+    log: (since: number, workspaceIds?: readonly string[]) => Promise.allSettled(copies.filter(c => c.online).map(c => withTimeout(c.sources.live.log?.(since, workspaceIds)
+      ?? Promise.resolve(followUpLog(c.sources.live.all(), since).filter(l => !workspaceIds || workspaceIds.includes(l.workspaceId))), LOG_HOST_TIMEOUT_MS, `${c.key}: follow.log`)))
+      .then(parts => {
+        const got = parts.flatMap(p => p.status === "fulfilled" ? [p.value] : []);
+        if (!got.length && parts.length) throw (parts[0] as PromiseRejectedResult).reason;
+        return got.flat().sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || a.key.localeCompare(b.key));
+      }),
+    heard: () => copies.every(c => !c.online || (c.sources.live.heard?.() ?? true)),
     stop: () => undefined,
   }) as HomeSources["live"];
 
@@ -131,6 +171,7 @@ export function createFleetSources(lead: FleetCopy, given: readonly FleetCopy[],
   const inbox = Object.assign(Object.create(null), ib, {
     subscribe: i.subscribe, version: i.version,
     rows: () => i.memo("rows", () => copies.flatMap(c => c.sources.inbox.rows())),
+    heard: () => copies.every(c => !c.online || (c.sources.inbox.heard?.() ?? true)),
     subagents: () => i.memo("subagents", () => Object.assign({}, ...copies.map(c => c.sources.inbox.subagents()))),
     refresh: () => copies.forEach(c => c.sources.inbox.refresh()),
     nudge: () => copies.forEach(c => c.sources.inbox.nudge()),
@@ -147,6 +188,8 @@ export function createFleetSources(lead: FleetCopy, given: readonly FleetCopy[],
     noteDone: (agentId: string, cancel: () => void) => own(agentId).noteDone(agentId, cancel),
     endDone: (agentId: string) => own(agentId).endDone(agentId),
     doneWindow: (agentId: string) => own(agentId).doneWindow(agentId),
+    // The Assistant's own row (its chat's turn, its brief) is its host's.
+    ...(typeof (assistant.sources.inbox as { overseer?: unknown }).overseer === "function" ? { overseer: () => (assistant.sources.inbox as unknown as { overseer(): unknown }).overseer() } : {}),
   }) as HomeSources["inbox"];
 
   // The developer-level extras (display, sort, Overseer, brief, usage): the mounted copy's (the lead, stage 3). What is
@@ -162,17 +205,26 @@ export function createFleetSources(lead: FleetCopy, given: readonly FleetCopy[],
   const activities = () => copies.map(c => extrasOf(c).agentActivity?.() ?? null);
   const agentActivity = byIdentity(activities, () => { const all = activities(); return all.every(a => !a) ? null : Object.assign({}, ...all.map(a => a ?? {})) as Readonly<Record<string, string>>; });
   const ownerOfQuestion = (id: string) => copies.find(c => (extrasOf(c).context?.() ?? []).some(r => r.id === id)) ?? lead;
-  const extras = Object.assign(Object.create(null), ex, {
+  // The Assistant and its one-host jobs (one-assistant-on-one-host, invariant 478): the Assistant's host's copy, whatever
+  // route is on screen. Until the app has chosen, the lead's, as before.
+  const ax = assistant.sources.extras;
+  const fromAssistant = Object.fromEntries((["overseer", "day", "seenDay", "startOverseer", "askOverseer", "restartOverseer", "priorities", "rank", "rankNow", "queue", "refreshQueue", "compass", "prStatsOn"] as const)
+    .filter(k => typeof (ax as Record<string, unknown>)[k] === "function").map(k => [k, ((ax as Record<string, unknown>)[k] as (...a: unknown[]) => unknown).bind(ax)]));
+  const extras = Object.assign(Object.create(null), ex, fromAssistant, {
     subscribe(listener: () => void) { const offs = copies.map(c => c.sources.extras.subscribe(listener)); return () => offs.forEach(off => off()); },
     context, agentActivity,
     questionAction: (input: Parameters<HomeSources["extras"]["questionAction"]>[0]) => ownerOfQuestion(input.id).sources.extras.questionAction(input),
     askContext: (input: Parameters<HomeSources["extras"]["askContext"]>[0]) => ((input.workspaceId ? ownerOf(input.workspaceId) : null) ?? lead).sources.extras.askContext(input),
     refreshContext: () => Promise.all(copies.map(c => extrasOf(c).refreshContext?.())).then(() => undefined),
+    // The question store's first read (client/more-context.tsx) once per copy: a fleet rebuilt as hosts or rows change
+    // reads nothing again (a-mount-reads-each-thing-once, invariant 142).
+    firstRead: () => Promise.all(copies.map(c => { const x = extrasOf(c); if (contextRead.has(x)) return undefined; contextRead.add(x); return x.refreshContext?.(); })).then(() => undefined),
   }) as HomeSources["extras"];
   const hostOf = (id: string): string | null => ownerOf(id)?.hostId || plain.find(x => x.workspace.id === id)?.hostId || null;
   return {
     paseo, live, inbox, extras,
-    ownerOf, ownerOfAgent, lead, hostOf,
+    ownerOf, ownerOfAgent, lead, hostOf, assistant, copies, hosts,
+    assistantLabel: chosen ? labelOf.get(chosen.hostId) ?? chosen.label : null,
     hostLabelOf: id => { const h = hostOf(id); return h ? labelOf.get(h) ?? null : null; },
     openView: id => (ownerOf(id) ?? lead).openView(id),
     dockSide: id => (ownerOf(id) ?? lead).dockSide(id),
@@ -186,11 +238,15 @@ export function createFleetSources(lead: FleetCopy, given: readonly FleetCopy[],
  * is rerouted.
  */
 let router: FleetSources | null = null;
+/** Copies whose questions the store has read once (FleetSources' extras.firstRead). */
+const contextRead = new WeakSet<object>();
 /** Every fleet on screen (the sidebar view, Home, a badge): the newest routes, and one closing leaves the others'. */
 const routers: FleetSources[] = [];
 export function setFleetRouter(fleet: FleetSources): () => void {
-  routers.push(fleet); router = fleet;
-  return () => { const n = routers.lastIndexOf(fleet); if (n >= 0) routers.splice(n, 1); router = routers.at(-1) ?? null; };
+  // The question store follows the same fleet (row-actions-go-to-the-rows-host): an answer's Read, Reply, Make a task
+  // and Ask again reach the host that owns the question (ownerOfQuestion), never the mounted one.
+  routers.push(fleet); router = fleet; setFleetContextSource(fleet.extras);
+  return () => { const n = routers.lastIndexOf(fleet); if (n >= 0) routers.splice(n, 1); router = routers.at(-1) ?? null; setFleetContextSource(router?.extras ?? null); };
 }
 
 /**
@@ -206,7 +262,10 @@ export function fleetNavigation<N extends Nav>(nav: N, fleet: FleetSources | nul
     openWorkspace: (input: { workspaceId: string; serverId?: string }) => { const h = input.serverId ? null : away(fleet.hostOf(input.workspaceId)); nav.openWorkspace(h ? { ...input, serverId: h } : input); },
   };
 }
-export function ownerRpcFor(input: unknown): PluginClientContext["rpc"] | null {
+export function ownerRpcFor(input: unknown, contract?: unknown): PluginClientContext["rpc"] | null {
+  // The Assistant and its one-host jobs go to the Assistant's host from any route (invariant 478), fleet drawn or not.
+  const name = contractName(contract);
+  if (name && ONE_HOST_RPCS.has(name)) { const rpc = assistantRpc(); if (rpc) return rpc; }
   if (!router || !input || typeof input !== "object") return null;
   const { workspaceId, agentId } = input as { workspaceId?: unknown; agentId?: unknown };
   const owner = typeof workspaceId === "string" ? router.ownerOf(workspaceId) : typeof agentId === "string" ? router.ownerOfAgent(agentId) : null;
@@ -227,7 +286,7 @@ export function ownerPaseoForAgent(agentId: string): PluginClientContext["paseo"
 /** `useRpc`'s call, rerouted to the owning copy's client for a row another host owns (see `ownerRpcFor`). */
 export function routed<I, O>(contract: unknown, local: (input: I) => Promise<O>): (input: I) => Promise<O> {
   return input => {
-    const rpc = ownerRpcFor(input);
+    const rpc = ownerRpcFor(input, contract);
     return rpc ? (rpc as unknown as (c: unknown, i: I) => Promise<O>)(contract, input) : local(input);
   };
 }

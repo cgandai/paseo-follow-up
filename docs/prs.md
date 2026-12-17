@@ -349,6 +349,16 @@ of its own ([wait-for-checks.md](wait-for-checks.md)).
 are read every 2 minutes instead of 30 s (invariant `long-running-checks-read-every-2-min`; 2026-11-12, 25 stacked
 PRs with checks running for hours cost ~3000 GraphQL points an hour).
 
+**A full read never bursts** (`a-full-read-never-bursts`). A Refresh (opening a workspace sends one) doesn't read
+merged PRs: merged is final (below). Hot, watched and open PRs are read in full at once, whatever the cost, so what the
+developer looks at is current. Every other full read (a never-read PR, a reopened one), whatever asked for it, fits in
+what's left of `FULL_READ_SHARE` (5 %) of the account's limit in any `FULL_READ_WINDOW_MS` (5 minutes), the open
+PRs' reads included, never-read first. The rest keep their last answer, without an error, and the ones asked for
+fresh are kept as owed (`Github.owed`, up to `OWED_MAX_MS`) and read on the next ticks. The cost per PR comes from each
+answer's `rateLimit.cost` (`FULL_READ_POINTS_PER_PR` until the first one). 2026-12-16 live: opening one workspace that
+tracked hundreds of PRs, most of them merged, read all of them at once, close to half a counter in two minutes,
+several times a day, and one of GitHub's counters for the account ran out.
+
 **Budget.** Each query asks for `rateLimit { cost remaining resetAt limit }`. PR statistics feed the same per-owner budget (`Github.noteRateLimit`, `Github.noteLimited`) and stop already under 40 % (invariant 67, [pr-stats.md](pr-stats.md)). Under 40 % of the limit (2000 of 5000),
 settled PRs wait 5 minutes and only in repositories with something moving. Under 20 % (the reserve, 1000), Follow-up's
 background reads stop until the reset, so agents, gt and other plugins keep the rest (2026-11-19 live: Follow-up read
@@ -366,8 +376,10 @@ stand in instead of errors.
   observation, else the stored snapshot (after a restart nothing is in memory). Only a PR never read says why it has
   none (invariant `a-github-limit-never-blanks-a-known-pr`, `tests/github-rate-limit.test.ts`). 2026-11-12: the
   account's GraphQL budget ran out, GitHub answered `RATE_LIMIT`, and every PR on it showed Unknown.
-- **Merged (and closed) is final.** A merged or closed PR with a known status isn't read again, not even on a cold start (closed joined merged on 2026-11-19: closed PRs were re-read every minute forever); only the
-  developer's Refresh of its workspace reads it. A stored error doesn't change that: the skip reports no error, and
+- **Merged (and closed) is final.** A merged or closed PR with a known status isn't read again, not even on a cold start (closed joined merged on 2026-11-19: closed PRs were re-read every minute forever), and not
+  on a Refresh either (2026-12-16, `a-full-read-never-bursts`): its deploy status comes from the deploy check, not from this read. A
+  closed one can be reopened, so the developer's Refresh of its workspace checks its state in the probe and reads it in
+  full only when it's open again. A stored error doesn't change that: the skip reports no error, and
   parsing the state (load included) drops an error from a merged PR with a complete snapshot (`prSchema`), so an
   install heals without a Refresh. The developer's Refresh of a dormant workspace reads that workspace's PRs (only its PRs:
   no agent observation, repairs or sends); before 2.0.1-beta.2 it read nothing there.
@@ -423,6 +435,48 @@ the cold start's spawns and compares).
   (`a-merge-outcome-reads-the-same-everywhere`, `tests/pr-workflow.test.ts`).
 - **Agents** use `merge`, `enable_merge_when_ready` and `disable_merge_when_ready`, which plan and then confirm.
 - **Interrupted sends.** A reload mid-send marks the action `uncertain`.
+- **An earlier action still unconfirmed** is re-checked against a fresh read before a new plan (`prepare`): one the
+  read shows queued or merged settles and the click goes through; one still in doubt refuses with which and since when
+  ("GitHub hasn't confirmed the merge sent 2m ago…", `prs.queue.pending`), as `pending` / `uncertain`, so the row shows
+  Check, never a Retry that could only fail the same way.
+
+### Merge queues
+
+Invariant 829 (`shared/merge-queue.ts`). A repository's queue is resolved once per read (`resolveQueue`) and carried on
+every snapshot and Pull requests page row as `queue` {kind `none` | `github` | `graphite`, label, from}:
+
+| Source | How it's read | Reliability |
+| --- | --- | --- |
+| The developer's override | `pr-workflow.json` `repos[key].mergeQueue`, Settings → Shipping PRs → Repositories, `set_pr_workflow` `mergeQueue` | decides |
+| GitHub's merge queue | `repository.mergeQueue { id }` in the PR read (no extra request) | reliable |
+| Graphite's queue | a label among `repository.labels(query: "queue")` that Graphite's description names, else one named like `merge-queue`; only for a repository that ships through Graphite | heuristic: Graphite has no public API for its queue settings |
+| Nothing found | today's Merge | fallback |
+
+- **Joining.** Graphite: the queue label on the stack's top PR (`Github.queueLabel`, `POST …/issues/N/labels`;
+  Graphite labels the PRs below it, queues them as one, and turns on merge when ready for a PR not ready yet). GitHub:
+  `gh pr merge` without a method (the queue) for the workspace's Merge, `enqueuePullRequest` for Fast-track
+  (`jump: true`, one PR, GitHub decides who may). The merge's outcome is `merge: "queued"`: "Added to merge queue".
+- **Where a PR stands** (`queueState`), from the fields the PR read already asks for: GitHub's `mergeQueueEntry
+  { position state }` ("Queued, 3rd"; `LOCKED` or first and running: "Merging"), the PR's labels for Graphite
+  ("Queued"; `REBASING` in Graphite's mergeability: "Merging"), and the latest `AddedToMergeQueueEvent`,
+  `RemovedFromMergeQueueEvent { reason }`, and queue-label `LabeledEvent` / `UnlabeledEvent` (a Bot taking Graphite's
+  label off is a removal). A removal shows for `REMOVED_SHOWN_MS` (3 days) as "Removed from queue: <reason>".
+  The row status, the pane head, the hover preview and Needs you cards all read it (`queueWords`).
+- **Leaving.** Remove from merge queue (`pr_dequeue`, `pr_batch` `dequeue`): Graphite's label taken off, or GitHub's
+  `dequeuePullRequest`. Fast-track (`pr_fast_track`, `pr_batch` `fast_track`) on GitHub; on Graphite the menu item opens
+  the PR on Graphite (`pr_fast_track_graphite`), whose queue dialog is the only place it fast-tracks.
+- **One route** (`mergeRoute`, `server/pr-actions.ts`): Graphite's label, else the forge, which is also how GitHub's
+  queue is entered whatever the shipping workflow, else Graphite's merge. The button, the plan, the dispatch, the
+  pending line and the check that settles an unconfirmed merge all read it. A queued read settles one in either
+  workflow and says "Added to merge queue". GitHub's queue takes a stack's base first, so its button names that PR.
+- **No queue can't turn off GitHub's.** GitHub enforces its own queue (`gh pr merge` enqueues), so a saved No queue on
+  such a repository resolves to GitHub's (`resolveQueue`), and a queued merge is never recorded as merged.
+- **A changed setting shows at once.** Saving a repository's override re-resolves its PRs' stored snapshots from what
+  their last read found (`requeue`) and makes their next read a full one (`Github.fullReadNext`), with no extra tick;
+  the page resolves every row and pane by the setting at read time (`withQueues`).
+- **Settings.** A repository's Merge queue line (what was found and from where, and the override) shows only where a
+  queue was found or the developer set one (`RepoRow`, `client/shipping.tsx`). Elsewhere the repository's workflow
+  menu ends with "Set merge queue…", which opens the line, so many repositories without a queue stay one row each.
 
 ### Rerun failed checks
 
@@ -465,11 +519,20 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
 - **What it lists.** Every open PR the developer authored, reviewed, is assigned or is asked to review (themselves or a team), plus
   their PRs merged in the last 24 hours, read with one GitHub search per signed-in account (`server/pr-inbox.ts`,
   `graphqlAs`). Not only tracked workspaces' PRs: a colleague's PR waiting on the developer's review is here too.
+- **Every host on one page** (invariant 938). With Follow-up on two hosts or more, the page
+  reads each online host's copy (`useHostCopies`, `client/settings-host.tsx`) and merges them in the client
+  (`shared/prs-fleet.ts`, `client/prs-fleet.tsx`): one row per PR key, the row whose host tracks the PR in a workspace
+  first, read marks the latest any host holds. A PR's actions (Send fix, Add to repairs, any batch) and its pane reads
+  go to its owner, the host whose workspace tracks it, else the Assistant's host, whose sections the page shows; Open
+  workspace opens another host's workspace there. Read marks are written to every host. A batch split across hosts
+  reads as one page batch. One host: no merge, the page calls its own copy as before.
 - **Rows hold still under the pointer** (invariant 489). The page draws the worker's last list at once and the fresh
   search a moment later; while the pointer is over the list, that read changes no row's place (`shared/steady-rows.ts`,
   `client/steady-rows.ts`), and a quiet "N updates" pill over the list's top, or the pointer leaving, shows the new
   order. A press on a row that moved in the last 500 ms, or on another PR than the one under the pointer when the press
-  began, does nothing and says so. A merge Graphite never confirmed reads "Merge not confirmed" with Check, never
+  began, does nothing and says so. Both windows are timed with `gestureNow()` (`client/gesture-clock.ts`, a monotonic
+  clock), so a frozen or stepped wall clock never keeps a row "just moved"; the press's row is read by a DOM capture
+  listener on the list's node (`pointerDownRef`), since react-native-web drops capture-phase handler props. A merge Graphite never confirmed reads "Merge not confirmed" with Check, never
   "failed" with Retry, until a read shows it merged.
 - **The pane's width** (invariant 423). The pane opens at half the page and grows to the wide pane (its facts
   column) only while the list keeps 560 px for its titles and row facts (`prPaneFraction`, `shared/split.ts`): about
@@ -478,6 +541,12 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   ("All repositories" or the one picked, a folder and a chevron). A press opens a menu, All repositories first, then
   each repository with the current one checked; a pick narrows the list and closes the menu. The Stats view's
   repository picker is the same component (`RepoMenu`, `client/repo-menu.tsx`), without All.
+  Past eight repositories the menu opens with a search field at its top, focused (invariant 866, `PickSearch` and
+  `usePickList` in `client/pick-list.tsx`, the rules in `shared/pick-list.ts`): typing keeps the repositories whose
+  name holds the words (owner or repository, any case), All repositories always first; the arrows move the highlight,
+  Enter picks it, Escape clears the words and then closes. The rows scroll inside the menu, under the field. The pick
+  is a kept view choice (invariant 500); the words are not kept. Dispatch's project and model lists (`Choices`) use
+  the same field past eight.
 - **One repository for both views** (invariant 428). List and Stats share the header's repository picker and one
   selected repository; Stats lists only the repositories with stats, and on desktop keeps the sections column, so the
   header stays put when you switch. The header's gear opens the view's own settings (invariant 427).
@@ -503,6 +572,14 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   (`stackedWord`): "Ready · after #2220" in green only when it is approved, else "Needs review · after #2220" or
   "Checks failed · after #2220". A narrow row (pane open, phone) leaves out muted words that repeat its section, but
   keeps one that names the PR below it (`narrowWord`), so a stacked row in Ready to merge still says it needs review.
+  An open draft sits in Drafts only, before every other rule (`placed`, invariant 485), so a draft with changes asked,
+  open threads or auto-merge, a colleague's draft the developer reviewed, or a draft stacked on a ready base never
+  shows in another section; a stack whose base is a draft sits in Drafts whole. Ready for review is the author's, so a
+  colleague's draft has no primary. A draft wears GitHub's draft glyph and a muted "Draft" wherever a PR shows: its
+  row's second line, the pane's header, a PR link's hover preview and the PR chip on a workspace row (`prGlyph`,
+  `DraftMark`).
+  Each status icon (checks, review, merge) says what it is on hover, in its accessibility label and on a phone tap:
+  its name, its state and the PR's counts (`statusTip`, invariant 485).
 - **Rows.** The title takes the free width up to `TITLE_MAX` and the page leaves out every column no row of a visible section fills
   (`pageColumns`: one template for the whole page, so each column sits at the same x in every section; a section with nothing in a column leaves it blank).
   One column header heads the page, held under the page header while the cards scroll, never one per card. A list
@@ -552,6 +629,21 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   selection offers Send fix N and sends each workspace's message once however many of its PRs were picked. `pr_batch`
   `send_fix` is the agent's path, with the dry run and confirm; `pr_inbox` rows show `repair`. Refusals: someone
   else's PR, "not in a workspace", "no fix queued". No Undo: a sent message can't be taken back.
+- **A page batch replies once queued** (invariant 871, `a-page-batch-replies-once-queued`): the page sends `follow.pr-batch` with
+  `ack: true`, so the reply comes as soon as the batch is planned: each PR's outcome reads `running` with the batch's id
+  (`batch`), the writes run after the reply, one batch after another (`PrInbox.batches`), and each outcome keeps whom an
+  add asked (`reviewers`). The page reads again every 1.5 s while any outcome runs (`prsRefetchMs`) and settles the batch,
+  its rows and its Undo toast, from those outcomes (`batchResults`, `shared/pr-undo.ts`), never from a reply that waited
+  on GitHub. The reply's `running` goes into the page's read at once (`queuedOutcomes`), a running outcome doesn't expire,
+  and the worker's stop closes the queue (`PrInbox.close`): PRs that didn't start read failed (`STOPPED_BEFORE`). Every
+  planned PR ends settled: a skipped stacked PR reads failed and a sweep at the batch's end fails anything left running.
+  Replies and reads carry the worker's `boot`; a queued batch read under another boot (restart, kill, a write held past
+  the stop) settles its unanswered PRs as uncertain (`RESTARTED_BEFORE_ANSWER`), which the page keeps on the row as
+  unconfirmed; a same-boot read without the batch waits (`QUEUED_KEEP_MS`); an earlier batch never overwrites a later
+  batch's outcome on the same PR (`PrInbox.claims`). An
+  agent's `pr_batch` passes no `ack` and still waits for the answers. 2026-12-15: under load, Add reviewers to
+  all 8 at ~3.5 s per PR ran past the plugin RPC timeout, and every row read "Not requested: Plugin RPC timed out" while
+  the worker asked them all.
 - **Undo** (invariant 372; `shared/pr-undo.ts`): after Auto-merge, Turn off auto-merge, Ready for review, Mark as draft,
   Add reviewers or Pick reviewers…, one toast for the whole batch ("Auto-merge on for #12", "Reviewers asked on 3 PRs")
   offers Undo for 8 s (`UNDO_MS`, Follow-up's own ToastHost: Paseo's toast carries no button). Undo runs the inverse
@@ -663,7 +755,7 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   number with Open full page and the forge's icon, title and line, state, then `PrDetailBody` with the page's facts,
   read-only. It reads only once open, through the pane's read (`useDescription`), so it shares the pane's cache: a PR
   previewed and then opened draws its detail at once. A plain press (feature on) opens the PR here; a PR the list holds
-  opens in the list's pane, any other full width (`LinkedPane`), drawn at once from its key with Open on GitHub (or
+  opens in the list's pane, any other in the same pane reading itself (`LinkedPane`, invariant 807), drawn at once from its key with Open on GitHub (or
   Graphite, when the pressed link was Graphite's, invariant 23's rule) in its head, then the pane itself once the read
   is in. The description's one request also carries the PR's title, state and list row (`ROW_FIELDS`, `rowNode`,
   `PrDetail.pr`), still 1 point. The loading body's reserved row shows the forge button after 3 s, or at once on a
@@ -757,12 +849,14 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   none means something else on Home. On Home, P opens this page while it is on (`homeKey`, `HOME_KEYS`).
 - **Row menu** (invariant 371; `shared/pr-menu.ts`): a row's ⋯ (beside its action on desktop, drawn while the pointer
   or focus is on the row), right-click, the menu key or ⇧F10, and a long-press on a phone open one list
-  (`prRowMenu`), drawn by Home's row menu (`RowMenu`, invariant 13). Every row has Open on GitHub (or GitLab), Copy link
+  (`prRowMenu`), drawn by Home's row menu (`RowMenu`, invariant 13). The open pane's head carries the same ⋯ (`MoreButton`
+  `always`), on a phone too, where no row sits beside the pane (invariant 927). Every row has Open on GitHub (or GitLab), Copy link
   and Send to an agent, or Open workspace instead when a tracked workspace owns the PR. Each section adds its others
   from the design's table, never its own primary: Pick reviewers… on No reviewers yet, Auto-merge on No reviewers yet
   (Turn off auto-merge while it is on, Ready to merge too; a ready PR merges instead, as `pr_batch` refuses), Mark as draft on Waiting on others. An action the forge can't
   take (`FORGE_ACTIONS`) or Dispatch off leaves its item out. Auto-merge and Mark as draft run `follow.pr-batch`; Pick
-  reviewers… opens the pane with the reviewer picker (`ReviewerPicker`, Remember saves the list) and asks the picked
+  reviewers… opens the pane with the reviewer picker (`ReviewerPicker`, Remember saves the list; with no saved list it
+  starts with whom the row suggests, `pickerStart`, as the workspace PR sheet's picker starts with `askedFor`) and asks the picked
   logins through `follow.pr-batch` `reviewers` (`pr_batch` takes the same). Each item's `ROW_ACTIONS` entry names its
   tool (`runPrAction`, `client/row-actions.ts`).
 - **Custom sections and the gear** (invariant 375; `shared/pr-sections.ts`): Add section, at the end of the sections
@@ -787,7 +881,8 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   and closes it. `pr_inbox` takes the same `query`. A custom section's PRs also stay in their built-in sections; the
   gear's Edit filter… says so under the filter.
 - **Waiting on you** (`waitingFor` in `shared/home.ts`, the pane's `WaitingLine`): when the workspace that owns the PR
-  waits on the developer, the pane's actions row names its Needs-you item beside Open workspace, Home's own word and
+  waits on the developer, the pane's actions row names its Needs-you item beside Open workspace (the one about this PR
+  when the workspace has one), Home's own word and
   line ("Question · …"), and a press opens that item on Home. Phone: the line sits under the dock's state. It reads
   Home's shared model (`useHomeModel`), so it costs no read of its own; a workspace that waits on nothing shows no line.
 - **Send to an agent** (the menu and the pane's actions row, "Send to agent" in a phone's dock, where a tracked PR shows Open workspace instead): opens
@@ -809,6 +904,24 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   saved list is shown only for the accounts and custom filters it was read with. Every account is searched at once.
   The sidebar row's count reads the worker's copy (`follow.pr-inbox-badge`). Off, nothing is read or saved. Under
   GitHub's reserve it waits and says until when.
+- **The open PR first** (invariant 807, `prs-open-pr-first`): opening a PR never waits on the list. Its pane reads
+  the PR itself (`follow.pr-detail`) and draws at once; on desktop the list's side of the split shows its skeleton and
+  fills in when the list lands, and a PR the list doesn't hold stays in the split's pane (`LinkedPane`) instead of
+  taking the whole width. The phone's PR screen does the same. A PR already read anywhere (the hover preview, a link,
+  an older head) draws from that read while its own runs (`keptDetail`), and the worker keeps a link's read under the
+  row's update time, so the list's pane reuses it without a GitHub request. Skeletons (`client/prs-skeleton.tsx`) are
+  the real shapes' sizes (sections column, cards and rows, the pane's head, the description and facts), wait
+  `SKELETON_DELAY_MS` (250 ms) before showing so a fast read never flashes, breathe through `Skeleton` and hold still
+  under reduced motion. A failed read shows its error with Retry; the forge button takes the head's actions row after
+  `FALLBACK_MS` (3 s) or at once on a failure.
+  Nothing on the page loads as static text (invariant 819, Tom 12-15: "I don't want to see static text"): the
+  hover preview's unread title, a patch, the reviewer picker's suggestions and PR stats load as skeletons from the
+  shared set in `client/motion.tsx` (`AfterDelay`, `Skeleton`, `SkeletonText`, `skeletonColor`); Show more, Reply,
+  the review box's buttons, Add reviewers and Merge keep their names and spin (`loading`); a row's action in flight
+  turns a `Spinner` beside its word.
+- **The waiting line holds its place** (invariant 874, `the-waiting-line-holds-its-place`): when the PR's workspace
+  waits on the developer, Home says so before the PR's read (`waitingForPr`), and the head skeleton holds the waiting
+  line and Open workspace's slot, so the pane doesn't move when the PR's text lands.
 - **Ids first, then the PRs** (invariant 400): each account's read is an ids-only search, then the PRs' fields by id in
   chunks of 20 (`nodes(ids:)`, in parallel, each retried once), so no request runs into GitHub's 10 s timeout. A chunk
   that fails keeps its PRs' rows from the last read and the error line says so; under the reserve no chunk is read and
@@ -888,6 +1001,13 @@ with `withGithub({ path })`; an untagged request counts as `other`. The paths an
 
 - **Budget**: every answer's `x-ratelimit-*` headers set the (account, bucket) budget: limit, remaining, reset and tier
   (`tierOf`: `normal`, `reserve` under 20 % left, `critical` under 100).
+- **Counters** (`a-bucket-is-its-lowest-counter`): GitHub can charge one bucket on two counters at once, each with its
+  own reset, and an answer reports only the counter it was charged to (2026-12-16 live: one account's GraphQL answers
+  alternated between resets six minutes apart, 3,523 and 4,595 left). Each counter is kept by its reset and dropped
+  once that passes (`noteCounter`, `lowestCounter` in `shared/poll.ts`); Settings shows the lowest one still running
+  and the tier reads that same one. Resets within a minute are one counter and a bucket keeps at most `MAX_COUNTERS`
+  (`capCounters`, dropping the fullest), since a reply with no reset gets a guessed one. The poller's per-owner budget (`Github.budget`, `waitUntil`) works the same way.
+  So the counts per path are what GitHub charged across every counter, and no single `rate_limit` read sums them.
 - **Priority** (`clicks-first-background-last`): a client RPC runs as `click`, an agent tool's call (a native tool, or
   an RPC with `agentId` from the bridge) as `agent`, anything else as `background`. `holds(tier, priority)`: `reserve`
   holds background, `critical` holds everything but clicks. A held request is never sent: it throws a limit error with

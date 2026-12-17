@@ -2,6 +2,8 @@ import { z } from "zod";
 import { githubOffText, type GithubOff } from "./github-setup";
 import { ASK, askItemSchema, type AskCall, type AskItem } from "./ask";
 import { isWriteShaped, SOURCE_HOSTS, type SourceHost } from "./source-hosts";
+import { mcpEndpointSchema, type McpEndpoint } from "./http-mcp";
+import { lazySchema } from "./lazy-schema";
 
 /**
  * The Morning brief's sources (docs/morning-brief.md#sources): every source is found by the tools its server exposes,
@@ -271,7 +273,7 @@ export const GITHUB_SOURCE = "gh";
 export const PASEO_SOURCE = "paseo";
 export const sourceId = (server: string) => `mcp:${server}`;
 
-export const briefSourceSchema = z.object({
+export const briefSourceSchema = lazySchema(() => z.object({
   id: z.string(),
   kind: z.enum(SOURCE_KINDS),
   recipe: z.enum(RECIPE_IDS).nullable(),
@@ -300,7 +302,7 @@ export const briefSourceSchema = z.object({
   readTools: z.number().int(),
   /** An Ask source's last ask (a preview or a morning's): what it found, how many reads it ran, or why it failed. */
   asked: z.object({ at: z.string(), preview: z.boolean(), items: z.array(askItemSchema), tools: z.array(z.string()), error: z.string().nullable(), canTurnOn: z.boolean() }).nullable().optional(),
-});
+}));
 export type BriefSource = z.infer<typeof briefSourceSchema>;
 /** What the store keeps of an Ask: the morning-brief file's `sources.asked[id]`. */
 export type AskedEntry = { at: string; preview: boolean; items: AskItem[]; calls: AskCall[]; error: string | null };
@@ -312,7 +314,9 @@ export type SourceRead = { at: string; ok: boolean; error: string | null };
 /** A server's own health: turned off, quarantined, waiting for a sign-in, not connected, or fine. Its words name its host. */
 export function upstreamHealth(u: Upstream | undefined): { health: SourceHealthState; detail: string | null; command?: string } {
   if (!u) return { health: "failed", detail: "Your MCP servers no longer list it." };
-  if (u.host === "codex") return { health: "off", detail: u.summary ?? "Reads need Claude Code or mcpproxy." };
+  if (u.host === "codex" || u.host === "pi") return { health: "off", detail: u.summary ?? "Reads need Claude Code or mcpproxy." };
+  // The MCP endpoint lists only what it can reach: a listed server is connected.
+  if (u.host === "http") return { health: "ok", detail: null };
   if (u.host === "claude") {
     if (u.action === "login") return { health: "sign-in", detail: u.connector ? "Needs a sign-in: connect it in claude.ai's Connectors settings." : "Needs a sign-in: run /mcp in Claude Code and pick it." };
     if (u.action === "pending") return { health: "failed", detail: "Claude Code hasn't checked it: approve it, or trust its folder, in Claude Code." };
@@ -334,6 +338,11 @@ export function upstreamHealth(u: Upstream | undefined): { health: SourceHealthS
  */
 export function briefSources(input: {
   upstreams: readonly Upstream[]; matched: readonly Matched[]; on: Readonly<Record<string, boolean>>;
+  /**
+   * When the host listed `upstreams` (ISO). A read that worked after it clears the list's failure for that server: the
+   * server answered since, so an older "not connected" or "no longer list it" isn't true any more (null: no listing).
+   */
+  listedAt?: string | null;
   reads: Readonly<Record<string, SourceRead | undefined>>; github: { accounts: number | null; off?: GithubOff | null };
   asked?: Readonly<Record<string, AskedEntry | undefined>>;
   /** The worker's clock: whether a preview is fresh enough to turn Ask on. */
@@ -350,7 +359,11 @@ export function briefSources(input: {
     const m = matchedBy.get(server);
     const r = m?.recipe ? recipe(m.recipe) : null;
     const read = input.reads[id];
-    const up = upstreamHealth(u);
+    // A read that worked since the host's list answers for the server now: the list's older failure is cleared.
+    const listed = upstreamHealth(u);
+    const answeredSince = (at: string | null | undefined) => !!at && !!input.listedAt && at > input.listedAt;
+    const readOk = r ? !!read?.ok && answeredSince(read.at) : (a => !!a && !a.preview && !a.error && answeredSince(a.at))(input.asked?.[id]);
+    const up = (listed.health === "failed" || listed.health === "sign-in") && readOk ? { health: "ok" as const, detail: null } : listed;
     const via = u?.host ?? (m ? "mcpproxy" : null);
     if (r) {
       const on = input.on[id] ?? (input.defaultsOff ? false : r.defaultOn);
@@ -373,7 +386,7 @@ export function briefSources(input: {
     } else {
       // On the agent reader a server with no match may not be listed yet: its host's note says which. A found server
       // that isn't listed can be turned on (that lists it); its health is the CLI's own.
-      const agent = u?.host === "claude" || u?.host === "codex";
+      const agent = u?.host === "claude" || u?.host === "codex" || u?.host === "pi";
       const found = u?.host === "claude" && u.listed === false;
       const on = found && (input.on[id] ?? false);
       rows.push({
@@ -427,7 +440,7 @@ export function sourcesLine(rows: readonly BriefSource[]): { tone: "muted" | "wa
 
 // ---------- changes ----------
 
-export const sourcesChangeSchema = z.strictObject({
+export const sourcesChangeSchema = lazySchema(() => z.strictObject({
   /** Turn sources on or off by id (`mcp:<server>`, `gh`). */
   on: z.record(z.string().min(1).max(120), z.boolean()).optional(),
   /** Read one source again now (its Retry): one read, the result kept as its health. */
@@ -436,7 +449,9 @@ export const sourcesChangeSchema = z.strictObject({
   check: z.boolean().optional(),
   /** Preview an Ask source (`mcp:<server>`): one ask now, its items shown, nothing turned on. Turning Ask on needs one. */
   preview: z.string().min(1).max(120).optional(),
-});
+  /** The MCP endpoint sources are read from first ({url, keyFile, header}: a key file path, never the key), or null to stop using one. */
+  endpoint: mcpEndpointSchema.nullable().optional(),
+}));
 export type SourcesChange = z.infer<typeof sourcesChangeSchema>;
 
 /**
@@ -468,4 +483,6 @@ export function applySourcesChange(on: Readonly<Record<string, boolean>>, rows: 
 /** `checking`: the host is being asked now; `retrying`: sources being read again now (the card polls until both clear). */
 /** `previewing`: Ask sources being previewed now. */
 /** `host`: what served the last discovery: mcpproxy, the agent reader (`agent`), or nothing yet. */
-export type SourcesView = { sources: BriefSource[]; host?: "mcpproxy" | "agent" | null; checkedAt: string | null; error: string | null; line: ReturnType<typeof sourcesLine>; checking: boolean; retrying: string[]; previewing: string[] };
+export type SourcesView = { sources: BriefSource[]; host?: "http" | "mcpproxy" | "agent" | null;
+  /** Which host served, each host's read count (no data), and the MCP endpoint setting (a key file path, never the key) with its last error. */
+  hosts?: { served: "http" | "mcpproxy" | "agent" | null; reads: Record<"http" | "mcpproxy" | "agent", number>; endpoint: McpEndpoint | null; endpointError: string | null }; checkedAt: string | null; error: string | null; line: ReturnType<typeof sourcesLine>; checking: boolean; retrying: string[]; previewing: string[] };

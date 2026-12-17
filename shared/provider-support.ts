@@ -54,41 +54,102 @@ const has = (list: readonly string[], id: string) => list.includes(id);
 
 /**
  * What Paseo 0.21+ says about one session as it opens (`agent.open.before` request.capabilities, #12587): whether the
- * session gets plugin tools, which tool names the developer's Paseo tool policy blocks for it, and whether its provider
- * applies `appendSystemPrompt`. This is the answer for that session; ACP_PROVIDERS and the host checks are the fallback
- * for a host that sends none (paseo-says-what-a-session-takes). Read-only: never returned changed.
+ * session gets plugin tools, which tool names the developer's Paseo tool policy blocks for it, whether its provider
+ * applies `appendSystemPrompt`, and whether it takes MCP servers (`mcpServers`, null on a host that doesn't say). This
+ * is the answer for that session; ACP_PROVIDERS and the host checks are the fallback for a host that sends none
+ * (paseo-says-what-a-session-takes). Read-only: never returned changed.
  */
-export type OpenCapabilities = { tools: boolean; disabledTools: readonly string[]; appendSystemPrompt: boolean };
+export type OpenCapabilities = { tools: boolean; disabledTools: readonly string[]; appendSystemPrompt: boolean; mcpServers: boolean | null };
 /** The request's capabilities, or null on a host that sends none (Paseo before 0.21) or sends something else. */
 export function openCapabilities(request: { capabilities?: unknown }): OpenCapabilities | null {
   const c = request.capabilities as Partial<Record<keyof OpenCapabilities, unknown>> | null | undefined;
   if (!c || typeof c !== "object" || typeof c.tools !== "boolean" || typeof c.appendSystemPrompt !== "boolean") return null;
   const disabled = Array.isArray(c.disabledTools) ? c.disabledTools.filter((t): t is string => typeof t === "string") : [];
-  return { tools: c.tools, disabledTools: disabled, appendSystemPrompt: c.appendSystemPrompt };
+  return { tools: c.tools, disabledTools: disabled, appendSystemPrompt: c.appendSystemPrompt, mcpServers: typeof c.mcpServers === "boolean" ? c.mcpServers : null };
 }
 /**
  * Which of Follow-up's tools (`ours`, the names it attached to this session) Paseo won't give the session: "all" when
  * the session gets no plugin tools at all, the names the tool policy disables otherwise; empty when nothing is blocked.
+ * `stdio`: Follow-up attached its stdio MCP bridge instead (Paseo's tools off in the config), which reaches the session
+ * only when it takes MCP servers, so a session that says it takes none gets none of Follow-up's tools.
  */
-export function blockedTools(caps: OpenCapabilities | null, ours: readonly string[]): string[] | "all" {
-  if (!caps || !ours.length) return [];
+export function blockedTools(caps: OpenCapabilities | null, ours: readonly string[], stdio = false): string[] | "all" {
+  if (!caps) return [];
+  if (!ours.length) return stdio && caps.mcpServers === false ? "all" : [];
   if (!caps.tools) return "all";
   return ours.filter(name => caps.disabledTools.includes(name));
 }
 const named = (names: readonly string[]) => names.length > 6 ? `${names.slice(0, 6).join(", ")} and ${names.length - 6} more` : names.join(", ");
-/** The agent's line (its system prompt) when Paseo's tool policy blocks Follow-up's tools for this session; null when nothing is. */
-export function blockedToolsInstruction(blocked: string[] | "all"): string | null {
-  if (blocked === "all") return "Paseo gives this session none of Follow-up's tools: the developer's Paseo tool settings for this provider turn plugin tools off. Where these instructions name a Follow-up tool, don't try to call it; tell the user it's blocked by their Paseo tool settings and do the step another way or leave it.";
+
+/**
+ * Why Paseo gives an interactive session no plugin tools (tools-blocked-says-why). Paseo's resolveSessionToolSupport
+ * (agent-manager.ts, 0.21) turns `tools` off when any of these holds, and Follow-up tells apart what it can:
+ * - `host`: the host's Enable tools is off (Paseo's config `daemon.tools.enabled`, or before it the legacy
+ *   `daemon.mcp.enabled` / `daemon.mcp.injectIntoAgents`, as Paseo's config.ts resolves them).
+ * - `provider`: Paseo tools are off for this provider id (`agents.providers.<id>.paseoTools.enabled: false`).
+ * - `no-mcp`: the provider takes no MCP servers (`capabilities.mcpServers` false), the only way a plugin's tools reach
+ *   a provider without native Paseo tools: Pi before 0.99 without pi-mcp-adapter, a provider that takes none.
+ * - `daemon`: Paseo's agent MCP endpoint isn't running, which nothing a plugin can read says.
+ * `sure`: Paseo's config or the session said so. Otherwise `reasons` are the candidates in the order to check them.
+ */
+export type ToolsOffReason = "host" | "provider" | "no-mcp" | "daemon";
+export type ToolsOffWhy = { reasons: ToolsOffReason[]; sure: boolean };
+type ToolsConfig = {
+  daemon?: { tools?: { enabled?: unknown } | null; mcp?: { enabled?: unknown; injectIntoAgents?: unknown } | null } | null;
+  agents?: { providers?: Record<string, { paseoTools?: { enabled?: unknown } | null } | null | undefined> } | null;
+} | null | undefined;
+/** The host's Enable tools from Paseo's config file, the way Paseo reads it (config.ts resolveToolsEnabledFromPersisted). */
+export function hostToolsOff(config: unknown): boolean {
+  const daemon = (config as ToolsConfig)?.daemon;
+  const explicit = daemon?.tools?.enabled;
+  if (typeof explicit === "boolean") return !explicit;
+  return daemon?.mcp?.enabled === false || daemon?.mcp?.injectIntoAgents === false;
+}
+/** Paseo tools turned off for this exact provider id (Paseo resolves `agents.providers.<id>.paseoTools` by id, never by `extends`). */
+export const providerToolsOff = (config: unknown, provider: string) => (config as ToolsConfig)?.agents?.providers?.[provider]?.paseoTools?.enabled === false;
+/** Why this session gets no plugin tools: from its capabilities and Paseo's config (null when it couldn't be read). */
+export function toolsOffWhy(provider: string, caps: Pick<OpenCapabilities, "mcpServers"> | null, config: unknown): ToolsOffWhy {
+  const mcp = caps?.mcpServers ?? null;
+  const read = !!config && typeof config === "object";
+  const reasons: ToolsOffReason[] = [];
+  if (read && hostToolsOff(config)) reasons.push("host");
+  if (read && providerToolsOff(config, provider)) reasons.push("provider");
+  if (mcp === false) reasons.push("no-mcp");
+  if (reasons.length) return { reasons, sure: true };
+  // Nothing Follow-up can read says which: every one it couldn't rule out, in the order to check them.
+  return { reasons: [...(read ? [] : ["host", "provider"] as const), ...(mcp === null ? ["no-mcp"] as const : []), "daemon"], sure: false };
+}
+/** The reason as words, with its fix and where to click: the one source for the agent's line, Settings and the notices. */
+function reasonText(reason: ToolsOffReason, provider: string, label: string, t: Tr): string {
+  if (reason === "no-mcp") return baseProvider(provider) === "pi" ? t("settings.toolPolicy.why.noMcpPi", { provider: label }) : t("settings.toolPolicy.why.noMcp", { provider: label });
+  if (reason === "provider") return t("settings.toolPolicy.why.provider", { provider: label, id: provider });
+  return t(reason === "host" ? "settings.toolPolicy.why.host" : "settings.toolPolicy.why.daemon", { provider: label });
+}
+/** Why, in words: the reason and its fix when Paseo said so, else the candidates numbered in the order to check them. */
+export function toolsOffText(why: ToolsOffWhy, provider: string, label: string, t: Tr = english): string {
+  const lines = why.reasons.map(r => reasonText(r, provider, label, t));
+  if (why.sure || lines.length === 1) return lines.join(" ");
+  return `${t("settings.toolPolicy.why.unsure")} ${lines.map((l, i) => `${i + 1}. ${l}`).join(" ")}`;
+}
+/**
+ * The agent's line (its system prompt) when Paseo blocks Follow-up's tools for this session; null when nothing is.
+ * `why` says why a session gets none (toolsOffWhy), in the same words Settings shows.
+ */
+export function blockedToolsInstruction(blocked: string[] | "all", why?: { why: ToolsOffWhy; provider: string; label: string }): string | null {
+  if (blocked === "all") {
+    const reason = why ? ` ${toolsOffText(why.why, why.provider, why.label)}` : "";
+    return `Paseo gives this session none of Follow-up's tools.${reason} Where these instructions name a Follow-up tool, don't try to call it; tell the user it isn't available in this session and why, in those words with the fix, and do the step another way or leave it.`;
+  }
   if (!blocked.length) return null;
   return `Paseo's tool policy blocks these Follow-up tools in this session: ${blocked.join(", ")}. Don't try to call them; where these instructions name one, tell the user it's blocked by their Paseo tool policy and do the step another way or leave it.`;
 }
 /**
  * The developer's line (Settings → Agents, and the agent_settings tool) for a provider whose sessions Paseo blocks
  * Follow-up's tools in. Its words are keys (`settings.toolPolicy`, invariant 473): Settings passes its own `t`, the
- * worker English.
+ * worker English. `why` and `id` (the provider id) say why its sessions get none, in the agent's words.
  */
-export function blockedToolsNote(label: string, blocked: string[] | "all", t: Tr = english): string | null {
-  if (blocked === "all") return t("settings.toolPolicy.all", { provider: label });
+export function blockedToolsNote(label: string, blocked: string[] | "all", t: Tr = english, why?: ToolsOffWhy, id?: string): string | null {
+  if (blocked === "all") return t("settings.toolPolicy.all", { provider: label, why: toolsOffText(why ?? toolsOffWhy(id ?? label, null, null), id ?? label, label, t) });
   if (!blocked.length) return null;
   return t(blocked.length === 1 ? "settings.toolPolicy.one" : "settings.toolPolicy.many", { provider: label, tools: named(blocked), count: blocked.length });
 }
@@ -189,7 +250,7 @@ const GUARDED_NAMES = ["Claude Code", "Codex", "OpenCode", "Pi"];
 /** The guarded providers in one phrase, for every line that says where a read-only job runs. */
 export const GUARDED_PHRASE = list(GUARDED_NAMES, "or");
 
-type NoteProvider = { id: string; label: string; available: boolean; reason?: string | null; acp?: boolean; base?: string; blockedTools?: string[] | "all" };
+type NoteProvider = { id: string; label: string; available: boolean; reason?: string | null; acp?: boolean; base?: string; blockedTools?: string[] | "all"; toolsWhy?: ToolsOffWhy };
 
 /**
  * What to do to run a job that reads other people's words, from what Paseo has: use a guarded provider that is there,
@@ -219,6 +280,6 @@ export function providerNotes(providers: readonly NoteProvider[], summariesOn: s
     acp.length ? `${list(acp)} ${acp.length > 1 ? "read" : "reads"} Follow-up's instructions from a tool at the start of each session. Nothing to set up.` : null,
     needs.length ? `Sources, Ask and Summaries' linked issues read other people's messages, so they need Summaries on an agent Follow-up can keep read-only. ${guardAction(providers)} for Summaries; until then Sources and Ask stay off and Summaries leave out linked issues.` : null,
     // Paseo 0.21+: what the last session on each provider said its tool policy blocks (paseo-says-what-a-session-takes).
-    ...providers.filter(p => p.available && p.blockedTools).map(p => blockedToolsNote(p.label, p.blockedTools!, t)),
+    ...providers.filter(p => p.available && p.blockedTools).map(p => blockedToolsNote(p.label, p.blockedTools!, t, p.toolsWhy, p.id)),
   ].filter((x): x is string => !!x);
 }

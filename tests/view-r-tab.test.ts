@@ -124,7 +124,13 @@ async function renderView(width: number, place: "tab" | "panel", tag: string, pa
     probe.presses = []; hit[kind]!(); await settle(`the view after ${kind} on ${label}`);
   };
   /** The finger that opened a sheet lifts, past the sheet's tail (sheetArmed), so its items take a press. */
-  const lift = () => { listeners.get("pointerup:true")?.({}); const real = Date.now; Date.now = () => real() + 1000; return () => { Date.now = real; }; };
+  // The tail is timed on gestureNow (performance.now, invariant 883), so that is the clock that moves.
+  const lift = () => {
+    listeners.get("pointerup:true")?.({});
+    const real = performance.now.bind(performance);
+    Object.defineProperty(performance, "now", { configurable: true, writable: true, value: () => real() + 1000 });
+    return () => { delete (performance as { now?: unknown }).now; };
+  };
   /** The pointer enters or leaves the latest View whose testID matches (a DOM hover: client/hover-within.ts). */
   const pointer = async (testID: RegExp, inside: boolean) => {
     const hit = [...probe.hovers].reverse().find(h => testID.test(h.testID ?? ""));
@@ -233,7 +239,7 @@ test("271 the 'N subagents' bug: Paseo closes a finished subagent and never arch
   assert.equal(descendants(kids, "main", true), 43, "Show all N counts every live one");
   assert.deepEqual(agentTree(agents, "main", 200, false).map(n => n.agentId), ["c3", "deep", "run", "idle"], "the tree lists unsettled ones and the closed parent above a live one");
   assert.equal(agentTree(agents, "main", 200, true).length, 43);
-  assert.deepEqual(subagentCounts(agents).main, { live: 3, all: 43 }, "the list's counts: unsettled, and every live one for Show all");
+  assert.deepEqual(subagentCounts(agents).main, { live: 3, all: 43, states: { working: 2 } }, "the list's counts: unsettled, and every live one for Show all");
   assert.ok(agentTreeRpc.input.safeParse({ agentId: "main", all: true }).success, "the tree reads every one on Show all");
 });
 

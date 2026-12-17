@@ -1,4 +1,4 @@
-// The isolated real-agent harness check-agent-guidance.mjs and measure-tokens.mjs share (docs/testing.md): flags, an
+// The isolated real-agent harness measure-tokens.mjs runs in (docs/testing.md): flags, an
 // in-process Paseo daemon with Follow-up packed and installed, real Claude (and Codex on a harness-only login), the hook
 // shim and the Codex RPC log, turn and transcript readers, renders, and the run that sets it all up, calls the script's
 // runProvider per provider and leaves the evidence. Importing it parses the flags and prepares the run; runChecks runs it.
@@ -8,7 +8,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { createRequire } from "node:module";
 import { access, mkdtemp, mkdir, writeFile, readFile, readdir, rm, realpath, copyFile, cp } from "node:fs/promises";
-import { join, dirname, delimiter, resolve } from "node:path";
+import { join, delimiter, resolve } from "node:path";
 import { tmpdir, homedir } from "node:os";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { freePort } from "./free-port.mjs";
@@ -36,31 +36,20 @@ if (rendersDir) createRequire(import.meta.url)("./harness-hostname.cjs");
 export const codexModel = arg("--codex-model", "gpt-6-luna");
 export const harnessCodexLogin = harnessLogin("codex", { required: false }) ?? join(homedir(), "paseo-harness", "logins", "codex");
 export const exists = path => access(path).then(() => true, () => false);
-export const claudeDir = claudeDirFor(codexOnly ? null : claudeLoginOrExit("check-agent-guidance"));
+export const claudeDir = claudeDirFor(codexOnly ? null : claudeLoginOrExit("agent-check-harness"));
 export const codexLogin = withCodex && !rendersDir && await exists(join(harnessCodexLogin, "auth.json"));
 
 await harness();
-export let cli;
-for (const directory of (process.env.PATH ?? "").split(delimiter)) { try { cli = await realpath(join(directory, "paseo")); break; } catch {} }
-if (!cli) throw new Error("The installed Paseo CLI is required");
+export const { cli, requireInstalled, load, createPaseoDaemon, BUILTIN_PROVIDER_IDS, DaemonClient, serverRoot, ClaudeAgentClient, query, pino } = await import("./installed-paseo.mjs");
 export let realCodex = null;
 for (const directory of (process.env.PATH ?? "").split(delimiter)) { try { realCodex = await realpath(join(directory, "codex")); break; } catch {} }
-export const requireInstalled = createRequire(cli);
-export const load = async name => import(pathToFileURL(requireInstalled.resolve(name)).href);
-export const { createPaseoDaemon } = await load("@getpaseo/server");
-export const { BUILTIN_PROVIDER_IDS } = await load("@getpaseo/protocol/provider-manifest");
-export const { DaemonClient } = await load("@getpaseo/client/internal/daemon-client");
-export const serverRoot = dirname(requireInstalled.resolve("@getpaseo/server"));
-export const { ClaudeAgentClient } = await import(pathToFileURL(join(serverRoot, "agent/providers/claude/agent.js")).href);
-export const { query } = await load("@anthropic-ai/claude-agent-sdk");
-export const { default: pino } = await load("pino");
 export const paseoVersion = (await exec("paseo", ["--version"], { timeout: 30000 })).stdout.trim();
 
 export const root = await mkdtemp(join(tmpdir(), "follow-guidance-"));
 export const out = resolve(arg("--out", join(root, "evidence")));
 export const home = join(root, "paseo"); const userHome = join(root, "user"); const packedDirectory = join(root, "plugin"); const bin = join(root, "bin");
 await Promise.all([home, userHome, packedDirectory, bin, out].map(path => mkdir(path, { recursive: true })));
-export const hookLog = join(out, "hooks.jsonl"); const codexLog = join(out, "codex-rpc.jsonl");
+export const hookLog = join(out, "hooks.jsonl"); export const codexLog = join(out, "codex-rpc.jsonl");
 export const original = { ...process.env };
 export const port = await freePort();
 export const url = `ws://127.0.0.1:${port}/ws`;
@@ -68,7 +57,7 @@ export const pluginId = "follow-up";
 export const REAL = codexLogin ? ["claude", "codex"] : ["claude"];
 export const log = (name, data = {}) => console.log(JSON.stringify({ event: name, ...data }));
 export const pause = ms => new Promise(r => setTimeout(r, ms));
-export const report = { paseo: paseoVersion, codex: null, providers: {}, anyProvider: "run separately: scripts/check-any-provider.mjs", out };
+export const report = { paseo: paseoVersion, codex: null, providers: {}, out };
 export let daemon, client; let codexHooksBackup; const configBackups = new Map();
 /** The harness env this run applied (harnessEnv), the base for every child it starts. */
 export let harnessed;
@@ -95,6 +84,7 @@ child.on("close", code => { let e = {}; try { e = JSON.parse(input); } catch {}
 // Codex, observed: every JSON-RPC line Paseo writes to `codex app-server` (thread/start carries developerInstructions).
 if (codexLogin && realCodex) await writeFile(join(bin, "codex"), `#!${process.execPath}
 import { spawn } from "node:child_process"; import { appendFileSync } from "node:fs";
+import { linkRuntimeDeps } from "./plugin-deps.mjs";
 export const child = spawn(${JSON.stringify(realCodex)}, process.argv.slice(2), { stdio: ["pipe", "inherit", "inherit"] });
 export const note = line => { try { appendFileSync(${JSON.stringify(codexLog)}, JSON.stringify({ at: Date.now(), argv: process.argv.slice(2), systemPrompt: process.env.FOLLOW_UP_SYSTEM_PROMPT ?? null, line }) + "\\n"); } catch {} };
 export let buffer = ""; process.stdin.on("data", d => { child.stdin.write(d); buffer += d; let i; while ((i = buffer.indexOf("\\n")) >= 0) { note(buffer.slice(0, i)); buffer = buffer.slice(i + 1); } });
@@ -255,6 +245,7 @@ export async function runChecks(runProvider, { followUp = true, finish }) {
     await writeFile(join(home, "config.json"), JSON.stringify(harnessConfig({ port, mcp: true, real: REAL, providers: codexLogin ? { codex: { env: { CODEX_HOME: harnessCodexLogin } } } : {}, extra: { plugins: followUp ? { [pluginId]: { source: "directory", path: packedDirectory, enabled: true } } : {} } })));
     const tarball = packArg ?? join(root, JSON.parse((await exec("npm", ["pack", "--json", "--pack-destination", root], { cwd: source, timeout: 120000, maxBuffer: 2 ** 22 })).stdout)[0].filename);
     await exec("tar", ["-xzf", tarball, "--strip-components=1", "-C", packedDirectory]);
+    await linkRuntimeDeps(packedDirectory);
     report.pack = { file: tarball.split("/").pop(), version: JSON.parse(await readFile(join(packedDirectory, "package.json"), "utf8")).version };
     const logger = pino({ level: "warn" }, pino.destination(join(root, "daemon.log")));
     const settingsFile = join(process.env.CLAUDE_CONFIG_DIR, "settings.json");

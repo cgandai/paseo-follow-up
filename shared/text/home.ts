@@ -1,8 +1,13 @@
 /** Home: its chrome, the list, search, the brief and Catch up (client/home*.tsx, brief*.tsx, catch-up.tsx). */
 import { texts } from "./define";
 
-export default texts({
+export default texts(() => ({
   home: {
+    assistant: {
+      "onHost": ["on {{host}}",
+        "The Assistant panel's header, beside the title \"Assistant\", with Follow-up on two hosts or more. {{host}} is the name of the host the one Assistant runs on (for example \"dev-box\"); the model it runs on follows after a dot."],
+    },
+
     homeBody: {
       "sentTo": ["Sent to {{workspaceTitle}}",
         "Home screen. Success toast after queued repairs are delivered to the selected workspace’s main agent. {{workspaceTitle}} is the selected workspace title."],
@@ -524,6 +529,7 @@ export default texts({
         "Brief card, previously answered question. Status label on a decision the developer skipped."],
     },
     briefCardBody: {
+      fromTheAgent: ["From the agent", "Brief card in chat or Home detail pane. Heading on the agent’s separate request card beneath a permission, pause or failed-turn blocker."],
       "answer": ["Answer",
         "Brief card in chat or Home detail pane. Toast action subject for sending a previously chosen answer again."],
       "yourAnswerWasnTSentAgain": ["Your answer wasn't sent again",
@@ -634,6 +640,7 @@ export default texts({
         "Your Linear queue screen, issue row. Button label; pressing opens Dispatch on this issue to start work."],
     },
     queueScreen: {
+      readingSkeleton: ["Reading the queue", "Your Linear queue screen. Screen-reader label on the placeholder issue rows while the queue loads."],
       "theSweepFailed": ["The sweep failed.",
         "Your Linear queue screen. Fallback error toast when refreshing the queue fails."],
       "swept": ["Swept {{time}}{{partial}}",
@@ -1019,4 +1026,4 @@ export default texts({
       hintReadme: ["About Smart Session", "Home, a link after the Smart Session line when that plugin isn't installed: opens its page on GitHub."],
     },
   },
-});
+}));

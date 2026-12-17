@@ -2,13 +2,15 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { PagedRows, usePagedList } from "./paged-list";
 import { PAGE } from "../shared/paged";
 import { View } from "react-native";
+import { AfterDelay, Skeleton, skeletonColor } from "./motion";
 import { Pressable, Text } from "./text";
-import { useRpc } from "@getpaseo/plugin/client";
+import { useRoutedRpc as useRpc } from "./fleet";
+import { useText } from "./i18n";
 import { Icon, SettingsAction, SettingsCard, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { reviewerSettingsRpc, reviewerSuggestionsRpc, saveReviewersRpc } from "../shared/contracts";
 import { forgeOf, isGithubRepo } from "../shared/forge";
-import { DEFAULT_LIST, MAX_REVIEWERS, isTeam, reviewerLoginFits, resolveReviewers, mergeAsked, reviewerConfig, reviewerLabel, sameLogin, setReviewerConfig, type ReviewerEntry } from "../shared/reviewers";
+import { DEFAULT_LIST, MAX_REVIEWERS, isTeam, reviewerLoginFits, resolveReviewers, mergeAsked, reviewerConfig, reviewerLabel, sameLogin, setReviewerConfig, pickerStart, type ReviewerEntry } from "../shared/reviewers";
 import { noReviewReposVersion, onNoReviewRepos, setNoReviewRepos, setReviewRules, type ReviewRules } from "../shared/pr-workflow";
 import { Button, Switch, errorText, text, type Theme, SubmitScope } from "./kit";
 import { Disclosure } from "./settings-shell";
@@ -87,7 +89,12 @@ function AddReviewer({ repo, theme, compact, taken, onAdd }: { repo: string | nu
     </View>
     {!!q && !valid(q, repo) && <Text style={[t.small, { color: c.statusWarning }]}>{gitlab ? "Use a GitLab username like jane.doe." : "Use a GitHub login like octocat, or a team as org/team."}</Text>}
     {gitlab && focused && !q && <Text style={t.small}>Suggestions aren't on GitLab yet. Type a username.</Text>}
-    {open && suggestions.isFetching && !suggestions.data && <Text style={t.small}>Loading collaborators…</Text>}
+    {/* Invariant 819: the suggestions' rows in skeleton while they're read, never a static line. */}
+    {open && suggestions.isFetching && !suggestions.data && <AfterDelay><View accessible accessibilityLabel="Reading collaborators" style={{ borderRadius: 6, borderWidth: 1, borderColor: c.border, overflow: "hidden" }}>
+      {(["38%", "52%", "30%"] as const).map((w, i) => <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: compact ? 44 : 30, paddingHorizontal: 10, borderTopWidth: i ? 1 : 0, borderTopColor: c.border }}>
+        <Skeleton width={12} height={12} radius={6} color={skeletonColor(c)} /><Skeleton width={w} height={9} color={skeletonColor(c)} />
+      </View>)}
+    </View></AfterDelay>}
     {open && suggestions.data?.error && <Text style={t.small}>{suggestions.data.error}</Text>}
     {open && matches.length > 0 && <View style={{ borderRadius: 6, borderWidth: 1, borderColor: c.border, overflow: "hidden" }}>
       {matches.map((s, i) => <Pressable key={s.login} accessibilityRole="button" accessibilityLabel={`Add ${s.name ?? s.login}`} onPress={() => add({ login: s.login, name: s.kind === "team" ? s.name : null })}
@@ -132,8 +139,8 @@ function ReviewerList({ repo, list, theme, compact, fallback, first, titled = tr
 export function ReviewerSettings({ theme, compact = false }: { theme: Theme; compact?: boolean }) {
   const c = theme.colors; const t = text(c);
   const query = useReviewerSettings();
-  const data = query.data;
-  if (query.isPending) return <Text style={t.meta}>Loading reviewers…</Text>;
+  const data = query.data; const tr = useText();
+  if (query.isPending) return <ReviewersSkeleton c={c} label={tr("settings.reviewers.loadingReviewers")} />;
   if (query.error || !data) return <SettingsCard><SettingsAction label="Couldn't load reviewers" hint={query.error ? errorText(query.error) : undefined} actionLabel="Retry" onPress={() => void query.refetch()} /></SettingsCard>;
   const own = data.repos.filter(r => (data.config.repos[r] ?? []).length > 0).sort((a, b) => a.localeCompare(b));
   const rest = data.repos.filter(r => !own.includes(r));
@@ -152,6 +159,28 @@ export function ReviewerSettings({ theme, compact = false }: { theme: Theme; com
       {rest.length > 0 && <DefaultRepos repos={rest} defaults={data.config.defaults} theme={theme} compact={compact} first={!own.length} />}
     </Disclosure> : <Text style={t.meta}>Repositories show here once Follow-up has seen a PR in them.</Text>}
   </View>;
+}
+
+/**
+ * The reviewer lists still being read (invariant 819): the default list's card (its title, a few chips and Add) and
+ * the Repositories line under it, where the real ones will stand. Held back by AfterDelay, so a fast read never shows it.
+ */
+function ReviewersSkeleton({ c, label }: { c: Theme["colors"]; label: string }) {
+  const bar = skeletonColor(c);
+  return <AfterDelay><View accessible accessibilityLabel={label} style={{ gap: 8 }}>
+    <View style={{ borderRadius: 10, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface1, paddingHorizontal: 14, paddingVertical: 12, gap: 8 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <Skeleton width={13} height={13} radius={7} color={bar} /><Skeleton width={96} height={11} color={bar} />
+        <View style={{ flex: 1 }} /><Skeleton width={72} height={28} radius={8} color={bar} />
+      </View>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+        {[76, 92, 64].map((w, i) => <Skeleton key={i} width={w} height={24} radius={12} color={bar} />)}
+      </View>
+    </View>
+    <View style={{ borderRadius: 10, borderWidth: 1, borderColor: c.border, minHeight: 36, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", gap: 12 }}>
+      <Skeleton width={84} height={11} color={bar} /><Skeleton width="40%" height={9} color={bar} />
+    </View>
+  </View></AfterDelay>;
 }
 
 /**
@@ -181,11 +210,13 @@ function DefaultRepos({ repos, defaults, theme, compact, first }: { repos: strin
 }
 
 /**
- * The picker in the PR sheet: check who to ask on this PR only; "Remember for <repo>" also saves them as its list.
+ * The picker in the PR sheet: check who to ask on this PR only; "Remember these reviewers for <repo>" also saves them as its list.
  * The author is listed but can't be picked.
  */
-export function ReviewerPicker({ repo, author, theme, compact, busy, onCancel, onRequest }: {
+export function ReviewerPicker({ repo, author, theme, compact, busy, onCancel, onRequest, suggested }: {
   repo: string; author: string | null; theme: Theme; compact: boolean; busy: boolean;
+  /** Whom Follow-up suggests when the repository has no saved list (`askedFor`, the page's `reviewerPreset`): checked at the start. */
+  suggested?: readonly ReviewerEntry[];
   onCancel: () => void; onRequest: (reviewers: ReviewerEntry[], remember: boolean) => void;
 }) {
   const c = theme.colors; const t = text(c);
@@ -196,7 +227,7 @@ export function ReviewerPicker({ repo, author, theme, compact, busy, onCancel, o
   const [checked, setChecked] = useState<string[]>([]);
   const [remember, setRemember] = useState(false);
   const [init, setInit] = useState(false);
-  useEffect(() => { if (config && !init) { setOptions(saved); setChecked(saved.filter(r => !isAuthor(r)).map(r => r.login.toLowerCase())); setRemember(!saved.length); setInit(true); } }, [config]);
+  useEffect(() => { if (config && !init) { const start = pickerStart(saved, suggested); setOptions(start); setChecked(start.filter(r => !isAuthor(r)).map(r => r.login.toLowerCase())); setRemember(!saved.length); setInit(true); } }, [config]);
   const isAuthor = (r: ReviewerEntry) => !!author && !isTeam(r.login) && sameLogin(r.login, author);
   const picked = options.filter(r => checked.includes(r.login.toLowerCase()) && !isAuthor(r));
   const toggle = (r: ReviewerEntry) => setChecked(v => v.includes(r.login.toLowerCase()) ? v.filter(x => x !== r.login.toLowerCase()) : [...v, r.login.toLowerCase()]);
@@ -219,7 +250,7 @@ export function ReviewerPicker({ repo, author, theme, compact, busy, onCancel, o
     })}
     {options.length < MAX_REVIEWERS && <AddReviewer repo={repo} theme={theme} compact={compact} taken={[...options.map(r => r.login), ...(author ? [author] : [])]}
       onAdd={r => { setOptions(v => [...v, r]); setChecked(v => [...v, r.login.toLowerCase()]); }} />}
-    {picked.length > 0 && !sameAsSaved && <Switch theme={theme} compact={compact} label={saved.length ? `Remember for ${repo}` : `Remember for ${repo} (no list yet)`} value={remember} onChange={setRemember}
+    {picked.length > 0 && !sameAsSaved && <Switch theme={theme} compact={compact} label={`Remember these reviewers for ${repo}`} value={remember} onChange={setRemember}
       hint="Saves the checked reviewers as this repository's list." />}
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
       <Button shortcut theme={theme} compact={compact} kind="primary" icon="UserPlus" loading={busy} disabled={!picked.length || busy}

@@ -1,17 +1,20 @@
 import { Children, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
+import { usePrRpc } from "./prs-fleet";
 import { Image, Platform, View, type LayoutChangeEvent, type TextInput } from "react-native";
-import { useRpc } from "@getpaseo/plugin/client";
+import { useRoutedRpc as useRpc } from "./fleet";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useText } from "./i18n";
+import { AfterDelay, SkeletonText, skeletonColor } from "./motion";
 import { PRS_KEY } from "./prs-entry";
 import { Pressable, Text } from "./text";
 import { Button, errorText, IconButton, Segmented, SubmitScope, type Segment, Switch, text, focusRing, type Theme } from "./kit";
-import { useText } from "./i18n";
 import { isLight, mergedColor, withAlpha, type Colors } from "./theme";
 import { usePagedList } from "./paged-list";
 import { ReviewerPicker } from "./reviewers";
 import { RichText } from "./rich-text";
 import { PrImagesContext } from "./text-image";
+import { Raisable } from "./raise-over";
 import { ReviewBodyView, ReviewDescription } from "./pr-review";
 import { changeNoun, forgeOf, parsePrKey, refOf } from "../shared/forge";
 import { AddCheckToRepairs } from "./check-actions";
@@ -31,6 +34,7 @@ import { DEFAULT_FILES_VIEW, FILTER_FROM, fileTree, filesView, filterFiles, type
 import { displayRpc, writeDisplay, type DisplayClient } from "../shared/display";
 import { displayValues, subscribeDisplay } from "./display-store";
 import { QueryField } from "./home-chrome";
+import { DictatedField } from "./dictation";
 
 /**
  * One PR's detail (invariant 377, `one-pr-detail`): its description, conversation and changed files beside (or, in a
@@ -41,6 +45,7 @@ import { QueryField } from "./home-chrome";
  */
 export type DetailCtx = { theme: Theme; compact: boolean; now: number; openLink: (url: string) => void };
 export type Description = { enabled: boolean; body: string | null; loading: boolean; error: unknown; detail: PrDetail | undefined; queryKey: readonly unknown[];
+  /** Reads it again (a failed read's Retry). */ retry?: () => void;
   /** Each loaded image's data URL by the source the body writes (the review's boxes and its read-back draw them). */ shown?: Record<string, string> };
 export type DetailAnchors = Record<Anchor, RefObject<View | null>>;
 
@@ -65,24 +70,29 @@ export function PrDetailBody({ ctx, s, description, facts, rail, anchors, edit, 
   /** Description's Edit (`editLink`): the developer's own open PR on its forge. */ edit?: { label: string; url: string } | null;
   /** The box's width before it lays out (the pane's split), so a wide pane doesn't draw folded first. */ initialWidth?: number;
   /** The facts column's width beside the reading: the pane's 280, the wide sheet's own (`prSheetFacts`). */ factsWidth?: number }) {
-  const { theme, compact } = ctx; const c = theme.colors; const t = text(c, compact);
+  const { theme, compact } = ctx; const c = theme.colors; const t = text(c, compact); const tr = useText();
   const [w, setW] = useState(initialWidth);
   const wide = !compact && w >= WIDE_DETAIL;
   const github = forgeOf(s.repo) === "github";
   // Reviews on the description work on both forges (invariants 384, 410); Conversation and Files are GitHub's for now.
   const reviewable = github || forgeOf(s.repo) === "gitlab";
   // Invariant 443: every image in the PR's words draws from what the daemon read, fitted to the column.
-  const reading = description.enabled ? <PrImagesContext.Provider value={description.shown ?? {}}><View style={{ flex: 1, minWidth: 0, gap: 18 }}>
+  // Each section is a Raisable (client/raise-over.tsx): what draws past one (the selection's Comment button) takes
+  // clicks over the sections after it.
+  const reading = description.enabled ? <PrImagesContext.Provider value={description.shown ?? {}}><Raisable style={{ flex: 1, minWidth: 0, gap: 18 }}>
     {description.detail?.limitedUntil && description.detail.limitedUntil > ctx.now ? <Text testID="follow-up-pr-limit" style={[t.body, { color: c.foregroundMuted, maxWidth: READING_MAX }]}>{limitLine(description.detail.limitedUntil)}</Text> : null}
-    <View ref={anchors?.description} collapsable={false} style={{ maxWidth: READING_MAX }}><Block theme={theme} label="Description" action={edit ? <IconButton theme={theme} compact={compact} icon="Pencil" label={edit.label} tooltip onPress={() => ctx.openLink(edit.url)} /> : undefined}>
+    <Raisable viewRef={anchors?.description} style={{ maxWidth: READING_MAX }}><Block theme={theme} label="Description" action={edit ? <IconButton theme={theme} compact={compact} icon="Pencil" label={edit.label} tooltip onPress={() => ctx.openLink(edit.url)} /> : undefined}>
       {description.body ? reviewable && description.detail ? <ReviewDescription ctx={ctx} s={s} body={description.body} raw={description.detail.body} shown={description.shown ?? {}} style={t.body} /> : <RichText markdown={c} style={t.body}>{bodyMarkdown(description.body)}</RichText>
-        : description.loading ? <Text style={[t.body, { color: c.foregroundMuted }]}>Reading the description…</Text>
-        : description.error ? <Text style={[t.body, { color: c.statusDanger }]}>{`Couldn't read the description: ${errorText(description.error)}`}</Text>
+        : description.loading ? <AfterDelay><SkeletonText lines={4} lineHeight={compact ? 20 : 18} color={skeletonColor(c)} widths={["94%", "86%", "90%", "58%"]} label="Reading the description" /></AfterDelay>
+        : description.error ? <View style={{ gap: 8, alignItems: "flex-start" }}>
+          <Text style={[t.body, { color: c.statusDanger }]}>{`Couldn't read the description: ${errorText(description.error)}`}</Text>
+          {description.retry && <SmallButton theme={theme} compact={compact} icon="RotateCw" title={tr("common.retry")} onPress={description.retry} />}
+        </View>
         : <Text style={[t.body, { color: c.foregroundMuted }]}>No description.</Text>}
-    </Block></View>
+    </Block></Raisable>
     {/* Threads and files are GitHub's only for now: a merge request's detail has its description (absent, not empty). */}
-    {description.detail && github && <View ref={anchors?.conversation} collapsable={false} style={{ maxWidth: READING_MAX }}><Conversation ctx={ctx} s={s} detail={description.detail} queryKey={description.queryKey} shown={description.shown} /></View>}
-  </View></PrImagesContext.Provider> : null;
+    {description.detail && github && <Raisable viewRef={anchors?.conversation} style={{ maxWidth: READING_MAX }}><Conversation ctx={ctx} s={s} detail={description.detail} queryKey={description.queryKey} shown={description.shown} /></Raisable>}
+  </Raisable></PrImagesContext.Provider> : null;
   // Files sits under the row, not in the reading column, so beside the facts it still spans the pane's whole width:
   // a patch uses a wide window, the prose keeps its reading width (invariant 434).
   const files = description.enabled && description.detail && github
@@ -107,9 +117,14 @@ export function PrDetailBody({ ctx, s, description, facts, rail, anchors, edit, 
  * the body draws it in place. An image that doesn't load stays a link chip (invariant 185).
  */
 export function useDescription(s: PrSubject, enabled = true): Description {
-  const read = useRpc(prDetailRpc); const image = useRpc(prImageRpc);
+  const read = usePrRpc(prDetailRpc); const image = useRpc(prImageRpc);
+  const client = useQueryClient();
   const queryKey = ["follow-up", "pr-detail", s.key, s.headSha, s.updatedAt] as const;
-  const detail = useQuery({ queryKey, queryFn: () => read({ key: s.key, ...(s.headSha ? { head: s.headSha } : {}) }), staleTime: 5 * 60_000, enabled });
+  // Invariant 807: the PR's newest kept read under any head (the hover preview's, a link's, the list's older one)
+  // draws at once while this key's own read runs, so a press after a preview, or the list landing under a PR opened
+  // by its link, never shows a loading state for what is already known.
+  const detail = useQuery({ queryKey, queryFn: () => read({ key: s.key, ...(s.headSha ? { head: s.headSha } : {}) }), staleTime: 5 * 60_000, enabled,
+    placeholderData: () => keptDetail(client, s.key) });
   const images = useQuery({
     queryKey: ["follow-up", "pr-images", s.key, detail.data ? Object.values(detail.data.images).join("|") : ""],
     enabled: enabled && !!detail.data && Object.keys(detail.data.images).length > 0, staleTime: 30 * 60_000,
@@ -130,7 +145,17 @@ export function useDescription(s: PrSubject, enabled = true): Description {
   }, [detail.data, images.data]);
   // Off (invariant 328), a warm cache still draws nothing: what shows never depends on what was read before.
   if (!enabled) return { enabled, body: null, loading: false, error: null, detail: undefined, queryKey };
-  return { enabled, body, loading: detail.isPending, error: detail.error, detail: detail.data, queryKey, shown: images.data ?? {} };
+  return { enabled, body, loading: detail.isPending, error: detail.isPlaceholderData ? null : detail.error, detail: detail.data, queryKey, shown: images.data ?? {}, retry: () => void detail.refetch() };
+}
+
+/** The newest kept read of one PR, whatever head or update time it was keyed by (invariant 807). */
+export function keptDetail(client: ReturnType<typeof useQueryClient>, key: string): PrDetail | undefined {
+  let best: { at: number; data: PrDetail } | null = null;
+  for (const q of client.getQueryCache().findAll({ queryKey: ["follow-up", "pr-detail", key] })) {
+    const data = q.state.data as PrDetail | undefined;
+    if (data && (!best || q.state.dataUpdatedAt > best.at)) best = { at: q.state.dataUpdatedAt, data };
+  }
+  return best?.data;
 }
 
 /**
@@ -153,7 +178,7 @@ export const MONO = "ui-monospace, SFMono-Regular, Menlo, monospace";
 export function Conversation({ ctx, s, detail, queryKey, shown = {} }: { ctx: DetailCtx; s: PrSubject; detail: PrDetail; queryKey: readonly unknown[]; shown?: Record<string, string> }) {
   const { theme, compact } = ctx; const c = theme.colors;
   const queryClient = useQueryClient(); const toast = useToast();
-  const write = useRpc(prThreadRpc); const read = useRpc(prDetailRpc);
+  const write = usePrRpc(prThreadRpc); const read = usePrRpc(prDetailRpc);
   const [showResolved, setShowResolved] = useKept(`prs:${s.key}:resolved-open`, false);
   const [paging, setPaging] = useState(false);
   const { open, resolved } = conversation(detail.threads);
@@ -199,7 +224,7 @@ export function Conversation({ ctx, s, detail, queryKey, shown = {} }: { ctx: De
     </Pressable>}
     {showResolved && resolved.map(t => <ThreadCard key={t.id} ctx={ctx} s={s} thread={t} onAct={act} />)}
     {detail.threadsCursor && <View style={{ alignSelf: "flex-start" }}>
-      <Button theme={theme} compact={compact} kind="ghost" icon="ChevronsDown" title={paging ? "Reading…" : `Show more · ${detail.threadsTotal - detail.threads.length}`} disabled={paging} onPress={() => void more()} />
+      <Button theme={theme} compact={compact} kind="ghost" icon="ChevronsDown" title={`Show more · ${detail.threadsTotal - detail.threads.length}`} loading={paging} onPress={() => void more()} />
     </View>}
   </View>;
 }
@@ -263,7 +288,7 @@ function useFilesView(): [FilesView, (v: FilesView) => void] {
 export function Files({ ctx, s, detail, queryKey }: { ctx: DetailCtx; s: PrSubject; detail: PrDetail; queryKey: readonly unknown[] }) {
   const { theme, compact } = ctx; const c = theme.colors;
   const queryClient = useQueryClient(); const toast = useToast();
-  const read = useRpc(prDetailRpc);
+  const read = usePrRpc(prDetailRpc);
   const [paging, setPaging] = useState(false);
   const [view, setView] = useFilesView();
   const [query, setQuery] = useKept(`prs:${s.key}:files-filter`, "");
@@ -306,7 +331,7 @@ export function Files({ ctx, s, detail, queryKey }: { ctx: DetailCtx; s: PrSubje
       {typed && !shown.length && <Text style={{ paddingHorizontal: 10, paddingVertical: 10, color: c.foregroundMuted, fontSize: 12.5 }}>{`No file matches “${query.trim()}”${detail.filesCursor ? " in the files read so far" : ""}.`}</Text>}
     </View>
     {detail.filesCursor && <View style={{ alignSelf: "flex-start" }}>
-      <Button theme={theme} compact={compact} kind="ghost" icon="ChevronsDown" title={paging ? "Reading…" : `Show more files · ${total - detail.files.length}`} disabled={paging} onPress={() => void more()} />
+      <Button theme={theme} compact={compact} kind="ghost" icon="ChevronsDown" title={`Show more files · ${total - detail.files.length}`} loading={paging} onPress={() => void more()} />
     </View>}
     {!compact && <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{`Line comments are on ${changeNoun([s.repo]).site} for now.`}</Text>}
   </View>;
@@ -423,14 +448,15 @@ export function linePainter(text: string, marks: string | undefined, changed: st
  */
 function Patch({ ctx, s, file: f }: { ctx: DetailCtx; s: PrSubject; file: PrFile }) {
   const { theme, compact } = ctx; const c = theme.colors;
-  const read = useRpc(prPatchRpc);
+  const read = usePrRpc(prPatchRpc);
   const q = useQuery({ queryKey: ["follow-up", "pr-patch", s.key, s.headSha, f.path], queryFn: () => read({ key: s.key, path: f.path }), staleTime: 30 * 60_000 });
   const lines = useMemo(() => q.data?.patch ? patchLines(q.data.patch) : [], [q.data]);
   const all = q.data?.patch ? q.data.patch.split("\n").length : 0;
   const light = isLight(c);
   const palette = light ? SYNTAX.light : SYNTAX.dark;
   const pad = { paddingHorizontal: 10, paddingVertical: 8 };
-  if (q.isPending) return <Text style={[pad, { color: c.foregroundMuted, fontSize: 12.5 }]}>Reading the patch…</Text>;
+  // Invariant 819: the patch's lines in skeleton at its line height, never a static line.
+  if (q.isPending) return <View style={pad}><AfterDelay><SkeletonText lines={6} lineHeight={18} color={skeletonColor(c)} widths={["72%", "58%", "84%", "40%", "66%", "52%"]} label="Reading the patch" /></AfterDelay></View>;
   if (q.error) return <Text style={[pad, { color: c.statusDanger, fontSize: 12.5 }]}>{`Couldn't read the patch: ${errorText(q.error)}`}</Text>;
   if (!q.data?.patch) return <Text style={[pad, { color: c.foregroundMuted, fontSize: 12.5 }]}>{q.data?.why ?? "No patch."}</Text>;
   // Desktop: old | new, as a unified diff reads. A phone: one column of new numbers, a removed line's old one dimmed.
@@ -538,11 +564,11 @@ function ThreadCard({ ctx, s, thread: t, onAct }: { ctx: DetailCtx; s: PrSubject
         </View>
       </View>)}
       {replying && <SubmitScope enabled={!!words.trim() && !sending} onSubmit={() => void send()} compact={compact} style={{ gap: 8 }}>
-        <Field multiline autoFocus value={words} onChangeText={setWords} placeholder={["Reply…"]} accessibilityLabel={`Reply on ${threadWhere(t)}`} editable={!sending}
+        <DictatedField theme={theme} compact={compact} multiline autoFocus value={words} onChangeText={setWords} placeholder={["Reply…"]} accessibilityLabel={`Reply on ${threadWhere(t)}`} editable={!sending}
           onKeyPress={e => { if (e.nativeEvent.key === "Escape") setReplying(false); }}
           style={{ minHeight: compact ? 88 : 72, borderWidth: 1, borderColor: c.border, borderRadius: 6, paddingHorizontal: 10, paddingVertical: 8, color: c.foreground, backgroundColor: c.surface0, fontSize: compact ? 15 : 13, lineHeight: compact ? 20 : 18, textAlignVertical: "top" }} />
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <Button theme={theme} compact={compact} kind="primary" icon="Send" title={sending ? "Sending…" : "Reply"} shortcut disabled={!words.trim() || sending} onPress={() => void send()} />
+          <Button theme={theme} compact={compact} kind="primary" icon="Send" title="Reply" shortcut loading={sending} disabled={!words.trim() || sending} onPress={() => void send()} />
           <Button theme={theme} compact={compact} kind="ghost" title="Cancel" disabled={sending} onPress={() => setReplying(false)} />
         </View>
       </SubmitScope>}
@@ -613,7 +639,7 @@ export function DetailFacts({ ctx, detail }: { ctx: DetailCtx; detail: PrDetail 
   </>;
 }
 
-export const GLYPH_ICON: Record<string, string> = { approved: "CircleCheck", changes: "CircleAlert", required: "CircleDashed", none: "Minus", merged: "GitMerge", passed: "Check", failed: "X", running: "LoaderCircle", clean: "GitMerge", conflicts: "TriangleAlert", behind: "ArrowDown", blocked: "Lock" };
+export const GLYPH_ICON: Record<string, string> = { approved: "CircleCheck", changes: "CircleAlert", required: "CircleDashed", none: "Minus", merged: "GitMerge", passed: "Check", failed: "X", cancelled: "CircleSlash", running: "LoaderCircle", clean: "GitMerge", conflicts: "TriangleAlert", behind: "ArrowDown", blocked: "Lock" };
 
 export const toneInk = (c: Colors, t: Tone) => t === "danger" ? c.statusDanger : t === "warning" ? warnInk(c) : t === "approved" ? c.statusSuccess : t === "merged" ? mergedColor(c) : c.foregroundMuted;
 
@@ -632,15 +658,21 @@ export function PaneRerun({ theme, compact, row, outcome, act }: { theme: Theme;
     icon={mine === "done" ? "Check" : "RotateCcw"} spinning={mine === "running"} disabled={mine === "running" || mine === "done"} onPress={() => act("rerun_checks", [row.key])} />;
 }
 
-export function SmallButton({ theme, compact, title, onPress, kind = "secondary", icon, spinning, disabled }: { theme: Theme; compact: boolean; title: string; onPress: () => void; kind?: "primary" | "secondary"; icon?: string; spinning?: boolean; disabled?: boolean }) {
+/**
+ * `iconOnly`: the icon alone at the same 44 px target (a narrow card row); `title` stays the button's accessible name
+ * unless `accessibilityLabel` says more (which PR a card row's Add asks on). Its outline is a step stronger than the
+ * hairline border, which all but vanished on a dark card. `height`: a desktop control's height where DESIGN.md's 32 px
+ * applies (a card's buttons); 28 by default. `wrap`: a long label takes two lines instead of an ellipsis (a phone's full-width bulk button that names people).
+ */
+export function SmallButton({ theme, compact, title, onPress, kind = "secondary", icon, spinning, disabled, iconOnly, accessibilityLabel, height, wrap }: { theme: Theme; compact: boolean; title: string; onPress: () => void; kind?: "primary" | "secondary"; icon?: string; spinning?: boolean; disabled?: boolean; iconOnly?: boolean; accessibilityLabel?: string; height?: number; wrap?: boolean }) {
   const c = theme.colors;
   const primary = kind === "primary";
   const fg = primary ? c.accentForeground : c.foreground;
-  return <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ disabled: !!disabled, busy: !!spinning }} onPress={onPress} disabled={disabled}
-    style={state => ({ ...focusRing(focused(state), c), flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, minHeight: compact ? 44 : 28, minWidth: compact ? 44 : undefined, paddingHorizontal: compact ? 12 : 10, borderRadius: 6,
-      backgroundColor: primary ? (hovered(state) ? withAlpha(c.accent, 0.9) : c.accent) : hovered(state) ? c.surface2 : c.surface1, borderWidth: primary ? 0 : 1, borderColor: c.border, opacity: disabled && !spinning ? 0.5 : 1 })}>
-    {spinning ? <Icon name="LoaderCircle" size={13} color={c.foregroundMuted} /> : icon ? <Icon name={icon} size={13} color={fg} /> : null}
-    <Text numberOfLines={1} style={{ color: spinning ? c.foregroundMuted : fg, fontSize: compact ? 14 : 12, fontWeight: "600" }}>{title}</Text>
+  return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? title} accessibilityState={{ disabled: !!disabled, busy: !!spinning }} onPress={onPress} disabled={disabled}
+    style={state => ({ ...focusRing(focused(state), c), flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, minHeight: compact ? 44 : height ?? 28, minWidth: compact ? 44 : undefined, paddingHorizontal: compact ? 12 : 10, borderRadius: 6,
+      backgroundColor: primary ? (hovered(state) ? withAlpha(c.accent, 0.9) : c.accent) : hovered(state) ? c.surface2 : c.surface1, borderWidth: primary ? 0 : 1, borderColor: iconOnly ? withAlpha(c.foreground, 0.18) : c.border, opacity: disabled && !spinning ? 0.5 : 1 })}>
+    {spinning ? <Icon name="LoaderCircle" size={iconOnly ? 16 : 13} color={c.foregroundMuted} /> : icon ? <Icon name={icon} size={iconOnly ? 16 : 13} color={fg} /> : null}
+    {!iconOnly && <Text numberOfLines={wrap ? 2 : 1} style={{ flexShrink: 1, textAlign: "center", color: spinning ? c.foregroundMuted : fg, fontSize: compact ? 14 : 12, fontWeight: "600" }}>{title}</Text>}
   </Pressable>;
 }
 
@@ -776,8 +808,8 @@ function ReviewersFacts({ ctx, row, detail, compact, folded }: { ctx: FactsCtx; 
       <Text numberOfLines={1} style={[t.body, { flex: 1 }]}>{reviewerName(r, row.me ?? [])}{r.bot ? <Text style={{ color: c.foregroundMuted }}> · bot</Text> : null}</Text>
       {/* The decision's own reviewers show no state word: Status already says it with who (reviewWords). */}
       {reviewerStateWord(r, p) && <Text style={{ flexShrink: 0, color: r.state === "approved" ? c.statusSuccess : r.state === "changes" ? warnInk(c) : c.foregroundMuted, fontSize: 12 }}>{reviewerStateWord(r, p)}</Text>}
-    </View>) : <Text style={t.meta}>Nobody asked yet</Text>}
-    {picking && <ReviewerPicker key={row.key} repo={p.repo} author={p.author.login} theme={theme} compact={compact} busy={ctx.outcomes[row.key]?.phase === "running"}
+    </View>) : folded ? null : <Text style={t.meta}>Nobody asked yet</Text>}
+    {picking && <ReviewerPicker key={row.key} repo={p.repo} author={p.author.login} suggested={row.preset?.reviewers} theme={theme} compact={compact} busy={ctx.outcomes[row.key]?.phase === "running"}
       onCancel={() => ctx.setPicking(null)} onRequest={(picked, remember) => ctx.pickReviewers(row.key, picked, remember)} />}
     {!picking && <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
       {!ctx.readOnly && canAddReviewers(row) && <SmallButton theme={theme} compact={compact} title="Add" icon="UserPlus" kind="secondary" disabled={ctx.outcomes[row.key]?.phase === "running"} onPress={() => ctx.setPicking(row.key)} />}

@@ -20,12 +20,15 @@ const AGENT_BOUND: Record<string, string> = {
   "home-chrome.tsx|{fullPlaceholder(placeholder)}": "QueryField: Home's search asks the Assistant (SearchField wraps it); the sidebar filter reuses it",
 };
 const NOT_AGENT_BOUND: Record<string, string> = {
+  "alert-press.tsx|{f.label}": "another plugin's row field: its value goes to that plugin's own RPC for one press and is never kept or sent to an agent (a secret, shared/alerts.ts)",
+  "shipping.tsx|{tr(\"prs.queue.settings.label\")}": "a repository's merge queue label in Settings: saved to pr-workflow.json, never sent to an agent",
   "pr-review.tsx|\"The quoted text\"": "a review comment's quote: sent to GitHub in the developer's review, never to an agent",
   "pr-review.tsx|\"Your comment\"": "a review comment on the PR's description: sent to GitHub as the developer's review, never to an agent",
   "pr-review.tsx|\"Edit your comment\"": "editing a pending review comment: sent to GitHub, never to an agent",
   "pr-review.tsx|\"Summary\"": "the review's summary: the body of the developer's GitHub review, never to an agent",
   "source-setup.tsx|\"The address the sign-in ended on\"": "setup's paste-back: a localhost sign-in address for the login, never words to an agent",
   "shipping.tsx|{`Name for ${w.name}`}": "a workflow's name (a setting)",
+  "mcp-endpoint.tsx|{label}": "the MCP endpoint's URL, key file path and key header (settings), never words to an agent",
   "tasks.tsx|{`Why ${o.title} isn't needed`}": "Not needed's reason: kept as the waived task's evidence in Activity; no agent gets a message",
   "new.tsx|{label}": "EditLine: a branch or title value in New's preview, not words to the agent",
   "linked.tsx|\"Filter, or paste a link or key\"": "a filter and link field for linked items",
@@ -36,6 +39,7 @@ const NOT_AGENT_BOUND: Record<string, string> = {
   "compass-settings.tsx|\"Word\"": "a setting",
   "compass-settings.tsx|\"Issue key\"": "a setting",
   "why-it-matters.tsx|\"Search workspaces\"": "a search (picks the workspace a note moves to)",
+  "pick-list.tsx|{tr(\"common.pick.searchLabel\")}": "a search that filters a menu's rows (repositories, projects, models), never words to an agent",
   "morning-brief-settings.tsx|\"The plan's link\"": "a setting",
   "morning-brief-settings.tsx|\"Time zone\"": "a setting",
   "new-settings.tsx|{tr(\"settings.routing.teamKey\")}": "a setting",
@@ -47,7 +51,7 @@ const NOT_AGENT_BOUND: Record<string, string> = {
   "prs.tsx|\"Section name\"": "a custom section's name on the Pull requests page (a setting)",
   "prs.tsx|{SECTION_WORDS.filterLabel}": "a custom section's GitHub search filter (a setting, sent to GitHub's search)",
   "pr-detail.tsx|{`Reply on ${threadWhere(t)}`}": "a reply on a review thread: it goes to GitHub as the developer, never to an agent",
-  "your-questions.tsx|\"Search questions and answers\"": "a search over Your questions' history",
+  'your-questions.tsx|{tr("needsYou.yourQuestions.searchQuestionsAndAnswers")}': "a search over Your questions' history",
   'report-issue.tsx|{tr("app.reportIssue.describeIt")}': "Report an issue files a redacted report (GitHub or an agent): pasted images would skip its Redactor and screenshot consent (invariant 11)",
   "reviewers.tsx|{repo ? `Add a reviewer for ${repo}": "reviewer names",
   "settings.tsx|{tr(\"settings.workspaces.searchWorkspaces\")}": "a settings filter",
@@ -64,8 +68,11 @@ function fields(): { file: string; key: string }[] {
     const s = readFileSync(`client/${file}`, "utf8");
     // Every field is client/field.tsx's Field, under the name the file imports it as (new.tsx has a Field of its own).
     const name = s.match(/import \{ Field(?: as (\w+))? \} from "\.\/field"/);
-    if (!name) continue;
-    for (const m of s.matchAll(new RegExp(`<${name[1] ?? "Field"}\\s(?!\\|)`, "g"))) {
+    // A field with the mic (client/dictation.tsx's DictatedField, invariant 482) is that Field too.
+    const dictated = /import \{[^}]*\bDictatedField\b[^}]*\} from "\.\/dictation"/.test(s);
+    if (!name && !dictated) continue;
+    const tags = [...(name ? [name[1] ?? "Field"] : []), ...(dictated ? ["DictatedField"] : [])];
+    for (const m of s.matchAll(new RegExp(`<(?:${tags.join("|")})\\s(?!\\|)`, "g"))) {
       const chunk = s.slice(m.index!, m.index! + 800);
       const label = chunk.match(/accessibilityLabel=(\{`[^`]*`\}|"[^"]*"|\{[^}]*\})/) ?? chunk.match(/placeholder=("[^"]*"|\{[^}]*\})/);
       out.push({ file, key: `${file}|${label?.[1] ?? "?"}` });

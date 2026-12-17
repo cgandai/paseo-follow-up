@@ -1,10 +1,12 @@
 import { useState } from "react";
+import { SettingsSkeleton } from "./settings-skeleton";
 import { ActivityLink, canOpenActivity } from "./activity-link";
 import { useKept } from "./kept";
 import { openLinkQuietly } from "./open-link";
 import { View } from "react-native";
 import { Pressable, Text } from "./text";
-import { useRpc, useSettings } from "@getpaseo/plugin/client";
+import { useSettings } from "@getpaseo/plugin/client";
+import { useRoutedRpc as useRpc } from "./fleet";
 import { displayPreferences } from "../shared/display";
 import { OUTSIDE_RUNS_GUIDE, runNotice } from "../shared/outside-run";
 import { READ_WORD } from "../shared/read";
@@ -23,6 +25,9 @@ import { OptionCard } from "./questions";
 import { OptionList } from "./option-list";
 import { ReleaseNotesSheet, VersionNotes, releaseNotesKey, updatesKey } from "./release-notes";
 import { useInstalledVersion } from "./install-scope";
+import { useSettingsSyncState } from "./settings-sync";
+import { useText } from "./i18n";
+import { seenFleetLine } from "../shared/hosts-card";
 
 export { updatesKey };
 
@@ -210,27 +215,32 @@ const stamp = (at: number) => { const d = new Date(at); return `${d.toLocaleDate
  * Settings → General's updates: the status card (version, last check, Check now, what's available or went wrong),
  * the two settings, all release notes and the history. Opening it asks npm at most once a minute, never when Off.
  */
-export function UpdatesSections({ theme, compact }: { theme: Theme; compact: boolean }) {
+export function UpdatesSections({ theme, compact, hostLabel }: { theme: Theme; compact: boolean; hostLabel?: string }) {
   const c = theme.colors; const t = text(c);
   const query = useUpdates("settings");
+  // the-hosts-card-updates-every-host-to-one-version (invariant 493): with two hosts or more the Hosts card above
+  // lists every host; the status here is this host's, and the mode and channel are the same on every host (481).
+  // With the other host offline its copy leaves the page; what this host last saw still says there are several.
+  const fleet = useSettingsSyncState(); const tr = useText();
+  const multi = !!hostLabel && (fleet.synced.length + fleet.older.length >= 2 || !!seenFleetLine(query.data?.hosts ?? null));
   const write = useRpc(setUpdatesRpc); const cache = useQueryClient(); const toast = useToast();
   // What's new: every version in one scroll, opened at the newest, from the status card or Release notes.
   const [sheet, setSheet] = useKept("updates:whats-new", false);
   // The What's new gate reads the switch from the release notes view, so a change refreshes that too.
   const save = useMutation({ mutationFn: (input: UpdatesChange) => write(input), onSuccess: (v, input) => { cache.setQueryData(updatesKey, v); if (input.enable_whats_new != null) void cache.invalidateQueries({ queryKey: releaseNotesKey }); }, onError: e => toast.error(errorText(e)) });
   const view = query.data;
-  if (query.isLoading) return <Spinner color={c.foregroundMuted} size={16} label="Loading updates" />;
+  if (query.isLoading) return <SettingsSkeleton rows={2} control="select" c={c} label="Loading updates" />;
   if (!view) return <SettingsSection title="Updates"><Text accessibilityRole="alert" style={{ color: c.statusDanger }}>{query.error ? errorText(query.error) : "Couldn't load updates."}</Text></SettingsSection>;
   const updatable = selfUpdates(view.installKind);
   return <View style={{ gap: 18 }}>
-    <SettingsSection title="Updates">
+    <SettingsSection title={!multi ? "Updates" : tr("settings.hosts.updatesOn", { host: hostLabel })}>
       <StatusCard view={view} theme={theme} compact={compact} onWhatsNew={() => setSheet(true)} />
       <MoveLine view={view} theme={theme} compact={compact} />
     </SettingsSection>
-    <SettingsSection title="How Follow-up updates">
+    <SettingsSection title={!multi ? "How Follow-up updates" : tr("settings.hosts.howEvery")}>
       <SettingsCard>
         {/* Never hidden (invariant 469): an install that can't update itself shows both, disabled, with why. */}
-        <SettingsSelect<UpdateMode> label="When a new version is out" hint={updatable ? MODE_HINT[view.mode] : updatesDisabledHint(view)} value={view.mode} disabled={!updatable || save.isPending}
+        <SettingsSelect<UpdateMode> label={!multi ? "When a new version is out" : tr("settings.hosts.modeEvery")} hint={updatable ? MODE_HINT[view.mode] : updatesDisabledHint(view)} value={view.mode} disabled={!updatable || save.isPending}
           options={UPDATE_MODES.map(m => ({ value: m, label: MODE_LABEL[m] }))} onValueChange={mode => save.mutate({ mode })} />
         <SettingsSelect<Channel> label="Channel" hint={updatable ? channelHint(view) : updatesDisabledHint(view)} value={view.channel} disabled={!updatable || save.isPending}
           options={[{ value: "stable", label: "Stable" }, { value: "beta", label: "Beta" }]}
@@ -264,7 +274,7 @@ export function UpdatesStep({ theme, compact }: { theme: Theme; compact: boolean
   const write = useRpc(setUpdatesRpc); const cache = useQueryClient(); const toast = useToast();
   const save = useMutation({ mutationFn: (input: { mode?: UpdateMode; channel?: Channel }) => write(input), onSuccess: v => cache.setQueryData(updatesKey, v), onError: e => toast.error(errorText(e)) });
   const view = query.data;
-  if (query.isLoading) return <Spinner color={c.foregroundMuted} size={16} label="Loading updates" />;
+  if (query.isLoading) return <SettingsSkeleton rows={1} control="none" c={c} label="Loading updates" />;
   if (!view) return <Text accessibilityRole="alert" style={[t.meta, { color: c.statusDanger }]}>{query.error ? errorText(query.error) : "Couldn't load updates."}</Text>;
   const updatable = selfUpdates(view.installKind);
   const why = updatable ? null : statusCopy(view, Date.now()).detail;

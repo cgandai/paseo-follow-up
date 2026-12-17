@@ -6,8 +6,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import { register } from "node:module";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { createElement } from "react";
-import { AREAS, CONTEXT, EN, LOCALES, languageRowShown, localesNow, english, exportEnglish, flatKeys, isLanguageChoice, languageOptions, localeChain, localeProblems, resolveLocale, translator, type TextResource } from "../shared/i18n";
+import { AREAS, englishText, textNotes, LOCALES, languageRowShown, localesNow, english, exportEnglish, flatKeys, isLanguageChoice, languageOptions, localeChain, localeProblems, resolveLocale, translator, type TextResource } from "../shared/i18n";
+const EN = englishText(); const CONTEXT = textNotes();
 
 register("./support/native/hooks.mjs", import.meta.url);
 type Node = { type: unknown; props: Record<string, unknown>; children: unknown[] };
@@ -91,15 +94,21 @@ test("each area of text has its own file and namespaces, all registered", async 
   const files = (await readdir(new URL("shared/text/", root))).filter(f => f.endsWith(".ts") && f !== "define.ts");
   assert.equal(files.length, Object.keys(AREAS).length, "register every shared/text/<area>.ts in AREAS (shared/i18n.ts)");
   const owner = new Map<string, string>();
-  for (const [area, def] of Object.entries(AREAS)) for (const ns of Object.keys(def)) {
+  for (const [area, def] of Object.entries(AREAS)) for (const ns of Object.keys(def())) {
     assert.ok(!owner.has(ns), `${area} and ${owner.get(ns)} both define the namespace ${ns}`);
     owner.set(ns, area);
   }
 });
 
-test("npm run i18n:export's English file is current", async () => {
+test("npm run i18n:export's English files are generated, never committed", async () => {
+  // Committed, every PR that added a string rewrote neighbouring lines in both files and parallel PRs conflicted there.
   const exported = exportEnglish();
-  assert.deepEqual(JSON.parse(await source("locales/en.context.json")), exported, "run npm run i18n:export");
+  assert.deepEqual(Object.keys(exported.strings).sort(), flatKeys(EN).sort());
+  const git = (...args: string[]) => spawnSync("git", args, { cwd: fileURLToPath(root), encoding: "utf8" });
+  for (const file of ["locales/en.json", "locales/en.context.json"]) {
+    assert.equal(git("ls-files", "--error-unmatch", file).status, 1, `${file} is generated: git rm --cached it`);
+    assert.equal(git("check-ignore", "-q", file).status, 0, `${file} is generated: list it in .gitignore`);
+  }
   assert.match((JSON.parse(await source("package.json")) as { scripts: Record<string, string> }).scripts["i18n:export"], /i18n-export/);
 });
 

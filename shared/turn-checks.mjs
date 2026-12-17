@@ -1,13 +1,13 @@
 /**
  * The turn-end checks, decided once for every provider (one-turn-end-decision): the sync reminder after a turn that
- * changed something, the needs_you nudge, and the due tasks. Two triggers run this one function: Claude Code's and
+ * changed something, the needs_you nudge after one too, and the due tasks. Two triggers run this one function: Claude Code's and
  * Codex's Stop hook (server/agent-hook.mjs, in the turn, free), and Paseo's turn-end event for every other provider
  * (server/turn-end.ts, one queued message). They differ only in what each can see, passed in as facts.
  *
  * Plain JS that imports only ./agent-text.mjs, so scripts/build.mjs can inline it into the hook (types:
  * turn-checks.d.mts). Internal helpers carry a `tc` prefix so the inlined copy can't collide with the file it lands in.
  */
-import { dueHeader, named, nudgeReason, stillOpenLine, stopReason, syncBookkeeping, syncCall, turnEndPrefix } from "./agent-text.mjs";
+import { dueHeader, named, ownerDueHeader, nudgeReason, stillOpenLine, stopReason, syncBookkeeping, syncCall, turnEndPrefix } from "./agent-text.mjs";
 
 const tcRecord = v => typeof v === "object" && v !== null && !Array.isArray(v);
 const tcAsks = v => tcRecord(v) && typeof v.question === "string" && v.question.trim().length > 0 && Array.isArray(v.options) && v.options.length > 0;
@@ -146,8 +146,9 @@ export function pickNudges(entries, receipt, now) {
 /**
  * What a turn end says, from facts either trigger can give. Pure.
  * - sync: a tracked agent (main or contributor) whose turn changed something it didn't sync_workspace after.
- * - nudge: a root agent that isn't a contributor (a tracked main, or a root agent outside any tracked workspace), with
- *   the inbox and its nudge on and no permission prompt showing, that didn't call needs_you this turn and didn't ask
+ * - nudge: after a turn that changed something (the work, a question, an answer, a task or batch, or a card the
+ *   developer replied to; needs-you-only-after-a-changing-turn), a root agent that isn't a contributor (a tracked main,
+ *   or a root agent outside any tracked workspace), with the inbox and its nudge on and no permission prompt showing, that didn't call needs_you this turn and didn't ask
  *   the developer through another tool. The same for every provider: the provider never decides it. The event trigger
  *   costs the agent a whole turn, so there it also needs a turn the developer started (`developerTurn`).
  * - due: the tracked agent's due tasks (pickNudges).
@@ -208,17 +209,75 @@ export function bookkeepingTurn(before, after, followToolRan) {
   if (followToolRan || !before?.run || !after?.run || !before.tree || before.tree !== after.tree) return false;
   return before.run.size !== after.run.size || before.run.mtimeMs !== after.run.mtimeMs;
 }
+/**
+ * coordination (docs/coordination.md): a tool call that tells another agent where work stands: update_obligation, or a
+ * message to an agent (Paseo's send_agent_prompt, a `paseo send` shell call, Claude Code's SendMessage, send_to_agent).
+ * A turn with one says nothing about the tasks it owns.
+ */
+export function isAgentReport(tool, input) {
+  const name = String(tool ?? "");
+  if (/update_obligation|send_agent_prompt|send_to_agent|^SendMessage$/i.test(name)) return true;
+  const cmd = typeof input?.command === "string" ? input.command : typeof input?.cmd === "string" ? input.cmd : "";
+  return /\bpaseo\s+(?:agent\s+)?send\b/.test(cmd) || /\bupdate_obligation\b/.test(cmd);
+}
+
+/**
+ * The owner lines at a turn end (quiet-hand-offs-are-said-at-the-source): tasks handed to this agent that nobody
+ * updated since the turn started, at most 3 a turn and each at most twice for the same last update. Pure.
+ */
+export function pickOwnerLines(tasks, receipt, startedAt, now) {
+  const next = { ...receipt };
+  const lines = [];
+  for (const t of tasks) {
+    if (lines.length >= 3) break;
+    if (t.updatedAt && Date.parse(t.updatedAt) >= startedAt) continue;
+    const key = `${t.workspaceId}:${t.id}`;
+    const r = receipt[key];
+    const same = r && r.updatedAt === (t.updatedAt ?? null);
+    if (same && r.count >= 2) continue;
+    next[key] = { updatedAt: t.updatedAt ?? null, count: same ? r.count + 1 : 1, at: new Date(now).toISOString() };
+    lines.push(t.line);
+  }
+  return { lines, receipt: next };
+}
+
+/**
+ * needs-you-only-after-a-changing-turn: a Follow-up call that changes what the developer's report says (an
+ * ask_question, a record_answer, a task or batch update), under any spelling (native, bridge, run_action's action name),
+ * told from the call's name and input text. One copy for the Stop hook and the turn-end event.
+ */
+export const REPORT_CALL = /(?<![a-z])(?:ask_question|record_answer|update_obligation|acknowledge_batch)(?![a-z])/;
+export const reportCall = text => REPORT_CALL.test(String(text ?? ""));
+/** A prompt that carries the developer's answer from a card ("Follow-up answer Q<n> …", alone or as an envelope's part): already recorded, so the card it answered is stale. */
+export const answerPrompt = text => /(?:^|\n)Follow-up answer\b/.test(String(text ?? ""));
+
 export function turnEndDecision(f) {
   const tracked = f.role === "main" || f.role === "contributor";
   const sync = tracked && f.changed && !f.synced && !f.bookkeeping;
-  const nudge = f.role !== "contributor" && f.role !== "recovery" && f.root && f.nudgeOn && !f.needsYouCalled && !f.askedElsewhere && !f.bookkeeping
+  // needs-you-only-after-a-changing-turn (Q235): the report follows sync's rule. A turn changed what the developer's
+  // report says when it changed the work, asked or answered a question, updated a task or batch, or left the agent's
+  // card stale (the developer replied to it this turn, invariant 280's "card"). A words-only turn keeps the last item.
+  const reportable = f.changed || f.reportChanged === true || (Array.isArray(f.stillOpen) && f.stillOpen.includes("card"));
+  const nudge = reportable && f.role !== "contributor" && f.role !== "recovery" && f.root && f.nudgeOn && !f.needsYouCalled && !f.askedElsewhere && !f.bookkeeping
     && (f.trigger === "hook" || f.developerTurn === true);
   const picked = tracked && f.due?.length ? pickNudges(f.due, f.receipt ?? {}, f.now) : { lines: [], receipt: null };
   // no-record-answer-loop (invariant 432): "card" is the card the developer wrote to; a turn that called needs_you
   // replaced it, so there is nothing left to record. Stored questions outlive the card and stay named (invariant 280).
   const stillOpen = f.role !== "contributor" && f.role !== "recovery" && (f.role === "main" || f.root) && Array.isArray(f.stillOpen) ? f.stillOpen.filter(id => id !== "card" || !f.needsYouCalled) : [];
-  return { sync, nudge, due: picked.lines, receipt: picked.lines.length ? picked.receipt : null, stillOpen, any: sync || nudge || picked.lines.length > 0 || stillOpen.length > 0 };
+  // coordination: an agent that owns tasks handed to it, after a turn that did work and told nobody where they stand.
+  const owns = (f.ownerTasks?.length || f.ownerDue?.length) && f.changed && !f.reported && !f.bookkeeping && f.startedAt > 0;
+  const lines = owns && f.ownerTasks?.length ? pickOwnerLines(f.ownerTasks, f.ownerReceipt?.lines ?? {}, f.startedAt, f.now) : { lines: [], receipt: null };
+  const ownerDue = owns && f.ownerDue?.length ? pickNudges(f.ownerDue, f.ownerReceipt?.due ?? {}, f.now) : { lines: [], receipt: null };
+  const owner = { lines: lines.lines, due: ownerDue.lines, receipt: lines.lines.length || ownerDue.lines.length ? { lines: lines.receipt ?? f.ownerReceipt?.lines ?? {}, due: ownerDue.receipt ?? f.ownerReceipt?.due ?? {} } : null };
+  const ownerAny = owner.lines.length > 0 || owner.due.length > 0;
+  // pr-events-go-to-the-pr-owner: the main agent hears its coordinators' PRs once per change of what's green or failing.
+  const said = f.rollupSaid && typeof f.rollupSaid === "object" ? f.rollupSaid : {};
+  const rollup = f.role === "main" && f.rollup?.line && Object.entries(f.rollup.prs ?? {}).some(([k, v]) => said[k] !== v) ? f.rollup.line : null;
+  return { sync, nudge, due: picked.lines, receipt: picked.lines.length ? picked.receipt : null, stillOpen, owner, rollup, any: sync || nudge || picked.lines.length > 0 || stillOpen.length > 0 || ownerAny || !!rollup };
 }
+
+/** The owner lines and the owned tasks that came due, as one block (coordination). */
+export const ownerBlock = (owner, native) => [owner.lines.join("\n"), owner.due.length ? named(ownerDueHeader, native) + "\n" + owner.due.map(l => `- ${l}`).join("\n") : ""].filter(Boolean).join("\n");
 
 /** The due tasks' block, named for the agent's tools. */
 export const dueBlock = (lines, native) => named(dueHeader, native) + "\n" + lines.map(l => `- ${l}`).join("\n");

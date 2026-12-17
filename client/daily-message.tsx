@@ -1,16 +1,16 @@
-import { useText } from "./i18n";
 import { english, type Tr } from "../shared/i18n";
 // The daily message (docs/morning-brief.md#the-daily-message): today's page of the Overseer. One component every host
 // draws (Home's Overseer pane now, the Overseer panel in PR 3), and the chat card the worker appends to the Overseer's
 // chat once a day. The model is shared/daily-message.ts (invariant 323, the-day-is-one-message): this draws the file
 // the worker wrote, the same one `daily_message` returns.
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useRoutedRpc } from "./fleet";
 import { View } from "react-native";
-import { useRpc, type PluginClientContext, type PluginTimelineItemProps } from "@getpaseo/plugin/client";
+import { type PluginClientContext, type PluginTimelineItemProps } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { dailyMessageRpc, dailyMessageSeenRpc, dispatchActionsRpc, dispatchRecordsRpc, dispatchRpc, dispatchUndoRpc, regenerateDayRpc } from "../shared/contracts";
 import { clock, type DayLine } from "../shared/daily-brief";
-import { DAY_CARD_KIND, DAY_CARD_VERSION, dayCardSchema, dispatchFor, META_LINES, quoteSaysMore, type ActionItem, type DailyMessage, type DayCard, type MessageLine, type MessageOpen } from "../shared/daily-message";
+import { DAY_CARD_KIND, DAY_CARD_VERSION, dayCardSchema, dispatchFor, META_LINES, quoteSaysMore, withNeeds, type ActionItem, type DailyMessage, type DayCard, type MessageLine, type MessageOpen } from "../shared/daily-message";
 import type { DispatchRecord } from "../shared/dispatch";
 import { errorText } from "../shared/errors";
 import { Button, IconButton, text, type Theme } from "./kit";
@@ -28,6 +28,9 @@ import { pushToast } from "./toast-store";
 import { BuiltFrom, EvidenceLinks, SourceTile } from "./source-strip";
 import { connectInFooter, sourceFace, type Evidence } from "../shared/source-display";
 import type { LayoutChangeEvent } from "react-native";
+import { useText } from "./i18n";
+import { FleetNeeds } from "./fleet-view";
+import type { HomeSources } from "./home-data";
 
 type Hover = { hovered?: boolean; pressed?: boolean; focused?: boolean };
 type Nav = { openWorkspace(r: { workspaceId: string }): void } | null | undefined;
@@ -42,7 +45,7 @@ export const RUNNING_POLL_MS = 3000;
  */
 export function useDailyMessage(revision: string): { view: DayView | null; error: string | null; regenerate: () => Promise<void>; seen: () => void } {
   const tr = useText();
-  const read = useRpc(dailyMessageRpc), regen = useRpc(regenerateDayRpc), markSeen = useRpc(dailyMessageSeenRpc);
+  const read = useRoutedRpc(dailyMessageRpc), regen = useRoutedRpc(regenerateDayRpc), markSeen = useRoutedRpc(dailyMessageSeenRpc);
   const [view, setView] = useState<DayView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(async () => {
@@ -109,7 +112,7 @@ export function LineRow({ theme, compact, icon, iconColor, title, meta, onPress,
 function ActionRow({ theme, compact, a, first, navigation, onRow, evidence }: { theme: Theme; compact: boolean; a: ActionItem; first: boolean; navigation: Nav; onRow: (key: string) => void; evidence?: ReactNode }) {
   const tr = useText();
   const c = theme.colors; const t = text(c, compact);
-  const send = useRpc(dispatchRpc), readActions = useRpc(dispatchActionsRpc), readRecords = useRpc(dispatchRecordsRpc), undo = useRpc(dispatchUndoRpc);
+  const send = useRoutedRpc(dispatchRpc), readActions = useRoutedRpc(dispatchActionsRpc), readRecords = useRoutedRpc(dispatchRecordsRpc), undo = useRoutedRpc(dispatchUndoRpc);
   const dispatchOn = useFeatureOn("dispatch");
   const [busy, setBusy] = useState(false);
   const start = async () => {
@@ -133,7 +136,7 @@ function ActionRow({ theme, compact, a, first, navigation, onRow, evidence }: { 
   const buttons = a.workspace
     ? <Button theme={theme} compact={compact} kind="ghost" icon="SquareArrowOutUpRight" title={a.workspace.title} accessibilityLabel={tr("home.actionRow.open", { title: a.workspace.title })} onPress={() => onRow(a.workspace!.key)} />
     : dispatchOn ? <>
-        <Button theme={theme} compact={compact} kind="ghost" icon="Plus" title={busy ? tr("home.actionRow.opening") : tr("home.actionRow.openAWorkspace")} loading={busy} accessibilityLabel={tr("home.actionRow.openAWorkspaceFor", { title: a.title })} onPress={() => void start()} />
+        <Button theme={theme} compact={compact} kind="ghost" icon="Plus" title={tr("home.actionRow.openAWorkspace")} loading={busy} accessibilityLabel={tr("home.actionRow.openAWorkspaceFor", { title: a.title })} onPress={() => void start()} />
         <IconButton theme={theme} compact={compact} icon="Ellipsis" label={tr("home.actionRow.moreWaysToStart", { title: a.title })} onPress={() => openNew({ source: a.source })} />
       </> : null;
   const quote = quoteSaysMore(a.title, a.quote) ? a.quote : null;
@@ -172,7 +175,7 @@ export function readWords(m: Pick<DailyMessage, "readAt" | "sources">, timeZone:
  * Today's message: date and what's in it, Catch up on what Needs you lists, then what to do first and what happened:
  * Action items, Your main tasks, Since yesterday, the day; and its footer (buttons only: when it was updated and from what sits in the date line). Zero sources: the card that says what connecting adds.
  */
-export function DailyMessageView({ theme, compact, view, regenerate, navigation, onRow, onSetup, catchUp, openQueue, onSource, rowShown = false }: {
+export function DailyMessageView({ theme, compact, view, regenerate, navigation, onRow, onSetup, catchUp, openQueue, onSource, rowShown = false, needs = 0 }: {
   theme: Theme; compact: boolean;
   view: DayView; regenerate: () => void; navigation: Nav; onRow: (key: string) => void; onSetup?: () => void;
   /** "Catch up on N that need you": the workspaces Needs you lists, which Your main tasks leaves out. */
@@ -183,6 +186,8 @@ export function DailyMessageView({ theme, compact, view, regenerate, navigation,
   onSource?: (id: string) => void;
   /** The panel's header row (with its own Connect) is on screen: the footer offers no second Connect. */
   rowShown?: boolean;
+  /** What waits on the developer now (the pill's number): the headline's clause, "· 3 need you" (#884). 0 adds nothing. */
+  needs?: number;
 }) {
   const tr = useText();
   const c = theme.colors; const t = text(c, compact);
@@ -204,7 +209,7 @@ export function DailyMessageView({ theme, compact, view, regenerate, navigation,
       <Text style={t.meta}>{[m.date, clockWords].filter(Boolean).join(" · ")}</Text>
       <BuiltFrom theme={theme} compact={compact} reads={m.reads} onSelect={id => onSource?.(id)} />
     </> : <Text style={t.meta}>{[m.date, clockWords, zero ? tr("home.dailyMessageView.fromGitHubAndYourWorkspaces") : m.sources.length ? m.sources.join(", ") : null].filter(Boolean).join(" · ")}</Text>}
-    <Text accessibilityRole="header" style={[t.headline, !compact && { fontSize: 24, lineHeight: 31 }]}>{m.headline}</Text>
+    <Text accessibilityRole="header" style={[t.headline, !compact && { fontSize: 24, lineHeight: 31 }]}>{withNeeds(m.headline, needs, tr)}</Text>
   </View>;
   const actions = !!m.actions?.length && <Section theme={theme} compact={compact} title={tr("home.dailyMessageView.actionItems")} count={m.actions.length}>
     <View>{m.actions.map((a, i) => <ActionRow key={a.id} theme={theme} compact={compact} a={a} first={i === 0} navigation={navigation} onRow={onRow} evidence={ev(a.evidence)} />)}</View>
@@ -231,7 +236,7 @@ export function DailyMessageView({ theme, compact, view, regenerate, navigation,
     {!m.reads?.length && m.errors.length > 0 && <Text style={[t.meta, { color: c.statusWarning }]}>{m.errors.join(" · ")}</Text>}
     {/* Connect lives in the panel's header row; the footer offers it only where that row isn't drawn (connectInFooter). */}
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap", paddingTop: 8, borderTopWidth: 1, borderTopColor: c.border }}>
-      <Button theme={theme} compact={compact} icon="RefreshCw" title={view.running ? tr("home.dailyMessageView.reading") : tr("home.dailyMessageView.regenerate")} loading={view.running} onPress={regenerate} />
+      <Button theme={theme} compact={compact} icon="RefreshCw" title={tr("home.dailyMessageView.regenerate")} loading={view.running} onPress={regenerate} />
       {!zero && openQueue && m.sources.includes("Linear") && <Button theme={theme} compact={compact} kind="ghost" icon="ListOrdered" title={tr("home.dailyMessageView.yourLinearQueue")} accessibilityHint={tr("home.dailyMessageView.everyIssueByPriority")} onPress={openQueue} />}
       {zero && onSetup && connectInFooter({ rowShown, connected: 0 }) && <Button theme={theme} compact={compact} kind="ghost" icon="Plug" title={tr("home.dailyMessageView.connectASource")} accessibilityHint={tr("home.dailyMessageView.slackLinearYourCalendarAndMore")} onPress={onSetup} />}
     </View>
@@ -239,10 +244,12 @@ export function DailyMessageView({ theme, compact, view, regenerate, navigation,
 }
 
 /** The chat card: the day's title and what's inside; a tap opens the message on Home and marks it read. */
-export function DayCardView({ card, theme, compact, onOpen }: { card: DayCard; theme: Theme; compact: boolean; onOpen: () => void }) {
-  const tr = useText();
+export function DayCardView({ card, theme, compact, onOpen, needs = 0 }: { card: DayCard; theme: Theme; compact: boolean; onOpen: () => void; needs?: number }) {
   const c = theme.colors;
-  return <Pressable accessibilityRole="link" accessibilityLabel={tr("home.dayCardView.openTodaySMessage", { title: card.title, line: card.line })} onPress={onOpen}
+  const tr = useText();
+  // Today's card says what waits now, as the row and the message do (#884); an older day's card keeps its own words.
+  const title = withNeeds(card.title, needs, tr);
+  return <Pressable accessibilityRole="link" accessibilityLabel={tr("home.dayCardView.openTodaySMessage", { title, line: card.line })} onPress={onOpen}
     style={(s: Hover) => ({ flexDirection: "row", gap: 10, alignItems: "flex-start", borderRadius: 10, borderWidth: 1, borderColor: c.border, paddingHorizontal: compact ? 14 : 12, paddingVertical: compact ? 12 : 10,
       maxWidth: compact ? undefined : 560, width: "100%", backgroundColor: s.hovered || s.pressed ? c.surface2 : c.surface1 })}>
     <View style={{ width: compact ? 32 : 28, height: compact ? 32 : 28, borderRadius: 7, backgroundColor: c.surface2, alignItems: "center", justifyContent: "center" }}>
@@ -250,7 +257,7 @@ export function DayCardView({ card, theme, compact, onOpen }: { card: DayCard; t
     </View>
     <View style={{ flex: 1, minWidth: 0 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-        <RichText plain numberOfLines={compact ? 2 : 1} style={{ flex: 1, color: c.foreground, fontSize: compact ? 14 : 13, lineHeight: compact ? 20 : 18, fontWeight: "600" }}>{card.title}</RichText>
+        <RichText plain numberOfLines={compact ? 2 : 1} style={{ flex: 1, color: c.foreground, fontSize: compact ? 14 : 13, lineHeight: compact ? 20 : 18, fontWeight: "600" }}>{title}</RichText>
         <Icon name="ChevronRight" size={14} color={c.foregroundMuted} />
       </View>
       <Text numberOfLines={2} style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 17, marginTop: 1 }}>{card.line}</Text>
@@ -307,9 +314,17 @@ export function useSeenOnShow(dot: boolean, seen: () => void, opened = true, onS
   }, [dot, opened, looked, onScreen, seen]);
 }
 
-export function contributeDayCard(client: PluginClientContext, deps: { openOverseer: () => void }) {
+export function contributeDayCard(client: PluginClientContext, deps: { openOverseer: () => void; sources?: HomeSources }) {
   // Cards in chats off (off-means-fully-off): a card appended before stays in the timeline, drawn as nothing.
   const Component = ({ item, theme, layout }: PluginTimelineItemProps<DayCard>) => useChatCardsOn()
-    ? <DayCardView card={item.data} theme={theme as Theme} compact={!!layout?.compact} onOpen={deps.openOverseer} /> : null;
+    ? deps.sources ? <TodayCard sources={deps.sources} card={item.data} theme={theme as Theme} compact={!!layout?.compact} onOpen={deps.openOverseer} />
+      : <DayCardView card={item.data} theme={theme as Theme} compact={!!layout?.compact} onOpen={deps.openOverseer} /> : null;
   return client.addTimelineRenderer({ kind: DAY_CARD_KIND, version: DAY_CARD_VERSION, schema: dayCardSchema, Component });
+}
+
+/** A day card that is today's (the row's signal names its day) carries the pill's number, every host's (#884). */
+function TodayCard({ sources, card, ...rest }: { sources: HomeSources; card: DayCard; theme: Theme; compact: boolean; onOpen: () => void }) {
+  const signal = useSyncExternalStore(sources.extras.subscribe, sources.extras.day, sources.extras.day);
+  if (signal?.day !== card.day) return <DayCardView card={card} {...rest} />;
+  return <FleetNeeds own={sources}>{needs => <DayCardView card={card} needs={needs} {...rest} />}</FleetNeeds>;
 }

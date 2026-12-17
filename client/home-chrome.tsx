@@ -4,6 +4,9 @@ import { ownWindowWords } from "../shared/usage-stats";
 import { FloatingSurface } from "./floating-surface";
 import { useKept } from "./kept";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactElement, type ReactNode } from "react";
+import { useHoverWithin } from "./hover-within";
+import { useComposerDictation } from "./dictation";
+import { insertDictated } from "../shared/dictation";
 import { Platform, View, type TextInput } from "react-native";
 import { AttachImageButton, ImageField, useImageAttachments, type ImageAttachments } from "./image-attach";
 import { OVERSEER_ASK_KEY } from "./unsent-images";
@@ -32,6 +35,7 @@ import { SEARCH_ACTION } from "./anywhere-actions";
 import type { FilterStepOwner } from "../shared/search-focus";
 import { useLinkedIndex } from "./linked";
 import { Field } from "./field";
+import { STABLE_GUTTER } from "./scroll-gutter";
 
 /**
  * Home's chrome above the list (1.3.0-beta.2): the omnibox, the sort menu, the status strip and the provider
@@ -88,6 +92,8 @@ export function useOmnibox(model: HomeModel, sources: HomeSources, extraProvider
   const images = useImageAttachments({ target: askOn ? { kind: "overseer" } : null, keep: OVERSEER_ASK_KEY });
   // Linked keys and titles: fetched only while there's a query (client/linked.tsx explains why).
   const linked = useLinkedIndex(searching);
+  // PRs of rows Paseo's state drew alone: read once, only when the developer searches (paseo-lists-come-from-the-host).
+  useEffect(() => { if (searching) (sources.paseo as { whole?: () => void }).whole?.(); }, [searching, sources.paseo]);
   // Built lazily: nothing is indexed until the developer types.
   const buildIndex = () => indexDocs(homeSearchDocs({ model, paseo: sources.paseo.all(), tracked: sources.live.all(), archived: sources.live.archived(), agents: sources.extras.agents(), linked }));
   const index = useMemo(() => searching ? buildIndex() : null,
@@ -171,7 +177,10 @@ export function QueryField({ theme, value, onChange, placeholder, icon, dense, i
   const c = theme.colors;
   const [focused, setFocused] = useState(false);
   const short = dense && box !== undefined && box < 44;
-  const field = <View style={{ ...(short ? {} : { flex: 1 }), minWidth: 0, flexDirection: "row", alignItems: "center", gap: dense ? 8 : 6, height: short ? box : dense ? 44 : 32, paddingHorizontal: dense ? 12 : 8, borderRadius: dense ? 12 : 6,
+  const field = <View style={{ ...(short ? {} : { flex: 1 }), minWidth: 0, flexDirection: "row", alignItems: "center", gap: dense ? 8 : 6, height: short ? box : dense ? 44 : 32,
+    // Its height holds in a column too (Home's ask sits in ImageField's column, where `flex: 1` is a 0 basis): it drew
+    // as tall as its controls, and with none (a phone's idle ask) it fell to its text, 19 px.
+    minHeight: short ? box : dense ? 44 : 32, paddingHorizontal: dense ? 12 : 8, borderRadius: dense ? 12 : 6,
     borderWidth: 1, borderColor: focused ? withAlpha(c.foreground, 0.35) : c.border, backgroundColor: c.surface1 }}>
     <Icon name={icon as never} size={dense ? 16 : 13} color={c.foregroundMuted} />
     <Field ref={inputRef} onLayout={onLayout} value={value} onLayoutQuery={onLayoutQuery} onChangeText={onChange} placeholder={placeholder} placeholderTextColor={c.foregroundMuted}
@@ -194,11 +203,13 @@ export function QueryField({ theme, value, onChange, placeholder, icon, dense, i
       : !!value && <Pressable accessibilityRole="button" accessibilityLabel={tr("home.queryField.clear", { fieldName: fullPlaceholder(placeholder).toLowerCase() })} hitSlop={dense ? 14 : 8} onPress={() => { onChange(""); inputRef.current?.focus(); }}>
       <Icon name="X" size={dense ? 16 : 13} color={c.foregroundMuted} />
     </Pressable>}
-    {slashHint && typeof slashHint !== "string" && !value && !focused && !dense && Platform.OS === "web" && <View accessibilityElementsHidden importantForAccessibility="no"
+    {/* field-controls-hold-still (invariant 902): focus hides the chip but keeps its room, so the mic and Add image
+        before it never move; a blur at the start of a press on them (pointerdown) used to slide them out from under it. */}
+    {slashHint && typeof slashHint !== "string" && !value && !dense && Platform.OS === "web" && <View accessibilityElementsHidden importantForAccessibility="no" style={focused ? { opacity: 0 } : undefined}
       ref={node => { (node as unknown as { setAttribute?: (key: string, value: string) => void } | null)?.setAttribute?.("title", slashTitle ?? ""); }}>{slashHint}</View>}
-    {typeof slashHint === "string" && !value && !focused && !dense && Platform.OS === "web" && <Text accessibilityElementsHidden importantForAccessibility="no"
+    {typeof slashHint === "string" && !value && !dense && Platform.OS === "web" && <Text accessibilityElementsHidden importantForAccessibility="no"
       // React Native Web drops title props on Text; keep the existing chip's DOM title current directly.
-      ref={node => { (node as unknown as { setAttribute?: (key: string, value: string) => void } | null)?.setAttribute?.("title", slashTitle ?? ""); }} style={{ color: c.foregroundMuted, fontSize: 11, paddingHorizontal: 4, borderRadius: 3, borderWidth: 1, borderColor: c.border, fontVariant: ["tabular-nums"] }}>{slashHint}</Text>}
+      ref={node => { (node as unknown as { setAttribute?: (key: string, value: string) => void } | null)?.setAttribute?.("title", slashTitle ?? ""); }} style={{ color: c.foregroundMuted, fontSize: 11, paddingHorizontal: 4, borderRadius: 3, borderWidth: 1, borderColor: c.border, fontVariant: ["tabular-nums"], opacity: focused ? 0 : 1 }}>{slashHint}</Text>}
   </View>;
   if (!short) return field;
   return <Pressable testID="follow-up-field-target" accessible={false} onPress={() => inputRef.current?.focus()} style={{ flex: 1, minWidth: 0, paddingVertical: (44 - box!) / 2 }}>{field}</Pressable>;
@@ -214,9 +225,11 @@ export const searchPlaceholder = (askOn: boolean, dense: boolean, tr: Tr = engli
  * focuses it on Home either way (useSlashToFocus).
  */
 /** `onEnter`: the active result, or null when the query is empty (Home then opens its selection). */
-export function SearchField({ theme, omnibox, dense, onEnter, anywhereKey, sidebarView = false }: { theme: Theme; omnibox: Omnibox; dense: boolean; onEnter: (item: OmniboxItem | null) => void; anywhereKey?: string | null;
+export function SearchField({ theme, omnibox, dense, onEnter, anywhereKey, sidebarView = false, onWide }: { theme: Theme; omnibox: Omnibox; dense: boolean; onEnter: (item: OmniboxItem | null) => void; anywhereKey?: string | null;
   /** Follow-up's sidebar view is showing, so the key's first press goes to its filter (the chip's title says both). */
-  sidebarView?: boolean }) {
+  sidebarView?: boolean;
+  /** Phones: the ask is in use and takes the whole row (Home hides the row's icon buttons meanwhile). */
+  onWide?: (wide: boolean) => void }) {
   const tr = useText();
   const { query, setQuery, move, inputRef, askOn } = omnibox;
   const placeholder = searchPlaceholder(askOn, dense, tr);
@@ -225,10 +238,28 @@ export function SearchField({ theme, omnibox, dense, onEnter, anywhereKey, sideb
   const chip = badge ?? (anywhereKey || "/");
   const chipTitle = badge ? homeSearchChipTitle(anyKey(tr), sidebarView) : anywhereKey ? homeSearchChipTitle(anywhereKey, sidebarView) : tr("home.searchField.focusesTheSearch");
   // The bar stays one line: a paste or drop lands here, and Home draws the thumbnails on their own line under it.
-  if (askOn) return <ImageField model={omnibox.images} theme={theme} compact={dense} row={false} attach="inline" style={{ flex: 1, minWidth: 0 }}><QueryField theme={theme} onLayoutQuery={omnibox.setPhysical} value={query} onChange={setQuery} placeholder={placeholder} icon="Search" dense={dense} inputRef={inputRef} onLayout={omnibox.onSearchLayout} slashHint={chip}
-    trailing={<AttachImageButton model={omnibox.images} theme={theme} compact={dense} label={tr("home.searchField.addImageForTheAssistant")} />}
+  // Asking the Assistant takes the mic (invariant 482): the words go at the end of the ask; the bar floats under the bar.
+  const queryNow = useRef(query); queryNow.current = query;
+  const mic = useComposerDictation({ theme, compact: dense, onText: said => setQuery(insertDictated(queryNow.current, said, null, 2000).words) });
+  // A phone's row is the field beside five icon buttons, which leave it room for its words and the search icon only:
+  // the mic and Add image there took the words' last 44 px and the field drew no input at all (2026-12-15, Home at
+  // 390). So on a phone the ask is the field alone until it's in use (focus anywhere in it, words, images, or its
+  // recording), and then it takes the whole row with its mic and Add image (`ask-keeps-room-for-its-words`).
+  const [inputFocused, setInputFocused] = useState(false);
+  const within = useHoverWithin(dense);
+  const wide = dense && askOn && (inputFocused || within.focused || !!query || !!omnibox.images.images.length || !!mic.bar);
+  const latestWide = useRef(onWide); latestWide.current = onWide;
+  useEffect(() => { latestWide.current?.(wide); }, [wide]);
+  useEffect(() => () => latestWide.current?.(false), []);
+  const tools = !dense || wide;
+  if (askOn) return <View style={{ flex: 1, minWidth: 0 }} {...within.props}><ImageField model={omnibox.images} theme={theme} compact={dense} row={false} attach="inline" style={{ flex: 1, minWidth: 0 }}><QueryField theme={theme} onLayoutQuery={omnibox.setPhysical} value={query} onChange={setQuery} placeholder={placeholder} icon="Search" dense={dense} inputRef={inputRef} onLayout={omnibox.onSearchLayout} slashHint={chip}
+    trailing={tools ? <>{mic.button}<AttachImageButton model={omnibox.images} theme={theme} compact={dense} label={tr("home.searchField.addImageForTheAssistant")} /></> : null} onFocusChange={setInputFocused}
     slashTitle={chipTitle}
-    onSubmit={() => { const item = omnibox.enterItem(); if (item || !query.trim()) onEnter(item ?? null); }} onArrow={move} listKeys={!query.trim()} /></ImageField>;
+    onSubmit={() => { const item = omnibox.enterItem(); if (item || !query.trim()) onEnter(item ?? null); }} onArrow={move} listKeys={!query.trim()} /></ImageField>
+    {/* The bar: on a phone in the page's flow, so it pushes what's below down instead of drawing over it; on a desktop
+        it floats under the row on an opaque card (its tint is see-through), over the strip and meters. */}
+    {mic.bar && (dense ? <View style={{ marginTop: 6 }}>{mic.bar}</View>
+      : <View style={{ position: "absolute", top: "100%", left: 0, right: 0, marginTop: 6, zIndex: 50, borderRadius: 8, backgroundColor: theme.colors.surface0 }}>{mic.bar}</View>)}</View>;
   return <QueryField theme={theme} onLayoutQuery={omnibox.setPhysical} value={query} onChange={setQuery} placeholder={placeholder} icon="Search" dense={dense} inputRef={inputRef} onLayout={omnibox.onSearchLayout} slashHint={chip}
     slashTitle={chipTitle}
     onSubmit={() => { const item = omnibox.enterItem(); if (item || !query.trim()) onEnter(item ?? null); }} onArrow={move} listKeys={!query.trim()} />;
@@ -263,6 +294,7 @@ export function useListFilter(model: HomeModel, sources: HomeSources, aboutOvers
   const extras = useSyncExternalStore(sources.extras.subscribe, sources.extras.version, sources.extras.version);
   const searching = query.trim().length > 0;
   const linked = useLinkedIndex(searching);
+  useEffect(() => { if (searching) (sources.paseo as { whole?: () => void }).whole?.(); }, [searching, sources.paseo]);
   // The same documents Home's search indexes; built only while there's a query.
   const index = useMemo(() => searching ? indexDocs(homeSearchDocs({ model, paseo: sources.paseo.all(), tracked: sources.live.all(), archived: sources.live.archived(), agents: sources.extras.agents(), linked })) : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -377,7 +409,7 @@ export function DisplayMenu({ theme, mode, onSort, view, onView, projects, label
   const shown = SHOW_ITEMS.filter(k => view.show[k]);
   const filterPage = (title: string, all: string, field: "projects" | "hosts" | "labels", choices: readonly string[]) => <>{back(title)}
     {item("all", all, () => { onView({ [field]: [] } as Partial<HomeView>); close(); }, { glyph: view[field].length ? null : "Check", selected: !view[field].length })}{sep("f1")}
-    <ScrollView style={{ maxHeight: touch ? 420 : 320 }}>
+    <ScrollView style={[STABLE_GUTTER, { maxHeight: touch ? 420 : 320 }]}>
       {choices.map(v => choose(`${field}:${v}`, view[field], v, v, () => onView({ [field]: toggleIn(view[field], v) } as Partial<HomeView>)))}
     </ScrollView></>;
   const head = (key: string, title: string, first = false) => <Text key={key} accessibilityRole="header" style={{ color: c.foregroundMuted, fontSize: 11, fontWeight: "500", paddingHorizontal: touch ? 12 : 10, paddingTop: first ? 4 : 10, paddingBottom: 2 }}>{title}</Text>;

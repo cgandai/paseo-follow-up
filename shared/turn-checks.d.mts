@@ -20,6 +20,8 @@ export type TurnEndFacts = {
   nudgeOn: boolean;
   /** The turn changed something worth syncing. */
   changed: boolean;
+  /** It changed the developer's report without touching the work: an ask_question, a record_answer, a task or batch update (reportCall). */
+  reportChanged?: boolean;
   /** It called sync_workspace after the change. */
   synced: boolean;
   needsYouCalled: boolean;
@@ -33,8 +35,30 @@ export type TurnEndFacts = {
   now: number;
   /** Invariant 280: questions the agent's card links, still open after the developer's free text this turn. */
   stillOpen?: readonly string[];
+  /** coordination: tasks handed to this agent (scopes.json owners), the owned ones that came due, and their receipt. */
+  ownerTasks?: readonly OwnedLine[];
+  ownerDue?: readonly DueLine[];
+  ownerReceipt?: OwnerReceipt;
+  /** The turn told another agent where work stands (isAgentReport). */
+  reported?: boolean;
+  /** When the turn started (ms); 0 when the hook never saw it. */
+  startedAt?: number;
+  /** pr-events-go-to-the-pr-owner: the main agent's roll-up (scopes.json) and the key it last heard. */
+  rollup?: { line: string; prs: Record<string, string> } | null;
+  /** Each PR's state the agent last heard, by the roll-up or by its own watch. */
+  rollupSaid?: Record<string, string> | null;
 };
-export type TurnEndDecision = { sync: boolean; nudge: boolean; due: string[]; receipt: NudgeReceipt | null; stillOpen: readonly string[]; any: boolean };
+export type OwnedLine = { workspaceId: string; id: string; updatedAt: string | null; line: string };
+export type OwnerLineReceipt = Record<string, { updatedAt: string | null; count: number; at: string }>;
+export type OwnerReceipt = { lines?: OwnerLineReceipt; due?: NudgeReceipt };
+export type OwnerDecision = { lines: string[]; due: string[]; receipt: { lines: OwnerLineReceipt; due: NudgeReceipt } | null };
+export type TurnEndDecision = { sync: boolean; nudge: boolean; due: string[]; receipt: NudgeReceipt | null; stillOpen: readonly string[]; owner?: OwnerDecision; rollup?: string | null; any: boolean };
+export function isAgentReport(tool: unknown, input: unknown): boolean;
+export function pickOwnerLines(tasks: readonly OwnedLine[], receipt: OwnerLineReceipt, startedAt: number, now: number): { lines: string[]; receipt: OwnerLineReceipt };
+export function ownerBlock(owner: OwnerDecision, native: boolean): string;
+export const REPORT_CALL: RegExp;
+export function reportCall(text: unknown): boolean;
+export function answerPrompt(text: unknown): boolean;
 export function turnEndDecision(f: TurnEndFacts): TurnEndDecision;
 export function dueBlock(lines: readonly string[], native: boolean): string;
 export function turnEndMessage(d: TurnEndDecision, native?: boolean): string;

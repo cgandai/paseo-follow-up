@@ -13,7 +13,7 @@ import { ImageAttachmentsRow } from "./image-attach";
 import { dropUnsent, keepUnsent, OVERSEER_ASK_KEY, unsent } from "./unsent-images";
 import { Pressable, Text } from "./text";
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
-import { fleetNavigation, setFleetRouter, useRoutedRpc as useRpc } from "./fleet";
+import { fleetNavigation, setFleetRouter, useRoutedRpc as useRpc, type FleetSources } from "./fleet";
 import { FleetFoot, WithFleet, type FleetView } from "./fleet-view";
 import { Icon, Modal, useToast } from "@getpaseo/plugin/client/ui";
 import { ScrollView } from "./keyboard";
@@ -51,8 +51,10 @@ import { DismissReveal } from "./dismiss";
 import { panelRowOpener, resolveRow } from "./panel-row";
 import { Age, BadgeView, glyphColor, HomeList, OVERSEER_KEY, PrChipView, PrSummaryText, type OverseerRowState } from "./home-list";
 import { overseerRowState } from "../shared/overseer";
+import { withNeeds } from "../shared/daily-message";
 import type { OmniboxItem } from "../shared/search";
 import { DisplayMenu, FilterLine, ListTop, SearchField, StatusStrip, UsageMeters, useOmnibox, useSlashToFocus } from "./home-chrome";
+import { SettingsMeetingCard } from "./settings-meeting";
 import { LayoutNotice } from "./layout-notice";
 import { homeViewFiltered, type ActiveWindow } from "../shared/home-arrange";
 import { filteredModel, filterKeeps, filterName, filteredWorkspaces, unfiltered } from "../shared/filters";
@@ -67,6 +69,7 @@ import { finishSetupLine } from "../shared/setup-popup";
 import type { OnboardingView } from "../shared/onboarding";
 import { mergedColor, type Colors } from "./theme";
 import { OutsideRunsNotice, UpdateNotice, VersionMark } from "./updates";
+import { ToolsOffNotice } from "./tools-off";
 import { WhatsNewGate } from "./release-notes";
 import { ViewSync, useViewVersion } from "./view-store";
 import { CatchUp, CatchUpButton, KeysSheet } from "./catch-up";
@@ -107,6 +110,8 @@ export const HOME_SCREEN = "follow-up";
 
 export type HomeDeps = {
   sources: HomeSources;
+  /** Every host merged (two hosts or more), for Dispatch's Host row (invariant 505); absent with one host. */
+  fleet?: FleetSources | null;
   /** Follow-up's settings, on a category when given (the setup flow's deep links). */
   openSettings(category?: string): void;
   /** Opens the workspace view as a tab in the main area (`follow-up-view`). */
@@ -183,7 +188,7 @@ function FleetHome({ f, ...props }: PluginScreenProps & { deps: HomeDeps; onboar
   const fleetDeps = useMemo<HomeDeps>(() => {
     if (!fleet) return deps;
     const inbox = f.sources.inbox;
-    return { ...deps, sources: f.sources, openPanel: f.openView, dockSide: f.dockSide, hostLines: f.lines,
+    return { ...deps, fleet, sources: f.sources, openPanel: f.openView, dockSide: f.dockSide, hostLines: f.lines,
       hostLabel: s => (s.workspaceId ? fleet.hostLabelOf(s.workspaceId) : null) || (s.agentId ? fleet.ownerOfAgent(s.agentId)?.label || null : null),
       briefDeps: { ...deps.briefDeps, signOff: agentId => void inbox.signOff([agentId]), workspace: id => f.sources.live.get(id), openPanel: f.openView,
         row: agentId => inbox.rows().find(r => r.agentId === agentId) ?? null, noteDone: (agentId, cancel) => inbox.noteDone(agentId, cancel),
@@ -207,6 +212,8 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   const model = useHomeModel(deps.sources);
   // A peek at everything while the filters stay on (the line's "N need you elsewhere"): Home's own, until Filter again.
   const [peek, setPeek] = useState(false);
+  // A phone's ask in use takes the search row (SearchField onWide).
+  const [searchWide, setSearchWide] = useState(false);
   // Display's Pinned, grouping and filters: the same arrangement the sidebar view draws (shared/home-arrange.ts).
   const { arranged, view, facts, within } = useArranged(deps.sources, model, "home", peek);
   const setActive = useCallback((w: ActiveWindow) => deps.sources.extras.setActive("home", w), [deps.sources.extras]);
@@ -281,7 +288,10 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   const overseerInbox = useInbox(inbox, () => inbox.overseer());
   // Today's message on the Overseer row (invariant 323): its title while idle, its dot until opened on any device.
   const daySig = useSyncExternalStore(deps.sources.extras.subscribe, deps.sources.extras.day, deps.sources.extras.day);
-  const overseer = overseerRowState(overseerStatus, overseerInbox, daySig?.line ? daySig : null);
+  // What waits on the developer, the pill's number (#884): the row's line and the message's headline carry it.
+  const pillNeeds = useHomeCounts(deps.sources, model).needs;
+  const homeTr = useText();
+  const overseer = overseerRowState(overseerStatus, overseerInbox, daySig?.line ? { ...daySig, line: withNeeds(daySig.line, pillNeeds, homeTr) } : null);
   const toast = useToast();
   // A Sending row's Send now: the developer's Send (follow.send), the same path as the Tasks strip's.
   const send = useRpc(sendRpc);
@@ -341,7 +351,7 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   // settles it (a no-op where the home feed pushes dispatches).
   useEffect(() => onDispatchSettled(() => deps.sources.extras.refreshDispatches()), []); // eslint-disable-line react-hooks/exhaustive-deps
   const dispatchRows = <DispatchRows records={dispatches} theme={theme} compact={compact} navigation={navigation} />;
-  const newHost = dispatchOn ? <NewHost theme={theme} layout={layout} navigation={navigation} openSettings={() => deps.openSettings()} /> : null;
+  const newHost = dispatchOn ? <NewHost theme={theme} layout={layout} navigation={navigation} fleet={deps.fleet ?? null} openSettings={() => deps.openSettings()} /> : null;
   const [replyFocus, setReplyFocus] = useState(0);
   useEffect(() => {
     if (!takeOneShot("ask", params.ask)) return;
@@ -372,7 +382,7 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
     setSelected(next?.key ?? null);
   }, [inbox, kept]);
 
-  const updateNotice = <><UpdateNotice theme={theme} compact={compact} openSettings={deps.openSettings} /><OutsideRunsNotice theme={theme} compact={compact} openSettings={deps.openSettings} /></>;
+  const updateNotice = <><UpdateNotice theme={theme} compact={compact} openSettings={deps.openSettings} /><OutsideRunsNotice theme={theme} compact={compact} openSettings={deps.openSettings} /><ToolsOffNotice theme={theme} compact={compact} openSettings={deps.openSettings} /></>;
   const updateSheets = <>
     <ViewSync />
     <WhatsNewGate surface="home" theme={theme} compact={compact} />
@@ -398,7 +408,7 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   if (params.view === "activity" || params.view === "usage" || params.view === "log") return <View style={{ flex: 1 }}>
     <ActivityPage key={params.n ?? "activity"} theme={theme} compact={compact} period={params.period ?? (params.view === "log" ? "today" : undefined)}
       section={params.section ?? (params.view === "usage" ? "ai" : params.view === "log" ? "did" : undefined)}
-      deps={{ onHome: deps.openHome, openSettings: deps.openSettings, log: (since, small) => useActivityLog(deps.sources, since, theme, small, key => { setSelected(key); deps.openHome(); }, deps.openHome) }} />
+      deps={{ onHome: deps.openHome, openSettings: deps.openSettings, fleet: deps.fleet ?? null, log: (since, small) => useActivityLog(deps.sources, since, theme, small, key => { setSelected(key); deps.openHome(); }, deps.openHome) }} />
     {updateSheets}
   </View>;
   if (params.view === "queue") return <View style={{ flex: 1 }}>
@@ -412,7 +422,7 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   // A row in the panel shows that row (client/panel-row.ts, invariant 387): in Home's detail pane beside the list, or,
   // drawn alone (`view=overseer`), on Home with it selected.
   const panelRow = panelRowOpener({ alone: params.view === "overseer", route, select: setSelected, openItem: deps.openItem ? key => deps.openItem!(key, { at: String(Date.now()) }) : null });
-  const panel = <OverseerPanel catchUp={deps.openCatchUp && deckSize > 0 ? { count: deckSize, onPress: deps.openCatchUp } : null} theme={theme} compact={compact} o={overseer} model={model} onRow={panelRow} focus={replyFocus} pending={pendingAsk}
+  const panel = <OverseerPanel catchUp={deps.openCatchUp && deckSize > 0 ? { count: deckSize, onPress: deps.openCatchUp } : null} needs={pillNeeds} theme={theme} compact={compact} o={overseer} model={model} onRow={panelRow} focus={replyFocus} pending={pendingAsk}
     agentId={overseerStatus?.agentId ?? null} agentModel={overseerStatus?.model ?? null} restartWith={overseerStatus?.restartWith ?? null} configured={overseerStatus?.configured ?? null} deps={deps} navigation={navigation} onBack={compact && !route ? () => setSelected(null) : undefined}
     opened={params.view === "overseer" || selected === OVERSEER_KEY} />;
   const detail = current
@@ -460,14 +470,18 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
     top={<ListTop theme={theme} dense={compact} title={compact ? undefined : <ListHeader theme={theme} compact={compact} onSettings={deps.openSettings} onKeys={() => setKeysOpen(v => !v)} onStats={openStats} onPrs={openPrs} onNew={dispatchOn ? () => openNew() : undefined} newLabel={newLabel} newBadge={newBadge} activity={activityButton} />}>
       {/* zIndex: on web every View is its own stacking context, so the sort menu only paints and hit-tests above the
           strip and meters below if this row sits above them. */}
-      <View style={{ zIndex: 2, flexDirection: "row", alignItems: "center", gap: compact ? 2 : 6, paddingLeft: compact ? 16 : 16, paddingRight: compact ? 6 : 16 }}>
-        <SearchField theme={theme} omnibox={omnibox} dense={compact} onEnter={item => void pick(item)} anywhereKey={anywhereKey} sidebarView={sidebarView} />
+      <View style={{ zIndex: 2, flexDirection: "row", alignItems: "center", gap: compact ? 2 : 6, paddingLeft: compact ? 16 : 16, paddingRight: compact && !searchWide ? 6 : 16 }}>
+        {/* 6 on the right beside the icon buttons (their 44 px hit areas carry the gutter); the ask alone keeps the 16. */}
+        <SearchField theme={theme} omnibox={omnibox} dense={compact} onEnter={item => void pick(item)} anywhereKey={anywhereKey} sidebarView={sidebarView} onWide={setSearchWide} />
+        {/* A phone's ask in use takes the row: its words, mic and Add image need it (ask-keeps-room-for-its-words). */}
+        {!(compact && searchWide) && <>
         {compact && dispatchOn && <IconButton theme={theme} compact icon={NEW_ICON} label={NEW_NAME} onPress={() => openNew()} />}
         {!(compact && nothing) && <DisplayMenu theme={theme} mode={model.sort} onSort={deps.sources.extras.setSort} view={view} onView={deps.sources.extras.setView} projects={arranged.projects} labels={arranged.labels} hosts={arranged.hosts} rankedAt={model.rankedAt} touch={compact} rank={rank} onRerank={deps.sources.extras.rankNow} active={within} onActive={setActive} />}
         {compact && openPrs && <IconButton theme={theme} compact icon="GitPullRequest" label={tr("home.homeBody.pullRequests")} onPress={openPrs} />}
         {compact && openStats && <IconButton theme={theme} compact icon="ChartNoAxesColumn" label={tr("home.homeBody.pRStats")} onPress={openStats} />}
         {compact && activityButton}
         {compact && <IconButton theme={theme} compact icon="Settings" label={tr("home.homeBody.followUpSettings")} onPress={deps.openSettings} />}
+        </>}
       </View>
       {(homeViewFiltered(view) || within !== "any") && !omnibox.results && <View style={{ paddingHorizontal: 16 }}><FilterLine theme={theme} view={view} onView={deps.sources.extras.setView} touch={compact} active={within} inactive={arranged.inactive} onActive={setActive} outside={arranged.outsideFilter} peek={peek} onPeek={setPeek} /></View>}
       {/* Images pasted on the search ride the Overseer ask; their own line, so the search row stays one line. */}
@@ -480,6 +494,7 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
       {!compact && !omnibox.results && <StatusStrip theme={theme} model={model} counts={stripCounts} filter={filter} onFilter={setFilter} touch={compact} dense={compact} />}
       {!compact && !omnibox.results && <UsageMeters theme={theme} sources={deps.sources} dense={compact} hold={!!model.hold} onUsage={deps.openUsage} onMachine={deps.openActivity ? () => deps.openActivity!("machine") : undefined} />}
       {!compact && !omnibox.results && <><SetupOffer theme={theme} compact={compact} view={props.onboarding} /><FinishSetupLine theme={theme} compact={compact} /></>}
+      {!compact && !omnibox.results && <SettingsMeetingCard theme={theme} compact={false} />}
     </ListTop>}
     // Phones: only the search row stays pinned; the status chips and the setup offer scroll away with the list, so a
     // scrolled list keeps the screen instead of sitting under a 250px block.
@@ -489,6 +504,7 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
       <StatusStrip theme={theme} model={model} counts={stripCounts} filter={filter} onFilter={setFilter} touch dense />
       {model.needs > 0 && deps.openCatchUp && <View style={{ paddingHorizontal: 16 }}><CatchUpButton theme={theme} compact count={deckSize} onPress={deps.openCatchUp} /></View>}
       {updateNotice}
+      <SettingsMeetingCard theme={theme} compact />
       {model.needs === 0 && <><SetupOffer theme={theme} compact view={props.onboarding} /><FinishSetupLine theme={theme} compact /></>}
     </View> : updateNotice} />;
 
@@ -883,6 +899,8 @@ function LogRow({ l, c, onOpen }: { l: LogLine; c: Colors; onOpen?: () => void }
   </Pressable>;
 }
 
+/** How old the Activity page's log rows may get before a list change reads them again. */
+const LOG_FRESH_MS = 15_000;
 /**
  * What it did's rows on the Activity page (was "Done while you were away"): only what Follow-up did on its own, since
  * the period's start, scoped to Home's filters, paged; the line about what it left for the developer goes first.
@@ -895,7 +913,22 @@ function useActivityLog(sources: HomeSources, since: number, theme: Theme, compa
   // Scoped to the filters like the rest of Home (Project: app doesn't list web's repairs).
   const model = useHomeModel(sources);
   const { view, facts } = useArranged(sources, model);
-  const lines = useMemo(() => followUpLog(filteredWorkspaces(sources.live.all(), view, facts), since), [version, since, sources.live, view, facts]);
+  // a-list-carries-live-work: the rows come from each host's worker (follow.log), not the list, which carries no settled
+  // batches. The workers apply Home's filters before their line cap. Read again when the list moves, at most every
+  // LOG_FRESH_MS: a change inside the window reads once it ends (trailing), so the last change is never lost.
+  const shownIds = useMemo(() => filteredWorkspaces(sources.live.all(), view, facts).map(w => w.id).sort(), [version, sources.live, view, facts]); // eslint-disable-line react-hooks/exhaustive-deps
+  const idsKey = shownIds.join("\n");
+  const read = useQuery({ queryKey: ["follow-log", since, idsKey], queryFn: () => sources.live.log?.(since, shownIds) ?? Promise.resolve(followUpLog(sources.live.all(), since)),
+    staleTime: LOG_FRESH_MS, refetchOnWindowFocus: false, placeholderData: prev => prev });
+  const { refetch, dataUpdatedAt } = read;
+  useEffect(() => {
+    if (!dataUpdatedAt) return;
+    const wait = dataUpdatedAt + LOG_FRESH_MS - Date.now();
+    if (wait <= 0) { void refetch(); return; }
+    const timer = setTimeout(() => void refetch(), wait);
+    return () => clearTimeout(timer);
+  }, [version]); // eslint-disable-line react-hooks/exhaustive-deps
+  const lines = useMemo(() => { const shown = new Set(shownIds); return (read.data ?? []).filter(l => shown.has(l.workspaceId)); }, [read.data, shownIds]);
   const needs = useHomeCounts(sources, model).needs;
   // A week of a busy host is hundreds of lines: pages (client/paged-list.tsx), a new period starts at page 1.
   const page = usePagedList({ items: lines, resetKey: String(since), theme, compact, noun: "lines" });

@@ -1,5 +1,6 @@
 import { createRequire } from "node:module";
-import { existsSync, readdirSync, readFileSync, writeFileSync, realpathSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { writeFileAtomicSync } from "./atomic-write.mjs";
 import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { featureById } from "../shared/features.mjs";
@@ -112,7 +113,9 @@ export function buildSettingsIndex(root = ROOT) {
         if (!name.endsWith(".ts") || name === "define.ts") continue;
         const file = load(resolve(dir, name));
         const visit = n => {
-          if (ts.isExportAssignment(n) && ts.isCallExpression(strip(n.expression)) && strip(n.expression).arguments[0]) areas.push(strip(strip(n.expression).arguments[0]));
+          // texts(() => ({ ... })): the table built on first use (text-tables-load-on-first-use); a plain literal reads too.
+          const table = arg => { const a = strip(arg); return ts.isArrowFunction(a) && !ts.isBlock(a.body) ? strip(a.body) : a; };
+          if (ts.isExportAssignment(n) && ts.isCallExpression(strip(n.expression)) && strip(n.expression).arguments[0]) areas.push(table(strip(n.expression).arguments[0]));
           else ts.forEachChild(n, visit);
         };
         visit(file.sf);
@@ -422,7 +425,7 @@ ${entries.map(e => `  ${JSON.stringify(e)},`).join("\n")}
 if ((() => { try { return !!process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); } catch { return false; } })()) {
   const built = buildSettingsIndex();
   const { entries, unread } = built;
-  writeFileSync(resolve(ROOT, OUT), renderSettingsIndex(built));
+  writeFileAtomicSync(resolve(ROOT, OUT), renderSettingsIndex(built));
   console.log(`${OUT}: ${entries.length} entries`);
   if (unread.length) { console.log(`unread (${unread.length}):`); for (const u of unread) console.log(`  ${u.at}  ${u.what}`); }
 }

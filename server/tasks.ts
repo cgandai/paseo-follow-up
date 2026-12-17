@@ -30,6 +30,8 @@ export function tasksFor(w: Workspace, now = Date.now(), wording: TaskWording = 
   for (const pr of w.prs) {
     // The same conditions taskGone (shared/send-decision.ts) reads: a task is yielded exactly while it isn't gone.
     if (!repairable(pr)) continue;
+    // pr-events-go-to-the-pr-owner: a coordinator's own workspace repairs its PR; this one sends nothing for it.
+    if (w.prRoutes?.[pr.key]) continue;
     const s = pr.snapshot!;
     if (s.conflict) add("conflict", pr.key, `Resolve merge conflicts on ${fullRefOf(pr.repo, pr.number)}`, [s.head, s.base, "conflict"]);
     // Review comments Off: no review-comment repair at all; the threads stay on the PR row for people.
@@ -65,7 +67,9 @@ export function tasksFor(w: Workspace, now = Date.now(), wording: TaskWording = 
   }
   for (const o of followUpObligations(w)) {
     if (!o.enable_follow_up || !["pending", "waiting"].includes(o.status) || !communicationReady(o.communication)) continue;
-    if (taskSchedule(o, w, now).ready) add("obligation", o.id, o.title, [o.id, o.revision]);
+    const due = taskSchedule(o, w, now);
+    // closed-prs-are-settled: the message says the PR closed, so the agent never reads it as a merge or a deploy.
+    if (due.ready) add("obligation", o.id, due.closed ? `${o.title} (${due.label}, so it never ${o.trigger?.event === "deploy" ? "deploys" : "merges"}: decide whether the task still applies, then update or close it with evidence)` : o.title, [o.id, o.revision]);
   }
   // a-merged-dependency-reaches-its-agent (invariant 433): a task the main agent recorded as waiting on PRs that reached
   // their stage joins the next message like a merge or deploy trigger's, with Auto-send, the hold, the active window and

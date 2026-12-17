@@ -4,7 +4,7 @@ import { spawn } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import * as bridge from "../shared/agent-text.mjs";
-import { actionTools, callableTools, findActions, lookupTools, overseerTools, resolveAction, runTool, schemas, toolList, tools, type ToolTuple } from "../server/mcp.mjs";
+import { actionTools, callableTools, findActions, lookupTools, overseerList, overseerTools, resolveAction, runTool, schemas, toolList, tools, type ToolTuple } from "../server/mcp.mjs";
 import { attachableTools, availableTools } from "../server/native-tools";
 import { withSystemPrompt, type PromptDeps } from "../server/session-prompt";
 import { WAIT_TOOLS } from "../server/wait";
@@ -27,7 +27,7 @@ const ROLES = {
   recovery: [true, false, false, false, false],
   untracked: [false, false, true, true, true],
 } as const;
-const listed = (role: keyof typeof ROLES, overseer = false) => [...toolList(...ROLES[role]), ...(overseer ? overseerTools : [])];
+const listed = (role: keyof typeof ROLES, overseer = false) => { const l = toolList(...ROLES[role]); return [...l, ...(overseer ? overseerList(l) : [])]; };
 
 // Budgets in tokens, with room for a sentence or two. Raising one is a decision: say why in the PR.
 const BUDGET = { main: 6200, contributor: 2450, recovery: 2800, untracked: 1500, overseer: 2500, nativeRoot: 6600 };
@@ -70,7 +70,7 @@ test("no role lists the action long tail; every action stays callable by the rol
     assert.ok(list.includes("find_action") && list.includes("run_action"), `${role} has the lookup`);
     assert.deepEqual(names(callableTools(...ROLES[role])).filter(n => actionTools.some(t => t[0] === n)).sort(), names(actionTools).sort(), `${role} may still run every action`);
   }
-  assert.deepEqual(names(callableTools(...ROLES.contributor)).filter(n => actionTools.some(t => t[0] === n)).sort(), ["make_main_agent", "report_issue"]);
+  assert.deepEqual(names(callableTools(...ROLES.contributor)).filter(n => actionTools.some(t => t[0] === n)).sort(), ["agent_tree", "make_main_agent", "report_issue"]);
   assert.deepEqual(names(callableTools(...ROLES.recovery)).filter(n => actionTools.some(t => t[0] === n) || n.endsWith("_action")), []);
   assert.ok(names(listed("contributor")).includes("run_action"), "a contributor reaches report_issue through the lookup");
   // Native: a session lists what its role could list for its lifetime; calls re-check the current role.
@@ -91,8 +91,12 @@ test("find_action finds by words, gives schemas by name and lists everything wit
   const all = findActions({}, callable);
   assert.equal(all.actions.length, actionTools.length);
   // 20,500 (was 20,000; 2026-12-14, invariant 470): set_report_destination took the list from 19,983 to ~20,090.
-  assert.ok(JSON.stringify(all).length < 20_500, "the whole list stays a few thousand tokens");
-  assert.equal(findActions({}, callableTools(...ROLES.contributor)).actions.length, 2, "a contributor sees only its own two");
+  // 20,800 (was 20,500; 2026-12-16, the-agents-pill-counts-the-whole-tree): agent_tree took the list from ~20,420 to ~20,610.
+  // 21,200 (was 20,800; 2026-12-16, invariant 917): recommended_plugins + install_recommended on top of agent_tree.
+  // 21,300 (2026-12-17): the Telegram line's two actions (telegram_status, telegram_act; one act for its four buttons)
+  // took it to ~21,120.
+  assert.ok(JSON.stringify(all).length < 21_300, "the whole list stays a few thousand tokens");
+  assert.equal(findActions({}, callableTools(...ROLES.contributor)).actions.length, 3, "a contributor sees only its own three");
 });
 
 test("run_action errors name the action and say how to find it", () => {

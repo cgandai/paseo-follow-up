@@ -1,13 +1,13 @@
 import { useText } from "./i18n";
 import { english, type Tr } from "../shared/i18n";
 import { useFeatureOn } from "./features";
+import { useRoutedRpc } from "./fleet";
 import { queueMoved } from "../shared/linear-queue";
 import { RichText } from "./rich-text";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PagedRows } from "./paged-list";
 import { Platform, View } from "react-native";
 import { Pressable, Text } from "./text";
-import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
 import { dispatchActionsRpc, dispatchRpc, linearQueueRpc, sweepQueueRpc } from "../shared/contracts";
 import { changeChip, openedLine, queueRowMeta, sinceBlock, type SinceChange, type SinceLine } from "../shared/brief-since";
@@ -21,9 +21,11 @@ import { age } from "../shared/inbox";
 import { BarBtn, focusRing } from "./action-row";
 import { DismissX, RevealScope, useDismiss } from "./dismiss";
 import { Button, text, type Theme } from "./kit";
+import { AfterDelay, Skeleton, SkeletonText, skeletonColor } from "./motion";
 import { openNew } from "./new";
 import { withAlpha, type Colors } from "./theme";
 import { NEW_NAME } from "../shared/new-name";
+import { STABLE_GUTTER } from "./scroll-gutter";
 
 /**
  * The Morning brief's Linear queue on screen (docs/morning-brief.md#in-the-brief): the "Since" block in the brief pane,
@@ -54,7 +56,7 @@ const hhmm = (iso: string, timeZone: string) => new Date(iso).toLocaleTimeString
 
 /** One read of the queue view; `open` marks the developer's read (only the brief pane passes it, once per mount). */
 function useQueueView(input: { open?: boolean; filter?: Filter }) {
-  const read = useRpc(linearQueueRpc);
+  const read = useRoutedRpc(linearQueueRpc);
   const [view, setView] = useState<QueueViewData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const opened = useRef(false);
@@ -70,7 +72,7 @@ function useQueueView(input: { open?: boolean; filter?: Filter }) {
 
 /** New's configured actions (Settings → New), read once per mount: the brief's lines show the first two. */
 function useActions() {
-  const read = useRpc(dispatchActionsRpc);
+  const read = useRoutedRpc(dispatchActionsRpc);
   // Dispatch off (invariant 242): no actions on a line, and nothing read for them.
   const on = useFeatureOn("dispatch");
   const [actions, setActions] = useState<DispatchAction[]>([]);
@@ -83,7 +85,7 @@ const ICON_TONE = (l: SinceLine, c: Colors) => l.warn ? c.statusWarning : c.fore
 /** A Since line's actions (Q9): New's first two, bordered (Catch up stays the one filled button), and ⋯ for New itself. */
 function LineActions({ source, actions, c, compact, onStarted }: { source: string; actions: DispatchAction[]; c: Colors; compact: boolean; onStarted: () => void }) {
   const tr = useText();
-  const send = useRpc(dispatchRpc);
+  const send = useRoutedRpc(dispatchRpc);
   const toast = useToast();
   const [busy, setBusy] = useState<string | null>(null);
   const start = async (a: DispatchAction) => {
@@ -179,6 +181,23 @@ function OpenedText({ text: words, tooltip }: { text: string; tooltip: string })
   return <Text ref={ref as never}>{words}</Text>;
 }
 
+/** The queue still being read: a section heading and rows shaped like QueueRow (icon, title line, meta line). */
+function QueueSkeleton({ c, compact }: { c: Colors; compact: boolean }) {
+  const tr = useText();
+  const bar = skeletonColor(c);
+  const t = text(c, compact);
+  return <View accessible accessibilityLabel={tr("home.queueScreen.readingSkeleton")} style={{ gap: 0 }}>
+    <View style={{ marginTop: 8, height: 22, justifyContent: "center" }}><Skeleton width={96} height={12} color={bar} /></View>
+    {[0, 1, 2, 3].map(i => <View key={i} style={{ flexDirection: "row", alignItems: "flex-start", gap: 10, paddingVertical: compact ? 10 : 8, minHeight: compact ? 56 : undefined }}>
+      <View style={{ paddingTop: 2 }}><Skeleton width={15} height={15} radius={8} color={bar} /></View>
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <SkeletonText lines={1} lineHeight={t.body.lineHeight} color={bar} widths={[(["72%", "58%", "66%", "50%"] as const)[i]]} label="" />
+        <SkeletonText lines={1} lineHeight={t.meta.lineHeight} color={bar} widths={["34%"]} label="" />
+      </View>
+    </View>)}
+  </View>;
+}
+
 function QueueRow({ i, change, c, compact, timeZone, navigation }: { i: QueueIssueRow; change: SinceChange | undefined; c: Colors; compact: boolean; timeZone: string; navigation: Nav }) {
   const tr = useText();
   const t = text(c, compact);
@@ -240,7 +259,7 @@ export function QueueScreen({ theme, compact, onHome, navigation }: { theme: The
   const c = theme.colors; const t = text(c, compact);
   const [filter, setFilter] = useState<Filter>("all");
   const { view, error, reload } = useQueueView({ filter });
-  const sweep = useRpc(sweepQueueRpc);
+  const sweep = useRoutedRpc(sweepQueueRpc);
   const toast = useToast();
   const [sweeping, setSweeping] = useState(false);
   // Sweep now replies at once (`wait: false`): the screen reads the view every 3 s while the sweep runs (up to 2 min),
@@ -259,12 +278,12 @@ export function QueueScreen({ theme, compact, onHome, navigation }: { theme: The
   const tz = view?.status.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const changes = new Map((view?.changes ?? []).map(ch => [ch.key, ch]));
   const swept = view?.status.sweptAt ? tr("home.queueScreen.swept", { time: hhmm(view.status.sweptAt, tz), partial: view.status.complete === false ? tr("home.queueScreen.partial") : "" }) : tr("home.queueScreen.notSweptYet");
-  return <ScrollView style={{ flex: 1, backgroundColor: c.surface0 }} contentContainerStyle={{ padding: compact ? 16 : 28, gap: 12, maxWidth: 880, width: "100%", alignSelf: "center" }}>
+  return <ScrollView style={[STABLE_GUTTER, { flex: 1, backgroundColor: c.surface0 }]} contentContainerStyle={{ padding: compact ? 16 : 28, gap: 12, maxWidth: 880, width: "100%", alignSelf: "center" }}>
     <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
       {!compact && <Button theme={theme} compact={compact} kind="ghost" icon="ArrowLeft" title={tr("home.queueScreen.brief")} onPress={onHome} />}
       <Text accessibilityRole="header" style={[t.title, { fontSize: 20, lineHeight: 26, flex: 1 }]}>{tr("home.queueScreen.yourLinearQueue")}</Text>
       {!compact && <Text style={t.meta}>{swept}</Text>}
-      <Button theme={theme} compact={compact} kind="secondary" icon="RefreshCw" title={sweeping || view?.status.running ? tr("home.queueScreen.sweeping") : tr("home.queueScreen.sweepNow")} loading={sweeping} disabled={sweeping} onPress={() => void sweepNow()} />
+      <Button theme={theme} compact={compact} kind="secondary" icon="RefreshCw" title={tr("home.queueScreen.sweepNow")} loading={sweeping || !!view?.status.running} disabled={sweeping} onPress={() => void sweepNow()} />
     </View>
     {compact && <Text style={[t.meta, { marginTop: -6 }]}>{swept}{view ? tr("home.queueScreen.issues", { count: view.counts.all }) : ""}</Text>}
     {view?.status.last && !view.status.last.ok && <Text style={[t.meta, { color: c.statusWarning }]}>{tr("home.queueScreen.stale", { error: view.status.last.error ? `: ${view.status.last.error}` : "", snapshot: view.status.sweptAt ? tr("home.queueScreen.s", { time: hhmm(view.status.sweptAt, tz) }) : tr("home.queueScreen.theLast") })}</Text>}
@@ -278,7 +297,7 @@ export function QueueScreen({ theme, compact, onHome, navigation }: { theme: The
       })}
     </View>
     {error && <Text style={[t.meta, { color: c.statusDanger }]}>{error}</Text>}
-    {!view && !error && <Text style={t.meta}>{tr("home.queueScreen.readingTheQueue")}</Text>}
+    {!view && !error && <AfterDelay><QueueSkeleton c={c} compact={compact} /></AfterDelay>}
     {view && !view.groups.length && <Text style={t.meta}>{filter === "all" ? tr("home.queueScreen.nothingIsAssignedToYouInTheQueue") : filter === "changed" ? tr("home.queueScreen.nothingChangedSinceYouLastReadTheBrief") : tr("home.queueScreen.everyIssueInYourQueueHasAWorkspace")}</Text>}
     {view?.groups.map(g => <View key={g.priority} style={{ gap: 0 }}>
       <Text accessibilityRole="header" style={[t.section, { marginTop: 8 }]}>{g.name} · {g.count}</Text>

@@ -1,11 +1,13 @@
+import { useSettingsSync, type SettingsSyncCopy } from "./settings-sync";
 import * as sdk from "@getpaseo/plugin/client";
 import { useCallback, useEffect, useMemo, useReducer, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
 import { View } from "react-native";
 import { assignHostSections, FLEET_CONTRACT, hostOfflineLine, type SidebarHost } from "../shared/sidebar-hosts";
 import { createFleetSources, setFleetRouter, type FleetCopy, type FleetSources, type PlainWorkspace } from "./fleet";
+import { assistantChoice, useAssistantFleet, useAssistantHostLabel, type AssistantCopy } from "./assistant-host";
 import { Text } from "./text";
 import type { PaseoWorkspaceLite } from "../shared/home";
-import type { HomeSources } from "./home-data";
+import { useHomeCounts, type HomeSources } from "./home-data";
 import type { SidebarViewProps } from "./sidebar-view";
 import type { Theme } from "./theme";
 
@@ -34,10 +36,12 @@ export type SidebarSection = {
   subscribe(listener: () => void): () => void;
   /** The host a mounted surface of this copy was given, if any. */
   knownHost(): string | null;
+  /** Tells the copy which host the merged list placed it on (its kept records are that host's, invariant 213). */
+  noteHost?(serverId: string): void;
   Body: ComponentType<{ hostId: string | null; view: SidebarViewProps }>;
   /** The fleet contract; absent on copies before it (2.8.0-beta.0), which then draw as plain rows. */
   contract?: number;
-  fleet?: Pick<FleetCopy, "sources" | "rpc" | "paseo" | "openView" | "dockSide">;
+  fleet?: Pick<FleetCopy, "sources" | "rpc" | "paseo" | "openView" | "dockSide" | "client">;
   /** This copy's package version and its whole sidebar view: the newest copy on the page draws the view. */
   version?: string;
   View?: ComponentType<SidebarViewProps>;
@@ -141,6 +145,19 @@ export function WithFleet({ own, openView, dockSide, children }: { own: HomeSour
   return hosts.length > 1 ? <FleetCore hosts={hosts} own={own} openView={openView} dockSide={dockSide}>{children}</FleetCore> : <>{children(single)}</>;
 }
 
+/**
+ * The pill's Needs-you number over every host (invariants 249, 402: `useHomeCounts(...).needs` of the merged sources),
+ * for a surface that draws it outside a merged list: today's headline clause on the Assistant's side panel and its
+ * day card (#884).
+ */
+export function FleetNeeds({ own, children }: { own: HomeSources; children: (needs: number) => ReactNode }) {
+  return <WithFleet own={own} openView={noFleetOpen} dockSide={noFleetOpen}>{f => <NeedsOf sources={f.sources}>{children}</NeedsOf>}</WithFleet>;
+}
+const noFleetOpen = () => undefined;
+function NeedsOf({ sources, children }: { sources: HomeSources; children: (needs: number) => ReactNode }) {
+  return <>{children(useHomeCounts(sources).needs)}</>;
+}
+
 /** The foot lines under a merged list: a host down, a host on an older Follow-up (only when they show rows). */
 export function FleetFoot({ lines, theme, touch, inset }: { lines: readonly string[]; theme: Theme; touch: boolean; inset?: number }) {
   if (!lines.length) return null;
@@ -164,6 +181,9 @@ export function FleetCore({ hosts, own, openView: ownView, dockSide: ownDock, ch
       return was ? { ...p, section: was[0] } : p;
     });
   for (const h of hosts) if (h.status === "online") lastOnline.set(h.serverId, Date.now());
+  // a-restart-with-two-hosts-draws-every-host: each placed copy learns its host, so it keeps its records under it.
+  const placedKey = placed.filter(p => p.section && p.host.status === "online").map(p => `${p.section}=${p.host.serverId}`).join("|");
+  useEffect(() => { for (const p of placed) if (p.section && p.host.status === "online") sections.get(p.section)?.noteHost?.(p.host.serverId); }, [placedKey]);
   const copies: FleetCopy[] = [];
   const older: SidebarHost[] = [];
   const plainHosts: string[] = [];
@@ -199,7 +219,18 @@ export function FleetCore({ hosts, own, openView: ownView, dockSide: ownDock, ch
   const plain = useMemo<PlainWorkspace[]>(() => [...live, ...stale.flatMap(h => lastRows.get(h.serverId)!.map(workspace => ({ hostId: h.serverId, workspace })))], [live, staleKey]);
   const copyKey = copies.map(c => `${c.key}@${c.hostId}`).join("|");
   const hostKey = hosts.map(h => `${h.serverId}:${h.status}:${h.label}`).join("|");
-  const fleet = useMemo(() => lead ? createFleetSources(lead, copies, hosts, plain) : null, [lead, copyKey, hostKey, plain]);
+  // one-assistant-on-one-host (invariant 478): the app chooses the Assistant's host and tells every copy; the merged
+  // sources take the Assistant and its jobs from that host's copy.
+  const assistantCopies = useMemo<AssistantCopy[]>(() => copies.filter(c => c.hostId).map(c => ({ hostId: c.hostId, label: c.label, online: c.online, key: c.key, rpc: c.rpc,
+    subscribe: (l: () => void) => { const a = c.sources.live.subscribe(l), b = c.sources.inbox.subscribe(l); return () => { a(); b(); }; } })), [copyKey, hostKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useAssistantFleet(hosts, assistantCopies);
+  // your-settings-are-the-same-on-every-host (invariant 481): the merged Home keeps every host's settings the same too.
+  const syncCopies = useMemo<SettingsSyncCopy[]>(() => copies.filter(c => c.hostId).map(c => ({ hostId: c.hostId, label: c.label, online: c.online, rpc: c.rpc, ...(c.client ? { client: c.client } : {}) })), [copyKey, hostKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useSettingsSync(syncCopies);
+  const assistantLabel = useAssistantHostLabel();
+  const chosenHost = assistantLabel ? assistantChoice()?.hostId ?? null : null;
+  const chosen = chosenHost ? copies.find(c => c.hostId === chosenHost) ?? null : null;
+  const fleet = useMemo(() => lead ? createFleetSources(lead, copies, hosts, plain, chosen) : null, [lead, copyKey, hostKey, plain, chosen?.key]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => (fleet ? setFleetRouter(fleet) : undefined), [fleet]);
   const rowsOn = (hostId: string) => (copies.find(x => x.hostId === hostId)?.sources.paseo.all().length ?? 0) + plain.filter(r => r.hostId === hostId).length;
   const lines = [
