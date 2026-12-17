@@ -120,7 +120,8 @@ async function compassShots({ shoot, call, home, seeded }) {
     await shoot(`compass-catchup-${device}-${theme}`, viewport, theme, async page => {
       await openHome(page); await page.setViewportSize(viewport);
       await openCatchUp(page);
-      const line = () => page.getByText(/^Compass · /).filter({ visible: true }).first();
+      // The line is the note's own words, no "Compass · " label since 880e38821 (no concept names on screen).
+      const line = () => page.getByText(/^(client call Tue: retries must be in|Dana: acme demo Thu)/).filter({ visible: true }).first();
       for (let i = 0; !(await line().isVisible()); i++) {
         if (i > 30) throw new Error("compass: no Catch up card shows a Compass line");
         await page.getByRole("button", { name: /^Skip this (?!workspace)/ }).filter({ visible: true }).first().click();

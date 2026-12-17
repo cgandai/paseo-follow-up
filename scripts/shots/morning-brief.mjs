@@ -50,7 +50,11 @@ async function morningBriefShots({ shoot, call, home }) {
   await call("follow.read-compass", {});
   await states("plan-found", page => page.getByText("Week of Mar 2").first().waitFor({ timeout: 30_000 }));
   // The plan's line under the source that posted it, at the top of the list.
-  await states("plan-source", page => page.getByText(/Shared this week.s plan/).first().waitFor({ timeout: 30_000 }), { top: true });
+  // The line sits in the source's open body (client/compass-settings.tsx PlanLine): open Dana's row first.
+  await states("plan-source", async page => {
+    await page.getByRole("button", { name: /Show Dana · product's notes/ }).first().click();
+    await page.getByText(/Shared this week.s plan/).first().waitFor({ timeout: 30_000 });
+  }, { top: true });
   // The built-in inputs, in the same list: every source read (opening Settings asks the fake mcpproxy again).
   const sourcesReady = page => page.getByText(/^Checked /).first().waitFor({ timeout: 15_000 });
   const inputs = page => page.getByText("Your Linear queue", { exact: true }).first().evaluate(e => e.scrollIntoView({ block: "start" }));

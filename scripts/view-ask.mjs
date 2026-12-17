@@ -46,8 +46,14 @@ export async function openAsk(page, title, { timeout = 30_000 } = {}) {
   if (await askPlace(page, { timeout }) === "board") {
     const card = askCard(page);
     const step = askStep(page, re);
-    if (await step.count()) await step.click();
-    await first(card.getByText(re)).waitFor({ timeout });
+    // A step's name carries the title and its id ("<title>, Q2"), which the card draws apart: with steps, wait for the
+    // step to be selected; a lone ask (no steps) is matched by its title.
+    if (await step.count()) {
+      await step.click();
+      const end = Date.now() + timeout;
+      while (await step.getAttribute("aria-selected") !== "true") { if (Date.now() > end) throw new Error(`the Overview card's step for ${re} never became selected`); await page.waitForTimeout(100); }
+    }
+    else await first(card.getByText(re)).waitFor({ timeout });
     return card;
   }
   const index = first(page.locator('[data-testid="follow-up-index"], [data-testid="follow-up-panel-column"]'));
