@@ -411,3 +411,20 @@ test("the room below runs to the nearest clipping edge under the box, past the a
   assert.equal(roomBelow(dom(box) as never, { ...win, visualViewport: { offsetTop: 0, height: 500 } } as never), 500 - 280 - 16, "a phone keyboard's top");
   assert.equal(roomAbove(dom(box) as never, win as never), 220 - 100 - 16, "above still stops at the card's top");
 });
+
+test("the room above runs past a dock's own scroller: the list rises over the pane above the dock (invariant 307)", () => {
+  // Home's phone dock with the keyboard up (2026-12-17, slash-float-phone-kb): the reply box sits in the dock's own
+  // scroller (DockedPane, data-dock-scroll), a little under its top, and the visible viewport ends at the keyboard. Stopping
+  // at the scroller's top left no room above, so the list opened below the box, under the keyboard.
+  type El = { top: number; bottom: number; overflow: string; dock?: boolean; parent?: El };
+  const el = (top: number, bottom: number, overflow: string, parent?: El, dock = false): El => ({ top, bottom, overflow, parent, dock });
+  const root = el(0, 90, "hidden");
+  const frame = el(40, 64, "visible", root);
+  const dockScroll = el(42, 64, "auto", frame, true);
+  const box = el(46, 58, "visible", dockScroll);
+  type Dom = { getBoundingClientRect(): { top: number; bottom: number }; readonly parentElement: Dom | null; hasAttribute(n: string): boolean; __el: El };
+  const dom = (n: El): Dom => ({ getBoundingClientRect: () => ({ top: n.top, bottom: n.bottom }), get parentElement(): Dom | null { return n.parent ? dom(n.parent) : null; }, hasAttribute: (a: string) => a === "data-dock-scroll" && !!n.dock, __el: n });
+  const win = { getComputedStyle: (d: { __el: El }) => ({ overflow: d.__el.overflow, overflowY: d.__el.overflow }), visualViewport: { offsetTop: 0, height: 64 }, innerHeight: 90 };
+  assert.equal(roomAbove(dom(box) as never, win as never), 46 - 0 - 16, "up to the pane's edge, not the dock scroller's top");
+  assert.equal(roomBelow(dom(box) as never, win as never), 64 - 58 - 16, "below still ends at the keyboard");
+});

@@ -10,7 +10,7 @@ import { Pressable, Text } from "./text";
 import { type Theme } from "./kit";
 import { floating, isLight, withAlpha } from "./theme";
 import { Spinner } from "./motion";
-import { LetListOut } from "./float-over";
+import { DockListOut, LetListOut } from "./float-over";
 
 /**
  * The reply box's `/` list (docs/client.md#slash-commands), like Paseo's composer: a `/` word at the caret (the start
@@ -61,6 +61,8 @@ type Win = { getComputedStyle?(el: El): { overflow: string; overflowY: string };
 export const LIST_GAP = 8;
 /** The agent card: it lets an open list out past its edges (below the box), but the list never rises past its top. */
 const CARD = "data-follow-agent-card";
+/** A docked pane's own dock scroller (client/docked-pane.tsx): it lets an open list out (DockListOut), up and down. */
+const DOCK = "data-dock-scroll";
 const clips = (el: El, win: Win) => {
   const s = win.getComputedStyle?.(el);
   return !!s && /hidden|auto|scroll|clip/.test(`${s.overflow} ${s.overflowY}`);
@@ -68,12 +70,14 @@ const clips = (el: El, win: Win) => {
 /**
  * The room above the box on the web: from its top edge up to the nearest edge that would clip a list floating over it,
  * the lowest top of every clipping ancestor (the agent card, a scroll view, a pane) and of the visible viewport (a phone
- * keyboard can scroll the page under it), less a gap on each side of the list.
+ * keyboard can scroll the page under it), less a gap on each side of the list. A dock's own scroller isn't an edge: it
+ * lets the open list out (DockListOut), so a box docked under a pane has the pane above it (invariant 307).
  */
 export function roomAbove(node: El, win: Win): number {
   const top = node.getBoundingClientRect().top;
   let edge = win.visualViewport?.offsetTop ?? 0;
   for (let el = node.parentElement; el; el = el.parentElement) {
+    if (el.hasAttribute?.(DOCK)) continue;
     if (el.hasAttribute?.(CARD) || clips(el, win)) edge = Math.max(edge, el.getBoundingClientRect().top);
   }
   // A gap below the list (above the box) and one above it, so its top edge and corners never meet the clipping edge.
@@ -268,6 +272,10 @@ export function SlashCommandList({ model, theme, compact, anchor }: { model: Sla
   const letOut = useContext(LetListOut);
   useEffect(() => { letOut?.(below); }, [letOut, below]);
   useEffect(() => () => letOut?.(false), [letOut]);
+  // In a dock (DockedPane), its scroller lets the open list out, whichever side it opens on.
+  const dockOut = useContext(DockListOut);
+  useEffect(() => { dockOut?.(model.open); }, [dockOut, model.open]);
+  useEffect(() => () => dockOut?.(false), [dockOut]);
   if (!model.open) return null;
   const edge = below ? { top: "100%" as const, marginTop: LIST_GAP } : { bottom: "100%" as const, marginBottom: LIST_GAP };
   const float = [{ position: "absolute" as const, left: 0, right: 0, ...edge, zIndex: 40, borderRadius: compact ? 12 : 10, backgroundColor: c.surface1, overflow: "hidden" as const }, floating(c)];

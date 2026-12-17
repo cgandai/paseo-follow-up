@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Platform, View, type StyleProp, type ViewStyle } from "react-native";
 import { dockMaxHeight, dockState, isField, revealFocused, type DockNode, type DockState } from "./dock";
 import { KeyboardRoom, ScrollView, useKeyboard } from "./keyboard";
+import { DockListOut } from "./float-over";
 
 type Doc = { activeElement?: DockNode | null };
 type DomNode = DockNode & { contains(n: unknown): boolean; addEventListener(e: string, f: (e: { target: unknown }) => void): void; removeEventListener(e: string, f: (e: { target: unknown }) => void): void };
@@ -32,6 +33,8 @@ export function DockedPane({ compact, header, children, dock, dockFrameStyle, st
   const scroll = scrollRef ?? ownScroll;
   const [focus, setFocus] = useState({ field: false, inDock: false });
   const [paneHeight, setPaneHeight] = useState(0);
+  // A `/` list open in the dock draws past the dock's scroller (DockListOut): while it's open the scroller doesn't clip.
+  const [listOut, setListOut] = useState(false);
   const keyboard = useKeyboard(compact);
   const state = dockState({ compact, fieldFocused: focus.field, fieldInDock: focus.inDock, keyboardUp: keyboard.up });
   const yields = state.yields;
@@ -71,10 +74,13 @@ export function DockedPane({ compact, header, children, dock, dockFrameStyle, st
     {typeof header === "function" ? header(state) : header}
     <ScrollView ref={scroll as never} style={{ flex: 1 }} contentContainerStyle={contentContainerStyle} keyboardShouldPersistTaps="handled" revealRoom={NATIVE_SEND_ROOM}>{children}</ScrollView>
     <View ref={dockRef} style={[docked ? dockFrameStyle : null, maxHeight ? { maxHeight, flexShrink: 0 } : null]}>
-      {docked ? <ScrollView {...({ dataSet: { dockScroll: "1" } } as object)} style={{ flexGrow: 0, flexShrink: 1, minHeight: 0 }} keyboardShouldPersistTaps="handled" bounces={false}>{docked}</ScrollView> : null}
+      {docked ? <DockListOut.Provider value={setListOut}><ScrollView {...({ dataSet: { dockScroll: "1" } } as object)} style={[{ flexGrow: 0, flexShrink: 1, minHeight: 0 }, listOut ? LET_OUT : null]} keyboardShouldPersistTaps="handled" bounces={false}>{docked}</ScrollView></DockListOut.Provider> : null}
     </View>
   </View></KeyboardRoom>;
 }
+
+/** The dock's scroller while a list in it is open: nothing clipped (web's longhands override the scroller's own). */
+const LET_OUT = { overflow: "visible", overflowX: "visible", overflowY: "visible" } as unknown as ViewStyle;
 
 /** Native: what is kept clear under the focused input, about one row of actions (Send) plus the gap above it. */
 const NATIVE_SEND_ROOM = 96;

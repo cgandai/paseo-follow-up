@@ -12,3 +12,10 @@ export const LetListOut = createContext<((out: boolean) => void) | null>(null);
  * edge (an open `/` list below the box, its ? hint) asks its slot to rise over the slots after it while it's out.
  */
 export const RaiseSlot = createContext<((up: boolean) => void) | null>(null);
+
+/**
+ * Set by a docked pane's dock (client/docked-pane.tsx): the dock scrolls on its own (invariant 307), so it clips what
+ * draws past its edges. The list calls it with true while it's open, and the dock's scroller lets it out until it
+ * closes, so a list above a docked box rises over the pane above the dock (Home's phone dock with the keyboard up).
+ */
+export const DockListOut = createContext<((open: boolean) => void) | null>(null);

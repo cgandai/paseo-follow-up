@@ -12,3 +12,9 @@
    dock's own scroller, the dock's frame is capped at its share; no dock in `CardScreen` sets a `maxHeight`) and
    `scripts/screenshots.mjs --only split-scroll` (Catch up at 390×844 and 390×640, light and dark: the card link opens
    the split, and scrolling the question's half brings its last option and Send fully on screen).
+   A dock's own scroller is not an edge for what floats out of it: a `/` list open on a docked reply box measures its
+   room above past the scroller (`roomAbove` skips `data-dock-scroll`) and the scroller lets it out while it is open
+   (`DockListOut`), so the list rises over the pane above the dock. 2026-12-17, slash-float-phone-kb: on Home's phone
+   dock with the keyboard up the list stopped at the scroller's top, opened below the box and ran under the keyboard.
+   Guarded by `tests/agent-commands.test.ts` (room above past a dock scroller) and `tests/dock-scrolls.test.ts` (the
+   scroller lets the open list out and clips again once it closes).
