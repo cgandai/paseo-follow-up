@@ -754,7 +754,7 @@ where every repository is GitLab's (`changeNoun`, `shared/forge.ts`).
   Open in Pull requests (feature on), which opens the same PR's page there; Back returns to the workspace. The moment
   the pointer (or focus) reaches one, a small `Spinner` shows just after the link (`LoadingMark`, `linkLoading`); it stays
   through the hover's intent and until the open preview's read is in. Resting on one (or focusing it) opens a popover
-  against the link (`previewPlace`, invariant NNNN): under it with its top on the link's bottom and its left edge on the
+  against the link (`previewPlace`, invariant 1015): under it with its top on the link's bottom and its left edge on the
   link's, or above it when the room below is short, moved left only to stay in the window, so the pointer moves straight
   into it; it may cover the card's text. The popover shows the PR as this page shows it: repository and
   number with Open full page and the forge's icon, title and line, state, then `PrDetailBody` with the page's facts,

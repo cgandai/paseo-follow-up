@@ -7,7 +7,7 @@
    picker or Refresh: those are the page's). Text selects, the body scrolls inside it (`overscrollBehavior: contain`),
    and it stays while the pointer or focus is in the link or the popover, through DOM enter and leave (invariant 287)
    and the document's pointer (invariant 151's rule), with the peek's grace; leave, Esc or a click outside closes it,
-   one open app-wide. It opens against the link (`previewPlace`, invariant NNNN): under it, or above it when the room
+   one open app-wide. It opens against the link (`previewPlace`, invariant 1015): under it, or above it when the room
    below is short, its left edge on the link's, inside the window, never over the link, its height capped to the room;
    it may cover the card's text (2026-12-17, replacing 2026-12-15's beside-the-column rule, which opened it far from a
    chat card's link). It draws in a Follow-up Layer whose page-wide shield lets the pointer through,
