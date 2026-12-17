@@ -310,11 +310,19 @@ test("scale-probe --judge: confirmed is red and opens the alert; cleared is gree
   }
 });
 
-test("scale-probe --release-check: a green scale-drift that saw a step waits for the judge's verdict", async () => {
+test("scale-probe --release-check: a green scale-drift that saw a step waits for the judge's verdict on its exact head", async () => {
   const g = await scenarioGh(await mkdtemp(join(tmpdir(), "release-step-")), { drift: "success", probeCheck: "success", runs: [probeRun(77, SHA2)], logs: [...realStep] });
   const r = g.run("--release-check");
   assert.equal(r.status, 3, r.stdout + r.stderr);
   assert.match(r.stdout, /scale-drift saw a step on main: suspect[\s\S]*reusing the probe .*runs\/77[\s\S]*refused: the paired probe confirms/);
+  // A release judges its exact head: a probe still running for an earlier commit (which --ensure reuses) would pass a
+  // step that landed after that commit, and a release gets no next push to check again.
+  const earlier = await scenarioGh(await mkdtemp(join(tmpdir(), "release-earlier-")), { mainSha: SHA2, drift: "success", probeCheck: "success", runs: [probeRun(70, SHA1, "in_progress", null)], ancestors: [SHA1], startedRun: probeRun(77, SHA2), logs: [...realStep] });
+  const e = earlier.run("--release-check");
+  assert.equal(e.status, 3, e.stdout + e.stderr);
+  assert.doesNotMatch(e.stdout, /runs\/70/, "never an earlier commit's probe");
+  assert.match(e.stdout, /started the probe .*runs\/77[\s\S]*refused: the paired probe confirms/);
+  assert.match((await earlier.written()).join("\n"), new RegExp(`workflow run scale-probe.yml .*-f head=${SHA2}`), "it started a probe of the release head");
   const quiet = await scenarioGh(await mkdtemp(join(tmpdir(), "release-quiet-")), { drift: "success", probeCheck: "skipped" });
   const q = quiet.run("--release-check");
   assert.equal(q.status, 0, q.stdout + q.stderr); assert.match(q.stdout, /scale-drift on main: success/);

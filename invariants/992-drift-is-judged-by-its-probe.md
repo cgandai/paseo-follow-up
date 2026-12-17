@@ -2,7 +2,8 @@
    CI's pool reads one tree ±5 MB apart by runner, so a step main's `scale-drift` sees (`scale-readings --drift
    --suspect`) never turns main red on its own: `scale-drift` warns and stays green, and its `scale-drift-probe` job
    (the one job with `actions: write`) reuses this commit's paired probe, or one still running for an earlier commit of
-   main, or starts one (`scale-probe.mjs --ensure`). It fails only when it can't get a probe. A finished probe of an
+   main (main's next push checks again), or starts one (`scale-probe.mjs --ensure`). A release (`--release-check`)
+   takes only a probe of its exact head, and starts one if needed: no later push re-checks it. It fails only when it can't get a probe. A finished probe of an
    earlier commit is never reused: a step since it would pass unprobed. When a probe finishes,
    `.github/workflows/scale-drift-judge.yml` (`workflow_run` on Scale probe, the shared short runner slot, the only
    workflow besides the runner-headroom watch with `issues: write`) judges it with `driftJudgement`, the verdict
@@ -16,5 +17,5 @@
    `scale-drift` went red on runner level alone (run 49946530245: judged peak 240 against 248, limit ±4); probe 49954926740 cleared it (peak +1.5,
    idle -2.5 over 4 pairs). Guarded by `tests/scale-drift-window.test.ts` (every probe outcome: judge and release
    agree; `--ensure` starts, reuses a running probe, never a finished older one, fails without one; `--judge` alerts,
-   updates, closes only for a later commit, skips others' probes; the jobs' permissions) and
+   updates, closes only for a later commit, skips others' probes; `--release-check` never takes an earlier commit's probe; the jobs' permissions) and
    `tests/runner-headroom.test.ts` (the judge takes the short slot).

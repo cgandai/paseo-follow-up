@@ -13,7 +13,7 @@
 //     step either way, and closes it when a later commit of main clears. Probes of another base or off main: exit 0.
 //   node scripts/scale-probe.mjs --release-check
 //     what a release runs. main's newest finished scale-drift green with no step: exit 0. A step (its scale-drift-probe
-//     ran) or a red one: find the probe as --ensure does or start one, wait up to --wait-min (default PROBE_WAIT_MIN,
+//     ran) or a red one: reuse a probe of main's head itself (never an earlier commit's) or start one, wait up to --wait-min (default PROBE_WAIT_MIN,
 //     45), and decide with the judge's verdict. Cleared or lower: exit 0. Confirmed, inconclusive, or no probe in
 //     time: exit 3, with the reason.
 //   node scripts/scale-probe.mjs --start [--base <ref>] [--head <sha>]    start one (head defaults to main's head)
@@ -68,10 +68,11 @@ async function isAncestor(ancestor, head) {
 }
 
 /**
- * The probe that decides for `head`, as --ensure and --release-check both find it: one for this very head (running or
+ * The probe that decides for main's scale-drift at `head` (--ensure): one for this very head (running or
  * finished, not cancelled), or one of SCALE_PROBE_BASE still running for an earlier commit of `head` (its verdict comes
- * within the hour, and a push to main while it runs never starts another). A finished probe of an earlier commit is
- * never reused: a step since it would pass unprobed.
+ * within the hour, a push to main while it runs never starts another, and main's next push checks again). A finished
+ * probe of an earlier commit is never reused: a step since it would pass unprobed. A release never uses this: it
+ * takes only a probe of its exact head (--release-check), since no later push re-checks it.
  */
 async function probeFor(head) {
   const exact = await findRun(SCALE_PROBE_BASE, head);
@@ -139,7 +140,9 @@ if (has("start")) {
     const head = (await api(`repos/${repo}/commits/main`)).sha;
     let probe;
     try {
-      let run = await probeFor(head);
+      // Only a probe of this very head: one of an earlier commit would pass a step that landed after it. (--ensure may
+      // reuse one still running, since main's next push checks again; a release gets no next push.)
+      let run = await findRun(SCALE_PROBE_BASE, head);
       if (run) console.log(`reusing the probe ${run.html_url}`);
       else { run = await start(SCALE_PROBE_BASE, head); if (run) console.log(`started the probe ${run.html_url}; waiting up to ${WAIT_MS / 60_000} min`); }
       if (!run) probe = { state: "unavailable", why: "the probe's run never showed after starting it" };
