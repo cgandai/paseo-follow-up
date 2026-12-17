@@ -2,8 +2,7 @@
 // code box; a fence in a language it knows as code is meant that way. Any other language is one Follow-up has no
 // meaning for, so Paseo's chat (where installed plugins' timeline transformers run) may draw it differently. This
 // file never names another plugin's fence format: it only knows what reads as code.
-import { parseMarkdown } from "./markdown";
-import type { Turn } from "./turn";
+import { parseMarkdown, type MdBlock } from "./markdown";
 
 /** Fence languages Follow-up draws as code and means as code: programming, data, shell, markup and diff. */
 export const CODE_LANGS: ReadonlySet<string> = new Set([
@@ -24,14 +23,17 @@ export const CODE_LANGS: ReadonlySet<string> = new Set([
 
 /** The fenced blocks' languages in a Markdown text, lowercased ("" for a bare fence). */
 export const fenceLangs = (text: string): string[] =>
-  text.includes("```") || text.includes("~~~") ? parseMarkdown(text).flatMap(b => b.kind === "code" ? [b.lang.toLowerCase()] : []) : [];
+  text.includes("```") || text.includes("~~~") ? langsIn(parseMarkdown(text)) : [];
+/** Code blocks at any depth: a fence inside `<details>` or a quote is drawn as a card by Paseo's chat too. */
+const langsIn = (blocks: readonly MdBlock[]): string[] =>
+  blocks.flatMap(b => b.kind === "code" ? [b.lang.toLowerCase()] : b.kind === "details" || b.kind === "quote" ? langsIn(b.blocks) : []);
 
 /** A fenced block in a language Follow-up has no meaning for (generic: no plugin's format is named). */
 export const hasForeignFence = (text: string): boolean => fenceLangs(text).some(lang => !CODE_LANGS.has(lang));
 
 /** Whether any of the agent's replies in a read carries such a block. */
-export const turnHasForeignFence = (turn: Turn | null | undefined): boolean =>
-  !!turn && turn.rows.some(r => r.kind === "reply" && hasForeignFence(r.text));
+export const turnHasForeignFence = (turn: { rows: readonly { kind: string; text?: string; foreign?: boolean }[]; empty?: boolean; older?: boolean } | null | undefined): boolean =>
+  !!turn && turn.rows.some(r => r.kind === "reply" && (!!r.foreign || hasForeignFence(r.text ?? "")));
 
 /**
  * Who draws the full Chat section's body (never the peek, which stays text):

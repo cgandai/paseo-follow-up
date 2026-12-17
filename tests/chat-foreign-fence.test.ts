@@ -31,6 +31,9 @@ test("a fence in a code language is Follow-up's; any other language may be anoth
   for (const lang of ["ts", "python", "bash", "json", "diff", "yaml", "sql"]) assert.ok(CODE_LANGS.has(lang), lang);
   assert.equal(turnHasForeignFence({ rows: [{ kind: "you", text: CARD_REPLY }], empty: false }), false, "only the agent's replies count");
   assert.equal(turnHasForeignFence({ rows: [{ kind: "reply", text: CODE_REPLY }, { kind: "reply", text: CARD_REPLY }], empty: false }), true);
+  assert.equal(hasForeignFence("Folded:\n\n<details open><summary>Run</summary>\n\n```sparkline\nweek 1 2\n```\n\n</details>"), true, "inside details");
+  assert.equal(hasForeignFence("> Quoted:\n>\n> ```sparkline\n> week 1 2\n> ```"), true, "inside a quote");
+  assert.equal(hasForeignFence("> ```ts\n> const a = 1;\n> ```"), false, "a quoted code fence is still code");
 });
 
 test("chatBodyDrawer: Paseo's chat only on a host with AgentChat, for a foreign fence", () => {
@@ -43,21 +46,30 @@ const { useInChatSection } = await import("../client/host-chat");
 const embedded: { agentId: string; composer: unknown; inSection: boolean }[] = [];
 const AgentChatStub = (p: { agentId: string; composer?: unknown; testID?: string }) => { embedded.push({ agentId: p.agentId, composer: p.composer, inSection: useInChatSection() }); return ce("View", { testID: p.testID ?? "agent-chat" }); };
 
-async function renderChat(agentId: string, reply: string, chat: { agentChat?: unknown; timelineMessage?: unknown }) {
+async function renderChat(agentId: string, reply: string, chat: { agentChat?: unknown }, opts: { running?: boolean } = {}) {
   resetTurnCache(); embedded.length = 0; uiStub.setHostChat(chat);
-  host.paseoHost.set({ agents: { ref: () => ({ status: "closed", refresh: async () => null, current: () => null }) } });
+  // A running agent is read live from its timeline; a closed one from its saved turn.
+  const live = { status: "running", refresh: async () => null, current: () => ({ status: "running" }),
+    timeline: { refetch: async () => ({ entries: [{ seqStart: 1, item: { type: "user_message", text: "Show the week." } }, { seqStart: 2, item: { type: "assistant_message", text: reply } }] }) } };
+  host.paseoHost.set({ agents: { ref: () => opts.running ? live : { status: "closed", refresh: async () => null, current: () => null } } });
   host.rpc.reply = name => name === "follow.agent-turn" ? { turn: { rows: [{ kind: "you", text: "Show the week." }, { kind: "reply", text: reply }], empty: false }, at: "2026-03-03T08:58:00Z" } : null;
-  let r!: Rendered;
+  let r: Rendered | undefined;
   const orig = console.error; console.error = () => {};
   try {
     await act(() => { r = create(ce(RecentSteps as never, { agentId, name: "Main agent", theme: { colors }, compact: false, steps: 6, place: "home" } as never)); });
-    await act(() => until(() => textOf(r.root).includes("Show the week") || embedded.length > 0, "the chat to read", 5_000));
-  } finally { console.error = orig; }
-  return r;
+    await act(() => until(() => textOf(r!.root).includes("Show the week") || embedded.length > 0, "the chat to read", 5_000));
+  } catch (e) { await done(r); throw e; } finally { console.error = orig; }
+  return r!;
+}
+/** Every render ends here, on success or failure: unmounted inside act, the host's chat reset. */
+async function done(r: Rendered | undefined) {
+  if (r) await act(() => { r.unmount(); });
+  uiStub.setHostChat();
 }
 
 test("the Chat section hands a reply with a foreign fence to Paseo's chat, without its composer", async () => {
   const r = await renderChat("a-card", CARD_REPLY, { agentChat: AgentChatStub });
+  try {
   assert.ok(embedded.some(e => e.agentId === "a-card"), "AgentChat drew the agent's chat");
   assert.ok(embedded.every(e => e.composer === false), "never with its composer");
   assert.ok(embedded.every(e => e.inSection), "its timeline items know they're in the Chat section");
@@ -74,7 +86,31 @@ test("the Chat section hands a reply with a foreign fence to Paseo's chat, witho
   assert.equal(inner?.props.style.height, h + PASEO_CHAT_TOP + PASEO_CHAT_TAIL, "the empty tail sits below it");
   assert.ok(PASEO_CHAT_TOP > 0 && PASEO_CHAT_TAIL > 0);
   assert.ok(!textOf(r.root).includes("week 3 4 9 2"), "the fence source is not drawn as a code box");
-  r.unmount(); uiStub.setHostChat();
+  } finally { await done(r); }
+});
+
+test("a running agent's switch leaves no frozen running dot: Follow-up stops reading, so it can't know when it ends", async () => {
+  const r = await renderChat("a-live", CARD_REPLY, { agentChat: AgentChatStub }, { running: true });
+  try {
+    await act(() => until(() => embedded.length > 0, "Paseo's chat to draw", 5_000));
+    const dots = r.root.findAll(n => n.props?.style?.width === 6 && n.props?.style?.borderRadius === 3);
+    assert.equal(dots.length, 0, "no running dot once Paseo's chat draws the body");
+  } finally { await done(r); }
+});
+
+test("an agent of another host: Paseo's chat is given that host", async () => {
+  const fleet = await import("../client/fleet") as unknown as { setTestOwnerHost?: (f: ((agentId: string) => string | null) | null) => void };
+  assert.ok(fleet.setTestOwnerHost, "a seam for the owning host");
+  const seen: unknown[] = [];
+  const Stub = (p: { agentId: string; hostId?: string }) => { seen.push(p.hostId); embedded.push({ agentId: p.agentId, composer: false, inSection: true }); return ce("View", {}); };
+  fleet.setTestOwnerHost!(id => id === "a-away" ? "host-b" : null);
+  try {
+    const r = await renderChat("a-away", CARD_REPLY, { agentChat: Stub });
+    try { assert.ok(seen.length > 0 && seen.every(h => h === "host-b"), "the owning host"); } finally { await done(r); }
+    seen.length = 0;
+    const r2 = await renderChat("a-home", CARD_REPLY, { agentChat: Stub });
+    try { assert.ok(seen.length > 0 && seen.every(h => h === undefined), "a local agent keeps the installation default"); } finally { await done(r2); }
+  } finally { fleet.setTestOwnerHost!(null); }
 });
 
 test("a code fence or an older Paseo keeps Follow-up's own body", async () => {
@@ -83,11 +119,11 @@ test("a code fence or an older Paseo keeps Follow-up's own body", async () => {
     ["a-old", CARD_REPLY, {}],
   ] as const) {
     const r = await renderChat(id, reply, chat);
-    assert.equal(embedded.length, 0, `${id}: AgentChat not mounted`);
-    assert.ok(textOf(r.root).includes("Show the week"), `${id}: Follow-up's body drew the read`);
-    r.unmount();
+    try {
+      assert.equal(embedded.length, 0, `${id}: AgentChat not mounted`);
+      assert.ok(textOf(r.root).includes("Show the week"), `${id}: Follow-up's body drew the read`);
+    } finally { await done(r); }
   }
-  uiStub.setHostChat();
 });
 
 test("Follow-up's turn-end card draws nothing inside the Chat section's embedded chat", async () => {
@@ -97,8 +133,8 @@ test("Follow-up's turn-end card draws nothing inside the Chat section's embedded
   contributeBrief({ addTimelineRenderer: (r: { Component: typeof Component }) => { Component = r.Component; return () => {}; } } as never, {} as never);
   let r!: Rendered;
   await act(() => { r = create(ce(InChatSection.Provider, { value: true }, ce(Component as never, { item: { kind: "x" }, theme: { colors }, layout: "desktop" } as never))); });
-  assert.equal(r.root.findAll(() => true).filter(n => typeof n.type === "string").length, 0, "nothing drawn");
-  r.unmount();
+  try { assert.equal(r.root.findAll(() => true).filter(n => typeof n.type === "string").length, 0, "nothing drawn"); }
+  finally { await act(() => { r.unmount(); }); }
 });
 
 test("the crop box can't be scrolled by code: a scrollIntoView inside the chat never shows the cropped tail", async () => {
@@ -113,4 +149,15 @@ test("the crop box can't be scrolled by code: a scrollIntoView inside the chat n
   assert.equal(node.scrollLeft, 0);
   stop(); assert.equal(listeners.scroll, undefined);
   assert.doesNotThrow(() => holdCrop(null)(), "native: no DOM node, nothing to do");
+});
+
+test("a reply longer than the cap keeps its foreign fence: the fold marks it before cutting", async () => {
+  const { foldTurn, REPLY_CHARS } = await import("../shared/turn");
+  const long = "```sparkline\nweek 5 6\n```\n\n" + "Notes on the run. ".repeat(Math.ceil(REPLY_CHARS / 9));
+  const turn = foldTurn([{ type: "user_message", text: "Show the week." }, { type: "assistant_message", text: long }] as never, false);
+  const reply = turn.rows.find(r => r.kind === "reply") as { text: string };
+  assert.ok(!reply.text.includes("```sparkline"), "the cap cut the fence from the text");
+  assert.equal(turnHasForeignFence(turn), true, "still known");
+  const plain = foldTurn([{ type: "user_message", text: "Go." }, { type: "assistant_message", text: "```ts\nconst a = 1;\n```\n" + "x ".repeat(REPLY_CHARS) }] as never, false);
+  assert.equal(turnHasForeignFence(plain), false, "a code fence stays code");
 });

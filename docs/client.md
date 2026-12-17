@@ -532,7 +532,7 @@ The Chat section's body (`StepsBody`, `client/agent-card.tsx`; invariant 172 `a-
   (`InChatSection`, `client/host-chat.ts`), as Follow-up's body leaves it out: it sits under the reply and would fill
   the section as it opens. Paseo's own rows Follow-up's body doesn't draw (its agent line, fixed above the list, and the empty space under
   the turn footer) are cropped inside the section's box (`PASEO_CHAT_TOP`, `PASEO_CHAT_TAIL`, measured on Paseo 0.21.5),
-  so it opens on the reply at the same steady height. On web the crop box can't be scrolled by code (`holdCrop`: `overflow: clip`), so a `scrollIntoView` inside Paseo's chat never shows the cropped tail. The switch goes once Paseo ships a component that draws one message as
+  so it opens on the reply at the same steady height. On web the crop box can't be scrolled by code (`holdCrop`: `overflow: clip`), so a `scrollIntoView` inside Paseo's chat never shows the cropped tail. Another host's agent (Home's merged list) is drawn from that host (`ownerHostForAgent`, passed as `hostId`). A fence inside `<details>` or a quote counts, and so does one the reply's length cap cut (the fold marks the reply `foreign` first). Once Paseo draws the body, the Chat fold shows no live dot: Follow-up no longer reads that agent. The switch goes once Paseo ships a component that draws one message as
   its chat does (asked for upstream, name not settled) and Follow-up's body draws such replies through it, in the same
   change; the export alone never turns it back, or the card's source would show again.
   What it costs, measured on Paseo 0.21.5 (2026-12-17, invented chats, 3 runs, median; Follow-up's body against
