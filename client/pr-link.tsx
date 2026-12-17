@@ -7,6 +7,7 @@ import { Icon, Modal, ScrollView } from "@getpaseo/plugin/client/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { Layer } from "./layer";
 import { Text } from "./text";
+import { useText } from "./i18n";
 import { Button, IconButton, text, useNow, type Theme } from "./kit";
 import { isLight, raised } from "./theme";
 import { featureOnNow, useFeatureOn } from "./features";
@@ -219,6 +220,7 @@ const MARK_GAP = 4;
  * lands in (a transformed card, a text run) never matters. It takes no pointer, so the hover is the link's alone.
  */
 function LoadingMark({ theme, node }: { theme: Theme; node: { current: unknown } }) {
+  const tr = useText();
   const ref = useRef<unknown>(null);
   useLayoutEffect(() => {
     type D = El & { getClientRects?(): ArrayLike<Rect>; style?: Record<string, string> };
@@ -235,7 +237,7 @@ function LoadingMark({ theme, node }: { theme: Theme; node: { current: unknown }
   });
   return <View ref={ref as never} pointerEvents="none" {...({ dataSet: { followPrLoading: "" } } as object)}
     style={{ position: "absolute", left: 0, top: 0, width: MARK, height: MARK, zIndex: 10, ...(Platform.OS === "web" ? { visibility: "hidden" } as object : {}) }}>
-    <Spinner color={theme.colors.foregroundMuted} size={MARK} label="Loading the preview" />
+    <Spinner color={theme.colors.foregroundMuted} size={MARK} label={tr("prs.linkPreviewLoading")} />
   </View>;
 }
 
