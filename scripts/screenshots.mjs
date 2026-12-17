@@ -4462,9 +4462,13 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
       await page.waitForTimeout(800);
       await view().evaluate(el => { el.setAttribute("style", el.dataset.was); delete el.dataset.was; });
       await page.waitForTimeout(1200);
-      // Scroll every scroller in the view to its end, as a swipe to the bottom would.
-      await view().evaluate(el => { for (const n of el.querySelectorAll("*")) if (n.scrollHeight > n.clientHeight + 1 && getComputedStyle(n).overflowY !== "visible") n.scrollTop = n.scrollHeight; });
-      await page.waitForTimeout(600);
+      // Scroll every scroller in the view to its end, as swipes to the bottom would: again while the list grows under the
+      // scroll (rows it draws as they come into view), until nothing moves.
+      for (let i = 0; i < 6; i++) {
+        const moved = await view().evaluate(el => { let m = false; for (const n of el.querySelectorAll("*")) if (n.scrollHeight > n.clientHeight + 1 && getComputedStyle(n).overflowY !== "visible" && n.scrollTop < n.scrollHeight - n.clientHeight - 1) { n.scrollTop = n.scrollHeight; m = true; } return m; });
+        await page.waitForTimeout(600);
+        if (!moved) break;
+      }
       return view();
     };
     const measure = view => view.evaluate(el => {
