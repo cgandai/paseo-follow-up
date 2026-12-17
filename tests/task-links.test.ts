@@ -135,8 +135,8 @@ test("a-hand-off-carries-its-task: a linked update touches only its own task and
   assert.equal(ok.workingAgentId, "coord-7", "the coordinator stays the owner; the link says who builds");
   updateObligation(w, { ...ok, caller: "child-1" });
   assert.equal(a.workingAgentId, "coord-7");
-  assert.throws(() => linkedUpdate({ status: "working" as const, title: "Something new" }, a, () => false), new RegExp(`only the task your brief named: ${short(a.id)}`));
-  assert.throws(() => linkedUpdate({ id: b.id, status: "done" as const }, a, id => id === a.id), /update_obligation \{id:/);
+  assert.throws(() => linkedUpdate<{ id?: string; status: "working"; title: string }>({ status: "working", title: "Something new" }, a, () => false), new RegExp(`only the task your brief named: ${short(a.id)}`));
+  assert.throws(() => linkedUpdate<{ id?: string; status: "done" }>({ id: b.id, status: "done" }, a, id => id === a.id), /update_obligation \{id:/);
 });
 
 test("a-hand-off-carries-its-task: the hook says one line for a brief that names none of the caller's open tasks", () => {

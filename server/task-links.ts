@@ -1,5 +1,6 @@
 import type { State } from "../shared/model";
 import { briefTask, firstPrompt, type TaskRef } from "../shared/task-links";
+import { cacheAge } from "../shared/cache-age";
 
 /**
  * a-hand-off-carries-its-task, the worker's side (shared/task-links.ts has the rules). Paseo's agent.created carries no
@@ -33,7 +34,7 @@ export class TaskLinker {
   /** agent.created: remember it until its first turn starts. */
   created(agent: Created): void {
     const now = this.d.now();
-    for (const [id, p] of this.pending) if (now - p.at > PENDING_MS || this.pending.size >= PENDING_MAX) this.pending.delete(id); else break;
+    for (const [id, p] of this.pending) if (cacheAge(now, p.at) > PENDING_MS || this.pending.size >= PENDING_MAX) this.pending.delete(id); else break;
     this.pending.set(agent.id, { id: agent.id, parentAgentId: agent.parentAgentId ?? null, workspaceId: agent.workspaceId ?? null, title: agent.title ?? null, at: now });
   }
   /** agent.turn_started: the first one links the task its prompt names. Returns the link, or null. */
@@ -41,7 +42,7 @@ export class TaskLinker {
     const p = this.pending.get(agentId);
     if (!p) return null;
     this.pending.delete(agentId);
-    if (this.d.now() - p.at > PENDING_MS || !await this.d.enabled()) return null;
+    if (cacheAge(this.d.now(), p.at) > PENDING_MS || !await this.d.enabled()) return null;
     const text = firstPrompt(await this.d.tail(agentId, FIRST_TURN_ITEMS).catch(() => []));
     if (!text) return null;
     const parentWorkspace = p.parentAgentId ? this.d.workspaceOf(p.parentAgentId) : null;

@@ -1,4 +1,4 @@
-import type { Obligation, State, Workspace } from "./model";
+import { TASK_LINKS_MAX, type Obligation, type State, type Workspace } from "./model";
 import { finishedTask } from "./finished";
 import { TASK_ID_PREFIX_MIN } from "./task-dup";
 import { idWords } from "./turn-checks.mjs";
@@ -14,8 +14,7 @@ import { idWords } from "./turn-checks.mjs";
  * Everything here is pure: the worker reads the first prompt and calls these.
  */
 export const TASK_LINK_KEY = "follow-up.task";
-/** The most agents one task keeps; the oldest drop first. */
-export const TASK_LINKS_MAX = 20;
+export { TASK_LINKS_MAX } from "./model";
 const open = (o: Obligation) => !finishedTask(o);
 const live = (w: Workspace) => w.enable_tracking && !w.archived;
 
@@ -91,7 +90,7 @@ export function openTaskIds(workspaces: readonly Workspace[]): Record<string, st
  * is refused with the one call that works (errors-teach-with-an-example). The task's recorded owner stays unless the
  * call names one: the coordinator keeps it, and the link already says who builds.
  */
-export function linkedUpdate<T extends { id?: string; workingAgentId?: string }>(input: T, task: Obligation, matches: (id: string) => boolean): T {
+export function linkedUpdate<T extends { id?: string; workingAgentId?: string }>(input: T, task: Obligation, matches: (id: string) => boolean): T & { id: string; workingAgentId?: string } {
   if (!input.id || !matches(input.id)) throw new Error(`You can update only the task your brief named: ${task.id.slice(0, TASK_ID_PREFIX_MIN)} "${task.title.slice(0, 80)}". Call update_obligation {id: "${task.id.slice(0, TASK_ID_PREFIX_MIN)}", status: "working", evidence: "<what changed>"}; anything else goes to the agent that started you.`);
   return { ...input, id: task.id, workingAgentId: input.workingAgentId ?? task.workingAgentId };
 }
