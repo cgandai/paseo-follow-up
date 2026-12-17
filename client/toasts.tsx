@@ -20,7 +20,8 @@ import { composerBox, toastPlace, type Box } from "./toast-place";
 export { pushToast, dismissToast, notice, runAction, runUndoable, openQuestion, useQuestionOpener, hasToastHost } from "./toast-store";
 import { dismissToast, emit, holdToast, hosts, shownToasts, subscribe, undoShortcut, type KeyLike, type ToastItem } from "./toast-store";
 import { hoverTitle } from "./hover-title";
-import { LabelHost } from "./label-tip";
+import { LabelHost, setLabelPalette } from "./label-tip";
+import { labelPalette } from "../shared/hover-title";
 type UndoKey = KeyLike & { preventDefault(): void; stopPropagation(): void };
 const isMac = () => /Mac|iPhone|iPad/.test((globalThis as { navigator?: { platform?: string } }).navigator?.platform ?? "");
 /** Web only: the Undo button's name says its key, so screen readers and hover-less users can find it. */
@@ -116,6 +117,8 @@ export function ToastHost({ theme, compact }: { theme: Theme; compact: boolean }
   // trapped and the toast never shows. The leader hands its theme to a layer of its own on document.body.
   const layered = Platform.OS === "web" && webLayer();
   useEffect(() => { if (layered && leader) setLayerProps({ theme, compact }); }, [layered, leader, theme, compact]);
+  // Long-press labels (client/label-tip.tsx) wear the leader's theme, inverted.
+  useEffect(() => { if (leader) setLabelPalette(labelPalette(theme.colors)); }, [leader, theme]);
   // Ctrl/Cmd+Z runs the showing Undo toast's Undo (undoShortcut decides when). One listener: the leader's.
   useEffect(() => {
     const doc = (globalThis as { document?: { addEventListener(t: string, f: (e: UndoKey) => void, c: boolean): void; removeEventListener(t: string, f: (e: UndoKey) => void, c: boolean): void } }).document;
