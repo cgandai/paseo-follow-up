@@ -1,5 +1,5 @@
 import * as ui from "@getpaseo/plugin/client/ui";
-import type { ComponentType } from "react";
+import { createContext, useContext, type ComponentType } from "react";
 
 /**
  * Paseo's chat components a plugin may embed, read off `@getpaseo/plugin/client/ui` at call time (each is undefined in
@@ -13,3 +13,11 @@ const component = <P>(name: string): ComponentType<P> | null => {
   return typeof c === "function" || (typeof c === "object" && c !== null) ? c as ComponentType<P> : null;
 };
 export const hostAgentChat = () => component<AgentChatProps>("AgentChat");
+
+/**
+ * True inside the Chat section's embedded `<AgentChat>` (#683). Follow-up's turn-end card ("Finished · …") says what
+ * the workspace view already shows and sits under the reply, so at the section's height it would fill the view as it
+ * opens; its renderer draws nothing here, as Follow-up's own body leaves it out.
+ */
+export const InChatSection = createContext(false);
+export const useInChatSection = () => useContext(InChatSection);

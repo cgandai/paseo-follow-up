@@ -11,7 +11,7 @@ import { HintBubble, HintIcon, useHint } from "./hint";
 import { ReplyBox } from "./reply-box";
 import { LetListOut, RaiseSlot } from "./float-over";
 import { TurnView, useTurn } from "./turn-view";
-import { hostAgentChat } from "./host-chat";
+import { hostAgentChat, InChatSection } from "./host-chat";
 import { chatBodyDrawer, turnHasForeignFence } from "../shared/foreign-fence";
 import { useMarkTimelineOnScreen } from "./on-screen";
 import { Spinner } from "./motion";
@@ -212,7 +212,7 @@ export function RecentSteps({ agentId, name, theme, compact, steps, height, plac
  */
 function PaseoChatBody({ Chat, agentId, height }: { Chat: NonNullable<ReturnType<typeof hostAgentChat>>; agentId: string; height: number }) {
   return <View style={{ height, marginHorizontal: -4 }} {...({ dataSet: { followSteps: "", followPaseoChat: "" } } as object)}>
-    <Chat key={agentId} agentId={agentId} composer={false} testID="follow-paseo-chat" />
+    <InChatSection.Provider value={true}><Chat key={agentId} agentId={agentId} composer={false} testID="follow-paseo-chat" /></InChatSection.Provider>
   </View>;
 }
 

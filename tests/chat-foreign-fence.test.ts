@@ -39,8 +39,9 @@ test("chatBodyDrawer: Paseo's chat only on a host with AgentChat, for a foreign 
   assert.equal(chatBodyDrawer({ hostAgentChat: true, foreignFence: false }), "ours");
 });
 
-const embedded: { agentId: string; composer: unknown }[] = [];
-const AgentChatStub = (p: { agentId: string; composer?: unknown; testID?: string }) => { embedded.push({ agentId: p.agentId, composer: p.composer }); return ce("View", { testID: p.testID ?? "agent-chat" }); };
+const { useInChatSection } = await import("../client/host-chat");
+const embedded: { agentId: string; composer: unknown; inSection: boolean }[] = [];
+const AgentChatStub = (p: { agentId: string; composer?: unknown; testID?: string }) => { embedded.push({ agentId: p.agentId, composer: p.composer, inSection: useInChatSection() }); return ce("View", { testID: p.testID ?? "agent-chat" }); };
 
 async function renderChat(agentId: string, reply: string, chat: { agentChat?: unknown; timelineMessage?: unknown }) {
   resetTurnCache(); embedded.length = 0; uiStub.setHostChat(chat);
@@ -59,6 +60,7 @@ test("the Chat section hands a reply with a foreign fence to Paseo's chat, witho
   const r = await renderChat("a-card", CARD_REPLY, { agentChat: AgentChatStub });
   assert.ok(embedded.some(e => e.agentId === "a-card"), "AgentChat drew the agent's chat");
   assert.ok(embedded.every(e => e.composer === false), "never with its composer");
+  assert.ok(embedded.every(e => e.inSection), "its timeline items know they're in the Chat section");
   assert.ok(!textOf(r.root).includes("week 3 4 9 2"), "the fence source is not drawn as a code box");
   r.unmount(); uiStub.setHostChat();
 });
@@ -74,4 +76,15 @@ test("a code fence or an older Paseo keeps Follow-up's own body", async () => {
     r.unmount();
   }
   uiStub.setHostChat();
+});
+
+test("Follow-up's turn-end card draws nothing inside the Chat section's embedded chat", async () => {
+  const { contributeBrief } = await import("../client/brief");
+  const { InChatSection } = await import("../client/host-chat");
+  let Component!: (p: unknown) => unknown;
+  contributeBrief({ addTimelineRenderer: (r: { Component: typeof Component }) => { Component = r.Component; return () => {}; } } as never, {} as never);
+  let r!: Rendered;
+  await act(() => { r = create(ce(InChatSection.Provider, { value: true }, ce(Component as never, { item: { kind: "x" }, theme: { colors }, layout: "desktop" } as never))); });
+  assert.equal(r.root.findAll(() => true).filter(n => typeof n.type === "string").length, 0, "nothing drawn");
+  r.unmount();
 });

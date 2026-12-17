@@ -528,7 +528,9 @@ The Chat section's body (`StepsBody`, `client/agent-card.tsx`; invariant 172 `a-
   Follow-up has no meaning for (`hasForeignFence`, `shared/foreign-fence.ts`: anything but the code languages in
   `CODE_LANGS`; no plugin's format is named), the full Chat section hands its body to `<AgentChat composer={false}>` for
   that agent for the app session, in the same steady height, and reads nothing more itself (`chatBodyDrawer`). The peek
-  stays text. The reply box stays Follow-up's. The switch goes once Paseo ships a component that draws one message as
+  stays text. The reply box stays Follow-up's. Follow-up's turn-end card ("Finished · …") draws nothing inside it
+  (`InChatSection`, `client/host-chat.ts`), as Follow-up's body leaves it out: it sits under the reply and would fill
+  the section as it opens. The switch goes once Paseo ships a component that draws one message as
   its chat does (asked for upstream, name not settled) and Follow-up's body draws such replies through it, in the same
   change; the export alone never turns it back, or the card's source would show again.
   What it costs, measured on Paseo 0.21.5 (2026-12-17, invented chats, 3 runs, median; Follow-up's body against
