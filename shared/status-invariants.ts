@@ -20,7 +20,7 @@ import { blockedOnDeveloper, completionCheck, liveWorkingTask, summary } from ".
 import { isDismissedNeed, liveLine, liveNeedItems, needsYou, needsYouShown, reviewersAskStands, type NeedItem } from "./attention";
 import { alertLive, alertNeedKey } from "./alerts";
 import { HOME_GROUPS, homeCounts, prChip, trackedGroup, type HomeModel, type Workstream } from "./home";
-import { arrangeHome, arrangedCounts, DEFAULT_HOME_VIEW } from "./home-arrange";
+import { arrangeHome, arrangedCounts, DEFAULT_HOME_VIEW, rowDetail } from "./home-arrange";
 import { filteredModel, filterKeeps } from "./filters";
 import { CHIP_CENTRE_MARGIN, CHIP_HEIGHT, CHIP_SLOP_DOWN, TOUCH_TARGET, chipLineTop } from "./row-chips";
 import { dockTiles, INDEX_ORDER, INDEX_SPLIT, indexDefaultFraction, indexSections, MACHINERY, navBack, navGo, needsEntries, resourceRows, sectionSummary, startsOpen } from "./view-r";
@@ -94,6 +94,20 @@ export const INVARIANTS: Invariant[] = [
         if (arrangedCounts(m, a).needs + a.outsideFilter !== all) return `filter ${projects.join(",")}: kept ${arrangedCounts(m, a).needs} + elsewhere ${a.outsideFilter} ≠ ${all}`;
         const fm = filteredModel(m, a.byGroup, view);
         if (fm.groups.some(g => g.items.some(s => !filterKeeps(view, filterFacts(s.workspaceId!))))) return `filter ${projects.join(",")}: the filtered model holds a row outside it`;
+      }
+      return null;
+    },
+  },
+  {
+    id: "an-item-row-never-shows-workspace-labels",
+    why: "2026-12-17, the developer on a Needs-you Question row ending in \"● Deferred\": \"why does it say deferred here if you don't have deferred messages?\" A Paseo workspace label describes the workspace (another plugin set it for some agent there), so drawn inside an ask's or an update's line it reads as that item's state. Item rows leave labels out; the workspace's own row and header show them, with a hover that says what they are.",
+    check() {
+      const m = filterFixture();
+      const view = { ...DEFAULT_HOME_VIEW, show: { ...DEFAULT_HOME_VIEW.show, labels: true } };
+      const labelled = (id: string) => ({ ...filterFacts(id), labels: ["billing"] });
+      for (const s of m.byKey.values()) for (const narrow of [false, true]) for (const group of HOME_GROUPS) {
+        const shown = rowDetail({ ...s, group }, view, labelled, narrow).labels;
+        if ((group === "needs" || group === "updates") && shown.length) return `${s.workspaceId} in ${group}: an item row shows ${shown.join(", ")}`;
       }
       return null;
     },
