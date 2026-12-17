@@ -7,7 +7,7 @@
  * Plain JS that imports only ./agent-text.mjs, so scripts/build.mjs can inline it into the hook (types:
  * turn-checks.d.mts). Internal helpers carry a `tc` prefix so the inlined copy can't collide with the file it lands in.
  */
-import { closedHeader, dueHeader, named, nothingMovingAsk, nothingMovingHeader, ownerDueHeader, nudgeReason, stillOpenLine, stopReason, syncBookkeeping, syncCall, turnEndPrefix } from "./agent-text.mjs";
+import { closedHeader, doneRollupLine, dueHeader, named, nothingMovingAsk, nothingMovingHeader, ownerDueHeader, nudgeReason, stillOpenLine, stopReason, syncBookkeeping, syncCall, turnEndPrefix } from "./agent-text.mjs";
 
 const tcRecord = v => typeof v === "object" && v !== null && !Array.isArray(v);
 const tcAsks = v => tcRecord(v) && typeof v.question === "string" && v.question.trim().length > 0 && Array.isArray(v.options) && v.options.length > 0;
@@ -316,7 +316,11 @@ export function turnEndDecision(f) {
   const ownerAny = owner.lines.length > 0 || owner.due.length > 0;
   // pr-events-go-to-the-pr-owner: the main agent hears its coordinators' PRs once per change of what's green or failing.
   const said = f.rollupSaid && typeof f.rollupSaid === "object" ? f.rollupSaid : {};
-  const rollup = f.role === "main" && f.rollup?.line && Object.entries(f.rollup.prs ?? {}).some(([k, v]) => said[k] !== v) ? f.rollup.line : null;
+  const prNews = f.role === "main" && !!f.rollup?.line && Object.entries(f.rollup.prs ?? {}).some(([k, v]) => said[k] !== v);
+  // 876.2: and how many tasks its coordinators finished that it hasn't heard of (`rollupDoneSaid`, the receipt's `done`).
+  const heard = f.rollupDoneSaid && typeof f.rollupDoneSaid === "object" ? f.rollupDoneSaid : {};
+  const fresh = f.role === "main" && f.rollup?.done && typeof f.rollup.done === "object" ? Object.keys(f.rollup.done).filter(k => !Object.hasOwn(heard, k)).length : 0;
+  const rollup = [prNews ? f.rollup.line : null, fresh ? doneRollupLine(fresh) : null].filter(Boolean).join(" ") || null;
   // a-nudge-checks-the-leaf-first: the main agent's one list of tasks nothing moves, at most once an hour.
   const moving = f.role === "main" && f.nothingMoving?.length ? pickNothingMoving(f.nothingMoving, f.nothingMovingSaid ?? {}, f.now) : { lines: [], receipt: null };
   // 985.2: tasks Follow-up closed that this agent owns or is linked to, each once.

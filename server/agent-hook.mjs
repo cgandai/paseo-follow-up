@@ -196,7 +196,7 @@ function waitExtras() {
  * task or batch update) or a card the developer replied to (needs-you-only-after-a-changing-turn, Q235). A root agent is one launched with FOLLOW_UP_BRIEF (a tracked main, or a root agent outside any tracked
  * workspace); a turn whose start the hook never saw (no UserPromptSubmit) is not nudged.
  */
-export function stopDecision({ workspace, contributor, root, brief, agentId, turn, synced, called, settled = null, due, receipt, now, askedRun = false, bookkeeping = false, treeMoved = false, replied = null, owner = null, ownerReceipt = {}, rollup = null, rollupSaid = null, nothingMoving = null, nothingMovingSaid = null, closed = null, closedSaid = null, dispositionDry = false }) {
+export function stopDecision({ workspace, contributor, root, brief, agentId, turn, synced, called, settled = null, due, receipt, now, askedRun = false, bookkeeping = false, treeMoved = false, replied = null, owner = null, ownerReceipt = {}, rollup = null, rollupSaid = null, rollupDoneSaid = null, nothingMoving = null, nothingMovingSaid = null, closed = null, closedSaid = null, dispositionDry = false }) {
   const startedAt = turn?.startedAt ?? 0;
   return turnEndDecision({
     trigger: "hook", role: workspace ? (contributor ? "contributor" : "main") : null, root: root && !!startedAt && !turn?.stopped,
@@ -210,7 +210,7 @@ export function stopDecision({ workspace, contributor, root, brief, agentId, tur
     // coordination: tasks handed to this agent; a turn that told another agent where they stand says nothing of them.
     ownerTasks: owner?.tasks ?? [], ownerDue: owner?.due ?? [], ownerReceipt, startedAt,
     reported: !!(turn?.reportedAt && turn.reportedAt >= startedAt),
-    rollup, rollupSaid, nothingMoving, nothingMovingSaid, closed, closedSaid,
+    rollup, rollupSaid, rollupDoneSaid, nothingMoving, nothingMovingSaid, closed, closedSaid,
     // every-developer-turn-has-a-disposition: read from the turn record (UserPromptSubmit, PostToolUse).
     developerAsk: turn?.ask && typeof turn.ask.turn === "string" ? { turn: turn.ask.turn, at: turn.ask.at } : null, disposed: !!(turn?.disposedAt && turn.disposedAt >= startedAt), dispositionSaid: turn?.dispositionSaid ?? null, dispositionDry,
   });
@@ -474,14 +474,15 @@ async function main() {
   const ownerReceipt = ownerPath ? await json(ownerPath).catch(() => ({})) : {};
   // pr-events-go-to-the-pr-owner: the receipt holds each PR's state this agent last heard (the worker adds what its watch told).
   const rollupPath = rollup && /^[\w-]+$/.test(agentId) ? join(directory, "hook-state", `rollup-${agentId}.json`) : null;
-  const rollupSaid = rollupPath ? (await json(rollupPath).catch(() => null))?.prs ?? null : null;
+  const rollupHeard = rollupPath ? await json(rollupPath).catch(() => null) : null;
+  const rollupSaid = rollupHeard?.prs ?? null, rollupDoneSaid = rollupHeard?.done ?? null;
   // a-nudge-checks-the-leaf-first: the main agent's one list of tasks nothing moves, once an hour, each task once.
   const movingPath = nothingMoving && /^[\w-]+$/.test(agentId) ? join(directory, "hook-state", `nothing-moving-${agentId}.json`) : null;
   const nothingMovingSaid = movingPath ? await json(movingPath).catch(() => null) : null;
   // 985.2: each close this agent hasn't heard, once (its own receipt).
   const closedPath = closedList && /^[\w-]+$/.test(agentId) ? join(directory, "hook-state", `closed-${agentId}.json`) : null;
   const closedSaid = closedPath ? await json(closedPath).catch(() => null) : null;
-  const decision = stopDecision({ workspace, contributor, root: !!provider, brief, agentId, turn, synced, called, settled, due: receiptPath ? due : [], receipt: receiptPath && due.length ? await json(receiptPath).catch(() => ({})) : {}, now: Date.now(), askedRun, bookkeeping, treeMoved, replied, owner: ownerPath ? owner : null, ownerReceipt, rollup: rollupPath ? rollup : null, rollupSaid, nothingMoving: movingPath ? nothingMoving : null, nothingMovingSaid, closed: closedPath ? closedList : null, closedSaid, dispositionDry });
+  const decision = stopDecision({ workspace, contributor, root: !!provider, brief, agentId, turn, synced, called, settled, due: receiptPath ? due : [], receipt: receiptPath && due.length ? await json(receiptPath).catch(() => ({})) : {}, now: Date.now(), askedRun, bookkeeping, treeMoved, replied, owner: ownerPath ? owner : null, ownerReceipt, rollup: rollupPath ? rollup : null, rollupSaid, rollupDoneSaid, nothingMoving: movingPath ? nothingMoving : null, nothingMovingSaid, closed: closedPath ? closedList : null, closedSaid, dispositionDry });
   // every-developer-turn-has-a-disposition, dry run: the turn the line would name goes to the shadow log and the pending
   // list (the compaction check reads it); the agent hears nothing and its turn ends as it would have.
   if (decision.shadow) {
@@ -493,7 +494,7 @@ async function main() {
   if (!decision.any) return;
   if (decision.receipt) await save(receiptPath, decision.receipt).catch(() => undefined);
   if (decision.owner?.receipt && ownerPath) await save(ownerPath, decision.owner.receipt).catch(() => undefined);
-  if (decision.rollup && rollupPath) await save(rollupPath, { prs: rollup.prs, at: Date.now() }).catch(() => undefined);
+  if (decision.rollup && rollupPath) await save(rollupPath, { prs: rollup.prs, ...(rollup.done && typeof rollup.done === "object" ? { done: rollup.done } : {}), at: Date.now() }).catch(() => undefined);
   if (decision.moving?.receipt && movingPath) await save(movingPath, decision.moving.receipt).catch(() => undefined);
   if (decision.closed?.receipt && closedPath) await save(closedPath, decision.closed.receipt).catch(() => undefined);
   if (decision.disposition) await pendingChange({ add: { turn: decision.disposition.turn, at: new Date(decision.disposition.at).toISOString(), words: String(turn?.ask?.words ?? "") } });

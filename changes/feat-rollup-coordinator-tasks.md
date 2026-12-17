@@ -1,0 +1,1 @@
+- The main agent's turn-end roll-up now also says how many tasks its coordinators finished since its last turn, each counted once. Off with One list of tasks nothing moves.
