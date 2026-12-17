@@ -92,7 +92,8 @@ test("find_action finds by words, gives schemas by name and lists everything wit
   assert.equal(all.actions.length, actionTools.length);
   // 20,500 (was 20,000; 2026-12-14, invariant 470): set_report_destination took the list from 19,983 to ~20,090.
   // 20,800 (was 20,500; 2026-12-16, the-agents-pill-counts-the-whole-tree): agent_tree took the list from ~20,420 to ~20,610.
-  assert.ok(JSON.stringify(all).length < 20_800, "the whole list stays a few thousand tokens");
+  // 21,200 (was 20,800; 2026-12-16, invariant 917): recommended_plugins + install_recommended on top of agent_tree.
+  assert.ok(JSON.stringify(all).length < 21_200, "the whole list stays a few thousand tokens");
   assert.equal(findActions({}, callableTools(...ROLES.contributor)).actions.length, 3, "a contributor sees only its own three");
 });
 

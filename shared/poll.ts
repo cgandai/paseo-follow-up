@@ -72,6 +72,20 @@ export const MERGED_POLL_MS = 30 * 60_000;
  * 2026-11-19 live: re-reading every due PR in full cost 4300-6400 points an hour, ~2000 more per pushed 60-PR stack.
  */
 export const SAFETY_READ_MS = 30 * 60_000;
+/**
+ * A full read never bursts (invariant 961, `a-full-read-never-bursts`): a merged PR is never read in full again, not on
+ * a Refresh either, and a closed one only when the probe sees it reopened. Hot, watched and open PRs are read at once;
+ * every other full read (never-read PRs above all) spends at most FULL_READ_SHARE of the account's limit, less what the
+ * open ones spent, in any FULL_READ_WINDOW_MS; the rest keep their last answer and are read on the next ticks
+ * (`Github.owed`). 2026-12-16 live: opening one workspace with hundreds of merged PRs read all of them at once, close
+ * to half a counter in two minutes, several times a day.
+ */
+export const FULL_READ_WINDOW_MS = 5 * 60_000;
+export const FULL_READ_SHARE = 0.05;
+/** A full read's assumed cost per PR until an answer on that account says what it costs. */
+export const FULL_READ_POINTS_PER_PR = 2;
+/** A PR a capped read left for later is still read this long after it was asked for; past that it's dropped. */
+export const OWED_MAX_MS = 2 * 3600_000;
 /** Checks still running whose counts moved (one more finished, none failed) are read in full at most this often. */
 export const RUNNING_FULL_MS = 5 * 60_000;
 /** What a probe sees of a PR: `core` is everything but checks, as one string; checks are counts by state. */

@@ -1163,6 +1163,19 @@ export const INVARIANTS: Invariant[] = [
     },
   },
   {
+    id: "closed-prs-are-settled",
+    why: "2026-11-29, the developer: \"also closed PR should be marked as settled\"; a closed PR is settled on every surface, never open, waiting or needing action. 2026-12-16 audit: a task with a merge or deploy trigger after a PR closed unmerged read \"After merge\" for good.",
+    check(w, now) {
+      for (const p of w.prs) if (p.snapshot?.complete && !realPrError(p.error) && p.snapshot.state === "CLOSED" && !finishedPr(p)) return `${p.key} is closed but not settled`;
+      for (const o of w.obligations) {
+        if (finishedTask(o) || !o.enable_follow_up || !o.trigger || !["merge", "deploy"].includes(o.trigger.event)) continue;
+        const closed = o.afterPrs.some(k => { const p = w.prs.find(x => x.key === k); return !!p?.snapshot?.complete && !realPrError(p.error) && p.snapshot.state === "CLOSED"; });
+        if (closed && !taskSchedule(o, w, now).ready) return `task ${o.id} waits "${taskSchedule(o, w, now).label}" on a closed PR`;
+      }
+      return null;
+    },
+  },
+  {
     id: "tasks-are-the-agent-s",
     why: "2026-11-22 critique of the Tasks card: tasks are the agent's to-do list, yet the card mirrored Needs you (\"Q1 · waiting on your answer\"), sorted a due task last, and the header named a waiting task while the due one went unmentioned. A row points at Needs you without a question id, stale and due rows come first, and the live line names the task the agent owes.",
     check(w, now) {

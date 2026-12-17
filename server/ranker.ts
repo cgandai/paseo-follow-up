@@ -9,7 +9,7 @@ import { claudeArgs, claudeRunner, type AiJobs, type RunInput } from "./ai-jobs"
 import { NoSourceError, sourceDirectory, type SourceDirectory } from "./source-tools";
 import { parseEvents, parseMail, rangeArgs } from "../shared/brief-sources";
 import {
-  damped, emptyReasons, fillReasons, workspaceInputs, healthLine, inRankWindow, RANK_STRICT, REASON_SYSTEM, reasonInputs, reasonReplySchema, stableInputs, rankPrompt, rankReplySchema, RANK_SYSTEM, rankWorkstream, toPriorities,
+  damped, emptyReasons, fillReasons, rankChatSince, RANK_READS, workspaceInputs, healthLine, inRankWindow, RANK_STRICT, REASON_SYSTEM, reasonInputs, reasonReplySchema, stableInputs, rankPrompt, rankReplySchema, RANK_SYSTEM, rankWorkstream, toPriorities,
   type NotStarted, type RankAsked, type RankEvent, type RankInputs, type RankIssue, type RankMessage, type RankPlanning, type RankReview, type RankSource, type SourceHealth,
 } from "../shared/ranker";
 import type { Priority } from "../shared/priorities";
@@ -39,7 +39,7 @@ export const rankKey = (inputs: RankInputs, role: Pick<RankerRole, "provider" | 
  * ROLE_DEFAULTS.ranker and fill any limit the role leaves unset. Never a hardcoded model at the call site.
  */
 export type RankerRole = { provider: string; model: string | null; thinking: string | null; dailyCap: number; maxPromptChars: number | null; cadenceMinutes: number };
-export const RANKER_ROLE_DEFAULT: RankerRole = { provider: "claude", model: "sonnet", thinking: null, dailyCap: 24, maxPromptChars: 60_000, cadenceMinutes: 60 };
+export const RANKER_ROLE_DEFAULT: RankerRole = { provider: "claude", model: "sonnet", thinking: null, dailyCap: 24, maxPromptChars: 120_000, cadenceMinutes: 60 };
 
 // ---------- sources ----------
 
@@ -145,7 +145,7 @@ export function liveRankSources(jobs: AiJobs, opts: { /** The source directory (
     async slack(since) {
       const allowed = await gate("chat", "Chat");
       const after = new Date(since).toISOString().slice(0, 10);
-      const base = { limit: 20, response_format: "concise", sort: "timestamp", include_context: false, natural_language_query: "" };
+      const base = { limit: RANK_READS.chatPerSearch, response_format: "concise", sort: "timestamp", include_context: false, natural_language_query: "" };
       const search = async (args: Record<string, unknown>) => parseSlackSearch(await tools.call("chat", "messages", { ...base, ...args }, { reason, timeoutMs: 60_000, allowed }), opts.slackSelf ?? null);
       const dms = await search({ filters: `is:dm after:${after}` });
       // The developer's own chat id, from the chat tool's description.
@@ -164,7 +164,7 @@ export function liveRankSources(jobs: AiJobs, opts: { /** The source directory (
     async mail(since, now) {
       const allowed = await gate("mail", "Mail");
       const days = Math.max(1, Math.ceil((now - since) / 86_400_000));
-      return parseMail(await tools.call("mail", "messages", { query: `is:unread to:me newer_than:${days}d`, q: `is:unread to:me newer_than:${days}d`, limit: 20, maxResults: 20 }, { reason, timeoutMs: 30_000, allowed }))
+      return parseMail(await tools.call("mail", "messages", { query: `is:unread to:me newer_than:${days}d`, q: `is:unread to:me newer_than:${days}d`, limit: RANK_READS.mail, maxResults: RANK_READS.mail }, { reason, timeoutMs: 30_000, allowed }))
         .map(m => ({ where: "mail", who: m.from, text: m.subject, at: m.at }));
     },
     async github(o = {}) {
@@ -340,7 +340,9 @@ export class Ranker {
     // cached for the day. Workstreams come from Follow-up's in-memory directory, no daemon request.
     // The whole chat window every run, so equal inputs hash equal; the read time is kept for the log.
     const slackSince = started;
-    const chatSince = started - windows.chatHours * 3_600_000;
+    // Back to the start of the last workday (a Monday reads Friday's asks), at least the setting, at most a week.
+    const chatSince = rankChatSince(started, clock, windows.chatHours);
+    const chatHours = Math.round((started - chatSince) / 3_600_000);
     const asks = await this.d.sources.asks?.().catch(() => [] as RankAsked[]) ?? [];
     const compass = await this.d.sources.compass?.().catch(() => [] as RankCompassNote[]) ?? [];
     const [rows, linear, slack, github, calendar, mail] = await Promise.all([
@@ -365,7 +367,7 @@ export class Ranker {
     const rankCalendar: RankEvent[] = withEnds.map(({ end: _end, ...e }) => e);
     const todayKey = today.day;
     const calendarKept: RankerState["calendar"] = health.calendar === "ok" ? { day: todayKey, at: new Date(started).toISOString(), events: withEnds } : s.calendar?.day === todayKey ? s.calendar : null;
-    const inputs: RankInputs = { workstreams: rows.map(rankWorkstream), linear, slack, github, planning, ...(rankCalendar.length ? { calendar: rankCalendar } : {}), ...(mail.length ? { mail } : {}), ...(asks.length ? { asks } : {}), ...(compass.length ? { compass } : {}), ...(windows.chatHours !== 48 ? { chatHours: windows.chatHours } : {}) };
+    const inputs: RankInputs = { workstreams: rows.map(rankWorkstream), linear, slack, github, planning, ...(rankCalendar.length ? { calendar: rankCalendar } : {}), ...(mail.length ? { mail } : {}), ...(asks.length ? { asks } : {}), ...(compass.length ? { compass } : {}), ...(chatHours !== 48 ? { chatHours } : {}) };
     const hash = rankKey(inputs, role);
     const inputsMs = this.now() - started;
     const last = (l: Partial<NonNullable<RankerState["last"]>> & { ok: boolean }): NonNullable<RankerState["last"]> => ({ trigger, costUsd: null, durationMs: this.now() - started, skipped: null, error: null, provider: role.provider, inputTokens: null, outputTokens: null, top: null, retried: false, timing: null, ...l });
@@ -390,16 +392,29 @@ export class Ranker {
       return base({ skipped: "cap", health, healthLine: healthLine(health) });
     }
 
-    const maxPromptChars = role.maxPromptChars ?? 60_000;
+    const maxPromptChars = role.maxPromptChars ?? 120_000;
     const previous = Object.entries(s.prev).map(([id, p]) => ({ id, score: p.score }));
     const prompt = rankPrompt(inputs, day, maxPromptChars, previous, clock.timeZone);
     const modelStart = this.now();
     // Claude follows the rules as written; other models get the reason rule restated at the end.
     const system = role.provider === "claude" ? RANK_SYSTEM : RANK_SYSTEM + RANK_STRICT;
     const usageTrigger = trigger === "schedule" ? "schedule" as const : trigger === "manual" ? "developer" as const : "agent" as const;
-    let r = await this.d.jobs.run({ name: "rank", trigger: usageTrigger, outside: true, prompt, system, schema: rankReplySchema, provider: role.provider, model: role.model ?? undefined, thinking: role.thinking, maxPromptChars, maxOutputChars: 40_000, timeoutMs: 240_000 });
+    const ask = (name: string) => this.d.jobs.run({ name, trigger: usageTrigger, outside: true, prompt, system, schema: rankReplySchema, provider: role.provider, model: role.model ?? undefined, thinking: role.thinking, maxPromptChars, maxOutputChars: 40_000, timeoutMs: 240_000 });
     const add = (a: number | null | undefined, b: number | null | undefined) => a == null && b == null ? null : (a ?? 0) + (b ?? 0);
+    let r = await ask("rank");
     let cost = r.costUsd, inTok = r.inputTokens ?? null, outTok = r.outputTokens ?? null, retried = false;
+    // A reply that isn't usable JSON even after repair, or whose every item was bad, is asked once more
+    // (ranker-reply-kept-item-by-item); a second failure fails the run.
+    const unusable = (x: typeof r) => x.ok ? x.value.priorities.length === 0 && (x.value.invalid ?? 0) > 0 : x.reason === "invalid-json" || x.reason === "invalid-shape";
+    if (unusable(r)) {
+      retried = true;
+      const again = await ask("rank-retry");
+      cost = add(cost, again.costUsd); inTok = add(inTok, again.inputTokens); outTok = add(outTok, again.outputTokens);
+      r = again;
+      if (r.ok && unusable(r)) r = { ok: false, reason: "invalid-shape", error: "Every ranked item was missing its workspace or score.", costUsd: r.costUsd, durationMs: r.durationMs };
+    }
+    // Items dropped for a missing id or score: the rest stand; the count goes to the log.
+    if (r.ok && r.value.invalid) (this.d.log ?? console.warn)(`[follow-up] ranker: dropped ${r.value.invalid} ranked item(s) without a workspace or score.`);
     // Reasons missing (Codex at low effort left most empty): one small follow-up for just those workspaces, with only
     // their material, asking only for reasons. The first reply's scores stand. Still empty after it: Paseo's own fact.
     const modelMs = this.now() - modelStart; const reasonsStart = this.now();

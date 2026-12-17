@@ -349,6 +349,16 @@ of its own ([wait-for-checks.md](wait-for-checks.md)).
 are read every 2 minutes instead of 30 s (invariant `long-running-checks-read-every-2-min`; 2026-11-12, 25 stacked
 PRs with checks running for hours cost ~3000 GraphQL points an hour).
 
+**A full read never bursts** (`a-full-read-never-bursts`). A Refresh (opening a workspace sends one) doesn't read
+merged PRs: merged is final (below). Hot, watched and open PRs are read in full at once, whatever the cost, so what the
+developer looks at is current. Every other full read (a never-read PR, a reopened one), whatever asked for it, fits in
+what's left of `FULL_READ_SHARE` (5 %) of the account's limit in any `FULL_READ_WINDOW_MS` (5 minutes), the open
+PRs' reads included, never-read first. The rest keep their last answer, without an error, and the ones asked for
+fresh are kept as owed (`Github.owed`, up to `OWED_MAX_MS`) and read on the next ticks. The cost per PR comes from each
+answer's `rateLimit.cost` (`FULL_READ_POINTS_PER_PR` until the first one). 2026-12-16 live: opening one workspace that
+tracked hundreds of PRs, most of them merged, read all of them at once, close to half a counter in two minutes,
+several times a day, and one of GitHub's counters for the account ran out.
+
 **Budget.** Each query asks for `rateLimit { cost remaining resetAt limit }`. PR statistics feed the same per-owner budget (`Github.noteRateLimit`, `Github.noteLimited`) and stop already under 40 % (invariant 67, [pr-stats.md](pr-stats.md)). Under 40 % of the limit (2000 of 5000),
 settled PRs wait 5 minutes and only in repositories with something moving. Under 20 % (the reserve, 1000), Follow-up's
 background reads stop until the reset, so agents, gt and other plugins keep the rest (2026-11-19 live: Follow-up read
@@ -366,8 +376,10 @@ stand in instead of errors.
   observation, else the stored snapshot (after a restart nothing is in memory). Only a PR never read says why it has
   none (invariant `a-github-limit-never-blanks-a-known-pr`, `tests/github-rate-limit.test.ts`). 2026-11-12: the
   account's GraphQL budget ran out, GitHub answered `RATE_LIMIT`, and every PR on it showed Unknown.
-- **Merged (and closed) is final.** A merged or closed PR with a known status isn't read again, not even on a cold start (closed joined merged on 2026-11-19: closed PRs were re-read every minute forever); only the
-  developer's Refresh of its workspace reads it. A stored error doesn't change that: the skip reports no error, and
+- **Merged (and closed) is final.** A merged or closed PR with a known status isn't read again, not even on a cold start (closed joined merged on 2026-11-19: closed PRs were re-read every minute forever), and not
+  on a Refresh either (2026-12-16, `a-full-read-never-bursts`): its deploy status comes from the deploy check, not from this read. A
+  closed one can be reopened, so the developer's Refresh of its workspace checks its state in the probe and reads it in
+  full only when it's open again. A stored error doesn't change that: the skip reports no error, and
   parsing the state (load included) drops an error from a merged PR with a complete snapshot (`prSchema`), so an
   install heals without a Refresh. The developer's Refresh of a dormant workspace reads that workspace's PRs (only its PRs:
   no agent observation, repairs or sends); before 2.0.1-beta.2 it read nothing there.

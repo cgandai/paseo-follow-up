@@ -48,7 +48,7 @@ import { openHome as openHomeAt, homeRow, openHomeRow, homeUrl, openCatchUp } fr
 import { seedOrder, seedClock } from "./seed-order.mjs";
 import { launchBrowser } from "./harness-browser.mjs";
 import { isNodesRead, isPageSearch, nodesReply, rememberSearch } from "./split-search-stub.mjs";
-import { loadScenes, traitsFor } from "./shots/index.mjs";
+import { loadScenes, seedConflict, traitsFor } from "./shots/index.mjs";
 
 const exec = promisify(execFile);
 const argv = process.argv.slice(2);
@@ -56,10 +56,10 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-// Scenes in scripts/shots/ add themselves (review: true); this list is the ones still written here. Add new scenes as
+// Every scene in scripts/shots/ adds itself (all of them are opt-in, whatever their review flag); this list is the ones still written here. Add new scenes as
 // files, never to this list.
 const SCENES = await loadScenes();
-const REVIEW_SHOTS = ["badges", "spinner-phase", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "tasks-view", "not-needed", "local-titles", "search-focus", "needs-you-states", "done-brief", "pick-notes", "feeds", "layout-search", "older-briefs", "onboarding", "setup-popup", "setup-twice", "slash-commands", "agent-card", "notes-after-update", "task-ask", "send-setup", "sidebar-setup", "replied-open", "done-check", "phone-sidebar", "sidebar-overlap", "overseer-panel", "overseer-panel-rows", "important", "sidebar-rows", "sidebar-rows-empty", "show-wide", "pane-width", "dictation-boxes", ...SCENES.filter(s => s.review).flatMap(s => s.names)];
+const REVIEW_SHOTS = ["badges", "spinner-phase", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "tasks-view", "not-needed", "local-titles", "search-focus", "needs-you-states", "done-brief", "pick-notes", "feeds", "layout-search", "older-briefs", "onboarding", "setup-popup", "setup-twice", "slash-commands", "agent-card", "notes-after-update", "task-ask", "send-setup", "sidebar-setup", "replied-open", "done-check", "phone-sidebar", "sidebar-overlap", "overseer-panel", "overseer-panel-rows", "important", "sidebar-rows", "sidebar-rows-empty", "show-wide", "pane-width", "dictation-boxes", ...SCENES.flatMap(s => s.names)];
 // Traits a scene needs from the shared setup (fixture owners, the PR page's fake API, ...). Scene files list theirs; these
 // are the scenes still written here.
 const INLINE_TRAITS = {
@@ -182,6 +182,7 @@ const minimumMinor = Math.max(sceneMinor, only.some(n => needs017.includes(n)) ?
   : only.some(n => needs016.includes(n)) || argv.includes("--sidebar-review") ? 16 : 15);
 if (!paseoAtLeast(paseoVersion, 0, minimumMinor)) fail(`${only.join(", ")} needs the Paseo CLI 0.${minimumMinor}.0 or later on PATH (found ${paseoVersion ?? "none"}); run through harness-slot with a compatible HARNESS_PASEO`);
 if (changelogArg && !existsSync(changelogArg)) fail(`--whats-new-changelog: no file at ${changelogArg}`);
+{ const conflict = seedConflict(only, n => INLINE_TRAITS[n] ?? traitsOfScene(n)); if (conflict) fail(conflict); }
 const optimiser = await findOptimiser();
 await harness();
 const desktopScale = Number(arg("--scale", optimiser ? 2 : 1.25));
@@ -6963,7 +6964,7 @@ function briefSinceQueue() {
 /** `stackMerged` (prs-stack-merged, invariant 488): a stack of four merged PRs under one open head, every string invented. */
 /** `queue` (prs-queue, invariant 829): example/app on a Graphite merge queue (label merge-queue), example/web on GitHub's. */
 /** `assistant` (assistant-cards, docs/assistant-cards.md): eight ready PRs nobody was asked on and five still running checks; `later` adds the live changes (one asked elsewhere, one merged). */
-const PRS_FIXTURE = { empty: false, reviewers: false, drafts: false, stackMerged: only.includes("prs-stack-merged"), assistant: only.includes("assistant-cards"), later: false, queue: false };
+const PRS_FIXTURE = { empty: false, reviewers: false, drafts: false, stackMerged: only.includes("prs-stack-merged"), assistant: only.includes("assistant-cards"), later: false, queue: false, steady: { resort: false, gate: null } };
 /** The fake glab's fixture file when a GitLab flow (gitlab, prs-gitlab) shares the run, so the empty page can empty it too. */
 let GL_FIXTURE_FILE = null;
 /** prs only: the PRs left unread (the rest are marked read before the shots), so each section mixes read and unread rows. */
@@ -7036,6 +7037,13 @@ function prsSearchReply(variables = {}) {
       // prs-queue: third in GitHub's merge queue.
       ...(PRS_FIXTURE.queue ? { auto: false, entry: { position: 3, state: "QUEUED" }, events: [["AddedToMergeQueueEvent", 1]] } : {}) }),
   ];
+  // prs-steady (invariant 489): the next search after the page drew its list: #2207 is approved and lands on top of
+  // Ready to merge (above the row under the pointer), #2215 was updated and goes to the top of Needs your review.
+  if (PRS_FIXTURE.steady.resort) {
+    const at = n => open.findIndex(p => p.number === n && p.repository.nameWithOwner === "example/app");
+    open[at(2207)] = node({ n: 2207, title: "Rename the billing contact field", hours: 0.2, decision: "APPROVED", merge: "CLEAN", reviews: [[omar, "APPROVED", 0.3]], add: 22, del: 22, files: 5, labels: ["billing"] });
+    open[at(2215)] = node({ n: 2215, title: "Show the plan limit on the usage page", author: ["omar-s", "Omar Saleh"], hours: 0.1, asked: [kai, rin], add: 58, del: 12, files: 3 });
+  }
   // A ready two-PR stack on example/web, whose GitHub queue takes the base first: its top row reads "Add #336 to merge
   // queue" (invariant 829).
   if (PRS_FIXTURE.queue) open.push(
@@ -7372,6 +7380,11 @@ const PR_SHEET_BODY = `Failed charges retry with exponential backoff, then the d
 let PRS_SLOW_MS = 0;
 async function prsSlowHandle(req) {
   if (PRS_SLOW_MS && req.path === "graphql" && /\bopen: search\(/.test(req.body?.query ?? "")) await new Promise(r => setTimeout(r, PRS_SLOW_MS));
+  return prsHandle(req);
+}
+/** prs-steady (invariant 489): the page's search waits on the scene's gate (PRS_FIXTURE.steady.gate) once it is armed. */
+async function prsSteadyHandle(req) {
+  if (PRS_FIXTURE.steady.gate && req.path === "graphql" && isPageSearch(req.body?.query ?? "")) await PRS_FIXTURE.steady.gate.promise;
   return prsHandle(req);
 }
 /**
@@ -8316,7 +8329,8 @@ try {
     ...(only.includes("overseer-setup") ? { active: "fixture-example", handle: ({ path }) => path.startsWith("search/issues") ? { status: 200, body: { total_count: 0, items: [] } } : path === "user" ? { status: 200, body: { login: "alice-example" } } : null } : {}),
     ...(only.includes("prs-instant") ? { handle: prsSlowHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}),
     ...(wants("prs-api") ? { handle: prsHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}),
-    ...(only.includes("prs-load") ? { handle: prsLoadHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}) });
+    ...(only.includes("prs-load") ? { handle: prsLoadHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}),
+    ...(only.includes("prs-steady") ? { handle: prsSteadyHandle, handleGraphql: true, logins: ["fixture-kai"] } : {}) });
   if (variant?.gh) await fs.writeFile(join(root, "gh-auth"), `#!/bin/sh\n[ "$1" = auth ] && [ "$2" = token ] && echo fixture-token-example && exit 0\nexit 1\n`);
   // No mcpproxy for a stranger: harnessEnv's stub, which exits like a missing tool. overseer-setup: a teammate's host,
   // where mcpproxy isn't installed at all (ENOENT, below), so the agent reader is the host and the invite shows.
