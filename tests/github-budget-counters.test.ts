@@ -100,3 +100,16 @@ test("a-bucket-is-its-lowest-counter: a reset that moves with every reply stays 
   assert.equal(counters, 1);
   assert.equal(usage.budget("acme-dev", "graphql")?.remaining, 4871);
 });
+
+test("a-bucket-is-its-lowest-counter: a reset that moves with every reply stays one counter, and a bucket keeps a few at most", async () => {
+  const { noteCounter, MAX_COUNTERS } = await import("../shared/poll");
+  // A server that answers "an hour from now" on every reply (the scale check's fake GitHub): 2000 replies, 2 s apart.
+  let now = clock, counters: { remaining: number; resetAt: number }[] | undefined;
+  for (let i = 0; i < 2000; i++, now += 2000) counters = noteCounter(counters, { remaining: 4900, resetAt: now + 3_600_000 }, now);
+  assert.equal(counters!.length, 1, "one moving reset is one counter, not one per reply");
+  // Resets far apart are separate counters, but never more than a few.
+  counters = undefined;
+  for (let i = 0; i < 20; i++) counters = noteCounter(counters, { remaining: 4000 - i, resetAt: clock + (10 + 2 * i) * 60_000 }, clock);
+  assert.equal(counters!.length, MAX_COUNTERS);
+  assert.equal(counters!.at(-1)!.remaining, 4000 - 19, "the most recently reported are kept");
+});
