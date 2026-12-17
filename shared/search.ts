@@ -1,4 +1,4 @@
-import { layoutHint, withLayouts } from "./layout-swap.mjs";
+import { layoutHint, withLayouts } from "./layout-swap/index.mjs";
 import { queryTokens, tokenize, tokenMatch, withinOneEdit, type Token } from "./match.mjs";
 import type { HomeGroupId, HomeModel, PaseoWorkspaceLite } from "./home";
 import type { ArchivedListWorkspace, ListWorkspace as Workspace } from "./list";
@@ -94,7 +94,7 @@ export function search(index: SearchIndex, query: string, now = Date.now(), limi
   return all.sort((a, b) => Number(a.group === "archived") - Number(b.group === "archived") || byScore(a, b)).slice(0, limit);
 }
 
-/** The quiet "Showing results for" line (shared/layout-swap.mjs): only when a converted query finds more. */
+/** The quiet "Showing results for" line (shared/layout-swap/): only when a converted query finds more. */
 export { layoutHint };
 
 /** Reuse the workspace matcher for agent-tool filters too. */
