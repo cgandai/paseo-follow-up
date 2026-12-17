@@ -1,1 +1,1 @@
-- On newer Claude Code, an agent's first turn waits a moment for Follow-up's tools instead of starting without them, so a long command runs through Wait and the turn ends with its Needs-you note.
+- On newer Claude Code, an agent's first turn waits a moment for Follow-up's tools instead of starting without them, so it can run a long command through Wait instead of running it without Wait.

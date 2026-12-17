@@ -41,6 +41,7 @@ test("tools-are-there-on-the-first-turn: every session Follow-up opens goes thro
   assert.ok(hold > wrap.indexOf("const ours = "), "the hold reads the tools Follow-up attached");
   assert.ok(hold < wrap.indexOf("return withoutCapabilities("), "and the returned request carries it");
   assert.match(wrap, /withSystemPrompt\(\{ \.\.\.held,/);
+  assert.match(wrap, /\{ \.\.\.providerEnv, \.\.\.process\.env \}/, "a value in Paseo's provider settings wins over the default");
 });
 
 /**
@@ -58,7 +59,7 @@ test("tools-are-there-on-the-first-turn: every tool name in Follow-up's agent te
   const named = new Set<string>();
   for (const [key, text] of texts) {
     const native = agentText.named(text, true);
-    for (const m of native.matchAll(/(?<![\w])(follow_[a-z_]+|wait_(?:prepare|for|get)_job)(?![\w])/g)) {
+    for (const m of native.matchAll(/(?<![\w])((?:follow|wait)_[a-z_]+)(?![\w])/g)) {
       named.add(m[1]!);
       assert.ok(resolves(m[1]!), `${key} tells agents to call ${m[1]}, which no session has`);
     }

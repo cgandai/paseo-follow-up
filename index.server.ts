@@ -3661,7 +3661,9 @@ export default function contribute(server: PluginServerContext) {
       }).catch(() => undefined);
     }
     // tools-are-there-on-the-first-turn: Claude Code holds the first turn until the server serving them connects.
-    const held = { ...opened, env: holdFirstTurnForTools(opened.provider, opened.env, { tools: ours, stdio }, process.env) ?? opened.env };
+    // A value in Paseo's provider settings for this provider id wins too: Paseo applies the session env over it.
+    const providerEnv = (await paseoConfig() as { agents?: { providers?: Record<string, { env?: Record<string, string> } | null> } } | null)?.agents?.providers?.[opened.provider]?.env ?? {};
+    const held = { ...opened, env: holdFirstTurnForTools(opened.provider, opened.env, { tools: ours, stdio }, { ...providerEnv, ...process.env }) ?? opened.env };
     return withoutCapabilities(await withSystemPrompt({ ...held, capabilities: input.request.capabilities }, promptDeps, { background, ours }));
   };
   /** When each agent's current turn started, for the usage record's Follow-up-started turns (removed at its end). */

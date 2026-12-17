@@ -14,7 +14,7 @@ import { baseProvider } from "./provider-support";
  * Claude Code's own host setting (2.1.300+; older versions have no capped hold) holds the first turn until the
  * session's MCP servers connect, up to this many ms.
  * Follow-up sets it on every Claude Code session it attaches tools to (natively or through its stdio bridge), unless
- * the session's or the daemon's environment already sets it. A local server connects in well under a second, so the
+ * the session's env, the daemon's env or Paseo's provider settings for that provider already set it. A local server connects in well under a second, so the
  * hold is short; the cap bounds a session whose other servers are slow.
  */
 export const FIRST_TURN_HOLD_ENV = "CLAUDE_CODE_MCP_STARTUP_WAIT_MS";
