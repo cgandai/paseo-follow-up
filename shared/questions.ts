@@ -165,7 +165,7 @@ export function closedLine(q: Pick<Question, "answer" | "closed">): string {
   return `Withdrawn: ${q.closed.reason}`;
 }
 
-/** Q1, Q2…: unique for the life of the workspace, never reused after a question closes. */
+/** Q1, Q2...: unique for the life of the workspace, never reused after a question closes. */
 export function nextQuestionId(questions: Pick<Question, "id">[]): string {
   const highest = questions.reduce((n, q) => Math.max(n, Number(q.id.slice(1)) || 0), 0);
   return `Q${highest + 1}`;
@@ -249,7 +249,7 @@ export function answerLabel(q: { options: readonly { letter: string; label: stri
   return option ? `${choice} · ${option.label}` : choice;
 }
 
-/** The head of an answer line: "B — Retry for a day", `Something else — "use a cron"`, or the free answer. */
+/** The head of an answer line: "B - Retry for a day", `Something else - "use a cron"`, or the free answer. */
 function answerHead(q: { options: readonly { letter: string; label: string }[] }, choice: string, words?: string): string {
   if (isOther(choice)) return `${OTHER_LABEL} — ${quoted(words)}`;
   const option = q.options.find(o => o.letter === choice);
@@ -263,7 +263,7 @@ export function replyText(q: Pick<Question, "id" | "title" | "options">, choice:
 
 export const ANSWER_PREFIX = "Follow-up answer";
 /**
- * A title or question inside an answer's "(…): " head: no parentheses or line breaks, so the chat card and the
+ * A title or question inside an answer's "(...): " head: no parentheses or line breaks, so the chat card and the
  * Overseer parse it back exactly. Every answer producer (answerMessage, server/inbox.ts briefAnswer/briefAnswers) uses it.
  */
 export const answerTitle = (text: string) => text.replace(/\)/g, "").replace(/[(\n]/g, " ").replace(/\s+/g, " ").trim();
@@ -295,10 +295,10 @@ export function parseAnswerMessage(text: string): { id: string; title: string; c
   let i = 1;
   const upToTrailer = (first: string) => { const part = [first]; while (i < lines.length && !ANSWER_TRAILER.test(lines[i])) part.push(lines[i++]); return part.join("\n").trim(); };
   const answer = upToTrailer(head[3]);
-  const other = /^Something else — "([\s\S]*)"$/.exec(answer);
+  const other = /^Something else \u2014 "([\s\S]*)"$/.exec(answer);
   if (other) return { id: head[1], title: head[2], choice: OTHER_LABEL, label: null, words: other[1].trim() || null };
   const added = lines[i]?.startsWith("The developer added: ") ? (i++, upToTrailer(lines[i - 1].slice("The developer added: ".length))) : "";
-  const pick = /^([^—]+?)(?: — ([\s\S]+))?$/.exec(answer);
+  const pick = /^([^\u2014]+?)(?: \u2014 ([\s\S]+))?$/.exec(answer);
   return { id: head[1], title: head[2], choice: (pick?.[1] ?? answer).trim(), label: pick?.[2]?.trim() ?? null, words: added || null };
 }
 
@@ -308,15 +308,15 @@ export function parseAnswerMessage(text: string): { id: string; title: string; c
  */
 export function parseAnswersMessage(text: string): { title: string; answers: { id: string; question: string; choice: string | null; label: string | null; words: string | null }[] } | null {
   const lines = text.trim().split("\n");
-  // A summary line ("1. A — … · 2. skipped") then one line per decision. A card with one decision has one id.
+  // A summary line ("1. A - ... · 2. skipped") then one line per decision. A card with one decision has one id.
   const head = /^Follow-up answer ((?:[QD]\d+, )*[QD]\d+) \((.*?)\): (?=\d+\. )/.exec(lines[0] ?? "");
   if (!head) return null;
   const ids = head[1].split(", ");
-  // One id: only with its decision line, so a free answer that reads "1. …" stays a single answer.
+  // One id: only with its decision line, so a free answer that reads "1. ..." stays a single answer.
   if (ids.length === 1 && !lines.some((l, n) => n > 0 && l.startsWith(`${ids[0]} (`))) return null;
   const answers = ids.map(id => {
     const line = lines.find(l => l.startsWith(`${id} (`));
-    const m = line ? /^[QD]\d+ \((.*?)\): (?:([A-Z]|Something else) — (.+)|skipped\b.*)$/.exec(line) : null;
+    const m = line ? /^[QD]\d+ \((.*?)\): (?:([A-Z]|Something else) \u2014 (.+)|skipped\b.*)$/.exec(line) : null;
     const note = lines.find(l => l.startsWith(`${id} note: `));
     return { id, question: m?.[1] ?? "", choice: m?.[2] ?? null, label: m?.[3]?.trim() ?? null, words: note ? note.slice(`${id} note: `.length).trim() || null : null };
   });
@@ -350,7 +350,7 @@ const stem = (t: string) => t.length > 4 ? t.replace(/(ations|ation|ings|ing|ed|
 export function questionTokens(text: string, keepStop = false): Set<string> {
   return tokensOf(wordsOf(text), keepStop);
 }
-const wordsOf = (text: string) => text.toLowerCase().replace(/^[a-z][:.)]\s+/, "").replace(/['’]s\b/g, "").split(/[^a-z0-9]+/).filter(Boolean);
+const wordsOf = (text: string) => text.toLowerCase().replace(/^[a-z][:.)]\s+/, "").replace(/['\u2019]s\b/g, "").split(/[^a-z0-9]+/).filter(Boolean);
 const tokensOf = (words: string[], keepStop: boolean) => new Set(words.filter(w => keepStop || !STOP.has(w)).map(stem));
 const jaccard = (a: Set<string>, b: Set<string>) => { if (!a.size && !b.size) return 1; let n = 0; for (const t of a) if (b.has(t)) n++; return n / (a.size + b.size - n); };
 const contained = (a: Set<string>, b: Set<string>) => { const [small, big] = a.size <= b.size ? [a, b] : [b, a]; if (!small.size) return 0; let n = 0; for (const t of small) if (big.has(t)) n++; return n / small.size; };
@@ -375,7 +375,7 @@ function featuresOf(x: QuestionShape): Features {
   features.set(x, f);
   return f;
 }
-/** How alike two questions read: 0–1 over the title, the question and both together. */
+/** How alike two questions read: 0-1 over the title, the question and both together. */
 export function textSimilarity(a: QuestionShape, b: QuestionShape): number {
   const fa = featuresOf(a), fb = featuresOf(b);
   return Math.max(jaccard(fa.t, fb.t), jaccard(fa.q, fb.q), jaccard(fa.both, fb.both));
@@ -456,12 +456,12 @@ export function duplicateOpenQuestions<Q extends Matchable>(questions: readonly 
 // ---------- one decision, one card (one-decision-one-card) ----------
 //
 // 2026-11-22, the developer: "a lot of the time, 2 questions are created for the same thing". An agent asked Q1 with options
-// (ask_question, often with task set), then marked the task blocked with ask "Q1: may I …?", and Follow-up made a second
+// (ask_question, often with task set), then marked the task blocked with ask "Q1: may I ...?", and Follow-up made a second
 // card from the task (syncTaskQuestions), with no options. Live data: 33 of 96 task-made questions repeated an
 // ask_question question, 19 while it was still open and 13 after the developer had answered it. A task blocked on the
 // developer is covered by the question it points at; it makes a card only when nothing covers it.
 
-/** The question ids a text names ("Q1: may I …", "see Q12"), in order. */
+/** The question ids a text names ("Q1: may I ...", "see Q12"), in order. */
 export const questionRefs = (text: string): string[] => [...new Set([...text.matchAll(/\bQ(\d+)\b/g)].map(m => `Q${m[1]}`))];
 const SUPERSEDED = /^(?:Superseded by|Duplicate of|Already asked as|Already answered as) (Q\d+)\./;
 /**
@@ -479,7 +479,7 @@ export function currentQuestion<Q extends Pick<Question, "id" | "answer" | "clos
   }
   return q;
 }
-/** The ask leads with this question's id: "Q4: …", "Q4 - …", "Q4 (…", "(Q4) …", never "Q40". */
+/** The ask leads with this question's id: "Q4: ...", "Q4 - ...", "Q4 (...", "(Q4) ...", never "Q40". */
 const leadsWith = (ask: string, id: string) => new RegExp(`^[\\s(\\[]*${id}(?!\\d)`).test(ask);
 /** True when an ask restates `q` (its words, apart from the Q reference, are mostly the question's, title's or options'). */
 function askRepeats(ask: string, q: QuestionShape): boolean {
@@ -492,7 +492,7 @@ function askRepeats(ask: string, q: QuestionShape): boolean {
 type Coverable = Matchable & Pick<Question, "taskId">;
 /**
  * The question that already asks a blocked task's decision, if any, so the task makes no card of its own. In order:
- * a question the ask names (`Q1: may I …`); one asked with `task` set to it; an open question that reads the same
+ * a question the ask names (`Q1: may I ...`); one asked with `task` set to it; an open question that reads the same
  * (`findOpenMatch`). Open wins over answered. An answered (or dismissed) one covers only when the ask restates it or
  * leads with its id: the developer already decided, and the agent has the answer. Task-made questions never cover.
  */
@@ -506,7 +506,7 @@ export function findTaskCover<Q extends Coverable>(o: { id: string; title: strin
     if (!settled && restated) settled = q;
     return null;
   };
-  // A reference links only when the ask leads with the id ("Q1: may I …?", "Q1 - …", "(Q1) …"), restates the question,
+  // A reference links only when the ask leads with the id ("Q1: may I ...?", "Q1 - ...", "(Q1) ..."), restates the question,
   // or the question was asked for this task. A mention in passing ("ship the Q4 report") links nothing: covering the task
   // with an unrelated question would drop its decision, which is worse than a second card.
   for (const id of questionRefs(ask)) {
@@ -531,7 +531,7 @@ export function findTaskCover<Q extends Coverable>(o: { id: string; title: strin
 // ---------- one ask, one item (one-ask-one-item) ----------
 //
 // 2026-11-22, the developer, on 2.4.0-beta.0: one ask showed twice in Needs you: the agent's turn-end Action brief
-// ("Still needed: alice's pick on the decision page …", Done) and the card its blocked task made ("Share the decision
+// ("Still needed: alice's pick on the decision page ...", Done) and the card its blocked task made ("Share the decision
 // page with alice and tell me when they've picked"), which read "No options were given. Write the decision for the
 // agent." although nothing was to be decided. Live: 7 of 9 open task cards sat beside an open action or decision brief
 // from the same agent, and no brief pointed at them; 4 of those cards were made in the brief's own turn.
@@ -548,7 +548,7 @@ const REPORT_BACK = /\b(tell me|let me know|ping me|say when|once (?:you|they)(?
 const DO_VERB = /^\s*(?:please\s+)?(?:share|run|log ?in|sign ?in|approve|merge|send|invite|grant|add|enable|turn (?:on|off)|create|set up|install|restart|deploy|post|upload|give|rotate|publish|forward|connect|authorize|authorise)\b/i;
 /**
  * What a blocked task asks of the developer when the agent didn't say (update_obligation `need`): an action when the
- * ask wants them to do something and report back ("… and tell me when they've picked"), or opens with something to do
+ * ask wants them to do something and report back ("... and tell me when they've picked"), or opens with something to do
  * and asks no question ("Share the page with alice"); a decision otherwise.
  */
 export function taskNeed(ask: string, need?: "decision" | "action"): "decision" | "action" {
@@ -601,7 +601,7 @@ export function pointedQuestions<Q extends Pick<Question, "id" | "answer" | "clo
   if (!call.ask || call.kind === "done" || call.decisions?.length || call.questions?.length) return [];
   const open = questionRefs(call.ask).flatMap(id => questions.filter(q => q.id === id && isOpen(q)));
   if (!open.length) return [];
-  const rest = call.ask.replace(/\bQ\d+\b/g, " ").replace(new RegExp(REF_SOURCE, "g"), " ").toLowerCase().replace(/[’']/g, "").split(/[^a-z0-9]+/).filter(Boolean);
+  const rest = call.ask.replace(/\bQ\d+\b/g, " ").replace(new RegExp(REF_SOURCE, "g"), " ").toLowerCase().replace(/[\u2019']/g, "").split(/[^a-z0-9]+/).filter(Boolean);
   return rest.every(w => POINTER_WORDS.has(w)) ? open : [];
 }
 
@@ -636,7 +636,7 @@ export function collapseDuplicateQuestions(questions: Question[], now: number): 
 export type AnswerStatus = {
   /** It reached the agent (sent, or the agent recorded it from chat). */
   delivered: boolean;
-  /** The short state, for a card's corner: "Answered", "Sending", "Failed"… */
+  /** The short state, for a card's corner: "Answered", "Sending", "Failed"... */
   label: string;
 };
 /** The question card's resend button for an answer: Retry once it failed, Try now while a timer waits. Null: none. */

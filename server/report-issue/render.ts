@@ -97,7 +97,7 @@ const KIND_LINE: Record<ReportKind, string> = { bug: "Bug report", feature: "Fea
 
 /** A title as plain text: no markdown emphasis, code marks, heading marks or an ellipsis left by a cut. */
 export function plainTitle(raw: string): string {
-  return raw.replace(/^\s*#{1,6}\s+/, "").replace(/\*\*|__|`/g, "").replace(/(^|\s)[*_](\S[^*_]*\S|\S)[*_](?=\s|$)/g, "$1$2").replace(/\s*(…|\.\.\.)\s*$/, "").replace(/\s+/g, " ").trim();
+  return raw.replace(/^\s*#{1,6}\s+/, "").replace(/\*\*|__|`/g, "").replace(/(^|\s)[*_](\S[^*_]*\S|\S)[*_](?=\s|$)/g, "$1$2").replace(/\s*(\u2026|\.\.\.)\s*$/, "").replace(/\s+/g, " ").trim();
 }
 
 export function renderBody(kind: ReportKind, f: ReportFields, o: { plugin: string; diagnostics: string; screenshots?: ScreenshotSlot[]; comment?: boolean }): string {

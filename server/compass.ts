@@ -27,17 +27,17 @@ export class CompassStore extends JsonFileStore<CompassFile> {
 }
 
 export type CompassDeps = {
-  /** morning-brief.json: Compass's settings live beside the brief's (Settings → Morning brief, the Compass card). */
+  /** morning-brief.json: Compass's settings live beside the brief's (Settings -> Morning brief, the Compass card). */
   settings: MorningBriefStore;
   store: CompassStore;
   tools: SourceDirectory;
   jobs: AiJobs;
-  /** The Summaries role (Settings → Agents): the fast model extraction runs on, and the provider's display name. */
+  /** The Summaries role (Settings -> Agents): the fast model extraction runs on, and the provider's display name. */
   role: () => Promise<{ provider: string; model: string | null; thinking: string | null; label: string }>;
   clock: () => Promise<Clock>;
   /** The sweep time (HH:MM): the morning read runs once a workday after it, with the sweep. */
   sweepAt: () => Promise<string>;
-  /** Built once per read from state the worker holds: workspaces, issue keys → workspace, no reads of its own. */
+  /** Built once per read from state the worker holds: workspaces, issue keys -> workspace, no reads of its own. */
   index: () => Promise<Omit<PlaceIndex, "glossary">>;
   /** The brief's switch for a recipe: which servers may be read (a source turned off isn't read). Throws when off. */
   allowed?: (recipe: "chat" | "doc" | "calendar") => Promise<((server: string) => boolean) | undefined>;
@@ -78,7 +78,7 @@ function readError(e: unknown): string {
   return /^Command failed/i.test(m) ? "The read couldn't run." : m.slice(0, 200);
 }
 
-/** The cursor a page reply carries for the next page ("cursor: `…`", or JSON next_cursor). */
+/** The cursor a page reply carries for the next page ("cursor: `...`", or JSON next_cursor). */
 const nextCursor = (reply: string) => /next_cursor"?\s*[:=]\s*"([^"]+)"/.exec(reply)?.[1] ?? /cursor[^`\n]{0,40}`([^`]{4,200})`/.exec(reply)?.[1] ?? null;
 
 export type FindKind = "people" | "channels" | "docs" | "file" | "trackers" | "calendars";
@@ -653,7 +653,7 @@ export class Compass {
     return { view: await this.view(a.workspace || r.note.match.workspace ? { workspace: (a.workspace ?? r.note.match.workspace)! } : {}), told };
   }
 
-  /** Each workspace's first live note as one line ("Dana: …"), for Home rows and Catch up. Reads compass.json only. */
+  /** Each workspace's first live note as one line ("Dana: ..."), for Home rows and Catch up. Reads compass.json only. */
   async lines(): Promise<Record<string, string>> {
     const [settings, file] = await Promise.all([this.settings(), this.d.store.read()]);
     if (!file.notes.length) return {};

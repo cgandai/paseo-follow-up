@@ -91,7 +91,7 @@ const actionTools = [
   // The Morning brief's Linear queue (docs/morning-brief.md).
   ["linear_queue", "Read the developer's whole Linear queue as the Morning brief swept it. It gives issues by priority, each with its workspace or none and what changed, the changes since the developer last read the brief (or since), and the sweep's time and health, plus raised: issues raised to Urgent or High with no workspace (the developer's Needs you; dismiss_item {issue} dismisses one). filter all|no-workspace|changed, limit, since (ISO time)." + read, "follow.agent-act", { filter: { type: "string", enum: ["all", "no-workspace", "changed"] }, since: string, limit: integer }, []],
   ["sweep_queue", "Renamed: use regenerate_day (this name goes in the next minor). The same call: build today's message again, the Linear sweep included." + ask, "follow.agent-act", { ...planned }, []],
-  // Settings → Morning brief (docs/morning-brief.md#settings).
+  // Settings -> Morning brief (docs/morning-brief.md#settings).
   ["brief_settings", "Read the brief's own settings (Settings → Compass → When): sweep time, since (read or workday), time zone, workdays, and the zone and week in use. Its inputs and the plan are compass's." + read, "follow.agent-act", {}, []],
   ["set_brief_settings", "Change the brief's own settings: sweepAt (HH:MM: the morning read), since (read: the last time the developer read the brief; workday: the last workday's sweep), timeZone (IANA, null: the device's), workdays (Sun..Sat, null: the zone's usual week). The queue's states and the chat and calendar windows are set_compass queue." + ask, "follow.agent-act", { states: { type: "array", items: string }, sweepAt: string, since: { type: "string", enum: ["read", "workday"] }, timeZone: { type: ["string", "null"] }, workdays: { type: ["array", "null"], items: string }, chatHours: { type: "number", enum: [24, 48, 72] }, calendarDays: { type: "number", enum: [1, 2] }, ...planned }, []],
   ["brief_plan", "Alias of compass's plan (goes in the next minor). This week's plan: mode (compass, link, off), the link in use and where it came from (env, link, found: from a Compass source, previous: last week's), the sources that post it, the last read (title, items, withoutIssue). With link: that link's title, read first." + read, "follow.agent-act", { link: string }, []],
@@ -503,7 +503,7 @@ function currentWork(w) {
     openQuestions: (w.questions ?? []).filter(q => !q.answer && !q.closed).map(q => ({ ...(q.glance ? { glance: true } : {}), id: q.id, title: q.title, question: q.question, options: q.options, recommend: q.recommend, big: q.big, mode: q.mode, askedBy: q.askedBy, taskId: q.taskId })),
     // Dismissed by the developer: no longer matters, nothing was sent. Don't ask these again or point at them.
     dismissedQuestions: (w.questions ?? []).filter(q => !q.answer && q.closed?.dismissed).slice(-20).map(q => ({ id: q.id, title: q.title, at: q.closed.at, by: q.closed.by, taskId: q.taskId })),
-    // Needs-you items the developer dismissed (merge, reviewers, a stuck repair…): hidden until they change; nothing was sent.
+    // Needs-you items the developer dismissed (merge, reviewers, a stuck repair...): hidden until they change; nothing was sent.
     dismissedItems: (w.dismissed ?? []).slice(-20).map(d => ({ key: d.key, title: d.title, at: d.at, by: d.by })),
     // Your own ask the developer dismissed: they don't need it; don't raise it again at a turn's end.
     ...(w.dismissedAsk ? { dismissedAsk: w.dismissedAsk } : {}),
