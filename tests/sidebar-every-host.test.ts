@@ -268,5 +268,5 @@ test("a collapsed frame (height 0) still draws the rows, at a real height of the
   await act(() => { r!.unmount(); });
   // The sidebar body draws inside the guard, one host or many.
   const src = (await import("node:fs")).readFileSync(new URL("../client/sidebar-view.tsx", import.meta.url), "utf8");
-  assert.match(src, /return <FrameGuard>\s*<PeekHost where="panel"/);
+  assert.match(src, /return <FrameGuard( onBelow=\{[^}]*\})?>\s*<PeekHost where="panel"/);
 });
