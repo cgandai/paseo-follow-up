@@ -1,4 +1,4 @@
-import { withLayouts } from "./layout-swap.mjs";
+import { withLayouts } from "./layout-swap/index.mjs";
 import { queryTokens, tokenize, tokenMatch } from "./match.mjs";
 import { SETTINGS_INDEX, SETTINGS_INDEX_CATEGORIES } from "./settings-index.mjs";
 
