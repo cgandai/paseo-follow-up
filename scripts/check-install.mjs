@@ -10,6 +10,7 @@ import { createPaseoApi } from "@getpaseo/client";
 import { harness, spawnDaemon, waitUntil } from "./harness.mjs";
 import { harnessEnv, harnessConfig } from "./harness-env.mjs";
 import { fakeGithub } from "./fake-github.mjs";
+import { linkRuntimeDeps } from "./plugin-deps.mjs";
 await harness();
 const exec = promisify(execFile);
 const root = await mkdtemp(join(tmpdir(), "follow-install-"));
@@ -30,6 +31,7 @@ try {
   await writeFile(join(home, "config.json"), JSON.stringify(harnessConfig({ port, webUi: true })));
   const packed = JSON.parse((await exec("npm", ["pack", "--json", "--pack-destination", root], { timeout: 30000 })).stdout)[0];
   await exec("tar", ["-xzf", join(root, packed.filename), "--strip-components=1", "-C", plugin]);
+  await linkRuntimeDeps(plugin);
   await writeFile(join(fixture, "paseo-plugin.json"), JSON.stringify({ id: "followup-fixture", requirements: { paseo: ">=0.11.0" } }));
   await writeFile(join(fixture, "index.server.ts"), await readFile("scripts/fixture-provider.ts", "utf8"));
   await writeFile(join(home, "github-fixture.json"), JSON.stringify({ state: "OPEN", conflict: true }));
