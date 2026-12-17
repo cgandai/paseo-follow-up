@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { lazySchema } from "./lazy-schema";
+import { bareRef } from "./forge";
+import { NEW_NAME } from "./new-name";
 
 /**
  * Issue triage: the Pull requests page's Issues view (docs/prs.md#issues). One repository's open issues nobody has
@@ -39,7 +41,7 @@ export const DECISION: Record<Decision, DecisionSpec> = {
   completed: { label: "Done", done: "Closed as done", key: "C", icon: "CircleCheck", forge: { kind: "close", reason: "COMPLETED" }, undo: "reopen",
     tip: "Close it as completed: it was fixed or done elsewhere." },
   agent: { label: "To an agent", done: "Handed to an agent", key: "H", icon: "Bot", forge: { kind: "none" }, undo: "none",
-    tip: "Start a workspace for it, the way New starts work from an issue. The issue stays open." },
+    tip: `Start a workspace for it, the way ${NEW_NAME} starts work from an issue. The issue stays open.` },
 };
 
 /** The order the decision bar and the keys sheet list them. */
@@ -188,11 +190,11 @@ export function issueNumberOf(input: string, repo: string): number | null {
 /** The toast and the row's word once a decision ran: "Closed #41 as a duplicate of #12". */
 export function decisionLine(r: Pick<DecisionRecord, "number" | "decision" | "duplicateOf">): string {
   switch (r.decision) {
-    case "mine": return `Assigned #${r.number} to you`;
-    case "duplicate": return `Closed #${r.number} as a duplicate of #${r.duplicateOf}`;
-    case "not_planned": return `Closed #${r.number} as not planned`;
-    case "completed": return `Closed #${r.number} as done`;
-    case "agent": return `Started a workspace for #${r.number}`;
+    case "mine": return `Assigned ${bareRef(r.number)} to you`;
+    case "duplicate": return `Closed ${bareRef(r.number)} as a duplicate of ${bareRef(r.duplicateOf ?? "")}`;
+    case "not_planned": return `Closed ${bareRef(r.number)} as not planned`;
+    case "completed": return `Closed ${bareRef(r.number)} as done`;
+    case "agent": return `Started a workspace for ${bareRef(r.number)}`;
   }
 }
 

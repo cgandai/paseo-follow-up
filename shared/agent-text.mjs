@@ -204,6 +204,7 @@ export const TOOL_EXAMPLES = {
   sync_workspace: { summary: "Export fix in review", milestone: { now: "Shipping the export fix" } },
   // key is optional only for the confirm (confirm=true and planId), so the example to copy is the dry run with a key.
   pr_send_to_agent: { key: "acme/app#42" },
+  decide_issue: { repo: "acme/app", number: 42, decision: "not_planned" },
 };
 
 /** What a call of a tool that is off returns, so the agent stops rather than retries. */

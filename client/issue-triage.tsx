@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Platform, TextInput, View } from "react-native";
+import { Platform, View } from "react-native";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Icon, ScrollView } from "@getpaseo/plugin/client/ui";
+import { Icon } from "@getpaseo/plugin/client/ui";
+import { ScrollView } from "./keyboard";
+import { Field } from "./field";
 import { useRoutedRpc as useRpc } from "./fleet";
 import { Pressable, Text } from "./text";
-import { Button, IconButton, errorText, focusRing, text, type Theme } from "./kit";
+import { Button, IconButton, SubmitScope, errorText, focusRing, text, type Theme } from "./kit";
 import { isLight, withAlpha } from "./theme";
 import { RichText } from "./rich-text";
 import { AfterDelay, Skeleton, Spinner, skeletonColor } from "./motion";
@@ -20,6 +22,7 @@ import {
   DECISION, canUndo, decisionOfKey, issueNumberOf, likelyDuplicates, nextAfter, shownDecisions,
   type Decision, type DecisionRecord, type TriageIssue, type TriageView,
 } from "../shared/issue-triage";
+import { bareRef } from "../shared/forge";
 
 /**
  * The Pull requests page's Issues tab (docs/prs.md#issues), drawn only while Issue triage is on (invariant 1012): one
@@ -97,7 +100,7 @@ export function IssuesView({ theme, compact, repo, header, onRepos, openLink, op
       setMade(m => ({ ...m, [i.number]: rec }));
       pushToast("success", toastWords(tr, rec), d === "agent" ? [] : [{ label: tr("issues.undo"), onPress: () => undo(rec) }], { durationMs: 8_000, keep: true });
     }, e => {
-      pushToast("error", `#${i.number}: ${errorText(e)}`);
+      pushToast("error", `${bareRef(i.number)}: ${errorText(e)}`);
       setOpen(i.number);
     }).finally(() => setRunning(r => { const n = { ...r }; delete n[i.number]; return n; }));
   };
@@ -149,14 +152,14 @@ export function IssuesView({ theme, compact, repo, header, onRepos, openLink, op
     </View>}
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: compact ? 16 : 20, paddingBottom: 40, gap: 14 }}>
       {loading ? <ListSkeleton theme={theme} label={tr("issues.reading")} /> : q.error && !v ? <Text style={[t.body, { color: c.statusDanger }]}>{tr("issues.readFailed", { why: errorText(q.error) })}</Text> : notice ?? <>
-        <Card theme={theme} title={tr("issues.toTriage")} count={left}>
+        <Group theme={theme} title={tr("issues.toTriage")} count={left}>
           {rows.length === 0 ? <Text style={[t.meta, { padding: 14 }]}>{tr(v!.settings.queue === "unassigned" ? "issues.nothingLeft" : "issues.nothingLeftAll")}</Text>
             : rows.map((i, n) => <IssueRow key={i.number} theme={theme} compact={compact} issue={i} first={n === 0} now={now} open={current === i.number}
               made={made[i.number]} running={running[i.number]} onPress={() => setOpen(i.number)} onUndo={() => made[i.number] && undo(made[i.number]!)} />)}
-        </Card>
-        {earlier.length > 0 && <Card theme={theme} title={tr("issues.decidedToday")} count={earlier.length}>
+        </Group>
+        {earlier.length > 0 && <Group theme={theme} title={tr("issues.decidedToday")} count={earlier.length}>
           {earlier.map((r, n) => <DecidedRow key={`${r.number}-${r.at}`} theme={theme} rec={r} first={n === 0} now={now} onUndo={() => undo(r)} />)}
-        </Card>}
+        </Group>}
       </>}
     </ScrollView>
   </View>;
@@ -204,7 +207,7 @@ function Notice({ theme, icon, title, hint }: { theme: Theme; icon: string; titl
   </View>;
 }
 
-function Card({ theme, title, count, children }: { theme: Theme; title: string; count: number; children: ReactNode }) {
+function Group({ theme, title, count, children }: { theme: Theme; title: string; count: number; children: ReactNode }) {
   const c = theme.colors;
   return <View style={{ gap: 6 }}>
     <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8, paddingHorizontal: 2 }}>
@@ -216,7 +219,7 @@ function Card({ theme, title, count, children }: { theme: Theme; title: string; 
 }
 
 function LabelChip({ theme, name, color }: { theme: Theme; name: string; color: string }) {
-  const c = theme.colors; const hex = `#${color}`;
+  const c = theme.colors; const hex = "#" + color;
   return <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6, height: 18, borderRadius: 9, borderWidth: 1, borderColor: withAlpha(hex, isLight(c) ? 0.45 : 0.5), backgroundColor: withAlpha(hex, isLight(c) ? 0.1 : 0.16) }}>
     <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: hex }} />
     <Text numberOfLines={1} style={{ fontSize: 11, lineHeight: 14, color: c.foreground }}>{name}</Text>
@@ -230,13 +233,13 @@ function IssueRow({ theme, compact, issue: i, first, now, open, made, running, o
 }) {
   const c = theme.colors; const hw = useHoverWithin(); const tr = useText();
   const done = made && !made.undone;
-  return <View {...hw.props}><Pressable accessibilityRole="button" accessibilityLabel={`#${i.number} ${i.title}`} aria-selected={open} onPress={onPress}
+  return <View {...hw.props}><Pressable accessibilityRole="button" accessibilityLabel={`${bareRef(i.number)} ${i.title}`} aria-selected={open} onPress={onPress}
     style={s => ({ ...focusRing(!!(s as { focused?: boolean }).focused, c, true), flexDirection: "row", gap: 10, paddingHorizontal: 12, paddingVertical: compact ? 12 : 9,
       borderTopWidth: first ? 0 : 1, borderTopColor: quietLine(c), backgroundColor: open ? c.surface2 : hw.shown ? c.surface1 : "transparent" })}>
     <View style={{ width: 3, alignSelf: "stretch", borderRadius: 2, backgroundColor: open ? c.accent : "transparent", marginLeft: -8 }} />
     <View style={{ flex: 1, minWidth: 0, gap: 3, opacity: done ? 0.55 : 1 }}>
       <View style={{ flexDirection: "row", gap: 6, alignItems: "baseline" }}>
-        <Text style={{ color: c.foregroundMuted, fontSize: 12, fontVariant: ["tabular-nums"] }}>{`#${i.number}`}</Text>
+        <Text style={{ color: c.foregroundMuted, fontSize: 12, fontVariant: ["tabular-nums"] }}>{`${bareRef(i.number)}`}</Text>
         <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, color: c.foreground, fontSize: 13, lineHeight: 18, fontWeight: "500", textDecorationLine: done && made!.decision !== "mine" && made!.decision !== "agent" ? "line-through" : "none" }}>{i.title}</Text>
       </View>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 18, flexWrap: "nowrap", overflow: "hidden" }}>
@@ -260,7 +263,7 @@ function DecidedRow({ theme, rec, first, now, onUndo }: { theme: Theme; rec: Dec
   return <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, paddingVertical: 8, borderTopWidth: first ? 0 : 1, borderTopColor: quietLine(c) }}>
     <Icon name={DECISION[rec.decision].icon} size={13} color={rec.undone ? c.foregroundMuted : toneOf(rec.decision, c)} />
     <View style={{ flex: 1, minWidth: 0 }}>
-      <Text numberOfLines={1} style={{ fontSize: 13, color: rec.undone ? c.foregroundMuted : c.foreground }}>{`#${rec.number} ${rec.title}`}</Text>
+      <Text numberOfLines={1} style={{ fontSize: 13, color: rec.undone ? c.foregroundMuted : c.foreground }}>{`${bareRef(rec.number)} ${rec.title}`}</Text>
       <Text numberOfLines={1} style={{ fontSize: 12, color: c.foregroundMuted }}>{line}</Text>
     </View>
     {canUndo(rec, now) && <Button theme={theme} compact={false} kind="ghost" title={tr("issues.undo")} onPress={onUndo} />}
@@ -283,7 +286,7 @@ function IssuePane({ theme, compact, issue: i, now, others, made, running, shown
       <View style={{ gap: 4 }}>
         <Text style={[t.title, { fontSize: compact ? 18 : 17, lineHeight: compact ? 24 : 23 }]}>{i.title}</Text>
         <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
-          <Pressable accessibilityRole="link" onPress={() => openLink(i.url)}><Text style={[t.meta, { color: c.accent }]}>{`#${i.number}`}</Text></Pressable>
+          <Pressable accessibilityRole="link" onPress={() => openLink(i.url)}><Text style={[t.meta, { color: c.accent }]}>{`${bareRef(i.number)}`}</Text></Pressable>
           <Text style={t.meta}>{tr("issues.opened", { who: i.author ?? "ghost", age: ago(i.createdAt, now) })}</Text>
           {i.comments > 0 && <Text style={t.meta}>{tr("issues.comments", { count: i.comments })}</Text>}
           {i.labels.map(l => <LabelChip key={l.name} theme={theme} name={l.name} color={l.color} />)}
@@ -301,7 +304,7 @@ function IssuePane({ theme, compact, issue: i, now, others, made, running, shown
       {!dup && !done && shown.includes("duplicate") && alike.length > 0 && <View style={{ gap: 6, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: quietLine(c), backgroundColor: c.surface1 }}>
         <Text style={text(c).section}>{tr("issues.looksLike")}</Text>
         {alike.slice(0, 3).map(o => <View key={o.number} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <Text numberOfLines={1} style={[t.body, { flex: 1 }]}><Text style={{ color: c.foregroundMuted }}>{`#${o.number} `}</Text>{o.title}</Text>
+          <Text numberOfLines={1} style={[t.body, { flex: 1 }]}><Text style={{ color: c.foregroundMuted }}>{`${bareRef(o.number)} `}</Text>{o.title}</Text>
           <Button theme={theme} compact={compact} kind="ghost" title={tr("issues.duplicateOfThis")} onPress={() => onDup(o.number)} />
         </View>)}
       </View>}
@@ -324,22 +327,22 @@ function DuplicateBox({ theme, compact, issue, alike, onPick, onCancel }: { them
   const repo = /github\.com\/([^/]+\/[^/]+)\//.exec(issue.url)?.[1] ?? "";
   const n = issueNumberOf(typed, repo);
   const bad = !!typed.trim() && (n === null || n === issue.number);
-  return <View style={{ gap: 8, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: withAlpha(c.accent, 0.5), backgroundColor: withAlpha(c.accent, isLight(c) ? 0.04 : 0.08) }}>
+  return <SubmitScope enabled={!!n && !bad} onSubmit={() => { if (n) onPick(n); }} style={{ gap: 8, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: withAlpha(c.accent, 0.5), backgroundColor: withAlpha(c.accent, isLight(c) ? 0.04 : 0.08) }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: compact ? "wrap" : "nowrap" }}>
       <Text style={t.label}>{tr("issues.dupTitle", { n: issue.number })}</Text>
-      <TextInput autoFocus value={typed} onChangeText={setTyped} placeholder={tr("issues.dupPlaceholder")} placeholderTextColor={c.foregroundMuted}
-        onSubmitEditing={() => { if (n && !bad) onPick(n); }} onKeyPress={e => { if ((e.nativeEvent as { key: string }).key === "Escape") onCancel(); }}
+      <Field autoFocus value={typed} onChangeText={setTyped} placeholder={tr("issues.dupPlaceholder")} placeholderTextColor={c.foregroundMuted}
+        onKeyPress={e => { if ((e.nativeEvent as { key: string }).key === "Escape") onCancel(); }}
         style={{ flex: 1, minWidth: 120, height: compact ? 40 : 30, paddingHorizontal: 10, borderRadius: 6, borderWidth: 1, borderColor: bad ? c.statusDanger : c.border, color: c.foreground, backgroundColor: c.surface0, fontSize: 13 }} />
       <Button theme={theme} compact={compact} kind="primary" title={tr("issues.dupClose")} shortcut disabled={!n || bad} onPress={() => n && onPick(n)} />
     </View>
     {alike.length > 0 && <View style={{ gap: 2 }}>
       {alike.slice(0, 3).map((o, k) => <Pressable key={o.number} accessibilityRole="button" onPress={() => onPick(o.number)} style={s => ({ flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 5, paddingHorizontal: 6, borderRadius: 6, backgroundColor: (s as { hovered?: boolean }).hovered ? c.surface2 : "transparent" })}>
         <Text style={{ width: 18, textAlign: "center", fontSize: 11, color: c.foregroundMuted, borderWidth: 1, borderColor: c.border, borderRadius: 4 }}>{String(k + 1)}</Text>
-        <Text numberOfLines={1} style={[t.body, { flex: 1 }]}><Text style={{ color: c.foregroundMuted }}>{`#${o.number} `}</Text>{o.title}</Text>
+        <Text numberOfLines={1} style={[t.body, { flex: 1 }]}><Text style={{ color: c.foregroundMuted }}>{`${bareRef(o.number)} `}</Text>{o.title}</Text>
       </Pressable>)}
     </View>}
     <Text style={t.small}>{tr("issues.dupHint")}</Text>
-  </View>;
+  </SubmitScope>;
 }
 
 function ListSkeleton({ theme, label }: { theme: Theme; label: string }) {

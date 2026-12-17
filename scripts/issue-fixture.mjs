@@ -45,11 +45,11 @@ export function issueTriageReply(body, now = Date.now()) {
     return { status: 200, body: { data: { viewer: { login: "fixture-kai" }, search: { issueCount: open.length, nodes: open.map(i => node(i, now)) } } } };
   }
   if (/query IssueId\b/.test(q)) {
-    const i = ISSUES.find(x => x.number === Number(vars.number));
+    const i = ISSUES.find(x => x.number === Number(/issue\(number: (\d+)\)/.exec(q)?.[1]));
     return { status: 200, body: { data: { viewer: { id: "U_kai", login: "fixture-kai" }, repository: { issue: i ? { id: `I_${i.number}`, state: closed.has(i.number) ? "CLOSED" : "OPEN" } : null } } } };
   }
   const n = Number(String(vars.id ?? "").replace(/^I_/, ""));
-  if (/mutation CloseIssue\b/.test(q)) { closed.add(n); WRITES.push({ close: n, reason: vars.reason, dup: vars.dup ?? null }); return { status: 200, body: { data: { closeIssue: { issue: { number: n, state: "CLOSED" } } } } }; }
+  if (/mutation CloseIssue\b/.test(q)) { closed.add(n); WRITES.push({ close: n, reason: /stateReason: (\w+)/.exec(q)?.[1], dup: vars.dup ?? null }); return { status: 200, body: { data: { closeIssue: { issue: { number: n, state: "CLOSED" } } } } }; }
   if (/mutation ReopenIssue\b/.test(q)) { closed.delete(n); WRITES.push({ reopen: n }); return { status: 200, body: { data: { reopenIssue: { issue: { number: n, state: "OPEN" } } } } }; }
   if (/mutation Assign\b/.test(q)) { assigned.add(n); WRITES.push({ assign: n }); return { status: 200, body: { data: { addAssigneesToAssignable: { clientMutationId: null } } } }; }
   if (/mutation Unassign\b/.test(q)) { assigned.delete(n); WRITES.push({ unassign: n }); return { status: 200, body: { data: { removeAssigneesFromAssignable: { clientMutationId: null } } } }; }

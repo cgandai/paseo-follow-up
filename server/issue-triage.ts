@@ -7,6 +7,8 @@ import {
   DECISION, DECISIONS_KEPT, TRIAGE_DEFAULTS, TRIAGE_PAGE, canUndo, decisionLine, decisionRecordSchema, searchWords, shownDecisions,
   type Decision, type TriageSettings, type DecisionRecord, type TriageIssue, type TriageView,
 } from "../shared/issue-triage";
+import { bareRef, prKeyOf } from "../shared/forge";
+import { cacheAge } from "../shared/cache-age";
 
 /**
  * Issue triage's worker side (docs/prs.md#issues): one repository's open, unassigned issues, read with one GitHub
@@ -39,24 +41,26 @@ export type TriageDeps = {
 const fileSchema = z.object({ decisions: z.array(z.lazy(() => decisionRecordSchema)) });
 type TriageFile = z.infer<typeof fileSchema>;
 
-export const ISSUES_QUERY = `query IssueTriage($q: String!, $first: Int!) {
+/** The queue's search; its page size is written into the text (only String and ID variables, as RepoApi sends them). */
+export const ISSUES_QUERY = `query IssueTriage($q: String!) {
   viewer { login }
-  search(query: $q, type: ISSUE, first: $first) {
+  search(query: $q, type: ISSUE, first: ${TRIAGE_PAGE}) {
     issueCount
     nodes { ... on Issue { id number title url body createdAt updatedAt author { login }
       labels(first: 6) { nodes { name color } } comments { totalCount } reactions { totalCount } } }
   }
 }`;
-export const ISSUE_ID_QUERY = `query IssueId($owner: String!, $name: String!, $number: Int!) {
+export const issueIdQuery = (number: number) => `query IssueId($owner: String!, $name: String!) {
   viewer { id login }
-  repository(owner: $owner, name: $name) { issue(number: $number) { id state } }
+  repository(owner: $owner, name: $name) { issue(number: ${Math.trunc(number)}) { id state } }
 }`;
-const CLOSE = `mutation CloseIssue($id: ID!, $reason: IssueClosedStateReason!, $dup: ID) {
-  closeIssue(input: { issueId: $id, stateReason: $reason, duplicateIssueId: $dup }) { issue { number state } }
+/** The close reason is one of DECISION's fixed GitHub enum values, written into the text. */
+const close = (reason: "DUPLICATE" | "NOT_PLANNED" | "COMPLETED") => `mutation CloseIssue($id: ID!, $dup: ID) {
+  closeIssue(input: { issueId: $id, stateReason: ${reason}, duplicateIssueId: $dup }) { issue { number state } }
 }`;
 const REOPEN = `mutation ReopenIssue($id: ID!) { reopenIssue(input: { issueId: $id }) { issue { number state } } }`;
-const ASSIGN = `mutation Assign($id: ID!, $who: [ID!]!) { addAssigneesToAssignable(input: { assignableId: $id, assigneeIds: $who }) { clientMutationId } }`;
-const UNASSIGN = `mutation Unassign($id: ID!, $who: [ID!]!) { removeAssigneesFromAssignable(input: { assignableId: $id, assigneeIds: $who }) { clientMutationId } }`;
+const ASSIGN = `mutation Assign($id: ID!, $who: ID!) { addAssigneesToAssignable(input: { assignableId: $id, assigneeIds: [$who] }) { clientMutationId } }`;
+const UNASSIGN = `mutation Unassign($id: ID!, $who: ID!) { removeAssigneesFromAssignable(input: { assignableId: $id, assigneeIds: [$who] }) { clientMutationId } }`;
 
 
 export function parseIssue(n: Node): TriageIssue | null {
@@ -92,13 +96,13 @@ export class IssueTriage {
     let hit = this.cache.get(shown);
     // Settings that change the search read again (the cache is per repository and search words).
     if (hit && hit.words !== searchWords(shown, settings)) hit = undefined;
-    if (fresh || !hit || this.now() - hit.at > 60_000) {
+    if (fresh || !hit || cacheAge(this.now(), hit.at) > 60_000) {
       try { hit = await this.search(shown, settings); this.cache.set(shown, hit); } catch (e) { error = e instanceof Error ? e.message : String(e); }
     }
     const decided = await this.decided(shown);
     const out = new Set(decided.filter(r => !r.undone && r.state !== "failed" && r.decision !== "agent").map(r => r.number));
     const queue = await Promise.all((hit?.queue ?? []).filter(i => !out.has(i.number))
-      .map(async i => ({ ...i, workspace: await this.d.workspaceOf?.(`${shown}#${i.number}`).catch(() => null) ?? null })));
+      .map(async i => ({ ...i, workspace: await this.d.workspaceOf?.(prKeyOf(shown, i.number)).catch(() => null) ?? null })));
     return { off: false, settings, repo: shown, repos, queue, decided, at: hit?.at ?? null, reading: false, error, total: hit?.total ?? null };
   }
 
@@ -109,7 +113,7 @@ export class IssueTriage {
     let last: unknown = null;
     for (const account of accounts.length ? accounts : [null]) {
       try {
-        const r = await withGithub({ path: "issue-triage" }, () => this.d.api.graphqlAs!(account, ISSUES_QUERY, { q: searchWords(repo, settings), first: TRIAGE_PAGE }));
+        const r = await withGithub({ path: "issue-triage" }, () => this.d.api.graphqlAs!(account, ISSUES_QUERY, { q: searchWords(repo, settings) }));
         const nodes: Node[] = r?.data?.search?.nodes ?? [];
         return { at: this.now(), words: searchWords(repo, settings), queue: nodes.map(parseIssue).filter((i): i is TriageIssue => !!i), total: r?.data?.search?.issueCount ?? nodes.length, account };
       } catch (e) { last = e; }
@@ -135,12 +139,12 @@ export class IssueTriage {
     if (spec.needs === "issue" && !input.duplicateOf) throw new Error("Say which issue it duplicates.");
     if (input.duplicateOf === input.number) throw new Error("An issue can't duplicate itself.");
     const issue = this.cache.get(input.repo)?.queue.find(i => i.number === input.number);
-    const rec: DecisionRecord = { repo: input.repo, number: input.number, title: issue?.title ?? `#${input.number}`, decision: input.decision, at: this.now(), by: input.by,
+    const rec: DecisionRecord = { repo: input.repo, number: input.number, title: issue?.title ?? `${bareRef(input.number)}`, decision: input.decision, at: this.now(), by: input.by,
       ...(input.duplicateOf ? { duplicateOf: input.duplicateOf } : {}), ...(input.workspaceId ? { workspaceId: input.workspaceId } : {}), state: "done" };
     if (spec.forge.kind !== "none") {
       const ids = await this.ids(input.repo, input.number, input.duplicateOf);
-      if (spec.forge.kind === "assign") await this.write(input.repo, ASSIGN, { id: ids.issue, who: [ids.viewer] });
-      else await this.write(input.repo, CLOSE, { id: ids.issue, reason: spec.forge.reason, dup: ids.dup ?? null });
+      if (spec.forge.kind === "assign") await this.write(input.repo, ASSIGN, { id: ids.issue, who: ids.viewer });
+      else await this.write(input.repo, close(spec.forge.reason), { id: ids.issue, ...(ids.dup ? { dup: ids.dup } : {}) });
     }
     await this.store.mutate(f => { f.decisions.unshift(rec); f.decisions.splice(DECISIONS_KEPT * 10); });
     return rec;
@@ -153,14 +157,14 @@ export class IssueTriage {
   async plan(input: { repo: string; number: number; decision: Decision; duplicateOf?: number; workspaceId?: string; undo?: boolean }) {
     await this.requireOn();
     const issue = this.cache.get(input.repo)?.queue.find(i => i.number === input.number);
-    const title = issue?.title ?? (await this.decided(input.repo)).find(r => r.number === input.number)?.title ?? `#${input.number}`;
+    const title = issue?.title ?? (await this.decided(input.repo)).find(r => r.number === input.number)?.title ?? `${bareRef(input.number)}`;
     const refuse = (why: string) => ({ repo: input.repo, number: input.number, title, decision: input.decision, does: null, refused: why });
     if (input.undo) {
       const rec = (await this.decided(input.repo)).find(r => r.number === input.number && !r.undone);
-      if (!rec) return refuse(`Nothing to undo on #${input.number}.`);
+      if (!rec) return refuse(`Nothing to undo on ${bareRef(input.number)}.`);
       if (!canUndo(rec, this.now())) return refuse("Undo is no longer offered on this one.");
       const how = DECISION[rec.decision].undo;
-      return { repo: input.repo, number: input.number, title, decision: rec.decision, does: how === "reopen" ? `Reopen #${input.number}` : how === "unassign" ? `Unassign you from #${input.number}` : `Put #${input.number} back in the queue`, refused: null };
+      return { repo: input.repo, number: input.number, title, decision: rec.decision, does: how === "reopen" ? `Reopen ${bareRef(input.number)}` : how === "unassign" ? `Unassign you from ${bareRef(input.number)}` : `Put ${bareRef(input.number)} back in the queue`, refused: null };
     }
     if (!shownDecisions(await this.settings()).includes(input.decision)) return refuse(`${DECISION[input.decision].label.replace("…", "")} is hidden in Issue triage's settings.`);
     if (DECISION[input.decision].needs === "issue" && !input.duplicateOf) return refuse("Say which issue it duplicates (duplicateOf).");
@@ -173,29 +177,31 @@ export class IssueTriage {
   async undo(input: { repo: string; number: number }): Promise<DecisionRecord> {
     await this.requireOn();
     const rec = (await this.decided(input.repo)).find(r => r.number === input.number && !r.undone);
-    if (!rec) throw new Error(`Nothing to undo on #${input.number}.`);
+    if (!rec) throw new Error(`Nothing to undo on ${bareRef(input.number)}.`);
     if (!canUndo(rec, this.now())) throw new Error("Undo is no longer offered on this one.");
     const spec = DECISION[rec.decision];
     if (spec.undo !== "none") {
       const ids = await this.ids(input.repo, input.number);
       if (spec.undo === "reopen") await this.write(input.repo, REOPEN, { id: ids.issue });
-      else await this.write(input.repo, UNASSIGN, { id: ids.issue, who: [ids.viewer] });
+      else await this.write(input.repo, UNASSIGN, { id: ids.issue, who: ids.viewer });
     }
     const at = this.now();
     await this.store.mutate(f => { const r = f.decisions.find(x => x.repo === rec.repo && x.number === rec.number && x.at === rec.at); if (r) r.undone = at; });
     return { ...rec, undone: at };
   }
 
+  /** Waits for every queued write (a test's temp directory is removed only after it, invariant 39). */
+  async flush(): Promise<void> { await this.store.mutate(() => undefined); }
   private async requireOn() { if (!await this.d.on()) throw new Error(featureOffMessage("issues")); }
   private account(repo: string) { return this.cache.get(repo)?.account ?? null; }
   private async ids(repo: string, number: number, dup?: number) {
     const [owner, name] = repo.split("/");
-    const q = (n: number) => withGithub({ path: "issue-triage" }, () => this.d.api.graphqlAs!(this.account(repo), ISSUE_ID_QUERY, { owner, name, number: n }));
+    const q = (n: number) => withGithub({ path: "issue-triage" }, () => this.d.api.graphqlAs!(this.account(repo), issueIdQuery(n), { owner, name }));
     const r = await q(number);
     const issue = r?.data?.repository?.issue?.id; const viewer = r?.data?.viewer?.id;
-    if (!issue) throw new Error(`GitHub has no issue #${number} in ${repo}.`);
+    if (!issue) throw new Error(`GitHub has no issue ${bareRef(number)} in ${repo}.`);
     let dupId: string | undefined;
-    if (dup) { dupId = (await q(dup))?.data?.repository?.issue?.id; if (!dupId) throw new Error(`GitHub has no issue #${dup} in ${repo}.`); }
+    if (dup) { dupId = (await q(dup))?.data?.repository?.issue?.id; if (!dupId) throw new Error(`GitHub has no issue ${bareRef(dup)} in ${repo}.`); }
     return { issue: String(issue), viewer: String(viewer ?? ""), dup: dupId };
   }
   private async write(repo: string, query: string, variables: Record<string, unknown>) {
