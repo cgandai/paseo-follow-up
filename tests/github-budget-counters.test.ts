@@ -91,3 +91,12 @@ test("a-bucket-is-its-lowest-counter: counters stay few when every reply guesses
   assert.equal(usage.budget("acme-dev", "graphql")?.remaining, 700, "the low counter is never the one dropped");
   assert.equal(github.budget("acme")?.remaining, 700);
 });
+
+test("a-bucket-is-its-lowest-counter: a reset that moves with every reply stays one counter", () => {
+  let now = clock;
+  const usage = trackPersistence(UNATTACHED, new GithubUsage({ now: () => now }));
+  for (let i = 0; i < 30; i++) { now += 2000; usage.noteBudget("acme-dev", "graphql", 5000, 4900 - i, now + 3_600_000); }
+  const counters = [...((usage as unknown as { counters: Map<string, unknown[]> }).counters.values())].flat().length;
+  assert.equal(counters, 1);
+  assert.equal(usage.budget("acme-dev", "graphql")?.remaining, 4871);
+});

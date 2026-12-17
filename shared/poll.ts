@@ -109,13 +109,15 @@ export type Budget = { remaining: number; resetAt: number; limit?: number; pace?
  * One GitHub bucket can run on more than one counter at once (invariant 955, `a-bucket-is-its-lowest-counter`): each
  * counter has its own reset, a request is charged to one of them, and its reply reports only that one. So counters are
  * kept by their reset (a counter's `remaining` only falls until then, so a reply that lands late never raises it),
- * dropped once their reset passes, and the bucket is its lowest counter still running. GitHub reports resets in whole
- * seconds, so one counter is one reset second; and a bucket keeps at most `MAX_COUNTERS` (`capCounters`).
+ * dropped once their reset passes, and the bucket is its lowest counter still running. Resets within
+ * `COUNTER_SAME_RESET_MS` are one counter (GitHub reports a counter's reset to the second and never moves it; a server
+ * that answers "an hour from now" moves it with every reply), and a bucket keeps at most `MAX_COUNTERS` (`capCounters`).
  */
+export const COUNTER_SAME_RESET_MS = 60_000;
 export function noteCounter<T extends { remaining: number; resetAt: number }>(counters: readonly T[] | undefined, next: T, now: number): T[] {
-  const sec = (t: number) => Math.floor(t / 1000);
-  const same = (counters ?? []).find(c => sec(c.resetAt) === sec(next.resetAt));
-  const kept = (counters ?? []).filter(c => c.resetAt > now && sec(c.resetAt) !== sec(next.resetAt));
+  const near = (c: T) => Math.abs(c.resetAt - next.resetAt) <= COUNTER_SAME_RESET_MS;
+  const same = (counters ?? []).find(near);
+  const kept = (counters ?? []).filter(c => c.resetAt > now && !near(c));
   return capCounters([...kept, same && same.remaining < next.remaining ? { ...next, remaining: same.remaining } : next]);
 }
 /**

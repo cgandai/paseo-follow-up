@@ -993,7 +993,7 @@ with `withGithub({ path })`; an untagged request counts as `other`. The paths an
   own reset, and an answer reports only the counter it was charged to (2026-12-16 live: one account's GraphQL answers
   alternated between resets six minutes apart, 3,523 and 4,595 left). Each counter is kept by its reset and dropped
   once that passes (`noteCounter`, `lowestCounter` in `shared/poll.ts`); Settings shows the lowest one still running
-  and the tier reads that same one. A counter is one reset second and a bucket keeps at most `MAX_COUNTERS`
+  and the tier reads that same one. Resets within a minute are one counter and a bucket keeps at most `MAX_COUNTERS`
   (`capCounters`, dropping the fullest), since a reply with no reset gets a guessed one. The poller's per-owner budget (`Github.budget`, `waitUntil`) works the same way.
   So the counts per path are what GitHub charged across every counter, and no single `rate_limit` read sums them.
 - **Priority** (`clicks-first-background-last`): a client RPC runs as `click`, an agent tool's call (a native tool, or
