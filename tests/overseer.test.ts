@@ -678,11 +678,11 @@ test("a relay that ends with an answer only in chat still settles its request wi
   await f.requests.flush();
 });
 
-test("a relay asked in Paseo is a request too, with no channel; an answer to the agent's own ask stays a plain forward", async t => {
+test("a question typed to the Assistant in Paseo is a request with no channel; an answer to the agent's own ask stays a plain forward", async t => {
   const flagged = row("a1", { workspaceId: "w1", needs: { reasons: [{ reason: "finished", at: at(9), detail: "Pick A or B", dedupeKey: "d" }], since: at(9) } });
   const f = await relayFixture(t, [flagged]);
   f.tails[f.ov] = [{ type: "user_message", text: "ask SCIM whether the retry is safe" }];
-  const asked = await f.overseer.act(f.paseo, f.ov, "send_to_agent", { agentId: "a1", text: "Is the retry safe?" }) as { requestId: string; origin: string };
+  const asked = await f.overseer.act(f.paseo, f.ov, "send_to_agent", { agentId: "a1", text: "Is the retry safe?", question: true }) as { requestId: string; origin: string };
   assert.deepEqual(parseRelay(f.sent.at(-1)!.text), { requestId: asked.requestId, origin: null });
   assert.equal(asked.origin, "paseo");
   const answer = await f.overseer.act(f.paseo, f.ov, "send_to_agent", { agentId: "a1", text: "use option B", reply_to_ask: true }) as { requestId?: string; clearsNeedsYou: boolean };
@@ -707,4 +707,15 @@ test("agent_digest lists the workspace's open tasks, so a status question is ans
   const f = await overseerFixture(t, [row("a1", { workspaceId: "w1" })], {}, { w1: { obligations: [task("T1", "Write the release notes", "working"), task("T2", "Bump the SCIM page size", "done"), task("T3", "Wait for the staging deploy", "blocked")] } });
   const d = await f.overseer.act(f.paseo, f.ov, "agent_digest", { agentId: "a1" }) as { tasks: { id: string; title: string; status: string }[] };
   assert.deepEqual(d.tasks, [{ id: "T1", title: "Write the release notes", status: "working" }, { id: "T3", title: "Wait for the staging deploy", status: "blocked" }]);
+});
+
+test("the Assistant's own task forward from Paseo stays a plain forward: no request, no row, its message unchanged", async t => {
+  const f = await relayFixture(t, [row("a1", { workspaceId: "w1" })]);
+  f.tails[f.ov] = [{ type: "user_message", text: "tell SCIM to bump the page size to 500" }];
+  const out = await f.overseer.act(f.paseo, f.ov, "send_to_agent", { agentId: "a1", text: "Bump the page size to 500." }) as Record<string, unknown>;
+  assert.equal(f.sent.at(-1)!.text, "From the developer via the Assistant: Bump the page size to 500.");
+  assert.equal(parseRelay(f.sent.at(-1)!.text), null);
+  assert.equal(out.requestId, undefined); assert.equal(out.origin, undefined); assert.equal(out.answersBack, undefined);
+  assert.doesNotMatch(String(out.next), /Your questions|Telegram/);
+  assert.deepEqual(await f.requests.list(), [], "no Your-questions row, so no unread answer later");
 });
