@@ -18,7 +18,8 @@ export default {
  * and, beside it, the project's name. Before 2.9 the project had no label, so Paseo showed its folder (`overseer-home`);
  * now the project is labelled "Assistant" and Paseo shows the title once. Desktop, light and dark. Writes
  * `assistant-header.json` with each shot's header words and their boxes (CSS px) for the red boxes. Fails on a header
- * that still says "overseer" only with `--expect-clean`, so the same scene renders the before on an older build.
+ * that still says "overseer" only with `--expect-clean`, so the same scene renders the before on an older build; a header
+ * that never shows fails always.
  */
 async function assistantHeaderShots({ shoot, call, out }) {
   const { openHome, DESKTOP } = kit;
@@ -33,7 +34,16 @@ async function assistantHeaderShots({ shoot, call, out }) {
       await page.setViewportSize(vp);
       await openHome(page);
       await visible(page.getByRole("button", { name: "Open full" })).click({ timeout: 60_000 });
-      await page.waitForFunction(() => !/\/follow-up\b/.test(location.pathname) || document.title.includes("Assistant"), null, { timeout: 30_000 }).catch(() => undefined);
+      // Paseo's header over the Assistant's workspace: its title in the top bar. A missing header is a failure, never
+      // a clean pass (a navigation that never lands would otherwise read as "no overseer").
+      await page.waitForFunction(() => {
+        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+          const el = n.parentElement;
+          if (n.textContent?.trim() === "Assistant" && el?.offsetParent && el.getBoundingClientRect().top < 30) return true;
+        }
+        return false;
+      }, null, { timeout: 60_000 });
       await page.waitForTimeout(2500);
       await page.mouse.move(vp.width - 5, vp.height - 5);
       const words = await page.evaluate(() => {
@@ -49,9 +59,11 @@ async function assistantHeaderShots({ shoot, call, out }) {
         }
         return out;
       });
-      results.push({ shot: `ah-header-desktop-${theme}`, words, overseer: words.some(w => /overseer/i.test(w.text)) });
+      results.push({ shot: `ah-header-desktop-${theme}`, header: words.some(w => w.text === "Assistant" && w.y < 30), words, overseer: words.some(w => /overseer/i.test(w.text)) });
     }, { noWide: true });
   }
   await fs.writeFile(join(out, "assistant-header.json"), JSON.stringify(results, null, 2));
+  const missing = results.filter(r => !r.header);
+  if (missing.length) throw new Error(`Paseo's header over the Assistant never showed: ${JSON.stringify(missing)}`);
   if (process.argv.includes("--expect-clean") && results.some(r => r.overseer)) throw new Error(`Paseo's header still says overseer: ${JSON.stringify(results)}`);
 }

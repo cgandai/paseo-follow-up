@@ -656,6 +656,27 @@ test("the-assistant-is-never-the-overseer: Paseo's header never shows the folder
   assert.deepEqual(f.timelineReads, [], "naming reads no timeline");
 });
 
+test("the-assistant-is-never-the-overseer: a refused project rename still fixes the old agent title, and the label is tried again", async t => {
+  let home = ""; let label: string | null = null; let refuse = true; const tries: string[] = []; const renamed: [string, string][] = [];
+  const titles = { get: async () => ({ title: "Assistant", name: "overseer-home", project: { id: "proj-1", rootPath: home, customName: label } }), set: async () => undefined };
+  const renameProject = async (id: string, name: string) => { tries.push(id); if (refuse) throw new Error("project.rename.request unsupported"); label = name; };
+  const f = await overseerFixture(t, [row("a1", { workspaceId: "w1" })], {}, { titles, renameProject, renameAgent: async (id, name) => { renamed.push([id, name]); }, start: false });
+  home = join(f.dir, "overseer-home");
+  await f.overseer.start(f.paseo);
+  const ov = (await f.overseer.state()).agentId!;
+  f.agents[ov]!.title = "Overseer"; tries.length = 0;
+  const next = new Overseer({ ...(f.overseer as unknown as { d: ConstructorParameters<typeof Overseer>[0] }).d });
+  assert.equal(await next.ensure(f.paseo), "alive", "a refused rename never breaks the Assistant");
+  assert.deepEqual(renamed, [[ov, "Assistant"]], "the old agent title is fixed although the project rename was refused");
+  assert.deepEqual(tries, ["proj-1"]); assert.equal(label, null);
+  refuse = false; f.agents[ov]!.title = "Assistant";
+  await next.ensure(f.paseo);
+  assert.equal(label, "Assistant", "the label is tried again on the next check and lands");
+  await next.ensure(f.paseo);
+  assert.deepEqual(tries, ["proj-1", "proj-1"], "once it landed, the worker stops checking");
+  assert.deepEqual(f.timelineReads, [], "naming reads no timeline");
+});
+
 test("the-assistant-is-never-the-overseer: an agent an older version titled Overseer is renamed; any other title stays", async t => {
   const renamed: [string, string][] = [];
   const api = { get: async () => ({ title: "Assistant", name: "overseer-home" }), set: async () => undefined };

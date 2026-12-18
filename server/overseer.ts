@@ -366,20 +366,28 @@ export class Overseer {
    */
   private async nameWorkspace(workspaceId: string | null | undefined, paseo?: OverseerPaseo, agentId?: string | null): Promise<void> {
     if (!workspaceId || !this.d.titles || this.named === workspaceId) return;
-    try {
-      const row = await this.d.titles.get(workspaceId);
-      const want = assistantTitle(row);
-      if (want) await this.d.titles.set(workspaceId, want);
-      // The project Paseo shows beside the title: a label only, the folder stays (assistantProjectName).
-      const project = this.d.renameProject ? assistantProjectName(row?.project, this.home) : null;
-      if (project && row?.project) await this.d.renameProject!(row.project.id, project);
+    // Each write stands alone, so one Paseo refusing (an older Paseo without the project rename) never skips another;
+    // the pass counts as done only when all of them went through, so a failed one is tried again on the next check.
+    const step = (work: () => Promise<unknown>) => work().then(() => true, () => false);
+    let row: Awaited<ReturnType<NonNullable<OverseerDeps["titles"]>["get"]>> = null;
+    const ok = await Promise.all([
+      step(async () => {
+        row = await this.d.titles!.get(workspaceId);
+        const want = assistantTitle(row);
+        if (want) await this.d.titles!.set(workspaceId, want);
+      }).then(async read => read && step(async () => {
+        // The project Paseo shows beside the title: a label only, the folder stays (assistantProjectName).
+        const project = this.d.renameProject ? assistantProjectName(row?.project, this.home) : null;
+        if (project && row?.project) await this.d.renameProject!(row.project.id, project);
+      })),
       // The agent: only the exact title an older version gave it (metadata read, never a wake).
-      if (agentId && paseo && this.d.renameAgent) {
+      step(async () => {
+        if (!agentId || !paseo || !this.d.renameAgent) return;
         const agent = (await paseo.agents.ref(agentId).refresh())?.agent;
         if (agent?.title?.trim() === LEGACY_OVERSEER_TITLE) await this.d.renameAgent(agentId, OVERSEER_TITLE);
-      }
-      this.named = workspaceId;
-    } catch { /* the next check tries again */ }
+      }),
+    ]);
+    if (ok.every(Boolean)) this.named = workspaceId;
   }
 
   /**
