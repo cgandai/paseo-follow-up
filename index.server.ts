@@ -1779,7 +1779,7 @@ export default function contribute(server: PluginServerContext) {
   let relayMade: Promise<import("./server/relay-return").RelayReturn> | null = null;
   relayChanged = async () => {
     const requests = await contextRequests.list();
-    if (stopped || !requests.some(r => (r as { origin?: { channel?: string } | null }).origin?.channel === "telegram")) return;
+    if (stopped || !requests.some(r => r.origin?.channel === "telegram")) return;
     const relay = await (relayMade ??= import("./server/relay-return").then(({ RelayReturn }) => relayKept = new RelayReturn({
       directory: join(directory, "telegram"),
       log: telegramLog,
@@ -1798,14 +1798,14 @@ export default function contribute(server: PluginServerContext) {
       },
       name: async workspaceId => (workspaceId ? (await paseoWorkspaces()).find(w => w.id === workspaceId)?.name : null) || "The agent",
     })));
-    await relay.changed(requests as never);
+    await relay.changed(requests);
   };
   // Only once a Telegram question was seen this run: before that, no decision can belong to one (zero work).
   relayDecided = async (agentId, workspaceId, questions) => {
     if (!relayMade || stopped) return;
     const relay = await relayMade;
     const requests = await contextRequests.list();
-    for (const q of questions) await relay.decision(agentId, workspaceId, q, requests as never).catch(error => telegramLog(`telegram: a decision couldn't go to Telegram: ${String((error as Error)?.message ?? error).slice(0, 200)}`));
+    for (const q of questions) await relay.decision(agentId, workspaceId, q, requests).catch(error => telegramLog(`telegram: a decision couldn't go to Telegram: ${String((error as Error)?.message ?? error).slice(0, 200)}`));
   };
   // Only once this worker is the one (ready waits for the previous worker's lock): two workers must never read the
   // same updates or flush the same inbound.json. Saved inbound work resumes at start; otherwise inbound waits for an update.
@@ -2144,7 +2144,15 @@ export default function contribute(server: PluginServerContext) {
   };
   const overseerOn = () => gate("overseer:run");
   overseer = new Overseer({ directory, store, inbox,
-    fleet: { elsewhere: () => oneHost() ? null : fleet.record()?.assistantLabel || fleet.record()?.assistantHost || null, merged: rows => fleet.merged(rows), hostOfAgent: id => fleet.hostOfAgent(id) as never, queue: (host, agentId, text, by) => fleet.queue(host, agentId, text, by), record: () => fleet.record(), queueDispatch: (host, input, text) => fleet.queueDispatch(host, input, text) }, titles: renameDaemon(withDaemon as never, () => gateway.directory.markDirty()), renameAgent: (agentId, name) => withDaemon(c => c.updateAgent(agentId, { name })), enqueue: enqueueMessage, sources: senderSources, priorities: priorityStore, workspaces: paseoWorkspaces, enabled: overseerOn, linearTeams: async () => knownTeams(await linkedStore.read()), catalog: () => providerCatalog.read(), paseoHome, tight: async () => !governor.allowsBackground(),
+    fleet: { elsewhere: () => oneHost() ? null : fleet.record()?.assistantLabel || fleet.record()?.assistantHost || null, merged: rows => fleet.merged(rows), hostOfAgent: id => fleet.hostOfAgent(id) as never, queue: (host, agentId, text, by) => fleet.queue(host, agentId, text, by), record: () => fleet.record(), queueDispatch: (host, input, text) => fleet.queueDispatch(host, input, text) }, titles: renameDaemon(withDaemon as never, () => gateway.directory.markDirty()), renameAgent: (agentId, name) => withDaemon(c => c.updateAgent(agentId, { name })), enqueue: enqueueMessage,
+    // A relayed request (shared/relay.ts): recorded as a Your-questions request of an agent that has context_reply
+    // (an-ask-goes-only-to-an-agent-that-can-answer-it); the Assistant enqueues the relay with the request's id.
+    relay: async ({ agentId, ask, origin }) => {
+      const to = questionRecipient((await store.snapshot()).workspaces, { agentId }, null);
+      if ("error" in to) return to;
+      return { id: (await contextRequests.ask({ workspaceId: to.workspaceId, agentId, cardKey: null, card: "", target: "agent", ask: ask.slice(0, 2000), via: "assistant", origin }, "developer", to.agentId)).request.id };
+    },
+    sources: senderSources, priorities: priorityStore, workspaces: paseoWorkspaces, enabled: overseerOn, linearTeams: async () => knownTeams(await linkedStore.read()), catalog: () => providerCatalog.read(), paseoHome, tight: async () => !governor.allowsBackground(),
     windowMs: async () => activeWindowMs(await store.snapshot()), agent: () => agentSettings.role("overseer"),
     // Compass's digest block (compass-without-the-overseer): built only with the digest, only when a note is live.
     filters: async () => filterOf((await filtersNow()).view)?.name ?? null,

@@ -16,6 +16,8 @@ import { flagHeadline } from "../shared/headline";
 import { rowFlagHeadline, tailSteps, HOME_GROUPS, type PaseoWorkspaceLite, type TailStep } from "../shared/home";
 import { isOpen as questionOpen } from "../shared/questions";
 import { classify, latestPrompt, ledgerSender, type Sources } from "./inbox-classifier";
+import { relayPrompt, type RelayOrigin } from "../shared/relay";
+import { channelOf, CHANNEL_NAMES } from "../shared/channel";
 import {
   EMPTY_OVERSEER, OVERSEER_LABEL, OVERSEER_TITLE, LEGACY_OVERSEER_TITLE, approvalCovers, developerNote, startApproval, workRefs, startRefusal, branchFor, digestFile, forwardText, forwardedSender, linearKeys,
   overseerStateSchema, pageRows, type DigestFile, routeDecision, scoreCandidates, workspaceTitleFor, workstreams, type OverseerState, type WorkstreamRow,
@@ -86,6 +88,13 @@ export type OverseerDeps = {
    * lands. The tool replies once it is queued. Absent (tests), the forward is sent directly.
    */
   enqueue?(agentId: string, text: string, messageId: string, by?: "developer"): void;
+  /**
+   * Records a relayed request (shared/relay.ts): a Your-questions request asked of `agentId` through the Assistant,
+   * whose id the relay carries so the answer (context_reply, or the turn's end) comes back to where it was asked
+   * (`origin`). An error when that agent can't answer with context_reply (not a tracked workspace's main agent or
+   * contributor). Absent (tests of the plain forward), every send is a plain forward.
+   */
+  relay?(input: { agentId: string; ask: string; origin: RelayOrigin | null }): Promise<{ id: string } | { error: string }>;
   /** The "overseer" role from Settings -> Agents. Default: Claude, newest Opus, bypass. */
   agent?: () => Promise<OverseerAgentSetting>;
   /** Harness override ("provider/model", from FOLLOW_UP_OVERSEER_PROVIDER): wins over the setting. */
@@ -470,6 +479,9 @@ export class Overseer {
       ...(read ? {} : { goal: w?.goal ?? null, prs: (w?.prs ?? []).map(p => `${refOf(p.repo, p.number)} ${p.snapshot?.title ?? ""}`.trim()) }),
       steps: (read?.steps ?? []).map(x => ({ kind: x.kind, text: clip(x.text.replace(/\s+/g, " ").trim(), 300) })),
       openAsks: [...new Set(asks)],
+      // The workspace's open tasks (its main agent's): with workstreams' PRs and checks, enough to answer "is it ready?"
+      // without asking the agent (the Assistant answers from what it can read, relays only for a judgement).
+      tasks: w && w.mainAgentId === agentId ? w.obligations.filter(o => o.status !== "done" && o.status !== "waived").slice(0, 20).map(o => ({ id: o.id, title: clip(o.title, 160), status: o.status })) : [],
       ...(loaded ? {} : { note: read?.source === "transcript" ? "Not loaded: steps come from its transcript on disk. Sending to it wakes it." : "Not loaded and no transcript: goal and PRs from Follow-up's cache. Sending to it wakes it." }),
     };
   }
@@ -489,20 +501,46 @@ export class Overseer {
     if (!agent || agent.archivedAt) throw new Error(`Agent ${args.agentId} is gone or archived. Read workstreams again.`);
     const row = (await this.d.inbox.list()).rows.find(r => r.agentId === args.agentId);
     const sender = forwardedSender({ replyToAsk: !!args.reply_to_ask, targetFlagged: !!row?.needs && !row.snooze });
-    const messageId = randomUUID();
+    // a-relay-carries-its-id-and-how-to-answer: every relay but the developer's answer to the agent's own ask is a
+    // request with an id, and the message names it and the call that answers it, so the answer goes back to where it
+    // was asked (Telegram, or Your questions). Where it was asked comes from the prompt the Assistant is answering.
+    const origin = args.reply_to_ask || !this.d.relay ? null : await this.relayOrigin(paseo, s.agentId!);
+    const relay = args.reply_to_ask || !this.d.relay ? null : await this.d.relay({ agentId: args.agentId, ask: args.text, origin });
+    const request = relay && "id" in relay ? relay.id : null;
+    const text = request ? relayPrompt({ id: request, ask: args.text, origin }) : forwardText(args.text);
+    const messageId = request ?? randomUUID();
     await this.d.inbox.noteDelivery(args.agentId, messageId, sender === "developer" ? "developer" : undefined);
     // Sending to an unloaded agent wakes it. That's Tom's explicit ask here, so it's allowed, and the reply says so.
     const woke = !isLoaded(agent);
     // Queued, not awaited: the forward is saved and goes out in the background, retried until it lands.
-    if (this.d.enqueue) this.d.enqueue(args.agentId, forwardText(args.text), messageId, sender === "developer" ? "developer" : undefined);
+    if (this.d.enqueue) this.d.enqueue(args.agentId, text, messageId, sender === "developer" ? "developer" : undefined);
     else {
-      try { await paseo.agents.ref(args.agentId).send(forwardText(args.text), { messageId }); }
+      try { await paseo.agents.ref(args.agentId).send(text, { messageId }); }
       catch (error) { if (conversationGone(error)) throw new Error(`${agent.title ?? args.agentId}'s conversation is gone; it can't take messages. Offer the developer a new workspace instead.`); throw error; }
     }
     const lites = await this.d.workspaces().catch(() => []);
     const where = lites.find(l => l.id === agent.workspaceId)?.name ?? agent.title ?? args.agentId;
     const who = agent.title ?? where;
-    return { sent: true, queued: !!this.d.enqueue, agentId: args.agentId, workspace: where, woke, clearsNeedsYou: sender === "developer", next: `Tell the developer in one line: "Sent to ${where}${woke ? ` (waking ${who})` : ""}."` };
+    const asked = origin ? ` Its answer goes back to them on ${CHANNEL_NAMES[origin.channel]} when it comes.` : request ? " Its answer lands in their Your questions." : "";
+    return {
+      sent: true, queued: !!this.d.enqueue, agentId: args.agentId, workspace: where, woke, clearsNeedsYou: sender === "developer",
+      ...(request ? { requestId: request, origin: origin?.channel ?? "paseo" } : {}),
+      ...(relay && "error" in relay ? { answersBack: false, why: relay.error } : {}),
+      next: `Tell the developer in one line: "Sent to ${where}${woke ? ` (waking ${who})` : ""}."${asked}${relay && "error" in relay ? " That agent can't answer with context_reply, so its answer stays in its chat: say so." : ""}`,
+    };
+  }
+
+  /**
+   * Where the developer asked what the Assistant is relaying: the channel of the prompt it is answering (its latest,
+   * shared/channel.ts `channelOf`), or null for Paseo. One timeline read of the Assistant's own tail, on the tool call
+   * only; mid-turn the Assistant is loaded, and an unreadable tail counts as Paseo.
+   */
+  private async relayOrigin(paseo: OverseerPaseo, agentId: string): Promise<RelayOrigin | null> {
+    const page = await paseo.agents.ref(agentId).timeline.refetch({ direction: "tail", limit: 40, projection: "canonical" }).catch(() => null);
+    const items = page ? [...page.entries].sort((a, b) => a.seqStart - b.seqStart).map(e => e.item) : [];
+    const text = latestPrompt(items)?.message?.text;
+    const channel = text ? channelOf(text) : null;
+    return channel ? { channel } : null;
   }
 
   /**
