@@ -51,8 +51,8 @@ export const SETTING_SCOPE = {
     sidebar_view_request: "record",
   },
   /** Paseo host settings document `questions` (shared/questions.ts). */
-  questions: { mode: "yours" },
-  /** `state.json` (shared/model.ts `stateSchema`): Settings → Following's fields; the rest is tracked work. */
+  questions: { mode: "yours", secret_lifetime: "yours" },
+  /** `state.json` (shared/model.ts `stateSchema`): Settings -> Following's fields; the rest is tracked work. */
   state: {
     version: "record", workspaces: "record", projectDefaults: "project", enable_follow_every: "yours", enable_auto_sends_default: "yours",
     workspaceOptOuts: "workspace", migrations: "record", activeWindowDays: "yours", maxAutoSends: "yours", autoSendsParked: "workspace",
@@ -93,7 +93,7 @@ export function parseKey(key: string): { store: SettingStore; field: string; par
   if (!m || !(m[1]! in SETTING_SCOPE)) return null;
   return { store: m[1] as SettingStore, field: m[2]!, part: m[3] ?? null };
 }
-/** The family a key belongs to (`agents.roles:overseer` → `agents.roles`): a copy takes only families it knows. */
+/** The family a key belongs to (`agents.roles:overseer` -> `agents.roles`): a copy takes only families it knows. */
 export const familyOf = (key: string) => key.split(":")[0]!;
 
 /** JSON with sorted keys, so the same value always hashes the same. `undefined` is `null` (unset). */
@@ -147,7 +147,7 @@ export type Difference = {
 };
 
 export type CatchUp = {
-  /** What to write to each host: field key → the value with its stamp. */
+  /** What to write to each host: field key -> the value with its stamp. */
   writes: Map<string, Record<string, SyncWrite>>;
   /** Fields set differently on two hosts with no stamp to go on: they wait for the first-meeting choice. */
   unsettled: Difference[];

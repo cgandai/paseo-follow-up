@@ -190,7 +190,7 @@ one-group filter, keyboard walk, Display's filters, search, phones), but its num
 - **A brief's links are the worker's call.** A brief resolves once no stored question it links is open; an id the
   workspace never stored doesn't hold it open. A pick on a brief decision whose question the worker's store has
   answered or removed is refused ("Q1 was already removed, so nothing was sent."), so a screen whose bounded history
-  (`HISTORY_KEPT`) no longer holds that question can't send it.
+  (`HISTORY_KEPT`, or the list, which carries no settled questions) no longer holds that question can't send it.
 - **Times.** The row menu resolves "Tonight 18:00" and "Tomorrow 09:00" on the device that picks them. An agent tool's
   `tonight`/`tomorrow` resolves on the daemon, in the timezone the developer's Follow-up client last reported
   (`follow.client-time-zone`, kept in `client-time-zone.json`); before any client has reported, the host's clock.
@@ -966,6 +966,49 @@ row is the plugin's.
   with `value` for a row's field; `dismiss_item { alert }` or `{ workspaceId, key }` removes one (and tells the plugin
   when it asked to be told). A workspace's items are in `workspace_status` and
   `catch_up_deck` like the rest.
+
+## Secret requests
+
+An agent that needs a secret the developer has (an API key, a token, a password, a certificate) asks for it with
+`request_secrets` (an action: `run_action request_secrets`) instead of asking in chat. Inspired by the
+[Blind Secrets](https://paseo.sh/plugins/grigoreo-fox/blind-secrets) plugin. Code: `shared/secret-requests.ts`,
+`server/secret-requests.ts`; the file store, the guard and the rules are the kit's secret core
+(`server/secret-core/`, vendored from paseo-plugin-kit), the same as Attach Secrets uses.
+
+- **One row per secret.** Each secret in the ask is one Follow-up row in the agent's workspace's Needs you, so it shows
+  wherever Needs you does (Home, the pill above the composer, the side panel, the phone and the PR page): the name (and
+  its label), why, who asked ("the main agent", or a contributor by title), and where the value goes, whole (never cut): "Saved to
+  ~/.paseo/secrets/…/STRIPE_SECRET_KEY on dev-box. The agent never sees the value." The folder is the store's (the same
+  as Attach Secrets), `…` is the new folder Write makes for it, and the host is always named (Paseo's label, else the
+  machine's name), so a fleet's rows say which host gets the file. The row is the same field another plugin's row can carry
+  ([one input](#other-plugins)): masked, then **Write**. The rows ride `Alerts` under the source `follow-up`, which
+  `follow.attention-set` refuses from any other plugin, and are sent again every 10 minutes.
+- **Write.** The press goes through `follow.alert-act` like any row's button, to the host that shows the row (the
+  agent's). For a `follow-up` row the worker handles it itself (`withSecretWrites`), never through the daemon, so no
+  other plugin or agent can reach the write. It checks the value against its kind (`pem` gets its line breaks back
+  when the one-line field dropped them; `json` must parse), writes it through the store
+  (`<paseo home>/secrets/<id>/<NAME>`, 0600, atomic, the same layout as Attach Secrets) and queues the agent a message
+  with the path and how to use it (`"$(cat <path>)"`, a `--*-file` flag, stdin). The row leaves Needs you. A value that
+  fails its check, or a write that fails, keeps the row and says why on it, naming the secret only.
+- **The value goes only to its file** (invariant 930). It is in the field, the one press's input and the file:
+  never in a request record (`secret-requests.json` keeps names, kinds, reasons and, after Write, the path), a row, a
+  reply, a log, the message queue, a push or the timeline. Errors name the secret and never quote the value.
+  `alert_action` refuses a value for a secret row: a value an agent typed would have passed through its model.
+  Guarded by `tests/secret-requests.test.ts`, which sends a random canary through Write, a failed check, a failed write
+  and a Remove and finds it only in its file.
+- **Remove** closes the request without a file and, like every Needs-you dismissal, sends the agent nothing
+  (invariant 59). An agent asking again for a removed name is told the developer removed it; an open name asked again
+  is the same row; a written name asked again is a new row (a rotation).
+- **Lifetime.** Settings → Agents → Secrets agents ask for (`questions.secret_lifetime`: 1 day, 7 days, 30 days by
+  default, or until archive; agents read and set it with `question_settings` and `set_question_mode`). Every secret of
+  a workspace is deleted when the workspace is archived, and its open requests close.
+- **The guard** (invariant 930.2). One guard per store root, whichever plugin holds the root's lease
+  (`SecretGuard`): it installs a Claude Code PreToolUse hook only while a live secret exists, answers it over a unix
+  socket (a read tool or a shell read of a secret file is refused, with how to use it instead) and adds the core's
+  rules to every session's system prompt. With Attach Secrets also on, only one of them does this. It stops
+  accidental reads, not a determined agent: anything with a shell can read a file it can name.
+- **Codex and Claude.** The action and the rows are the same for both; the hook is Claude Code's, so Codex agents
+  rely on the rules and the path-only message.
 
 ## An agent's request to install or start code
 

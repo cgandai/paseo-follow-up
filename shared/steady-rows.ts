@@ -25,7 +25,7 @@ export const MOVED_HINT = "moved";
 /**
  * What to draw: `next` as it is when nothing holds the list, else `held`'s sections and rows in `held`'s order, each
  * section's name, fold and settings from `next` (the developer's own edits apply at once) and each row's data from
- * `next` wherever it is there now. `waiting`: the rows `next` adds, drops or moves.
+ * `next` wherever it is there now. `waiting`: the PRs `next` adds, drops or moves (`layoutChanges`).
  */
 export function steadySections<R extends SteadyRow, S extends SteadySection<R>>(held: readonly S[] | null, next: readonly S[]): { sections: S[]; waiting: number } {
   if (!held) return { sections: [...next], waiting: 0 };
@@ -40,14 +40,61 @@ export function steadySections<R extends SteadyRow, S extends SteadySection<R>>(
   return { sections, waiting: layoutChanges(held, next) };
 }
 
-/** How many rows differ between two layouts: added, dropped, or in another section or place. */
+/**
+ * How many PRs a read changed in the layout: each PR added to or dropped from a section, or moved among the rows it
+ * shares with the other layout. A row that only slid down because another landed above it is not a change: the pill
+ * counts what the developer would see happen to a PR (2026-12-15: one approval and one re-sort read "8 updates").
+ * Per section, the rows both layouts hold that keep their order are the longest run in order; every other one moved.
+ */
 export function layoutChanges(a: readonly SteadySection<SteadyRow>[], b: readonly SteadySection<SteadyRow>[]): number {
-  const at = (ss: readonly SteadySection<SteadyRow>[]) => { const m = new Map<string, string>(); for (const s of ss) s.rows.forEach((r, i) => m.set(`${s.id}|${r.key}`, String(i))); return m; };
-  const x = at(a); const y = at(b);
-  const keys = new Set<string>();
-  for (const [k, i] of x) if (y.get(k) !== i) keys.add(k.slice(k.indexOf("|") + 1));
-  for (const [k, i] of y) if (x.get(k) !== i) keys.add(k.slice(k.indexOf("|") + 1));
-  return keys.size;
+  const changed = new Set<string>();
+  const ids = new Set([...a.map(s => s.id), ...b.map(s => s.id)]);
+  for (const id of ids) {
+    const x = a.find(s => s.id === id)?.rows.map(r => r.key) ?? [];
+    const y = b.find(s => s.id === id)?.rows.map(r => r.key) ?? [];
+    const inY = new Map(y.map((k, i) => [k, i]));
+    const inX = new Set(x);
+    for (const k of x) if (!inY.has(k)) changed.add(k);
+    for (const k of y) if (!inX.has(k)) changed.add(k);
+    const shared = x.filter(k => inY.has(k));
+    const kept = inOrder(shared.map(k => inY.get(k)!));
+    shared.forEach((k, i) => { if (!kept.has(i)) changed.add(k); });
+  }
+  return changed.size;
+}
+
+/** The indexes of one longest increasing run in `xs` (patience sort): the rows that kept their order. */
+function inOrder(xs: readonly number[]): Set<number> {
+  const tails: number[] = []; const prev = new Array<number>(xs.length).fill(-1);
+  xs.forEach((v, i) => {
+    let lo = 0, hi = tails.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (xs[tails[mid]!]! < v) lo = mid + 1; else hi = mid; }
+    if (lo > 0) prev[i] = tails[lo - 1]!;
+    tails[lo] = i;
+  });
+  const out = new Set<number>();
+  for (let i = tails.length ? tails[tails.length - 1]! : -1; i >= 0; i = prev[i]!) out.add(i);
+  return out;
+}
+
+/**
+ * The counts every section shows (the sections column, the narrow count line) while the list is held: as they were when
+ * the hold began, so a count never says 5 beside a card holding 4. `held` null: the live counts.
+ */
+export function heldCounts<S extends { id: string; count: number }>(all: readonly S[], held: ReadonlyMap<string, number> | null): S[] {
+  if (!held) return [...all];
+  return all.map(s => held.has(s.id) && held.get(s.id) !== s.count ? { ...s, count: held.get(s.id)! } : s);
+}
+
+/**
+ * A merge the forge never confirmed: its reason always ends with what to do (`advice`, "Check the PR before trying
+ * again."), said once. The line is drawn whole, never cut, so that advice is never what gets cut.
+ */
+export function unconfirmedReason(reason: string | undefined, advice: string): string {
+  const r = (reason ?? "").trim();
+  if (!r) return advice;
+  if (r.toLowerCase().includes(advice.toLowerCase().replace(/\.$/, ""))) return r;
+  return `${r.replace(/[.\s]*$/, "")}. ${advice}`;
 }
 
 /** Where each drawn row is: its section, its place in the page's order and what its button does. */

@@ -59,7 +59,7 @@ gets "Stop hook feedback" and the hook worked as designed. So:
   "block"`, the only way its Stop hook continues a turn; Codex turns it into a hidden hook prompt Paseo doesn't draw.
 - **Never twice in one turn**: the turn marker's `stopped`, as before.
 
-Measured on the harness's agent runs (`scripts/check-agent-guidance.mjs` hook logs): see the PR.
+Measured on the harness's agent runs (the hook logs of `scripts/agent-check-harness.mjs`): see the PR.
 
 ## Session text in the system prompt (Paseo 0.17)
 
@@ -209,6 +209,26 @@ workspace), with the inbox and its nudge on and no permission prompt, that didn'
 another tool, is nudged; a tracked agent's due tasks are named. Both count only a turn that changed
 something (below); the nudge also counts a turn that changed only the developer's report (`reportChanged`). The Stop
 hook acts in the turn, and the turn-end event nudges only a turn the developer started, since its message costs a turn.
+
+### A check asks only for tools the session has
+
+A session's Follow-up tools are fixed when it opens; its role, the inbox and the Display switches can change while it
+runs (invariant 921, `checks-ask-only-for-tools-the-session-has`). At session open, `withTools` in `index.server.ts`
+records what each role can call in that session, after Paseo's tool policy, in `hook-state/tools-<agent>.json`
+(`server/session-tools.ts`). The worker's turn-end event and the Stop hook both pass the list for the agent's role now
+(`sessionToolsFor`) to `turnEndDecision`, which says a part only when the session has its tool (`PART_TOOLS`: the sync
+reminder needs `sync_workspace`, the nudge `needs_you`, due tasks `update_obligation`, a still-open question
+`record_answer`). A session opened before the record existed has none, and its role decides as before.
+
+A root agent that isn't main when its session opens (a contributor) gets `needs_you` attached while the inbox is on,
+so being made main mid-session needs no new session; until then its role refuses the call, and only the main agent's
+system prompt and Stop hook carry `FOLLOW_UP_BRIEF`. When the agent's role lists tools the session still lacks (a
+stdio-bridge session, or the inbox turned on after it opened), it is told once per role which ones, and that they
+arrive with the agent's next session (`restartNoticeFor` in `shared/turn-checks.mjs`, text `restartToolsLine`): by
+whichever comes first of a native tool result, a bridge tool result (`restartLead`, unprefixed names) or the hook's
+next prompt, each recording the role in the record's `told`. The record's `missing` is computed at open under the same
+tool policy, so a tool Paseo blocks is never promised. 2026-12-16 (#854): a contributor made main
+was asked by the turn-end check to call `follow_needs_you`, which its session didn't have.
 
 ## Where each rule lives
 

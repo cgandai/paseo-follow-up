@@ -14,12 +14,22 @@ const workflows = readdirSync(".github/workflows").filter(f => f.endsWith(".yml"
 /** Each job's id and its body (two-space job ids under `jobs:`). */
 const jobs = (yaml: string) => [...(yaml.split(/^jobs:\n/m)[1] ?? "").matchAll(/^  ([\w-]+):\n((?:(?: {4}.*)?\n)*)/gm)].map(([, id, body]) => ({ id, body }));
 const jobGroup = (body: string) => body.match(/^ {4}concurrency:\n {6}group: (.+)\n {6}queue: max$/m)?.[1] ?? null;
-const SLOT = "(endsWith(github.run_id, '0') || endsWith(github.run_id, '5')) && 'a' || (endsWith(github.run_id, '1') || endsWith(github.run_id, '6')) && 'b' || (endsWith(github.run_id, '2') || endsWith(github.run_id, '7')) && 'c' || (endsWith(github.run_id, '3') || endsWith(github.run_id, '8')) && 'd' || 'e'";
-const PR_SLOTS = 5;
+const SLOT = "(endsWith(format('{0}', github.run_number), '0') || endsWith(format('{0}', github.run_number), '4') || endsWith(format('{0}', github.run_number), '8')) && 'a' || (endsWith(format('{0}', github.run_number), '1') || endsWith(format('{0}', github.run_number), '5') || endsWith(format('{0}', github.run_number), '9')) && 'b' || (endsWith(format('{0}', github.run_number), '2') || endsWith(format('{0}', github.run_number), '6')) && 'c' || 'd'";
+const PR_SLOTS = 4;
+// round-leaves-the-pr-slot (invariant 1038.2): the same-runner round's own slot, one FIFO queue.
+const PAIRED_SLOTS = 1;
 const PROBE_SLOTS = 2;
+/** The slot SLOT picks for a run number, read from the expression itself (its digit pairs, then 'e'). */
+const slotFor = (runNumber: number) => {
+  const digit = String(runNumber).slice(-1);
+  for (const m of SLOT.matchAll(/\(((?:endsWith\(format\('\{0\}', github\.run_number\), '\d'\)(?: \|\| )?)+)\) && '(\w)'/g)) {
+    if ([...m[1]!.matchAll(/'(\d)'/g)].some(d => d[1] === digit)) return m[2]!;
+  }
+  return "d";
+};
 
-test("follow-up-leaves-runner-headroom: every PR job that holds a runner for minutes takes one of five slots", () => {
-  for (const [file, id] of [["ci.yml", "verify"], ["scale-live.yml", "live"]]) {
+test("follow-up-leaves-runner-headroom: every PR job that holds a runner for minutes takes one of four slots", () => {
+  for (const [file, id] of [["ci.yml", "tests"], ["scale-live.yml", "live"]]) {
     const job = jobs(wf(file)).find(j => j.id === id);
     assert.ok(job, `${file} has job ${id}`);
     const group = jobGroup(job.body);
@@ -27,11 +37,29 @@ test("follow-up-leaves-runner-headroom: every PR job that holds a runner for min
     assert.ok(group.includes(`format('follow-up-pr-runner-{0}', ${SLOT})`), `${file} ${id}: a PR run takes a follow-up-pr-runner slot`);
     assert.match(group, /\|\| format\('[\w-]+-\{0\}', github\.run_id\) \}\}$/, `${file} ${id}: a push run takes no PR slot`);
   }
-  // The slot comes from the run id's last digit: ten digits, five slots, two digits each.
-  const pairs = [...SLOT.matchAll(/endsWith\(github\.run_id, '(\d)'\) \|\| endsWith\(github\.run_id, '(\d)'\)\) && '(\w)'/g)].map(m => [m[1], m[2], m[3]]);
-  assert.equal(pairs.length, PR_SLOTS - 1);
-  assert.deepEqual(new Set(pairs.flatMap(p => [p[0], p[1]])).size, 8, "the last slot takes the two digits left");
-  assert.equal(new Set([...pairs.map(p => p[2]), "e"]).size, PR_SLOTS);
+  // The slot comes from the run number's last digit: ten digits over four slots (three, three, two and the two left).
+  const digits = [...Array(10).keys()].map(d => slotFor(d));
+  assert.deepEqual([...new Set(digits)].sort(), ["a", "b", "c", "d"]);
+  assert.equal(new Set(digits).size, PR_SLOTS);
+  for (let n = 0; n < 4; n++) assert.notEqual(slotFor(n), slotFor(n + 1), "consecutive runs take different slots");
+});
+
+test("round-leaves-the-pr-slot: the same-runner round has its own slot, and the required verify is a seconds-long gate", () => {
+  const ci = wf("ci.yml");
+  const paired = jobs(ci).find(j => j.id === "paired")!;
+  assert.ok(paired, "ci.yml has the paired job");
+  assert.equal(jobGroup(paired.body), "${{ github.event_name == 'pull_request' && 'follow-up-paired-runner' || format('ci-paired-{0}', github.run_id) }}", "one slot of its own on a PR, none on a push");
+  assert.match(paired.body, /^ {4}needs: tests$/m);
+  assert.match(paired.body, /^ {4}if: needs\.tests\.outputs\.reading != ''$/m, "only an over-budget run reads a round");
+  assert.match(paired.body, /node scripts\/scale-paired\.mjs "\$READING"/);
+  const tests = jobs(ci).find(j => j.id === "tests")!;
+  assert.doesNotMatch(tests.body, /node scripts\/scale-paired\.mjs/, "the PR slot never runs the round");
+  const gate = jobs(ci).find(j => j.id === "gate")!;
+  assert.equal(jobGroup(gate.body), "follow-up-short-runner");
+  assert.match(gate.body, /^ {4}needs: \[tests, paired\]$/m);
+  assert.match(gate.body, /^ {4}if: \$\{\{ !cancelled\(\) \}\}$/m, "a failed tests job fails verify instead of skipping it");
+  assert.match(gate.body, /\[ "\$PAIRED" != "success" \] && \[ "\$PAIRED" != "skipped" \]/);
+  assert.doesNotMatch(gate.body, /uses: actions\/checkout/, "the gate reads nothing");
 });
 
 test("follow-up-leaves-runner-headroom: probes and planted runs share two slots", () => {
@@ -52,10 +80,11 @@ test("follow-up-leaves-runner-headroom: Follow-up's jobs at once stay at half th
   for (const file of ["release-note.yml", "runner-headroom.yml"]) {
     for (const job of jobs(wf(file))) assert.equal(jobGroup(job.body), "follow-up-short-runner", `${file} ${job.id}: the shared short slot`);
   }
+  assert.equal(jobGroup(jobs(wf("ci.yml")).find(j => j.id === "gate")!.body), "follow-up-short-runner", "ci.yml gate: the shared short slot");
   const SHORT_SLOTS = 1;
-  assert.ok(PR_SLOTS + PROBE_SLOTS + push + publish <= CAP, `${PR_SLOTS} + ${PROBE_SLOTS} + ${push} + ${publish} long jobs at once, at most ${CAP}`);
+  assert.ok(PR_SLOTS + PAIRED_SLOTS + PROBE_SLOTS + push + publish <= CAP, `${PR_SLOTS} + ${PAIRED_SLOTS} + ${PROBE_SLOTS} + ${push} + ${publish} long jobs at once, at most ${CAP}`);
   // Follow-up runs only Linux jobs, so the rest of the account (at least 9 of 20) stays free for other repositories, macOS included.
-  assert.ok(PR_SLOTS + PROBE_SLOTS + push + publish + SHORT_SLOTS <= CAP + 1, "at most half the account plus one seconds-long slot");
+  assert.ok(PR_SLOTS + PAIRED_SLOTS + PROBE_SLOTS + push + publish + SHORT_SLOTS <= CAP + 1, "at most half the account plus one seconds-long slot");
   for (const file of workflows) assert.doesNotMatch(wf(file), /runs-on:.*macos/, `${file}: no macOS runner (the account's macOS jobs belong to other repositories)`);
   // A new workflow that holds runners must take a slot or be counted here.
   const known = ["ci.yml", "scale-live.yml", "scale-probe.yml", "scale-planted.yml", "publish-npm.yml", "release-note.yml", "runner-headroom.yml"];
@@ -67,7 +96,7 @@ test("follow-up-leaves-runner-headroom: a draft takes the least; the full checks
   assert.match(ci, /^ {6}QUICK: \$\{\{ github\.event_name == 'pull_request' && github\.event\.pull_request\.draft \}\}$/m);
   // A draft still installs the Paseo CLI (npm test reads it), but not the Claude and Codex CLIs only test:install uses.
   assert.match(ci, /^ {8}run: npm install --global @getpaseo\/cli@[\d.]+$/m);
-  for (const step of ["run: npm install --global @anthropic-ai", "run: npm run verify\n", "node scripts/scale-paired.mjs", "run: npm run test:install"]) {
+  for (const step of ["run: npm install --global @anthropic-ai", "run: npm run verify\n", "- name: Hand an over-budget reading", "run: npm run test:install"]) {
     const at = ci.indexOf(step);
     assert.ok(at > 0, step);
     const start = ci.lastIndexOf("\n      - ", at), end = ci.indexOf("\n      - ", at);
@@ -152,4 +181,22 @@ test("follow-up-leaves-runner-headroom: an open alert stays open while a reposit
     "repos/acme/follow-up/issues": () => [{ number: 3 }],
   });
   assert.deepEqual(cleared, ["POST repos/acme/follow-up/issues/3/comments", "PATCH repos/acme/follow-up/issues/3"]);
+});
+
+
+test("follow-up-leaves-runner-headroom: a burst of pushes spreads over all four slots", () => {
+  // 2026-12-17: slots came from the run id, and a push's CI and Scale live runs (consecutive ids across workflows) kept
+  // landing on the same residue: nine jobs queued in one slot while three slots sat idle. The run number counts up per
+  // workflow, so ten pushes to ready PRs put each workflow's ten runs two to a slot, whatever ids GitHub hands out.
+  const ciStart = 1000, liveStart = 1; // any starting points: each workflow keeps its own counter
+  const lanes: Record<string, number> = {};
+  for (let push = 0; push < 10; push++) {
+    for (const n of [ciStart + push, liveStart + push]) lanes[slotFor(n)] = (lanes[slotFor(n)] ?? 0) + 1;
+  }
+  assert.deepEqual(Object.keys(lanes).sort(), ["a", "b", "c", "d"]);
+  assert.deepEqual(Object.values(lanes).sort(), [4, 4, 6, 6], "20 jobs over four slots, at most six in one");
+  for (const file of ["ci.yml", "scale-live.yml"]) {
+    const group = jobGroup(jobs(wf(file)).find(j => j.id === (file === "ci.yml" ? "tests" : "live"))!.body)!;
+    assert.ok(!group.includes("endsWith(github.run_id"), `${file}: the slot never comes from the run id`);
+  }
 });

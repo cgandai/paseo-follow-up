@@ -2,7 +2,7 @@
 import { createInterface } from "node:readline";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { readFile, stat } from "node:fs/promises";
+import { readFile, rename, stat, writeFile } from "node:fs/promises";
 import { existsSync, realpathSync } from "node:fs";
 import { join, delimiter } from "node:path";
 import { homedir } from "node:os";
@@ -11,6 +11,7 @@ import { daemonAuth, daemonFailure, daemonSocketFactory, daemonUrl, socketBeside
 import { TOOL_EXAMPLES, bridgeInstructions, featureOffError, featuresOff } from "../shared/agent-text.mjs";
 import { settingsForAgent } from "../shared/settings-search.mjs";
 import { FEATURE_IDS } from "../shared/features.mjs";
+import { restartNoticeFor } from "../shared/turn-checks.mjs";
 
 /** Set by the worker's prelude (shared/legacy.ts withRuntimePrelude); absent when a test imports this file. */
 const runtime = globalThis.followUpRuntime ?? {};
@@ -91,7 +92,7 @@ const actionTools = [
   // The Morning brief's Linear queue (docs/morning-brief.md).
   ["linear_queue", "Read the developer's whole Linear queue as the Morning brief swept it. It gives issues by priority, each with its workspace or none and what changed, the changes since the developer last read the brief (or since), and the sweep's time and health, plus raised: issues raised to Urgent or High with no workspace (the developer's Needs you; dismiss_item {issue} dismisses one). filter all|no-workspace|changed, limit, since (ISO time)." + read, "follow.agent-act", { filter: { type: "string", enum: ["all", "no-workspace", "changed"] }, since: string, limit: integer }, []],
   ["sweep_queue", "Renamed: use regenerate_day (this name goes in the next minor). The same call: build today's message again, the Linear sweep included." + ask, "follow.agent-act", { ...planned }, []],
-  // Settings → Morning brief (docs/morning-brief.md#settings).
+  // Settings -> Morning brief (docs/morning-brief.md#settings).
   ["brief_settings", "Read the brief's own settings (Settings → Compass → When): sweep time, since (read or workday), time zone, workdays, and the zone and week in use. Its inputs and the plan are compass's." + read, "follow.agent-act", {}, []],
   ["set_brief_settings", "Change the brief's own settings: sweepAt (HH:MM: the morning read), since (read: the last time the developer read the brief; workday: the last workday's sweep), timeZone (IANA, null: the device's), workdays (Sun..Sat, null: the zone's usual week). The queue's states and the chat and calendar windows are set_compass queue." + ask, "follow.agent-act", { states: { type: "array", items: string }, sweepAt: string, since: { type: "string", enum: ["read", "workday"] }, timeZone: { type: ["string", "null"] }, workdays: { type: ["array", "null"], items: string }, chatHours: { type: "number", enum: [24, 48, 72] }, calendarDays: { type: "number", enum: [1, 2] }, ...planned }, []],
   ["brief_plan", "Alias of compass's plan (goes in the next minor). This week's plan: mode (compass, link, off), the link in use and where it came from (env, link, found: from a Compass source, previous: last week's), the sources that post it, the last read (title, items, withoutIssue). With link: that link's title, read first." + read, "follow.agent-act", { link: string }, []],
@@ -118,9 +119,9 @@ const actionTools = [
   // Settings, onboarding, Home and the panel, one developer RPC each (server/agent-parity.ts). Writes plan first.
   ["make_main_agent", "Make yourself or another root agent this workspace's main agent (it asks the developer, reports Needs you, declares Done). requested=developer when the developer asked; self only in the cases its refusal names. reason: one line the developer sees. Dry run first, then confirm=true with the planId.", "follow.agent-act", { agentId: string, reason: string, requested: { type: "string", enum: ["developer", "self"] }, ...planned }, []],
   ["display_settings", "Read Settings → Display. It has the header button, sidebar item, composer pill, Needs-you inbox, closed-PR flags, brief nudge, Assistant, ranker and trust bypass switches, Show Follow-up beside the chat (enable_dock_beside_chat), cards (enable_cards), questions asked in chat (enable_chat_questions), Summaries (enable_summaries), cards in chats (enable_chat_cards) the new workspace view, beta (enable_workspace_view_beta), and what the header button opens (header_button_opens)." + read, "follow.agent-act", {}, []],
-  ["question_settings", "Read what agents do while their question waits (mode: stop, work-around or keep-building), with each mode's words." + read, "follow.agent-act", {}, []],
+  ["question_settings", "Read what agents do while their question waits (mode: stop, work-around or keep-building), with each mode's words, and how long a secret the developer pastes for an agent stays on disk (secret_lifetime)." + read, "follow.agent-act", {}, []],
   ["set_display", "Change Settings → Display switches (the sidebar's rows: enable_follow_up_sidebar_row for Follow-up (its 2.8 name showSidebar still works), enable_catch_up_sidebar_row, enable_new_sidebar_row for Dispatch, enable_prs_sidebar_row for Pull requests; enable_one_sidebar_row: one row instead of four, Follow-up's row with a button for each other row that is on and Settings (off by default); enable_dock_beside_chat; enable_workspace_view_beta: the new workspace view, an index and a reader, as a beta (off by default); enable_cards, enable_chat_questions and enable_summaries off take show_card, note_question and workspace_about from agents; enable_chat_cards off leaves Paseo's own chat rows), where opening a workspace lands (open_workspace_on: view or chat), what the workspace header's Follow-up button opens (header_button_opens: view, the workspace view as a tab, or side, the side panel), how the Pull requests pane lists a PR's changed files (prs_files_view: list or tree), the choices kept on Follow-up's pages (view_choices: prs_repo, prs_view, stats_period, stats_sort, usage_period; merges, null forgets one), Home's order and the sidebar view's (home_sort alone sets both; sidebar_sort sets the sidebar's), Home's and the sidebar view's Active filter (home_active, sidebar_active: any, 1, 7 or 30 days; each its own), how Home and the sidebar view arrange rows (home_view: grouping, title, show, the Project, Host and Labels filters as projects, hosts and labels: { home_view: { projects: [\"app\"] } } shows only app, { home_view: { hosts: [\"laptop\"] } } only one host by its label in the app (it narrows the app's lists over two hosts or more), empty lists clear them), the width of Home's right pane and the search-from-anywhere key, e.g. { values: { enable_trust_bypass: false } } or { values: { home_sort: \"recent\" } } or { values: { home_view: { grouping: \"project\" } } } or { values: { home_detail_fraction: 0.5 } } or { values: { search_shortcut: \"mod-shift-k\" } }. Keys from display_settings." + ask, "follow.agent-act", { values: { type: "object", additionalProperties: { type: ["boolean", "string", "number", "object"] } }, ...planned }, []],
-  ["use_sidebar_view", "Make Follow-up's view (Follow-up: Needs you) the whole Paseo sidebar, like Use Follow-up's view in setup and Settings → In the sidebar: open Paseo apps on 0.21 and later switch once; older Paseo can't, and the reply names where the developer picks it." + ask, "follow.agent-act", { ...planned }, []],
+  ["use_sidebar_view", "Make Follow-up's view (Follow-up: Needs you) the whole Paseo sidebar, like Use Follow-up's view in setup and Settings → In the sidebar, or view=default to put Paseo's own sidebar back: open Paseo apps on 0.21 and later switch once; older Paseo can't, and the reply names where the developer picks it." + ask, "follow.agent-act", { view: { ...string, enum: ["follow-up", "default"] }, ...planned }, []],
   ["follow_settings", "Read Settings → Following: follow every workspace, the Auto-send default, the active window, and per-workspace exceptions." + read, "follow.agent-act", {}, []],
   ["set_follow_settings", "Change Settings → Following (with its Advanced section): enable_follow_every, enable_auto_sends_default, activeWindowDays (1-60: after this long with its main agent not in use, neither messaged by the developer nor working on its own, a workspace rests and its repairs wait for Send), maxAutoSends (1-10: repairs sent on their own at once), or one workspace's exception { workspaceId, follow, enable_auto_sends }." + ask, "follow.agent-act", { enable_follow_every: boolean, enable_auto_sends_default: boolean, activeWindowDays: { type: "integer", minimum: 1, maximum: 60 }, maxAutoSends: { type: "integer", minimum: 1, maximum: 10 }, workspace: { type: "object" }, ...planned }, []],
   ["set_report_destination", "Send Follow-up's reports to a workspace (workspaceId) or GitHub (null). Its dry run shows the current one; reports become private tasks there." + ask, "follow.agent-act", { workspaceId: { type: ["string", "null"] }, ...planned }, []],
@@ -152,10 +153,11 @@ const actionTools = [
   ["features", "Read Follow-up's big features and their one switch each (Dispatch, Compass, the Assistant, AI priority, Summaries, Progress runs, Wait for background jobs): on or off, what each does and what off stops." + read, "follow.agent-act", {}, []],
   ["set_feature", "Turn one of Follow-up's big features on or off completely ({id, on}; ids from features), the same switch as Settings and the usage page. Off stops its background work, model calls, surfaces and tools and keeps its settings and records; on brings them back." + ask, "follow.agent-act", { id: { ...string, enum: FEATURE_IDS }, on: boolean, ...planned }, ["id", "on"]],
   ["set_wait_for_jobs", "Turn Settings → Agents → Wait for background jobs on or off (enable_wait), like its switch. Applies to sessions opened afterwards. agent_settings shows it." + ask, "follow.agent-act", { enable_wait: boolean, ...planned }, []],
-  ["set_question_mode", "Set what agents do while their question waits (stop, work-around, keep-building), like its select." + ask, "follow.agent-act", { mode: { ...string, enum: ["stop", "work-around", "keep-building"] }, ...planned }, []],
+  ["request_secrets", "Ask the developer for secrets (API keys, tokens, passwords): one Needs-you row each with a masked field; the value goes to a file on this machine, never into this conversation, and a message gives you its path. why: one line they see. kind: text, pem or json. A removed ask isn't asked again.", "follow.agent-act", { why: { ...string, maxLength: 300 }, secrets: { type: "array", minItems: 1, maxItems: 8, items: { type: "object", properties: { name: { type: "string", pattern: "^[A-Za-z_][A-Za-z0-9_]{0,63}$" }, kind: { type: "string", enum: ["text", "pem", "json"] }, label: { ...string, maxLength: 60 } }, required: ["name"], additionalProperties: false } } }, ["why", "secrets"]],
+  ["set_question_mode", "Set what agents do while their question waits (mode: stop, work-around, keep-building), or how long a secret the developer pastes for an agent stays on disk (secret_lifetime: 1d, 7d, 30d, archive; every one also goes with its workspace), like their selects." + ask, "follow.agent-act", { mode: { ...string, enum: ["stop", "work-around", "keep-building"] }, secret_lifetime: { ...string, enum: ["1d", "7d", "30d", "archive"] }, ...planned }, []],
   ["onboarding_status", "Read the setup guide's state: whether it was finished or skipped, and the current step." + read, "follow.agent-act", {}, []],
   ["onboarding_checks", "Run the setup checks (GitHub and GitLab sign-in, providers, ...) and return each result with its fix. fresh=true re-runs them." + read, "follow.agent-act", { fresh: boolean }, []],
-  ["set_onboarding", "Move the setup guide: action start|step|finish|skip|restart|dismiss-offer|close, step (intro, connect, choose, sidebar or send) for action=step. finish and skip write no other setting: the Updates choice is set_updates. restart is the developer's \"Set up Follow-up again\" (Settings → General, and ⌘K): the guide from the top, on Home, even after it was finished or skipped; only on the developer's ask. close puts the popup away on every device (a reopened finished setup goes back to finished)." + ask, "follow.agent-act", { action: string, step: string, ...planned }, []],
+  ["set_onboarding", "Move the setup guide: action start|step|finish|skip|restart|dismiss-offer|close, step (intro, connect, choose, sidebar, send or works) for action=step. finish and skip write no other setting: the Updates choice is set_updates. restart is the developer's \"Set up Follow-up again\" (Settings → General, and ⌘K): the guide from the top, on Home, even after it was finished or skipped; only on the developer's ask. close puts the popup away on every device (a reopened finished setup goes back to finished)." + ask, "follow.agent-act", { action: string, step: string, ...planned }, []],
   ["priorities", "Read the stored priorities behind Home's Priority sort." + read, "follow.agent-act", {}, []],
   ["rank_status", "Read the priority ranker's state: last run, whether it's running, and errors." + read, "follow.agent-act", {}, []],
   ["rerank_priorities", "Re-rank Home's Priority sort now, like Re-rank. force=true re-runs even when nothing changed." + ask, "follow.agent-act", { force: boolean, ...planned }, []],
@@ -197,6 +199,11 @@ const actionTools = [
   ["pr_controls", "Read a PR's merge controls as the PR sheet shows them (Send to Paseo pairing, Graphite in Chrome): { workspaceId, prKey }." + read, "follow.agent-act", { workspaceId: string, prKey }, ["workspaceId", "prKey"]],
   ["browser_status", "Read whether Send to Paseo is paired and which repositories it may control." + read, "follow.agent-act", {}, []],
   ["send_to_paseo_status", "Read Send to Paseo's setup, like Settings → Chats & display → On pull requests: state absent|installing|off|unpaired|working|unknown|checking, detail, disabled (off in Paseo), canInstall. Send to Paseo is an optional Paseo plugin plus a Chrome extension that shows a PR's Follow-up state on GitHub and Graphite. fresh: true skips the 10 s cache." + read, "follow.agent-act", { fresh: boolean }, []],
+  ["telegram_status", "Read the Telegram line. Connected, the bot, who is paired, an open pairing code, dropped messages." + read, "follow.agent-act", {}, []],
+  ["telegram_act", "Change the Telegram line. Like its Settings buttons: connect (secret_file: the file Attach Secrets wrote for TELEGRAM_BOT_TOKEN; pass the path, never read it), pair (a one-time code; tell the developer its pairing.say word for word), unpair (who, or everyone), disconnect (deletes the token copy), redaction (enable_redaction, and/or rules: [{ pattern: a regex, ignoreCase, replace }] rewriting every outgoing text while on; off by default), reactions (enable_reactions: the bot's 👀/👍 marks on messages; on by default)." + ask, "follow.agent-act", { action: { type: "string", enum: ["connect", "pair", "unpair", "disconnect", "redaction", "reactions"] }, secret_file: string, who: string, enable_redaction: { type: "boolean" }, enable_reactions: { type: "boolean" }, rules: { type: "array", maxItems: 20, items: { type: "object", properties: { pattern: string, ignoreCase: { type: "boolean" }, replace: string }, required: ["pattern"] } }, ...planned }, []],
+  ["telegram_send", "Send the developer a Telegram message: text is Telegram HTML (<b>, <i>, <code>, <pre>, <a href>, <blockquote expandable>; escape <, >, & elsewhere), at most 4096 characters. key: your own id for this message; sending again with the same key sends nothing new. to: a paired person's name (default: whoever wrote last). Their reply to it comes back to you.", "follow.agent-act", { text: string, key: string, to: string }, ["text", "key"]],
+  ["recommended_plugins", "The plugins setup's Works well with recommends (Navigator, Smart Session), each: id, name, line, state absent|installing|installed|unknown, detail; canInstall. Optional: Follow-up works the same without them. fresh: true skips the 10 s cache." + read, "follow.agent-act", { fresh: boolean }, []],
+  ["install_recommended", "Install a recommended plugin like its Install button: pluginId paseo-switcher (Navigator) or smart-session; Paseo installs it from npm, only when absent." + ask + approve, "follow.agent-act", { pluginId: { type: "string", enum: ["paseo-switcher", "smart-session"] }, ...planned }, []],
   ["set_up_send_to_paseo", "Set up Send to Paseo, like its Install or Turn on button: action install (Paseo installs send-to-paseo from npm and starts it; only when absent) or turn-on (only when installed and turned off). Pairing with Chrome stays the developer's: it needs the extension and its token." + ask + approve, "follow.agent-act", { action: { type: "string", enum: ["install", "turn-on"] }, ...planned }, []],
   ["release_notes", "Read Follow-up's release notes. They give the installed version, the version it updated from (previous) and when (updatedAt, ms), and every shipped version's notes since previous, newest first (older ones: the newest few and a count; offset/limit pages them). What's new shows the notes after previous, once per device, unless enable_whats_new is off (set_updates)." + read, "follow.agent-act", { ...paging }, []],
   ["updates_status", "Read Settings → General: installed version and install kind, mode (auto|notify|off), channel (stable|beta), enable_whats_new, newest version per channel, last and next check, phase (current, available, waiting, installing, settling, updated, rolled-back, install-failed, untrusted), notes for the pending version, install history, move (2.0's one-time move to its new plugin id: phase none|waiting|moving|moved|rolled-back|failed|manual, with the reason), and with two hosts or more hosts (every host's version and state as the app last saw them, the one version they update to, which are behind)." + read, "follow.agent-act", {}, []],
@@ -228,8 +235,10 @@ const OVERSEER_SHARED = ["show_card"];
 const overseerList = (list = [], off = []) => [...overseerTools, ...tools.filter(t => OVERSEER_SHARED.includes(t[0]) && !off.includes(t[0]) && !list.some(l => l[0] === t[0]))];
 // Setup by conversation: the Overseer lists its setup actions directly (the rest stay behind find_action/run_action).
 const SETUP_ACTIONS = ["sources_scan", "source_test", "source_connect", "source_sign_in", "set_compass"];
+/** Actions the Assistant lists directly: setup by conversation, and its answer to a Telegram message. */
+const OVERSEER_ACTIONS = [...SETUP_ACTIONS, "telegram_send"];
 const actionNames = new Set(actionTools.map(t => t[0]));
-const readOnlyTools = new Set(["question_settings", "sources_scan", "source_test", "workspace_cards", "find_action", "linear_queue", "compass", "compass_find", "why_suggested", "brief_settings", "brief_plan", "brief_chat_search", "brief_sources", "dispatch_sources", "dispatch_records", "dispatch_actions", "dispatch_settings", "catch_up_deck", "daily_brief", "daily_message", "context_requests", "queue_list", "workspace_status", "workspace_now", "list_prs", "inbox_list", "workstreams", "agent_digest", "route_candidates", "workspace_about", "link_items", "agent_settings", "display_settings", "follow_settings", "project_settings", "pr_workflow", "pr_inbox", "pr_detail", "pr_patch", "pr_stats", "pr_stats_settings", "reviewer_settings", "reviewer_suggestions", "onboarding_status", "onboarding_checks", "priorities", "rank_status", "usage", "overseer_status", "assistant_host", "settings_hosts", "inbox_brief", "pr_controls", "browser_status", "send_to_paseo_status", "trust_bypass_status", "release_notes", "updates_status", "usage_stats", "activity", "agent_tree"]);
+const readOnlyTools = new Set(["question_settings", "sources_scan", "source_test", "workspace_cards", "find_action", "linear_queue", "compass", "compass_find", "why_suggested", "brief_settings", "brief_plan", "brief_chat_search", "brief_sources", "dispatch_sources", "dispatch_records", "dispatch_actions", "dispatch_settings", "catch_up_deck", "daily_brief", "daily_message", "context_requests", "queue_list", "workspace_status", "workspace_now", "list_prs", "inbox_list", "workstreams", "agent_digest", "route_candidates", "workspace_about", "link_items", "agent_settings", "display_settings", "follow_settings", "project_settings", "pr_workflow", "pr_inbox", "pr_detail", "pr_patch", "pr_stats", "pr_stats_settings", "reviewer_settings", "reviewer_suggestions", "onboarding_status", "onboarding_checks", "priorities", "rank_status", "usage", "overseer_status", "assistant_host", "settings_hosts", "inbox_brief", "pr_controls", "browser_status", "send_to_paseo_status", "recommended_plugins", "trust_bypass_status", "release_notes", "updates_status", "usage_stats", "activity", "agent_tree", "telegram_status"]);
 const destructiveTools = new Set(["merge"]);
 
 // The action lookup (agent-tools-by-role): the long tail of actions stays reachable without listing ~100 schemas in
@@ -251,12 +260,19 @@ const ROLE_TOOLS = {
   /** The tracked workspace's main agent: its bookkeeping, needs_you while the inbox is on, the hand-over and the lookup. */
   main: { tools: [...CORE, "make_main_agent", ...LOOKUP], actions: "all" },
   /** Another root agent of a tracked workspace: its own share of the bookkeeping, the claim, and the lookup for its two actions. */
-  contributor: { tools: ["workspace_status", "workspace_now", "register_pr", "sync_workspace", "show_card", "link_item", "unlink_item", "note_question", "context_reply", "wait_for_checks", "make_main_agent", ...LOOKUP], actions: ["make_main_agent", "report_issue", "agent_tree"] },
+  contributor: { tools: ["workspace_status", "workspace_now", "register_pr", "sync_workspace", "show_card", "link_item", "unlink_item", "note_question", "context_reply", "wait_for_checks", "make_main_agent", ...LOOKUP], actions: ["make_main_agent", "report_issue", "agent_tree", "request_secrets"] },
   /** A recovery session: the bookkeeping it needs to hand the workspace back, no actions. */
   recovery: { tools: CORE.filter(n => n !== "needs_you" && n !== "wait_for_checks" && !RECOVERY_DROPS.includes(n)), actions: [] },
   /** A root agent outside any tracked workspace: needs_you, wait_for_checks, the claim and the lookup. */
   untracked: { tools: ["needs_you", "wait_for_checks", "make_main_agent", ...LOOKUP], actions: "all" },
+  /**
+   * An agent that isn't a root agent, linked to a task by its first prompt (a-hand-off-carries-its-task): that task's
+   * PRs and updates. Served natively only (server/native-tools.ts); each call re-checks the link.
+   */
+  linked: { tools: ["register_pr", "update_obligation"], actions: [] },
 };
+/** The linked role's tools (ROLE_TOOLS.linked), in the table's order. */
+const linkedTools = () => tools.filter(t => ROLE_TOOLS.linked.tools.includes(t[0]));
 const roleOf = (recovery, contributor, briefOnly) => recovery ? "recovery" : contributor ? "contributor" : briefOnly ? "untracked" : "main";
 /** The action names a role may run (directly where listed, else through run_action); [] without the actions lease. */
 function roleActions(role, actions) {
@@ -435,6 +451,27 @@ async function scope(resolveRecovery = false) {
   } catch {}
   return null;
 }
+/**
+ * Invariant 921: the bridge's side of the once-per-role notice (shared/turn-checks.mjs restartNoticeFor), for a session
+ * whose role now lists tools it wasn't opened with; it leads one tool result, like the worker's native lead.
+ */
+async function restartLead() {
+  const agentId = process.env.PASEO_AGENT_ID;
+  if (!agentId || !/^[\w-]+$/.test(agentId)) return null;
+  try {
+    const directory = join(process.env.PASEO_HOME ?? join(homedir(), ".paseo"), "plugin-data/follow-up");
+    const path = join(directory, "hook-state", `tools-${agentId}.json`);
+    const record = JSON.parse(await readFile(path, "utf8"));
+    const role = await scope();
+    const inbox = await readFile(join(directory, "brief.json"), "utf8").then(t => JSON.parse(t)?.enable_inbox === true, () => false);
+    const notice = restartNoticeFor(record, role, { inbox, native: false });
+    if (!notice) return null;
+    const temporary = `${path}.${process.pid}.${Date.now()}`;
+    await writeFile(temporary, JSON.stringify({ ...record, told: notice.told }), { mode: 0o600 });
+    await rename(temporary, path);
+    return notice.text;
+  } catch { return null; }
+}
 /** A placeholder that passes validate for one input schema (exampleArgs): required fields only, enums' first value. */
 function placeholder(key, schema) {
   const type = (Array.isArray(schema.type) ? schema.type : [schema.type]).find(t => t !== "null");
@@ -499,7 +536,7 @@ function currentWork(w) {
     openQuestions: (w.questions ?? []).filter(q => !q.answer && !q.closed).map(q => ({ ...(q.glance ? { glance: true } : {}), id: q.id, title: q.title, question: q.question, options: q.options, recommend: q.recommend, big: q.big, mode: q.mode, askedBy: q.askedBy, taskId: q.taskId })),
     // Dismissed by the developer: no longer matters, nothing was sent. Don't ask these again or point at them.
     dismissedQuestions: (w.questions ?? []).filter(q => !q.answer && q.closed?.dismissed).slice(-20).map(q => ({ id: q.id, title: q.title, at: q.closed.at, by: q.closed.by, taskId: q.taskId })),
-    // Needs-you items the developer dismissed (merge, reviewers, a stuck repair…): hidden until they change; nothing was sent.
+    // Needs-you items the developer dismissed (merge, reviewers, a stuck repair...): hidden until they change; nothing was sent.
     dismissedItems: (w.dismissed ?? []).slice(-20).map(d => ({ key: d.key, title: d.title, at: d.at, by: d.by })),
     // Your own ask the developer dismissed: they don't need it; don't raise it again at a turn's end.
     ...(w.dismissedAsk ? { dismissedAsk: w.dismissedAsk } : {}),
@@ -585,7 +622,7 @@ async function call(method, input) {
 
 // The worker imports this file for the same tool tables, validation and receipts (1.4.0-beta.2: Follow-up's tools
 // served natively through Paseo's own MCP). Only a direct run is the CLI / stdio bridge.
-export { tools, actionTools, overseerTools, overseerList, SETUP_ACTIONS, lookupTools, ROLE_TOOLS, toolList, callableTools, roleActions, findActions, resolveAction, runTool, schemas, validate, checkArgs, teach, exampleArgs, compact, callInput, describeAction };
+export { linkedTools, restartLead, tools, actionTools, overseerTools, overseerList, SETUP_ACTIONS, OVERSEER_ACTIONS, lookupTools, ROLE_TOOLS, toolList, callableTools, roleActions, findActions, resolveAction, runTool, schemas, validate, checkArgs, teach, exampleArgs, compact, callInput, describeAction };
 function isMain() {
   // 2.0's recovery shim (shared/legacy.ts) imports this file from the old data directory and asks for a bridge run.
   if (globalThis.followUpRunAsBridge === true) return true;
@@ -648,7 +685,8 @@ if (command === "list" || command === "--help" || command === "help") {
             if (!tool) throw new Error("This tool is unavailable for the current agent. Tracking must be active; recovery authority ends after acknowledgment.");
             const input = request.params.arguments ?? {}; checkArgs(tool, input);
             const { name, args: used, value } = await runTool(tool, input, callable, call, workflowsOf());
-            result = { content: [{ type: "text", text: JSON.stringify(used.detail === "full" ? value : compact(name, used, value)) }] };
+            const lead = await restartLead();
+            result = { content: [...(lead ? [{ type: "text", text: lead }] : []), { type: "text", text: JSON.stringify(used.detail === "full" ? value : compact(name, used, value)) }] };
           } catch (error) { result = { isError: true, content: [{ type: "text", text: error.message }] }; }
         } else { process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: request.id, error: { code: -32601, message: "Method not found" } }) + "\n"); return; }
         process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: request.id, result }) + "\n");

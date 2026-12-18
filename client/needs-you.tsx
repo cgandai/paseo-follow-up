@@ -1,3 +1,4 @@
+import { linkablePrs } from "../shared/lite-list";
 import { useText, textNow } from "./i18n";
 import { allQuestions } from "../shared/outside-run";
 import { PagedRows } from "./paged-list";
@@ -185,7 +186,7 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
       ? <View style={{ flexBasis: "100%", flexDirection: "row" }}><View style={{ marginLeft: -14 }}><RerunChecksButton workspaceId={w.id} pr={failing} theme={theme} compact={compact} /></View></View>
       : <RerunChecksButton workspaceId={w.id} pr={failing} theme={theme} compact={compact} />)
     : null;
-  return <LinkWorkspaceProvider workspaceId={w.id}><PrLinksProvider prs={prLinksByNumber(w.prs)}><View>
+  return <LinkWorkspaceProvider workspaceId={w.id}><PrLinksProvider prs={prLinksByNumber(linkablePrs(w))}><View>
     <PagedRows items={items} theme={theme} compact={compact} noun="items" row={(item, index) => {
       const g = glyph(item, c);
       // A row about one PR opens it in one click, beside its action and never instead of it.
@@ -213,9 +214,10 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
       // Phones: the action sits at the row's right edge so rows never grow a second line of controls. A send batch
       // (the primary, with its task list) and Retry's pair keep their buttons full width under the row.
       // A stack's scope line and a blocker need the row's full width, so those rows put their button under the text.
+      // So does a row with a field (a masked input and its button): inline, they'd squeeze the title to nothing.
       // So does a reviewers row: its one click asks the people its title names, so the title shows them in full. Reviewers
       // and merge rows also carry "Let the agent merge in <repo>" under the text (NoReviewLink).
-      const inline = compact && button && item.kind !== "group" && item.kind !== "send" && item.kind !== "finish" && !(item.kind === "retry" && !item.exhausted) && item.kind !== "person" && item.kind !== "reviewers" && item.kind !== "merge" && item.kind !== "stuck" && !(item.kind === "alert" && item.failed) && !scopeLine && !notice;
+      const inline = compact && button && item.kind !== "group" && item.kind !== "send" && item.kind !== "finish" && !(item.kind === "retry" && !item.exhausted) && item.kind !== "person" && item.kind !== "reviewers" && item.kind !== "merge" && item.kind !== "stuck" && !(item.kind === "alert" && (item.failed || item.field)) && !scopeLine && !notice;
       if (inline) return <CardRow key={item.key} theme={theme} compact first={index === 0 && flush} style={flush ? { paddingHorizontal: 0 } : undefined}>
         <RevealScope style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
           <View><Icon name={g.name} size={16} color={g.color} /></View>
@@ -234,7 +236,7 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
           <View style={{ paddingTop: 2 }}><Icon name={g.name} size={14} color={g.color} /></View>
           <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
             {!said && (item.kind === "question" ? <QuestionTitle question={{ id: item.questionId, title: item.title }} colors={c} style={titleStyle(compact ? t.label : t.body)} /> : <RichText style={titleStyle(compact ? t.label : t.body)}>{item.title}</RichText>)}
-            {"detail" in item && !!item.detail && !sameText(item.detail, item.title) && <RichText linkColor={c.foreground} numberOfLines={item.kind === "question" ? 2 : 3} style={t.meta}>{item.detail}</RichText>}
+            {"detail" in item && !!item.detail && !sameText(item.detail, item.title) && <RichText linkColor={c.foreground} numberOfLines={item.kind === "question" ? 2 : item.kind === "alert" && item.field?.secret ? undefined : 3} style={t.meta}>{item.detail}</RichText>}
             {scopeLine && <RichText style={t.meta}>{scopeLine}</RichText>}
             {item.kind === "alert" && item.failed && <Text style={[t.small, { color: c.statusDanger }]}>{item.failed}</Text>}
             {item.kind === "question" && <QuestionState workspace={w} questionId={item.questionId} theme={theme} />}
@@ -289,7 +291,8 @@ export function NeedsYouBlock({ workspace: w, theme, compact, actions, now, brie
   const live = ungroupedNeeds(w, now);
   const flat = useHeldNeeds(w.id, live);
   const all = groupNeeds(flat);
-  const block = needsYouBlock(all, brief && briefCard ? brief : null, allQuestions(w));
+  // The open row's copy may be the lite list form: its link forms say which questions ended (askEnded).
+  const block = needsYouBlock(all, brief && briefCard ? brief : null, { ...w, questions: allQuestions(w) });
   // The count is the rows still open or still in flight; a row whose every member is held with its request done is
   // drawn as a receipt, not counted. Mid-run the number matches the rows on screen; once every held row is done the card says so.
   const liveKeys = new Set(live.map(i => i.key));

@@ -34,7 +34,7 @@ async function restartShots({ shoot, cli, out, billing }) {
   const popstate = paseoAtLeast(paseoVersion, 0, 19);
   // 0.19.0 to 0.20.2 restart the client on a popstate; 0.20.3 keeps it (getpaseo/paseo#11916, #12521).
   const popstateRestarts = popstate && !paseoAtLeast(paseoVersion, 0, 20, 3);
-  const { LAST_KNOWN_PREFIX } = await tsImport("../shared/last-known.ts", import.meta.url);
+  const { LAST_KNOWN_PREFIX } = await tsImport("../../shared/last-known.ts", import.meta.url);
   let holding = false; const queued = [];
   const hold = ws => {
     const server = ws.connectToServer();

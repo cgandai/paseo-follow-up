@@ -15,11 +15,12 @@ import { lazySchema } from "./lazy-schema";
  * Setup's pages, each with one job (`setup-pages-one-job-each`, invariant 435): the welcome page (what Follow-up is and
  * what it adds), Connect (what it needs: GitHub, GitLab, the agent providers), Choose (what it may do on its own, each
  * with its cost), In your sidebar (Follow-up's sidebar rows) and Send to Paseo (the Chrome companion, set up right
- * there; `setup-does-it-in-place`, invariant 451), then the done page. Everything else stays in Settings.
+ * there; `setup-does-it-in-place`, invariant 451), Works well with (the recommended plugins, only while one isn't
+ * installed; `works-well-with-is-optional`, shared/works-well.ts), then the done page. Everything else stays in Settings.
  */
-export const ONBOARDING_STEPS = ["intro", "connect", "choose", "sidebar", "send"] as const;
+export const ONBOARDING_STEPS = ["intro", "connect", "choose", "sidebar", "send", "works"] as const;
 /** Send to Paseo's page: what moving on without it means (invariant 451). */
-export const SEND_SKIP_LINE = "Not now? Finish without it: nothing is installed.";
+export const SEND_SKIP_LINE = "Not now? Move on without it: nothing is installed.";
 export type OnboardingStep = typeof ONBOARDING_STEPS[number];
 /**
  * The steps older setups saved: 2.6's seven and 2.7-2.8's one step ("setup") read as Connect, the first page after the
@@ -123,7 +124,7 @@ export function offerVisible(file: OnboardingFile, now: number): boolean {
 }
 
 /**
- * "Set up Follow-up again" in Settings → General: what it
+ * "Set up Follow-up again" in Settings -> General: what it
  * says and does for where setup stands. `resume` opens the flow where it was left instead of from the top.
  */
 export type SetupEntry = { label: string; hint: string; line: string; action: string; resume: boolean };
@@ -156,7 +157,7 @@ export function applyOnboarding(file: OnboardingFile, action: OnboardingAction, 
     case "step": return { ...next, status: file.status === "new" || file.status === "idle" ? "active" : file.status, step: step ?? file.step };
     case "finish": return { ...next, status: "done", settledAt: file.settledAt ?? at, closed: false, reopenedFrom: null };
     case "skip": return { ...next, status: "skipped", offerDismissed: true, settledAt: file.settledAt ?? at, closed: false, reopenedFrom: null };
-    // "Set up Follow-up again" from Settings or ⌘K: always from the start, any install kind.
+    // "Set up Follow-up again" from Settings or CmdK: always from the start, any install kind.
     case "restart": return { ...next, status: "active", step: "intro", offerDismissed: true, closed: false, reopenedAt: settled(file) ? at : file.reopenedAt, reopenedFrom: settled(file) ? file.status as "done" | "skipped" : file.reopenedFrom };
     case "dismiss-offer": return { ...next, offerDismissed: true };
     // Close (X): put the popup away on every device. Setup stays on its step; Finish setup (start) opens it there. A
@@ -238,7 +239,7 @@ const PROVIDER_FIX: Record<string, { text: string; command: string | null }> = {
   codex: { text: "Install Codex on the computer running Paseo and sign in.", command: "codex login" },
 };
 const joinNames = (names: string[]) => names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0] ?? "";
-/** Text that starts a sentence starts capitalised ("the Overseer, …" after a stop reads "The Overseer, …"). */
+/** Text that starts a sentence starts capitalised ("the Overseer, ..." after a stop reads "The Overseer, ..."). */
 export const sentenceStart = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /**

@@ -42,7 +42,7 @@ import { httpStatusOf } from "./http-status";
  * successful read ends the doubling.
  * Writes (the developer's Merge, When ready, a stacked MR's retarget, Add reviewers; never on its own, invariant 6) run
  * `glab mr update` with `--repo <project URL>` (`glabRun`), and `glab api` for merging and turning auto-merge off. Merge
- * and When ready are one `PUT …/merge` pinned to the reviewed head (`sha`): glab 1.132.0's `mr merge --auto-merge` asks for
+ * and When ready are one `PUT .../merge` pinned to the reviewed head (`sha`): glab 1.132.0's `mr merge --auto-merge` asks for
  * auto-merge only while the MR's deprecated `pipeline` field runs, which gitlab.com leaves null, so it merged at once.
  */
 export type GlabApi = (host: string, path: string) => Promise<unknown>;
@@ -147,7 +147,7 @@ export function glabBytes(env: NodeJS.ProcessEnv = process.env): GlabBytes {
 }
 type Method = "squash" | "merge" | "rebase";
 /**
- * Merge or When ready as one `glab api --method PUT …/merge` (never `glab mr merge`, see above), pinned to the reviewed
+ * Merge or When ready as one `glab api --method PUT .../merge` (never `glab mr merge`, see above), pinned to the reviewed
  * head. When ready sends `auto_merge` and its pre-17 name `merge_when_pipeline_succeeds` (self-managed GitLab before
  * `auto_merge` ignores the new key and would merge at once). `squash` only when chosen: otherwise, and for "rebase", the
  * project's own merge method and squash setting apply. Fields go with -f (string) and -F (typed booleans), the path last.
@@ -164,8 +164,8 @@ export const glabReviewerArgs = (repo: string, iid: number, logins: string[]) =>
 /** `glab mr update` taking review requests back (`-login` removes only that reviewer; Undo of Add reviewers). */
 export const glabRemoveReviewerArgs = (repo: string, iid: number, logins: string[]) => ["mr", "update", String(iid), "--repo", repoUrl(repo), "--yes", ...logins.flatMap(l => ["--reviewer", `-${l}`])];
 /**
- * Approve (invariant 409, `gitlab-approve-is-pinned`): `POST …/approve` with `sha`, the head the developer saw, so a push
- * since answers 409 and nothing is approved; `POST …/unapprove` takes the developer's own approval back (the page's Undo).
+ * Approve (invariant 409, `gitlab-approve-is-pinned`): `POST .../approve` with `sha`, the head the developer saw, so a push
+ * since answers 409 and nothing is approved; `POST .../unapprove` takes the developer's own approval back (the page's Undo).
  */
 export function glabApproveArgs(repo: string, iid: number, head: string | null): string[] {
   const call = glabArgs(gitlabParts(repo).host, gitlabMrApi(repo, iid, head === null ? "/unapprove" : "/approve"), {});
@@ -422,7 +422,7 @@ export class Gitlab {
   }
   /**
    * Rerun failed checks on GitLab (invariant 476): one read of the MR, then GitLab's retry of its head pipeline, which
-   * runs that pipeline's failed and canceled jobs again (`POST …/pipelines/:id/retry`). Pinned to the head the
+   * runs that pipeline's failed and canceled jobs again (`POST .../pipelines/:id/retry`). Pinned to the head the
    * developer saw: a push since, or a head pipeline on another commit, is refused with nothing retried. During the
    * host's pause no call goes out (gitlab-pause-spares-actions). `failedNames`: the jobs the snapshot read as failed,
    * for the result's words.
@@ -714,6 +714,8 @@ const msOf = (s: unknown) => typeof s === "string" ? Date.parse(s) || 0 : 0;
 /** One GitLab list item as the page's row. `approved`: keys the developer approved; `canMerge`: by repository, unknown is no. */
 export function parseMrRow(mr: Node, host: string, me: string, approved: ReadonlySet<string>, canMerge: ReadonlyMap<string, boolean>): InboxPr | null {
   const iid = Number(mr?.iid); if (!Number.isInteger(iid) || iid <= 0) return null;
+  // A closed merge request has no row (closed-prs-are-settled), never an open one.
+  if (mr.state === "closed") return null;
   const full = typeof mr.references?.full === "string" ? mr.references.full : "";
   const repo = prOfUrl(String(mr.web_url ?? ""))?.repo ?? (full.includes("!") ? `${host}/${full.slice(0, full.lastIndexOf("!"))}` : null);
   if (!repo) return null;

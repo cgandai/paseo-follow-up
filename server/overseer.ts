@@ -86,7 +86,7 @@ export type OverseerDeps = {
    * lands. The tool replies once it is queued. Absent (tests), the forward is sent directly.
    */
   enqueue?(agentId: string, text: string, messageId: string, by?: "developer"): void;
-  /** The "overseer" role from Settings → Agents. Default: Claude, newest Opus, bypass. */
+  /** The "overseer" role from Settings -> Agents. Default: Claude, newest Opus, bypass. */
   agent?: () => Promise<OverseerAgentSetting>;
   /** Harness override ("provider/model", from FOLLOW_UP_OVERSEER_PROVIDER): wins over the setting. */
   provider?: string;
@@ -246,13 +246,22 @@ export class Overseer {
   async ask(paseo: OverseerPaseo, text: string, images?: { data: string; mimeType: string }[]): Promise<OverseerState> {
     const ask = text.trim();
     if (!ask) throw new Error("Type what you want the Assistant to do.");
+    const s = await this.begin(paseo);
+    await paseo.agents.ref(s.agentId!).send(ask, ...(images?.length ? [{ images }] : []));
+    return s;
+  }
+
+  /**
+   * The Assistant, ready to take a message: started if this is the first use, brought back if it was archived. For a
+   * caller that sends through the keyed message queue (Telegram), so a retry never sends twice.
+   */
+  async begin(paseo: OverseerPaseo): Promise<OverseerState> {
     if (!await this.d.enabled()) throw new Error("The Assistant is off. Turn it on in Follow-up settings.");
     const away = this.d.fleet?.elsewhere();
     if (away) throw new Error(`The Assistant runs on ${away}. Ask it there.`);
     let s = await this.state();
     if (!s.agentId) s = await this.start(paseo);
     else if (!await this.alive(paseo, s)) { await this.ensure(paseo); s = await this.state(); }
-    await paseo.agents.ref(s.agentId!).send(ask, ...(images?.length ? [{ images }] : []));
     return s;
   }
 
@@ -268,7 +277,7 @@ export class Overseer {
   }
 
   /**
-   * What the Overseer runs on now and, when Settings → Agents changed since it was created, what a restart would use.
+   * What the Overseer runs on now and, when Settings -> Agents changed since it was created, what a restart would use.
    * Cheap (no Paseo calls): read on every status poll.
    */
   async agentInfo(): Promise<{ running: { provider: string; model: string } | null; configured: OverseerAgentSetting; restart: boolean }> {
@@ -280,7 +289,7 @@ export class Overseer {
   }
 
   /**
-   * The developer's "Restart the Overseer with …": a new Overseer on the configured agent, handed the old one's last
+   * The developer's "Restart the Overseer with ...": a new Overseer on the configured agent, handed the old one's last
    * steps the same way a recreation is (never a timeline read of an unloaded agent). The old agent is left as it is.
    */
   async restart(paseo: OverseerPaseo): Promise<OverseerState> {

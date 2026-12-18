@@ -59,11 +59,46 @@ test("where nothing says which, the candidates are listed in the order to check 
   assert.deepEqual(blind, { reasons: ["host", "provider", "no-mcp", "daemon"], sure: false });
   const text = toolsOffText(blind, "codex", "Codex");
   assert.match(text, /^Paseo doesn't say which of these it is; check them in this order: 1\. Paseo's Enable tools/);
-  assert.match(text, / 4\. Paseo's agent tools server/);
-  // Config read and fine, the session takes MCP: only the daemon is left, said without a list.
+  assert.match(text, / 4\. This agent opened while Paseo was still starting/);
+  // Config read and fine, the session takes MCP: only the endpoint is left, said without a list, never a restart.
   const left = toolsOffWhy("codex", { mcpServers: true }, {});
   assert.deepEqual(left, { reasons: ["daemon"], sure: false });
-  assert.doesNotMatch(toolsOffText(left, "codex", "Codex"), /check them in this order/);
+  assert.doesNotMatch(toolsOffText(left, "codex", "Codex"), /check them in this order|[Rr]estart/);
+});
+
+test("real-cause-or-none: with every setting on, a native provider is never told a setting or the endpoint is why", async () => {
+  // Claude Code gets Paseo's tools natively: Paseo's endpoint isn't how they reach it. Main said "isn't running".
+  const on = { daemon: { tools: { enabled: true } }, agents: { providers: { claude: { paseoTools: { enabled: true } } } } };
+  for (const provider of ["claude", "omp"]) {
+    const why = toolsOffWhy(provider, { mcpServers: true }, on);
+    assert.deepEqual(why, { reasons: ["unknown"], sure: false });
+    const text = toolsOffText(why, provider, "Claude Code");
+    assert.match(text, /^Paseo's tool settings are on for Claude Code/);
+    assert.match(text, /Paseo version/);
+    assert.doesNotMatch(text, /Enable tools is off|paseoTools|tools server|[Rr]estart/);
+  }
+  const r = await withSystemPrompt(open("claude", caps({ tools: false })), { ...deps(on), label: () => "Claude Code" }, { ours: ["needs_you"] });
+  assert.match(prompt(r), /tool settings are on/);
+  assert.doesNotMatch(prompt(r), /blocked by|Enable tools is off|isn't running/);
+});
+
+test("real-cause-or-none: over every config and session shape, a reason never names a setting that is on", () => {
+  const hosts = [{}, { daemon: { tools: { enabled: true } } }, { daemon: { tools: { enabled: false } } }, { daemon: { mcp: { injectIntoAgents: false } } }, null];
+  const providerOff = (id: string) => ({ agents: { providers: { [id]: { paseoTools: { enabled: false } } } } });
+  for (const provider of ["claude", "codex", "pi", "omp", "opencode", "acme-acp"]) for (const host of hosts) for (const pOff of [false, true]) for (const mcp of [true, false, null]) {
+    const config = host === null ? null : { ...host, ...(pOff ? providerOff(provider) : {}) };
+    const why = toolsOffWhy(provider, mcp === null ? null : { mcpServers: mcp }, config);
+    const label = `${provider} ${JSON.stringify(config)} mcp=${mcp}`;
+    assert.ok(why.reasons.length > 0, label);
+    if (config) {
+      assert.equal(why.reasons.includes("host"), hostToolsOff(config), label);
+      assert.equal(why.reasons.includes("provider"), providerToolsOff(config, provider), label);
+    }
+    if (mcp === true) assert.ok(!why.reasons.includes("no-mcp"), label);
+    if (provider === "claude" || provider === "omp") assert.ok(!why.reasons.includes("daemon"), label);
+    if (why.reasons.includes("unknown")) assert.deepEqual(why.reasons, ["unknown"], label);
+    assert.ok(toolsOffText(why, provider, provider).length > 0, label);
+  }
 });
 
 test("the agent's line and Settings say the same words", async () => {
