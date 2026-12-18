@@ -238,7 +238,7 @@ export class TelegramChannel {
    * Every text the line sends, last (the inbound path's `filter`): the bot token is always cut out, and the rules
    * apply while redaction is on. What the Assistant says otherwise goes as written (Q315: everywhere, no exclusions).
    */
-  async outgoing(text: string, mode: SendMode = "html"): Promise<string | null> {
+  async outgoing(text: string, mode: SendMode): Promise<string | null> {
     const token = await this.token();
     try {
       const cut = token ? cutToken(text, token, mode) : text;

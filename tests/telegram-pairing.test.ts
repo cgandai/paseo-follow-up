@@ -170,14 +170,14 @@ test("telegram redaction: off by default, the token always cut out, rules apply 
   assert.equal(await channel.outgoing(`ticket ACME-42 is done; token ${fake.token}`, "plain"), "ticket ACME-42 is done; token <token>");
   await assert.rejects(channel.setRedaction({ rules: [{ pattern: "(", replace: "x" }] }), "a broken pattern is refused, nothing kept");
   await channel.setRedaction({ enable_redaction: true, rules: [{ pattern: "ACME-\\d+", replace: "[issue]" }, { pattern: "dana@example\\.com", ignoreCase: true }] });
-  assert.equal(await channel.outgoing("ACME-42 for DANA@example.com"), "[issue] for [redacted]");
+  assert.equal(await channel.outgoing("ACME-42 for DANA@example.com", "html"), "[issue] for [redacted]");
   // Kept server side: a new channel on the same folder reads it back, and disconnect keeps it.
   const again = new TelegramChannel({ directory: join(root, "telegram"), secretsDirectory: secrets, base: fake.base });
   assert.equal((await again.redaction()).rules.length, 2);
   await channel.disconnect();
   assert.equal((await channel.status()).redaction.enable_redaction, true);
   await channel.setRedaction({ enable_redaction: false });
-  assert.equal(await channel.outgoing("ACME-42"), "ACME-42", "off again: rules kept, not applied");
+  assert.equal(await channel.outgoing("ACME-42", "html"), "ACME-42", "off again: rules kept, not applied");
   assert.equal((await channel.redaction()).rules.length, 2);
 });
 
@@ -223,7 +223,7 @@ test("telegram redaction: a ReDoS pattern is refused when set, and a slow rule a
   assert.throws(() => redactWithin("a".repeat(30) + "b", evil, 50), /timed out/i);
   assert.ok(Date.now() - started < 2_000, "stopped at the limit");
   (channel as unknown as { settingsKept: unknown }).settingsKept = { redaction: evil, reactions: true };
-  assert.equal(await channel.outgoing("a".repeat(30) + "b"), null, "fail closed: not sent unchecked");
+  assert.equal(await channel.outgoing("a".repeat(30) + "b", "html"), null, "fail closed: not sent unchecked");
   assert.ok(logs.some(l => l.includes("redaction rule failed")) && !logs.some(l => l.includes("a".repeat(30))), "logged without the words");
 });
 
