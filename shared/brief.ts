@@ -25,7 +25,7 @@ export const BRIEF_STATES = ["open", "answered", "signed", "superseded"] as cons
 
 export const briefOptionSchema = lazySchema(() => z.object({ letter: z.string(), label: z.string(), consequence: z.string().nullable().default(null) }));
 export const briefDecisionSchema = lazySchema(() => z.object({
-  /** The Follow-up question id (Q1…) when it was stored as one, else a local D1… */
+  /** The Follow-up question id (Q1...) when it was stored as one, else a local D1... */
   id: z.string(),
   question: z.string(),
   options: z.array(briefOptionSchema).default([]),
@@ -42,7 +42,7 @@ export const briefMoveSchema = lazySchema(() => z.object({ kind: z.enum(MOVES), 
 /** Provenance-only lines earlier versions saved: they said nothing the card didn't, so they read back as none. */
 const SOURCE_ONLY = new Set(["Stated by the agent.", "Stated by the agent. PR, CI and review state from Follow-up.", "From the failed turn.",
   "From Follow-up's PR state.", "No brief stated by the agent; nothing is guessed."]);
-/** A saved source line as the card shows it: provenance-only lines (and their leading "From …" sentence) dropped. */
+/** A saved source line as the card shows it: provenance-only lines (and their leading "From ..." sentence) dropped. */
 function sourceLineOf(v: unknown): string | null {
   if (typeof v !== "string") return null;
   const t = v.trim();
@@ -58,7 +58,7 @@ export const briefSchema = lazySchema(() => z.object({
   turnId: z.string().nullable().default(null),
   source: z.enum(BRIEF_SOURCES),
   kind: z.enum(BRIEF_KINDS),
-  /** ≤ 140 chars. The one-liner on the card, the inbox row and the composer tooltip. */
+  /** <= 140 chars. The one-liner on the card, the inbox row and the composer tooltip. */
   ask: z.string(),
   state: z.enum(BRIEF_STATES).default("open"),
   /** Decisions stored as Follow-up questions (tracked workspaces only). */
@@ -84,7 +84,7 @@ export const briefSchema = lazySchema(() => z.object({
   also: z.object({ ask: z.string(), context: z.string().nullable().default(null) }).nullable().default(null),
   /**
    * What the card can't say itself: where to act, or why Follow-up couldn't act (`a-source-line-says-something`).
-   * Null when it would only name where the card came from; then there is no ⓘ and no footer. Lines saved before
+   * Null when it would only name where the card came from; then there is no (i) and no footer. Lines saved before
    * 2.6 that only named a source read back as null (`sourceLineOf`).
    */
   sourceLine: z.preprocess(v => sourceLineOf(v), z.string().nullable()),
@@ -152,14 +152,14 @@ export type NeedsYouRecord = { at: number; turnId: string | null; call: NeedsYou
 export const ASK_MAX = 120;
 /**
  * needs-you-done-ask-is-cut: a kind=done ask asks nothing of the developer, so one over ASK_MAX is cut at a word and
- * marked with "…", never refused. Agents wrote "Nothing needed. <a summary>" at 140-160 characters, and the schema's
+ * marked with "...", never refused. Agents wrote "Nothing needed. <a summary>" at 140-160 characters, and the schema's
  * refusal (with its whole input schema) cost a retry of about 6k weighted tokens a session.
  */
 export function cutAsk(ask: string): string {
   if (ask.length <= ASK_MAX) return ask;
   const head = ask.slice(0, ASK_MAX - 1);
   const space = head.lastIndexOf(" ");
-  return `${(space > ASK_MAX / 2 ? head.slice(0, space) : head).replace(/[\s,.;:–-]+$/, "")}…`;
+  return `${(space > ASK_MAX / 2 ? head.slice(0, space) : head).replace(/[\s,.;:\u2013-]+$/, "")}…`;
 }
 
 export function validateNeedsYou(input: NeedsYouCall, resolvePr: (ref: string) => string): NeedsYouCall {
@@ -343,7 +343,7 @@ export function briefOrigin(source: BriefSource): BriefOrigin {
   return "structured";
 }
 
-/** The inbox row's reason line for an open brief: "Decision · Pick how…". The fallback reads NO_ASK_LINE. */
+/** The inbox row's reason line for an open brief: "Decision · Pick how...". The fallback reads NO_ASK_LINE. */
 export function briefLine(b: Pick<Brief, "source" | "ask" | "state">): string | null {
   if (b.state !== "open") return null;
   return b.source === "none" ? NO_ASK_LINE : b.ask;
@@ -386,7 +386,7 @@ const OWN_OUTCOMES: readonly string[] = Object.values(RESOLVED);
 
 /**
  * The agent's ask as a resolved card's line. An agent sometimes writes the card's status into its ask ("Still open:
- * Q35, which plugin…"); once the card is resolved that contradicts it, so the status framing goes.
+ * Q35, which plugin..."); once the card is resolved that contradicts it, so the status framing goes.
  */
 export function pastAsk(ask: string): string {
   // Only a status word followed by punctuation or a question id: "Open the PR when CI is green" is an ask, not a status.
@@ -629,7 +629,7 @@ export const quietDone = (b: Pick<Brief, "kind" | "source" | "flagged">): boolea
 
 /** F7: the one muted timeline line for a "Nothing needed" turn: "Nothing needed · <what was finished>". */
 export function nothingNeededLine(ask: string): string {
-  const rest = ask.replace(/^\s*nothing(?: is)? needed(?: from you)?\s*[.:·—–-]?\s*/i, "").trim();
+  const rest = ask.replace(/^\s*nothing(?: is)? needed(?: from you)?\s*[.:·\u2014\u2013-]?\s*/i, "").trim();
   return rest ? `Nothing needed · ${rest}` : "Nothing needed";
 }
 
@@ -640,7 +640,7 @@ export function nothingNeededLine(ask: string): string {
  * server, and nothing the developer did on the card closed it. Before 1.4.0-beta.25 a turn started by another agent (or
  * Follow-up, a continuation, a schedule) superseded it, or answered it with the developer's previous message.
  * "You replied" is never a close for such a card (invariant 280): before 2.7 any message collapsed it, related or
- * not, while its question stayed open on the server. A pick ("You picked …", partial picks included), Done and a
+ * not, while its question stayed open on the server. A pick ("You picked ...", partial picks included), Done and a
  * sign-off are the developer's own clicks and stand.
  */
 export function shouldReopen(b: Pick<Brief, "state" | "outcome" | "questionIds">, openQuestionIds: ReadonlySet<string>): boolean {
@@ -658,7 +658,7 @@ export const newAnswerId = (): string => `a${Date.now().toString(36)}-${Math.ran
  * is never trusted on its own. A card is actionable only when the live brief is this exact brief and open.
  *  - `live` undefined: not loaded yet. The card shows its row but isn't actionable.
  *  - the live brief is another one (or none): this card is history. If its questions were answered, it says so
- *    ("You picked B · …"); otherwise "Replaced by a newer update".
+ *    ("You picked B · ..."); otherwise "Replaced by a newer update".
  *  - every question it points at is answered: answered, even if the stored brief hasn't caught up.
  * Decisions backed by a stored question show that question's live, full text and its recorded answer.
  */

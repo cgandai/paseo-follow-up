@@ -27,6 +27,8 @@ is missing from AGENTS.md or docs/, so add a line here when you add one.
   by name), and `availableTools()` in `server/native-tools.ts` re-checks it on every native call. A native session
   lists everything a root agent's role could list for its lifetime (`attachableTools`: the main agent's, a
   contributor's and an untracked agent's lists together, about 22 tools), since the list is fixed at session open.
+  A root contributor's session gets `needs_you` too while the inbox is on, so being made main needs no new session;
+  what each role can call is recorded for the turn-end checks ([hooks.md](hooks.md#a-check-asks-only-for-tools-the-session-has)).
   The ~100 actions are not listed: [the action lookup](#the-action-lookup-find_action-run_action) reaches them.
 
 | Session | Lists | May also run (through `run_action`) |
@@ -196,7 +198,7 @@ the developer's; it never clears a Needs-you flag and never passes the Assistant
 | `link_items` (per workspace) | `follow.linked-index` | read. Home's search over every workspace's linked keys and titles, fetched only while the search field has text. |
 | `pr_controls`, `browser_status` | `follow.pr-control-status`, `follow.browser-status` | read |
 | `telegram_status` | `follow.telegram-status` (the Telegram channel: connected, the bot's @username, who is paired, an open pairing code and its link, dropped messages, the poller's state; never the token; [channels.md](channels.md#settings-and-tools)) | read |
-| `telegram_act` | `follow.telegram-act` (`connect` with `secret_file`, the file Attach Secrets wrote, read once and kept as Follow-up's own 0600 copy; `pair`, a one-time code; `unpair` with `who`, or everyone; `disconnect`, which deletes the copy and forgets pairing; `redaction` with `enable_redaction` and/or `rules`, the outgoing-text rules, off by default, [channels.md](channels.md#redaction)) | planned |
+| `telegram_act` | `follow.telegram-act` (`connect` with `secret_file`, the file Attach Secrets wrote, read once and kept as Follow-up's own 0600 copy; `pair`, a one-time code; `unpair` with `who`, or everyone; `disconnect`, which deletes the copy and forgets pairing; `redaction` with `enable_redaction` and/or `rules`, the outgoing-text rules, off by default, [channels.md](channels.md#redaction); `reactions` with `enable_reactions`, the bot's 👀/👍 marks, on by default; pair's result carries `pairing.say`, what to tell the developer) | planned |
 | `telegram_send` | `follow.telegram-send` (an agent's message to the developer on Telegram: HTML, once per `key`, to `to` or whoever wrote last; a reply to it comes back to the sender; the Assistant lists it directly; [channels.md](channels.md#outbound)) |
 | `send_to_paseo_status` | `follow.send-to-paseo` (Send to Paseo's setup state: absent, installing, off, unpaired, working, unknown, checking; [prs.md](prs.md#setting-it-up)) | read |
 | `recommended_plugins` | `follow.works-well` (setup's Works well with: Navigator and Smart Session, each absent, installing, installed or unknown; [settings.md](settings.md#getting-started-onboarding)) | read |
