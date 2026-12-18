@@ -138,6 +138,14 @@ test("compareWithBase never throws: a base it can't read judges as before", asyn
   assert.match(f.fingerprintLines(r)[0]!, /not taken .*judge as before/);
 });
 
+test("the CLI exits 0 and judges as before when --out can't be written", async t => {
+  const dir = await tempDir(t, "fp-out-");
+  const out = join(dir, "missing", "same-server.json");
+  const stdout = execFileSync(process.execPath, [join(root, "scripts/server-fingerprint.mjs"), "--out", out, "--base", "0".repeat(40)], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  assert.match(stdout, /result not written .*judge as before/);
+  assert.equal(f.readSameServer(out), null);
+});
+
 test("CI wiring: the tests job and scale-live fingerprint first and name it to the scale check; the publish gate never does", () => {
   const ci = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
   const live = readFileSync(join(root, ".github/workflows/scale-live.yml"), "utf8");
@@ -146,6 +154,8 @@ test("CI wiring: the tests job and scale-live fingerprint first and name it to t
     assert.ok(at > 0, `${name} takes the fingerprint`);
     assert.ok(at < wf.indexOf(step), `${name} takes it before the scale check`);
     assert.match(wf, /SCALE_SAME_SERVER: \$\{\{ runner\.temp \}\}\/same-server\.json/, `${name} names the file`);
+    const stepDef = wf.slice(wf.lastIndexOf("- name: Server fingerprint against the base", at), at);
+    assert.match(stepDef, /continue-on-error: true/, `${name}: a crash or timeout of the fingerprint never stops the scale check`);
   }
   assert.match(live, /fetch-depth: 0/, "scale-live can read the base");
   assert.doesNotMatch(readFileSync(join(root, ".github/workflows/publish-npm.yml"), "utf8"), /SCALE_SAME_SERVER|server-fingerprint/, "a release's gate always judges");

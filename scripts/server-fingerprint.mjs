@@ -239,5 +239,8 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     result = { identical: false, base: null, from: null, differing: [], inputs: null, error: String(error?.message ?? error).split("\n")[0] };
   }
   for (const line of fingerprintLines(result)) console.log(line);
-  if (out) writeFileSync(out, JSON.stringify(result));
+  // An unwritable --out leaves no result, which readSameServer reads as "judge as before"; the exit stays 0.
+  if (out) {
+    try { writeFileSync(out, JSON.stringify(result)); } catch (error) { console.log(`Server fingerprint: result not written (${String(error?.message ?? error).split("\n")[0]}), so the memory gates judge as before.`); }
+  }
 }

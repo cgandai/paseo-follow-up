@@ -97,6 +97,8 @@ jobs:
       - name: Server fingerprint against the base
         if: env.QUICK != 'true'
         timeout-minutes: 5
+        # A crash or the timeout writes no result, which judges as before; it never stops verify.
+        continue-on-error: true
         env:
           SCALE_SAME_SERVER: ${{ runner.temp }}/same-server.json
           # A push's base is the branch's tip before it (paired-base.mjs); empty on pull_request.

@@ -65,6 +65,8 @@ jobs:
       # judging when the worker is byte-identical to the base's (scripts/server-fingerprint.mjs).
       - name: Server fingerprint against the base
         timeout-minutes: 5
+        # A crash or the timeout writes no result, which judges as before; it never stops the scale check.
+        continue-on-error: true
         env:
           SCALE_SAME_SERVER: ${{ runner.temp }}/same-server.json
           PAIRED_BEFORE: ${{ github.event.before }}
