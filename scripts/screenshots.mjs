@@ -7593,6 +7593,12 @@ function prsSendFixPulls() {
  * same function the worker uses, over invented inputs. Audit log export is the seeded working workspace; the others have
  * Needs-you rows. Shared by `day-message` and `overseer-panel`.
  */
+/**
+ * The day's headline as drawn: the stored headline plus what still waits ("… · 2 need you", withNeeds in
+ * shared/daily-message.ts, invariant 904), never part of the stored message.
+ */
+const dayHeadline = m => new RegExp(`^${m.headline.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}( · \\d+ needs? you)?$`);
+
 async function seedFullDay({ call, home, now }) {
   // The full message: built by the same function the worker uses, over invented inputs, at the worker's own time.
   const { buildDailyMessage, validAsks } = await tsImport("../shared/daily-message.ts", import.meta.url);
@@ -7652,7 +7658,7 @@ async function overseerPanelShots({ shoot, call, home, rowsOnly = false, paneWid
   const full = await seedFullDay({ call, home, now: Date.parse(zero.createdAt) + 60_000 });
   const reply = page => page.getByText(/^Two workspaces wait on you/);
   const check = async (page, name) => {
-    await visible(page.getByText(full.headline, { exact: true })).waitFor({ timeout: 60_000 });
+    await visible(page.getByText(dayHeadline(full))).waitFor({ timeout: 60_000 });
     await visible(reply(page)).waitFor({ timeout: 60_000 });
     await page.waitForTimeout(800);
     if (await scrollsSideways(page)) throw new Error(`${name}: the panel scrolls sideways`);
@@ -7712,15 +7718,16 @@ async function overseerPanelShots({ shoot, call, home, rowsOnly = false, paneWid
         await page.getByTestId("plugin-sidebar-view").getByRole("button", { name: /^Assistant\. / }).first().click();
       } else await fromCard(page);
       await check(page, "wide");
-      // Side by side: the conversation's column starts right of the message.
-      const [m, cv] = [await visible(page.getByText(full.headline, { exact: true })).boundingBox(), await visible(reply(page)).boundingBox()];
-      if (!m || !cv || cv.x < m.x + m.width) throw new Error("wide: the conversation isn't beside the message");
+      // Side by side: the conversation and the message in columns that don't overlap. The Assistant's chat sits left of
+      // the message's panel now (the Assistant as one interface), so either side counts.
+      const [m, cv] = [await visible(page.getByText(dayHeadline(full))).boundingBox(), await visible(reply(page)).boundingBox()];
+      if (!m || !cv || (cv.x < m.x + m.width && m.x < cv.x + cv.width)) throw new Error("wide: the conversation isn't beside the message");
     });
     await shoot(`overseer-panel-narrow-${theme}`, DESKTOP, theme, async page => { await openHome(page); await check(page, "narrow"); });
     await shoot(`overseer-panel-phone-${theme}`, PHONE, theme, async page => {
       await openHome(page); await page.setViewportSize(PHONE);
       await visible(page.getByRole("button", { name: /^Assistant\. / })).click();
-      await visible(page.getByText(full.headline, { exact: true })).waitFor({ timeout: 60_000 });
+      await visible(page.getByText(dayHeadline(full))).waitFor({ timeout: 60_000 });
       await visible(page.getByPlaceholder("Ask, or give a task")).waitFor({ timeout: 60_000 });
       await page.waitForTimeout(800);
       if (await scrollsSideways(page)) throw new Error("phone: the panel scrolls sideways");
