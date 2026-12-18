@@ -7,14 +7,16 @@
 
 /** A tag Telegram's HTML could mean (anything else with a `<` is text Telegram refuses, kept as is). */
 const TAG = /<\/?[a-zA-Z][a-zA-Z0-9-]*(?:\s(?:[^<>"']|"[^"]*"|'[^']*')*)?\/?>/g;
-const ENTITY = /&(?:#(\d{1,7})|#[xX]([0-9a-fA-F]{1,6})|(lt|gt|amp|quot));/g;
+/** A numeric entity is "&#" then an optional x and its digits (checked below: decimal only without the x). */
+const ENTITY = /&(?:#([xX]?)([0-9a-fA-F]{1,7})|(lt|gt|amp|quot));/g;
 const NAMED: Record<string, string> = { lt: "<", gt: ">", amp: "&", quot: "\"" };
 
 /** Entities to the characters Telegram shows. */
 export function decodeEntities(text: string): string {
-  return text.replace(ENTITY, (all, dec: string | undefined, hex: string | undefined, name: string | undefined) => {
+  return text.replace(ENTITY, (all, x: string | undefined, digits: string | undefined, name: string | undefined) => {
     if (name) return NAMED[name.toLowerCase()] ?? all;
-    const code = dec !== undefined ? Number(dec) : parseInt(hex!, 16);
+    if (!x && !/^[0-9]+$/.test(digits!)) return all;
+    const code = parseInt(digits!, x ? 16 : 10);
     return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : all;
   });
 }
