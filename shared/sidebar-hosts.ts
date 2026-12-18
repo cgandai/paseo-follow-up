@@ -91,6 +91,21 @@ export function newestCopy(copies: readonly { key: string; version?: string; eli
  * blank room at the end of the scroll (invariant 413). */
 export const PHONE_END_ROOM = 108;
 export const PHONE_BAR_TOP = 60;
+/** The end room on a host that bounds the view above its floating controls itself: a little air, no second clearance. */
+export const PHONE_BOUNDED_END_ROOM = 12;
+
+/**
+ * Paseo 0.21.2+ (#13046) bounds a plugin sidebar view above the phone's floating controls itself, so the room above
+ * would leave an empty band under the last row (the end gap, invariant 413). Whether a host does is read from the
+ * view's frame, not a version: `below` is the window's height under the frame's bottom. A frame that stops at least
+ * the controls' height above the window's bottom is bounded (0.21.2+; also a pre-0.21 footer under the view, where the
+ * room was blank scroll anyway); a frame that runs under the controls (0.21.0 and 0.21.1) keeps the room. Not measured
+ * yet (null): the room, as before. `undo` is where the Undo bar sits above the view's bottom.
+ */
+export function phoneEnd(below: number | null): { endRoom: number; undo: number } {
+  const bounded = below != null && below >= PHONE_BAR_TOP - 4;
+  return bounded ? { endRoom: PHONE_BOUNDED_END_ROOM, undo: 8 } : { endRoom: PHONE_END_ROOM, undo: PHONE_BAR_TOP + 8 };
+}
 
 /** Below this the sidebar view's frame is collapsed (a desktop sidebar can hand the view a frame with no height): the list
  * no longer takes a flex share of it but draws at a height of its own (`frameFloor`). */

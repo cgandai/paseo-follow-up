@@ -1,10 +1,12 @@
 import { createHash, randomInt, timingSafeEqual } from "node:crypto";
+import { runInNewContext } from "node:vm";
 import { lstat, readFile, realpath, rm } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
 import { writeFileAtomic } from "./atomic-write";
 import { botKey, TelegramPoller } from "./telegram-poller";
 import { redact, telegramApi, TELEGRAM_API, type TelegramApi, type TgMessage, type TgUpdate } from "./telegram-api";
-import type { TransportStatus } from "../shared/channel";
+import { REDACTION_OFF, redactionSchema, type Redaction, type TransportStatus } from "../shared/channel";
+import { englishText } from "../shared/i18n";
 
 /**
  * The Telegram channel (docs/channels.md#telegram): the bot token Follow-up keeps, pairing, and which messages count.
@@ -18,6 +20,16 @@ import type { TransportStatus } from "../shared/channel";
  */
 
 export const TOKEN_FILE = "token";
+/** The redaction setting (docs/channels.md#redaction). Kept through disconnect and a bot change: it's the developer's choice, not the bot's. */
+export const SETTINGS_FILE = "settings.json";
+/** How long one redaction rule may run on one message before the message is dropped (a ReDoS can't stall the worker). */
+export const RULE_TIMEOUT_MS = 50;
+
+/** The rules, each in a fresh context with a time limit (V8 interrupts a backtracking regex at the timeout). */
+export function redactWithin(text: string, r: Redaction, timeoutMs = RULE_TIMEOUT_MS): string {
+  if (!r.enable_redaction) return text;
+  return r.rules.reduce((t, rule) => runInNewContext("t.replace(new RegExp(p, f), w)", { t, p: rule.pattern, f: rule.ignoreCase ? "gi" : "g", w: rule.replace }, { timeout: timeoutMs }) as string, text);
+}
 const PAIRING_FILE = "pairing.json";
 const OFFSET_FILE = "offset.json";
 const JOURNAL_FILE = "inbox.json";
@@ -47,10 +59,14 @@ export type TelegramStatus = {
   pairing: { code: string; link: string; expiresAt: number } | null;
   dropped: number;
   transport: TransportStatus;
+  redaction: Redaction;
+  privacy: string;
 };
 
 /** A message from a paired developer, as the rest of Follow-up sees it. */
 export type InboundMessage = { channel: "telegram"; updateId: number; chatId: number; messageId: number; userId: number; name: string; at: number; message: TgMessage };
+
+export type InboundPress = { channel: "telegram"; updateId: number; chatId: number; messageId: number; userId: number; name: string; id: string; data: string };
 
 export type TelegramChannelOptions = {
   /** `plugin-data/follow-up/telegram`. */
@@ -60,6 +76,8 @@ export type TelegramChannelOptions = {
   base?: string;
   fetch?: typeof globalThis.fetch;
   onMessage?: (message: InboundMessage) => Promise<void>;
+  /** A paired person pressed a button under one of the bot's messages. */
+  onPress?: (press: InboundPress) => Promise<void>;
   log?: (line: string) => void;
   now?: () => number;
   /** The poller's long-poll and backoff, for tests. */
@@ -104,8 +122,15 @@ export class TelegramChannel {
   async withApi<T>(fn: (api: TelegramApi, token: string) => Promise<T>): Promise<T | null> {
     const token = await this.token();
     if (!token) return null;
-    try { return await fn(this.api(token), token); } catch (error) { throw new Error(redact(String((error as Error)?.message ?? error), token)); }
+    try { return await fn(this.api(token), token); } catch (error) {
+      // The same error (its class tells callers what it means), with the token cut out of its words.
+      if (error instanceof Error) { error.message = redact(error.message, token); if (error.stack) error.stack = redact(error.stack, token); throw error; }
+      throw new Error(redact(String(error), token));
+    }
   }
+
+  /** The connected bot's id (the inbound state is per bot), or null. */
+  async botId(): Promise<string | null> { const p = await this.read(); return p.bot ? String(p.bot.id) : null; }
 
   async status(): Promise<TelegramStatus> {
     const p = await this.read();
@@ -116,7 +141,42 @@ export class TelegramChannel {
       paired: connected ? p.paired.map(u => ({ name: u.name, at: u.at })) : [],
       pairing: connected && code && p.code ? { code, link: `https://t.me/${p.bot!.username}?start=${code}`, expiresAt: p.code.expiresAt } : null,
       dropped: p.dropped.count, transport: this.poller.status(),
+      redaction: await this.redaction(), privacy: englishText().settings.telegram.cloud,
     };
+  }
+
+  /** The redaction setting: off with no rules until the developer (or an agent, planned) sets it. */
+  async redaction(): Promise<Redaction> {
+    if (this.redactionKept) return this.redactionKept;
+    try {
+      const parsed = redactionSchema.safeParse(JSON.parse(await readFile(join(this.o.directory, SETTINGS_FILE), "utf8")).redaction);
+      this.redactionKept = parsed.success ? parsed.data as Redaction : REDACTION_OFF;
+    } catch { this.redactionKept = REDACTION_OFF; }
+    return this.redactionKept;
+  }
+  private redactionKept: Redaction | null = null;
+
+  /** Turn redaction on or off and/or replace its rules (each a regular expression; checked before it's kept). */
+  async setRedaction(change: { enable_redaction?: boolean; rules?: unknown }): Promise<TelegramStatus> {
+    const now = await this.redaction();
+    const next = redactionSchema.parse({ enable_redaction: change.enable_redaction ?? now.enable_redaction, rules: change.rules ?? now.rules }) as Redaction;
+    await writeFileAtomic(join(this.o.directory, SETTINGS_FILE), JSON.stringify({ version: 1, redaction: next }), { mkdir: true });
+    this.redactionKept = next;
+    return this.status();
+  }
+
+  /**
+   * Every text the line sends, last (the inbound path's `filter`): the bot token is always cut out, and the rules
+   * apply while redaction is on. What the Assistant says otherwise goes as written (Q315: everywhere, no exclusions).
+   */
+  async outgoing(text: string): Promise<string | null> {
+    const token = await this.token();
+    const plain = token ? redact(text, token) : text;
+    try { return redactWithin(plain, await this.redaction()); } catch (error) {
+      // Fail closed: a rule that ran too long (or threw) means the words weren't checked, so they aren't sent.
+      this.o.log?.(`telegram: a redaction rule failed (${String((error as Error)?.message ?? error).slice(0, 120)}); that message wasn't sent`);
+      return null;
+    }
   }
   /** The live code, in memory only (the file keeps its hash). Gone after a restart: Pair again makes a new one. */
   private shown: string | null = null;
@@ -181,6 +241,14 @@ export class TelegramChannel {
 
   /** One update from the poller's journal: a pairing code, a paired developer's message, or dropped and counted. */
   async handle(update: TgUpdate): Promise<void> {
+    const press = update.callback_query;
+    if (press) {
+      // A button under one of the bot's messages: only a paired person's counts.
+      const paired = (await this.read()).paired.find(u => u.userId === press.from.id);
+      if (!paired || !press.message || press.message.chat.type !== "private") return this.drop();
+      await this.o.onPress?.({ channel: "telegram", updateId: update.update_id, chatId: press.message.chat.id, messageId: press.message.message_id, userId: paired.userId, name: paired.name, id: press.id, data: press.data ?? "" });
+      return;
+    }
     const message = update.message;
     if (!message?.from || message.from.is_bot || message.chat.type !== "private") return this.drop();
     const userId = message.from.id;

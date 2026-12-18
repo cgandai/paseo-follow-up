@@ -123,6 +123,17 @@ export const FEATURES = [
     ],
   },
   {
+    id: "task-links", label: "Hand-offs link their task", category: "agents", store: "agents", field: "enable_task_links", default: true,
+    does: "A new agent whose first message names an open task's id is linked to it: it can register its PRs and update that task, and the task lists it.",
+    off: "Off: no new links, no task tools for linked agents and no line about briefs without a task id. Links already made stay listed.",
+    tools: [],
+    gates: [
+      { id: "task-links:link", kind: "background", where: "index.server.ts", what: "linking a new agent to the task its first message names" },
+      { id: "task-links:tools", kind: "data", where: "index.server.ts", what: "a linked agent's register_pr and update_obligation" },
+      { id: "task-links:line", kind: "data", where: "index.server.ts", what: "the open task ids the agent hook reads for its no-task-id line" },
+    ],
+  },
+  {
     id: "wait", label: "Wait for background jobs", category: "agents", store: "agents", field: "enable_wait", default: true,
     does: "Agents hand a long job to Follow-up and get one message when it ends, instead of polling.",
     off: "Off: no wait_* tools and no words about them.",

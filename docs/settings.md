@@ -220,12 +220,22 @@ why, with the fix, in the same words (`shared/provider-support.ts` `toolsOffWhy`
 | The host's Enable tools is off | `daemon.tools.enabled: false` (or the legacy `daemon.mcp.enabled` / `injectIntoAgents: false`) | Paseo Settings → this host → Agent tools → Enable tools |
 | Paseo tools are off for that provider | `agents.providers.<id>.paseoTools.enabled: false` (exact id) | Remove it, or set it to true, in `~/.paseo/config.json` |
 | The provider takes no MCP servers | the session's `mcpServers` is false | Pi: update to 0.99 or later, or install pi-mcp-adapter; others: use a provider that takes them |
-| Paseo's agent tools server isn't running | nothing else explains it | Restart Paseo's daemon |
+| The agent opened before Paseo could serve it tools | nothing else explains it, and the provider takes Paseo's tools through Paseo's agent endpoint (not Claude Code or Oh My Pi, which get them natively: `NATIVE_TOOL_PROVIDERS`) | Start a new agent |
+| None of these | the config is read and on, the session takes MCP, the provider is native | Says the settings are on; start a new agent, and send us the Paseo version if it still has none. Never a setting (`real-cause-or-none`) |
 
 Several can hold at once; each is listed in that order. When nothing Follow-up can read says which (the config can't
 be read, or an older host doesn't say whether the session takes MCP), the note lists every reason it couldn't rule out,
 numbered in the order to check them. Paseo picks a session's tools when it opens, so every fix ends with starting a
 new agent.
+
+Paseo 0.21.x turns a session's tools off in these places (`resolveSessionToolSupport`, agent-manager.ts), and only
+these: the host's Enable tools; the provider's `paseoTools`; the provider has neither native Paseo tools nor MCP; the
+agent endpoint not up yet when the session opened; a session that isn't interactive (Follow-up skips those); and, from
+0.21.5, Paseo's own helper agents (commit messages, PR text, branch names: `internal`), which open as interactive with
+every setting on. A helper agent isn't the developer's: `server/tools-off-open.ts` waits until Paseo's snapshot shows
+the agent (a new agent has none yet when its session opens; it reads again after 1, 3, 10 and 30 seconds) and records
+the provider's row and the card only for one that isn't internal (`tools-off-is-the-developers-agent`). A session that
+got its tools is recorded at once, and a late record never overwrites a newer session's.
 
 The developer also sees it where they look (`shared/tools-off.ts`, `client/tools-off.tsx`): the first time a session
 opens without Follow-up's tools, Home shows a notice in the one-time notices' slot and that agent's chat gets a card
