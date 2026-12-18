@@ -346,6 +346,9 @@ try {
       const beatFile = join(home, "plugin-data/follow-up/heartbeat.json"); const cyclesFrom = Date.now(); const beats = new Map(); const settles = new Map();
       const readBeat = async () => { const m = JSON.parse(await readFile(beatFile, "utf8").catch(() => "{}")).memory; if (!m) return; beats.set(m.at, { s: Math.round((m.at - cyclesFrom) / 1000), u: m.utilization, rss: Math.round(m.rssMb), ...(Number.isFinite(m.floorMb) ? { floor: m.floorMb } : {}), ...(m.samples ? { us: m.samples } : {}) }); for (const x of m.settles ?? []) settles.set(x.at, { s: Math.round((x.at - cyclesFrom) / 1000), before: x.beforeMb, after: x.afterMb, forced: x.forced, ...(x.burst ? { burst: true } : {}) }); };
       cycleDiag = { beats, settles, readBeat, from: cyclesFrom, edges: [] };
+      // burst-return-has-a-baseline: the beat before the first burst, read now; the minute's writer may replace it before
+      // the burst's first sample, and a floor read after the bursts start is never the baseline.
+      await cycleDiag.readBeat();
       for (let k = 1; k <= n; k++) {
         writeFileSync(epochFile, String(k));
         const c = { k, turns: 0, rpcs: 0, rpcFailed: 0, asked: false, answered: false, burstSamplesMb: [], gapSamplesMb: [], burstCpuS: 0, gapCpuS: 0 };

@@ -136,6 +136,10 @@ test("burst-return-has-a-baseline: with no settle before the bursts the settler'
   const none = burstReturnVerdict(runs.head.gapsMb, { baselineMb: burstBaselineMb([{ s: 196, after: 230 }], [{ s: 41, floor: 229 }]), settleMb: null });
   assert.ok(none.over && none.noBaseline && none.returnMb === null && none.returnFrom === null, "no baseline fails as unmeasured");
   assert.equal(burstReturnVerdict([], { baselineMb: null }).over, false, "no cycles, no verdict");
+  // scale-check reads the heartbeat once before the first burst, so a beat replaced in the burst's first moments can't lose the floor.
+  const src = await readFile("scripts/scale-check.mjs", "utf8");
+  const setup = src.indexOf("cycleDiag = { beats, settles, readBeat"); const first = src.indexOf("await cycleDiag.readBeat();", setup); const loop = src.indexOf("for (let k = 1; k <= n; k++)", setup);
+  assert.ok(setup > 0 && first > setup && first < loop, "the pre-burst beat is read before the burst loop");
 });
 
 // settle-after-a-burst. 2026-12-18 scale-live on #978 (run 50214581935): a settle before the bursts (211 MB) and one in
