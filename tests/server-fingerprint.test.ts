@@ -1,0 +1,131 @@
+// same-server-skips-memory-gates: a PR whose worker is byte-identical to its base's passes the memory gates with a note;
+// one that differs in any input is judged as before (scripts/server-fingerprint.mjs).
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { appendFileSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import * as f from "../scripts/server-fingerprint.mjs";
+import { tempDir } from "./support/store-temp-dir.ts";
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+const NAMES = f.INPUTS.map(([n]) => n);
+
+/** This checkout's committed tree in a temp dir, as fingerprintAt builds a base: node_modules linked, sources generated. */
+async function tree(t: Parameters<typeof tempDir>[0], name: string) {
+  const dir = await tempDir(t, `fp-${name}-`);
+  const tar = execFileSync("git", ["archive", "--format=tar", "HEAD", "--", ".", ":(exclude)docs", ":(exclude)tests", ":(exclude)video"], { cwd: root, maxBuffer: 1 << 30 });
+  execFileSync("tar", ["-x", "-C", dir], { input: tar });
+  symlinkSync(join(root, "node_modules"), join(dir, "node_modules"), "dir");
+  execFileSync(process.execPath, [join(dir, "scripts", "build.mjs")], { cwd: dir, stdio: "pipe" });
+  return dir;
+}
+
+test("normalizeBundle: a linked node_modules reads as the package's own, and a real one is untouched", () => {
+  const real = ['// node_modules/simple-yenc/dist/esm.js', 'var init_esm = __esm({', '  "node_modules/simple-yenc/dist/esm.js"() {', '// node_modules/a/node_modules/b/index.js'].join("\n");
+  const linked = ['// ../../../../tmp/acme-checkout/node_modules/simple-yenc/dist/esm.js', 'var init_esm = __esm({', '  "../../../../tmp/acme-checkout/node_modules/simple-yenc/dist/esm.js"() {', '// ../../../../tmp/acme-checkout/node_modules/a/node_modules/b/index.js'].join("\n");
+  assert.equal(f.normalizeBundle(real), real);
+  assert.equal(f.normalizeBundle(linked), real);
+  assert.equal(f.normalizeBundle('const p = "node_modules/.cache";'), 'const p = "node_modules/.cache";', "a path in the worker's own code stays");
+});
+
+test("hostPins reads every global install and Node version, sorted", () => {
+  const pins = f.hostPins(["      - run: npm install --global @getpaseo/cli@0.15.2\n        with:\n          node-version: 24\n", "run: npm install --global @getpaseo/cli@0.15.2 @openai/codex@0.162.1 # the CLIs\n"]);
+  assert.deepEqual(pins, ["@getpaseo/cli@0.15.2", "@openai/codex@0.162.1", "node@24"]);
+  assert.notDeepEqual(f.hostPins(["npm install --global @getpaseo/cli@0.16.0"]), f.hostPins(["npm install --global @getpaseo/cli@0.15.2"]));
+});
+
+test("packageFields: only what the worker, Paseo or npm pack read", () => {
+  const pkg = { name: "paseo-follow-up", version: "1.2.3", type: "module", dependencies: { "opus-decoder": "1" }, files: ["server/"], scripts: { test: "a" }, devDependencies: { tsx: "1" } };
+  assert.equal(f.packageFields(pkg), f.packageFields({ ...pkg, scripts: { test: "b" }, devDependencies: { tsx: "2" }, description: "other words" }));
+  for (const k of ["name", "version", "type", "repository", "dependencies", "files"]) assert.notEqual(f.packageFields(pkg), f.packageFields({ ...pkg, [k]: "changed" }), k);
+});
+
+test("harnessFiles follows the scale check's imports and the files it starts, inside scripts/", () => {
+  const files = f.harnessFiles(root);
+  for (const want of ["scripts/scale-check.mjs", "scripts/scale-paired.mjs", "scripts/scale-budget.mjs", "scripts/scale-seed.ts", "scripts/fixture-provider.ts", "scripts/scale-retain.cjs", "scripts/fake-github.mjs", "scripts/harness-env.mjs", "scripts/paired-base.mjs", "scripts/server-fingerprint.mjs"]) assert.ok(files.includes(want), want);
+  assert.ok(files.every(p => p.startsWith("scripts/")), "the worker's own modules are the bundle's");
+  assert.deepEqual(files, [...files].sort());
+});
+
+test("compareFingerprints: identical only when every input matches; a missing input differs", () => {
+  const a = Object.fromEntries(NAMES.map(n => [n, `h-${n}`]));
+  assert.deepEqual(f.compareFingerprints(a, { ...a }), { identical: true, differing: [] });
+  assert.deepEqual(f.compareFingerprints(a, { ...a, changelog: "other" }), { identical: false, differing: ["changelog"] });
+  const { lockfile: _, ...noLock } = a;
+  assert.equal(f.compareFingerprints(noLock, a).identical, false);
+  assert.equal(f.compareFingerprints(null, a).identical, false);
+});
+
+test("readSameServer: only an identical result with a base skips; anything else judges", async t => {
+  const dir = await tempDir(t, "fp-read-");
+  const at = (name: string, body: unknown) => { const p = join(dir, name); writeFileSync(p, typeof body === "string" ? body : JSON.stringify(body)); return p; };
+  const base = "a".repeat(40);
+  assert.equal(f.readSameServer(at("same.json", { identical: true, base, error: null }))?.base, base);
+  assert.equal(f.readSameServer(at("diff.json", { identical: false, base, error: null })), null);
+  assert.equal(f.readSameServer(at("err.json", { identical: true, base, error: "no base" })), null);
+  assert.equal(f.readSameServer(at("bad.json", "{")), null);
+  assert.equal(f.readSameServer(join(dir, "missing.json")), null);
+  assert.equal(f.readSameServer(undefined), null);
+  assert.match(f.sameServerNote({ base }), /^Not judged: .*aaaaaaaa.*same-server-skips-memory-gates/);
+  for (const n of NAMES) assert.ok(f.sameServerNote({ base }).includes(n), `the note names ${n}`);
+});
+
+test("the same tree twice is identical, and one input changed is judged", { timeout: 180_000 }, async t => {
+  const base = await tree(t, "base");
+  const externals = await f.serverExternals(base);
+  const print = async (dir: string) => (await f.fingerprint(dir, { externals })).inputs;
+  const basePrint = await print(base);
+  assert.deepEqual(Object.keys(basePrint), NAMES, "every input is hashed, in INPUTS order");
+
+  const same = await tree(t, "same");
+  const identical = f.compareFingerprints(basePrint, await print(same));
+  assert.deepEqual(identical, { identical: true, differing: [] }, "a client-only change leaves the same server");
+  appendFileSync(join(same, "index.client.tsx"), "\n// a client-only change\n");
+  assert.deepEqual(f.compareFingerprints(basePrint, await print(same)), { identical: true, differing: [] }, "the client is not the worker");
+  const lines = f.fingerprintLines({ identical: true, base: "b".repeat(40), head: "c".repeat(40), from: "the PR's base", differing: [], inputs: { base: basePrint, head: basePrint }, error: null });
+  assert.match(lines[0]!, /identical to the base bbbbbbbb .*pass with a note/);
+
+  const changes: [string, (dir: string) => void][] = [
+    ["server bundle", dir => appendFileSync(join(dir, "index.server.ts"), '\nconsole.log("acme fingerprint step");\n')],
+    ["plugin manifest", dir => { const p = join(dir, "paseo-plugin.json"); const m = JSON.parse(readFileSync(p, "utf8")); m.serverHeap = { maxSemiSpaceMb: 16 }; writeFileSync(p, JSON.stringify(m, null, 2)); }],
+    ["changelog", dir => appendFileSync(join(dir, "CHANGELOG.md"), "\n- Another line.\n")],
+    ["host pins", dir => { const p = join(dir, ".github/workflows/ci.yml"); writeFileSync(p, readFileSync(p, "utf8").replaceAll("@getpaseo/cli@0.15.2", "@getpaseo/cli@0.16.0")); }],
+    ["scale harness", dir => appendFileSync(join(dir, "scripts/scale-budget.mjs"), "\n// a harness change\n")],
+    ["package fields", dir => { const p = join(dir, "package.json"); const m = JSON.parse(readFileSync(p, "utf8")); m.version = "9.9.9"; writeFileSync(p, JSON.stringify(m, null, 2)); }],
+    ["lockfile", dir => appendFileSync(join(dir, "package-lock.json"), "\n")],
+  ];
+  assert.deepEqual(changes.map(([n]) => n).sort(), [...NAMES].sort(), "every input has a case");
+  for (const [name, change] of changes) {
+    const dir = await tree(t, name.replace(/\W/g, "-"));
+    change(dir);
+    const verdict = f.compareFingerprints(basePrint, await print(dir));
+    assert.deepEqual(verdict, { identical: false, differing: [name] }, `${name} alone differs`);
+  }
+});
+
+test("compareWithBase never throws: a base it can't read judges as before", async () => {
+  const r = await f.compareWithBase(root, { base: "0".repeat(40), from: "a test" });
+  assert.equal(r.identical, false);
+  assert.ok(r.error, "says why");
+  assert.match(f.fingerprintLines(r)[0]!, /not taken .*judge as before/);
+});
+
+test("CI wiring: the tests job and scale-live fingerprint first and name it to the scale check; the publish gate never does", () => {
+  const ci = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
+  const live = readFileSync(join(root, ".github/workflows/scale-live.yml"), "utf8");
+  for (const [name, wf, step] of [["ci.yml", ci, "run: npm run verify\n"], ["scale-live.yml", live, "run: npm run test:scale:live"]] as const) {
+    const at = wf.indexOf("node scripts/server-fingerprint.mjs --out \"$SCALE_SAME_SERVER\"");
+    assert.ok(at > 0, `${name} takes the fingerprint`);
+    assert.ok(at < wf.indexOf(step), `${name} takes it before the scale check`);
+    assert.match(wf, /SCALE_SAME_SERVER: \$\{\{ runner\.temp \}\}\/same-server\.json/, `${name} names the file`);
+  }
+  assert.match(live, /fetch-depth: 0/, "scale-live can read the base");
+  assert.doesNotMatch(readFileSync(join(root, ".github/workflows/publish-npm.yml"), "utf8"), /SCALE_SAME_SERVER|server-fingerprint/, "a release's gate always judges");
+  const check = readFileSync(join(root, "scripts/scale-check.mjs"), "utf8");
+  assert.match(check, /const SAME_SERVER = readSameServer\(process\.env\.SCALE_SAME_SERVER\);/);
+  assert.match(check, /if \(SAME_SERVER\) console\.log\(`\$\{line\} \$\{sameServerNote\(SAME_SERVER\)\}`\);/, "idle and peak print the note instead of judging or pairing");
+  assert.match(check, /budget\.busyGrowthMb = 0;/);
+  assert.match(check, /worker\.cycles\.over = false;/, "burst-return passes with the note");
+});

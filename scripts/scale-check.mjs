@@ -37,6 +37,7 @@ import { budgetLine, ACK_READ_MS, distinctSettles, IDLE_EXTRA_WINDOWS, idleInPha
 
 import { linkRuntimeDeps } from "./plugin-deps.mjs";
 import { deadline } from "./deadline.mjs";
+import { readSameServer, sameServerNote } from "./server-fingerprint.mjs";
 const exec = promisify(execFile);
 // The check drives a real Paseo daemon, so it needs the paseo CLI (CI installs @getpaseo/cli). Without it, local
 // runs skip with a message; in CI a missing CLI is a failure, so the resource budget is always enforced there.
@@ -55,6 +56,11 @@ const LIVE_SIZED = process.argv.includes("--live-sized");
 // test:scale:live uses it, until its derived budgets land; dormant wakes and unsettled sends still fail.
 const REPORT_ONLY = process.argv.includes("--budgets-report-only");
 const over = message => { console.error(REPORT_ONLY ? `[report] ${message}` : message); if (!REPORT_ONLY) process.exitCode = 1; };
+// same-server-skips-memory-gates: CI names the server fingerprint's verdict (scripts/server-fingerprint.mjs) in
+// SCALE_SAME_SERVER. When the worker is byte-identical to the base's, the memory gates (idle, peak, the busy window's
+// growth, burst-return) print their readings with a note instead of judging. Unset (local runs, the publish gate) or
+// not identical: judged as before. CPU, requests, wakes, sends, feeds and pages are judged either way.
+const SAME_SERVER = readSameServer(process.env.SCALE_SAME_SERVER);
 const CHURN = Number(arg("churn", "0")); const DATA_FROM = arg("data-from", null); const REALISTIC = process.argv.includes("--realistic") || LIVE_SIZED || !!DATA_FROM;
 const { liveShape, copyLive } = DATA_FROM ? await import("./scale-data-from.mjs") : {};
 const shape = DATA_FROM ? await liveShape(DATA_FROM) : null;
@@ -528,9 +534,15 @@ try {
   const pairedLegs = {};
   const overLeg = (leg, mb, budgetMb) => {
     const line = budgetLine({ leg, mb, budgetMb });
-    if (process.env.SCALE_PAIRED_FALLBACK && !REPORT_ONLY) { pairedLegs[leg] = { mb, budgetMb }; console.error(`${line} Judged next on this runner against the PR's base (scripts/scale-paired.mjs).`); }
+    if (SAME_SERVER) console.log(`${line} ${sameServerNote(SAME_SERVER)}`);
+    else if (process.env.SCALE_PAIRED_FALLBACK && !REPORT_ONLY) { pairedLegs[leg] = { mb, budgetMb }; console.error(`${line} Judged next on this runner against the PR's base (scripts/scale-paired.mjs).`); }
     else over(line);
   };
+  if (SAME_SERVER) {
+    if (worker?.busy && budget.busyGrowthMb && busyVerdict(worker.busy.samplesMb, budget.busyGrowthMb).over) console.log(`Worker RSS grew ${worker.busy.growthMb} MB across the ${worker.busy.seconds} s busy window, over ${budget.busyGrowthMb} MB. ${sameServerNote(SAME_SERVER)}`);
+    budget.busyGrowthMb = 0;
+    if (worker?.cycles?.over) { console.log(`Burst return over its budget (last gap's floor ${worker.cycles.floorMb} MB, return ${worker.cycles.returnMb ?? "-"} MB). ${sameServerNote(SAME_SERVER)}`); worker.cycles.over = false; }
+  }
   if (budget.idleRssMb && worker) { const v = idleVerdict(worker.idleSamplesMb, budget.idleRssMb); console.log(budgetLine({ leg: "idle", mb: v.medianMb, budgetMb: budget.idleRssMb })); if (v.over) overLeg("idle", worker.idleMedianRssMb, budget.idleRssMb); }
   // The busy window's growth (2026-11-13: live stepped 315 → 405 MB under agent turns while an idle check passed).
   if (worker?.busy && budget.busyGrowthMb && busyVerdict(worker.busy.samplesMb, budget.busyGrowthMb).over) { over(`Worker RSS grew ${worker.busy.growthMb} MB across the ${worker.busy.seconds} s busy window (${worker.busy.firstMb} → ${worker.busy.lastMb}), over ${budget.busyGrowthMb} MB`); }
