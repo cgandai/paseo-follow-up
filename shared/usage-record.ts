@@ -25,7 +25,7 @@ export const usageRowSchema = lazySchema(() => z.object({
   model: z.string().max(120),
   workspaceId: z.string().max(200).nullable(),
   ok: z.boolean(),
-  /** Why it failed or was held ("ceiling", "usage", "timeout"…); null when it ran. */
+  /** Why it failed or was held ("ceiling", "usage", "timeout"...); null when it ran. */
   reason: z.string().max(40).nullable(),
   inputTokens: tokens,
   cachedInputTokens: tokens,
@@ -65,7 +65,7 @@ export function rowTokens(r: Pick<UsageRow, "inputTokens" | "outputTokens" | "pr
   return Math.ceil((r.promptChars ?? 0) / 4);
 }
 
-/** Rows that spent something: a held or refused call (ceiling, usage, too large…) never counts against the hour. */
+/** Rows that spent something: a held or refused call (ceiling, usage, too large...) never counts against the hour. */
 const spent = (r: UsageRow) => r.reason !== "ceiling" && r.reason !== "usage" && r.reason !== "paced";
 
 export type CeilingVerdict = { allowed: boolean; tokens: number; calls: number; resetsAt: string | null };
