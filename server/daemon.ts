@@ -143,7 +143,7 @@ export async function daemonOptions(): Promise<Record<string, unknown>> {
  * Every daemon call the worker makes, on the worker's one shared connection (a-running-worker-holds-one-daemon-connection).
  * 2026-11-13 live copy under live load: withDaemon opened a WebSocket per call (turn-end reads, inbox reads, usage,
  * permission events), 41 connections a minute, each with its own handshake, status and buffers, while RSS climbed
- * 200 → 310 MB in native memory with a flat JS heap. openDaemon is the only place a DaemonClient is built.
+ * 200 -> 310 MB in native memory with a flat JS heap. openDaemon is the only place a DaemonClient is built.
  */
 export function withDaemon<T>(work: (client: Daemon) => Promise<T>): Promise<T> {
   return sharedConnect(work);
@@ -398,9 +398,9 @@ export class PaseoGateway implements Gateway {
   outsideKeep(workspaceIds: ReadonlySet<string>): void { this.outsideRuns?.keep(workspaceIds); }
   /** Each discovered workspace's project repository, for its PR workflow before it has PRs. */
   readonly workspaceRepos = new Map<string, string>();
-  /** Workspace → its root agents' working directories, from the agent list already in hand (no extra reads). */
+  /** Workspace -> its root agents' working directories, from the agent list already in hand (no extra reads). */
   readonly workspaceCwds = new Map<string, string[]>();
-  /** Settings → Agents' "recovery" role; unset or "Same as main agent" copies the main agent. */
+  /** Settings -> Agents' "recovery" role; unset or "Same as main agent" copies the main agent. */
   recoveryRole: (() => Promise<RecoveryRole>) | null = null;
   /** The turn reads' shared cursor: a rescan after a turn end takes that read instead of fetching it again. */
   turnTimeline: TurnTimeline | null = null;
@@ -575,7 +575,7 @@ export class PaseoGateway implements Gateway {
     const project = rows.projects.find(p => p.projectId === workspace?.projectId);
     return project ? projectSetting(project, state.projectDefaults, followsEvery(state)) : null;
   }
-  /** Settings → Projects: the project list, re-read when it is more than a minute old. */
+  /** Settings -> Projects: the project list, re-read when it is more than a minute old. */
   async projects(state: State) {
     return (await this.directory.projects(60_000)).map(p => projectSetting(p, state.projectDefaults, followsEvery(state))).sort((a, b) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
   }
@@ -586,7 +586,7 @@ export class PaseoGateway implements Gateway {
    */
   /** A new engine tick: sends re-list agents at most once in it (a-send-lists-agents-at-most-once-per-tick). */
   tickStarted(): void { this.directory.tickStarted(); }
-  /** Settings → Agents → Wait for background jobs (index.server.ts sets it). Unset or unreadable: on (Unknown is not off). */
+  /** Settings -> Agents -> Wait for background jobs (index.server.ts sets it). Unset or unreadable: on (Unknown is not off). */
   waitForJobs?: () => Promise<boolean>;
   private async waitsForJobs(): Promise<boolean> { try { return (await this.waitForJobs?.()) ?? true; } catch { return true; } }
   /**
