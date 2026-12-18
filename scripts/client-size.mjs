@@ -53,21 +53,33 @@ export function growthBase({ env = process.env, root }) {
   return { base: parents[0], from: "the PR's base (the merge ref's first parent)" };
 }
 
-/** The base commit's compiled client: its tree (no docs, tests or video) in a temp dir, this checkout's node_modules. */
-/** The base's size, or why its client doesn't build (`{ broken }`): only the base's build failure is caught (invariant 1068). */
-export async function baseSizeAt(root, commit) {
-  try { return { size: sizeOf(await compiledClientAt(root, commit)) }; }
-  catch (e) { return { broken: String(e?.message ?? e).split("\n").find(l => l.trim()) ?.trim().slice(0, 200) ?? "build failed" }; }
-}
-
-export async function compiledClientAt(root, commit) {
+/** The base commit's tree (no docs, tests or video) in a temp dir with this checkout's node_modules, for `use`. */
+async function inBaseTree(root, commit, use) {
   const dir = mkdtempSync(join(tmpdir(), "follow-up-client-base-"));
   try {
     const tar = execFileSync("git", ["archive", "--format=tar", commit, "--", ".", ":(exclude)docs", ":(exclude)tests", ":(exclude)video"], { cwd: root, maxBuffer: 1 << 30 });
     execFileSync("tar", ["-x", "-C", dir], { input: tar });
     symlinkSync(join(root, "node_modules"), join(dir, "node_modules"), "dir");
-    return await compiledClient(dir);
+    return await use(dir);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+
+/** The base commit's compiled client: its tree (no docs, tests or video) in a temp dir, this checkout's node_modules. */
+export async function compiledClientAt(root, commit) {
+  return inBaseTree(root, commit, dir => compiledClient(dir));
+}
+
+/**
+ * The base's size, or why its client doesn't build (`{ broken }`, invariant 1068). Only the build itself is caught: a
+ * commit git can't find, tar, the node_modules link or the temp dir still throw, so the growth check never goes quiet.
+ */
+export async function baseSizeAt(root, commit) {
+  return inBaseTree(root, commit, async dir => {
+    let code;
+    try { code = await compiledClient(dir); }
+    catch (e) { return { broken: String(e?.message ?? e).split("\n").find(l => l.trim())?.trim().slice(0, 200) ?? "build failed" }; }
+    return { size: sizeOf(code) };
+  });
 }
 
 /**

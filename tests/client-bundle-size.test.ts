@@ -157,3 +157,7 @@ test("a base that doesn't build: the head is judged by the absolute cap alone, a
   assert.equal(grew.ok, false);
   assert.match(grew.lines[0]!, /grows the compiled client/);
 });
+
+test("baseSizeAt catches only the base's build: a commit git can't find still throws", async () => {
+  await assert.rejects(baseSizeAt(root, "0".repeat(40)), "an unknown base commit fails the check instead of dropping it to the cap");
+});
