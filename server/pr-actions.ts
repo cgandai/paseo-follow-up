@@ -328,7 +328,7 @@ export class PrActions {
         case "add_reviewers": {
           if (!gh.requestReviewers) throw new Error("Requesting reviewers isn't available here.");
           if (s.draft) throw new Error("Request reviews on a PR that is ready for review.");
-          // Pick reviewers… (or an agent's reviewers) asks those logins, with the saved display names where there are any.
+          // Pick reviewers... (or an agent's reviewers) asks those logins, with the saved display names where there are any.
           const saved = this.reviewersFor(target.repo);
           const chosen: ReviewerEntry[] = logins?.length ? logins.map(login => saved.find(r => sameLogin(r.login, login)) ?? { login, name: null }) : saved;
           if (!chosen.length) throw new Error(`No reviewers set for ${target.repo}. Pick who to ask, or set them in Settings → Pull requests → Reviewer lists.`);
@@ -491,7 +491,7 @@ export class PrActions {
     }
   }
   /**
-   * Plain GitHub, and GitLab (the same steps through `glab api PUT …/merge` with `sha` / `glab mr update --target-branch`, routed by
+   * Plain GitHub, and GitLab (the same steps through `glab api PUT .../merge` with `sha` / `glab mr update --target-branch`, routed by
    * Github's write funnel). Merge goes bottom to top with `gh pr merge` pinned to each reviewed head; after a parent
    * merges, its child is retargeted to trunk with `gh pr edit --base` when GitHub hasn't already, and gets a few seconds
    * for GitHub to recompute mergeability. When ready is the forge's auto-merge. Partial progress is reported as it happened.

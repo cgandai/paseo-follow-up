@@ -6,7 +6,7 @@ import { lazySchema } from "./lazy-schema";
 /**
  * PR statistics' settings (`stats.json`, docs/pr-stats.md): which repositories are on, per repository its window,
  * team filter and ignore list, and the host-wide clock, slice and time zone. Agents read them with `pr_stats_settings`
- * and change them with `set_pr_stats` (invariant 3, agent parity); the developer in Settings → Pull requests → PR statistics.
+ * and change them with `set_pr_stats` (invariant 3, agent parity); the developer in Settings -> Pull requests -> PR statistics.
  *
  * Nothing is built in (invariant 24, `public-code-carries-no-host-identifiers`): an empty install has no repository on, no team and no names.
  */
@@ -60,11 +60,11 @@ export const statsSettingsSchema = lazySchema(() => z.object({
   slice: z.number().min(0.01).max(0.1).default(0.05),
   /** D4: calendar time by default; working hours on one weekly schedule in one zone. */
   clock: z.enum(["calendar", "working"]).default("calendar"),
-  /** null: the zone's usual workdays 9–18 (shared/workweek.ts). Never written as a default, so a new zone moves it. */
+  /** null: the zone's usual workdays 9-18 (shared/workweek.ts). Never written as a default, so a new zone moves it. */
   hours: scheduleSchema.nullable().default(null),
   /** null: the developer's device zone (`follow.client-time-zone`), else UTC. */
   timeZone: z.string().min(1).max(64).nullable().default(null),
-  /** null: the zone's usual week start (Sunday where the weekend is Friday–Saturday, else Monday). */
+  /** null: the zone's usual week start (Sunday where the weekend is Friday-Saturday, else Monday). */
   weekStart: z.union([z.literal(0), z.literal(1)]).nullable().default(null),
   /** D5: stacked PRs start their clocks when their parent was reached. */
   enable_stack_aware: z.boolean().default(true),
@@ -171,7 +171,7 @@ export const prStatsOutputSchema = lazySchema(() => z.object({
 }));
 export type PrStatsOutput = z.infer<typeof prStatsOutputSchema>;
 
-// ── Words (Settings, the opt-in sheet, pr_stats_settings) ──────────────────────────────────────────────────────────
+// -- Words (Settings, the opt-in sheet, pr_stats_settings) ----------------------------------------------------------
 
 const shortDate = (s: number, timeZone: string) => { try { return new Date(s * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone }); } catch { return new Date(s * 1000).toISOString().slice(0, 10); } };
 const count = (n: number) => n.toLocaleString("en-US");

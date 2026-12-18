@@ -3,7 +3,7 @@ import { texts } from "./define";
 
 export default texts(() => ({
   onboarding: {
-    // Works well with (shared/works-well.ts, client/works-well.tsx): setup's last step and Settings → General.
+    // Works well with (shared/works-well.ts, client/works-well.tsx): setup's last step and Settings -> General.
     worksWell: {
       title: ["Works well with", "Heading of setup's last step and of its section in Settings → General: other Paseo plugins Follow-up recommends."],
       lead: ["Optional: Paseo plugins that make Follow-up nicer to use. Follow-up works the same without them.", "Line under the Works well with heading."],
