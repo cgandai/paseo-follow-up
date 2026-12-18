@@ -708,7 +708,7 @@ chat's card, Home, the panel, the sidebar, the badge, Catch up, `inbox_list`) un
   agent's own ask as a separate card under it ("From the agent"), never a paragraph inside it.
 - Guarded by `tests/one-needs-you-item-per-ask.test.ts` and `INVARIANTS` (`one-needs-you-item-per-ask`).
 
-## An ask's links reach its card (invariant ASKLINKS)
+## An ask's links reach its card (invariant 1071)
 
 `ask-links-reach-the-card`: every link and picture an agent attaches to an ask shows on the card the developer
 answers, on every surface and at phone width.
