@@ -168,8 +168,9 @@ until a message arrives and reaches whichever agent the developer routed to.
 
 ### Answers come back
 
-A request that starts on a channel ends there. When the Assistant relays the developer's words to an agent
-(`send_to_agent`), the relay is a Your-questions request (`via: "assistant"`), and its message follows one contract,
+A request that starts on a channel ends there. When the Assistant relays something the developer asked to an agent
+(`send_to_agent`: anything from a channel, or a question typed to the Assistant, `question`), the relay is a
+Your-questions request (`via: "assistant"`), and its message follows one contract,
 `shared/relay.ts` (invariant 1061, `a-relay-carries-its-id-and-how-to-answer`):
 
 - **The message.** `relayPrompt`: the developer's words under the forward prefix (so the sender rules still read a
@@ -182,7 +183,8 @@ A request that starts on a channel ends there. When the Assistant relays the dev
 - **How it settles.** Like any question: `context_reply`, `note_question` (it matches the open request), or the
   turn's end (the agent's last message). The channel side sends the settled answer to `origin`; a Paseo request
   lands in Your questions.
-- **Not a request.** `reply_to_ask` (the developer answering that agent's own ask) stays a plain forward. An agent
+- **Not a request.** The Assistant's own task forwards from Paseo and `reply_to_ask` (the developer answering that
+  agent's own ask) stay plain forwards: no request, no Your-questions row. An agent
   that can't answer with `context_reply` (no tracked workspace's main agent or contributor) gets a plain forward,
   and the tool result tells the Assistant so. A forward queued for another host stays plain too.
 - **Answered without asking.** Status questions ("are we ready for the release?") are the Assistant's own to
