@@ -22,7 +22,7 @@ import { pluginCaller } from "./server/call-plugin/index";
 import { EngineLink, engineSocketPath, relayDictation } from "./server/dictation-engine";
 import { ALERT_TTL, parseAlertId } from "./shared/alerts";
 import { WriteHealth } from "./server/write-behind";
-import { actorBy, actorOf, type Actor } from "./shared/actor";
+import { actorBy, actorOf, DEVELOPER, type Actor } from "./shared/actor";
 import { TICK_MS } from "./shared/poll";
 import { PluginMove } from "./server/plugin-move";
 import { recordDrop } from "./server/client-drops";
@@ -1731,7 +1731,7 @@ export default function contribute(server: PluginServerContext) {
   let inboundKept: import("./server/telegram-inbound").TelegramInbound | null = null;
   let voicePoolKept: import("./server/telegram-voice").DecoderPool | null = null;
   let inboundMade: Promise<import("./server/telegram-inbound").TelegramInbound> | null = null;
-  const telegramInbound = () => inboundMade ??= Promise.all([import("./server/telegram-inbound"), import("./server/telegram-voice")]).then(([{ TelegramInbound }, voice]) => {
+  const telegramInbound = (): Promise<import("./server/telegram-inbound").TelegramInbound> => inboundMade ??= Promise.all([import("./server/telegram-inbound"), import("./server/telegram-voice")]).then(([{ TelegramInbound }, voice]) => {
     const voicePool = voicePoolKept = new voice.DecoderPool();
     const inbound = inboundKept = new TelegramInbound({
       directory: join(directory, "telegram"), log: telegramLog,
@@ -1766,6 +1766,12 @@ export default function contribute(server: PluginServerContext) {
           .map(w => ({ agentId: w.mainAgentId!, label: names.get(w.id) || w.title || "Workspace" }));
         return query ? searchRows(live, c => [{ field: "name", text: c.label }], query) : live;
       },
+      // Decisions sent here (a-decision-asked-on-telegram-is-answered-there): only once one was, never a read before.
+      decide: {
+        press: async (chatId, data) => decisionsMade ? (await telegramDecisions()).press(chatId, data) : null,
+        claims: async (chatId, replyTo, text) => !!decisionsMade && (await telegramDecisions()).claims(chatId, replyTo, text),
+        letter: async (chatId, replyTo, text) => (await telegramDecisions()).letter(chatId, replyTo, text),
+      },
     });
     if (stopped) inbound.stop(); else void inbound.start();
     return inbound;
@@ -1775,6 +1781,32 @@ export default function contribute(server: PluginServerContext) {
   // a-request-ends-where-it-started (docs/channels.md#answers-come-back): a question the developer asked on Telegram
   // (a context request with a Telegram origin) gets its answer, or why there is none, back on Telegram, and a slow one
   // one status. Nothing asked there means nothing loads: no module, no read, no timer.
+  const agentLabel = async (agentId: string) => {
+    const owner = (await store.snapshot()).workspaces.find(w => w.mainAgentId === agentId);
+    return owner ? (await paseoWorkspaces()).find(w => w.id === owner.id)?.name || owner.title || "Agent" : "Agent";
+  };
+  const workspaceName = async (workspaceId: string | null) => (workspaceId ? (await paseoWorkspaces()).find(w => w.id === workspaceId)?.name : null) || "The agent";
+  // a-decision-asked-on-telegram-is-answered-there (docs/channels.md#decisions): a decision sent to Telegram with a
+  // button per option; a press or a typed letter answers it as the card does. Built on the first decision sent, or at
+  // start when decisions.json is there; until then nothing reads it.
+  const decisionsFile = join(directory, "telegram", "decisions.json");
+  /** "While I'm on Telegram" (the questions setting): the developer wrote there in the last half hour. */
+  const TELEGRAM_PRESENT_MS = 30 * 60_000;
+  let decisionsMade: Promise<import("./server/telegram-decisions").TelegramDecisions> | null = null;
+  const telegramDecisions = (): Promise<import("./server/telegram-decisions").TelegramDecisions> => decisionsMade ??= import("./server/telegram-decisions").then(({ TelegramDecisions }) => new TelegramDecisions({
+    directory: join(directory, "telegram"), log: telegramLog,
+    bot: () => telegram.botId(),
+    send: async (route, text, key, agentId, buttons) => {
+      const r = await (await telegramInbound()).reply(route.chatId, text, key, { kind: "agent", agentId, label: await agentLabel(agentId) }, buttons); // a decision goes only to a chat someone is paired in
+      return r.sent ? r.messageId : null;
+    },
+    edit: async (chatId, messageId, text) => (await telegramInbound()).edit(chatId, messageId, text), // a sent decision: someone is paired
+    // Exactly as the card's send: the developer's answer, through the message queue to the agent that asked.
+    answer: async (workspaceId, questionId, letter) => { await engine.answer(workspaceId, questionId, letter, undefined, "send", DEVELOPER); },
+    name: workspaceName,
+  }));
+  const questionsBefore = store.onChanged;
+  store.onChanged = async state => { await questionsBefore(state); if (decisionsMade) void decisionsMade.then(d => d.questionsChanged(state.workspaces)).catch(error => telegramLog(`telegram: a decision's message couldn't be updated: ${String((error as Error)?.message ?? error).slice(0, 200)}`)); };
   let relayKept: import("./server/relay-return").RelayReturn | null = null;
   let relayMade: Promise<import("./server/relay-return").RelayReturn> | null = null;
   relayChanged = async () => {
@@ -1791,34 +1823,43 @@ export default function contribute(server: PluginServerContext) {
       },
       // Through the line's one outgoing path (redaction, once per key). A reply to it goes to the agent that answered.
       send: async (route, text, key, agentId) => {
-        const owner = agentId ? (await store.snapshot()).workspaces.find(w => w.mainAgentId === agentId) : undefined;
-        const label = owner ? (await paseoWorkspaces()).find(w => w.id === owner.id)?.name || owner.title || "Agent" : "Agent";
-        const r = await (await telegramInbound()).reply(route.chatId, text, key, agentId ? { kind: "agent", agentId, label } : { kind: "assistant" }); // someone is paired
+        const r = await (await telegramInbound()).reply(route.chatId, text, key, agentId ? { kind: "agent", agentId, label: await agentLabel(agentId) } : { kind: "assistant" }); // someone is paired
         return r.sent || "filtered" in r;
       },
-      name: async workspaceId => (workspaceId ? (await paseoWorkspaces()).find(w => w.id === workspaceId)?.name : null) || "The agent",
+      name: workspaceName,
     })));
     await relay.changed(requests);
   };
-  // Only once a Telegram question was seen this run: before that, no decision can belong to one (zero work).
+  // A decision an agent opens goes to Telegram when it handles a question asked there, or, with the questions setting
+  // on, whenever the developer wrote there in the last half hour. Neither: nothing read (zero work).
   relayDecided = async (agentId, workspaceId, questions) => {
-    if (!relayMade || stopped) return;
-    const relay = await relayMade;
-    const requests = await contextRequests.list();
-    for (const q of questions) await relay.decision(agentId, workspaceId, q, requests).catch(error => telegramLog(`telegram: a decision couldn't go to Telegram: ${String((error as Error)?.message ?? error).slice(0, 200)}`));
+    if (stopped || !workspaceId || !questions.length) return;
+    let route = relayMade ? await (await relayMade).routeFor(agentId, await contextRequests.list()) : null;
+    if (!route) {
+      if (!existsSync(inboundFile) || !await telegram.questions()) return;
+      const inbound = await telegramInbound(); // inbound.json is there: someone is paired
+      const [bot, chatId, at] = [await telegram.botId(), await inbound.lastChat(), await inbound.lastAt()];
+      if (!bot || chatId === null || at === null || Date.now() - at > TELEGRAM_PRESENT_MS) return;
+      route = { chatId, bot };
+    }
+    const decisions = await telegramDecisions();
+    for (const q of questions) await decisions.forward(route, agentId, workspaceId, q);
   };
+
   // Only once this worker is the one (ready waits for the previous worker's lock): two workers must never read the
   // same updates or flush the same inbound.json. Saved inbound work resumes at start; otherwise inbound waits for an update.
   void ready.then(() => {
     if (stopped || loadError) return;
     if (existsSync(inboundFile)) void telegramInbound();
+    if (existsSync(decisionsFile)) void telegramDecisions();
     telegram.start();
   }, () => undefined);
   handle(rpc.telegramStatusRpc, async () => telegram.status());
-  handle(rpc.telegramActRpc, async ({ action, secret_file, who, enable_redaction, enable_reactions, rules }) => {
+  handle(rpc.telegramActRpc, async ({ action, secret_file, who, enable_redaction, enable_reactions, enable_questions, rules }) => {
     if (action === "connect") { if (!secret_file) throw new Error("Connect needs secret_file: the file Attach Secrets wrote for the bot token."); return telegram.connect(secret_file); }
     if (action === "redaction") return telegram.setRedaction({ enable_redaction, rules });
     if (action === "reactions") { if (enable_reactions === undefined) throw new Error("Reactions needs enable_reactions: true or false."); return telegram.setReactions(enable_reactions); }
+    if (action === "questions") { if (enable_questions === undefined) throw new Error("Questions needs enable_questions: true or false."); return telegram.setQuestions(enable_questions); }
     return action === "pair" ? telegram.pair() : action === "unpair" ? telegram.unpair(who) : telegram.disconnect();
   });
   // telegram_send (docs/channels.md#outbound): to a paired person (by name, else whoever wrote last, else the only

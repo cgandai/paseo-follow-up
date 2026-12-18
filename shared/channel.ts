@@ -91,6 +91,7 @@ export const telegramStatusSchema = lazySchema(() => z.object({
   redaction: redactionSchema,
   /** Whether the bot reacts to messages (eyes saved, writing-hand transcribing, thumbs-up delivered). On by default. */
   reactions: z.boolean(),
+  questions: z.boolean(),
   /** What the chat is: Telegram bot chats are cloud chats, not end-to-end encrypted (Settings shows it as written). */
   privacy: z.string(),
 }));
