@@ -16,9 +16,10 @@ import { paseoCompile, sizeOf, growthBase, compiledClientAt, addedReasons, judge
  * Main's cap on the compiled client, raw and gzip bytes: judged on a push to main or release/** and at publish, never
  * on a PR (a PR answers for its growth, GROWTH_ALLOWANCE). When main reaches it, one PR raises it to main +
  * CAP_HEADROOM with the reason in its PR. History: 2026-12-16 2,276,214 / 700,141 (unminified 3,071,864 / 789,374).
- * 2026-12-17 (PR #900) raised for the lite list form, +8,651 / +2,894.
+ * 2026-12-17 (PR #900) raised for the lite list form, +8,651 / +2,894. 2026-12-18 (PR #1031) main 2,464,690 / 751,211,
+ * set to main + CAP_HEADROOM.
  */
-export const CLIENT_BUDGET = { raw: 2_465_000, gzip: 755_000 };
+export const CLIENT_BUDGET = { raw: 2_513_842, gzip: 763_499 };
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const shipped: string = await buildClientEntry();
