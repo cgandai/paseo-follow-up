@@ -1,4 +1,4 @@
-// A forced click is confirmed (invariant NNNN, a-forced-click-is-confirmed). `click({ force: true })` skips Playwright's
+// A forced click is confirmed (invariant 1056, a-forced-click-is-confirmed). `click({ force: true })` skips Playwright's
 // own checks (visible, stable, receives the click), so a click on a control still settling lands on nothing and says
 // nothing. 2026-12-18: agent-card's crew-panel shots clicked the helper agent's tab by text with force while Paseo's tab
 // strip was still laying it out (one match at the sidebar's edge, the tab 200 px further right 800 ms later); the main

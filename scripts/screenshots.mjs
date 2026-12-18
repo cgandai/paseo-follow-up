@@ -6603,7 +6603,7 @@ async function agentCardShots({ shoot, call, seeded, restart }) {
   const panel = (s, agentTab = null) => async page => {
     await page.setViewportSize(TAB); await openWs(page, s);
     // The contributor's tab, then its chat on screen, so the panel opens beside the contributor's chat
-    // (a-forced-click-is-confirmed). The tab is its button, never its title's text: while the strip lays out, Paseo shows
+    // (invariant 1056, a-forced-click-is-confirmed). The tab is its button, never its title's text: while the strip lays out, Paseo shows
     // an inert copy of the title (pointer-events: none) that a text locator finds first; a forced click on it switched
     // nothing, an ordinary one waits on it until it times out. A tab already selected isn't clicked.
     if (agentTab) {
