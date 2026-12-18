@@ -324,8 +324,7 @@ async function newShots({ shoot, call, out, home, billing }) {
     }
     await shoot(`new-row-off-${theme}`, DESKTOP, theme, async page => {
       await openSettingsAt(page, "new", DESKTOP);
-      // Click only when it's on: a wide re-drive starts from the state the base shot left.
-      if (await rowSwitch(page).getAttribute("aria-checked") === "true") await rowSwitch(page).click();
+      await rowSwitch(page).click();
       await page.waitForFunction(() => !document.querySelector('[role="switch"][aria-label="Dispatch in the sidebar"][aria-checked="true"]'));
       check(`${theme}: off, the tip goes too`, await tip(page).count() === 0);
       await openHome(page); await openChat(page, billing.title, billing.prompt); await page.waitForTimeout(800);
@@ -333,14 +332,14 @@ async function newShots({ shoot, call, out, home, billing }) {
       await openHome(page); await page.getByRole("button", { name: /^Dispatch \(Ctrl\+Shift\+O\)$/ }).click(); await dialog(page).waitFor();
       check(`${theme}: off, Home's + Dispatch still opens Dispatch`, true);
       await page.keyboard.press("Escape");
-    });
+    }, { noWide: true }); // Each click flips the switch: a wide re-drive would flip it back.
     await shoot(`new-row-on-${theme}`, DESKTOP, theme, async page => {
       await openSettingsAt(page, "new", DESKTOP);
-      if (await rowSwitch(page).getAttribute("aria-checked") !== "true") await rowSwitch(page).click();
+      await rowSwitch(page).click();
       await page.waitForFunction(() => !!document.querySelector('[role="switch"][aria-label="Dispatch in the sidebar"][aria-checked="true"]'));
       await openHome(page); await openChat(page, billing.title, billing.prompt); await sideRow(page).first().waitFor();
       check(`${theme}: on again, one Dispatch row`, await sideRow(page).count() === 1);
-    });
+    }, { noWide: true });
   }
   await fs.writeFile(join(out, "new.json"), JSON.stringify({ checks }, null, 2));
 }
