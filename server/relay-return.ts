@@ -26,10 +26,10 @@ export type RelayRequest = {
   origin?: { channel: string } | null;
 };
 
-/** Where an answer goes: a chat, through the bot it came in on. Kept here only; never printed. */
-export type RelayRoute = { chatId: number; bot: string };
+/** Where an answer goes: a chat, through the bot it came in on, quoting the developer's message (`replyTo`). Kept here only; never printed. */
+export type RelayRoute = { chatId: number; bot: string; replyTo?: number | null };
 
-type Bound = { id: string; chatId: number; bot: string; at: number; answered: number | null; status: number | null };
+type Bound = { id: string; chatId: number; bot: string; replyTo?: number | null; at: number; answered: number | null; status: number | null };
 type State = { version: 1; bound: Bound[] };
 
 export const RELAY_FILE = "relays.json";
@@ -99,7 +99,7 @@ export class RelayReturn {
         if (r.state !== "asking") continue;
         const route = await this.o.route().catch(() => null);
         if (!route) continue;
-        b = { id: r.id, chatId: route.chatId, bot: route.bot, at: now, answered: null, status: null };
+        b = { id: r.id, chatId: route.chatId, bot: route.bot, replyTo: route.replyTo ?? null, at: now, answered: null, status: null };
         s.bound.push(b); dirty = true;
       }
       if (r.state === "asking") {
@@ -129,14 +129,14 @@ export class RelayReturn {
     if (!r || this.stopped) return null;
     const b = (await this.read()).bound.find(x => x.id === r.id);
     const now = b ? await this.o.route().catch(() => null) : null;
-    return b && now?.bot === b.bot ? { chatId: b.chatId, bot: b.bot } : null;
+    return b && now?.bot === b.bot ? { chatId: b.chatId, bot: b.bot, replyTo: b.replyTo ?? null } : null;
   }
 
   /** Sends on the bot that got the question only; another bot connected since means the answer stays in Paseo. */
   private async post(b: Bound, text: string, key: string, agentId: string | null): Promise<boolean> {
     const now = await this.o.route().catch(() => null);
     if (!now || now.bot !== b.bot) return false;
-    try { return await this.o.send({ chatId: b.chatId, bot: b.bot }, text, key, agentId); }
+    try { return await this.o.send({ chatId: b.chatId, bot: b.bot, replyTo: b.replyTo ?? null }, text, key, agentId); }
     catch (error) { this.o.log?.(`telegram: an answer couldn't go back yet: ${String((error as Error)?.message ?? error).slice(0, 200)}`); return false; }
   }
 

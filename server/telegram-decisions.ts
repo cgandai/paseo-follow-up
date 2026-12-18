@@ -19,7 +19,7 @@ export type DecisionQuestion = {
 };
 
 /** Where it goes: a chat, through the bot connected now. Kept here only; never printed. */
-export type DecisionRoute = { chatId: number; bot: string };
+export type DecisionRoute = { chatId: number; bot: string; replyTo?: number | null };
 
 type Open = {
   /** The button's handle (callback data is at most 64 bytes, so never the ids themselves). */

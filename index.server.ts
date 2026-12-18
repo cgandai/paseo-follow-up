@@ -1797,7 +1797,7 @@ export default function contribute(server: PluginServerContext) {
     directory: join(directory, "telegram"), log: telegramLog,
     bot: () => telegram.botId(),
     send: async (route, text, key, agentId, buttons) => {
-      const r = await (await telegramInbound()).reply(route.chatId, text, key, { kind: "agent", agentId, label: await agentLabel(agentId) }, buttons); // a decision goes only to a chat someone is paired in
+      const r = await (await telegramInbound()).reply(route.chatId, text, key, { kind: "agent", agentId, label: await agentLabel(agentId) }, route.replyTo ?? null, buttons); // a decision goes only to a chat someone is paired in
       return r.sent ? r.messageId : null;
     },
     edit: async (chatId, messageId, text) => (await telegramInbound()).edit(chatId, messageId, text), // a sent decision: someone is paired
@@ -1818,12 +1818,12 @@ export default function contribute(server: PluginServerContext) {
       route: async () => {
         const bot = await telegram.botId();
         if (!bot) return null;
-        const chatId = await (await telegramInbound()).lastChat(); // a question came from Telegram: someone is paired
-        return chatId === null ? null : { chatId, bot };
+        const last = await (await telegramInbound()).lastMessage(); // a question came from Telegram: someone is paired
+        return last ? { chatId: last.chatId, bot, replyTo: last.messageId } : null;
       },
       // Through the line's one outgoing path (redaction, once per key). A reply to it goes to the agent that answered.
       send: async (route, text, key, agentId) => {
-        const r = await (await telegramInbound()).reply(route.chatId, text, key, agentId ? { kind: "agent", agentId, label: await agentLabel(agentId) } : { kind: "assistant" }); // someone is paired
+        const r = await (await telegramInbound()).reply(route.chatId, text, key, agentId ? { kind: "agent", agentId, label: await agentLabel(agentId) } : { kind: "assistant" }, route.replyTo ?? null); // someone is paired
         return r.sent || "filtered" in r;
       },
       name: workspaceName,
