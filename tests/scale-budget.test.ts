@@ -339,7 +339,7 @@ test("scale budget: CI's scale-diag lines read back as readings, in log order", 
   const b = await import("../scripts/scale-budget.mjs");
   const diag = (idle: number, peak: number, cap?: number) => `2026-12-01T18:51:32.4098836Z scale-diag ${JSON.stringify({ youngCapMb: cap, peakMb: 471, coldPeaksMb: [peak], judgedPeakMb: peak, idleMedianMb: idle, runner: { model: "AMD EPYC 7763 64-Core Processor", arenas: 2 } })}`;
   const log = ["2026-12-01T18:44:00.0266148Z ✔ scale budget: something", diag(228, 317), "2026-12-01T18:51:33Z     idleMedianRssMb: 228,", "scale-diag {not json", diag(231, 320, 8)].join("\n");
-  assert.deepEqual(b.scaleDiagReadings(log), [{ idleMb: 228, peakMb: 317, cpu: "AMD EPYC 7763 64-Core Processor", image: null, youngCapMb: null }, { idleMb: 231, peakMb: 320, cpu: "AMD EPYC 7763 64-Core Processor", image: null, youngCapMb: 8 }], "a reading carries its young-generation cap, null before the cap");
+  assert.deepEqual(b.scaleDiagReadings(log), [{ idleMb: 228, peakMb: 317, roundPeakMb: 317, cpu: "AMD EPYC 7763 64-Core Processor", image: null, youngCapMb: null }, { idleMb: 231, peakMb: 320, roundPeakMb: 320, cpu: "AMD EPYC 7763 64-Core Processor", image: null, youngCapMb: 8 }], "a reading carries its young-generation cap, null before the cap");
   const imaged = `scale-diag ${JSON.stringify({ judgedPeakMb: 330, idleMedianMb: 229, runner: { model: "Some CPU", node: "v24.23.0", kernel: "7.0.0-1024-azure" } })}`;
   assert.equal(b.scaleDiagReadings(imaged)[0]?.image, "v24.23.0 7.0.0-1024-azure", "each reading names its runner image");
   assert.deepEqual(b.scaleDiagReadings(""), []);
@@ -636,7 +636,7 @@ test("scale budget: the peak budget's median must describe main's latest judged 
   const { readFile } = await import("node:fs/promises");
   const src = await readFile("scripts/scale-readings.mjs", "utf8");
   assert.match(src, /peakDriftVerdict\(/, "scale-readings --drift checks the peak too");
-  assert.deepEqual(b.scaleDiagReadings(`x scale-diag ${JSON.stringify({ judgedPeakMb: 330, idleMedianMb: 231, cpuPct: 2.1 })}`), [{ idleMb: 231, peakMb: 330, cpu: null, image: null, youngCapMb: null, cpuPct: 2.1 }], "the scale-diag line carries idle CPU");
+  assert.deepEqual(b.scaleDiagReadings(`x scale-diag ${JSON.stringify({ judgedPeakMb: 330, idleMedianMb: 231, cpuPct: 2.1 })}`), [{ idleMb: 231, peakMb: 330, roundPeakMb: 330, cpu: null, image: null, youngCapMb: null, cpuPct: 2.1 }], "the scale-diag line carries idle CPU");
 });
 
 /**
