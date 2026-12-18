@@ -3,6 +3,7 @@ export type Inputs = Record<string, string>;
 export type SameServer = { identical: boolean; base: string | null; head: string | null; from: string | null; differing: string[]; inputs: { base: Inputs; head: Inputs } | null; harnessFiles?: string[]; error: string | null };
 export const INPUTS: [string, string][];
 export const HARNESS_ENTRIES: string[];
+export const BUILD_FILES: string[];
 export function normalizeBundle(text: string): string;
 export function serverExternals(root: string): Promise<string[]>;
 export function serverBundle(root: string, externals: string[]): Promise<string>;

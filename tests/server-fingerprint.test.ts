@@ -46,6 +46,7 @@ test("harnessFiles follows the scale check's imports and the files it starts, in
   const files = f.harnessFiles(root);
   for (const want of ["scripts/scale-check.mjs", "scripts/scale-paired.mjs", "scripts/scale-budget.mjs", "scripts/scale-seed.ts", "scripts/fixture-provider.ts", "scripts/scale-retain.cjs", "scripts/fake-github.mjs", "scripts/harness-env.mjs", "scripts/paired-base.mjs", "scripts/server-fingerprint.mjs"]) assert.ok(files.includes(want), want);
   assert.ok(files.every(p => p.startsWith("scripts/")), "the worker's own modules are the bundle's");
+  for (const build of f.BUILD_FILES) assert.ok(!files.includes(build), `${build} is the build's, hashed through the bundle: a client build change is no harness change`);
   assert.deepEqual(files, [...files].sort());
 });
 
@@ -83,7 +84,9 @@ test("the same tree twice is identical, and one input changed is judged", { time
   const identical = f.compareFingerprints(basePrint, await print(same));
   assert.deepEqual(identical, { identical: true, differing: [] }, "a client-only change leaves the same server");
   appendFileSync(join(same, "index.client.tsx"), "\n// a client-only change\n");
-  assert.deepEqual(f.compareFingerprints(basePrint, await print(same)), { identical: true, differing: [] }, "the client is not the worker");
+  appendFileSync(join(same, "scripts/build-client.mjs"), "\n// a client build change\n");
+  appendFileSync(join(same, ".github/workflows/ci.yml"), "\n# a workflow change that moves no pin\n");
+  assert.deepEqual(f.compareFingerprints(basePrint, await print(same)), { identical: true, differing: [] }, "the client, its build and a workflow change that moves no pin are not the worker");
   const lines = f.fingerprintLines({ identical: true, base: "b".repeat(40), head: "c".repeat(40), from: "the PR's base", differing: [], inputs: { base: basePrint, head: basePrint }, error: null });
   assert.match(lines[0]!, /identical to the base bbbbbbbb .*pass with a note/);
 
@@ -91,7 +94,7 @@ test("the same tree twice is identical, and one input changed is judged", { time
     ["server bundle", dir => appendFileSync(join(dir, "index.server.ts"), '\nconsole.log("acme fingerprint step");\n')],
     ["plugin manifest", dir => { const p = join(dir, "paseo-plugin.json"); const m = JSON.parse(readFileSync(p, "utf8")); m.serverHeap = { maxSemiSpaceMb: 16 }; writeFileSync(p, JSON.stringify(m, null, 2)); }],
     ["changelog", dir => appendFileSync(join(dir, "CHANGELOG.md"), "\n- Another line.\n")],
-    ["host pins", dir => { const p = join(dir, ".github/workflows/ci.yml"); writeFileSync(p, readFileSync(p, "utf8").replaceAll("@getpaseo/cli@0.15.2", "@getpaseo/cli@0.16.0")); }],
+    ["host pins", dir => { const p = join(dir, ".github/workflows/ci.yml"); writeFileSync(p, readFileSync(p, "utf8").replaceAll("@getpaseo/cli@0.15.2", "@getpaseo/cli@0.16.0").replace("node-version: 24", "node-version: 26")); }],
     ["scale harness", dir => appendFileSync(join(dir, "scripts/scale-budget.mjs"), "\n// a harness change\n")],
     ["package fields", dir => { const p = join(dir, "package.json"); const m = JSON.parse(readFileSync(p, "utf8")); m.version = "9.9.9"; writeFileSync(p, JSON.stringify(m, null, 2)); }],
     ["lockfile", dir => appendFileSync(join(dir, "package-lock.json"), "\n")],

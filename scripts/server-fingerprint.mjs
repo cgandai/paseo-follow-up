@@ -71,6 +71,14 @@ export function hostPins(workflows) {
   return [...pins].sort();
 }
 
+/**
+ * The build, not the harness: these scripts make what the worker runs (the generated server sources) or the client,
+ * so the server bundle hashes their effect, and the fingerprint names them only to build each tree. Followed as harness
+ * files, a client build change (build-client.mjs) would read as a harness change and the skip would never apply to
+ * the client-only PRs it is for.
+ */
+export const BUILD_FILES = ["scripts/build.mjs", "scripts/build-client.mjs", "scripts/inline.mjs", "scripts/settings-index.mjs", "scripts/list-fingerprint.ts", "scripts/invariants.mjs"];
+
 /** The harness's entry points (INPUTS "scale harness"). */
 export const HARNESS_ENTRIES = ["scripts/scale-check.mjs", "scripts/scale-paired.mjs"];
 
@@ -78,8 +86,8 @@ export const HARNESS_ENTRIES = ["scripts/scale-check.mjs", "scripts/scale-paired
  * The harness files, from its entries: each relative import, dynamic import and named file a script starts or reads
  * ("scripts/x.ts", "x.cjs" next to it), followed through every file found under scripts/, relative paths sorted. An
  * import out of scripts/ is the worker's own code (the seed builds on shared/'s schemas): the server bundle hashes what
- * the worker runs of it, and following it would make every client text change read as a harness change.
- * node_modules is the lockfile's.
+ * the worker runs of it, and following it would make every client text change read as a harness change. BUILD_FILES
+ * are the build's. node_modules is the lockfile's.
  */
 export function harnessFiles(root, entries = HARNESS_ENTRIES) {
   const found = new Set(); const queue = [...entries];
@@ -97,7 +105,7 @@ export function harnessFiles(root, entries = HARNESS_ENTRIES) {
       ...[...text.matchAll(/(?:from|import\()\s*["'](\.{1,2}\/[^"']+)["']/g)].map(m => m[1]),
       ...[...text.matchAll(/["']((?:scripts\/)?[\w.-]+\.(?:mjs|cjs|ts|js))["']/g)].map(m => m[1]),
     ];
-    for (const spec of specs) { const hit = resolveFrom(file, spec); if (hit && !found.has(hit)) queue.push(hit); }
+    for (const spec of specs) { const hit = resolveFrom(file, spec); if (hit && !found.has(hit) && !BUILD_FILES.includes(hit)) queue.push(hit); }
   }
   return [...found].sort();
 }
