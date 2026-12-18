@@ -1,51 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import * as agentText from "../shared/agent-text.mjs";
 import { overseerTools, toolList } from "../server/mcp.mjs";
 import { WAIT_TOOLS } from "../server/wait";
-import { FIRST_TURN_HOLD_ENV, FIRST_TURN_HOLD_MS, holdFirstTurnForTools } from "../shared/tools-at-first-turn";
 
 /**
- * Invariant `tools-are-there-on-the-first-turn`. Claude Code connects MCP servers without blocking and starts
- * an SDK session's first turn before Paseo's MCP (which serves follow_* and wait_*) is up; ToolSearch then finds none
- * of them and the agent does the work without them (check-wait --cases adoption on 2.1.220, 2026-12-17, an intermittent race: "No matching
- * deferred tools found", plain Bash, then needs_you kind=done). Follow-up holds the first turn with Claude Code's own
- * setting on every Claude Code session it attaches tools to. The live side: scripts/check-wait.mjs asserts the env
- * and the adoption case runs on the installed CLI.
+ * Invariant `tools-are-there-on-the-first-turn`. Every tool Follow-up's text names resolves under that name when
+ * Claude Code defers MCP tools (check-wait --cases adoption on 2.1.220, 2026-12-17, an intermittent race: a search for
+ * wait_prepare_job while Paseo's MCP was still connecting found nothing, and the agent ran the command with plain Bash).
+ * Measured on 2.1.337 (2026-12-18): Claude Code already holds the first turn for the servers Paseo passes with the
+ * session, so Follow-up sets no startup wait of its own; Wait's text carries a one-retry backstop for older versions.
  */
 
-const none = { tools: [] as string[], stdio: false };
-const native = { tools: ["follow_needs_you", "wait_prepare_job"], stdio: false };
-
-test("tools-are-there-on-the-first-turn: a Claude Code session with Follow-up's tools holds its first turn for them", () => {
-  assert.equal(holdFirstTurnForTools("claude", { A: "1" }, native)?.[FIRST_TURN_HOLD_ENV], String(FIRST_TURN_HOLD_MS));
-  assert.equal(holdFirstTurnForTools("claude", {}, { tools: [], stdio: true })?.[FIRST_TURN_HOLD_ENV], String(FIRST_TURN_HOLD_MS), "the stdio bridge is an MCP server too");
-  assert.equal(holdFirstTurnForTools("acme-claude-custom", {}, native)?.[FIRST_TURN_HOLD_ENV], undefined, "an unknown provider id is not Claude Code");
-  assert.ok(FIRST_TURN_HOLD_MS >= 5000 && FIRST_TURN_HOLD_MS <= 15000, "long enough for a local server, short enough for a slow one elsewhere");
-});
-
-test("tools-are-there-on-the-first-turn: other providers, sessions without tools and a value already set are left alone", () => {
-  assert.deepEqual(holdFirstTurnForTools("codex", { A: "1" }, native), { A: "1" });
-  assert.deepEqual(holdFirstTurnForTools("opencode", {}, native), {});
-  assert.deepEqual(holdFirstTurnForTools("claude", { A: "1" }, none), { A: "1" }, "no tools of Follow-up's: nothing to wait for");
-  assert.deepEqual(holdFirstTurnForTools("claude", { [FIRST_TURN_HOLD_ENV]: "0" }, native), { [FIRST_TURN_HOLD_ENV]: "0" }, "the session's own value wins");
-  assert.deepEqual(holdFirstTurnForTools("claude", {}, native, { [FIRST_TURN_HOLD_ENV]: "2500" }), {}, "so does the daemon's");
-});
-
-test("tools-are-there-on-the-first-turn: every session Follow-up opens goes through the hold, after its tools are attached", async () => {
-  const source = await readFile(new URL("../index.server.ts", import.meta.url), "utf8");
-  const wrap = source.slice(source.indexOf("const withWait = "), source.indexOf("const turnStarts = "));
-  assert.ok(wrap.length > 0, "the session-open wrapper exists");
-  const hold = wrap.indexOf("holdFirstTurnForTools(opened.provider, opened.env, { tools: ours, stdio }");
-  assert.ok(hold > wrap.indexOf("const ours = "), "the hold reads the tools Follow-up attached");
-  assert.ok(hold < wrap.indexOf("return withoutCapabilities("), "and the returned request carries it");
-  assert.match(wrap, /withSystemPrompt\(\{ \.\.\.held,/);
-  assert.match(wrap, /\{ \.\.\.providerEnv, \.\.\.process\.env \}/, "a value in Paseo's provider settings wins over the default");
-});
-
 /**
- * The names half of the class: every tool name Follow-up's text tells an agent to call resolves to a tool the session
+ * Every tool name Follow-up's text tells an agent to call resolves to a tool the session
  * has. Claude Code's ToolSearch resolves a bare name to the deferred `mcp__<server>__<name>` once that server is up, so
  * a name resolves when it is the exact tool name or the suffix after `mcp__paseo__`.
  */
@@ -70,6 +38,6 @@ test("tools-are-there-on-the-first-turn: every tool name in Follow-up's agent te
 });
 
 test("tools-are-there-on-the-first-turn: on any Claude Code, Wait's text retries a search that found no Wait tool once", () => {
-  // The backstop for versions without the capped hold (before 2.1.300, the ones that speak Paseo 0.15's MCP).
+  // The backstop where a server is still connecting when the first search runs (seen on 2.1.220 with Paseo 0.15).
   assert.match(agentText.waitInstruction, /If a Wait tool isn't found, retry that search once after a few seconds\./);
 });

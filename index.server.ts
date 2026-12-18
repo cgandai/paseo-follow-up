@@ -180,7 +180,6 @@ import { WorkspaceStatePublisher } from "./server/workspace-state";
 import { workspaceStates as statesOf, WORKSPACE_STATE_KEY } from "./shared/workspace-state";
 import { CHANGED_INSTRUCTIONS_HEADER, CODEX_PROMPT_MIN, atLeast, changedInstructions, codexVersion, promptRecordPath, withSystemPrompt, type BridgeTexts, type PromptDeps, type PromptRecord } from "./server/session-prompt";
 import { baseProvider, blockedTools, isAcp, openCapabilities, providerKinds, providerNotes, setProviderKinds } from "./shared/provider-support";
-import { holdFirstTurnForTools } from "./shared/tools-at-first-turn";
 import { SessionCapabilities, withoutCapabilities } from "./server/session-capabilities";
 import { noteOpen } from "./server/tools-off-open";
 import { ToolsOffCards } from "./server/tools-off-cards";
@@ -3864,11 +3863,7 @@ export default function contribute(server: PluginServerContext) {
         now: Date.now,
       }).catch(() => undefined);
     }
-    // tools-are-there-on-the-first-turn: Claude Code holds the first turn until the server serving them connects.
-    // A value in Paseo's provider settings for this provider id wins too: Paseo applies the session env over it.
-    const providerEnv = (await paseoConfig() as { agents?: { providers?: Record<string, { env?: Record<string, string> } | null> } } | null)?.agents?.providers?.[opened.provider]?.env ?? {};
-    const held = { ...opened, env: holdFirstTurnForTools(opened.provider, opened.env, { tools: ours, stdio }, { ...providerEnv, ...process.env }) ?? opened.env };
-    const prompted = await withSystemPrompt({ ...held, capabilities: input.request.capabilities }, promptDeps, { background, ours });
+    const prompted = await withSystemPrompt({ ...opened, capabilities: input.request.capabilities }, promptDeps, { background, ours });
     // The secrets rules (the kit's agentRules), only while this plugin holds the store's guard (one plugin per root).
     const rules = background ? null : secretGuard.rules();
     return withoutCapabilities(rules && prompted.appendSystemPrompt ? { ...prompted, appendSystemPrompt: [...prompted.appendSystemPrompt, rules] } : prompted);

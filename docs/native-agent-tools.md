@@ -77,15 +77,15 @@ token code of your own.
    `execute` with `{ paseo: context.paseo }`, so the stdio bridge and the native tools run the same code.
 
 10. **Be there on the first turn** (invariant `tools-are-there-on-the-first-turn`). Claude Code serves plugin tools as
-   deferred MCP tools behind ToolSearch, and it connects MCP servers without blocking (2.1.220 already did): an SDK session
-   with ToolSearch starts its first turn before Paseo's MCP is up, and a ToolSearch then finds nothing (it neither waits
-   for the still-connecting server nor says so in Paseo's session). The agent does the work without the tool. On every
-   Claude Code session it attaches tools to, Follow-up sets Claude Code's own `CLAUDE_CODE_MCP_STARTUP_WAIT_MS` (10 s
-   cap; a local server connects well under a second), unless the session or the daemon already sets it
-   (`shared/tools-at-first-turn.ts`). Names were never the problem: a bare `select:wait_prepare_job` resolves to
+   deferred MCP tools behind ToolSearch. Names are not the problem: a bare `select:wait_prepare_job` resolves to
    `mcp__paseo__wait_prepare_job` once the server is up, and `tests/tools-at-first-turn.test.ts` checks that every tool
-   name in Follow-up's agent text resolves to a tool a session has. Claude Code before 2.1.300 has no bounded hold
-   (only `MCP_CONNECTION_NONBLOCKING`, which also blocks on every claude.ai connector), so Follow-up leaves it alone. The backstop for every version is in Wait's text: a search that found no Wait tool is retried once after a few seconds. Claude Code's `CLAUDE_CODE_MCP_PREWAIT_SERVERS` (wait for named servers only) applies only to a remote session (`--sdk-url`), which Paseo never launches. Measured on 2.1.337 with 12 claude.ai connectors (2026-12-17, 3 runs each): first tool call 3.0 to 3.8 s with the hold, 3.3 to 4.1 s without, so the hold costs nothing you can see.
+   name in Follow-up's agent text resolves to a tool a session has. Timing can be: on 2.1.220 with Paseo 0.15, a search
+   ran while Paseo's MCP was still connecting and found nothing, so Wait's text says to retry a search that found no
+   Wait tool once after a few seconds. Follow-up sets no startup wait of its own (`CLAUDE_CODE_MCP_STARTUP_WAIT_MS`):
+   measured on 2.1.337 with Paseo 0.21.5 (2026-12-18, 5 runs each), Claude Code already holds the first turn for the
+   servers passed with the session. With Paseo's own server delayed 3 s, the first bare search found the tool every
+   time with and without a hold. A slow 6 s server passed with the session delayed the first output in both arms
+   alike (median 7.7 s vs 7.5 s).
 
 ## Testing it
 

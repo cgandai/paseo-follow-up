@@ -139,8 +139,6 @@ async function runCase(workspaceId, label, command, maxWait, action) {
   // Codex may already have its receipt by the first observation; its shell launch and terminal receipt are checked below.
   if (!codex) assert.equal(lifecycle, "running", "the agent stays Running while it waits");
   if (!codex) assert.equal(launches.get(agent.id)?.env?.CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS, "0");
-  // tools-are-there-on-the-first-turn: Claude Code holds the first turn until Paseo's MCP (Wait's tools) is up.
-  if (!codex) assert.equal(launches.get(agent.id)?.env?.CLAUDE_CODE_MCP_STARTUP_WAIT_MS, "10000");
   assert.ok(!Object.keys(launches.get(agent.id)?.mcpServers ?? {}).some(name => /wait/.test(name)), "no Wait MCP server of its own");
   let actionMs;
   if (action) {
@@ -185,8 +183,7 @@ try {
   // The daemon runs in this process, so process.env itself is the harness env. Only the Claude provider gets the
   // harness login's config dir (claudeDir), explicitly; Follow-up's hooks land in userHome.
   // A live-model check: its Claude agent runs the real claude CLI on the harness-only login (opt-in, skipped in CI).
-  applyEnv(harnessEnv(root, { home: userHome, paseoHome: home, set: { PASEO_DAEMON_URL: url }, strip: ["CLAUDE_CODE_MCP_STARTUP_WAIT_MS"], real: REAL }));
-  // Stripped above so the launch carries Follow-up's default hold; a caller's own value winning is a unit test.
+  applyEnv(harnessEnv(root, { home: userHome, paseoHome: home, set: { PASEO_DAEMON_URL: url }, real: REAL }));
   await writeConfig();
   // Explicit activation only (as check-install.mjs): no tracking, so Follow-up doesn't call gh or a model here.
   await mkdir(join(home, "plugin-data", pluginId), { recursive: true });

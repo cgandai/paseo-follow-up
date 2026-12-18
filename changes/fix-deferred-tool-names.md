@@ -1,1 +1,1 @@
-- On newer Claude Code, an agent's first turn waits a moment for Follow-up's tools instead of starting without them, so it can run a long command through Wait instead of running it without Wait.
+- If an agent's first search for a Wait tool finds nothing because Follow-up's tools are still connecting, it searches once more instead of running a long command without Wait.
