@@ -241,7 +241,7 @@ export class Cards {
     return { id: card.id, shown: true, blocks: card.blocks.length, bytes: own, notes };
   }
 
-  /** Removes a card (the agent's `remove`, the developer's ⋯ Remove). It stays restorable for `undoMs`. */
+  /** Removes a card (the agent's `remove`, the developer's ... Remove). It stays restorable for `undoMs`. */
   async remove(workspaceId: string, id: string): Promise<boolean> {
     const at = new Date(this.now());
     const gone = await this.store.mutate(file => {

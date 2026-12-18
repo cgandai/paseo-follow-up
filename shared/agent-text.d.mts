@@ -7,7 +7,10 @@ export const quietInstruction: string;
 export const REPORT_LINE: string;
 export const stopReason: string;
 export function stillOpenLine(ids: readonly string[]): string;
+export function restartToolsLine(names: readonly string[]): string;
 export const nudgeReason: string;
+export const nudgeTaskClause: string;
+export function nudgeReasonFor(tasks?: boolean): string;
 export const askedPointLine: (id: string) => string;
 export const turnEndPrefix: string;
 export const dueHeader: string;
@@ -57,6 +60,7 @@ export function runLineChange(run: RunEntry | null | undefined, said: { line?: s
 export const BAND_NOTES: { team: string; coordinators: string };
 export function ownerLine(id: string, title: string): string;
 export function handoffLine(id: string, title: string, who: string, state: string, minutes: number): string;
+export const unlinkedBriefLine: string;
 export const ownerDueHeader: string;
 export function loadLine(agents: number, total: number): string;
 export function hotFileLine(path: string, where: string): string;
