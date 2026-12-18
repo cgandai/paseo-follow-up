@@ -1,7 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
-import { readPins, mcpMismatch, installedDrift, npmSpecs, PACKAGES } from "../scripts/pins.mjs";
+import { readFileSync, readdirSync, writeFileSync, mkdtempSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { fileURLToPath } from "node:url";
+import { readPins, mcpMismatch, installedDrift, npmSpecs, compare, PACKAGES } from "../scripts/pins.mjs";
 
 /**
  * agent-pins-one-source. 2026-12-13: the harness pinned Paseo 0.15.4 with claude 2.1.220 (scripts/harness-pins.json)
@@ -13,12 +17,22 @@ import { readPins, mcpMismatch, installedDrift, npmSpecs, PACKAGES } from "../sc
 const pins = readPins();
 const workflows = readdirSync(new URL("../.github/workflows/", import.meta.url)).filter(f => f.endsWith(".yml"))
   .map(name => ({ name, text: readFileSync(new URL(`../.github/workflows/${name}`, import.meta.url), "utf8") }));
+const writePins = (value: object) => { const file = join(mkdtempSync(join(tmpdir(), "agent-pins-")), "agent-pins.json"); writeFileSync(file, JSON.stringify(value)); return file; };
 const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 
 test("one exact set, a 0.15 host, and a claude that speaks its MCP protocol", () => {
   for (const name of Object.values(PACKAGES)) assert.match(pins[name], /^\d+\.\d+\.\d+$/, `${name} is an exact version`);
   assert.match(pins[PACKAGES.paseo], /^0\.15\./, "a 0.15 host: 0.16+ runs background work itself and Wait's job cases never attach");
   assert.equal(mcpMismatch(pins), null);
+});
+
+test("the harness's newest Paseo is one exact pin here, newer than the CI host (HARNESS_PASEO=newest)", () => {
+  // 2026-12-18: the label was HARNESS_PASEO=0.16 and ran whatever ~/.local held (0.21.5), so a live Paseo update moved
+  // every 0.16+ render without a diff. harness-slot now runs exactly this version, read from this file.
+  assert.match(pins.newestPaseo, /^\d+\.\d+\.\d+$/);
+  assert.ok(compare(pins.newestPaseo, "0.16.0") >= 0 && compare(pins.newestPaseo, pins[PACKAGES.paseo]) > 0, pins.newestPaseo);
+  assert.equal(execFileSync(process.execPath, [fileURLToPath(new URL("../scripts/pins.mjs", import.meta.url)), "--newest-paseo"], { encoding: "utf8" }).trim(), pins.newestPaseo);
+  assert.throws(() => readPins(writePins({ ...pins, newestPaseo: "0.21" })), /no exact newestPaseo/);
 });
 
 test("a pair that can't agree on MCP is refused, with both versions named", () => {

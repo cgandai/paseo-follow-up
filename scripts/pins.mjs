@@ -1,6 +1,7 @@
 // The pinned Paseo CLI and agent CLIs, from scripts/agent-pins.json: the one source CI's workflows and
 // ~/paseo-harness/tools/harness-slot (through install-agent-clis.mjs) install from (invariant agent-pins-one-source).
 //   node scripts/pins.mjs --npm [package...]   prints `name@version` specs for npm install --global (all by default)
+//   node scripts/pins.mjs --newest-paseo       prints `newestPaseo`, the Paseo harness-slot runs for HARNESS_PASEO=newest
 import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -11,6 +12,7 @@ const EXACT = /^\d+\.\d+\.\d+$/;
 export function readPins(file = new URL("./agent-pins.json", import.meta.url)) {
   const pins = JSON.parse(readFileSync(file, "utf8"));
   for (const name of Object.values(PACKAGES)) if (!EXACT.test(pins[name] ?? "")) throw new Error(`agent-pins.json: no exact ${name} version`);
+  if (!EXACT.test(pins.newestPaseo ?? "")) throw new Error("agent-pins.json: no exact newestPaseo version");
   return pins;
 }
 
@@ -49,8 +51,9 @@ export const npmSpecs = (pins, names = Object.values(PACKAGES)) => names.map(nam
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
-  if (args[0] !== "--npm") { console.error("Usage: node scripts/pins.mjs --npm [package...]"); process.exit(2); }
+  if (args[0] !== "--npm" && args[0] !== "--newest-paseo") { console.error("Usage: node scripts/pins.mjs --npm [package...] | --newest-paseo"); process.exit(2); }
   const pins = readPins();
+  if (args[0] === "--newest-paseo") { console.log(pins.newestPaseo); process.exit(0); }
   const why = mcpMismatch(pins);
   if (why) { console.error(`agent-pins.json: ${why}`); process.exit(1); }
   console.log(npmSpecs(pins, args.length > 1 ? args.slice(1) : undefined).join(" "));

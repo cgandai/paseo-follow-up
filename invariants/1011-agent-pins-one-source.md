@@ -6,6 +6,9 @@
    `test:install` proves it on every non-draft PR: `scripts/check-agent-tools.mjs` starts a real claude agent on the
    pinned CLIs, answers its model calls from a local fake Anthropic API (no credentials), and fails unless the CLI
    lists every tool the daemon attached for Follow-up as `mcp__paseo__<name>`, or when the CLIs on PATH aren't the pins.
+   The newest Paseo the harness runs for 0.16+ checks is pinned there too (`newestPaseo`, `HARNESS_PASEO=newest`;
+   `0.16` is its old name): until 2026-12-18 that label ran whatever ~/.local held (0.21.5), so a live Paseo update
+   moved every 0.16+ render with no diff.
    2026-12-17: CI ran Paseo 0.15.2 with claude 2.1.300 (asks for MCP 2026-07-28, while 0.15.x serves through 2025-11-25),
    while the harness ran 0.15.4 with claude 2.1.220. A real agent on CI's pins would get no Paseo tools, and no CI
    check noticed: check-install uses a fixture provider, check-native-tools speaks MCP itself, and check-wait skips.
