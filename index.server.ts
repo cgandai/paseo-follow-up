@@ -117,7 +117,9 @@ import { Deployments } from "./server/deployments";
 import { AgentHooks } from "./server/agent-hooks";
 import { CodexHooks } from "./server/codex-hooks";
 import { withSessionMcp } from "./server/session-mcp";
-import { nativeTools, nativeToolsAvailable, type Invoke, type Live } from "./server/native-tools";
+import { attachableTools, nativeTools, nativeToolsAvailable, PREFIX, type Invoke, type Live } from "./server/native-tools";
+import { openFlags, sessionToolsPath, sessionToolsRecord, sweepSessionFiles } from "./server/session-tools";
+import { restartNoticeFor, sessionToolsFor, type SessionToolsRecord } from "./shared/turn-checks.mjs";
 import { compact, teach } from "./server/mcp.mjs";
 import { listsTasks } from "./shared/task-dup";
 import { Wait, waitStatus, type WaitPaseoConfig } from "./server/wait";
@@ -177,7 +179,7 @@ import { hostAtLeast, hostFeature, ROW_BADGES_SINCE, type ServerInfo } from "./s
 import { WorkspaceStatePublisher } from "./server/workspace-state";
 import { workspaceStates as statesOf, WORKSPACE_STATE_KEY } from "./shared/workspace-state";
 import { CHANGED_INSTRUCTIONS_HEADER, CODEX_PROMPT_MIN, atLeast, changedInstructions, codexVersion, promptRecordPath, withSystemPrompt, type BridgeTexts, type PromptDeps, type PromptRecord } from "./server/session-prompt";
-import { baseProvider, isAcp, providerKinds, providerNotes, setProviderKinds } from "./shared/provider-support";
+import { baseProvider, blockedTools, isAcp, openCapabilities, providerKinds, providerNotes, setProviderKinds } from "./shared/provider-support";
 import { SessionCapabilities, withoutCapabilities } from "./server/session-capabilities";
 import { noteOpen } from "./server/tools-off-open";
 import { ToolsOffCards } from "./server/tools-off-cards";
@@ -774,6 +776,8 @@ export default function contribute(server: PluginServerContext) {
       const settings = await inboxSettings();
       return {
         entry, receipt: (receipt ?? {}) as never,
+        // Invariant 921: only what this session can call now (its record at open, for the role it has now).
+        tools: sessionToolsFor(/^[\w-]+$/.test(agentId) ? await json(`tools-${agentId}.json`) : null, entry?.role ?? null),
         syncedAt: synced && synced.workspaceId === w.id && typeof synced.at === "number" ? synced.at : null,
         needsYouAt: typeof called?.at === "number" ? called.at : null,
         nudge: settings.enable_inbox === true && settings.enable_brief_nudge === true && !inbox.pendingPermissions().includes(agentId),
@@ -1068,7 +1072,12 @@ export default function contribute(server: PluginServerContext) {
   };
   // Set once promptDeps exists (below); tools call it only after the worker started.
   let changedLead: ((agentId: string) => Promise<string | null>) | undefined;
-  const withTools = async <R extends Parameters<typeof withSessionMcp>[0]>(launch: R, recovery: boolean, brief: string | null, root: boolean, overseer = false, linked = false): Promise<R> => {
+  /** Invariant 921: what each role can call in this session, recorded at open for every turn-end check (server/session-tools.ts). */
+  const recordSessionTools = async (agentId: string, record: ReturnType<typeof sessionToolsRecord>) => {
+    if (/^[\w-]+$/.test(agentId)) await writeFileAtomic(join(directory, sessionToolsPath(agentId)), JSON.stringify(record), { mode: 0o600 }).catch(() => undefined);
+  };
+  /** `promotable`: a root agent that isn't main at open while the inbox is on; it gets needs_you attached for a promotion (openFlags). */
+  const withTools = async <R extends Parameters<typeof withSessionMcp>[0]>(launch: R, recovery: boolean, brief: string | null, root: boolean, overseer = false, linked = false, promotable = false): Promise<R> => {
     // a-user-level-file-is-shared-by-every-daemon: the provider hooks in the user's settings run for every daemon's
     // agents; this stamp tells this worker's hook which agents are its own (server/agent-hook.mjs ownAgent).
     const request = { ...launch, env: { ...launch.env, FOLLOW_UP_DATA_DIR: directory } } as R;
@@ -1079,13 +1088,16 @@ export default function contribute(server: PluginServerContext) {
     if (request.purpose !== "interactive" || (providers && !providers.includes(request.provider)) || request.labels["plugin-tools/enabled"] === "false") return request;
     if (process.env.FOLLOW_UP_FORCE_STDIO !== "1" && nativeToolsAvailable(request, await paseoConfig())) {
       toolTransport = "native (Paseo's agent MCP)";
-      const flags = { recovery, brief: !!brief && !recovery, root: root && !recovery, overseer: overseer && !recovery, off: agentText.featuresOff(await inboxSettings()), ...(linked ? { linked: true } : {}) };
+      const flags = { ...openFlags({ recovery, root, overseer, inbox: promotable, mainBrief: !!brief, off: agentText.featuresOff(await inboxSettings()) }), ...(linked ? { linked: true } : {}) };
       const env = { ...request.env, FOLLOW_UP_TOOLS: "native", FOLLOW_UP_PROVIDER: baseProvider(request.provider), ...(flags.root ? { FOLLOW_UP_ROOT: "1" } : {}), ...(flags.overseer ? { FOLLOW_UP_OVERSEER: "1" } : {}) };
       if (/^[\w-]+$/.test(request.agentId)) await writeFile(join(directory, "hook-state", `native-${request.agentId}.json`), JSON.stringify({ instance: toolsInstance }), { mode: 0o600 }).catch(() => undefined);
+      await recordSessionTools(request.agentId, sessionToolsRecord(flags, true, blockedTools(openCapabilities(request), attachableTools(flags).map(t => PREFIX + t[0]))));
       return { ...request, env, tools: [...request.tools, ...nativeTools(flags, live, invoke, workflowSummary([...knownRepos(await store.snapshot())].map(r => prWorkflow.agentMode(r))), agentId => changedLead?.(agentId) ?? Promise.resolve(null))] };
     }
     // A linked agent's tools are native only (a-hand-off-carries-its-task): without Paseo's agent MCP it gets none.
     if (linked) return launch;
+    // The bridge lists per call, but needs_you only with FOLLOW_UP_BRIEF, fixed at launch (server/mcp.mjs briefEnabled).
+    await recordSessionTools(request.agentId, sessionToolsRecord(openFlags({ recovery, root, overseer, inbox: false, mainBrief: !!brief, off: agentText.featuresOff(await inboxSettings()) }), false));
     return withSessionMcp({ ...request, env: { ...request.env, FOLLOW_UP_TOOLS: "stdio", FOLLOW_UP_PROVIDER: baseProvider(request.provider) } }, directory, clientEntry(), paseoHome, recovery, process.env, brief, root, overseer, providers) as R;
   };
   let compacted = false; let memoryWatch: { stop(): void } | null = null;
@@ -1107,7 +1119,11 @@ export default function contribute(server: PluginServerContext) {
   void loop();
   // works-without-github: learn whether GitHub is on once the worker is up, so GitHub actions answer from a known state.
   void (async () => { await ready; if (!stopped && !loadError) void githubSetup().current().catch(() => undefined); })();
-  void (async () => { await ready; if (stopped || loadError) return; void inbox.refreshDirectory().catch(() => undefined); if (governor.allowsExtras()) void usage.refresh(); await inbox.start().catch(error => { inboxError = error instanceof Error ? error.message : String(error); }); void inboxLoop(); })();
+  void (async () => { await ready; if (stopped || loadError) return; void inbox.refreshDirectory().catch(() => undefined).then(async () => {
+    // Invariant 921: a gone agent's session records (native-, tools-<agent>.json) are swept once per worker start, from the directory read just made.
+    const rows = await gateway.directory.read().catch(() => null);
+    await sweepSessionFiles(join(directory, "hook-state"), rows ? new Set(rows.agents.filter(r => !r.agent.archivedAt).map(r => r.agent.id)) : null).catch(() => undefined);
+  }); if (governor.allowsExtras()) void usage.refresh(); await inbox.start().catch(error => { inboxError = error instanceof Error ? error.message : String(error); }); void inboxLoop(); })();
   const changed = (w: Workspace) => { w.completion = null; w.declaration = null; w.updatedAt = new Date().toISOString(); };
 
   /**
@@ -1717,6 +1733,7 @@ export default function contribute(server: PluginServerContext) {
       withApi: fn => telegram.withApi(api => fn(api)),
       // Every outgoing text: the token always cut out, the redaction rules while that setting is on (off by default).
       filter: text => telegram.outgoing(text),
+      reactions: () => telegram.reactions(),
       transcribe: async fileId => {
         const done = await telegram.withApi(async api => voice.transcribeVoice(api.download((await api.getFile(fileId)).file_path ?? ""), { pool: voicePool, engine: voice.engineTranscriber(engineLink) }));
         if (!done) throw new Error("Telegram isn't connected.");
@@ -1757,9 +1774,10 @@ export default function contribute(server: PluginServerContext) {
     telegram.start();
   }, () => undefined);
   handle(rpc.telegramStatusRpc, async () => telegram.status());
-  handle(rpc.telegramActRpc, async ({ action, secret_file, who, enable_redaction, rules }) => {
+  handle(rpc.telegramActRpc, async ({ action, secret_file, who, enable_redaction, enable_reactions, rules }) => {
     if (action === "connect") { if (!secret_file) throw new Error("Connect needs secret_file: the file Attach Secrets wrote for the bot token."); return telegram.connect(secret_file); }
     if (action === "redaction") return telegram.setRedaction({ enable_redaction, rules });
+    if (action === "reactions") { if (enable_reactions === undefined) throw new Error("Reactions needs enable_reactions: true or false."); return telegram.setReactions(enable_reactions); }
     return action === "pair" ? telegram.pair() : action === "unpair" ? telegram.unpair(who) : telegram.disconnect();
   });
   // telegram_send (docs/channels.md#outbound): to a paired person (by name, else whoever wrote last, else the only
@@ -3805,13 +3823,25 @@ export default function contribute(server: PluginServerContext) {
     },
   };
   // A workspace text that changed since the session's system prompt leads the agent's next Follow-up tool result, once.
+  const restartNotice = async (agentId: string, native: boolean): Promise<string | null> => {
+    const path = join(directory, sessionToolsPath(agentId));
+    const record = await readFile(path, "utf8").then(t => JSON.parse(t) as SessionToolsRecord, () => null);
+    const l = await live(agentId);
+    const notice = restartNoticeFor(record, l.role, { inbox: l.inbox, native });
+    if (!notice || !record) return null;
+    await writeFileAtomic(path, JSON.stringify({ ...record, told: notice.told }), { mode: 0o600 }).catch(() => undefined);
+    return notice.text;
+  };
   changedLead = async agentId => {
     const text = await changedInstructions(agentId, {
       recorded: async id => /^[\w-]+$/.test(id) ? JSON.parse(await readFile(join(directory, promptRecordPath(id)), "utf8")) as PromptRecord : null,
       workspace: promptDeps.workspace!, record: promptDeps.record!,
     });
     const run = await runLineFor(agentId, true).catch(() => null);
-    return [text ? `${CHANGED_INSTRUCTIONS_HEADER}\n\n${text}` : null, run].filter(Boolean).join("\n\n") || null;
+    // Invariant 921: a role that lists tools this session wasn't opened with is said plainly, once per role, whichever
+    // path comes first (this result, the bridge's, the hook's prompt); not tied to the changed text, which the hook may have said.
+    const missing = /^[\w-]+$/.test(agentId) ? await restartNotice(agentId, true) : null;
+    return [text ? `${CHANGED_INSTRUCTIONS_HEADER}\n\n${text}` : null, missing, run].filter(Boolean).join("\n\n") || null;
   };
   const withWait = (handler: SessionOpen): SessionOpen => async (input, context) => {
     const background = await isBackground(input.request.agentId, context.paseo);
@@ -3963,7 +3993,8 @@ export default function contribute(server: PluginServerContext) {
       }
       const recovery = w.mainAgentId !== request.agentId && !w.contributorAgentIds?.includes(request.agentId);
       const main = !recovery && w.mainAgentId === request.agentId ? brief : null;
-      return withTools({ ...request, env: { ...request.env, FOLLOW_UP_CLI: bridge, FOLLOW_UP_CLIENT_ENTRY: clientEntry(), ...(recovery ? { FOLLOW_UP_RECOVERY: "1" } : {}), ...(main ? { FOLLOW_UP_BRIEF: main } : {}) } }, recovery, main, root && !recovery);
+      // Invariant 921: a root contributor may be made main mid-session; its session gets needs_you now (openFlags).
+      return withTools({ ...request, env: { ...request.env, FOLLOW_UP_CLI: bridge, FOLLOW_UP_CLIENT_ENTRY: clientEntry(), ...(recovery ? { FOLLOW_UP_RECOVERY: "1" } : {}), ...(main ? { FOLLOW_UP_BRIEF: main } : {}) } }, recovery, main, root && !recovery, false, false, root && !recovery && !!brief);
     })),
     server.on("agent.turn_ended", async (event, { paseo, signal }) => {
       if (!event.turnId || runningTurns.get(event.agent.id) === event.turnId) runningTurns.delete(event.agent.id);

@@ -4,17 +4,23 @@ import { writeFileAtomic } from "./atomic-write";
 import { backoffMs, channelInput, type ChannelItem, type ChannelTarget } from "../shared/channel";
 import { UnreadableVoice, type VoiceResult } from "./telegram-voice";
 import type { InboundMessage, InboundPress } from "./telegram";
-import { TelegramError, type SendOptions, type TelegramApi } from "./telegram-api";
+import { TelegramError, withRetries, type SendOptions, type TelegramApi } from "./telegram-api";
+import { botText } from "./telegram-text";
 
 /**
  * A paired developer's messages, into Follow-up (docs/channels.md#inbound): collected, transcribed, routed, delivered
  * once.
  *
- * - **A stream of thoughts is one input.** Messages (text and voice, mixed) collect per chat until it's been quiet for
- *   `quietMs` and no voice note is still being transcribed; then they go as ONE message, so the receiver answers once.
- *   `/send` sends what's collected now.
+ * - **A stream of thoughts is one input.** A lone message (none in the `quietMs` before it) goes after `firstMs`
+ *   (3 s). One that follows another within `quietMs` makes it a stream: they collect until it's been quiet for
+ *   `quietMs`, and while a voice note is still being transcribed; then they go as ONE message, so the receiver answers
+ *   once. `/send` sends what's collected now.
  * - **Acks.** Each message gets a reaction as soon as it's saved (👀), a voice note ✍ while it's transcribed, and 👍
- *   once its batch is delivered. A voice note's transcript comes back as a reply under it.
+ *   once its batch is delivered, never before. A reaction that fails on the network goes again (backoff), and only the
+ *   latest one for a message is sent. The reactions setting turns them off. A voice note's transcript comes back as a
+ *   reply under it.
+ * - **Commands and presses happen once (invariant 1021).** `/send`, `/to`, `/start` and a button press are marked
+ *   handled before they run: a replay or a retry never runs one twice, and none is ever delivered as a message.
  * - **Routing.** To the Assistant by default. A reply to a message that's about a workspace (the bot's own messages
  *   and echoes are remembered with their target) goes to that workspace's agent. `/to` picks where messages go from
  *   now on (buttons, or `/to <words>`); `/to assistant` goes back.
@@ -43,7 +49,11 @@ export type InboundOptions = {
   write?: (path: string, text: string) => Promise<void>;
   /** The hook every outgoing text passes through (docs/channels.md#outbound): the worker's redaction setting. Null drops it. */
   filter?: (text: string) => string | null | Promise<string | null>;
+  /** Whether messages get reactions (the setting); on when not given. */
+  reactions?: () => Promise<boolean>;
   quietMs?: number;
+  /** How soon a lone message goes (no other one in the `quietMs` before it). */
+  firstMs?: number;
   /** The first wait before a failed delivery goes again (doubling to a minute). */
   retryMs?: number;
   now?: () => number;
@@ -57,7 +67,8 @@ type Item = ChannelItem & {
 };
 /** A batch as it was first tried: a retry sends the same items under the same key. */
 type Batch = { key: string; target: ChannelTarget; items: Item[]; name: string };
-type Chat = { chatId: number; name: string; items: Item[]; to: ChannelTarget | null; lastAt: number; batches?: Batch[] };
+/** `lastAt`: the latest message's arrival; `prevAt`: the one before it (a stream, when they're close). */
+type Chat = { chatId: number; name: string; items: Item[]; to: ChannelTarget | null; lastAt: number; prevAt?: number; batches?: Batch[] };
 type Thread = { chatId: number; messageId: number; target: ChannelTarget };
 type Sent = { key: string; chatId: number; messageId: number };
 type State = { version: 1; bot?: string | null; chats: Chat[]; seen: number[]; delivered: string[]; threads: Thread[]; sent: Sent[] };
@@ -65,6 +76,7 @@ type State = { version: 1; bot?: string | null; chats: Chat[]; seen: number[]; d
 export type ReplyResult = { sent: boolean; messageId: number | null; duplicate?: true; filtered?: true; plain?: true };
 
 export const QUIET_MS = 30_000;
+export const FIRST_MS = 3_000;
 const SEEN_KEPT = 1000;
 const DELIVERED_KEPT = 200;
 const THREADS_KEPT = 500;
@@ -90,9 +102,13 @@ export class TelegramInbound {
   private readonly retryMs: number;
   private readonly now: () => number;
   private readonly quietMs: number;
+  private readonly firstMs: number;
+  /** The reaction each message should end with, and whether a send of it is running (latest wins, see react). */
+  private marks = new Map<string, { emoji: string | null; running: boolean }>();
   constructor(private readonly o: InboundOptions) {
     this.now = o.now ?? Date.now;
     this.quietMs = o.quietMs ?? QUIET_MS;
+    this.firstMs = Math.min(o.firstMs ?? FIRST_MS, this.quietMs);
     this.retryMs = o.retryMs ?? 5_000;
   }
 
@@ -117,9 +133,9 @@ export class TelegramInbound {
     const fresh = await this.locked(async () => {
       const s = await this.current();
       if (s.seen.includes(m.updateId)) return null;
-      // A command counts as handled once it ran (below): if it fails, the poller's retry runs it again.
-      if (!voice && text.startsWith("/")) return { kind: "command" as const, text };
       s.seen = [...s.seen, m.updateId].slice(-SEEN_KEPT);
+      // A command is handled once (invariant 1021): saved as seen before it runs (see once).
+      if (!voice && text.startsWith("/")) { await this.save(); return { kind: "command" as const, text }; }
       const chat = this.chat(s, m.chatId, m.name);
       if (!voice && !text) { await this.save(); return { kind: "unsupported" as const }; }
       const reply = m.message.reply_to_message?.message_id;
@@ -127,32 +143,45 @@ export class TelegramInbound {
       chat.items.push(voice
         ? { updateId: m.updateId, messageId: m.messageId, at: m.at, kind: "voice", text: "", state: "transcribing", fileId: voice.file_id, seconds: voice.duration, target }
         : { updateId: m.updateId, messageId: m.messageId, at: m.at, kind: "text", text, state: "ready", target });
+      chat.prevAt = chat.lastAt;
       chat.lastAt = this.now();
       await this.save();
       return { kind: "item" as const, voice: !!voice };
     });
     if (!fresh) return;
-    if (fresh.kind === "command") { await this.command(m.chatId, fresh.text); await this.handled(m.updateId); return; }
+    if (fresh.kind === "command") { await this.once(m.updateId, () => this.command(m.chatId, fresh.text)); return; }
     if (fresh.kind === "unsupported") { await this.send(m.chatId, "Only text and voice notes reach Follow-up for now."); return; }
-    await this.react(m.chatId, m.messageId, fresh.voice ? ACK.transcribing : ACK.received);
+    void this.react(m.chatId, m.messageId, fresh.voice ? ACK.transcribing : ACK.received);
     if (fresh.voice) this.pump();
     this.schedule(m.chatId);
   }
 
   /** A button under the bot's messages (the `/to` picker). */
   async press(p: InboundPress): Promise<void> {
-    if (await this.locked(async () => (await this.current()).seen.includes(p.updateId))) return;
-    await this.o.withApi(api => api.answerCallbackQuery(p.id)).catch(() => undefined);
-    if (p.data.startsWith("to:")) await this.route(p.chatId, p.name, p.data.slice(3));
-    await this.handled(p.updateId); // after its effect: a failed route is retried, not skipped
+    // Handled once (invariant 1021): marked before it runs, so a replay or a retry never routes twice.
+    const fresh = await this.locked(async () => {
+      const s = await this.current();
+      if (s.seen.includes(p.updateId)) return false;
+      s.seen = [...s.seen, p.updateId].slice(-SEEN_KEPT);
+      await this.save();
+      return true;
+    });
+    if (!fresh) return;
+    await this.once(p.updateId, async () => {
+      await this.o.withApi(api => api.answerCallbackQuery(p.id)).catch(() => undefined);
+      if (p.data.startsWith("to:")) await this.route(p.chatId, p.name, p.data.slice(3));
+    });
   }
 
-  /** An update whose effect is done: the poller's retry of it is skipped from now on. */
-  private async handled(updateId: number): Promise<void> {
-    await this.locked(async () => {
-      const s = await this.current();
-      if (!s.seen.includes(updateId)) { s.seen = [...s.seen, updateId].slice(-SEEN_KEPT); await this.save(); }
-    });
+  /**
+   * A command or a press, already saved as seen: a crash part way never runs it again. One that throws (Paseo
+   * restarting, say) did nothing that counts, so it's unmarked and the poller's retry runs it.
+   */
+  private async once(updateId: number, run: () => Promise<void>): Promise<void> {
+    try { await run(); } catch (error) {
+      await this.locked(async () => { const s = await this.current(); s.seen = s.seen.filter(id => id !== updateId); await this.save(); });
+      throw error;
+    }
   }
 
   /**
@@ -208,10 +237,13 @@ export class TelegramInbound {
     const verb = word.replace(/@\w+$/, "").toLowerCase();
     const arg = rest.join(" ").trim();
     if (verb === "send") { await this.flush(chatId, true); return; }
+    if (verb === "start") { await this.send(chatId, botText.alreadyPaired); return; }
     if (verb === "to") {
       if (arg) { await this.route(chatId, null, arg); return; }
       const choices = (await this.o.targets()).slice(0, 8);
-      const keyboard = [[{ text: "Assistant", callback_data: "to:assistant" }], ...choices.map(c => [{ text: c.label.slice(0, 60), callback_data: `to:${c.agentId}` }])];
+      // A button's label is outgoing text too: it passes the filter hook (redaction), and one it drops isn't offered.
+      const labels = await Promise.all(choices.map(async c => this.o.filter ? await this.o.filter(c.label) : c.label));
+      const keyboard = [[{ text: "Assistant", callback_data: "to:assistant" }], ...choices.flatMap((c, i) => labels[i] === null ? [] : [[{ text: labels[i]!.slice(0, 60), callback_data: `to:${c.agentId}` }]])];
       await this.send(chatId, "Where should your messages go?", { reply_markup: { inline_keyboard: keyboard } });
       return;
     }
@@ -294,7 +326,7 @@ export class TelegramInbound {
     if (!chat?.items.length) return;
     const old = this.timers.get(chatId);
     if (old) clearTimeout(old);
-    const wait = delayMs ?? Math.max(0, chat.lastAt + this.quietMs - this.now());
+    const wait = delayMs ?? Math.max(0, chat.lastAt + this.waitFor(chat) - this.now());
     const timer = setTimeout(() => { this.timers.delete(chatId); void this.flush(chatId, false); }, wait);
     (timer as { unref?: () => void }).unref?.();
     this.timers.set(chatId, timer);
@@ -321,7 +353,7 @@ export class TelegramInbound {
       const chat = s.chats.find(c => c.chatId === chatId);
       if (!chat) return { batches: [] as Batch[], early: false };
       const transcribing = chat.items.some(i => i.state === "transcribing");
-      const due = now || this.now() >= chat.lastAt + this.quietMs;
+      const due = now || this.now() >= chat.lastAt + this.waitFor(chat);
       if (chat.items.length && !transcribing && due) {
         // Freeze the batches before their first try, saved: a retry sends the same items under the same key, and
         // messages that arrive meanwhile form the next batch (never a new key for words that may have gone already).
@@ -363,6 +395,12 @@ export class TelegramInbound {
     if (plan.early) this.schedule(chatId);
   }
 
+  /** A lone message waits `firstMs`; a stream (a message within `quietMs` of the one before) waits `quietMs`. */
+  private waitFor(chat: Chat): number {
+    const lone = chat.items.length <= 1 && chat.lastAt - (chat.prevAt ?? 0) >= this.quietMs;
+    return lone ? this.firstMs : this.quietMs;
+  }
+
   /** A failed delivery goes again soon, on its own timer: the frozen batches first, new messages after their quiet. */
   private retry(chatId: number): void {
     if (this.stopped) return;
@@ -392,8 +430,35 @@ export class TelegramInbound {
     } catch (error) { this.o.log?.(`telegram: sending failed: ${String((error as Error)?.message ?? error)}`); return null; }
   }
 
+  /**
+   * A message's reaction (unless the setting is off). It never holds up the caller: a send that fails on the network
+   * goes again with backoff, and only the latest reaction asked for a message is sent (a 👍 is never undone by a late
+   * 👀). The latest is recorded before anything is awaited, and the setting is read before every attempt: turned off,
+   * nothing more is sent. Resolves once this one is sent or given up (tests wait on it).
+   */
   private async react(chatId: number, messageId: number, emoji: string | null): Promise<void> {
-    await this.o.withApi(api => api.setMessageReaction(chatId, messageId, emoji)).catch(error => this.o.log?.(`telegram: reaction failed: ${String((error as Error)?.message ?? error)}`));
+    const id = `${chatId}:${messageId}`;
+    const mark = this.marks.get(id);
+    if (mark) { mark.emoji = emoji; if (mark.running) return; }
+    const m = mark ?? { emoji, running: false };
+    this.marks.set(id, m);
+    m.running = true;
+    try {
+      for (;;) {
+        let off = false;
+        const want = m.emoji;
+        try {
+          await withRetries(async () => {
+            if (this.o.reactions && !await this.o.reactions().catch(() => true)) { off = true; return null; }
+            return m.emoji === want ? this.o.withApi(api => api.setMessageReaction(chatId, messageId, want)) : null;
+          }, { stopped: () => this.stopped || m.emoji !== want });
+        } catch (error) { this.o.log?.(`telegram: reaction failed: ${String((error as Error)?.message ?? error)}`); }
+        if (off || this.stopped || m.emoji === want) break;
+      }
+    } finally {
+      m.running = false;
+      this.marks.delete(id);
+    }
   }
 
   /** One change at a time. A change that throws (a failed save) leaves nothing behind in memory: the next read is
