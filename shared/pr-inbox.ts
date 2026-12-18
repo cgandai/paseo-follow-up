@@ -150,7 +150,7 @@ export const EMPTY_SECTIONS: PrSections = { custom: [], prefs: {} };
 export const prInboxViewSchema = lazySchema(() => z.object({
   prs: z.array(inboxPrSchema), logins: z.array(z.string()), seen: z.record(z.string(), z.number()),
   sections: prSectionsSchema, customKeys: z.record(z.string(), z.array(z.string())),
-  /** A custom section whose filter GitHub refused: its id → GitHub's words (invariant 375; never an empty card). */
+  /** A custom section whose filter GitHub refused: its id -> GitHub's words (invariant 375; never an empty card). */
   customErrors: z.record(z.string(), z.string()).optional(),
   at: z.number().nullable(), error: z.string().nullable(),
   /** GitHub's limit is low: the page updates again at this time (ms). */
@@ -165,7 +165,7 @@ export const prInboxViewSchema = lazySchema(() => z.object({
   boot: z.string().optional(),
   /**
    * Whether this host has somewhere the page lists from (GitHub signed in; LISTED_FORGES). False: the page isn't
-   * offered (no sidebar row, no ⌘K item) and its route draws a plain empty state. Absent reads as listable (invariant 7).
+   * offered (no sidebar row, no CmdK item) and its route draws a plain empty state. Absent reads as listable (invariant 7).
    */
   listable: z.boolean().optional(),
   /** Unsent review comments per PR key (invariant 385): the row's Submit review · N and Approve's refusal. */
@@ -203,7 +203,7 @@ export type ReviewThread = z.infer<typeof reviewThreadSchema>;
  * first THREADS_PAGE review threads, in one request. `threadsCursor` pages the rest on ask.
  */
 export const FILE_CHANGES = ["added", "modified", "removed", "renamed", "copied", "changed"] as const;
-/** One changed file as the pane lists it and an agent reads it (pr_detail): its path, what changed and its +/−. */
+/** One changed file as the pane lists it and an agent reads it (pr_detail): its path, what changed and its +/-. */
 export const prFileSchema = lazySchema(() => z.object({ path: z.string(), change: z.enum(FILE_CHANGES), additions: z.number(), deletions: z.number() }));
 export type PrFile = z.infer<typeof prFileSchema>;
 /** One check run or status on the PR's head, as the pane's View all lists it (invariant 376). */
@@ -287,7 +287,7 @@ export type Outcome = { action: Action; phase: "running" | "done" | "failed"; re
 export const submitLabel = (n: number) => `Submit review · ${n}`;
 /**
  * The same button docked under a phone's pane, beside Send to agent (about 150 px at 390 wide): short enough that the
- * count always shows ("Submit review · 1" was cut to "Submit review…"); its accessibility label stays `submitLabel`.
+ * count always shows ("Submit review · 1" was cut to "Submit review..."); its accessibility label stays `submitLabel`.
  */
 export const submitShort = (n: number) => `Submit · ${n}`;
 /** A batch's refusal for a PR with unsent review comments (invariant 385). */
@@ -332,7 +332,7 @@ export function pageNoun(repos: readonly string[], listed: readonly Forge[] = LI
 /** One PR's own abbreviation, by its forge. */
 const abbrOf = (repo: string) => changeNoun([repo]).short;
 
-/** Each PR's stack: base→head chains inside the result (a PR whose base is another PR's head in the same repo). */
+/** Each PR's stack: base->head chains inside the result (a PR whose base is another PR's head in the same repo). */
 export type Stack = { id: string; prs: InboxPr[] };
 export function stacksOf(prs: readonly InboxPr[]): Map<string, Stack> {
   const byHead = new Map(prs.map(p => [`${p.repo}:${p.headRef}`, p]));
@@ -556,7 +556,7 @@ const RESTFUL: readonly SectionId[] = ["review", "ready", "noreviewers"];
 
 export type InboxInput = {
   prs: readonly InboxPr[]; logins: readonly string[]; now: number;
-  /** PR key → the updatedAt the developer last opened it at (`pr-seen.json`). */
+  /** PR key -> the updatedAt the developer last opened it at (`pr-seen.json`). */
   seen?: Record<string, number>;
   repo?: string | null;
   sections?: PrSections;
@@ -681,7 +681,7 @@ export function wideLayout(listWidth: number, mixed: boolean): { titleMax: numbe
 }
 /**
  * Where a roomy row puts the width left past its title's cap (fu-406): before the action column, so the actions end at
- * the card's right padding and the row reads edge to edge; with no action column, before the row's ⋯.
+ * the card's right padding and the row reads edge to edge; with no action column, before the row's ....
  */
 export function slackBefore(cols: readonly Column[]): "action" | "end" {
   return cols.includes("action") ? "action" : "end";
@@ -816,7 +816,7 @@ export function rowLabel(r: Row, now: number): string {
   const parts = [`${refOf(p.repo, p.number)} ${p.title}`, `by ${r.mine ? "you" : p.author.name}`, r.word.text || SECTION_NAMES[r.section], ...statusGlyphs(p, r.me).filter(g => !g.unknown).map(g => g.words)];
   if (p.threads.total) parts.push(threadsWords(p));
   if (r.stack) parts.push(`${r.stack.at} of ${r.stack.of} in its stack`);
-  // GitLab's list has no line counts: none is said rather than "+0 −0".
+  // GitLab's list has no line counts: none is said rather than "+0 -0".
   if (p.additions + p.deletions > 0) parts.push(`+${p.additions} −${p.deletions}`);
   parts.push(`updated ${age(p, now)} ago`);
   if (r.unread) parts.unshift("Unread");
@@ -865,7 +865,7 @@ export type BatchPlan = { action: BatchKind; runs: { key: string; head: string; 
 export const NOBODY_TO_ASK = "nobody to suggest: pick reviewers";
 
 const bareLogin = (login: string) => login.replace(/^@/, "").toLowerCase();
-/** What a refusal says Follow-up can't do on a forge yet (`FORGE_ACTIONS`), as "…where Follow-up can't <verb> yet". */
+/** What a refusal says Follow-up can't do on a forge yet (`FORGE_ACTIONS`), as "...where Follow-up can't <verb> yet". */
 const UNBUILT_VERB: Record<BatchKind, string> = { merge: "merge", approve: "approve", auto_merge: "turn on auto-merge", auto_merge_off: "turn off auto-merge",
   ready: "mark it ready", draft: "mark it as a draft", add_reviewers: "ask reviewers", remove_reviewers: "take back a review request", send_fix: "send a fix", unapprove: "take an approval back", rerun_checks: "rerun checks", dequeue: "remove it from a merge queue", fast_track: "fast-track it", retarget: "retarget it", unretarget: "retarget it" };
 export function refuseWhy(action: BatchKind, r: Row, picked?: readonly string[]): string | null {
@@ -1028,7 +1028,7 @@ export function mergeState(r: Row, now = Date.now()): { text: string; tone: Tone
 /** A stack rail row's pill, in plain words. */
 /**
  * The word a narrow row (pane open, phone) shows: muted words repeat their section there and are left out, except one
- * that names the open PR below it (`… after #N`, `Waits on #N`): the section doesn't say the order. A running action's word always shows.
+ * that names the open PR below it (`... after #N`, `Waits on #N`): the section doesn't say the order. A running action's word always shows.
  */
 export function narrowWord(row: Pick<Row, "word" | "parent">, running: boolean): Row["word"] | null {
   const w = row.word;
@@ -1151,7 +1151,7 @@ export function inboxForAgent(v: PrInboxView, now: number, query?: string) {
         // unretarget is only Retarget's Undo, never a row's own action.
         actions: BATCH_ACTIONS.filter(a => a !== "unretarget" && !refuseWhy(a, r)),
         ...(r.pr.repair ? { repair: r.pr.repair } : {}),
-        // Whom add_reviewers without reviewers asks here (invariant 395); nobody: pass reviewers, as Pick reviewers… does.
+        // Whom add_reviewers without reviewers asks here (invariant 395); nobody: pass reviewers, as Pick reviewers... does.
         ...(!refuseWhy("add_reviewers", r) ? { addReviewers: r.preset ? { asks: r.preset.reviewers.map(x => x.login), from: presetWords(r.preset) } : { asks: [], from: `${NO_PRESET}: pass reviewers` } } : {}),
         ...(v.outcomes[r.key] ? { outcome: v.outcomes[r.key]!.result || v.outcomes[r.key]!.state } : {}),
       })),
@@ -1175,7 +1175,7 @@ export function bodyMarkdown(body: string): string {
       const alt = /\balt\s*=\s*["']([^"']*)["']/i.exec(tag)?.[1] ?? "Image";
       return src ? `![${alt.replace(/[[\]]/g, "")}](${src.replace(/&amp;/g, "&")})` : "";
     })
-    // A link around an image (a review bot's "Fix with …" button, invariant 490) stays its link: `[![alt](src)](href)`.
+    // A link around an image (a review bot's "Fix with ..." button, invariant 490) stays its link: `[![alt](src)](href)`.
     .replace(/<a\b[^>]*?\bhref\s*=\s*["'](https?:\/\/[^"']+)["'][^>]*>((?:(?!<\/?a\b)[\s\S])*?)<\/a>/gi, (whole, href: string, inner: string) => {
       const words = inner.replace(/<\/?(?:picture|source|span|b|strong|i|em|sub|sup|kbd|code)\b[^>]*>/gi, "").trim();
       return /!\[[^\]]*\]\([^)]*\)/.test(words) && !/[\n[\]]/.test(words.replace(/!\[[^\]]*\]\([^)]*\)/g, "")) ? `[${words}](${href.replace(/&amp;/g, "&").replace(/[()\s]/g, c => encodeURIComponent(c))})` : whole;
@@ -1297,7 +1297,7 @@ export function hangingIndent(text: string, tab = 4, cap = Infinity): { columns:
 }
 /** The longest patch an agent reads whole (every-tool-reply-is-bounded); past it, `clipped`. */
 export const AGENT_PATCH_CHARS = 20_000;
-/** pr_detail's files: each changed file with its +/−, and how to page the rest. */
+/** pr_detail's files: each changed file with its +/-, and how to page the rest. */
 // ---------- the pane's facts column (invariant 376) ----------
 
 const CHECK_ORDER: Record<PrCheck["state"], number> = { failed: 0, running: 1, passed: 2, skipped: 3 };
@@ -1358,7 +1358,7 @@ export function foldedFacts(p: InboxPr, d: (Pick<PrDetail, "linked"> & Partial<P
   return out;
 }
 /**
- * A linked issue's state in sentence case, as every other label on the page ("In Progress" → "In progress"); a word
+ * A linked issue's state in sentence case, as every other label on the page ("In Progress" -> "In progress"); a word
  * in capitals (an acronym) keeps them.
  */
 export const issueStateWord = (status: string | null) => status && status.replace(/(\s)([A-Z])([a-z]+)/g, (_m, sp: string, a: string, rest: string) => `${sp}${a.toLowerCase()}${rest}`);

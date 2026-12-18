@@ -2,44 +2,81 @@
 // shipped entry is identifier-minified and reads each external once, scripts/build-client.mjs). Measured on what the
 // phone actually evaluates: the shipped entry compiled the way Paseo compiles a plugin's client (compiler-build.js:
 // a cjs bundle, then a whitespace and syntax minify with identifiers kept).
+//
+// A PR is judged on its own growth against its base, built on the same runner; main's absolute cap is judged on a
+// push and at publish (scripts/client-size.mjs, invariant 1031, `a-pr-pays-only-for-its-own-bytes`).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { gzipSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
-import { build, transform } from "esbuild";
 // @ts-expect-error: a plain .mjs build script, no types
 import { buildClientEntry, CLIENT_EXTERNALS } from "../scripts/build-client.mjs";
+import { paseoCompile, sizeOf, growthBase, compiledClientAt, addedReasons, judgeClientSize, parseReason, GROWTH_ALLOWANCE, CAP_HEADROOM } from "../scripts/client-size.mjs";
 
 /**
- * Bytes of the compiled client, raw and gzip. 2026-12-16 at this budget's change: 2,276,214 raw / 700,141 gzip
- * (unminified it was 3,071,864 / 789,374). Raise a budget only with the reason in the PR.
- * 2026-12-17 (PR #900, a-list-carries-live-work): main 2,445,084 / 745,356, with the PR 2,453,735 / 748,250. The client
- * projects a read's whole workspace into the lite list form itself (shared/list.ts listEntry -> shared/lite-list.ts
- * liteHistory, schemas for patches), +8,651 / +2,894; raised to cover that, not to restore headroom.
- * 2026-12-18 (PR #1014, stale-base): main 2,464,463 / 751,264, with the PR 2,468,158 / 752,276 (+3,695 / +1,012). A PR
- * whose base is a merged PR's branch shows Retarget and refuses Merge (shared/pr-actions.ts mergedBase, shared/pr-menu.ts);
- * raised to cover that, not to restore headroom.
+ * Main's cap on the compiled client, raw and gzip bytes: judged on a push to main or release/** and at publish, never
+ * on a PR (a PR answers for its growth, GROWTH_ALLOWANCE). When main reaches it, one PR raises it to main +
+ * CAP_HEADROOM with the reason in its PR. History: 2026-12-16 2,276,214 / 700,141 (unminified 3,071,864 / 789,374).
+ * 2026-12-17 (PR #900) raised for the lite list form, +8,651 / +2,894. 2026-12-18 (PR #1031) main 2,464,690 / 751,211,
+ * set to main + CAP_HEADROOM.
  */
-export const CLIENT_BUDGET = { raw: 2_469_000, gzip: 755_000 };
+export const CLIENT_BUDGET = { raw: 2_513_842, gzip: 763_499 };
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const shipped: string = await buildClientEntry();
 
-async function paseoCompile(code: string): Promise<string> {
-  const bundled = await build({
-    stdin: { contents: code, loader: "js", resolveDir: root, sourcefile: "index.client.ts" }, absWorkingDir: root, bundle: true,
-    format: "cjs", platform: "neutral", target: "es2020", mainFields: ["module", "main"], loader: { ".svg": "text" },
-    supported: { "async-await": false }, external: CLIENT_EXTERNALS, write: false, logLevel: "silent",
-  });
-  const min = await transform(bundled.outputFiles[0]!.text, { minifyWhitespace: true, minifySyntax: true, minifyIdentifiers: false, target: "es2020", supported: { "async-await": false } });
-  return min.code;
-}
+test("the compiled client fits its budget: a PR its own growth, main its cap", { timeout: 240_000 }, async () => {
+  const head = sizeOf(await paseoCompile(shipped, root, CLIENT_EXTERNALS));
+  const found = growthBase({ root });
+  if (found?.error) assert.fail(`client size: ${found.error}`);
+  const base = found?.base ? sizeOf(await compiledClientAt(root, found.base)) : null;
+  const verdict = judgeClientSize({ head, base, cap: CLIENT_BUDGET, reasons: found?.base ? addedReasons(root, found.base) : [] });
+  console.log([found ? `Base: ${found.from}, ${found.base}.` : "No base (not a PR): main's cap.", ...verdict.lines].join("\n"));
+  assert.ok(verdict.ok, verdict.lines.join("\n"));
+});
 
-test("the compiled client fits its byte budget, raw and gzip", { timeout: 120_000 }, async () => {
-  const code = await paseoCompile(shipped);
-  const raw = Buffer.byteLength(code), gzip = gzipSync(code).length;
-  assert.ok(raw <= CLIENT_BUDGET.raw, `compiled client ${raw} bytes, budget ${CLIENT_BUDGET.raw}`);
-  assert.ok(gzip <= CLIENT_BUDGET.gzip, `compiled client ${gzip} gzip bytes, budget ${CLIENT_BUDGET.gzip}`);
+test("two PRs that each fit their own growth never collide, though together they pass where the old cap sat", () => {
+  // Invented sizes: main at 1,000,000 / 300,000; each PR adds 3,000 / 1,000, inside the allowance.
+  const main = { raw: 1_000_000, gzip: 300_000 }, grow = (s: typeof main) => ({ raw: s.raw + 3_000, gzip: s.gzip + 1_000 });
+  const oldCap = { raw: 1_004_000, gzip: 301_500 }; // the old absolute cap: room for one of them, not both
+  const first = grow(main), mainAfterFirst = first, second = grow(mainAfterFirst);
+  // Before: the second PR, re-run on its merge ref once the first merged, failed the shared cap.
+  assert.equal(judgeClientSize({ head: second, cap: oldCap }).ok, false);
+  // Now each is judged against its own base on the merge ref: both pass, in either order.
+  assert.equal(judgeClientSize({ head: first, base: main, cap: oldCap }).ok, true);
+  assert.equal(judgeClientSize({ head: second, base: mainAfterFirst, cap: oldCap }).ok, true);
+  // ... and main's own run is where its cap speaks.
+  assert.match(judgeClientSize({ head: second, cap: oldCap }).lines[0]!, /Raise CLIENT_BUDGET in one PR/);
+});
+
+test("growth past the allowance fails unless the PR adds its own reason file", () => {
+  const base = { raw: 1_000_000, gzip: 300_000 };
+  const head = { raw: base.raw + GROWTH_ALLOWANCE.raw + 5_000, gzip: base.gzip + 700 };
+  const cap = { raw: 2_000_000, gzip: 600_000 };
+  const bare = judgeClientSize({ head, base, cap });
+  assert.equal(bare.ok, false);
+  assert.match(bare.lines.join("\n"), /tests\/client-growth\/<this-change>\.md with "raw: 5000", "gzip: 0"/);
+  const reason = { name: "tests/client-growth/acme-chart.md", ...parseReason("acme-chart.md", "raw: 5_000\ngzip: 0\n\nThe chart block draws its own axis labels, a new module.") };
+  assert.equal(judgeClientSize({ head, base, cap, reasons: [reason] }).ok, true);
+  assert.match(parseReason("x.md", "raw: 10\n").error!, /gzip/);
+  assert.match(parseReason("x.md", "raw: 10\ngzip: 2\nbig").error!, /why/);
+  assert.equal(judgeClientSize({ head, base, cap, reasons: [{ name: "x.md", ...parseReason("x.md", "raw: 1") }] }).ok, false);
+});
+
+test("a PR's verdict reads only its base and itself: main past its cap is a note, not the PR's failure", () => {
+  const base = { raw: 1_010_000, gzip: 303_000 }, head = { raw: 1_010_500, gzip: 303_100 }, cap = { raw: 1_000_000, gzip: 300_000 };
+  const v = judgeClientSize({ head, base, cap });
+  assert.equal(v.ok, true);
+  assert.match(v.lines.join("\n"), /past main's cap/);
+});
+
+test("main's cap keeps the headroom it was set with: no PR leaves it under main + CAP_HEADROOM's floor", () => {
+  // The cap is never set to zero headroom (2026-12-17: lowering it to ~2 KB over main made the next PR's 1 KB fail).
+  assert.ok(CAP_HEADROOM.raw >= 8 * GROWTH_ALLOWANCE.raw && CAP_HEADROOM.gzip >= 8 * GROWTH_ALLOWANCE.gzip);
+});
+
+test("the base is the merge ref's first parent on a PR, none on a push", () => {
+  assert.equal(growthBase({ root, env: { GITHUB_EVENT_NAME: "push" } }), null);
+  assert.equal(growthBase({ root, env: {} }), null);
 });
 
 test("the shipped entry reads each external once, into one namespace, and imports nothing by name", () => {
