@@ -1,7 +1,8 @@
 1060. **A request that starts on Telegram ends on Telegram** (`a-request-ends-where-it-started`).
 
 A Your-questions request whose `origin` is Telegram (invariant 1061) is bound, the first time it is seen asking, to
-the chat that wrote last and the bot connected then (`telegram/relays.json`, never in the request itself; a request
+the chat that wrote last, the developer's newest message there (every message about the request quotes it), and the
+bot connected then (`telegram/relays.json`, never in the request itself; a request
 first seen already settled is never guessed a chat). When it settles, whichever way the agent answered
 (`context_reply`, `note_question`, or the turn's end), exactly one message goes to that chat through
 `TelegramInbound.reply` (the one outgoing path: redaction, once per key `relay:<id>`): the answer, that it was

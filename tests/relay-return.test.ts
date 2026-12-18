@@ -7,7 +7,7 @@ import { tempDir } from "./support/store-temp-dir";
 // a-request-ends-where-it-started: a question asked on Telegram gets its answer back on Telegram, however the agent
 // answered, and a slow one gets one status. Every string here is invented.
 
-const CHAT = 5150, BOT = "4242";
+const CHAT = 5150, BOT = "4242", ASKED = 6120;
 type Sent = { route: RelayRoute; text: string; key: string; agentId: string | null };
 
 async function setup(t: { after(fn: () => unknown): void }, over: { route?: () => Promise<RelayRoute | null>; send?: (s: Sent) => boolean } = {}) {
@@ -17,7 +17,7 @@ async function setup(t: { after(fn: () => unknown): void }, over: { route?: () =
   let routes = 0;
   const relay = new RelayReturn({
     directory,
-    route: over.route ?? (async () => { routes++; return { chatId: CHAT, bot: BOT }; }),
+    route: over.route ?? (async () => { routes++; return { chatId: CHAT, bot: BOT, replyTo: ASKED }; }),
     send: async (route, text, key, agentId) => { const s = { route, text, key, agentId }; if (over.send && !over.send(s)) return false; sent.push(s); return true; },
     name: async id => id === "ws-checkout" ? "acme checkout" : "acme docs",
     now: () => now,
@@ -39,7 +39,7 @@ test("relay: an answer to a question asked on Telegram goes back there once, thr
   await relay.changed([answered]);
   await relay.changed([answered]);
   assert.equal(sent.length, 1, "once");
-  assert.deepEqual(sent[0], { route: { chatId: CHAT, bot: BOT }, text: "<b>acme checkout</b> answered:\n\nTwo checks are left; the rest is green.", key: "relay:ctx-1a2b3c4d", agentId: "agent-checkout" });
+  assert.deepEqual(sent[0], { route: { chatId: CHAT, bot: BOT, replyTo: ASKED }, text: "<b>acme checkout</b> answered:\n\nTwo checks are left; the rest is green.", key: "relay:ctx-1a2b3c4d", agentId: "agent-checkout" });
 });
 
 test("relay: an answer captured from the agent's own chat, none captured, or a failed ask each say so on Telegram; a withdrawn one says nothing", async t => {

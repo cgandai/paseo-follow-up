@@ -1786,14 +1786,14 @@ export default function contribute(server: PluginServerContext) {
       route: async () => {
         const bot = await telegram.botId();
         if (!bot) return null;
-        const chatId = await (await telegramInbound()).lastChat(); // a question came from Telegram: someone is paired
-        return chatId === null ? null : { chatId, bot };
+        const last = await (await telegramInbound()).lastMessage(); // a question came from Telegram: someone is paired
+        return last ? { chatId: last.chatId, bot, replyTo: last.messageId } : null;
       },
       // Through the line's one outgoing path (redaction, once per key). A reply to it goes to the agent that answered.
       send: async (route, text, key, agentId) => {
         const owner = agentId ? (await store.snapshot()).workspaces.find(w => w.mainAgentId === agentId) : undefined;
         const label = owner ? (await paseoWorkspaces()).find(w => w.id === owner.id)?.name || owner.title || "Agent" : "Agent";
-        const r = await (await telegramInbound()).reply(route.chatId, text, key, agentId ? { kind: "agent", agentId, label } : { kind: "assistant" }); // someone is paired
+        const r = await (await telegramInbound()).reply(route.chatId, text, key, agentId ? { kind: "agent", agentId, label } : { kind: "assistant" }, route.replyTo ?? null); // someone is paired
         return r.sent || "filtered" in r;
       },
       name: async workspaceId => (workspaceId ? (await paseoWorkspaces()).find(w => w.id === workspaceId)?.name : null) || "The agent",

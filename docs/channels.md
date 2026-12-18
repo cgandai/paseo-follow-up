@@ -193,7 +193,9 @@ On Telegram, the channel side is `server/relay-return.ts` (`a-request-ends-where
 agent answers a request whose `origin` is Telegram, the answer goes back to the chat that asked:
 
 - **Bound when asked.** The first time an asking request with a Telegram origin is seen (the same save that made it),
-  it is bound to the chat that wrote last and the bot connected then, in `telegram/relays.json`. Nothing about the
+  it is bound to the chat that wrote last, the developer's newest message there, and the bot connected then, in
+  `telegram/relays.json`. Everything sent about it (the answer, the status, a decision) quotes that message
+  (`reply_parameters`, sent anyway if it was deleted). Nothing about the
   chat goes into the request itself. A request first seen already settled (a restart in between) is never guessed a
   chat.
 - **Once, through the one path.** A settled request sends one message through `TelegramInbound.reply` (the redaction

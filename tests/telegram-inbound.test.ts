@@ -450,15 +450,15 @@ test("inbound: a question asked on Telegram and relayed to an agent gets the age
   const requests = trackPersistence(root, new ContextRequests(join(root, "requests")));
   const relay = new RelayReturn({
     directory: join(root, "telegram"),
-    route: async () => { const bot = await channel.botId(); const chatId = await inbound.lastChat(); return bot && chatId !== null ? { chatId, bot } : null; },
-    send: async (route, body, key, agentId) => { const r = await inbound.reply(route.chatId, body, key, agentId ? { kind: "agent", agentId, label: "acme checkout" } : { kind: "assistant" }); return r.sent || "filtered" in r; },
+    route: async () => { const bot = await channel.botId(); const last = await inbound.lastMessage(); return bot && last ? { chatId: last.chatId, bot, replyTo: last.messageId } : null; },
+    send: async (route, body, key, agentId) => { const r = await inbound.reply(route.chatId, body, key, agentId ? { kind: "agent", agentId, label: "acme checkout" } : { kind: "assistant" }, route.replyTo ?? null); return r.sent || "filtered" in r; },
     name: async () => "acme checkout",
   });
   t.after(() => relay.stop());
   const swept: Promise<void>[] = [];
   requests.onChange = () => { swept.push(requests.list().then(list => relay.changed(list))); };
 
-  fake.push(text("ask the checkout agent if the rounding fix is ready"));
+  const question = fake.push(text("ask the checkout agent if the rounding fix is ready"));
   await until(() => delivered.length === 1, "the message reaches the Assistant");
   assert.equal(delivered[0].target.kind, "assistant");
 
@@ -478,5 +478,7 @@ test("inbound: a question asked on Telegram and relayed to an agent gets the age
   assert.equal(answers[0].chat.id, DANA, "in the chat that asked");
   assert.equal(answers[0].text, "<b>acme checkout</b> answered:\n\nYes: the last check passed a minute ago.");
   assert.equal((answers[0].options as { parse_mode?: string }).parse_mode, "HTML");
+  // It quotes the question it answers, and still goes if that message was deleted.
+  assert.deepEqual((answers[0].options as { reply_parameters?: unknown }).reply_parameters, { message_id: question.message!.message_id, allow_sending_without_reply: true });
   await requests.flush();
 });
