@@ -21,6 +21,7 @@ export { pushToast, dismissToast, notice, runAction, runUndoable, openQuestion, 
 import { dismissToast, emit, holdToast, hosts, shownToasts, subscribe, undoShortcut, type KeyLike, type ToastItem } from "./toast-store";
 import { hoverTitle } from "./hover-title";
 import { LabelHost, setLabelPalette } from "./label-tip";
+import { useScaledSize } from "./type-scale";
 import { labelPalette } from "../shared/hover-title";
 type UndoKey = KeyLike & { preventDefault(): void; stopPropagation(): void };
 const isMac = () => /Mac|iPhone|iPad/.test((globalThis as { navigator?: { platform?: string } }).navigator?.platform ?? "");
@@ -109,7 +110,8 @@ function hostToastBottom(): number {
  * Mounted beside WhatsNewGate on every Follow-up root (Home, the panel, the sidebar row). Only the first mounted
  * host draws, so two open surfaces never show the same toast twice.
  */
-export function ToastHost({ theme, compact }: { theme: Theme; compact: boolean }) {
+/** `labels={false}`: a host inside a clipped frame (a card) never draws long-press labels, which it would cut off. */
+export function ToastHost({ theme, compact, labels = true }: { theme: Theme; compact: boolean; labels?: boolean }) {
   const [hostId] = useState(() => nextHost++);
   useEffect(() => { hosts.push(hostId); emit(); return () => { hosts.splice(hosts.indexOf(hostId), 1); emit(); }; }, [hostId]);
   const leader = useSyncExternalStore(subscribe, () => hosts[0] === hostId, () => false);
@@ -118,7 +120,9 @@ export function ToastHost({ theme, compact }: { theme: Theme; compact: boolean }
   const layered = Platform.OS === "web" && webLayer();
   useEffect(() => { if (layered && leader) setLayerProps({ theme, compact }); }, [layered, leader, theme, compact]);
   // Long-press labels (client/label-tip.tsx) wear the leader's theme, inverted.
-  useEffect(() => { if (leader) setLabelPalette(labelPalette(theme.colors)); }, [leader, theme]);
+  // At Interface size: the web label is a DOM node, which Text's scaling never reaches.
+  const labelPx = useScaledSize(13);
+  useEffect(() => { if (leader) setLabelPalette({ ...labelPalette(theme.colors), fontPx: labelPx }); }, [leader, theme, labelPx]);
   // Ctrl/Cmd+Z runs the showing Undo toast's Undo (undoShortcut decides when). One listener: the leader's.
   useEffect(() => {
     const doc = (globalThis as { document?: { addEventListener(t: string, f: (e: UndoKey) => void, c: boolean): void; removeEventListener(t: string, f: (e: UndoKey) => void, c: boolean): void } }).document;
@@ -131,7 +135,7 @@ export function ToastHost({ theme, compact }: { theme: Theme; compact: boolean }
   }, [leader]);
   if (layered) return null;
   // The long-press labels' host on native (client/label-tip.tsx); the web draws them on the body instead.
-  return <>{leader && <ToastStack theme={theme} compact={compact} />}<LabelHost /></>;
+  return <>{leader && <ToastStack theme={theme} compact={compact} />}{labels && <LabelHost />}</>;
 }
 
 // ---------- web: a top-level layer outside every Follow-up container ----------
