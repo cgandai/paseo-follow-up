@@ -68,7 +68,7 @@ type Pairing = {
 const EMPTY: Pairing = { version: 1, bot: null, paired: [], code: null, used: null, consumed: [], dropped: { count: 0, lastAt: null } };
 /** What a code-shaped message from someone not paired came to. */
 type CodeOutcome = { kind: "paired" } | { kind: "wrong"; left: number } | { kind: "used-up"; now?: true } | { kind: "expired" } | { kind: "unexpected" };
-/** The Telegram settings file: redaction, and whether messages get reactions (👀 👍). */
+/** The Telegram settings file: redaction, and whether messages get reactions (eyes thumbs-up). */
 type TelegramSettings = { redaction: Redaction; reactions: boolean };
 
 /** What the channel tells Settings and agents. Never the token. */
@@ -171,7 +171,7 @@ export class TelegramChannel {
 
   /** The redaction setting: off with no rules until the developer (or an agent, planned) sets it. */
   async redaction(): Promise<Redaction> { return (await this.settings()).redaction; }
-  /** Whether messages get reactions (👀 when saved, ✍ while a voice note is transcribed, 👍 once delivered). On by default. */
+  /** Whether messages get reactions (eyes when saved, writing-hand while a voice note is transcribed, thumbs-up once delivered). On by default. */
   async reactions(): Promise<boolean> { return (await this.settings()).reactions; }
   private async settings(): Promise<TelegramSettings> {
     if (this.settingsKept) return this.settingsKept;

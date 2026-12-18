@@ -77,7 +77,7 @@ export class PrStats {
     this.sync = new StatsSync({ api: d.api, gate: this.gate, store: this.store, now: this.now, log: d.log });
   }
 
-  // ── Settings ──────────────────────────────────────────────────────────────────────────────────────────────────
+  // -- Settings --------------------------------------------------------------------------------------------------
 
   async settings(): Promise<StatsSettings> {
     if (this.cached) return this.cached;
@@ -107,7 +107,7 @@ export class PrStats {
     return { hours: settings.hours ?? defaultHours(timeZone), weekStart: settings.weekStart ?? defaultWeekStart(timeZone) };
   }
 
-  /** Settings → PR statistics and `pr_stats_settings`: every known repository and its state; `estimate` for the opt-in sheet. */
+  /** Settings -> PR statistics and `pr_stats_settings`: every known repository and its state; `estimate` for the opt-in sheet. */
   async view(known: Iterable<string>, o: { repo?: string; estimate?: boolean } = {}): Promise<StatsSettingsView> {
     const settings = await this.settings();
     const names = new Set<string>([...known, ...Object.keys(settings.repos)]);
@@ -192,7 +192,7 @@ export class PrStats {
     await this.mutate(s => { const own = s.repos[repo]; if (own) own.estimate = { prs: estimate.prs!, points: estimate.points!, at: seconds(this.now()) }; });
   }
 
-  // ── Reads ─────────────────────────────────────────────────────────────────────────────────────────────────────
+  // -- Reads -----------------------------------------------------------------------------------------------------
 
   private prUrl(repo: string, number: number): string { return this.d.graphite?.(repo) ? graphitePrUrl({ repo, number }) : prUrl(repo, number); }
   /** The page's and `pr_stats`'s model for one repository and period (records load for this read only, invariant 68, `stats-are-computed-on-read`). */
@@ -235,7 +235,7 @@ export class PrStats {
     return { team: null, notice: `Reading the team @${own.team.team}; this shows everyone until then.` };
   }
 
-  // ── Sync ──────────────────────────────────────────────────────────────────────────────────────────────────────
+  // -- Sync ------------------------------------------------------------------------------------------------------
 
   /** What the page's feed pushes for a repository: its status summary from stats.json (never its records). */
   async feedState(repo: string): Promise<{ repo: string; state: "on" | "paused" | "off"; lastSyncAt: number | null; records: number; coveredTo: number | null; waiting: StatsStatus["waiting"]; error: StatsStatus["error"] }> {
