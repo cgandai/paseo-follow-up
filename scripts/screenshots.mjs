@@ -24,6 +24,7 @@
 //
 // Needs PLAYWRIGHT_CORE (a playwright-core directory) and CHROMIUM (a Chromium or headless-shell binary), and the
 // Paseo CLI 0.15 or later on PATH (some groups need 0.16 or 0.17; harness-slot selects the CLI).
+import { issueTriageReply } from "./issue-fixture.mjs";
 import { execFile, execFileSync } from "node:child_process";
 import { promisify } from "node:util";
 import { openSync, existsSync, readFileSync as readFileNow } from "node:fs";
@@ -7468,6 +7469,8 @@ function prsHandle({ path, body }) {
   if (files) return { status: 200, body: (PRS_FILES.get(Number(files[1])) ?? []).map(([filename, , additions, deletions]) => ({
     filename, additions, deletions, ...(filename.endsWith(".png") || filename.endsWith("README.md") ? {} : { patch: PRS_PATCHES[filename] ?? `@@ -1,3 +1,3 @@\n context\n-${filename} before\n+${filename} after` }) })) };
   if (path !== "graphql" || typeof body?.query !== "string") return undefined;
+  // The Issues view (docs/prs.md#issues): its search, id reads and writes (scripts/issue-fixture.mjs).
+  const triage = issueTriageReply(body, BASE); if (triage) return triage;
   // Invariant 400: the search asks ids only and the PRs come by id; the fixture answers both from its whole nodes.
   // act-link (invariant 440): the page's own search hits the limit too, so the page header warns (See GitHub use →).
   if (PRS_SEARCH_LIMITED && isPageSearch(body.query)) return { status: 200, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(Math.floor(PRS_SEARCH_LIMITED / 1000)), "x-ratelimit-resource": "graphql" }, body: { errors: [{ type: "RATE_LIMITED", message: "API rate limit already exceeded for user ID 1." }] } };

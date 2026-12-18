@@ -244,6 +244,7 @@ import { ARCHIVED_NEEDS_YOU_NOTE, paseoShowsLive } from "./shared/reopen";
 import { ImageStore, readAttachmentImage } from "./server/image-store";
 import type { ImageRef, ImageUpload } from "./shared/images";
 import { imageSupport, trustHarnessImageProviders } from "./server/image-support";
+import { TRIAGE_DEFAULTS, triageSettingsOf } from "./shared/issue-triage";
 import { forgeOf, gitlabParts, prOfUrl, repoOfKey, prKeyOf, refOf, samePrKey } from "./shared/forge";
 
 /** Agent calls that only the main agent makes: one of these from a successor means the handover is in use. */
@@ -815,7 +816,7 @@ export default function contribute(server: PluginServerContext) {
   const writeBriefState = async () => {
     const values = await inboxSettings();
     const path = join(directory, "brief.json");
-    await writeFileAtomic(path, JSON.stringify({ enable_inbox: values.enable_inbox, enable_brief_nudge: values.enable_brief_nudge, enable_cards: values.enable_cards, enable_chat_questions: values.enable_chat_questions, enable_prs: values.enable_prs, enable_summaries: values.enable_summaries, enable_dispatch: values.enable_dispatch, enable_compass: values.enable_compass, pending: inbox.pendingPermissions(), at: Date.now() }));
+    await writeFileAtomic(path, JSON.stringify({ enable_inbox: values.enable_inbox, enable_brief_nudge: values.enable_brief_nudge, enable_cards: values.enable_cards, enable_chat_questions: values.enable_chat_questions, enable_prs: values.enable_prs, enable_issues: values.enable_issues, enable_summaries: values.enable_summaries, enable_dispatch: values.enable_dispatch, enable_compass: values.enable_compass, pending: inbox.pendingPermissions(), at: Date.now() }));
   };
   let inboxError: string | null = null;
   let inboxTimer: ReturnType<typeof setTimeout> | null = null;
@@ -2043,6 +2044,7 @@ export default function contribute(server: PluginServerContext) {
   });
   let gitlabReviewMade: Promise<import("./server/gitlab-review").GitlabReview> | null = null;
   let prInboxKept: import("./server/pr-inbox").PrInbox | null = null;
+  let issueTriageMade: Promise<import("./server/issue-triage").IssueTriage> | null = null;
   handle(rpc.prInboxRpc, async ({ fresh, wait }) => { await requireReady(); return (await prInbox()).read({ fresh, wait }); });
   handle(rpc.prInboxBadgeRpc, async () => { await requireReady(); return (await prInbox()).badge(); });
   handle(rpc.prDetailRpc, async ({ key, after, filesAfter, head }) => { await requireReady(); const p = await prInbox(); return after ? { key, body: "", ...await p.threadsPage(key, after) } : filesAfter ? { key, body: "", images: {}, ...await p.filesPage(key, filesAfter) } : { ...await p.detail(key, { head }), review: await (await prReviews()).view(key) }; });
@@ -2063,6 +2065,35 @@ export default function contribute(server: PluginServerContext) {
     },
   }))).then(a => a.read(keys)) }));
   handle(rpc.prSeenRpc, async ({ key, updatedAt }) => (await prInbox()).markSeen(key, updatedAt));
+  // Issue triage (the Pull requests page's Issues view, docs/prs.md#issues): read only while the view is on screen.
+  const issueTriage = () => issueTriageMade ??= import("./server/issue-triage").then(({ IssueTriage }) => new IssueTriage({
+    dir: directory, api: githubApi(),
+    // Off by default; every read and write asks first (invariant 1012).
+    on: () => gate("issues:read"),
+    settings: async () => triageSettingsOf((await inboxSettings()).issue_triage),
+    signedIn: () => { githubSetup().current().catch(() => undefined); return githubSetup().off() === null; },
+    repos: async () => {
+      const fromPrs = (prInboxKept?.lastPrs() ?? []).map(p => p.repo);
+      const tracked = (await store.snapshot()).workspaces.filter(w => !w.archived).flatMap(w => [w.repo ?? "", ...w.prs.map(p => p.repo)]);
+      return [...new Set([...fromPrs, ...tracked].filter(r => r && forgeOf(r) === "github"))].sort();
+    },
+    workspaceOf: async key => { const h = (await issueHolders()).get(key.toUpperCase()); return h ? { id: h.workspaceId, title: h.title } : null; },
+  }));
+  handle(rpc.issueTriageRpc, async ({ repo, fresh }) => {
+    await requireReady();
+    // Off: the view says so without loading the module or asking GitHub anything (invariant 1012).
+    if (!await gate("issues:read")) return { off: true, settings: TRIAGE_DEFAULTS, repo: null, repos: [], queue: [], decided: [], at: null, reading: false, error: null, total: null };
+    return (await issueTriage()).read(repo ?? null, !!fresh);
+  });
+  // decide_issue (planned, audited): the same path with by "agent"; off refuses before the worker module loads.
+  handle(rpc.issueDecideRpc, async ({ undo, by, ...input }) => {
+    await requireReady(); if (!await gate("issues:read")) throw new Error(featureOffMessage("issues"));
+    const t = await issueTriage(); return undo ? t.undo(input) : t.decide({ ...input, by: by ?? "developer" });
+  });
+  handle(rpc.issueDecidePlanRpc, async input => {
+    await requireReady(); if (!await gate("issues:read")) throw new Error(featureOffMessage("issues"));
+    return (await issueTriage()).plan(input);
+  });
   handle(rpc.prSectionsRpc, async () => (await prInbox()).sections());
   handle(rpc.setPrSectionsRpc, async input => (await prInbox()).setSections(input));
   handle(rpc.prBatchPlanRpc, async ({ action, keys, reviewers }) => { await requireReady(); return (await prInbox()).plan(action, keys, reviewers); });

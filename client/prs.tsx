@@ -70,6 +70,7 @@ import {
   compactRef, rowSubLine, threadsShort, wideLayout, slackBefore, reviewerName, linkedRow,
 } from "../shared/pr-inbox";
 import { STABLE_GUTTER } from "./scroll-gutter";
+import { IssuesView } from "./issue-triage";
 import { PrsFleetRouter, prsPageKey, usePrsFleet, type PrsCopy, type PrsFleet } from "./prs-fleet";
 
 /**
@@ -82,7 +83,7 @@ export type PrsParams = { item?: string; view?: string; repo?: string;
   /** Opened from a PR link (invariant 462): "link", the press's time (a new press reopens it) and how the link's PR ships. */
   from?: string; n?: string; via?: string };
 export type PrsDeps = {
-  openPr?: (key: string) => void; openSettings?: () => void; onView?: (view: "list" | "stats") => void;
+  openPr?: (key: string) => void; openSettings?: () => void; onView?: (view: PrsView) => void;
   /** Opens a workspace's view; `hostId`: the host it is on, when another host's copy tracks it (several hosts). */
   openWorkspace?: (workspaceId: string, hostId?: string | null) => void;
   /**
@@ -97,6 +98,7 @@ export type PrsDeps = {
   waitingForPr?: (key: string) => boolean;
 };
 
+export type PrsView = "list" | "stats" | "issues";
 export type Waiting = { word: string | null; line: string; open: () => void };
 
 const NO_COPIES: readonly PrsCopy[] = [];
@@ -142,7 +144,9 @@ export function PrsPage(props: PrsPageProps) {
 function PrsPageBody({ theme, compact, params, deps, stats, fleet }: PrsPageProps & { fleet: PrsFleet | null }) {
   const c = theme.colors;
   const on = useFeatureOn("prs");
-  const view: "list" | "stats" = params.view === "stats" ? "stats" : "list";
+  // Issue triage starts off (invariant 1012): no Issues tab, and a saved or linked "issues" opens the list.
+  const issuesOn = useFeatureOn("issues");
+  const view: PrsView = params.view === "stats" || (params.view === "issues" && issuesOn) ? params.view : "list";
   // Both views read the list: Stats keeps its sections column, so the header holds its place (invariant 428).
   const query = useInboxRead(on, fleet);
   const pageKey = prsPageKey(PRS_KEY, fleet);
@@ -170,6 +174,7 @@ function PrsPageBody({ theme, compact, params, deps, stats, fleet }: PrsPageProp
   // One repository for List and Stats (invariant 428), saved per developer (invariant 500): a link's own repo shows for
   // its visit only, and a saved one with no open PRs any more reads as all repositories.
   const [chosenRepo, setRepo] = useViewChoice<string | null>("prs_repo", null, params.repo, params.n);
+  const [issueRepos, setIssueRepos] = useState<{ choices: string[]; shown: string | null } | null>(null);
   const [statsRepos, setStatsRepos] = useState<{ choices: RepoChoice[]; shown: string | null } | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [open, setOpen] = useState<string | null>(params.item ?? null);
@@ -441,8 +446,12 @@ function PrsPageBody({ theme, compact, params, deps, stats, fleet }: PrsPageProp
   useEffect(() => { if (compact && params.item) markSeen(params.item); }, [compact, params.item, v === undefined]);
 
   const toasts = <ToastHost theme={theme} compact={compact} />;
-  const header = <PageHeader ctx={ctx} group={view === "list" && on ? { on: grouped, set: setGrouped } : null} view={view} meta={metaLine(v, now)} warn={!!v?.error || !!v?.waitUntil} repo={repo} onRepo={setRepo} deps={deps} statsRepos={statsRepos}
+  const header = <PageHeader ctx={ctx} group={view === "list" && on ? { on: grouped, set: setGrouped } : null} view={view} meta={metaLine(v, now)} warn={!!v?.error || !!v?.waitUntil} repo={repo} onRepo={setRepo} deps={deps} statsRepos={statsRepos} issueRepos={issueRepos}
     selecting={selecting} onSelecting={() => { setSelecting(s => !s); clearSelection(); }} refreshing={refreshing || !!v?.reading} onRefresh={refresh} onSearch={openSearch} onKeys={listOn && Platform.OS === "web" ? () => setKeysOpen(o => !o) : undefined} />;
+  if (view === "issues") return <View style={{ flex: 1, backgroundColor: c.surface0 }}>
+    <IssuesView theme={theme} compact={compact} repo={repo} header={header} onRepos={setIssueRepos} openLink={openLink} openWorkspace={openWorkspace} />
+    {toasts}
+  </View>;
   if (view === "stats") {
     const body = <View style={{ flex: 1 }}>{stats?.({ repo, onRepo: setRepo, onChoices: setStatsRepos })}</View>;
     // The list's sections column stays (a press shows that section's list), so the header sits where List has it.
@@ -603,24 +612,31 @@ function CursorMark({ ctx, row }: { ctx: RowCtx; row: Row }) {
 // ---------- header, sections column, count line ----------
 
 /** The page's two-way switch: List or Stats (the host bar and the heading already name the page; say it once). */
-function ViewSwitch({ theme, compact, view, onView }: { theme: Theme; compact: boolean; view: "list" | "stats"; onView?: (v: "list" | "stats") => void }) {
-  return <Segmented theme={theme} compact={compact} value={view} onChange={v => onView?.(v)} options={[{ value: "list", label: "List" }, { value: "stats", label: "Stats" }]} />;
+function ViewSwitch({ theme, compact, view, onView, issues }: { theme: Theme; compact: boolean; view: PrsView; onView?: (v: PrsView) => void; issues: boolean }) {
+  const tr = useText();
+  const options: { value: PrsView; label: string }[] = [{ value: "list", label: tr("prs.views.list") }, { value: "stats", label: tr("prs.views.stats") }];
+  if (issues) options.push({ value: "issues", label: tr("prs.views.issues") });
+  return <Segmented theme={theme} compact={compact} value={view} onChange={v => onView?.(v)} options={options} />;
 }
 
-function PageHeader({ ctx, group, view, meta, warn, repo, onRepo, deps, statsRepos, selecting, onSelecting, refreshing, onRefresh, onKeys, onSearch }: {
+function PageHeader({ ctx, group, view, meta, warn, repo, onRepo, deps, statsRepos, issueRepos, selecting, onSelecting, refreshing, onRefresh, onKeys, onSearch }: {
   /** The repositories Stats reads and the one it shows (its picker, invariant 428); null until Stats has read. */ statsRepos: { choices: RepoChoice[]; shown: string | null } | null;
+  /** The Issues view's repositories and the one it shows (docs/prs.md#issues); null until it has read. */ issueRepos?: { choices: string[]; shown: string | null } | null;
   /** Opens the page's search ("/" from the keyboard). */ onSearch: () => void;
   /** Group by stack's switch: on the list from its first frame, so nothing moves when the read lands. */ group: { on: boolean; set: (on: boolean) => void } | null;
-  ctx: RowCtx; view: "list" | "stats"; meta: string | null; warn: boolean; repo: string | null; onRepo: (r: string | null) => void; deps: PrsDeps;
+  ctx: RowCtx; view: PrsView; meta: string | null; warn: boolean; repo: string | null; onRepo: (r: string | null) => void; deps: PrsDeps;
   selecting: boolean; onSelecting: () => void; refreshing: boolean; onRefresh: () => void;
   /** The keys sheet's way in for the mouse (S from the keyboard), as on Home. */ onKeys?: () => void;
 }) {
   const { theme, compact, inbox } = ctx; const c = theme.colors; const t = text(c, compact);
+  const issuesOn = useFeatureOn("issues"); const tr = useText();
   const noun = inbox.noun.Many;
   const repos = inbox.repos;
   // A menu of All and each repository (invariant 421): a press opens it, only a pick filters.
   // Stats has no All: it reads one repository at a time, so its menu lists the repositories with stats (invariant 428).
-  const picker = view === "stats"
+  const picker = view === "issues"
+    ? issueRepos && issueRepos.choices.length > 0 && <RepoMenu theme={theme} compact={compact} icon="BookMarked" value={issueRepos.shown} choices={issueRepos.choices.map(value => ({ value }))} onPick={r => { if (r) onRepo(r); }} />
+    : view === "stats"
     ? statsRepos && statsRepos.choices.length > 0 && <RepoMenu theme={theme} compact={compact} icon="BookMarked" value={statsRepos.shown} choices={statsRepos.choices} onPick={r => { if (r) onRepo(r); }} />
     : repos.length > 1 && <RepoMenu theme={theme} compact={compact} value={repo} all="All repositories" choices={repos.map(value => ({ value }))} onPick={onRepo} />;
   // A GitHub limit or a failed read: "See GitHub use →" opens Follow-up activity's GitHub section (what spent it, since when).
@@ -632,7 +648,7 @@ function PageHeader({ ctx, group, view, meta, warn, repo, onRepo, deps, statsRep
       : <Text numberOfLines={1} style={[t.meta, { flexShrink: 1 }, warn ? { color: warnInk(c) } : null]}>{meta}</Text>}
     {!compact && useLink}
   </View>;
-  const sw = <ViewSwitch theme={theme} compact={compact} view={view} onView={deps.onView} />;
+  const sw = <ViewSwitch theme={theme} compact={compact} view={view} onView={deps.onView} issues={issuesOn} />;
   if (compact) return <View style={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: 6, gap: 8 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
       <View style={{ flex: 1, minWidth: 0 }}>{sw}</View>
@@ -646,7 +662,7 @@ function PageHeader({ ctx, group, view, meta, warn, repo, onRepo, deps, statsRep
   </View>;
   return <View style={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: 10, gap: 8 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-      <Text accessibilityRole="header" numberOfLines={1} style={[t.headline, { flex: 1, minWidth: 0 }]}>{view === "stats" ? `${noun} · Stats` : noun}</Text>
+      <Text accessibilityRole="header" numberOfLines={1} style={[t.headline, { flex: 1, minWidth: 0 }]}>{view === "stats" ? `${noun} · Stats` : view === "issues" ? tr("issues.title") : noun}</Text>
       {view === "list" && inbox.rows.size > 0 && <IconButton theme={theme} icon="Search" label="Search (/)" tooltip onPress={onSearch} />}
       {view === "list" && onKeys && <IconButton theme={theme} icon="Keyboard" label="Keys (S)" tooltip onPress={onKeys} />}
       {view === "list" && <IconButton theme={theme} icon="RefreshCw" label={`Read ${inbox.noun.site} now`} tooltip spinning={refreshing} disabled={refreshing} onPress={onRefresh} />}
