@@ -11,6 +11,7 @@
 // Base: scale-budget.mjs pairedBase (a PR's merge ref: its first parent; a push to main or release/**: the branch's tip
 // before the push, the release's stable tag, or HEAD^; never HEAD itself, which fails the round). Each tree runs its own scale-check with test:scale's
 // arguments; without the peak budget when only idle is judged (the cold starts follow the idle window and don't move it).
+// A base whose client doesn't build: the head alone, judged by its median against the absolute budget (invariant 1068).
 import { execFile, spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -18,7 +19,8 @@ import { tmpdir } from "node:os";
 import { promisify } from "node:util";
 import { deadline, killGroup } from "./deadline.mjs";
 import { resolvePairedBase } from "./paired-base.mjs";
-import { budgetLine, moreSettled, pairOrder, pairedLine, pairedVerdict, roundReadings, scaleDiagReadings } from "./scale-budget.mjs";
+import { baseBrokenLine, budgetLine, headOnlyVerdict, moreSettled, pairOrder, pairedLine, pairedVerdict, roundReadings, scaleDiagReadings, SPLIT_PAIRS } from "./scale-budget.mjs";
+import { clientBuildError } from "./client-size.mjs";
 
 const exec = promisify(execFile);
 // Deadlines from CI's real durations (2026-12-17, 170 verify jobs): a plain read took ~8 to 12.5 min, npm ci of the base
@@ -51,9 +53,7 @@ const pkg = JSON.parse(readFileSync("package.json", "utf8"));
 const args = pkg.scripts["test:scale"].replace(/^node scripts\/scale-check\.mjs\s*/, "").split(/\s+/);
 const runArgs = legs.includes("peak") ? args : args.filter((a, i) => a !== "--rss-budget" && args[i - 1] !== "--rss-budget");
 
-// verify's own head reading started the round; it is never one of its pairs (pairOrder says why).
 const reads = [];
-await read(pairOrder());
 async function read(order, settled = () => false) {
   for (const tree of order) {
     console.log(`SCALE-PAIRED-TREE ${tree}`);
@@ -64,20 +64,38 @@ async function read(order, settled = () => false) {
     if (settled()) { console.log(`The last pair can't change any leg's verdict (moreSettled): stopping after ${reads.length} reads.`); return; }
   }
 }
-let readings = roundReadings(first, reads);
-let verdicts = legs.map(leg => pairedVerdict(readings, { leg }));
-// pairs-that-disagree-read-more: a leg whose first pairs split, or read close under the limit, reads up to SPLIT_PAIRS pairs.
-if (verdicts.some(v => v.more)) {
-  for (const v of verdicts.filter(v => v.more)) console.log(pairedLine(v));
-  await read(pairOrder(), () => moreSettled(roundReadings(first, reads), legs));
-  readings = roundReadings(first, reads);
-  verdicts = legs.map(leg => pairedVerdict(readings, { leg }));
+// a-base-that-does-not-build-is-judged-by-the-cap (invariant 1068): a base whose client doesn't build reads no readings,
+// so no pair forms and the head's own over-budget reading would stand for a fix to that very base (2026-12-18: main
+// 7167c402 and its hotfix). Only the base's client build is caught; the head is then read alone, SPLIT_PAIRS times, and
+// each leg judged by the median of those reads against the same absolute budget.
+phase = "building the base's client";
+const baseBroken = await clientBuildError(baseDir);
+if (baseBroken) {
+  await read(Array(SPLIT_PAIRS).fill("head"));
+  const verdicts = legs.map(leg => headOnlyVerdict(reads, { leg, budgetMb: first.legs[leg].budgetMb }));
+  const minutes = Math.round((Date.now() - started) / 60_000);
+  console.log(`scale-paired ${JSON.stringify({ base, head, baseBroken, reads, verdicts, minutes })}`);
+  const over = verdicts.some(v => v.over);
+  (over ? console.error : console.log)(`${over ? "::error::" : ""}${baseBrokenLine(baseBroken, verdicts)}`);
+  if (over) process.exitCode = 1;
+} else {
+  // verify's own head reading started the round; it is never one of its pairs (pairOrder says why).
+  await read(pairOrder());
+  let readings = roundReadings(first, reads);
+  let verdicts = legs.map(leg => pairedVerdict(readings, { leg }));
+  // pairs-that-disagree-read-more: a leg whose first pairs split, or read close under the limit, reads up to SPLIT_PAIRS pairs.
+  if (verdicts.some(v => v.more)) {
+    for (const v of verdicts.filter(v => v.more)) console.log(pairedLine(v));
+    await read(pairOrder(), () => moreSettled(roundReadings(first, reads), legs));
+    readings = roundReadings(first, reads);
+    verdicts = legs.map(leg => pairedVerdict(readings, { leg }));
+  }
+  const minutes = Math.round((Date.now() - started) / 60_000);
+  console.log(`scale-paired ${JSON.stringify({ base, head, readings, verdicts, minutes })}`);
+  for (const v of verdicts) (v.over ? console.error : console.log)(`${v.over ? "::error::" : ""}${pairedLine(v)}`);
+  console.log(`The same-runner round took ${minutes} min.`);
+  if (verdicts.some(v => v.over)) process.exitCode = 1;
 }
-const minutes = Math.round((Date.now() - started) / 60_000);
-console.log(`scale-paired ${JSON.stringify({ base, head, readings, verdicts, minutes })}`);
-for (const v of verdicts) (v.over ? console.error : console.log)(`${v.over ? "::error::" : ""}${pairedLine(v)}`);
-console.log(`The same-runner round took ${minutes} min.`);
-if (verdicts.some(v => v.over)) process.exitCode = 1;
 
 // A child runs in its own process group (detached), so a deadline ends it with everything it started (a daemon, a worker).
 // One that reached its deadline fails the round with timeoutLine, never a reading of null (an incomplete pair).

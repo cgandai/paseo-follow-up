@@ -70,16 +70,28 @@ export async function compiledClientAt(root, commit) {
 }
 
 /**
+ * The client built in `dir`, or why it doesn't build (`{ broken }`: the build's first line, invariant 1068). Only the
+ * build itself is caught.
+ */
+async function buildOrBroken(dir) {
+  try { return { code: await compiledClient(dir) }; }
+  catch (e) { return { broken: String(e?.message ?? e).split("\n").find(l => l.trim())?.trim().slice(0, 200) ?? "build failed" }; }
+}
+
+/**
  * The base's size, or why its client doesn't build (`{ broken }`, invariant 1068). Only the build itself is caught: a
  * commit git can't find, tar, the node_modules link or the temp dir still throw, so the growth check never goes quiet.
  */
 export async function baseSizeAt(root, commit) {
   return inBaseTree(root, commit, async dir => {
-    let code;
-    try { code = await compiledClient(dir); }
-    catch (e) { return { broken: String(e?.message ?? e).split("\n").find(l => l.trim())?.trim().slice(0, 200) ?? "build failed" }; }
-    return { size: sizeOf(code) };
+    const built = await buildOrBroken(dir);
+    return built.broken ? { broken: built.broken } : { size: sizeOf(built.code) };
   });
+}
+
+/** Why the client in `dir` (a checked-out tree with its own node_modules) doesn't build, or null when it builds. */
+export async function clientBuildError(dir) {
+  return (await buildOrBroken(dir)).broken ?? null;
 }
 
 /**

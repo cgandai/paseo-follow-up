@@ -729,6 +729,24 @@ export function budgetLine({ leg, mb, budgetMb }) {
   const what = leg === "peak" ? "Worker peak memory (median of cold starts)" : "Worker idle memory (median of the idle window)";
   return `${what}: ${mb} MB, budget ${budgetMb} MB: ${mb > budgetMb ? `over by ${Math.round((mb - budgetMb) * 10) / 10} MB` : "within"}.`;
 }
+/**
+ * a-base-that-does-not-build-is-judged-by-the-cap (invariant 1068): when the PR's base doesn't build, the round has no
+ * base to pair with, so it reads the head alone and judges each leg by the median of those reads against the same
+ * absolute budget (idle drops reads out of phase; the peak takes each read's cold-start mean). No reading never passes.
+ */
+export function headOnlyVerdict(reads, { leg, budgetMb }) {
+  const value = r => (leg === "peak" ? r.roundPeakMb ?? r.peakMb : r.idleMb);
+  const xs = reads.filter(r => r.tree === "head" && !(leg === "idle" && r.inPhase === false) && typeof value(r) === "number").map(value);
+  const medianMb = xs.length ? Math.round(median(xs) * 10) / 10 : null;
+  return { leg, reads: xs.length, readingsMb: xs, medianMb, budgetMb, over: medianMb === null || medianMb > budgetMb };
+}
+/** The one line a round over a base that doesn't build prints: why, and what the head was judged on. */
+export function baseBrokenLine(error, verdicts) {
+  const legs = verdicts.map(v => v.medianMb === null
+    ? `${v.leg}: no reading, budget ${v.budgetMb} MB: over`
+    : `${v.leg} ${v.medianMb} MB (${v.reads} reads), budget ${v.budgetMb} MB: ${v.over ? "over" : "within"}`);
+  return `The base does not build (${error}); judged this commit by the median of its own reads against the absolute budget: ${legs.join("; ")}.`;
+}
 export function pairedLine(v) {
   const what = v.leg === "peak" ? "peak" : "idle";
   if (v.state === "incomplete") return v.more
