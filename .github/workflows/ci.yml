@@ -91,7 +91,7 @@ jobs:
       # (scripts/deadline.mjs: scale-check 25 min a read, scale-paired 28 a read and 105 the round), so the timeout here is
       # only the backstop.
       # same-server-skips-memory-gates: the worker's inputs hashed at the PR's base and here (scripts/server-fingerprint.mjs:
-      # the server bundle, lockfile, package fields, manifest, changelog, host pins and scale harness). When every one is
+      # the server bundle, lockfile, package fields, manifest, changelog, scale jobs and scale harness). When every one is
       # equal, the memory gates in test:scale print their readings with a note instead of judging, so nothing reaches the
       # same-runner round. A few seconds; any error means "judge as before", never a failure of its own.
       - name: Server fingerprint against the base

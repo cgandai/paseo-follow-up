@@ -30,10 +30,33 @@ test("normalizeBundle: a linked node_modules reads as the package's own, and a r
   assert.equal(f.normalizeBundle('const p = "node_modules/.cache";'), 'const p = "node_modules/.cache";', "a path in the worker's own code stays");
 });
 
-test("hostPins reads every global install and Node version, sorted", () => {
-  const pins = f.hostPins(["      - run: npm install --global @getpaseo/cli@0.15.2\n        with:\n          node-version: 24\n", "run: npm install --global @getpaseo/cli@0.15.2 @openai/codex@0.162.1 # the CLIs\n"]);
-  assert.deepEqual(pins, ["@getpaseo/cli@0.15.2", "@openai/codex@0.162.1", "node@24"]);
-  assert.notDeepEqual(f.hostPins(["npm install --global @getpaseo/cli@0.16.0"]), f.hostPins(["npm install --global @getpaseo/cli@0.15.2"]));
+test("scaleJobs: anything in a scale job that can move the worker's memory counts; timeouts, comments and other jobs don't", () => {
+  const wf = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
+  const others = { "release-note.yml": readFileSync(join(root, ".github/workflows/release-note.yml"), "utf8") };
+  const print = (ci: string, more: Record<string, string> = others) => JSON.stringify(f.scaleJobs({ "ci.yml": ci, ...more }));
+  const base = print(wf);
+  assert.ok(f.scaleJobs({ "ci.yml": wf }).some(j => j.startsWith("ci.yml tests\n")) && f.scaleJobs({ "ci.yml": wf }).some(j => j.startsWith("ci.yml paired\n")), "the tests job and the round are scale jobs");
+  assert.ok(!f.scaleJobs({ "ci.yml": wf }).some(j => / (gate|scale-drift)\n/.test(j.split("\n")[0]!)), "jobs that run no scale check are not");
+  const verifyEnv = "          SCALE_PAIRED_FALLBACK: ${{ runner.temp }}/scale-over-budget.json\n";
+  assert.ok(wf.includes(verifyEnv));
+  const moves: [string, string][] = [
+    ["a step's NODE_OPTIONS", wf.replace(verifyEnv, `${verifyEnv}          NODE_OPTIONS: --max-old-space-size=512\n`)],
+    ["a step's MALLOC_ARENA_MAX", wf.replace(verifyEnv, `${verifyEnv}          MALLOC_ARENA_MAX: "2"\n`)],
+    ["a SCALE_ variable", wf.replace(verifyEnv, `${verifyEnv}          SCALE_YOUNG_CAP: "16"\n`)],
+    ["the job's env", wf.replace("    env:\n      QUICK:", "    env:\n      CI_IDLE_WINDOW: \"120\"\n      QUICK:")],
+    ["the workflow's env", wf.replace("permissions:\n  contents: read\n", "permissions:\n  contents: read\nenv:\n  NODE_OPTIONS: --max-semi-space-size=16\n")],
+    ["runs-on", wf.replace("runs-on: ubuntu-latest", "runs-on: ubuntu-26.04")],
+    ["node-version", wf.replace("node-version: 24", "node-version: 26")],
+    ["the Paseo pin", wf.replaceAll("@getpaseo/cli@0.15.2", "@getpaseo/cli@0.16.0")],
+    ["a command", wf.replace("node scripts/scale-paired.mjs \"$READING\"", "node --expose-gc scripts/scale-paired.mjs \"$READING\"")],
+  ];
+  for (const [what, changed] of moves) { assert.notEqual(changed, wf, `${what}: the case edits the file`); assert.notEqual(print(changed), base, `${what} counts`); }
+  const still: [string, string][] = [
+    ["a timeout", wf.replace(/timeout-minutes: \d+/, "timeout-minutes: 999")],
+    ["a comment", wf.replace("# Read-only token", "# A read-only token")],
+  ];
+  for (const [what, changed] of still) { assert.notEqual(changed, wf, `${what}: the case edits the file`); assert.equal(print(changed), base, `${what} moves no memory`); }
+  assert.equal(print(wf, { "release-note.yml": others["release-note.yml"].replace("runs-on: ubuntu-latest", "runs-on: ubuntu-26.04") }), base, "a job that runs no scale check moves no memory");
 });
 
 test("packageFields: only what the worker, Paseo or npm pack read", () => {
@@ -85,8 +108,8 @@ test("the same tree twice is identical, and one input changed is judged", { time
   assert.deepEqual(identical, { identical: true, differing: [] }, "a client-only change leaves the same server");
   appendFileSync(join(same, "index.client.tsx"), "\n// a client-only change\n");
   appendFileSync(join(same, "scripts/build-client.mjs"), "\n// a client build change\n");
-  appendFileSync(join(same, ".github/workflows/ci.yml"), "\n# a workflow change that moves no pin\n");
-  assert.deepEqual(f.compareFingerprints(basePrint, await print(same)), { identical: true, differing: [] }, "the client, its build and a workflow change that moves no pin are not the worker");
+  { const p = join(same, ".github/workflows/ci.yml"); writeFileSync(p, readFileSync(p, "utf8").replace(/timeout-minutes: \d+/, "timeout-minutes: 999").replace("# Read-only token", "# A read-only token")); }
+  assert.deepEqual(f.compareFingerprints(basePrint, await print(same)), { identical: true, differing: [] }, "the client, its build, a timeout and a comment are not the worker");
   const lines = f.fingerprintLines({ identical: true, base: "b".repeat(40), head: "c".repeat(40), from: "the PR's base", differing: [], inputs: { base: basePrint, head: basePrint }, error: null });
   assert.match(lines[0]!, /identical to the base bbbbbbbb .*pass with a note/);
 
@@ -94,7 +117,7 @@ test("the same tree twice is identical, and one input changed is judged", { time
     ["server bundle", dir => appendFileSync(join(dir, "index.server.ts"), '\nconsole.log("acme fingerprint step");\n')],
     ["plugin manifest", dir => { const p = join(dir, "paseo-plugin.json"); const m = JSON.parse(readFileSync(p, "utf8")); m.serverHeap = { maxSemiSpaceMb: 16 }; writeFileSync(p, JSON.stringify(m, null, 2)); }],
     ["changelog", dir => appendFileSync(join(dir, "CHANGELOG.md"), "\n- Another line.\n")],
-    ["host pins", dir => { const p = join(dir, ".github/workflows/ci.yml"); writeFileSync(p, readFileSync(p, "utf8").replaceAll("@getpaseo/cli@0.15.2", "@getpaseo/cli@0.16.0").replace("node-version: 24", "node-version: 26")); }],
+    ["scale jobs", dir => { const p = join(dir, ".github/workflows/ci.yml"); writeFileSync(p, readFileSync(p, "utf8").replace("          SCALE_PAIRED_FALLBACK: ${{ runner.temp }}/scale-over-budget.json\n", "          SCALE_PAIRED_FALLBACK: ${{ runner.temp }}/scale-over-budget.json\n          NODE_OPTIONS: --max-semi-space-size=16\n")); }],
     ["scale harness", dir => appendFileSync(join(dir, "scripts/scale-budget.mjs"), "\n// a harness change\n")],
     ["package fields", dir => { const p = join(dir, "package.json"); const m = JSON.parse(readFileSync(p, "utf8")); m.version = "9.9.9"; writeFileSync(p, JSON.stringify(m, null, 2)); }],
     ["lockfile", dir => appendFileSync(join(dir, "package-lock.json"), "\n")],

@@ -25,7 +25,7 @@ export const INPUTS = [
   ["package fields", "package.json's name, version, type, repository, dependencies and files: the worker reads version and repository (server/release-notes.ts), Paseo installs dependencies, and files decides what npm pack ships into the plugin folder test:scale installs"],
   ["plugin manifest", "paseo-plugin.json whole: Paseo reads serverHeap (the worker's V8 flags) and requirements from it, the worker its name"],
   ["changelog", "CHANGELOG.md: the worker reads and parses it at runtime (readPackage, What's new)"],
-  ["host pins", "the Paseo CLI and agent CLI versions and the Node version the workflows install (every `npm install --global` and `node-version:` in .github/workflows/): the daemon and host that run the worker"],
+  ["scale jobs", "every workflow job that runs the scale check (verify, test:scale, scale-check.mjs, scale-paired.mjs): its runs-on, env, container, defaults, strategy, services and steps (the Paseo, agent CLI and Node versions it installs, every step's env such as NODE_OPTIONS, MALLOC_*, SCALE_* and CI_*, and the commands it runs), plus the workflow's own env; timeout-minutes and comments left out, since they move no memory. The daemon, host and runner that run the worker"],
   ["scale harness", "test:scale's and test:scale:live's arguments (the budgets and windows) and every file under scripts/ that scale-check.mjs and scale-paired.mjs import or start, followed to the end (scale-budget.mjs, the seed, the fake GitHub, the fixture provider, the harness env, this file)"],
 ];
 
@@ -61,14 +61,48 @@ export function packageFields(pkg) {
   return JSON.stringify(["name", "version", "type", "repository", "dependencies", "files"].map(k => [k, pkg[k] ?? null]));
 }
 
-/** Every `npm install --global` package and `node-version:` in the workflow files' text, sorted. */
-export function hostPins(workflows) {
-  const pins = new Set();
-  for (const text of workflows) {
-    for (const m of text.matchAll(/npm install (?:--global|-g)\s+([^\n#]+)/g)) for (const p of m[1].trim().split(/\s+/)) if (!p.startsWith("-") && !p.startsWith("$")) pins.add(p);
-    for (const m of text.matchAll(/node-version:\s*["']?([\w.]+)/g)) pins.add(`node@${m[1]}`);
+/** A job's or a workflow's top-level blocks: `key` -> its lines (the key's line and everything indented under it). */
+function blocks(lines, indent) {
+  const out = new Map(); let key = null;
+  for (const line of lines) {
+    const m = new RegExp(`^ {${indent}}([\\w-]+):`).exec(line);
+    if (m) { key = m[1]; out.set(key, [line]); continue; }
+    if (key && (line.trim() === "" || line.startsWith(" ".repeat(indent + 1)))) out.get(key).push(line);
+    else if (!/^\s*#/.test(line)) key = null;
   }
-  return [...pins].sort();
+  return out;
+}
+
+/** The blocks of a scale job that can move the worker's memory (INPUTS "scale jobs"). */
+export const SCALE_JOB_KEYS = ["runs-on", "env", "container", "defaults", "strategy", "services", "steps"];
+/** A job runs the scale check when a step runs one of these. */
+const RUNS_SCALE = /npm run verify\b|test:scale|scale-check\.mjs|scale-paired\.mjs/;
+
+/**
+ * Every job in the workflows' text that runs the scale check, as stable text: the workflow's own env, then per job its
+ * SCALE_JOB_KEYS blocks, without comment lines, `timeout-minutes:` lines or trailing blanks. Sorted by workflow and job.
+ */
+export function scaleJobs(workflows) {
+  const out = [];
+  for (const [file, text] of Object.entries(workflows).sort(([a], [b]) => a.localeCompare(b))) {
+    const lines = text.split("\n").filter(l => !/^\s*#/.test(l) && !/^\s*timeout-minutes:/.test(l)).map(l => l.trimEnd());
+    const at = lines.indexOf("jobs:");
+    if (at < 0) continue;
+    const top = blocks(lines.slice(0, at), 0);
+    const jobLines = lines.slice(at + 1); const jobs = [];
+    for (let i = 0; i < jobLines.length; i++) {
+      const m = /^ {2}([\w-]+):$/.exec(jobLines[i]);
+      if (!m) continue;
+      let j = i + 1; while (j < jobLines.length && !/^ {2}[\w-]+:$/.test(jobLines[j]) && !/^\S/.test(jobLines[j])) j++;
+      jobs.push([m[1], jobLines.slice(i + 1, j)]);
+    }
+    for (const [id, body] of jobs) {
+      if (!RUNS_SCALE.test(body.join("\n"))) continue;
+      const b = blocks(body, 4);
+      out.push(`${file} ${id}\n${(top.get("env") ?? []).join("\n")}\n${SCALE_JOB_KEYS.map(k => (b.get(k) ?? []).join("\n").replace(/\n+$/, "")).join("\n")}`);
+    }
+  }
+  return out;
 }
 
 /**
@@ -115,7 +149,7 @@ export async function fingerprint(root, { externals } = {}) {
   const read = path => readFileSync(join(root, path));
   const pkg = JSON.parse(read("package.json"));
   const workflowsDir = join(root, ".github", "workflows");
-  const workflows = existsSync(workflowsDir) ? readdirSync(workflowsDir).filter(n => /\.ya?ml$/.test(n)).sort().map(n => readFileSync(join(workflowsDir, n), "utf8")) : [];
+  const workflows = existsSync(workflowsDir) ? Object.fromEntries(readdirSync(workflowsDir).filter(n => /\.ya?ml$/.test(n)).map(n => [n, readFileSync(join(workflowsDir, n), "utf8")])) : {};
   const files = harnessFiles(root);
   const harness = JSON.stringify({ scripts: [pkg.scripts?.["test:scale"] ?? null, pkg.scripts?.["test:scale:live"] ?? null], files: files.map(f => [f, sha(read(f))]) });
   const inputs = {
@@ -124,7 +158,7 @@ export async function fingerprint(root, { externals } = {}) {
     "package fields": sha(packageFields(pkg)),
     "plugin manifest": sha(read("paseo-plugin.json")),
     "changelog": sha(existsSync(join(root, "CHANGELOG.md")) ? read("CHANGELOG.md") : ""),
-    "host pins": sha(JSON.stringify(hostPins(workflows))),
+    "scale jobs": sha(JSON.stringify(scaleJobs(workflows))),
     "scale harness": sha(harness),
   };
   return { inputs, files };
