@@ -95,4 +95,11 @@ test("a text leaf that isn't two plain strings fails the client build instead of
   await assert.rejects(bundle(), /two plain string literals/);
   await writeFile(area, `import { texts } from "./define";\nexport default texts(() => ({ acme: { title: ["Acme", \`Shown on the made-up Acme screen as its title.\`] } }));\n`);
   assert.doesNotMatch((await bundle()).outputFiles[0]!.text, /made-up Acme screen/, "a plain template note is cut too");
+  // A leaf held in a variable is type-valid, but no property walk sees it as a leaf: the table walk fails it.
+  await writeFile(area, `import { texts } from "./define";\nconst title = ["Acme", "Shown on the made-up Acme screen as its title."] as const;\nexport default texts(() => ({ acme: { title } }));\n`);
+  await assert.rejects(bundle(), /written in place/);
+  await writeFile(area, `import { texts } from "./define";\nconst more = { title: ["Acme", "Shown on the made-up Acme screen as its title."] } as const;\nexport default texts(() => ({ acme: { ...more } }));\n`);
+  await assert.rejects(bundle(), /plain `key: value` entries/);
+  await writeFile(area, `export const acme = { title: ["Acme", "Shown on the made-up Acme screen as its title."] };\n`);
+  await assert.rejects(bundle(), /exports default texts/);
 });
