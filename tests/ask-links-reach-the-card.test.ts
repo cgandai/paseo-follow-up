@@ -90,11 +90,18 @@ test("a linked picture inside the workspace shows as a picture card; outside, th
 });
 
 test("a picture card linked from a question draws at the column's width, on a phone too", async () => {
-  const { isPictureCard, pictureBox } = await import("../shared/card-view");
+  const { cardLinkLead, isPictureCard, pictureBox } = await import("../shared/card-view");
   assert.equal(isPictureCard([{ id: "b1", type: "media", items: [{ src: { hash: "a".repeat(64), mime: "image/png", bytes: 1, name: "a.png", path: "a.png" } }] }] as never), true);
   assert.equal(isPictureCard([{ id: "b1", type: "text", md: "hi" }] as never), false);
   assert.deepEqual(pictureBox(358), { width: 358, height: 222 }, "a 390-wide phone's card column");
   assert.deepEqual(pictureBox(1000), { width: 1000, height: 240 });
+  // The picture drawn above the title row is its only copy: no 48 px thumbnail of the same image beside the title.
+  const one = [{ id: "b1", type: "media", items: [{ src: { hash: "a".repeat(64), mime: "image/png", bytes: 1, name: "a.png", path: "a.png" } }] }] as never;
+  assert.equal(cardLinkLead(one, "a.png"), "picture");
+  assert.equal(cardLinkLead([{ id: "b1", type: "text", md: "hi" }, ...(one as unknown as unknown[])] as never, "a.png"), "thumb");
+  assert.equal(cardLinkLead([{ id: "b1", type: "text", md: "hi" }] as never, null), "glyph");
+  const link = readFileSync(new URL("../client/card-link.tsx", import.meta.url), "utf8");
+  assert.match(link, /lead === "picture" \? null/, "the title row draws no thumbnail under a drawn picture");
   // Every surface that draws a question's context draws its card links (the pill keeps the one-line form).
   const ctx = readFileSync(new URL("../client/question-context.tsx", import.meta.url), "utf8");
   assert.match(ctx, /<CardLinkRow [^>]*dense=\{dense\}/);

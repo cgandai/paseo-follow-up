@@ -284,6 +284,15 @@ export function isPictureCard(blocks: readonly Block[]): boolean {
 }
 
 /** The box a linked picture draws in: the column's width, at most 240 tall (MiniThumb fits the picture inside it). */
+/**
+ * What leads a card link's title row: the picture drawn above it (a one-picture card with an image), so the row shows
+ * no second copy of it; else a small thumbnail of the card's first image, or a glyph.
+ */
+export function cardLinkLead(blocks: readonly Block[] | undefined, thumb: unknown): "picture" | "thumb" | "glyph" {
+  if (!thumb) return "glyph";
+  return blocks && isPictureCard(blocks) ? "picture" : "thumb";
+}
+
 export function pictureBox(width: number): { width: number; height: number } {
   return { width, height: Math.min(240, Math.round(width * 0.62)) };
 }
