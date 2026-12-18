@@ -753,7 +753,7 @@ export function parseMrRow(mr: Node, host: string, me: string, approved: Readonl
 }
 /**
  * What the list needs from a project, kept an hour per repository: whether the developer can merge there (Developer
- * access or more) and whether it is archived (invariant 1046: read-only, so its open merge requests aren't listed).
+ * access or more) and whether it is archived (invariant 1058: read-only, so its open merge requests aren't listed).
  */
 const ACCESS_MS = 3_600_000;
 const access = new Map<string, { can: boolean; archived: boolean; at: number }>();

@@ -8,7 +8,7 @@ import { searchVariables } from "../server/pr-inbox";
 import { LISTED_FORGES } from "../shared/pr-inbox";
 import { NOT_ARCHIVED } from "../shared/forge";
 
-// archived-repos-not-listed (invariant 1046, issue #1019): a list of open PRs never shows one from an archived repository or
+// archived-repos-not-listed (invariant 1058, issue #1019): a list of open PRs never shows one from an archived repository or
 // project. It's read-only there, so nothing the developer or an agent could do would ever take it off the list.
 // Invented data only; no GitLab is reached (a fake glab).
 const ROOT = join(import.meta.dirname, "..");
@@ -28,7 +28,7 @@ const project = (path: string, archived: boolean) => ({ id: path.length * 7, pat
 
 test("every forge's open-PR lists ask the forge to leave archived repositories out", () => {
   assert.deepEqual(Object.keys(NOT_ARCHIVED).sort(), [...LISTED_FORGES].sort(), "one rule per listed forge");
-  const gh = searchVariables([{ id: "mine", filter: "label:ux" }], SINCE);
+  const gh = searchVariables([{ filter: "label:ux" }], SINCE);
   for (const [name, q] of Object.entries(gh)) if (q.includes("is:open")) assert.ok(q.includes(NOT_ARCHIVED.github), `GitHub ${name}: ${q}`);
   const gl = mineQueries(ME, SINCE);
   for (const [name, q] of Object.entries(gl)) if (q.includes("state=opened")) assert.ok(q.includes(NOT_ARCHIVED.gitlab), `GitLab ${name}: ${q}`);
