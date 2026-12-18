@@ -35,7 +35,7 @@ for (const [name, now] of [["a clock that stands still", () => clock], ["a clock
     let r!: { root: { findAll(f: (n: Node) => boolean): Node[] }; unmount(): void };
     const orig = console.error; console.error = () => {};
     try {
-      await act(async () => { r = create(createElement(QueryClientProvider, { client }, createElement(BriefCard, { item: { data: brief }, theme: { colors }, layout: { compact: false }, agentId: "main-agent", deps }))); await new Promise(res => setTimeout(res, 20)); });
+      await act(async () => { r = create(createElement(QueryClientProvider, { client }, createElement(BriefCard, { item: { data: brief }, theme: { colors }, layout: { compact: false }, agentId: "main-agent", deps }))); });
       const all = (f: (n: Node) => boolean) => r.root.findAll(f);
       const press = async (label: RegExp) => { const n = all(x => typeof x.props.onPress === "function" && label.test(String(x.props.accessibilityLabel ?? "")))[0]; assert.ok(n, `a control labelled ${label}`); await act(() => { n.props.onPress(); }); };
       const noteField = () => all(x => typeof x.props.onChangeText === "function" && /^Note for the agent on decision 1, optional$/.test(String(x.props.accessibilityLabel ?? "")));
