@@ -130,3 +130,32 @@ test("firstParentAncestors: the base's first-parent ancestors, nearest first, ba
   for (let i = 0; i < 3; i++) { git("commit", "-q", "--allow-empty", "-m", `c${i}`); shas.push(git("rev-parse", "HEAD")); }
   assert.deepEqual(await firstParentAncestors(shas[2]!, { cwd: dir }), [shas[1], shas[0]]);
 });
+
+test("headOnlyVerdict: a head read ended by a signal (exit null) counts as failed; a reading without exit doesn't", () => {
+  const reads = [head(61, 40), { ...head(62, 41), exit: null }, head(63, 43), head(59, 39)];
+  const v = b.headOnlyVerdict(reads, { leg: "idle", budgetMb: 70 });
+  assert.deepEqual([v.over, v.failedReads], [true, 1], JSON.stringify(v));
+  assert.equal(b.headOnlyVerdict(reads.filter(r => !("exit" in r)), { leg: "idle", budgetMb: 70 }).failedReads, 0);
+});
+
+test("firstParentAncestors: a shallow checkout whose base was fetched on its own deepens that base", async t => {
+  const dir = await tempDir(t, "scale-paired-shallow-");
+  const env = { ...process.env, GIT_AUTHOR_NAME: "a", GIT_AUTHOR_EMAIL: "a@example.com", GIT_COMMITTER_NAME: "a", GIT_COMMITTER_EMAIL: "a@example.com" };
+  const git = (cwd: string, ...a: string[]) => execFileSync("git", a, { cwd, encoding: "utf8", env }).trim();
+  const origin = join(dir, "origin"); const clone = join(dir, "clone");
+  mkdirSync(origin);
+  git(origin, "init", "-q", "-b", "main");
+  git(origin, "config", "uploadpack.allowAnySHA1InWant", "true");
+  git(origin, "commit", "-q", "--allow-empty", "-m", "root");
+  git(origin, "checkout", "-q", "-b", "side");
+  const shas: string[] = [];
+  for (let i = 0; i < ANCESTOR_WALK + 2; i++) { git(origin, "commit", "-q", "--allow-empty", "-m", `side ${i}`); shas.push(git(origin, "rev-parse", "HEAD")); }
+  git(dir, "clone", "-q", "--depth=1", "--single-branch", "--branch", "main", `file://${origin}`, clone);
+  const base = shas.at(-1)!;
+  git(clone, "fetch", "-q", "--depth=1", "origin", base);
+  const ancestors = await firstParentAncestors(base, { cwd: clone });
+  assert.deepEqual(ancestors, shas.slice(0, -1).reverse().slice(0, ANCESTOR_WALK));
+  // Git 2.43 deepens every shallow boundary on a plain --deepen; newer ones (2.56 in CodeRabbit's probe) only the refspec's,
+  // so the fetch names the base itself.
+  assert.match(readFileSync("scripts/paired-base.mjs", "utf8"), /"fetch", "--no-tags", `--deepen=\$\{ANCESTOR_WALK\}`, "origin", base\)/);
+});

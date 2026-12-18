@@ -27,14 +27,16 @@ export async function resolvePairedBase({ env = process.env, cwd = process.cwd()
 export const ANCESTOR_WALK = 10;
 /**
  * The base's first-parent ancestors, nearest first, the base itself excluded, at most ANCESTOR_WALK. A shallow checkout
- * fetches the history it lacks first; a failed fetch throws (it fails the round).
+ * fetches the history it lacks first, deepening the base itself; a failed fetch throws (it fails the round).
  */
 export async function firstParentAncestors(base, { cwd = process.cwd() } = {}) {
   const git = async (...args) => (await exec("git", args, { cwd })).stdout.trim();
   const list = async () => (await git("rev-list", "--first-parent", `--max-count=${ANCESTOR_WALK + 1}`, base)).split("\n").filter(Boolean).slice(1);
   let ancestors = await list();
   if (ancestors.length < ANCESTOR_WALK && (await git("rev-parse", "--is-shallow-repository")) === "true") {
-    await git("fetch", "--no-tags", `--deepen=${ANCESTOR_WALK}`, "origin");
+    // The base by name: a base fetched on its own (a merge ref's parent) needn't be in origin's refspec, and a plain
+    // --deepen extends only what the refspec fetches on newer Git.
+    await git("fetch", "--no-tags", `--deepen=${ANCESTOR_WALK}`, "origin", base);
     ancestors = await list();
   }
   return ancestors;
