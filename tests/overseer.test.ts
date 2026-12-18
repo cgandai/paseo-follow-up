@@ -1,4 +1,4 @@
-import { testStore, rm, tempDir } from "./support/store-temp-dir";
+import { testStore, rm, tempDir, trackPersistence } from "./support/store-temp-dir";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
@@ -636,7 +636,8 @@ import { parseRelay } from "../shared/relay";
 import { capturedAnswer } from "../shared/your-questions";
 
 async function relayFixture(t: any, rows: InboxRow[]) {
-  const requests = new ContextRequests(await tempDir(t, "relay-"), () => NOW);
+  const relayDir = await tempDir(t, "relay-");
+  const requests = trackPersistence(relayDir, new ContextRequests(relayDir, () => NOW));
   const tails: Record<string, unknown[]> = {};
   const relay = async ({ agentId, ask, origin }: { agentId: string; ask: string; origin: { channel: "telegram" } | null }) => {
     if (agentId !== "a1") return { error: "Follow-up doesn't track this agent's workspace." };
