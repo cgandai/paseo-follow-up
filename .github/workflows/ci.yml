@@ -21,8 +21,15 @@ permissions:
 # replaces the run still queued behind it, which the newer run's checks cover (superseded-push-runs-never-queue).
 # 2026-12-15: a group per run kept every merge's run queued, 37 main runs in a day on a 20-runner pool, and a v* tag's
 # publish waited 16 to 21 min behind them and PR runs.
+# A draft's quick runs have a group of their own (quick-never-cancels-full, invariant 1038.3): a push and `gh pr ready`
+# seconds apart fire a ready_for_review run and a synchronize run whose payload still says draft, in either order. In
+# one shared group the late quick run cancelled the full verify (#1014, 2026-12-18: run 4847 cancelled 4846 one second
+# after it started) or replaced it while it waited for the run it cancelled; GitHub replaces a pending run in a group
+# whatever cancel-in-progress says, so no cancel expression can fix that. A quick run still cancels the older quick run
+# and a full run the older full one. A quick run already going when the PR turns ready runs on (a few minutes); its
+# check, "verify (draft, quick)", is not the required one.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('push-{0}', github.ref) }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}{1}', github.event.pull_request.number, github.event.pull_request.draft && '-quick' || '') || format('push-{0}', github.ref) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
