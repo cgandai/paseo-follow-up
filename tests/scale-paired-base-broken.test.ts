@@ -53,6 +53,10 @@ test("clientBuildError: a base whose client build throws gives the build's first
     mkdirSync(join(dir, "scripts"));
     writeFileSync(join(dir, "scripts", "build-client.mjs"), `export const CLIENT_EXTERNALS = [];\nexport async function buildClientEntry() { throw new Error("\\nTranslator note: expected two plain string literals\\n  at somewhere"); }\n`);
     assert.equal(await clientBuildError(dir), "Translator note: expected two plain string literals");
+    // esbuild's own error starts with a header line; the line printed is the error under it (a second tree: imports cache).
+    mkdirSync(join(dir, "esbuild", "scripts"), { recursive: true });
+    writeFileSync(join(dir, "esbuild", "scripts", "build-client.mjs"), `export const CLIENT_EXTERNALS = [];\nexport async function buildClientEntry() { throw new Error("Build failed with 1 error:\\nshared/text/sample.ts:3:2: ERROR: expected two plain string literals"); }\n`);
+    assert.equal(await clientBuildError(join(dir, "esbuild")), "shared/text/sample.ts:3:2: ERROR: expected two plain string literals");
   } finally { rmSync(dir, { recursive: true, force: true }); }
   assert.equal(await clientBuildError(process.cwd()), null);
 });

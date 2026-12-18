@@ -70,12 +70,12 @@ export async function compiledClientAt(root, commit) {
 }
 
 /**
- * The client built in `dir`, or why it doesn't build (`{ broken }`: the build's first line, invariant 1068). Only the
+ * The client built in `dir`, or why it doesn't build (`{ broken }`: the build's first error line, past esbuild's "Build failed with N errors:" header, invariant 1068). Only the
  * build itself is caught.
  */
 async function buildOrBroken(dir) {
   try { return { code: await compiledClient(dir) }; }
-  catch (e) { return { broken: String(e?.message ?? e).split("\n").find(l => l.trim())?.trim().slice(0, 200) ?? "build failed" }; }
+  catch (e) { return { broken: String(e?.message ?? e).split("\n").map(l => l.trim()).find(l => l && !/^Build failed with \d+ errors?:$/.test(l))?.slice(0, 200) ?? "build failed" }; }
 }
 
 /**
