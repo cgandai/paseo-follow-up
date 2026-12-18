@@ -61,6 +61,7 @@ import { agentCommandSchema, COMMAND_SOURCES } from "./agent-commands";
 import { FIELD_VALUE_MAX, alertSchema, attentionSetInput, attentionSetOutput } from "./alerts";
 import { GITHUB_REPO, prKeySchema, repoSchema } from "./forge";
 import { AVATARS_PER_READ, avatarKeySchema } from "./avatars";
+import { decisionRecordSchema, decisionSchema, triageViewSchema } from "./issue-triage";
 /** Each workspace's first live Compass note as one line (shared/compass.ts noteLines). */
 const compassLinesSchema = lazySchema(() => z.record(z.string(), z.string().max(200)));
 
@@ -867,3 +868,16 @@ export const dictationRpc = defineRpc({ name: "follow.dictation",
     /** `warm`: why the model couldn't load, or null. */
     problem: z.string().nullable().optional(),
   })) });
+
+// Issue triage (the Pull requests page's Issues view, docs/prs.md#issues).
+export const issueTriageRpc = defineRpc({ name: "follow.issue-triage", input: lazySchema(() => z.object({ repo: z.string().max(200).nullable().optional(), fresh: z.boolean().optional() })), output: triageViewSchema });
+export const issueDecideRpc = defineRpc({ name: "follow.issue-decide", input: lazySchema(() => z.object({
+  repo: z.string().min(3).max(200), number: z.number().int().positive(), decision: decisionSchema,
+  duplicateOf: z.number().int().positive().optional(), workspaceId: z.string().max(200).optional(), undo: z.boolean().optional(),
+  by: z.enum(["developer", "agent"]).optional(),
+})), output: decisionRecordSchema });
+/** decide_issue's dry run: what the decision does on GitHub, or why it is refused. */
+export const issueDecidePlanRpc = defineRpc({ name: "follow.issue-decide-plan", input: lazySchema(() => z.object({
+  repo: z.string().min(3).max(200), number: z.number().int().positive(), decision: decisionSchema,
+  duplicateOf: z.number().int().positive().optional(), workspaceId: z.string().max(200).optional(), undo: z.boolean().optional(),
+})), output: lazySchema(() => z.object({ repo: z.string(), number: z.number(), title: z.string(), decision: decisionSchema, does: z.string().nullable(), refused: z.string().nullable() })) });

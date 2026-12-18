@@ -17,7 +17,8 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { promisify } from "node:util";
 import { deadline, killGroup } from "./deadline.mjs";
-import { budgetLine, moreSettled, pairedBase, pairOrder, pairedLine, pairedVerdict, roundReadings, scaleDiagReadings } from "./scale-budget.mjs";
+import { resolvePairedBase } from "./paired-base.mjs";
+import { budgetLine, moreSettled, pairOrder, pairedLine, pairedVerdict, roundReadings, scaleDiagReadings } from "./scale-budget.mjs";
 
 const exec = promisify(execFile);
 // Deadlines from CI's real durations (2026-12-17, 170 verify jobs): a plain read took ~8 to 12.5 min, npm ci of the base
@@ -30,14 +31,7 @@ const git = async (...args) => (await exec("git", args)).stdout.trim();
 const first = JSON.parse(readFileSync(process.argv[2], "utf8"));
 const legs = Object.keys(first.legs);
 
-const parents = (await git("rev-list", "--parents", "-n", "1", "HEAD")).split(" ").slice(1);
-const head = await git("rev-parse", "HEAD");
-const event = process.env.GITHUB_EVENT_NAME ?? ""; const ref = process.env.GITHUB_REF ?? "";
-const before = process.env.PAIRED_BEFORE || null;
-const beforeIsAncestor = !!before && !/^0+$/.test(before) && await exec("git", ["merge-base", "--is-ancestor", before, "HEAD"]).then(() => true, () => false);
-const releaseTag = event === "push" && /^refs\/heads\/release\//.test(ref) ? await git("describe", "--tags", "--abbrev=0", "--match", "v[0-9]*", "--exclude", "*-*", "HEAD^").then(t => git("rev-parse", `${t}^{commit}`), () => null) : null;
-const mergeBase = event === "push" || parents.length > 1 ? null : await git("merge-base", "origin/main", "HEAD").catch(() => null);
-const { base, from, error } = pairedBase({ event, ref, head, parents, before, beforeIsAncestor, releaseTag, mergeBase });
+const { base, head, from, error } = await resolvePairedBase();
 for (const leg of legs) console.log(budgetLine({ leg, ...first.legs[leg] }));
 if (error) { console.error(`::error::${error}`); process.exit(1); }
 const baseDir = join(process.env.RUNNER_TEMP || tmpdir(), "scale-paired-base");
