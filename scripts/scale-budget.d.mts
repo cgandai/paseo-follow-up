@@ -88,7 +88,8 @@ export function pairedVerdict(readings: readonly PairedReading[], opts: { leg: L
 export function moreSettled(readings: readonly PairedReading[], legs: readonly Leg[]): boolean;
 export type HeadOnlyVerdict = { leg: Leg; reads: number; readingsMb: number[]; medianMb: number | null; budgetMb: number; failedReads: number; over: boolean };
 export function headOnlyVerdict(reads: readonly (PairedReading & { exit?: number | null })[], opts: { leg: Leg; budgetMb: number }): HeadOnlyVerdict;
-export function baseBrokenLine(error: string, verdicts: readonly HeadOnlyVerdict[]): string;
+export function ancestorLine(base: string, error: string, found: { commit: string; back: number }): string;
+export function baseBrokenLine(error: string, verdicts: readonly HeadOnlyVerdict[], walked?: number): string;
 export function budgetLine(o: { leg: Leg; mb: number; budgetMb: number }): string;
 export function pairedLine(v: PairedVerdict): string;
 export const CI_CPU_P50_PCT: number;

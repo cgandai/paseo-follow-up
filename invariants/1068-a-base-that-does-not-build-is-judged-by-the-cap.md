@@ -8,11 +8,15 @@
    note stripper, invariant 1027), and the hotfix couldn't pass the size check because its base was that main.
    Guarded by `tests/client-bundle-size.test.ts` (written first: an unbuildable base with a head under the cap passes,
    with a head over the cap fails, a buildable base keeps the growth rule).
-   The same-runner memory round (`scripts/scale-paired.mjs`, invariant over-budget-is-paired) follows the same rule:
-   it builds the base's client first (`clientBuildError`), and when that build fails it reads the head alone,
-   `SPLIT_PAIRS` times, judges each leg by the median of those reads against the same absolute budget
-   (`headOnlyVerdict`), and prints one line saying the base didn't build and what the head was judged on
-   (`baseBrokenLine`). Only the base's client build is caught; a failed checkout, install or read still fails the
-   round, and a head whose median is over the budget, that gives no reading, or whose read exits nonzero still fails. 2026-12-18: the hotfix's
-   round read 0 of 2 pairs against that main, so its own over-budget idle reading stood though its median was within.
+   The same-runner memory round (`scripts/scale-paired.mjs`, invariant over-budget-is-paired) builds the base's client
+   first (`clientBuildError`). When that build fails, it pairs against the base's nearest first-parent ancestor whose
+   client builds (`firstParentAncestors`, `nearestBuildable`: up to `ANCESTOR_WALK` = 10 back, each in its own tree
+   after its own npm ci), prints one line naming the base, its error, the ancestor and how many commits back
+   (`ancestorLine`), and runs the paired round unchanged. Only when none of them builds does it read the head alone,
+   `SPLIT_PAIRS` times, and judge each leg by the median of those reads against the same absolute budget
+   (`headOnlyVerdict`, `baseBrokenLine`). Only a client build is caught: a failed fetch, checkout, npm ci or read still
+   fails the round, and a head-only leg whose median is over the budget, that gives no reading, or whose read exits
+   nonzero fails. 2026-12-18: the hotfix's round read 0 of 2 pairs against that main, so its own over-budget idle
+   reading stood. Judged head-only, it read within on one runner type and over on another (main's own level there,
+   the change touched no worker code), which is why pairing against a buildable ancestor comes first.
    Guarded by `tests/scale-paired-base-broken.test.ts` (written first).

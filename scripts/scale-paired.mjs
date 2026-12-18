@@ -18,8 +18,8 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { promisify } from "node:util";
 import { deadline, killGroup } from "./deadline.mjs";
-import { resolvePairedBase } from "./paired-base.mjs";
-import { baseBrokenLine, budgetLine, headOnlyVerdict, moreSettled, pairOrder, pairedLine, pairedVerdict, roundReadings, scaleDiagReadings, SPLIT_PAIRS } from "./scale-budget.mjs";
+import { firstParentAncestors, nearestBuildable, resolvePairedBase } from "./paired-base.mjs";
+import { ancestorLine, baseBrokenLine, budgetLine, headOnlyVerdict, moreSettled, pairOrder, pairedLine, pairedVerdict, roundReadings, scaleDiagReadings, SPLIT_PAIRS } from "./scale-budget.mjs";
 import { clientBuildError } from "./client-size.mjs";
 
 const exec = promisify(execFile);
@@ -58,7 +58,7 @@ async function read(order, settled = () => false) {
   for (const tree of order) {
     console.log(`SCALE-PAIRED-TREE ${tree}`);
     phase = `read ${reads.length + 1} (${tree}), ${reads.length} done`;
-    const { out, code } = await run("node", ["scripts/scale-check.mjs", ...runArgs, "--budgets-report-only"], tree === "base" ? baseDir : process.cwd(), true, { minutes: READ_DEADLINE_MIN, what: `scale-paired's read ${reads.length + 1} (${tree})` });
+    const { out, code } = await run("node", ["scripts/scale-check.mjs", ...runArgs, "--budgets-report-only"], tree === "base" ? pairDir : process.cwd(), true, { minutes: READ_DEADLINE_MIN, what: `scale-paired's read ${reads.length + 1} (${tree})` });
     const [r] = scaleDiagReadings(out);
     // exit: a head-only round fails on a head read that failed (headOnlyVerdict); a paired round judges its pairs as before.
     reads.push({ tree, idleMb: r?.idleMb ?? null, peakMb: r?.peakMb ?? null, roundPeakMb: r?.roundPeakMb ?? null, inPhase: r ? r.inPhase : false, exit: code });
@@ -67,17 +67,36 @@ async function read(order, settled = () => false) {
 }
 // a-base-that-does-not-build-is-judged-by-the-cap (invariant 1068): a base whose client doesn't build reads no readings,
 // so no pair forms and the head's own over-budget reading would stand for a fix to that very base (2026-12-18: main
-// 7167c402 and its hotfix). Only the base's client build is caught; the head is then read alone, SPLIT_PAIRS times, and
-// each leg judged by the median of those reads against the same absolute budget.
+// 7167c402 and its hotfix). Only the base's client build is caught. nearest-buildable-ancestor: the round then pairs
+// against the base's nearest first-parent ancestor that builds (up to ANCESTOR_WALK back, each in its own tree: a
+// module import is cached by path), and runs unchanged. A head judged alone against the absolute budget reads the
+// runner's level too (one runner type read the hotfix over, another within), so that is the last resort, when none of
+// them builds: the head read SPLIT_PAIRS times, each leg judged by the median of those reads.
 phase = "building the base's client";
 const baseBroken = await clientBuildError(baseDir);
+let pairDir = baseDir; let pairBase = base; let headOnly = false; let walked = 0;
 if (baseBroken) {
+  phase = "finding the base's nearest buildable ancestor";
+  const found = await nearestBuildable(await firstParentAncestors(base), async commit => {
+    walked++;
+    const dir = `${baseDir}-${commit.slice(0, 12)}`;
+    await git("worktree", "add", "--detach", dir, commit);
+    await run("npm", ["ci", "--no-audit", "--no-fund"], dir, false, { minutes: NPM_CI_DEADLINE_MIN, what: `npm ci of the base's ancestor ${commit.slice(0, 8)}` });
+    const error = await clientBuildError(dir);
+    if (error === null) pairDir = dir;
+    else console.log(`The base's ancestor ${commit.slice(0, 8)} does not build either (${error}).`);
+    return error;
+  });
+  if (found) { pairBase = found.commit; console.log(ancestorLine(base, baseBroken, found)); }
+  else headOnly = true;
+}
+if (headOnly) {
   await read(Array(SPLIT_PAIRS).fill("head"));
   const verdicts = legs.map(leg => headOnlyVerdict(reads, { leg, budgetMb: first.legs[leg].budgetMb }));
   const minutes = Math.round((Date.now() - started) / 60_000);
   console.log(`scale-paired ${JSON.stringify({ base, head, baseBroken, reads, verdicts, minutes })}`);
   const over = verdicts.some(v => v.over);
-  (over ? console.error : console.log)(`${over ? "::error::" : ""}${baseBrokenLine(baseBroken, verdicts)}`);
+  (over ? console.error : console.log)(`${over ? "::error::" : ""}${baseBrokenLine(baseBroken, verdicts, walked)}`);
   if (over) process.exitCode = 1;
 } else {
   // verify's own head reading started the round; it is never one of its pairs (pairOrder says why).
@@ -92,7 +111,7 @@ if (baseBroken) {
     verdicts = legs.map(leg => pairedVerdict(readings, { leg }));
   }
   const minutes = Math.round((Date.now() - started) / 60_000);
-  console.log(`scale-paired ${JSON.stringify({ base, head, readings, verdicts, minutes })}`);
+  console.log(`scale-paired ${JSON.stringify({ base: pairBase, ...(pairBase !== base ? { brokenBase: base, baseBroken } : {}), head, readings, verdicts, minutes })}`);
   for (const v of verdicts) (v.over ? console.error : console.log)(`${v.over ? "::error::" : ""}${pairedLine(v)}`);
   console.log(`The same-runner round took ${minutes} min.`);
   if (verdicts.some(v => v.over)) process.exitCode = 1;

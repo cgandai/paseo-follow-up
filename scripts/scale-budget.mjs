@@ -743,12 +743,16 @@ export function headOnlyVerdict(reads, { leg, budgetMb }) {
   const medianMb = xs.length ? Math.round(median(xs) * 10) / 10 : null;
   return { leg, reads: xs.length, readingsMb: xs, medianMb, budgetMb, failedReads, over: failedReads > 0 || medianMb === null || medianMb > budgetMb };
 }
+/** The one line a round prints when it pairs against the nearest buildable ancestor of a base that doesn't build. */
+export function ancestorLine(base, error, { commit, back }) {
+  return `The base ${base.slice(0, 8)} does not build (${error}); paired against its nearest buildable ancestor ${commit.slice(0, 8)}, ${back} commit${back === 1 ? "" : "s"} back.`;
+}
 /** The one line a round over a base that doesn't build prints: why, and what the head was judged on. */
-export function baseBrokenLine(error, verdicts) {
+export function baseBrokenLine(error, verdicts, walked = 0) {
   const legs = verdicts.map(v => v.medianMb === null
     ? `${v.leg}: no reading, budget ${v.budgetMb} MB: over`
     : `${v.leg} ${v.medianMb} MB (${v.reads} reads), budget ${v.budgetMb} MB${v.failedReads ? `, but ${v.failedReads} head read${v.failedReads === 1 ? "" : "s"} failed` : ""}: ${v.over ? "over" : "within"}`);
-  return `The base does not build (${error}); judged this commit by the median of its own reads against the absolute budget: ${legs.join("; ")}.`;
+  return `The base does not build (${error})${walked ? `, nor do its ${walked} nearest ancestors` : ""}; judged this commit by the median of its own reads against the absolute budget: ${legs.join("; ")}.`;
 }
 export function pairedLine(v) {
   const what = v.leg === "peak" ? "peak" : "idle";
