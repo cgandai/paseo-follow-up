@@ -181,7 +181,7 @@ test("telegram redaction: off by default, the token always cut out, rules apply 
   assert.equal((await channel.redaction()).rules.length, 2);
 });
 
-test("telegram redaction (1032): rules match the text the developer reads, not the HTML that carries it", async t => {
+test("telegram redaction (1063, #1032): rules match the text the developer reads, not the HTML that carries it", async t => {
   const fake = await fakeTelegram(); t.after(() => fake.close());
   const { secretFile, channel } = await setup(t, fake);
   await channel.connect(secretFile);

@@ -49,7 +49,7 @@ function ruleHits(rule: { pattern: string; ignoreCase?: boolean; replace: string
 const HITS = "var r = []; t.replace(new RegExp(p, f), function () { var a = Array.prototype.slice.call(arguments); var named = typeof a[a.length - 1] === 'object' ? a.pop() : undefined; a.pop(); var at = a.pop(); r.push([a[0], a.slice(1), at, named]); return ''; }); r";
 
 /**
- * redaction-reads-what-the-developer-reads (invariant 1032): the rules match the text Telegram shows, never the
+ * redaction-reads-what-the-developer-reads (invariant 1063): the rules match the text Telegram shows, never the
  * markup that carries it. In HTML the entities are decoded and the tags set aside, the hits are put back escaped and
  * every tag kept; plain words are matched as they are.
  */

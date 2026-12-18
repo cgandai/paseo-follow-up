@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { applyHtml, applyPlain, decodeEntities, escapeHtml, substitute, untag, type Find } from "../server/telegram-html";
 
-// redaction-reads-what-the-developer-reads (invariant 1032): Telegram HTML as the developer reads it. Strings invented.
+// redaction-reads-what-the-developer-reads (invariant 1063): Telegram HTML as the developer reads it. Strings invented.
 
 const literal = (word: string, replacement: string): Find => shown => {
   const hits = [];

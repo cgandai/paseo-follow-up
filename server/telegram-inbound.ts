@@ -51,7 +51,7 @@ export type InboundOptions = {
   /**
    * The hook every outgoing text passes through (docs/channels.md#outbound): the worker's redaction setting. Null
    * drops it. `mode` says how Telegram reads it (HTML, or plain words such as a button's label), so the rules match
-   * what the developer reads (invariant 1032).
+   * what the developer reads (invariant 1063).
    */
   filter?: (text: string, mode: "html" | "plain") => string | null | Promise<string | null>;
   /** Whether messages get reactions (the setting); on when not given. */

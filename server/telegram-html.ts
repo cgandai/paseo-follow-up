@@ -1,6 +1,6 @@
 /**
  * Telegram's HTML (parse_mode "HTML") as the developer reads it (redaction-reads-what-the-developer-reads, invariant
- * 1032). A message is tags and text; the text carries entities (&lt; &gt; &amp; &quot; and numeric ones), which
+ * 1063). A message is tags and text; the text carries entities (&lt; &gt; &amp; &quot; and numeric ones), which
  * Telegram shows as their characters. Redaction rules match that shown text, never the markup: a rule for ACME-\d+
  * catches "ACME-&#52;2" and "<b>ACME</b>-42", and what it puts back is escaped, so it shows as written.
  */

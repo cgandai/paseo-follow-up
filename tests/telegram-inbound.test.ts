@@ -222,7 +222,7 @@ test("outbound: the filter is the channel's redaction setting, as the worker wir
   assert.equal(made.fake.sent.at(-1)?.text, "[issue] merged (&lt;token&gt;)", "HTML: the cut is escaped, so Telegram shows it as written");
 });
 
-test("outbound (1032): every path redacts what the developer reads: an agent's HTML, the bot's own replies, the plain fallback, button labels", async t => {
+test("outbound (1063, #1032): every path redacts what the developer reads: an agent's HTML, the bot's own replies, the plain fallback, button labels", async t => {
   let channel: TelegramChannel | null = null;
   const modes: string[] = [];
   const made = await line(t, { filter: (body, mode) => { modes.push(`${mode}:${body}`); return channel!.outgoing(body, mode); } });
