@@ -63,6 +63,9 @@ export class HeapSettler {
   recentSamples(): number[] { return [...this.recent]; }
   /** The last minute's typical event-loop utilization (its median sample: the quiet gate's reading), or null before the first. */
   utilization(): number | null { return this.recent.length ? medianOf(this.recent) : null; }
+  /** Where growth is measured from: the last settle's `after`, or the lowest RSS observed since it (since start-up's
+   * compaction before the first; null before the first sample). heartbeat.json's `floorMb`. */
+  floor(): number | null { return this.baseline; }
   constructor(private o: SettlerOptions = {}) { this.gap = o.minGapMs ?? 120_000; }
   observe(rssMb: number, utilization = 0): Settle | null {
     const now = (this.o.now ?? Date.now)();
@@ -91,7 +94,7 @@ export class HeapSettler {
   }
 }
 
-export type MemoryBeat = { at: number; samples: number[]; rssMb: number; heapUsedMb: number; heapTotalMb: number; externalMb: number; arrayBuffersMb: number; youngMb: number | null; utilization: number | null; quietSettles: number; forcedSettles: number; settles: Settle[] };
+export type MemoryBeat = { at: number; samples: number[]; rssMb: number; heapUsedMb: number; heapTotalMb: number; externalMb: number; arrayBuffersMb: number; youngMb: number | null; utilization: number | null; quietSettles: number; forcedSettles: number; floorMb: number | null; settles: Settle[] };
 const mb = (n: number) => Math.round(n / 1048576 * 10) / 10;
 const round = (u: number | null) => u === null ? null : Math.round(u * 10000) / 10000;
 /**
@@ -100,9 +103,9 @@ const round = (u: number | null) => u === null ? null : Math.round(u * 10000) / 
  * and forced counted.
  */
 export function memoryBeat(settler: HeapSettler): MemoryBeat {
-  const m = process.memoryUsage();
+  const m = process.memoryUsage(); const floor = settler.floor();
   const young = getHeapSpaceStatistics().find(x => x.space_name === "new_space");
-  return { at: Date.now(), samples: settler.recentSamples().map(u => Math.round(u * 10000) / 10000), rssMb: mb(m.rss), heapUsedMb: mb(m.heapUsed), heapTotalMb: mb(m.heapTotal), externalMb: mb(m.external), arrayBuffersMb: mb(m.arrayBuffers), youngMb: young ? mb(young.space_size) : null, utilization: round(settler.utilization()), quietSettles: settler.quietSettles, forcedSettles: settler.forcedSettles, settles: settler.settles.slice(-5) };
+  return { at: Date.now(), samples: settler.recentSamples().map(u => Math.round(u * 10000) / 10000), rssMb: mb(m.rss), heapUsedMb: mb(m.heapUsed), heapTotalMb: mb(m.heapTotal), externalMb: mb(m.external), arrayBuffersMb: mb(m.arrayBuffers), youngMb: young ? mb(young.space_size) : null, utilization: round(settler.utilization()), quietSettles: settler.quietSettles, forcedSettles: settler.forcedSettles, floorMb: floor === null ? null : Math.round(floor), settles: settler.settles.slice(-5) };
 }
 
 /**

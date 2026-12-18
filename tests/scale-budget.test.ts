@@ -80,7 +80,7 @@ test("the busy window is judged on growth: last fifth's median over the first fi
 });
 
 test("memory-returns-after-a-burst: the settler's floor after the bursts is judged against its floor before them", async () => {
-  const { burstBaselineMb, burstReturnVerdict, burstSettleMb, BURST_RETURN_BUDGET_MB, BURST_RETURN_GROWTH_MB } = await import("../scripts/scale-budget.mjs");
+  const { burstBaselineMb, burstReturnVerdict, burstSettleMb, BURST_RETURN_GROWTH_MB } = await import("../scripts/scale-budget.mjs");
   // Harness 2026-11-16, live-sized, 3-minute bursts: 2.1.0-beta.2's gaps 320-369 MB over a ~190 MB settled floor.
   const kept = [Array.from({ length: 36 }, (_, i) => 325 + (i % 5)), Array.from({ length: 36 }, (_, i) => 329 + (i % 4))];
   const returned = [Array.from({ length: 36 }, (_, i) => (i < 12 ? 316 : 197) + (i % 3)), Array.from({ length: 36 }, (_, i) => (i < 12 ? 318 : 199) + (i % 3))];
@@ -101,13 +101,41 @@ test("memory-returns-after-a-burst: the settler's floor after the bursts is judg
   const v = burstReturnVerdict(returned, { baselineMb: 190, settleMb: 199 });
   assert.deepEqual([v.floorMb, v.gapMediansMb.length, v.returnMb], [200, 2, 9]);
   assert.equal(burstReturnVerdict([], { baselineMb: 190, settleMb: null }).over, false, "no cycles, no verdict");
-  // No settle before the bursts: the floor against the old absolute level.
-  assert.equal(burstReturnVerdict(kept).over, true); assert.equal(burstReturnVerdict(returned).over, false);
-  assert.equal(burstReturnVerdict(returned, BURST_RETURN_BUDGET_MB).over, false, "the old numeric argument still reads as the absolute budget");
   assert.equal(burstBaselineMb([{ s: -321, after: 188 }, { s: -40, after: 192 }, { s: 174, after: 203 }]), 192, "the last settle before the first burst");
+  assert.equal(burstBaselineMb([{ s: -40, after: 192 }], [{ s: -19, floor: 185 }]), 192, "a settle before the bursts wins over the floor");
   assert.equal(burstBaselineMb([{ s: 174, after: 203 }]), null);
   assert.equal(burstSettleMb([{ s: -40, after: 192 }, { s: 174, after: 203 }, { s: 480, after: 226 }, { s: 600, after: 231 }], 420), 226, "the lowest settle from the last gap on");
   assert.equal(burstSettleMb([{ s: -40, after: 192 }, { s: 174, after: 203 }], 420), null);
+});
+
+// burst-return-has-a-baseline. 2026-12-18: with no settle before the bursts the check judged the gap's lower quartile
+// against an absolute 260 MB. The settler settles only 48 MB over its floor, so whether a settle landed first was
+// chance, and #978 failed at 263 while its base, back to back on the same host, read higher still. The baseline is now
+// the settler's floor from the heartbeat (where it measures growth from), and a run with neither fails as unmeasured.
+// The numbers below are invented, in that run's shape.
+test("burst-return-has-a-baseline: with no settle before the bursts the settler's floor is the baseline, never a fixed level", async () => {
+  const { burstBaselineMb, burstReturnVerdict, burstSettleMb, BURST_RETURN_GROWTH_MB } = await import("../scripts/scale-budget.mjs");
+  // A base and a head with no settle before the bursts: V8 gave each burst back on its own (510 -> 240), then the
+  // quiet worker regrew short of the settler's trigger, so the last gap has no settle either and sits over 260.
+  const gap = (high: number, low: number) => Array.from({ length: 36 }, (_, i) => (i < 3 ? high : i === 3 ? low : low + 30 + (i % 5)));
+  const gaps = (low: number) => [gap(500, low), gap(510, low + 4)];
+  const runs = { base: { floor: 236, gapsMb: gaps(238) }, head: { floor: 229, gapsMb: gaps(230) } };
+  for (const [id, r] of Object.entries(runs)) {
+    const settles = [{ s: 196, after: r.floor + 2 }];
+    const beats = [{ s: -79, floor: r.floor + 6 }, { s: -19, floor: r.floor }, { s: 41, floor: r.floor }];
+    const baselineMb = burstBaselineMb(settles, beats); const settleMb = burstSettleMb(settles, 300);
+    assert.equal(baselineMb, r.floor, `${id}: the last floor before the first burst`);
+    const v = burstReturnVerdict(r.gapsMb, { baselineMb, settleMb });
+    assert.ok(v.floorMb > 260, `${id}: the gap's lower quartile (${v.floorMb}) is over the old absolute 260, so both used to fail`);
+    assert.ok(!v.over && !v.noBaseline && v.returnFrom === "trough", `${id}: memory came back (${v.returnMb} MB over the floor)`);
+    // Memory kept is judged against the same floor: kept just over the budget, or the bug's 130 MB, fails.
+    const last = r.gapsMb.at(-1)!;
+    for (const kept of [BURST_RETURN_GROWTH_MB + 1, 130]) assert.equal(burstReturnVerdict([r.gapsMb[0]!, last.map(x => Math.max(x, r.floor + kept))], { baselineMb, settleMb }).over, true, `${id}: kept +${kept} fails`);
+  }
+  // Neither a settle nor a floor before the bursts: unmeasured fails, whatever the level.
+  const none = burstReturnVerdict(runs.head.gapsMb, { baselineMb: burstBaselineMb([{ s: 196, after: 230 }], [{ s: 41, floor: 229 }]), settleMb: null });
+  assert.ok(none.over && none.noBaseline && none.returnMb === null && none.returnFrom === null, "no baseline fails as unmeasured");
+  assert.equal(burstReturnVerdict([], { baselineMb: null }).over, false, "no cycles, no verdict");
 });
 
 // burst-return-reads-a-return-without-a-settle. 2026-12-16/17: scale-live failed "No HeapSettler settle in the quiet gap

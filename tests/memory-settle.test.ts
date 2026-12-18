@@ -51,11 +51,13 @@ test("the settler compacts once RSS is over its baseline and the worker has been
   let now = 0; let rss = 200; let runs = 0; let gives = 95;
   const s = new HeapSettler({ growthMb: 48, minGapMs: 120_000, now: () => now, rssMb: () => rss, cpuMs: () => 0, compact: () => { runs++; rss -= gives; return true; } });
   const tick = (mb: number, u: number, times = 1) => { for (let i = 0; i < times; i++) { now += 5_000; rss = mb; s.observe(mb, u); } };
-  tick(200, 0.002, 12); assert.equal(runs, 0, "quiet but at its baseline");
+  assert.equal(s.floor(), null, "no floor before the first sample");
+  tick(200, 0.002, 12); assert.equal(runs, 0, "quiet but at its baseline"); assert.equal(s.floor(), 200);
   tick(230, 0.002, 12); assert.equal(runs, 0, "under the growth threshold");
   tick(240, 0.04, 6); tick(300, 0.04, 18); assert.equal(runs, 0, "a burst (busy first, then RSS over the threshold) doesn't settle");
   tick(300, 0.002, 6); assert.equal(runs, 0, "half a minute of quiet isn't enough");
   tick(300, 0.002, 6); assert.equal(runs, 1, "a quiet minute over the threshold settles");
+  assert.equal(s.floor(), 205, "the floor is where the settle left RSS");
   tick(300, 0.002, 12); assert.equal(runs, 1, "not again inside the gap");
   tick(300, 0.002, 12); assert.equal(runs, 2, "again once the gap has passed");
   tick(300, 0.04, 110); assert.equal(runs, 2, "busy: waits");
@@ -82,6 +84,8 @@ test("heartbeat.json gets the worker's memory and keeps what the installer reads
     assert.ok(m.youngMb === null || m.youngMb >= 0); assert.deepEqual(m.settles, []);
     assert.ok(m.utilization !== null && m.utilization >= 0 && m.utilization <= 1, `utilization ${m.utilization}`);
     assert.equal(m.quietSettles, 0); assert.equal(m.forcedSettles, 0);
+    // burst-return-has-a-baseline: the settler's floor (where it measures growth from) is reported with no settle yet.
+    assert.ok(m.floorMb !== null && m.floorMb > 0 && m.floorMb <= Math.ceil(m.rssMb), `floorMb ${m.floorMb}`);
   } finally { await watch.stop(); await rm(dir, { recursive: true, force: true }); }
 });
 

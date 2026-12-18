@@ -13,7 +13,15 @@
    (`burstReturnVerdict`, enforced; its `scale-burst-diag` line shows each gap's samples, settles and minutes).
    **A burst's return is judged against the run** (`burst-return-is-judged-against-the-run`): the settler's floor after
    the bursts may sit at most `BURST_RETURN_GROWTH_MB` over the worker's own settled RSS before the first burst
-   (the last settle the heartbeat reports), never an absolute level, which moves with the runner. 2026-11-27: the
+   (the last settle the heartbeat reports, else the settler's floor), never an absolute level, which moves with the runner. 2026-11-27: the
    absolute 260 MB on the gap's median failed a client-only PR at 270 while the same server code read 219-271 across
    CI runs, and `--leak-mb-per-min <n>` is the synthetic leak that proves it still fails. Since 2026-12-15 both sides
    are settles (the after side was the gap's lower quartile until then; see the settle-to-settle invariant).
+   **A burst's return always has a baseline** (`burst-return-has-a-baseline`): with no settle before the first burst
+   the baseline is the settler's floor (`HeapSettler.floor()`, heartbeat.json's `floorMb`: the lowest RSS since
+   start-up's compaction or the last settle, where the settler measures growth from), and a run with neither fails as
+   unmeasured (`noBaseline`); no fixed fallback level exists. 2026-12-18: the settler settles only 48 MB over its floor,
+   so a settle before the bursts was chance, and a run without one was judged against an absolute 260 MB: #978 failed
+   at 263 while its base, back to back on the same host, read gap medians of 265 and 276. Guarded by
+   `tests/scale-budget.test.ts` (a base and a head over 260 with no settle pass on their floors; memory kept over the
+   budget, or no baseline at all, fails) and `tests/memory-settle.test.ts` (the floor is reported).
