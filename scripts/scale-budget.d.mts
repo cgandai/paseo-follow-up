@@ -85,6 +85,7 @@ export const PAIR_SPLIT_IDLE_MB: number;
 export const PAIR_SPLIT_PEAK_MB: number;
 export function roundReadings(first: PairedReading | { idleMb?: number | null; peakMb?: number | null; inPhase?: boolean | null }, reads: readonly PairedReading[]): PairedReading[];
 export function pairedVerdict(readings: readonly PairedReading[], opts: { leg: Leg; limitMb?: number; splitMb?: number; pairs?: number }): PairedVerdict;
+export function moreSettled(readings: readonly PairedReading[], legs: readonly Leg[]): boolean;
 export function budgetLine(o: { leg: Leg; mb: number; budgetMb: number }): string;
 export function pairedLine(v: PairedVerdict): string;
 export const CI_CPU_P50_PCT: number;
