@@ -145,7 +145,14 @@ test("burst-return-has-a-baseline: with no settle before the bursts the settler'
   assert.equal(burstSettleMb([{ s: 420, ms: 419_700, after: 230 }, { s: 470, ms: 470_000, after: 236 }], 420, 420_000), 236);
   assert.equal(burstSettleMb([{ s: 420, after: 230 }], 420), 230, "without exact offsets, the rounded second as before");
   const checkSrc = await readFile("scripts/scale-check.mjs", "utf8");
-  assert.equal(checkSrc.match(/\.\.\.\((?:m|x)\.at < cyclesFrom \? \{ pre: true \} : \{\}\)/g)?.length, 2, "beats and settles carry pre from exact times");
+  assert.equal(checkSrc.match(/\.\.\.\((m|x)\.at < cyclesFrom \|\| (beats|settles)\.get\(\1\.at\)\?\.pre \? \{ pre: true \} : \{\}\)/g)?.length, 2, "beats and settles carry pre from exact times, and a later read of the same entry keeps it");
+  // That readBeat, run on a heartbeat stamped the bursts' very millisecond: read before them it stays pre; first read after, never.
+  const fileAt = 1_000_000; let cyclesFrom = fileAt; const beats = new Map<number, { s: number; pre?: true; floor: number }>();
+  const read = () => { const m = { at: fileAt, floorMb: 220 }; beats.set(m.at, { s: Math.round((m.at - cyclesFrom) / 1000), ...(m.at < cyclesFrom || beats.get(m.at)?.pre ? { pre: true as const } : {}), floor: m.floorMb }); };
+  read(); for (const [, x] of beats) x.pre = true; read();
+  assert.equal(burstBaselineMb([], [...beats.values()]), 220, "the pre-burst beat keeps pre on a later read");
+  beats.clear(); read();
+  assert.equal(burstBaselineMb([], [...beats.values()]), null, "a beat first read after the bursts started, at the same millisecond, isn't the baseline");
   // The burst's start is taken after the pre-burst read, and everything read by then is marked before it.
   const pre = checkSrc.indexOf("await cycleDiag.readBeat();"); const restart = checkSrc.indexOf("cyclesFrom = cycleDiag.from = Date.now();", pre);
   assert.ok(pre > 0 && restart > pre && restart < checkSrc.indexOf("for (let k = 1; k <= n; k++)", pre), "the bursts' start follows the pre-burst read");
