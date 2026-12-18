@@ -5,7 +5,7 @@ import { chmodSync, existsSync, readdirSync, readFileSync, writeFileSync } from 
 import { join, resolve } from "node:path";
 import { fileTempDir } from "./support/store-temp-dir";
 
-// global-installs-are-age-gated (2026-12-18): verify died in "Install the Paseo CLI" on #1044 and #1046. npm resolved
+// global-installs-are-age-gated (invariant 1069, 2026-12-18): verify died in "Install the Paseo CLI" on #1044 and #1046. npm resolved
 // ws@8.23.4, published 47 seconds before, and got a 404 for its tarball. The repository's .npmrc sets min-release-age=7,
 // but `npm install --global` never reads a project .npmrc, so no global install had an age gate. Every global install in
 // a workflow goes through scripts/global-install.sh, which passes the gate on the command line and retries once on a

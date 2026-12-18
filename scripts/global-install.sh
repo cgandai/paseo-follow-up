@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The one way a workflow installs a CLI globally (invariant global-installs-are-age-gated):
+# The one way a workflow installs a CLI globally (invariant 1069, global-installs-are-age-gated):
 #   scripts/global-install.sh @getpaseo/cli@0.15.2 @anthropic-ai/claude-code@2.1.300 ...
 #
 # 2026-12-18: verify died in "Install the Paseo CLI" on #1044 and #1046. npm resolved ws@8.23.4, published 47 seconds

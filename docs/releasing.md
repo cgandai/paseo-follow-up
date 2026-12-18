@@ -217,7 +217,7 @@ harness's `evidence/security/`.
   `allow-git=none`) and `.github/dependabot.yml` (7-day cooldown). A new dependency with an install script fails
   `npm ci` until it's reviewed and listed in `allowScripts`.
   `npm install --global` never reads the project `.npmrc`, so every workflow installs its global CLIs through
-  `scripts/global-install.sh` (invariant `global-installs-are-age-gated`): the same age gate on the command line
+  `scripts/global-install.sh` (invariant 1069, `global-installs-are-age-gated`): the same age gate on the command line
   (Paseo's packages exempt), npm 11.10 or later, and one retry on a registry 404 or 5xx. A job that checks out another
   revision (publish, scale-probe, scale-planted) takes the script from the workflow's own sha into `.ci-tools`.
 
