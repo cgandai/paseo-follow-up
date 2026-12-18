@@ -3,6 +3,10 @@ import { texts } from "./define";
 
 export default texts(() => ({
   settings: {
+    telegram: {
+      cloud: ["Telegram bot chats are cloud chats, not end-to-end encrypted: Telegram keeps them on its servers. Your Assistant's words go there as written, from every workspace. Only the bot token is always cut out; redaction rules, when you turn them on, rewrite the rest.",
+        "The Telegram line's privacy note (telegram_status): what a Telegram bot chat is and what goes into it."],
+    },
     sync: {
       title: ["Settings differ between hosts",
         "Title of the one-time card shown when two hosts with Follow-up were set up differently before their settings were kept the same (Settings and Home)."],

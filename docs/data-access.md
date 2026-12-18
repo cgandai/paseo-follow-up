@@ -53,6 +53,16 @@ an argument list run without a shell, outside any git checkout, with glab's upda
 (`GLAB_CHECK_UPDATE=false`, `GLAB_SEND_TELEMETRY=false`), so glab talks only to that GitLab host. Nothing about GitLab loads or runs on a host with no GitLab project or merge
 request.
 
+The Telegram line ([channels.md](channels.md)) is off until you connect a bot. Then the worker long-polls
+Telegram's Bot API over HTTPS (no inbound port and no webhook) and keeps a 0600 copy of the bot token in
+`plugin-data/follow-up/telegram/token`, which is never returned, logged or synced. Only paired accounts are heard.
+Their messages and voice notes reach the Assistant, or the agent they pick; a voice note is transcribed on this host
+by the dictation engine. Telegram bot chats are cloud chats, not end-to-end encrypted: what the Assistant sends you
+there sits on Telegram's servers. It goes as written, from every workspace, with no per-host or per-workspace
+exclusions. The bot token is always cut out of outgoing text, and Follow-up reads no secret except that token.
+Redaction rules (`telegram_act` action `redaction`; there's no Settings screen for Telegram yet) rewrite outgoing text
+while they're on; they're off by default. With them off, anything an agent writes, a secret included, goes as written.
+
 Reviewer lists live in `plugin-data/follow-up/reviewers.json` (owner-only), apart from `state.json`. Each list is per repository, plus a default for repositories without one, and each user keeps their own. Collaborator and team suggestions are read with `gh api` only when you open Add reviewer. They are cached for ten minutes, and never polled.
 
 The Needs-you inbox (beta) keeps one flag per root agent in `plugin-data/follow-up/inbox.json`. When a turn starts it reads the newest user message from the agent's recent timeline to tell your messages from automation, and it reads, never writes, Defer's `plugin-data/defer/queue.json`, Smart Session's `plugin-data/smart-session/compactions.json`, Session Guard's `plugin-data/session-guard/state.json` and Paseo's schedule records. An unknown or unreadable format counts as your message, which clears a flag rather than adding one. Signing off also clears Paseo's own unread dot for that agent. The first-run import and the restart check read only Paseo's agent list: an agent's last activity is its unread time or your last message to it, never Paseo's `updatedAt` (which the daemon rewrites in bulk), and they don't fetch timelines, which would load every agent. Closed and archived agents are never imported. Turning the inbox off stops all of this.

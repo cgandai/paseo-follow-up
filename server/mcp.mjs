@@ -2,7 +2,7 @@
 import { createInterface } from "node:readline";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { readFile, stat } from "node:fs/promises";
+import { readFile, rename, stat, writeFile } from "node:fs/promises";
 import { existsSync, realpathSync } from "node:fs";
 import { join, delimiter } from "node:path";
 import { homedir } from "node:os";
@@ -11,6 +11,7 @@ import { daemonAuth, daemonFailure, daemonSocketFactory, daemonUrl, socketBeside
 import { TOOL_EXAMPLES, bridgeInstructions, featureOffError, featuresOff } from "../shared/agent-text.mjs";
 import { settingsForAgent } from "../shared/settings-search.mjs";
 import { FEATURE_IDS } from "../shared/features.mjs";
+import { restartNoticeFor } from "../shared/turn-checks.mjs";
 
 /** Set by the worker's prelude (shared/legacy.ts withRuntimePrelude); absent when a test imports this file. */
 const runtime = globalThis.followUpRuntime ?? {};
@@ -91,7 +92,7 @@ const actionTools = [
   // The Morning brief's Linear queue (docs/morning-brief.md).
   ["linear_queue", "Read the developer's whole Linear queue as the Morning brief swept it. It gives issues by priority, each with its workspace or none and what changed, the changes since the developer last read the brief (or since), and the sweep's time and health, plus raised: issues raised to Urgent or High with no workspace (the developer's Needs you; dismiss_item {issue} dismisses one). filter all|no-workspace|changed, limit, since (ISO time)." + read, "follow.agent-act", { filter: { type: "string", enum: ["all", "no-workspace", "changed"] }, since: string, limit: integer }, []],
   ["sweep_queue", "Renamed: use regenerate_day (this name goes in the next minor). The same call: build today's message again, the Linear sweep included." + ask, "follow.agent-act", { ...planned }, []],
-  // Settings → Morning brief (docs/morning-brief.md#settings).
+  // Settings -> Morning brief (docs/morning-brief.md#settings).
   ["brief_settings", "Read the brief's own settings (Settings → Compass → When): sweep time, since (read or workday), time zone, workdays, and the zone and week in use. Its inputs and the plan are compass's." + read, "follow.agent-act", {}, []],
   ["set_brief_settings", "Change the brief's own settings: sweepAt (HH:MM: the morning read), since (read: the last time the developer read the brief; workday: the last workday's sweep), timeZone (IANA, null: the device's), workdays (Sun..Sat, null: the zone's usual week). The queue's states and the chat and calendar windows are set_compass queue." + ask, "follow.agent-act", { states: { type: "array", items: string }, sweepAt: string, since: { type: "string", enum: ["read", "workday"] }, timeZone: { type: ["string", "null"] }, workdays: { type: ["array", "null"], items: string }, chatHours: { type: "number", enum: [24, 48, 72] }, calendarDays: { type: "number", enum: [1, 2] }, ...planned }, []],
   ["brief_plan", "Alias of compass's plan (goes in the next minor). This week's plan: mode (compass, link, off), the link in use and where it came from (env, link, found: from a Compass source, previous: last week's), the sources that post it, the last read (title, items, withoutIssue). With link: that link's title, read first." + read, "follow.agent-act", { link: string }, []],
@@ -199,7 +200,7 @@ const actionTools = [
   ["browser_status", "Read whether Send to Paseo is paired and which repositories it may control." + read, "follow.agent-act", {}, []],
   ["send_to_paseo_status", "Read Send to Paseo's setup, like Settings → Chats & display → On pull requests: state absent|installing|off|unpaired|working|unknown|checking, detail, disabled (off in Paseo), canInstall. Send to Paseo is an optional Paseo plugin plus a Chrome extension that shows a PR's Follow-up state on GitHub and Graphite. fresh: true skips the 10 s cache." + read, "follow.agent-act", { fresh: boolean }, []],
   ["telegram_status", "Read the Telegram line. Connected, the bot, who is paired, an open pairing code, dropped messages." + read, "follow.agent-act", {}, []],
-  ["telegram_act", "Change the Telegram line. Like its Settings buttons: connect (secret_file: the file Attach Secrets wrote for TELEGRAM_BOT_TOKEN; pass the path, never read it), pair (a one-time code to send to the bot), unpair (who, or everyone), disconnect (deletes the token copy)." + ask, "follow.agent-act", { action: { type: "string", enum: ["connect", "pair", "unpair", "disconnect"] }, secret_file: string, who: string, ...planned }, []],
+  ["telegram_act", "Change the Telegram line. Like its Settings buttons: connect (secret_file: the file Attach Secrets wrote for TELEGRAM_BOT_TOKEN; pass the path, never read it), pair (a one-time code; tell the developer its pairing.say word for word), unpair (who, or everyone), disconnect (deletes the token copy), redaction (enable_redaction, and/or rules: [{ pattern: a regex, ignoreCase, replace }] rewriting every outgoing text while on; off by default), reactions (enable_reactions: the bot's 👀/👍 marks on messages; on by default)." + ask, "follow.agent-act", { action: { type: "string", enum: ["connect", "pair", "unpair", "disconnect", "redaction", "reactions"] }, secret_file: string, who: string, enable_redaction: { type: "boolean" }, enable_reactions: { type: "boolean" }, rules: { type: "array", maxItems: 20, items: { type: "object", properties: { pattern: string, ignoreCase: { type: "boolean" }, replace: string }, required: ["pattern"] } }, ...planned }, []],
   ["telegram_send", "Send the developer a Telegram message: text is Telegram HTML (<b>, <i>, <code>, <pre>, <a href>, <blockquote expandable>; escape <, >, & elsewhere), at most 4096 characters. key: your own id for this message; sending again with the same key sends nothing new. to: a paired person's name (default: whoever wrote last). Their reply to it comes back to you.", "follow.agent-act", { text: string, key: string, to: string }, ["text", "key"]],
   ["recommended_plugins", "The plugins setup's Works well with recommends (Navigator, Smart Session), each: id, name, line, state absent|installing|installed|unknown, detail; canInstall. Optional: Follow-up works the same without them. fresh: true skips the 10 s cache." + read, "follow.agent-act", { fresh: boolean }, []],
   ["install_recommended", "Install a recommended plugin like its Install button: pluginId paseo-switcher (Navigator) or smart-session; Paseo installs it from npm, only when absent." + ask + approve, "follow.agent-act", { pluginId: { type: "string", enum: ["paseo-switcher", "smart-session"] }, ...planned }, []],
@@ -264,7 +265,14 @@ const ROLE_TOOLS = {
   recovery: { tools: CORE.filter(n => n !== "needs_you" && n !== "wait_for_checks" && !RECOVERY_DROPS.includes(n)), actions: [] },
   /** A root agent outside any tracked workspace: needs_you, wait_for_checks, the claim and the lookup. */
   untracked: { tools: ["needs_you", "wait_for_checks", "make_main_agent", ...LOOKUP], actions: "all" },
+  /**
+   * An agent that isn't a root agent, linked to a task by its first prompt (a-hand-off-carries-its-task): that task's
+   * PRs and updates. Served natively only (server/native-tools.ts); each call re-checks the link.
+   */
+  linked: { tools: ["register_pr", "update_obligation"], actions: [] },
 };
+/** The linked role's tools (ROLE_TOOLS.linked), in the table's order. */
+const linkedTools = () => tools.filter(t => ROLE_TOOLS.linked.tools.includes(t[0]));
 const roleOf = (recovery, contributor, briefOnly) => recovery ? "recovery" : contributor ? "contributor" : briefOnly ? "untracked" : "main";
 /** The action names a role may run (directly where listed, else through run_action); [] without the actions lease. */
 function roleActions(role, actions) {
@@ -443,6 +451,27 @@ async function scope(resolveRecovery = false) {
   } catch {}
   return null;
 }
+/**
+ * Invariant 921: the bridge's side of the once-per-role notice (shared/turn-checks.mjs restartNoticeFor), for a session
+ * whose role now lists tools it wasn't opened with; it leads one tool result, like the worker's native lead.
+ */
+async function restartLead() {
+  const agentId = process.env.PASEO_AGENT_ID;
+  if (!agentId || !/^[\w-]+$/.test(agentId)) return null;
+  try {
+    const directory = join(process.env.PASEO_HOME ?? join(homedir(), ".paseo"), "plugin-data/follow-up");
+    const path = join(directory, "hook-state", `tools-${agentId}.json`);
+    const record = JSON.parse(await readFile(path, "utf8"));
+    const role = await scope();
+    const inbox = await readFile(join(directory, "brief.json"), "utf8").then(t => JSON.parse(t)?.enable_inbox === true, () => false);
+    const notice = restartNoticeFor(record, role, { inbox, native: false });
+    if (!notice) return null;
+    const temporary = `${path}.${process.pid}.${Date.now()}`;
+    await writeFile(temporary, JSON.stringify({ ...record, told: notice.told }), { mode: 0o600 });
+    await rename(temporary, path);
+    return notice.text;
+  } catch { return null; }
+}
 /** A placeholder that passes validate for one input schema (exampleArgs): required fields only, enums' first value. */
 function placeholder(key, schema) {
   const type = (Array.isArray(schema.type) ? schema.type : [schema.type]).find(t => t !== "null");
@@ -507,7 +536,7 @@ function currentWork(w) {
     openQuestions: (w.questions ?? []).filter(q => !q.answer && !q.closed).map(q => ({ ...(q.glance ? { glance: true } : {}), id: q.id, title: q.title, question: q.question, options: q.options, recommend: q.recommend, big: q.big, mode: q.mode, askedBy: q.askedBy, taskId: q.taskId })),
     // Dismissed by the developer: no longer matters, nothing was sent. Don't ask these again or point at them.
     dismissedQuestions: (w.questions ?? []).filter(q => !q.answer && q.closed?.dismissed).slice(-20).map(q => ({ id: q.id, title: q.title, at: q.closed.at, by: q.closed.by, taskId: q.taskId })),
-    // Needs-you items the developer dismissed (merge, reviewers, a stuck repair…): hidden until they change; nothing was sent.
+    // Needs-you items the developer dismissed (merge, reviewers, a stuck repair...): hidden until they change; nothing was sent.
     dismissedItems: (w.dismissed ?? []).slice(-20).map(d => ({ key: d.key, title: d.title, at: d.at, by: d.by })),
     // Your own ask the developer dismissed: they don't need it; don't raise it again at a turn's end.
     ...(w.dismissedAsk ? { dismissedAsk: w.dismissedAsk } : {}),
@@ -593,7 +622,7 @@ async function call(method, input) {
 
 // The worker imports this file for the same tool tables, validation and receipts (1.4.0-beta.2: Follow-up's tools
 // served natively through Paseo's own MCP). Only a direct run is the CLI / stdio bridge.
-export { tools, actionTools, overseerTools, overseerList, SETUP_ACTIONS, OVERSEER_ACTIONS, lookupTools, ROLE_TOOLS, toolList, callableTools, roleActions, findActions, resolveAction, runTool, schemas, validate, checkArgs, teach, exampleArgs, compact, callInput, describeAction };
+export { linkedTools, restartLead, tools, actionTools, overseerTools, overseerList, SETUP_ACTIONS, OVERSEER_ACTIONS, lookupTools, ROLE_TOOLS, toolList, callableTools, roleActions, findActions, resolveAction, runTool, schemas, validate, checkArgs, teach, exampleArgs, compact, callInput, describeAction };
 function isMain() {
   // 2.0's recovery shim (shared/legacy.ts) imports this file from the old data directory and asks for a bridge run.
   if (globalThis.followUpRunAsBridge === true) return true;
@@ -656,7 +685,8 @@ if (command === "list" || command === "--help" || command === "help") {
             if (!tool) throw new Error("This tool is unavailable for the current agent. Tracking must be active; recovery authority ends after acknowledgment.");
             const input = request.params.arguments ?? {}; checkArgs(tool, input);
             const { name, args: used, value } = await runTool(tool, input, callable, call, workflowsOf());
-            result = { content: [{ type: "text", text: JSON.stringify(used.detail === "full" ? value : compact(name, used, value)) }] };
+            const lead = await restartLead();
+            result = { content: [...(lead ? [{ type: "text", text: lead }] : []), { type: "text", text: JSON.stringify(used.detail === "full" ? value : compact(name, used, value)) }] };
           } catch (error) { result = { isError: true, content: [{ type: "text", text: error.message }] }; }
         } else { process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: request.id, error: { code: -32601, message: "Method not found" } }) + "\n"); return; }
         process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: request.id, result }) + "\n");

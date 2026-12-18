@@ -84,7 +84,7 @@ const stopping = () => new Error("Follow-up is stopping; nothing was saved.");
 export class Store {
   private tail: Promise<unknown> = Promise.resolve();
   private state: State | null = null;
-  /** What state.json holds now, as length + SHA-1 (not the 1–2 MB text itself), to skip identical writes. */
+  /** What state.json holds now, as length + SHA-1 (not the 1-2 MB text itself), to skip identical writes. */
   private written: string | null = null;
   private saved: State | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
