@@ -7,7 +7,7 @@ import { NAME_CHARS, NAME_WORDS } from "./rename";
 import { lazySchema } from "./lazy-schema";
 
 /**
- * Which agent each of Follow-up's special roles uses (Settings → Agents), kept in `agents.json` next to state.json.
+ * Which agent each of Follow-up's special roles uses (Settings -> Agents), kept in `agents.json` next to state.json.
  *
  * - `about`: Summaries, a one-shot job (server/ai-jobs.ts).
  * - `ranker`: AI priority, the ranker behind Home's Priority sort, a one-shot job.
@@ -99,7 +99,7 @@ export const ROLE_DEFAULTS: Record<AgentRole, Omit<RoleConfig, "role" | "isDefau
   dispatch: { provider: "claude", model: null, thinking: null, mode: "bypassPermissions", same: true, dailyCap: null, maxPromptChars: null, cadenceMinutes: null, renameWords: null, renameChars: null },
 };
 
-/** Each job's name and what it does: the one copy setup's step, Settings → Agents and agent tools share. */
+/** Each job's name and what it does: the one copy setup's step, Settings -> Agents and agent tools share. */
 export const ROLE_INFO: Record<AgentRole, { title: string; does: string }> = {
   about: { title: "Summaries", does: "One sentence under each workspace's title saying what it's for." },
   overseer: { title: "Assistant", does: "One agent you ask about all your workspaces, from Home's search. Starts only when you click Start on Home." },
@@ -109,7 +109,7 @@ export const ROLE_INFO: Record<AgentRole, { title: string; does: string }> = {
 };
 
 /**
- * What a job costs, in plain words (off-means-fully-off: setup and Settings → Agents say it beside the switch). Jobs only;
+ * What a job costs, in plain words (off-means-fully-off: setup and Settings -> Agents say it beside the switch). Jobs only;
  * the Paseo agents start on a click and cost what that agent's turns cost.
  */
 export const ROLE_COST: Partial<Record<AgentRole, string>> = {
@@ -174,7 +174,7 @@ export function resolveRole(file: AgentSettingsFile | null | undefined, role: Ag
 const PROVIDER_NAMES: Record<string, string> = { claude: "Claude", codex: "Codex", opencode: "OpenCode", copilot: "Copilot" };
 const titleWord = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export const providerName = (id: string, label?: string | null) => label || PROVIDER_NAMES[id] || titleWord(id);
-/** "haiku" → "Haiku", "claude-opus-5-5" → "Opus 5.5", "gpt-6-luna" → "GPT-6-Luna" (catalog labels win when known). */
+/** "haiku" -> "Haiku", "claude-opus-5-5" -> "Opus 5.5", "gpt-6-luna" -> "GPT-6-Luna" (catalog labels win when known). */
 export function modelName(model: string | null, label?: string | null): string {
   if (label) return label;
   if (!model) return "Default";
@@ -214,13 +214,13 @@ export const catalogSchema = lazySchema(() => z.object({
   providers: z.array(z.object({ id: z.string(), label: z.string(), available: z.boolean(), reason: z.string().nullable(), models: z.array(catalogModelSchema), modes: z.array(z.object({ id: z.string(), label: z.string() })), defaultMode: z.string().nullable(), acp: z.boolean().optional(), base: z.string().optional(), blockedTools: z.union([z.array(z.string()), z.literal("all")]).optional(), toolsWhy: z.object({ reasons: z.array(z.enum(TOOLS_OFF_REASONS)), sure: z.boolean() }).optional() })),
   error: z.string().nullable(), fetchedAt: z.string().nullable(),
 }));
-/** Settings → Agents: every role as used, which saved entries were invalid, and (when asked) the live catalog. */
+/** Settings -> Agents: every role as used, which saved entries were invalid, and (when asked) the live catalog. */
 export const agentSettingsViewSchema = lazySchema(() => z.object({
   roles: z.array(roleConfigSchema.extend({ summary: z.string() })),
   invalid: z.array(z.enum(AGENT_ROLES)),
   catalog: catalogSchema.nullable(),
   /**
-   * The lines Settings → Agents draws under the rows (shared/provider-support.ts providerNotes): what a provider can't
+   * The lines Settings -> Agents draws under the rows (shared/provider-support.ts providerNotes): what a provider can't
    * do, and what Paseo's tool policy blocks there. Only with the catalog; optional so an older worker's reply parses.
    */
   notes: z.array(z.string()).optional(),

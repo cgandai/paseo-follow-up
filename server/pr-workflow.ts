@@ -69,7 +69,7 @@ export class PrWorkflowStore {
   private machine: { at: number; gtInstalled: boolean; signedIn: boolean } | null = null;
   private detected = new Map<string, Detected>();
   /**
-   * Repository (owner/name, lowercase) → local checkouts to look at, best first: the Paseo project's root, then the
+   * Repository (owner/name, lowercase) -> local checkouts to look at, best first: the Paseo project's root, then the
    * working directories of tracked workspaces with PRs there (a repository often has no project registered). Set by the server.
    */
   paths: () => Promise<Map<string, string[]>> = async () => new Map();
