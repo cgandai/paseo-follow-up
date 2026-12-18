@@ -13,6 +13,6 @@
    `SPLIT_PAIRS` times, judges each leg by the median of those reads against the same absolute budget
    (`headOnlyVerdict`), and prints one line saying the base didn't build and what the head was judged on
    (`baseBrokenLine`). Only the base's client build is caught; a failed checkout, install or read still fails the
-   round, and a head whose median is over the budget, or that gives no reading, still fails. 2026-12-18: the hotfix's
+   round, and a head whose median is over the budget, that gives no reading, or whose read exits nonzero still fails. 2026-12-18: the hotfix's
    round read 0 of 2 pairs against that main, so its own over-budget idle reading stood though its median was within.
    Guarded by `tests/scale-paired-base-broken.test.ts` (written first).

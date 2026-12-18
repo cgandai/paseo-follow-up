@@ -58,9 +58,10 @@ async function read(order, settled = () => false) {
   for (const tree of order) {
     console.log(`SCALE-PAIRED-TREE ${tree}`);
     phase = `read ${reads.length + 1} (${tree}), ${reads.length} done`;
-    const out = await run("node", ["scripts/scale-check.mjs", ...runArgs, "--budgets-report-only"], tree === "base" ? baseDir : process.cwd(), true, { minutes: READ_DEADLINE_MIN, what: `scale-paired's read ${reads.length + 1} (${tree})` });
+    const { out, code } = await run("node", ["scripts/scale-check.mjs", ...runArgs, "--budgets-report-only"], tree === "base" ? baseDir : process.cwd(), true, { minutes: READ_DEADLINE_MIN, what: `scale-paired's read ${reads.length + 1} (${tree})` });
     const [r] = scaleDiagReadings(out);
-    reads.push({ tree, idleMb: r?.idleMb ?? null, peakMb: r?.peakMb ?? null, roundPeakMb: r?.roundPeakMb ?? null, inPhase: r ? r.inPhase : false });
+    // exit: a head-only round fails on a head read that failed (headOnlyVerdict); a paired round judges its pairs as before.
+    reads.push({ tree, idleMb: r?.idleMb ?? null, peakMb: r?.peakMb ?? null, roundPeakMb: r?.roundPeakMb ?? null, inPhase: r ? r.inPhase : false, exit: code });
     if (settled()) { console.log(`The last pair can't change any leg's verdict (moreSettled): stopping after ${reads.length} reads.`); return; }
   }
 }
@@ -111,7 +112,8 @@ function run(cmd, argv, cwd, capture, limit) {
       if (stop.fired) return;
       // scale-check's own deadline (exit 124) printed where it stuck; the round stops there.
       if (code === 124) reject(new Error(`${limit.what} reached scale-check's deadline`));
-      else if (capture || code === 0) resolve(out);
+      else if (capture) resolve({ out, code });
+      else if (code === 0) resolve(out);
       else reject(new Error(`${cmd} ${argv.join(" ")} exited ${code} in ${cwd}`));
     });
   });

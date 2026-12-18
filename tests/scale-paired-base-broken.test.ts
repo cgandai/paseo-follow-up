@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import * as b from "../scripts/scale-budget.mjs";
 import { clientBuildError } from "../scripts/client-size.mjs";
+import { tempDir } from "./support/store-temp-dir";
 
 /**
  * a-base-that-does-not-build-is-judged-by-the-cap (invariant 1068), the same-runner round's half. When the PR's base
@@ -36,6 +36,14 @@ test("a broken base: idle drops reads out of phase, and no reading never passes"
   assert.equal(b.headOnlyVerdict([], { leg: "peak", budgetMb: 45 }).over, true);
 });
 
+test("a broken base: a head read that failed fails its leg, though the median is within", () => {
+  const reads = [head(61, 40), { ...head(62, 41), exit: 1 }, head(63, 43), head(59, 39)];
+  const v = b.headOnlyVerdict(reads, { leg: "idle", budgetMb: 70 });
+  assert.deepEqual([v.over, v.failedReads], [true, 1], JSON.stringify(v));
+  assert.match(b.baseBrokenLine("x", [v]), /idle 61\.5 MB \(4 reads\), budget 70 MB, but 1 head read failed: over/);
+  assert.equal(b.headOnlyVerdict(reads.map(r => ({ ...r, exit: 0 })), { leg: "idle", budgetMb: 70 }).over, false, "exit 0 reads count");
+});
+
 test("a broken base: one line says the base didn't build and what the head was judged on", () => {
   const reads = [head(61, 40), head(74, 36), head(63, 43), head(59, 39)];
   const verdicts = [b.headOnlyVerdict(reads, { leg: "idle", budgetMb: 70 }), b.headOnlyVerdict(reads, { leg: "peak", budgetMb: 45 })];
@@ -47,9 +55,9 @@ test("a broken base: one line says the base didn't build and what the head was j
   assert.match(b.baseBrokenLine("x", [b.headOnlyVerdict([], { leg: "idle", budgetMb: 70 })]), /idle: no reading, budget 70 MB: over/);
 });
 
-test("clientBuildError: a base whose client build throws gives the build's first line; a buildable one gives null", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "scale-paired-broken-"));
-  try {
+test("clientBuildError: a base whose client build throws gives the build's first line; a buildable one gives null", async t => {
+  const dir = await tempDir(t, "scale-paired-broken-");
+  {
     mkdirSync(join(dir, "scripts"));
     writeFileSync(join(dir, "scripts", "build-client.mjs"), `export const CLIENT_EXTERNALS = [];\nexport async function buildClientEntry() { throw new Error("\\nTranslator note: expected two plain string literals\\n  at somewhere"); }\n`);
     assert.equal(await clientBuildError(dir), "Translator note: expected two plain string literals");
@@ -57,7 +65,7 @@ test("clientBuildError: a base whose client build throws gives the build's first
     mkdirSync(join(dir, "esbuild", "scripts"), { recursive: true });
     writeFileSync(join(dir, "esbuild", "scripts", "build-client.mjs"), `export const CLIENT_EXTERNALS = [];\nexport async function buildClientEntry() { throw new Error("Build failed with 1 error:\\nshared/text/sample.ts:3:2: ERROR: expected two plain string literals"); }\n`);
     assert.equal(await clientBuildError(join(dir, "esbuild")), "shared/text/sample.ts:3:2: ERROR: expected two plain string literals");
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+  }
   assert.equal(await clientBuildError(process.cwd()), null);
 });
 

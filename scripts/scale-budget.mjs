@@ -732,19 +732,22 @@ export function budgetLine({ leg, mb, budgetMb }) {
 /**
  * a-base-that-does-not-build-is-judged-by-the-cap (invariant 1068): when the PR's base doesn't build, the round has no
  * base to pair with, so it reads the head alone and judges each leg by the median of those reads against the same
- * absolute budget (idle drops reads out of phase; the peak takes each read's cold-start mean). No reading never passes.
+ * absolute budget (idle drops reads out of phase; the peak takes each read's cold-start mean). No reading never passes,
+ * and neither does a head read that exited nonzero (`exit`): with no base to pair it with, its failure is the round's.
  */
 export function headOnlyVerdict(reads, { leg, budgetMb }) {
   const value = r => (leg === "peak" ? r.roundPeakMb ?? r.peakMb : r.idleMb);
-  const xs = reads.filter(r => r.tree === "head" && !(leg === "idle" && r.inPhase === false) && typeof value(r) === "number").map(value);
+  const heads = reads.filter(r => r.tree === "head");
+  const failedReads = heads.filter(r => typeof r.exit === "number" && r.exit !== 0).length;
+  const xs = heads.filter(r => !(leg === "idle" && r.inPhase === false) && typeof value(r) === "number").map(value);
   const medianMb = xs.length ? Math.round(median(xs) * 10) / 10 : null;
-  return { leg, reads: xs.length, readingsMb: xs, medianMb, budgetMb, over: medianMb === null || medianMb > budgetMb };
+  return { leg, reads: xs.length, readingsMb: xs, medianMb, budgetMb, failedReads, over: failedReads > 0 || medianMb === null || medianMb > budgetMb };
 }
 /** The one line a round over a base that doesn't build prints: why, and what the head was judged on. */
 export function baseBrokenLine(error, verdicts) {
   const legs = verdicts.map(v => v.medianMb === null
     ? `${v.leg}: no reading, budget ${v.budgetMb} MB: over`
-    : `${v.leg} ${v.medianMb} MB (${v.reads} reads), budget ${v.budgetMb} MB: ${v.over ? "over" : "within"}`);
+    : `${v.leg} ${v.medianMb} MB (${v.reads} reads), budget ${v.budgetMb} MB${v.failedReads ? `, but ${v.failedReads} head read${v.failedReads === 1 ? "" : "s"} failed` : ""}: ${v.over ? "over" : "within"}`);
   return `The base does not build (${error}); judged this commit by the median of its own reads against the absolute budget: ${legs.join("; ")}.`;
 }
 export function pairedLine(v) {
