@@ -70,12 +70,16 @@ export type Place = { left: number; top?: number; bottom?: number; width: number
  * Where the preview sits (viewport coordinates): against the link itself, so the pointer moves straight from the link
  * into it (2026-12-17, the developer: "make it be next to the link, don't be afraid to block the card text"). Under the
  * link with its top on the link's bottom, or above it with its bottom on the link's top when the room below is short
- * and there is more above; its left edge on the link's, moved left only to stay inside the window. It may cover the
+ * and there is more above; its left edge on the link's, moved left only to stay inside the window (the window's margin gives way when a link sits
+ * at the very edge, so the two still touch). It may cover the
  * card's text, never the link. Its height is capped to the room on its side, and it scrolls inside.
  */
 export function previewPlace(link: Box, view: { width: number; height: number }): Place {
   const width = Math.max(0, Math.min(PREVIEW_W, view.width - 2 * MARGIN));
-  const left = Math.max(MARGIN, Math.min(link.left, view.width - width - MARGIN));
+  // The window margin yields to touching: a link in the window's last few pixels still meets its preview (invariant 1015).
+  const right = link.right ?? link.left;
+  const kept = Math.max(MARGIN, Math.min(link.left, view.width - width - MARGIN));
+  const left = kept + width < link.left ? Math.min(view.width - width, link.left - width) : kept > right ? Math.max(0, right) : kept;
   const below = view.height - link.bottom - MARGIN;
   const over = link.top - MARGIN;
   return below < PREVIEW_MIN_ROOM && over > below
