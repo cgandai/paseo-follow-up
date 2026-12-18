@@ -585,7 +585,9 @@ export function roundReadings(first, reads) {
 /**
  * One leg's paired verdict over the round's readings in the order they ran ({ tree, idleMb, peakMb, inPhase }).
  * Pairs are consecutive head/base readings; for idle, an out-of-phase reading is dropped before pairing (a settle moves
- * it ~40 MB). Fewer than PAIRS pairs: incomplete, which fails. The first PAIRS pairs judge by their mean, unless they
+ * it ~40 MB). Fewer than PAIRS pairs: incomplete. While the round has read fewer than 2 × SPLIT_PAIRS times, an
+ * incomplete leg sets `more` and the round reads another base/head batch, as a split one does (incomplete-reads-more);
+ * only a round out of reads stays incomplete, which fails. The first PAIRS pairs judge by their mean, unless they
  * split (further apart than PAIR_SPLIT_*_MB, pairs-that-disagree-read-more): then the median of up to SPLIT_PAIRS pairs
  * judges, or, before the round has read more, the mean stands with `more` set (the round reads more pairs and judges
  * again; a round that can't read more keeps the mean, as before).
@@ -601,7 +603,12 @@ export function pairedVerdict(readings, { leg, limitMb = leg === "peak" ? PAIRED
   }
   const all = pairs.map(p => p.head - p.base);
   const firstDiffs = all.slice(0, want);
-  if (firstDiffs.length < want) return { leg, state: "incomplete", pairs: firstDiffs.length, diffsMb: firstDiffs, stepMb: null, meanMb: null, limitMb, over: true, split: false, more: false, reason: null, by: null, spreadMb: null, splitMb };
+  if (firstDiffs.length < want) {
+    // incomplete-reads-more (2026-12-18): one base read out of phase left a round 1 pair of 2 and failed the PR on its
+    // own over-budget reading, though both pairs it could read put the head under its base. Read more first.
+    const more = readings.length < 2 * SPLIT_PAIRS;
+    return { leg, state: "incomplete", pairs: firstDiffs.length, diffsMb: firstDiffs, stepMb: null, meanMb: null, limitMb, over: true, split: false, more, reason: more ? "incomplete" : null, by: null, spreadMb: null, splitMb };
+  }
   const avg = xs => Math.round(xs.reduce((n, d) => n + d, 0) / xs.length * 10) / 10;
   const spreadMb = Math.max(...firstDiffs) - Math.min(...firstDiffs);
   const firstMean = avg(firstDiffs);
@@ -724,7 +731,9 @@ export function budgetLine({ leg, mb, budgetMb }) {
 }
 export function pairedLine(v) {
   const what = v.leg === "peak" ? "peak" : "idle";
-  if (v.state === "incomplete") return `Same-runner check (${what}): only ${v.pairs} of ${PAIRS} base/head pairs could be read, so the over-budget ${what} reading stands.`;
+  if (v.state === "incomplete") return v.more
+    ? `Same-runner check (${what}): only ${v.pairs} of ${PAIRS} base/head pairs could be read so far (a reading out of phase or missing), so the round reads more pairs.`
+    : `Same-runner check (${what}): only ${v.pairs} of ${PAIRS} base/head pairs could be read, so the over-budget ${what} reading stands.`;
   const why = v.reason === "split" ? `the first ${PAIRS} disagree by ${v.spreadMb} MB (same-runner noise allows ${v.splitMb})` : v.reason === "close" ? `the first ${PAIRS} read close under the limit` : "";
   const how = v.by === "median" ? `the median of ${v.pairs} pairs (mean ${signed(v.meanMb)}), read because ${why}` : v.more ? `${why}, so the round reads more pairs` : null;
   return `Same-runner check (${what}): this PR reads ${signed(v.stepMb)} against its base on this runner (pairs ${v.diffsMb.map(signed).join(", ")}${how ? `; ${how}` : ""}), limit ${v.limitMb} MB: ${v.over ? "a real step, the change grew memory" : "within, so the over-budget reading was this runner's level, not the change"}.`;
