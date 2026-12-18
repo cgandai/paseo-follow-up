@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync, writeFileSync, mkdtempSync } from "node:fs";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
+import { fileTempDir } from "./support/store-temp-dir.ts";
 import { readPins, mcpMismatch, installedDrift, npmSpecs, compare, PACKAGES } from "../scripts/pins.mjs";
 
 /**
@@ -17,7 +17,9 @@ import { readPins, mcpMismatch, installedDrift, npmSpecs, compare, PACKAGES } fr
 const pins = readPins();
 const workflows = readdirSync(new URL("../.github/workflows/", import.meta.url)).filter(f => f.endsWith(".yml"))
   .map(name => ({ name, text: readFileSync(new URL(`../.github/workflows/${name}`, import.meta.url), "utf8") }));
-const writePins = (value: object) => { const file = join(mkdtempSync(join(tmpdir(), "agent-pins-")), "agent-pins.json"); writeFileSync(file, JSON.stringify(value)); return file; };
+const pinsDir = fileTempDir("agent-pins-");
+let written = 0;
+const writePins = (value: object) => { const file = join(pinsDir, `agent-pins-${++written}.json`); writeFileSync(file, JSON.stringify(value)); return file; };
 const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 
 test("one exact set, a 0.15 host, and a claude that speaks its MCP protocol", () => {
@@ -42,13 +44,50 @@ test("a pair that can't agree on MCP is refused, with both versions named", () =
   assert.match(mcpMismatch({ ...pins, [PACKAGES.paseo]: "0.14.9" }) ?? "", /no MCP protocol recorded for Paseo 0\.14\.9/);
 });
 
+/** Each `run: |` block of a workflow, as its lines (a step's shell script). */
+const runBlocks = (text: string) => {
+  const blocks: string[][] = []; const lines = text.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const head = /^(\s*)(?:- )?run: \|\s*$/.exec(lines[i]); if (!head) continue;
+    const body: string[] = []; const indent = head[1].length;
+    for (let j = i + 1; j < lines.length && (lines[j].trim() === "" || lines[j].search(/\S/) > indent); j++) body.push(lines[j].trim());
+    blocks.push(body);
+  }
+  return blocks;
+};
+// A tree a workflow checks out at another revision (a release tag, a probe's or planted run's sha) can predate
+// scripts/pins.mjs, so those read the pins from the workflow's own revision (CodeRabbit on #1011, 2026-12-18).
+const OTHER_REVISION = /ref: \$\{\{ (inputs\.|env\.RELEASE_TAG)/;
+const OWN_REVISION_PINS = /^specs=\$\(node ("\$RUNNER_TEMP\/pins\/pins\.mjs"|\.pins\/scripts\/pins\.mjs) --npm\b/;
+
 test("no workflow installs Paseo or an agent CLI at a version of its own", () => {
   for (const { name, text } of workflows) {
-    for (const pkgName of Object.values(PACKAGES)) assert.doesNotMatch(text, new RegExp(`${pkgName.replace(/[/.]/g, "\\$&")}@\\d`), `${name} pins ${pkgName} itself; install it with $(node scripts/pins.mjs --npm ...)`);
-    for (const line of text.split("\n").filter(l => /npm (install|i) (-g|--global)\b/.test(l) && !/--global npm@/.test(l))) assert.match(line, /scripts\/pins\.mjs --npm/, `${name}: ${line.trim()}`);
+    for (const pkgName of Object.values(PACKAGES)) assert.doesNotMatch(text, new RegExp(`${pkgName.replace(/[/.]/g, "\\$&")}@\\d`), `${name} pins ${pkgName} itself; install it from scripts/pins.mjs --npm`);
+    // No command substitution inside npm's argument list: a failing $(…) there leaves a bare `npm install --global`.
+    for (const line of text.split("\n").filter(l => /npm (install|i) (-g|--global)\b/.test(l) && !/--global npm@/.test(l) && !/^\s*#/.test(l))) assert.match(line.trim(), /^npm install --global \$specs$/, `${name}: ${line.trim()}`);
   }
-  const installers = workflows.filter(w => /scripts\/pins\.mjs --npm/.test(w.text)).map(w => w.name).sort();
-  assert.ok(installers.includes("ci.yml") && installers.includes("publish-npm.yml"), JSON.stringify(installers));
+  const installers = workflows.filter(w => /npm install --global \$specs/.test(w.text)).map(w => w.name).sort();
+  assert.deepEqual(installers, ["ci.yml", "publish-npm.yml", "scale-live.yml", "scale-planted.yml", "scale-probe.yml"]);
+});
+
+test("a pins failure fails its step, and a tree at another revision reads the workflow's own pins", () => {
+  for (const { name, text } of workflows) {
+    for (const block of runBlocks(text).filter(b => b.includes("npm install --global $specs"))) {
+      // set -euo pipefail first, and the specs resolved in their own assignment before the install.
+      assert.equal(block[0], "set -euo pipefail", `${name}: ${block.join(" / ")}`);
+      const at = block.indexOf("npm install --global $specs");
+      const assign = block.slice(0, at).filter(l => l.startsWith("specs=$(node "));
+      assert.equal(assign.length, 1, `${name}: one specs assignment before the install`);
+      assert.match(assign[0], /pins\.mjs"? --npm\b/, `${name}: ${assign[0]}`);
+      if (OTHER_REVISION.test(text)) assert.match(assign[0], OWN_REVISION_PINS, `${name} checks out another revision, so its pins come from the workflow's own (${assign[0]})`);
+    }
+  }
+  // The rule has teeth: the shapes CodeRabbit caught fail it.
+  assert.equal(runBlocks("      - run: |\n          npm install --global $specs\n").length, 1);
+  assert.doesNotMatch("specs=$(node scripts/pins.mjs --npm)", OWN_REVISION_PINS);
+  assert.doesNotMatch("specs=$(node head/scripts/pins.mjs --npm)", OWN_REVISION_PINS);
+  assert.match('specs=$(node "$RUNNER_TEMP/pins/pins.mjs" --npm)', OWN_REVISION_PINS);
+  assert.match("specs=$(node .pins/scripts/pins.mjs --npm)", OWN_REVISION_PINS);
 });
 
 test("npm specs and drift read the same file", async () => {

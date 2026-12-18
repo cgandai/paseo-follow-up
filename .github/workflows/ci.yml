@@ -75,10 +75,18 @@ jobs:
       # Every version comes from scripts/agent-pins.json, the one set harness-slot runs too (invariant agent-pins-one-source).
       # A draft installs only the Paseo CLI: npm test reads its client externals (tests/hermes-sees-what-v8-sees.test.ts).
       - name: Install the Paseo CLI
-        run: npm install --global $(node scripts/pins.mjs --npm @getpaseo/cli)
+        # The specs resolve in their own assignment, so a refused pin fails the step (bash -e) instead of running a bare
+        # `npm install --global` (agent-pins-one-source).
+        run: |
+          set -euo pipefail
+          specs=$(node scripts/pins.mjs --npm @getpaseo/cli)
+          npm install --global $specs
       - name: Install CLIs for isolated integration checks
         if: env.QUICK != 'true'
-        run: npm install --global $(node scripts/pins.mjs --npm @anthropic-ai/claude-code @openai/codex)
+        run: |
+          set -euo pipefail
+          specs=$(node scripts/pins.mjs --npm @anthropic-ai/claude-code @openai/codex)
+          npm install --global $specs
       # over-budget-is-paired: an idle or peak reading over its budget is written to this file instead of failing verify,
       # and the paired job judges it once on a runner of its own against the PR's base (the same-runner round). Any other verdict
       # fails here as before. The publish workflow sets no file, so a release's gate stays the plain budget.
@@ -176,7 +184,10 @@ jobs:
       - run: npm ci
       # The same CLIs as the tests job: the scale check drives a real (isolated) Paseo daemon.
       - name: Install CLIs for the scale check
-        run: npm install --global $(node scripts/pins.mjs --npm)
+        run: |
+          set -euo pipefail
+          specs=$(node scripts/pins.mjs --npm)
+          npm install --global $specs
       - name: Over budget, judged once against the PR's base on this runner
         # Up to npm ci and eight reads of ~12.5 min (~101) when the round reads more; scale-paired's own deadlines
         # (28 a read, 105 the round) speak first.

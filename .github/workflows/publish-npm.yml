@@ -99,7 +99,17 @@ jobs:
       - run: npm ci
       # npm ci's prepare builds server/*-source.ts from their sources (scripts/build.mjs); they're never committed.
       - name: Install CLIs for isolated integration checks
-        run: npm install --global $(node scripts/pins.mjs --npm)
+        env:
+          PUBLISH_WORKFLOW_SHA: ${{ github.workflow_sha }}
+        # An old tag can predate scripts/pins.mjs: install this workflow's pins, as the publish helper below does. The
+        # specs resolve in their own assignment, so a refused pin fails the step (bash -e) (agent-pins-one-source).
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/pins"
+          git show "$PUBLISH_WORKFLOW_SHA:scripts/pins.mjs" > "$RUNNER_TEMP/pins/pins.mjs"
+          git show "$PUBLISH_WORKFLOW_SHA:scripts/agent-pins.json" > "$RUNNER_TEMP/pins/agent-pins.json"
+          specs=$(node "$RUNNER_TEMP/pins/pins.mjs" --npm)
+          npm install --global $specs
       - run: npm run verify
       - run: npm run test:install
       - run: npm pack --dry-run

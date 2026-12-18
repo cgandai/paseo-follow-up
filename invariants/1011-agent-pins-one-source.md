@@ -2,7 +2,10 @@
    `scripts/agent-pins.json` is the only place Paseo's CLI and the agent CLIs (claude, codex) are pinned. Every
    workflow installs them through `node scripts/pins.mjs --npm`, and harness-slot runs only what
    `install-agent-clis.mjs scripts/agent-pins.json` installed: it refuses to run (exit 97) when that differs from the
-   checkout's pins. The pinned claude must ask for an MCP protocol the pinned Paseo serves (the file's `mcp` table).
+   checkout's pins. Each install step runs `set -euo pipefail`, resolves `specs=$(node …pins.mjs --npm …)` in its own
+   assignment and then runs `npm install --global $specs`, so a refused pin fails the step instead of a bare npm
+   install. A workflow that checks out another revision (a release tag, a probe's or a planted run's sha) reads the pins
+   from the workflow's own revision, since that tree can predate them (CodeRabbit on #1011, 2026-12-18). The pinned claude must ask for an MCP protocol the pinned Paseo serves (the file's `mcp` table).
    `test:install` proves it on every non-draft PR: `scripts/check-agent-tools.mjs` starts a real claude agent on the
    pinned CLIs, answers its model calls from a local fake Anthropic API (no credentials), and fails unless the CLI
    lists every tool the daemon attached for Follow-up as `mcp__paseo__<name>`, or when the CLIs on PATH aren't the pins.
