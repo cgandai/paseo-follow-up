@@ -3287,13 +3287,11 @@ async function activityLinkBox(page, key, testId) {
   all[`${key}@${page.viewportSize().width}`] = { viewport: page.viewportSize(), boxes: b ? [[Math.round(b.x - 4), Math.round(b.y - 4), Math.round(b.width + 8), Math.round(b.height + 8)]] : [] };
   await fs.writeFile(file, JSON.stringify(all, null, 2));
 }
-/**
- * Names a scene may use for a settings category besides its id. "prs" is the Pull requests page (its id is still
- * Reviewers' from before 2.9): the PR switch, Shipping PRs (workflows, deploy checks), reviewer lists and PR statistics
- * moved there from Following and Reviewers in e8232b0a0, and scenes that kept opening Following waited forever.
- */
-const SETTINGS_ALIASES = { prs: "reviewers" };
 async function openSettingsAt(page, category, vp = page.viewportSize()) {
+  // Names a scene may use besides a category's id. "prs" is the Pull requests page (its id is still Reviewers' from
+  // before 2.9): the PR switch, Shipping PRs (workflows, deploy checks), reviewer lists and PR statistics moved there
+  // from Following and Reviewers in e8232b0a0, and scenes that kept opening Following waited forever.
+  const SETTINGS_ALIASES = { prs: "reviewers" };
   category = SETTINGS_ALIASES[category] ?? category;
   if (!(category in SETTINGS_SCREENS)) throw new Error(`openSettingsAt: no settings category "${category}"; there are ${[...Object.keys(SETTINGS_SCREENS), ...Object.keys(SETTINGS_ALIASES)].join(", ")}`);
   // A shot's page opens at desktop width (capture): a phone caller passes PHONE, so narrow to it here, or the "phone" shot
