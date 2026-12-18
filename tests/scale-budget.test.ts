@@ -350,7 +350,7 @@ test("ci.yml checks main's idle drift after every push to main", async () => {
   const { readFile } = await import("node:fs/promises");
   const job = (await readFile(".github/workflows/ci.yml", "utf8")).split(/^  scale-drift:$/m)[1]?.split(/^  \S/m)[0] ?? "";
   assert.match(job, /if: github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'/);
-  assert.match(job, /needs: verify/);
+  assert.match(job, /needs: tests/);
   assert.match(job, /actions: read/);
   assert.match(job, /- run: node scripts\/scale-readings\.mjs --drift$/m);
 });
