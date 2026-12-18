@@ -28,7 +28,7 @@ export type FakeTelegram = {
   close(): Promise<void>;
 };
 
-export async function fakeTelegram({ token = "4242:fake-token-for-the-tests-only-abcdef", bot = { id: 4242, is_bot: true, first_name: "Acme Assistant", username: "acme_assistant_bot" } as TgUser } = {}): Promise<FakeTelegram> {
+export async function fakeTelegram({ token = "4242:fake-token-for-the-tests-only-abcdef", bot = { id: 4242, is_bot: true, first_name: "Acme Assistant", username: "acme_assistant_bot" } as TgUser, alsoTokens = [] as string[] } = {}): Promise<FakeTelegram> {
   const calls: FakeCall[] = [];
   const sent: (TgMessage & { text: string; options?: Record<string, unknown> })[] = [];
   const updates: TgUpdate[] = [];
@@ -65,7 +65,7 @@ export async function fakeTelegram({ token = "4242:fake-token-for-the-tests-only
     const [, given, method] = match;
     const args = await body(req);
     calls.push({ method, token: given, body: args });
-    if (given !== token) return send(401, { ok: false, error_code: 401, description: "Unauthorized" });
+    if (given !== token && !alsoTokens.includes(given)) return send(401, { ok: false, error_code: 401, description: "Unauthorized" });
     const failure = failures.find(f => f.method === method && f.count > 0);
     if (failure) { failure.count--; return send(failure.status, { ok: false, error_code: failure.status, description: failure.description, ...(failure.extra ?? {}) }); }
     switch (method) {

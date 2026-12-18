@@ -1,8 +1,8 @@
-// Vendored from paseo-plugin-kit v0.5.1-beta.0 (layout-swap/index.mjs). Do not edit; change the kit and run `paseo-kit vendor layout-swap <dir>`.
+// Vendored from paseo-plugin-kit v0.5.1-beta.2 (layout-swap/index.mjs). Do not edit; change the kit and run `paseo-kit vendor layout-swap <dir>`.
 // Search that finds what you meant on either keyboard layout: a query typed with the wrong layout active still matches.
 //
 // Two sources of a converted query: the physical keys typed (`LayoutCapture`, web: any layout), else a table for the
-// Hebrew SI-1452 and Russian ЙЦУКЕН key positions (phones, paste). `withLayouts` runs a search for the typed query
+// Hebrew SI-1452 and Russian (JCUKEN) key positions (phones, paste). `withLayouts` runs a search for the typed query
 // and then for each converted one: typed matches first, converted matches after, never twice. Plain JS with its types
 // in index.d.mts, so a standalone script can inline it too.
 
@@ -31,7 +31,7 @@ export function swapLayout(text, target) {
 export function layoutQueries(query, physical) {
   const variants = [];
   if (physical && physical !== query) return [physical];
-  if (/[֐-׿]/u.test(query)) {
+  if (/[\u0590-\u05ff]/u.test(query)) {
     variants.push(swapLayout(query, "english"));
     // Android Hebrew puts apostrophe and hyphen on Q/W; punctuation otherwise lives in its own row.
     variants.push([...query].map(c => c === "'" ? "q" : c === "-" ? "w" : swapLayout(c, "english")).join(""));
@@ -40,7 +40,7 @@ export function layoutQueries(query, physical) {
     variants.push(swapLayout(query, "hebrew"));
     variants.push([...query].map(c => c.toLowerCase() === "q" ? "'" : c.toLowerCase() === "w" ? "-" : swapLayout(c, "hebrew")).join(""));
   }
-  const russian = /[а-яё]/i.test(query);
+  const russian = /[\u0430-\u044f\u0451]/i.test(query);
   if (russian || /[a-z]/i.test(query)) variants.push([...query].map(c => {
     const from = russian ? LAYOUT_RU : LAYOUT_EN_RU, to = russian ? LAYOUT_EN_RU : LAYOUT_RU;
     const i = from.indexOf(c.toLowerCase()); return i < 0 ? c : to[i];
@@ -87,7 +87,7 @@ export function filterWithLayouts(items, matches, query, physical) {
 }
 
 /**
- * The quiet "Showing results for …" line: the converted query, only when it finds more than the typed query did.
+ * The quiet "Showing results for ..." line: the converted query, only when it finds more than the typed query did.
  * @param {readonly { layoutQuery?: string | null }[]} hits
  * @returns {string | null}
  */

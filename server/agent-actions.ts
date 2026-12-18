@@ -237,13 +237,13 @@ export type AgentActionDeps = {
   priorities?: { write(batch: Priority[], replace: boolean): Promise<Priority[]> };
   /** Summary: one sentence on what a workspace is for, written now if there is none yet (or refresh). */
   about?: { view(workspaceId: string, opts: { open?: boolean; wait?: boolean; refresh?: boolean }): Promise<AboutView> };
-  /** Settings → Agents, read-only: which agent each special role uses. No write tool. */
+  /** Settings -> Agents, read-only: which agent each special role uses. No write tool. */
   agentSettings?: { all(): Promise<Record<string, RoleConfig>> };
-  /** Settings → Agents → Wait for background jobs, for agent_settings (set_wait_for_jobs is an RPC tool). */
+  /** Settings -> Agents -> Wait for background jobs, for agent_settings (set_wait_for_jobs is an RPC tool). */
   wait?: { status(): Promise<WaitStatus> };
-  /** Settings → Agents → Show Progress runs, for agent_settings (set_outside_runs is an RPC tool). */
+  /** Settings -> Agents -> Show Progress runs, for agent_settings (set_outside_runs is an RPC tool). */
   outsideRuns?: { status(): Promise<OutsideRunsStatus> };
-  /** Each known repository's PR workflow (Settings → Pull requests → Shipping PRs). */
+  /** Each known repository's PR workflow (Settings -> Pull requests -> Shipping PRs). */
   prWorkflows?: () => Promise<{ default: string; repos: { repo: string; effective: string; setting: string; reason: string; reviewFix: unknown; reviewComments?: unknown }[]; reviewFix: unknown; reviewComments?: unknown }>;
   /** Runs a developer RPC's own handler (the button's path), and checks an input against its contract. */
   rpc?: { call(method: string, input: unknown, actor?: Actor): Promise<unknown>; validate(method: string, input: unknown): Promise<unknown> };
@@ -261,9 +261,9 @@ export type AgentActionDeps = {
   pins?: { read(workspaceId: string): Promise<{ title: string; pinnedAt: string | null } | null>; set(workspaceId: string, pinned: boolean): Promise<{ pinnedAt: string | null }> };
   /** One agent's list entry for a main-agent claim (metadata; never loads it). Null when it's gone. */
   agentInfo?: (agentId: string) => Promise<MainAgentInfo>;
-  /** Settings → Display (host-scoped preferences, trust bypass among them). */
+  /** Settings -> Display (host-scoped preferences, trust bypass among them). */
   display?: { read(): Promise<{ revision: string; values: Record<string, unknown> }>; write(revision: string, values: Record<string, unknown>): Promise<unknown> };
-  /** The host settings document `questions` (Settings → Agents → While a question is open), read and written like Display. */
+  /** The host settings document `questions` (Settings -> Agents -> While a question is open), read and written like Display. */
   questions?: { read(): Promise<{ revision: string; values: Record<string, unknown> }>; write(revision: string, values: Record<string, unknown>): Promise<unknown> };
   /**
    * Display's filters (shared/filters.ts): the saved `home_view` and each workspace's Paseo facts (project, labels), so
@@ -340,7 +340,7 @@ export function prRow(w: Workspace, p: Pr) {
     ...(s?.cancelledChecks?.length ? { cancelledChecks: s.cancelledChecks } : {}),
     openThreads: s?.threads.length ?? 0, reviewDecision: s?.reviewDecision ?? null,
     reviewers: s?.reviewers ? { requested: s.reviewers.requested, teams: s.reviewers.teams, reviewed: s.reviewers.reviewed } : null,
-    // Read-only: who Add reviewers would ask here and where that list comes from (Settings → Pull requests → Reviewer lists).
+    // Read-only: who Add reviewers would ask here and where that list comes from (Settings -> Pull requests -> Reviewer lists).
     configuredReviewers: (({ reviewers, source }) => ({ source, reviewers: reviewers.map(r => ({ login: r.login, name: reviewerLabel(r) })) }))(askedFor(p.repo, null)),
     needsReviewers: noReviewers(p) && !s!.draft, mergeable: blockers.length === 0, mergeBlockers: blockers,
     // How this PR ships: "github" (gh pr merge, GitHub auto-merge) or "graphite". Older snapshots were Graphite's.
@@ -521,7 +521,7 @@ export class AgentActions {
       next: planId ? `Call make_main_agent with confirm=true and planId=${planId} within 2 minutes. The developer sees "Main agent changed" with Undo.` : "Blocked. Ask the developer, who can use Make main agent in the workspace panel." };
   }
 
-  /** Settings → Display: the host-scoped preferences the Display screen writes, trust bypass among them. */
+  /** Settings -> Display: the host-scoped preferences the Display screen writes, trust bypass among them. */
   private async displayTool(caller: string, tool: "display_settings" | "set_display", args: Record<string, any>) {
     if (!this.d.display) throw new Error(`${tool} isn't available in this Follow-up.`);
     const current = await this.d.display.read();
@@ -578,7 +578,7 @@ export class AgentActions {
   }
 
   /**
-   * Settings → Agents → While a question is open (the host document `questions`, invariant 437): what every agent does
+   * Settings -> Agents -> While a question is open (the host document `questions`, invariant 437): what every agent does
    * until the developer answers its question. Read and set like Display: a dry run, then confirm.
    */
   private async questionTool(caller: string, tool: "question_settings" | "set_question_mode", args: Record<string, any>) {

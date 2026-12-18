@@ -134,7 +134,7 @@ export const displayPreferences = defineSettings({
     home_active: z.enum(ACTIVE_WINDOWS).optional(),
     sidebar_active: z.enum(ACTIVE_WINDOWS).optional(),
     // 2.6: one-time notices closed with Got it, once per host (Home's notice slot, shared/outside-run.ts runNotice):
-    // notice key → when. set_display merges it, so an agent's Got it keeps the others.
+    // notice key -> when. set_display merges it, so an agent's Got it keeps the others.
     notices_seen: z.record(z.string().min(1).max(60), z.string().max(40)).optional(),
     // 2.5: how Home and the sidebar view arrange their rows (shared/home-arrange.ts): Grouping, Title, Show, the Project
     // and Labels filters and Show background, the choices of Paseo's own sidebar menu. One value for both lists.
@@ -146,16 +146,16 @@ export const displayPreferences = defineSettings({
     // Absent means CATCH_UP_RAIL_DEFAULT.
     catch_up_rail_fraction: z.number().min(CATCH_UP_RAIL_MIN).max(CATCH_UP_RAIL_MAX).optional(),
     // 2.1: the key that opens Home with the cursor in its search from anywhere in Paseo (shared/search-key.ts).
-    // Absent means DEFAULT_SEARCH_SHORTCUT (⌘⇧K or Ctrl+Shift+K); "none" turns it off.
+    // Absent means DEFAULT_SEARCH_SHORTCUT (CmdShiftK or Ctrl+Shift+K); "none" turns it off.
     // The retired preset must not invalidate the entire saved Display document.
     search_shortcut: z.preprocess(value => value === "mod-slash" ? DEFAULT_SEARCH_SHORTCUT : value, z.enum(SEARCH_SHORTCUTS).optional()),
-    /** New from anywhere (docs/dispatch.md); absent: ⌘⇧N in Paseo's desktop app, ⌘⇧O in a browser tab. */
+    /** New from anywhere (docs/dispatch.md); absent: CmdShiftN in Paseo's desktop app, CmdShiftO in a browser tab. */
     new_shortcut: z.enum(NEW_SHORTCUTS).optional(),
-    // 2.4: the sidebar's New row (client/new-entry.tsx). Off removes the row; New stays on Home, in ⌘K and on its key
-    // (new-row-is-optional). Settings → New work and setup's tour show it; set_display sets it.
+    // 2.4: the sidebar's New row (client/new-entry.tsx). Off removes the row; New stays on Home, in CmdK and on its key
+    // (new-row-is-optional). Settings -> New work and setup's tour show it; set_display sets it.
     enable_new_sidebar_row: z.boolean().default(true),
     // 2.8 (invariant 332): the sidebar's Catch up row (client/sidebar-rows.tsx). Off removes only the row, and the
-    // Needs-you count moves back to Follow-up's row (invariant 333). Settings → Chats & display → In the sidebar.
+    // Needs-you count moves back to Follow-up's row (invariant 333). Settings -> Chats & display -> In the sidebar.
     enable_catch_up_sidebar_row: z.boolean().default(true),
     // 2.7 (invariant 242, one-switch-per-big-feature, shared/features.mjs): Dispatch and Compass each have one switch,
     // at the top of their Settings tab. Off: none of the feature's background work, surfaces or tools; its settings and
@@ -301,7 +301,7 @@ export function homeSortSync(client: DisplayClient, current: () => SortMode, ado
     const values = doc.values as { home_sort?: unknown; sidebar_sort?: unknown; home_view?: unknown };
     let stored = values.home_sort, storedSidebar = values.sidebar_sort;
     let storedView = values.home_view === undefined ? undefined : parseHomeView(values.home_view);
-    // "By project" was a sort until 2.5; it is Grouping › Project now, with Priority inside each project.
+    // "By project" was a sort until 2.5; it is Grouping > Project now, with Priority inside each project.
     const legacy = legacyProjectSort(values);
     if (legacy) { stored = legacy.home_sort; storedSidebar = legacy.sidebar_sort ?? storedSidebar; storedView = legacy.home_view; await writeDisplay(client, legacy); }
     let changed = false;
@@ -323,7 +323,7 @@ export function homeSortSync(client: DisplayClient, current: () => SortMode, ado
   return { read, write, writeSidebar, apply };
 }
 
-/** A saved `home_sort: "project"` (before 2.5) as the patch that replaces it: Grouping › Project, Priority inside. */
+/** A saved `home_sort: "project"` (before 2.5) as the patch that replaces it: Grouping > Project, Priority inside. */
 export function legacyProjectSort(values: { home_sort?: unknown; sidebar_sort?: unknown; home_view?: unknown }): { home_sort: SortMode; sidebar_sort?: SortMode; home_view: HomeView } | null {
   if (values.home_sort !== "project") return null;
   return { home_sort: DEFAULT_SORT, ...(values.sidebar_sort === "project" ? { sidebar_sort: DEFAULT_SORT } : {}), home_view: { ...parseHomeView(values.home_view), grouping: "project" } };
