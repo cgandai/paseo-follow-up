@@ -14,6 +14,7 @@ test("a relay names its request id and exactly how to answer it, and reads back 
   assert.match(onPhone, /^From the developer via the Assistant: Is the invoice export ready to ship\?\n\n/);
   assert.match(onPhone, new RegExp(`${RELAY_REPLY_TOOL} \\{requestId: "ctx-0badc0de", text\\}`));
   assert.match(onPhone, /goes back to the developer on Telegram/);
+  assert.match(onPhone, /open it with ask_question, and they answer it on Telegram\./);
   assert.deepEqual(parseRelay(onPhone), { requestId: "ctx-0badc0de", origin: { channel: "telegram" } });
   assert.equal(relayCarriesId(onPhone, "ctx-0badc0de"), true);
   assert.equal(relayCarriesId(onPhone, "ctx-0badc0d"), false, "a shorter id never matches inside a longer one");
@@ -22,6 +23,7 @@ test("a relay names its request id and exactly how to answer it, and reads back 
   assert.deepEqual(parseRelay(inPaseo), { requestId: "ctx-5eed1e55", origin: null });
   assert.doesNotMatch(inPaseo, /Telegram/);
   assert.match(inPaseo, /Your questions/);
+  assert.match(inPaseo, /open it with ask_question and say so in context_reply\./);
 });
 
 test("a relay is still a forward: every reader that knows the prefix reads the developer's words", () => {
