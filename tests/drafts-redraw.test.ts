@@ -55,7 +55,7 @@ test("drafts redraw: useDrafts redraws on every change, even two in the same mil
   function Reader() { useDrafts(["q:w:Q1", "q:w:Q2"]); const d = getDraft("q:w:Q1"); seen.push(`${d?.choice ?? "-"}/${d?.noteOpen ? "note" : "no-note"}`); return null; }
   let r!: { unmount(): void };
   try {
-    await act(async () => { r = create(createElement(Reader)); });
+    await act(async () => { r = create(createElement(Reader, {})); });
     await act(() => { setDraft("q:w:Q1", { choice: "A" }); });
     await act(() => { setDraft("q:w:Q1", { noteOpen: true }); });
     assert.equal(seen.at(-1), "A/note", `the reader saw the open note (renders: ${seen.join(", ")})`);
