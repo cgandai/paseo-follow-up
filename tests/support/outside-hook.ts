@@ -19,7 +19,7 @@ export async function fixture(t: { after(fn: () => unknown): void }, provider = 
   await writeFile(join(directory, "background-agents.json"), JSON.stringify({ agents: [] }));
   // The workspace's checkout and Progress's run file outside it.
   const repo = join(root, "repo"); await mkdir(repo);
-  const git = (...args: string[]) => execFileSync("git", args, { cwd: repo, stdio: "ignore", env: { ...process.env, GIT_AUTHOR_NAME: "Dev", GIT_AUTHOR_EMAIL: "dev@example.com", GIT_COMMITTER_NAME: "Dev", GIT_COMMITTER_EMAIL: "dev@example.com" } });
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: repo, stdio: "ignore", env: hookEnv({ GIT_AUTHOR_NAME: "Dev", GIT_AUTHOR_EMAIL: "dev@example.com", GIT_COMMITTER_NAME: "Dev", GIT_COMMITTER_EMAIL: "dev@example.com" }) });
   git("init", "-q"); await writeFile(join(repo, "app.txt"), "one\n"); git("add", "."); git("commit", "-qm", "init");
   await writeFile(join(repo, "wip.txt"), "draft\n"); // an already-changed file: the status alone wouldn't see it change again
   const file = join(root, "state/paseo-progress/repo-00000000/progress.jsonl"); await mkdir(join(file, ".."), { recursive: true });

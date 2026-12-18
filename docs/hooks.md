@@ -317,7 +317,9 @@ A test that spawns the hook or the bridge builds the child's environment with `h
 (`tests/support/hook-env.ts`), never by spreading `process.env`. That environment is the parent's minus every
 `FOLLOW_UP_*` and `PASEO_*` variable (and the legacy prefix), then the test's own. Run from an agent's shell, a spread
 handed the hook that agent's `FOLLOW_UP_SYSTEM_PROMPT` or `PASEO_HOME`, or a `FOLLOW_UP_HOOK_IMPORT=1` that another test
-had set, and the hook did nothing. `tests/hook-env.test.ts` guards it.
+had set, and the hook did nothing. `tests/hook-env.test.ts` guards it per file: a test file that runs the hook or the
+bridge copies `process.env` nowhere, so an env built in a variable before the spawn is caught too, and every hook or
+bridge spawn passes an `env`.
 
 ## Another plugin's ask
 

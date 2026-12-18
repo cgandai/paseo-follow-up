@@ -64,7 +64,7 @@ test("a hook script under the home dir is spelled from $HOME, so a settings file
     await writeFile(script, `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(join(home, "ran"))}, "yes");`);
     const command = commandFor(script, home);
     assert.ok(command.includes('"$HOME"/'), command);
-    const child = spawn("sh", ["-c", command], { env: { ...process.env, HOME: home }, stdio: "ignore" });
+    const child = spawn("sh", ["-c", command], { env: hookEnv({ HOME: home }), stdio: "ignore" });
     assert.equal(await new Promise(resolve => child.once("exit", resolve)), 0);
     assert.equal(await readFile(join(home, "ran"), "utf8"), "yes");
   } finally { await rm(home, { recursive: true, force: true }); }
