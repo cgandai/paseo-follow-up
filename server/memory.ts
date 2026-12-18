@@ -71,7 +71,7 @@ export class HeapSettler {
   private gap: number;
   private recent: number[] = [];
   private overSince: number | null = null;
-  /** A minute's median sample was busy since the last settle (or since RSS fell to a new floor). Start-up counts as busy
+  /** A minute's median sample was busy since the last settle. Start-up counts as busy
    * until the first settle (`idle-reads-after-a-settle`): the worker's first quiet minute 8 MB over its floor settles. */
   private busy = true;
   readonly settles: Settle[] = [];
@@ -94,7 +94,9 @@ export class HeapSettler {
     const full = this.recent.length >= window;
     if (full && medianOf(this.recent) >= (this.o.busyUtilization ?? 0.02)) this.busy = true;
     if (this.baseline === null) { this.baseline = rssMb; return null; }
-    if (rssMb < this.baseline) { this.baseline = rssMb; this.overSince = null; this.busy = false; return null; }
+    // A new floor keeps `busy`: the rule still needs RSS 8 MB over it, and V8's own collections dip under the floor
+    // within a minute of start-up (a capped young generation, test:scale), which cleared start-up's busy before any quiet minute.
+    if (rssMb < this.baseline) { this.baseline = rssMb; this.overSince = null; return null; }
     const quiet = full && medianOf(this.recent) < q && utilization < q;
     // settle-after-a-burst: the first quiet minute after a busy one settles what the burst left over the floor, even
     // short of the growth trigger (only on a quiet minute: the 10-minute fallback is for growth).

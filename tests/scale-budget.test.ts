@@ -900,14 +900,16 @@ test("idle phase: scale-readings leaves out-of-phase readings out of the idle nu
 test("idle-reads-after-a-settle: a worker that never reached its growth trigger settles once, and the window waits for it", async () => {
   const { idleSettleState, IDLE_SETTLE_OWED_MB, IDLE_SETTLE_WAIT_MS, SETTLE_CLEAR_MS } = await import("../scripts/scale-budget.mjs");
   const { HeapSettler } = await import("../server/memory");
-  // A worker after start-up's compaction (floor 205), quiet, regrowing through the band and never 48 MB over.
+  // A worker after start-up's compaction (floor 205), quiet, never 48 MB over its floor.
   let now = 0; let rss = 205; let fired = 0;
   const s = new HeapSettler({ growthMb: 48, minGapMs: 120_000, now: () => now, rssMb: () => rss, cpuMs: () => 0, compact: () => { fired++; rss = 207; return true; } });
-  const idle = Array.from({ length: 72 }, (_, i) => 205 + Math.min(i, 30) + (i % 4));
+  // V8's own collections dip under start-up's floor first (CI 2026-12-18: a capped young generation; that dip once
+  // cleared start-up's busy and the worker never settled), then it regrows through the band.
+  const idle = [...Array.from({ length: 8 }, (_, i) => 205 - 3 * (i % 3)), ...Array.from({ length: 72 }, (_, i) => 199 + Math.min(i, 30) + (i % 4))];
   for (const mb of idle) { now += 5_000; rss = mb; s.observe(mb, 0.002); }
-  assert.ok(Math.max(...idle) < 205 + 48, "never at the growth trigger");
-  assert.equal(fired, 1, "settled once, on the first quiet minute 8 MB over the floor");
-  assert.ok(s.settles[0]!.beforeMb >= 205 + IDLE_SETTLE_OWED_MB && s.settles[0]!.beforeMb < 205 + 48 && s.settles[0]!.burst === true);
+  assert.ok(Math.max(...idle) < 199 + 48, "never at the growth trigger");
+  assert.equal(fired, 1, "settled once, on the first quiet minute 8 MB over the floor, the dip notwithstanding");
+  assert.ok(s.settles[0]!.beforeMb >= 199 + IDLE_SETTLE_OWED_MB && s.settles[0]!.beforeMb < 199 + 48 && s.settles[0]!.burst === true);
   // What scale-check reads from heartbeat.json.
   assert.equal(idleSettleState({ settles: s.settles, floorMb: s.floor(), rssMb: 230 }), "settled");
   assert.equal(idleSettleState({ settles: [], floorMb: 205, rssMb: 230 }), "owed", "#1027's shape: no settle, 25 MB over the floor");
