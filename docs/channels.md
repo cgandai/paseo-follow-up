@@ -170,7 +170,7 @@ until a message arrives and reaches whichever agent the developer routed to.
 
 A request that starts on a channel ends there. When the Assistant relays the developer's words to an agent
 (`send_to_agent`), the relay is a Your-questions request (`via: "assistant"`), and its message follows one contract,
-`shared/relay.ts` (invariant `a-relay-carries-its-id-and-how-to-answer`):
+`shared/relay.ts` (invariant 1061, `a-relay-carries-its-id-and-how-to-answer`):
 
 - **The message.** `relayPrompt`: the developer's words under the forward prefix (so the sender rules still read a
   forward), a blank line, then one line with the request id, where it was asked, and the call that answers it

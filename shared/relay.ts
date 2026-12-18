@@ -48,7 +48,7 @@ export function parseRelay(text: string): { requestId: string; origin: RelayOrig
 }
 
 /**
- * The relay rule (invariant 1066, `a-relay-carries-its-id-and-how-to-answer`): a message the Assistant sends an agent for
+ * The relay rule (invariant 1061, `a-relay-carries-its-id-and-how-to-answer`): a message the Assistant sends an agent for
  * a request names that request's id and the call that answers it. True when it does.
  */
 export const relayCarriesId = (text: string, requestId: string) => parseRelay(text)?.requestId === requestId;
