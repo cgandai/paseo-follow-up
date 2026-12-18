@@ -91,10 +91,10 @@ export type OverseerDeps = {
   /**
    * Records a relayed request (shared/relay.ts): a Your-questions request asked of `agentId` through the Assistant,
    * whose id the relay carries so the answer (context_reply, or the turn's end) comes back to where it was asked
-   * (`origin`). An error when that agent can't answer with context_reply (not a tracked workspace's main agent or
+   * (`origin`). `refused` when that agent can't answer with context_reply (not a tracked workspace's main agent or
    * contributor). Absent (tests of the plain forward), every send is a plain forward.
    */
-  relay?(input: { agentId: string; ask: string; origin: RelayOrigin | null }): Promise<{ id: string } | { error: string }>;
+  relay?(input: { agentId: string; ask: string; origin: RelayOrigin | null }): Promise<{ id: string } | { refused: string }>;
   /** The "overseer" role from Settings -> Agents. Default: Claude, newest Opus, bypass. */
   agent?: () => Promise<OverseerAgentSetting>;
   /** Harness override ("provider/model", from FOLLOW_UP_OVERSEER_PROVIDER): wins over the setting. */
@@ -150,7 +150,7 @@ export const OVERSEER_INPUT: Record<OverseerTool, z.ZodType> = {
   workstreams: z.strictObject({ page: z.number().int().min(1).optional(), size: z.number().int().min(1).max(100).optional(), group: z.enum(HOME_GROUPS).optional(), query: z.string().trim().max(200).optional() }),
   agent_digest: z.strictObject({ agentId: id, steps: z.number().int().min(1).max(30).optional() }),
   route_candidates: z.strictObject({ ask: z.string().trim().min(1).max(4000) }),
-  send_to_agent: z.strictObject({ agentId: id, text: z.string().trim().min(1).max(20_000), reply_to_ask: z.boolean().optional() }),
+  send_to_agent: z.strictObject({ agentId: id, text: z.string().trim().min(1).max(20_000), reply_to_ask: z.boolean().optional(), question: z.boolean().optional() }),
   rerank: z.strictObject({}),
   start_workspace: z.strictObject({ task: z.string().trim().min(1).max(20_000).optional(), title: z.string().trim().min(1).max(80).optional(), project: id.optional(), linear_key: z.string().trim().max(30).optional(), base: z.string().trim().max(200).optional(),
     // The new agent (invariant 369), as Dispatch's Agent chip: ids or labels from agent_settings; absent, New's default agent.
@@ -449,7 +449,7 @@ export class Overseer {
         const { confident, top } = routeDecision(scoreCandidates(args.ask, await this.workstreams(true), this.now()));
         return { confident, candidates: top, next: confident ? `Send it with send_to_agent to ${top[0].agentId} (${top[0].title}), then tell the developer in one line.` : "Not sure: ask the developer with needs_you kind=decision, these candidates plus \"New workspace\"." };
       }
-      case "send_to_agent": return this.send(paseo, s, args as { agentId: string; text: string; reply_to_ask?: boolean });
+      case "send_to_agent": return this.send(paseo, s, args as { agentId: string; text: string; reply_to_ask?: boolean; question?: boolean });
       case "start_workspace": return args.confirm ? this.confirm(args.planId) : this.dispatcher ? this.planDispatch(paseo, this.dispatcher, s, args) : this.planWorkspace(paseo, s, args);
       case "rerank": { if (!this.d.rerank) throw new Error("Re-ranking isn't available on this host."); return this.d.rerank(); }
     }
@@ -487,7 +487,7 @@ export class Overseer {
   }
 
   /** Forward the developer's words. The inbox ledger records who sent it (the forwarded-message rule). */
-  private async send(paseo: OverseerPaseo, s: OverseerState, args: { agentId: string; text: string; reply_to_ask?: boolean }) {
+  private async send(paseo: OverseerPaseo, s: OverseerState, args: { agentId: string; text: string; reply_to_ask?: boolean; question?: boolean }) {
     if (args.agentId === s.agentId) throw new Error("That's you. Pick the agent that owns the work.");
     const agent = (await paseo.agents.ref(args.agentId).refresh().catch(() => null))?.agent;
     // An agent on another host (the app's rows say so): queued, delivered through that host's copy the next time the
@@ -501,11 +501,14 @@ export class Overseer {
     if (!agent || agent.archivedAt) throw new Error(`Agent ${args.agentId} is gone or archived. Read workstreams again.`);
     const row = (await this.d.inbox.list()).rows.find(r => r.agentId === args.agentId);
     const sender = forwardedSender({ replyToAsk: !!args.reply_to_ask, targetFlagged: !!row?.needs && !row.snooze });
-    // a-relay-carries-its-id-and-how-to-answer: every relay but the developer's answer to the agent's own ask is a
-    // request with an id, and the message names it and the call that answers it, so the answer goes back to where it
-    // was asked (Telegram, or Your questions). Where it was asked comes from the prompt the Assistant is answering.
+    // a-relay-carries-its-id-and-how-to-answer: what the developer asked (anything from a channel, or a question typed
+    // to the Assistant, `question`) is a request with an id, and the message names it and the call that answers it, so
+    // the answer goes back to where it was asked (Telegram, or Your questions). Where it was asked comes from the
+    // prompt the Assistant is answering. The developer's answer to the agent's own ask and the Assistant's task
+    // forwards stay plain forwards: no request, no row, no unread answer.
     const origin = args.reply_to_ask || !this.d.relay ? null : await this.relayOrigin(paseo, s.agentId!);
-    const relay = args.reply_to_ask || !this.d.relay ? null : await this.d.relay({ agentId: args.agentId, ask: args.text, origin });
+    const developerAsked = !args.reply_to_ask && (!!origin || !!args.question);
+    const relay = developerAsked && this.d.relay ? await this.d.relay({ agentId: args.agentId, ask: args.text, origin }) : null;
     const request = relay && "id" in relay ? relay.id : null;
     const text = request ? relayPrompt({ id: request, ask: args.text, origin }) : forwardText(args.text);
     const messageId = request ?? randomUUID();
@@ -525,8 +528,8 @@ export class Overseer {
     return {
       sent: true, queued: !!this.d.enqueue, agentId: args.agentId, workspace: where, woke, clearsNeedsYou: sender === "developer",
       ...(request ? { requestId: request, origin: origin?.channel ?? "paseo" } : {}),
-      ...(relay && "error" in relay ? { answersBack: false, why: relay.error } : {}),
-      next: `Tell the developer in one line: "Sent to ${where}${woke ? ` (waking ${who})` : ""}."${asked}${relay && "error" in relay ? " That agent can't answer with context_reply, so its answer stays in its chat: say so." : ""}`,
+      ...(relay && "refused" in relay ? { answersBack: false, why: relay.refused } : {}),
+      next: `Tell the developer in one line: "Sent to ${where}${woke ? ` (waking ${who})` : ""}."${asked}${relay && "refused" in relay ? " That agent can't answer with context_reply, so its answer stays in its chat: say so." : ""}`,
     };
   }
 

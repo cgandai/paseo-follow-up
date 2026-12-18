@@ -29,7 +29,7 @@ export function relayPrompt(r: { id: string; ask: string; origin: RelayOrigin | 
   return [
     `${FORWARD_PREFIX} ${r.ask.trim()}`,
     "",
-    `${RELAY_LINE_PREFIX} ${r.id}${where ? `, asked on ${where}` : ""} · before you end your turn, answer with ${RELAY_REPLY_TOOL} {requestId: "${r.id}", text}: just the answer, in plain words (${back}). If the developer must decide something, ask with needs_you as usual and say so in ${RELAY_REPLY_TOOL}.`,
+    `${RELAY_LINE_PREFIX} ${r.id}${where ? `, asked on ${where}` : ""} · before you end your turn, answer with ${RELAY_REPLY_TOOL} {requestId: "${r.id}", text}: just the answer, in plain words (${back}). ${where ? `A decision you need from the developer: open it with ask_question, and they answer it on ${where}.` : `A decision you need from the developer: open it with ask_question and say so in ${RELAY_REPLY_TOOL}.`}`,
   ].join("\n");
 }
 

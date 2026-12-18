@@ -2190,7 +2190,7 @@ export default function contribute(server: PluginServerContext) {
     // (an-ask-goes-only-to-an-agent-that-can-answer-it); the Assistant enqueues the relay with the request's id.
     relay: async ({ agentId, ask, origin }) => {
       const to = questionRecipient((await store.snapshot()).workspaces, { agentId }, null);
-      if ("error" in to) return to;
+      if ("error" in to) return { refused: to.error };
       return { id: (await contextRequests.ask({ workspaceId: to.workspaceId, agentId, cardKey: null, card: "", target: "agent", ask: ask.slice(0, 2000), via: "assistant", origin }, "developer", to.agentId)).request.id };
     },
     sources: senderSources, priorities: priorityStore, workspaces: paseoWorkspaces, enabled: overseerOn, linearTeams: async () => knownTeams(await linkedStore.read()), catalog: () => providerCatalog.read(), paseoHome, tight: async () => !governor.allowsBackground(),
