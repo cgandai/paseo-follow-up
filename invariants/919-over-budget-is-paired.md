@@ -10,7 +10,7 @@
    of two same-runner pair differences), or their mean sits within `CLOSE_SDS` (2) of its SDs under the limit, the same
    round reads two more pairs, up to `SPLIT_PAIRS` (4), against the limit scaled to their mean's SD (× √(2 / n)), and
    fails when their median is over it, or their mean is with a second pair over it too: one wild read never decides,
-   the pairs never have to agree, and a step on only half the runs still fails. The peak leg compares each read's cold-start mean (`roundPeakMb`,
+   the pairs never have to agree, and a step on only half the runs still fails. The extra pairs are read one at a time, and the round stops after the third when the fourth can't change any leg's verdict (`moreSettled`, invariant 1038): the verdict only moves toward over as one more pair reads higher, so a fourth pair at −∞ and at +∞, and none at all, agreeing means every fourth pair gives the same verdict. False-pass and false-fail rates are unchanged; it saves two reads (~16 to 25 min) on the rounds it settles (#1024's: +3, +2, −11). A narrower close band would read more less often but passes real steps (2026-12-17, same-runner SD 4.63: +10 caught 92.6 % → 87.8 % at `CLOSE_SDS` 1), so the band stays. The peak leg compares each read's cold-start mean (`roundPeakMb`,
    `round-peak-is-the-cold-start-mean`), and its limit comes from real same-runner reads
    (`tests/fixtures/ci-round-peaks.txt`: CI's own rounds and the planted plain reads, SD 2.56, limit 7.7): main's
    cold starts read in two groups ~10 MB apart since 12-16, so the median of five jumped between them. 2026-12-17:
