@@ -3,6 +3,10 @@ import { texts } from "./define";
 
 export default texts(() => ({
   settings: {
+    telegram: {
+      cloud: ["Telegram bot chats are cloud chats, not end-to-end encrypted: Telegram keeps them on its servers. Your Assistant's words go there as written, from every workspace; secrets and the bot token never do.",
+        "The Telegram line's privacy note (Settings → Telegram and telegram_status): what a Telegram bot chat is and what goes into it."],
+    },
     sync: {
       title: ["Settings differ between hosts",
         "Title of the one-time card shown when two hosts with Follow-up were set up differently before their settings were kept the same (Settings and Home)."],
@@ -96,6 +100,7 @@ export default texts(() => ({
         },
         questions: {
           mode: ["While a question is open", "Name of the Agents setting, as listed on the settings-sync card's list of what differs."],
+          secret_lifetime: ["Secrets agents ask for", "Name of the Agents setting for how long a pasted secret stays on disk, as listed on the settings-sync card's list of what differs."],
         },
         state: {
           enable_follow_every: ["Follow every workspace", "Name of the Following setting, as listed on the settings-sync card's list of what differs."],
@@ -244,6 +249,16 @@ export default texts(() => ({
         "Settings → Agents → With your agents. Select row label for choosing what an agent does while waiting for an answer."],
       "questions": ["Questions: {{mode}}",
         "Settings → Agents → With your agents. Success toast confirming the question mode just saved. {{mode}} is the selected question mode."],
+      "secretFiles": ["Secrets agents ask for",
+        "Settings → Agents → With your agents. Select row label for how long a secret the developer pasted into an agent's secret request stays on disk."],
+      "secretFilesHint": ["Saved to files on the agent's host. The agent never sees the values.",
+        "Settings → Agents → With your agents. Hint under the secret lifetime select: pasted secrets go to files on the agent's machine and never into the agent's conversation."],
+      "secretLifetime1d": ["1 day, or when the workspace is archived", "Settings → Agents → With your agents. Secret lifetime option."],
+      "secretLifetime7d": ["7 days, or when the workspace is archived", "Settings → Agents → With your agents. Secret lifetime option."],
+      "secretLifetime30d": ["30 days, or when the workspace is archived", "Settings → Agents → With your agents. Secret lifetime option (the default)."],
+      "secretLifetimeArchive": ["Until the workspace is archived", "Settings → Agents → With your agents. Secret lifetime option: deleted only when its workspace is archived."],
+      "secretLifetimeSaved": ["Secrets: {{lifetime}}",
+        "Settings → Agents → With your agents. Success toast after saving the secret lifetime. {{lifetime}} is the chosen option."],
     },
     following: {
       "defaults": ["Defaults",

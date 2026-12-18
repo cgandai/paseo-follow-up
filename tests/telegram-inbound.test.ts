@@ -6,6 +6,7 @@ import { TelegramChannel } from "../server/telegram";
 import { TelegramInbound, type InboundOptions } from "../server/telegram-inbound";
 import { DecoderPool, transcribeVoice } from "../server/telegram-voice";
 import type { ChannelTarget } from "../shared/channel";
+import { channelReplyInstruction } from "../shared/agent-text.mjs";
 import { fakeEngine } from "./support/fake-dictation";
 import { fakeTelegram, type FakeTelegram } from "./support/fake-telegram";
 import { oggOpus } from "./support/ogg";
@@ -55,6 +56,8 @@ async function line(t: { after(fn: () => unknown): void }, over: Partial<Inbound
     const { pairing } = await channel.pair();
     fake.push(text(pairing!.code));
     await until(async () => (await channel.status()).paired.length === 1, "paired");
+    // The "Paired." reply goes out after pairing is saved: wait for it, so it never takes a test's injected failure.
+    await until(() => fake.sent.some(m => m.text.startsWith("Paired.")), "the pairing reply");
     fake.sent.length = 0;
   }
   return { fake, root, channel, inbound, delivered, engine };
@@ -72,7 +75,7 @@ test("inbound: a stream of thoughts (text and voice) is acked one by one and del
   await new Promise(r => setTimeout(r, 300));
   assert.equal(delivered.length, 1, "one input, not one per message");
   assert.deepEqual(delivered[0].target, { kind: "assistant" });
-  assert.equal(delivered[0].text, "Telegram, from Dana (3 messages, 1 voice note):\n\nship the checkout fix today\n\n[voice 0:25] heard 5 parts\n\nand ping me when it's green");
+  assert.equal(delivered[0].text, "Telegram, from Dana (3 messages, 1 voice note):\n\nship the checkout fix today\n\n[voice 0:25] heard 5 parts\n\nand ping me when it's green\n\n" + channelReplyInstruction);
   assert.equal(delivered[0].key, `telegram:${await channel.botId()}:${DANA}:${a.update_id}-${c.update_id}`);
   const ids = [a, b, c].map(u => u.message!.message_id);
   // Each message: an ack as soon as it's saved (✍ for the voice note while it's transcribed), 👍 once delivered.
@@ -124,7 +127,7 @@ test("inbound: back-to-back long voice notes are each transcribed whole, in orde
   fake.push(voice(first, 240));
   fake.push(voice(second, 180));
   await until(() => delivered.length === 1, "one delivery after both", 60_000);
-  assert.match(delivered[0].text, /^Telegram, from Dana \(2 messages, 2 voice notes\):\n\n\[voice 4:00\] heard \d+ parts\n\n\[voice 3:00\] heard \d+ parts$/);
+  assert.match(delivered[0].text, /^Telegram, from Dana \(2 messages, 2 voice notes\):\n\n\[voice 4:00\] heard \d+ parts\n\n\[voice 3:00\] heard \d+ parts\n\nAnswer on Telegram with telegram_send/);
   assert.equal(fake.sent.filter(m => m.text.startsWith("<blockquote expandable>")).length, 2, "each transcript echoed once");
 });
 
@@ -134,7 +137,7 @@ test("inbound: an unreadable voice note gets a clear reply, never blocks the bat
   const v = fake.push(voice(bad, 3));
   fake.push(text("and the rest of my thought"));
   await until(() => delivered.length === 1);
-  assert.equal(delivered[0].text, "Telegram, from Dana (a message):\n\nand the rest of my thought");
+  assert.equal(delivered[0].text, "Telegram, from Dana (a message):\n\nand the rest of my thought\n\n" + channelReplyInstruction);
   assert.ok(fake.sent.some(m => m.text.startsWith("Couldn't read that voice note") && (m.options as { reply_to_message_id?: number }).reply_to_message_id === v.message!.message_id));
   assert.deepEqual((await inbound.pending()).map(p => p.items), [0]);
   assert.deepEqual(await channel.poller.backlog(), { pending: 0, failed: 0 }, "nothing stuck in the journal");
@@ -152,7 +155,7 @@ test("inbound: a restart mid-collect resumes and delivers once; a repeated updat
   first.inbound.stop(); await first.channel.stop();
   const again = await line(t, { fake, root: first.root, quietMs: 50 });
   await until(() => again.delivered.length === 1, "delivered after the restart");
-  assert.equal(again.delivered[0].text, "Telegram, from Dana (a message):\n\nfirst thought");
+  assert.equal(again.delivered[0].text, "Telegram, from Dana (a message):\n\nfirst thought\n\n" + channelReplyInstruction);
   fake.push(text("/send"));
   await until(() => fake.calls.filter(c => c.method === "getUpdates").length > 3);
   assert.equal(again.delivered.length + first.delivered.length, 1, "never twice");
@@ -166,6 +169,56 @@ test("inbound: a failed delivery is retried with the same key; /send doesn't wai
   fake.push(text("/send"));
   await until(() => keys.length === 2, "retried", 20_000);
   assert.equal(keys[0], keys[1], "the same key, so the receiver takes it once");
+});
+
+test("outbound: telegram_send's path sends HTML once per key, and a reply to it goes back to the sender", async t => {
+  const { fake, inbound, delivered } = await line(t);
+  const agent: ChannelTarget = { kind: "agent", agentId: "agent-checkout", label: "Fix the acme checkout total" };
+  const first = await inbound.reply(DANA, "<b>Checks green</b> on the checkout fix", "agent:agent-checkout:green-1", agent);
+  assert.equal(first.sent, true);
+  const again = await inbound.reply(DANA, "<b>Checks green</b> on the checkout fix", "agent:agent-checkout:green-1", agent);
+  assert.deepEqual(again, { sent: true, messageId: first.messageId, duplicate: true });
+  assert.equal(fake.sent.length, 1, "a repeated key sends nothing new");
+  assert.equal((fake.sent[0].options as { parse_mode?: string }).parse_mode, "HTML");
+  fake.push(text("great, merge it after review", { reply_to_message: { message_id: first.messageId, date: 1_700_000_000, chat: { id: DANA, type: "private" } } }));
+  await until(() => delivered.length === 1, "the reply delivered");
+  assert.deepEqual(delivered[0].target, agent);
+  assert.equal(await inbound.lastChat(), DANA);
+});
+
+test("outbound: the filter hook can drop a send; HTML Telegram refuses goes as plain words; a failed send throws and retries once", async t => {
+  const { fake, inbound } = await line(t, { filter: body => body.includes("drop me") ? null : body });
+  const assistant: ChannelTarget = { kind: "assistant" };
+  assert.deepEqual(await inbound.reply(DANA, "please drop me", "k-filtered", assistant), { sent: false, messageId: null, filtered: true });
+  assert.equal(fake.sent.length, 0);
+  fake.fail("sendMessage", 400, "Bad Request: can't parse entities: unclosed tag <b>");
+  const plain = await inbound.reply(DANA, "<b>3 &lt; 4 done", "k-plain", assistant);
+  assert.equal(plain.plain, true);
+  assert.equal(fake.sent.at(-1)?.text, "3 < 4 done");
+  assert.equal((fake.sent.at(-1)?.options as { parse_mode?: string }).parse_mode, undefined);
+  fake.fail("sendMessage", 502, "Bad Gateway");
+  await assert.rejects(inbound.reply(DANA, "the PR merged", "k-retry", assistant));
+  const before = fake.sent.length;
+  assert.equal((await inbound.reply(DANA, "the PR merged", "k-retry", assistant)).sent, true);
+  assert.equal((await inbound.reply(DANA, "the PR merged", "k-retry", assistant)).duplicate, true);
+  assert.equal(fake.sent.length, before + 1);
+});
+
+test("outbound: the Assistant lists telegram_send directly; any acting agent reaches it through run_action", async () => {
+  const { availableTools } = await import("../server/native-tools");
+  const { callableTools } = await import("../server/mcp.mjs");
+  const listed = (overseer: boolean) => availableTools({ recovery: false, brief: true, root: true, overseer }, { role: null, inbox: true }).map(t => t[0]);
+  assert.ok(listed(true).includes("telegram_send"));
+  assert.ok(callableTools(false, false, true, false, true).some(t => t[0] === "telegram_send"), "the main agent may run it");
+});
+
+test("outbound: the filter is the channel's redaction setting, as the worker wires it (async), on every send", async t => {
+  let channel: TelegramChannel | null = null;
+  const made = await line(t, { filter: body => channel!.outgoing(body) });
+  channel = made.channel;
+  await channel.setRedaction({ enable_redaction: true, rules: [{ pattern: "ACME-\\d+", replace: "[issue]" }] });
+  await made.inbound.reply(DANA, `ACME-7 merged (${made.fake.token})`, "k-redact", { kind: "assistant" });
+  assert.equal(made.fake.sent.at(-1)?.text, "[issue] merged (<token>)");
 });
 
 // The worker's own calls, without Telegram (withApi answers null: not connected): what inbound.json keeps and when.
@@ -200,7 +253,7 @@ test("inbound: a failed batch goes again whole under its first key, on its own t
   const root = await tempDir(t, "tg-in-unit-");
   let fail = 1;
   const keys: string[] = [];
-  const { inbound } = bare(t, root, { deliver: async (_t, text, key) => { keys.push(`${key} ${text.split("\n\n").slice(1).join("|")}`); if (fail-- > 0) throw new Error("the Assistant is restarting"); } });
+  const { inbound } = bare(t, root, { deliver: async (_t, text, key) => { keys.push(`${key} ${text.split("\n\n").slice(1).filter(p => p !== channelReplyInstruction).join("|")}`); if (fail-- > 0) throw new Error("the Assistant is restarting"); } });
   const a = said("first thought");
   await inbound.message(a);
   await inbound.message(said("/send"));
