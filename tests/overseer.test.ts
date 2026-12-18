@@ -13,7 +13,7 @@ import type { InboxRow } from "../shared/inbox";
 import { Inbox, type AgentInfo, type Directory } from "../server/inbox";
 import { classify, type Ledger, type Sources } from "../server/inbox-classifier";
 import { PaseoGateway, type Agent, type Daemon, type withDaemon } from "../server/daemon";
-import { Overseer, assistantTitle, type OverseerPaseo } from "../server/overseer";
+import { Overseer, assistantProjectName, assistantTitle, type OverseerPaseo } from "../server/overseer";
 import type { State } from "../shared/model";
 import { pr, snapshot, workspace } from "./fixtures";
 import { shipped } from "./support/shipped";
@@ -192,7 +192,7 @@ function fakePaseo(agents: Record<string, { workspaceId: string; title?: string;
   return { paseo, sent, created, agents, timelineReads };
 }
 
-async function overseerFixture(t: any, rows: InboxRow[], tails: Record<string, unknown[]> = {}, extra: { titles?: ConstructorParameters<typeof Overseer>[0]["titles"]; renameAgent?: ConstructorParameters<typeof Overseer>[0]["renameAgent"]; paseoHome?: string; tight?: () => Promise<boolean>; start?: boolean; enabled?: () => Promise<boolean> } = {}) {
+async function overseerFixture(t: any, rows: InboxRow[], tails: Record<string, unknown[]> = {}, extra: { titles?: ConstructorParameters<typeof Overseer>[0]["titles"]; renameProject?: ConstructorParameters<typeof Overseer>[0]["renameProject"]; renameAgent?: ConstructorParameters<typeof Overseer>[0]["renameAgent"]; paseoHome?: string; tight?: () => Promise<boolean>; start?: boolean; enabled?: () => Promise<boolean> } = {}) {
   const dir = await tempDir(t, "overseer-");
   const ledger: Ledger = [];
   const inbox = {
@@ -201,7 +201,7 @@ async function overseerFixture(t: any, rows: InboxRow[], tails: Record<string, u
   };
   const state: State = { version: 1, workspaces: [workspace({ id: "w1", title: "SCIM", mainAgentId: "a1", prs: [pr({ key: "acme/app#1402", repo: "acme/app", number: 1402, snapshot: snapshot({ title: "ACME-1282 SCIM sync" }) })] })] };
   const overseer = new Overseer({ directory: dir, store: { snapshot: async () => state }, inbox, sources: sources(ledger), priorities: { read: async () => [] }, enabled: extra.enabled ?? (async () => true), provider: "demo/claude-opus-5-5", now: () => NOW,
-    tight: extra.tight ?? (async () => false), paseoHome: extra.paseoHome, titles: extra.titles, renameAgent: extra.renameAgent,
+    tight: extra.tight ?? (async () => false), paseoHome: extra.paseoHome, titles: extra.titles, renameProject: extra.renameProject, renameAgent: extra.renameAgent,
     workspaces: async () => [{ id: "w1", name: "SCIM", project: "acme-app", projectId: "p", activityAt: at(5), branch: "tom/acme-1282-scim" }, { id: "w2", name: "Export", project: "acme-app", projectId: "p", activityAt: at(9), branch: "tom/export" }] });
   const fake = fakePaseo({ a1: { workspaceId: "w1" }, a2: { workspaceId: "w2" } }, tails);
   if (extra.start !== false) await overseer.start(fake.paseo);
@@ -612,6 +612,48 @@ test("the-assistant-is-never-the-overseer: start names its workspace, the check 
     await next.ensure(f.paseo);
     assert.equal(titles.get(ws), after);
   }
+});
+
+test("the-assistant-is-never-the-overseer: only the Assistant's own unlabelled or old-labelled project becomes Assistant", () => {
+  const home = "/data/follow-up/overseer-home";
+  const own = (customName: string | null) => ({ rootPath: home, customName });
+  assert.equal(assistantProjectName(own(null), home), "Assistant", "no label: Paseo's header shows the folder");
+  assert.equal(assistantProjectName(own("  "), home), "Assistant");
+  assert.equal(assistantProjectName({ rootPath: `${home}/`, customName: null }, home), "Assistant", "the same folder, spelled with a slash");
+  assert.equal(assistantProjectName(own("Overseer"), home), "Assistant", "the old name");
+  assert.equal(assistantProjectName(own("Assistant"), home), null, "already labelled");
+  assert.equal(assistantProjectName(own("Routing"), home), null, "the developer's own label stays");
+  assert.equal(assistantProjectName({ rootPath: "/repos/acme-app", customName: null }, home), null, "another folder's project is never touched");
+  assert.equal(assistantProjectName({ rootPath: null, customName: null }, home), null, "a project Paseo gives no folder for");
+  assert.equal(assistantProjectName(undefined, home), null, "an older Paseo that sends no project");
+});
+
+test("the-assistant-is-never-the-overseer: Paseo's header never shows the folder; the folder and the agent's cwd never move", async t => {
+  let home = ""; const custom = new Map<string, string | null>([["proj-1", null]]); const renamed: [string, string][] = [];
+  const titles = { get: async () => ({ title: "Assistant", name: "overseer-home", project: { id: "proj-1", rootPath: home, customName: custom.get("proj-1")! } }), set: async () => undefined };
+  const renameProject = async (id: string, name: string) => { renamed.push([id, name]); custom.set(id, name); };
+  const f = await overseerFixture(t, [row("a1", { workspaceId: "w1" })], {}, { titles, renameProject, start: false });
+  home = join(f.dir, "overseer-home");
+  await f.overseer.start(f.paseo);
+  assert.deepEqual(renamed, [["proj-1", "Assistant"]], "a new install labels its project");
+  const ws = f.created.find(c => c.kind === "workspace") as { source: { path: string } };
+  assert.equal(ws.source.path, home, "the folder keeps its name: the Assistant's history and cwd stay where they are");
+  // Every name the Assistant hands Paseo: the workspace and agent titles, and the project label.
+  const names = [...f.created.map(c => String(c.title)), ...renamed.map(([, n]) => n)];
+  assert.ok(names.every(n => !/overseer/i.test(n)), names.join(", "));
+  // An existing install: the next worker finds the unlabelled project and labels it once; a developer's label stays.
+  for (const [before, after] of [[null, "Assistant"], ["Overseer", "Assistant"], ["Routing", "Routing"]] as const) {
+    custom.set("proj-1", before); renamed.length = 0;
+    const next = new Overseer({ ...(f.overseer as unknown as { d: ConstructorParameters<typeof Overseer>[0] }).d });
+    await next.ensure(f.paseo); await next.ensure(f.paseo);
+    assert.equal(custom.get("proj-1"), after, String(before));
+    assert.equal(renamed.length, before === "Routing" ? 0 : 1, "labelled once per worker");
+  }
+  // A Paseo that can't rename (or fails) never breaks the Assistant: the next check tries again.
+  custom.set("proj-1", null);
+  const failing = new Overseer({ ...(f.overseer as unknown as { d: ConstructorParameters<typeof Overseer>[0] }).d, renameProject: async () => { throw new Error("project.rename.request unsupported"); } });
+  assert.equal(await failing.ensure(f.paseo), "alive");
+  assert.deepEqual(f.timelineReads, [], "naming reads no timeline");
 });
 
 test("the-assistant-is-never-the-overseer: an agent an older version titled Overseer is renamed; any other title stays", async t => {

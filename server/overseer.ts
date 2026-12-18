@@ -2,7 +2,7 @@ import { workspaceName } from "../shared/workspace-name";
 import { writeFileAtomic } from "./atomic-write";
 import { CARD_CLICKS_MAX, clickLine, type CardClick } from "../shared/card-prs";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import { resolveDispatchHost } from "../shared/dispatch-host";
 import type { FleetRecord, OutboxItem } from "../shared/assistant-host";
@@ -104,7 +104,13 @@ export type OverseerDeps = {
    * Paseo's workspace titles (server/rename.ts `renameDaemon`: a paged workspace read and set_workspace_title; never
    * an agent read). Names the Assistant's workspace "Assistant" (`assistantTitle`). Absent (tests), nothing is named.
    */
-  titles?: { get(workspaceId: string): Promise<{ title: string | null; name: string } | null>; set(workspaceId: string, title: string | null): Promise<void> };
+  titles?: { get(workspaceId: string): Promise<{ title: string | null; name: string; project?: { id: string; rootPath: string | null; customName: string | null } } | null>; set(workspaceId: string, title: string | null): Promise<void> };
+  /**
+   * Paseo's project rename (label only: customName, the folder never moves). Paseo's header shows the project beside
+   * the workspace title, and without a label that is the folder, `overseer-home` (`assistantProjectName`). Absent
+   * (tests, an older Paseo): the project keeps its name.
+   */
+  renameProject?: (projectId: string, name: string) => Promise<void>;
   /** Paseo's update_agent (name only), for the agent an older version titled "Overseer". Absent: the agent keeps it. */
   renameAgent?: (agentId: string, name: string) => Promise<void>;
   /**
@@ -132,6 +138,19 @@ export function assistantTitle(current: { title: string | null } | null): string
   if (!current) return null;
   const t = current.title?.trim() ?? "";
   return !t || t === LEGACY_OVERSEER_TITLE ? OVERSEER_TITLE : null;
+}
+
+/**
+ * The label the Assistant's Paseo project should get, or null to leave it. Paseo's header shows the project beside the
+ * workspace title, and a project without a label shows its folder, `overseer-home` (a data path that keeps its name, so
+ * the Assistant's history and cwd never move). Only the project rooted at the Assistant's own folder is labelled, and
+ * only while it has no label or the old one; a name the developer gave stays. "Assistant", like the title, so Paseo
+ * shows the header once ("Assistant") instead of a second, made-up word (the-assistant-is-never-the-overseer).
+ */
+export function assistantProjectName(project: { rootPath: string | null; customName: string | null } | null | undefined, home: string): string | null {
+  if (!project?.rootPath || resolve(project.rootPath) !== resolve(home)) return null;
+  const name = project.customName?.trim() ?? "";
+  return !name || name === LEGACY_OVERSEER_TITLE ? OVERSEER_TITLE : null;
 }
 
 export const OVERSEER_TOOLS = ["workstreams", "agent_digest", "route_candidates", "send_to_agent", "start_workspace", "rerank"] as const;
@@ -175,6 +194,8 @@ export class Overseer {
   constructor(private d: OverseerDeps) {}
   private now() { return this.d.now?.() ?? Date.now(); }
   private get path() { return join(this.d.directory, "overseer.json"); }
+  /** The Assistant's folder: its agents' cwd. A data path, so it keeps its old name (assistantProjectName). */
+  private get home() { return join(this.d.directory, "overseer-home"); }
   get digestPath() { return join(this.d.directory, "overseer-digest.json"); }
   private get clicksPath() { return join(this.d.directory, "overseer-card-clicks.json"); }
 
@@ -215,7 +236,7 @@ export class Overseer {
       if (away) throw new Error(`The Assistant runs on ${away}. Open it there.`);
       const current = await this.state();
       if (current.agentId && !handoff && await this.alive(paseo, current)) return current;
-      const home = join(this.d.directory, "overseer-home");
+      const home = this.home;
       await mkdir(home, { recursive: true, mode: 0o700 });
       await writeFile(join(home, "README.md"), "Follow-up's Assistant works here. It routes your asks to the agents that own them.\n").catch(() => undefined);
       const workspace = await paseo.workspaces.create({ title: OVERSEER_TITLE, source: { kind: "directory", path: home } });
@@ -337,7 +358,8 @@ export class Overseer {
   }
 
   /**
-   * Names the Assistant's Paseo workspace "Assistant" (`assistantTitle`), and its agent when an older version titled it
+   * Names the Assistant's Paseo workspace "Assistant" (`assistantTitle`), labels its project the same so Paseo's header
+   * never shows the folder (`assistantProjectName`), and names its agent when an older version titled it
    * "Overseer", once per worker per workspace: on start
    * (create's title isn't kept by every Paseo) and on the 10-minute check, so an install the Overseer started gets it
    * too. A failed read or write is tried again on the next check; it never throws.
@@ -345,8 +367,12 @@ export class Overseer {
   private async nameWorkspace(workspaceId: string | null | undefined, paseo?: OverseerPaseo, agentId?: string | null): Promise<void> {
     if (!workspaceId || !this.d.titles || this.named === workspaceId) return;
     try {
-      const want = assistantTitle(await this.d.titles.get(workspaceId));
+      const row = await this.d.titles.get(workspaceId);
+      const want = assistantTitle(row);
       if (want) await this.d.titles.set(workspaceId, want);
+      // The project Paseo shows beside the title: a label only, the folder stays (assistantProjectName).
+      const project = this.d.renameProject ? assistantProjectName(row?.project, this.home) : null;
+      if (project && row?.project) await this.d.renameProject!(row.project.id, project);
       // The agent: only the exact title an older version gave it (metadata read, never a wake).
       if (agentId && paseo && this.d.renameAgent) {
         const agent = (await paseo.agents.ref(agentId).refresh())?.agent;
