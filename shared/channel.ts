@@ -61,8 +61,11 @@ export function riskyPattern(pattern: string): boolean {
 /** One redaction rule: a JavaScript regular expression (always global), and what replaces each match. */
 export const REDACTION_RULES_MAX = 20;
 export const redactionRuleSchema = lazySchema(() => z.strictObject({
-  pattern: z.string().min(1).max(REDACTION_PATTERN_MAX).refine(p => { try { new RegExp(p, "g"); return true; } catch { return false; } }, "Not a valid regular expression.")
-    .refine(p => !riskyPattern(p), "That pattern can take exponential time (a repeated group that repeats inside, or a backreference). Write it without nesting, e.g. ACME-\\d+."),
+  // Zod runs refinements even after .max fails: the compile and the scan check the length first, so an oversized
+  // pattern is refused for its length alone and never compiled or scanned.
+  pattern: z.string().min(1).max(REDACTION_PATTERN_MAX)
+    .refine(p => p.length > REDACTION_PATTERN_MAX || (() => { try { new RegExp(p, "g"); return true; } catch { return false; } })(), "Not a valid regular expression.")
+    .refine(p => p.length > REDACTION_PATTERN_MAX || !riskyPattern(p), "That pattern can take exponential time (a repeated group that repeats inside, or a backreference). Write it without nesting, e.g. ACME-\\d+."),
   ignoreCase: z.boolean().optional(),
   replace: z.string().max(80).default("[redacted]"),
 }));
@@ -78,12 +81,16 @@ export const telegramStatusSchema = lazySchema(() => z.object({
   bot: z.string().nullable(),
   paired: z.array(z.object({ name: z.string(), at: z.number() })),
   /** The open one-time code and its t.me link, while one is open. */
-  pairing: z.object({ code: z.string(), link: z.string(), expiresAt: z.number() }).nullable(),
-  /** Messages from anyone not paired (and wrong codes), dropped unanswered. */
+  pairing: z.object({ code: z.string(), link: z.string(), expiresAt: z.number(),
+    /** What to tell the developer, word for word: the link to tap, and the code to send if it doesn't open. */
+    say: z.string() }).nullable(),
+  /** Messages from anyone not paired that didn't pair (wrong or expired codes, anything else). */
   dropped: z.number(),
   transport: z.object({ state: z.enum(["off", "polling", "backoff", "conflict", "unauthorized"]), failures: z.number(), lastError: z.string().nullable(), lastOkAt: z.number().nullable(), retryInMs: z.number().nullable() }),
   /** The redaction setting (docs/channels.md#redaction): off by default; when on, each rule rewrites outgoing text. */
   redaction: redactionSchema,
+  /** Whether the bot reacts to messages (eyes saved, writing-hand transcribing, thumbs-up delivered). On by default. */
+  reactions: z.boolean(),
   /** What the chat is: Telegram bot chats are cloud chats, not end-to-end encrypted (Settings shows it as written). */
   privacy: z.string(),
 }));
