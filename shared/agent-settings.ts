@@ -1,4 +1,4 @@
-import { guardedProvider } from "./provider-support";
+import { guardedProvider, TOOLS_OFF_REASONS } from "./provider-support";
 import { toolsOffRowSchema } from "./tools-off";
 import { z } from "zod";
 import { waitStatusSchema } from "./wait";
@@ -62,8 +62,9 @@ export type SavedRole = z.infer<typeof savedRoleSchema>;
 /** `enable_wait`: Wait for background jobs (shared/wait.ts); absent means on. */
 /** `enable_outside_runs`: Show Progress runs (docs/outside-runs.md); absent means on. */
 /** `enable_coordination_tips`: Coordination tips (docs/coordination.md); absent means on. */
+/** `enable_task_links`: Hand-offs link their task (shared/task-links.ts); absent means on. */
 /** `agent_messages_per_hour`: the load threshold (docs/coordination.md section 3); absent means LOAD.agentMessagesPerHour. */
-export type AgentSettingsFile = { version: 1; roles: Partial<Record<AgentRole, SavedRole>>; enable_wait?: boolean; enable_outside_runs?: boolean; enable_coordination_tips?: boolean; agent_messages_per_hour?: number };
+export type AgentSettingsFile = { version: 1; roles: Partial<Record<AgentRole, SavedRole>>; enable_wait?: boolean; enable_outside_runs?: boolean; enable_coordination_tips?: boolean; enable_task_links?: boolean; agent_messages_per_hour?: number };
 /** The load threshold's bounds: whole turns an hour. */
 export const agentMessagesPerHourSchema = lazySchema(() => z.number().int().min(1).max(200));
 export const EMPTY_AGENT_SETTINGS: AgentSettingsFile = { version: 1, roles: {} };
@@ -138,8 +139,9 @@ export function parseAgentSettings(raw: unknown): { file: AgentSettingsFile; inv
   const wait = raw && typeof raw === "object" ? (raw as { enable_wait?: unknown }).enable_wait : undefined;
   const outside = raw && typeof raw === "object" ? (raw as { enable_outside_runs?: unknown }).enable_outside_runs : undefined;
   const tips = raw && typeof raw === "object" ? (raw as { enable_coordination_tips?: unknown }).enable_coordination_tips : undefined;
+  const links = raw && typeof raw === "object" ? (raw as { enable_task_links?: unknown }).enable_task_links : undefined;
   const perHour = agentMessagesPerHourSchema.safeParse(raw && typeof raw === "object" ? (raw as { agent_messages_per_hour?: unknown }).agent_messages_per_hour : undefined);
-  return { file: { version: 1, roles, ...(typeof wait === "boolean" ? { enable_wait: wait } : {}), ...(typeof outside === "boolean" ? { enable_outside_runs: outside } : {}), ...(typeof tips === "boolean" ? { enable_coordination_tips: tips } : {}), ...(perHour.success ? { agent_messages_per_hour: perHour.data } : {}) }, invalid };
+  return { file: { version: 1, roles, ...(typeof wait === "boolean" ? { enable_wait: wait } : {}), ...(typeof outside === "boolean" ? { enable_outside_runs: outside } : {}), ...(typeof tips === "boolean" ? { enable_coordination_tips: tips } : {}), ...(typeof links === "boolean" ? { enable_task_links: links } : {}), ...(perHour.success ? { agent_messages_per_hour: perHour.data } : {}) }, invalid };
 }
 
 /** The role as used. A provider that changed without a model drops the old model, thinking and mode. */
@@ -207,7 +209,7 @@ export const roleConfigSchema = lazySchema(() => z.object({
 }));
 const catalogModelSchema = lazySchema(() => z.object({ id: z.string(), label: z.string(), isDefault: z.boolean(), description: z.string().optional(), thinking: z.array(z.object({ id: z.string(), label: z.string(), isDefault: z.boolean() })) }));
 export const catalogSchema = lazySchema(() => z.object({
-  providers: z.array(z.object({ id: z.string(), label: z.string(), available: z.boolean(), reason: z.string().nullable(), models: z.array(catalogModelSchema), modes: z.array(z.object({ id: z.string(), label: z.string() })), defaultMode: z.string().nullable(), acp: z.boolean().optional(), base: z.string().optional(), blockedTools: z.union([z.array(z.string()), z.literal("all")]).optional(), toolsWhy: z.object({ reasons: z.array(z.enum(["host", "provider", "no-mcp", "daemon"])), sure: z.boolean() }).optional() })),
+  providers: z.array(z.object({ id: z.string(), label: z.string(), available: z.boolean(), reason: z.string().nullable(), models: z.array(catalogModelSchema), modes: z.array(z.object({ id: z.string(), label: z.string() })), defaultMode: z.string().nullable(), acp: z.boolean().optional(), base: z.string().optional(), blockedTools: z.union([z.array(z.string()), z.literal("all")]).optional(), toolsWhy: z.object({ reasons: z.array(z.enum(TOOLS_OFF_REASONS)), sure: z.boolean() }).optional() })),
   error: z.string().nullable(), fetchedAt: z.string().nullable(),
 }));
 /** Settings → Agents: every role as used, which saved entries were invalid, and (when asked) the live catalog. */

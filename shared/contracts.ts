@@ -32,7 +32,7 @@ import { CONTEXT_ANSWER_MAX, CONTEXT_TARGETS, contextRequestSchema } from "./cat
 import { HISTORY_FILTERS, QUESTION_ACTIONS } from "./your-questions";
 import { ONBOARDING_ACTIONS, stepSchema, checksSchema, onboardingViewSchema } from "./onboarding";
 import { sendToPaseoViewSchema } from "./send-to-paseo";
-import { telegramStatusSchema } from "./channel";
+import { REDACTION_RULES_MAX, redactionRuleSchema, telegramStatusSchema } from "./channel";
 import { WORKS_WELL_IDS, worksWellViewSchema } from "./works-well";
 import { z } from "zod";
 import { HISTORY_KINDS, pageInput } from "./paged";
@@ -548,8 +548,14 @@ export const sendToPaseoRpc = defineRpc({ name: "follow.send-to-paseo", input: l
 /** Install: Paseo installs the plugin from npm; turn-on: an installed plugin that is turned off in Paseo. */
 /** The Telegram channel (docs/channels.md#settings-and-tools): connect a bot from an attached secret, pair, disconnect. */
 export const telegramStatusRpc = defineRpc({ name: "follow.telegram-status", input: lazySchema(() => z.object({})), output: telegramStatusSchema });
-/** connect (`secret_file`: the file Attach Secrets wrote), pair (a one-time code), unpair (`who`, or everyone), disconnect. */
-export const telegramActRpc = defineRpc({ name: "follow.telegram-act", input: lazySchema(() => z.strictObject({ action: z.enum(["connect", "pair", "unpair", "disconnect"]), secret_file: z.string().trim().min(1).max(4096).optional(), who: z.string().trim().min(1).max(80).optional() })), output: telegramStatusSchema });
+/** connect (`secret_file`: the file Attach Secrets wrote), pair (a one-time code), unpair (`who`, or everyone), disconnect, redaction (`enable_redaction`, `rules`). */
+export const telegramActRpc = defineRpc({ name: "follow.telegram-act", input: lazySchema(() => z.strictObject({ action: z.enum(["connect", "pair", "unpair", "disconnect", "redaction"]), secret_file: z.string().trim().min(1).max(4096).optional(), who: z.string().trim().min(1).max(80).optional(), enable_redaction: z.boolean().optional(), rules: z.array(redactionRuleSchema).max(REDACTION_RULES_MAX).optional() })), output: telegramStatusSchema });
+/**
+ * An agent's message to the developer on Telegram (telegram_send, docs/channels.md#outbound): HTML, once per `key`,
+ * to `to` (a paired person's name) or whoever wrote last. A reply to it comes back to the sender.
+ */
+export const telegramSendRpc = defineRpc({ name: "follow.telegram-send", input: lazySchema(() => z.strictObject({ text: z.string().trim().min(1).max(4096), key: z.string().trim().min(1).max(120), to: z.string().trim().min(1).max(80).optional() })),
+  output: lazySchema(() => z.object({ sent: z.boolean(), messageId: z.number().int().nullable(), duplicate: z.literal(true).optional(), filtered: z.literal(true).optional(), plain: z.literal(true).optional() })) });
 export const setUpSendToPaseoRpc = defineRpc({ name: "follow.set-up-send-to-paseo", input: lazySchema(() => z.strictObject({ action: z.enum(["install", "turn-on"]) })), output: sendToPaseoViewSchema });
 /**
  * Works well with (shared/works-well.ts): which recommended plugins this Paseo has. Read while setup's last step or

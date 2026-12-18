@@ -38,7 +38,10 @@ export function sidebarSetupWay(canSelect: boolean): "button" | "picture" {
  * A device applies a request newer than the last one it applied and at most `SIDEBAR_REQUEST_FRESH_MS` old, so a
  * device opened tomorrow, or a client restarting on a recalled document, never switches on yesterday's request.
  */
-export type SidebarViewRequest = { at: string; by: string };
+export type SidebarViewRequest = { at: string; by: string; view?: SidebarViewChoice };
+/** Which sidebar an agent's request asks for: Follow-up's view, or Paseo's own default list. */
+export type SidebarViewChoice = "follow-up" | "default";
+export const SIDEBAR_VIEW_CHOICES = ["follow-up", "default"] as const;
 export const SIDEBAR_REQUEST_FRESH_MS = 10 * 60_000;
 export function sidebarRequestDue(request: unknown, applied: string | null, now: number): request is SidebarViewRequest {
   if (!request || typeof request !== "object") return false;

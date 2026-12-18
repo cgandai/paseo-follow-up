@@ -1,3 +1,4 @@
+import { DEFAULT_SECRET_LIFETIME, SECRET_LIFETIMES } from "./secret-requests";
 import { agentActor, onBehalfLine } from "./actor";
 import { REF_SOURCE } from "./forge";
 // Questions agents ask the developer. The question modes, their rules and the
@@ -17,7 +18,9 @@ export const questionPreferences = defineSettings({
   id: "questions",
   scope: "host",
   version: 1,
-  schema: lazySchema(() => z.object({ mode: z.enum(QUESTION_MODES).default(DEFAULT_QUESTION_MODE) })),
+  schema: lazySchema(() => z.object({ mode: z.enum(QUESTION_MODES).default(DEFAULT_QUESTION_MODE),
+    /** How long a secret an agent asked for stays on disk (shared/secret-requests.ts); every one also goes with its workspace. */
+    secret_lifetime: z.enum(SECRET_LIFETIMES).default(DEFAULT_SECRET_LIFETIME) })),
 });
 
 const HOLD = "Build no option before the answer, not even your recommendation. Keep working on everything the question doesn't affect. If nothing else is left, end your turn and say in chat which question you're waiting on.";
