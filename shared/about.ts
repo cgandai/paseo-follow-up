@@ -42,7 +42,7 @@ export const aboutRecordSchema = lazySchema(() => z.object({
   costUsd: z.number().nonnegative().nullable(),
   /** "sentence": the one-line Summary (`gist`). Missing on the older long overviews, which are treated as none. */
   form: z.literal("sentence").optional(),
-  /** Which agent wrote it (Settings → Agents): "Summarized by Haiku". Older records have none. */
+  /** Which agent wrote it (Settings -> Agents): "Summarized by Haiku". Older records have none. */
   by: z.object({ provider: z.string().max(60), model: z.string().max(120) }).nullable().optional(),
 }));
 export type AboutRecord = z.infer<typeof aboutRecordSchema>;
@@ -233,7 +233,7 @@ export function footerText(r: Pick<AboutRecord, "generatedAt" | "basis" | "faile
   const from = parts.length ? ` from ${parts.join(", ")}` : "";
   return r.by?.model ? `Summarized by ${modelName(r.by.model)} · ${ageWords(r.generatedAt, now)}${from}` : `Summarized ${ageWords(r.generatedAt, now)}${from}`;
 }
-/** Phones' one meta line: "Summarized by Haiku · 2m ago from the chat, 2 PRs" → "Haiku · 2m ago". */
+/** Phones' one meta line: "Summarized by Haiku · 2m ago from the chat, 2 PRs" -> "Haiku · 2m ago". */
 export const shortFooter = (footer: string | null): string => (footer ?? "").split(" from ")[0].replace(/^Summarized (by )?/, "");
 /**
  * What the line under the title and the panel's Summary row show. Never invents: only a sentence-form record is shown
@@ -255,7 +255,7 @@ export function pendingPollMs(pending: number): number {
   return Math.min(3_000, 500 * 2 ** Math.max(0, pending - 1));
 }
 
-/** Under the title: the sentence, else the goal when it says more than the title, else "Writing a summary…" while one is being written. */
+/** Under the title: the sentence, else the goal when it says more than the title, else "Writing a summary..." while one is being written. */
 export function summaryLine(d: Pick<ReturnType<typeof summaryDisplay>, "sentence" | "pending">, w: { title: string; goal: string }): { text: string; kind: "summary" | "goal" | "writing" } | null {
   if (d.sentence) return { text: d.sentence, kind: "summary" };
   const goal = w.goal?.trim();

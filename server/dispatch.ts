@@ -66,7 +66,7 @@ export type DispatchDeps = {
   /** A GitHub issue or PR, read in process (server/github-api.ts); null when it can't be read. */
   github?: (kind: "issue" | "pr", repo: string, number: number) => Promise<GithubItem | null>;
   projects(): Promise<DispatchProject[]>;
-  /** Team key → project id → tracked workspaces (archived included) with that team's issue linked. */
+  /** Team key -> project id -> tracked workspaces (archived included) with that team's issue linked. */
   learned(): Promise<Record<string, Record<string, number>>>;
   /** An unarchived workspace that already has this source (its linked key, or for a PR its owner). */
   existing(source: DispatchSource): Promise<ExistingWorkspace | null>;
@@ -157,7 +157,7 @@ export class DispatchService {
       o.query ? this.d.linear.search(o.query) : this.d.linear.list({ limit: LIST_SHOWN, fresh: o.fresh }), this.d.store.read(),
       this.d.projects().catch(() => [] as DispatchProject[]), this.d.learned().catch(() => ({})),
     ]);
-    // Each row's "→ project" (or "→ which project?") and its live workspace, so the list says where ↵ would go.
+    // Each row's "-> project" (or "-> which project?") and its live workspace, so the list says where Enter would go.
     // a-taken-issue-is-not-a-suggestion: an issue a live workspace has is listed in `taken`, never offered as new work.
     const routes: Record<string, SourceRoute> = {};
     const taken = this.d.taken ? await this.d.taken().catch(() => null) : null;
@@ -472,7 +472,7 @@ export class DispatchService {
     this.d.onChange?.();
     return { actions: next };
   }
-  /** Rules (team → project), bases (project → branch) and the no-team rule. null removes one. */
+  /** Rules (team -> project), bases (project -> branch) and the no-team rule. null removes one. */
   async setSettings(change: SettingsChange): Promise<Awaited<ReturnType<DispatchService["settings"]>>> {
     const projects = await this.d.projects().catch(() => [] as DispatchProject[]);
     const known = (id: string) => { if (projects.length && !projects.some(p => p.id === id)) throw new Error(`No project ${id}. dispatch_settings lists them.`); };
