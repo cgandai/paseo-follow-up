@@ -1,4 +1,4 @@
-// A scene reads settled history from the whole record (invariant NNNN, a-scene-reads-settled-history-whole).
+// A scene reads settled history from the whole record (invariant 1057, a-scene-reads-settled-history-whole).
 // `follow.list` is lite (invariant 900, a-list-carries-live-work): it carries live work, and a batch leaves it once it
 // settles (a blocked batch the engine moved on from, a cancelled or completed one). A scene that waits for a batch's
 // settled fields (`movedOn`, `settledAt`) through `follow.list` finds no batch and times out, though the engine did its
