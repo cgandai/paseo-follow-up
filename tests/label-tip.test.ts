@@ -70,7 +70,7 @@ test("the label is the theme's inverse: a solid fill, a border and a shadow, nev
 // Tom's ruling for the PR preview (invariant 1015) holds for a long-press label too: it sits right against the control
 // it names, under it or above it when there's no room, inside the window, never at the bottom of the screen.
 test("a long-press label touches the control it names, on every window size, inside the window", () => {
-  const views = [{ width: 401, height: 941 }, { width: 777, height: 1711 }, { width: 1466, height: 929 }, { width: 333, height: 499 }];
+  const views = [{ width: 401, height: 953 }, { width: 777, height: 1711 }, { width: 1466, height: 1013 }, { width: 333, height: 499 }];
   const sizes = [{ width: 120, height: 34 }, { width: 300, height: 90 }];
   for (const view of views) for (const size of sizes) for (const fx of [0, 0.02, 0.5, 0.97]) for (const fy of [0, 0.03, 0.5, 0.95]) {
     const left = Math.round(fx * (view.width - 44)), top = Math.round(fy * (view.height - 44));
