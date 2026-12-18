@@ -37,7 +37,7 @@ export function plainError(error: unknown, log: (detail: string) => void = d => 
   return new Error(schemaErrorText(error));
 }
 
-/** RPC errors arrive as "Request failed: <reason> requestType=… code=…"; people only need the reason. */
+/** RPC errors arrive as "Request failed: <reason> requestType=... code=..."; people only need the reason. */
 export function errorText(error: unknown): string {
   if (isSchemaError(error)) return schemaErrorText(error);
   const raw = error instanceof Error ? error.message : String(error ?? "");
@@ -47,7 +47,7 @@ export function errorText(error: unknown): string {
 /** A reason as one sentence with exactly one stop, so more text can follow it: "x." and "x" both become "x.". */
 export function sentence(reason: string): string {
   const t = reason.trim();
-  return /[.!?…]$/.test(t) ? t : `${t}.`;
+  return /[.!?\u2026]$/.test(t) ? t : `${t}.`;
 }
 
 /** The server's refusals for an action on a brief card that isn't the live, open brief (server/inbox.ts briefAction). */
