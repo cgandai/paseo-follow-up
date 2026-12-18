@@ -183,7 +183,7 @@ entry), and fails within 15 s naming the Catch up buttons it found. No script op
 the row speaks it ("<title>, Q1. …", invariant 274), never by its title or a leading `Q1,`; `openQuestion` shows a question wherever the view draws it (pressing its row only while its card is hidden, since the row toggles it); `waitCard`, `answerCard`
 and `noteCard` drive the chat's one-decision card, which is the question block (pick a letter, its note opens, then
 Send; invariant 206). `tests/scene-fixtures.test.ts` pins them to the app's own labels and fails a scene that drives a
-question by a selector the app no longer draws (2026-12-17: seven scenes had rotted that way).
+question by a selector the app no longer draws (2026-12-17: seven scenes had rotted that way). Its types are in `scripts/ui-question-card.d.mts`. `scripts/ui-turns.mjs` (`openTurnsFor`) opens a finished turn that Paseo 0.17+ folds behind its summary row ("Collapse turns"), pressing each summary once, before a scene shoots a card inside it.
 
 `scripts/seed-order.mjs` keeps the screenshot seed's clock moving forward (`seed-clock-only-moves-forward`): the seed
 creates its workspaces in `minute` order (`seedOrder`) and sets the daemon clock through `seedClock`, which never moves
