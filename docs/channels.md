@@ -217,13 +217,18 @@ A decision asked while the developer is on Telegram is answered there (`a-decisi
 - **Which go.** A question an agent opens (`ask_question`, a `needs_you` decision) while it handles a request asked on
   Telegram goes to that request's chat. With the `questions` setting on (off by default), any open question goes to
   the chat that wrote last, while the developer wrote there in the last 30 minutes.
-- **One message, a button per option.** The title, the question and the lettered options, through
-  `TelegramInbound.reply` (the filter, once per key `decision:<workspace>:<question>`); every button label passes the
-  filter too. A button carries a short handle (`qa:<token>:<letter>`), never ids.
-- **Answered like the card.** A press, or a reply with an option's letter (a bare letter when it is the chat's only
-  open decision), calls `Engine.answer` as the developer: recorded and sent through the message queue exactly as
-  Paseo's card sends it. Only a paired person's press counts. The message keeps the question, says what was chosen
-  and loses its buttons; a second press says "Already answered."
+- **One message, a button per option.** The title, the question and the lettered options, the agent's pick marked
+  "(Recommended)" as on the card, through `TelegramInbound.reply` (the filter, once per key
+  `decision:<workspace>:<question>`, quoting the developer's message when it answers a request); every button label
+  passes the filter too. A button carries a short handle (`qa:<token>:<letter>`), never ids.
+- **Answered like the card.** A press, a reply with an option's letter, or a reply in the developer's own words (the
+  card's Something else, `other` with those words) calls `Engine.answer` as the developer: recorded and sent through
+  the message queue exactly as Paseo's card sends it. Only a paired person's press counts. The message keeps the
+  question, says what was chosen and loses its buttons; a second press says "Already answered." A reply with a letter
+  that isn't an option gets a one-line hint.
+- **Which one.** A bare letter (not a reply) answers the chat's only open decision. With more than one open it answers
+  none, and the bot asks the developer to reply to the one they mean. Text that is neither a letter nor a reply to an
+  open decision is an ordinary message.
 - **Answered elsewhere.** Answered or closed in Paseo (the store's change), the message says so once and loses its
   buttons.
 - **Kept per bot.** `telegram/decisions.json` keeps what was sent; another bot connected since never answers or edits.

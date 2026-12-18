@@ -1770,7 +1770,7 @@ export default function contribute(server: PluginServerContext) {
       decide: {
         press: async (chatId, data) => decisionsMade ? (await telegramDecisions()).press(chatId, data) : null,
         claims: async (chatId, replyTo, text) => !!decisionsMade && (await telegramDecisions()).claims(chatId, replyTo, text),
-        letter: async (chatId, replyTo, text) => (await telegramDecisions()).letter(chatId, replyTo, text),
+        typed: async (chatId, replyTo, text) => (await telegramDecisions()).typed(chatId, replyTo, text),
       },
     });
     if (stopped) inbound.stop(); else void inbound.start();
@@ -1802,7 +1802,7 @@ export default function contribute(server: PluginServerContext) {
     },
     edit: async (chatId, messageId, text) => (await telegramInbound()).edit(chatId, messageId, text), // a sent decision: someone is paired
     // Exactly as the card's send: the developer's answer, through the message queue to the agent that asked.
-    answer: async (workspaceId, questionId, letter) => { await engine.answer(workspaceId, questionId, letter, undefined, "send", DEVELOPER); },
+    answer: async (workspaceId, questionId, choice, words) => { await engine.answer(workspaceId, questionId, choice, words, "send", DEVELOPER); },
     name: workspaceName,
   }));
   const questionsBefore = store.onChanged;

@@ -8,24 +8,25 @@ import { tempDir } from "./support/store-temp-dir";
 
 const CHAT = 5150, BOT = "4242";
 const ROUTE: DecisionRoute = { chatId: CHAT, bot: BOT };
-const Q: DecisionQuestion = { id: "Q7", title: "Which retry policy?", question: "The flaky upload job needs a policy before the rc.", options: [{ letter: "A", label: "Retry twice" }, { letter: "B", label: "Fail fast" }] };
+const Q: DecisionQuestion = { id: "Q7", title: "Which retry policy?", question: "The flaky upload job needs a policy before the rc.", options: [{ letter: "A", label: "Retry twice" }, { letter: "B", label: "Fail fast" }], recommend: "B" };
 
-async function setup(t: { after(fn: () => unknown): void }, over: { bot?: string | null; answer?: (ws: string, q: string, l: string) => Promise<void> } = {}) {
+async function setup(t: { after(fn: () => unknown): void }, over: { bot?: string | null; answer?: (ws: string, q: string, l: string, words?: string) => Promise<void> } = {}) {
   const directory = await tempDir(t, "decisions-");
   const sent: { route: DecisionRoute; text: string; key: string; agentId: string; buttons: { text: string; data: string }[][] }[] = [];
   const edits: { chatId: number; messageId: number; text: string }[] = [];
-  const answers: [string, string, string][] = [];
+  const answers: [string, string, string, string | undefined][] = [];
+  let tokens = 0;
   const make = () => new TelegramDecisions({
     directory, bot: async () => over.bot === undefined ? BOT : over.bot,
     send: async (route, text, key, agentId, buttons) => { sent.push({ route, text, key, agentId, buttons }); return 31000 + sent.length; },
     edit: async (chatId, messageId, text) => { edits.push({ chatId, messageId, text }); },
-    answer: over.answer ?? (async (ws, q, l) => { answers.push([ws, q, l]); }),
-    name: async () => "acme uploads", token: () => "tok1",
+    answer: over.answer ?? (async (ws, q, l, words) => { answers.push([ws, q, l, words]); }),
+    name: async () => "acme uploads", token: () => `tok${++tokens}`,
   });
   return { d: make(), make, sent, edits, answers, directory };
 }
 
-const DECISION = "<b>acme uploads</b> needs a decision: <b>Which retry policy?</b>\n\nThe flaky upload job needs a policy before the rc.\n\nA. Retry twice\nB. Fail fast\n\nTap an option, or reply with its letter.";
+const DECISION = "<b>acme uploads</b> needs a decision: <b>Which retry policy?</b>\n\nThe flaky upload job needs a policy before the rc.\n\nA. Retry twice\nB. Fail fast (Recommended)\n\nTap an option, or reply with its letter or your own answer.";
 
 test("decisions: one message per question with a button per option, threaded to the agent", async t => {
   const { d, sent } = await setup(t);
@@ -35,7 +36,7 @@ test("decisions: one message per question with a button per option, threaded to 
   assert.equal(sent.length, 1);
   assert.equal(sent[0].text, DECISION);
   assert.equal(sent[0].agentId, "agent-uploads");
-  assert.deepEqual(sent[0].buttons, [[{ text: "A. Retry twice", data: "qa:tok1:A" }], [{ text: "B. Fail fast", data: "qa:tok1:B" }]]);
+  assert.deepEqual(sent[0].buttons, [[{ text: "A. Retry twice", data: "qa:tok1:A" }], [{ text: "B. Fail fast (Recommended)", data: "qa:tok1:B" }]], "the agent's pick says Recommended, as on the card");
 });
 
 test("decisions: a press answers it as the card does, once; the message keeps the question and says what was chosen", async t => {
@@ -43,8 +44,8 @@ test("decisions: a press answers it as the card does, once; the message keeps th
   await d.forward(ROUTE, "agent-uploads", "ws-uploads", Q);
   assert.equal(await d.press(CHAT, "qa:tok1:B"), "Sent: B. Fail fast");
   assert.equal(await d.press(CHAT, "qa:tok1:A"), "Already answered.");
-  assert.deepEqual(answers, [["ws-uploads", "Q7", "B"]]);
-  assert.deepEqual(edits, [{ chatId: CHAT, messageId: 31001, text: DECISION.replace("Tap an option, or reply with its letter.", "You chose <b>B. Fail fast</b>.") }]);
+  assert.deepEqual(answers, [["ws-uploads", "Q7", "B", undefined]]);
+  assert.deepEqual(edits, [{ chatId: CHAT, messageId: 31001, text: DECISION.replace("Tap an option, or reply with its letter or your own answer.", "You chose <b>B. Fail fast</b>.") }]);
   assert.equal(await d.press(CHAT + 1, "qa:tok1:A"), null, "another chat's press does nothing");
   assert.equal(await d.press(CHAT, "qa:tok1:Z"), null, "not an option");
 });
@@ -57,17 +58,33 @@ test("decisions: a typed letter answers the decision it replies to, or the chat'
   assert.equal(await d.claims(CHAT, 777, "a"), false, "a reply to another message");
   assert.equal(await d.claims(CHAT, null, " a. "), true, "the only open one");
   assert.equal(await d.claims(CHAT, 31001, "B)"), true);
-  await d.letter(CHAT, 31001, "b");
-  assert.deepEqual(answers, [["ws-uploads", "Q7", "B"]]);
+  assert.equal(await d.claims(CHAT, 31001, "neither, wait for the infra fix"), true, "any reply to it is an answer");
+  assert.equal(await d.typed(CHAT, 31001, "b"), null);
+  assert.deepEqual(answers, [["ws-uploads", "Q7", "B", undefined]]);
   assert.equal(await d.claims(CHAT, null, "a"), false, "answered: nothing open");
 });
 
-test("decisions: with two open, a bare letter is ambiguous and stays a message", async t => {
-  const { d } = await setup(t);
+test("decisions: a reply in the developer's own words records Something else with them; a wrong letter gets a hint", async t => {
+  const { d, edits, answers } = await setup(t);
+  await d.forward(ROUTE, "agent-uploads", "ws-uploads", Q);
+  assert.equal(await d.typed(CHAT, 31001, "z"), "That isn't one of its options (A, B). Reply with one of them, or with your own answer.");
+  assert.deepEqual(answers, []);
+  assert.equal(await d.typed(CHAT, 31001, "neither, wait for the infra fix"), null);
+  assert.deepEqual(answers, [["ws-uploads", "Q7", "other", "neither, wait for the infra fix"]]);
+  assert.equal(edits.at(-1)!.text.split("\n").at(-1), "You answered: <i>neither, wait for the infra fix</i>");
+});
+
+test("decisions: with two open, a bare letter answers neither and the bot asks which; a reply to one answers that one", async t => {
+  const { d, answers } = await setup(t);
   await d.forward(ROUTE, "agent-uploads", "ws-uploads", Q);
   await d.forward(ROUTE, "agent-uploads", "ws-uploads", { ...Q, id: "Q9" });
-  assert.equal(await d.claims(CHAT, null, "a"), false);
+  assert.equal(await d.claims(CHAT, null, "a"), true, "a letter of an open decision is never a message to an agent");
+  assert.equal(await d.typed(CHAT, null, "a"), "Two decisions are open here. Reply to the one you're answering.");
+  assert.deepEqual(answers, [], "neither is answered");
+  assert.equal(await d.claims(CHAT, null, "ship it"), false, "free text without a reply stays a message");
   assert.equal(await d.claims(CHAT, 31002, "a"), true);
+  assert.equal(await d.typed(CHAT, 31002, "a"), null);
+  assert.deepEqual(answers, [["ws-uploads", "Q9", "A", undefined]]);
 });
 
 test("decisions: answered or closed in Paseo, the message says so once and loses its buttons", async t => {
@@ -90,7 +107,7 @@ test("decisions: a refused answer (already answered in Paseo) records nothing tw
   assert.equal(refused.edits.length, 0, "the store's change updates it, with what Paseo recorded");
   const other = await setup(t);
   await other.d.forward(ROUTE, "agent-uploads", "ws-uploads", Q);
-  const later = new TelegramDecisions({ directory: other.directory, bot: async () => "9999", send: async () => 1, edit: async () => undefined, answer: async (...a) => { other.answers.push(a); }, name: async () => "x" });
+  const later = new TelegramDecisions({ directory: other.directory, bot: async () => "9999", send: async () => 1, edit: async () => undefined, answer: async (ws, q, l, words) => { other.answers.push([ws, q, l, words]); }, name: async () => "x" });
   assert.equal(await later.press(CHAT, "qa:tok1:A"), null);
   assert.deepEqual(other.answers, []);
 });
@@ -99,5 +116,5 @@ test("decisions: a restart keeps what was sent, so a press after it still answer
   const { d, make, answers } = await setup(t);
   await d.forward(ROUTE, "agent-uploads", "ws-uploads", Q);
   assert.equal(await make().press(CHAT, "qa:tok1:A"), "Sent: A. Retry twice");
-  assert.deepEqual(answers, [["ws-uploads", "Q7", "A"]]);
+  assert.deepEqual(answers, [["ws-uploads", "Q7", "A", undefined]]);
 });

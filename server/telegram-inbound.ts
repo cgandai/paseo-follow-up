@@ -51,11 +51,11 @@ export type InboundOptions = {
   filter?: (text: string) => string | null | Promise<string | null>;
   /** Whether messages get reactions (the setting); on when not given. */
   reactions?: () => Promise<boolean>;
-  /** Decisions sent here (server/telegram-decisions.ts): a `qa:` press, and a typed option letter they claim. */
+  /** Decisions sent here (server/telegram-decisions.ts): a `qa:` press, and a typed answer they claim (it returns what the bot says back). */
   decide?: {
     press: (chatId: number, data: string) => Promise<string | null>;
     claims: (chatId: number, replyTo: number | null, text: string) => Promise<boolean>;
-    letter: (chatId: number, replyTo: number | null, text: string) => Promise<void>;
+    typed: (chatId: number, replyTo: number | null, text: string) => Promise<string | null>;
   };
   quietMs?: number;
   /** How soon a lone message goes (no other one in the `quietMs` before it). */
@@ -137,7 +137,7 @@ export class TelegramInbound {
     const text = (m.message.text ?? m.message.caption ?? "").trim();
     const voice = m.message.voice;
     const replyTo = m.message.reply_to_message?.message_id ?? null;
-    // An option's letter answering a decision sent here is that answer, not a message for an agent.
+    // An answer to a decision sent here (a letter, or words replying to it) is that answer, not a message for an agent.
     const decides = !voice && !!this.o.decide && await this.o.decide.claims(m.chatId, replyTo, text);
     const fresh = await this.locked(async () => {
       const s = await this.current();
@@ -161,7 +161,10 @@ export class TelegramInbound {
     });
     if (!fresh) return;
     if (fresh.kind === "command") { await this.once(m.updateId, () => this.command(m.chatId, fresh.text)); return; }
-    if (fresh.kind === "letter") { await this.once(m.updateId, () => this.o.decide!.letter(m.chatId, replyTo, fresh.text)); return; }
+    if (fresh.kind === "letter") {
+      await this.once(m.updateId, async () => { const say = await this.o.decide!.typed(m.chatId, replyTo, fresh.text); if (say) await this.send(m.chatId, say, { reply_to_message_id: m.messageId }); });
+      return;
+    }
     if (fresh.kind === "unsupported") { await this.send(m.chatId, "Only text and voice notes reach Follow-up for now."); return; }
     void this.react(m.chatId, m.messageId, fresh.voice ? ACK.transcribing : ACK.received);
     if (fresh.voice) this.pump();

@@ -120,7 +120,7 @@ test("relay: a decision the agent opens while handling a Telegram question goes 
   const open = ask({ deliveredAt: at() });
   await relay.changed([open]);
   assert.equal(await relay.routeFor("agent-docs", [open]), null, "another agent's decision stays in Paseo");
-  assert.deepEqual(await relay.routeFor("agent-checkout", [open]), { chatId: CHAT, bot: BOT });
+  assert.deepEqual(await relay.routeFor("agent-checkout", [open]), { chatId: CHAT, bot: BOT, replyTo: ASKED }, "quoting the question it came from");
   assert.equal(await relay.routeFor("agent-checkout", [{ ...open, origin: null }]), null, "a question asked in Paseo");
   assert.equal(await relay.routeFor("agent-checkout", [{ ...open, state: "answered" }]), null, "no longer handling it");
 });

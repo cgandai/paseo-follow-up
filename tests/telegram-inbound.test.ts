@@ -492,7 +492,7 @@ test("inbound: a decision sent here is answered by a button or a typed letter, a
   const { fake, channel, inbound, delivered, root } = await line(t, { decide: {
     press: (chatId, data) => decisions!.press(chatId, data),
     claims: (chatId, replyTo, body) => decisions!.claims(chatId, replyTo, body),
-    letter: (chatId, replyTo, body) => decisions!.letter(chatId, replyTo, body),
+    typed: (chatId, replyTo, body) => decisions!.typed(chatId, replyTo, body),
   } });
   const answers: string[] = [];
   let token = 0;
@@ -500,7 +500,7 @@ test("inbound: a decision sent here is answered by a button or a typed letter, a
     directory: join(root, "telegram"), bot: () => channel.botId(), token: () => `t${++token}`,
     send: async (route, body, key, agentId, buttons) => { const r = await inbound.reply(route.chatId, body, key, { kind: "agent", agentId, label: "acme uploads" }, route.replyTo ?? null, buttons); return r.sent ? r.messageId : null; },
     edit: (chatId, messageId, body) => inbound.edit(chatId, messageId, body),
-    answer: async (ws, q, letter) => { answers.push(`${ws}/${q}/${letter}`); },
+    answer: async (ws, q, letter, words) => { answers.push(`${ws}/${q}/${letter}${words ? `/${words}` : ""}`); },
     name: async () => "acme uploads",
   });
   const route = { chatId: DANA, bot: (await channel.botId())! };
@@ -531,6 +531,18 @@ test("inbound: a decision sent here is answered by a button or a typed letter, a
   fake.push(text("thanks"));
   await until(() => delivered.length === 1);
   assert.equal(delivered[0].text.includes("thanks") && !delivered[0].text.includes("\na\n"), true, "only the real message is delivered");
+
+  // Two open: a bare letter answers neither and the bot asks which; a reply in own words answers that one (Something else).
+  await decisions.forward(route, "agent-uploads", "ws-uploads", { ...q, id: "Q10" });
+  await decisions.forward(route, "agent-uploads", "ws-uploads", { ...q, id: "Q11" });
+  const q11 = fake.sent.at(-1)!;
+  fake.push(text("b"));
+  await until(() => fake.sent.some(m => m.text === "Two decisions are open here. Reply to the one you're answering."), "the bot asks which");
+  assert.equal(answers.length, 2, "neither answered");
+  fake.push(text("only on timeouts, please", { reply_to_message: { message_id: q11.message_id, date: 1_700_000_000, chat: { id: DANA, type: "private" } } }));
+  await until(() => answers.length === 3, "the reply answers Q11");
+  assert.equal(answers[2], "ws-uploads/Q11/other/only on timeouts, please");
+  assert.equal(delivered.length, 1, "none of it reached an agent as a message");
 
   // Answered in Paseo: the message says so.
   await decisions.forward(route, "agent-uploads", "ws-uploads", { ...q, id: "Q9" });
