@@ -26,7 +26,7 @@
    `tests/scale-budget.test.ts` (a base and a head over 260 with no settle pass on their floors; memory kept over the
    budget, or no baseline at all, fails) and `tests/memory-settle.test.ts` (the floor is reported).
    **The first quiet minute after a burst settles** (`settle-after-a-burst`): after a minute whose median sample was
-   busy (1 % or more), the quiet gate's first opening runs one settle when RSS is 8 MB (the futility margin) over the
+   busy (2 % or more: at 1 % the worker's own periodic spikes made a quiet minute one, and the rule fired through idle), the quiet gate's first opening runs one settle when RSS is 8 MB (the futility margin) over the
    floor, short of the 48 MB growth trigger; never forced, once per busy period, `minGapMs` and the futility doubling
    apply. 2026-12-18 scale-live on #978 (run 50214581935): V8 gave the last burst back on its own (469 → 255 MB) and the
    quiet worker regrew to 272, under the 225 + 48 trigger, so 45 MB the burst grew stayed and the check judged a trough

@@ -32,7 +32,7 @@ export function compactHeap(): boolean {
 
 /** One settle: `forced` when the 10-minute fallback ran it, not a quiet minute; `burst` when the first quiet minute after a burst ran it short of the growth trigger (settle-after-a-burst). */
 export type Settle = { at: number; beforeMb: number; afterMb: number; ms: number; cpuMs: number; forced: boolean; burst?: true };
-export type SettlerOptions = { growthMb?: number; burstMb?: number; minGapMs?: number; quietSamples?: number; quietUtilization?: number; maxWaitMs?: number; now?: () => number; rssMb?: () => number; compact?: () => boolean; cpuMs?: () => number };
+export type SettlerOptions = { growthMb?: number; burstMb?: number; busyUtilization?: number; minGapMs?: number; quietSamples?: number; quietUtilization?: number; maxWaitMs?: number; now?: () => number; rssMb?: () => number; compact?: () => boolean; cpuMs?: () => number };
 /**
  * Memory a burst grows comes back when the burst ends (memory-returns-after-a-burst). Under a burst of work V8 grows its
  * young generation to its cap (128 MB on Node 24) and keeps it, or its pages pooled, for as long as anything
@@ -48,11 +48,16 @@ export type SettlerOptions = { growthMb?: number; burstMb?: number; minGapMs?: n
  * has to be under 1 % too (a burst's are 1.2 % and up). Busy for `maxWaitMs` past the threshold, it runs anyway. A collection that gives back under 8 MB (a runtime that ignores the memory-reducing flavor,
  * or growth outside V8) doubles the gap, up to an hour, so a futile one doesn't repeat.
  *
- * The first quiet minute after a busy one (a minute whose median sample was 1 % or more) also settles when RSS is
+ * The first quiet minute after a busy one (a minute whose median sample was 2 % or more) also settles when RSS is
  * `burstMb` (8, the futility margin) over the floor, short of `growthMb` (`settle-after-a-burst`). V8 often gives most of
  * a burst back on its own and the quiet worker then regrows short of the trigger: 2026-12-18 scale-live (#978) held
  * 255-272 MB through its last gap over a 225 MB floor, 45 MB a burst grew that nothing returned. It costs one
  * collection per busy period at most, and `minGapMs` and the futility doubling still apply.
+ *
+ * Busy is 2 %, not the quiet gate's 1 %: the worker's own periodic spikes (2-18 %, 4-6 samples a minute) lift a quiet
+ * minute's median to 1.1 % now and then (CI 2026-12-18), so at 1 % the rule fired through idle: every ~125 s in a
+ * harness idle tail, and twice before each idle window in #1050's own same-runner round, whose head then read
+ * +5/+18 MB over a base that never settled (the window waits 150 s past a settle, into the regrowth). Bursts read 3-10 %.
  */
 const medianOf = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 export class HeapSettler {
@@ -81,7 +86,7 @@ export class HeapSettler {
     this.recent.push(utilization); if (this.recent.length > window) this.recent.shift();
     const q = this.o.quietUtilization ?? 0.01;
     const full = this.recent.length >= window;
-    if (full && medianOf(this.recent) >= q) this.busy = true;
+    if (full && medianOf(this.recent) >= (this.o.busyUtilization ?? 0.02)) this.busy = true;
     if (this.baseline === null || rssMb < this.baseline) { this.baseline = rssMb; this.overSince = null; this.busy = false; return null; }
     const quiet = full && medianOf(this.recent) < q && utilization < q;
     // settle-after-a-burst: the first quiet minute after a busy one settles what the burst left over the floor, even

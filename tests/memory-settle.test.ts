@@ -80,6 +80,11 @@ test("settle-after-a-burst: the first quiet minute after a busy one settles what
   tick(230, 0.002, 30); assert.equal(runs, 0, "quiet regrowth short of the trigger doesn't settle");
   // The worker's own spikes (one or two a minute) never make a minute busy.
   for (let i = 0; i < 24; i++) tick(230, i % 6 === 0 ? 0.1 : 0.002); assert.equal(runs, 0, "spikes in a quiet minute aren't a burst");
+  // A loaded host's quiet minute: 5 of 12 samples spiking leave its median at 1.1 %, still not a burst (busy is 2 %).
+  tick(230, 0.002, 12);
+  for (let i = 0; i < 36; i++) tick(230, i % 12 < 5 ? 0.15 : 0.011);
+  assert.ok(Math.abs(s.utilization()! - 0.011) < 1e-9, "the minute's median is 1.1 %");
+  tick(230, 0.002, 12); assert.equal(runs, 0, "a minute at a 1.1 % median isn't a burst: the quiet minute after it owes no settle");
   // A burst, then V8 gives most of it back on its own: 30 MB left, short of the 48 MB trigger.
   tick(420, 0.05, 24); tick(230, 0.002, 6); assert.equal(runs, 0, "not while the minute's median is still the burst's");
   tick(230, 0.002, 1); assert.equal(runs, 1, "the quiet gate's first opening after the burst settles");
