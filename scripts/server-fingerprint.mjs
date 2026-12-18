@@ -13,7 +13,7 @@
 // The inputs, each hashed on its own so the note can say which one differed (INPUTS below says why each is in):
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -225,7 +225,7 @@ export function readSameServer(path) {
   try { const r = JSON.parse(readFileSync(path, "utf8")); return r?.identical === true && typeof r.base === "string" && !r.error ? r : null; } catch { return null; }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const arg = name => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : null; };
   const out = arg("out");
   const root = process.cwd();

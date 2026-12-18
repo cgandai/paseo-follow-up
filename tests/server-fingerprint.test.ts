@@ -27,7 +27,7 @@ test("normalizeBundle: a linked node_modules reads as the package's own, and a r
   const linked = ['// ../../../../tmp/acme-checkout/node_modules/simple-yenc/dist/esm.js', 'var init_esm = __esm({', '  "../../../../tmp/acme-checkout/node_modules/simple-yenc/dist/esm.js"() {', '// ../../../../tmp/acme-checkout/node_modules/a/node_modules/b/index.js'].join("\n");
   assert.equal(f.normalizeBundle(real), real);
   assert.equal(f.normalizeBundle(linked), real);
-  assert.equal(f.normalizeBundle('const p = "node_modules/.cache";'), 'const p = "node_modules/.cache";', "a path in the worker's own code stays");
+  assert.equal(f.normalizeBundle('const p = "node_modules/acme-data";'), 'const p = "node_modules/acme-data";', "a path in the worker's own code stays");
 });
 
 test("scaleJobs: anything in a scale job that can move the worker's memory counts; timeouts, comments and other jobs don't", () => {
