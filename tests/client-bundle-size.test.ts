@@ -16,11 +16,11 @@ import { buildClientEntry, CLIENT_EXTERNALS } from "../scripts/build-client.mjs"
  * 2026-12-17 (PR #900, a-list-carries-live-work): main 2,445,084 / 745,356, with the PR 2,453,735 / 748,250. The client
  * projects a read's whole workspace into the lite list form itself (shared/list.ts listEntry -> shared/lite-list.ts
  * liteHistory, schemas for patches), +8,651 / +2,894; raised to cover that, not to restore headroom.
- * 2026-12-17 (Issue triage, invariant 1012): main 2,454,589 / 748,471, with it 2,493,084 / 759,399. The Issues tab, its
+ * 2026-12-18 (Issue triage, invariant 1012): main 2,464,463 / 751,264, with it 2,501,334 / 762,381. The Issues tab, its
  * settings section and its text (client/issue-triage.tsx, client/issue-triage-settings.tsx, shared/text/issues.ts),
- * +38,495 / +10,928; raised to cover that, not to restore headroom.
+ * +36,871 / +11,117; raised to cover that, not to restore headroom.
  */
-export const CLIENT_BUDGET = { raw: 2_497_000, gzip: 761_000 };
+export const CLIENT_BUDGET = { raw: 2_502_000, gzip: 763_000 };
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const shipped: string = await buildClientEntry();
