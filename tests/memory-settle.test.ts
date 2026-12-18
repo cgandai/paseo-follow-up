@@ -70,6 +70,26 @@ test("the settler compacts once RSS is over its baseline and the worker has been
   tick(400, 0.002, 20); assert.equal(runs, 5);
 });
 
+test("settle-after-a-burst: the first quiet minute after a busy one settles what the burst left over the floor, short of the growth trigger", () => {
+  let now = 0; let rss = 200; let runs = 0;
+  const s = new HeapSettler({ growthMb: 48, minGapMs: 120_000, now: () => now, rssMb: () => rss, cpuMs: () => 0, compact: () => { runs++; rss = 202; return true; } });
+  const tick = (mb: number, u: number, times = 1) => { for (let i = 0; i < times; i++) { now += 5_000; rss = mb; s.observe(mb, u); } };
+  tick(200, 0.002, 12);
+  // Quiet regrowth with no busy minute stays with the growth trigger.
+  tick(230, 0.002, 30); assert.equal(runs, 0, "quiet regrowth short of the trigger doesn't settle");
+  // The worker's own spikes (one or two a minute) never make a minute busy.
+  for (let i = 0; i < 24; i++) tick(230, i % 6 === 0 ? 0.1 : 0.002); assert.equal(runs, 0, "spikes in a quiet minute aren't a burst");
+  // A burst, then V8 gives most of it back on its own: 30 MB left, short of the 48 MB trigger.
+  tick(420, 0.05, 24); tick(230, 0.002, 6); assert.equal(runs, 0, "not while the minute's median is still the burst's");
+  tick(230, 0.002, 1); assert.equal(runs, 1, "the quiet gate's first opening after the burst settles");
+  assert.equal(s.settles.at(-1)!.forced, false); assert.equal(s.floor(), 202);
+  tick(230, 0.002, 60); assert.equal(runs, 1, "once per busy period");
+  // A burst V8 returned to within the futility margin owes no settle.
+  tick(420, 0.05, 24); tick(207, 0.002, 30); assert.equal(runs, 1, "within 8 MB of the floor: nothing to settle");
+  // Still busy: no after-burst settle (no forcing on this path).
+  tick(240, 0.05, 200); assert.equal(runs, 1, "a burst still going never settles on this path");
+});
+
 test("heartbeat.json gets the worker's memory and keeps what the installer reads", async () => {
   const dir = await mkdtemp(join(tmpdir(), "follow-memory-"));
   const file = join(dir, "heartbeat.json");

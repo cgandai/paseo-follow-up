@@ -138,6 +138,43 @@ test("burst-return-has-a-baseline: with no settle before the bursts the settler'
   assert.equal(burstReturnVerdict([], { baselineMb: null }).over, false, "no cycles, no verdict");
 });
 
+// settle-after-a-burst. 2026-12-18 scale-live on #978 (run 50214581935): a settle before the bursts (211 MB) and one in
+// the first gap (225 MB); in the last gap V8 gave the burst back on its own (469 -> 255 MB) and the quiet worker regrew
+// to 272, under the settler's growth trigger (225 + 48), so nothing settled and the check judged a trough no collection
+// had touched: 255 MB, 44 over, "didn't come back". Replayed through HeapSettler, the old growth-only rule leaves the
+// gap unsettled and fails; the first quiet minute after the burst now settles it, and the gap is judged settle to settle.
+test("settle-after-a-burst: a last gap V8 half-returned on its own gets a settle, and is judged on it, not on its trough", async () => {
+  const { burstReturnVerdict, burstSettleMb } = await import("../scripts/scale-budget.mjs");
+  const { HeapSettler } = await import("../server/memory");
+  // The first gap: V8's own drop, regrowth, the settle to 225 MB and regrowth again (its role here is only reported).
+  const gap1 = Array.from({ length: 37 }, (_, i) => (i < 2 ? 420 : i === 12 ? 225 : 224 + Math.min(i, 30)));
+  const last = [455, 469, 469, 255, 255, 255, 258, 264, 264, 258, 258, 258, 258, 258, 258, 259, 265, 265, 265, 269, 269, 269, 270, 270, 270, 270, 270, 270, 270, 270, 270, 270, 270, 270, 270, 270, 270];
+  const baselineMb = 211; const lastGapS = 420; const compactedMb = 226;
+  const replay = (opts: { burstMb?: number }) => {
+    let now = 176_000; let rss = 225; const settles: { s: number; after: number }[] = [{ s: -24, after: 211 }, { s: 176, after: 225 }];
+    const s = new HeapSettler({ growthMb: 48, minGapMs: 120_000, ...opts, now: () => now, rssMb: () => rss, cpuMs: () => 0, compact: () => { rss = compactedMb; return true; } });
+    const feed = (mb: number, u: number) => { now += 5_000; rss = mb; const x = s.observe(mb, u); if (x) settles.push({ s: x.at / 1000, after: x.afterMb }); };
+    s.observe(225, 0.002);
+    for (let t = 181; t < 300; t += 5) feed(250, 0.002);
+    for (let t = 300; t < lastGapS; t += 5) feed(420, 0.05);
+    for (const mb of last) feed(mb, 0.002);
+    return settles;
+  };
+  // Before: the growth trigger alone (burstMb off) never fires in the last gap, and the trough fails the run.
+  const before = replay({ burstMb: Infinity });
+  assert.equal(burstSettleMb(before, lastGapS), null, "the growth-only settler leaves the last gap unsettled");
+  const old = burstReturnVerdict([gap1, last], { baselineMb, settleMb: null });
+  assert.ok(old.over && old.returnFrom === "trough" && old.troughMb === 255, `judged on a trough no collection touched (${old.returnMb} over)`);
+  // After: the first quiet minute after the burst settles, and the return is read settle to settle.
+  const after = replay({});
+  const settleMb = burstSettleMb(after, lastGapS);
+  assert.equal(settleMb, compactedMb, "a settle in the last gap");
+  const v = burstReturnVerdict([gap1, last], { baselineMb, settleMb });
+  assert.ok(!v.over && v.returnFrom === "settle", `settle to settle: ${v.returnMb} MB`);
+  // Memory a burst keeps still fails: a compaction that can't return it leaves the settle over the budget.
+  assert.equal(burstReturnVerdict([gap1, last], { baselineMb, settleMb: 270 }).over, true);
+});
+
 // burst-return-reads-a-return-without-a-settle. 2026-12-16/17: scale-live failed "No HeapSettler settle in the quiet gap
 // after the last burst" in 3 of ~30 runs, main with no PR code among them (49931034112). In each, V8 gave the burst back
 // on its own within ~20 s of the last gap (473 -> 230 MB) and the gap never again reached the settler's trigger (its

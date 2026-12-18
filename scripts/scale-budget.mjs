@@ -818,7 +818,10 @@ export function busyVerdict(samplesMb, budgetMb) {
  * --leak-mb-per-min and memory kept after the bursts still fail.
  *
  * A last gap with no settle is judged at its trough (`burst-return-reads-a-return-without-a-settle`): the gap's lowest
- * sample over the baseline, against the same budget. The settler runs only once RSS is 48 MB over its last settle
+ * sample over the baseline, against the same budget. Since 2026-12-18 the settler settles the first quiet minute after a
+ * burst whenever RSS is 8 MB over its floor (`settle-after-a-burst`, server/memory.ts), so a gap without a settle is one
+ * the burst left within 8 MB of the floor; one whose trough is over the budget means the settler missed that settle, and
+ * fails as such, never as a reading of the burst's return (#978, run 50214581935: a 255 MB trough no collection touched). The settler runs only once RSS is 48 MB over its last settle
  * (server/memory.ts, HeapSettler.observe), and V8 sometimes gives a burst back on its own at the gap's start, before the
  * settler's quiet minute opens: 2026-12-16/17 three runs (main 49931034112 among them) dropped 473 -> 230 MB ~20 s into
  * the last gap and never again reached the trigger, so no settle was due and "no settle" failed a daemon whose memory

@@ -32,7 +32,7 @@ export function compactHeap(): boolean {
 
 /** One settle: `forced` when the 10-minute fallback ran it, not a quiet minute. */
 export type Settle = { at: number; beforeMb: number; afterMb: number; ms: number; cpuMs: number; forced: boolean };
-export type SettlerOptions = { growthMb?: number; minGapMs?: number; quietSamples?: number; quietUtilization?: number; maxWaitMs?: number; now?: () => number; rssMb?: () => number; compact?: () => boolean; cpuMs?: () => number };
+export type SettlerOptions = { growthMb?: number; burstMb?: number; minGapMs?: number; quietSamples?: number; quietUtilization?: number; maxWaitMs?: number; now?: () => number; rssMb?: () => number; compact?: () => boolean; cpuMs?: () => number };
 /**
  * Memory a burst grows comes back when the burst ends (memory-returns-after-a-burst). Under a burst of work V8 grows its
  * young generation to its cap (128 MB on Node 24) and keeps it, or its pages pooled, for as long as anything
@@ -47,6 +47,12 @@ export type SettlerOptions = { growthMb?: number; minGapMs?: number; quietSample
  * 0.2 %). The median opens about 35 s into a gap. A median lags a burst's start by half a minute, so the latest sample
  * has to be under 1 % too (a burst's are 1.2 % and up). Busy for `maxWaitMs` past the threshold, it runs anyway. A collection that gives back under 8 MB (a runtime that ignores the memory-reducing flavor,
  * or growth outside V8) doubles the gap, up to an hour, so a futile one doesn't repeat.
+ *
+ * The first quiet minute after a busy one (a minute whose median sample was 1 % or more) also settles when RSS is
+ * `burstMb` (8, the futility margin) over the floor, short of `growthMb` (`settle-after-a-burst`). V8 often gives most of
+ * a burst back on its own and the quiet worker then regrows short of the trigger: 2026-12-18 scale-live (#978) held
+ * 255-272 MB through its last gap over a 225 MB floor, 45 MB a burst grew that nothing returned. It costs one
+ * collection per busy period at most, and `minGapMs` and the futility doubling still apply.
  */
 const medianOf = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 export class HeapSettler {
@@ -55,6 +61,8 @@ export class HeapSettler {
   private gap: number;
   private recent: number[] = [];
   private overSince: number | null = null;
+  /** A minute's median sample was busy since the last settle (or since RSS fell to a new floor). */
+  private busy = false;
   readonly settles: Settle[] = [];
   /** Settles since start, by what let them run: a quiet minute, or the fallback (live verification, heartbeat.json). */
   quietSettles = 0;
@@ -71,18 +79,23 @@ export class HeapSettler {
     const now = (this.o.now ?? Date.now)();
     const window = this.o.quietSamples ?? 12;
     this.recent.push(utilization); if (this.recent.length > window) this.recent.shift();
-    if (this.baseline === null || rssMb < this.baseline) { this.baseline = rssMb; this.overSince = null; return null; }
-    if (rssMb < this.baseline + (this.o.growthMb ?? 48)) { this.overSince = null; return null; }
+    const q = this.o.quietUtilization ?? 0.01;
+    const full = this.recent.length >= window;
+    if (full && medianOf(this.recent) >= q) this.busy = true;
+    if (this.baseline === null || rssMb < this.baseline) { this.baseline = rssMb; this.overSince = null; this.busy = false; return null; }
+    const quiet = full && medianOf(this.recent) < q && utilization < q;
+    // settle-after-a-burst: the first quiet minute after a busy one settles what the burst left over the floor, even
+    // short of the growth trigger (only on a quiet minute: the 10-minute fallback is for growth).
+    const afterBurst = this.busy && quiet && rssMb >= this.baseline + (this.o.burstMb ?? 8);
+    if (rssMb < this.baseline + (this.o.growthMb ?? 48) && !afterBurst) { this.overSince = null; return null; }
     this.overSince ??= now;
     if (now - this.last < this.gap) return null;
-    const q = this.o.quietUtilization ?? 0.01;
-    const quiet = this.recent.length >= window && medianOf(this.recent) < q && utilization < q;
     if (!quiet && now - this.overSince < (this.o.maxWaitMs ?? 600_000)) return null;
     const cpu = this.o.cpuMs ?? (() => { const u = process.cpuUsage(); return (u.user + u.system) / 1000; });
     const t0 = performance.now(); const c0 = cpu();
     const ran = (this.o.compact ?? compactHeap)();
     const ms = Math.round(performance.now() - t0); const cpuMs = Math.round(cpu() - c0);
-    this.last = now; this.overSince = null;
+    this.last = now; this.overSince = null; this.busy = false;
     if (!ran) return null;
     const after = (this.o.rssMb ?? (() => process.memoryUsage().rss / 1048576))();
     const settle = { at: now, beforeMb: Math.round(rssMb), afterMb: Math.round(after), ms, cpuMs, forced: !quiet };
