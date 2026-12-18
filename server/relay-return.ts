@@ -26,6 +26,9 @@ export type RelayRequest = {
   origin?: { channel: string } | null;
 };
 
+/** A decision opened while handling it: Follow-up's question (shared/questions.ts), the parts the message shows. */
+export type RelayDecision = { id: string; title: string; question: string; options: readonly { letter: string; label: string }[] };
+
 /** Where an answer goes: a chat, through the bot it came in on. Kept here only; never printed. */
 export type RelayRoute = { chatId: number; bot: string };
 
@@ -118,6 +121,19 @@ export class RelayReturn {
       await this.save(s);
     }
     this.schedule(requests, retry);
+  }
+
+  /**
+   * A decision the agent opened while it handles a question from Telegram (ask_question or a needs_you decision): it
+   * goes to the same chat, so the developer learns of it where they asked. Once per question (the key). Answering it
+   * there with a button or a letter is the next step; until then the message says where to answer.
+   */
+  async decision(agentId: string, workspaceId: string | null, q: RelayDecision, requests: readonly RelayRequest[]): Promise<boolean> {
+    const r = requests.findLast(x => fromTelegram(x) && x.askedOf === agentId && x.state === "asking" && !!x.deliveredAt);
+    if (!r || this.stopped) return false;
+    const b = (await this.read()).bound.find(x => x.id === r.id);
+    if (!b) return false;
+    return this.post(b, botText.relayDecision(await this.o.name(workspaceId ?? r.workspaceId), q), `relay-q:${r.id}:${q.id}`, agentId);
   }
 
   /** Sends on the bot that got the question only; another bot connected since means the answer stays in Paseo. */

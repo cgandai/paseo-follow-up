@@ -170,7 +170,7 @@ until a message arrives and reaches whichever agent the developer routed to.
 
 A request that starts on Telegram ends on Telegram (`a-request-ends-where-it-started`, `server/relay-return.ts`).
 When the Assistant relays the developer's question to an agent, the question is a context request whose `origin` is
-Telegram (the relay contract, `shared/relay.ts`). Whichever way that agent answers (`context_reply`, `note_question`,
+Telegram (the relay contract the Assistant follows). Whichever way that agent answers (`context_reply`, `note_question`,
 or in its own chat, captured when its turn ends), the answer goes back to the chat that asked:
 
 - **Bound when asked.** The first time an asking request with a Telegram origin is seen (the same save that made it),

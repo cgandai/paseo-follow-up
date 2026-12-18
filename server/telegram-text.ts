@@ -35,6 +35,9 @@ export const botText = {
   relayInChat: (name: string) => `${esc(name)} answered in its own chat, and I couldn't read it from here. Open it in Paseo to see the answer.`,
   /** The question couldn't reach the agent. */
   relayFailed: (name: string, why: string) => `${esc(name)} couldn't take your question${why ? ` (${esc(why)})` : ""}. Ask again, or open it in Paseo.`,
+  /** A decision the agent opened while handling the question: the question and its options, and where to answer it. */
+  relayDecision: (name: string, q: { title: string; question: string; options: readonly { letter: string; label: string }[] }) =>
+    [`<b>${esc(name)}</b> needs a decision: <b>${esc(q.title)}</b>`, esc(q.question), ...q.options.map(o => `${o.letter}. ${esc(o.label)}`), "Answer it in Paseo, in Needs you."].join("\n"),
   /** No answer yet after a while: once, never silence. */
   relayStatus: (name: string) => `Still with ${esc(name)}. Its answer comes here as soon as it replies.`,
 } as const;
