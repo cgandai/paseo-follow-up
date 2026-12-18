@@ -113,7 +113,7 @@ export function parsePr(pr: Node, trunk: string, observedAt: string, required: s
       requested: (pr.reviewRequests?.nodes ?? []).flatMap((r: Node) => r.requestedReviewer?.__typename === "User" && r.requestedReviewer.login !== pr.author?.login && !isBotActor(r.requestedReviewer) ? [r.requestedReviewer.login] : []),
       teams: (pr.reviewRequests?.nodes ?? []).flatMap((r: Node) => r.requestedReviewer?.__typename === "Team" ? [r.requestedReviewer.slug] : []),
       reviewed: [...new Set<string>((pr.latestReviews?.nodes ?? []).flatMap((r: Node) => r.author?.__typename === "User" && r.author.login !== pr.author?.login && !isBotActor(r.author) && ["APPROVED", "CHANGES_REQUESTED", "COMMENTED"].includes(r.state) ? [r.author.login] : []))],
-      complete: !!pr.author?.login && pr.reviewRequests?.pageInfo?.hasNextPage === false && pr.latestReviews?.pageInfo?.hasNextPage === false && // A requested bot is read and set aside, not an unknown (invariant 1055): the read stays complete.
+      complete: !!pr.author?.login && pr.reviewRequests?.pageInfo?.hasNextPage === false && pr.latestReviews?.pageInfo?.hasNextPage === false && // A requested bot is read and set aside, not an unknown (invariant 1067): the read stays complete.
         pr.reviewRequests.nodes.every((r: Node) => ["User", "Team", "Bot"].includes(r.requestedReviewer?.__typename)),
     },
     mergeWhenReady: "unknown",

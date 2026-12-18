@@ -161,7 +161,7 @@ export function pickerStart(saved: readonly ReviewerEntry[], suggested: readonly
 }
 
 /**
- * Who counts as a PR's reviewer (invariant 1055, `reviewers-are-people`): a requested team, or a person who is neither
+ * Who counts as a PR's reviewer (invariant 1067, `reviewers-are-people`): a requested team, or a person who is neither
  * the PR's author nor a bot (shared/bot.ts). A bot's review or request and the author's own review never make a PR
  * "have reviewers": Add reviewers' refusal, the "No reviewers yet" section, its preset, the Home card and list_prs all ask this.
  */

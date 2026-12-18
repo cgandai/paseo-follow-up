@@ -1,4 +1,4 @@
-// reviewers-are-people (invariant 1055): a bot's review or request, and the author's own review, never count as a PR
+// reviewers-are-people (invariant 1067): a bot's review or request, and the author's own review, never count as a PR
 // having reviewers. One rule (shared/reviewers.ts countsAsReviewer) on every surface that asks: Add reviewers' refusal,
 // the "No reviewers yet" section and its one-click preset, the Home card's line, and list_prs needs_reviewers.
 import { test } from "node:test";
