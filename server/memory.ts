@@ -30,8 +30,8 @@ export function compactHeap(): boolean {
   return true;
 }
 
-/** One settle: `forced` when the 10-minute fallback ran it, not a quiet minute. */
-export type Settle = { at: number; beforeMb: number; afterMb: number; ms: number; cpuMs: number; forced: boolean };
+/** One settle: `forced` when the 10-minute fallback ran it, not a quiet minute; `burst` when the first quiet minute after a burst ran it short of the growth trigger (settle-after-a-burst). */
+export type Settle = { at: number; beforeMb: number; afterMb: number; ms: number; cpuMs: number; forced: boolean; burst?: true };
 export type SettlerOptions = { growthMb?: number; burstMb?: number; minGapMs?: number; quietSamples?: number; quietUtilization?: number; maxWaitMs?: number; now?: () => number; rssMb?: () => number; compact?: () => boolean; cpuMs?: () => number };
 /**
  * Memory a burst grows comes back when the burst ends (memory-returns-after-a-burst). Under a burst of work V8 grows its
@@ -87,7 +87,8 @@ export class HeapSettler {
     // settle-after-a-burst: the first quiet minute after a busy one settles what the burst left over the floor, even
     // short of the growth trigger (only on a quiet minute: the 10-minute fallback is for growth).
     const afterBurst = this.busy && quiet && rssMb >= this.baseline + (this.o.burstMb ?? 8);
-    if (rssMb < this.baseline + (this.o.growthMb ?? 48) && !afterBurst) { this.overSince = null; return null; }
+    const byBurst = rssMb < this.baseline + (this.o.growthMb ?? 48);
+    if (byBurst && !afterBurst) { this.overSince = null; return null; }
     this.overSince ??= now;
     if (now - this.last < this.gap) return null;
     if (!quiet && now - this.overSince < (this.o.maxWaitMs ?? 600_000)) return null;
@@ -98,7 +99,7 @@ export class HeapSettler {
     this.last = now; this.overSince = null; this.busy = false;
     if (!ran) return null;
     const after = (this.o.rssMb ?? (() => process.memoryUsage().rss / 1048576))();
-    const settle = { at: now, beforeMb: Math.round(rssMb), afterMb: Math.round(after), ms, cpuMs, forced: !quiet };
+    const settle: Settle = { at: now, beforeMb: Math.round(rssMb), afterMb: Math.round(after), ms, cpuMs, forced: !quiet, ...(byBurst ? { burst: true as const } : {}) };
     if (quiet) this.quietSettles++; else this.forcedSettles++;
     this.gap = rssMb - after < 8 ? Math.min(this.gap * 2, 3_600_000) : (this.o.minGapMs ?? 120_000);
     this.baseline = after; this.settles.push(settle); if (this.settles.length > 20) this.settles.shift();

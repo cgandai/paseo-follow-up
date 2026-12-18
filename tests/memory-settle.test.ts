@@ -57,6 +57,7 @@ test("the settler compacts once RSS is over its baseline and the worker has been
   tick(240, 0.04, 6); tick(300, 0.04, 18); assert.equal(runs, 0, "a burst (busy first, then RSS over the threshold) doesn't settle");
   tick(300, 0.002, 6); assert.equal(runs, 0, "half a minute of quiet isn't enough");
   tick(300, 0.002, 6); assert.equal(runs, 1, "a quiet minute over the threshold settles");
+  assert.equal(s.settles.at(-1)!.burst, undefined, "the growth trigger's settle is unmarked");
   assert.equal(s.floor(), 205, "the floor is where the settle left RSS");
   tick(300, 0.002, 12); assert.equal(runs, 1, "not again inside the gap");
   tick(300, 0.002, 12); assert.equal(runs, 2, "again once the gap has passed");
@@ -82,7 +83,7 @@ test("settle-after-a-burst: the first quiet minute after a busy one settles what
   // A burst, then V8 gives most of it back on its own: 30 MB left, short of the 48 MB trigger.
   tick(420, 0.05, 24); tick(230, 0.002, 6); assert.equal(runs, 0, "not while the minute's median is still the burst's");
   tick(230, 0.002, 1); assert.equal(runs, 1, "the quiet gate's first opening after the burst settles");
-  assert.equal(s.settles.at(-1)!.forced, false); assert.equal(s.floor(), 202);
+  assert.equal(s.settles.at(-1)!.forced, false); assert.equal(s.settles.at(-1)!.burst, true, "marked as the burst rule's"); assert.equal(s.floor(), 202);
   tick(230, 0.002, 60); assert.equal(runs, 1, "once per busy period");
   // A burst V8 returned to within the futility margin owes no settle.
   tick(420, 0.05, 24); tick(207, 0.002, 30); assert.equal(runs, 1, "within 8 MB of the floor: nothing to settle");

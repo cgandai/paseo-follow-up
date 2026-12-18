@@ -344,7 +344,7 @@ try {
       // scale-burst-diag: the settler's own view (heartbeat.json's memory, written every minute): the minute's
       // utilization and every settle, timed from the first burst, so a gap that stays high says why.
       const beatFile = join(home, "plugin-data/follow-up/heartbeat.json"); const cyclesFrom = Date.now(); const beats = new Map(); const settles = new Map();
-      const readBeat = async () => { const m = JSON.parse(await readFile(beatFile, "utf8").catch(() => "{}")).memory; if (!m) return; beats.set(m.at, { s: Math.round((m.at - cyclesFrom) / 1000), u: m.utilization, rss: Math.round(m.rssMb), ...(Number.isFinite(m.floorMb) ? { floor: m.floorMb } : {}), ...(m.samples ? { us: m.samples } : {}) }); for (const x of m.settles ?? []) settles.set(x.at, { s: Math.round((x.at - cyclesFrom) / 1000), before: x.beforeMb, after: x.afterMb, forced: x.forced }); };
+      const readBeat = async () => { const m = JSON.parse(await readFile(beatFile, "utf8").catch(() => "{}")).memory; if (!m) return; beats.set(m.at, { s: Math.round((m.at - cyclesFrom) / 1000), u: m.utilization, rss: Math.round(m.rssMb), ...(Number.isFinite(m.floorMb) ? { floor: m.floorMb } : {}), ...(m.samples ? { us: m.samples } : {}) }); for (const x of m.settles ?? []) settles.set(x.at, { s: Math.round((x.at - cyclesFrom) / 1000), before: x.beforeMb, after: x.afterMb, forced: x.forced, ...(x.burst ? { burst: true } : {}) }); };
       cycleDiag = { beats, settles, readBeat, from: cyclesFrom, edges: [] };
       for (let k = 1; k <= n; k++) {
         writeFileSync(epochFile, String(k));
