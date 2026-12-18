@@ -91,10 +91,10 @@ export type OverseerDeps = {
   /**
    * Records a relayed request (shared/relay.ts): a Your-questions request asked of `agentId` through the Assistant,
    * whose id the relay carries so the answer (context_reply, or the turn's end) comes back to where it was asked
-   * (`origin`). An error when that agent can't answer with context_reply (not a tracked workspace's main agent or
+   * (`origin`). `refused` when that agent can't answer with context_reply (not a tracked workspace's main agent or
    * contributor). Absent (tests of the plain forward), every send is a plain forward.
    */
-  relay?(input: { agentId: string; ask: string; origin: RelayOrigin | null }): Promise<{ id: string } | { error: string }>;
+  relay?(input: { agentId: string; ask: string; origin: RelayOrigin | null }): Promise<{ id: string } | { refused: string }>;
   /** The "overseer" role from Settings -> Agents. Default: Claude, newest Opus, bypass. */
   agent?: () => Promise<OverseerAgentSetting>;
   /** Harness override ("provider/model", from FOLLOW_UP_OVERSEER_PROVIDER): wins over the setting. */
@@ -528,8 +528,8 @@ export class Overseer {
     return {
       sent: true, queued: !!this.d.enqueue, agentId: args.agentId, workspace: where, woke, clearsNeedsYou: sender === "developer",
       ...(request ? { requestId: request, origin: origin?.channel ?? "paseo" } : {}),
-      ...(relay && "error" in relay ? { answersBack: false, why: relay.error } : {}),
-      next: `Tell the developer in one line: "Sent to ${where}${woke ? ` (waking ${who})` : ""}."${asked}${relay && "error" in relay ? " That agent can't answer with context_reply, so its answer stays in its chat: say so." : ""}`,
+      ...(relay && "refused" in relay ? { answersBack: false, why: relay.refused } : {}),
+      next: `Tell the developer in one line: "Sent to ${where}${woke ? ` (waking ${who})` : ""}."${asked}${relay && "refused" in relay ? " That agent can't answer with context_reply, so its answer stays in its chat: say so." : ""}`,
     };
   }
 

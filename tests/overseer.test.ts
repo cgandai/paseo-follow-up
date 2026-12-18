@@ -640,7 +640,7 @@ async function relayFixture(t: any, rows: InboxRow[]) {
   const requests = trackPersistence(relayDir, new ContextRequests(relayDir, () => NOW));
   const tails: Record<string, unknown[]> = {};
   const relay = async ({ agentId, ask, origin }: { agentId: string; ask: string; origin: { channel: "telegram" } | null }) => {
-    if (agentId !== "a1") return { error: "Follow-up doesn't track this agent's workspace." };
+    if (agentId !== "a1") return { refused: "Follow-up doesn't track this agent's workspace." };
     return { id: (await requests.ask({ workspaceId: "w1", agentId, cardKey: null, card: "", target: "agent", ask, via: "assistant", origin }, "developer", agentId)).request.id };
   };
   const f = await overseerFixture(t, rows, tails, { relay });
