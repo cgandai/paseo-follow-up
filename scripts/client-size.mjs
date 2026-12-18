@@ -54,6 +54,12 @@ export function growthBase({ env = process.env, root }) {
 }
 
 /** The base commit's compiled client: its tree (no docs, tests or video) in a temp dir, this checkout's node_modules. */
+/** The base's size, or why its client doesn't build (`{ broken }`): only the base's build failure is caught (invariant 1068). */
+export async function baseSizeAt(root, commit) {
+  try { return { size: sizeOf(await compiledClientAt(root, commit)) }; }
+  catch (e) { return { broken: String(e?.message ?? e).split("\n").find(l => l.trim()) ?.trim().slice(0, 200) ?? "build failed" }; }
+}
+
 export async function compiledClientAt(root, commit) {
   const dir = mkdtempSync(join(tmpdir(), "follow-up-client-base-"));
   try {
@@ -90,14 +96,16 @@ const kb = n => `${n >= 0 ? "+" : ""}${n.toLocaleString("en-US")}`;
  * is reported, not judged (another PR can move main past it, and that is main's failure, on main). Without a base:
  * the size against main's cap.
  */
-export function judgeClientSize({ head, base = null, cap, allowance = GROWTH_ALLOWANCE, reasons = [] }) {
+export function judgeClientSize({ head, base = null, baseBroken = null, cap, allowance = GROWTH_ALLOWANCE, reasons = [] }) {
   const bad = reasons.filter(r => r.error);
   if (bad.length) return { ok: false, lines: bad.map(r => r.error) };
   if (!base) {
+    // A base whose client doesn't build (a broken main the PR repairs, invariant 1068) has no size to grow from: the head,
+    // which must build, answers to the absolute cap alone. A broken base never excuses a head over the cap.
     const over = ["raw", "gzip"].filter(k => head[k] > cap[k]);
     return {
       ok: over.length === 0,
-      lines: [`Compiled client ${head.raw} raw / ${head.gzip} gzip bytes, main's cap ${cap.raw} / ${cap.gzip}: ${over.length ? `over (${over.join(", ")}). Raise CLIENT_BUDGET in one PR, to main + CAP_HEADROOM, with the reason in its PR` : "within"}.`],
+      lines: [...(baseBroken ? [`The base does not build; judged by the absolute cap (${baseBroken}).`] : []), `Compiled client ${head.raw} raw / ${head.gzip} gzip bytes, main's cap ${cap.raw} / ${cap.gzip}: ${over.length ? `over (${over.join(", ")}). Raise CLIENT_BUDGET in one PR, to main + CAP_HEADROOM, with the reason in its PR` : "within"}.`],
     };
   }
   const growth = { raw: head.raw - base.raw, gzip: head.gzip - base.gzip };
