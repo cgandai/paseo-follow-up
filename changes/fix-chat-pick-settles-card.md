@@ -1,0 +1,1 @@
+- When you put an answer in an agent's message box and send it, the question's card in the chat now shows the option you picked and when, instead of "You replied".
