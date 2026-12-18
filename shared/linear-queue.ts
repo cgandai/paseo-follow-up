@@ -8,7 +8,7 @@ export { WEEKDAYS, defaultWorkdays, type Weekday };
 /**
  * The Morning brief's Linear queue (docs/morning-brief.md): every issue assigned to the developer in the states that
  * count as the queue, swept whole each workday morning, kept as a snapshot, and diffed against the last complete
- * sweep so the brief can say "ACME-142 raised Low → High since Friday". Pure: the sweep itself is server/linear-queue.ts.
+ * sweep so the brief can say "ACME-142 raised Low -> High since Friday". Pure: the sweep itself is server/linear-queue.ts.
  *
  * Linear's priority numbers: 1 Urgent, 2 High, 3 Medium, 4 Low, 0 No priority (the least urgent here).
  */
@@ -23,7 +23,7 @@ export const SINCE_MODES = ["read", "workday"] as const;
 export type SinceMode = typeof SINCE_MODES[number];
 
 /**
- * The brief's queue settings (Settings → Morning brief → Linear queue; stored in morning-brief.json, shared/morning-brief.ts).
+ * The brief's queue settings (Settings -> Morning brief -> Linear queue; stored in morning-brief.json, shared/morning-brief.ts).
  * `timeZone` null: the developer's device's zone, else the host's. `workdays` null: the zone's usual working week.
  * `since`: "read" is the last read before this viewing session, falling back to the last workday's sweep; "workday" is
  * always the last workday's sweep. Both are stored points (a-change-is-against-what-you-last-saw), never a rolling 24 h.
@@ -70,7 +70,7 @@ export const isWorkday = (now: number, clock: Clock) => clock.workdays.includes(
 export const queueIssueSchema = lazySchema(() => z.object({
   key: z.string().min(1).max(30),
   title: z.string().max(500),
-  /** 0 No priority, 1 Urgent … 4 Low (Linear's numbers). */
+  /** 0 No priority, 1 Urgent ... 4 Low (Linear's numbers). */
   priority: z.number().int().min(0).max(4),
   state: z.string().max(100).nullable(),
   stateType: z.string().max(40).nullable(),
@@ -220,7 +220,7 @@ export type QueueChange = {
   at: string;
 };
 
-/** Linear's priority as an urgency rank: Urgent 1 … Low 4, No priority 5. */
+/** Linear's priority as an urgency rank: Urgent 1 ... Low 4, No priority 5. */
 export const urgency = (priority: number) => priority === 0 ? 5 : priority;
 export const priorityName = (priority: number) => PRIORITY_NAMES[priority] ?? "No priority";
 /** Most urgent first: priority, then the nearest due date (none last), then the key. */
@@ -230,8 +230,8 @@ export function byUrgency(a: { priority: number; due: string | null; key: string
 
 /**
  * Every change after `since` (exclusive), one per issue: the facts before its first entry against those after its last,
- * so Low → Medium → High reads "raised Low → High" and a raise taken back reads as nothing. Ordered most urgent first
- * across kinds (critique A: a new Urgent issue sits above a Low → High raise), issues that left last. `since` null: the
+ * so Low -> Medium -> High reads "raised Low -> High" and a raise taken back reads as nothing. Ordered most urgent first
+ * across kinds (critique A: a new Urgent issue sits above a Low -> High raise), issues that left last. `since` null: the
  * whole log.
  */
 export function changesSince(log: readonly LogEntry[], since: string | null): QueueChange[] {
@@ -300,7 +300,7 @@ export const current = (file: Pick<QueueFile, "sweeps">): Sweep | null => file.s
 /** Every issue in the snapshot, most urgent first. */
 export const queueIssues = (sweep: Sweep | null): QueueIssue[] => sweep ? Object.values(sweep.issues).sort(byUrgency) : [];
 
-/** A change in a few words for the ranker and agents: "raised Low → High", "new", "due moved to 2026-11-26", "left: done". */
+/** A change in a few words for the ranker and agents: "raised Low -> High", "new", "due moved to 2026-11-26", "left: done". */
 export function changeLine(c: QueueChange): string {
   const parts: string[] = [];
   for (const k of c.kinds) {
