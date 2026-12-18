@@ -22,12 +22,14 @@ test("the new switches default on, and a document saved before them parses on (i
 });
 
 test("only an explicit false turns a feature off for agents", () => {
-  assert.deepEqual(featuresOff(null), []);
-  assert.deepEqual(featuresOff({}), []);
-  assert.deepEqual(featuresOff({ enable_cards: "no" }), []);
-  assert.deepEqual(featuresOff({ enable_cards: false }), ["show_card"]);
-  assert.deepEqual(featuresOff({ enable_chat_questions: false }), ["note_question"]);
-  assert.deepEqual(featuresOff({ enable_cards: false, enable_chat_questions: false }).sort(), ["note_question", "show_card"]);
+  // Issue triage starts off (invariant 1012): its tools are off until enable_issues is true.
+  const on = { enable_issues: true };
+  assert.deepEqual(featuresOff(null), ["triage_issues", "decide_issue"]);
+  assert.deepEqual(featuresOff(on), []);
+  assert.deepEqual(featuresOff({ ...on, enable_cards: "no" }), []);
+  assert.deepEqual(featuresOff({ ...on, enable_cards: false }), ["show_card"]);
+  assert.deepEqual(featuresOff({ ...on, enable_chat_questions: false }), ["note_question"]);
+  assert.deepEqual(featuresOff({ ...on, enable_cards: false, enable_chat_questions: false }).sort(), ["note_question", "show_card"]);
 });
 
 test("a tool that is off is never listed or callable, on the bridge or natively", () => {
