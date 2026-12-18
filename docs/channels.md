@@ -166,6 +166,26 @@ until a message arrives and reaches whichever agent the developer routed to.
 - **Audited and the same hook.** It's a `write` tool, so every send is in the agent's activity, and the text goes
   through the same `filter` hook as everything else the line sends.
 
+### Answers come back
+
+A request that starts on Telegram ends on Telegram (`a-request-ends-where-it-started`, `server/relay-return.ts`).
+When the Assistant relays the developer's question to an agent, the question is a context request whose `origin` is
+Telegram (the relay contract, `shared/relay.ts`). Whichever way that agent answers (`context_reply`, `note_question`,
+or in its own chat, captured when its turn ends), the answer goes back to the chat that asked:
+
+- **Bound when asked.** The first time an asking request with a Telegram origin is seen (the same save that made it),
+  it is bound to the chat that wrote last and the bot connected then, in `telegram/relays.json`. Nothing about the
+  chat goes into the request itself. A request first seen already settled (a restart in between) is never guessed a
+  chat.
+- **Once, through the one path.** A settled request sends one message through `TelegramInbound.reply` (the redaction
+  filter, once per key `relay:<id>`): the answer, or that it was answered in a chat that couldn't be read, or why the
+  ask failed. A withdrawn one sends nothing. A reply to that message goes to the agent that answered.
+- **Never silence.** A request still unanswered 10 minutes after it reached its agent gets one short status
+  (`relay-status:<id>`); the answer still follows when it comes.
+- **Only its own bot.** Another bot connected since the question means the answer stays in Paseo (Your questions).
+  A send Telegram refused for now is tried again a minute later.
+- **Off is zero work.** Without a request from Telegram nothing loads: no module, no read, no file, no timer.
+
 ### Redaction
 
 The developer chose (Q315, 2026-12-16): the Assistant's words go to Telegram everywhere, work workspaces included,
