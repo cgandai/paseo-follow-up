@@ -60,6 +60,15 @@ test("invariant: the preview's box touches or overlaps its link's box, inside th
     assert.ok(previewTouches(link, box), `${w}x${h} link at ${x},${y}: ${JSON.stringify(box)}`);
     assert.ok(box.left >= 8 - 0.01 && box.right <= w - 8 + 0.01 && box.top >= 0 && box.bottom <= h, `inside the window at ${w}x${h}`);
   }
+  // A link in the window's last pixels (inside the 8 px margin): the margin gives way, the preview still touches it and
+  // stays inside the window. Right edge, then left edge.
+  const edgeView = { width: PREVIEW_W * 2, height: PREVIEW_W };
+  for (const link of [{ left: edgeView.width - 4, right: edgeView.width, top: 300, bottom: 318 }, { left: 0, right: 4, top: 300, bottom: 318 }]) {
+    const view = edgeView;
+    const box = previewBox(previewPlace(link, view), view);
+    assert.ok(previewTouches(link, box), `edge link at ${link.left}: ${JSON.stringify(box)}`);
+    assert.ok(box.left >= 0 && box.right <= view.width, `inside the window: ${JSON.stringify(box)}`);
+  }
   // The rule itself: within 3 px counts, a gap wider than that does not.
   const link = { left: 100, top: 100, right: 160, bottom: 118 };
   assert.equal(previewTouches(link, { left: 100, top: 121, right: 740, bottom: 500 }), true);
