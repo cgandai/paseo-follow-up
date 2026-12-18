@@ -100,32 +100,27 @@ export const HOLD_MS = 10_000;
 const DRIFT_PX = 4;
 /** What the developer does that ends the pin: their own scroll, touch, click or key always wins. */
 const OWN_INPUT = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
-type Clock = { schedule(fn: () => void, ms: number): unknown; cancel(t: unknown): void; now(): number };
-const realClock: Clock = { schedule: (fn, ms) => setTimeout(fn, ms), cancel: t => clearTimeout(t as ReturnType<typeof setTimeout>), now: () => Date.now() };
+type Clock = { schedule(fn: () => void, ms: number): unknown; cancel(t: unknown): void };
+const realClock: Clock = { schedule: (fn, ms) => setTimeout(fn, ms), cancel: t => clearTimeout(t as ReturnType<typeof setTimeout>) };
 
 /**
  * Keep a revealed row on screen while the page above it is still drawing (invariant 427, `a-gear-lands-on-its-settings`).
  * A category's cards load on their own (Shipping PRs, Reviewer lists, PR statistics on one Pull requests page): one
  * that fills in above the row after the reveal pushes it out of view. So for HOLD_MS the row's offset inside the
- * settings root is watched; scrolling never changes it, growth above does, and then the row is centred again at once.
- * The developer's own wheel, touch, click or key ends the pin. Returns the stop.
+ * settings root is watched every 100 ms; scrolling never changes it, growth above does, and then the row is centred
+ * again at once. The developer's own wheel, touch, click or key ends the pin. Returns the stop.
  */
 export function holdReveal(row: Node, root: Node, doc: Doc, clock: Clock = realClock): () => void {
-  const offset = () => { const r = row.getBoundingClientRect?.(), b = root.getBoundingClientRect?.(); return r && b ? r.top - b.top : null; };
-  const start = clock.now(); let last = offset(); let timer: unknown; let done = false;
+  const offset = () => (row.getBoundingClientRect?.().top ?? 0) - (root.getBoundingClientRect?.().top ?? 0);
+  let last = offset(), left = HOLD_MS / 100, timer: unknown;
   const opts = { capture: true, passive: true };
-  const stop = () => {
-    if (done) return; done = true; clock.cancel(timer);
-    for (const t of OWN_INPUT) doc.removeEventListener?.(t, stop, opts);
-  };
+  const stop = () => { left = 0; clock.cancel(timer); for (const t of OWN_INPUT) doc.removeEventListener?.(t, stop, opts); };
   for (const t of OWN_INPUT) doc.addEventListener?.(t, stop, opts);
   const tick = () => {
-    if (done) return;
     const now = offset();
-    if (now !== null && last !== null && Math.abs(now - last) > DRIFT_PX) row.scrollIntoView?.({ block: "center", behavior: "auto" });
+    if (Math.abs(now - last) > DRIFT_PX) row.scrollIntoView?.({ block: "center", behavior: "auto" });
     last = now;
-    if (clock.now() - start >= HOLD_MS) { stop(); return; }
-    timer = clock.schedule(tick, 100);
+    if (--left > 0) timer = clock.schedule(tick, 100); else stop();
   };
   timer = clock.schedule(tick, 100);
   return stop;

@@ -197,7 +197,7 @@ test("a revealed row stays pinned while cards above it load (invariant 427): any
   const row = { getBoundingClientRect: () => ({ top: rowTop - scrolled }), scrollIntoView(o: object) { scrolls.push(o); scrolled = rowTop - 400; } };
   const listeners = new Map<string, () => void>();
   const doc = { addEventListener: (t: string, f: () => void) => listeners.set(t, f), removeEventListener: (t: string) => listeners.delete(t) };
-  holdReveal(row as never, root as never, doc as never, { schedule, cancel, now: () => now });
+  holdReveal(row as never, root as never, doc as never, { schedule, cancel });
   run(300);
   assert.equal(scrolls.length, 0, "nothing moved: no re-scroll");
   rowTop += 320; run(300); // Shipping PRs' card loads above the row
@@ -211,7 +211,7 @@ test("a revealed row stays pinned while cards above it load (invariant 427): any
   assert.equal(listeners.size, 0, "its listeners are gone");
   // Untouched, it lets go on its own after the hold window.
   const quiet = new Map<string, () => void>(); scrolls.length = 0;
-  const stop = holdReveal(row as never, root as never, { addEventListener: (t: string, f: () => void) => quiet.set(t, f), removeEventListener: (t: string) => quiet.delete(t) } as never, { schedule, cancel, now: () => now });
+  const stop = holdReveal(row as never, root as never, { addEventListener: (t: string, f: () => void) => quiet.set(t, f), removeEventListener: (t: string) => quiet.delete(t) } as never, { schedule, cancel });
   run(60_000); rowTop += 500; run(1000);
   assert.equal(scrolls.length, 0); assert.equal(quiet.size, 0); assert.equal(timers.length, 0);
   stop();
