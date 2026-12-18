@@ -17,8 +17,8 @@ import { lazySchema } from "./lazy-schema";
 export const VIEW_CHOICES = {
   /** The Pull requests page's repository, shared by its List and Stats (invariant 428). Absent: all repositories. */
   prs_repo: (v: unknown): v is string => typeof v === "string" && v.length > 0 && v.length <= 200 && v.includes("/"),
-  /** The Pull requests page's tab when it opens without a link saying which. Absent: list. */
-  prs_view: (v: unknown): v is "list" | "stats" => v === "list" || v === "stats",
+  /** The Pull requests page's tab when it opens without a link saying which (List, Stats or Issues). Absent: list. */
+  prs_view: (v: unknown): v is "list" | "stats" | "issues" => v === "list" || v === "stats" || v === "issues",
   /** PR stats' period. Absent: week. */
   stats_period: (v: unknown): v is string => typeof v === "string" && (STATS_PERIODS as readonly string[]).includes(v),
   /** PR stats' sort column. Absent: opened. */
