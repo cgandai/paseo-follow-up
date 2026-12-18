@@ -188,7 +188,9 @@ export function provisionalWorkspace(entry: ListWorkspace): Workspace {
   // folds and orders every PR as the read will; their checks, deploy and reviews wait for it (drawn as nothing). The
   // settled tasks come back too ("N tasks done", the Tasks card's finished and this week). Settled questions don't:
   // their chat cards read the link form (shared/moments.ts), and the view's question lists wait for the read.
-  const { settled: _counts, settledPrs = [], settledTasks = [], settledQuestions: _questions, ...rest } = entry;
+  // `settled` and `settledQuestions` stay on the frame (in `rest`): they say it is a lite copy, so a brief's question in
+  // neither list is on its way, not settled (shared/ask-ended.ts askEnded); the read replaces the frame whole.
+  const { settledPrs = [], settledTasks = [], ...rest } = entry;
   return {
     ...rest,
     inventory: null, excludedStacks: [], nextMessage: undefined,

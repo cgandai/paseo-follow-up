@@ -89,6 +89,82 @@ and a part the cloud returns empty falls back to the local model there (`server/
 `paseo plugin install <folder>` runs no npm install, so the checks that install the unpacked tarball link the runtime
 dependencies in first (`scripts/plugin-deps.mjs`). `scripts/check-voice-install.mjs` (in `npm run test:install`)
 installs the packed tarball with Paseo's exact npm flags and decodes a fake voice note with the installed copy.
+### Inbound
+
+A paired developer's messages go through `server/telegram-inbound.ts` (`TelegramInbound`): the channel hands it each
+message and button press from the poller's journal.
+
+- **Nothing at start without a bot.** The worker loads inbound and voice (`server/telegram-inbound.ts`,
+  `server/telegram-voice.ts` and what they import) with `import()` on a paired bot's first update, or at start when
+  `telegram/inbound.json` holds saved work. With no bot connected, neither loads and nothing is read
+  (tests/telegram-stays-off-start-up.test.ts).
+
+- **A stream of thoughts is one input.** Messages, text and voice mixed, collect per chat until it's been quiet for
+  `QUIET_MS` (30 s) and no voice note is still being transcribed. Then they go as ONE message
+  (`channelInput` in `shared/channel.ts`: a "Telegram, from <name> (N messages, M voice notes):" line, then each
+  message in order, a voice note as `[voice m:ss] <transcript>`, and a last line, `channelReplyInstruction` in
+  `shared/agent-text.mjs`, saying to answer with `telegram_send`), so the receiver answers once. `/send` sends now.
+- **Acks.** Each message gets a reaction as soon as it's saved: 👀, or ✍ for a voice note while it's transcribed.
+  It gets 👍 once its batch is delivered. A voice note's transcript comes back as a reply under it, in an expandable
+  quote. An unreadable note gets "Couldn't read that voice note" and stays out of the batch.
+- **Routing.** To the Assistant by default. `/to` shows buttons (the Assistant and the tracked workspaces' main
+  agents), and `/to <words>` matches a workspace by name (`shared/search.ts`). Both set where messages go from then
+  on, and `/to assistant` goes back. A reply to a bot message that's about a workspace (each is remembered with its
+  target) goes to that workspace's agent. Only a paired person's button press counts.
+- **Delivery.** Through the message queue: saved before it's sent, and taken once per id, which is the batch's key
+  (`telegram:<chat>:<first update>-<last update>`). The Assistant gets it as a message from the developer, and so
+  does an agent; when the Assistant isn't running, `overseer.ask` starts it. A failed delivery goes again with the
+  same key, from 5 s doubling to a minute, without another quiet wait.
+- **Nothing lost or twice.** Everything is saved to `telegram/inbound.json` before the update leaves the poller's
+  journal, and an update counts as handled only once that save landed (a failed save leaves nothing in memory, so
+  the poller's retry runs it again). A command or a button counts once its effect is done. A batch is frozen and saved
+  before its first try: a retry sends the same items under the same key (`telegram:<bot>:<chat>:<first>-<last>`) on
+  its own timer, and later messages make the next batch. It counts as delivered once the message queue has the key on
+  disk; a key the queue has, live or settled, is never enqueued again. The state is per bot: another bot's update ids
+  start clean. Inbound starts only once the worker is ready (never two workers on one file), and stops writing when it
+  stops. A restart resumes transcriptions, timers and frozen batches.
+- **Outgoing words pass one hook.** Every text the inbound path sends to Telegram (acks are reactions, so they
+  carry none) goes through `filter`, a neutral hook that can change or drop it. What it allows is the data-scope
+  decision (docs/data-access.md), so nothing is set here.
+
+### Outbound
+
+An agent answers the developer with `telegram_send` (`follow.telegram-send`, `TelegramInbound.reply`). It's an
+action every acting agent can run (`run_action`), and the Assistant lists it directly (`OVERSEER_ACTIONS` in
+`server/mcp.mjs`). The reply hint rides each delivered message rather than the session prompt, so it costs nothing
+until a message arrives and reaches whichever agent the developer routed to.
+
+- **HTML.** The text is Telegram HTML, sent with `parse_mode: "HTML"` and link previews off. When Telegram refuses
+  the markup ("can't parse entities"), the same words go as plain text and the result says `plain`.
+- **Once per key.** The agent passes its own `key`; the worker keys it by sender (`agent:<id>:<key>`) and keeps the
+  last 500 sends in `inbound.json`. The same key again returns the first send (`duplicate`) and sends nothing. A
+  failed send throws and records nothing, so the agent can call again with the same key.
+- **Who gets it.** `to` is a paired person's name; without it, whoever wrote last, else the only paired person.
+- **Replies come back.** The sent message is remembered with its sender as the target, so the developer's reply to
+  it goes to that agent (the Assistant's to the Assistant).
+- **Audited and the same hook.** It's a `write` tool, so every send is in the agent's activity, and the text goes
+  through the same `filter` hook as everything else the line sends.
+
+### Redaction
+
+The developer chose (Q315, 2026-12-16): the Assistant's words go to Telegram everywhere, work workspaces included,
+"we use whatsapp for work, so what's the difference?". So there are no per-host or per-workspace exclusions and no
+"never send" list. The `filter` hook is a setting instead, so a rule can be added without code:
+
+- **Off by default.** `telegram/settings.json` keeps `{ enable_redaction, rules }`, kept through disconnect and a bot
+  change. Each rule is a JavaScript regular expression (always global; `ignoreCase` optional, checked when it's set)
+  and its `replace` (default `[redacted]`), at most 20 rules, each pattern at most 200 characters.
+- **A pattern can't stall the worker.** Setting a rule refuses a pattern that doesn't compile, is too long, or can
+  backtrack exponentially: a quantified group that repeats inside or has alternatives (`(a+)+`, `(a|aa)*`), or a
+  backreference (`riskyPattern` in `shared/channel.ts`). No static check catches everything, so each rule also runs
+  in its own `vm` context with a 50 ms limit (`redactWithin` in `server/telegram.ts`). A rule that runs out of time,
+  or throws, drops that message (fail closed) and logs which way it failed, never the words.
+- **The token is cut out always**, whether redaction is on or not (`TelegramChannel.outgoing`). The worker reads no
+  other secret.
+- **Agent parity.** `telegram_status` shows the setting. `telegram_act` action `redaction` (planned, audited) turns
+  it on or off and replaces the rules, like its Settings control.
+- **What it is, in plain words.** The status carries `privacy`, the text Settings shows (`settings.telegram.cloud`):
+  Telegram bot chats are cloud chats, not end-to-end encrypted. The README says the same.
 
 ### Tests
 
