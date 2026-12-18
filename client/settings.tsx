@@ -82,6 +82,7 @@ function QuestionSettings({ theme }: Pick<PluginSurfaceProps, "theme">) {
     <AgentDisplaySwitches theme={theme} />
     <WaitSettings theme={theme} />
     <FeatureSwitch id="coordination" />
+    <FeatureSwitch id="task-links" />
   </SettingsSection>;
 }
 
