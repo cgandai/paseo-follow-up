@@ -196,7 +196,7 @@ commits(last:1){nodes{commit{oid statusCheckRollup{contexts(first:100){${COUNTS}
 /**
  * An open PR's changed paths (coordination's lanes and hot files, `Snapshot.files`). Asked only of a PR that needs them
  * (`needsFiles`): only a push changes them, and asking on every full read cost up to a point more per chunk (measured
- * with rateLimit(dryRun:true): 15 PRs 31 → 32 points, one PR 2 → 2).
+ * with rateLimit(dryRun:true): 15 PRs 31 -> 32 points, one PR 2 -> 2).
  */
 export const FILES_FIELD = "files(first:100){nodes{path}}";
 /**
@@ -303,7 +303,7 @@ export class Github {
    * a test injects one.
    */
   constructor(run?: (args: string[], repo: string) => Promise<string>, private graphite?: Pick<Graphite, "observe" | "status">, private deployments?: Pick<Deployments, "observe">, api?: GithubApi, private now = Date.now) {
-    // Writes through gh count with the rest (invariant 439): `gh api` spends REST, `gh pr …` GraphQL; the account is the repository's owner.
+    // Writes through gh count with the rest (invariant 439): `gh api` spends REST, `gh pr ...` GraphQL; the account is the repository's owner.
     this.run = run ?? (async (args, repo) => {
       const record = (outcome: "ok" | "failed") => githubUsage().record({ path: "pr-actions", bucket: args[0] === "api" ? "core" : "graphql", account: repo.split("/")[0] ?? "", outcome });
       try { const out = (await exec("gh", args, { env: await ghWriteEnvironment(repo, r => githubApi().tokenFor(r)), timeout: 25_000, maxBuffer: 4 * 1024 * 1024 })).stdout; record("ok"); return out; } catch (error) { record("failed"); throw error; }
@@ -345,7 +345,7 @@ export class Github {
     try { await this.run(args, repo); } catch (error) { throw writeError(error, uncertain); }
   }
   /**
-   * The GitLab module for a write on a GitLab merge request (`glab api …/merge`, `glab mr update`), loaded on demand like its reader
+   * The GitLab module for a write on a GitLab merge request (`glab api .../merge`, `glab mr update`), loaded on demand like its reader
    * (invariant 335): every write funnels through here, so pr-actions never imports GitLab code. Tests replace it.
    */
   gitlabWriter: () => Promise<Pick<Gitlab, "merge" | "autoMerge" | "retarget" | "requestReviewers" | "removeReviewers" | "approve" | "unapprove" | "retryPipeline" | "readNow" | "bytesNow" | "writeOn">> = () => this.gitlabLoad ??= import("./gitlab").then(m => new m.Gitlab(undefined, this.now, this.budgets));

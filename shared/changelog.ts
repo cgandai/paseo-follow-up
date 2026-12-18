@@ -197,7 +197,7 @@ export type WhatsNewInput = {
   previous: string | null;
   /** Onboarding is showing or not finished: never cover it. */
   onboarding: boolean;
-  /** Settings → General's "Show What's new after updates" (`enable_whats_new`); absent means on. */
+  /** Settings -> General's "Show What's new after updates" (`enable_whats_new`); absent means on. */
   enabled?: boolean;
   notes: readonly ReleaseNote[];
 };
@@ -211,7 +211,7 @@ export type WhatsNew =
 
 /**
  * Home's "Follow-up X is available" line (Tell me mode, server/updater.ts) announces every newer stable release.
- * Prereleases stay in Settings → General, including major release candidates. A first install (no `from`), an
+ * Prereleases stay in Settings -> General, including major release candidates. A first install (no `from`), an
  * unchanged version and a downgrade are never announced. What's new has its own notes-based rule (`whatsNew`).
  */
 export function announcesUpdate(from: string | null, to: string): boolean {
@@ -286,7 +286,7 @@ export const releaseNotesViewSchema = lazySchema(() => z.object({
   updatedAt: z.number().nullable(),
   /** The last version anyone on this host closed What's new for: the "seen" record for apps without local storage. */
   hostSeen: z.string().nullable(),
-  /** Settings → General's "Show What's new after updates" (updates.json); off records each update as seen quietly. */
+  /** Settings -> General's "Show What's new after updates" (updates.json); off records each update as seen quietly. */
   enable_whats_new: z.boolean().default(true),
   /** Every shipped release note, newest first. */
   notes: z.array(releaseNoteSchema),
