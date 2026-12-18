@@ -834,14 +834,16 @@ export const BURST_SETTLE_SDS = 4;
 export const BURST_RETURN_GROWTH_MB = Math.ceil(CI_BURST_SETTLE_P50_MB + BURST_SETTLE_SDS * CI_BURST_SETTLE_SD_MB);
 const quantile = (xs, p) => { const a = [...xs].sort((x, y) => x - y); return a.length ? a[Math.floor(p * (a.length - 1))] : 0; };
 /**
- * The pre-burst baseline (`s` < 0, seconds from the first burst): the last settle's `after`, or without one the
- * settler's floor in the last heartbeat beat (`floor`, heartbeat.json's `floorMb`); null with neither.
+ * The pre-burst baseline: the last settle's `after` before the first burst, or without one the settler's floor in the
+ * last heartbeat beat before it (`floor`, heartbeat.json's `floorMb`); null with neither. Before is `pre` (scale-check
+ * compares exact times; `s` is rounded to the second, so one under half a second before reads 0), else `s` < 0.
  */
 export function burstBaselineMb(settles, beats = []) {
+  const isPre = x => x.pre === true || x.s < 0;
   const last = xs => xs.length ? xs.sort((a, b) => a.s - b.s)[xs.length - 1] : null;
-  const settle = last((settles ?? []).filter(x => x.s < 0 && Number.isFinite(x.after)));
+  const settle = last((settles ?? []).filter(x => isPre(x) && Number.isFinite(x.after)));
   if (settle) return settle.after;
-  return last((beats ?? []).filter(x => x.s < 0 && Number.isFinite(x.floor)))?.floor ?? null;
+  return last((beats ?? []).filter(x => isPre(x) && Number.isFinite(x.floor)))?.floor ?? null;
 }
 /** The settler's floor after the bursts: the lowest `after` of the settles from the last gap's start on (`s`, seconds from the first burst), or null with none. */
 export function burstSettleMb(settles, lastGapS) {

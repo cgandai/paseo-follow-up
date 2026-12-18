@@ -136,6 +136,12 @@ test("burst-return-has-a-baseline: with no settle before the bursts the settler'
   const none = burstReturnVerdict(runs.head.gapsMb, { baselineMb: burstBaselineMb([{ s: 196, after: 230 }], [{ s: 41, floor: 229 }]), settleMb: null });
   assert.ok(none.over && none.noBaseline && none.returnMb === null && none.returnFrom === null, "no baseline fails as unmeasured");
   assert.equal(burstReturnVerdict([], { baselineMb: null }).over, false, "no cycles, no verdict");
+  // Under half a second before the first burst, `s` rounds to 0: `pre` (exact times) still makes it the baseline.
+  assert.equal(burstBaselineMb([], [{ s: 0, pre: true, floor: 221 }]), 221, "a floor 0.1 s before the first burst");
+  assert.equal(burstBaselineMb([{ s: 0, pre: true, after: 219 }], [{ s: -40, floor: 221 }]), 219, "a settle 0.1 s before the first burst");
+  assert.equal(burstBaselineMb([{ s: 0, after: 219 }], [{ s: 0, floor: 221 }]), null, "at or after the first burst is never the baseline");
+  const checkSrc = await readFile("scripts/scale-check.mjs", "utf8");
+  assert.equal(checkSrc.match(/\.\.\.\((?:m|x)\.at < cyclesFrom \? \{ pre: true \} : \{\}\)/g)?.length, 2, "beats and settles carry pre from exact times");
   // scale-check reads the heartbeat once before the first burst, so a beat replaced in the burst's first moments can't lose the floor.
   const src = await readFile("scripts/scale-check.mjs", "utf8");
   const setup = src.indexOf("cycleDiag = { beats, settles, readBeat"); const first = src.indexOf("await cycleDiag.readBeat();", setup); const loop = src.indexOf("for (let k = 1; k <= n; k++)", setup);
