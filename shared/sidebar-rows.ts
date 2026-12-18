@@ -6,7 +6,8 @@ import { followUpRowOn } from "./display";
 /**
  * Each row's own icon (invariant 332). Paseo's Settings → Sidebar lists every plugin row with one shared icon, so the
  * sidebar is the only place they are told apart by glyph, and each is a plain shape, never a metaphor. Follow-up's row
- * draws `FOLLOW_UP_ICON` (invariant 35). Catch up keeps Layers, its icon on Home's button and in ⌘K. Dispatch is
+ * draws `FOLLOW_UP_ICON` (invariant 35). Catch up's icon is this one value on every Catch up surface (its row, Home's
+ * button, ⌘K). Dispatch is
  * `NEW_ICON` (ClipboardPlus), the same on every Dispatch surface and on no other.
  */
 export const ROW_ICONS = { catchUp: "Layers", dispatch: NEW_ICON, prs: "GitPullRequest" } as const;

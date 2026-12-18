@@ -95,6 +95,13 @@ test("332: Dispatch has one plain icon, on every Dispatch surface and on no othe
   assert.match(await read("shared/settings-nav.ts"), /id: "new", title: NEW_WORK, icon: NEW_ICON/, "its Settings tab");
 });
 
+test("332: Catch up has one icon, on every Catch up surface", async () => {
+  // Its row, Home's Catch up button and ⌘K all read ROW_ICONS.catchUp, so changing it is one line.
+  assert.match(await read("client/sidebar-rows.tsx"), /icon=\{ROW_ICONS\.catchUp\} label=\{MODE\.name\}/, "the row");
+  assert.match(await read("client/catch-up.tsx"), /kind="primary" icon=\{ROW_ICONS\.catchUp\}/, "Home's Catch up button");
+  assert.match(await read("index.client.tsx"), /id: "follow-up-catch-up"[^\n]*icon: ROW_ICONS\.catchUp/, "⌘K");
+});
+
 test("333: the count shows once, on Catch up while its row is on, else on Follow-up's", async () => {
   assert.equal(countRow({ home: true, catchUp: true }), "catchUp");
   assert.equal(countRow({ home: true, catchUp: false }), "home");
