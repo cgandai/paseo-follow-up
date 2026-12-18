@@ -1,4 +1,5 @@
 import { defineSettings, settingsRpc } from "@getpaseo/plugin";
+import { triageSettingsSchema } from "./issue-triage";
 import { z } from "zod";
 import { DEFAULT_SORT, isSortMode, SORT_MODES, type SortMode } from "./sort";
 import { ACTIVE_WINDOWS, activeWindows, homeViewSchema, parseHomeView, type ActiveWindow, type HomeView, type Surface } from "./home-arrange";
@@ -165,6 +166,11 @@ export const displayPreferences = defineSettings({
     // and its sidebar row has its own, like Dispatch's (enable_new_sidebar_row). Both default on.
     enable_prs: z.boolean().default(true),
     enable_prs_sidebar_row: z.boolean().default(true),
+    // 2.9 (invariant 1012): Issue triage, the Pull requests page's Issues tab, is off by default (shared/features.mjs
+    // `issues`), and its settings (repositories, what the queue holds, labels, which decisions show, look-alikes) are
+    // the developer's own, saved here so every device and agent reads the same (set_display takes them).
+    enable_issues: z.boolean().default(false),
+    issue_triage: triageSettingsSchema.optional(),
     // 2.9 (one-sidebar-row): one sidebar row instead of four. Follow-up's own row carries a button for each other row
     // that is on (Dispatch, Catch up, Pull requests) and Settings; the other rows are not registered. Off by default.
     enable_one_sidebar_row: z.boolean().default(false),
@@ -227,7 +233,7 @@ export const DISPLAY_KEYS: readonly string[] = [
   "enable_inbox_pr_closed", "enable_brief_nudge", "enable_overseer", "enable_ranker", "enable_trust_bypass",
   "home_sort", "sidebar_sort", "home_active", "sidebar_active", "notices_seen", "home_view", "home_detail_fraction",
   "catch_up_rail_fraction", "search_shortcut", "new_shortcut", "enable_new_sidebar_row",
-  "enable_catch_up_sidebar_row", "enable_dispatch", "enable_compass", "enable_prs", "enable_prs_sidebar_row",
+  "enable_catch_up_sidebar_row", "enable_dispatch", "enable_compass", "enable_prs", "enable_prs_sidebar_row", "enable_issues", "issue_triage",
   "enable_one_sidebar_row",   "prs_files_view", "view_choices", "open_workspace_on", "header_button_opens", "enable_dock_beside_chat",
   "enable_cards", "enable_chat_questions", "enable_summaries", "enable_chat_cards", "enable_workspace_view_beta",
   "language", "sidebar_view_request",
