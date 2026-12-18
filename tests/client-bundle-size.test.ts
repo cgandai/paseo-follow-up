@@ -16,8 +16,11 @@ import { buildClientEntry, CLIENT_EXTERNALS } from "../scripts/build-client.mjs"
  * 2026-12-17 (PR #900, a-list-carries-live-work): main 2,445,084 / 745,356, with the PR 2,453,735 / 748,250. The client
  * projects a read's whole workspace into the lite list form itself (shared/list.ts listEntry -> shared/lite-list.ts
  * liteHistory, schemas for patches), +8,651 / +2,894; raised to cover that, not to restore headroom.
+ * 2026-12-18 (PR #1016, main at a6cd939): main 2,464,691 / 751,211, 309 bytes under its raw budget; with the PR
+ * 2,465,386 / 751,488 (+695 / +277: the Assistant's sender header on forwarded messages). Raw raised for main's
+ * growth plus the PR; gzip unchanged.
  */
-export const CLIENT_BUDGET = { raw: 2_465_000, gzip: 755_000 };
+export const CLIENT_BUDGET = { raw: 2_470_000, gzip: 755_000 };
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const shipped: string = await buildClientEntry();
