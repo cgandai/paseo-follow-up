@@ -2,7 +2,7 @@ import type { Workspace } from "../shared/model";
 
 /**
  * Moves a stack registered by mistake out of the workspace, or with `only` just those PRs of it (a PR registered under a
- * wrong repository slug, invariant PRNUM `a-wrong-pr-can-be-taken-out`). Either way the PRs and the tasks that go with them
+ * wrong repository slug, invariant 1059.2 `a-wrong-pr-can-be-taken-out`). Either way the PRs and the tasks that go with them
  * land in the audit (`excludedStacks`, with the reason and time) and can't be registered again. A PR-only exclusion is
  * named after its PRs, never the stack, so the stack's right PRs stay registrable; a task that also waits on other PRs
  * keeps them and only loses the excluded refs.

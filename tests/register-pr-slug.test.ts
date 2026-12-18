@@ -3,16 +3,17 @@ import assert from "node:assert/strict";
 import { Github } from "../server/github";
 import type { GithubApi } from "../server/github-api";
 import { GlabError } from "../server/gitlab";
+import { checkedApi } from "./support/checked-graphql";
 import { excludeStack } from "../server/exclusions";
 import { missingPrError, registerPr } from "../server/register-pr";
 import { excludeStackRpc } from "../shared/contracts";
 import { workspace, pr, clock } from "./fixtures";
 
 // register_pr checks a new PR exists before storing it (issue: a mistyped org was stored and shown as a dead, Closed PR).
-const api = (answer: (variables: Record<string, unknown>) => unknown, calls: unknown[] = []): GithubApi => ({
-  graphql: async (_repo, _query, variables) => { calls.push(variables); return answer(variables ?? {}) as never; },
+const api = (answer: (variables: Record<string, unknown>) => unknown, calls: unknown[] = []): GithubApi => checkedApi({
+  graphql: async (_repo: string, _query: string, variables: Record<string, string>) => { calls.push(variables); return answer(variables ?? {}); },
   rest: async () => { throw new Error("no REST here"); },
-});
+}) as unknown as GithubApi;
 
 test("a repository no signed-in account can see is reported missing, in one read", async () => {
   const calls: unknown[] = [];

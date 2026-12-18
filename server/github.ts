@@ -555,7 +555,7 @@ export class Github {
     return result;
   }
   /**
-   * Whether a PR register_pr is about to store exists (invariant 1026, `register-checks-the-pr-exists`): one read, cost 1,
+   * Whether a PR register_pr is about to store exists (invariant 1059, `register-checks-the-pr-exists`): one read, cost 1,
    * only for a PR not tracked yet. "no-repo": no signed-in account sees the repository (every account was asked, as
    * reads do); "no-pr": it has no such number. Anything uncertain (GitHub off, out of budget, a failed read, glab
    * missing) is "unknown", and register_pr stores the PR as before: a refusal needs the host's own answer.

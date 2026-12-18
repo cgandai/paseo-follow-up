@@ -1387,7 +1387,7 @@ export default function contribute(server: PluginServerContext) {
     const link = await linkedCaller(agentId, paseo);
     const workspaceId = link ? link.workspaceId : await callerWorkspaceId(agentId, paseo);
     let registered = prKeyOf(repo, number);
-    // register-checks-the-pr-exists: a PR not tracked yet is checked with its host once (cost 1) before it is stored, so a
+    // register-checks-the-pr-exists (invariant 1059): a PR not tracked yet is checked with its host once (cost 1) before it is stored, so a
     // mistyped slug is refused with the host's answer instead of showing as a dead, Closed PR. Uncertain: stored as before.
     const tracked = (await store.snapshot()).workspaces.some(w => w.id === workspaceId && !!findPr(w.prs, registered));
     if (!tracked) {
