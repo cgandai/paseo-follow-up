@@ -56,9 +56,18 @@ const runBlocks = (text: string) => {
   return blocks;
 };
 // A tree a workflow checks out at another revision (a release tag, a probe's or planted run's sha) can predate
-// scripts/pins.mjs, so those read the pins from the workflow's own revision (CodeRabbit on #1011, 2026-12-18).
+// scripts/pins.mjs, so those read the pins from the workflow's own revision (CodeRabbit on #1011, 2026-12-18). A tree
+// whose own checks compare the installed CLIs with its pins (test:install's check-agent-tools: a publish retry of a tag)
+// installs the tree's pins when it has them and says when it falls back to the workflow's (CodeRabbit, same day).
 const OTHER_REVISION = /ref: \$\{\{ (inputs\.|env\.RELEASE_TAG)/;
 const OWN_REVISION_PINS = /^specs=\$\(node ("\$RUNNER_TEMP\/pins\/pins\.mjs"|\.pins\/scripts\/pins\.mjs) --npm\b/;
+const TREE_PINS_FIRST = [
+  "if [ -f scripts/pins.mjs ] && [ -f scripts/agent-pins.json ]; then", "pins=scripts/pins.mjs", "else",
+  'git show "$PUBLISH_WORKFLOW_SHA:scripts/pins.mjs" > "$RUNNER_TEMP/pins/pins.mjs"', 'pins="$RUNNER_TEMP/pins/pins.mjs"', "fi",
+  'specs=$(node "$pins" --npm)',
+];
+/** Whether `lines` contains `want` in order (other lines between). */
+const inOrder = (lines: string[], want: string[]) => { let i = 0; for (const l of lines) if (l === want[i]) i++; return i === want.length; };
 
 test("no workflow installs Paseo or an agent CLI at a version of its own", () => {
   for (const { name, text } of workflows) {
@@ -78,8 +87,10 @@ test("a pins failure fails its step, and a tree at another revision reads the wo
       const at = block.indexOf("npm install --global $specs");
       const assign = block.slice(0, at).filter(l => l.startsWith("specs=$(node "));
       assert.equal(assign.length, 1, `${name}: one specs assignment before the install`);
-      assert.match(assign[0], /pins\.mjs"? --npm\b/, `${name}: ${assign[0]}`);
-      if (OTHER_REVISION.test(text)) assert.match(assign[0], OWN_REVISION_PINS, `${name} checks out another revision, so its pins come from the workflow's own (${assign[0]})`);
+      assert.match(assign[0], /(pins\.mjs|\$pins)"? --npm\b/, `${name}: ${assign[0]}`);
+      if (!OTHER_REVISION.test(text)) continue;
+      if (/run: npm run test:install\b/.test(text)) assert.ok(inOrder(block, TREE_PINS_FIRST), `${name} checks another revision against its own pins, so it installs them, falling back to the workflow's: ${block.join(" / ")}`);
+      else assert.match(assign[0], OWN_REVISION_PINS, `${name} checks out another revision, so its pins come from the workflow's own (${assign[0]})`);
     }
   }
   // The rule has teeth: the shapes CodeRabbit caught fail it.
@@ -88,6 +99,8 @@ test("a pins failure fails its step, and a tree at another revision reads the wo
   assert.doesNotMatch("specs=$(node head/scripts/pins.mjs --npm)", OWN_REVISION_PINS);
   assert.match('specs=$(node "$RUNNER_TEMP/pins/pins.mjs" --npm)', OWN_REVISION_PINS);
   assert.match("specs=$(node .pins/scripts/pins.mjs --npm)", OWN_REVISION_PINS);
+  assert.ok(!inOrder(["set -euo pipefail", 'specs=$(node "$RUNNER_TEMP/pins/pins.mjs" --npm)'], TREE_PINS_FIRST), "the workflow's pins alone fail a tag's own drift check on retry");
+  assert.ok(!inOrder(["set -euo pipefail", "specs=$(node scripts/pins.mjs --npm)"], TREE_PINS_FIRST), "the tag's pins with no fallback break an older tag");
 });
 
 test("npm specs and drift read the same file", async () => {
