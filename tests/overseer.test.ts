@@ -204,7 +204,7 @@ async function overseerFixture(t: any, rows: InboxRow[], tails: Record<string, u
     tight: extra.tight ?? (async () => false), paseoHome: extra.paseoHome, titles: extra.titles, renameProject: extra.renameProject, renameAgent: extra.renameAgent,
     workspaces: async () => [{ id: "w1", name: "SCIM", project: "acme-app", projectId: "p", activityAt: at(5), branch: "tom/acme-1282-scim" }, { id: "w2", name: "Export", project: "acme-app", projectId: "p", activityAt: at(9), branch: "tom/export" }] });
   const fake = fakePaseo({ a1: { workspaceId: "w1" }, a2: { workspaceId: "w2" } }, tails);
-  if (extra.start !== false) await overseer.start(fake.paseo);
+  if (extra.start !== false) { await overseer.start(fake.paseo); await overseer.naming; }
   const ov = (await overseer.state()).agentId!;
   return { dir, overseer, ledger, ...fake, ov };
 }
@@ -603,13 +603,13 @@ test("the-assistant-is-never-the-overseer: start names its workspace, the check 
   const f = await overseerFixture(t, [row("a1", { workspaceId: "w1" })], {}, { titles: api });
   const ws = (await f.overseer.state()).workspaceId!;
   assert.deepEqual(sets, [[ws, "Assistant"]], "a new start names it");
-  await f.overseer.ensure(f.paseo); await f.overseer.ensure(f.paseo);
+  await f.overseer.ensure(f.paseo); await f.overseer.naming; await f.overseer.ensure(f.paseo); await f.overseer.naming;
   assert.equal(sets.length, 1); assert.equal(reads, 1, "checked once per worker");
   // An install the Overseer started: the next worker finds the old title and renames it; a developer's own name stays.
   for (const [before, after] of [["Overseer", "Assistant"], ["My helper", "My helper"]] as const) {
     titles.set(ws, before);
     const next = new Overseer({ ...(f.overseer as unknown as { d: ConstructorParameters<typeof Overseer>[0] }).d, titles: api });
-    await next.ensure(f.paseo);
+    await next.ensure(f.paseo); await next.naming;
     assert.equal(titles.get(ws), after);
   }
 });
@@ -634,7 +634,7 @@ test("the-assistant-is-never-the-overseer: Paseo's header never shows the folder
   const renameProject = async (id: string, name: string) => { renamed.push([id, name]); custom.set(id, name); };
   const f = await overseerFixture(t, [row("a1", { workspaceId: "w1" })], {}, { titles, renameProject, start: false });
   home = join(f.dir, "overseer-home");
-  await f.overseer.start(f.paseo);
+  await f.overseer.start(f.paseo); await f.overseer.naming;
   assert.deepEqual(renamed, [["proj-1", "Assistant"]], "a new install labels its project");
   const ws = f.created.find(c => c.kind === "workspace") as { source: { path: string } };
   assert.equal(ws.source.path, home, "the folder keeps its name: the Assistant's history and cwd stay where they are");
@@ -645,7 +645,7 @@ test("the-assistant-is-never-the-overseer: Paseo's header never shows the folder
   for (const [before, after] of [[null, "Assistant"], ["Overseer", "Assistant"], ["Routing", "Routing"]] as const) {
     custom.set("proj-1", before); renamed.length = 0;
     const next = new Overseer({ ...(f.overseer as unknown as { d: ConstructorParameters<typeof Overseer>[0] }).d });
-    await next.ensure(f.paseo); await next.ensure(f.paseo);
+    await next.ensure(f.paseo); await next.naming; await next.ensure(f.paseo); await next.naming;
     assert.equal(custom.get("proj-1"), after, String(before));
     assert.equal(renamed.length, before === "Routing" ? 0 : 1, "labelled once per worker");
   }
@@ -656,23 +656,43 @@ test("the-assistant-is-never-the-overseer: Paseo's header never shows the folder
   assert.deepEqual(f.timelineReads, [], "naming reads no timeline");
 });
 
+test("the-assistant-is-never-the-overseer: a project rename that never settles never holds start, and times out to a retry", async t => {
+  let home = ""; let hang = true; let label: string | null = null; let tries = 0;
+  const titles = { get: async () => ({ title: null, name: "overseer-home", project: { id: "proj-1", rootPath: home, customName: label } }), set: async () => undefined };
+  const renameProject = (_id: string, name: string) => { tries++; return hang ? new Promise<void>(() => undefined) : (label = name, Promise.resolve()); };
+  const f = await overseerFixture(t, [row("a1", { workspaceId: "w1" })], {}, { titles, renameProject, start: false });
+  home = join(f.dir, "overseer-home");
+  const d = (f.overseer as unknown as { d: ConstructorParameters<typeof Overseer>[0] }).d;
+  const overseer = new Overseer({ ...d, namingStepMs: 50 });
+  const t0 = performance.now();
+  const started = await Promise.race([overseer.start(f.paseo).then(() => "returned"), new Promise(r => setTimeout(() => r("held"), 1000))]);
+  assert.equal(started, "returned", "start (follow.overseer-start's reply) never waits on the rename");
+  assert.ok(performance.now() - t0 < 1000);
+  await overseer.naming;
+  assert.equal(tries, 1); assert.equal(label, null, "the stalled write counted as failed");
+  hang = false;
+  assert.equal(await overseer.ensure(f.paseo), "alive"); await overseer.naming;
+  assert.equal(label, "Assistant", "the next check tries again and lands");
+});
+
 test("the-assistant-is-never-the-overseer: a refused project rename still fixes the old agent title, and the label is tried again", async t => {
   let home = ""; let label: string | null = null; let refuse = true; const tries: string[] = []; const renamed: [string, string][] = [];
   const titles = { get: async () => ({ title: "Assistant", name: "overseer-home", project: { id: "proj-1", rootPath: home, customName: label } }), set: async () => undefined };
   const renameProject = async (id: string, name: string) => { tries.push(id); if (refuse) throw new Error("project.rename.request unsupported"); label = name; };
   const f = await overseerFixture(t, [row("a1", { workspaceId: "w1" })], {}, { titles, renameProject, renameAgent: async (id, name) => { renamed.push([id, name]); }, start: false });
   home = join(f.dir, "overseer-home");
-  await f.overseer.start(f.paseo);
+  await f.overseer.start(f.paseo); await f.overseer.naming;
   const ov = (await f.overseer.state()).agentId!;
   f.agents[ov]!.title = "Overseer"; tries.length = 0;
   const next = new Overseer({ ...(f.overseer as unknown as { d: ConstructorParameters<typeof Overseer>[0] }).d });
   assert.equal(await next.ensure(f.paseo), "alive", "a refused rename never breaks the Assistant");
+  await next.naming;
   assert.deepEqual(renamed, [[ov, "Assistant"]], "the old agent title is fixed although the project rename was refused");
   assert.deepEqual(tries, ["proj-1"]); assert.equal(label, null);
   refuse = false; f.agents[ov]!.title = "Assistant";
-  await next.ensure(f.paseo);
+  await next.ensure(f.paseo); await next.naming;
   assert.equal(label, "Assistant", "the label is tried again on the next check and lands");
-  await next.ensure(f.paseo);
+  await next.ensure(f.paseo); await next.naming;
   assert.deepEqual(tries, ["proj-1", "proj-1"], "once it landed, the worker stops checking");
   assert.deepEqual(f.timelineReads, [], "naming reads no timeline");
 });
@@ -685,7 +705,7 @@ test("the-assistant-is-never-the-overseer: an agent an older version titled Over
   for (const [title, expect] of [["Overseer", 1], ["Routing helper", 0]] as const) {
     renamed.length = 0; f.agents[f.ov]!.title = title;
     const next = new Overseer({ ...(f.overseer as unknown as { d: ConstructorParameters<typeof Overseer>[0] }).d });
-    await next.ensure(f.paseo);
+    await next.ensure(f.paseo); await next.naming;
     assert.deepEqual(renamed, expect ? [[f.ov, "Assistant"]] : [], title);
   }
   assert.deepEqual(f.timelineReads, [], "naming reads no timeline");

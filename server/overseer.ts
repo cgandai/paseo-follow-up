@@ -111,6 +111,8 @@ export type OverseerDeps = {
    * (tests, an older Paseo): the project keeps its name.
    */
   renameProject?: (projectId: string, name: string) => Promise<void>;
+  /** How long one naming write may take before it counts as failed (`NAMING_STEP_MS`); tests shorten it. */
+  namingStepMs?: number;
   /** Paseo's update_agent (name only), for the agent an older version titled "Overseer". Absent: the agent keeps it. */
   renameAgent?: (agentId: string, name: string) => Promise<void>;
   /**
@@ -171,6 +173,8 @@ export const OVERSEER_INPUT: Record<OverseerTool, z.ZodType> = {
 };
 
 const ENSURE_EVERY_MS = 10 * 60_000;
+/** One naming write (title, project label, agent title) that hasn't settled by then counts as failed and is retried. */
+export const NAMING_STEP_MS = 30_000;
 const clip = (s: string, n: number) => s.length > n ? `${s.slice(0, n - 1)}…` : s;
 
 /**
@@ -250,7 +254,8 @@ export class Overseer {
         agent: { key: chosen.key, provider: chosen.provider.split("/")[0], model: chosen.provider.split("/").slice(1).join("/"), thinking: chosen.thinking, mode: chosen.mode } };
       await this.save(next);
       await this.writeDigest().catch(() => undefined);
-      await this.nameWorkspace(workspace.id, paseo, agent.id);
+      // Off the reply path: follow.overseer-start awaits start(), and a stalled Paseo write must never hold it.
+      this.nameLater(workspace.id, paseo, agent.id);
       return next;
     })().catch(async error => {
       const s = await this.state();
@@ -351,7 +356,7 @@ export class Overseer {
     const s = await this.state();
     if (!s.agentId) return "absent";
     if (!await this.d.enabled() || this.d.fleet?.elsewhere()) return "off";
-    if (await this.alive(paseo, s)) { await this.nameWorkspace(s.workspaceId, paseo, s.agentId); return "alive"; }
+    if (await this.alive(paseo, s)) { this.nameLater(s.workspaceId, paseo, s.agentId); return "alive"; }
     const read = await this.steps(paseo, s.agentId, 12).catch(() => null);
     await this.start(paseo, handoffSummary(read?.steps ?? []));
     return "recreated";
@@ -362,13 +367,28 @@ export class Overseer {
    * never shows the folder (`assistantProjectName`), and names its agent when an older version titled it
    * "Overseer", once per worker per workspace: on start
    * (create's title isn't kept by every Paseo) and on the 10-minute check, so an install the Overseer started gets it
-   * too. A failed read or write is tried again on the next check; it never throws.
+   * too. A failed read or write, or one still pending after NAMING_STEP_MS, is tried again on the next check; it never
+   * throws. Run through `nameLater`, never awaited by start() or ensure(), so no reply waits on Paseo's writes.
    */
+  /** The naming pass in flight, or the last one (settled). Nothing on a reply path awaits it; tests do. */
+  naming: Promise<void> = Promise.resolve();
+  private namingBusy = false;
+  /** Starts a naming pass unless one is running; never awaited, never throws (a stalled write times out, NAMING_STEP_MS). */
+  private nameLater(workspaceId: string | null | undefined, paseo?: OverseerPaseo, agentId?: string | null): void {
+    if (this.namingBusy || !workspaceId || !this.d.titles || this.named === workspaceId) return;
+    this.namingBusy = true;
+    this.naming = this.nameWorkspace(workspaceId, paseo, agentId).catch(() => undefined).finally(() => { this.namingBusy = false; });
+  }
+
   private async nameWorkspace(workspaceId: string | null | undefined, paseo?: OverseerPaseo, agentId?: string | null): Promise<void> {
     if (!workspaceId || !this.d.titles || this.named === workspaceId) return;
     // Each write stands alone, so one Paseo refusing (an older Paseo without the project rename) never skips another;
     // the pass counts as done only when all of them went through, so a failed one is tried again on the next check.
-    const step = (work: () => Promise<unknown>) => work().then(() => true, () => false);
+    const limit = this.d.namingStepMs ?? NAMING_STEP_MS;
+    const step = (work: () => Promise<unknown>) => new Promise<boolean>(resolve => {
+      const timer = setTimeout(() => resolve(false), limit); timer.unref?.();
+      work().then(() => resolve(true), () => resolve(false)).finally(() => clearTimeout(timer));
+    });
     let row: Awaited<ReturnType<NonNullable<OverseerDeps["titles"]>["get"]>> = null;
     const ok = await Promise.all([
       step(async () => {
