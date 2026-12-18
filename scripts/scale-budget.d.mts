@@ -17,7 +17,7 @@ export declare const BURST_RETURN_GROWTH_MB: number;
 export const CI_BURST_SETTLE_P50_MB: number;
 export const CI_BURST_SETTLE_SD_MB: number;
 export const BURST_SETTLE_SDS: number;
-export function burstSettleMb(settles: readonly { s: number; after: number }[] | null | undefined, lastGapS: number): number | null;
+export function burstSettleMb(settles: readonly { s: number; after: number; ms?: number }[] | null | undefined, lastGapS: number, lastGapMs?: number): number | null;
 export type BurstReturn = { gapMediansMb: number[]; lastMb: number; floorMb: number; troughMb: number | null; baselineMb: number | null; settleMb: number | null; returnMb: number | null; returnFrom: "settle" | "trough" | null; noSettle: boolean; noBaseline: boolean; growthBudgetMb: number; over: boolean };
 export function burstBaselineMb(settles: readonly { s: number; after: number; pre?: boolean }[] | null | undefined, beats?: readonly { s: number; floor?: number | null; pre?: boolean }[] | null): number | null;
 export function burstReturnVerdict(gapsMb: readonly (readonly number[])[], opts?: { baselineMb?: number | null; settleMb?: number | null; growthBudgetMb?: number }): BurstReturn;

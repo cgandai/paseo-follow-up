@@ -140,8 +140,16 @@ test("burst-return-has-a-baseline: with no settle before the bursts the settler'
   assert.equal(burstBaselineMb([], [{ s: 0, pre: true, floor: 221 }]), 221, "a floor 0.1 s before the first burst");
   assert.equal(burstBaselineMb([{ s: 0, pre: true, after: 219 }], [{ s: -40, floor: 221 }]), 219, "a settle 0.1 s before the first burst");
   assert.equal(burstBaselineMb([{ s: 0, after: 219 }], [{ s: 0, floor: 221 }]), null, "at or after the first burst is never the baseline");
+  // A forced settle 0.3 s before the last gap rounds into it; on exact offsets it stays in the burst.
+  assert.equal(burstSettleMb([{ s: 420, ms: 419_700, after: 230 }], 420, 420_000), null, "a settle in the burst's last half second isn't the gap's");
+  assert.equal(burstSettleMb([{ s: 420, ms: 419_700, after: 230 }, { s: 470, ms: 470_000, after: 236 }], 420, 420_000), 236);
+  assert.equal(burstSettleMb([{ s: 420, after: 230 }], 420), 230, "without exact offsets, the rounded second as before");
   const checkSrc = await readFile("scripts/scale-check.mjs", "utf8");
   assert.equal(checkSrc.match(/\.\.\.\((?:m|x)\.at < cyclesFrom \? \{ pre: true \} : \{\}\)/g)?.length, 2, "beats and settles carry pre from exact times");
+  // The burst's start is taken after the pre-burst read, and everything read by then is marked before it.
+  const pre = checkSrc.indexOf("await cycleDiag.readBeat();"); const restart = checkSrc.indexOf("cyclesFrom = cycleDiag.from = Date.now();", pre);
+  assert.ok(pre > 0 && restart > pre && restart < checkSrc.indexOf("for (let k = 1; k <= n; k++)", pre), "the bursts' start follows the pre-burst read");
+  assert.match(checkSrc, /gapMs: gapFrom - cycleDiag\.from/); assert.match(checkSrc, /cycleDiag\.edges\.at\(-1\)\.gapS, cycleDiag\.edges\.at\(-1\)\.gapMs\)/);
   // scale-check reads the heartbeat once before the first burst, so a beat replaced in the burst's first moments can't lose the floor.
   const src = await readFile("scripts/scale-check.mjs", "utf8");
   const setup = src.indexOf("cycleDiag = { beats, settles, readBeat"); const first = src.indexOf("await cycleDiag.readBeat();", setup); const loop = src.indexOf("for (let k = 1; k <= n; k++)", setup);

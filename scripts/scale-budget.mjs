@@ -845,9 +845,14 @@ export function burstBaselineMb(settles, beats = []) {
   if (settle) return settle.after;
   return last((beats ?? []).filter(x => isPre(x) && Number.isFinite(x.floor)))?.floor ?? null;
 }
-/** The settler's floor after the bursts: the lowest `after` of the settles from the last gap's start on (`s`, seconds from the first burst), or null with none. */
-export function burstSettleMb(settles, lastGapS) {
-  const after = (settles ?? []).filter(x => x.s >= lastGapS && Number.isFinite(x.after)).map(x => x.after);
+/**
+ * The settler's floor after the bursts: the lowest `after` of the settles from the last gap's start on, or null with
+ * none. On exact offsets (`ms`, `lastGapMs`) when both are there: a forced settle (the 10-minute fallback needs no quiet
+ * minute) can land in a burst's last half second, which the rounded `s` would put in the gap.
+ */
+export function burstSettleMb(settles, lastGapS, lastGapMs) {
+  const inGap = x => Number.isFinite(x.ms) && Number.isFinite(lastGapMs) ? x.ms >= lastGapMs : x.s >= lastGapS;
+  const after = (settles ?? []).filter(x => inGap(x) && Number.isFinite(x.after)).map(x => x.after);
   return after.length ? Math.min(...after) : null;
 }
 /**
