@@ -10,7 +10,10 @@ import { followUpRowOn } from "./display";
  * button, ⌘K). Dispatch is
  * `NEW_ICON` (ClipboardPlus), the same on every Dispatch surface and on no other.
  */
-export const ROW_ICONS = { catchUp: "Layers", dispatch: NEW_ICON, prs: "GitPullRequest" } as const;
+/** A Lucide icon name, or Follow-up's own glyph as inline SVG in `currentColor` (the host's Icon draws either). */
+export type RowIcon = string | { svg: string };
+
+export const ROW_ICONS: { catchUp: RowIcon; dispatch: typeof NEW_ICON; prs: string } = { catchUp: "Layers", dispatch: NEW_ICON, prs: "GitPullRequest" } as const;
 
 /**
  * Every row Follow-up registers in Paseo's sidebar, each with the one Display field that switches it (invariant 332):
