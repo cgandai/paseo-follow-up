@@ -23,7 +23,7 @@ export type SecretKind = (typeof SECRET_KINDS)[number];
 /** At most this many secrets in one ask. */
 export const SECRETS_PER_ASK = 8;
 
-/** How long a written secret's file lives (Settings → Agents); every one also goes when its workspace is archived. */
+/** How long a written secret's file lives (Settings -> Agents); every one also goes when its workspace is archived. */
 export const SECRET_LIFETIMES = ["1d", "7d", "30d", "archive"] as const;
 export type SecretLifetime = (typeof SECRET_LIFETIMES)[number];
 export const DEFAULT_SECRET_LIFETIME: SecretLifetime = "30d";
@@ -78,7 +78,7 @@ export type SecretWhere = { host: string; root: string };
 
 /**
  * The row's second line: who asked (every row, main agent or contributor), their why, and where the value goes: the
- * store's folder, a new folder Write draws its name for (so `…`), the file named after the secret, and the host by name.
+ * store's folder, a new folder Write draws its name for (so `...`), the file named after the secret, and the host by name.
  */
 export function secretRowDetail(r: Pick<SecretRequest, "why" | "askedBy" | "agentTitle" | "kind" | "name">, where: SecretWhere): string {
   // Who asked, after the why: an agent's title is often a sentence of its own, so it reads as a name only after one.
@@ -87,7 +87,7 @@ export function secretRowDetail(r: Pick<SecretRequest, "why" | "askedBy" | "agen
   const fixed = `${who}${kind} Saved to ${where.root}/…/${r.name} on ${where.host}. The agent never sees the value.`;
   const why = clip(r.why.replace(/\s+/g, " ").trim(), 240 - fixed.length - 2);
   // The why is the agent's own words, often without a full stop; the fixed sentences follow it.
-  return `${why}${/[.!?…]$/.test(why) ? "" : "."}${fixed}`.slice(0, 240);
+  return `${why}${/[.!?\u2026]$/.test(why) ? "" : "."}${fixed}`.slice(0, 240);
 }
 
 /** An open request as its Needs-you row (a Follow-up-owned alert with a masked field). */
