@@ -12,6 +12,7 @@ import { CheckWatches } from "../server/check-watches";
 import { tempDir, trackPersistence } from "./support/store-temp-dir";
 import type { Obligation, Workspace } from "../shared/model";
 import { clock, workspace } from "./fixtures";
+import { hookEnv } from "./support/hook-env";
 
 /**
  * 876.2 (F8): the main agent's turn-end roll-up also counts the tasks its coordinators (any agent it handed a task to)
@@ -112,7 +113,7 @@ test("a-count-never-costs-a-turn: through the real hook, Stop stays quiet and th
   const agents = scopes({ version: 1, workspaces: [w] }, undefined, Date.now(), undefined, undefined, undefined, iso(Date.now() - 2 * hour));
   await writeFile(join(directory, "scopes.json"), JSON.stringify({ version: 1, agents }));
   const run = async (event: Record<string, unknown>) => {
-    const child = spawn(process.execPath, [join(directory, "agent-hook.mjs")], { env: { ...process.env, PASEO_AGENT_ID: "lead-agent", FOLLOW_UP_RECOVERY: "", FOLLOW_UP_HOOK_IMPORT: "" }, stdio: ["pipe", "pipe", "pipe"] });
+    const child = spawn(process.execPath, [join(directory, "agent-hook.mjs")], { env: hookEnv({ PASEO_AGENT_ID: "lead-agent", FOLLOW_UP_RECOVERY: "", FOLLOW_UP_HOOK_IMPORT: "" }), stdio: ["pipe", "pipe", "pipe"] });
     let output = "";
     child.stdout.on("data", c => { output += c; });
     await new Promise<void>((resolve, reject) => { child.once("error", reject); child.once("exit", () => resolve()); child.stdin.end(JSON.stringify({ session_id: "s", ...event })); });
