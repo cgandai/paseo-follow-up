@@ -118,6 +118,8 @@ export declare const PAGED_REPLY_BUDGET_BYTES: Readonly<Record<string, number>>;
 export type PagedReply = { method: string; label: string; bytes: number; rows?: number | null; total?: number | null; error?: string | null };
 export declare function pagedReplyVerdict(replies: PagedReply[], budgets?: Readonly<Record<string, number>>): { replies: PagedReply[]; over: string[] };
 export declare const FEED_IDLE_BUDGET_KB: number;
+export declare function idleWindowEvents<T extends { at: number }>(events: T[], from: number): T[];
+export declare function idleFeedVerdict(events: { at: number; bytes: number; full: boolean }[], from: number, windowMs: number, budgetKb?: number): ReturnType<typeof feedIdleVerdict> & { answered: boolean };
 export declare function feedIdleVerdict(events: { bytes: number; full: boolean }[], windowMs: number, budgetKb?: number): { pushes: number; fullPushes: number; kbPerMin: number; maxPushKb: number; budgetKb: number; over: boolean };
 export declare function listPollEvent(out: unknown): { bytes: number; readsBytes: number; full: boolean };
 export const SETTLE_CLEAR_MS: number;
