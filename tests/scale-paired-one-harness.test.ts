@@ -26,6 +26,17 @@ test("one harness: scale-paired and the release probe read through it", () => {
   assert.match(check, /arg\("plugin-from", null\)/, "scale-check packs the plugin from another tree");
   const probe = readFileSync(".github/workflows/scale-probe.yml", "utf8");
   assert.match(probe, /cd head && npm run test:scale -- \$from/, "the release probe reads both trees through the head's test:scale");
+  assert.match(probe, /^\s*echo "PROBE-TREE \$t"$/m, "the tree marker probePair reads stays byte-for-byte; the harness goes on its own line");
+  assert.match(probe, /^\s*echo "PROBE-HARNESS /m, "the probe log names the harness that measured each tree");
   assert.match(probe, /from="--plugin-from \$GITHUB_WORKSPACE\/base"/);
 });
 
+
+test("one harness: probePair still reads both trees from the probe's log", async () => {
+  const { probePair } = await import("../scripts/scale-budget.mjs");
+  const diag = (idle: number) => `scale-diag ${JSON.stringify({ idleMedianMb: idle, judgedPeakMb: 40, idleInPhase: true })}`;
+  const log = ["PROBE-TREE base", "PROBE-HARNESS the head's scale-check (base's plugin from base/)", diag(21), "PROBE-TREE head", "PROBE-HARNESS the head's scale-check", diag(23)].join("\n");
+  const pair = probePair(log);
+  assert.ok(pair, "both trees read");
+  assert.equal(pair!.base.idleMb, 21); assert.equal(pair!.head.idleMb, 23);
+});
