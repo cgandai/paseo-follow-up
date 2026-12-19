@@ -20,6 +20,7 @@ import { tint, type Theme } from "./theme";
 import { createHostSlot } from "./host-slot";
 import { Field } from "./field";
 import { DictatedField } from "./dictation";
+import { hoverTitle } from "./hover-title";
 
 /**
  * Report an issue: the small sheet behind Settings → General → Report an issue, ⌘K, /report-issue, the row menu and
@@ -148,7 +149,7 @@ export function ReportSheet({ request, theme, layout, openAgent, onClose }: { re
           <Text style={t.meta}>{tr("app.reportIssue.fromTheErrorYouSaw")}{request.at ? ` · ${new Date(request.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}</Text>
           <Text selectable numberOfLines={3} style={{ color: c.foreground, fontSize: 12, lineHeight: 17, fontFamily: Platform.select({ ios: "Menlo", android: "monospace", default: "ui-monospace, SFMono-Regular, Menlo, monospace" }) }}>{error}</Text>
         </View>
-        <Pressable accessibilityRole="button" accessibilityLabel={tr("app.reportIssue.removeTheError")} hitSlop={8} onPress={() => setError(null)}><Icon name="X" size={14} color={c.foregroundMuted} /></Pressable>
+        <Pressable {...hoverTitle(tr("app.reportIssue.removeTheError"))} accessibilityRole="button" accessibilityLabel={tr("app.reportIssue.removeTheError")} hitSlop={8} onPress={() => setError(null)}><Icon name="X" size={14} color={c.foregroundMuted} /></Pressable>
       </View>}
       {subject ? <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-start", backgroundColor: c.surface2, borderRadius: 8, padding: 10 }}>
         <Icon name="Folder" size={14} color={c.foregroundMuted} />
@@ -156,7 +157,7 @@ export function ReportSheet({ request, theme, layout, openAgent, onClose }: { re
           <Text numberOfLines={1} style={t.body}>{tr("app.reportIssue.about", { workspace: aboutName })}</Text>
           <Text numberOfLines={compact ? 2 : 1} style={t.meta}>{aboutLine(to)}</Text>
         </View>
-        <Pressable accessibilityRole="button" accessibilityLabel={tr("app.reportIssue.donTInclude", { aboutName: aboutName })} hitSlop={compact ? 14 : 8} onPress={() => setAboutRemoved(true)}
+        <Pressable {...hoverTitle(tr("app.reportIssue.donTInclude", { aboutName: aboutName }))} accessibilityRole="button" accessibilityLabel={tr("app.reportIssue.donTInclude", { aboutName: aboutName })} hitSlop={compact ? 14 : 8} onPress={() => setAboutRemoved(true)}
           style={{ minWidth: compact ? 28 : 16, minHeight: compact ? 28 : 16, alignItems: "center", justifyContent: "center" }}><Icon name="X" size={14} color={c.foregroundMuted} /></Pressable>
       </View> : subjectAvailable && aboutRemoved ? <Pressable accessibilityRole="button" onPress={() => setAboutRemoved(false)} hitSlop={8}
         style={{ flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", minHeight: compact ? 44 : 0 }}>

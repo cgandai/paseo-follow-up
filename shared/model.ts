@@ -51,6 +51,11 @@ export const snapshotSchema = lazySchema(() => z.object({
    * stack may land on like the default branch (invariant 419, `landingBranch`).
    */
   baseIsPr: z.boolean().optional(),
+  /**
+   * The base is a merged PR's branch (its tip still that PR's merged head, no open PR owning it): that PR and where it
+   * merged. Merge is refused and Retarget offered (invariant 1014, `mergedBase` in shared/pr-actions.ts). Absent: live.
+   */
+  baseMerged: z.object({ number: z.number().int(), into: z.string() }).optional(),
   conflict: z.boolean(), reviewDecision: z.string(),
   /**
    * The newest CHANGES_REQUESTED review (any author, a bot included): when it was submitted and the commit it reviewed.
@@ -177,6 +182,8 @@ export const obligationSchema = lazySchema(() => z.object({
    * (one-ask-one-item). Set by update_obligation `need`; without it Follow-up reads the ask (shared/questions.ts taskNeed).
    */
   need: z.enum(["decision", "action"]).optional(),
+  /** With need=action: the one line the developer runs (`ask-to-run-shows-the-command`); its card shows Copy and Open in terminal. */
+  command: z.string().max(2000).optional(),
   /** Background the task carries for whoever works it: Make a task from Your questions puts the question and its answer here. */
   note: z.string().max(2000).optional(),
   /**
