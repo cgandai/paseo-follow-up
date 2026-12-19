@@ -78,8 +78,8 @@ test("a-stopped-task-wakes-its-owner: a task that moves again for 30 min starts 
   assert.deepEqual(wakes.filter(w => w.kind === "owner").map(w => [w.to, (Date.parse(w.at) - t0) / MIN]), [["coord-1", 15], ["coord-1", 75]]);
   const moving = run([shape({ "build-1": { title: "Builder Fen", state: "working", parentAgentId: "coord-1" } })], 120);
   assert.deepEqual(moving.wakes, []);
-  // A waitsFor, a check-back or an open question each move it: nothing is sent.
-  for (const patch of [{ waitsFor: { url: "https://github.com/acme/kiln/pull/31", at: new Date(t0).toISOString() } }, { enable_follow_up: true, trigger: { event: "at" as const, at: new Date(t0 + 300 * MIN).toISOString() } }]) {
+  // A waitsFor, a check-back (one that can fire: Follow-up for the task on, #978) or an open question each move it: nothing is sent.
+  for (const patch of [{ waitsFor: { url: "https://github.com/acme/kiln/pull/31", at: new Date(t0).toISOString() } }, { enable_follow_up: true, enable_follow_up: true, trigger: { event: "at" as const, at: new Date(t0 + 300 * MIN).toISOString() } }]) {
     const w = shape(); Object.assign(w.obligations[0]!, patch);
     assert.deepEqual(run([w], 60).wakes, [], JSON.stringify(patch));
   }
