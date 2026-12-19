@@ -12,6 +12,7 @@ import { FoldButton, PANEL_FOLDS, useFold, type PanelFold } from "./fold";
 import { HintBubble, HintIcon, useHint } from "./hint";
 import { messageEnter, readSendShortcut } from "../shared/send-shortcut";
 import { labelWithKey, watchBadgeText } from "./anywhere-actions";
+import { hoverTitle } from "./hover-title";
 
 export type { Theme } from "./theme";
 
@@ -274,18 +275,14 @@ export function PrLinkButton({ link, theme, compact = false }: { link: { url: st
   </PressScale>{pr?.preview}</View>;
 }
 
-export function IconButton({ icon, label, onPress, theme, compact = false, disabled = false, spinning = false, color, tooltip = false, nativeID }: { icon: string; label: string; onPress: () => void; theme: Theme; compact?: boolean; disabled?: boolean; spinning?: boolean; color?: string; tooltip?: boolean; nativeID?: string }) {
+/** An icon-only button: its label is its accessibility label, its hover title and its long-press text (an-icon-says-what-it-is). */
+export function IconButton({ icon, label, onPress, theme, compact = false, disabled = false, spinning = false, color, nativeID }: { icon: string; label: string; onPress: () => void; theme: Theme; compact?: boolean; disabled?: boolean; spinning?: boolean; color?: string; nativeID?: string }) {
   const c = theme.colors;
   const size = compact ? 44 : 28;
-  // tooltip: the label as the desktop hover title. React Native Web drops `title` on a Pressable, so it goes on a
-  // wrapper's DOM node (the client/linked.tsx pattern).
-  const tip = useRef<View | null>(null);
-  useEffect(() => { if (tooltip && Platform.OS === "web") (tip.current as unknown as { setAttribute?: (k: string, v: string) => void } | null)?.setAttribute?.("title", label); }, [tooltip, label]);
-  const button = <PressScale nativeID={nativeID} accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress} hitSlop={compact ? 0 : 6}
+  return <PressScale {...hoverTitle(label)} nativeID={nativeID} accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress} hitSlop={compact ? 0 : 6}
     style={({ pressed, hovered }) => ({ width: size, height: size, borderRadius: 6, alignItems: "center", justifyContent: "center", backgroundColor: pressed ? c.surface2 : hovered ? c.surface1 : "transparent", opacity: disabled && !spinning ? 0.45 : 1 })}>
     {spinning ? <Spinner color={color ?? c.foregroundMuted} size={14} label={label} /> : <Icon name={icon} size={compact ? 18 : 15} color={color ?? c.foregroundMuted} />}
   </PressScale>;
-  return tooltip ? <View ref={tip}>{button}</View> : button;
 }
 
 export type CardTone = "plain" | "attention" | "success";
@@ -450,7 +447,7 @@ export function Segmented<T extends string>({ theme, compact = false, value, opt
       const iconOnly = compact && !!o.iconOnlyCompact && !!o.icon;
       const heard = o.count === undefined ? o.label : `${o.label}, ${o.count}`;
       const selected = role === "tablist" ? { "aria-selected": on, accessibilityState: { selected: on } } : { "aria-checked": on, accessibilityState: { checked: on } };
-      return <Pressable key={o.value} accessibilityRole={role === "tablist" ? "tab" : "radio"} {...selected} accessibilityLabel={heard} onPress={() => onChange(o.value)}
+      return <Pressable {...hoverTitle(iconOnly ? heard : null)} key={o.value} accessibilityRole={role === "tablist" ? "tab" : "radio"} {...selected} accessibilityLabel={heard} onPress={() => onChange(o.value)}
         style={state => ({ ...focusRing((state as { focused?: boolean }).focused, c), flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6,
           minHeight: compact ? 44 : 28, minWidth: compact ? 44 : undefined, paddingHorizontal: iconOnly || fill ? 10 : compact ? 14 : 12, borderRadius: 6, ...(fill ? { flexGrow: 1, flexShrink: 1, flexBasis: "auto" } : {}),
           backgroundColor: on ? c.surface0 : (state as { hovered?: boolean }).hovered ? withAlpha(c.foregroundMuted, 0.1) : "transparent",

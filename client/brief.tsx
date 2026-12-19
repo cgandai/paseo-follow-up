@@ -47,6 +47,8 @@ import { DictatedField } from "./dictation";
 import type { Theme } from "./theme";
 import { NoteLink } from "./note-link";
 import { askEnded } from "../shared/ask-ended";
+import { hoverTitle } from "./hover-title";
+import { useText } from "./i18n";
 
 /**
  * The brief card (design §2): the ask in one line, decisions as option rows, only the context needed, and the one
@@ -129,6 +131,7 @@ function OptionRow({ option, recommended, sending, disabled, tight, open, onTogg
   /** A single-decision card with a note typed: the tap sends this letter with it, and the row says so. */
   withNote?: boolean;
 }) {
+  const tr = useText();
   // The shared option row (client/option-list.tsx), as every surface draws it; this adds the card's own modes.
   const showDetail = !!option.consequence && (!tight || open);
   const readonly = mode === "readonly";
@@ -150,7 +153,7 @@ function OptionRow({ option, recommended, sending, disabled, tight, open, onTogg
     role={radio ? "radio" : readonly ? "text" : "button"} a11yLabel={label} a11yHint={mode === "select" && selected ? "Tap again to clear" : option.consequence ?? undefined}
     a11yState={radio ? { checked: selected, disabled } : { disabled: disabled || readonly, busy: sending }} onPress={onPress}
     below={compact ? chip : null} aside={compact ? null : chip}
-    trailing={tight && !!option.consequence ? <Pressable accessibilityRole="button" aria-expanded={open} accessibilityLabel={`${open ? "Hide" : "Show"} what ${option.letter} means`} onPress={onToggle}
+    trailing={tight && !!option.consequence ? <Pressable {...hoverTitle(tr(open ? "home.iconLabel.hideMeaning" : "home.iconLabel.showMeaning", { letter: option.letter }))} accessibilityRole="button" aria-expanded={open} accessibilityLabel={tr(open ? "home.iconLabel.hideMeaning" : "home.iconLabel.showMeaning", { letter: option.letter })} onPress={onToggle}
       style={({ pressed, focused }: { pressed: boolean; focused?: boolean }) => ({ ...ring(focused, c), width: 44, alignItems: "center", justifyContent: "center", borderLeftWidth: 1, borderLeftColor: c.border, backgroundColor: pressed ? c.surface2 : "transparent" })}>
       <View style={{ transform: [{ rotate: open ? "180deg" : "0deg" }] }}><Icon name="ChevronDown" size={16} color={c.foregroundMuted} /></View>
     </Pressable> : null} />;
