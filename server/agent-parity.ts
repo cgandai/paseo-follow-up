@@ -50,7 +50,7 @@ const issueArgs = (a: Record<string, any>) => ({ repo: a.repo, number: a.number,
  * An agent tool's pasted images (every-agent-field-takes-images): local file paths, read and checked at the dry run
  * (a regular readable file, an image by its first bytes, under the caps: server/image-store.ts readImageFiles).
  */
-/** A card's pictures by hash (telegram_send's images take them, invariant 1076); none when it shows none. */
+/** A card's pictures by hash (telegram_send's images take them, invariant 1077); none when it shows none. */
 function cardPictures(card: Parameters<typeof cardMedia>[0]): { pictures?: { hash: string; name: string }[] } {
   const seen = new Set<string>();
   const pictures = cardMedia(card).filter(r => !isVideo(r.mime) && !seen.has(r.hash) && seen.add(r.hash)).map(r => ({ hash: r.hash, name: r.name ?? r.hash.slice(0, 8) }));

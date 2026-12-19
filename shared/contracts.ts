@@ -556,7 +556,7 @@ export const telegramActRpc = defineRpc({ name: "follow.telegram-act", input: la
  * with up to 10 images (a path in the sender's folder or a card picture's hash, each with an optional caption),
  * to `to` (a paired person's name) or whoever wrote last. A reply to it comes back to the sender.
  */
-/** telegram_send's input: text, images or both (invariant 1076). */
+/** telegram_send's input: text, images or both (invariant 1077). */
 export const telegramSendInputSchema = lazySchema(() => z.strictObject({
   text: z.string().trim().max(4096).optional(),
   key: z.string().trim().min(1).max(120),

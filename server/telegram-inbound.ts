@@ -208,7 +208,7 @@ export class TelegramInbound {
    * most once per `key` (a repeated call returns the first send). A reply to it goes back to `target`. Telegram
    * refusing the HTML sends the same words as plain text instead. A failed send throws, so the caller can try again.
    *
-   * Pictures (invariant 1076): one goes as a photo, 2 to 10 as one album. Their captions pass the same filter as the
+   * Pictures (invariant 1077): one goes as a photo, 2 to 10 as one album. Their captions pass the same filter as the
    * text (one it drops drops the send). The text rides as the caption when no picture has its own and it fits;
    * otherwise it goes on its own, before pictures with their own captions or after bare ones. Nothing is cut: a
    * caption over Telegram's 1024 characters leaves its picture bare and follows as text. A picture Telegram refuses,

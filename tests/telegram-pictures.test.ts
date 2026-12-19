@@ -5,11 +5,11 @@ import { join } from "node:path";
 import { loadPictures, PHOTO_BYTES } from "../server/telegram-pictures";
 import { tempDir } from "./support/store-temp-dir";
 
-// telegram_send's images (1076, #1076): a path in the sender's folder, or a card picture by its hash. Invented files.
+// telegram_send's images (1077, #1076): a path in the sender's folder, or a card picture by its hash. Invented files.
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1]);
 
-test("pictures (1076): paths read inside the sender's folder, card hashes from the cards media store; anything else is named, never thrown", async t => {
+test("pictures (1077, #1076): paths read inside the sender's folder, card hashes from the cards media store; anything else is named, never thrown", async t => {
   const root = await tempDir(t, "tg-pic-");
   const work = join(root, "work");
   const media = join(root, "cards-media");
@@ -43,7 +43,7 @@ test("pictures (1076): paths read inside the sender's folder, card hashes from t
   assert.equal((assistant[1] as { mime: string }).mime, "image/jpeg");
 });
 
-test("pictures (1076): a picture over Telegram's 10 MB photo limit is named, not uploaded", async t => {
+test("pictures (1077, #1076): a picture over Telegram's 10 MB photo limit is named, not uploaded", async t => {
   const root = await tempDir(t, "tg-pic-big-");
   const big = new Uint8Array(PHOTO_BYTES + 1); big.set(PNG);
   await writeFile(join(root, "huge.png"), big);

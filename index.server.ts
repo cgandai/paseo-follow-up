@@ -1796,7 +1796,7 @@ export default function contribute(server: PluginServerContext) {
     const actor = actorOf(context);
     const assistantId = overseer ? (await overseer.state()).agentId : null;
     const target: ChannelTarget = actor.kind === "agent" && actor.agentId !== assistantId ? { kind: "agent", agentId: actor.agentId, label: actor.title || "Agent" } : { kind: "assistant" };
-    // Images (invariant 1076): a path in the sender's own folder (the Assistant has none: card pictures only), or a
+    // Images (invariant 1077): a path in the sender's own folder (the Assistant has none: card pictures only), or a
     // card picture by its hash. One that can't be read is named in the note, never thrown.
     let pictures: OutPicture[] = [];
     if (images?.length) {

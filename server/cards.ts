@@ -82,7 +82,7 @@ export class Cards {
   }
 
   /**
-   * A card picture's copy by its hash, for telegram_send (invariant 1076): only an image some card still shows (any
+   * A card picture's copy by its hash, for telegram_send (invariant 1077): only an image some card still shows (any
    * workspace's, or the Assistant's), never a video. Null when none does or the copy is gone.
    */
   async pictureFile(hash: string): Promise<{ path: string; name: string } | null> {

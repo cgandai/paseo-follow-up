@@ -222,12 +222,12 @@ test("outbound: the filter is the channel's redaction setting, as the worker wir
   assert.equal(made.fake.sent.at(-1)?.text, "[issue] merged (<token>)");
 });
 
-// Pictures (1076, #1076): telegram_send's images, as the developer gets them. Bytes and words are invented.
+// Pictures (1077, #1076): telegram_send's images, as the developer gets them. Bytes and words are invented.
 const PNG = (n: number) => new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, n, n, n, n]);
 const pic = (n: number, caption?: string) => ({ bytes: PNG(n), name: `option-${n}.png`, mime: "image/png", ...(caption ? { caption } : {}) });
 const SENDER: ChannelTarget = { kind: "agent", agentId: "agent-icons", label: "Pick the acme app icon" };
 
-test("pictures (1076): one image is one sendPhoto, the text its caption; an album is one sendMediaGroup; replies route back", async t => {
+test("pictures (1077, #1076): one image is one sendPhoto, the text its caption; an album is one sendMediaGroup; replies route back", async t => {
   const { fake, inbound, delivered } = await line(t);
   const texts = fake.sent.length;
   const one = await inbound.reply(DANA, "<b>Icon</b> option A", "agent:agent-icons:one", SENDER, [pic(1)]);
@@ -259,7 +259,7 @@ test("pictures (1076): one image is one sendPhoto, the text its caption; an albu
   assert.deepEqual(delivered[0].target, SENDER);
 });
 
-test("pictures (1076): a caption over 1024 characters never gets cut; the picture goes bare and the words follow as text", async t => {
+test("pictures (1077, #1076): a caption over 1024 characters never gets cut; the picture goes bare and the words follow as text", async t => {
   const { fake, inbound } = await line(t);
   const long = `Why these options: ${"the acme icon reads at small sizes. ".repeat(40)}`.trim();
   assert.ok(long.length > 1024 && long.length < 4096);
@@ -274,7 +274,7 @@ test("pictures (1076): a caption over 1024 characters never gets cut; the pictur
   assert.equal(fake.sent.at(-1)?.text, own);
 });
 
-test("pictures (1076): a refused upload falls back to the text with a note; a missing picture is named; a network failure retries once", async t => {
+test("pictures (1077, #1076): a refused upload falls back to the text with a note; a missing picture is named; a network failure retries once", async t => {
   const { fake, inbound } = await line(t);
   fake.fail("sendMediaGroup", 400, "Bad Request: IMAGE_PROCESS_FAILED");
   const r = await inbound.reply(DANA, "Two layouts for the acme dashboard", "k-refused", SENDER, [pic(8, "Grid"), pic(9, "List")]);
@@ -305,7 +305,7 @@ test("pictures (1076): a refused upload falls back to the text with a note; a mi
   assert.equal(fake.pictures.at(-1)!.items[0].caption, "only one");
 });
 
-test("pictures (1076): captions pass the filter like text: rewritten, or the whole send dropped", async t => {
+test("pictures (1077, #1076): captions pass the filter like text: rewritten, or the whole send dropped", async t => {
   const { fake, inbound } = await line(t, { filter: body => body.includes("drop me") ? null : body.replace(/ACME-\d+/g, "[issue]") });
   await inbound.reply(DANA, "Screens for ACME-12", "k-cap", SENDER, [pic(12, "ACME-12 before"), pic(13, "ACME-12 after")]);
   assert.equal(fake.sent.at(-1)?.text, "Screens for [issue]");

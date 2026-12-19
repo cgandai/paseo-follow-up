@@ -165,7 +165,7 @@ until a message arrives and reaches whichever agent the developer routed to.
   it goes to that agent (the Assistant's to the Assistant).
 - **Audited and the same hook.** It's a `write` tool, so every send is in the agent's activity, and the text goes
   through the same `filter` hook as everything else the line sends.
-- **Pictures (invariant 1076).** `images` takes up to 10, each a `path` in the sender's own folder (resolved like
+- **Pictures (invariant 1077).** `images` takes up to 10, each a `path` in the sender's own folder (resolved like
   `show_card`'s, never outside it; the Assistant has no folder, so it passes card pictures only) or a `hash` of a
   picture on a card (`workspace_cards` lists each card's `pictures`), with an optional HTML `caption`
   (`server/telegram-pictures.ts`). PNG, JPEG, GIF or WebP by their first bytes, at most 10 MB (Telegram's photo

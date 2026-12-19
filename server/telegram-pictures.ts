@@ -4,7 +4,7 @@ import { resolveInside } from "./cards";
 import type { TgUpload } from "./telegram-api";
 
 /**
- * telegram_send's images (docs/channels.md#outbound, invariant 1076): each a path in the sender's own folder or a
+ * telegram_send's images (docs/channels.md#outbound, invariant 1077): each a path in the sender's own folder or a
  * card picture by its hash, read into bytes for an upload. A picture that can't be read is named (`missing`), never
  * thrown: the send goes on with the rest and the developer is told what didn't come (a note, never a silent drop).
  */
