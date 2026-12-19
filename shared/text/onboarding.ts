@@ -3,7 +3,7 @@ import { texts } from "./define";
 
 export default texts(() => ({
   onboarding: {
-    // Works well with (shared/works-well.ts, client/works-well.tsx): setup's last step and Settings → General.
+    // Works well with (shared/works-well.ts, client/works-well.tsx): setup's last step and Settings -> General.
     worksWell: {
       title: ["Works well with", "Heading of setup's last step and of its section in Settings → General: other Paseo plugins Follow-up recommends."],
       lead: ["Optional: Paseo plugins that make Follow-up nicer to use. Follow-up works the same without them.", "Line under the Works well with heading."],
@@ -23,6 +23,10 @@ export default texts(() => ({
       installing: ["Installing…", "A recommended plugin's state while Paseo installs it."],
       unknown: ["Couldn't read Paseo's plugin list", "A recommended plugin's state when Paseo's plugin list couldn't be read."],
       failed: ["The install didn't finish: {{error}}", "A recommended plugin's state after a failed install. {{error}} is Paseo's message."],
+    },
+    footer: {
+      whatsNewHint: ["Opens what changed in this version of Follow-up, newest first.",
+        "Hover, long-press and screen-reader text on the setup dialog's What's new link."],
     },
   },
 }));

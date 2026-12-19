@@ -210,6 +210,26 @@ another tool, is nudged; a tracked agent's due tasks are named. Both count only 
 something (below); the nudge also counts a turn that changed only the developer's report (`reportChanged`). The Stop
 hook acts in the turn, and the turn-end event nudges only a turn the developer started, since its message costs a turn.
 
+### A check asks only for tools the session has
+
+A session's Follow-up tools are fixed when it opens; its role, the inbox and the Display switches can change while it
+runs (invariant 921, `checks-ask-only-for-tools-the-session-has`). At session open, `withTools` in `index.server.ts`
+records what each role can call in that session, after Paseo's tool policy, in `hook-state/tools-<agent>.json`
+(`server/session-tools.ts`). The worker's turn-end event and the Stop hook both pass the list for the agent's role now
+(`sessionToolsFor`) to `turnEndDecision`, which says a part only when the session has its tool (`PART_TOOLS`: the sync
+reminder needs `sync_workspace`, the nudge `needs_you`, due tasks `update_obligation`, a still-open question
+`record_answer`). A session opened before the record existed has none, and its role decides as before.
+
+A root agent that isn't main when its session opens (a contributor) gets `needs_you` attached while the inbox is on,
+so being made main mid-session needs no new session; until then its role refuses the call, and only the main agent's
+system prompt and Stop hook carry `FOLLOW_UP_BRIEF`. When the agent's role lists tools the session still lacks (a
+stdio-bridge session, or the inbox turned on after it opened), it is told once per role which ones, and that they
+arrive with the agent's next session (`restartNoticeFor` in `shared/turn-checks.mjs`, text `restartToolsLine`): by
+whichever comes first of a native tool result, a bridge tool result (`restartLead`, unprefixed names) or the hook's
+next prompt, each recording the role in the record's `told`. The record's `missing` is computed at open under the same
+tool policy, so a tool Paseo blocks is never promised. 2026-12-16 (#854): a contributor made main
+was asked by the turn-end check to call `follow_needs_you`, which its session didn't have.
+
 ## Where each rule lives
 
 Each rule Follow-up tells agents has one home (invariant 208, `agent-text-has-one-home`):
@@ -293,6 +313,13 @@ Tests: `tests/agent-hooks.test.ts` and `tests/hook-native.test.ts`, plus `tests/
 from a test or from the worker's system-prompt copy, only loads its functions, with or without `FOLLOW_UP_HOOK_IMPORT=1`.
 Inside an agent's shell `PASEO_AGENT_ID` is set and stdin never closes, so an import that ran `main()` waited forever
 (hook-import-never-runs-main, `tests/hook-import-never-runs.test.ts`).
+A test that spawns the hook or the bridge builds the child's environment with `hookEnv({...})`
+(`tests/support/hook-env.ts`), never by spreading `process.env`. That environment is the parent's minus every
+`FOLLOW_UP_*` and `PASEO_*` variable (and the legacy prefix), then the test's own. Run from an agent's shell, a spread
+handed the hook that agent's `FOLLOW_UP_SYSTEM_PROMPT` or `PASEO_HOME`, or a `FOLLOW_UP_HOOK_IMPORT=1` that another test
+had set, and the hook did nothing. `tests/hook-env.test.ts` guards it per file: a test file that runs the hook or the
+bridge copies `process.env` nowhere, so an env built in a variable before the spawn is caught too, and every hook or
+bridge spawn passes an `env`.
 
 ## Another plugin's ask
 
