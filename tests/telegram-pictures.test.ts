@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdir, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { loadPictures, PHOTO_BYTES } from "../server/telegram-pictures";
+import { cardAlbum, loadPictures, PHOTO_BYTES } from "../server/telegram-pictures";
 import { tempDir } from "./support/store-temp-dir";
 
 // telegram_send's images (1077, #1076): a path in the sender's folder, or a card picture by its hash. Invented files.
@@ -49,4 +49,31 @@ test("pictures (1077, #1076): a picture over Telegram's 10 MB photo limit is nam
   await writeFile(join(root, "huge.png"), big);
   const [got] = await loadPictures([{ path: "huge.png" }], { root, cardFile: async () => null });
   assert.match((got as { missing: string }).missing, /huge\.png is over 10 MB/);
+});
+
+test("pictures (1077, #1076): a card's images make one album, in order, captioned; pairs are two; videos and missing left out; past the limit counted", () => {
+  const img = (hash: string) => ({ hash, mime: "image/png", bytes: 10, name: `${hash}.png` });
+  const card = { blocks: [
+    { type: "text", id: "b1", text: "Pick one" },
+    { type: "media", id: "b2", items: [
+      { src: img("aa01"), label: "A", caption: "round <corners>" },
+      { src: img("aa03"), before: img("aa02"), label: "B", caption: "square" },
+      { src: { hash: "vv01", mime: "video/mp4", bytes: 10 }, label: "demo" },
+      { src: { missing: "gone.png: no such file", name: "gone.png" }, label: "C" },
+      { src: img("aa04") },
+    ] },
+  ] };
+  const { pictures, left } = cardAlbum(card, 10);
+  assert.deepEqual(pictures, [
+    { hash: "aa01", caption: "<b>A</b>: round &lt;corners&gt;" },
+    { hash: "aa02", caption: "<b>B</b> before: square" },
+    { hash: "aa03", caption: "<b>B</b> after" },
+    { hash: "aa04" },
+  ]);
+  assert.equal(left, 0);
+  const many = { blocks: [{ type: "media", items: Array.from({ length: 12 }, (_, i) => ({ src: img(`bb${i}`) })) }] };
+  const cut = cardAlbum(many, 10);
+  assert.equal(cut.pictures.length, 10);
+  assert.equal(cut.left, 2);
+  assert.deepEqual(cardAlbum({ blocks: [{ type: "table" }] }, 10), { pictures: [], left: 0 });
 });

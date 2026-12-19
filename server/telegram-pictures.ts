@@ -54,3 +54,32 @@ async function read(abs: string, name: string, label: string, caption: { caption
     return { bytes, name, mime, ...caption };
   } finally { await handle.close(); }
 }
+
+/**
+ * A card's pictures as one Telegram album (invariant 1077, issue #1076's decision cards): each image of its media
+ * blocks by hash, in order, captioned with its label and caption (HTML-escaped, the label bold). A before/after
+ * pair is two pictures, "before" and "after". Videos and missing files are left out; past Telegram's album limit
+ * the rest are counted in `left`, so the text can say how many more the card has.
+ */
+export function cardAlbum(card: { blocks: readonly unknown[] }, max: number): { pictures: PictureInput[]; left: number } {
+  const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const all: PictureInput[] = [];
+  type Source = { hash?: string; mime?: string };
+  type Item = { src: Source; before?: Source; label?: string; caption?: string };
+  const image = (s?: Source): s is Source & { hash: string } => !!s?.hash && !!s.mime && s.mime.startsWith("image/");
+  const words = (label?: string, caption?: string, side?: string) => {
+    const head = [label ? `<b>${esc(label)}</b>` : "", side ?? ""].filter(Boolean).join(" ");
+    const out = [head, caption ? esc(caption) : ""].filter(Boolean).join(": ");
+    return out ? { caption: out } : {};
+  };
+  for (const b of card.blocks as { type?: string; items?: Item[] }[]) {
+    if (b.type !== "media") continue;
+    for (const i of b.items ?? []) {
+      if (i.before && image(i.before) && image(i.src)) {
+        all.push({ hash: i.before.hash, ...words(i.label, i.caption, "before") });
+        all.push({ hash: i.src.hash, ...words(i.label, undefined, "after") });
+      } else if (image(i.src)) all.push({ hash: i.src.hash, ...words(i.label, i.caption) });
+    }
+  }
+  return { pictures: all.slice(0, max), left: Math.max(0, all.length - max) };
+}
