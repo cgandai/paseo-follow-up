@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { hoverWithinProps } from "./hover-within";
-import { Platform, View } from "react-native";
+import { View } from "react-native";
 import type { PluginSidebarItemProps } from "@getpaseo/plugin/client";
 import { Icon, SidebarRow } from "@getpaseo/plugin/client/ui";
 import { useText } from "./i18n";
@@ -12,6 +12,7 @@ import { PRS_SCREEN, usePrsEntryShown, usePrsShown, usePrsSummary } from "./prs-
 import { MODE } from "../shared/catch-up";
 import { NEW_NAME } from "../shared/new-name";
 import { ONE_ROW_NAME_MS, ROW_ICONS, oneRowButtons, oneRowLit, sidebarBadges, type OneRowButton, type SidebarBadge } from "../shared/sidebar-rows";
+import { hoverTitle } from "./hover-title";
 
 /**
  * One sidebar row instead of four (`one-sidebar-row`, Display `enable_one_sidebar_row`): Follow-up's own row, opening
@@ -47,14 +48,11 @@ function RowButton({ theme, compact, icon, name, lit, badge, badgeLabel, onPress
 }) {
   const c = theme.colors;
   const size = compact ? 44 : 28;
-  // The desktop hover title: React Native Web drops `title` on a Pressable, so it goes on a wrapper's DOM node (kit's IconButton).
-  const tip = useRef<View | null>(null);
-  useEffect(() => { if (Platform.OS === "web") (tip.current as unknown as { setAttribute?: (k: string, v: string) => void } | null)?.setAttribute?.("title", name); }, [name]);
   const label = badge ? `${name}, ${badgeLabel}` : name;
   // Desktop: the row's name turns into the button's at once on hover or focus (the browser's title waits a second).
   // DOM enter and leave on the wrapper, not the Pressable's own hover (invariant 287).
-  return <View ref={tip} {...(hoverWithinProps(inside => onName(inside ? name : "")) as object)}>
-    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: lit }} onPress={onPress}
+  return <View {...(hoverWithinProps(inside => onName(inside ? name : "")) as object)}>
+    <Pressable {...hoverTitle(name)} testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: lit }} onPress={onPress}
       onLongPress={() => onName(name, true)} delayLongPress={400} hitSlop={compact ? 0 : 2}
       style={state => ({ width: size, height: size, borderRadius: 6, alignItems: "center", justifyContent: "center",
         // Lit is a step past hover and outlined, so the open screen reads apart from a pointer passing over.

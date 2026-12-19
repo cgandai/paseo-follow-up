@@ -8,7 +8,7 @@
    tracked PR landed on (`stackLanding` over `stackRoot`): a merged parent's branch outlives it and then belongs to no
    open PR, so a child left on it after a failed retarget asks for a refresh instead of merging into it, and a restack
    two merges up names the landing branch, never the intermediate branch a merged copy kept. A confirm covers the
-   landing branch too (`stackIdentity`): every read it makes must agree, so the merge uses the branch readiness checked. A base that is another PR's branch still
+   landing branch too (`stackIdentity`): every read it makes must agree, so the merge uses the branch readiness checked. A merged PR's branch is never a landing branch, tracked or not (invariant 1014). A base that is another PR's branch still
    refuses with "Refresh the stack's parent relationships". Issue #733: a PR into an integration branch, with the
    default branch elsewhere, was always refused, since the bottom PR had to target the default branch. Guarded by
    `tests/pr-workflow.test.ts` and `tests/github.test.ts`.

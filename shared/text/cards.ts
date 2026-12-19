@@ -21,5 +21,11 @@ export default texts(() => ({
       undo: ["Undo",
         "A card of pull requests in an agent's chat: the toast's button that takes back the reviewers just requested."],
     },
+    iconLabel: {
+      closeImage: ["Close image",
+        "Hover, long-press and screen-reader name of the X on the full-window image viewer."],
+      copyCode: ["Copy code",
+        "Hover, long-press and screen-reader name of the copy icon on a code block."],
+    },
   },
 }));
