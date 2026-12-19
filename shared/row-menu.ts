@@ -67,6 +67,7 @@ export const ROW_ACTIONS = {
   pr_rerun_checks: { tool: "pr_batch", note: "action: \"rerun_checks\" (rerun_checks does the same for a tracked PR by its key)." },
   pr_pick_reviewers: { tool: "pr_batch", note: "action: \"add_reviewers\" with reviewers: the logins picked." },
   pr_dequeue: { tool: "pr_batch", note: "action: \"dequeue\" (invariant 829: GitHub's dequeue, or Graphite's queue label taken off)." },
+  pr_retarget: { tool: "pr_batch", note: "action: \"retarget\" (invariant 1014: a PR whose base is a merged PR's branch moves to where it merged; \"unretarget\" is its Undo)." },
   pr_fast_track: { tool: "pr_batch", note: "action: \"fast_track\" (GitHub's merge queue, at the front)." },
   pr_fast_track_graphite: { exempt: "Navigation: opens the PR on Graphite, whose queue dialog is the only way Graphite offers to fast-track; pr_batch fast_track says so for a Graphite queue." },
   // A Pull requests section card's gear (shared/pr-sections.ts, invariant 375): each sends the whole new sections value.

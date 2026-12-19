@@ -209,6 +209,12 @@ export function syncTaskQuestions(w: Workspace, now: number): boolean {
       if (need === "action") { open.options = [{ ...TASK_DONE }]; open.need = need; } else { open.options = []; delete open.need; }
       changed = true;
     }
+    // ask-to-run-shows-the-command: the card carries its task's command, kept in step in place (same card, same id).
+    const command = need === "action" ? o.command : undefined;
+    if (open && !cover && open.question === ask && open.command !== command) {
+      if (command) open.command = command; else delete open.command;
+      changed = true;
+    }
     if (open && (cover || open.question !== ask)) {
       open.closed = { at, by: null, reason: cover ? `Already ${cover.answer ? "answered" : "asked"} as ${cover.id}.`
         : finishedTask(o) ? `The task was ${o.status === "done" ? "completed" : "waived"}.`
@@ -218,7 +224,7 @@ export function syncTaskQuestions(w: Workspace, now: number): boolean {
     if (ask && !cover && !open && !linked.some(q => q.taskRevision === o.revision && q.question === ask)) {
       w.questions.push({ id: nextQuestionId(w.questions), title: questionTitle(o.title.slice(0, 120)), question: ask, options: need === "action" ? [{ ...TASK_DONE }] : [], recommend: null, big: null,
         background: null, links: [], prKey: null, taskId: o.id, taskRevision: o.revision, askedBy: w.mainAgentId, askedAt: askedTime(o.blockedAt, now) ?? at, mode: "work-around", answer: null, closed: null, via: "task",
-        ...(need === "action" ? { need } : {}) });
+        ...(need === "action" ? { need } : {}), ...(command ? { command } : {}) });
       changed = true;
     }
   }

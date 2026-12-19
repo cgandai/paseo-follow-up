@@ -25,6 +25,7 @@ import { MODE } from "../shared/catch-up";
 import { ROW_ICONS, SIDEBAR_CARD_ROWS, catchUpRowOn, countRow, oneRowOn, ownedTitle, rowRegistered, sidebarBadges } from "../shared/sidebar-rows";
 import { PRS_NAME } from "../shared/pr-inbox";
 import type { Theme } from "./kit";
+import { hoverTitle } from "./hover-title";
 
 /**
  * Follow-up's sidebar rows (invariants 332 and 333): Follow-up (Home), Catch up and Dispatch, each its own Display
@@ -54,7 +55,7 @@ export function CountBadge({ theme, count, label }: { theme: PluginSidebarItemPr
 export function SidebarGear({ theme, compact, onPress }: { theme: PluginSidebarItemProps["theme"]; compact: boolean; onPress: () => void }) {
   const tr = useText();
   const c = theme.colors;
-  return <Pressable accessibilityRole="button" accessibilityLabel={tr("app.sidebarRows.followUpSettings")} hitSlop={compact ? 10 : 4} onPress={onPress}
+  return <Pressable {...hoverTitle(tr("app.sidebarRows.followUpSettings"))} accessibilityRole="button" accessibilityLabel={tr("app.sidebarRows.followUpSettings")} hitSlop={compact ? 10 : 4} onPress={onPress}
     style={state => ({ alignItems: "center", justifyContent: "center", width: compact ? 28 : 20, height: compact ? 28 : 20, borderRadius: 4, backgroundColor: (state as { hovered?: boolean }).hovered ? c.surface2 : "transparent" })}>
     <Icon name="Settings" size={compact ? 16 : 13} color={c.foregroundMuted} />
   </Pressable>;

@@ -20,7 +20,19 @@ export const REPORT_LINE = "Report plugin bugs with the plugin's report tool (Fo
 export const quietInstruction = "Do routine bookkeeping silently. Don't announce tracker calls or recap the sidebar; put receipts and evidence in the tools. Tell the developer about the work, or a decision or blocker that is theirs; talk about the sidebar only when asked. If a continuation is bookkeeping only, use the tools and finish without another recap or repeating your answer.";
 export const stopReason = "Silently complete this workspace's sidebar bookkeeping before finishing.";
 // What the Stop hook and the turn-end message say to a root agent that ended its turn without needs_you.
-export const nudgeReason = "Before you stop, call needs_you once with what the developer has to do next: a decision with options (or questions=[\"Q18\"] for one that is already an open question), one action only they can take (each other one its own task: update_obligation status=blocked need=action), or kind=done (\"Nothing needed\" plus what you finished), which means nothing for the developer and won't flag you. Then stop; don't repeat your reply.";
+/**
+ * Invariant 921: said once per role to a session whose role now lists tools it wasn't opened with (shared/turn-checks.mjs
+ * restartNoticeFor), through whichever comes first: a Follow-up tool result (native or bridge) or the hook's next prompt.
+ */
+export const restartToolsLine = names => `Your role in this workspace changed after this session opened, so it doesn't have ${names.join(", ")}: don't try to call ${names.length > 1 ? "them" : "it"}, and Follow-up won't ask you to. ${names.length > 1 ? "They arrive" : "It arrives"} with this agent's next session (a restart or reload).`;
+/**
+ * Invariant 921: the nudge's clause that names update_obligation, said only to a session that has it (a root agent
+ * outside any tracked workspace has needs_you but no tasks: shared/turn-checks.mjs nudgeTasks).
+ */
+export const nudgeTaskClause = " (each other one its own task: update_obligation status=blocked need=action)";
+export const nudgeReason = `Before you stop, call needs_you once with what the developer has to do next: a decision with options (or questions=["Q18"] for one that is already an open question), one action only they can take${nudgeTaskClause}, or kind=done ("Nothing needed" plus what you finished), which means nothing for the developer and won't flag you. Then stop; don't repeat your reply.`;
+/** The nudge for a session with or without update_obligation (invariant 921). */
+export const nudgeReasonFor = (tasks = true) => tasks ? nudgeReason : nudgeReason.replace(nudgeTaskClause, "");
 /**
  * ask_question's reply for a new question (server/questions.ts): how to point at it if the turn stops on it, as the
  * duplicate reply says. The turn's open questions are its ask even without the call (invariant 905), so this only keeps
@@ -210,6 +222,7 @@ export const TOOL_EXAMPLES = {
   sync_workspace: { summary: "Export fix in review", milestone: { now: "Shipping the export fix" } },
   // key is optional only for the confirm (confirm=true and planId), so the example to copy is the dry run with a key.
   pr_send_to_agent: { key: "acme/app#42" },
+  decide_issue: { repo: "acme/app", number: 42, decision: "not_planned" },
 };
 
 /** What a call of a tool that is off returns, so the agent stops rather than retries. */
@@ -221,12 +234,15 @@ function workspaceParagraphs({ contributor, workflow, clientEntry, bridge }) {
   // its description, a field's after-the-fact rules in its reply, and only turn-level behaviour and the "when X, call Y"
   // triggers here (a host with tool search may not show a tool's description until the agent loads it).
   const ask = "When the developer asks something to answer rather than do (an opinion, a how or why), call note_question once, just before your final reply, with their words and your answer (just the answer, not a status report).";
+  // A "when X, call Y" trigger (request_secrets is an action, so its description may not be loaded yet).
+  const secrets = "Need an API key, token or password? run_action request_secrets; never ask in chat.";
   if (contributor) return [
     "Keep PR tracking for this session's tracked workspace: read workspace_status now and after compaction, register each PR you submit with register_pr (also from secondary git worktrees), and before finishing a turn that changed something call sync_workspace {summary: \"<one line>\"}. The main agent retains the goal, tasks, scope and Done.",
     linkInstruction,
     quietInstruction,
     REPORT_LINE,
     ask,
+    secrets,
     `Prefer native Follow-up tools. CLI fallback: FOLLOW_UP_CLIENT_ENTRY=${atQuote(clientEntry)} node ${atQuote(bridge)} call <tool> '<json>' --compact. Do not ask the developer to maintain the sidebar.`,
   ];
   return [
@@ -235,6 +251,7 @@ function workspaceParagraphs({ contributor, workflow, clientEntry, bridge }) {
     REPORT_LINE,
     ask,
     "Ask each decision once, with ask_question. Answers arrive as messages starting \"Follow-up answer Q<n>\" and are already recorded; Something else — \"…\" is the developer's own answer. " + ENVELOPE_GUIDANCE,
+    secrets,
     linkInstruction,
     "What the developer should see to decide or follow along (renders, results, progress, a report) goes in show_card, not chat or a page.",
     batchParagraph(workflow) + (elsewhereLine(workflow) ? " " + elsewhereLine(workflow) : "") + " Post-deploy work waits for a verified serving revision that contains every dependency. Acknowledge the batch with acknowledge_batch before finishing. " + mergeLine(workflow),
@@ -257,7 +274,7 @@ export function demotedNotice(demoted, now = Date.now()) {
 export const backgroundWorkInstruction = "Run a finite shell command that may take a while (tests, builds, installs, deploy checks) with native Bash run_in_background=true and keep working. When only waiting remains, end your turn and say what you're waiting for: Paseo wakes you when it finishes. Don't sleep or poll to keep the turn open. Confirm the exit code before reporting completion.";
 export const waitInstruction = "When you need a long shell command's result to finish the task (tests, builds, installs, deploy checks), run it through Wait: wait_prepare_job, then its bashCommand as the reply says, then wait_for_job until it ends, instead of ending your turn with \"waiting for a notification\". Don't rerun an already-started command just to wrap it. Confirm the exit code before reporting completion.";
 // The brief's tool: every root agent while the Needs-you inbox is on; never contributors, recovery or subagents.
-export const needsYouInstruction = "Before the final reply of a turn that changed something, call `needs_you` once with the developer's next step (none: kind done, ask \"Nothing needed. <what you finished, briefly>\"; commands to run: a ```sh block in context). After a words-only turn, call it only when the developer has something to decide or do. Never mid-work or while a permission prompt waits.";
+export const needsYouInstruction = "Before the final reply of a turn that changed something, call `needs_you` once with the developer's next step (none: kind done, ask \"Nothing needed. <what you finished, briefly>\"; to run: command). After a words-only turn, call it only when the developer has something to decide or do. Never mid-work or while a permission prompt waits.";
 /** The Overseer's role text. */
 /**
  * The last line of every message from an outside chat line (shared/channel.ts channelInput): the answer goes back

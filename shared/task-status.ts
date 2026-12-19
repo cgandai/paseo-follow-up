@@ -1,4 +1,4 @@
-import { finishedTask } from "./finished";
+import { finishedTask, prState } from "./finished";
 import { blockedOnDeveloper } from "./model";
 import type { ListObligation as Obligation, ListWorkspace as Workspace } from "./list";
 import { taskSchedule } from "./task-trigger";
@@ -88,7 +88,7 @@ const MOVER_TONE: Record<MoverKind, TaskStatus["tone"]> = { agent: "working", qu
 /** "2 of 5 PRs merged", for a task with several PRs once one has merged (design: a long build shows its movement). */
 function prProgress(o: Obligation, w: Workspace): string {
   if (o.afterPrs.length < 2) return "";
-  const merged = o.afterPrs.filter(key => { const p = w.prs.find(p => p.key === key); return p?.snapshot?.state === "MERGED" || p?.recordedState === "MERGED"; }).length;
+  const merged = o.afterPrs.filter(key => { const p = w.prs.find(p => p.key === key); return !!p && prState(p) === "MERGED"; }).length;
   return merged ? ` · ${merged} of ${o.afterPrs.length} PRs merged` : "";
 }
 
