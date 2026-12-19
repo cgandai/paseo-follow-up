@@ -624,13 +624,15 @@ if (process.argv[2] === "tools" && process.argv[3] === "list") {
     ...(over.compass ? [t("team-chat", "read_channel", ["channel_id", "oldest", "limit", "cursor", "response_format"], "Reads a conversation's messages, newest first.")] : []),
     // Compass's doc places (--only compass-readers): a docs server found by its read and search tools.
     ...(over.docs ? [t("notes", "notes-fetch", ["id"], "Fetch a page or doc by its id."), t("notes", "notes-search", ["query"], "Search pages and docs in the workspace.")] : []),
+    // More servers no recipe fits (--only source-hover): each reads, so each is an Ask source with a generic mark.
+    ...(over.extra || []).flatMap(n => [t(n, "search_items", ["query", "limit"], "Search items."), t(n, "get_item", ["id"], "One item.")]),
   ].map(x => ({ ...x, server_name: rename(x.server_name) }))));
   process.exit(0);
 }
 if (process.argv[2] === "upstream" && process.argv[3] === "list") {
   if (over.none) { console.log("[]"); process.exit(0); }
   const up = raw => { const name = rename(raw); return { name, enabled: true, connected: true, authenticated: true, oauth: null, quarantined: false, tool_count: 4, health: { level: "healthy", summary: "Connected", action: null }, ...(over.upstreams || {})[name] }; };
-  console.log(JSON.stringify(["issues", "team-chat", "calendar", "warehouse", "notes", ...(over.mail ? ["mailbox"] : []), ...(over.ask ? ["tracker"] : [])].map(up)));
+  console.log(JSON.stringify(["issues", "team-chat", "calendar", "warehouse", "notes", ...(over.mail ? ["mailbox"] : []), ...(over.ask ? ["tracker"] : []), ...(over.extra || [])].map(up)));
   process.exit(0);
 }
 // The morning sweep, only for the Sources shots (over.linear): an empty queue, so the card reads Linear as fine. Other

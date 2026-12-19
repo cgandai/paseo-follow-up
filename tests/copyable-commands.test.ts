@@ -1,5 +1,5 @@
-// An agent's command for the developer is copyable on the card without a field of its own: it goes in needs_you's
-// context as a fenced block, which every RichText draws with Copy (tests/markdown.test.ts). And the sidebar sync comes
+// Every fenced block RichText draws has Copy (tests/markdown.test.ts); an agent's command for the developer has its
+// own field since invariant 1001 (tests/open-in-terminal.test.ts). And the sidebar sync comes
 // before the final reply, with needs_you, so the turn-end hold rarely continues the turn after it (the hold stays).
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -10,11 +10,11 @@ import { turnEndDecision } from "../shared/turn-checks.mjs";
 
 const root = join(import.meta.dirname, "..");
 
-test("needs_you says where a command goes: a ```sh block in context; no commands field", async () => {
-  assert.match(text.needsYouInstruction, /commands to run: a ```sh block in context/);
+test("needs_you says where a command goes: its own one-line field (invariant 1001), not a ```sh block", async () => {
+  assert.match(text.needsYouInstruction, /to run: command\)/);
+  assert.doesNotMatch(text.needsYouInstruction, /```sh block in context/);
   const mcp = await readFile(join(root, "server/mcp.mjs"), "utf8");
-  assert.doesNotMatch(mcp.split("\n").find(l => l.includes('["needs_you",'))!, /\bcommands:/, "no new needs_you field");
-  assert.doesNotMatch(await readFile(join(root, "shared/brief.ts"), "utf8"), /\bcommands\b|replyExcerpt/, "the brief's schema is unchanged");
+  assert.match(mcp.split("\n").find(l => l.includes('["needs_you",'))!, /\bcommand: \{/, "needs_you's command field");
 });
 
 test("the workspace text asks for sync_workspace before the final reply", () => {

@@ -30,7 +30,9 @@ const ROLES = {
 const listed = (role: keyof typeof ROLES, overseer = false) => { const l = toolList(...ROLES[role]); return [...l, ...(overseer ? overseerList(l) : [])]; };
 
 // Budgets in tokens, with room for a sentence or two. Raising one is a decision: say why in the PR.
-const BUDGET = { main: 6200, contributor: 2450, recovery: 2800, untracked: 1500, overseer: 2500, nativeRoot: 6600 };
+// 2026-12-17, invariant 1001: overseer 2500 → 2550 for the `command` field on needs_you and update_obligation (~35
+// tokens): an action's command is a field so every surface can offer Copy and Open in terminal.
+const BUDGET = { main: 6200, contributor: 2450, recovery: 2800, untracked: 1500, overseer: 2550, nativeRoot: 6600 };
 
 test("each role's tool list stays inside its token budget", () => {
   const measured = {
@@ -53,7 +55,9 @@ test("each role's tool list stays inside its token budget", () => {
 // 2026-12-16 (working-means-something-is-moving): total 16,800 → 16,900 for update_obligation's waitsFor (an upstream
 // wait the task row says and that counts as moving it), 63 B over, and perTool 2,800 → 2,900 for the same field on
 // update_obligation, the largest tool; the field's description is two words.
-const TOOL_BYTES = { total: 16_900, perTool: 2_900, description: 850 };
+// 2026-12-17, invariant 1001: total 16,800 → 17,000 for the same `command` field (~140 B over two tools).
+// 2026-12-19, both together: total 17,000 → 17,100 (measured 17,009 B), perTool 2,900 (update_obligation 2,884 B).
+const TOOL_BYTES = { total: 17_100, perTool: 2_900, description: 850 };
 const sent = (t: { name: string; description: string; inputSchema: unknown }) => JSON.stringify({ name: `mcp__paseo__follow_${t.name}`, description: t.description, input_schema: t.inputSchema }).length;
 
 test("agent-text-has-one-home: a main agent's tool definitions stay inside their byte budget", () => {

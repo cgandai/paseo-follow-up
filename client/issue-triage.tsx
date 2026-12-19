@@ -170,7 +170,7 @@ export function IssuesView({ theme, compact, repo, header, onRepos, openLink, op
 
   const metaLine = <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: compact ? 16 : 20, paddingBottom: 10, minHeight: 17 }}>
     {meta ? <Text style={[t.meta, { flex: 1 }]}>{meta}</Text> : loading ? <AfterDelay><Skeleton width={160} height={8} color={skeletonColor(c)} /></AfterDelay> : <View style={{ flex: 1 }} />}
-    {keysOn && <IconButton theme={theme} icon="Keyboard" label={tr("issues.keysButton")} tooltip onPress={() => setKeys(o => !o)} />}
+    {keysOn && <IconButton theme={theme} icon="Keyboard" label={tr("issues.keysButton")} onPress={() => setKeys(o => !o)} />}
   </View>;
   if (compact) return <View style={{ flex: 1, backgroundColor: c.surface0 }}>
     {pane ?? <>{header}{metaLine}{list}</>}
