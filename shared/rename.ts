@@ -6,7 +6,7 @@ import { lazySchema } from "./lazy-schema";
  * Pure: the name rules, the prompt and the ledger's Undo rules, shared by the worker, the dialog and the tests.
  */
 
-/** How long a name may be: the developer picks both in Settings → Agents → Summaries (agents.json `renameWords`, `renameChars`). */
+/** How long a name may be: the developer picks both in Settings -> Agents -> Summaries (agents.json `renameWords`, `renameChars`). */
 export const NAME_WORDS = { min: 4, max: 10, default: 8 } as const;
 export const NAME_CHARS = { min: 20, max: 120, default: 60 } as const;
 export type NameLimits = { words: number; chars: number };
@@ -28,7 +28,7 @@ export const nameRule = (limits: NameLimits = DEFAULT_NAME_LIMITS) => `Start wit
 const ISSUE_KEY = /^([A-Z][A-Z0-9]{1,9}-\d{1,7})$/;
 /** A token that is an issue key, with any punctuation after it ("ABC-12:", "ABC-12,"). */
 const keyOf = (token: string) => ISSUE_KEY.exec(token.replace(/[:,;.!?)]+$/, ""))?.[1] ?? null;
-const QUOTES = /["`“”„«»]|^'|'$|‘|’(?=\s|$)|^’/;
+const QUOTES = /["`\u201c\u201d\u201e«»]|^'|'$|\u2018|\u2019(?=\s|$)|^\u2019/;
 /** "feat/x", "fix: x", "chore(x): x": the shapes of a branch or a commit subject, not a name. */
 const BRANCH_PREFIX = /^(feat|fix|chore|refactor|docs|test|tests|ci|build|perf|style|wip|hotfix|release)(\([^)]*\))?[:/!]/i;
 
@@ -85,8 +85,8 @@ export const renameIssueKeys = (links: readonly { key: string }[]) => [...new Se
 
 /** Repair mechanical model mistakes without spending a second job. Human edits still use checkName unchanged. */
 export function normalizeSuggestion(raw: string, keys: readonly string[] = [], limits: NameLimits = DEFAULT_NAME_LIMITS): string {
-  let name = raw.replace(/["`“”„«»]/g, "").replace(/[‘’]/g, "'").replace(/[<>{}\[\]|\\]/g, " ").replace(/\s+/g, " ").trim().replace(/^'+|'+$/g, "");
-  name = name.replace(/[.,;:!?…'*)\]}]+$/u, "").trim();
+  let name = raw.replace(/["`\u201c\u201d\u201e«»]/g, "").replace(/[\u2018\u2019]/g, "'").replace(/[<>{}\[\]|\\]/g, " ").replace(/\s+/g, " ").trim().replace(/^'+|'+$/g, "");
+  name = name.replace(/[.,;:!?\u2026'*)\]}]+$/u, "").trim();
   const allowed = new Set(keys);
   const tokens = name.split(" ").filter(Boolean).flatMap(token => {
     const key = keyOf(token.toUpperCase());
@@ -102,7 +102,7 @@ export function normalizeSuggestion(raw: string, keys: readonly string[] = [], l
     if ([...kept, token].join(" ").length > limits.chars) break;
     kept.push(token);
   }
-  return kept.join(" ").replace(/[.,;:!?…'*)\]}]+$/u, "").trim();
+  return kept.join(" ").replace(/[.,;:!?\u2026'*)\]}]+$/u, "").trim();
 }
 
 export const RENAME_SYSTEM = "You name software workspaces. Reply with one JSON object only, no prose and no code fence. Use only facts in the material.";
@@ -178,7 +178,7 @@ export const renameStatusSchema = lazySchema(() => z.object({
   keys: z.array(z.string().max(40)).max(20),
   /** A non-error limit or empty-reply hint; the field remains editable. */
   notice: z.string().max(300).optional(),
-  /** The name limits the developer set (Settings → Agents → Summaries); optional so an older worker's reply still parses. */
+  /** The name limits the developer set (Settings -> Agents -> Summaries); optional so an older worker's reply still parses. */
   limits: z.object({ words: z.number().int(), chars: z.number().int() }).optional(),
   /** The newest undoable rename: the dialog's "Undo last rename" link. */
   last: z.object({ from: z.string().max(300), to: z.string().max(300), at: z.string() }).nullable(),

@@ -44,7 +44,7 @@ export const overseerStateSchema = lazySchema(() => z.object({
   /** Set when the last recreation failed, shown on the pinned row. */
   error: z.string().nullable().default(null),
   /**
-   * What it was created with (Settings → Agents). `key` is the setting it came from ("claude" = the default, newest
+   * What it was created with (Settings -> Agents). `key` is the setting it came from ("claude" = the default, newest
    * Opus); a different key offers a restart. Older states have none and count as the default.
    */
   agent: z.object({ key: z.string(), provider: z.string(), model: z.string(), thinking: z.string().nullable(), mode: z.string().nullable() }).nullable().optional(),
@@ -175,7 +175,7 @@ function rowOf(s: Workstream, w: Workspace | undefined, p: PaseoWorkspaceLite | 
 const clip = (text: string, max: number) => { const one = text.replace(/\s+/g, " ").trim(); return one.length > max ? `${one.slice(0, max - 1)}…` : one; };
 const CHECK: Record<WorkstreamPr["checks"], string> = { passed: "✓", failed: "✗", pending: "…", not_started: "○", cancelled: "⊘", unknown: "?" };
 
-/** One compact digest line for a workstream (≈ 25–40 tokens). */
+/** One compact digest line for a workstream (~ 25-40 tokens). */
 export function digestLine(r: WorkstreamRow): string {
   const prs = r.prs.filter(p => !["MERGED", "CLOSED"].includes(p.state)).slice(0, 3).map(p => `${prRef(p.key)}${CHECK[p.checks]}${p.threads ? ` ${p.threads}t` : ""}`);
   const merged = r.prs.filter(p => p.state === "MERGED").length;
@@ -326,14 +326,14 @@ export function workspaceTitleFor(task: string, key?: string | null, teams?: Tea
   const k = key ?? linearKeys([task], teams)[0] ?? null;
   const body = withoutKeys(task, teams).replace(/\s+/g, " ").replace(/^[\s:,.-]+/, "").trim();
   const title = `${k ? `${k} ` : ""}${body.charAt(0).toUpperCase()}${body.slice(1)}`;
-  return clip(title, 60).replace(/[.…]+$/, "");
+  return clip(title, 60).replace(/[.\u2026]+$/, "");
 }
 /** A branch name from a title: lower-case words joined by dashes, at most 50 chars. */
 export function branchFor(title: string): string {
   return title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 50).replace(/-+$/, "") || "overseer-task";
 }
 
-/** "Follow-up answer D1 (Which agent?): C — New workspace\nContinue…" as the developer sees it: "Answered: C · New workspace". */
+/** "Follow-up answer D1 (Which agent?): C - New workspace\nContinue..." as the developer sees it: "Answered: C · New workspace". */
 export function answerLine(text: string): string | null {
   // A message carrying several parts (shared/queue.ts) previews by its first, the answer.
   text = envelopeParts(text)[0] ?? text;
@@ -346,7 +346,7 @@ export function answerLine(text: string): string | null {
     const detail = single.label ?? (single.words ? `"${single.words}"` : null);
     return detail ? `Answered: ${single.choice} · ${detail}` : `Answered: ${single.choice}`;
   }
-  const m = /^Follow-up answer [A-Z]*\d+(?: \(.+?\))?: ([A-Z])\s*[—-]\s*([^\n]+)/.exec(text.trim());
+  const m = /^Follow-up answer [A-Z]*\d+(?: \(.+?\))?: ([A-Z])\s*[\u2014-]\s*([^\n]+)/.exec(text.trim());
   return m ? `Answered: ${m[1]} · ${m[2].trim()}` : null;
 }
 
@@ -372,7 +372,7 @@ const ANAPHOR = /\b(it|this|that|these|those|them|both|all|each|one|ones|two|thr
 const NEGATION = /\b(don'?t|do not|doesn'?t|not|never|no need|hold off|wait|stop|skip|cancel|without)\b/;
 /** Polite and filler openers, stripped before reading the clause's verb. */
 const OPENER = /^(?:(?:and|also|then|so|ok(?:ay)?|hey|please|pls|now|just|alright|great|cool|thanks)\b[\s,]*|(?:can|could|would|will) (?:you|u)(?: please)?\b\s*|let'?s\b\s*|go ahead and\b\s*|(?:i'?d like|i want|i need|i'?d love) (?:you )?to\b\s*|(?:yes|yeah|yep|sure)\b[\s,]*)+/;
-/** A question about the state of things, not a request: "which open workspaces need me?", "how many agents…". */
+/** A question about the state of things, not a request: "which open workspaces need me?", "how many agents...". */
 const WH_QUESTION = /^(which|what|how|why|where|when|who|whose|is|are|was|were|does|did|has|have|had|am|should|shall|do (?:you|we|i|they))\b/;
 /** A whole message that says yes to the Overseer's proposal. */
 const YES = /^(?:yes|yeah|yep|yup|ya|y|sure|ok(?:ay)?|k|go(?: ahead| for it)?|do it|do (?:both|all|them|those|these|each)|both|all of them|all|approved?|start (?:it|them|both|all)|please do|sounds good|lgtm|ship it|go on|proceed|confirmed?)\b/;

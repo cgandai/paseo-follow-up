@@ -9,6 +9,8 @@ import { KEY_BOX, boxAt, boxFromDrag, composerSpot, fitImage, nudgeBox, type Fra
 import { boxKey } from "../shared/prs-keys";
 import { boxWhere } from "../shared/pr-review";
 import { STABLE_GUTTER } from "./scroll-gutter";
+import { hoverTitle } from "./hover-title";
+import { useText } from "./i18n";
 export type { ViewedImage };
 
 /**
@@ -30,6 +32,7 @@ export const useImageViewer = () => useContext(ImageViewerContext);
  * over the notes dialog it is the topmost Modal, so Esc and the dim close it before the notes.
  */
 export function ImageViewer({ image, onClose, draw }: { image: ViewedImage; onClose: () => void; draw?: DrawMode }) {
+  const tr = useText();
   const win = useWindowDimensions();
   const fit = fitImage(image, win);
   const { phone } = fit;
@@ -51,7 +54,7 @@ export function ImageViewer({ image, onClose, draw }: { image: ViewedImage; onCl
         <Pressable accessible={false} onPress={onClose}>{picture}</Pressable>
       </ScrollView>
       : <View pointerEvents="none" style={{ marginTop: phone ? 36 : 0 }}>{picture}</View>}
-    <Pressable ref={close} accessibilityRole="button" accessibilityLabel="Close image" onPress={onClose} hitSlop={8}
+    <Pressable {...hoverTitle(tr("cards.iconLabel.closeImage"), close)} accessibilityRole="button" accessibilityLabel={tr("cards.iconLabel.closeImage")} onPress={onClose} hitSlop={8}
       style={state => ({ position: "absolute", top: phone ? 8 : 12, right: phone ? 8 : 12, width: phone ? 44 : 36, height: phone ? 44 : 36, borderRadius: 8, alignItems: "center", justifyContent: "center",
         backgroundColor: state.pressed ? "rgba(255,255,255,0.18)" : (state as { hovered?: boolean }).hovered ? "rgba(255,255,255,0.1)" : "transparent" })}>
       <Icon name="X" size={phone ? 22 : 18} color="#ffffff" />
@@ -106,6 +109,7 @@ function Frame({ box, n, size, color, dashed = false }: { box: FracBox; n?: numb
  * closes the composer, then the viewer. Clicking the picture never closes the viewer here (outside it, X and Esc do).
  */
 function DrawLayer({ image, draw, size, phone, onClose, onStop, closeRef }: { image: ViewedImage; draw: DrawMode; size: { width: number; height: number }; phone: boolean; onClose: () => void; onStop: (() => void) | null; closeRef: React.RefObject<View | null> }) {
+  const tr = useText();
   const win2 = useWindowDimensions();
   // The docked composer sits above a phone's keyboard (the viewer is its own Modal, outside every KeyboardRoom).
   const kb = useKeyboard(phone);
@@ -183,7 +187,7 @@ function DrawLayer({ image, draw, size, phone, onClose, onStop, closeRef }: { im
       : <View style={spot ? { position: "absolute", left: spot.left, top: spot.top, width: COMPOSER.width } : { position: "absolute", left: 0, right: 0, bottom: 32, alignItems: "center" }}>
         <View style={{ width: COMPOSER.width }}>{composer}</View>
       </View>)}
-    <Pressable ref={closeRef} accessibilityRole="button" accessibilityLabel="Close image" onPress={onClose} hitSlop={8}
+    <Pressable {...hoverTitle(tr("cards.iconLabel.closeImage"), closeRef)} accessibilityRole="button" accessibilityLabel={tr("cards.iconLabel.closeImage")} onPress={onClose} hitSlop={8}
       style={state => ({ position: "absolute", top: phone ? 8 : 12, right: phone ? 8 : 12, width: phone ? 44 : 36, height: phone ? 44 : 36, borderRadius: 8, alignItems: "center", justifyContent: "center",
         backgroundColor: state.pressed ? "rgba(255,255,255,0.18)" : (state as { hovered?: boolean }).hovered ? "rgba(255,255,255,0.1)" : "transparent" })}>
       <Icon name="X" size={phone ? 22 : 18} color="#ffffff" />

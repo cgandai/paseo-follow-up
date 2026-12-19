@@ -1,4 +1,5 @@
 import { realPrError } from "./pr-error";
+import { baseMergedLine, landingBranch, mergeBlockers } from "./pr-actions";
 import { carriesBriefWords, joinedAsks } from "./one-ask";
 import { boundHistory } from "./history";
 import { leadsWithQuestionNumber } from "./question-title";
@@ -16,7 +17,7 @@ import { answerMessage, chatPick, duplicateOpenQuestions, findTaskCover, isOpen,
 import { askExpired, briefAnswer, briefAnswers, briefAsks, briefStep, pickBrief, quietDone, reviewersBriefPr, shouldReopen, shownBrief, type Brief } from "./brief";
 import { workspaceHeadline, sayNew, repeatsRow, flagHeadline, HEADLINE_WORD, FYI_KEYS, isAsk } from "./headline";
 import { endedPrs, finishOutlived, flagFate, inboxRowSchema, newEntry, prEndEvent, REASONS, reduce, subagentsOf, type InboxRow } from "./inbox";
-import { blockedOnDeveloper, completionCheck, liveWorkingTask, summary } from "./model";
+import { blockedOnDeveloper, completionCheck, liveWorkingTask, summary, type Pr } from "./model";
 import { isDismissedNeed, liveLine, liveNeedItems, needsYou, needsYouShown, reviewersAskStands, type NeedItem } from "./attention";
 import { alertLive, alertNeedKey } from "./alerts";
 import { HOME_GROUPS, homeCounts, prChip, trackedGroup, type HomeModel, type Workstream } from "./home";
@@ -320,6 +321,22 @@ export const INVARIANTS: Invariant[] = [
       const gone = withPendingIssues(queue, { [`${ISSUES}/${w.id}-a`]: { at: now } });
       if (gone.needs.map(n => n.key).join() !== `${w.id}-b`) return "a removed Nobody's-on-it row still shows";
       if (withPendingIssues(gone, { [`${ISSUES}/${w.id}-a`]: { at: now, restore: { need: queue.needs[0], index: 0 } } }).needs.map(n => n.key).join() !== queue.needs.map(n => n.key).join()) return "a Nobody's-on-it row isn't back in its place after its Undo";
+      return null;
+    },
+  },
+  {
+    id: "a-pr-never-merges-into-a-merged-branch",
+    why: "2026-12-17 (#916/#918, invariant 1014): #918's base was #916's branch; #916 merged, the branch stayed, and Merge merged #918 into it, so its code never reached main. A base that is a merged PR's branch is never a landing branch, and Merge names it first: \"Base #… merged: retarget to …\".",
+    check(w) {
+      for (const p of w.prs) {
+        const s = p.snapshot;
+        if (s?.state !== "OPEN" || !s.complete || realPrError(p.error)) continue;
+        // Every open PR as if its base were a merged PR's branch, and the ones that really are.
+        // Only the fields Merge's blockers read: spreading the PR would read its parent again per check (a-check-costs-linear-in-its-workspace).
+        const dead = { key: p.key, repo: p.repo, number: p.number, snapshot: s.baseMerged ? s : { ...s, baseMerged: { number: p.number + 1, into: "main" } } } as Pr;
+        if (landingBranch(dead.snapshot) !== null) return `${refOf(p.repo, p.number)}: a merged PR's branch reads as a landing branch`;
+        if (mergeBlockers(dead)[0] !== baseMergedLine(dead.snapshot!.baseMerged!, p.repo)) return `${refOf(p.repo, p.number)}: Merge doesn't say its base merged first`;
+      }
       return null;
     },
   },

@@ -29,13 +29,13 @@
 
   "client/card-link.tsx": 2,
 
-  "client/card-viewer.tsx": 14,
+  "client/card-viewer.tsx": 13,
 
   "client/catch-up.tsx": 0,
 
   "client/chat.tsx": 17,
 
-  "client/compass-settings.tsx": 98,
+  "client/compass-settings.tsx": 95,
 
   "client/created.tsx": 5,
 
@@ -61,9 +61,9 @@
 
   "client/home.tsx": 0,
 
-  "client/image-attach.tsx": 5,
+  "client/image-attach.tsx": 4,
 
-  "client/image-viewer.tsx": 14,
+  "client/image-viewer.tsx": 12,
 
   "client/inbox.tsx": 0,
 
@@ -93,7 +93,7 @@
 
   "client/new-settings.tsx": 0,
 
-  "client/new.tsx": 109,
+  "client/new.tsx": 103,
 
   "client/now-lines.tsx": 6,
 
@@ -135,7 +135,7 @@
 
   "client/recovery-actions.ts": 0,
 
-  "client/release-notes.tsx": 12,
+  "client/release-notes.tsx": 9,
 
   "client/rename.tsx": 21,
 
@@ -149,9 +149,9 @@
 
   "client/reviewers-button.tsx": 3,
 
-  "client/reviewers.tsx": 40,
+  "client/reviewers.tsx": 37,
 
-  "client/rich-text.tsx": 18,
+  "client/rich-text.tsx": 17,
 
   "client/row-actions.ts": 0,
 
@@ -174,7 +174,7 @@
 
   "client/settings.tsx": 0,
 
-  "client/setup-dialog.tsx": 18,
+  "client/setup-dialog.tsx": 17,
 
   "client/shipping.tsx": 55,
 

@@ -8,7 +8,8 @@
    (`settledPrs`, `settledTasks`, `settledQuestions`) that search, "#N" links, the chip's "+N", chat question cards,
    brief resolution and the view's first frame read. A lite entry always carries `settled` (zeros included), so a reader
    tells it from an older worker's whole list: on a lite entry a question in neither list hasn't arrived yet and stays
-   open; only a list without link forms can have dropped a settled one (`shared/ask-ended.ts`). Every rule is time-independent, so no reader of a clock or
+   open; only a list without link forms can have dropped a settled one (`shared/ask-ended.ts`). The view's first frame keeps
+   `settled` and `settledQuestions`, and its Needs-you count and list read them (`liteMarks`), so the rule holds there too. Every rule is time-independent, so no reader of a clock or
    window (`recentlySubmitted`, finished-this-week counts) draws differently: equality holds at +0, +10, +29 and +31 s as well
    as hours and days later. Every list surface (Home's model, search, the PR chip, the status,
    the Done gate, the live line, the row badges, Needs you, "#N" links) and the workspace view's first frame

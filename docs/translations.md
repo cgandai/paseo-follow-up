@@ -32,7 +32,10 @@ way. `scripts/screenshots.mjs --only i18n` renders the row by handing the page a
   share one.
 - `englishText()` is the source. Keys name a meaning, not a word: `moves.later` is the move, `moves.laterStatus` the
   status the pill shows after it, so a language can word them apart. Every key has a note in `textNotes()` (where it
-  shows, what it does); the test fails on a key without one.
+  shows, what it does); the test fails on a key without one. Notes stay in source for `npm run i18n:export` and never
+  ship in the client: the packed client cuts each leaf to `[English]` (`stripTranslatorNotes` in
+  `scripts/build-client.mjs`, invariant 1027), so nothing in the client may read `textNotes()`. The worker's bundle
+  still carries them, since Paseo compiles `index.server.ts` from source.
 - `LOCALES` holds every shipped language in the SDK's `defineTranslations` resource shape (nested strings, `{{name}}`
   placeholders, `_one`/`_other` plurals); `tests/i18n.test.ts` loads them through the SDK to keep them compatible.
 - `translator(locale)` looks a key up in `pt-BR`, then `pt`, then English, key by key, and never shows a raw key.

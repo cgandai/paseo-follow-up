@@ -59,28 +59,60 @@ function readExternalsOnce({ types: t }) {
   };
 }
 
-/** English is runtime data; translator context stays in source and i18n:export, outside the phone's bundle. */
-function clientTextTables(babel) {
+/** An area's text file (`shared/text/<area>.ts`), whose leaves are `[English, note]`; define.ts is the helper, not an area. */
+export const TEXT_AREA_FILE = /[\\/]shared[\\/]text[\\/][^\\/]+\.ts$/;
+
+/**
+ * Translator notes never ship (`translator-notes-never-ship`, invariant 1027). Each UI string is `[English, note]`
+ * (shared/text/define.ts) and the note is for translators only: `npm run i18n:export` reads it from source through tsx,
+ * and nothing in the client reads `textNotes()`. So the client bundle loads each area file with every leaf cut to
+ * `[English]` (`textOf` reads `[0]`, `isLeaf` asks only for an array): 1,303 notes, ~145 KB of source, 2026-12-17.
+ * The build walks each file's `texts(() => ({ ... }))` table: every value must be a nested table or a leaf written in
+ * place whose parts are plain strings (a literal, or a template with no `${}`). Anything else (a leaf held in a
+ * variable, a spread, a computed key, a file with no table) fails the build, so a note can't slip through in another shape.
+ */
+export function stripTranslatorNotes(babel) {
   return {
-    name: "client-text-without-translator-notes",
+    name: "strip-translator-notes",
     setup(build) {
-      build.onLoad({ filter: /[\\/]shared[\\/]text[\\/][^\\/]+\.ts$/ }, async ({ path }) => {
-        if (path.endsWith("/define.ts")) return;
-        const result = await babel.transformAsync(readFileSync(path, "utf8"), {
-          babelrc: false, configFile: false, filename: path, parserOpts: { plugins: ["typescript"] },
-          plugins: [({ types: t }) => ({
-            visitor: {
-              ArrayExpression(path) {
-                const values = path.node.elements;
-                // Only text-definition leaves: [English, translator note], as an object property's value.
-                if (path.parentPath.isObjectProperty() && path.parentPath.node.value === path.node &&
-                    values.length === 2 && values.every(v => t.isStringLiteral(v))) values[1] = t.stringLiteral("");
+      build.onLoad({ filter: TEXT_AREA_FILE }, async args => {
+        if (/[\\/]define\.ts$/.test(args.path)) return undefined;
+        const { transform } = await import("esbuild");
+        const js = (await transform(readFileSync(args.path, "utf8"), { loader: "ts", format: "esm", target: "es2020", sourcefile: args.path })).code;
+        const out = await babel.transformAsync(js, {
+          babelrc: false, configFile: false, sourceType: "module", compact: false, comments: false, filename: args.path,
+          plugins: [({ types: t }) => {
+            const plain = node => t.isStringLiteral(node) || (t.isTemplateLiteral(node) && node.expressions.length === 0);
+            const fail = (path, what) => { throw path.buildCodeFrameError(`scripts/build-client.mjs: ${what}`); };
+            // Walk the table itself, so every value is a nested table or a leaf written in place: a leaf held in a
+            // variable, a spread or a computed key fails the build rather than ship a note the walk can't see.
+            const table = path => {
+              if (!path.isObjectExpression()) fail(path, "a text table is an object literal of tables and [English, note] leaves");
+              for (const prop of path.get("properties")) {
+                if (!prop.isObjectProperty() || prop.node.computed) fail(prop, "a text table holds only plain `key: value` entries");
+                const value = prop.get("value");
+                if (value.isObjectExpression()) { table(value); continue; }
+                if (!value.isArrayExpression()) fail(value, "a text leaf is [English, note] written in place, not a name or an expression");
+                const [text, note] = value.node.elements;
+                if (value.node.elements.length !== 2 || !plain(text) || !plain(note))
+                  fail(value, "a text leaf is [English, note], two plain string literals");
+                value.node.elements = [text];
+              }
+            };
+            let seen = false;
+            return { visitor: {
+              Program: { exit(path) { if (!seen) fail(path, "an area file exports default texts(() => ({ ... }))"); } },
+              CallExpression(path) {
+                if (!path.get("callee").isIdentifier({ name: "texts" })) return;
+                const fn = path.get("arguments.0");
+                if (!fn?.isArrowFunctionExpression() || !fn.get("body").isObjectExpression()) fail(path, "an area file exports default texts(() => ({ ... }))");
+                table(fn.get("body")); seen = true;
               },
-            },
-          })],
+            } };
+          }],
         });
-        if (!result?.code) throw new Error("Could not prepare client text table: " + path);
-        return { contents: result.code, loader: "ts" };
+        if (!out?.code) throw new Error(`scripts/build-client.mjs: Babel produced no output for ${args.path}`);
+        return { contents: out.code, loader: "js" };
       });
     },
   };
@@ -94,10 +126,10 @@ export async function buildClientEntry() {
     entryPoints: [`${root}index.client.tsx`], absWorkingDir: root, bundle: true, format: "esm", jsx: "automatic", platform: "neutral",
     target: "es2020", mainFields: ["module", "main"], external: CLIENT_EXTERNALS, write: false, logLevel: "silent", legalComments: "none",
     minifyIdentifiers: true,
-    plugins: [clientTextTables(babel)],
     // The packed client trusts its own worker's list without the shadow parse (shared/list-trust.ts, invariant 908);
     // tests and directory installs (dev) keep it.
     define: { FOLLOW_UP_SHADOW_PARSE: "false" },
+    plugins: [stripTranslatorNotes(babel)],
   });
   const lowered = await babel.transformAsync(bundled.outputFiles[0].text, {
     babelrc: false, configFile: false, sourceType: "module", compact: false, comments: false,

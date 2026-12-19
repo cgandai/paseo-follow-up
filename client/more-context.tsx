@@ -231,5 +231,5 @@ export function MoreContextButton({ workspace: w, question: q, theme, compact, o
   const tr = useText();
   const { request, ask } = useQuestionContext(w.id, q.id);
   if (!ask || request?.state === "asking" || open) return null;
-  return <IconButton theme={theme} compact={compact} icon="Sparkles" label={tr("home.moreContextButton.moreContextOn", { id: q.id })} tooltip onPress={onOpen} />;
+  return <IconButton theme={theme} compact={compact} icon="Sparkles" label={tr("home.moreContextButton.moreContextOn", { id: q.id })} onPress={onOpen} />;
 }

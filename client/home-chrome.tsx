@@ -36,6 +36,7 @@ import type { FilterStepOwner } from "../shared/search-focus";
 import { useLinkedIndex } from "./linked";
 import { Field } from "./field";
 import { STABLE_GUTTER } from "./scroll-gutter";
+import { hoverTitle } from "./hover-title";
 
 /**
  * Home's chrome above the list (1.3.0-beta.2): the omnibox, the sort menu, the status strip and the provider
@@ -200,7 +201,7 @@ export function QueryField({ theme, value, onChange, placeholder, icon, dense, i
       style={{ flex: 1, minWidth: 0, color: c.foreground, fontSize: dense ? 15 : 13, paddingVertical: 0, ...(Platform.OS === "web" ? { outlineStyle: "none" } as object : {}) }} />
     {trailing}
     {count !== undefined ? !!count && <Text accessibilityLiveRegion="polite" style={{ color: c.foregroundMuted, fontSize: dense ? 13 : 12, fontVariant: ["tabular-nums"] }}>{count}</Text>
-      : !!value && <Pressable accessibilityRole="button" accessibilityLabel={tr("home.queryField.clear", { fieldName: fullPlaceholder(placeholder).toLowerCase() })} hitSlop={dense ? 14 : 8} onPress={() => { onChange(""); inputRef.current?.focus(); }}>
+      : !!value && <Pressable {...hoverTitle(tr("home.iconLabel.clearField", { what: fullPlaceholder(placeholder).toLowerCase() }))} accessibilityRole="button" accessibilityLabel={tr("home.iconLabel.clearField", { what: fullPlaceholder(placeholder).toLowerCase() })} hitSlop={dense ? 14 : 8} onPress={() => { onChange(""); inputRef.current?.focus(); }}>
       <Icon name="X" size={dense ? 16 : 13} color={c.foregroundMuted} />
     </Pressable>}
     {/* field-controls-hold-still (invariant 902): focus hides the chip but keeps its room, so the mic and Add image
@@ -386,6 +387,7 @@ export function DisplayMenu({ theme, mode, onSort, view, onView, projects, label
   const note = rankFooter({ rankedAt, now, rank });
   const filtered = homeViewFiltered(view) || active !== "any";
   const sort = isMenuSort(mode) ? mode : DEFAULT_SORT;
+  const displayLabel = tr("home.iconLabel.display", { grouping: GROUPING_LABEL[view.grouping], sort: SORT_LABEL[sort] }) + (filtered ? tr("home.iconLabel.displayFiltered") : "") + (running ? tr("home.iconLabel.displayRanking") : "");
   const item = (key: string, label: string, onPress: () => void, opts: { glyph?: string | ReactNode | null; hint?: string | null; value?: string | null; next?: boolean; selected?: boolean; disabled?: boolean; muted?: boolean } = {}) =>
     <Pressable key={key} accessibilityRole="menuitem" accessibilityState={{ selected: opts.selected, disabled: opts.disabled }} disabled={opts.disabled} onPress={onPress}
       style={state => ({ ...menuItemRow(touch), minHeight: touch ? 48 : 34, paddingHorizontal: touch ? 12 : 10, backgroundColor: (state as { hovered?: boolean }).hovered ? c.surface2 : "transparent" })}>
@@ -449,7 +451,7 @@ export function DisplayMenu({ theme, mode, onSort, view, onView, projects, label
     </>;
   }
   return <View style={{ position: "relative", zIndex: 20 }}>
-    <Pressable accessibilityRole="button" accessibilityLabel={tr("home.displayMenu.displayGroupingSort", { grouping: GROUPING_LABEL[view.grouping], sort: SORT_LABEL[sort], filterStatus: filtered ? tr("home.displayMenu.filtered") : "", rankingStatus: running ? tr("home.displayMenu.ranking3") : "" })}
+    <Pressable {...hoverTitle(displayLabel)} accessibilityRole="button" accessibilityLabel={displayLabel}
       aria-expanded={!!page} accessibilityState={{ expanded: !!page }} onPress={() => setPage(p => p ? null : "root")}
       style={state => ({ alignItems: "center", justifyContent: "center", height: touch ? 44 : 32, width: touch ? 44 : 32, borderRadius: touch ? 8 : 6, backgroundColor: page || (state as { hovered?: boolean }).hovered ? c.surface2 : "transparent" })}>
       {running ? <Spinner color={c.foreground} size={12} label={tr("home.displayMenu.ranking2")} /> : <Icon name="Settings2" size={touch ? 18 : 14} color={page ? c.foreground : c.foregroundMuted} />}
