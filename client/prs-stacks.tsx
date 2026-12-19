@@ -131,7 +131,7 @@ export function StackCardView({ theme, compact, section, card, mixed, now, row, 
   const lines = cardLines(section, card, expanded);
   const merge = stackMergeLabel(card, tr);
   const blocker = card.blocker;
-  const copy = <IconButton theme={theme} compact={compact} icon="Copy" label={tr("prs.stack.copy")} tooltip onPress={() => void runAction({ label: tr("prs.stack.copy"), run: () => copyText(stackLines(card.prs)), success: tr("prs.stack.copied"), failure: tr("prs.stack.copyFailed") })} />;
+  const copy = <IconButton theme={theme} compact={compact} icon="Copy" label={tr("prs.stack.copy")} onPress={() => void runAction({ label: tr("prs.stack.copy"), run: () => copyText(stackLines(card.prs)), success: tr("prs.stack.copied"), failure: tr("prs.stack.copyFailed") })} />;
   const mergeButton = merge && card.merge ? <SmallButton theme={theme} compact={compact} title={merge} icon={compact ? undefined : "GitMerge"} spinning={mergeBusy} disabled={mergeBusy} onPress={() => onMerge(card.merge!.key)} /> : null;
   const words = new Map(section.rows.map(r => [r.key, r.word.text || tr("prs.stack.member")] as const));
   const name = <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1, minWidth: 0 }}>
