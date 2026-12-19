@@ -1,10 +1,6 @@
 /** Issue triage: the Pull requests page's Issues tab and its settings (client/issue-triage.tsx, client/issue-triage-settings.tsx). */
 import { texts } from "./define";
 
-const D = (what: string) => `Decision button in the Issues tab's bar on the Pull requests page, with its one-letter key beside it. ${what}`;
-const DONE = (what: string) => `Word on an issue's row in the Issues tab after the developer made this decision (the row stays, dimmed). ${what}`;
-const TIP = (what: string) => `Tooltip on a decision button in the Issues tab. ${what}`;
-const TOAST = "Toast after a decision ran on GitHub, with an Undo button. {{n}} is the issue number.";
 
 export default texts(() => ({
   issues: {
@@ -55,32 +51,32 @@ export default texts(() => ({
     keysButton: ["Keys (S)", "Tooltip on the header's keyboard icon in the Issues tab."],
     duplicateOf: ["Duplicate of #{{n}}", "Word on a row closed as a duplicate; {{n}} is the issue it duplicates."],
     decision: {
-      mine: ["Mine", D("Assigns the issue to the developer, who follows up on it themselves; it stays open.")],
-      duplicate: ["Duplicate…", D("Asks which issue this one duplicates, then closes it as a duplicate.")],
-      not_planned: ["Not planned", D("Closes the issue as not planned (obsolete, won't do).")],
-      completed: ["Done", D("Closes the issue as completed: it was already fixed or done.")],
-      agent: ["To an agent", D("Starts a workspace for the issue, as Dispatch does; the issue stays open.")],
+      mine: ["Mine", "Decision button in the Issues tab's bar on the Pull requests page, with its one-letter key beside it. Assigns the issue to the developer, who follows up on it themselves; it stays open."],
+      duplicate: ["Duplicate…", "Decision button in the Issues tab's bar on the Pull requests page, with its one-letter key beside it. Asks which issue this one duplicates, then closes it as a duplicate."],
+      not_planned: ["Not planned", "Decision button in the Issues tab's bar on the Pull requests page, with its one-letter key beside it. Closes the issue as not planned (obsolete, won't do)."],
+      completed: ["Done", "Decision button in the Issues tab's bar on the Pull requests page, with its one-letter key beside it. Closes the issue as completed: it was already fixed or done."],
+      agent: ["To an agent", "Decision button in the Issues tab's bar on the Pull requests page, with its one-letter key beside it. Starts a workspace for the issue, as Dispatch does; the issue stays open."],
     },
     doneWord: {
-      mine: ["You follow up", DONE("Assigned to the developer.")],
-      duplicate: ["Duplicate", DONE("Closed as a duplicate.")],
-      not_planned: ["Not planned", DONE("Closed as not planned.")],
-      completed: ["Closed as done", DONE("Closed as completed.")],
-      agent: ["Handed to an agent", DONE("A workspace was started for it.")],
+      mine: ["You follow up", "Word on an issue's row in the Issues tab after the developer made this decision (the row stays, dimmed). Assigned to the developer."],
+      duplicate: ["Duplicate", "Word on an issue's row in the Issues tab after the developer made this decision (the row stays, dimmed). Closed as a duplicate."],
+      not_planned: ["Not planned", "Word on an issue's row in the Issues tab after the developer made this decision (the row stays, dimmed). Closed as not planned."],
+      completed: ["Closed as done", "Word on an issue's row in the Issues tab after the developer made this decision (the row stays, dimmed). Closed as completed."],
+      agent: ["Handed to an agent", "Word on an issue's row in the Issues tab after the developer made this decision (the row stays, dimmed). A workspace was started for it."],
     },
     tip: {
-      mine: ["Keep it open and assign it to you, so it leaves the queue and waits on you.", TIP("Mine.")],
-      duplicate: ["Close it as a duplicate of another issue. GitHub links the two.", TIP("Duplicate.")],
-      not_planned: ["Close it as not planned: obsolete, won't do, or can't reproduce.", TIP("Not planned.")],
-      completed: ["Close it as completed: it was fixed or done elsewhere.", TIP("Done.")],
-      agent: ["Start a workspace for it, the way Dispatch starts work from an issue. The issue stays open.", TIP("To an agent.")],
+      mine: ["Keep it open and assign it to you, so it leaves the queue and waits on you.", "Tooltip on a decision button in the Issues tab. Mine."],
+      duplicate: ["Close it as a duplicate of another issue. GitHub links the two.", "Tooltip on a decision button in the Issues tab. Duplicate."],
+      not_planned: ["Close it as not planned: obsolete, won't do, or can't reproduce.", "Tooltip on a decision button in the Issues tab. Not planned."],
+      completed: ["Close it as completed: it was fixed or done elsewhere.", "Tooltip on a decision button in the Issues tab. Done."],
+      agent: ["Start a workspace for it, the way Dispatch starts work from an issue. The issue stays open.", "Tooltip on a decision button in the Issues tab. To an agent."],
     },
     toast: {
-      mine: ["Assigned #{{n}} to you", TOAST],
-      duplicate: ["Closed #{{n}} as a duplicate of #{{of}}", `${TOAST} {{of}} is the issue it duplicates.`],
-      not_planned: ["Closed #{{n}} as not planned", TOAST],
-      completed: ["Closed #{{n}} as done", TOAST],
-      agent: ["Started a workspace for #{{n}}", TOAST],
+      mine: ["Assigned #{{n}} to you", "Toast after a decision ran on GitHub, with an Undo button. {{n}} is the issue number."],
+      duplicate: ["Closed #{{n}} as a duplicate of #{{of}}", "Toast after a decision ran on GitHub, with an Undo button. {{n}} is the issue number. {{of}} is the issue it duplicates."],
+      not_planned: ["Closed #{{n}} as not planned", "Toast after a decision ran on GitHub, with an Undo button. {{n}} is the issue number."],
+      completed: ["Closed #{{n}} as done", "Toast after a decision ran on GitHub, with an Undo button. {{n}} is the issue number."],
+      agent: ["Started a workspace for #{{n}}", "Toast after a decision ran on GitHub, with an Undo button. {{n}} is the issue number."],
     },
     settings: {
       section: ["Issue triage", "Settings → Pull requests section for the Issues tab."],
