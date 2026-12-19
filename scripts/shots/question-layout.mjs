@@ -88,9 +88,9 @@ async function questionLayoutShots({ shoot: shootAny, call, seeded }) {
     const title = new RegExp(QL_TITLES[n - 1].replace(/[.*+?^${}()|[\]\\#]/g, "\\$&"));
     // The side panel and the phone draw the Overview's Needs-you card in the index's place (invariant 343).
     if (await askPlace(page) === "board") { const card = await openAsk(page, title); await page.waitForTimeout(1500); await card.getByRole("radio", { name: /^A\. / }).first().waitFor({ timeout: 20_000 }); return; }
-    // Needs you folds past four rows: open the fold when the row is under it.
+    // Needs you folds past four rows: open the fold ("Show all N", shared/view-r.ts showAllWords) when the row is under it.
     if (!await index(page).getByRole("button", { name: title }).first().isVisible().catch(() => false)) {
-      const more = index(page).getByText(/^\d+ more$/).filter({ visible: true }).first();
+      const more = index(page).getByText(/^Show all \d+$/).filter({ visible: true }).first();
       if (await more.count()) { await more.click(); await page.waitForTimeout(800); }
       // The fold opens Needs you's whole list in the reader: the row is picked from there.
       const listed = reader(page).getByText(title).filter({ visible: true }).first();

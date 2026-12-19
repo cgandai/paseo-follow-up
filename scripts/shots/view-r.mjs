@@ -656,10 +656,16 @@ async function viewRShots({ shoot: shootAny, call, seeded }) {
       const row = index(page).getByRole("button", { name: MC_Q }).first();
       await row.waitFor({ timeout: 20_000 });
       if (await row.getAttribute("aria-selected") === "true") throw new Error("mc-index-click: the row is selected before the click");
+      // Invariant 275 clears the centre only over a single chip line: once the line wraps (the 2000 copy's wider index
+      // draws whole labels on two lines, 88 px against 62) a centre press may land on the first line, and the title line
+      // is what opens the row. A wrapped row is pressed on its title line; a one-line row keeps the centre press.
+      const lines = await row.evaluate(el => new Set([...el.querySelectorAll('[role="button"]')].filter(b => b !== el && b.getBoundingClientRect().height > 0).map(b => Math.round(b.getBoundingClientRect().top))).size);
+      const wrapped = lines > 1;
+      if (wrapped) log(`mc-index-click-${theme}: the chips wrap onto ${lines} lines, so the press goes on the title line (invariant 275)`);
       await centreCheck(page, `mc-index-click-${theme}`, row, async () => {
         const shown = await reader(page).getByText(MC_Q).first().isVisible().catch(() => false);
         if (!shown) miss(`mc-index-click-${theme}: the reader didn't open the question`); else log(`mc-index-click-${theme}: the reader shows the question`);
-      });
+      }, wrapped ? { at: row.getByText(MC_Q).first() } : {});
     });
     // 3. The phone (390x844): the index's question rows with chips, a centre tap on one.
     await mcShoot(`mc-phone-${theme}`, PHONE, async page => {
