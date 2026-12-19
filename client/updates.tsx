@@ -28,6 +28,7 @@ import { useInstalledVersion } from "./install-scope";
 import { useSettingsSyncState } from "./settings-sync";
 import { useText } from "./i18n";
 import { seenFleetLine } from "../shared/hosts-card";
+import { hoverTitle } from "./hover-title";
 
 export { updatesKey };
 
@@ -63,7 +64,7 @@ export function UpdateNotice({ theme, compact, openSettings }: { theme: Theme; c
         {/* Details → : the Update check job on Follow-up activity, with why the install failed and when it tries again. */}
         {rolled && <ActivityLink theme={theme} touch={compact} title="Details →" section="jobs" testID="follow-up-update-details" />}
       </View>
-      <Pressable accessibilityRole="button" accessibilityLabel={rolled ? "Dismiss" : "Not now"} hitSlop={8} onPress={() => run.mutate(() => dismiss({ id: n.id }))}
+      <Pressable {...hoverTitle(rolled ? "Dismiss" : "Not now")} accessibilityRole="button" accessibilityLabel={rolled ? "Dismiss" : "Not now"} hitSlop={8} onPress={() => run.mutate(() => dismiss({ id: n.id }))}
         style={state => ({ width: compact ? 44 : 32, height: compact ? 44 : 32, marginTop: compact ? -12 : -6, marginRight: compact ? -12 : -8, alignItems: "center", justifyContent: "center", borderRadius: 6, backgroundColor: state.pressed ? c.surface2 : "transparent" })}>
         <Icon name="X" size={14} color={c.foregroundMuted} />
       </Pressable>
