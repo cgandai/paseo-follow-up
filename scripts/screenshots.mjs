@@ -1658,7 +1658,7 @@ const CC_STATES = [
 /**
  * pointer-ask only (invariant 302, a-pointer-ask-is-its-question): a main agent asks Q1 with ask_question, then ends its
  * turn with needs_you kind review "Waiting on your answer to Q1" (the pointer), and another ends with a mixed ask
- * ("Answer Q1, then merge #8841"). The pointer folds into Q1; the mixed ask keeps its own card beside its question.
+ * ("Merge #8841 once Q1 is answered"; one ask, the rule since 2c927dbee). The pointer folds into Q1; the mixed ask keeps its own card beside its question.
  * Run on main's code with `--pointer-ask-before` to name the shots `before-ptr-*`.
  */
 const PTR_STATES = [
@@ -1673,7 +1673,7 @@ const PTR_STATES = [
       rpc("follow.register-pr", { repo: "example/app", number: 8841, stack: "Invoice reminders" }),
       qlAsk("Reminder cadence", "How often should an unpaid invoice get a reminder?", "Weekly matches what support answers by hand today.", [], ["Weekly", "Every 3 days"]),
       msg("#8841 is approved and green. The cadence is the last call."),
-      rpc("follow.needs-you", { kind: "review", ask: "Answer Q1, then merge #8841", links: [{ label: "#8841", pr: "8841" }] })] },
+      rpc("follow.needs-you", { kind: "review", ask: "Merge #8841 once Q1 is answered", links: [{ label: "#8841", pr: "8841" }] })] },
 ];
 
 /**
