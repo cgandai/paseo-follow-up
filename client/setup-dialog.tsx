@@ -8,6 +8,8 @@ import { FOLLOW_UP_DOT, FOLLOW_UP_ICON } from "./follow-up-icon";
 import { bottomInset, text, type Theme } from "./kit";
 import { useReducedMotion } from "./motion";
 import { isLight, raised, tint, withAlpha } from "./theme";
+import { hoverTitle } from "./hover-title";
+import { useText } from "./i18n";
 
 /**
  * Setup's popup: one dialog (desktop) or sheet (phone) from the welcome page through the steps to done. Home never
@@ -45,6 +47,7 @@ export type SetupPage = { kind: "cover" } | { kind: "step"; index: number; count
 export function SetupShell({ theme, compact, open, page, onClose, footer, scrollRef, children }: {
   theme: Theme; compact: boolean; open: boolean; page: SetupPage; onClose: () => void; footer: ReactNode; scrollRef?: RefObject<NativeScrollView | null>; children: ReactNode;
 }) {
+  const tr = useText();
   const c = theme.colors; const t = text(c, compact);
   const win = useWindowDimensions();
   const reduced = useReducedMotion();
@@ -69,7 +72,7 @@ export function SetupShell({ theme, compact, open, page, onClose, footer, scroll
   </Modal>;
 
   const headerButton = (state: { hovered?: boolean }) => ({ padding: 8, borderRadius: 8, backgroundColor: state.hovered ? c.surface1 : "transparent" });
-  const closeButton = <Pressable ref={close} accessibilityRole="button" accessibilityLabel="Close" accessibilityHint="Setup stays where you left it. Finish setup on Follow-up's Home opens it again."
+  const closeButton = <Pressable {...hoverTitle(tr("common.close"), close)} accessibilityRole="button" accessibilityLabel={tr("common.close")} accessibilityHint="Setup stays where you left it. Finish setup on Follow-up's Home opens it again."
     onPress={onClose} style={state => headerButton(state as { hovered?: boolean })}>
     {state => <Icon name="X" size={16} color={state.pressed ? c.foreground : c.foregroundMuted} />}
   </Pressable>;

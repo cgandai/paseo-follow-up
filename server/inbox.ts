@@ -105,8 +105,8 @@ export class InboxStore {
    * a-mutation-copies-only-what-it-changes (server/cow.ts): the mutation's draft copies an entry (or a top-level field)
    * only when the mutation reads it; untouched and unchanged entries keep their saved, frozen objects. Only what changed
    * is validated, nothing is written when nothing changed, and a write serialises the inbox once. 2026-11-13: every
-   * mutation structuredCloned, validated and stringified the whole inbox 4–5 times, 28% of the live worker's allocation
-   * under agent turns (RSS 315 → 405 MB).
+   * mutation structuredCloned, validated and stringified the whole inbox 4-5 times, 28% of the live worker's allocation
+   * under agent turns (RSS 315 -> 405 MB).
    */
   async mutate<T>(work: (state: InboxState) => T | Promise<T>): Promise<T> {
     const next = this.tail.then(async () => {
@@ -963,7 +963,7 @@ export class Inbox {
     return open.flatMap(({ agentId, brief }) => askExpired(brief!, ended) ? [{ agentId, event: { type: "ask_ended" as const, briefId: brief!.id } }] : []);
   }
 
-  /** #8–#10 from Follow-up's own PR observations. The first pass only primes dedupe keys. */
+  /** #8-#10 from Follow-up's own PR observations. The first pass only primes dedupe keys. */
   /** Main agents whose workspace has a working or waiting task: their declared wait (liveFlag `waiting`). */
   private waitingMains = new Set<string>();
   async observeFollowUp(follow: FollowState): Promise<void> {
@@ -1015,7 +1015,7 @@ export class Inbox {
     ]);
   }
 
-  /** CI red or review threads on an idle agent (#8–9): refresh the open brief's facts, or make an S5 brief. */
+  /** CI red or review threads on an idle agent (#8-9): refresh the open brief's facts, or make an S5 brief. */
   private async prBrief(agentId: string, event: InboxEvent): Promise<BriefDecider | undefined> {
     if (!this.o.briefs || (event.type !== "ci" && event.type !== "review" && event.type !== "reviewers")) return undefined;
     const reason = event.type;

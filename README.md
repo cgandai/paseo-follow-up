@@ -119,8 +119,8 @@ and add what's missing after you OK the exact change.
 
 You can also talk to it from your phone over Telegram, with text or voice notes, once you connect a bot and pair
 your account. Telegram bot chats are cloud chats, not end-to-end encrypted: Telegram keeps them on its servers, and
-the Assistant's words go there as written, from every workspace. Secrets and the bot token are never sent. You can
-add redaction rules that rewrite what's sent; they're off by default.
+the Assistant's words go there as written, from every workspace. Only the bot token is always cut out; anything else
+an agent writes, a secret included, goes as written unless a redaction rule rewrites it. Rules are off by default.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-frame-overseer-dark.png">
