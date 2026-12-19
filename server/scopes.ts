@@ -6,6 +6,7 @@ import type { AgentMode, AgentWorkflow } from "../shared/pr-workflow";
 import { dueByAgent, type DueEntry } from "../shared/task-due";
 import { coordinatorsOf, ownedByAgent, rollupOf, type OwnedTask, type Rollup } from "../shared/coordination";
 import { askAgent, runOpen } from "../shared/outside-run";
+import { openTaskIds } from "../shared/task-links";
 
 export type Role = "main" | "contributor" | "recovery";
 /**
@@ -92,14 +93,19 @@ export function workflowSummary(modes: Iterable<AgentMode>): AgentMode | "mixed"
   return set.size === 0 ? null : set.size === 1 ? [...set][0] : "mixed";
 }
 /** Writes scopes.json when it differs from the last write. */
-export function scopeWriter(directory: string, workflow?: { agent(w: Workspace): AgentWorkflow; summary(state: State): AgentMode | "mixed" | null; runFile?(w: Workspace): string | null }) {
+/**
+ * `tasks` (a-hand-off-carries-its-task): each tracked workspace's open task ids (8 characters), only while Hand-offs link
+ * their task is on (`taskLinks`), for the hook's line about a brief that names none of the caller's tasks.
+ */
+export function scopeWriter(directory: string, workflow?: { agent(w: Workspace): AgentWorkflow; summary(state: State): AgentMode | "mixed" | null; runFile?(w: Workspace): string | null; taskLinks?(): boolean }) {
   let last: string | null = null;
   return async (state: State): Promise<void> => {
     const now = Date.now();
     const dues = new Map<string, Record<string, DueEntry[]>>();
     const agents = workflow ? scopes(state, w => workflow.agent(w), now, workflow.runFile ? w => workflow.runFile!(w) : undefined, dues) : scopes(state, undefined, now, undefined, dues);
     const owners = ownerScopes(state, agents, now, dues);
-    const text = JSON.stringify({ version: 1, agents, ...(workflow ? { workflows: workflow.summary(state) } : {}), ...(Object.keys(owners).length ? { owners } : {}) });
+    const tasks = workflow?.taskLinks?.() ? openTaskIds(state.workspaces) : {};
+    const text = JSON.stringify({ version: 1, agents, ...(workflow ? { workflows: workflow.summary(state) } : {}), ...(Object.keys(owners).length ? { owners } : {}), ...(Object.keys(tasks).length ? { tasks } : {}) });
     if (text === last) return;
     if (last === null && await readFile(join(directory, "scopes.json"), "utf8").catch(() => null) === text) { last = text; return; }
     const temporary = join(directory, `scopes.${randomUUID()}.tmp`);

@@ -51,6 +51,11 @@ export const snapshotSchema = lazySchema(() => z.object({
    * stack may land on like the default branch (invariant 419, `landingBranch`).
    */
   baseIsPr: z.boolean().optional(),
+  /**
+   * The base is a merged PR's branch (its tip still that PR's merged head, no open PR owning it): that PR and where it
+   * merged. Merge is refused and Retarget offered (invariant 1014, `mergedBase` in shared/pr-actions.ts). Absent: live.
+   */
+  baseMerged: z.object({ number: z.number().int(), into: z.string() }).optional(),
   conflict: z.boolean(), reviewDecision: z.string(),
   /**
    * The newest CHANGES_REQUESTED review (any author, a bot included): when it was submitted and the commit it reviewed.
@@ -158,6 +163,8 @@ function liftedState<P extends { disposition: string | null; snapshot: { complet
 }
 /** A PR's status is known when its last read was complete. A later failed read (`error`) never blanks it; it only makes it older. */
 export const statusKnown = <P extends { snapshot: { complete: boolean } | null }>(pr: P): pr is P & { snapshot: NonNullable<P["snapshot"]> } => !!pr.snapshot?.complete;
+/** The most agents one task keeps linked (a-hand-off-carries-its-task); the oldest drop first. */
+export const TASK_LINKS_MAX = 20;
 export const obligationSchema = lazySchema(() => z.object({
   id: idSchema, title: textSchema,
   status: z.enum(["pending", "waiting", "working", "blocked", "done", "waived"]),
@@ -175,10 +182,12 @@ export const obligationSchema = lazySchema(() => z.object({
    * (one-ask-one-item). Set by update_obligation `need`; without it Follow-up reads the ask (shared/questions.ts taskNeed).
    */
   need: z.enum(["decision", "action"]).optional(),
+  /** With need=action: the one line the developer runs (`ask-to-run-shows-the-command`); its card shows Copy and Open in terminal. */
+  command: z.string().max(2000).optional(),
   /** Background the task carries for whoever works it: Make a task from Your questions puts the question and its answer here. */
   note: z.string().max(2000).optional(),
   /**
-   * A plugin report delivered to this workspace (Settings → General → Developer, invariants 470 and 471): the same
+   * A plugin report delivered to this workspace (Settings -> General -> Developer, invariants 470 and 471): the same
    * bug's fingerprint (kind and title), the local file holding every occurrence's full record, and how many came in.
    */
   report: z.object({ fingerprint: z.string().max(64), file: z.string().max(4096), occurrences: z.number().int().positive(), lastAt: z.string() }).optional(),
@@ -230,6 +239,11 @@ export const obligationSchema = lazySchema(() => z.object({
    * one, and the task's revision then. Two with no change since make the task stale (shared/task-due.ts).
    */
   nudged: z.object({ key: z.string(), count: z.number().int().nonnegative(), at: z.string(), revision: z.number().int().nonnegative() }).optional(),
+  /**
+   * a-hand-off-carries-its-task (shared/task-links.ts): the agents whose first prompt named this task's id, oldest first,
+   * at most TASK_LINKS_MAX. Each may call register_pr and update_obligation for this task; workspace_status lists them.
+   */
+  linked: z.array(z.object({ agentId: idSchema, title: z.string().max(200).nullable(), at: z.string() })).max(TASK_LINKS_MAX).optional(),
 }));
 // blockedOnDeveloper and waitsOnDeveloper live in shared/questions.ts (task-due reads them too; no import cycle).
 export const taskSchema = lazySchema(() => z.object({
@@ -446,15 +460,15 @@ export const stateSchema = lazySchema(() => z.object({
   migrations: z.array(z.string()).optional(),
   /**
    * Days without a user message to the main agent before a followed workspace goes dormant and its repairs wait for the
-   * developer's Send (Q177; Settings → Following → Advanced). Absent means 3.
+   * developer's Send (Q177; Settings -> Following -> Advanced). Absent means 3.
    */
   activeWindowDays: z.number().int().min(1).max(60).optional(),
-  /** Invariant 133: the most Auto-send turns running at once, machine-wide (Settings → Following → Advanced). Absent means 2. */
+  /** Invariant 133: the most Auto-send turns running at once, machine-wide (Settings -> Following -> Advanced). Absent means 2. */
   maxAutoSends: z.number().int().min(1).max(10).optional(),
   /** Workspaces whose auto-send the active-scope migration turned off; it turns back on when they become active. */
   autoSendsParked: z.array(idSchema).optional(),
   /**
-   * Settings → General → Developer: the workspace on this host Follow-up's reports go to instead of GitHub issues
+   * Settings -> General -> Developer: the workspace on this host Follow-up's reports go to instead of GitHub issues
    * (invariant 470). Absent: GitHub. A workspace no longer followed, or archived, reads as GitHub.
    */
   reportWorkspaceId: idSchema.optional(),

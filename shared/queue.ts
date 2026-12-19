@@ -61,6 +61,12 @@ export const queueItemSchema = lazySchema(() => z.object({
   images: z.array(imageRefSchema).max(MAX_IMAGES).default([]),
   /** Ledger sender for this part: "developer" or "agent:<id>"; absent is Follow-up's own. */
   by: z.string().max(100).optional(),
+  /**
+   * The Paseo agent that sends this part, when it isn't Follow-up itself: the Assistant's own agent for its forwards
+   * (assistant-forwards-come-from-the-assistant), so the chat shows Paseo's "Sent by" bubble. Never shares an envelope
+   * with a part of another sender.
+   */
+  from: z.string().max(200).optional(),
   priority: z.enum(["now", "idle"]).default("now"),
   state: z.enum(QUEUE_STATES),
   /** Tries that never left (unreachable, no agent): they never end in failed. */

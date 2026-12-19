@@ -277,6 +277,12 @@ export function ownerPaseoFor(workspaceId: string): PluginClientContext["paseo"]
   return owner && owner !== router!.lead ? owner.paseo : null;
 }
 
+/** The id of the host that owns a workspace: another host's from the fleet, else the mounted host's (null: not known yet). */
+export function hostIdFor(workspaceId: string, mounted: string | null): string | null {
+  const owner = router?.ownerOf(workspaceId);
+  return owner && owner !== router!.lead && owner.hostId ? owner.hostId : mounted;
+}
+
 /** Paseo's API on the host that owns an agent (its live handle: permissions, a reply), or null for the mounted host's. */
 export function ownerPaseoForAgent(agentId: string): PluginClientContext["paseo"] | null {
   const owner = router?.ownerOfAgent(agentId);

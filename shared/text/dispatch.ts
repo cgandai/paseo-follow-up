@@ -39,5 +39,13 @@ export default texts(() => ({
       "readingThePlan": ["Reading the plan",
         "Dispatch, the action row. Screen-reader label on the button-shaped placeholders while the plan for the picked work is still being read; the buttons replace them."],
     },
+    iconLabel: {
+      readAgain: ["Read Linear again",
+        "Hover, long-press and screen-reader name of the refresh icon on New's Linear list."],
+      backToList: ["Back to the list",
+        "Hover, long-press and screen-reader name of the back arrow on New's preview screen."],
+      close: ["Close {{name}}",
+        "Hover, long-press and screen-reader name of New's X. {{name}} is the dialog's name."],
+    },
   },
 }));

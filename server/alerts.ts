@@ -179,6 +179,9 @@ export class Alerts {
     await this.serial(() => this.mark(alert, workspaceId, failed));
     if (failed) return { ok: false, text: failed.text };
     if (link?.url) return { ok: true, url: link.url, text: `${action.label}: open ${link.url}` };
+    // Follow-up's own rows (secret requests) say what they did, from names and paths only.
+    const own = action.plugin === "follow-up" && result.status === "ok" ? (result.value as { text?: unknown } | null)?.text : undefined;
+    if (typeof own === "string") return { ok: true, text: withoutValue(own, typed) };
     return { ok: true, text: `${action.label}: done. The row goes once ${action.plugin} sees it fixed.` };
   }
 
