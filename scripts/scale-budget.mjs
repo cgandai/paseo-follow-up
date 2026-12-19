@@ -127,7 +127,19 @@ export function robustSdMb(xs) {
   const m = median(xs);
   return 1.4826 * median(xs.map(x => Math.abs(x - m)));
 }
-export const REALISTIC_IDLE_BUDGET_MB = CI_IDLE_P50_MB + IDLE_SPREAD_SDS * CI_IDLE_UPPER_SD_MB;
+/** The budget the CI readings above derive: their median plus IDLE_SPREAD_SDS spreads above it (231). */
+export const DERIVED_IDLE_BUDGET_MB = CI_IDLE_P50_MB + IDLE_SPREAD_SDS * CI_IDLE_UPPER_SD_MB;
+/**
+ * Tom Q336 12-19: 250 MB ("even increase to 250MB limit"; "241MB sounds perfectly fine lol, just have common sense").
+ * The derived 231 came from the beta.8-era tree's 36 runs (median 226). Today's tree reads 231-238 at the median when idle: 21 CI
+ * test:scale reads from 2026-12-19 10:00Z (scale-readings --branch all) had median 231, SD 5.6, and 217-243; today's
+ * trains read 234-243 (#1080 243, #1082 234, #1083 236, #1084 236), #1082's same-runner legs 231-242; local idle-600
+ * runs, beta.10 and main alike, read 230-244 (median beta.10 234, main 238). Same formula on that (236 + 2 x 2.5) is
+ * 241; Tom set 250. Every reading of today's tree fits under it. A step is still caught by the paired round once a reading
+ * is over it (PAIRED_IDLE_LIMIT_MB, unchanged) and by scale-drift against CI_IDLE_P50_MB.
+ */
+export const IDLE_BUDGET_RULING_MB = 250;
+export const REALISTIC_IDLE_BUDGET_MB = Math.max(IDLE_BUDGET_RULING_MB, DERIVED_IDLE_BUDGET_MB);
 /**
  * idle-budget-follows-main: main's latest DRIFT_WINDOW test:scale readings, their median against the budget's. Over the
  * limit either way, the budget no longer describes main: a step up (find what grew, or re-derive when it is an intended
