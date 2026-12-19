@@ -1,1 +1,0 @@
-- Agent messages, briefs and cards in Follow-up now follow Paseo's Content size, and code follows Code size, as in Paseo's own chat.
