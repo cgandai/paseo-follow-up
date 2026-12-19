@@ -19,3 +19,32 @@ export async function resolvePairedBase({ env = process.env, cwd = process.cwd()
   const mergeBase = event === "push" || parents.length > 1 ? null : await git("merge-base", "origin/main", "HEAD").catch(() => null);
   return { head, ...pairedBase({ event, ref, head, parents, before, beforeIsAncestor, releaseTag, mergeBase }) };
 }
+
+/**
+ * nearest-buildable-ancestor (invariant 1068): how far back a base that doesn't build looks for one that does. A broken
+ * main is fixed within a few commits; ten keeps the walk (a checkout, npm ci and a client build each) inside the round.
+ */
+export const ANCESTOR_WALK = 10;
+/**
+ * The base's first-parent ancestors, nearest first, the base itself excluded, at most ANCESTOR_WALK. A shallow checkout
+ * fetches the history it lacks first; a failed fetch throws (it fails the round).
+ */
+export async function firstParentAncestors(base, { cwd = process.cwd() } = {}) {
+  const git = async (...args) => (await exec("git", args, { cwd })).stdout.trim();
+  const list = async () => (await git("rev-list", "--first-parent", `--max-count=${ANCESTOR_WALK + 1}`, base)).split("\n").filter(Boolean).slice(1);
+  let ancestors = await list();
+  if (ancestors.length < ANCESTOR_WALK && (await git("rev-parse", "--is-shallow-repository")) === "true") {
+    await git("fetch", "--no-tags", `--deepen=${ANCESTOR_WALK}`, "origin");
+    ancestors = await list();
+  }
+  return ancestors;
+}
+/**
+ * The nearest of `ancestors` whose client builds ({ commit, back }: back 1 is the base's parent), or null when none of
+ * the first ANCESTOR_WALK does. `buildError(commit)` prepares that commit's tree and returns why its client doesn't build,
+ * or null; whatever it throws (a checkout, npm ci) fails the walk, never skips to the next ancestor.
+ */
+export async function nearestBuildable(ancestors, buildError) {
+  for (const [i, commit] of ancestors.slice(0, ANCESTOR_WALK).entries()) if (await buildError(commit) === null) return { commit, back: i + 1 };
+  return null;
+}
