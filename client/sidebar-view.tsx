@@ -3,7 +3,7 @@ import { countedAlerts, isInvite } from "../shared/source-setup";
 import * as sdk from "@getpaseo/plugin/client";
 import type { PluginClientContext, PluginHostProps } from "@getpaseo/plugin/client";
 import { Component, useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
-import { assignHostSections, frameFloor, newestCopy, PHONE_BAR_TOP, PHONE_END_ROOM, type SidebarHost } from "../shared/sidebar-hosts";
+import { assignHostSections, frameFloor, newestCopy, phoneEnd, type SidebarHost } from "../shared/sidebar-hosts";
 import { FleetCore, FleetFoot, useSections, withVanished, type SidebarSection } from "./fleet-view";
 export { forgetFleetMemory, registerSidebarSection, withVanished, type SidebarSection } from "./fleet-view";
 import { useToast } from "@getpaseo/plugin/client/ui";
@@ -140,6 +140,9 @@ export function inboxSidebarView(own: HomeSources, openOverseer: () => void, own
     const overseer: OverseerRowState | null = listOverseerRow(overseerStatus, overseerInbox, filter.query, day);
     const overseerAgent = overseerStatus?.agentId ?? null;
     const touch = view.layout.compact;
+    // The window under the view's frame (FrameGuard): whether Paseo already bounds the view above its controls (invariant 413).
+    const [below, setBelow] = useState<number | null>(null);
+    const end = phoneEnd(below);
     const c = view.theme.colors;
     const mine = (r: Ref | null) => (r && (!hostId || r.hostId === hostId) ? r.id : null);
     const activeAgent = mine(view.active.agent);
@@ -179,13 +182,13 @@ export function inboxSidebarView(own: HomeSources, openOverseer: () => void, own
     // Read opens the question card as a sheet here: the sidebar is too narrow for a peek beside the row, and a row's own click opens its chat.
     const peekQuestion = useMemo(() => livePeekQuestion(sources.live), []);
     if (!sources.inbox.enabled()) return <View style={{ padding: 12 }}><Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{tr("app.sidebarView.theNeedsYouInboxIsOffTurn")}</Text></View>;
-    return <FrameGuard>
+    return <FrameGuard onBelow={touch ? setBelow : undefined}>
       <PeekHost where="panel" theme={view.theme} compact lines={false} questions={shown.kept ? null : peekQuestion}>
       <HomeList model={model} onChip={shown.kept ? undefined : onChip} results={filter.results} activeResult={filter.active} onResult={item => onSelect(item.key)} overseerInResults overseerActive={filter.overseerActive}
         // The keyboard cursor in the results: a light tint, lighter than the open chat's fill, on the sidebar's background.
         activeBg={withAlpha(c.foreground, 0.06)} theme={view.theme} dense touch={touch}
-        // Phones: room after the last item for Paseo's floating controls (invariant 413).
-        endRoom={touch ? PHONE_END_ROOM : undefined} selectedKey={selectedKey} onSelect={onSelect} menu={shown.kept ? KEPT_MENU : menu} overseer={overseer} stackOverseer
+        // Phones: room after the last item for Paseo's floating controls, unless Paseo bounds the view above them (invariant 413).
+        endRoom={touch ? end.endRoom : undefined} selectedKey={selectedKey} onSelect={onSelect} menu={shown.kept ? KEPT_MENU : menu} overseer={overseer} stackOverseer
         arranged={arranged} view={display} facts={facts} filter={status}
         // Each open loads a chat and moves the main pane, so the keys move the focus and Enter opens.
         keys={{ mode: "focus", onOpen: onSelect }}
@@ -212,7 +215,7 @@ export function inboxSidebarView(own: HomeSources, openOverseer: () => void, own
         // A search lists every workspace, archived ones and those Display's filters hide too, so the footer says so.
         footer={filter.results ? <Text style={{ color: c.foregroundMuted, fontSize: touch ? 13 : 11, paddingHorizontal: 8, paddingTop: 10, paddingBottom: 32 }}>{searchFooter(homeViewFiltered(display) || within !== "any", touch)}</Text> : undefined} />
       {foot}
-      <View style={{ position: "absolute", left: 8, right: 8, bottom: touch ? PHONE_BAR_TOP + 8 : 8 }}><UndoBar store={sources.inbox} theme={view.theme} touch={touch} /></View>
+      <View style={{ position: "absolute", left: 8, right: 8, bottom: touch ? end.undo : 8 }}><UndoBar store={sources.inbox} theme={view.theme} touch={touch} /></View>
       <RenameHost theme={view.theme} compact={touch} />
       </PeekHost>
     </FrameGuard>;
@@ -245,14 +248,19 @@ function HeldSidebar({ visible, children }: { visible: unknown; children: ReactN
 /** The list's frame, measured: a frame with room gives the list its flex share, as before; a collapsed one (a desktop
  * sidebar can hand the view a frame with no height, where a flex share is 0 and only the chips above the list show) gets
  * a height of the list's own from the window (`frameFloor`), starting under Paseo's footer when that footer was laid out
- * over the frame. The probe always measures the frame, never what it holds. */
-export function FrameGuard({ children }: { children: ReactNode }) {
+ * over the frame. The probe always measures the frame, never what it holds. `onBelow` gets the window's height under the
+ * frame's bottom after each layout (phones: whether Paseo bounds the view above its controls, `phoneEnd`). */
+export function FrameGuard({ children, onBelow }: { children: ReactNode; onBelow?: (below: number) => void }) {
   const win = useWindowDimensions();
   const probe = useRef<View>(null);
   const [floor, setFloor] = useState<{ height: number; marginTop: number } | null>(null);
   const floored = floor ? floor.height + floor.marginTop : null;
   const onLayout = (e: LayoutChangeEvent) => {
     const h = e.nativeEvent.layout.height;
+    if (onBelow) {
+      const node = probe.current as unknown as { measureInWindow?: (cb: (x: number, y: number, w: number, height: number) => void) => void } | null;
+      node?.measureInWindow?.((_x, y, _w, height) => { if (Number.isFinite(y)) onBelow(Math.round(win.height - (y + (Number.isFinite(height) ? height : h)))); });
+    }
     const put = (next: { height: number; marginTop: number } | null) => setFloor(f => (f === next || (f && next && f.height === next.height && f.marginTop === next.marginTop) ? f : next));
     if (!frameFloor({ frame: h, top: 0, windowHeight: win.height, floored })) { put(null); return; }
     const node = probe.current as unknown as { measureInWindow?: (cb: (x: number, y: number) => void) => void } | null;

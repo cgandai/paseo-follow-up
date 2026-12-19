@@ -44,6 +44,8 @@ const KEPT: Record<string, { count: number; why: string }> = {
   "scopes.test.ts": { count: 1, why: "mtime resolution: the check is that the file is not rewritten" },
   "source-line-says-something.test.ts": { count: 1, why: "flushes the native stand-in's renders inside act" },
   "store-writes.test.ts": { count: 6, why: "its own deadline poll, mtime resolution, and windows where no write may happen yet" },
+  "telegram-inbound.test.ts": { count: 3, why: "windows where nothing may happen: no second delivery after the one input, no reaction while they're off, nothing delivered after a replayed command" },
+  "telegram-pairing.test.ts": { count: 2, why: "windows where the bot must stay silent: a replayed update and a second /start within the hint pause" },
   "telegram-poller.test.ts": { count: 3, why: "windows where nothing may happen: no requests with no token, after disconnect, and against a refused token" },
   "unsent-images.test.ts": { count: 1, why: "flushes the native stand-in's renders inside act" },
   "updater.test.ts": { count: 1, why: "a window where a rolled-back update must not install" },
