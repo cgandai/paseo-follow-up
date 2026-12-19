@@ -10,6 +10,7 @@
  * read, so nothing jumps section under the developer.
  */
 import { changeNoun, forgeOf, parsePrKey, refOf } from "./forge";
+import { english } from "./i18n";
 import type { BatchKind, InboxPr } from "./pr-inbox";
 
 /** How long the Undo toast stays. */
@@ -25,6 +26,8 @@ export const UNDO_OF: Partial<Record<BatchKind, BatchKind>> = {
   approve: "unapprove",
   ready: "draft", draft: "ready",
   add_reviewers: "remove_reviewers",
+  // Back to the branch it left (invariant 1014): the worker kept that branch with its own write.
+  retarget: "unretarget",
 };
 
 /** One batch's outcome, as `follow.pr-batch` answers it. `reviewers`: who an add_reviewers run asked. */
@@ -40,6 +43,7 @@ const WORDS: Partial<Record<BatchKind, { one: (ref: string) => string; many: (n:
   draft: { one: r => `${r} is a draft again`, many: (n, s) => `${n} ${s} back to draft` },
   add_reviewers: { one: r => `Reviewers asked on ${r}`, many: (n, s) => `Reviewers asked on ${n} ${s}` },
   approve: { one: r => `Approved ${r}`, many: (n, s) => `Approved ${n} ${s}` },
+  retarget: { one: r => english("prs.baseMerged.doneOne", { pr: r }), many: (n, s) => english("prs.baseMerged.doneMany", { count: n, noun: s }) },
 };
 /** Whether a done run can be taken back: an approval only on GitLab, which can unapprove (invariant 409). */
 const undoable = (action: BatchKind, key: string) => action !== "approve" || forgeOf(parsePrKey(key)?.repo ?? "") === "gitlab";
@@ -118,11 +122,13 @@ export function afterWrite(p: InboxPr, action: BatchKind, reviewers: readonly st
     // Approve's write shows as the developer's approval, so its Undo (unapprove, GitLab) isn't refused as "not approved".
     case "approve": return { ...p, yourReview: { state: "approved", at: Date.now() } };
     case "unapprove": return { ...p, yourReview: null };
+    // Retarget's write shows the PR on its new base at once, so the row's Retarget doesn't come back before GitHub's search.
+    case "retarget": return p.baseMerged ? { ...p, baseRef: p.baseMerged.into, baseMerged: undefined } : p;
     default: return p;
   }
 }
 /** Which of a row's writes replace each other: an Undo replaces what it undoes. */
-export const writeSlot = (action: BatchKind) => action === "auto_merge" || action === "auto_merge_off" ? "auto" : action === "ready" || action === "draft" ? "draft" : action === "add_reviewers" || action === "remove_reviewers" ? "reviewers" : action === "approve" || action === "unapprove" ? "approval" : null;
+export const writeSlot = (action: BatchKind) => action === "auto_merge" || action === "auto_merge_off" ? "auto" : action === "ready" || action === "draft" ? "draft" : action === "add_reviewers" || action === "remove_reviewers" ? "reviewers" : action === "approve" || action === "unapprove" ? "approval" : action === "retarget" || action === "unretarget" ? "base" : null;
 
 /** What the page does with the Undo toast: push, narrow, take away, and run an inverse through follow.pr-batch. */
 export type UndoEffects = {
