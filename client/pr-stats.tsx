@@ -89,7 +89,7 @@ export function StatsPage({ theme, compact, params, deps, embedded = false, link
   const openPerson = (login: string) => compact ? deps.openStats({ repo: shown ?? undefined, period, person: login, sort }) : setSheet(login);
 
   const titled = !embedded || !!person;
-  const refreshButton = out?.model ? <IconButton theme={theme} compact={compact} icon="RefreshCw" label="Read GitHub now" tooltip spinning={refreshing} disabled={refreshing} onPress={() => void refresh()} /> : null;
+  const refreshButton = out?.model ? <IconButton theme={theme} compact={compact} icon="RefreshCw" label="Read GitHub now" spinning={refreshing} disabled={refreshing} onPress={() => void refresh()} /> : null;
   // Embedded with no person open, the page's header row is gone: Read GitHub now rides at the end of the picker row.
   const header = embedded && !person ? null : <View style={{ gap: 6 }}>
     {!compact && !embedded && <Button theme={theme} kind="ghost" icon="House" title="Home" onPress={deps.onHome} />}
@@ -99,7 +99,7 @@ export function StatsPage({ theme, compact, params, deps, embedded = false, link
         {person && out?.repo && <Text style={t.meta}>{`${out.repo} · ${PERIOD_LABELS[period]}`}</Text>}
       </View>
       {refreshButton}
-      {!embedded && <IconButton theme={theme} compact={compact} icon="Settings" label="PR statistics settings" tooltip onPress={deps.openSettings} />}
+      {!embedded && <IconButton theme={theme} compact={compact} icon="Settings" label="PR statistics settings" onPress={deps.openSettings} />}
     </View>
   </View>;
 
