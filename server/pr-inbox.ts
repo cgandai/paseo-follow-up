@@ -23,6 +23,7 @@ import { inboxQueueState } from "../shared/pr-inbox";
 import type { Actor } from "../shared/actor";
 import { WriteBehind } from "./write-behind";
 import { afterWrite, writeSlot, WRITE_KEEP_MS } from "../shared/pr-undo";
+import { MERGED_BASE_FIELDS, mergedBase } from "../shared/pr-actions";
 import type { InboxAction } from "./pr-actions";
 import { PR_ISSUES_MAX, prIssueLinks, type LinkedFile, type PrIssueLink } from "../shared/linked";
 import { changeRequestAnswer } from "../shared/pr-ownership";
@@ -79,7 +80,8 @@ export { SIGNED_HOSTS } from "./pr-images";
 const PR_FIELDS = `
   number title url state isDraft updatedAt mergedAt additions deletions changedFiles baseRefName headRefName headRefOid
   author { login ... on User { name } }
-  repository { nameWithOwner viewerPermission mergeQueue { id } queueLabels: labels(first: 10, query: "queue") { nodes { name description } } }
+  repository { nameWithOwner viewerPermission defaultBranchRef { name } mergeQueue { id } queueLabels: labels(first: 10, query: "queue") { nodes { name description } } }
+  baseRef { associatedPullRequests(first: 5, states: [OPEN]) { nodes { number state } } ${MERGED_BASE_FIELDS} }
   reviewDecision mergeStateStatus mergeable isInMergeQueue autoMergeRequest { enabledAt }
   mergeQueueEntry { position state }
   queueEvents: timelineItems(last: 6, itemTypes: [ADDED_TO_MERGE_QUEUE_EVENT, REMOVED_FROM_MERGE_QUEUE_EVENT, LABELED_EVENT, UNLABELED_EVENT]) { nodes { __typename ... on AddedToMergeQueueEvent { createdAt } ... on RemovedFromMergeQueueEvent { createdAt reason } ... on LabeledEvent { createdAt label { name } actor { __typename } } ... on UnlabeledEvent { createdAt label { name } actor { __typename } } } }
@@ -251,6 +253,8 @@ export function parsePrNode(n: Node, logins: readonly string[], requested: Reado
     author: { login: author, name: n.author?.name || author },
     state: n.state === "MERGED" ? "MERGED" : "OPEN", draft: !!n.isDraft,
     baseRef: String(n.baseRefName ?? ""), headRef: String(n.headRefName ?? ""), headSha: String(n.headRefOid ?? ""),
+    // Its base is a merged PR's branch (invariant 1014): the one rule GitHub's full read uses too.
+    ...(() => { const dead = n.state === "OPEN" ? mergedBase(n, n.repository?.defaultBranchRef?.name) : null; return dead ? { baseMerged: dead } : {}; })(),
     pushedAt, updatedAt: ms(n.updatedAt) || pushedAt, ...(n.mergedAt ? { mergedAt: ms(n.mergedAt) } : {}),
     additions: Number(n.additions) || 0, deletions: Number(n.deletions) || 0, files: Number(n.changedFiles) || 0,
     threads: { resolved, total: Number(n.reviewThreads?.totalCount) || threads.length, fromOthers },
@@ -294,10 +298,12 @@ export type PrInboxDeps = {
   workspaceOf: (key: string) => Promise<string | null>;
   /** That workspace's name, which the page's search matches (invariant 379). */
   workspaceTitle?: (workspaceId: string) => Promise<string | null>;
+  /** The stack name an agent registered for a PR in that workspace (not a discovered default): the stack's name (invariant 1003). */
+  stackNameOf?: (workspaceId: string, key: string) => Promise<string | null>;
   /** The feature's switch: off reads nothing (invariant 242, 328). */
   on: () => boolean | Promise<boolean>;
   /** Runs one action on a chain (base first): the workspace's own path for a tracked PR, else PrActions.inboxAct. */
-  act: (action: InboxAction, chain: Pr[], heads: Record<string, string>, workspace: string | null, reviewers?: string[]) => Promise<{ state: "submitted" | "failed" | "uncertain"; result: string; asked?: string[]; merge?: string }>;
+  act: (action: InboxAction, chain: Pr[], heads: Record<string, string>, workspace: string | null, reviewers?: string[], base?: string) => Promise<{ state: "submitted" | "failed" | "uncertain"; result: string; asked?: string[]; merge?: string; from?: string }>;
   fetchImage?: typeof fetch;
   /**
    * Send fix (invariant 397): how many of a tracked PR's workspace's queued repairs are about it (`repairOf`,
@@ -365,7 +371,8 @@ export class PrInbox {
    * search lags a write by seconds and a row still read as before would refuse its Undo. The rows themselves stay as
    * read, so a row never jumps section under the developer (its outcome word says what happened).
    */
-  private writes = new Map<string, { key: string; action: BatchKind; reviewers: string[]; at: number }>();
+  /** `from`: the branch a Retarget moved the PR off, which its Undo (`unretarget`) puts it back on (invariant 1014). */
+  private writes = new Map<string, { key: string; action: BatchKind; reviewers: string[]; at: number; from?: string }>();
   /**
    * Reviews the developer sent from the pane (invariant 384), by row: kept on the row for WRITE_KEEP_MS, since GitHub's
    * search lags them, so a PR just reviewed leaves Needs your review at once (invariant 399) and its counts drop.
@@ -548,6 +555,8 @@ export class PrInbox {
     p.workspace = w;
     const title = await this.d.workspaceTitle?.(w).catch(() => null);
     if (title) p.workspaceTitle = title.slice(0, 200);
+    const stack = await this.d.stackNameOf?.(w, prKeyOf(p.repo, p.number)).catch(() => null);
+    if (stack?.trim()) p.stackName = stack.trim().slice(0, 120);
   }
   /**
    * GitHub's part of a read: one search per gh account. An account that fails leaves the others' rows; every account
@@ -896,7 +905,11 @@ export class PrInbox {
       // Add reviewers asks the run's own people: the pick, else this PR's preset (invariant 395), never one list for all.
       const logins = action === "add_reviewers" ? run.reviewers : action === "remove_reviewers" ? reviewers : undefined;
       const picked = logins?.length ? [logins] as const : [] as const;
-      const out: { state: "submitted" | "failed" | "uncertain"; result: string; asked?: string[]; merge?: string } = await this.d.act(action, prs, heads, workspace, ...picked).catch((e: unknown) => ({ state: "failed" as const, result: e instanceof Error ? e.message : String(e) }));
+      // Retarget's Undo goes back to the branch this worker's own Retarget moved it off; without that record, nothing to undo.
+      const back = action === "unretarget" ? (() => { const w = this.writes.get(`${run.key}|base`); return w?.action === "retarget" ? w.from : undefined; })() : undefined;
+      const out: { state: "submitted" | "failed" | "uncertain"; result: string; asked?: string[]; merge?: string; from?: string } = action === "unretarget" && !back
+        ? { state: "failed", result: "Nothing to undo: Follow-up has no Retarget of this PR from the last few minutes." }
+        : await (back ? this.d.act(action, prs, heads, workspace, undefined, back) : this.d.act(action, prs, heads, workspace, ...picked)).catch((e: unknown) => ({ state: "failed" as const, result: e instanceof Error ? e.message : String(e) }));
       // Who was asked: what the write says it asked, else the pick (remove_reviewers takes back exactly its list).
       const who = out.asked ?? logins ?? [];
       if (action === "add_reviewers" && out.state === "submitted" && who.length) {
@@ -908,7 +921,7 @@ export class PrInbox {
         this.put(r.key, batch, { batch, action, state: out.state, result: out.result, at: this.now(), ...(out.state === "submitted" && out.merge === "queued" ? { queued: true } : {}), ...(action === "add_reviewers" && out.state === "submitted" && who.length ? { reviewers: who } : {}) });
         results.push({ key: r.key, state: out.state, result: out.result, ...(action === "add_reviewers" && out.state === "submitted" && who.length ? { reviewers: who } : {}) });
         const slot = writeSlot(action);
-        if (slot && out.state === "submitted") this.writes.set(`${r.key}|${slot}`, { key: r.key, action, reviewers: who, at: this.now() });
+        if (slot && out.state === "submitted") this.writes.set(`${r.key}|${slot}`, { key: r.key, action, reviewers: who, at: this.now(), ...(out.from ? { from: out.from } : {}) });
       }
       if (out.state !== "submitted") failedStacks.add(stack);
     }

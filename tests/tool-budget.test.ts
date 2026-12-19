@@ -30,7 +30,9 @@ const ROLES = {
 const listed = (role: keyof typeof ROLES, overseer = false) => { const l = toolList(...ROLES[role]); return [...l, ...(overseer ? overseerList(l) : [])]; };
 
 // Budgets in tokens, with room for a sentence or two. Raising one is a decision: say why in the PR.
-const BUDGET = { main: 6200, contributor: 2450, recovery: 2800, untracked: 1500, overseer: 2500, nativeRoot: 6600 };
+// 2026-12-17, invariant 1001: overseer 2500 → 2550 for the `command` field on needs_you and update_obligation (~35
+// tokens): an action's command is a field so every surface can offer Copy and Open in terminal.
+const BUDGET = { main: 6200, contributor: 2450, recovery: 2800, untracked: 1500, overseer: 2550, nativeRoot: 6600 };
 
 test("each role's tool list stays inside its token budget", () => {
   const measured = {
@@ -50,7 +52,8 @@ test("each role's tool list stays inside its token budget", () => {
 // block grammar). The per-tool cap is the largest tool after (update_obligation, two-thirds of it schema whose field
 // names can't change) with a little room; the description cap is the longest description after with a little room.
 // A budget is a ceiling, not a target; raising one is a decision: say why in the PR.
-const TOOL_BYTES = { total: 16_800, perTool: 2_800, description: 850 };
+// 2026-12-17, invariant 1001: total 16,800 → 17,000 for the same `command` field (~140 B over two tools).
+const TOOL_BYTES = { total: 17_000, perTool: 2_800, description: 850 };
 const sent = (t: { name: string; description: string; inputSchema: unknown }) => JSON.stringify({ name: `mcp__paseo__follow_${t.name}`, description: t.description, input_schema: t.inputSchema }).length;
 
 test("agent-text-has-one-home: a main agent's tool definitions stay inside their byte budget", () => {
