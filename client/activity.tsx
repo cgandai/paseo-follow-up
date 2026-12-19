@@ -123,7 +123,7 @@ export function ActivityPage({ theme, compact, period: initial, section, deps }:
         {compact && <IconButton theme={theme} compact icon="Settings" label="Follow-up settings" onPress={() => deps.openSettings()} />}
       </View>
       <Segmented theme={theme} compact={compact} label="Period" value={period} options={PERIODS.map(v => ({ value: v, text: PERIOD_LABEL[v] }))} onChange={setPeriod} />
-      {!compact && <IconButton theme={theme} icon="Settings" label="Follow-up settings" tooltip onPress={() => deps.openSettings()} />}
+      {!compact && <IconButton theme={theme} icon="Settings" label="Follow-up settings" onPress={() => deps.openSettings()} />}
     </View>
   </View>;
   const body = query.isPending ? <StatsSkeleton c={c} compact={compact} label="Loading Follow-up activity" />

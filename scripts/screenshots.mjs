@@ -167,7 +167,7 @@ const PASEO_MARKS = paseoAtLeast(paseoVersion, 0, 18, 1);
 const sendAgentNote = (client, agentId, helper, body, messageId) => PASEO_MARKS
   ? client.sendMessage(agentId, body, { messageId, sourceAgentId: helper.agentId })
   : client.sendMessage(agentId, `<paseo-system kind="agent-message" source-agent-id="${helper.agentId}" source-agent-title="${helper.title}">\n${body}\n</paseo-system>`, { messageId });
-if (only.includes("sidebar") && only.some(n => n !== "sidebar")) fail("shoot --only sidebar on its own, with HARNESS_PASEO=0.16");
+if (only.includes("sidebar") && only.some(n => n !== "sidebar")) fail("shoot --only sidebar on its own, with HARNESS_PASEO=newest");
 if (only.includes("feeds") && only.length > 1) fail("run --only feeds on its own (npm run test:feeds)");
 // Every selection keeps its strongest lower bound; a new Paseo minor must not fail by its number alone.
 const needs016 = [
@@ -625,13 +625,15 @@ if (process.argv[2] === "tools" && process.argv[3] === "list") {
     ...(over.compass ? [t("team-chat", "read_channel", ["channel_id", "oldest", "limit", "cursor", "response_format"], "Reads a conversation's messages, newest first.")] : []),
     // Compass's doc places (--only compass-readers): a docs server found by its read and search tools.
     ...(over.docs ? [t("notes", "notes-fetch", ["id"], "Fetch a page or doc by its id."), t("notes", "notes-search", ["query"], "Search pages and docs in the workspace.")] : []),
+    // More servers no recipe fits (--only source-hover): each reads, so each is an Ask source with a generic mark.
+    ...(over.extra || []).flatMap(n => [t(n, "search_items", ["query", "limit"], "Search items."), t(n, "get_item", ["id"], "One item.")]),
   ].map(x => ({ ...x, server_name: rename(x.server_name) }))));
   process.exit(0);
 }
 if (process.argv[2] === "upstream" && process.argv[3] === "list") {
   if (over.none) { console.log("[]"); process.exit(0); }
   const up = raw => { const name = rename(raw); return { name, enabled: true, connected: true, authenticated: true, oauth: null, quarantined: false, tool_count: 4, health: { level: "healthy", summary: "Connected", action: null }, ...(over.upstreams || {})[name] }; };
-  console.log(JSON.stringify(["issues", "team-chat", "calendar", "warehouse", "notes", ...(over.mail ? ["mailbox"] : []), ...(over.ask ? ["tracker"] : [])].map(up)));
+  console.log(JSON.stringify(["issues", "team-chat", "calendar", "warehouse", "notes", ...(over.mail ? ["mailbox"] : []), ...(over.ask ? ["tracker"] : []), ...(over.extra || [])].map(up)));
   process.exit(0);
 }
 // The morning sweep, only for the Sources shots (over.linear): an empty queue, so the card reads Linear as fine. Other
@@ -1659,7 +1661,7 @@ const CC_STATES = [
 /**
  * pointer-ask only (invariant 302, a-pointer-ask-is-its-question): a main agent asks Q1 with ask_question, then ends its
  * turn with needs_you kind review "Waiting on your answer to Q1" (the pointer), and another ends with a mixed ask
- * ("Answer Q1, then merge #8841"). The pointer folds into Q1; the mixed ask keeps its own card beside its question.
+ * ("Merge #8841 once Q1 is answered"; one ask, the rule since 2c927dbee). The pointer folds into Q1; the mixed ask keeps its own card beside its question.
  * Run on main's code with `--pointer-ask-before` to name the shots `before-ptr-*`.
  */
 const PTR_STATES = [
@@ -1674,7 +1676,7 @@ const PTR_STATES = [
       rpc("follow.register-pr", { repo: "example/app", number: 8841, stack: "Invoice reminders" }),
       qlAsk("Reminder cadence", "How often should an unpaid invoice get a reminder?", "Weekly matches what support answers by hand today.", [], ["Weekly", "Every 3 days"]),
       msg("#8841 is approved and green. The cadence is the last call."),
-      rpc("follow.needs-you", { kind: "review", ask: "Answer Q1, then merge #8841", links: [{ label: "#8841", pr: "8841" }] })] },
+      rpc("follow.needs-you", { kind: "review", ask: "Merge #8841 once Q1 is answered", links: [{ label: "#8841", pr: "8841" }] })] },
 ];
 
 /**
@@ -3682,7 +3684,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
     await actPlanned(call, caller, "set_display", { values: { enable_ranker: false } });
     await fs.rm(rankerFile, { force: true });
   }
-  // Sidebar parity (--parity-review, Paseo 0.17 with pins: HARNESS_PASEO=0.16 runs the ~/.local CLI): the sidebar view
+  // Sidebar parity (--parity-review, Paseo 0.17 with pins: HARNESS_PASEO=newest runs agent-pins.json's newestPaseo): the sidebar view
   // as Paseo's sidebar plus Follow-up's line (invariant sidebar-view-is-paseo-s-sidebar-plus-follow-up-s-line). Two
   // workspaces pinned from Follow-up's own row menu (Paseo's pin), then: the view dark and light, the Display menu,
   // Grouping › Project, Home on a phone and on a desktop after Running became Working.
@@ -3749,7 +3751,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
       log(`parity: Home shows Working ${await page.getByText("Working", { exact: true }).count()}, Running ${await page.getByText("Running", { exact: true }).count()}`);
     });
   }
-  // Display filters (--filter-review; pins need Paseo 0.17+, HARNESS_PASEO=0.19): the Project filter off and on, the Display menu, the row
+  // Display filters (--filter-review; pins need Paseo 0.17+, HARNESS_PASEO=newest): the Project filter off and on, the Display menu, the row
   // menu, a peek, Paseo's sidebar badge, Catch up's end and the phone, light and dark. Invented projects app and web.
   if (argv.includes("--filter-review")) {
     const caller = seeded.workspaces.find(w => w.key === "audit").agentId;
@@ -4122,7 +4124,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
     }
     await fs.writeFile(join(out, "sidebar-filter-key.json"), JSON.stringify(results, null, 2));
   }
-  // Review evidence for the sidebar view's row menu (Paseo 0.16+, HARNESS_PASEO=0.16): Follow-up's view picked in
+  // Review evidence for the sidebar view's row menu (Paseo 0.16+, HARNESS_PASEO=newest): Follow-up's view picked in
   // Settings → Sidebar, then a row's menu from a right-click and from Shift+F10; dark and light. On a host without
   // sidebar views this fails at "Follow-up: Needs you" (the option doesn't exist).
   if (argv.includes("--sidebar-review")) {
@@ -4156,7 +4158,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
       });
     }
   }
-  // Each surface keeps its own sort (--only own-sort, Paseo 0.16+: HARNESS_PASEO=0.16): the sidebar view's Sort set to
+  // Each surface keeps its own sort (--only own-sort, Paseo 0.16+: HARNESS_PASEO=newest): the sidebar view's Sort set to
   // Recent from its own Display menu while Home stays on Priority, one desktop frame with both, dark and light. Checks
   // both menus' labels, that Home's order didn't move, and that a reload keeps both (they are host settings).
   if (only.includes("own-sort")) {
@@ -4248,7 +4250,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
     await call("follow.control", { workspaceId: (await call("follow.list", {})).workspaces.find(w => w.title === target)?.id ?? fail(`no workspace titled ${target}`), important: true });
     for (const theme of ["dark", "light"]) for (const d of shots) await frame("after")(theme, d);
     const esc = target.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    // The sidebar view is Home's list (Paseo 0.16+, HARNESS_PASEO=0.16): its row wears the same star after the title.
+    // The sidebar view is Home's list (Paseo 0.16+, HARNESS_PASEO=newest): its row wears the same star after the title.
     if (paseoAtLeast(paseoVersion, 0, 16)) for (const theme of ["dark", "light"]) await shoot(`important-sidebar-${theme}`, SIDEBAR, theme, async page => {
       await page.goto(`${ORIGIN}/settings/sidebar`);
       await page.getByText("Default view", { exact: true }).first().click();
@@ -4260,7 +4262,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
       if (!await row.getByTestId("follow-up-important").count()) throw new Error(`the sidebar view's ${target} row has no star`);
       await page.waitForTimeout(600);
     });
-    else log("important: the sidebar view needs Paseo 0.16+ (HARNESS_PASEO=0.16); its shots are skipped");
+    else log("important: the sidebar view needs Paseo 0.16+ (HARNESS_PASEO=newest); its shots are skipped");
     // Catch up deals the marked workspace's card in Home's order; its meta line says Important.
     for (const [device, viewport, theme] of [["desktop", DESKTOP, "light"], ["phone", PHONE, "dark"]]) await shoot(`important-catch-up-${device}-${theme}`, viewport, theme, async page => {
       await openHome(page); if (device === "phone") await page.setViewportSize(PHONE);
@@ -4282,7 +4284,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
       await page.waitForTimeout(400);
     });
   }
-  // The sidebar view's status badges (--only badges, Paseo 0.17+ for pins: HARNESS_PASEO=0.16 runs the ~/.local CLI):
+  // The sidebar view's status badges (--only badges, Paseo 0.17+ for pins: HARNESS_PASEO=newest runs agent-pins.json's newestPaseo):
   // the row under the filter bar, above Pinned, at Paseo's narrowest and widest sidebar (its resize handle dragged to
   // each end), light and dark, then with Working filtered. Two workspaces are pinned so Pinned sits under the row.
   // Each count is checked against the rows the filter lists. On a build without the badges (`--before`) only the
@@ -4531,7 +4533,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
     if (tag === "after" && bad.length) { failures.push("sidebar-overlap"); console.error(`[shots] sidebar-overlap: ${bad.map(([k, r]) => `${k}: ${r.violations.join("; ")}`).join(" | ")}`); }
   }
   // Spinners turn in step (--only spinner-phase, invariant 207 spinners-turn-in-step, Paseo 0.17+ for the status
-  // badges: HARNESS_PASEO=0.16 runs the ~/.local CLI). Home at 1440 with the sidebar view beside it: Home's Working rows
+  // badges: HARNESS_PASEO=newest runs agent-pins.json's newestPaseo). Home at 1440 with the sidebar view beside it: Home's Working rows
   // mount first; about half a turn later the sidebar's Working rows are filtered away and back, so they mount later, as
   // a row that turns Working later does. Every Follow-up spinner on the page (the sidebar view's and Home's rows) must
   // then show the same angle (within 4°), and a spinner's centre must hold still at two points of its turn (no wobble,
@@ -4618,7 +4620,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
     }
     await fs.writeFile(join(out, `spinner-phase-${tag}.json`), JSON.stringify(report, null, 2) + "\n");
   }
-  // Review evidence for the Overseer row in the sidebar view (Paseo 0.16+, HARNESS_PASEO=0.16): real states, set up
+  // Review evidence for the Overseer row in the sidebar view (Paseo 0.16+, HARNESS_PASEO=newest): real states, set up
   // the way a developer gets them. Start is the fixture's own (on, never started); asks is the started Overseer asking a
   // decision (its fixture script calls needs_you); error is a restart that failed (overseer.json's error, as
   // server/overseer.ts saves it). Dense desktop, touch, and a filter that keeps the row and marks its match.
@@ -6995,9 +6997,11 @@ function briefSinceQueue() {
  */
 /** `reviewers` (prs-reviewers, invariant 395): two more PRs with no reviewers, one on a repository nobody was asked on. */
 /** `stackMerged` (prs-stack-merged, invariant 488): a stack of four merged PRs under one open head, every string invented. */
+/** `stacks` (prs-group-by-stack, invariant 1003): the seats stack gets a second open PR and example/web a stack of two. */
+/** `staleBase` (prs-stale-base, invariant 1014): #2236 merged into main, its branch kept; #2237 still based on it. */
 /** `queue` (prs-queue, invariant 829): example/app on a Graphite merge queue (label merge-queue), example/web on GitHub's. */
 /** `assistant` (assistant-cards, docs/assistant-cards.md): eight ready PRs nobody was asked on and five still running checks; `later` adds the live changes (one asked elsewhere, one merged). */
-const PRS_FIXTURE = { empty: false, reviewers: false, drafts: false, stackMerged: only.includes("prs-stack-merged"), assistant: only.includes("assistant-cards"), later: false, queue: false, steady: { resort: false, gate: null } };
+const PRS_FIXTURE = { empty: false, reviewers: false, drafts: false, stackMerged: only.includes("prs-stack-merged") || only.includes("prs-group-by-stack"), stacks: only.includes("prs-group-by-stack"), staleBase: only.includes("prs-stale-base"), assistant: only.includes("assistant-cards"), later: false, queue: false, steady: { resort: false, gate: null } };
 /** The fake glab's fixture file when a GitLab flow (gitlab, prs-gitlab) shares the run, so the empty page can empty it too. */
 let GL_FIXTURE_FILE = null;
 /** prs only: the PRs left unread (the rest are marked read before the shots), so each section mixes read and unread rows. */
@@ -7009,10 +7013,10 @@ function prsSearchReply(variables = {}) {
   const green = [check("test"), check("lint"), check("build")];
   const person = (login, name) => ({ __typename: "User", login, name });
   const node = ({ repo = "example/app", n, title, author = ["kai-dev", "Kai Doe"], hours = 3, pushed = hours + 0.5, base = "main", head = `kai/change-${n}`, add = 120, del = 30, files = 6,
-    decision = "REVIEW_REQUIRED", merge = "BLOCKED", draft = false, checks = green, asked = [], reviews = [], threads = [], labels = [], merged = null, auto = false, permission = "WRITE", entry = null, events = [] }) => ({
+    decision = "REVIEW_REQUIRED", merge = "BLOCKED", draft = false, checks = green, asked = [], reviews = [], threads = [], labels = [], merged = null, auto = false, permission = "WRITE", entry = null, events = [], baseRef = null }) => ({
     number: n, title, url: `https://github.com/${repo}/pull/${n}`, state: merged ? "MERGED" : "OPEN", isDraft: draft,
     updatedAt: iso(hours), mergedAt: merged ? iso(merged) : null, additions: add, deletions: del, changedFiles: files, baseRefName: base, headRefName: head, headRefOid: `7d1e${n}a`,
-    author: { login: author[0], name: author[1] }, repository: { nameWithOwner: repo, viewerPermission: permission, mergeQueue: PRS_FIXTURE.queue && repo === "example/web" ? { id: "MQ_web" } : null, queueLabels: { nodes: PRS_FIXTURE.queue && repo === "example/app" ? [{ name: "merge-queue", description: "Graphite merge queue" }] : [] } },
+    author: { login: author[0], name: author[1] }, repository: { nameWithOwner: repo, viewerPermission: permission, defaultBranchRef: { name: "main" }, mergeQueue: PRS_FIXTURE.queue && repo === "example/web" ? { id: "MQ_web" } : null, queueLabels: { nodes: PRS_FIXTURE.queue && repo === "example/app" ? [{ name: "merge-queue", description: "Graphite merge queue" }] : [] } },
     reviewDecision: decision, mergeStateStatus: merge, mergeable: merge === "DIRTY" ? "CONFLICTING" : "MERGEABLE", isInMergeQueue: !!entry, autoMergeRequest: auto ? { enabledAt: iso(1) } : null,
     mergeQueueEntry: entry, queueEvents: { nodes: events.map(([kind, h, extra]) => ({ __typename: kind, createdAt: iso(h), ...extra })) },
     commits: { nodes: [{ commit: { committedDate: PRS_PUSHED[n] ? new Date(PRS_PUSHED[n]).toISOString() : iso(pushed), statusCheckRollup: { contexts: { nodes: checks } } } }] },
@@ -7020,6 +7024,7 @@ function prsSearchReply(variables = {}) {
     latestReviews: { nodes: reviews.map(([who, state, h]) => ({ state, submittedAt: iso(h), author: who })) },
     reviewThreads: { totalCount: threads.length, nodes: threads.map(([resolved, login]) => ({ isResolved: resolved, comments: { nodes: [{ author: { login } }] } })) },
     labels: { nodes: labels.map(name => ({ name })) },
+    ...(baseRef ? { baseRef } : {}),
   });
   const dana = person("dana-l", "Dana Lee"), rin = person("rin-q", "Rin Quill"), omar = person("omar-s", "Omar Saleh"), kai = person("kai-dev", "Kai Doe");
   const open = [
@@ -7103,10 +7108,18 @@ function prsSearchReply(variables = {}) {
       open: { nodes: all.filter(p => p.state === "OPEN") }, merged: { nodes: all.filter(p => p.state === "MERGED") }, requested: { nodes: [] } } };
   }
   if (PRS_FIXTURE.stackMerged) open.push(node({ n: 2235, title: "Show seat usage on the billing page", hours: 2, base: "kai/seats-4", head: "kai/seats-5", asked: [dana], add: 72, del: 14, files: 4 }));
+  if (PRS_FIXTURE.stacks) open.push(
+    node({ n: 2238, title: "Warn owners before seats run out", hours: 1, base: "kai/seats-5", head: "kai/seats-6", asked: [dana], checks: [check("test", "FAILURE"), check("lint")], add: 51, del: 7, files: 3 }),
+    node({ repo: "example/web", n: 336, title: "Split the invoice totals helper", hours: 5, head: "kai/web-totals-1", asked: [omar], add: 58, del: 21, files: 3 }),
+    node({ repo: "example/web", n: 337, title: "Round invoice totals per line", hours: 4, base: "kai/web-totals-1", head: "kai/web-totals-2", asked: [omar], add: 24, del: 6, files: 2 }));
   const seats = PRS_FIXTURE.stackMerged ? [
     ["Add a seats table", 30], ["Count seats per workspace", 26], ["Bill seats on the monthly invoice", 20], ["Email owners when seats run out", 9],
   ].map(([title, h], i) => node({ n: 2231 + i, title, hours: h, merged: h, base: i ? `kai/seats-${i}` : "main", head: `kai/seats-${i + 1}`, decision: "APPROVED", merge: "CLEAN", reviews: [[dana, "APPROVED", h + 1]], add: 40 + i * 11, del: 3 + i, files: 2 + i })) : [];
-  const merged = [...seats, node({ n: 2196, title: "Drop the old export endpoint", hours: 3, merged: 3, decision: "APPROVED", merge: "CLEAN", reviews: [[dana, "APPROVED", 5]], add: 0, del: 212, files: 6 })];
+  // prs-stale-base (invariant 1014): the branch kai/export-1 still points at #2236's merged head.
+  if (PRS_FIXTURE.staleBase) open.push(node({ n: 2237, title: "Stream invoice exports to storage", hours: 1, base: "kai/export-1", head: "kai/export-2", decision: "APPROVED", merge: "CLEAN", reviews: [[rin, "APPROVED", 1.5]], add: 132, del: 18, files: 5,
+    baseRef: { target: { oid: "7d1e2236a" }, associatedPullRequests: { nodes: [] }, mergedPrs: { nodes: [{ number: 2236, headRefOid: "7d1e2236a", baseRefName: "main" }] } } }));
+  const exports = PRS_FIXTURE.staleBase ? [node({ n: 2236, title: "Add the invoice export job", hours: 2, merged: 2, head: "kai/export-1", decision: "APPROVED", merge: "CLEAN", reviews: [[rin, "APPROVED", 3]], add: 96, del: 4, files: 4 })] : [];
+  const merged = [...seats, ...exports, node({ n: 2196, title: "Drop the old export endpoint", hours: 3, merged: 3, decision: "APPROVED", merge: "CLEAN", reviews: [[dana, "APPROVED", 5]], add: 0, del: 212, files: 6 })];
   const key = p => ({ repository: { nameWithOwner: p.repository.nameWithOwner }, number: p.number });
   const empty = PRS_FIXTURE.empty;
   // Custom sections (invariant 375): each alias cN answers its filter over the open PRs (label:, author:, base:,
