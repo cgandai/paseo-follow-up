@@ -31,9 +31,9 @@ const langsIn = (blocks: readonly MdBlock[]): string[] =>
 /** A fenced block in a language Follow-up has no meaning for (generic: no plugin's format is named). */
 export const hasForeignFence = (text: string): boolean => fenceLangs(text).some(lang => !CODE_LANGS.has(lang));
 
-/** Whether any of the agent's replies in a read carries such a block. */
+/** Whether any of the agent's replies in a read carries such a block: a cut reply by its uncut classification (`foreign`, false included), else by its text. */
 export const turnHasForeignFence = (turn: { rows: readonly { kind: string; text?: string; foreign?: boolean }[]; empty?: boolean; older?: boolean } | null | undefined): boolean =>
-  !!turn && turn.rows.some(r => r.kind === "reply" && (!!r.foreign || hasForeignFence(r.text ?? "")));
+  !!turn && turn.rows.some(r => r.kind === "reply" && (r.foreign ?? hasForeignFence(r.text ?? "")));
 
 /**
  * Who draws the full Chat section's body (never the peek, which stays text):

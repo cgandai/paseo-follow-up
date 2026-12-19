@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import { View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollView as NativeScrollView } from "react-native";
 import { Icon, ScrollView } from "@getpaseo/plugin/client/ui";
 import { usePaseo } from "@getpaseo/plugin/client";
@@ -99,19 +99,20 @@ function useChat(agentId: string | null, place: ViewPlace, shown = true, onHint?
   const open = fold.open;
   useMarkTimelineOnScreen(place !== "panel" && open ? agentId : null);
   // How many turns back it reads (Show earlier messages), per agent for the app session, so a remount keeps it.
-  const [turns, setTurns] = useState(() => readBack(agentId));
-  useEffect(() => { setTurns(readBack(agentId)); }, [agentId]);
+  // Both choices below live in per-agent stores and are read in render, so a switch never draws the previous agent's
+  // choice for a commit (a state copy reset in an effect did: AgentChat mounted for an ordinary agent, #1008).
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  const turns = readBack(agentId);
   // #683: once a read reply of this agent carries a fence Follow-up has no meaning for, Paseo's chat draws the body (it
   // runs other plugins' renderers), for the rest of the app session; Follow-up then reads nothing more for it.
-  const [paseoDraws, setPaseoDraws] = useState(() => !!agentId && paseoBody.has(agentId));
-  useEffect(() => { setPaseoDraws(!!agentId && paseoBody.has(agentId)); }, [agentId]);
+  const paseoDraws = !!agentId && paseoBody.has(agentId);
   const turn = useTurn(agentId, open && shown && !paseoDraws, turns);
   useEffect(() => {
     if (!agentId || paseoDraws) return;
     if (chatBodyDrawer({ hostAgentChat: !!hostAgentChat(), foreignFence: turnHasForeignFence(turn.turn) }) !== "paseo") return;
-    paseoBody.add(agentId); setPaseoDraws(true);
+    paseoBody.add(agentId); redraw();
   }, [agentId, paseoDraws, turn.turn]);
-  const earlier = () => { if (!agentId) return; const next = Math.min(MAX_TURNS, turns + 1); turnsBack.set(agentId, next); setTurns(next); };
+  const earlier = () => { if (!agentId) return; const next = Math.min(MAX_TURNS, turns + 1); turnsBack.set(agentId, next); redraw(); };
   const [hintOpen, setHintOpen] = useState(false);
   const help = useHint(next => { setHintOpen(next); onHint?.(next); });
   // A failed refresh keeps the rows it has and says so in the caption; with nothing read yet, the error takes their place.

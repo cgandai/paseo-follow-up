@@ -161,3 +161,34 @@ test("a reply longer than the cap keeps its foreign fence: the fold marks it bef
   const plain = foldTurn([{ type: "user_message", text: "Go." }, { type: "assistant_message", text: "```ts\nconst a = 1;\n```\n" + "x ".repeat(REPLY_CHARS) }] as never, false);
   assert.equal(turnHasForeignFence(plain), false, "a code fence stays code");
 });
+
+test("a cut reply keeps its uncut classification, false included: a capped code block never reads as a foreign fence", async () => {
+  const { foldTurn, REPLY_CHARS } = await import("../shared/turn");
+  // A four-backtick ts block whose tail quotes a three-backtick fence: the cap cuts the outer opener, so the kept tail
+  // alone parses as a foreign fence, while the whole reply is code.
+  const body = "const pad = 7;\n".repeat(Math.ceil(REPLY_CHARS / 10));
+  const whole = "````ts\n" + body + "// in a reply:\n```sparkline\nweek 8 1\n```\n````";
+  assert.equal(hasForeignFence(whole), false, "the whole reply is code");
+  const turn = foldTurn([{ type: "user_message", text: "Show the block." }, { type: "assistant_message", text: whole }] as never, false);
+  const reply = turn.rows.find(r => r.kind === "reply") as { text: string; foreign?: boolean };
+  assert.ok(!reply.text.includes("````ts"), "the cap cut the outer opener");
+  assert.equal(hasForeignFence(reply.text), true, "the kept text alone would read as foreign");
+  assert.equal(reply.foreign, false, "the uncut classification is kept");
+  assert.equal(turnHasForeignFence(turn), false, "and it wins");
+  // A reply read back from a saved turn over JSON keeps the false too.
+  assert.equal(turnHasForeignFence(JSON.parse(JSON.stringify(turn))), false);
+  // An uncut reply has no stored classification: its text decides.
+  assert.equal(turnHasForeignFence({ rows: [{ kind: "reply", text: CARD_REPLY }], empty: false }), true);
+});
+
+test("switching from a handed-off agent to an ordinary one never mounts Paseo's chat for the ordinary one", async () => {
+  const r = await renderChat("a-handed", CARD_REPLY, { agentChat: AgentChatStub });
+  try {
+    await act(() => until(() => embedded.some(e => e.agentId === "a-handed"), "Paseo's chat for the first agent", 5_000));
+    host.rpc.reply = name => name === "follow.agent-turn" ? { turn: { rows: [{ kind: "you", text: "Check the queue." }, { kind: "reply", text: CODE_REPLY }], empty: false }, at: "2026-04-11T06:17:00Z" } : null;
+    embedded.length = 0;
+    await act(() => { (r as unknown as { update(e: unknown): void }).update(ce(RecentSteps as never, { agentId: "a-plain", name: "Main agent", theme: { colors }, compact: false, steps: 6, place: "home" } as never)); });
+    await act(() => until(() => textOf(r.root).includes("Check the queue"), "the second agent's read", 5_000));
+    assert.deepEqual(embedded.map(e => e.agentId), [], "AgentChat never mounted for the ordinary agent, not even for one commit");
+  } finally { await done(r); }
+});
