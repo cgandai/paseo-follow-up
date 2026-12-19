@@ -107,8 +107,8 @@ Answers that the client polls are kept small:
   entries as before.
 - **The trust path** (invariant 908, `list-trust-needs-shape-and-fingerprint`). Every list answer carries
   `fingerprint`, a hash of the list schemas' definitions computed at build time (`scripts/list-fingerprint.ts` writes
-  `shared/list-fingerprint.ts`; `node scripts/build.mjs` regenerates it, and `tests/list-trust.test.ts` fails while it is
-  stale). The client reads follow.list, the feed and the kept list through `client/list-read.ts`: a payload that passes
+  `shared/list-fingerprint.ts`, which is built, never committed: `node scripts/build.mjs` builds it, as npm install,
+  typecheck, every test run and npm pack do, and `tests/list-trust.test.ts` fails while it is stale). The client reads follow.list, the feed and the kept list through `client/list-read.ts`: a payload that passes
   the shape check and carries this build's fingerprint is used as is, with no zod parse; anything else (another host's
   Follow-up, an older kept record, a bad shape) is parsed in full. Tests and dev builds also run the full parse beside
   every trusted payload and throw on a difference; only the packed client (`scripts/build-client.mjs`) turns that off.
