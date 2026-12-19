@@ -725,7 +725,7 @@ function IndexRowBody({ row: r, selected, theme, compact, lines = 1, onPress, on
     {row}
     {prLink?.preview}
     {showDots && <View ref={dots} collapsable={false} style={{ position: "absolute", right: compact ? 0 : 1, top: 0, bottom: 0, justifyContent: "center" }}>
-      <IconButton icon="Ellipsis" label={`Actions for ${r.title}`} tooltip onPress={() => openMenu(compact ? null : dotsAt())} theme={theme} compact={compact} />
+      <IconButton icon="Ellipsis" label={`Actions for ${r.title}`} onPress={() => openMenu(compact ? null : dotsAt())} theme={theme} compact={compact} />
     </View>}
     {menu && <RowMenu menu={menu} theme={theme} onClose={() => { setPop(null); setSheet(false); }} onPick={pick} />}
   </View>;
@@ -788,8 +788,8 @@ function Reader(props: ReaderProps) {
         : <QuestionTitle plain question={title} colors={c} style={[bigTitle, { flex: 1, minWidth: 0 }]} />}
       {position && !nav && <View style={{ flexDirection: "row", alignItems: "center", gap: 2, flexShrink: 0 }}>
         <Text style={[t.meta, { marginRight: 4 }]}>{position.at} of {position.of}</Text>
-        <IconButton icon="ChevronUp" label="Previous" tooltip disabled={!position.prev} onPress={() => position.prev?.()} theme={theme} compact={compact} />
-        <IconButton icon="ChevronDown" label="Next" tooltip disabled={!position.next} onPress={() => position.next?.()} theme={theme} compact={compact} />
+        <IconButton icon="ChevronUp" label="Previous" disabled={!position.prev} onPress={() => position.prev?.()} theme={theme} compact={compact} />
+        <IconButton icon="ChevronDown" label="Next" disabled={!position.next} onPress={() => position.next?.()} theme={theme} compact={compact} />
       </View>}
     </View>
     {meta ? <View style={{ paddingLeft: 26 }}>{typeof meta === "string" ? <Text style={t.meta}>{meta}</Text> : meta}</View> : null}
@@ -860,8 +860,8 @@ function Reader(props: ReaderProps) {
     // only the walk ("2 of 6", Previous, Next) sits above it when there is one.
     case "brief": body = parts.brief ? <>{position && !nav && <View style={{ flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: 2, marginBottom: 6 }}>
         <Text style={[t.meta, { marginRight: 4 }]}>{position.at} of {position.of}</Text>
-        <IconButton icon="ChevronUp" label="Previous" tooltip disabled={!position.prev} onPress={() => position.prev?.()} theme={theme} compact={compact} />
-        <IconButton icon="ChevronDown" label="Next" tooltip disabled={!position.next} onPress={() => position.next?.()} theme={theme} compact={compact} />
+        <IconButton icon="ChevronUp" label="Previous" disabled={!position.prev} onPress={() => position.prev?.()} theme={theme} compact={compact} />
+        <IconButton icon="ChevronDown" label="Next" disabled={!position.next} onPress={() => position.next?.()} theme={theme} compact={compact} />
       </View>}<View style={{ marginHorizontal: bare ? 0 : compact ? -16 : -12 }}>{parts.brief.card}</View></> : null; break;
     case "permissions": body = <>{head("ShieldQuestion", c.statusWarning, "Allow or deny", "An agent waits for your answer before it runs the tool.")}<View style={{ marginHorizontal: compact ? -16 : -12 }}>{parts.permissions}</View></>; break;
     case "pr": {
@@ -942,7 +942,7 @@ function Reader(props: ReaderProps) {
       : <>{head("Search", c.foreground, "Found", "Links seen in the work. Pin the ones that matter.")}
         {res.found.map(x => <View key={x.key} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
           <View style={{ flex: 1, minWidth: 0 }}><LinkLine theme={theme} compact={compact} glyph={x.spec ? "FileText" : `kind:${x.kind}`} title={resName(x, w.mainAgentId)} url={x.url ?? x.key} onPress={() => x.url && openLinkQuietly(x.url, { workspaceId: w.id })} /></View>
-          <IconButton icon="Pin" label={`Pin ${resName(x, w.mainAgentId)}`} tooltip onPress={() => pin.pin(x)} theme={theme} compact={compact} />
+          <IconButton icon="Pin" label={`Pin ${resName(x, w.mainAgentId)}`} onPress={() => pin.pin(x)} theme={theme} compact={compact} />
         </View>)}</>;
       break;
     }
@@ -1233,7 +1233,7 @@ function PanelRow({ row: r, p, lines = 1, onPress }: { row: Row; p: PanelProps; 
   const id = r.open.id;
   return <View style={{ flexDirection: "row", alignItems: "center" }}>
     <View style={{ flex: 1, minWidth: 0 }}>{row}</View>
-    <View style={{ marginRight: compact ? 4 : 2 }}><IconButton icon="MessageSquare" label={`Open chat: ${r.title}`} tooltip onPress={() => openAgent(id)} theme={theme} compact={compact} /></View>
+    <View style={{ marginRight: compact ? 4 : 2 }}><IconButton icon="MessageSquare" label={`Open chat: ${r.title}`} onPress={() => openAgent(id)} theme={theme} compact={compact} /></View>
   </View>;
 }
 
@@ -1645,8 +1645,8 @@ function NeedsCard({ asks, p }: { asks: readonly Row[]; p: BoardProps }) {
     <TileHead theme={theme} compact={compact} icon="CircleAlert" color={warn} title="Needs you" count={asks.length} countColor={warn}>
       {asks.length > 1 && <View style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
         <Text style={[t.meta, { marginRight: 4, fontVariant: ["tabular-nums"] }]}>{at + 1} of {asks.length}</Text>
-        <IconButton icon="ChevronLeft" label="Previous ask" tooltip disabled={at === 0} onPress={() => go(at - 1)} theme={theme} compact={compact} />
-        <IconButton icon="ChevronRight" label="Next ask" tooltip disabled={at === asks.length - 1} onPress={() => go(at + 1)} theme={theme} compact={compact} />
+        <IconButton icon="ChevronLeft" label="Previous ask" disabled={at === 0} onPress={() => go(at - 1)} theme={theme} compact={compact} />
+        <IconButton icon="ChevronRight" label="Next ask" disabled={at === asks.length - 1} onPress={() => go(at + 1)} theme={theme} compact={compact} />
       </View>}
     </TileHead>
     {/* One step per ask, numbered 1 to N like "2 of 6" (a question's own Q number is on its page and in the index). */}

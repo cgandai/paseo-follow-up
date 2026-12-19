@@ -24,6 +24,8 @@ import { openNew } from "./new";
 import { withAlpha, type Colors } from "./theme";
 import { NEW_NAME } from "../shared/new-name";
 import { STABLE_GUTTER } from "./scroll-gutter";
+import { hoverTitle } from "./hover-title";
+import { useText } from "./i18n";
 
 /**
  * The Morning brief's Linear queue on screen (docs/morning-brief.md#in-the-brief): the "Since" block in the brief pane,
@@ -82,6 +84,7 @@ const ICON_TONE = (l: SinceLine, c: Colors) => l.warn ? c.statusWarning : c.fore
 
 /** A Since line's actions (Q9): New's first two, bordered (Catch up stays the one filled button), and ⋯ for New itself. */
 function LineActions({ source, actions, c, compact, onStarted }: { source: string; actions: DispatchAction[]; c: Colors; compact: boolean; onStarted: () => void }) {
+  const tr = useText();
   const send = useRoutedRpc(dispatchRpc);
   const toast = useToast();
   const [busy, setBusy] = useState<string | null>(null);
@@ -101,7 +104,7 @@ function LineActions({ source, actions, c, compact, onStarted }: { source: strin
     {shown.slice(0, -1).map(button)}
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
       {shown.slice(-1).map(button)}
-      <Pressable accessibilityRole="button" accessibilityLabel={`More ways to start ${source} in ${NEW_NAME}`} onPress={() => openNew({ source })}
+      <Pressable {...hoverTitle(tr("home.iconLabel.moreWays", { source, new: NEW_NAME }))} accessibilityRole="button" accessibilityLabel={tr("home.iconLabel.moreWays", { source, new: NEW_NAME })} onPress={() => openNew({ source })}
         style={(s: Hover) => ({ minHeight: compact ? 44 : 32, minWidth: compact ? 44 : 32, alignItems: "center", justifyContent: "center", borderRadius: 8, backgroundColor: s.pressed ? c.surface2 : s.hovered ? c.surface1 : "transparent", ...focusRing(c, s.focused) })}>
         <Icon name="Ellipsis" size={16} color={c.foreground} />
       </Pressable>

@@ -40,7 +40,7 @@ export function UsagePage({ theme, compact, period: initial, deps }: { theme: Th
     {!compact && <View style={{ alignSelf: "flex-start", marginLeft: -12 }}><Button theme={theme} kind="ghost" icon="House" title={tr("app.usageStats.home")} onPress={deps.onHome} /></View>}
     <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
       <Text accessibilityRole="header" numberOfLines={1} style={[t.headline, { flex: 1, minWidth: 0 }]}>{tr("app.usageStats.followUpSUsage")}</Text>
-      <IconButton theme={theme} compact={compact} icon="Settings" label={tr("app.usageStats.settingsAgents")} tooltip onPress={deps.openAgents} />
+      <IconButton theme={theme} compact={compact} icon="Settings" label={tr("app.usageStats.settingsAgents")} onPress={deps.openAgents} />
     </View>
     <Segmented theme={theme} compact={compact} label={tr("app.usageStats.period")} value={period} options={PERIODS.map(p => ({ value: p, text: PERIOD_LABEL[p] }))} onChange={setPeriod} />
     {since && <Text style={t.meta}>{since}</Text>}

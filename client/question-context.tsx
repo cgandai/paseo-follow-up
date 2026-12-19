@@ -15,7 +15,7 @@ import { PrLinksProvider, RichText } from "./rich-text";
 import { QuestionMoreContext } from "./more-context";
 import { CardLinkRow } from "./card-link";
 import { CardHere } from "./card-data";
-import { useContext, useState } from "react";
+import { useContext, useState, type ReactNode } from "react";
 import { questionText } from "../shared/questions";
 import { refOf } from "../shared/forge";
 
@@ -38,13 +38,14 @@ const folds = (note: string) => note.length > NOTE_FOLD_CHARS || note.split("\n"
  * The note (three lines, then More), the links the question's text doesn't already carry, and the PR line. No task
  * line: the task's own row says it waits on the question (one-question-block). `dense` (the pill) keeps only the note.
  */
-export function QuestionContext({ workspace: w, question: q, theme, dense = false, inline = false, compact = false, unfold = false }: { workspace: Pick<ListWorkspace, "prs" | "obligations"> & Partial<Pick<ListWorkspace, "id" | "shownCards">>; question: ListQuestion; theme: Theme; compact?: boolean; dense?: boolean; inline?: boolean;
-  /** A wide reader's context column (invariant 301): the note whole, no More. */ unfold?: boolean }) {
+export function QuestionContext({ workspace: w, question: q, theme, dense = false, inline = false, compact = false, unfold = false, afterNote = null }: { workspace: Pick<ListWorkspace, "prs" | "obligations"> & Partial<Pick<ListWorkspace, "id" | "shownCards">>; question: ListQuestion; theme: Theme; compact?: boolean; dense?: boolean; inline?: boolean;
+  /** A wide reader's context column (invariant 301): the note whole, no More. */ unfold?: boolean;
+  /** Drawn right after the note (the reason), before the links: an Action's command row (invariant 1001). */ afterNote?: ReactNode }) {
   const tr = useText();
   const open = useOpenLink();
   const here = useContext(CardHere);
   const [noteOpen, setNoteOpen] = useState(false);
-  if (!hasQuestionContext(w, q, inline)) return null;
+  if (!hasQuestionContext(w, q, inline)) return afterNote ? <>{afterNote}</> : null;
   const c = theme.colors; const t = text(c);
   const pr = q.prKey ? w.prs.find(p => p.key === q.prKey) : null;
   const links = questionText(q.question, q.links ?? []).below;
@@ -57,6 +58,7 @@ export function QuestionContext({ workspace: w, question: q, theme, dense = fals
         <Text style={[t.meta, { color: c.foreground, fontWeight: "600" }]}>{noteOpen ? tr("needsYou.questionContext.less") : tr("needsYou.questionContext.more")}</Text>
       </Pressable>}
     </View>}
+    {afterNote}
     {/* A card the agent showed in the view: one row (its thumbnail, title, what it holds, "below"); dense, one line. */}
     {w.id && links.filter(link => link.card && link.card !== here).map((link, i) => <CardLinkRow key={`card${i}`} workspace={{ id: w.id!, shownCards: w.shownCards }} cardId={link.card!} theme={theme} compact={compact} dense={dense} />)}
     {!dense && links.filter(link => !link.card).map((link, i) => <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
@@ -77,13 +79,15 @@ export function QuestionContext({ workspace: w, question: q, theme, dense = fals
 }
 
 /** The context, then More context while the question is open: what QuestionBody and the brief card draw under the ask. */
-export function QuestionContextBlock({ workspace: w, question: q, theme, compact, dense = false, inline = false, unfold = false, open, moreContext = true, openAgent, asking, pressed = false }: { workspace: ListWorkspace; question: ListQuestion; theme: Theme; compact: boolean; dense?: boolean; inline?: boolean; unfold?: boolean; open: boolean; moreContext?: boolean; openAgent?: (agentId: string) => void;
+export function QuestionContextBlock({ workspace: w, question: q, theme, compact, dense = false, inline = false, unfold = false, open, moreContext = true, openAgent, asking, pressed = false, afterNote = null }: { workspace: ListWorkspace; question: ListQuestion; theme: Theme; compact: boolean; dense?: boolean; inline?: boolean; unfold?: boolean; open: boolean; moreContext?: boolean; openAgent?: (agentId: string) => void;
   /** The question block's More context: its icon sits in the block's action row, so here only the ask's sheet and answer draw. */
   asking?: { open: boolean; setOpen: (open: boolean) => void };
   /** More context was opened by its button (its suggestion picked), not only by a wide reader's layout. */
-  pressed?: boolean }) {
+  pressed?: boolean;
+  /** Drawn right after the note: an Action's command row (invariant 1001). */
+  afterNote?: ReactNode }) {
   return <>
-    <QuestionContext workspace={w} question={q} theme={theme} compact={compact} dense={dense} inline={inline} unfold={unfold} />
+    <QuestionContext workspace={w} question={q} theme={theme} compact={compact} dense={dense} inline={inline} unfold={unfold} afterNote={afterNote} />
     {open && moreContext && <QuestionMoreContext workspace={w} question={q} theme={theme} compact={compact} openAgent={openAgent} controlled={asking} blank={unfold && !pressed} />}
   </>;
 }

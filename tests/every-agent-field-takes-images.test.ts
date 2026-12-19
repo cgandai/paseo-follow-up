@@ -20,6 +20,8 @@ const AGENT_BOUND: Record<string, string> = {
   "home-chrome.tsx|{fullPlaceholder(placeholder)}": "QueryField: Home's search asks the Assistant (SearchField wraps it); the sidebar filter reuses it",
 };
 const NOT_AGENT_BOUND: Record<string, string> = {
+  "issue-triage.tsx|{tr(\"issues.dupPlaceholder\")}": "the issue a duplicate closes into: its number goes to GitHub with the close, never to an agent",
+  "issue-triage-settings.tsx|{label}": "Issue triage's repositories and labels in Settings: saved to the Display document and used in a GitHub search, never sent to an agent",
   "alert-press.tsx|{f.label}": "another plugin's row field: its value goes to that plugin's own RPC for one press and is never kept or sent to an agent (a secret, shared/alerts.ts)",
   "shipping.tsx|{tr(\"prs.queue.settings.label\")}": "a repository's merge queue label in Settings: saved to pr-workflow.json, never sent to an agent",
   "pr-review.tsx|\"The quoted text\"": "a review comment's quote: sent to GitHub in the developer's review, never to an agent",

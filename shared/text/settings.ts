@@ -3,6 +3,10 @@ import { texts } from "./define";
 
 export default texts(() => ({
   settings: {
+    telegram: {
+      cloud: ["Telegram bot chats are cloud chats, not end-to-end encrypted: Telegram keeps them on its servers. Your Assistant's words go there as written, from every workspace. Only the bot token is always cut out; redaction rules, when you turn them on, rewrite the rest.",
+        "The Telegram line's privacy note (telegram_status): what a Telegram bot chat is and what goes into it."],
+    },
     sync: {
       title: ["Settings differ between hosts",
         "Title of the one-time card shown when two hosts with Follow-up were set up differently before their settings were kept the same (Settings and Home)."],
@@ -69,6 +73,8 @@ export default texts(() => ({
           enable_prs: ["Pull requests", "Name of the Chats & display setting, as listed on the settings-sync card's list of what differs."],
           enable_prs_sidebar_row: ["Pull requests in the sidebar", "Name of the Chats & display setting, as listed on the settings-sync card's list of what differs."],
           enable_one_sidebar_row: ["One sidebar row", "Name of the Chats & display setting that puts Follow-up's sidebar entries on one row, as listed on the settings-sync card's list of what differs."],
+          enable_issues: ["Issue triage", "Name of the Pull requests setting that turns the Issues tab on, as listed on the settings-sync card's list of what differs."],
+          issue_triage: ["Issue triage's settings", "Name of the Pull requests settings for the Issues tab (repositories, which issues, buttons, look-alikes), as listed on the settings-sync card's list of what differs."],
           view_choices: ["Choices on Follow-up's pages", "Name of the Chats & display setting that keeps the view choices made on Follow-up's pages (the Pull requests page's tab, PR statistics' period and sort), as listed on the settings-sync card's list of what differs."],
           prs_files_view: ["How a PR's files are listed", "Name of the Chats & display setting, as listed on the settings-sync card's list of what differs."],
           enable_dock_beside_chat: ["Show Follow-up beside the chat", "Name of the Chats & display setting, as listed on the settings-sync card's list of what differs."],
