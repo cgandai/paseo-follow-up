@@ -115,7 +115,7 @@ const focused = (s: unknown) => (s as { focused?: boolean }).focused;
 /** The page's outcome words take the actions a row shows; Undo's two (draft, auto_merge_off) read as their opposite's. */
 /** How long a queued batch waits for an outcome that is missing from a same-boot read: past the server's 10-minute keep. */
 const QUEUED_KEEP_MS = 11 * 60_000;
-const OUTCOME_ACTION: Record<string, Action | undefined> = { approve: "approve", merge: "merge", add_reviewers: "add_reviewers", auto_merge: "auto_merge", ready: "ready", send_fix: "send_fix", rerun_checks: "rerun_checks", dequeue: "dequeue", fast_track: "fast_track" };
+const OUTCOME_ACTION: Record<string, Action | undefined> = { approve: "approve", merge: "merge", add_reviewers: "add_reviewers", auto_merge: "auto_merge", ready: "ready", send_fix: "send_fix", rerun_checks: "rerun_checks", dequeue: "dequeue", fast_track: "fast_track", retarget: "retarget" };
 export function toOutcome(key: string, o: PrInboxView["outcomes"][string]): Outcome | null {
   const action = OUTCOME_ACTION[o.action];
   if (!action) return null;
@@ -954,7 +954,7 @@ function GlyphIcon({ theme, g, p, me, touch = false, size = 14 }: { theme: Theme
   return <View ref={node} accessible accessibilityLabel={tip} style={{ width: 20, alignItems: "center" }}>{icon}</View>;
 }
 
-const PRIMARY_ICON: Partial<Record<Action, string>> = { merge: "GitMerge", approve: "Check", add_reviewers: "UserPlus", open: "ExternalLink", send_fix: "Send" };
+const PRIMARY_ICON: Partial<Record<Action, string>> = { merge: "GitMerge", approve: "Check", add_reviewers: "UserPlus", open: "ExternalLink", send_fix: "Send", retarget: "GitBranch" };
 
 /** Runs a row's primary: Open opens the PR on its forge, every other one goes through follow.pr-batch. */
 function runPrimary(ctx: RowCtx, row: Row, action: Action) {
@@ -1417,6 +1417,8 @@ function paneButtons(ctx: RowCtx, row: Row): PaneButton[] {
     // Someone else than whom the row names: the picker, one click away beside it.
     if (row.preset) add("add_reviewers", { title: "Pick others…", inMenu: true, run: () => ctx.setPicking(row.key) });
   }
+  // A PR on a merged PR's branch (invariant 1014): Retarget is the one way forward, in place of Merge.
+  if (row.primary?.action === "retarget") add("retarget", { title: row.primary.label, icon: "GitBranch", primary: true, run: () => ctx.act("retarget", [row.key]) });
   if (row.section === "drafts" && row.mine) add("ready", { title: "Ready for review", primary: true, run: () => ctx.act("ready", [row.key]) });
   // Its workspace has the fix queued (invariant 397): send it to the main agent from here, beside Open workspace.
   if (refuseWhy("send_fix", row) === null) add("send_fix", { title: "Send fix to its agent", icon: "Send", primary: !b.some(x => x.primary), run: () => ctx.act("send_fix", [row.key]) });
@@ -1503,6 +1505,8 @@ function StackRail({ ctx, row, prs, compact, onSwitch }: { ctx: RowCtx; row: Row
   const highestRow = open.map(p => inbox.rows.get(prKey(p))).filter(r => r?.primary?.action === "merge").pop();
   const highest = highestRow?.key;
   const count = highestRow ? open.findIndex(p => prKey(p) === highestRow.key) + 1 : 0;
+  // A stack whose bottom sits on a merged PR's branch (invariant 1014): Retarget it in place of Merge stack.
+  const stale = open.map(p => inbox.rows.get(prKey(p))).find(r => r?.primary?.action === "retarget");
   // A narrow rail (a phone, a slim pane) puts each PR's pill under its title (invariant 448): side by side, the pill
   // took the row and cut titles to a few letters.
   const [w, setW] = useState(0);
@@ -1511,6 +1515,7 @@ function StackRail({ ctx, row, prs, compact, onSwitch }: { ctx: RowCtx; row: Row
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, paddingBottom: 4 }}>
       <Icon name="Layers" size={13} color={c.foregroundMuted} />
       <Text style={{ flex: 1, color: c.foreground, fontSize: 13, fontWeight: "600" }}>{`Stack · ${open.length} open${merged ? `, ${merged} merged` : ""}`}</Text>
+      {stale?.primary && <SmallButton theme={theme} compact={compact} title={stale.primary.label} icon="GitBranch" kind="secondary" onPress={() => ctx.act("retarget", [stale.key])} />}
       {highest && <SmallButton theme={theme} compact={compact} title={count === open.length ? `Merge stack · ${count}` : `Merge ${count} of ${open.length}`} icon="GitMerge" kind="secondary" onPress={() => ctx.act("merge", [highest])} />}
       <IconButton theme={theme} compact={compact} icon="Copy" label="Copy stack" tooltip onPress={() => void runAction({ label: "Copy stack", run: () => copyText(stackLines(prs)), success: "Stack copied", failure: "Couldn't copy the stack" })} />
     </View>
