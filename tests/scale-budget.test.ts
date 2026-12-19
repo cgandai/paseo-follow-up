@@ -218,7 +218,10 @@ test("burst-return-reads-a-return-without-a-settle: CI's no-settle runs pass, an
     const prior = r.settles.filter(x => x.s < lastGapS).at(-1)!.after;
     let fired = 0; let now = 0;
     const s = new HeapSettler({ growthMb: 48, minGapMs: 120_000, now: () => now, rssMb: () => prior, cpuMs: () => 0, compact: () => { fired++; return true; } });
-    s.observe(prior); const returnedAt = last.findIndex(x => x < prior + 48);
+    s.observe(prior);
+    // A settler past its start-up settle (idle-reads-after-a-settle), as this one was by the last gap.
+    for (let i = 0; i < 12; i++) { now += 5_000; s.observe(prior + 8, 0); } assert.equal(fired, 1, `${id}: start-up's settle`); fired = 0; now += 120_000;
+    const returnedAt = last.findIndex(x => x < prior + 48);
     for (const mb of last.slice(returnedAt)) { now += 5_000; s.observe(mb, 0); }
     assert.equal(fired, 0, `${id}: nothing left for the settler after V8's return`);
     const v = burstReturnVerdict(r.gapsMb, { baselineMb, settleMb });
@@ -443,7 +446,8 @@ test("ci.yml checks main's idle drift after every push to main", async () => {
   assert.match(job, /if: github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'/);
   assert.match(job, /needs: tests/);
   assert.match(job, /actions: read/);
-  assert.match(job, /- run: node scripts\/scale-readings\.mjs --drift$/m);
+  // drift-is-judged-by-its-probe: a step only warns here; scale-drift-probe and the judge decide (scale-drift-window.test.ts).
+  assert.match(job, /^ {8}run: node scripts\/scale-readings\.mjs --drift --suspect$/m);
 });
 
 test("scale budget: the realistic peak budget is computed from its named terms, which match CI's readings", async () => {
@@ -891,9 +895,67 @@ test("idle phase: scale-readings leaves out-of-phase readings out of the idle nu
   assert.match(out.stdout, new RegExp(`judged peaks \\(since [^)]*\\): median ${CI_PEAK_P50_MB} MB`));
 });
 
+// idle-reads-after-a-settle. 2026-12-18 #1027 (a client-only change) failed its same-runner idle check (+7 MB against
+// 5.6): all eight test:scale readings had no HeapSettler settle anywhere (idleSettles: []), the worker short of its
+// 48 MB growth trigger, so each idle median sat wherever V8's own collections left RSS and the base alone read
+// 213-230 MB on one runner. The shape below is invented in that run's form.
+test("idle-reads-after-a-settle: a worker that never reached its growth trigger settles once, and the window waits for it", async () => {
+  const { idleSettleState, IDLE_SETTLE_OWED_MB, IDLE_SETTLE_WAIT_MS, SETTLE_CLEAR_MS } = await import("../scripts/scale-budget.mjs");
+  const { HeapSettler } = await import("../server/memory");
+  // A worker after start-up's compaction (floor 205), quiet, never 48 MB over its floor.
+  let now = 0; let rss = 205; let fired = 0;
+  const s = new HeapSettler({ growthMb: 48, minGapMs: 120_000, now: () => now, rssMb: () => rss, cpuMs: () => 0, compact: () => { fired++; rss = 207; return true; } });
+  // V8's own collections dip under start-up's floor first (CI 2026-12-18: a capped young generation; that dip once
+  // cleared start-up's busy and the worker never settled), then it regrows through the band.
+  const idle = [...Array.from({ length: 8 }, (_, i) => 205 - 3 * (i % 3)), ...Array.from({ length: 72 }, (_, i) => 199 + Math.min(i, 30) + (i % 4))];
+  for (const mb of idle) { now += 5_000; rss = mb; s.observe(mb, 0.002); }
+  assert.ok(Math.max(...idle) < 199 + 48, "never at the growth trigger");
+  assert.equal(fired, 1, "settled once, on the first quiet minute 8 MB over the floor, the dip notwithstanding");
+  assert.ok(s.settles[0]!.beforeMb >= 199 + IDLE_SETTLE_OWED_MB && s.settles[0]!.beforeMb < 199 + 48 && s.settles[0]!.burst === true);
+  // What scale-check reads from heartbeat.json.
+  assert.equal(idleSettleState({ settles: s.settles, floorMb: s.floor(), rssMb: 230 }), "settled");
+  assert.equal(idleSettleState({ settles: [], floorMb: 205, rssMb: 230 }), "owed", "#1027's shape: no settle, 25 MB over the floor");
+  assert.equal(idleSettleState({ settles: [], floorMb: 205, rssMb: 205 + IDLE_SETTLE_OWED_MB - 1 }), "clear", "within the margin nothing is owed");
+  assert.equal(idleSettleState(null), "owed", "no heartbeat yet");
+  assert.equal(idleSettleState({ settles: [], rssMb: 230 }), "owed", "a worker that doesn't report its floor");
+  // The settle lands on the first quiet minute (the median opens ~35 s in) and the heartbeat reports it within a minute.
+  assert.ok(IDLE_SETTLE_WAIT_MS >= 60_000 + 60_000 && IDLE_SETTLE_WAIT_MS <= SETTLE_CLEAR_MS + 60_000, `${IDLE_SETTLE_WAIT_MS} ms`);
+  // scale-check holds the plain window while a settle is owed, and a reading still owed one is out of phase.
+  const src = await readFile("scripts/scale-check.mjs", "utf8");
+  assert.match(src, /settleState === "owed" && Date\.now\(\) < settleWaitUntil \? Math\.max\(from, Date\.now\(\)\) : from/);
+  assert.match(src, /worker\.idleInPhase = phased \? settleState !== "owed" && /);
+  assert.match(src, /idleSettle: worker\.idleSettle/);
+  // The worker's margin and the check's are the same number.
+  assert.match(await readFile("server/memory.ts", "utf8"), /this\.o\.burstMb \?\? 8\)/);
+  assert.equal(IDLE_SETTLE_OWED_MB, 8);
+});
+
 test("idle phase: scale-check waits out a settle in its plain idle window and says so on the scale-diag line", async () => {
   const src = await readFile("scripts/scale-check.mjs", "utf8");
   assert.match(src, /phasedWindowStart\(/, "the window restarts past a settle");
   assert.match(src, /IDLE_EXTRA_WINDOWS/, "and at most so many times");
   assert.match(src, /scale-diag \$\{JSON\.stringify\(\{[^\n]*idleInPhase: worker\.idleInPhase/);
+});
+
+// the-idle-client-opens-before-the-drain (invariant 1085): the idle window reads a worker whose client is already
+// open. Opened inside the window, the client's first list filled the worker's list cache there (2026-12-19, heap
+// snapshots: empty at the window's start, 5.3 MB 500 s later), and the median read wherever that climb had got to.
+test("idle client: opens before the drain, and only the window's answers are judged", async () => {
+  const { idleWindowEvents, feedIdleVerdict } = await import("../scripts/scale-budget.mjs");
+  const at = 1_000;
+  const events = [{ at: at - 50, bytes: 90, full: true }, { at: at - 10, bytes: 7, full: false }, { at, bytes: 5, full: false }, { at: at + 40, bytes: 3, full: false }];
+  assert.deepEqual(idleWindowEvents(events, at).map(e => e.bytes), [5, 3], "answers before the window (the first full list, the drain's pushes) are not the window's");
+  assert.equal(feedIdleVerdict(idleWindowEvents(events, at), 60_000).pushes, 2);
+  // The client's first (full) answer comes before the window now: it still counts as answered.
+  const { idleFeedVerdict } = await import("../scripts/scale-budget.mjs");
+  const healthy = idleFeedVerdict(events, at, 60_000);
+  assert.equal(healthy.answered, true, "a full answer before the window is an answered client");
+  assert.equal(healthy.pushes, 2, "bytes and pushes are the window's only");
+  assert.equal(idleFeedVerdict(events.filter(e => !e.full), at, 60_000).answered, false, "never a full answer: never answered");
+  const check = await readFile("scripts/scale-check.mjs", "utf8");
+  const open = check.indexOf("openIdleClient();"); const drain = check.indexOf('phase = "draining before the idle window"'); const window = check.indexOf('phase = "the idle window"');
+  assert.ok(open > 0 && drain > 0 && window > 0, "scale-check opens its idle client with openIdleClient()");
+  assert.ok(open < drain && drain < window, "the idle client opens before the drain, so the first list is answered before the window");
+  assert.match(check, /idleFeedVerdict\(feedEvents, started,/, "the feed is judged on the window's answers only");
+  assert.match(check, /!worker\.feed\.answered\)/, "'never answered' asks whether the client answered at all, not inside the window");
 });
