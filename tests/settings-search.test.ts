@@ -203,7 +203,7 @@ test("a revealed row stays pinned while cards above it load (invariant 427): any
   rowTop += 320; run(300); // Shipping PRs' card loads above the row
   assert.equal(scrolls.length, 1, "growth above the row re-centres it");
   assert.deepEqual(scrolls[0], { block: "center", behavior: "auto" });
-  rowTop += 180; run(4000); // a later card, seconds on
+  rowTop += 160; run(4000); // a later card, seconds on
   assert.equal(scrolls.length, 2, "a late card is caught too");
   listeners.get("wheel")?.(); // the developer scrolls on their own: the pin lets go
   rowTop += 200; run(1000);
