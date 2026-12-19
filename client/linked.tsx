@@ -5,6 +5,7 @@ import { SpecCardChip } from "./spec-card-chip";
 import { useCardsOn } from "./display-store";
 import { Platform, View, type TextInput as NativeTextInput } from "react-native";
 import { Pressable, Text } from "./text";
+import { RichText } from "./rich-text";
 import { useRoutedRpc as useRpc } from "./fleet";
 import { Icon, Modal, copyText, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -218,7 +219,7 @@ export function LinkedSheet({ workspace: w, theme, compact, open, onClose, onEdi
           right under the field so it's on screen however far the list scrolled. */}
       {removed && <View accessibilityLiveRegion="polite" {...({ onMouseEnter: () => setHoldUndo(true), onMouseLeave: () => setHoldUndo(false), onFocus: () => setHoldUndo(true), onBlur: () => setHoldUndo(false) } as object)} style={{ flexDirection: "row", alignItems: "center", gap: 8, marginHorizontal: gutter, marginBottom: 10, paddingLeft: 12, paddingRight: 4, paddingVertical: 4,
         borderRadius: 8, backgroundColor: c.surface2 }}>
-        <Text numberOfLines={1} style={[t.meta, { flex: 1, color: c.foreground }]}>Removed {removed.label}</Text>
+        <Text numberOfLines={1} style={[t.meta, { flex: 1, color: c.foreground }]}>Removed <RichText plain markdown={c} style={[t.meta, { color: c.foreground }]}>{removed.label}</RichText></Text>
         <Button theme={theme} compact={compact} kind="ghost" icon="Undo2" title="Undo" accessibilityLabel={`Undo: link ${removed.label} again`} disabled={run.isPending}
           onPress={() => run.mutate({ action: "undo", ref: removed.key, label: removed.label })} />
       </View>}

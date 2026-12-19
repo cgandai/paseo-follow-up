@@ -9,7 +9,7 @@ import { prLinkText } from "./pr-link-seam";
 import { highlightRuns, type Range } from "../shared/search";
 import { withAlpha, type Colors } from "./theme";
 import { notice } from "./toast-store";
-import { FILE_LINK, hasImage, imageAt, looksLikeMarkdown, ownImage, parseMarkdown, tableFits, taskGlyph, type MdAlign, type MdBlock, type MdSpan } from "../shared/markdown";
+import { FILE_LINK, hasImage, imageAt, looksLikeMarkdown, ownImage, parseInline, parseMarkdown, tableFits, taskGlyph, type MdAlign, type MdBlock, type MdSpan } from "../shared/markdown";
 import { ImageChip, InlinePicture, isBadge, PrImagesContext, prPicture, TextImage } from "./text-image";
 import { hoverTitle } from "./hover-title";
 import { useText } from "./i18n";
@@ -169,6 +169,16 @@ export function RichText({ children, style, linkColor, numberOfLines, selectable
   return <Text style={[style, linked ? wrap : null]} numberOfLines={numberOfLines} selectable={selectable} accessibilityRole={accessibilityRole} {...(tooltip && Platform.OS === "web" ? { title: tooltip } as object : {})}>
     {trail ? <>{body}{trail}</> : body}
   </Text>;
+}
+
+/**
+ * Agent text as styled runs for a surface drawn outside React (the cut line's hover card, client/line-hover.tsx), read
+ * through the one inline parser (invariant 187): code, bold, italic and struck words, never a raw backtick or asterisk.
+ * Links, files and images read as their words: the card is a reading aid that takes no click.
+ */
+export type CardRun = { text: string; code?: true; bold?: true; italic?: true; strike?: true };
+export function cardRuns(text: string): CardRun[] {
+  return parseInline(text).map(s => ({ text: s.text, ...(s.code || s.file ? { code: true as const } : {}), ...(s.bold ? { bold: true as const } : {}), ...(s.italic ? { italic: true as const } : {}), ...(s.strike ? { strike: true as const } : {}) })).filter(r => r.text);
 }
 
 /** Text clamped to this many lines or fewer stays one <Text> (InlineMarkdown), so a row's title or detail line clamps exactly. */
