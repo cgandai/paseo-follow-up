@@ -88,7 +88,8 @@ jobs:
           # both trees, the base's plugin packed from base/ (--plugin-from), so a head that changes scale-check is
           # compared with its base measured the same way.
           for t in $order; do
-            echo "PROBE-TREE $t (measured by the head's scale-check)"
+            echo "PROBE-TREE $t"
             if [ "$t" = base ]; then from="--plugin-from $GITHUB_WORKSPACE/base"; else from=""; fi
+            echo "PROBE-HARNESS the head's scale-check${from:+ (base's plugin from base/)}"
             (cd head && npm run test:scale -- $from 2>&1 | grep -E 'scale-diag') || true
           done
