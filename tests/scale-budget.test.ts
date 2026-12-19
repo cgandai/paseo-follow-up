@@ -906,9 +906,16 @@ test("idle client: opens before the drain, and only the window's answers are jud
   const events = [{ at: at - 50, bytes: 90, full: true }, { at: at - 10, bytes: 7, full: false }, { at, bytes: 5, full: false }, { at: at + 40, bytes: 3, full: false }];
   assert.deepEqual(idleWindowEvents(events, at).map(e => e.bytes), [5, 3], "answers before the window (the first full list, the drain's pushes) are not the window's");
   assert.equal(feedIdleVerdict(idleWindowEvents(events, at), 60_000).pushes, 2);
+  // The client's first (full) answer comes before the window now: it still counts as answered.
+  const { idleFeedVerdict } = await import("../scripts/scale-budget.mjs");
+  const healthy = idleFeedVerdict(events, at, 60_000);
+  assert.equal(healthy.answered, true, "a full answer before the window is an answered client");
+  assert.equal(healthy.pushes, 2, "bytes and pushes are the window's only");
+  assert.equal(idleFeedVerdict(events.filter(e => !e.full), at, 60_000).answered, false, "never a full answer: never answered");
   const check = await readFile("scripts/scale-check.mjs", "utf8");
   const open = check.indexOf("openIdleClient();"); const drain = check.indexOf('phase = "draining before the idle window"'); const window = check.indexOf('phase = "the idle window"');
   assert.ok(open > 0 && drain > 0 && window > 0, "scale-check opens its idle client with openIdleClient()");
   assert.ok(open < drain && drain < window, "the idle client opens before the drain, so the first list is answered before the window");
-  assert.match(check, /feedIdleVerdict\(idleWindowEvents\(feedEvents, started\)/, "the feed is judged on the window's answers only");
+  assert.match(check, /idleFeedVerdict\(feedEvents, started,/, "the feed is judged on the window's answers only");
+  assert.match(check, /!worker\.feed\.answered\)/, "'never answered' asks whether the client answered at all, not inside the window");
 });

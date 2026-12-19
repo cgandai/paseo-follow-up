@@ -1044,6 +1044,13 @@ export function listPollEvent(out) {
 export function idleWindowEvents(events, from) {
   return events.filter(e => e.at >= from);
 }
+/**
+ * The idle feed's verdict (feedIdleVerdict) on the window's answers, plus `answered`: the client got a full answer at
+ * all, before the window or in it (the first one now comes before it, the-idle-client-opens-before-the-drain).
+ */
+export function idleFeedVerdict(events, from, windowMs, budgetKb) {
+  return { ...feedIdleVerdict(idleWindowEvents(events, from), windowMs, budgetKb), answered: events.some(e => e.full) };
+}
 /** `events`: every answer in the window, the first (full) one included; full answers count as answered, not as churn. */
 export function feedIdleVerdict(events, windowMs, budgetKb = FEED_IDLE_BUDGET_KB) {
   const diffs = events.filter(e => !e.full);
