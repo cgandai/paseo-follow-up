@@ -338,6 +338,8 @@ export default texts(() => ({
         "Button on an alert with an agent; opens that agent’s chat."],
       items: ["items",
         "Row noun spoken by the pager under the Needs-you alerts list."],
+      submit: ["Submit",
+        "Button on another plugin's Needs-you row once its one field has text, when the plugin gave no words of its own; sends what was typed to that plugin."],
     },
     moments: {
       opensTheCardInFollowUp: ["Opens the card in Follow-up",
@@ -706,6 +708,10 @@ export default texts(() => ({
         "Dictation error when the microphone failed to open for a reason the browser didn't name."],
       orphaned: ["Your dictation finished after its box closed. It's saved in Settings → Dictation.",
         "Toast when dictated words arrive after the box they were for closed."],
+    },
+    iconLabel: {
+      notesOnGitHub: ["Release notes on GitHub",
+        "Hover, long-press and screen-reader name of the link icon in What's new: opens every version's changelog."],
     },
   },
 }));

@@ -38,9 +38,9 @@ jobs:
   live:
     name: ${{ (github.event_name != 'pull_request' || (!github.event.pull_request.draft && contains(github.event.pull_request.labels.*.name, 'ready-to-merge') && (github.event.action != 'labeled' || github.event.label.name == 'ready-to-merge'))) && 'scale-live' || 'scale-live (waits for ready-to-merge)' }}
     if: (github.event_name != 'pull_request' || (!github.event.pull_request.draft && contains(github.event.pull_request.labels.*.name, 'ready-to-merge') && (github.event.action != 'labeled' || github.event.label.name == 'ready-to-merge')))
-    # One of Follow-up's five PR runner slots, shared with ci.yml's verify (follow-up-leaves-runner-headroom).
+    # One of Follow-up's four PR runner slots, shared with ci.yml's verify (follow-up-leaves-runner-headroom).
     concurrency:
-      group: ${{ github.event_name == 'pull_request' && format('follow-up-pr-runner-{0}', (endsWith(github.run_id, '0') || endsWith(github.run_id, '5')) && 'a' || (endsWith(github.run_id, '1') || endsWith(github.run_id, '6')) && 'b' || (endsWith(github.run_id, '2') || endsWith(github.run_id, '7')) && 'c' || (endsWith(github.run_id, '3') || endsWith(github.run_id, '8')) && 'd' || 'e') || format('scale-live-{0}', github.run_id) }}
+      group: ${{ github.event_name == 'pull_request' && format('follow-up-pr-runner-{0}', (endsWith(format('{0}', github.run_number), '0') || endsWith(format('{0}', github.run_number), '4') || endsWith(format('{0}', github.run_number), '8')) && 'a' || (endsWith(format('{0}', github.run_number), '1') || endsWith(format('{0}', github.run_number), '5') || endsWith(format('{0}', github.run_number), '9')) && 'b' || (endsWith(format('{0}', github.run_number), '2') || endsWith(format('{0}', github.run_number), '6')) && 'c' || 'd') || format('scale-live-{0}', github.run_id) }}
       queue: max
     runs-on: ubuntu-latest
     # About twice a normal run (~21 min, 2026-12-06): a hung test fails in minutes, not after GitHub's 6 h.
@@ -49,6 +49,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The server fingerprint reads the base (the merge ref's first parent, a push's before).
+          fetch-depth: 0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
@@ -59,4 +61,16 @@ jobs:
         run: npm install --global @getpaseo/cli@0.15.2 @anthropic-ai/claude-code@2.1.300 @openai/codex@0.162.1
       # The live-sized busy window (live's outliers, 20 turns/min). It reports its RSS, CPU and request budgets without
       # failing until the derived budgets land (scripts/scale-check.mjs --budgets-report-only); wakes and sends still fail.
+      # same-server-skips-memory-gates: as ci.yml's tests job, the memory budgets and burst-return print a note instead of
+      # judging when the worker is byte-identical to the base's (scripts/server-fingerprint.mjs).
+      - name: Server fingerprint against the base
+        timeout-minutes: 5
+        # A crash or the timeout writes no result, which judges as before; it never stops the scale check.
+        continue-on-error: true
+        env:
+          SCALE_SAME_SERVER: ${{ runner.temp }}/same-server.json
+          PAIRED_BEFORE: ${{ github.event.before }}
+        run: node scripts/server-fingerprint.mjs --out "$SCALE_SAME_SERVER"
       - run: npm run test:scale:live
+        env:
+          SCALE_SAME_SERVER: ${{ runner.temp }}/same-server.json

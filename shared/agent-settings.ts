@@ -1,4 +1,4 @@
-import { guardedProvider } from "./provider-support";
+import { guardedProvider, TOOLS_OFF_REASONS } from "./provider-support";
 import { toolsOffRowSchema } from "./tools-off";
 import { z } from "zod";
 import { waitStatusSchema } from "./wait";
@@ -7,7 +7,7 @@ import { NAME_CHARS, NAME_WORDS } from "./rename";
 import { lazySchema } from "./lazy-schema";
 
 /**
- * Which agent each of Follow-up's special roles uses (Settings → Agents), kept in `agents.json` next to state.json.
+ * Which agent each of Follow-up's special roles uses (Settings -> Agents), kept in `agents.json` next to state.json.
  *
  * - `about`: Summaries, a one-shot job (server/ai-jobs.ts).
  * - `ranker`: AI priority, the ranker behind Home's Priority sort, a one-shot job.
@@ -62,8 +62,9 @@ export type SavedRole = z.infer<typeof savedRoleSchema>;
 /** `enable_wait`: Wait for background jobs (shared/wait.ts); absent means on. */
 /** `enable_outside_runs`: Show Progress runs (docs/outside-runs.md); absent means on. */
 /** `enable_coordination_tips`: Coordination tips (docs/coordination.md); absent means on. */
+/** `enable_task_links`: Hand-offs link their task (shared/task-links.ts); absent means on. */
 /** `agent_messages_per_hour`: the load threshold (docs/coordination.md section 3); absent means LOAD.agentMessagesPerHour. */
-export type AgentSettingsFile = { version: 1; roles: Partial<Record<AgentRole, SavedRole>>; enable_wait?: boolean; enable_outside_runs?: boolean; enable_coordination_tips?: boolean; agent_messages_per_hour?: number };
+export type AgentSettingsFile = { version: 1; roles: Partial<Record<AgentRole, SavedRole>>; enable_wait?: boolean; enable_outside_runs?: boolean; enable_coordination_tips?: boolean; enable_task_links?: boolean; agent_messages_per_hour?: number };
 /** The load threshold's bounds: whole turns an hour. */
 export const agentMessagesPerHourSchema = lazySchema(() => z.number().int().min(1).max(200));
 export const EMPTY_AGENT_SETTINGS: AgentSettingsFile = { version: 1, roles: {} };
@@ -93,11 +94,11 @@ export const ROLE_DEFAULTS: Record<AgentRole, Omit<RoleConfig, "role" | "isDefau
   about: { provider: "claude", model: "haiku", thinking: null, mode: null, same: false, dailyCap: 60, maxPromptChars: 40_000, cadenceMinutes: null, renameWords: NAME_WORDS.default, renameChars: NAME_CHARS.default },
   overseer: { provider: "claude", model: null, thinking: null, mode: "bypassPermissions", same: false, dailyCap: null, maxPromptChars: null, cadenceMinutes: null, renameWords: null, renameChars: null },
   recovery: { provider: "claude", model: null, thinking: null, mode: "bypassPermissions", same: true, dailyCap: null, maxPromptChars: null, cadenceMinutes: null, renameWords: null, renameChars: null },
-  ranker: { provider: "claude", model: "sonnet", thinking: null, mode: null, same: false, dailyCap: 24, maxPromptChars: 60_000, cadenceMinutes: 60, renameWords: null, renameChars: null },
+  ranker: { provider: "claude", model: "sonnet", thinking: null, mode: null, same: false, dailyCap: 24, maxPromptChars: 120_000, cadenceMinutes: 60, renameWords: null, renameChars: null },
   dispatch: { provider: "claude", model: null, thinking: null, mode: "bypassPermissions", same: true, dailyCap: null, maxPromptChars: null, cadenceMinutes: null, renameWords: null, renameChars: null },
 };
 
-/** Each job's name and what it does: the one copy setup's step, Settings → Agents and agent tools share. */
+/** Each job's name and what it does: the one copy setup's step, Settings -> Agents and agent tools share. */
 export const ROLE_INFO: Record<AgentRole, { title: string; does: string }> = {
   about: { title: "Summaries", does: "One sentence under each workspace's title saying what it's for." },
   overseer: { title: "Assistant", does: "One agent you ask about all your workspaces, from Home's search. Starts only when you click Start on Home." },
@@ -107,7 +108,7 @@ export const ROLE_INFO: Record<AgentRole, { title: string; does: string }> = {
 };
 
 /**
- * What a job costs, in plain words (off-means-fully-off: setup and Settings → Agents say it beside the switch). Jobs only;
+ * What a job costs, in plain words (off-means-fully-off: setup and Settings -> Agents say it beside the switch). Jobs only;
  * the Paseo agents start on a click and cost what that agent's turns cost.
  */
 export const ROLE_COST: Partial<Record<AgentRole, string>> = {
@@ -138,8 +139,9 @@ export function parseAgentSettings(raw: unknown): { file: AgentSettingsFile; inv
   const wait = raw && typeof raw === "object" ? (raw as { enable_wait?: unknown }).enable_wait : undefined;
   const outside = raw && typeof raw === "object" ? (raw as { enable_outside_runs?: unknown }).enable_outside_runs : undefined;
   const tips = raw && typeof raw === "object" ? (raw as { enable_coordination_tips?: unknown }).enable_coordination_tips : undefined;
+  const links = raw && typeof raw === "object" ? (raw as { enable_task_links?: unknown }).enable_task_links : undefined;
   const perHour = agentMessagesPerHourSchema.safeParse(raw && typeof raw === "object" ? (raw as { agent_messages_per_hour?: unknown }).agent_messages_per_hour : undefined);
-  return { file: { version: 1, roles, ...(typeof wait === "boolean" ? { enable_wait: wait } : {}), ...(typeof outside === "boolean" ? { enable_outside_runs: outside } : {}), ...(typeof tips === "boolean" ? { enable_coordination_tips: tips } : {}), ...(perHour.success ? { agent_messages_per_hour: perHour.data } : {}) }, invalid };
+  return { file: { version: 1, roles, ...(typeof wait === "boolean" ? { enable_wait: wait } : {}), ...(typeof outside === "boolean" ? { enable_outside_runs: outside } : {}), ...(typeof tips === "boolean" ? { enable_coordination_tips: tips } : {}), ...(typeof links === "boolean" ? { enable_task_links: links } : {}), ...(perHour.success ? { agent_messages_per_hour: perHour.data } : {}) }, invalid };
 }
 
 /** The role as used. A provider that changed without a model drops the old model, thinking and mode. */
@@ -170,7 +172,7 @@ export function resolveRole(file: AgentSettingsFile | null | undefined, role: Ag
 const PROVIDER_NAMES: Record<string, string> = { claude: "Claude", codex: "Codex", opencode: "OpenCode", copilot: "Copilot" };
 const titleWord = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export const providerName = (id: string, label?: string | null) => label || PROVIDER_NAMES[id] || titleWord(id);
-/** "haiku" → "Haiku", "claude-opus-5-5" → "Opus 5.5", "gpt-6-luna" → "GPT-6-Luna" (catalog labels win when known). */
+/** "haiku" -> "Haiku", "claude-opus-5-5" -> "Opus 5.5", "gpt-6-luna" -> "GPT-6-Luna" (catalog labels win when known). */
 export function modelName(model: string | null, label?: string | null): string {
   if (label) return label;
   if (!model) return "Default";
@@ -207,16 +209,16 @@ export const roleConfigSchema = lazySchema(() => z.object({
 }));
 const catalogModelSchema = lazySchema(() => z.object({ id: z.string(), label: z.string(), isDefault: z.boolean(), description: z.string().optional(), thinking: z.array(z.object({ id: z.string(), label: z.string(), isDefault: z.boolean() })) }));
 export const catalogSchema = lazySchema(() => z.object({
-  providers: z.array(z.object({ id: z.string(), label: z.string(), available: z.boolean(), reason: z.string().nullable(), models: z.array(catalogModelSchema), modes: z.array(z.object({ id: z.string(), label: z.string() })), defaultMode: z.string().nullable(), acp: z.boolean().optional(), base: z.string().optional(), blockedTools: z.union([z.array(z.string()), z.literal("all")]).optional(), toolsWhy: z.object({ reasons: z.array(z.enum(["host", "provider", "no-mcp", "daemon"])), sure: z.boolean() }).optional() })),
+  providers: z.array(z.object({ id: z.string(), label: z.string(), available: z.boolean(), reason: z.string().nullable(), models: z.array(catalogModelSchema), modes: z.array(z.object({ id: z.string(), label: z.string() })), defaultMode: z.string().nullable(), acp: z.boolean().optional(), base: z.string().optional(), blockedTools: z.union([z.array(z.string()), z.literal("all")]).optional(), toolsWhy: z.object({ reasons: z.array(z.enum(TOOLS_OFF_REASONS)), sure: z.boolean() }).optional() })),
   error: z.string().nullable(), fetchedAt: z.string().nullable(),
 }));
-/** Settings → Agents: every role as used, which saved entries were invalid, and (when asked) the live catalog. */
+/** Settings -> Agents: every role as used, which saved entries were invalid, and (when asked) the live catalog. */
 export const agentSettingsViewSchema = lazySchema(() => z.object({
   roles: z.array(roleConfigSchema.extend({ summary: z.string() })),
   invalid: z.array(z.enum(AGENT_ROLES)),
   catalog: catalogSchema.nullable(),
   /**
-   * The lines Settings → Agents draws under the rows (shared/provider-support.ts providerNotes): what a provider can't
+   * The lines Settings -> Agents draws under the rows (shared/provider-support.ts providerNotes): what a provider can't
    * do, and what Paseo's tool policy blocks there. Only with the catalog; optional so an older worker's reply parses.
    */
   notes: z.array(z.string()).optional(),

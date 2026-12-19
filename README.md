@@ -117,6 +117,11 @@ message for your day: what changed since yesterday and your main tasks, each a c
 for you: Set up has it find what your agents can already reach (Slack, Linear, your calendar), test each with one read,
 and add what's missing after you OK the exact change.
 
+You can also talk to it from your phone over Telegram, with text or voice notes, once you connect a bot and pair
+your account. Telegram bot chats are cloud chats, not end-to-end encrypted: Telegram keeps them on its servers, and
+the Assistant's words go there as written, from every workspace. Only the bot token is always cut out; anything else
+an agent writes, a secret included, goes as written unless a redaction rule rewrites it. Rules are off by default.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-frame-overseer-dark.png">
   <img alt="Home with the Assistant selected: asked what's blocked on review, it names the two workspaces waiting and why" src="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-frame-overseer-light.png">
@@ -226,6 +231,19 @@ click Install or approve an agent's request.
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-send-to-paseo-dark.png">
   <img alt="Send to Paseo open on a GitHub pull request: a Workspace for this PR section with Follow-up's icon, the workspace webhook-retries marked Needs you · Merge ready · agent idle and an Open button, and below it a box to send the agent an instruction" src="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-send-to-paseo-light.png">
 </picture>
+
+## Works well with
+
+Follow-up works fully on its own. Two more Paseo plugins make it nicer to use, and setup's last page (also in
+Settings → General) installs either with one click through Paseo's own plugin install:
+
+- [Navigator](https://paseo.sh/plugins/tomgrin10/switcher): back and forward between Follow-up's pages, pull requests
+  and workspaces, from arrows at the top of the sidebar, your mouse's side buttons or the keyboard.
+- [Smart Session](https://paseo.sh/plugins/tomgrin10/smart-session): long-running main agents save their task state and
+  compact at a safe point, so they keep their place; its Session Guard pauses them at your plan's limit and resumes
+  them after the reset.
+
+A plugin you already have doesn't show, and nothing asks again.
 
 ## Docs
 

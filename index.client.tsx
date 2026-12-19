@@ -34,6 +34,7 @@ import { setOpenStats } from "./client/pr-stats-settings";
 import { setOpenUsage } from "./client/agents";
 import { StatsPage, type StatsParams, type StatsRepoLink } from "./client/pr-stats";
 import { MODE } from "./shared/catch-up";
+import { ROW_ICONS } from "./shared/sidebar-rows";
 import { FollowPanel } from "./client/panel";
 import { AssistantSide } from "./client/assistant-side";
 import { Dimensions } from "react-native";
@@ -54,7 +55,7 @@ import { withTypeScale } from "./client/type-scale";
 import { LargeRedirect, LARGE_SCREEN } from "./client/large";
 import { bindDismissInbox } from "./client/dismiss";
 import { createInboxStore } from "./client/inbox-store";
-import { keepLastKnown, noteLastKnownHost, notedHost, startLastKnownClient } from "./client/last-known";
+import { keepLastKnown, needsFleetHost, noteFleetHost, noteLastKnownHost, notedHost, startLastKnownClient } from "./client/last-known";
 import { appVisible, onVisibilityChange } from "./client/visibility";
 // Before any store recalls: on the phone the last-known records live in the device document (invariant 873).
 import "./client/last-known-device";
@@ -69,7 +70,7 @@ import { contributeBrief } from "./client/brief";
 import { contributeDayCard } from "./client/daily-message";
 import { contributeToolsOffCard } from "./client/tools-off";
 import { registerOpenAssistantChat, registerOpenOverseer } from "./client/source-setup";
-import { clientDropRpc, clientTimeZoneRpc, setOnboardingRpc } from "./shared/contracts";
+import { clientDropRpc, clientTimeZoneRpc, fleetFactsRpc, setOnboardingRpc } from "./shared/contracts";
 import { setDropSender } from "./client/drop-report";
 import { createSettings } from "./client/settings-screens";
 import { registerSettingsCopy, useHostCopies } from "./client/settings-host";
@@ -278,11 +279,11 @@ export default function contribute(host: PluginClientContext) {
     const params = (props.params ?? {}) as Record<string, string | undefined>;
     const compact = props.layout.compact;
     // The tab it opens on (invariant 500): a link's own view (a PR link is the list) for its visit, else the saved one.
-    const [view, setView] = useViewChoice<"list" | "stats">("prs_view", "list", params.view ?? (params.item ? "list" : null), params.n);
+    const [view, setView] = useViewChoice<"list" | "stats" | "issues">("prs_view", "list", params.view ?? (params.item ? "list" : null), params.n);
     const stats = view === "stats" ? (link: StatsRepoLink) => <StatsPage key={params.n ?? "stats"} embedded link={link} theme={props.theme} compact={compact} params={{ repo: params.repo, period: params.period, person: params.person, sort: params.sort }}
       deps={{ onHome: () => openPrs({ view: "list" }), openSettings: () => openSettingAt(PRS_SETTINGS.stats, openSettings, openFold), openStats }} /> : undefined;
     return <PrsPage theme={props.theme} compact={compact} params={{ item: params.item, view, repo: params.repo, from: params.from, n: params.n, via: params.via }} stats={stats}
-      deps={{ openPr: key => openPrs({ item: key }), openSettings: () => openSettingAt(view === "stats" ? PRS_SETTINGS.stats : PRS_SETTINGS.list, openSettings, openFold), onView: v => { setView(v); if (v === "stats") openStats(); else openPrs({ view: "list" }); },
+      deps={{ openPr: key => openPrs({ item: key }), openSettings: () => openSettingAt(view === "stats" ? PRS_SETTINGS.stats : PRS_SETTINGS.list, openSettings, openFold), onView: v => { setView(v); if (v === "stats") openStats(); else openPrs({ view: v }); },
         // A workspace another host tracks opens there (Paseo's navigation to its host); this host's opens its view.
         openWorkspace: (id, hostId) => { if (hostId && props.host?.id && hostId !== props.host.id && props.navigation) props.navigation.openWorkspace({ workspaceId: id, serverId: hostId }); else openPanel(id); },
         copies, lead,
@@ -325,7 +326,7 @@ export default function contribute(host: PluginClientContext) {
       // The dialog lives in Follow-up's surfaces: open the panel, which mounts a host, then ask.
       openPanel(VIEW, { location: "workspace" }); setTimeout(() => openRename({ workspaceId: workspace.id }), 0); } }),
     client.addCommandCenterItem({ id: "follow-up-overview", title: textNow()("app.index.followUpHome"), icon: "House", keywords: ["home", "workspaces", "needs you", "inbox", "attention", "brief", "overview"], context: "global", onSelect({ openScreen }) { openScreen({ screenId: OVERVIEW }); } }),
-    client.addCommandCenterItem({ id: "follow-up-catch-up", title: MODE.command, icon: "Layers", keywords: ["catch up", "inbox", "needs you", "triage", "answer", "questions", "one by one"], context: "global", onSelect() { openCatchUp(); } }),
+    client.addCommandCenterItem({ id: "follow-up-catch-up", title: MODE.command, icon: ROW_ICONS.catchUp, keywords: ["catch up", "inbox", "needs you", "triage", "answer", "questions", "one by one"], context: "global", onSelect() { openCatchUp(); } }),
     // One page, one entry: the old "Usage" and "Done while you were away" titles stay as keywords.
     client.addCommandCenterItem({ id: "follow-up-activity", title: textNow()("app.index.followUpActivity"), icon: "Activity", keywords: ["activity", "usage", "tokens", "cost", "limit", "5-hour", "GitHub", "rate limit", "log", "away", "done while you were away", "health", "memory", "jobs", "overnight", "repairs"], context: "global", onSelect() { openActivity(); } }),
     client.addCommandCenterItem({ id: "follow-up-settings", title: textNow()("app.index.followUpSettings2"), icon: "Settings", keywords: ["default", "following", "project", "display", "sidebar", "pill", "header", "inbox", "questions"], context: "global", onSelect() { openSettings(); } }),
@@ -441,12 +442,15 @@ export default function contribute(host: PluginClientContext) {
     // Paseo mounts one copy's view; every copy (one per host) offers its rows to its one list (one-list-covers-every-host).
     // Its fleet entry (one-list-covers-every-host): its stores and its own host's actions, so the mounted view's one list
     // acts on this host's rows through this copy.
-    removers.push(registerSidebarSection({ workspaceIds: () => sources.paseo.all().map(w => w.id), subscribe: sources.paseo.subscribe, knownHost: notedHost, Body: sidebar.Body,
+    removers.push(registerSidebarSection({ workspaceIds: () => sources.paseo.all().map(w => w.id), subscribe: sources.paseo.subscribe, knownHost: notedHost, noteHost: noteFleetHost, Body: sidebar.Body,
       contract: FLEET_CONTRACT, fleet: { sources, rpc: client.rpc.bind(client) as typeof client.rpc, paseo: client.paseo, client, openView: openPanel, dockSide },
       // The newest copy on the page draws the whole view (version handoff).
       version: OWN_VERSION, View: sidebar }));
   }
 
+  // a-restart-with-two-hosts-draws-every-host: with several hosts this copy asks its worker which host it is (the
+  // app told it, `follow.set-fleet`), so its stores draw its own host's kept records. One host: no call.
+  if (needsFleetHost()) client.rpc(fleetFactsRpc, {}).then(f => noteFleetHost(f.fleet?.here)).catch(() => undefined);
   const offPageHide = onPageHide(() => keepLastKnown());
   // a-phone-open-draws-the-last-sidebar (invariant 873): a phone app is closed from the background, where no client
   // stop or pagehide runs, so the stores are kept each time the app leaves the foreground (no write on a feed push).

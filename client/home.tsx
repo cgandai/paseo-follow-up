@@ -101,6 +101,7 @@ import { onDispatchSettled } from "./dispatch-toast";
 import { type Permission, useAgentLive, PermissionBlock } from "./agent-live";
 import { ReplyBox } from "./reply-box";
 import { DisplaySplit } from "./display-split";
+import { hoverTitle } from "./hover-title";
 
 /** Home without a search key (tests, older wiring): no subscription, no label. */
 const noSubscribe = () => () => undefined;
@@ -558,11 +559,11 @@ function ListHeader({ theme, compact, onSettings, onKeys, onStats, onPrs, onNew,
     {/* New first, then the other header controls. */}
     {onNew && <Button theme={theme} compact={compact} kind="secondary" icon={NEW_ICON} title={NEW_NAME} iconAlign="end" keyHint={newLabel ?? undefined} keyBadge={newBadge} accessibilityLabel={newLabel ? `${NEW_NAME} (${newLabel})` : `${NEW_NAME}`} onPress={onNew} />}
     {/* The keys sheet's way in for the mouse (S from the keyboard); desktop web, where the keys are. */}
-    {onKeys && Platform.OS === "web" && <IconButton theme={theme} compact={compact} icon="Keyboard" label="Keys (S)" tooltip onPress={onKeys} />}
+    {onKeys && Platform.OS === "web" && <IconButton theme={theme} compact={compact} icon="Keyboard" label="Keys (S)" onPress={onKeys} />}
     {/* Shown once a repository has PR statistics (docs/pr-stats.md#where-it-opens-from). */}
     {/* The Pull requests page while it is on (its header switch holds PR stats), else PR stats itself. */}
-    {onPrs && <IconButton theme={theme} compact={compact} icon="GitPullRequest" label="Pull requests" tooltip onPress={onPrs} />}
-    {onStats && <IconButton theme={theme} compact={compact} icon="ChartNoAxesColumn" label="PR stats" tooltip onPress={onStats} />}
+    {onPrs && <IconButton theme={theme} compact={compact} icon="GitPullRequest" label="Pull requests" onPress={onPrs} />}
+    {onStats && <IconButton theme={theme} compact={compact} icon="ChartNoAxesColumn" label="PR stats" onPress={onStats} />}
     {activity}
     <IconButton theme={theme} compact={compact} icon="Settings" label="Follow-up settings" onPress={onSettings} />
   </View>;
@@ -578,7 +579,7 @@ function ActivityButton({ theme, compact, sources, onPress }: { theme: Theme; co
   const width = useWindowDimensions().width;
   const labeled = !compact || width >= ACTIVITY_LABEL_MIN;
   const label = dot ? `Follow-up activity: ${tone === "failing" ? "something is failing" : "something is held"}` : "Follow-up activity";
-  return <Pressable testID="follow-up-activity-button" accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
+  return <Pressable {...hoverTitle(label)} testID="follow-up-activity-button" accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
     style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({ flexDirection: "row", alignItems: "center", gap: 6, height: compact ? 44 : 28, paddingHorizontal: labeled ? 8 : 0, width: labeled ? undefined : 44, justifyContent: "center", borderRadius: 6, backgroundColor: pressed ? c.surface2 : hovered ? c.surface1 : "transparent" })}>
     <View>
       <Icon name="Activity" size={compact ? 18 : 15} color={c.foregroundMuted} />
@@ -893,6 +894,8 @@ function LogRow({ l, c, onOpen }: { l: LogLine; c: Colors; onOpen?: () => void }
   </Pressable>;
 }
 
+/** How old the Activity page's log rows may get before a list change reads them again. */
+const LOG_FRESH_MS = 15_000;
 /**
  * What it did's rows on the Activity page (was "Done while you were away"): only what Follow-up did on its own, since
  * the period's start, scoped to Home's filters, paged; the line about what it left for the developer goes first.
@@ -904,7 +907,22 @@ function useActivityLog(sources: HomeSources, since: number, theme: Theme, compa
   // Scoped to the filters like the rest of Home (Project: app doesn't list web's repairs).
   const model = useHomeModel(sources);
   const { view, facts } = useArranged(sources, model);
-  const lines = useMemo(() => followUpLog(filteredWorkspaces(sources.live.all(), view, facts), since), [version, since, sources.live, view, facts]);
+  // a-list-carries-live-work: the rows come from each host's worker (follow.log), not the list, which carries no settled
+  // batches. The workers apply Home's filters before their line cap. Read again when the list moves, at most every
+  // LOG_FRESH_MS: a change inside the window reads once it ends (trailing), so the last change is never lost.
+  const shownIds = useMemo(() => filteredWorkspaces(sources.live.all(), view, facts).map(w => w.id).sort(), [version, sources.live, view, facts]); // eslint-disable-line react-hooks/exhaustive-deps
+  const idsKey = shownIds.join("\n");
+  const read = useQuery({ queryKey: ["follow-log", since, idsKey], queryFn: () => sources.live.log?.(since, shownIds) ?? Promise.resolve(followUpLog(sources.live.all(), since)),
+    staleTime: LOG_FRESH_MS, refetchOnWindowFocus: false, placeholderData: prev => prev });
+  const { refetch, dataUpdatedAt } = read;
+  useEffect(() => {
+    if (!dataUpdatedAt) return;
+    const wait = dataUpdatedAt + LOG_FRESH_MS - Date.now();
+    if (wait <= 0) { void refetch(); return; }
+    const timer = setTimeout(() => void refetch(), wait);
+    return () => clearTimeout(timer);
+  }, [version]); // eslint-disable-line react-hooks/exhaustive-deps
+  const lines = useMemo(() => { const shown = new Set(shownIds); return (read.data ?? []).filter(l => shown.has(l.workspaceId)); }, [read.data, shownIds]);
   const needs = useHomeCounts(sources, model).needs;
   // A week of a busy host is hundreds of lines: pages (client/paged-list.tsx), a new period starts at page 1.
   const page = usePagedList({ items: lines, resetKey: String(since), theme, compact, noun: "lines" });

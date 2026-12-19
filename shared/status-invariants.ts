@@ -1,4 +1,5 @@
 import { realPrError } from "./pr-error";
+import { baseMergedLine, landingBranch, mergeBlockers } from "./pr-actions";
 import { carriesBriefWords, joinedAsks } from "./one-ask";
 import { boundHistory } from "./history";
 import { leadsWithQuestionNumber } from "./question-title";
@@ -16,7 +17,7 @@ import { answerMessage, chatPick, duplicateOpenQuestions, findTaskCover, isOpen,
 import { askExpired, briefAnswer, briefAnswers, briefAsks, briefStep, pickBrief, quietDone, reviewersBriefPr, shouldReopen, shownBrief, type Brief } from "./brief";
 import { workspaceHeadline, sayNew, repeatsRow, flagHeadline, HEADLINE_WORD, FYI_KEYS, isAsk } from "./headline";
 import { endedPrs, finishOutlived, flagFate, inboxRowSchema, newEntry, prEndEvent, REASONS, reduce, subagentsOf, type InboxRow } from "./inbox";
-import { blockedOnDeveloper, completionCheck, liveWorkingTask, summary } from "./model";
+import { blockedOnDeveloper, completionCheck, liveWorkingTask, summary, type Pr } from "./model";
 import { isDismissedNeed, liveLine, liveNeedItems, needsYou, needsYouShown, reviewersAskStands, type NeedItem } from "./attention";
 import { alertLive, alertNeedKey } from "./alerts";
 import { HOME_GROUPS, homeCounts, prChip, trackedGroup, type HomeModel, type Workstream } from "./home";
@@ -320,6 +321,22 @@ export const INVARIANTS: Invariant[] = [
       const gone = withPendingIssues(queue, { [`${ISSUES}/${w.id}-a`]: { at: now } });
       if (gone.needs.map(n => n.key).join() !== `${w.id}-b`) return "a removed Nobody's-on-it row still shows";
       if (withPendingIssues(gone, { [`${ISSUES}/${w.id}-a`]: { at: now, restore: { need: queue.needs[0], index: 0 } } }).needs.map(n => n.key).join() !== queue.needs.map(n => n.key).join()) return "a Nobody's-on-it row isn't back in its place after its Undo";
+      return null;
+    },
+  },
+  {
+    id: "a-pr-never-merges-into-a-merged-branch",
+    why: "2026-12-17 (#916/#918, invariant 1014): #918's base was #916's branch; #916 merged, the branch stayed, and Merge merged #918 into it, so its code never reached main. A base that is a merged PR's branch is never a landing branch, and Merge names it first: \"Base #… merged: retarget to …\".",
+    check(w) {
+      for (const p of w.prs) {
+        const s = p.snapshot;
+        if (s?.state !== "OPEN" || !s.complete || realPrError(p.error)) continue;
+        // Every open PR as if its base were a merged PR's branch, and the ones that really are.
+        // Only the fields Merge's blockers read: spreading the PR would read its parent again per check (a-check-costs-linear-in-its-workspace).
+        const dead = { key: p.key, repo: p.repo, number: p.number, snapshot: s.baseMerged ? s : { ...s, baseMerged: { number: p.number + 1, into: "main" } } } as Pr;
+        if (landingBranch(dead.snapshot) !== null) return `${refOf(p.repo, p.number)}: a merged PR's branch reads as a landing branch`;
+        if (mergeBlockers(dead)[0] !== baseMergedLine(dead.snapshot!.baseMerged!, p.repo)) return `${refOf(p.repo, p.number)}: Merge doesn't say its base merged first`;
+      }
       return null;
     },
   },
@@ -1163,6 +1180,19 @@ export const INVARIANTS: Invariant[] = [
     },
   },
   {
+    id: "closed-prs-are-settled",
+    why: "2026-11-29, the developer: \"also closed PR should be marked as settled\"; a closed PR is settled on every surface, never open, waiting or needing action. 2026-12-16 audit: a task with a merge or deploy trigger after a PR closed unmerged read \"After merge\" for good.",
+    check(w, now) {
+      for (const p of w.prs) if (p.snapshot?.complete && !realPrError(p.error) && p.snapshot.state === "CLOSED" && !finishedPr(p)) return `${p.key} is closed but not settled`;
+      for (const o of w.obligations) {
+        if (finishedTask(o) || !o.enable_follow_up || !o.trigger || !["merge", "deploy"].includes(o.trigger.event)) continue;
+        const closed = o.afterPrs.some(k => { const p = w.prs.find(x => x.key === k); return !!p?.snapshot?.complete && !realPrError(p.error) && p.snapshot.state === "CLOSED"; });
+        if (closed && !taskSchedule(o, w, now).ready) return `task ${o.id} waits "${taskSchedule(o, w, now).label}" on a closed PR`;
+      }
+      return null;
+    },
+  },
+  {
     id: "tasks-are-the-agent-s",
     why: "2026-11-22 critique of the Tasks card: tasks are the agent's to-do list, yet the card mirrored Needs you (\"Q1 · waiting on your answer\"), sorted a due task last, and the header named a waiting task while the due one went unmentioned. A row points at Needs you without a question id, stale and due rows come first, and the live line names the task the agent owes.",
     check(w, now) {
@@ -1579,9 +1609,9 @@ export function reviewersBriefViolations(row: Pick<InboxRow, "agentId" | "needs"
   const item = pr ? items.find((i): i is Extract<NeedItem, { kind: "reviewers" }> => i.kind === "reviewers" && i.prKey === pr) : undefined;
   if (!b || !item) return [];
   const out: { id: string; detail: string }[] = [];
-  const block = needsYouBlock(items, { questionIds: b.questionIds ?? [], kind: b.kind, prKey: pr! });
+  const block = needsYouBlock(items, { questionIds: b.questionIds ?? [], kind: b.kind, prKey: pr! }, null);
   if (block.cards.some(c => c.kind === "brief")) out.push({ id, detail: `${row.agentId}'s Needs you draws the reviewers brief beside ${prRef(item.prKey)}'s row` });
-  if (block.count !== needsYouBlock(items, null).count) out.push({ id, detail: `${row.agentId}'s Needs you counts ${block.count} for ${needsYouBlock(items, null).count} asks` });
+  if (block.count !== needsYouBlock(items, null, null).count) out.push({ id, detail: `${row.agentId}'s Needs you counts ${block.count} for ${needsYouBlock(items, null, null).count} asks` });
   if (item.suggested.length && item.title !== b.ask) out.push({ id, detail: `${prRef(item.prKey)}'s row reads "${item.title}", the brief "${b.ask}"` });
   return out;
 }
@@ -1598,9 +1628,9 @@ export function doneBriefViolations(row: Pick<InboxRow, "agentId" | "needs" | "s
   const b = row.brief;
   if (b?.state !== "open" || b.kind !== "done") return [];
   const out: { id: string; detail: string }[] = [];
-  const block = needsYouBlock(items, briefAsks(b, row) ? { questionIds: b.questionIds ?? [], kind: b.kind, prKey: b.prKey } : null);
+  const block = needsYouBlock(items, briefAsks(b, row) ? { questionIds: b.questionIds ?? [], kind: b.kind, prKey: b.prKey } : null, null);
   if (block.cards.some(c => c.kind === "brief")) out.push({ id, detail: `${row.agentId}'s Needs you draws its done brief as an ask` });
-  if (block.count !== needsYouBlock(items, null).count) out.push({ id, detail: `${row.agentId}'s Needs you counts ${block.count} for ${needsYouBlock(items, null).count} real asks` });
+  if (block.count !== needsYouBlock(items, null, null).count) out.push({ id, detail: `${row.agentId}'s Needs you counts ${block.count} for ${needsYouBlock(items, null, null).count} real asks` });
   const h = flagHeadline(row, now, items);
   if (h && h.key !== "finished" && b.source !== "none" && h.line === b.ask) out.push({ id, detail: `${row.agentId}'s ${h.label} headline reads the done brief's "${b.ask.slice(0, 40)}"` });
   return out;

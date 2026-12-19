@@ -1,6 +1,6 @@
 283. **Every search forgives the keyboard layout** (`every-search-forgives-the-keyboard-layout`). Every human search box
    finds what was meant when the words were typed on the wrong keyboard layout, through one fallback
-   (`withLayouts`, `filterWithLayouts` and `layoutHint` in `shared/layout-swap.mjs`, plain JS so the bridge inlines
+   (`withLayouts`, `filterWithLayouts` and `layoutHint` in `shared/layout-swap/`, vendored from paseo-plugin-kit, plain JS so the bridge inlines
    it): Home's search and the sidebar filter (`search`), Settings search and `find_action` (`searchSettings`), the
    panel's section search (`filterItems`, Activity's worker search included), Your questions' history
    (`searchQuestionHistory`) and the Linked sheet (`linkedFilter`). Home's rules everywhere: typed matches first and

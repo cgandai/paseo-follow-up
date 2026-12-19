@@ -10,22 +10,27 @@ import { hoverWithinProps } from "./hover-within";
  * refused with a hint. `view`: what the developer chose to see (a focused section, the search, the repository); a
  * change there is theirs, so it takes the new layout at once.
  */
-export function useSteadySections<R extends SteadyRow, S extends SteadySection<R>>(next: readonly S[], view: string) {
+export function useSteadySections<R extends SteadyRow, S extends SteadySection<R>>(next: readonly S[], view: string, all: readonly { id: string; count: number }[] = next) {
   const [inside, setInside] = useState(false);
   const held = useRef<S[] | null>(null);
+  // Every section's count when the hold began (the sections column and the count line hold with the cards).
+  const counts = useRef<Map<string, number> | null>(null);
   const drawn = useRef<S[]>([]);
+  const lastCounts = useRef<Map<string, number>>(new Map());
   const lastView = useRef(view);
   if (lastView.current !== view) { lastView.current = view; held.current = null; }
   if (!inside) held.current = null;
-  else if (!held.current) held.current = drawn.current.length ? drawn.current : [...next];
+  else if (!held.current) { held.current = drawn.current.length ? drawn.current : [...next]; counts.current = lastCounts.current.size ? lastCounts.current : new Map(all.map(s => [s.id, s.count])); }
+  if (!held.current) counts.current = null;
   const out = steadySections<R, S>(held.current, next);
   drawn.current = out.sections;
+  lastCounts.current = counts.current ?? new Map(all.map(s => [s.id, s.count]));
   // Update now: the pill's press (the developer asks for the new order, so nothing they didn't aim at moves).
   const [, bump] = useState(0);
-  const apply = useCallback(() => { held.current = null; drawn.current = []; bump(n => n + 1); }, []);
+  const apply = useCallback(() => { held.current = null; counts.current = null; drawn.current = []; lastCounts.current = new Map(); bump(n => n + 1); }, []);
   // Pointer only: focus stays in the list after a click, and keys act on a PR by its key, never by where it is drawn.
   const props = useMemo(() => hoverWithinProps(setInside, () => undefined), []);
-  return { sections: out.sections, waiting: out.waiting, apply, props };
+  return { sections: out.sections, waiting: out.waiting, counts: counts.current, apply, props };
 }
 
 /** A pointerdown older than this no longer says which row the press began on. */

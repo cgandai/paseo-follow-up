@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
+import { capCounters, lowestCounter, noteCounter } from "../shared/poll";
 import { bucketKey, budgetSchema, commandRowSchema, githubUsageView, holds, holdSchema, KEEP_MS, minuteRowSchema, pathTimesSchema, tierOf, type CommandRow, type GithubBucket, type GithubBudget, type GithubHold, type GithubPath, type GithubPriority, type GithubUsageView, type HoldReason, type MinuteRow, type Outcome, type PathTimes } from "../shared/github-usage";
 
 /**
@@ -29,7 +30,8 @@ const savedSchema = z.object({ v: z.literal(1), rows: z.array(minuteRowSchema), 
 
 export class GithubUsage {
   private rows = new Map<string, MinuteRow>();
-  private budgets = new Map<string, GithubBudget>();
+  /** Each bucket's counters (invariant 955): GitHub can charge one bucket on several at once, each with its own reset. */
+  private counters = new Map<string, GithubBudget[]>();
   private commands = new Map<string, CommandRow>();
   private holdsNow = new Map<string, GithubHold>();
   private times = new Map<string, PathTimes>();
@@ -63,15 +65,19 @@ export class GithubUsage {
   noteBudget(account: string, resource: string, limit: number, remaining: number, resetAt: number): void {
     if (!(limit > 0) || !Number.isFinite(remaining)) return;
     const bucket = bucketKey(resource);
-    const budget = { account, bucket, limit, remaining, resetAt, at: this.now() };
-    this.budgets.set(`${account}|${bucket}`, budget);
+    const key = `${account}|${bucket}`;
+    this.counters.set(key, noteCounter(this.counters.get(key), { account, bucket, limit, remaining, resetAt, at: this.now() }, this.now()));
+    // The tier reads the lowest counter still running (invariant 955), never just the one this reply came from.
+    const budget = lowestCounter(this.counters.get(key), this.now())!;
     // The tier's hold (reserve, critical) is a hold like GitHub's own: shown with when it began and until the reset.
-    const tier = tierOf(budget, this.now()), key = `${account}|${bucket}`, was = this.holdsNow.get(key);
-    if (tier === "reserve" || tier === "critical") { if (!was || was.until <= this.now() || was.reason === "reserve" || was.reason === "critical") this.noteHold(account, bucket, resetAt, tier); }
+    const tier = tierOf(budget, this.now()), was = this.holdsNow.get(key);
+    if (tier === "reserve" || tier === "critical") { if (!was || was.until <= this.now() || was.reason === "reserve" || was.reason === "critical") this.noteHold(account, bucket, budget.resetAt, tier); }
     else if (was && (was.reason === "reserve" || was.reason === "critical")) this.holdsNow.delete(key);
     this.touch();
   }
-  budget(account: string, bucket: GithubBucket): GithubBudget | undefined { return this.budgets.get(`${account}|${bucket}`); }
+  /** The bucket as Settings shows it and the tier reads it: its lowest counter still running (invariant 955). */
+  budget(account: string, bucket: GithubBucket): GithubBudget | undefined { return lowestCounter(this.counters.get(`${account}|${bucket}`), this.now()); }
+  private shownBudgets(): GithubBudget[] { return [...this.counters.values()].map(c => lowestCounter(c, this.now())).filter((b): b is GithubBudget => !!b); }
   /** Whether a request of this priority waits for the reset (invariant 439's order: clicks, then agents, then background). */
   held(account: string, bucket: GithubBucket, priority: GithubPriority): GithubBudget | null {
     const b = this.budget(account, bucket);
@@ -88,13 +94,16 @@ export class GithubUsage {
   }
   view(): GithubUsageView {
     this.prune();
-    return githubUsageView([...this.rows.values()], [...this.budgets.values()], [...this.commands.values()], this.now(), { holds: [...this.holdsNow.values()], times: [...this.times.values()] });
+    return githubUsageView([...this.rows.values()], this.shownBudgets(), [...this.commands.values()], this.now(), { holds: [...this.holdsNow.values()], times: [...this.times.values()] });
   }
   private prune(): void {
     const from = Math.floor((this.now() - KEEP_MS) / 60_000);
     for (const [k, r] of this.rows) if (r.m < from) this.rows.delete(k);
     for (const [k, c] of this.commands) if (c.m < from) this.commands.delete(k);
-    for (const [k, b] of this.budgets) if (b.resetAt < this.now() - KEEP_MS) this.budgets.delete(k);
+    for (const [k, list] of this.counters) {
+      const kept = list.filter(b => b.resetAt >= this.now() - KEEP_MS);
+      if (kept.length) this.counters.set(k, kept); else this.counters.delete(k);
+    }
     for (const [k, h] of this.holdsNow) if (h.until <= this.now()) this.holdsNow.delete(k);
   }
   private touch(): void {
@@ -110,7 +119,7 @@ export class GithubUsage {
     const parsed = raw ? savedSchema.safeParse((() => { try { return JSON.parse(raw); } catch { return null; } })()) : null;
     if (!parsed?.success) return;
     for (const r of parsed.data.rows) this.rows.set(`${r.m}|${r.path}|${r.bucket}|${r.account}`, r);
-    for (const b of parsed.data.budgets) this.budgets.set(`${b.account}|${b.bucket}`, b);
+    for (const b of parsed.data.budgets) this.counters.set(`${b.account}|${b.bucket}`, capCounters([...(this.counters.get(`${b.account}|${b.bucket}`) ?? []).filter(c => c.resetAt !== b.resetAt), b]));
     for (const c of parsed.data.commands) this.commands.set(`${c.m}|${c.command}`, c);
     for (const h of parsed.data.holds) this.holdsNow.set(`${h.account}|${h.bucket}`, h);
     for (const t of parsed.data.times) this.times.set(`${t.path}|${t.bucket}`, t);
@@ -120,7 +129,7 @@ export class GithubUsage {
     if (!this.o.dir || !this.dirty) return;
     this.dirty = false; this.prune();
     const path = join(this.o.dir, FILE);
-    const body = JSON.stringify({ v: 1, rows: [...this.rows.values()], budgets: [...this.budgets.values()], commands: [...this.commands.values()], holds: [...this.holdsNow.values()], times: [...this.times.values()] });
+    const body = JSON.stringify({ v: 1, rows: [...this.rows.values()], budgets: [...this.counters.values()].flat(), commands: [...this.commands.values()], holds: [...this.holdsNow.values()], times: [...this.times.values()] });
     await writeFile(`${path}.tmp`, body, { mode: 0o600 }).then(() => rename(`${path}.tmp`, path)).catch(() => { this.dirty = true; });
   }
   async stop(): Promise<void> { if (this.timer) { clearTimeout(this.timer); this.timer = null; } await this.save(); }
